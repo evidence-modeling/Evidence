@@ -18,6 +18,14 @@ import {
 import { createEmptyDomainModel } from '@evidence/schema';
 
 const source = '客户提交开通申请，服务商出具开通确认函。';
+const unconfigured = aiConfigStatus({
+  isConfigured: false,
+  activeProviderId: null,
+  activeModelId: null,
+  activeModelName: null,
+  thinkingLevel: 'off',
+  availableModels: [],
+});
 const baseDir = '/Users/user/Documents/EvidenceProjects';
 const suggestedPath = baseDir + '/新履约模型';
 const created = (rootPath: string) => ({
@@ -84,7 +92,7 @@ it('counts trimmed text, keeps appended overflow editable and prevents empty or 
   const start = vi.spyOn(api.projects, 'startDraft');
   const { container } = renderWithAi();
   const input = await screen.findByRole('textbox', { name: '业务原文' });
-  const button = screen.getByRole('button', { name: '帮我整理' });
+  const button = await screen.findByRole('button', { name: '整理成业务故事' });
   const limit = '甲'.repeat(65536);
   fireEvent.change(input, { target: { value: ` ${limit} ` } });
   expect(button).toBeEnabled();
@@ -120,7 +128,9 @@ it('starts with the business composer and discloses examples and templates only 
   const form = within(screen.getByRole('form', { name: '业务原文' }));
   expect(form.getByRole('textbox', { name: '业务原文' })).toBeVisible();
   expect(form.getByRole('button', { name: '添加资料' })).toBeVisible();
-  expect(form.getByRole('button', { name: '帮我整理' })).toBeDisabled();
+  expect(
+    await form.findByRole('button', { name: '整理成业务故事' }),
+  ).toBeDisabled();
   expect(
     screen.queryByRole('region', { name: '最近打开的项目' }),
   ).not.toBeInTheDocument();
@@ -146,13 +156,11 @@ it('starts with the business composer and discloses examples and templates only 
     within(screen.getByRole('contentinfo')).getByText(`v${version}`),
   ).toBeVisible();
   expect(
-    await screen.findByText(
-      '点击「帮我整理」后，输入框中的原文会发送给已配置的 AI。',
-    ),
-  ).toBeVisible();
-  expect(
-    screen.queryByRole('button', { name: /配置大模型|立即配置/ }),
-  ).toBeNull();
+    form.getByRole('button', { name: '整理成业务故事' }),
+  ).toHaveAccessibleDescription(
+    '原文会发送给已配置的 AI，用于生成第一版故事。',
+  );
+  expect(screen.queryByRole('button', { name: '配置 AI' })).toBeNull();
 });
 
 it('previews evidence, conflicts and missing terms without changing the source or selecting a template', async () => {
@@ -182,14 +190,15 @@ it('previews evidence, conflicts and missing terms without changing the source o
   ).toBeNull();
   fireEvent.change(input, { target: { value: '整理海洋声呐航迹' } });
   expect(await screen.findByText(/仍可按原文起草/)).toBeVisible();
-  expect(screen.getByRole('button', { name: '帮我整理' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '整理成业务故事' })).toBeEnabled();
   expect(api.calls.create).toEqual([]);
 });
 
 it('filters by several patterns, offers related examples and opens a combined draft without a full template', async () => {
   const api = installDesktopApi({ projects: [projectSummary()] });
   const start = vi.spyOn(api.projects, 'startDraft');
-  render(<DashboardScreen />);
+  api.aiConfig.getStatus = async () => unconfigured;
+  renderWithAi();
   fireEvent.click(screen.getByText('从模板开始', { exact: true }));
   fireEvent.click(
     await screen.findByRole('button', { name: /全部 .* 个范式/ }),
@@ -211,7 +220,7 @@ it('filters by several patterns, offers related examples and opens a combined dr
   expect(input.value).toMatch(/询价报价.*\n周期计费/);
   expect(start).not.toHaveBeenCalled();
   const original = input.value;
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
   await waitFor(() =>
     expect(start).toHaveBeenCalledWith({
       name: '新履约模型',
@@ -416,6 +425,67 @@ it.each(['metaKey', 'ctrlKey'])(
   },
 );
 
+it('keeps the original editable but blocks all submission paths during configuration reads and retries', async () => {
+  const api = installDesktopApi({ createResult: created(suggestedPath) });
+  const read = Promise.withResolvers<typeof unconfigured>();
+  const retry = Promise.withResolvers<typeof unconfigured>();
+  api.aiConfig.getStatus = () => read.promise;
+  api.aiConfig.reload = () => retry.promise;
+  const start = vi.spyOn(api.projects, 'startDraft');
+  renderWithAi();
+  const input = screen.getByRole('textbox', { name: '业务原文' });
+  fireEvent.change(input, { target: { value: source } });
+  const assertBlocked = () => {
+    const loading = screen.getByRole('button', { name: '正在读取…' });
+    expect(loading).toHaveAccessibleDescription('正在读取 AI 配置…');
+    expect(loading).toBeDisabled();
+    expect(loading).not.toHaveAttribute('aria-keyshortcuts');
+    fireEvent.click(loading);
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    fireEvent.submit(screen.getByRole('form', { name: '业务原文' }));
+    expect(start).not.toHaveBeenCalled();
+    expect(input).toHaveValue(source);
+  };
+  assertBlocked();
+  await act(async () => read.reject(new Error('IPC unavailable')));
+  expect(screen.getByText('未能读取 AI 配置。')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '配置 AI' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(input).toHaveFocus();
+  assertBlocked();
+  await act(async () => retry.resolve(aiConfigStatus()));
+  expect(start).not.toHaveBeenCalled();
+  expect(input).toHaveValue(source);
+  fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
+  await waitFor(() => expect(input).toHaveValue(''));
+  expect(start).toHaveBeenCalledExactlyOnceWith({
+    name: '新履约模型',
+    initialPrompt: source,
+    startAiDraft: true,
+  });
+});
+
+it('offers a local handoff on a failed model read without mistaking it for missing configuration', async () => {
+  const api = installDesktopApi({ createResult: created(suggestedPath) });
+  api.aiConfig.getStatus = async () => ({ ...unconfigured, error: '读取失败' });
+  const start = vi.spyOn(api.projects, 'startDraft');
+  renderWithAi();
+  const button = await screen.findByRole('button', { name: '带入工作台' });
+  expect(button).toHaveAccessibleDescription(/未能读取 AI 配置.*不会发送给 AI/);
+  expect(screen.getByRole('button', { name: '重试' })).toBeEnabled();
+  expect(screen.queryByText('未配置 AI')).toBeNull();
+  const input = screen.getByRole('textbox', { name: '业务原文' });
+  fireEvent.change(input, { target: { value: source } });
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+  await waitFor(() => expect(input).toHaveValue(''));
+  expect(start).toHaveBeenCalledExactlyOnceWith({
+    name: '新履约模型',
+    initialPrompt: source,
+    startAiDraft: false,
+  });
+});
+
 it('focuses the composer with the shortcut and submits only an explicit, IME-safe request', async () => {
   const api = installDesktopApi({
     projects: [projectSummary()],
@@ -427,10 +497,12 @@ it('focuses the composer with the shortcut and submits only an explicit, IME-saf
   const input = screen.getByRole('textbox', { name: '业务原文' });
   expect(input).toHaveFocus();
   fireEvent.change(input, { target: { value: source } });
+  await screen.findByRole('button', { name: '整理成业务故事' });
   fireEvent.keyDown(input, { key: 'Enter' });
   fireEvent.keyDown(input, { key: 'Enter', metaKey: true, isComposing: true });
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true, keyCode: 229 });
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true, repeat: true });
   expect(open).not.toHaveBeenCalled();
-  await screen.findByText(/原文会发送给已配置的 AI/);
   fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
   await waitFor(() =>
     expect(open).toHaveBeenCalledWith({
@@ -445,18 +517,11 @@ it('focuses the composer with the shortcut and submits only an explicit, IME-saf
 
 it('keeps the draft when configuring AI and hands the text off without auto-sending when AI is unavailable', async () => {
   const api = installDesktopApi({ createResult: created(suggestedPath) });
-  api.aiConfig.getStatus = async () =>
-    aiConfigStatus({
-      isConfigured: false,
-      activeProviderId: null,
-      activeModelId: null,
-      activeModelName: null,
-      thinkingLevel: 'off',
-      availableModels: [],
-    });
+  api.aiConfig.getStatus = async () => unconfigured;
   const open = vi.spyOn(api.projects, 'startDraft');
   renderWithAi();
-  const configure = await screen.findByRole('button', { name: '立即配置' });
+  const configure = await screen.findByRole('button', { name: '配置 AI' });
+  expect(screen.getByText('未配置 AI')).toBeVisible();
   fireEvent.change(screen.getByRole('textbox', { name: '业务原文' }), {
     target: { value: source },
   });
@@ -466,12 +531,10 @@ it('keeps the draft when configuring AI and hands the text off without auto-send
   fireEvent.keyDown(settings, { key: 'Escape' });
   await waitFor(() => expect(configure).toHaveFocus());
   expect(screen.getByRole('textbox', { name: '业务原文' })).toHaveValue(source);
-  expect(
-    screen.getByRole('button', { name: '帮我整理' }),
-  ).toHaveAccessibleDescription(
-    'AI 尚未配置。原文会带到工作台输入框，不会自动发送给 AI。',
-  );
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+  expect(open).not.toHaveBeenCalled();
+  const submit = screen.getByRole('button', { name: '带入工作台' });
+  expect(submit).toHaveAccessibleDescription('只带入输入框，不会发送给 AI。');
+  fireEvent.click(submit);
   await waitFor(() =>
     expect(open).toHaveBeenCalledWith({
       name: '新履约模型',
@@ -492,14 +555,19 @@ it('hands off the original locally when the device is offline even with AI confi
     await screen.findByText(/原文会发送给已配置的 AI/);
     online.mockReturnValue(false);
     fireEvent(window, new Event('offline'));
-    const submit = screen.getByRole('button', { name: '帮我整理' });
-    expect(submit).toHaveAccessibleDescription(
-      '当前离线。原文会带到工作台输入框，不会自动发送给 AI。',
-    );
-    fireEvent.change(screen.getByRole('textbox', { name: '业务原文' }), {
-      target: { value: source },
-    });
-    fireEvent.click(submit);
+    const submit = screen.getByRole('button', { name: '带入工作台' });
+    expect(submit).toHaveAccessibleDescription(/当前离线.*不会发送给 AI/);
+    const input = screen.getByRole('textbox', { name: '业务原文' });
+    fireEvent.change(input, { target: { value: source } });
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    expect(
+      screen.getByRole('button', { name: '整理成业务故事' }),
+    ).toBeEnabled();
+    expect(start).not.toHaveBeenCalled();
+    online.mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith({
         name: '新履约模型',
@@ -522,13 +590,13 @@ it('retains the original after a failed handoff and retries only on request', as
   await screen.findByText(/原文会发送给已配置的 AI/);
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(
     '暂时无法打开工作台。',
   );
   expect(input).toHaveValue(source);
   expect(start).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
   await waitFor(() => expect(input).toHaveValue(''));
   expect(start).toHaveBeenNthCalledWith(2, {
     name: '新履约模型',
@@ -573,7 +641,7 @@ it('starts modeling with the edited document text, not the original file content
   await screen.findByText(/原文会发送给已配置的 AI/);
   const edited = `${source}\n客户签收确认函后生效。`;
   fireEvent.change(input, { target: { value: edited } });
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
   await waitFor(() =>
     expect(startDraft).toHaveBeenCalledWith({
       name: '新履约模型',
@@ -668,7 +736,7 @@ it.each([
     expect(startDraft).not.toHaveBeenCalled();
 
     const initialPrompt = input.value;
-    fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+    fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
     await waitFor(() =>
       expect(startDraft).toHaveBeenCalledWith({
         name: '新履约模型',

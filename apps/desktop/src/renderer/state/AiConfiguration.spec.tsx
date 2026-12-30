@@ -6,6 +6,7 @@ import {
 } from '@evidence/desktop-testing/desktopApi';
 import type { AiConfigStatus } from '@evidence/desktop-contracts/aiConfig';
 import { AiConfigurationProvider, useAiConfiguration } from './AiConfiguration';
+import { AiModelStatusPill } from '../components/settings/AiModelStatusPill';
 const empty = aiConfigStatus({
   isConfigured: false,
   activeProviderId: null,
@@ -23,6 +24,36 @@ const Harness = () => {
   );
 };
 describe('AI application shell', () => {
+  it('distinguishes a rejected read from loading and keeps a newer settings change ahead of a late retry', async () => {
+    const api = installDesktopApi();
+    const retry = Promise.withResolvers<AiConfigStatus>();
+    api.aiConfig.getStatus = vi.fn().mockRejectedValue(new Error('IPC failed'));
+    api.aiConfig.reload = () => retry.promise;
+    let publish!: (status: AiConfigStatus) => void;
+    api.aiConfig.onChanged = (listener) => {
+      publish = listener;
+      return vi.fn();
+    };
+    const Retry = () => {
+      const ai = useAiConfiguration();
+      return ai?.readError && <button onClick={ai.retry}>重试</button>;
+    };
+    render(
+      <AiConfigurationProvider>
+        <AiModelStatusPill />
+        <Retry />
+      </AiConfigurationProvider>,
+    );
+    const model = screen.getByRole('button', { name: '配置大模型' });
+    const retryButton = await screen.findByRole('button', { name: '重试' });
+    expect(model).toHaveTextContent('AI · 配置异常');
+    fireEvent.click(retryButton);
+    expect(model).toHaveTextContent('AI · 正在检测');
+    act(() => publish(aiConfigStatus({ activeModelName: '新模型' })));
+    await act(async () => retry.reject(new Error('late rejection')));
+    expect(model).toHaveTextContent('新模型');
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  });
   it('onboards a clean installation via shortcut, updates on change and unsubscribes', async () => {
     const api = installDesktopApi();
     api.aiConfig.getStatus = async () => empty;

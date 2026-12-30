@@ -7,7 +7,7 @@ import {
   type Ref,
 } from 'react';
 import { Paperclip, Sparkles } from 'lucide-react';
-import { Button, Card, Textarea } from '@evidence/desktop-ui-kit';
+import { Badge, Button, Card, Textarea } from '@evidence/desktop-ui-kit';
 import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
 import { businessPresets } from '@evidence/model-core';
 import { BusinessMatchPreview } from './BusinessMatchPreview';
@@ -16,6 +16,7 @@ import { DEFAULT_PROJECT_NAME } from './projectLocation';
 import { sourceLimitError } from '../../../businessSource';
 import { LocalSourceStatus } from '../LocalSourceStatus';
 import { SourceReplacement } from '../SourceReplacement';
+import { useAiConfiguration } from '../../state/AiConfiguration';
 
 export interface ComposerHandle {
   focus: () => void;
@@ -34,19 +35,29 @@ const subscribeToConnection = (update: () => void) => {
 };
 const isOnline = () => navigator.onLine;
 
+function useDraftAction() {
+  const ai = useAiConfiguration();
+  const online = useSyncExternalStore(subscribeToConnection, isOnline);
+  if (ai?.readError) return { kind: 'failed', retry: ai.retry } as const;
+  if (!ai?.status) return { kind: 'loading' } as const;
+  if (!online) return { kind: 'offline' } as const;
+  if (ai.aiConfigured) return { kind: 'send' } as const;
+  return {
+    kind: 'configure',
+    label: ai.status.notice ? '模型不可用' : '未配置 AI',
+    open: ai.openSettings,
+  } as const;
+}
+
 export function DashboardAiComposer({
   ref,
   disabled,
-  aiConfigured,
-  configureAi,
   shortcut,
   onCreated,
   onBusyChange,
 }: {
   ref: Ref<ComposerHandle>;
   disabled: boolean;
-  aiConfigured: boolean;
-  configureAi?: { notice: string; open: () => void };
   shortcut: string;
   onCreated: (project: EvidenceProjectSummary) => void;
   onBusyChange: (busy: boolean) => void;
@@ -57,7 +68,7 @@ export function DashboardAiComposer({
   const [busy, setBusy] = useState<'reading' | 'creating'>();
   const [error, setError] = useState<string>();
   const [examplesOpen, setExamplesOpen] = useState(false);
-  const online = useSyncExternalStore(subscribeToConnection, isOnline);
+  const action = useDraftAction();
   const pending = useRef(false);
   const source = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -66,8 +77,9 @@ export function DashboardAiComposer({
   const hasSource = Boolean(content.trim());
   const lengthError = sourceLimitError(content);
   const blocked = disabled || Boolean(busy);
-  const willSend = online && aiConfigured;
-  const localNotice = online ? (configureAi?.notice ?? '') : '当前离线。';
+  const loading = action.kind === 'loading';
+  const willSend = action.kind === 'send';
+  const canSubmit = !loading && !blocked && hasSource && !lengthError;
   const focus = () => source.current?.focus();
 
   const updateSource = (text: string, originName?: string) => {
@@ -111,7 +123,7 @@ export function DashboardAiComposer({
   }));
 
   const submit = async () => {
-    if (blocked || !hasSource || lengthError || pending.current) return;
+    if (!canSubmit || pending.current) return;
     pending.current = true;
     onBusyChange(true);
     setBusy('creating');
@@ -146,13 +158,29 @@ export function DashboardAiComposer({
             void submit();
           }}
         >
-          <label
-            id={`${sourceId}-label`}
-            htmlFor={sourceId}
-            className="text-sm font-semibold"
-          >
-            业务原文
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              id={`${sourceId}-label`}
+              htmlFor={sourceId}
+              className="text-sm font-semibold"
+            >
+              业务原文
+            </label>
+            {action.kind === 'configure' && (
+              <>
+                <Badge variant="warning">{action.label}</Badge>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={blocked}
+                  onClick={action.open}
+                >
+                  配置 AI
+                </Button>
+              </>
+            )}
+          </div>
           <Textarea
             ref={source}
             id={sourceId}
@@ -184,7 +212,8 @@ export function DashboardAiComposer({
                 event.keyCode !== 229
               ) {
                 event.preventDefault();
-                if (!event.repeat) event.currentTarget.form?.requestSubmit();
+                if (canSubmit && !event.repeat)
+                  event.currentTarget.form?.requestSubmit();
               }
             }}
           />
@@ -206,11 +235,6 @@ export function DashboardAiComposer({
               {lengthError}
             </p>
           )}
-          <LocalSourceStatus
-            root={null}
-            text={content}
-            restore={updateSource}
-          />
           {suggestion && (
             <SourceReplacement
               title="用示例替换当前原文？"
@@ -239,7 +263,7 @@ export function DashboardAiComposer({
               {error}
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="file"
               ref={picker}
@@ -261,38 +285,73 @@ export function DashboardAiComposer({
               <Paperclip aria-hidden="true" data-icon="inline-start" />
               添加资料
             </Button>
-            <Button
-              type="submit"
-              size="md"
-              disabled={blocked || !hasSource || !!lengthError}
-              loading={busy === 'creating'}
-              aria-describedby={sourceHintId}
-              aria-keyshortcuts={
-                shortcut === '⌘' ? 'Meta+Enter' : 'Control+Enter'
-              }
-            >
-              <Sparkles aria-hidden="true" data-icon="inline-start" />
-              帮我整理
-              <span aria-hidden="true">{shortcut}↵</span>
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p id={sourceHintId} className="text-xs text-muted-foreground">
-              {willSend
-                ? '点击「帮我整理」后，输入框中的原文会发送给已配置的 AI。'
-                : `${localNotice}原文会带到工作台输入框，不会自动发送给 AI。`}
-            </p>
-            {configureAi && (
+            <LocalSourceStatus
+              root={null}
+              text={content}
+              restore={updateSource}
+            />
+            <div className="ml-auto flex items-center gap-2">
+              {action.kind === 'failed' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={blocked}
+                  aria-describedby={sourceHintId}
+                  onClick={() => {
+                    action.retry();
+                    focus();
+                  }}
+                >
+                  重试
+                </Button>
+              )}
               <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={configureAi.open}
+                type="submit"
+                size="md"
+                disabled={!canSubmit}
+                loading={busy === 'creating'}
+                aria-describedby={sourceHintId}
+                aria-keyshortcuts={
+                  loading
+                    ? undefined
+                    : shortcut === '⌘'
+                      ? 'Meta+Enter'
+                      : 'Control+Enter'
+                }
               >
-                立即配置
+                {willSend && (
+                  <Sparkles aria-hidden="true" data-icon="inline-start" />
+                )}
+                {loading
+                  ? '正在读取…'
+                  : willSend
+                    ? '整理成业务故事'
+                    : '带入工作台'}
+                {!loading && <span aria-hidden="true">{shortcut}↵</span>}
               </Button>
-            )}
+            </div>
           </div>
+          <p
+            id={sourceHintId}
+            role="status"
+            className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+          >
+            {loading && '正在读取 AI 配置…'}
+            {willSend && '原文会发送给已配置的 AI，用于生成第一版故事。'}
+            {action.kind === 'failed' && (
+              <>
+                <span className="text-destructive">未能读取 AI 配置。</span>
+                只把原文带入工作台，不会发送给 AI。
+              </>
+            )}
+            {action.kind === 'configure' && '只带入输入框，不会发送给 AI。'}
+            {action.kind === 'offline' && (
+              <>
+                <Badge>当前离线</Badge>
+                只带入输入框，不会发送给 AI。恢复连接后可手动发送。
+              </>
+            )}
+          </p>
         </form>
       </Card>
       <details onToggle={(event) => setExamplesOpen(event.currentTarget.open)}>

@@ -11,14 +11,13 @@ export const AiModelStatusPill = ({
 }) => {
   const ai = useAiConfiguration();
   if (!ai) return null;
-  const label =
-    ai.status === null
+  const label = ai.readError
+    ? 'AI · 配置异常'
+    : ai.status === null
       ? 'AI · 正在检测'
-      : ai.status.error
-        ? 'AI · 配置异常'
-        : ai.aiConfigured
-          ? (ai.status.activeModelName ?? ai.status.activeModelId)
-          : 'AI · 未配置';
+      : ai.aiConfigured
+        ? (ai.status.activeModelName ?? ai.status.activeModelId)
+        : 'AI · 未配置';
 
   if (compact) {
     return (

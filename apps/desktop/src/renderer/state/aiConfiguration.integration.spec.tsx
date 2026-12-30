@@ -14,7 +14,11 @@ import {
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import type { AiConfigStatus } from '@evidence/desktop-contracts/aiConfig';
 import { AiConfigurationProvider } from './AiConfiguration';
-import { selectCanvasFlow } from '../../../tests/editorScreenFixture';
+import {
+  openCanvasFlowReview,
+  showEngineering,
+  showStoryDetails,
+} from '../../../tests/editorScreenFixture';
 import { spyModelingRequests } from '../../../tests/modelingFixture';
 import { EditorScreen } from '../screens/EditorScreen';
 
@@ -54,8 +58,9 @@ const setup = async () => {
 };
 
 describe('AI model onboarding integration', () => {
-  it('enables canvas storming when a configured model becomes available', async () => {
+  it('keeps the business question through setup and sends it read-only when a model becomes available', async () => {
     const { api, publishStatus, modeling } = await setup();
+    expect(screen.getByRole('radio', { name: '业务视角' })).toBeChecked();
     fireEvent.keyDown(window, { key: 'k', metaKey: true, shiftKey: true });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('业务场景'), {
@@ -80,27 +85,34 @@ describe('AI model onboarding integration', () => {
       ),
     );
     await waitFor(() => expect(send).toBeEnabled());
-    expect(
-      screen.getByRole('button', { name: '配置大模型' }),
-    ).toHaveTextContent('Flash Gateway');
+    expect(screen.getByRole('radio', { name: '先讨论' })).toBeChecked();
     expect(screen.getByLabelText('业务场景')).toHaveValue('澄清付款条件');
+    expect(modeling.starts).toEqual([]);
     fireEvent.click(send);
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
     expect(modeling.starts[0]).toMatchObject({
-      action: { kind: 'prompt', text: '澄清付款条件' },
+      mode: 'R',
+      action: { kind: 'prompt', text: '澄清付款条件', business: true },
     });
+    await showEngineering();
+    expect(
+      screen.getByRole('button', { name: '配置大模型' }),
+    ).toHaveTextContent('Flash Gateway');
     expect(api.calls.open).toHaveLength(1);
     expect(api.calls.persistence).toEqual([]);
   });
   it('plays recorded narration and baseline prose with no AI configured', async () => {
     const { modeling } = await setup();
-    await selectCanvasFlow();
-    await screen.findByRole('article', { name: '业务单据' });
-    expect(screen.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
+    await openCanvasFlowReview();
+    const story = await showStoryDetails();
+    expect(
+      await story.findByRole('article', { name: '业务单据' }),
+    ).toHaveTextContent('采购协议');
+    expect(story.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
       '双方签署采购协议。',
     );
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    expect(screen.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
+    fireEvent.click(story.getByRole('button', { name: '下一步' }));
+    expect(story.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
       '交付请求',
     );
     expect(modeling.starts).toEqual([]);

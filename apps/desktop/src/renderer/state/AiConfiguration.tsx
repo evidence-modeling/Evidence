@@ -22,6 +22,8 @@ type SettingsWorkspace = Pick<EvidenceProjectSummary, 'rootPath' | 'name'>;
 
 const AiConfigurationContext = createContext<{
   status: AiConfigStatus | null;
+  readError: boolean;
+  retry: () => void;
   aiConfigured: boolean;
   openSettings: () => void;
   openUnifiedSettings: () => void;
@@ -36,7 +38,10 @@ export const AiConfigurationProvider = ({
 }: {
   children: ReactNode;
 }) => {
-  const [status, setStatus] = useState<AiConfigStatus | null>(null);
+  const [result, setStatus] = useState<AiConfigStatus | 'failed' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const status = result === 'failed' ? null : result;
+  const readError = result === 'failed' || Boolean(status?.error);
   const [settingsRequest, setSettingsRequest] = useState<{
     tab: SettingsTab;
     open: boolean;
@@ -68,28 +73,33 @@ export const AiConfigurationProvider = ({
   ]);
   useEffect(() => {
     let active = true;
-    let changed = false;
     const api = window.evidenceAPI.aiConfig;
     const unsubscribe = api.onChanged((next) => {
-      changed = true;
       if (active) setStatus(next);
     });
-    void api
-      .getStatus()
-      .then((next) => {
-        if (active && !changed) setStatus(next);
-      })
-      .catch(() => undefined);
+    const finish = (next: AiConfigStatus | 'failed') => {
+      // A settings change may have supplied a newer status while reading.
+      if (active) setStatus((current) => current ?? next);
+    };
+    // The native service caches the model read, including failures.
+    void (attempt ? api.reload() : api.getStatus()).then(finish, () =>
+      finish('failed'),
+    );
     return () => {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [attempt]);
   return (
     <AiConfigurationContext.Provider
       value={{
         status,
-        aiConfigured: status?.isConfigured === true,
+        readError,
+        retry: () => {
+          setStatus(null);
+          setAttempt((current) => current + 1);
+        },
+        aiConfigured: !readError && status?.isConfigured === true,
         openSettings,
         openUnifiedSettings,
         setWorkspace,

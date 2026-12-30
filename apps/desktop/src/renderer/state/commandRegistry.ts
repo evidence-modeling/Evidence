@@ -298,7 +298,7 @@ export const commandDefinitions = {
     scope: 'editing',
   },
   'dashboard.composer': {
-    title: '聚焦首页 AI 输入',
+    title: '聚焦业务原文',
     keys: commandKeys.focusDashboardComposer,
     scope: 'editing',
   },

@@ -29,14 +29,12 @@ import {
 } from '../components/dashboard/RecentProjectsSection';
 import { BusinessStarters } from '../components/dashboard/BusinessStarters';
 import { businessStarters } from '../components/dashboard/starterCatalog';
-import { useAiConfiguration } from '../state/AiConfiguration';
 import { loadAppPreferences } from '../state/appPreferences';
 
 const messageOf = (cause: unknown, fallback: string) =>
   cause instanceof Error ? cause.message : fallback;
 
 export function DashboardScreen() {
-  const ai = useAiConfiguration();
   const isMac = window.evidenceAPI.system.platform === 'darwin';
   const shortcut = isMac ? '⌘' : 'Ctrl+';
   const composer = useRef<ComposerHandle>(null);
@@ -298,18 +296,6 @@ export function DashboardScreen() {
             <DashboardAiComposer
               ref={composer}
               disabled={openingPath !== undefined}
-              aiConfigured={ai?.aiConfigured === true}
-              configureAi={
-                ai?.status && !ai.aiConfigured
-                  ? {
-                      notice:
-                        ai.status.error || ai.status.notice
-                          ? 'AI 配置不可用。'
-                          : 'AI 尚未配置。',
-                      open: ai.openSettings,
-                    }
-                  : undefined
-              }
               shortcut={shortcut}
               onCreated={rememberProject}
               onBusyChange={setComposerBusy}
