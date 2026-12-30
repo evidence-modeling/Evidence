@@ -3,11 +3,7 @@ import { cn, DisclosureContent } from '@evidence/desktop-ui-kit';
 import type { AggregateStory } from '@evidence/schema';
 import type { SupportingService } from '../../model/supportingStorySources';
 import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
-import {
-  rowClass,
-  chevronClass,
-  headingClass,
-} from './flowNavigatorRailStyles';
+import { rowClass, chevronClass } from './flowNavigatorRailStyles';
 
 type FlowNavigatorSupportingDomain = {
   id: string;
@@ -47,10 +43,8 @@ export function FlowNavigatorSupportingRows({
 }) {
   if ((!onOpenDomain || !supportingDomains.length) && !visibleServices.length)
     return null;
-  const title = '支撑域';
   return (
-    <section data-no-motion={filtered || undefined} aria-label={title}>
-      <h3 className={headingClass}>{title}</h3>
+    <div data-no-motion={filtered || undefined}>
       {onOpenDomain &&
         supportingDomains.map(({ id, label, stories }) => (
           <div key={id}>
@@ -96,14 +90,15 @@ export function FlowNavigatorSupportingRows({
           </div>
         ))}
       {visibleServices.map(({ id, label, credentials }) => {
-        const open = contextOverrides.get(id) ?? disclosure?.expanded === true;
+        const key = `service:${id}`;
+        const open = contextOverrides.get(key) ?? disclosure?.expanded === true;
         return (
           <div key={id}>
             <button
               type="button"
               className={cn(rowClass, 'flex items-center gap-2')}
               aria-expanded={open}
-              onClick={() => onContextToggle(id, !open)}
+              onClick={() => onContextToggle(key, !open)}
             >
               <ChevronRight
                 aria-hidden="true"
@@ -134,6 +129,6 @@ export function FlowNavigatorSupportingRows({
           </div>
         );
       })}
-    </section>
+    </div>
   );
 }

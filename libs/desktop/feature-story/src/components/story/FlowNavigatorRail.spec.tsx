@@ -22,6 +22,19 @@ import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
 import type { DomainStoryAST, StorySet } from '@evidence/schema';
 import { FlowNavigatorRail } from './FlowNavigatorRail';
 
+function expandGroup(name = '履约故事') {
+  const button = screen.getByRole('button', {
+    name: new RegExp(`^${name} \\d+$`),
+  });
+  if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
+  return button;
+}
+function showFilters() {
+  fireEvent.click(
+    screen.getByRole('button', { name: '筛选故事', expanded: false }),
+  );
+}
+
 describe('FlowNavigatorRail', () => {
   it('shows branches at their resolved parent sequences and dispatches flow, preview and step selections', () => {
     const doc = createDesktopStoryFixture();
@@ -56,6 +69,8 @@ describe('FlowNavigatorRail', () => {
     };
     const { rerender } = render(<FlowNavigatorRail {...props} />);
     const root = screen.getByRole('complementary', { name: '业务流' });
+    expect(within(root).queryByRole('tree')).toBeNull();
+    expandGroup();
     const tree = within(root).getByRole('tree');
     const items = within(tree).getAllByRole('treeitem');
     expect(items[0]).toHaveTextContent(main.title);
@@ -77,7 +92,7 @@ describe('FlowNavigatorRail', () => {
     const branchButton = within(tree).getByRole('treeitem', {
       name: '违约 · 逾期交货 · HTTP 绑定 3/3 · 已编译 3/3',
     });
-    expect(branchButton).toHaveTextContent('HTTP 绑定 3/3 · 已编译 3/3');
+    expect(branchButton).not.toHaveTextContent('HTTP 绑定');
     expect(branchButton).toHaveAttribute(
       'title',
       expect.stringContaining('自第 2 步转入'),
@@ -89,6 +104,27 @@ describe('FlowNavigatorRail', () => {
     expect(screen.queryByText('流程步骤')).toBeNull();
     fireEvent.click(branchButton);
     expect(onSelectFlow).toHaveBeenLastCalledWith('late');
+    rerender(<FlowNavigatorRail {...props} selectedStoryId={main.id} />);
+    const parent = within(tree).getByRole('treeitem', {
+      name: new RegExp(main.title),
+    });
+    act(() => parent.focus());
+    fireEvent.keyDown(parent, { key: 'ArrowLeft' });
+    fireEvent.keyUp(parent, { key: 'ArrowLeft' });
+    expect(parent).toHaveAttribute('aria-expanded', 'false');
+    rerender(
+      <FlowNavigatorRail
+        {...props}
+        engineering={false}
+        selectedStoryId={main.id}
+      />,
+    );
+    expect(screen.queryByRole('tree')).toBeNull();
+    rerender(<FlowNavigatorRail {...props} selectedStoryId={main.id} />);
+    expect(
+      screen.getByRole('treeitem', { name: new RegExp(main.title) }),
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('treeitem', { name: /逾期交货/ })).toBeNull();
   });
 
   it('keeps one navigation identity while exposing engineering-only story groups', () => {
@@ -185,6 +221,7 @@ describe('FlowNavigatorRail', () => {
         onPreviewStep={vi.fn()}
       />,
     );
+    expandGroup();
     const tree = screen.getByRole('tree');
     expect(
       within(tree)
@@ -243,6 +280,7 @@ describe('FlowNavigatorRail', () => {
     expect(screen.queryByRole('treeitem')).toBeNull();
     expect(screen.getByRole('button', { name: /办理重试/ })).toBeVisible();
     expect(screen.getByRole('button', { name: '折叠全部' })).toBeDisabled();
+    showFilters();
     chooseOption(
       screen.getByRole('combobox', { name: '流程类型' }),
       '领域故事',
@@ -347,6 +385,7 @@ describe('FlowNavigatorRail', () => {
         onPreviewStep={vi.fn()}
       />,
     );
+    expandGroup();
     fireEvent.click(screen.getByRole('button', { name: /pre-context/ }));
     expect(
       screen.getByRole('treeitem', { name: /签约前 · 前期故事/ }),
@@ -355,12 +394,19 @@ describe('FlowNavigatorRail', () => {
       screen.getByRole('treeitem', {
         name: '主线 · 采购履约流 · HTTP 绑定 1/1 · 编译未核对',
       }),
-    ).toHaveTextContent('HTTP 绑定 1/1 · 编译未核对');
+    ).toHaveAttribute(
+      'title',
+      expect.stringContaining('HTTP 绑定 1/1 · 编译未核对'),
+    );
     expect(
       screen.getByRole('treeitem', {
         name: '片段 · 支撑故事 · HTTP 绑定 1/1 · 已编译 0/1',
       }),
-    ).toHaveTextContent('HTTP 绑定 1/1 · 已编译 0/1');
+    ).toHaveAttribute(
+      'title',
+      expect.stringContaining('HTTP 绑定 1/1 · 已编译 0/1'),
+    );
+    showFilters();
     expect(screen.getByRole('searchbox')).toBeVisible();
     const unready = screen.getByRole('button', { name: '仅未就绪' });
     fireEvent.click(unready);
@@ -451,6 +497,7 @@ describe('FlowNavigatorRail', () => {
       />
     );
     const { rerender } = render(rail(true));
+    showFilters();
     const type = () => screen.getByRole('combobox', { name: '流程类型' });
     const input = () => screen.getByRole('searchbox');
     const enter = (value: string) =>
@@ -533,6 +580,7 @@ describe('FlowNavigatorRail', () => {
         onPreviewStep={vi.fn()}
       />,
     );
+    expandGroup();
     const selected = screen.getByRole('treeitem', {
       selected: true,
       name: new RegExp(main.title),
@@ -792,19 +840,17 @@ describe('FlowNavigatorRail', () => {
     const engineering = within(
       screen.getByRole('complementary', { name: '业务流' }),
     );
+    expect(engineering.queryByRole('treeitem')).toBeNull();
+    expandGroup('领域故事');
     fireEvent.click(engineering.getByRole('button', { name: '顾客档案' }));
     expect(open).toHaveBeenCalledWith('customer');
-    expect(engineering.queryByRole('region', { name: '履约故事' })).toBeNull();
+    expect(expandGroup()).toHaveAccessibleName('履约故事 1');
     const details = within(
       engineering.getByRole('region', { name: '履约详情导航' }),
     );
-    fireEvent.click(
-      details.getByRole('button', {
-        name: new RegExp(graph.title),
-        pressed: false,
-      }),
-    );
-    expect(props.onSelectFlow).toHaveBeenCalledWith(graph.id);
+    expect(engineering.getAllByText(graph.title)).toHaveLength(1);
+    fireEvent.click(details.getByRole('button', { name: graph.title }));
+    expect(open).toHaveBeenLastCalledWith(graph.id);
     fireEvent.click(
       details.getByRole('treeitem', { name: new RegExp(graph.title) }),
     );
@@ -846,6 +892,7 @@ describe('FlowNavigatorRail', () => {
       expanded: true,
       current: 'page',
     });
+    expandGroup();
     const fulfillmentRow = rail.getByRole('button', {
       name: fulfillment.title,
       expanded: false,
@@ -866,6 +913,13 @@ describe('FlowNavigatorRail', () => {
     fireEvent.click(rail.getByRole('button', { name: '折叠全部' }));
     expect(domainRow).toHaveAttribute('aria-expanded', 'false');
     expect(rail.queryByRole('list', { name: '故事步骤' })).toBeNull();
+    expandGroup();
+    fireEvent.click(
+      rail.getByRole('button', {
+        name: new RegExp(graph.primaryContextRef),
+        expanded: false,
+      }),
+    );
     fireEvent.click(fulfillmentRow);
     expect(open).toHaveBeenLastCalledWith(fulfillment.id);
     const sources = { set, open, current: fulfillment };
@@ -915,6 +969,115 @@ describe('FlowNavigatorRail', () => {
     expect(screen.queryByText(fulfillment.title)).toBeNull();
     expect(screen.queryByRole('list', { name: '故事步骤' })).toBeNull();
     expect(screen.getByRole('list', { name: '故事分幕' })).toBeVisible();
+  });
+
+  it('keeps only visible favorites and preserves manual groups across lenses', () => {
+    const { graph, set } = sourceNavigationFixture();
+    const favorites = new Map<string, 'flow' | 'source'>([
+      ['sale', 'source'],
+      ['customer', 'source'],
+      [graph.id, 'flow'],
+    ]);
+    const open = vi.fn(() => true);
+    const onLocate = vi.fn();
+    const index = buildStorySearchIndex({
+      sources: set,
+      engineering: true,
+      records: createWorkspaceSearchRecords(
+        createDomainGraph(createDesktopStoryFixture()),
+        [storyFlow(graph.id)],
+      ),
+      progress: new Map(),
+      diagnostics: new Map(),
+      inbox: [],
+      contexts: new Map(),
+    });
+    const rail = (engineering: boolean) => (
+      <FlowNavigatorRail
+        engineering={engineering}
+        sources={{
+          set,
+          open,
+          current: set.businessStories[0],
+          sectionId: 'after',
+        }}
+        stories={[graph]}
+        favorites={favorites}
+        searchIndex={index}
+        selectedStoryId={null}
+        onSelectFlow={vi.fn()}
+        onLocate={onLocate}
+        onPreviewStep={vi.fn()}
+        contextKinds={new Map([['profile', 'domain']])}
+        onOpenDomain={vi.fn()}
+      />
+    );
+    const { rerender } = render(rail(false));
+    const saved = () => within(screen.getByRole('region', { name: '收藏' }));
+    expect(
+      saved()
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['收藏', '销售']);
+    fireEvent.click(saved().getByRole('button', { name: '销售' }));
+    expect(open).toHaveBeenCalledWith('sale');
+    rerender(rail(true));
+    for (const name of ['领域故事 1', '履约故事 1', '支撑域 1'])
+      expect(
+        screen.getByRole('button', { name, expanded: false }),
+      ).toBeVisible();
+    expect(
+      screen.getByRole('button', { current: 'step' }),
+    ).toHaveAccessibleName('02 后续回访');
+    expandGroup('领域故事');
+    fireEvent.click(saved().getByRole('button', { name: graph.title }));
+    expect(onLocate).toHaveBeenCalledWith({
+      flowId: graph.id,
+      source: 'favorite',
+    });
+    rerender(rail(false));
+    expect(screen.queryByText('顾客档案')).toBeNull();
+    expect(screen.queryByText(graph.title)).toBeNull();
+    rerender(rail(true));
+    expect(
+      screen.getByRole('button', { name: '领域故事 1', expanded: true }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: '履约故事 1', expanded: false }),
+    ).toBeVisible();
+  });
+
+  it('keeps unowned journeys and derived previews reachable in fulfillment', () => {
+    const select = vi.fn();
+    const journey = {
+      ...storyFlow('independent'),
+      journey: true as const,
+      flowTitle: '独立旅程',
+    };
+    const derived = {
+      ...storyFlow('derived'),
+      source: 'structural' as const,
+      flowTitle: '结构推导',
+    };
+    render(
+      <FlowNavigatorRail
+        engineering
+        stories={[]}
+        journeys={[journey]}
+        structuralFlows={[derived]}
+        selectedStoryId={null}
+        onSelectFlow={select}
+        onPreviewStep={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /独立旅程/ })).toBeNull();
+    expect(expandGroup()).toHaveAccessibleName('履约故事 2');
+    fireEvent.click(
+      screen.getByRole('button', { name: /独立旅程/, pressed: false }),
+    );
+    expect(select).toHaveBeenLastCalledWith('independent');
+    fireEvent.click(screen.getByRole('button', { name: '结构推导' }));
+    expect(select).toHaveBeenLastCalledWith('derived');
   });
 
   it('navigates from a narrative match and clears the search only after opening', () => {
@@ -996,6 +1159,8 @@ describe('FlowNavigatorRail', () => {
     expect(
       screen.getByRole('searchbox', { name: '搜索故事、角色、字段或金额…' }),
     ).toBeVisible();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    showFilters();
     expect(screen.getByRole('combobox', { name: '流程类型' })).toBeVisible();
   });
 
@@ -1027,6 +1192,7 @@ describe('FlowNavigatorRail', () => {
     const { rerender } = render(
       <FlowNavigatorRail {...props} activeStep={1} />,
     );
+    expandGroup();
     const steps = screen.getByRole('region', { name: '当前流程步骤' });
     const longStep = within(steps).getByRole('button', {
       name: new RegExp(label),

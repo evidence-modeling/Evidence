@@ -23,6 +23,7 @@ import { EditorScreen } from './EditorScreen';
 import {
   chooseWorkbenchAction,
   commandPatch,
+  expandNavigatorGroup,
   openCanvasFlowReview,
   readyCanvas,
   showBusiness,
@@ -191,11 +192,22 @@ function receipt(
   return { started, commit, finished };
 }
 
-async function openFlowTree() {
+async function openNavigator() {
   await showEngineering();
   if (!screen.queryByRole('complementary', { name: '业务流' }))
     chooseWorkbenchAction('展开流程导航');
-  return within(await screen.findByRole('region', { name: '履约详情导航' }));
+  return within(await screen.findByRole('complementary', { name: '业务流' }));
+}
+
+async function expectSelectedJourney(title: string) {
+  const rail = await openNavigator();
+  const sources = within(
+    await rail.findByRole('region', { name: '业务故事导航' }),
+  );
+  expect(
+    await sources.findByRole('button', { name: title, expanded: true }),
+  ).toHaveAttribute('title', title);
+  return sources;
 }
 
 describe('first saved draft story', () => {
@@ -226,7 +238,9 @@ describe('first saved draft story', () => {
     expect(screen.getByText('首稿已保存。')).toBeVisible();
     expect(input).toHaveValue('接下来核对付款');
     expect(input).toHaveFocus();
-    const tree = await openFlowTree();
+    const rail = await openNavigator();
+    expandNavigatorGroup('履约故事');
+    const tree = within(rail.getByRole('region', { name: '履约详情导航' }));
     expect(
       await tree.findByRole('treeitem', { name: /采购履约流/ }),
     ).toHaveAttribute('aria-selected', 'true');
@@ -275,13 +289,8 @@ describe('first saved draft story', () => {
         expect.objectContaining({ flowId: journey.id, stepRef }),
       ),
     );
-    const tree = await openFlowTree();
-    expect(await tree.findByTitle(journey.title)).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-
-    const acts = within(await tree.findByRole('list', { name: '装配分幕' }));
+    const sources = await expectSelectedJourney(journey.title);
+    const acts = within(await sources.findByRole('list', { name: '装配分幕' }));
     expect(acts.getByRole('button', { name: /^2\..*again/ })).toHaveAttribute(
       'aria-current',
       'true',
@@ -289,6 +298,8 @@ describe('first saved draft story', () => {
     expect(
       acts.getByRole('button', { name: /^1\..*prior/ }),
     ).not.toHaveAttribute('aria-current');
+    expandNavigatorGroup('履约故事');
+    const tree = within(screen.getByRole('region', { name: '履约详情导航' }));
     const manual = await tree.findByRole('treeitem', { name: /采购履约流/ });
     fireEvent.click(manual);
     record(start, commit, finished);
@@ -300,10 +311,12 @@ describe('first saved draft story', () => {
     const edit = receipt(next, renamed, stepRef, 2);
     save(edit.commit.checkpoint.id, [], [renamed]);
     record(next, edit.started, edit.commit, edit.finished);
-    expect(await tree.findByTitle(renamed.title)).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(
+      await sources.findByRole('button', {
+        name: renamed.title,
+        expanded: false,
+      }),
+    ).toHaveAttribute('title', renamed.title);
     expect(manual).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -446,11 +459,7 @@ describe('first saved draft story', () => {
       { ...firstStory.finished, sequence: 4 },
     );
     save(firstStory.commit.checkpoint.id, [main, root], [journey]);
-    const tree = await openFlowTree();
-    expect(await tree.findByTitle(journey.title)).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expectSelectedJourney(journey.title);
   });
 
   it('uses the uniquely added journey from the checkpoint if its flow location is unavailable', async () => {
@@ -462,11 +471,7 @@ describe('first saved draft story', () => {
     record(start, started, commit, finished);
     save(commit.checkpoint.id, [main, root], [journey]);
 
-    const tree = await openFlowTree();
-    expect(await tree.findByTitle(journey.title)).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expectSelectedJourney(journey.title);
   });
 
   it('keeps the first-save handoff available after a failed modeling turn', async () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { storySources, StorySourceProjectionError } from '@evidence/model-core';
 import { expectedStoryRejectionStatus } from '@evidence/schema';
 import type {
@@ -153,6 +153,17 @@ export function useSourceStories(
     }
   }, [state.document]);
   const byId = useMemo(() => indexStories(set), [set]);
+  const [favorites, setFavorites] = useState<
+    ReadonlyMap<string, 'source' | 'flow'>
+  >(() => new Map());
+  function toggle(id: string, destination: 'source' | 'flow') {
+    setFavorites((previous) => {
+      const next = new Map(previous);
+      if (next.has(id)) next.delete(id);
+      else next.set(id, destination);
+      return next;
+    });
+  }
   const {
     sourceCursor: cursor,
     canvasLens,
@@ -211,6 +222,13 @@ export function useSourceStories(
       ? undefined
       : line;
   const operation = focused?.operation;
+  const savedSteps = useRef(new Map<string, string>());
+  useLayoutEffect(() => {
+    if (!current) return;
+    if (focused && favorites.get(current.id) === 'source')
+      savedSteps.current.set(current.id, focused.key);
+    else savedSteps.current.delete(current.id);
+  }, [current, focused, favorites]);
   const fieldName = point ? point.fieldName : requested?.fieldName;
   const field =
     operation && fieldName
@@ -351,6 +369,13 @@ export function useSourceStories(
     open,
     restore,
     cursor: requested,
+    favorites,
+    favoriteStep: (id: string) => savedSteps.current.get(id),
+    favorite: !!current && favorites.has(current.id),
+    toggleFavorite: () => {
+      if (current) toggle(current.id, 'source');
+    },
+    toggleFlowFavorite: (id: string) => toggle(id, 'flow'),
   };
 }
 export type SourceStories = ReturnType<typeof useSourceStories>;

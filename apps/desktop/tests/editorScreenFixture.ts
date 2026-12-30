@@ -70,6 +70,13 @@ export async function showEngineering() {
   return screen.findByRole('radio', { name: '工程视角', checked: true });
 }
 
+export function expandNavigatorGroup(name: '领域故事' | '履约故事' | '支撑域') {
+  const toggle = screen.getByRole('button', {
+    name: new RegExp(`^${name} \\d+$`),
+  });
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+}
+
 export const showBusiness = () =>
   fireEvent.click(screen.getByRole('radio', { name: '业务视角' }));
 
@@ -87,12 +94,28 @@ export async function readyEngineeringCanvas() {
   return screen.findByRole('group', { name: '画布工具' });
 }
 
-export async function drillIntoCanvasFlow(name = /采购履约流/) {
+async function canvasFlow(name: RegExp) {
   await showEngineering();
+  if (!screen.queryByRole('complementary', { name: '业务流' }))
+    chooseWorkbenchAction('展开流程导航');
+  const drawer = within(screen.getByRole('complementary', { name: '业务流' }));
+  expandNavigatorGroup('履约故事');
+  const graph = within(
+    await drawer.findByRole('region', { name: '履约详情导航' }),
+  );
+  return { drawer, row: await graph.findByRole('treeitem', { name }) };
+}
+
+export const selectCanvasFlow = async (name = /采购履约流/) => {
+  const { drawer, row } = await canvasFlow(name);
+  if (row.getAttribute('aria-selected') !== 'true') fireEvent.click(row);
+  return drawer;
+};
+
+export async function drillIntoCanvasFlow(name = /采购履约流/) {
   // The initial highlight is not an explicit drill-down into the graph.
-  const current = screen.queryByRole('treeitem', { name, selected: true });
-  if (current) fireEvent.click(current);
-  else await selectCanvasFlow(name);
+  const { row } = await canvasFlow(name);
+  fireEvent.click(row);
 }
 
 export async function openCanvasFlowReview(name?: RegExp) {
@@ -155,13 +178,3 @@ export const closeWorkbenchDialog = (name: '交付中心' | '业务概念词典'
       name: '关闭',
     }),
   );
-
-export const selectCanvasFlow = async (name = /采购履约流/) => {
-  await showEngineering();
-  if (!screen.queryByRole('complementary', { name: '业务流' }))
-    chooseWorkbenchAction('展开流程导航');
-  const drawer = within(screen.getByRole('complementary', { name: '业务流' }));
-  const row = await drawer.findByRole('treeitem', { name });
-  if (row.getAttribute('aria-selected') !== 'true') fireEvent.click(row);
-  return drawer;
-};

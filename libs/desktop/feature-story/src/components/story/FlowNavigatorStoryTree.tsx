@@ -2,11 +2,15 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import type { ContextKind, DomainStoryAST } from '@evidence/schema';
+import type {
+  ContextKind,
+  DomainStoryAST,
+  FulfillmentStory,
+} from '@evidence/schema';
+import { SourceRow, type SourceControls } from './FlowNavigatorSourceRows';
 import type {
   FlattenedBreachStory,
   StoryFlowGroup,
@@ -30,12 +34,15 @@ import {
 
 type FlowNavigatorSelection = {
   selectedStoryId: string | null;
+  sourceControls?: SourceControls;
+  revealedId?: string;
   onSelectFlow: (storyId: string | null) => void;
 };
 export type FlowNavigatorCoverage = { bound: number; total: number };
 export type FlowNavigatorDisclosure = { expanded: boolean };
 export type FlowNavigatorTreeRow = {
   story: DomainStoryAST;
+  source?: FulfillmentStory;
   branch?: FlattenedBreachStory;
   draft?: StoryFlowGroup['lineageStatus'];
 };
@@ -94,6 +101,8 @@ function FlowStatusDot({ progress }: { progress?: FlowPrefixProgress }) {
 
 function StoryTree({
   rows,
+  expandedBranches,
+  onExpandBranches,
   coverage,
   flowProgress,
   contextKind,
@@ -105,6 +114,8 @@ function StoryTree({
   ...controls
 }: FlowNavigatorSelection & {
   rows: readonly TreeRow[];
+  expandedBranches?: string[];
+  onExpandBranches: (ids: string[]) => void;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage: ReadonlyMap<string, Coverage>;
   contextKind?: ContextKind;
@@ -126,23 +137,28 @@ function StoryTree({
     }
     return { byId, children };
   }, [rows]);
-  const { selectedStoryId } = controls;
+  const { selectedStoryId, sourceControls } = controls;
+  const activeId = sourceControls?.sources.current?.id ?? selectedStoryId;
   const [keyboardChange, setKeyboardChange] = useState(false);
-  const previousDisclosure = useRef(disclosure);
+  const expandedItems = useMemo(
+    () =>
+      expandedBranches ??
+      (disclosure?.expanded === false
+        ? []
+        : [...children.keys()].filter(Boolean)),
+    [expandedBranches, children, disclosure],
+  );
   const [stepsReopened, setStepsReopened] = useState<Disclosure>();
   const groupId = useId();
-  const rootId = selectedStoryId
-    ? byId.get(selectedStoryId)?.branch?.rootStoryId
-    : undefined;
+  const rootId = activeId ? byId.get(activeId)?.branch?.rootStoryId : undefined;
   const selectedRootId = rootId && byId.has(rootId) ? rootId : undefined;
   const tree = useTree<TreeRow>({
     rootItemId: '',
-    initialState: {
-      expandedItems:
-        disclosure?.expanded === false
-          ? []
-          : [...children.keys()].filter(Boolean),
-    },
+    state: { expandedItems },
+    setExpandedItems: (update) =>
+      onExpandBranches(
+        typeof update === 'function' ? update(expandedItems) : update,
+      ),
     getItemName: (item) => item.getItemData().story.title,
     isItemFolder: (item) => Boolean(children.get(item.getId())?.length),
     dataLoader: {
@@ -182,20 +198,14 @@ function StoryTree({
     if (!followSelection || !selectedRootId) return;
     const root = tree.getItemInstance(selectedRootId);
     if (!root.isExpanded()) root.expand();
-  }, [tree, followSelection, selectedRootId, selectedStoryId]);
-  useLayoutEffect(() => {
-    if (!disclosure || previousDisclosure.current === disclosure) return;
-    previousDisclosure.current = disclosure;
-    tree.applySubStateUpdate(
-      'expandedItems',
-      disclosure.expanded ? [...children.keys()].filter(Boolean) : [],
-    );
-  }, [tree, disclosure, children]);
+  }, [tree, followSelection, selectedRootId, activeId]);
   const visible = new Map(tree.getItems().map((item) => [item.getId(), item]));
   const immediate = instant || keyboardChange;
   const renderSteps = (id: string) =>
     id === selectedStoryId &&
-    (disclosure?.expanded !== false || stepsReopened === disclosure)
+    (disclosure?.expanded !== false ||
+      stepsReopened === disclosure ||
+      controls.revealedId === id)
       ? selectedSteps
       : null;
   return (
@@ -234,7 +244,7 @@ function StoryTree({
             STORY_ROLE_BADGES[
               storyRoleOf(story, contextKind, terminalWorkObjectRefs)
             ];
-          return (
+          const projection = (
             <button
               {...item?.getProps()}
               key={id}
@@ -242,7 +252,14 @@ function StoryTree({
               aria-label={`${badge.label} · ${story.title} · ${deliveryLabel}`}
               aria-selected={isSelected}
               aria-owns={isFolder && expanded ? branchGroupId : undefined}
-              title={[story.title, summary].filter(Boolean).join(' · ')}
+              title={[
+                row.source && '履约投影',
+                story.title,
+                summary,
+                deliveryLabel,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               onFocus={() => item?.setFocused()}
               onClick={(event) => {
                 if (!item) return;
@@ -260,7 +277,8 @@ function StoryTree({
               className={cn(
                 rowClass,
                 'group flex min-h-9 w-auto min-w-0 items-center gap-2 border border-transparent text-[13px]',
-                id !== root && 'ms-1.5',
+                row.source && 'shrink-0 gap-1 px-1',
+                !row.source && id !== root && 'ms-1.5',
                 isSelected && selectionClass,
               )}
             >
@@ -279,13 +297,10 @@ function StoryTree({
                   </span>
                 )}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{story.title}</span>
-                <span className="block text-[10px] leading-tight font-normal wrap-anywhere text-muted-foreground tabular-nums">
-                  {deliveryLabel}
-                </span>
-              </span>
-              {!isFolder && (
+              {!row.source && (
+                <span className="min-w-0 flex-1 truncate">{story.title}</span>
+              )}
+              {(!isFolder || row.source) && (
                 <Badge
                   variant={badge.variant}
                   className="shrink-0 rounded bg-muted px-1 text-[10px] group-aria-selected:bg-surface"
@@ -305,6 +320,16 @@ function StoryTree({
                 </span>
               )}
             </button>
+          );
+          return row.source && sourceControls ? (
+            <SourceRow
+              controls={sourceControls}
+              story={row.source}
+              projection={projection}
+              projectionSelected={isSelected}
+            />
+          ) : (
+            projection
           );
         };
         return (
@@ -339,6 +364,10 @@ function StoryTree({
 }
 
 export function FlowNavigatorStoryTree({
+  expandedBranches,
+  onExpandBranches,
+  sourceControls,
+  revealedId,
   byContext,
   contextLabels,
   contextKinds,
@@ -356,6 +385,8 @@ export function FlowNavigatorStoryTree({
   filtered,
 }: FlowNavigatorSelection & {
   byContext: ReadonlyMap<string, readonly TreeRow[]>;
+  expandedBranches: ReadonlyMap<string, string[]>;
+  onExpandBranches: (context: string, ids: string[]) => void;
   contextLabels?: ReadonlyMap<string, string>;
   contextKinds?: ReadonlyMap<string, ContextKind>;
   contextOverrides: ReadonlyMap<string, boolean>;
@@ -375,7 +406,8 @@ export function FlowNavigatorStoryTree({
     <div data-no-motion={filtered || undefined}>
       {[...byContext].map(([id, rows], index) => {
         const label = contextLabels?.get(id) ?? id;
-        const selected = rows.some(({ story }) => story.id === selectedStoryId);
+        const activeId = sourceControls?.sources.current?.id ?? selectedStoryId;
+        const selected = rows.some(({ story }) => story.id === activeId);
         const expanded =
           contextOverrides.get(id) ??
           disclosure?.expanded ??
@@ -412,6 +444,10 @@ export function FlowNavigatorStoryTree({
               className="ms-6 border-s border-border ps-1.5"
             >
               <StoryTree
+                expandedBranches={expandedBranches.get(id)}
+                onExpandBranches={(ids) => onExpandBranches(id, ids)}
+                sourceControls={sourceControls}
+                revealedId={revealedId}
                 selectedStoryId={selectedStoryId}
                 onSelectFlow={onSelectFlow}
                 rows={rows}

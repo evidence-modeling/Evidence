@@ -44,6 +44,7 @@ import {
   commandPatch,
   createReadyChainStoryFixture,
   deferred,
+  expandNavigatorGroup,
   findGlossary,
   readyCanvas,
   readyEngineeringCanvas,
@@ -166,6 +167,7 @@ describe('EditorScreen', () => {
     const drawer = within(
       screen.getByRole('complementary', { name: '业务流' }),
     );
+    expandNavigatorGroup('履约故事');
     fireEvent.click(drawer.getByRole('treeitem', { name: /采购履约流/ }));
     await waitFor(() => expect(scope).toHaveTextContent('全部'));
     const canvas = container.querySelector<HTMLElement>(
@@ -220,6 +222,10 @@ describe('EditorScreen', () => {
     const reopened = within(
       screen.getByRole('complementary', { name: '业务流' }),
     );
+    expandNavigatorGroup('履约故事');
+    expect(
+      reopened.getByRole('treeitem', { name: /逾期交付/ }),
+    ).toHaveAttribute('aria-selected', 'true');
     expect(reopened.queryByRole('treeitem', { name: /拒绝交付/ })).toBeNull();
     const node = canvas.querySelector(
       '[data-node-id="6f95bdde-3c9e-530c-a110-0eb3b699638a"]',
@@ -244,6 +250,7 @@ describe('EditorScreen', () => {
     const drawer = within(
       screen.getByRole('complementary', { name: '业务流' }),
     );
+    expandNavigatorGroup('履约故事');
     fireEvent.click(drawer.getByRole('treeitem', { name: /采购履约流/ }));
     expect(
       await screen.findByRole('heading', { name: '采购履约流', level: 1 }),
@@ -291,6 +298,7 @@ describe('EditorScreen', () => {
     });
     fireEvent.click(screen.getByRole('option', { name: /库存/ }));
     await screen.findByText(/已定位.*库存/);
+    expandNavigatorGroup('履约故事');
     fireEvent.click(
       within(screen.getByRole('complementary', { name: '业务流' })).getByRole(
         'treeitem',
@@ -3401,7 +3409,7 @@ describe('EditorScreen sensors', () => {
       await screen.findByRole('option', { name: /搜索流程、步骤或字段/ }),
     );
     const search = await screen.findByRole('searchbox', {
-      name: '搜索故事、人物或凭证',
+      name: '搜索故事、角色或凭证…',
     });
     await waitFor(() => expect(search).toHaveFocus());
     fireEvent.change(search, { target: { value: '采购' } });
@@ -3436,6 +3444,7 @@ describe('EditorScreen sensors', () => {
     await showEngineering();
     chooseWorkbenchAction('展开流程导航');
     const rail = await screen.findByRole('complementary', { name: '业务流' });
+    expandNavigatorGroup('履约故事');
     const title = within(rail).getByRole('treeitem', { name: /采购履约流/ });
     act(() => title.focus());
     fireEvent.click(title);

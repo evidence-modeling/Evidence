@@ -1,4 +1,5 @@
 import { SourceStoryCards } from './SourceStoryCards';
+import { StoryHttpCoverage } from './StoryHttpCoverage';
 import type { SourceStories } from './useSourceStories';
 import type { ReactNode } from 'react';
 import { stepFindings } from './DeliveryStepContext';
@@ -128,6 +129,10 @@ export function EditorReadingStage(props: ReadingProps) {
           debug={debug}
           health={health}
           onViewConcept={glossaryNav.glossary.view}
+          onOpenProjection={(id) => {
+            if (props.playback.selectFlow(id))
+              props.annotations.showLocatedStory();
+          }}
           sourceStepRefs={sourceStepRefs}
           storyMenuItems={storyMenuItems}
           storyToolEditor={storyToolEditor}
@@ -141,6 +146,7 @@ export function EditorReadingStage(props: ReadingProps) {
 }
 
 function ProjectedStoryReview({
+  sources,
   projection,
   ai,
   surfaces,
@@ -662,6 +668,15 @@ function ProjectedStoryReview({
       }
       stageActions={
         <>
+          {checks.engineering &&
+            liveFlow &&
+            story.projection?.flowId === liveFlow.flowId &&
+            !story.stale && (
+              <StoryHttpCoverage
+                analysis={hub.currentAnalysis}
+                storyId={liveFlow.flowId}
+              />
+            )}
           {comparisonNav.openComparison &&
             story.projection?.flowId === selectedFlowId && (
               <Button
@@ -720,10 +735,10 @@ function ProjectedStoryReview({
           ),
         )
       }
-      favorite={!!selectedFlowId && playback.favorites.has(selectedFlowId)}
+      favorite={!!selectedFlowId && sources.favorites.has(selectedFlowId)}
       onToggleFavorite={
         selectedFlowId && stage.activeStory
-          ? playback.toggleFavorite
+          ? () => sources.toggleFlowFavorite(selectedFlowId)
           : undefined
       }
       nextTriage={triage.nextInStory}

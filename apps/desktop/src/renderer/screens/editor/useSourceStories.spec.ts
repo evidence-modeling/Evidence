@@ -75,9 +75,11 @@ it('restores the exact source occurrence separately from the original editing se
     ),
   );
   expect(result.current.selection).toEqual(selection);
+  act(() => result.current.toggleFavorite());
   act(() => {
     result.current.open('procurement');
   });
+  expect(result.current.favoriteStep('twice')).toBe('again#step-2');
   expect(result.current.restore(original, 'twice', key, 'removed_field')).toBe(
     false,
   );

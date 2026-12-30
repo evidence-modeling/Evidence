@@ -34,6 +34,7 @@ import {
   createReadyChainStoryFixture,
   deferred,
   drillIntoCanvasFlow,
+  expandNavigatorGroup,
   findGlossary,
   openCanvasFlowReview,
   readyCanvas,
@@ -270,6 +271,7 @@ describe('Editor playback', () => {
     const drawer = within(
       screen.getByRole('complementary', { name: '业务流' }),
     );
+    expandNavigatorGroup('履约故事');
     expect(drawer.queryByText('流程步骤')).toBeNull();
     expect(drawer.queryByRole('button', { name: '播放模拟' })).toBeNull();
     await openCanvasFlowReview();
@@ -395,18 +397,28 @@ describe('Editor playback', () => {
     await showEngineering();
     const drawer = await screen.findByRole('complementary', { name: '业务流' });
     const left = within(drawer);
-    const details = within(left.getByRole('region', { name: '履约详情导航' }));
     const sources = within(left.getByRole('region', { name: '业务故事导航' }));
     expect(sources.queryByRole('tree')).toBeNull();
-    expect(sources.getByRole('button', { name: '采购结算旅程' })).toBeVisible();
-    expect(left.getByRole('region', { name: '履约故事' })).toBeVisible();
-    const journey = details.getByRole('button', { name: /采购结算旅程.*3 幕/ });
+    const journey = sources.getByRole('button', { name: '采购结算旅程' });
+    expect(journey).toBeVisible();
+    expandNavigatorGroup('履约故事');
+    const fulfillment = left.getByRole('region', { name: '履约故事' });
+    expect(fulfillment).toBeVisible();
+    const details = within(
+      within(fulfillment).getByRole('region', { name: '履约详情导航' }),
+    );
+    expect(details.queryByRole('button', { name: /采购结算旅程/ })).toBeNull();
     const tree = details.getByRole('tree', { name: '履约详情列表' });
     expect(journey.compareDocumentPosition(tree)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    fireEvent.click(journey);
-    const acts = within(await details.findByRole('list', { name: '装配分幕' }));
+    if (journey.getAttribute('aria-expanded') === 'false')
+      fireEvent.click(journey);
+    fireEvent.click(await screen.findByRole('button', { name: '装配旅程' }));
+    const acts = within(await sources.findByRole('list', { name: '装配分幕' }));
+    expect(
+      sources.getByRole('button', { name: '采购结算旅程' }),
+    ).toHaveAttribute('aria-expanded', 'true');
     const first = acts.getByRole('button', { name: /^1\..*sub1/ });
     const second = acts.getByRole('button', { name: /^2\..*sub2/ });
     const last = acts.getByRole('button', { name: /^3\..*结算/ });
@@ -456,8 +468,10 @@ describe('Editor playback', () => {
     expect(reading.scrollTop).toBe(490);
 
     fireEvent.click(screen.getByRole('button', { name: '折叠全部' }));
-    expect(second).toHaveAttribute('aria-current', 'true');
+    expect(journey).toHaveAttribute('aria-expanded', 'false');
+    expect(sources.queryByRole('list', { name: '装配分幕' })).toBeNull();
     expect(left.queryByRole('treeitem')).toBeNull();
+    fireEvent.click(left.getByRole('button', { name: '筛选故事' }));
     chooseOption(left.getByRole('combobox', { name: '流程类型' }), '业务故事');
     expect(left.queryByRole('region', { name: '履约详情导航' })).toBeNull();
     expect(left.queryByRole('region', { name: '履约故事' })).toBeNull();
@@ -534,6 +548,7 @@ describe('Editor playback', () => {
     await readyCanvas();
     fireEvent.keyDown(window, { key: 'D', shiftKey: true });
     const left = within(screen.getByRole('complementary', { name: '业务流' }));
+    expandNavigatorGroup('履约故事');
     const right = await openChainWorkbench();
     const select = await right.findByRole('combobox', { name: '联调业务流' });
     expect(select).toHaveTextContent(`${primary.title}3/3 就绪`);

@@ -19,6 +19,7 @@ import {
   closeWorkbenchDialog,
   createReadyChainStoryFixture,
   deferred,
+  expandNavigatorGroup,
   findGlossary,
   openGlossaryList,
   openWorkbenchMenu,
@@ -35,6 +36,7 @@ import { spyModelingRequests } from '../../../tests/modelingFixture';
 
 async function openGraphReview() {
   await showEngineering();
+  expandNavigatorGroup('履约故事');
   const rail = within(
     await screen.findByRole('region', { name: '履约详情导航' }),
   );
@@ -116,6 +118,7 @@ describe('EditorScreen stage navigation', () => {
       screen.queryByRole('heading', { name: model.stories[0]!.title }),
     ).toBeNull();
     await showEngineering();
+    expandNavigatorGroup('履约故事');
     const reads = within(
       await screen.findByRole('region', { name: '履约故事' }),
     );
@@ -888,6 +891,7 @@ describe('EditorScreen stage navigation', () => {
     await showEngineering();
     await screen.findByRole('heading', { name: '直接签约' });
     const rail = within(screen.getByRole('complementary', { name: '业务流' }));
+    expandNavigatorGroup('支撑域');
     const supporting = within(rail.getByRole('region', { name: '支撑域' }));
     const expectField = async (name: string, sequence: string) => {
       const review = await screen.findByRole('region', { name: '业务故事' });
@@ -1310,7 +1314,14 @@ describe('EditorScreen stage navigation', () => {
     const rail = within(
       await screen.findByRole('complementary', { name: '业务流' }),
     );
+    expect(rail.queryByRole('combobox', { name: '流程类型' })).toBeNull();
+    expect(rail.queryByRole('button', { name: '仅未就绪' })).toBeNull();
+    fireEvent.click(rail.getByRole('button', { name: '筛选故事' }));
+    expect(rail.getByRole('button', { name: '仅未就绪' })).toBeVisible();
     const type = rail.getByRole('combobox', { name: '流程类型' });
+    chooseOption(type, '履约故事');
+    await waitFor(() => expect(type).toHaveFocus());
+    expect(rail.getByRole('treeitem', { name: /采购履约流/ })).toBeVisible();
     chooseOption(type, '业务故事');
     await waitFor(() => expect(type).toHaveFocus());
     const search = rail.getByRole('searchbox');
@@ -1360,6 +1371,8 @@ describe('EditorScreen stage navigation', () => {
     const engineering = within(
       screen.getByRole('complementary', { name: '业务流' }),
     );
+    if (!engineering.queryByRole('combobox', { name: '流程类型' }))
+      fireEvent.click(engineering.getByRole('button', { name: '筛选故事' }));
     const selector = engineering.getByRole('combobox', { name: '流程类型' });
     chooseOption(selector, '全部类型');
     await waitFor(() => expect(selector).toHaveFocus());
@@ -1401,6 +1414,7 @@ describe('EditorScreen stage navigation', () => {
     const rail = within(
       await screen.findByRole('complementary', { name: '业务流' }),
     );
+    expandNavigatorGroup('履约故事');
     const review = within(screen.getByRole('region', { name: '业务故事' }));
     if (!review.queryByRole('heading', { name: primary.title }))
       fireEvent.click(

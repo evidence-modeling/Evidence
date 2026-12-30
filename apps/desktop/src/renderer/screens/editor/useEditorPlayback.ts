@@ -44,18 +44,6 @@ export const useEditorPlayback = (
 ) => {
   const { project, document, persistenceId, session } = state;
   const workspace = project.rootPath;
-  const [favorites, setFavorites] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const toggleFavorite = () => {
-    if (!selectedFlowId) return;
-    setFavorites((current) => {
-      const next = new Set(current);
-      if (next.has(selectedFlowId)) next.delete(selectedFlowId);
-      else next.add(selectedFlowId);
-      return next;
-    });
-  };
   const {
     canvasLens,
     setCanvasLens,
@@ -538,8 +526,6 @@ export const useEditorPlayback = (
     selectFlow,
     localFlows,
     analyzedFlows,
-    favorites,
-    toggleFavorite,
   };
 };
 

@@ -11,6 +11,7 @@ import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { previewDelivery } from '@evidence/runtime';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import {
+  expandNavigatorGroup,
   readyProject,
   showEngineering,
   showBusiness,
@@ -493,10 +494,42 @@ describe('source story reading', () => {
     expect(engineering.getByText('repeat#new')).toBeVisible();
   });
 
+  it('keeps the business stories visible while engineering groups open independently', async () => {
+    project();
+    const business = within(
+      await screen.findByRole('navigation', { name: '业务故事' }),
+    );
+    expect(business.queryByRole('button', { name: '筛选故事' })).toBeNull();
+    const groups = [
+      ['领域故事', '检索出版方'],
+      ['履约故事', '采购履约流'],
+      ['支撑域', '目录'],
+    ] as const;
+    const groupName = /^(领域故事|履约故事|支撑域) \d+$/;
+    expect(business.queryByRole('button', { name: groupName })).toBeNull();
+
+    await showEngineering();
+    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
+    expect(rail.getByRole('button', { name: '采购图书' })).toBeVisible();
+    expect(
+      rail.getAllByRole('button', { name: groupName, expanded: false }),
+    ).toHaveLength(groups.length);
+    for (const [group, story] of groups) {
+      const name = new RegExp(`^${group} \\d+$`);
+      expect(rail.queryByRole('button', { name: story })).toBeNull();
+      expandNavigatorGroup(group);
+      expect(rail.getByRole('button', { name, expanded: true })).toBeVisible();
+      const section = within(rail.getByRole('region', { name: group }));
+      expect(section.getByRole('button', { name: story })).toBeVisible();
+    }
+    expect(rail.getByRole('button', { name: '采购图书' })).toBeVisible();
+  });
+
   it('opens fulfillment steps in place and allows the default card to collapse', async () => {
     project();
     await screen.findByRole('navigation', { name: '业务故事' });
     await showEngineering();
+    expandNavigatorGroup('履约故事');
     const rail = within(
       await screen.findByRole('region', { name: '履约故事' }),
     );
@@ -538,6 +571,7 @@ describe('source story reading', () => {
     );
     render(<EditorScreen rootPath="/models/catalog" />);
     await showEngineering();
+    expandNavigatorGroup('领域故事');
     const systems = within(
       await screen.findByRole('region', { name: '领域故事' }),
     );

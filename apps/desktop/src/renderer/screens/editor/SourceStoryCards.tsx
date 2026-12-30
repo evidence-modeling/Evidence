@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Button, toast } from '@evidence/desktop-ui-kit';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Star } from 'lucide-react';
 import {
   StoryDrawerBody,
   StoryDrawerFrame,
@@ -20,7 +20,9 @@ import {
 import {
   formatBusinessQuantity,
   formatBusinessTimestamp,
+  uniqueMatch,
 } from '@evidence/model-core';
+import { StoryHttpCoverage } from './StoryHttpCoverage';
 import { sourceTimeline } from './sourceTimeline';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
@@ -76,8 +78,10 @@ export function SourceStoryCards({
   debug,
   health,
   onViewConcept,
+  onOpenProjection,
 }: {
   onViewConcept: (id: string, field?: string) => void;
+  onOpenProjection: (id: string) => void;
   sources: SourceStories;
   state: EditorSessionState;
   surfaces: EditorSurfaces;
@@ -212,6 +216,25 @@ export function SourceStoryCards({
         ? '领域故事'
         : '履约故事';
   const progress = health.storyProgress.get(source.id);
+  const favoriteLabel = sources.favorite ? '取消收藏故事' : '收藏故事';
+  const projection = useMemo(() => {
+    if (!engineering || source.type === 'domain_story') return;
+    // Presentations can share a root. Only the assembly owns the journey ID.
+    const journey = source.type === 'business_story';
+    if (
+      journey &&
+      (!source.assembly || source.assembly.status === 'NEEDS_REBIND')
+    )
+      return;
+    const flow = uniqueMatch(
+      flows.filter(({ flowId }) => flowId === source.id),
+    );
+    if (flow?.source !== 'authored' || !!flow.journey !== journey) return;
+    return journey ? '装配旅程' : '履约投影';
+  }, [engineering, flows, source]);
+  const compilation = engineering
+    ? debug.flowProgress.get(source.id)
+    : undefined;
   function basis(
     line: SourceLine,
     op: NonNullable<SourceLine['operation']>,
@@ -588,10 +611,35 @@ export function SourceStoryCards({
               ref={heading}
               tabIndex={-1}
               title={source.title}
-              className="me-auto min-w-0 truncate text-[22px] leading-tight font-bold"
+              className="min-w-0 truncate text-[22px] leading-tight font-bold"
             >
               {source.title}
             </h1>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="me-auto"
+              aria-label={favoriteLabel}
+              aria-pressed={sources.favorite}
+              title={favoriteLabel}
+              onClick={sources.toggleFavorite}
+            >
+              <Star
+                aria-hidden="true"
+                className={sources.favorite ? 'size-4 fill-current' : 'size-4'}
+              />
+            </Button>
+            {projection && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => onOpenProjection(source.id)}
+              >
+                {projection}
+              </Button>
+            )}
             {engineering && cases && (
               <Button size="xs" variant="outline" onClick={() => inspect()}>
                 查看验收
@@ -601,9 +649,9 @@ export function SourceStoryCards({
           <div
             role="group"
             aria-label="流程分析"
-            className="flex min-h-6 items-center justify-between text-xs text-muted-foreground tabular-nums"
+            className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums"
           >
-            <span>
+            <span className="me-auto">
               {sources.steps.length
                 ? `共 ${sources.steps.length} 步`
                 : '仅叙述，尚无可验收的操作'}
@@ -616,6 +664,21 @@ export function SourceStoryCards({
                 </strong>{' '}
                 步
               </span>
+            )}
+            {engineering && sources.steps.length > 0 && (
+              <>
+                <StoryHttpCoverage
+                  analysis={analysis}
+                  storyId={source.id}
+                  steps={sources.steps}
+                  bindings={bindings}
+                />
+                <span>
+                  {compilation?.modelingReadyPrefixLength !== undefined
+                    ? `已编译 ${compilation.compiledCount}/${compilation.totalCount} 步`
+                    : '编译未核对'}
+                </span>
+              </>
             )}
           </div>
         </StoryDrawerHeader>

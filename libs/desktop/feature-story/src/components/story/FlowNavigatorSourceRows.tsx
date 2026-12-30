@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn, DisclosureContent } from '@evidence/desktop-ui-kit';
 import {
@@ -11,7 +11,6 @@ import {
 import { businessSections } from '../../model/storySearchSources';
 import {
   chevronClass,
-  headingClass,
   rowClass,
   selectionClass,
 } from './flowNavigatorRailStyles';
@@ -24,6 +23,7 @@ export type NavigatorSources = {
   sectionId?: string;
   stepRef?: string;
   open: (id: string, sectionId?: string, stepRef?: string) => boolean;
+  favoriteStep?: (id: string) => string | undefined;
 };
 
 export function FlowNavigatorSections({
@@ -83,98 +83,88 @@ export function FlowNavigatorSections({
   );
 }
 
-function SourceRow({
+export type SourceControls = {
+  sources: NavigatorSources;
+  expandAll: boolean;
+  currentExpanded: boolean;
+  onToggleCurrent: () => void;
+};
+
+export function SourceRow({
   story,
-  sources,
-  expanded,
-  onToggleCurrent,
+  controls: { sources, expandAll, currentExpanded, onToggleCurrent },
+  projection,
+  projectionSelected,
+  acts,
 }: {
   story: SourceStory;
-  sources: NavigatorSources;
-  expanded: boolean;
-  onToggleCurrent: () => void;
+  controls: SourceControls;
+  projection?: ReactNode;
+  projectionSelected?: boolean;
+  acts?: ReactNode;
 }) {
   const sectionListId = useId();
   const selected = sources.current?.id === story.id;
+  const expanded =
+    selected || acts ? currentExpanded : expandAll && !projectionSelected;
   const current =
     selected &&
     (!expanded || (story.type !== 'business_story' && !sources.stepRef));
   return (
-    <li>
-      <button
-        type="button"
-        className={cn(
-          rowClass,
-          'flex min-h-9 items-center gap-2 border border-transparent text-[13px]',
-          selected && 'font-semibold',
-          current && selectionClass,
-        )}
-        title={story.title}
-        aria-current={current ? 'page' : undefined}
-        aria-expanded={expanded}
-        aria-controls={sectionListId}
-        onClick={selected ? onToggleCurrent : () => sources.open(story.id)}
-      >
-        <ChevronRight
-          className={cn(chevronClass, expanded && 'rotate-90')}
-          aria-hidden="true"
-        />
-        <span className="min-w-0 truncate">{story.title}</span>
-      </button>
+    <>
+      <div className="flex min-w-0 items-center">
+        <button
+          type="button"
+          className={cn(
+            rowClass,
+            'flex min-h-9 flex-1 items-center gap-2 border border-transparent text-[13px]',
+            selected && 'font-semibold',
+            (current || acts) && selectionClass,
+          )}
+          title={story.title}
+          aria-current={current ? 'page' : undefined}
+          aria-expanded={expanded}
+          aria-controls={sectionListId}
+          onClick={selected ? onToggleCurrent : () => sources.open(story.id)}
+        >
+          <ChevronRight
+            className={cn(chevronClass, expanded && 'rotate-90')}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 truncate">{story.title}</span>
+        </button>
+        {projection}
+      </div>
       <DisclosureContent id={sectionListId} open={expanded} unmount>
-        <FlowNavigatorSections story={story} sources={sources} />
+        {acts ?? <FlowNavigatorSections story={story} sources={sources} />}
       </DisclosureContent>
-    </li>
+    </>
   );
 }
 
 export function FlowNavigatorSourceRows({
-  sources,
-  business,
-  domains,
-  fulfillments,
-  engineering,
-  expandAll,
-  currentExpanded,
-  onToggleCurrent,
+  stories,
+  controls,
+  activeJourney,
+  acts,
 }: {
-  sources: NavigatorSources;
-  business: readonly BusinessStory[];
-  domains: readonly DomainStory[];
-  fulfillments: readonly FulfillmentStory[];
-  engineering: boolean;
-  expandAll: boolean;
-  currentExpanded: boolean;
-  onToggleCurrent: () => void;
+  stories: readonly SourceStory[];
+  controls: SourceControls;
+  activeJourney?: string;
+  acts?: ReactNode;
 }) {
-  const group = (
-    heading: string,
-    stories: readonly SourceStory[],
-    label = heading,
-  ) =>
-    stories.length > 0 && (
-      <section aria-label={label}>
-        <h3 className={headingClass}>{heading}</h3>
-        <ul>
-          {stories.map((story) => (
-            <SourceRow
-              key={story.id}
-              story={story}
-              sources={sources}
-              expanded={
-                sources.current?.id === story.id ? currentExpanded : expandAll
-              }
-              onToggleCurrent={onToggleCurrent}
-            />
-          ))}
-        </ul>
-      </section>
-    );
+  if (!stories.length) return null;
   return (
-    <>
-      {group('业务故事', business, '业务故事导航')}
-      {group('领域故事', domains)}
-      {group('履约故事', fulfillments)}
-    </>
+    <ul>
+      {stories.map((story) => (
+        <li key={story.id}>
+          <SourceRow
+            story={story}
+            controls={controls}
+            acts={story.id === activeJourney ? acts : undefined}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
