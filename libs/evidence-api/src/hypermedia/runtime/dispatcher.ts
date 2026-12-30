@@ -67,7 +67,12 @@ export interface DispatchHttpRequest {
   /** Trusted causal captures from the transport adapter, including cross-context dependencies. */
   parentInstanceIds?: readonly string[];
   /** Verified by the transport. Raw role, actor, clock and grant headers are not credentials. */
-  principal?: { roleRef: string; actor?: string };
+  principal?: {
+    roleRef: string;
+    actor?: string;
+    /** Trusted isolation boundary shared by the roles in one fulfillment. */
+    partition?: string;
+  };
   /** Server-side lookup only; never a caller-provided snapshot. */
   entitlement?: RightAddress;
   recipient?: { actorRef: string; actor: string };
@@ -265,6 +270,7 @@ function bindHttpDispatcher({
     { entityRef: string; address: readonly string[] }
   >();
   const retired = new Set<string>();
+  let partitions: Map<string, string> | undefined;
   const issues = routes.some(
     (route) => route.method === 'POST' && !route.domainWrite,
   );
@@ -652,6 +658,11 @@ function bindHttpDispatcher({
       }
     }
     const parents: FactInstance[] = [];
+    const partition = request.principal?.partition;
+    const visible = (id: string) => {
+      const owner = partitions?.get(id);
+      return owner === undefined || owner === partition;
+    };
     const ancestryById = new Map<string, Set<string>>();
     const ancestorsOf = (id: string) => {
       let ancestry = ancestryById.get(id);
@@ -680,11 +691,13 @@ function bindHttpDispatcher({
         f.entityRef !== route.parameterEntityRefs[name]
       )
         return failFixed('resource.missing');
+      if (!visible(id)) return fail(rejection);
       if (parents.some((p) => !ancestorsOf(id).has(p.instanceId)))
         return failFixed('resource.missing');
       parents.push(f);
     }
     const within = (f: FactInstance) =>
+      visible(f.instanceId) &&
       parents.every(
         (p) =>
           p.instanceId === f.instanceId ||
@@ -979,6 +992,7 @@ function bindHttpDispatcher({
       return failFixed(slot.conflictCode);
     const ancestry = new Map<string, FactInstance>();
     for (const id of ids) {
+      if (!visible(id)) return fail(rejection);
       const f = runtime.get(id);
       if (!f || retired.has(id))
         return failFixed('input.invalid', { detail: 'Missing causal parent.' });
@@ -1020,6 +1034,8 @@ function bindHttpDispatcher({
         capabilityRef: result.capabilityRef,
       });
     const { instance } = result;
+    if (partition !== undefined)
+      (partitions ??= new Map()).set(instance.instanceId, partition);
     if (request.recipient)
       reads.owners.set(instance.instanceId, request.recipient);
     else if (actor && role)

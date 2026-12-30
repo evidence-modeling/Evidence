@@ -110,6 +110,54 @@ it.each([
   },
 );
 
+it.each([403, 404] as const)(
+  'keeps fulfillment details and child writes inside their issuing partition (%i)',
+  (status) => {
+    const document = createProcurementModel();
+    const { routes, hypermedia, affordances } = fixtureProjection({
+      index: loadModelFromDocument(document).index!,
+    }).projection;
+    const { handle } = createHttpDispatcher({
+      document,
+      routes,
+      hypermedia: { links: hypermedia, affordances },
+      runtime: createFulfillmentRuntime(document, {
+        clock: () => '2026-01-01T00:00:00Z',
+        idGenerator: () => 'agreement',
+      }),
+      ownershipRejectionStatus: status,
+    });
+    const [sign, request] = createPaymentStory().steps;
+    const issued = handle({
+      method: 'POST',
+      path: routes.find((route) => route.purpose === 'sign')!.path,
+      principal: { roleRef: sign!.actorRef, partition: 'one' },
+      body: { quantity: 2 },
+    });
+    expect(issued.status).toBe(201);
+    const path = issued.headers.Location!;
+    const read = (partition?: string) =>
+      handle({
+        method: 'GET',
+        path,
+        principal: { roleRef: sign!.actorRef, partition },
+      });
+    expect(read('one').status).toBe(200);
+    expect(read('two').status).toBe(status);
+    expect(read().status).toBe(status);
+    expect(
+      handle({
+        method: 'POST',
+        path: routes
+          .find((route) => route.purpose === 'request')!
+          .path.replace(/\{[^{}]+\}/gu, 'agreement'),
+        principal: { roleRef: request!.actorRef, partition: 'two' },
+        body: paymentInputs,
+      }).status,
+    ).toBe(status);
+  },
+);
+
 it('derives domain response values from the actual clock and trusted creation identity', () => {
   const document = createCatalogModel();
   const { publisher, context, ops } = catalogIds;

@@ -39,7 +39,7 @@ export async function preparePlaywrightSuite(
   const { targetUrl, stubContract, openApi, concurrency } = options;
   const prepared = prepareStubContract(
     stubContract,
-    projection.execution.acceptance.ownership.rejectionStatus,
+    projection.execution.acceptance.ownership,
   );
   await prepared?.getBackend();
   const inspectDrift = await createSuiteDrift(

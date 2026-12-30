@@ -1,8 +1,13 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { readModelDirectory } from '@evidence/model-io';
 import {
+  readModelDirectory,
+  readWorkspaceConfig,
+  resolveWorkspaceConfig,
+} from '@evidence/model-io';
+import {
+  exampleRoot,
   loadExample,
   loadPaymentFixture,
 } from '../../tests/support/fulfillmentExamples.js';
@@ -157,6 +162,81 @@ describe('chain session', () => {
       await session.close();
     }
   });
+});
+
+it('runs all direct-order signing probes against isolated commodity stubs', async () => {
+  const root = exampleRoot('commodity-rfp');
+  const { document: model, issues } = await readModelDirectory(
+    `${root}/.evidence/model`,
+  );
+  expect(issues).toEqual([]);
+  const { delivery: policy, acceptance } = resolveWorkspaceConfig(
+    readWorkspaceConfig(root),
+  );
+  const delivery = buildDelivery(model, policy);
+  const projection = projectAcceptanceTests(
+    model,
+    delivery.routes,
+    undefined,
+    delivery.openapi,
+    { delivery, execution: { auth: policy.auth, acceptance } },
+  );
+  const session = await startChainSession(
+    projection,
+    {
+      ...delivery,
+      model,
+      document: delivery.openapi,
+      contextIds: [
+        ...new Set(delivery.routes.map(({ contextRef }) => contextRef)),
+      ],
+    },
+    'direct-order',
+    { mode: 'stub' },
+    new AbortController().signal,
+  );
+  onTestFinished(() => session.close());
+  const stepRef = 'direct-order#sign';
+  const { receipt, snapshot } = await session.invoke({ stepRef });
+  expect(receipt).toMatchObject({ passed: true, status: 201 });
+  const cases = snapshot.steps.find(({ ref }) => ref === stepRef)!.caseIds;
+  expect(cases).toHaveLength(9);
+  for (const caseId of cases) {
+    const { receipt: result } = await session.invoke({ stepRef, caseId });
+    expect.soft(result, caseId).toMatchObject({
+      passed: true,
+      status: result.expectedStatus,
+      errored: false,
+      assertions: expect.not.arrayContaining([
+        expect.objectContaining({ passed: false }),
+      ]),
+    });
+    expect.soft(result.driftIssues, caseId).toBeUndefined();
+  }
+  const after = session.snapshot();
+  expect(after.steps).toEqual(snapshot.steps);
+  const receipts = Object.values(after.caseReceipts);
+  expect(
+    receipts
+      .filter(({ method }) => method === 'GET')
+      .map(({ status }) => status)
+      .sort(),
+  ).toEqual([304, 401, 404]);
+  expect(receipts).toContainEqual(
+    expect.objectContaining({
+      status: 201,
+      assertions: expect.arrayContaining([
+        expect.objectContaining({ path: 'replay.id', passed: true }),
+        expect.objectContaining({ path: 'replay.Location', passed: true }),
+      ]),
+    }),
+  );
+  expect(receipts).toContainEqual(
+    expect.objectContaining({
+      status: 422,
+      body: expect.objectContaining({ code: 'idempotency.conflict' }),
+    }),
+  );
 });
 
 it('keeps a lost response after sibling POSTs finish in a four-way singleton race', async () => {

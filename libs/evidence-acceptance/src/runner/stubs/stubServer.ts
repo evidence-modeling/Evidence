@@ -31,7 +31,7 @@ import {
   fixedProblem,
   type ProblemResponse,
   type FixedProblemCode,
-  type OwnershipRejectionStatus,
+  type WorkspaceAcceptanceConfig,
 } from '@evidence/delivery-contracts';
 import {
   domainSeedResourceId,
@@ -81,12 +81,12 @@ function indexOperations(operations: readonly Operation[]) {
 
 export function prepareStubContract(
   source: StubContract | undefined,
-  defaultOwnershipRejectionStatus?: OwnershipRejectionStatus,
+  ownership?: WorkspaceAcceptanceConfig['ownership'],
 ) {
   if (!source) return undefined;
   let runtimeFactory: ReturnType<typeof prepareFulfillmentRuntime> | undefined;
   const ownershipRejectionStatus =
-    source.ownershipRejectionStatus ?? defaultOwnershipRejectionStatus;
+    source.ownershipRejectionStatus ?? ownership?.rejectionStatus;
   const dispatchers = new Map<
     string | undefined,
     ReturnType<typeof prepareHttpDispatcher>
@@ -140,6 +140,7 @@ export function prepareStubContract(
   let backend: ReturnType<typeof initialize> | undefined;
   return {
     source,
+    strictOwnership: ownership?.mode === 'strict',
     contexts: new Set(source.contextIds),
     routesByOperation: new Map(
       source.routes.map((route) => [route.operationId, route]),
@@ -520,7 +521,13 @@ export async function startContractStubs(
             inputError,
             parentInstanceIds: step ? parents(step) : [],
             ...captures,
-            principal: role ? { roleRef: role, actor } : undefined,
+            principal: role
+              ? {
+                  roleRef: role,
+                  actor,
+                  partition: contract.strictOwnership ? actor : undefined,
+                }
+              : undefined,
             recipient:
               step?.recipient && bindEvidenceIds(step.recipient, evidenceIds),
             injectedInstanceId:
