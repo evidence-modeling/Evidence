@@ -1,60 +1,31 @@
 ---
 type: workflow
-title: Promptfoo agent evaluations and trace feedback
-description: Run the modeling agent against an in-process MCP host, inspect trials in Promptfoo and Langfuse, and triage real traces in Langfuse Datasets.
+title: "Agent evaluations and trace feedback"
+description: "Which offline and gateway campaigns exercise the shipped workbench, how to review Promptfoo cases and how to handle trace candidates."
 tags: [evaluations, promptfoo, pi, mcp, langfuse]
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-15T12:03:42.663Z
-sources:
-  - id: openwiki-source-15b0dea355ea52ec8c9f9c69
-    resource: repo://.github/workflows/agent-evals.yml
-  - id: openwiki-source-868f3a421e979f40ec307d55
-    resource: repo://docs/observability-langfuse.md
-  - id: openwiki-source-5ce264a3905b459e8a569db1
-    resource: repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts
-  - id: openwiki-source-b9a2c86ee4dff211e4e82aa1
-    resource: repo://libs/evidence-evals/promptfoo/ablation.yaml
-  - id: openwiki-source-c1694c348daa9121691ff217
-    resource: repo://libs/evidence-evals/promptfoo/capability.yaml
-  - id: openwiki-source-dc38755f6ab4dccb6ba6701c
-    resource: repo://libs/evidence-evals/promptfoo/defaults.yaml
-  - id: openwiki-source-f96768cfc22de0aed9c2d60e
-    resource: repo://libs/evidence-evals/promptfoo/models.yaml
-  - id: openwiki-source-d3f9d10cf1ab8d884cf84ad4
-    resource: repo://libs/evidence-evals/promptfoo/regression.yaml
-  - id: openwiki-source-2e7b52356935ce5513aea5ed
-    resource: repo://libs/evidence-evals/README.md
-  - id: openwiki-source-43124963e5e65ce20ce607c8
-    resource: repo://libs/evidence-evals/src/graders/sensorAssertions.ts
-  - id: openwiki-source-47715d761aac3b9db7fd48bf
-    resource: repo://libs/evidence-evals/src/harness/inMemoryMcpClient.ts
-  - id: openwiki-source-f13ebae77901b41f0bdd5d8d
-    resource: repo://libs/evidence-evals/src/promptfoo/evidenceProvider.ts
-  - id: openwiki-source-2127d731c4521df24326aa04
-    resource: repo://libs/evidence-evals/src/promptfoo/langfuseReporter.ts
-generated: { by: "pi", at: "2026-12-15T12:03:42.663Z" }
+  - by: openwiki/0.10.1
+    at: 2026-12-30T10:41:30.475Z
 ---
 
-# Promptfoo agent evaluations and trace feedback
+# Agent evaluations and trace feedback
 
-The Pi Promptfoo provider creates an in-memory model host. It exercises the same MCP registry, projections, committed-operator behavior and sensors using `createInProcessMcpSession`, without opening Electron. Deterministic assertions check tool use, patches, graph state and sensor results. An independent rubric judge scores the business answer.
+Start with `pnpm evals:workbench --local` from the repository root. C01–C09 exercise the modeling runtime, transactions, rehearsal, transport authorization and guide navigation to a non-writing preview. The campaign uses no provider credentials. `evidence-evals:eval-modeling-local` adds isolated fixture changes and reads.
 
-The provider runs sensors on the final snapshot with a fixed report clock. To test a deliberately blocked story, set `expectedStoryBlocker` to the target identifier: the grader requires a blocking `STORY_ACCEPTANCE_FRONTIER` with that ID suffix. An assumption review may also permit `ASSUMPTION_UNRESOLVED`; unrelated blockers still fail. `readBeforeWrite` requires the named read to finish before the first write.
+The local CI job builds and tests the affected libraries, checks historical readers and requires a passing local report with findings and offline domain success. This is not proof of model quality, HTTP behavior, gateway performance or release approval.
 
-| Suite | Use |
-| --- | --- |
-| `pnpm evals:regression` | Three repeats covering domain modeling, routing, storming, clarification, assumption elicitation, dispute playback, second-example variation and incremental hardening. |
-| `pnpm evals:capability` | Exploratory What-If and staged evolution cases. |
-| `pnpm evals:ablation` | Compare the full prompt with individual sections omitted. |
-| `pnpm evals:matrix` | Compare models with three trials per case, including material-injection controls. |
+## Choose a live regression
 
-## Inspect and compare runs
+Use `pnpm evals:workbench --real-gateway` only from an isolated interactive terminal with an approved provider and budget. The local check runs first. The model sees incremental materials, not the expected answers. Inspect the actual evidence and approvals; keep gateway artifacts private.
 
-Promptfoo supplies the outcome and repeat-stability summary. `pnpm evals:view` opens the local runs, including individual assertion reasons, ACP tool events and model snapshots. CI uses the Promptfoo exit code at a 100% pass threshold, posts the native results and any experiment links to the PR, and retains the native JSON artifact.
+For first drafts, build `evidence-evals`, then validate `libs/evidence-evals/promptfoo/first-draft-quality.yaml` with Promptfoo. It covers R01, A01, S06 and S07 plus FD01–FD04. Use a private output path and disable sharing and caching for live trials.
 
-When both Langfuse keys are set, each fresh trial is exported as an experiment trace with its modeling turns, generations and MCP calls. The `afterAll` hook writes the assertion scores and redacted reasons on the trial's root observation and prints the experiment URL. Cached results are not treated as fresh traces. Select prior runs of the same suite in Langfuse Experiments for side-by-side comparison; use `--no-cache` to collect fresh traces. `EVIDENCE_OTEL_CAPTURE_CONTENT=0` omits trace content without disabling score reporting. Without keys, the suites still run and report locally.
+The review suite separates persisted behavior from the reply. A18–A23 exercise isolated workspaces rather than desktop controls. A19 is local-only: the host must actually edit between proposal and approval. The live `review-workbench.yaml` cases include a payment dispute and evidence-provider evolution.
 
 ## Review a trace before authoring a case
 
-In Langfuse, open a zero-score or `eval-candidate` trace and use **Add to → Dataset** on the relevant observation. Sanitize inputs and author independent expectations; the observed calls are diagnostic evidence, not assertions. To add an Evidence regression, write a minimal Promptfoo case using an empty, synthetic or example model and validate it in the exploratory suite before promotion. Promptfoo YAML remains the source of the repository suites; adding observations to a dataset does not put them in the CI gate. See [turn telemetry](../agents/turn-observability.md) and [verification strategy](./verification-strategy.md).
+An automatic failure or `eval-candidate` tag is a lead, not a verdict. Inspect task and turn metadata, minimize and redact evidence, and state independent expectations for facts, authorization, replay and sources. Adding a reviewed observation to a Langfuse dataset does not add a regression gate. Missing trace content cannot be reconstructed.
+
+`pnpm nx run evidence-evals:replay-check` verifies graders and readers without certifying a live provider. The frozen P5 matrix and ablations used a retired tool registry. Rescoring its 21-answer archive requires private read-only inputs and a fresh output file; it is not a fallback evaluation of the current agent.
+
+See [turn telemetry](../agents/turn-observability.md) and [verification strategy](./verification-strategy.md).

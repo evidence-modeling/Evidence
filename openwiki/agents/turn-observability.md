@@ -1,37 +1,29 @@
 ---
 type: operation
-title: Modeling turn observability and feedback
-description: How tool groups appear in the desktop conversation and how built-in Pi traces, user feedback and evaluation drafts relate to the original turn.
+title: "Modeling turn observability and feedback"
+description: "How workbench turn and tool spans exclude modeling content and how committed checkpoints link to undo and overwrite feedback."
 tags: [agent, pi, observability, telemetry, evaluations]
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-14T00:57:49.838Z
-sources:
-  - id: openwiki-source-87e5669496e1e215691f3e0c
-    resource: repo://apps/desktop/src/renderer/state/useLiveModelBridge.ts
-  - id: openwiki-source-868f3a421e979f40ec307d55
-    resource: repo://docs/observability-langfuse.md
-  - id: openwiki-source-0eb1e2486ee737e76d47c212
-    resource: repo://libs/desktop/services/src/agentRuntimeService.ts
-  - id: openwiki-source-3772d0f2c2c465ad02fb6758
-    resource: repo://libs/desktop/ui-chat/src/assistant-ui/README.md
-  - id: openwiki-source-5ce264a3905b459e8a569db1
-    resource: repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts
-  - id: openwiki-source-3bb9b1c891930b5707f802f3
-    resource: repo://libs/evidence-agent/src/telemetry/redactTraceText.ts
-generated: { by: "pi", at: "2026-12-14T00:57:49.838Z" }
+  - by: openwiki/0.10.1
+    at: 2026-12-30T10:41:30.475Z
 ---
 
 # Modeling turn observability and feedback
 
-The desktop groups adjacent calls into a business progress summary. Running groups and groups with new findings open automatically; `toolResultNeedsAttention` flags results to review. Both custom and fallback cards use `ToolCardShell`. Optional engineering details disclose the raw name, arguments and result separately. Expanding a card does not approve or undo a model change; see [turn review](../desktop/ingestion-and-patch-review.md).
+A workbench turn starts an `invoke_agent evidence-pi` span with session, task, turn and attempt identifiers. The workbench marks `execute` as the write tool. Individual calls have `execute_tool` spans.
 
-## Turn and tool spans
+## What gets exported
 
-For built-in Pi, each ACP `session/prompt` is an `invoke_agent evidence-pi` span, with `execute_tool` children for MCP calls. Turn metadata includes the session and turn IDs, model, prompt hash, stop reason and token totals including cache accounting. Tool spans record the call ID, duration and error flag. When adjacent sensor runs return a shared blocking code, the turn records `evidence.sensor_loop` to help diagnose repeated repair attempts.
+Without a configured OTLP endpoint, Langfuse credentials or a supplied processor, the harness returns a no-op tracer. It loads the exporter lazily and falls back to no tracing if initialization fails. An explicit OTLP endpoint selects the OTLP route.
 
-Export is off by default. An OTLP endpoint or Langfuse credentials enables metadata export; explicit content capture adds visible input and output and tool summaries, with common secrets redacted and 2,048-character truncation. Free text can still contain business details, so review it before reuse. External ACP CLI agents use their own telemetry configuration. See [deployment and capture settings](../../docs/observability-langfuse.md).
+`EVIDENCE_OTEL_CAPTURE_CONTENT=1` opts eligible traces into content capture. **Modeling turns still exclude content.** The workbench sends empty prompt and user strings and the exporter checks the modeling flag before collecting input, tool arguments or output.
 
-## Feedback and evaluations
+## From an edit to feedback
 
-The desktop retains trace context for the latest 100 traced turns per editor. Undoing an AI edit or reverting its checkpoint reports `undo_ai_write`. Replacing the same field can report `overwrite_ai_write`; retrying a prompt reports `retry_turn`. Feedback targets the original turn, once per kind. Undo and overwrite apply only within 60 seconds of an actual write. The feedback is scored zero and tagged `eval-candidate`. An operator's change of mind is not automatically a model failure: reconstruct the intended behavior before promoting a draft into [Promptfoo evaluations](../testing/agent-evaluations.md).
+Feedback follows the committed checkpoint, not the latest visible conversation. Runtime keeps up to 256 checkpoint-to-trace mappings in memory, evicting the oldest when full. An unknown checkpoint is ignored. Undo and overwrite signals are recorded at most once per kind per checkpoint.
+
+Recording runs asynchronously. Closing clears the mappings, waits for pending jobs and shuts down telemetry. A failed export does not reverse an editor action.
+
+For diagnosis, separate the local workbench campaign from a live gateway evaluation. The local campaign exercises Runtime, Protocol and the SDK adapter without evaluating a provider or authorizing a release.
+
+See [telemetry settings](../../docs/observability-langfuse.md) and [agent evaluations](../testing/agent-evaluations.md).

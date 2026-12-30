@@ -1,93 +1,43 @@
 ---
 type: contract
-title: Delivery routing, snapshots and contract diff
-description: Canonical business addressing, role and story constraints on effective routes, split contract output, and the distinction between live preview and saved hand-off.
+title: "Delivery routing, snapshots and contract diff"
+description: "How story usage determines public operations, how to compare releases with oasdiff and how to review removals before synchronization."
 tags: [api, delivery, routes, openapi, oasdiff]
 verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-14T00:42:48.498Z
-sources:
-  - id: openwiki-source-19442573d926816973f7a35a
-    resource: repo://apps/cli/src/commands/diff.ts
-  - id: openwiki-source-a965c9157c2ae7565de28ee8
-    resource: repo://docs/api-projection.md
-  - id: openwiki-source-f47519856e1edb64aab6dd38
-    resource: repo://libs/desktop/feature-delivery/src/components/delivery/DeliverySheet.tsx
-  - id: openwiki-source-32df59b611c02b85d275991a
-    resource: repo://libs/desktop/feature-delivery/src/state/useDeliveryHub.ts
-  - id: openwiki-source-328c614bffde722fa42535e8
-    resource: repo://libs/desktop/services/src/artifactPipelineService.ts
-  - id: openwiki-source-b204e8e3f9acde657a4f110f
-    resource: repo://libs/desktop/services/src/desktopMcpSession.ts
-  - id: openwiki-source-5c0b91be08c1cd34f15838eb
-    resource: repo://libs/desktop/services/src/liveDeliveryPreview.ts
-  - id: openwiki-source-57110244e247dc01b14ea0b1
-    resource: repo://libs/desktop/services/src/readDelivery.ts
-  - id: openwiki-source-f4d88625932809c0cc5897cb
-    resource: repo://libs/desktop/services/src/syncDesktopArtifacts.ts
-  - id: openwiki-source-d0f0c50af79c1c9e74ccaeb4
-    resource: repo://libs/evidence-acceptance/src/diff/compareContracts.ts
-  - id: openwiki-source-2676f3406a1dbecfad9d3f33
-    resource: repo://libs/evidence-acceptance/src/diff/diffCommand.ts
-  - id: openwiki-source-d7e13f22c3acec1fe75d3f7c
-    resource: repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts
-  - id: openwiki-source-36b47eb991c779decb9faa02
-    resource: repo://libs/evidence-acceptance/src/renderers/bruno/contractIndexRenderer.ts
-  - id: openwiki-source-d85d1f03fc22d2651660a34c
-    resource: repo://libs/evidence-api/src/hypermedia/runtime/dispatcher.ts
-  - id: openwiki-source-3ff920acca6046b36bfb203f
-    resource: repo://libs/evidence-api/src/openapi/contractBuilder.ts
-  - id: openwiki-source-c8b6a1aaa064c81359698781
-    resource: repo://libs/evidence-api/src/openapi/contractSchemas.ts
-  - id: openwiki-source-1b8d30ebe5568599ce52a492
-    resource: repo://libs/evidence-api/src/openapi/splitContract.ts
-  - id: openwiki-source-a1cb876bb1cdb4dfdf52638c
-    resource: repo://libs/evidence-api/src/projection/addressing.ts
-  - id: openwiki-source-b1260a58682c2b283066deea
-    resource: repo://libs/evidence-api/src/projection/cacheContract.ts
-  - id: openwiki-source-c2661f92a019ff62d0f18c05
-    resource: repo://libs/evidence-api/src/projection/routes.ts
-  - id: openwiki-source-dc15823e191e161bfe52be29
-    resource: repo://libs/evidence-api/src/projection/routeSelection.ts
-  - id: openwiki-source-1f508c4c8d9ab8a5fafa1fe3
-    resource: repo://libs/evidence-api/src/projection/storyBinding.ts
-  - id: openwiki-source-f99a8ad205e191b6e17d7c5b
-    resource: repo://libs/evidence-api/src/projection/topology.ts
-  - id: openwiki-source-378e50cc85fe37547c74614c
-    resource: repo://libs/evidence-api/src/publish/releaseFiles.ts
-  - id: openwiki-source-724ad6a8d084b0cfa5f69662
-    resource: repo://libs/evidence-fulfillment/src/delivery/fieldOrigin.ts
-  - id: openwiki-source-bf3d30f8f7b906a6f49372ee
-    resource: repo://libs/evidence-fulfillment/src/delivery/routeAddressing.ts
-  - id: openwiki-source-c4587f38eab65766d8c388d0
-    resource: repo://libs/evidence-fulfillment/src/delivery/segments.ts
-  - id: openwiki-source-92171a4c3c39a01ff84ed700
-    resource: repo://libs/evidence-sensors/src/native/nativeApiSensor.ts
-generated: { by: "pi", at: "2026-12-14T00:42:48.498Z" }
+  - by: openwiki/0.10.1
+    at: 2026-12-30T10:41:30.475Z
 ---
 
 # Delivery routing, snapshots and contract diff
 
-`@evidence/fulfillment` owns canonical URI addressing, segment allocation and field origins. `@evidence/api` binds stories to routes, computes logical service topology, builds and splits the OpenAPI contract. `@evidence/acceptance` compares contracts with native oasdiff; `@evidence/delivery-pipeline` publishes workspace output.
+## Logical services and addresses
 
-## Logical services and route ownership
+Each active Context projects one service with a stable ID. Exact routes and prefixes follow effective routes. Cross-context evidence-slot supply takes precedence over Context type when classifying a capability boundary; otherwise the boundary is channel, domain or fulfillment. An asynchronous capability edge does not imply a webhook.
 
-Each active Context contributes a logical service with its stable ID, exact routes and route prefixes. A context that supplies a cross-context evidence-role slot is a capability; otherwise it is classified as channel, domain or fulfillment. A capability edge is asynchronous and does not declare a webhook. Domain rules can contribute `reads/reference` links, business subjects contribute `subject/reference` links, and an actual signing route can contribute a channel `signs/sync` link. These are collaboration boundaries, not instructions to deploy separate services. Public URI roots are independent of context names.
+Evidence facts have a canonical top-level URI derived from their business key. Creation follows the authorizing relationship: `POST /designs/{designId}/renovations` can return `/renovations/{contractId}`. Domain resources retain their aggregate hierarchy. Internal UUIDs and deployment choices do not become public prefixes.
 
-## Addressing, fields and roles
+URI collisions have deterministic suffixes. Operation IDs use the verb and business name. Domain writes require explicit roots and role grants; an entrance may be anchored to a participant and a response to its predecessor.
 
-Segments derive from business keys, with root and sibling namespaces and deterministic FNV-1a disambiguation for collisions. Operation IDs use the verb and business name. A reference is a singleton only when the child-side upper bound proves one, regardless of arrow direction. Stories use domain reads; explicit aggregate roots and domain role grants can also expose writes. A channel inquiry or standalone proposal can be anchored to a domain detail; a responding proposal nests under the inquiry. Fulfillment requests and confirmations can expose create and canonical read routes; signing through a proposal still returns the contract's canonical detail. Collection reads are separate. Create addressing carries uniqueness scope, lineage and causal predecessor metadata for downstream use.
+## Check roles and field ownership
 
-Contract reads use the bound and played party roles. Fulfillment writes honor the responsible role; delegated confirmation callbacks are limited to explicit third-party roles in the same context. Domain reads have no business-role restriction in this projection. Asynchronous acceptance uses `202` and a polling `Location`; shared confirmations require a nonempty array of unique `request_ids`.
+Bound parties read a contract. Fulfillment and breach writes require the responsible role; an explicit local third-party callback may confirm fulfillment. Proposal signing normally uses a played channel party other than the responsible proposer, falling back to all played parties when there is no responsible role or no alternative. Domain writes use local grants and aggregate ownership.
 
-Field classification distinguishes derived, service-value, service-ID, service-time and caller fields. A broken derivation binding remains derived, not writable by a caller. Only caller fields belong to POST inputs. Cache policy distinguishes domain from evidence reads. ETag eligibility depends on the route and policy; a matching conditional read can return 304. Story binding locks required commands, canonical GETs, 202 polling and result reads, and domain fixture reads. Optional selection adds routes and flags stale IDs, rather than overriding those locks.
+POST accepts caller fields only and rejects extra fields. The service allocates the ID before guards and derivations. Posting `id` returns `422 input.forbiddenField`; a request with no caller fields uses `{}`. Derived and service-owned values are read-only.
 
-## Export and compatibility
+Asynchronous fulfillment returns 202 and a request `Location`. For a shared confirmation, `request_ids` must be nonempty and unique.
 
-The exported OpenAPI is one reference graph: `openapi.json` is the entrypoint and separate units hold Path Items, schemas and examples. `topology.json` records the logical ownership. Bruno's index can point to individual contract units without changing any public URI. There is no deployment overlay in this path.
+## Compare releases
 
-`compareContracts` rejects different model IDs and invalid projections, then compares final OpenAPI and returns both model digests, changes, Markdown changelog and details. oasdiff levels of 2 or higher are breaking. The runner requires pinned oasdiff 1.38.0 (override, installation cache, then PATH) and does not fetch it during comparison. `pnpm api:setup` provisions it. `evidence diff` takes two workspace or JSON contract paths; Markdown is the default, JSON is optional. The diff library distinguishes clean (0), breaking (1) and execution failure (2); the CLI maps nonzero results to 1.
+The release is one self-contained OpenAPI 3.1 file, not a tree of external references. `evidence diff` accepts exported workspaces or standalone contracts. Separate topology and interaction maps describe business seams, actions and problems.
 
-## Saved and live boundaries
+For model snapshots, `compareContracts` rejects different model IDs or error diagnostics, validates both final OpenAPI documents and includes both model digests with the comparison.
 
-The desktop debounces the live delivery preview by 150 ms and discards stale responses. The preview checks the editor model and baseline without writing. The delivery sheet can browse routes and copy contracts. Disk artifacts use verified saved revisions, and external MCP's delivery previews read the saved model as well. A compatibility issue can be a draft warning and a release blocker; an inspectable draft does not constitute authorization. See [API projection](./api-projection.md), [sensor gates](../agents/sensor-orchestration.md) and [CLI governance](../workflows/cli-governance.md).
+The native runner uses the installed oasdiff binary or an explicit executable such as `EVIDENCE_OASDIFF_BIN`. It checks the package version, writes canonical inputs in a temporary directory and disables external references for the changelog and structural diff.
+
+## Retire an operation safely
+
+Automatic replacement stops at `API_CONTRACT_STORY_REMOVED`. Inspect `evidence diff --review-removals`, then approve only that change with `evidence export --confirm-removal <digest>`. Changing either contract invalidates the digest. For a transition period, `--deprecate-removed <ISO-date>` keeps the operations in OpenAPI but removes live HAL links. The service must still serve them until retirement.
+
+Desktop and watch synchronization publish the latest verified disk revision. A blocked sync retains the previous release and suite. Replacement checks the prior acceptance tree for modifications and extra files. Files are replaced individually with the manifest and status last; verify digests and retry inconsistent reads.
+
+See [API projection](./api-projection.md), [sensor gates](../agents/sensor-orchestration.md) and [CLI governance](../workflows/cli-governance.md).
