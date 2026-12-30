@@ -12439,6 +12439,32 @@
                         "ui:Actions": {
                           "children": [
                             {
+                              "type": "frame",
+                              "id": "SkeaH",
+                              "name": "待核实假设 · 仅统计可定位假设",
+                              "height": 28,
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 5,
+                              "padding": [
+                                0,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "G7RkM",
+                                  "name": "待核实假设 2",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12,
+                                  "fontWeight": "600",
+                                  "content": "待核实假设 2"
+                                }
+                              ]
+                            },
+                            {
                               "id": "Jjynf",
                               "type": "ref",
                               "ref": "ui:DiaNr",
@@ -12533,8 +12559,14 @@
                       "width": "fill_container",
                       "height": "fill_container",
                       "descendants": {
+                        "ui:mBpjD": {
+                          "content": "故事导航"
+                        },
                         "ui:vnYh0/ui:MVvhK/ui:InputLabel": {
-                          "content": "搜索故事、角色、字段或金额…"
+                          "content": "搜索故事、角色或凭证…"
+                        },
+                        "ui:vnYh0/ui:MKnoC": {
+                          "enabled": false
                         },
                         "ui:RgWPc": {
                           "children": [
@@ -12554,57 +12586,172 @@
                                 {
                                   "type": "frame",
                                   "id": "f4Pylk",
-                                  "name": "待确认收件箱",
+                                  "name": "收件箱 · 两种视角共享",
                                   "width": "fill_container",
-                                  "height": 76,
                                   "stroke": "$ui:border",
                                   "strokeWidth": 1,
                                   "fill": "$ui:surface",
                                   "cornerRadius": "$ui:radius-card",
                                   "layout": "vertical",
-                                  "gap": 4,
                                   "padding": [
-                                    8,
-                                    10
+                                    6,
+                                    4
                                   ],
                                   "children": [
                                     {
-                                      "type": "text",
-                                      "id": "eylHG",
+                                      "type": "frame",
+                                      "id": "qJ21C",
                                       "name": "收件箱标题",
-                                      "fill": "$ui:foreground",
-                                      "fontFamily": "Inter",
-                                      "fontSize": 11,
-                                      "fontWeight": "600",
-                                      "content": "待确认收件箱"
+                                      "width": "fill_container",
+                                      "height": 24,
+                                      "padding": [
+                                        0,
+                                        8
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "VqVOd",
+                                          "name": "收件箱",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 11,
+                                          "fontWeight": "600",
+                                          "content": "收件箱"
+                                        }
+                                      ]
                                     },
                                     {
-                                      "type": "text",
-                                      "id": "TrkRh",
-                                      "name": "收件箱状态",
-                                      "fill": "$ui:success",
-                                      "fontFamily": "Inter",
-                                      "fontSize": 11,
-                                      "fontWeight": "400",
-                                      "content": "暂无待确认项"
+                                      "type": "frame",
+                                      "id": "YoSSO",
+                                      "name": "待确认",
+                                      "width": "fill_container",
+                                      "height": 32,
+                                      "gap": 7,
+                                      "padding": [
+                                        0,
+                                        8
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "VaGZq",
+                                          "name": "展开待确认",
+                                          "width": 13,
+                                          "height": 13,
+                                          "library": "lucide",
+                                          "icon": "chevron-right",
+                                          "fill": "$ui:muted-foreground"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "S6tdU",
+                                          "name": "待确认",
+                                          "width": "fill_container",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600",
+                                          "content": "待确认",
+                                          "textGrowth": "fixed-width"
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "ga3li",
+                                          "name": "待确认数量",
+                                          "fill": "$ui:muted",
+                                          "cornerRadius": 4,
+                                          "padding": [
+                                            2,
+                                            6
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "peisQ",
+                                              "name": "3",
+                                              "fill": "$ui:muted-foreground",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 11,
+                                              "fontWeight": "600",
+                                              "content": "3"
+                                            }
+                                          ]
+                                        }
+                                      ]
                                     },
                                     {
-                                      "type": "text",
-                                      "id": "CWrUX",
-                                      "name": "收件箱动作",
-                                      "fill": "$ui:muted-foreground",
-                                      "fontFamily": "Inter",
-                                      "fontSize": 11,
-                                      "fontWeight": "400",
-                                      "content": "向 AI 提出步骤疑问"
+                                      "type": "frame",
+                                      "id": "M04apj",
+                                      "name": "待讨论",
+                                      "width": "fill_container",
+                                      "height": 32,
+                                      "gap": 7,
+                                      "padding": [
+                                        0,
+                                        8
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "a3XoW",
+                                          "name": "展开待讨论",
+                                          "width": 13,
+                                          "height": 13,
+                                          "library": "lucide",
+                                          "icon": "chevron-right",
+                                          "fill": "$ui:muted-foreground"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "UdbCH",
+                                          "name": "待讨论",
+                                          "width": "fill_container",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600",
+                                          "content": "待讨论",
+                                          "textGrowth": "fixed-width"
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "zUEOw",
+                                          "name": "待讨论数量",
+                                          "fill": "$ui:muted",
+                                          "cornerRadius": 4,
+                                          "padding": [
+                                            2,
+                                            6
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "YUbLy",
+                                              "name": "5",
+                                              "fill": "$ui:muted-foreground",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 11,
+                                              "fontWeight": "600",
+                                              "content": "5"
+                                            }
+                                          ]
+                                        }
+                                      ]
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
                                   "id": "gdZ5e",
+                                  "x": 0,
+                                  "y": 89,
                                   "name": "故事导航标题",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 28,
                                   "gap": 6,
                                   "padding": [
@@ -12705,7 +12852,7 @@
                                   "height": 30,
                                   "stroke": "$ui:accent",
                                   "strokeWidth": 1,
-                                  "fill": "#000000",
+                                  "fill": "$ui:accent",
                                   "cornerRadius": 5,
                                   "gap": 6,
                                   "padding": [
@@ -12785,8 +12932,11 @@
                                 {
                                   "type": "frame",
                                   "id": "rSDEH",
+                                  "x": 0,
+                                  "y": 297,
                                   "name": "工程故事标题",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 28,
                                   "gap": 6,
                                   "padding": [
@@ -12810,8 +12960,11 @@
                                 {
                                   "type": "frame",
                                   "id": "B5mSIa",
+                                  "x": 0,
+                                  "y": 330,
                                   "name": "领域故事",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 30,
                                   "gap": 6,
                                   "padding": [
@@ -12845,8 +12998,11 @@
                                 {
                                   "type": "frame",
                                   "id": "BijL0",
+                                  "x": 0,
+                                  "y": 365,
                                   "name": "履约故事",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 30,
                                   "gap": 6,
                                   "padding": [
@@ -12880,8 +13036,11 @@
                                 {
                                   "type": "frame",
                                   "id": "f9y3m",
+                                  "x": 0,
+                                  "y": 400,
                                   "name": "支撑域",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 30,
                                   "gap": 6,
                                   "padding": [
@@ -15726,6 +15885,32 @@
                         "ui:Actions": {
                           "children": [
                             {
+                              "type": "frame",
+                              "id": "W6QFvC",
+                              "name": "待核实假设 · 仅统计可定位假设",
+                              "height": 28,
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 5,
+                              "padding": [
+                                0,
+                                9
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "agmY7",
+                                  "name": "待核实假设 2",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12,
+                                  "fontWeight": "600",
+                                  "content": "待核实假设 2"
+                                }
+                              ]
+                            },
+                            {
                               "id": "m8yFX",
                               "type": "ref",
                               "ref": "ui:DiaNr",
@@ -15820,6 +16005,9 @@
                       "width": "fill_container",
                       "height": "fill_container",
                       "descendants": {
+                        "ui:mBpjD": {
+                          "content": "故事导航"
+                        },
                         "ui:vnYh0/ui:MVvhK/ui:InputLabel": {
                           "content": "搜索故事、角色、字段或金额…"
                         },
@@ -15841,57 +16029,172 @@
                                 {
                                   "type": "frame",
                                   "id": "qFkT2",
-                                  "name": "待确认收件箱",
+                                  "name": "收件箱 · 两种视角共享",
                                   "width": "fill_container",
-                                  "height": 76,
                                   "stroke": "$ui:border",
                                   "strokeWidth": 1,
                                   "fill": "$ui:surface",
                                   "cornerRadius": "$ui:radius-card",
                                   "layout": "vertical",
-                                  "gap": 4,
                                   "padding": [
-                                    8,
-                                    10
+                                    6,
+                                    4
                                   ],
                                   "children": [
                                     {
-                                      "type": "text",
-                                      "id": "mT2Db",
+                                      "type": "frame",
+                                      "id": "Xroji",
                                       "name": "收件箱标题",
-                                      "fill": "$ui:foreground",
-                                      "fontFamily": "Inter",
-                                      "fontSize": 11,
-                                      "fontWeight": "600",
-                                      "content": "待确认收件箱"
+                                      "width": "fill_container",
+                                      "height": 24,
+                                      "padding": [
+                                        0,
+                                        8
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "enoqy",
+                                          "name": "收件箱",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 11,
+                                          "fontWeight": "600",
+                                          "content": "收件箱"
+                                        }
+                                      ]
                                     },
                                     {
-                                      "type": "text",
-                                      "id": "Ep0BD",
-                                      "name": "收件箱状态",
-                                      "fill": "$ui:success",
-                                      "fontFamily": "Inter",
-                                      "fontSize": 11,
-                                      "fontWeight": "400",
-                                      "content": "暂无待确认项"
+                                      "type": "frame",
+                                      "id": "wpmWT",
+                                      "name": "待确认",
+                                      "width": "fill_container",
+                                      "height": 32,
+                                      "gap": 7,
+                                      "padding": [
+                                        0,
+                                        8
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "U2DFY",
+                                          "name": "展开待确认",
+                                          "width": 13,
+                                          "height": 13,
+                                          "library": "lucide",
+                                          "icon": "chevron-right",
+                                          "fill": "$ui:muted-foreground"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "NuDL9",
+                                          "name": "待确认",
+                                          "width": "fill_container",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600",
+                                          "content": "待确认",
+                                          "textGrowth": "fixed-width"
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "TGl4M",
+                                          "name": "待确认数量",
+                                          "fill": "$ui:muted",
+                                          "cornerRadius": 4,
+                                          "padding": [
+                                            2,
+                                            6
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "BOLmR",
+                                              "name": "3",
+                                              "fill": "$ui:muted-foreground",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 11,
+                                              "fontWeight": "600",
+                                              "content": "3"
+                                            }
+                                          ]
+                                        }
+                                      ]
                                     },
                                     {
-                                      "type": "text",
-                                      "id": "Q2COm",
-                                      "name": "收件箱动作",
-                                      "fill": "$ui:muted-foreground",
-                                      "fontFamily": "Inter",
-                                      "fontSize": 11,
-                                      "fontWeight": "400",
-                                      "content": "向 AI 提出步骤疑问"
+                                      "type": "frame",
+                                      "id": "FuC2J",
+                                      "name": "待讨论",
+                                      "width": "fill_container",
+                                      "height": 32,
+                                      "gap": 7,
+                                      "padding": [
+                                        0,
+                                        8
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "HBeNa",
+                                          "name": "展开待讨论",
+                                          "width": 13,
+                                          "height": 13,
+                                          "library": "lucide",
+                                          "icon": "chevron-right",
+                                          "fill": "$ui:muted-foreground"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "XuJ6K",
+                                          "name": "待讨论",
+                                          "width": "fill_container",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600",
+                                          "content": "待讨论",
+                                          "textGrowth": "fixed-width"
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "GT9QK",
+                                          "name": "待讨论数量",
+                                          "fill": "$ui:muted",
+                                          "cornerRadius": 4,
+                                          "padding": [
+                                            2,
+                                            6
+                                          ],
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "BOfkw",
+                                              "name": "5",
+                                              "fill": "$ui:muted-foreground",
+                                              "fontFamily": "Inter",
+                                              "fontSize": 11,
+                                              "fontWeight": "600",
+                                              "content": "5"
+                                            }
+                                          ]
+                                        }
+                                      ]
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
                                   "id": "e60AEs",
+                                  "x": 0,
+                                  "y": 89,
                                   "name": "故事导航标题",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 28,
                                   "gap": 6,
                                   "padding": [
@@ -15992,7 +16295,7 @@
                                   "height": 30,
                                   "stroke": "$ui:accent",
                                   "strokeWidth": 1,
-                                  "fill": "#000000",
+                                  "fill": "$ui:accent",
                                   "cornerRadius": 5,
                                   "gap": 6,
                                   "padding": [
