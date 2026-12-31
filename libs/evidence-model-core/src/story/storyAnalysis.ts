@@ -53,8 +53,13 @@ export interface StoryFlowAnalysis {
 export function resolveModelStoryTraces(
   graph: DomainGraph,
 ): FlowScenarioTrace[] {
+  const flows = resolveStoryTraces(graph.document, undefined, graph);
+  const helpers = graph.document.storyLayout?.generated;
+  if (!helpers?.length)
+    return [...flows, ...resolveStructuralStoryTraces(graph)];
+  const generated = new Set(helpers);
   return [
-    ...resolveStoryTraces(graph.document, undefined, graph),
+    ...flows.filter(({ flowId }) => !generated.has(flowId)),
     ...resolveStructuralStoryTraces(graph),
   ];
 }

@@ -1,5 +1,8 @@
-import { useGraphStoryReplay } from '@evidence/fulfillment';
-import { storySources } from '@evidence/model-core';
+import {
+  storyExecutionPlans,
+  storySources,
+  type StoryExecutionPlan,
+} from '@evidence/model-core';
 import type {
   BusinessStory,
   DomainModelDocument,
@@ -15,7 +18,7 @@ export interface SourceStep {
   ref: string;
   sceneId: string;
   bindings?: Readonly<Record<string, string>>;
-  story: System;
+  owner: SourceStory;
   step: System['steps'][number];
   entityId: string;
   provenance?: StoryProvenance;
@@ -32,13 +35,19 @@ export const sourceStepKey = (flowId: string, ref: string) =>
 
 export class SourceStories {
   readonly set;
-  readonly stories = new Map<string, SourceStory>();
-  private readonly paths = new Map<string, SourcePath | undefined>();
+  readonly plans;
+  private readonly byId = new Map<string, StoryExecutionPlan>();
+  private readonly paths = new Map<string, SourcePath>();
 
-  constructor(private readonly doc: DomainModelDocument) {
+  constructor(doc: DomainModelDocument) {
     this.set = storySources(doc);
-    for (const group of Object.values(this.set))
-      for (const story of group) this.stories.set(story.id, story);
+    this.plans = storyExecutionPlans(doc, this.set);
+    for (const plan of this.plans) this.byId.set(plan.storyId, plan);
+  }
+
+  root(id: string) {
+    const plan = this.byId.get(id);
+    return plan?.authored ? plan : undefined;
   }
 
   occurrence(key: string) {
@@ -50,19 +59,20 @@ export class SourceStories {
   }
 
   path(id: string): SourcePath | undefined {
-    if (this.paths.has(id)) return this.paths.get(id);
-    const flow = this.stories.get(id);
-    if (!flow || useGraphStoryReplay(this.doc, flow)) {
-      this.paths.set(id, undefined);
-      return;
-    }
+    const cached = this.paths.get(id);
+    if (cached) return cached;
+    const plan = this.root(id);
+    if (!plan || plan.route === 'graph') return;
+    const flow = plan.source;
     const steps = new Map<string, SourceStep>();
     const simulated = 'provenance' in flow && flow.provenance === 'simulation';
-    const append = (
-      story: System,
-      sceneId: string,
-      bindings?: Record<string, string>,
-    ) => {
+    for (const occurrence of plan.occurrences) {
+      const { sceneId, storyRef } = occurrence;
+      const definition = this.byId.get(storyRef);
+      if (!definition || definition.source.type === 'business_story') continue;
+      const story = definition.source;
+      const bindings =
+        flow.type === 'business_story' ? occurrence.bindings : undefined;
       for (const step of story.steps) {
         const ref = `${sceneId}#${step.id}`;
         const dependencies = new Set<string>();
@@ -95,22 +105,14 @@ export class SourceStories {
           ref,
           sceneId,
           bindings,
-          story,
+          owner: definition.authored ? story : flow,
           step,
           dependencies,
           entityId: 'entityRef' in step ? step.entityRef : step.evidenceRef,
           ...(simulation && { provenance: 'simulation' }),
         });
       }
-    };
-    if (flow.type === 'business_story') {
-      for (const scene of flow.scenes) {
-        if (scene.kind === 'narrative') continue;
-        const story = this.stories.get(scene.storyRef);
-        if (story && story.type !== 'business_story')
-          append(story, scene.id, scene.bindings);
-      }
-    } else append(flow, flow.id);
+    }
     const path = { flow, steps };
     this.paths.set(id, path);
     return path;

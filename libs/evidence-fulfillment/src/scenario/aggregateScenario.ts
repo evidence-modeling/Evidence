@@ -12,6 +12,7 @@ import {
   type DomainStoryStep,
 } from '@evidence/schema';
 import { fieldFor } from '../delivery/fieldOrigin.js';
+import { StoryExecutionGap } from './offlineStorySession.js';
 import {
   prepareAggregateRuntime,
   type AggregateCommand,
@@ -166,12 +167,20 @@ export function rehearseAggregate(
     const actual = execute();
     const expected = expectedStoryRejectionStatus(step);
     if (!actual.ok && expected !== actual.status)
-      throw new Error(
+      throw new StoryExecutionGap(
+        'execution_failed',
         `${ref}: ${actual.status} ${actual.code} ${actual.failedRuleRef ?? actual.field ?? ''}${actual.message ? `: ${actual.message}` : ''}`,
+        expected === undefined &&
+        actual.code === 'input.invalid' &&
+        (!actual.field || !Object.hasOwn(values, actual.field))
+          ? 'incomplete'
+          : 'failed',
       );
     if (actual.ok && expected !== undefined)
-      throw new Error(
+      throw new StoryExecutionGap(
+        'assertion_failed',
         `${ref}: runtime accepted the operation, expected ${expected}`,
+        'failed',
       );
     if (actual.ok && actual.id !== undefined) {
       if (operation !== 'delete')

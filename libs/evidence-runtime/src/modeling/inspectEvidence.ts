@@ -195,11 +195,11 @@ export function inspectStorySources(
     }
   for (const item of steps.values()) {
     if (scope && !scope.has(item.ref)) continue;
-    const { key, step, story, entityId, sceneId, provenance } = item;
+    const { key, step, owner, entityId, sceneId, provenance } = item;
     const ref = refs.issue('source', key);
     const origin = {
       flow: flowRef,
-      story: refs.issue('story', story.id),
+      story: owner === flow ? flowRef : refs.issue('story', owner.id),
       step: refs.issue('step', key),
       evidence: refs.issue(
         graph.getEntity(entityId)?.category === 'role' ? 'role' : 'entity',
@@ -260,8 +260,11 @@ export function inspectStorySources(
       ...describe(selected),
       flow: flowRef,
       flowTitle: flow.title,
-      story: refs.issue('story', selected.story.id),
-      storyTitle: selected.story.title,
+      story:
+        selected.owner === flow
+          ? flowRef
+          : refs.issue('story', selected.owner.id),
+      storyTitle: selected.owner.title,
       stepId: selected.step.id,
       actor: graph.getEntity(selected.step.actorRef)?.label,
       instancePath: [selected.sceneId],

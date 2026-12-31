@@ -245,7 +245,7 @@ export function rehearseCandidate(
     }
   }
 
-  const flows = replayFlowsFor(candidate, affected, requiredIds);
+  const flows = replayFlowsFor(snapshot.sources, affected, requiredIds);
   for (const { kind, id, title } of flows) {
     if (
       kind === 'story' &&
@@ -277,13 +277,7 @@ export function rehearseCandidate(
     const comparePrior =
       (!result.passed || authorizedBaseline !== undefined) &&
       !lostExample &&
-      (before.businessStories?.some(
-        (story) => story.id === id && !!story.assembly === (kind === 'journey'),
-      ) ||
-        (kind === 'story' &&
-          [before.stories, before.domainStories, before.readStories].some(
-            (group) => group?.some((flow) => flow.id === id),
-          )));
+      priorSnapshot().sources.root(id);
     const priorReplay = comparePrior
       ? priorSnapshot().replay(kind, id)
       : undefined;

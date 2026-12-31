@@ -4,7 +4,7 @@ import {
 } from '@evidence/schema';
 import {
   aggregateTree,
-  isGeneratedStoryComposition,
+  storyExecutionPlans,
   resolveParticipantAccess,
 } from '@evidence/model-core';
 import { errorDiagnostic } from '../diagnostics.js';
@@ -33,20 +33,16 @@ function sceneInstances(model: DomainModelDocument) {
     if (group) group.push(instance);
     else instances.set(storyId, [instance]);
   };
-  for (const business of model.businessStories ?? []) {
+  if (!model.businessStories?.length) return instances;
+  for (const { source, authored, occurrences } of storyExecutionPlans(model)) {
     if (
-      business.assembly?.status === 'NEEDS_REBIND' &&
-      isGeneratedStoryComposition(model, business)
+      !authored ||
+      source.type !== 'business_story' ||
+      source.assembly?.status === 'NEEDS_REBIND'
     )
       continue;
-    for (const scene of business.scenes) {
-      if (scene.kind === 'narrative') continue;
-      append(scene.storyRef, {
-        businessStoryId: business.id,
-        sceneId: scene.id,
-        bindings: scene.bindings,
-      });
-    }
+    for (const { storyRef, sceneId, bindings } of occurrences)
+      append(storyRef, { businessStoryId: source.id, sceneId, bindings });
   }
   return instances;
 }

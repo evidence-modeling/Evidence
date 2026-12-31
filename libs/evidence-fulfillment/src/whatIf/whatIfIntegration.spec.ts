@@ -15,6 +15,29 @@ import {
 import { readFixtureModel } from '../../tests/fixtureModels.js';
 
 describe('What-If evaluation on declared stories', () => {
+  it('does not bypass custom scenes by replaying only their role-bound root', () => {
+    const { model, requestRef } = createFinanceReplayFixture('shared');
+    const accounting = model.businessStories!.find(
+      ({ id }) => id === 'accounting',
+    )!;
+    const flow = resolveStoryTraces(model).find(
+      ({ flowId }) => flowId === accounting.id,
+    )!;
+    const request = flow.steps.find(({ entityId }) => entityId === requestRef)!;
+    accounting.scenes.push({
+      kind: 'narrative',
+      id: 'review',
+      sectionId: 'review',
+      title: '验收',
+      text: '按实际回款核对交接结果。',
+    });
+    const graph = createDomainGraph(model);
+    expect(() => createWhatIfScenario(graph, flow, request)).toThrow(
+      'scene-based',
+    );
+    expect(buildDeterministicWhatIfTriggers(graph, flow, request)).toEqual([]);
+  });
+
   it.each([
     ["$['id']", true],
     ['$.other_contract_id', false],

@@ -119,7 +119,6 @@ export function compileReadStories(
   providers: readonly AcceptanceFlow[],
   schemaOf: (key: string) => string | undefined,
   negative: boolean,
-  storyId?: string,
 ) {
   const { bindings, diagnostics } = bindReadStories(model, routes);
   if (diagnostics.length)
@@ -127,8 +126,6 @@ export function compileReadStories(
   const byId = new Map(providers.map((flow) => [flow.id, flow]));
   const output: AcceptanceFlow[] = [];
   for (const story of model.readStories) {
-    if (story.fulfillmentStoryRef || story.inputs?.length) continue;
-    if (storyId && storyId !== story.id) continue;
     const { sources, ...prefix } = prefixOf(story, byId);
     const flow: AcceptanceFlow = {
       id: story.id,

@@ -2,7 +2,12 @@ import { expect, it } from 'vitest';
 import type { StoryExecutionInputs } from './businessStoryCompiler.js';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { buildDelivery } from '@evidence/api';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  applyStorySources,
+  storyCatalog,
+  storySources,
+} from '@evidence/model-core';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import type {
   BusinessStory,
@@ -84,6 +89,92 @@ it('selects a narrative without emitting an empty HTTP flow', () => {
   });
   applyStorySources(model, set);
   expect(projectAcceptanceTests(model, undefined, story.id).flows).toEqual([]);
+});
+
+it('executes inline writes and a public query only inside their authored flow', () => {
+  const model = createCatalogModel();
+  const source = storyCatalog(storySources(model))[0]!;
+  source.origin = 'authored';
+  source.scenes[0]!.steps.push({
+    kind: 'operation',
+    id: 'browse',
+    activity: '查看目录',
+    actorRef: ops,
+    objectRef: publisher,
+    operation: { action: 'read', cardinality: 'many' },
+    scope: 'public',
+  });
+  source.scenes[0]!.steps.unshift({
+    kind: 'narrative',
+    id: 'intro',
+    text: '发行后查看目录。',
+  });
+  applyStoryCatalog(model, [source]);
+  const suite = compile(model);
+  const roots = suite.flows.filter((flow) => flow.origin === 'authored');
+  expect(roots.map((flow) => flow.id)).toEqual([source.id]);
+  const steps = roots[0]!.steps.filter((step) => !step.provenance?.purpose);
+  expect(steps.map((step) => step.ref)).toEqual([
+    'publish/new#new',
+    'publish/add#add',
+    'publish/release#release',
+    'publish/browse#browse',
+  ]);
+  expect(steps[1]!.dependencies).toContain(steps[0]!.ref);
+  expect(steps[3]).toMatchObject({ route: { method: 'GET' }, omitAuth: true });
+  expect(suite.storyReadiness.filter((r) => r.storyId !== source.id)).toEqual(
+    [],
+  );
+  const helper = model.readStories[0]!.id;
+  expect(() => projectAcceptanceTests(model, undefined, helper)).toThrow(
+    /unknown story/,
+  );
+});
+
+it('keeps an overridden payment inside its caller without publishing a second payment template', () => {
+  const model = createAcceptanceModel();
+  model.readStories = [];
+  const payment = storyCatalog(storySources(model))[0]!;
+  applyStoryCatalog(model, [
+    payment,
+    {
+      type: 'story',
+      id: 'order',
+      title: '订购',
+      inputs: {},
+      scenes: [
+        {
+          id: 'checkout',
+          title: '结账',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'pay',
+              storyRef: payment.id,
+              bindings: {},
+              overrides: { steps: { requested: { values: { quantity: 2 } } } },
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  const suite = compile(model);
+  const roots = suite.flows.filter((flow) => flow.origin === 'authored');
+  expect(roots.map((flow) => flow.id).sort()).toEqual(['order', 'payment']);
+  expect(suite.storyReadiness.map((entry) => entry.storyId).sort()).toEqual([
+    'order',
+    'payment',
+  ]);
+  const steps = roots.flatMap((flow) => flow.steps);
+  expect(
+    steps.find((step) => step.ref === 'order/pay#requested'),
+  ).toMatchObject({
+    inputs: { quantity: 2 },
+  });
+  expect(steps.find((step) => step.ref === 'payment#requested')).toMatchObject({
+    inputs: { quantity: 10 },
+  });
 });
 
 it('binds the first of two live roots by scene and checks its observed state', () => {

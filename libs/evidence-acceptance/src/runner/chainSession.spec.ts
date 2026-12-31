@@ -313,6 +313,7 @@ it('keeps a lost response after sibling POSTs finish in a four-way singleton rac
       ),
       resultUnknown: true,
     });
+    expect(receipt).not.toHaveProperty('observation');
     await expect(session.invoke({ stepRef, caseId: race.id })).rejects.toThrow(
       '结果未知',
     );
@@ -755,7 +756,9 @@ it.each(['', '/gateway', '/services/contracts'])(
           stepRef: entry!.ref,
         });
         expect(receipt, JSON.stringify(receipt)).toMatchObject({
+          observation: 'http',
           status: 201,
+          body: { id: 'agr-remote' },
           passed: true,
         });
         expect(snapshot.steps[1]?.url).toBe(`${backend}/agreements/agr-remote`);

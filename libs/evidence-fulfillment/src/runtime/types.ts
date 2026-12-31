@@ -129,6 +129,8 @@ type FulfillmentProblemCode = Extract<
 type DispatchFailure = ProblemResponse<FulfillmentProblemCode> & {
   ok: false;
   capabilityRef?: CapabilityRef;
+  /** A supplied field failed validation, rather than a missing input or dependency. */
+  invalidField?: string;
   message: string;
   failedRuleRef?: string;
   ruleOutcomes: RuleExecutionOutcome[];

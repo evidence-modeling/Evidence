@@ -65,7 +65,6 @@ export function createFlowExecutor(
     const check = expectations(assertions);
     const canContinue = () => assertions.every(({ passed }) => passed);
     const skipped = failedStep !== undefined;
-    let status: number | undefined;
     let url = `${targetUrl}${step.route.path}`;
     let failureDetails: string | undefined;
     let observed: HttpResponse | undefined;
@@ -86,7 +85,7 @@ export function createFlowExecutor(
           );
         observed = response;
         url = response.url.href;
-        status = response.status;
+        const status = response.status;
         if (
           step.stepKind === 'domain_read' &&
           status === 404 &&
@@ -159,7 +158,10 @@ export function createFlowExecutor(
       name: step.ref,
       method: step.route.method,
       url,
-      ...(status === undefined ? {} : { status }),
+      ...(observed && {
+        observation: 'http' as const,
+        status: observed.status,
+      }),
       expectedStatus: step.status,
       passed,
       skipped,

@@ -865,6 +865,7 @@ it('runs baseline flows and skips an unchanged DoD', async () => {
         gate: 'dod',
         baseline,
       });
+      expect(dod.steps[0]?.observation).toBe('http');
       expect(dod.steps[0]?.assertions).toContainEqual({
         path: 'jsonpath.$.amount',
         expected: 500,
@@ -898,6 +899,7 @@ it('reports timeouts as execution errors and does not follow redirects', async (
       const report = await runAcceptanceSuite({ ...options, timeoutMs: 300 });
       expect(report.steps[0]).toMatchObject({ passed: true, status: 302 });
       expect(report.steps[1]).toMatchObject({ passed: false, errored: true });
+      expect(report.steps[1]).not.toHaveProperty('observation');
       expect(hits).toEqual(['/redirect', '/slow']);
     },
   );

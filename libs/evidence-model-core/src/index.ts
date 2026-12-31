@@ -50,6 +50,12 @@ export {
   replaceStoryCompositions,
   upsertStoryComposition,
 } from './story/storySourceBusiness.js';
+export {
+  storyExecutionPlan,
+  storyExecutionPlans,
+  storyExecutionSteps,
+  type StoryExecutionPlan,
+} from './story/executionPlan.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {
   indexStoryBindings,
@@ -125,6 +131,7 @@ export {
   simulationRefs,
   type ResolvedStoryStep,
   type ResolvedStoryFixture,
+  type ResolvedStoryLineage,
 } from './trace/storyResolver.js';
 export {
   buildForkTreeGroups,

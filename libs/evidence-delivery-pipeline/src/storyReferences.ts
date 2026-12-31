@@ -4,13 +4,10 @@ import {
   openApiOperationPointer,
   type OperationUse,
 } from '@evidence/api/delivery';
-import {
-  rehearseStory,
-  useGraphStoryReplay,
-  type StoryRehearsal,
-} from '@evidence/fulfillment';
+import { rehearseStory, type StoryRehearsal } from '@evidence/fulfillment';
 import {
   projectModelStories,
+  storyExecutionPlans,
   storySources,
   type FlowReadinessInput,
   type StoryScene,
@@ -112,11 +109,17 @@ export function projectStoryReports(
   const set = storySources(model);
   const systems = [...set.domainStories, ...set.fulfillmentStories];
   const byId = new Map<string, SystemStory>(systems.map((s) => [s.id, s]));
+  const plans = new Map(
+    storyExecutionPlans(model, set)
+      .filter((p) => p.authored)
+      .map((p) => [p.storyId, p]),
+  );
   const selected = (story: Source) =>
-    !selection ||
-    (selection.system === (story.type !== 'business_story') &&
-      (selection.targetFlow === undefined ||
-        selection.targetFlow === story.id));
+    plans.has(story.id) &&
+    (!selection ||
+      (selection.system === (story.type !== 'business_story') &&
+        (selection.targetFlow === undefined ||
+          selection.targetFlow === story.id)));
   const business = set.businessStories.filter(selected);
   const engineering = systems.filter(selected);
   const bindings = engineering.length ? operationBindings(delivery) : undefined;
@@ -149,7 +152,9 @@ export function projectStoryReports(
   };
   const acceptance = new Map(readiness.map((r) => [r.storyId, r]));
   const graphStories = new Set(
-    [...business, ...engineering].filter((s) => useGraphStoryReplay(model, s)),
+    [...business, ...engineering].filter(
+      (s) => plans.get(s.id)?.route === 'graph',
+    ),
   );
   const projections = new Map(
     graphStories.size
@@ -245,8 +250,7 @@ export function projectStoryReports(
     kind: 'StoryReports' as const,
     source: { modelId: delivery.modelId, modelDigest: delivery.digests.model },
     businessStories: business.map((story) => {
-      const draft =
-        !story.assembly && story.scenes.every((s) => s.kind === 'narrative');
+      const draft = plans.get(story.id)!.narrativeOnly;
       return {
         ...story,
         draft,

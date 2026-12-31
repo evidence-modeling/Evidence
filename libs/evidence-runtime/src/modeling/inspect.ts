@@ -170,7 +170,8 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
         value: r,
         parent: r.contextRef,
       });
-    for (const s of doc.stories)
+    for (const s of doc.stories) {
+      if (!sources.root(s.id)) continue;
       add({
         key: s.id,
         kind: 'story',
@@ -178,8 +179,10 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
         value: s,
         provenance: s.provenance,
       });
-    for (const story of sources.stories.values()) {
+    }
+    for (const { source: story, authored } of sources.plans) {
       if (
+        !authored ||
         rows.has(story.id) ||
         (story.type === 'business_story' && story.assembly)
       )
@@ -196,7 +199,8 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
       });
     }
     for (const j of storyCompositions(doc))
-      add({ key: j.id, kind: 'journey', title: j.title, value: j });
+      if (sources.root(j.id))
+        add({ key: j.id, kind: 'journey', title: j.title, value: j });
     for (const a of doc.assumptions ?? [])
       add({ key: a.id, kind: 'assumption', title: a.summary, value: a });
   }
@@ -492,7 +496,7 @@ export async function inspect(
       (focus.kind === 'story' || focus.kind === 'journey') &&
       args.view === 'detail'
     ) {
-      const story = sources?.stories.get(key);
+      const story = sources?.root(key)?.source;
       if (story) {
         if (include('sourceType'))
           data.push({ name: 'sourceType', type: 'string', value: story.type });
@@ -521,7 +525,7 @@ export async function inspect(
                   ...('basedOn' in entry &&
                     entry.basedOn && { basedOn: entry.basedOn }),
                 }
-              : entry.kind === 'narrative'
+              : entry.kind === 'narrative' || !sources?.root(entry.storyRef)
                 ? entry
                 : { ...entry, system: refs.issue('story', entry.storyRef) };
           data.push({ name, type: 'object', value });

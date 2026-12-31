@@ -6,8 +6,7 @@ import {
 } from '@evidence/schema';
 import { evaluateRuleOnExample, validateTypedValue } from '@evidence/cel';
 import {
-  resolveJourney,
-  resolveStory,
+  storyExecutionPlan,
   storyReplaySource,
   type DomainGraph,
   type FlowScenarioTrace,
@@ -18,6 +17,7 @@ import {
 } from '@evidence/model-core';
 import { fieldFor } from '../delivery/fieldOrigin.js';
 import type { DispatchResult } from '../runtime/types.js';
+import { resolveGraphScenario } from '../scenario/graphScenario.js';
 import { createStoryReplay, exampleInputs } from '../scenario/storyReplay.js';
 
 export interface WhatIfExpectedItem {
@@ -105,6 +105,15 @@ export interface WhatIfCompletionGap {
 export type WhatIfTraceInput = Pick<FlowScenarioTrace, 'steps' | 'fixtures'> &
   Partial<Pick<FlowScenarioTrace, 'flowId' | 'source'>>;
 
+/** Structural and detached trials have no stored story to select. */
+export function graphWhatIfPlan(graph: DomainGraph, trace: WhatIfTraceInput) {
+  if (!trace.flowId || trace.source === 'structural') return;
+  const plan = storyExecutionPlan(graph.document, trace.flowId);
+  if (plan?.route !== 'graph')
+    throw new Error('This story requires scene-based simulation.');
+  return plan;
+}
+
 const stepRef = (step: FlowStepTrace) => step.ref;
 
 function indexAncestors({ steps, fixtures }: WhatIfTraceInput) {
@@ -165,6 +174,8 @@ export function createWhatIfScenario(
   current: FlowStepTrace,
   rules = whatIfRulesForStep(graph, current.entityId),
 ) {
+  const { document: model } = graph;
+  const plan = graphWhatIfPlan(graph, trace);
   const replayable = trace.steps.filter(
     (step) => graph.getEntity(step.entityId)?.category !== 'participant',
   );
@@ -237,7 +248,6 @@ export function createWhatIfScenario(
           attr.name !== 'id' &&
           fieldFor(attr, graph, entityId).reason === 'caller',
       );
-  const { document: model } = graph;
   let authoredSources:
     | {
         steps: ReadonlyMap<string, ResolvedStoryStep>;
@@ -247,14 +257,8 @@ export function createWhatIfScenario(
   // Copied and serialized projections recover the authored captures by flow ID.
   const readAuthoredSources = () => {
     if (authoredSources) return authoredSources;
-    const { flowId } = trace;
-    if (!flowId || trace.source === 'structural') return undefined;
-    const journey = model.businessStories?.some(
-      (story) => story.assembly && story.id === flowId,
-    );
-    if (!journey && !model.stories.some(({ id }) => id === flowId))
-      return undefined;
-    const authored = (journey ? resolveJourney : resolveStory)(model, flowId);
+    if (!plan) return undefined;
+    const authored = resolveGraphScenario(model, plan);
     authoredSources = {
       steps: new Map(authored.steps.map((step) => [step.ref, step])),
       fixtures: new Map(

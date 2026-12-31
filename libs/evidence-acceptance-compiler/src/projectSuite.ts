@@ -4,8 +4,8 @@ import {
   buildStoryDependencyGraph,
   createDomainGraph,
   digestOf,
-  isGeneratedStoryComposition,
   storyCompositions,
+  storyExecutionPlans,
   storySources,
 } from '@evidence/model-core';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
@@ -206,26 +206,6 @@ export function projectAcceptanceTests(
       .filter((route) => route.id === `route.read.${route.entityRef}`)
       .map((route) => [route.entityRef, route]),
   );
-  const bound = bindStoryFlowsToRoutes(model, routes);
-  // Resolve gaps against every candidate so an invalid actor or branch keeps its modeling diagnostic.
-  if (bound.some((flow) => flow.steps.some((step) => !step.route))) {
-    const full = bindStoryFlowsToRoutes(model, candidates);
-    const byFlow = new Map(
-      full.map((flow) => [
-        flow.storyId,
-        new Map(flow.steps.map((step) => [step.ref, step])),
-      ]),
-    );
-    for (const flow of bound)
-      for (const step of flow.steps) {
-        const candidate = byFlow.get(flow.storyId)?.get(step.ref);
-        if (!step.route && candidate?.bindingError) {
-          step.bindingError = candidate.bindingError;
-          step.candidateRoute = candidate.candidateRoute;
-          step.referenceIssues = candidate.referenceIssues;
-        }
-      }
-  }
   const seedRoutes = new Map(
     candidates
       .filter((route) => route.id === `route.read.${route.entityRef}`)
@@ -236,60 +216,69 @@ export function projectAcceptanceTests(
   );
   const set = storySources(model);
   const compositions = storyCompositions(model);
-  const domainsWithPrerequisites = new Set(
-    model.domainStories
-      ?.filter((s) => s.prerequisites?.length)
-      .map((s) => s.id),
+  const plans = storyExecutionPlans(model, set);
+  const byId = new Map(plans.map((plan) => [plan.storyId, plan]));
+  const queries = model.readStories.filter(({ id }) => {
+    const plan = byId.get(id);
+    return (
+      plan?.authored &&
+      plan.route === 'query' &&
+      (storyId === undefined || id === storyId)
+    );
+  });
+  const reading = storyId !== undefined && queries.length > 0;
+  const providers = reading
+    ? new Set(queries[0]!.prerequisites?.map((p) => p.storyId))
+    : undefined;
+  // Scope only acceptance roots. Rehearsal and graph resolution still need the
+  // complete source set, including inline operations and per-call overrides.
+  const selectedRoute = (id: string) => {
+    const plan = byId.get(id);
+    if (
+      plan?.authored &&
+      (storyId === undefined || id === storyId || providers?.has(id))
+    )
+      return plan.route;
+    return undefined;
+  };
+  const scenePlans = plans.filter(
+    (plan) => !plan.narrativeOnly && selectedRoute(plan.storyId) === 'scenes',
   );
-  const mixed = new Set(
-    model.readStories.flatMap((s) => s.fulfillmentStoryRef ?? []),
+  const selected = bindStoryFlowsToRoutes(model, routes).filter(
+    (flow) => selectedRoute(flow.storyId) === 'graph',
   );
-  const sceneSources = [
-    ...set.businessStories.filter(
-      (s) =>
-        !s.assembly ||
-        mixed.has(s.assembly.rootStoryRef) ||
-        !isGeneratedStoryComposition(model, s),
-    ),
-    ...set.domainStories.filter(
-      (s) =>
-        domainsWithPrerequisites.has(s.id) ||
-        Object.keys(s.inputs).length ||
-        s.steps.some((step) => 'entitlementRef' in step && step.entitlementRef),
-    ),
-    ...set.fulfillmentStories.filter(
-      (s) =>
-        mixed.has(s.id) ||
-        Object.keys(s.inputs).length ||
-        s.steps.some(
-          (step) =>
-            step.operation === 'issue' &&
-            (step.uses || Number(step.expect?.['$.status']) >= 400),
-        ),
-    ),
-  ];
-  const sceneIds = new Set(sceneSources.map((s) => s.id));
-  const reading = model.readStories.some(
-    (s) => !s.fulfillmentStoryRef && s.id === storyId && !sceneIds.has(s.id),
-  );
-  const selected = bound.filter(
-    (flow) =>
-      !sceneIds.has(flow.storyId) &&
-      (storyId === undefined || reading || flow.storyId === storyId),
-  );
-  const domainStories = model.domainStories ?? [];
+  // Resolve gaps against every candidate so an invalid actor or branch keeps its modeling diagnostic.
+  if (selected.some((flow) => flow.steps.some((step) => !step.route))) {
+    const full = bindStoryFlowsToRoutes(model, candidates);
+    const byFlow = new Map(
+      full.map((flow) => [
+        flow.storyId,
+        new Map(flow.steps.map((step) => [step.ref, step])),
+      ]),
+    );
+    for (const flow of selected)
+      for (const step of flow.steps) {
+        const candidate = byFlow.get(flow.storyId)?.get(step.ref);
+        if (!step.route && candidate?.bindingError) {
+          step.bindingError = candidate.bindingError;
+          step.candidateRoute = candidate.candidateRoute;
+          step.referenceIssues = candidate.referenceIssues;
+        }
+      }
+  }
   const journeys = new Map(compositions.map((plan) => [plan.id, plan]));
   const required = new Set(
-    storyId === undefined ? undefined : journeys.get(storyId)?.prerequisites,
+    selected.flatMap((flow) => journeys.get(flow.storyId)?.prerequisites ?? []),
   );
-  if (
-    storyId !== undefined &&
-    !reading &&
-    !sceneIds.has(storyId) &&
-    !selected.length &&
-    !domainStories.some((story) => story.id === storyId)
-  )
-    compilerFail(storyId, 'unknown story');
+  if (storyId !== undefined) {
+    const route = selectedRoute(storyId);
+    if (
+      !route ||
+      (route === 'graph' && !selected.length) ||
+      (route === 'query' && !reading)
+    )
+      compilerFail(storyId, 'unknown story');
+  }
   const tags = new Map(
     [...model.stories, ...compositions].map((story) => [story.id, story.tags]),
   );
@@ -309,11 +298,11 @@ export function projectAcceptanceTests(
     }
     return schemas.get(entityKey) === undefined ? undefined : entityKey;
   };
-  const domains = domainStories
-    .filter((story) => !sceneIds.has(story.id))
+  const domains = (model.domainStories ?? [])
     .filter(
-      (story) =>
-        !storyId || reading || story.id === storyId || required.has(story.id),
+      ({ id }) =>
+        selectedRoute(id) === 'aggregate' ||
+        (required.has(id) && byId.get(id)?.route === 'aggregate'),
     )
     .filter((story) => {
       if (!isolatePrefixes || validation.valid) return true;
@@ -383,48 +372,50 @@ export function projectAcceptanceTests(
     });
   const flows = compiled.flatMap(({ flow }) => (flow ? [flow] : []));
   const standalone = domains.filter(
-    ({ story }) => !storyId || reading || story.id === storyId,
+    ({ story }) => selectedRoute(story.id) === 'aggregate',
   );
   flows.push(...standalone.map((entry) => entry.flow));
   const examples = new Map<string, CompiledExample>();
   const businessReadiness: StoryReadinessReport[] = [];
   const scenes: AcceptanceFlow[] = [];
   const denials: AcceptanceFlow[] = [];
-  if (sceneSources.length && validation.valid) {
-    const { bindings: queries } = bindReadStories(model, routes);
+  const mixed = new Set(
+    model.readStories.flatMap((s) => s.fulfillmentStoryRef ?? []),
+  );
+  if (scenePlans.length && validation.valid) {
+    const { bindings } = bindReadStories(model, routes);
     // Flat and mixed stories already have a standalone rejection replay below.
     const sceneRules = readinessOnly
       ? []
-      : ruleCases(model).filter(
-          ({ example }) =>
-            sceneIds.has(example.storyId) && !mixed.has(example.storyId),
-        );
-    for (const story of sceneSources) {
-      if (storyId !== undefined && !reading && storyId !== story.id) continue;
+      : ruleCases(model).filter(({ example }) => {
+          const plan = byId.get(example.storyId);
+          return (
+            plan?.route === 'scenes' &&
+            plan.source.type === 'fulfillment_story' &&
+            !mixed.has(example.storyId)
+          );
+        });
+    for (const plan of scenePlans) {
       const entry = compileSceneFlow(
-        story,
+        plan.source,
         {
           model,
           set,
           routes,
           readRoutes,
-          queries,
+          queries: bindings,
           navigationOf,
           responseSchemaOf,
           asyncPoll: execution.acceptance.asyncPoll,
           examples,
           negative: includeDerivedNegative && !readinessOnly,
           sceneRules: sceneRules.filter(({ example }) =>
-            story.type === 'business_story'
-              ? story.scenes.some(
-                  (scene) =>
-                    scene.kind === 'fulfillment' &&
-                    scene.storyRef === example.storyId,
-                )
-              : story.id === example.storyId,
+            plan.occurrences.some(
+              ({ storyRef }) => storyRef === example.storyId,
+            ),
           ),
         },
-        storyInputs?.[story.id],
+        storyInputs?.[plan.storyId],
         authorizeEntitlement,
       );
       if (entry.flow) scenes.push(entry.flow);
@@ -465,9 +456,7 @@ export function projectAcceptanceTests(
   const storyGraph = buildStoryDependencyGraph(model.stories);
   const dependenciesOf: FlowDependencies = (flow) => {
     if (flow.origin === 'authored') {
-      const read = model.readStories.find(
-        (s) => !s.fulfillmentStoryRef && s.id === flow.id,
-      );
+      const read = queries.find((s) => s.id === flow.id);
       if (read) return read.prerequisites?.map((p) => p.storyId) ?? [];
       if (storyGraph.hasNode(flow.id)) return storyGraph.inNeighbors(flow.id);
       const journey = selected.find(({ storyId }) => storyId === flow.id);
@@ -498,11 +487,7 @@ export function projectAcceptanceTests(
   };
   sortFlows();
   const skippedDerivations: SkippedDerivation[] = [];
-  const business = flows.filter(
-    (flow) =>
-      !sceneIds.has(flow.id) &&
-      !standalone.some((entry) => entry.flow === flow),
-  );
+  const business = flows.filter((flow) => selectedRoute(flow.id) === 'graph');
   if (!readinessOnly && validation.valid)
     flows.push(
       ...denials,
@@ -554,15 +539,13 @@ export function projectAcceptanceTests(
     !isolatePrefixes &&
     !readinessOnly &&
     validation.valid &&
-    model.readStories.length
+    queries.length
   ) {
     const incomplete = new Set(
       storyReadiness.filter((r) => !r.fullyReady).map((r) => r.storyId),
     );
-    const readyReads = model.readStories.filter(
+    const readyReads = queries.filter(
       (s) =>
-        !sceneIds.has(s.id) &&
-        !s.fulfillmentStoryRef &&
         !s.prerequisites?.some((p) => incomplete.has(p.storyId) && !p.stepId),
     );
     const reads = compileReadStories(
@@ -571,7 +554,6 @@ export function projectAcceptanceTests(
       flows,
       responseSchemaOf,
       includeDerivedNegative,
-      storyId,
     );
     if (reading) {
       flows.length = 0;

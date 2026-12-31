@@ -13,6 +13,7 @@ import type {
   StorySet,
 } from '@evidence/schema';
 import { rehearseStory } from './rehearseStory.js';
+import { evaluateScenario } from './scenarioStudio.js';
 
 const { context, publisher, chapter, admin } = catalogIds;
 const permit = '12345678-1234-4234-8234-123456789006';
@@ -228,6 +229,66 @@ const createFixture = () => {
 };
 
 describe('offline rehearsal', () => {
+  it('limits graph replay to the exact inherited ref, including omission and unknown selections', () => {
+    const { model } = createFinanceReplayFixture('installments');
+    const options = { storyId: 'remainder', through: 'payment#request' };
+    expect(rehearseStory(model, options)).toMatchObject({
+      status: 'passed',
+      observation: 'simulation',
+      passed: true,
+      results: [
+        { stepId: 'payment#sign', result: { id: 'order-one' } },
+        { stepId: 'payment#request', result: { id: 'payment-one' } },
+      ],
+    });
+    // A host-provided clock uses the materialized session, not the graph fast path.
+    expect(
+      rehearseStory(model, { ...options, asOf: '2026-01-01T00:00:00Z' }),
+    ).toMatchObject({
+      status: 'passed',
+      results: [
+        { stepId: 'payment#sign', result: { id: 'order-one' } },
+        { stepId: 'payment#request', result: { id: 'payment-one' } },
+      ],
+    });
+    expect(
+      rehearseStory(model, { ...options, omit: [options.through] }),
+    ).toMatchObject({
+      status: 'incomplete',
+      passed: false,
+      results: [{ stepId: 'payment#sign' }],
+      gaps: [{ code: 'missing_evidence', stepId: 'payment#request' }],
+    });
+    expect(
+      rehearseStory(model, { ...options, through: 'remainder#request' }),
+    ).toMatchObject({
+      status: 'incomplete',
+      gaps: [{ code: 'step_unavailable' }],
+    });
+    expect(rehearseStory(model, { storyId: 'unknown' })).toMatchObject({
+      status: 'incomplete',
+      observation: 'simulation',
+      gaps: [{ code: 'story_unavailable' }],
+    });
+  });
+
+  it('separates unresolved graph samples and clocks from wrong observed values', () => {
+    const model = createRehearsablePaymentModel();
+    const sign = model.stories[0]!.steps[0]!;
+    const run = () => rehearseStory(model, { storyId: 'payment' });
+    sign.values.total_minor_units = 999;
+    expect(run()).toMatchObject({ status: 'failed', passed: false });
+    delete sign.values.quantity;
+    expect(run()).toMatchObject({ status: 'incomplete', passed: false });
+    sign.values.quantity = 'wrong';
+    expect(run()).toMatchObject({ status: 'failed', passed: false });
+    delete sign.asOf;
+    expect(run()).toMatchObject({
+      status: 'incomplete',
+      gaps: [{ code: 'missing_as_of', stepId: 'payment#sign' }],
+    });
+  });
+
   it('checks queries in the assembled root and propagates template simulation provenance', () => {
     const model = createRehearsablePaymentModel();
     const set = storySources(model);
@@ -267,6 +328,8 @@ describe('offline rehearsal', () => {
     const run = rehearseStory(model, { storyId: 'assembled-payment' });
     expect(run).toMatchObject({
       passed: false,
+      status: 'failed',
+      observation: 'simulation',
       provenance: 'simulation',
       gaps: [
         {
@@ -279,6 +342,12 @@ describe('offline rehearsal', () => {
     expect(run.results[0]).toMatchObject({
       stepId: 'sign',
       provenance: 'simulation',
+    });
+    expect(evaluateScenario(model, 'assembled-payment').at(-1)).toMatchObject({
+      ref: 'root#assembled-lookup',
+      status: 200,
+      values: { id: 'contract-17' },
+      gaps: [expect.stringContaining('预期不一致')],
     });
     lookup.expect.id = 'contract-17';
     applyStorySources(model, set);
@@ -698,6 +767,7 @@ describe('offline rehearsal', () => {
     });
     expect(variant).toMatchObject({
       passed: false,
+      status: 'incomplete',
       provenance: 'simulation',
       gaps: [
         { sceneId: 'second-approve', stepId: 'read' },
@@ -888,6 +958,7 @@ describe('offline rehearsal', () => {
       rehearseStory(model, { storyId: 'both', inputs: { first } }),
     ).toMatchObject({
       passed: false,
+      status: 'incomplete',
       results: [],
       gaps: [
         { code: 'input_missing', message: expect.stringContaining('second') },
@@ -895,6 +966,8 @@ describe('offline rehearsal', () => {
     });
     expect(rehearseStory(model, { storyId: 'narrative' })).toMatchObject({
       passed: false,
+      status: 'narrative_only',
+      observation: 'simulation',
       results: [],
       gaps: [{ code: 'no_steps' }],
     });

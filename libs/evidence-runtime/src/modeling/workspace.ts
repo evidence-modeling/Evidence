@@ -327,7 +327,9 @@ function checks(
   try {
     const snapshot = createSnapshotReplay(document, base, authorizeEntitlement);
     results.push({ code: 'model.strict', passed: snapshot.valid });
-    for (const { id, kind } of replayFlowsFor(document, new Set(replayFlows))) {
+    if (!replayFlows.length) return results;
+    const flows = replayFlowsFor(snapshot.sources, new Set(replayFlows));
+    for (const { id, kind } of flows) {
       const replay = measureStage(
         observe,
         'rehearse',

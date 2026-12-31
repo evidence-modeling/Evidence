@@ -19,6 +19,7 @@ import {
 
 import {
   createWhatIfScenario,
+  graphWhatIfPlan,
   whatIfAttempt,
   type WhatIfAttempt,
   type WhatIfCompletionGap,
@@ -652,9 +653,13 @@ export function buildDeterministicWhatIfTriggers(
   rules?: readonly RuleAST[],
 ): readonly WhatIfTrigger[] {
   if (step.entityKind !== 'fulfillment_request') return [];
-  const structural = () => [
-    structuralWhatIfTrigger(graph, step.entityId, 'missing_confirmation'),
-  ];
+  const structural = () =>
+    whenEvaluable(() => {
+      graphWhatIfPlan(graph, trace);
+      return [
+        structuralWhatIfTrigger(graph, step.entityId, 'missing_confirmation'),
+      ];
+    }) ?? [];
   if (!step.asOf || !Object.keys(step.values).length) return structural();
   const decisions = [...whatIfRulesForStep(graph, step.entityId, rules)].sort(
     (a, b) => Number(b.kind === 'breach') - Number(a.kind === 'breach'),
@@ -727,8 +732,10 @@ export function evaluateWhatIfTrigger(
     (trigger.category === 'missing_confirmation' ||
       trigger.category === 'late_confirmation' ||
       trigger.category === 'missing_proof')
-  )
+  ) {
+    graphWhatIfPlan(graph, trace);
     return evaluateStructuralWhatIf(graph, step.entityId, trigger.category);
+  }
   const rules = whatIfRulesForStep(graph, step.entityId);
   if (
     !collectRuleErrors &&

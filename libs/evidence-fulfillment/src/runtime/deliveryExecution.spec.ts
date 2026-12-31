@@ -317,6 +317,7 @@ it('replays repeated scenes against the exact current output and keeps rejected 
   bindings.right = 'grant-a#renew';
   renew.values.status = 'failed';
   const failure = run();
+  expect(failure.status).toBe('failed');
   expect(failure.gaps).toMatchObject([
     { code: 'invariant.violated', sceneId: 'grant-a' },
   ]);

@@ -3,6 +3,49 @@ import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDeliveryRoutes } from './routes.js';
 import { resolveEffectiveRoutes } from './storyRouteActivation.js';
 import { createCatalogModel, catalogIds } from '@evidence/model-core/testing';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+
+it('keeps both caller identities on a route shared by two calls to the same story', () => {
+  const model = createCatalogModel();
+  const [source] = authoredStories(model);
+  applyStoryCatalog(model, [
+    source!,
+    {
+      type: 'story',
+      id: 'twice',
+      title: '登记两个出版方',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '登记',
+          steps: ['first', 'second'].map((id) => ({
+            kind: 'reference' as const,
+            id,
+            storyRef: source!.id,
+            bindings: {},
+          })),
+        },
+      ],
+    },
+  ]);
+  const { effectiveRoutes } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  const route = effectiveRoutes.find(
+    (r) => r.id === `route.create.${catalogIds.publisher}`,
+  );
+  expect(
+    route?.operationUses
+      ?.filter((use) => use.origin === 'explicit')
+      .map((use) => [use.businessStoryId, use.sceneId, use.storyId]),
+  ).toEqual([
+    ['twice', 'first', source!.id],
+    ['twice', 'second', source!.id],
+  ]);
+});
 
 it('only publishes actions of living stories and never suggests dormant resources', () => {
   const model = createAcceptanceModel();

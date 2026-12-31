@@ -137,7 +137,7 @@ function replaceReplayIds(
   return value;
 }
 
-interface ResolvedStoryLineage {
+export interface ResolvedStoryLineage {
   steps: ResolvedStoryStep[];
   fixtures: ResolvedStoryFixture[];
   exception?: true;

@@ -10,6 +10,7 @@ import {
   createStoryIndex,
   deriveStoryStepInputs,
   matchesRuleBinding,
+  storyExecutionPlans,
   storyReplaySource,
   storyStepInstanceId,
   storyStepObservations,
@@ -65,6 +66,7 @@ export type SnapshotReplayResult = Omit<Replay, 'gaps'> & {
 export interface SnapshotReplay {
   valid: boolean;
   index: StoryIndex | undefined;
+  readonly sources: SourceStories;
   replay(
     kind: 'story' | 'journey',
     id: string,
@@ -79,42 +81,45 @@ type JsonValue = Source['value'];
 
 /** Use the same scene bindings for preflight, published checks and follow-up replay. */
 export function replayFlowsFor(
-  candidate: DomainModelDocument,
+  candidate: DomainModelDocument | SourceStories,
   affected: ReadonlySet<string>,
   requiredIds?: ReadonlySet<string>,
 ) {
-  // A system fragment with inputs is checked in its actual scene, not as a second unbound run.
-  const owners = candidate.businessStories ?? [];
-  const business = owners.filter((s) => affected.has(s.id) && !s.assembly);
-  const bound = new Set(
-    business.flatMap((s) =>
-      s.scenes.flatMap((scene) =>
-        scene.kind === 'narrative' ? [] : [scene.storyRef],
-      ),
-    ),
-  );
-  const standalone = (s: { id: string; inputs?: unknown[] }) =>
-    affected.has(s.id) &&
-    (!s.inputs?.length || !bound.has(s.id) || requiredIds?.has(s.id));
-  return [
-    ...business.map((s) => ({
-      kind: 'story' as const,
-      id: s.id,
-      title: s.title,
-    })),
-    ...(candidate.domainStories ?? [])
-      .filter(standalone)
-      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
-    ...candidate.readStories
-      .filter((s) => !s.fulfillmentStoryRef && standalone(s))
-      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
-    ...candidate.stories
-      .filter(standalone)
-      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
-    ...owners
-      .filter((j) => j.assembly && affected.has(j.id))
-      .map((j) => ({ kind: 'journey' as const, id: j.id, title: j.title })),
-  ];
+  if (!affected.size) return [];
+  const plans =
+    candidate instanceof SourceStories
+      ? candidate.plans
+      : storyExecutionPlans(candidate);
+  const helpers = new Set<string>();
+  for (const { authored, storyId } of plans)
+    if (!authored && affected.has(storyId)) helpers.add(storyId);
+  const bound = new Set<string>();
+  const stories = [];
+  const journeys = [];
+  for (const { authored, source, occurrences } of plans) {
+    if (!authored || source.type !== 'business_story') continue;
+    if (
+      !affected.has(source.id) &&
+      (!helpers.size ||
+        !occurrences.some(({ storyRef }) => helpers.has(storyRef)))
+    )
+      continue;
+    const { id, title } = source;
+    for (const { storyRef } of occurrences) bound.add(storyRef);
+    if (source.assembly) journeys.push({ kind: 'journey' as const, id, title });
+    else stories.push({ kind: 'story' as const, id, title });
+  }
+  // Input fragments run in their actual scenes unless explicitly required alone.
+  for (const { authored, source } of plans) {
+    if (!authored || source.type === 'business_story') continue;
+    const { id, title, inputs } = source;
+    if (
+      affected.has(id) &&
+      (!bound.has(id) || requiredIds?.has(id) || !Object.keys(inputs).length)
+    )
+      stories.push({ kind: 'story' as const, id, title });
+  }
+  return [...stories, ...journeys];
 }
 
 function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
@@ -273,6 +278,9 @@ function replayPrefix(
         },
       ],
       businessStories: [],
+      readStories: [],
+      domainStories: [],
+      storyLayout: undefined,
     },
     runId,
     replaySimulatedRefs && { simulatedRefs: replaySimulatedRefs },
@@ -295,8 +303,9 @@ export function createSnapshotReplay(
   const getIndex = () =>
     valid ? (index ??= createStoryIndex(doc)) : undefined;
   let sources: SourceStories | undefined;
+  const getSources = () => (sources ??= new SourceStories(doc));
   const refs: RehearsalRefs = {
-    sourceStories: () => (sources ??= new SourceStories(doc)),
+    sourceStories: getSources,
     issue: (kind, id) => ({ kind, id }),
     resolve: ({ id }) => id,
   };
@@ -304,6 +313,9 @@ export function createSnapshotReplay(
     valid,
     get index() {
       return getIndex();
+    },
+    get sources() {
+      return getSources();
     },
     replay(kind: 'story' | 'journey', id: string) {
       const result = runRehearsal(
@@ -398,13 +410,11 @@ function runRehearsal(
     (args.ref.kind === 'step' ? undefined : sourcesIndex.path(key));
   if (path) {
     const { flow } = path;
-    const kind =
-      flow.type === 'business_story'
-        ? 'business'
-        : flow.type === 'domain_story'
-          ? 'domain'
-          : 'fulfillment';
-    if (args.ref.kind === 'journey' && kind !== 'business')
+    if (
+      (args.ref.kind === 'journey' || args.ref.kind === 'story') &&
+      (args.ref.kind === 'journey') !==
+        (flow.type === 'business_story' && !!flow.assembly)
+    )
       return denied('演练引用不可用。');
     const omit: string[] = [];
     if (args.mode === 'what_if') {
@@ -431,7 +441,6 @@ function runRehearsal(
     }
     const options = {
       storyId: flow.id,
-      kind,
       through: occurrence?.item.ref,
       // Use the same transport slots as acceptance only for explicitly simulated stories.
       useActorSlots:
@@ -440,11 +449,40 @@ function runRehearsal(
     } as const;
     type Read = NonNullable<Replay['data']['steps'][number]['read']>;
     const reads = new Map<string, Read>();
+    const rejections: RehearsalGap[] = [];
     const observe: StoryRehearsalOptions['onStep'] = (
       { step, scene, target, parent, entitlement },
       result,
       { effects },
     ) => {
+      // Even an expected denial must stay visible to approval. A new unauthorized
+      // actor cannot reuse the previous actor's denial as a regression baseline.
+      const denial = effects.dispatch;
+      if (
+        visibility === 'snapshot' &&
+        step.operation === 'issue' &&
+        denial &&
+        !denial.ok &&
+        denial.code === 'role.forbidden'
+      ) {
+        const ref = `${scene.id}#${step.id}`;
+        rejections.push({
+          code: 'execution_failed',
+          message: `HTTP ${denial.status}。${denial.message}`,
+          ref: refs.issue(
+            'step',
+            flow.id === scene.id ? ref : sourceStepKey(flow.id, ref),
+          ),
+          dispatchRejection: true,
+          ruleRef: denial.failedRuleRef,
+          dispatchKey: JSON.stringify([
+            denial.code,
+            denial.status,
+            denial.capabilityRef,
+            [step.actorRef, step.evidenceRef],
+          ]),
+        });
+      }
       if ((step.operation !== 'read' && step.operation !== 'list') || !result)
         return;
       const resource = 'entityRef' in step ? step.entityRef : step.evidenceRef;
@@ -477,7 +515,11 @@ function runRehearsal(
       {
         ...options,
         omit,
-        onStep: collectSources && args.mode === 'replay' ? observe : undefined,
+        onStep:
+          args.mode === 'replay' &&
+          (collectSources || visibility === 'snapshot')
+            ? observe
+            : undefined,
       },
       sourcesIndex.set,
     );
@@ -486,11 +528,14 @@ function runRehearsal(
       ('provenance' in flow && flow.provenance === 'simulation');
     const refOf = (sceneId: string, stepId: string) =>
       refs.issue('step', sourceStepKey(flow.id, `${sceneId}#${stepId}`));
-    const gaps = replay.gaps.map(({ code, message, sceneId, stepId }) => ({
-      code,
-      message,
-      ref: sceneId && stepId ? refOf(sceneId, stepId) : args.ref,
-    }));
+    const gaps: RehearsalGap[] = replay.gaps.map(
+      ({ code, message, sceneId, stepId }) => ({
+        code,
+        message,
+        ref: sceneId && stepId ? refOf(sceneId, stepId) : args.ref,
+      }),
+    );
+    gaps.push(...rejections);
     const complete = new Map(
       replay.results.map((item) => [`${item.sceneId}#${item.stepId}`, item]),
     );
@@ -573,23 +618,27 @@ function runRehearsal(
           });
       }
     }
+    const passed = replay.status === 'passed' && !rejections.length;
     return result(
       {
-        passed: replay.passed,
-        compiledCount: replay.results.length,
+        passed,
+        compiledCount: replay.results.length - rejections.length,
         totalCount: steps.length,
         gaps,
         sources,
       },
       {
         steps,
-        ...(!replay.passed && { blockingRef: gaps[0]?.ref ?? args.ref }),
+        ...(!passed && { blockingRef: gaps[0]?.ref ?? args.ref }),
       },
       diff,
     );
   }
   const { flows, graph } = index;
-  const authored = flows.filter(({ source }) => source === 'authored');
+  const authored = flows.filter(
+    ({ source, flowId }) =>
+      source === 'authored' && sourcesIndex.root(flowId)?.route === 'graph',
+  );
   let flow =
     args.ref.kind === 'step'
       ? undefined
@@ -608,15 +657,16 @@ function runRehearsal(
     }
   }
   if (!flow) {
-    const journey = doc.businessStories?.find(({ id }) => id === key)?.assembly;
-    return args.ref.kind === 'journey' && journey
+    const source = sourcesIndex.root(key)?.source;
+    return args.ref.kind === 'journey' &&
+      source?.type === 'business_story' &&
+      source.assembly
       ? blocked('unavailable_journey', '旅程没有可执行的步骤。')
       : denied('演练引用不可用。');
   }
   const selected = flow;
-  const journey =
-    selected.journey &&
-    doc.businessStories?.find(({ id }) => id === selected.flowId)?.assembly;
+  const owner = sourcesIndex.root(selected.flowId)!.source;
+  const journey = owner.type === 'business_story' ? owner.assembly : undefined;
   if (!selected.steps.length) return blocked('no_steps', '没有可执行的步骤。');
   const traces =
     target && target.sequence < selected.steps.length

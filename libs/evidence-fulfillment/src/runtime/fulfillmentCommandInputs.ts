@@ -190,7 +190,10 @@ export function assembleFulfillmentCommand(
     }
     const problem = validateTypedValue(value, field.valueType);
     if (problem)
-      return failFixed('input.invalid', `【${field.label}】：${problem}`);
+      return {
+        ...failFixed('input.invalid', `【${field.label}】：${problem}`),
+        invalidField: field.name,
+      };
     values[field.name] = structuredClone(value);
   }
   return {

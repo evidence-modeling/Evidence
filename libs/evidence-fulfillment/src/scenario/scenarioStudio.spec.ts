@@ -7,6 +7,7 @@ import {
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
+import { rehearseStory } from './rehearseStory.js';
 import { evaluateScenario } from './scenarioStudio.js';
 
 it('evaluates inherited facts, late confirmation, and missing or inconsistent oracle inputs', () => {
@@ -436,11 +437,22 @@ it('reports a rejected draft fact as a rehearsal gap', () => {
       gaps: [expect.stringContaining('HTTP 422')],
     },
   ]);
+  expect(rehearseStory(model, { storyId: story.id })).toMatchObject({
+    status: 'passed',
+    observation: 'simulation',
+    results: [{ result: { kind: 'rejection', status: 422 } }],
+  });
   story.steps[0]!.expect!['$.status'] = 409;
   expect(evaluateScenario(model, story.id)[0]!.gaps).toEqual([
     expect.stringContaining('HTTP 422'),
     '$.status 与填写的预期值不一致。',
   ]);
+  expect(rehearseStory(model, { storyId: story.id }).status).toBe('failed');
+  delete story.steps[0]!.expect;
+  expect(rehearseStory(model, { storyId: story.id })).toMatchObject({
+    status: 'failed',
+    gaps: [{ code: 'execution_failed', stepId: 'payment#sign' }],
+  });
 });
 
 it('replays operation outputs through the declared capability', () => {

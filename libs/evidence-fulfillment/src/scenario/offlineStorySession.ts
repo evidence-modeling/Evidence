@@ -21,6 +21,7 @@ import { prepareAggregateRuntime } from '../runtime/aggregateRuntime.js';
 import { prepareFulfillmentRuntime } from '../runtime/fulfillmentRuntime.js';
 import type {
   DispatchCommand,
+  DispatchResult,
   DeliverySource,
   FulfillmentRuntime,
   EvidenceFactInstance,
@@ -40,6 +41,8 @@ export interface OfflineStepEffects {
   recipient?: { actor: string; actorRef: string };
   asOf?: string;
   status?: number;
+  response?: Values;
+  dispatch?: DispatchResult;
   command?: DispatchCommand;
   domainInputs?: Values;
   clockTransitions?: readonly RequestTransition[];
@@ -100,14 +103,47 @@ export class StoryExecutionGap extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly status: 'failed' | 'incomplete' = 'incomplete',
   ) {
     super(message);
   }
 }
 
 const fail = (code: string, message: string): never => {
-  throw new StoryExecutionGap(code, message);
+  throw new StoryExecutionGap(
+    code,
+    message,
+    code === 'assertion_failed' || code === 'state.conflict'
+      ? 'failed'
+      : 'incomplete',
+  );
 };
+
+export function unresolvedDispatch(
+  failure: Extract<DispatchResult, { ok: false }>,
+) {
+  return (
+    (failure.code === 'input.invalid' && !failure.invalidField) ||
+    failure.code === 'capability.missingProvider' ||
+    (failure.code === 'derivation.failed' && !failure.ruleOutcomes.length) ||
+    failure.ruleOutcomes.some((outcome) => outcome.bindingError)
+  );
+}
+
+export function assertObservedResponse(
+  step: Pick<Step, 'id' | 'expect'>,
+  payload: Values | undefined,
+) {
+  for (const [path, expected] of Object.entries(step.expect ?? {})) {
+    const actual = path.startsWith('$')
+      ? readResponsePath(payload, path)
+      : payload && Object.hasOwn(payload, path)
+        ? payload[path]
+        : undefined;
+    if (!equalJsonData(actual, expected))
+      fail('assertion_failed', `步骤 '${step.id}' 的 '${path}' 与预期不一致。`);
+  }
+}
 
 const fixtureClock = '2000-01-01T00:00:00Z';
 const instance = (
@@ -436,11 +472,15 @@ export function createOfflineStorySession(
     effects.actor = actor;
     const entity = graph.getEntity(type);
     const forbidden = () =>
-      rejection(step, {
-        status: 403,
-        code: 'role.forbidden',
-        message: `角色 '${role}' 无权查询 '${type}'。`,
-      });
+      rejection(
+        step,
+        {
+          status: 403,
+          code: 'role.forbidden',
+          message: `角色 '${role}' 无权查询 '${type}'。`,
+        },
+        effects,
+      );
     if (options.canRead && !options.canRead(context)) return forbidden();
     if (entity?.category === 'evidence') {
       if (
@@ -497,7 +537,7 @@ export function createOfflineStorySession(
           ...reader,
         });
         if (!result.ok) {
-          if (result.status !== 403) return rejection(step, result);
+          if (result.status !== 403) return rejection(step, result, effects);
           effects.readDenial = step.scope === 'own' ? 'ownership' : 'policy';
           return forbidden();
         }
@@ -511,14 +551,18 @@ export function createOfflineStorySession(
         return fail('causal_clock', `凭证 '${target.id}' 在查询时点尚未签发。`);
       if (!permitted(context, value, actor ?? '')) {
         effects.readDenial = step.scope === 'own' ? 'ownership' : 'simulation';
-        return rejection(step, {
-          status: 403,
-          code: 'role.forbidden',
-          message:
-            effects.readDenial === 'simulation'
-              ? '模拟授权未匹配本次主体、目标与权益快照。'
-              : `角色 '${role}' 无权读取该实例。`,
-        });
+        return rejection(
+          step,
+          {
+            status: 403,
+            code: 'role.forbidden',
+            message:
+              effects.readDenial === 'simulation'
+                ? '模拟授权未匹配本次主体、目标与权益快照。'
+                : `角色 '${role}' 无权读取该实例。`,
+          },
+          effects,
+        );
       }
       if (!matches(value))
         return fail('resource.missing', `实例 '${value.id}' 不满足查询条件。`);
@@ -615,15 +659,8 @@ export function createOfflineStorySession(
       failedRuleRef?: string;
       field?: string;
     },
+    effects?: OfflineStepEffects,
   ): BusinessStoryRejection {
-    if (step.expect?.['$.status'] !== failure.status)
-      return fail(
-        failure.code,
-        failure.message ??
-          failure.failedRuleRef ??
-          failure.field ??
-          failure.code,
-      );
     const { code, status, message, failedRuleRef, field } = failure;
     const data = {
       code,
@@ -632,6 +669,28 @@ export function createOfflineStorySession(
       ...(failedRuleRef && { failedRuleRef }),
       ...(field && { field }),
     };
+    if (effects) {
+      effects.status = status;
+      effects.response = data;
+    }
+    if (step.expect?.['$.status'] !== status) {
+      const unresolved =
+        effects?.dispatch && !effects.dispatch.ok
+          ? unresolvedDispatch(effects.dispatch)
+          : code === 'input.invalid' &&
+            (!field ||
+              !Object.hasOwn(
+                'values' in step ? (step.values ?? {}) : {},
+                field,
+              ));
+      throw new StoryExecutionGap(
+        code,
+        message ?? failedRuleRef ?? field ?? code,
+        unresolved && step.expect?.['$.status'] === undefined
+          ? 'incomplete'
+          : 'failed',
+      );
+    }
     for (const [path, expected] of Object.entries(step.expect)) {
       const actual = path.startsWith('$')
         ? readResponsePath(data, path)
@@ -666,11 +725,15 @@ export function createOfflineStorySession(
         !currentWrite.has(result.id) ||
         currentWrite.get(result.id) !== origin(context, binding)
       )
-        return rejection(step, {
-          status: 422,
-          code: 'input.invalid',
-          message: `交付结果 '${name}' 必须绑定当前成功写入的实例。`,
-        });
+        return rejection(
+          step,
+          {
+            status: 422,
+            code: 'input.invalid',
+            message: `交付结果 '${name}' 必须绑定当前成功写入的实例。`,
+          },
+          effects,
+        );
     }
     const { values } = inputsForWrite(step, type, asOf, uses);
     const used = Object.values(uses ?? {});
@@ -737,6 +800,7 @@ export function createOfflineStorySession(
           'state.conflict',
           '未找到由业务时钟为所选请求产生的唯一到期凭证。',
         );
+      effects.status = 201;
       return evidenceInstance(matches[0]!);
     }
     const observed = source?.step.values ?? step.values ?? {};
@@ -774,8 +838,17 @@ export function createOfflineStorySession(
     options.beforeIssue?.(context, command, fulfillment, aggregate);
     const result = fulfillment.dispatch(command, aggregate);
     effects.status = result.status;
-    if (!result.ok) return rejection(step, result);
+    effects.dispatch = result;
+    if (!result.ok) return rejection(step, result, effects);
+    effects.response = result.instance.values;
     effects.dispatchedTransitions = result.transitionedRequests;
+    for (const outcome of result.ruleOutcomes)
+      if (outcome.error)
+        throw new StoryExecutionGap(
+          'rule_failed',
+          outcome.error,
+          outcome.bindingError ? 'incomplete' : 'failed',
+        );
     for (const [field, expected] of Object.entries(observed))
       if (
         field !== 'id' &&
@@ -816,6 +889,7 @@ export function createOfflineStorySession(
       const observed = query(context, type, asOf, effects);
       if ('kind' in observed) return observed;
       result = observed;
+      effects.status = 200;
       if (step.operation === 'read' && step.targetRef) {
         const source = origin(context, step.targetRef);
         if (source) readOrigin.set(`${scene.id}#${step.id}`, source);
@@ -876,18 +950,8 @@ export function createOfflineStorySession(
               items: result.map(({ id, data }) => ({ ...data, id })),
               count: result.length,
             };
-    for (const [path, expected] of Object.entries(step.expect ?? {})) {
-      const actual = path.startsWith('$')
-        ? readResponsePath(payload, path)
-        : payload && Object.hasOwn(payload, path)
-          ? (payload as Values)[path]
-          : undefined;
-      if (!equalJsonData(actual, expected))
-        fail(
-          'assertion_failed',
-          `步骤 '${step.id}' 的 '${path}' 与预期不一致。`,
-        );
-    }
+    effects.response = payload;
+    assertObservedResponse(step, payload);
     return result;
   }
 

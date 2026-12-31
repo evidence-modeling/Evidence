@@ -4,7 +4,6 @@ export {
 } from './scenario/aggregateScenario.js';
 export {
   rehearseStory,
-  useGraphStoryReplay,
   type StoryRehearsal,
   type StoryRehearsalGap,
   type StoryRehearsalKind,
@@ -77,6 +76,7 @@ export {
 export { evaluateStructuralWhatIf } from './whatIf/structuralWhatIf.js';
 export {
   createWhatIfScenario,
+  type WhatIfAttempt,
   WhatIfDispatchError,
   type WhatIfCompletionGap,
   type WhatIfExpectedItem,

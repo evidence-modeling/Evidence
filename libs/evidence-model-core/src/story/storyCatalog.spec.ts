@@ -3,6 +3,8 @@ import { StoryCatalogSchema, type EntityAST } from '@evidence/schema';
 import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
 import { createFinanceReplayFixture } from '../testing/modelFixture.js';
 import { storySources } from './storySources.js';
+import { storyExecutionPlans } from './executionPlan.js';
+import { createStoryIndex } from './flowStoryProjector.js';
 import {
   applyStoryCatalog,
   authoredStories,
@@ -52,6 +54,25 @@ it('keeps payment instances local without serializing generated overrides as new
         .quantity,
   );
   expect(instances).toEqual([1, 2]);
+  const plans = storyExecutionPlans(model);
+  expect(plans.filter((p) => p.authored).map((p) => p.storyId)).toEqual([
+    'split',
+    'payment',
+  ]);
+  expect(plans[0]?.occurrences.map((c) => c.sceneId)).toEqual([
+    'deposit',
+    'balance',
+  ]);
+  expect(
+    createStoryIndex(model)
+      .flows.filter((f) => f.source === 'authored')
+      .map((f) => f.flowId),
+  ).toEqual(['payment']);
+  expect(
+    plans[0]?.occurrences.map(
+      (c) => plans.find((p) => p.storyId === c.storyRef)?.authored,
+    ),
+  ).toEqual([false, false]);
 });
 
 it('keeps authored prose and inline operations together when editing a projected story', () => {

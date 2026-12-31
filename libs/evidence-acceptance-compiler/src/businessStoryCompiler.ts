@@ -192,12 +192,6 @@ export function compileSceneFlow(
   denials?: AcceptanceFlow[];
 } {
   const business = source.type === 'business_story';
-  if (
-    business &&
-    source.scenes.every((scene) => scene.kind === 'narrative') &&
-    !source.assembly
-  )
-    return {};
   const steps: AcceptanceStep[] = [];
   const cases = new Map<string, StoryCase>();
   const lineage = createStoryLineage(cases);

@@ -105,6 +105,8 @@ export interface StepExecutionResult {
   readonly occurrenceId?: string;
   readonly method: string;
   readonly url: string;
+  /** Present only when a response was received, even if it failed assertions. */
+  readonly observation?: 'http';
   readonly status?: number;
   readonly expectedStatus?: unknown;
   readonly passed: boolean;

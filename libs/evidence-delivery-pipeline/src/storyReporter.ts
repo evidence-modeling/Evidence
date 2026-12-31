@@ -106,7 +106,13 @@ export function renderStoryReport(
     if (business && story.draft)
       lines.push('叙事草稿 · 暂无可回放的操作。', '');
     if (replay) {
-      lines.push(`离线回放：${replay.passed ? '通过' : '未通过'}`);
+      const states = {
+        passed: '通过',
+        failed: '未通过',
+        incomplete: '条件不完整',
+        narrative_only: '仅叙述',
+      };
+      lines.push(`离线回放：${states[replay.status]}（模拟，未请求服务）`);
       for (const gap of replay.gaps) {
         const ref =
           gap.sceneId && gap.stepId

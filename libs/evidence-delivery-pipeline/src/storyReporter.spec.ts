@@ -110,6 +110,8 @@ const story: StoryReport = {
   ],
   replay: {
     storyId: 'checkout',
+    status: 'passed',
+    observation: 'simulation',
     passed: true,
     gaps: [],
     results: [],
@@ -126,6 +128,7 @@ const story: StoryReport = {
 
 it('renders a causal storyboard with real paragraphs and safely escaped model values', () => {
   const result = renderStoryReport([story], { markdown: true, system: false });
+  expect(result).toContain('离线回放：通过（模拟，未请求服务）');
   expect(result).toContain('卖方（甲公司） → 买方（乙公司）');
   expect(result).toContain('单据：付款申请（扮演：账单）');
   expect(result).toContain('#### 1. 卖方提交《付款申请》');

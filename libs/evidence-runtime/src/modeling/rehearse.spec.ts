@@ -1,9 +1,118 @@
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  applyStorySources,
+  storyCatalog,
+  storySources,
+} from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
-import type { StorySet } from '@evidence/schema';
+import type { StoryContent, StorySet } from '@evidence/schema';
 import { expect, it } from 'vitest';
-import { References } from './inspect.js';
-import { rehearse } from './rehearse.js';
+import { inspect, References } from './inspect.js';
+import { createSnapshotReplay, rehearse, replayFlowsFor } from './rehearse.js';
+
+it('checks generated instances only through the owner and binds each repeated read to its own request', async () => {
+  const model = createRehearsablePaymentModel();
+  const set = storySources(model);
+  const payment = set.fulfillmentStories[0]!;
+  const request = payment.steps[1]!;
+  set.fulfillmentStories.push({
+    type: 'fulfillment_story',
+    id: 'review',
+    title: '核对付款',
+    contextRef: payment.contextRef,
+    inputs: { bill: request.evidenceRef },
+    steps: [
+      {
+        id: 'lookup',
+        actorRef: request.actorRef,
+        evidenceRef: request.evidenceRef,
+        operation: 'read',
+        activity: '查阅付款申请',
+        scope: 'public',
+        targetRef: 'input.bill',
+      },
+    ],
+  });
+  applyStoryCatalog(model, [
+    ...storyCatalog(set),
+    {
+      type: 'story',
+      id: 'pair',
+      title: '两次付款',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
+        {
+          id: 'payments',
+          title: '核对两次付款',
+          steps: ['first', 'second'].flatMap<StoryContent>((id) => [
+            {
+              kind: 'reference',
+              id,
+              storyRef: payment.id,
+              bindings: {},
+              overrides: {
+                steps: {
+                  sign: { values: { id: `${id}-contract` } },
+                  request: { values: { id: `${id}-request` } },
+                },
+              },
+            },
+            {
+              kind: 'reference',
+              id: `${id}-review`,
+              storyRef: 'review',
+              bindings: { bill: `${id}#request` },
+            },
+          ]),
+        },
+      ],
+    },
+  ]);
+  const affected = new Set([...model.storyLayout!.generated, 'review']);
+  expect(replayFlowsFor(model, affected)).toEqual([
+    { id: 'pair', kind: 'story', title: '两次付款' },
+  ]);
+  expect(replayFlowsFor(model, affected, new Set(['review']))).toContainEqual({
+    id: 'review',
+    kind: 'story',
+    title: '核对付款',
+  });
+  const base = { revision: 0, digest: 'abc' };
+  const snapshot = createSnapshotReplay(model, base);
+  for (const helper of model.storyLayout!.generated)
+    expect(snapshot.replay('story', helper)).toBeUndefined();
+  const refs = new References();
+  const ref = { ...refs.issue('story', 'pair'), kind: 'story' } as const;
+  const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
+  if (!('mode' in replay) || replay.mode !== 'replay')
+    throw Error('Expected pair replay');
+  expect(replay.gaps).toEqual([]);
+  expect(replay.data.steps.flatMap(({ read }) => read?.target ?? [])).toEqual([
+    'first-request',
+    'second-request',
+  ]);
+  const review = replay.data.steps.at(-1)!.ref;
+  const secondRequest = replay.data.steps.at(-3)!.ref;
+  expect(
+    await inspect(
+      '',
+      model,
+      base,
+      { contexts: 'all', createContexts: false },
+      refs,
+      { view: 'sources', ref: review, fields: ['bindings'], limit: 10 },
+      new Map(),
+    ),
+  ).toMatchObject({
+    data: {
+      focus: { previous: [{ ref: secondRequest }] },
+      items: expect.arrayContaining([
+        expect.objectContaining({ value: { bill: 'second#request' } }),
+      ]),
+    },
+  });
+});
 
 it('surfaces missing instance data and does not count ordinary narrative as validation', () => {
   const model = createRehearsablePaymentModel();

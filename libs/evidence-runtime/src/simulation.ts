@@ -1,13 +1,13 @@
 import {
   createDomainGraph,
   projectModelStories,
+  storyExecutionPlan,
   storySources,
 } from '@evidence/model-core';
 import {
   buildDeterministicWhatIfTriggers,
   evaluateWhatIfTrigger,
   rehearseStory,
-  useGraphStoryReplay,
 } from '@evidence/fulfillment';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import { storyReadinessFor } from './storyService.js';
@@ -26,28 +26,8 @@ export function projectFlow(
     throw Error('FLOW_NOT_FOUND');
   return selected;
 }
-export function simulateStory(
-  root: string,
-  model: DomainModelDocument,
-  flowId: string,
-  stepRef: string,
-  triggerId?: string,
-) {
-  const { flow } = projectFlow(root, model, flowId);
-  const step = flow.steps.find((step) => step.ref === stepRef);
-  if (!step) throw Error('STEP_NOT_FOUND');
-  const graph = createDomainGraph(model);
-  const triggers = buildDeterministicWhatIfTriggers(graph, flow, step);
-  if (!triggerId) return { triggers };
-  const trigger = triggers.find((t) => t.id === triggerId);
-  if (!trigger) throw Error('TRIGGER_NOT_FOUND');
-  return {
-    triggers,
-    evaluation: evaluateWhatIfTrigger(graph, flow, step, trigger),
-  };
-}
 
-/** Resolve the selected public story before entering either replay engine. */
+/** The CLI selects a public source view; editor requests may also target structural flows. */
 export function simulateSourceStory(
   root: string,
   model: DomainModelDocument,
@@ -56,15 +36,29 @@ export function simulateSourceStory(
   triggerId?: string,
   system = false,
 ) {
+  return simulateStory(root, model, flowId, stepRef, triggerId, system);
+}
+
+export function simulateStory(
+  root: string,
+  model: DomainModelDocument,
+  flowId: string,
+  stepRef: string,
+  triggerId?: string,
+  system?: boolean,
+) {
   const set = storySources(model);
-  const matches = ({ id }: { id: string }) => id === flowId;
-  const story = system
-    ? (set.domainStories.find(matches) ?? set.fulfillmentStories.find(matches))
-    : set.businessStories.find(matches);
-  if (!story) throw Error('FLOW_NOT_FOUND');
-  if (useGraphStoryReplay(model, story)) {
+  const plan = storyExecutionPlan(model, flowId, set);
+  if (
+    (plan && !plan.authored) ||
+    (system !== undefined &&
+      (!plan || system !== (plan.source.type !== 'business_story')))
+  )
+    throw Error('FLOW_NOT_FOUND');
+  if (!plan || plan.route === 'graph') {
+    const story = plan?.source;
     if (
-      story.type === 'business_story' &&
+      story?.type === 'business_story' &&
       story.assembly?.prerequisites?.some((id) =>
         set.domainStories
           .find((s) => s.id === id)
@@ -74,17 +68,37 @@ export function simulateSourceStory(
       if (triggerId) throw Error('TRIGGER_NOT_FOUND');
       return { triggers: [] };
     }
-    return simulateStory(root, model, flowId, stepRef, triggerId);
+    const { flow } = projectFlow(root, model, flowId);
+    if (!plan && flow.source !== 'structural') throw Error('FLOW_NOT_FOUND');
+    const step = flow.steps.find((step) => step.ref === stepRef);
+    if (!step) throw Error('STEP_NOT_FOUND');
+    const graph = createDomainGraph(model);
+    const triggers = buildDeterministicWhatIfTriggers(graph, flow, step);
+    if (!triggerId) return { triggers };
+    const trigger = triggers.find((t) => t.id === triggerId);
+    if (!trigger) throw Error('TRIGGER_NOT_FOUND');
+    return {
+      triggers,
+      evaluation: {
+        ...evaluateWhatIfTrigger(graph, flow, step, trigger),
+        observation: 'simulation' as const,
+      },
+    };
   }
+  const story = plan.source;
   const trigger = { id: 'missing_evidence', label: '缺少这份凭证', stepRef };
   const triggers: (typeof trigger)[] = [];
-  const authorizeEntitlement = simulationReadPolicy(root);
+  const options = {
+    storyId: flowId,
+    authorizeEntitlement: simulationReadPolicy(root),
+    useActorSlots:
+      story.type === 'business_story' && story.provenance === 'simulation',
+  };
   const baseline = rehearseStory(
     model,
     {
-      storyId: flowId,
+      ...options,
       through: stepRef,
-      authorizeEntitlement,
       onStep({ scene, step }, result) {
         if (
           canonicalStepRef(scene.id, step.id) === stepRef &&
@@ -106,10 +120,6 @@ export function simulateSourceStory(
   if (!triggerId) return { triggers };
   if (triggerId !== trigger.id || !triggers.length)
     throw Error('TRIGGER_NOT_FOUND');
-  const replay = rehearseStory(
-    model,
-    { storyId: flowId, omit: [stepRef], authorizeEntitlement },
-    set,
-  );
+  const replay = rehearseStory(model, { ...options, omit: [stepRef] }, set);
   return { triggers, evaluation: { trigger, ...replay } };
 }

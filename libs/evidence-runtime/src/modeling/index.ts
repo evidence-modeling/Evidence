@@ -1695,13 +1695,15 @@ export async function openModelingWorkspace(
         if (entity && ref.kind === entityKind(entity.category))
           return { kind: 'entity', entityId: key, title: entity.label };
         if (live?.contexts !== 'all') return;
-        const flow =
-          ref.kind === 'journey'
-            ? doc.businessStories?.find((s) => s.id === key && s.assembly)
-            : ref.kind === 'story'
-              ? refs.sourceStories(doc, base).stories.get(key)
-              : undefined;
-        if (flow) return { kind: 'flow', flowId: key, title: flow.title };
+        if (ref.kind === 'journey' || ref.kind === 'story') {
+          const flow = refs.sourceStories(doc, base).root(key)?.source;
+          if (
+            flow &&
+            (ref.kind === 'journey') ===
+              (flow.type === 'business_story' && !!flow.assembly)
+          )
+            return { kind: 'flow', flowId: key, title: flow.title };
+        }
         if (ref.kind === 'rule') {
           const rule = doc.rules.find((r) => r.id === key);
           if (rule) return { kind: 'rule', ruleId: key, title: rule.label };
@@ -1752,6 +1754,8 @@ export async function openModelingWorkspace(
         update(current, live);
         const doc = current.snapshot.document;
         const sources = refs.sourceStories(doc, current.base);
+        const plan = sources.root(flowId);
+        if (!plan) return;
         const path = sources.path(flowId);
         if (path) {
           const item =
@@ -1773,8 +1777,8 @@ export async function openModelingWorkspace(
         if (!flow) return;
         let step = flow.steps.find((s) => s.ref === stepRef);
         if (!step && flow.journey && stepRef?.startsWith('root#')) {
-          const business = sources.stories.get(flowId);
-          if (business?.type !== 'business_story') return;
+          const business = plan.source;
+          if (business.type !== 'business_story') return;
           const root = business.assembly?.rootStoryRef;
           if (
             !business.scenes.some(

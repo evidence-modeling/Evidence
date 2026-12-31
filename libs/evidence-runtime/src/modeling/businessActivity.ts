@@ -117,7 +117,7 @@ export function describeRead(
   const sources = () => refs.sourceStories(doc, result.base);
   function storyLabel(r: ModelingRef) {
     const key = refs.resolve(r);
-    const story = key && sources().stories.get(key);
+    const story = key && sources().root(key)?.source;
     return story ? storyLabels[story.type] : '故事';
   }
   const occurrence = (r: ModelingRef) => {
@@ -132,7 +132,7 @@ export function describeRead(
     if (!key) return;
     if (r.kind === 'model') return doc.manifest.name;
     if (r.kind === 'story' || r.kind === 'journey')
-      return sources().stories.get(key)?.title;
+      return sources().root(key)?.title;
     if (r.kind === 'step' || r.kind === 'source' || r.kind === 'example') {
       const source = sources().occurrence(key);
       if (source) return source.item.step.activity;
