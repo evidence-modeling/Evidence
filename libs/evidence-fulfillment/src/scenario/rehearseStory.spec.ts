@@ -1003,6 +1003,79 @@ describe('offline rehearsal', () => {
     });
   });
 
+  it('uses the same live bindings at the last step and on a full replay of an old draft', () => {
+    const { model, first } = createFixture();
+    const story = model.stories.find(({ id }) => id === 'both')!;
+    story.scenes = story.scenes.slice(0, 1);
+    const options = {
+      storyId: story.id,
+      actors: { [admin]: 'alice' },
+      inputs: { first },
+    };
+    const full = rehearseStory(model, options);
+    expect(full.passed).toBe(true);
+    expect(
+      rehearseStory(model, { ...options, through: 'first-review#read' }),
+    ).toEqual(full);
+    expect(rehearseStory(model, { storyId: story.id }).gaps).toMatchObject([
+      { code: 'input_missing', message: expect.stringContaining('first') },
+    ]);
+    expect(story.inputs.second).toBe(publisher);
+    story.provenance = 'record';
+    expect(rehearseStory(model, options)).toMatchObject({
+      status: 'incomplete',
+      gaps: [
+        { code: 'input_missing', message: expect.stringContaining('second') },
+      ],
+    });
+  });
+
+  it('does not turn a supplied invalid field or an expected rejection into a missing sample', () => {
+    const model = createCatalogModel();
+    const set = storySources(model);
+    const publish = set.domainStories[0]!;
+    const create = publish.steps[0]!;
+    if (create.operation !== 'create') throw Error('Expected a creation');
+    publish.steps = [create];
+    set.businessStories.push({
+      type: 'business_story',
+      id: 'draft',
+      title: '出版草稿',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          kind: 'domain',
+          id: 'publish',
+          sectionId: 'publish',
+          title: '出版',
+          storyRef: publish.id,
+          bindings: {},
+        },
+      ],
+    });
+    const run = () => {
+      model.stories = migrateStorySet(set);
+      return rehearseStory(model, { storyId: 'draft' });
+    };
+    create.values = { status: 42 };
+    expect(run()).toMatchObject({
+      status: 'failed',
+      gaps: [{ code: 'input.invalid' }],
+    });
+    create.values = {};
+    expect(run()).toMatchObject({
+      status: 'incomplete',
+      gaps: [{ code: 'domain_input_missing' }],
+    });
+    create.expect = { '$.status': 422 };
+    expect(run()).toMatchObject({
+      status: 'passed',
+      passed: true,
+      results: [{ result: { kind: 'rejection', status: 422 } }],
+    });
+  });
+
   it('reports undeclared data and narrative-only runs without claiming successful checks', () => {
     const { model, first } = createFixture();
     expect(

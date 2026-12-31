@@ -622,8 +622,12 @@ export function projectAcceptanceTests(
       flowIds.has(id),
     );
   }
-  // A scoped read may only keep a prefix of the compiled prerequisite flows.
-  if (storyId !== undefined) {
+  // A scoped read or an incomplete scene can leave examples without an HTTP flow.
+  if (
+    storyId !== undefined ||
+    standalone.length !== domains.length ||
+    businessReadiness.some((r) => !r.fullyReady)
+  ) {
     const unused = new Set(examples.keys());
     for (const flow of flows)
       for (const step of flow.steps)

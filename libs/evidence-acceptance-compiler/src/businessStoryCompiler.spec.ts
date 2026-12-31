@@ -499,6 +499,60 @@ it('uses the bound seed and its own strong validator for a rejection before the 
   validateAcceptancePlan(buildAcceptancePlan(model, suite));
 });
 
+it('locates an absent simulated field after a successful scene without shipping a partial flow', () => {
+  const model = createCatalogModel();
+  const set = storySources(model);
+  set.domainStories.push({
+    ...inspect,
+    id: 'add-chapter',
+    inputs: { book: publisher },
+    steps: [
+      {
+        operation: 'create',
+        id: 'chapter',
+        activity: '添加章节',
+        actorRef: admin,
+        entityRef: catalogIds.chapter,
+        parentRef: 'input.book',
+      },
+    ],
+  });
+  set.businessStories.push({
+    ...story,
+    provenance: 'simulation',
+    scenes: [
+      publish,
+      {
+        ...publish,
+        id: 'append',
+        storyRef: 'add-chapter',
+        bindings: { book: 'catalog#new' },
+      },
+    ],
+  });
+  model.stories = migrateStorySet(set);
+  const suite = compile(model);
+  expect(suite.flows.some((flow) => flow.id === story.id)).toBe(false);
+  const report = suite.incompleteStories.find(
+    (item) => item.storyId === story.id,
+  )!;
+  expect(report).toMatchObject({
+    fullyReady: false,
+    frontierStepId: 'chapter',
+    frontierStepSequence: 4,
+  });
+  expect(report.steps[3]).toMatchObject({
+    stepKey: 'append#chapter',
+    status: 'frontier',
+    ownGaps: [
+      {
+        kind: 'missing_required_input',
+        message: expect.stringContaining('名称'),
+      },
+    ],
+  });
+});
+
 it('keeps a rejected domain mutation out of the subsequently observed state', () => {
   const model = createCatalogModel();
   const set = storySources(model);

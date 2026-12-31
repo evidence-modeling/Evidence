@@ -385,6 +385,7 @@ export function rehearseCandidate(
         ) &&
         (code === 'no_steps' ||
           code === 'input_missing' ||
+          code === 'domain_input_missing' ||
           code === 'query_target_unbound')
       )
         continue;

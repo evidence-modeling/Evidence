@@ -277,6 +277,128 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
   });
 });
 
+it('continues a simulated grant and saves an independent comparison without inventing a reader', async () => {
+  const { root, host, base } = await setup();
+  const save = async (base: ModelingBase, program: string) => {
+    const result = await execute(host, {
+      ...request(base, program),
+      requireRehearsal: true,
+    });
+    const saved =
+      result.status === 'needs_approval'
+        ? await host.decide(approve(host))
+        : result;
+    if (saved.status !== 'committed') throw Error(JSON.stringify(saved));
+    return saved;
+  };
+  const first = await save(
+    base,
+    `const d = Context("内容",{kind:"domain"})
+const editor = Role(d,"作者",{kind:"party"})
+const admin = Role(d,"管理员",{kind:"party"})
+const column = Resource("专栏",{domain:d,roles:[editor],fields:{title:Text()}})
+const right = Resource("整栏阅读权益",{domain:d,roles:[admin],fields:{reader:{type:Text(),label:"读者标识"},column:Text()}})
+const publish = Story("发布专栏",{context:d,root:column})
+Create(publish,column,{id:"published",actor:editor,activity:"发布专栏",values:{title:"系统设计入门"}})
+const enable = Story("开通权益",{context:d,root:right,inputs:{column:column}})
+Create(enable,right,{id:"enabled",actor:admin,activity:"开通权益",uses:{column:"input.column"}})
+const b = Story("小林订阅",{provenance:"simulation",inputs:{chosen:column}})
+Narrate(b,{id:"publish",text:"作者准备内容。"})
+Call(b,enable,{id:"grant",bindings:{column:"input.chosen"}})`,
+  );
+  expect(first.checks).toContainEqual({
+    code: 'rehearsal.replay',
+    passed: false,
+    message: 'input_missing',
+  });
+  const scenes = `Call(b,FindStory("发布专栏"),{id:"publish"})
+Call(b,FindStory("开通权益"),{id:"grant",bindings:{column:"publish#published"}})`;
+  const update = `const b = FindStory("小林订阅")\n${scenes}`;
+  const moved = await save(
+    first.base,
+    `${update}
+Call(b,FindStory("开通权益"),{id:"again",bindings:{column:"input.chosen"}})`,
+  );
+  expect(moved.checks).toContainEqual({
+    code: 'rehearsal.replay',
+    passed: false,
+    message: 'input_missing',
+  });
+  const revised = await save(
+    moved.base,
+    `const b = FindStory("小林订阅")
+Call(b,FindStory("开通权益"),{id:"again",bindings:{column:"publish#published"}})`,
+  );
+  const incomplete = {
+    code: 'rehearsal.replay',
+    passed: false,
+    message: 'domain_input_missing',
+  };
+  expect(revised.checks).toContainEqual(incomplete);
+  const beforeCopy = (await readWorkspaceSnapshot(root)).document.stories;
+  const original = beforeCopy.find((story) => story.title === '小林订阅')!;
+  expect(original.inputs).toEqual({});
+  const comparison = `const b = Story("小林对照",{provenance:"simulation"})\n${scenes}`;
+  const preview = await execute(
+    host,
+    request(revised.base, comparison, 'preview'),
+  );
+  expect(preview).toMatchObject({
+    status: 'previewed',
+    rehearsals: expect.arrayContaining([
+      expect.objectContaining({
+        title: '小林对照',
+        passed: false,
+        compiledCount: 1,
+        totalCount: 2,
+        gaps: [
+          {
+            code: 'domain_input_missing',
+            stepId: 'enabled',
+            instanceId: expect.stringMatching(/\/grant#enabled$/),
+            introduced: true,
+            message: expect.stringMatching(/整栏阅读权益.*读者标识.*reader/),
+          },
+        ],
+      }),
+    ]),
+  });
+  const copy = await save(revised.base, comparison);
+  expect(copy.checks).toContainEqual(incomplete);
+  const stories = (await readWorkspaceSnapshot(root)).document.stories;
+  const comparisonStory = stories.find((story) => story.title === '小林对照');
+  expect(comparisonStory).toBeDefined();
+  expect(stories.filter((story) => story !== comparisonStory)).toEqual(
+    beforeCopy,
+  );
+  const complete = await save(
+    copy.base,
+    `ChangeStep(Step(FindStory("开通权益"),"enabled"),{values:{reader:"lin"}})`,
+  );
+  expect(complete.checks.every((check) => check.passed)).toBe(true);
+  const regress = `const d = FindContext("内容")
+const admin = FindRole(d,"管理员")
+const benefit = Resource("赠阅",{domain:d,roles:[admin],fields:{reader:Text()}})
+const give = Story("赠阅专栏",{context:d,root:benefit,inputs:{prior:benefit}})
+Create(give,benefit,{id:"gift",actor:admin,activity:"赠阅专栏"})
+const initial = Story("创建赠阅",{context:d,root:benefit})
+Create(initial,benefit,{id:"first",actor:admin,activity:"创建赠阅",values:{reader:"lin"}})
+const b = FindStory("小林订阅")
+Call(b,initial,{id:"initial"})
+Call(b,give,{id:"gift",bindings:{prior:"initial#first"}})`;
+  expect(
+    await execute(host, {
+      ...request(complete.base, regress),
+      requireRehearsal: true,
+    }),
+  ).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({ code: 'rehearsal.domain_input_missing' }),
+    ]),
+  });
+  expect((await state(host)).base).toEqual(complete.base);
+});
 it('rechecks entitlement on the observed grant for a non-writer at preview, save and replay', async () => {
   const { root, grant, base, host } = await setup();
   const program = `const d = Context("发布",{kind:"domain"})

@@ -395,7 +395,10 @@ export function createOfflineStorySession(
       Object.entries(declarations).map(([key, type]) => {
         const input = options.inputs?.[key];
         if (!input)
-          return fail('input_missing', `缺少故事输入 '${key}'（${type}）。`);
+          return fail(
+            'input_missing',
+            `缺少故事输入 '${key}'（${graph.getEntity(type)?.label ?? type}）。`,
+          );
         if (input.type !== type)
           return fail(
             'input_type',
@@ -1010,7 +1013,29 @@ export function createOfflineStorySession(
       const { values, applied } = writeResource(context, asOf, effects);
       effects.domainInputs = values;
       effects.status = applied.status;
-      if (!applied.ok) return rejection(step, applied);
+      if (!applied.ok) {
+        effects.response = { ...applied };
+        if (
+          simulatedBusinessId &&
+          (step.operation === 'create' || step.operation === 'replace') &&
+          step.expect?.['$.status'] === undefined &&
+          applied.code === 'input.invalid' &&
+          applied.field &&
+          !Object.hasOwn(values, applied.field)
+        ) {
+          const attr = graph.attribute(type, applied.field);
+          if (
+            attr?.required &&
+            fieldFor(attr, graph, type, { purpose: step.operation }).reason ===
+              'caller'
+          )
+            return fail(
+              'domain_input_missing',
+              `「${step.activity}」还缺少${graph.getEntity(type)?.label ?? type}的必填字段「${attr.label}」（${attr.name}）。请提供演练样本或绑定上游实例。`,
+            );
+        }
+        return rejection(step, applied);
+      }
       if (step.operation !== 'delete') {
         currentWrite.set(applied.id, `${scene.id}#${step.id}`);
         result = instance(type, applied.id, applied.values);

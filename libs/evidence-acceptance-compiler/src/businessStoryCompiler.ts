@@ -9,6 +9,7 @@ import { isProblemCode, problemTypeUri } from '@evidence/delivery-contracts';
 import {
   rehearsePlan,
   type RehearsalSeed,
+  type StoryRehearsalGap,
   type StoryRehearsalOptions,
 } from '@evidence/fulfillment';
 import {
@@ -81,12 +82,19 @@ interface SceneCompilation {
 
 function missingInputs(
   plan: StoryExecutionPlan,
-  message: string,
+  gap: StoryRehearsalGap,
 ): StoryReadinessReport {
   const story = plan.source;
   const items = plan.rows.flatMap(({ sceneId: id, step }) =>
     'operation' in step ? [{ id, step }] : [],
   );
+  const frontier =
+    gap.sceneId === undefined
+      ? 0
+      : items.findIndex(
+          ({ id, step }) => id === gap.sceneId && step.id === gap.stepId,
+        );
+  if (!items[frontier]) return compilerFail(story.id, gap.message);
   return {
     storyId: story.id,
     ...(!plan.composite && { template: true }),
@@ -95,26 +103,33 @@ function missingInputs(
     fullyReady: false,
     modelingReadyPrefixLength: items.length,
     frontierCategory: 'example',
-    frontierStepId: items[0]!.step.id,
-    frontierStepSequence: 1,
+    frontierStepId: items[frontier]!.step.id,
+    frontierStepSequence: frontier + 1,
     steps: items.map(({ id, step }, index) => ({
       stepKey: `${id}#${step.id}`,
       stepId: step.id,
       stepSequence: index + 1,
-      status: index === 0 ? 'frontier' : 'waiting_upstream',
-      ownGaps: index
-        ? []
-        : [
-            {
-              storyId: story.id,
-              stepId: step.id,
-              stepSequence: 1,
-              entityId: 'entityRef' in step ? step.entityRef : step.evidenceRef,
-              kind: 'missing_required_input',
-              category: 'example',
-              message,
-            },
-          ],
+      status:
+        index < frontier
+          ? 'fragment'
+          : index === frontier
+            ? 'frontier'
+            : 'waiting_upstream',
+      ownGaps:
+        index !== frontier
+          ? []
+          : [
+              {
+                storyId: story.id,
+                stepId: step.id,
+                stepSequence: index + 1,
+                entityId:
+                  'entityRef' in step ? step.entityRef : step.evidenceRef,
+                kind: 'missing_required_input',
+                category: 'example',
+                message: gap.message,
+              },
+            ],
     })),
   };
 }
@@ -653,8 +668,8 @@ export function compileSceneFlow(
   );
   if (!replay.passed) {
     const gap = replay.gaps[0]!;
-    if (gap.code === 'input_missing')
-      return { readiness: missingInputs(plan, gap.message) };
+    if (gap.code === 'input_missing' || gap.code === 'domain_input_missing')
+      return { readiness: missingInputs(plan, gap) };
     return compilerFail(
       [source.id, gap.sceneId, gap.stepId].filter(Boolean).join('#'),
       gap.message,
