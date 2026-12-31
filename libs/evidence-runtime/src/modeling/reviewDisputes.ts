@@ -10,7 +10,6 @@ import type {
   CommandOrigin,
 } from '@evidence/model-core/change-plan';
 import {
-  canonicalStepRef,
   equalJsonData,
   type DisputePlayback,
   type DomainModelDocument,
@@ -72,25 +71,31 @@ export function prepareReviewDispute(
     ({ flowId, source }) => flowId === scope.flowId && source === 'authored',
   );
   if (!flow) return outside;
-  const byStep = new Map<string, FlowStepTrace | null>();
-  for (const step of flow.steps) {
-    const ref = canonicalStepRef(step.storyId, step.stepId);
-    byStep.set(ref, byStep.has(ref) ? null : step);
-  }
   const review = indexStoryReview(document, index.graph);
-  const occursAsAuthored = (step: FlowStepTrace, field: string) =>
+  const uniqueStep = (link: Proof['stepRef']) => {
+    let found: FlowStepTrace | undefined;
+    for (const step of flow.steps) {
+      if (!review.matches(flow.flowId, step, link)) continue;
+      if (found) return;
+      found = step;
+    }
+    return found;
+  };
+  const occursAsAuthored = (
+    step: FlowStepTrace,
+    link: Proof['stepRef'],
+    field: string,
+  ) =>
     equalJsonData(
       field === 'asOf' ? step.asOf : step.values[field],
-      review.sampleValue(step.storyId, step.stepId, field),
-    ) && step.provenance === review.sampleProvenance(step.storyId, step.stepId);
+      review.sampleValue(link.storyId, link.stepId, field),
+    ) && step.provenance === review.sampleProvenance(link.storyId, link.stepId);
   const { targetStepRef, fieldName } = scope.fieldTarget;
-  const target = byStep.get(
-    canonicalStepRef(targetStepRef.storyId, targetStepRef.stepId),
-  );
+  const target = uniqueStep(targetStepRef);
   if (
     !target ||
     target.ref !== scope.stepRef ||
-    !occursAsAuthored(target, fieldName)
+    !occursAsAuthored(target, targetStepRef, fieldName)
   )
     return outside;
 
@@ -110,12 +115,10 @@ export function prepareReviewDispute(
     if (seen.has(key)) return outside;
     seen.add(key);
     if (priorProofs.has(key)) continue;
-    const step = byStep.get(
-      canonicalStepRef(proof.stepRef.storyId, proof.stepRef.stepId),
-    );
+    const step = uniqueStep(proof.stepRef);
     if (
       !step ||
-      !occursAsAuthored(step, proof.proofField) ||
+      !occursAsAuthored(step, proof.stepRef, proof.proofField) ||
       (proof.proofField === 'asOf'
         ? step.asOf
         : step.values[proof.proofField]) === undefined

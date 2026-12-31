@@ -13,7 +13,11 @@ import {
   type StoryStepAST,
 } from '@evidence/schema';
 import type { ToolFailureTarget } from '../toolRecovery.js';
-import { entityPlacementIssues } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  entityPlacementIssues,
+} from '@evidence/model-core';
 
 import {
   ModelMutationError,
@@ -40,11 +44,11 @@ export function preserveComputedSample(
   const path = `$.${name}`;
   const paths = [path, `$["${name}"]`, `$['${name}']`];
   function migrate(
-    step: Pick<StoryStepAST, 'values' | 'expect'>,
+    step: Partial<Pick<StoryStepAST, 'values' | 'expect'>>,
     title: string,
     simulated: boolean,
   ) {
-    if (!Object.hasOwn(step.values, name)) return;
+    if (!step.values || !Object.hasOwn(step.values, name)) return;
     // Inserted steps can still reference the caller's (possibly frozen) JSON.
     const { [name]: sample, ...remaining } = step.values;
     if (!simulated) {
@@ -62,6 +66,32 @@ export function preserveComputedSample(
       if (!asserted) step.expect = { ...step.expect, [path]: sample };
     }
     step.values = remaining;
+    return true;
+  }
+  if (draft.storyCatalog) {
+    const stories = authoredStories(draft);
+    let changed = false;
+    for (const story of stories)
+      for (const scene of story.scenes)
+        for (const step of scene.steps) {
+          if (
+            step.kind !== 'operation' ||
+            step.objectRef !== entityId ||
+            !('values' in step)
+          )
+            continue;
+          if (
+            migrate(
+              step,
+              story.title,
+              story.provenance === 'simulation' ||
+                ('provenance' in step && step.provenance === 'simulation'),
+            )
+          )
+            changed = true;
+        }
+    if (changed) applyStoryCatalog(draft, stories);
+    return;
   }
   for (const story of draft.stories)
     for (const step of story.steps)

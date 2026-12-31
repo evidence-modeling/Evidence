@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
 import {
@@ -772,12 +773,19 @@ describe('host graph plans', () => {
     (mode) => {
       const document = createProcurementModel();
       document.stories.push(createPaymentStory());
+      applyStoryCatalog(document, authoredStories(document));
       const session = createModelSession({ document });
-      const source = { ...document.stories[0]!, title: '修订付款' };
+      const source = {
+        ...document.storyCatalog!.sources[0],
+        title: '修订付款',
+      };
       const story =
         mode === 'shared snapshot' ? source : structuredClone(source);
+      const request = story.scenes[0].steps[1];
+      if (request.kind !== 'operation' || !('values' in request))
+        throw Error('Expected payment request');
       const changes: ChangeCommand[] = [
-        { op: 'story', story },
+        { op: 'edit_story_sources', upsert: [story] },
         {
           op: 'bind_field_source',
           ref: 'request.payment',
@@ -802,13 +810,18 @@ describe('host graph plans', () => {
         status: 'invalid',
         diagnostics: [{ code: 'story.notFound' }],
       });
-      expect(story.steps[1].values.requested_minor_units).toBe(200);
+      expect(request.values?.requested_minor_units).toBe(200);
       expect(session.getDocument()).toBe(document);
       expect(apply(session, ...changes).status).toBe('applied');
+      const [edited] = authoredStories(session.getDocument());
+      expect(edited.title).toBe(story.title);
+      expect(edited.scenes[0].steps[1]).toMatchObject({
+        expect: { '$.requested_minor_units': 200 },
+      });
       const saved = session.getDocument().stories[0].steps[1];
       expect(saved.values).not.toHaveProperty('requested_minor_units');
       expect(saved.expect?.['$.requested_minor_units']).toBe(200);
-      expect(story.steps[1].values.requested_minor_units).toBe(200);
+      expect(request.values?.requested_minor_units).toBe(200);
       expect(session.undo()).toBe(true);
       expect(session.getDocument()).toBe(document);
     },

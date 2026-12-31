@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance';
 import { buildDelivery, buildDeliveryRoutes } from '@evidence/api';
+import { authoredStories } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { runNativeSensors } from './nativeSensors.js';
@@ -90,24 +91,13 @@ it('replays a gateway receipt on its confirmation without a standalone supportin
   const check = async (document: typeof base) =>
     (await runNativeSensors({ modelRoot: resolve('model'), document })).report;
   expect((await check(traced)).blockCount).toBeGreaterThan(0);
+  const refund = authoredStories(traced).find((s) => s.id === 'late-refund')!;
+  const paid = refund.scenes[0]!.steps.find((s) => s.id === 'refunded')!;
+  if (!('values' in paid)) throw Error('Missing refund');
+  paid.values = { ...paid.values, paid_yuan: 2 };
   const { document } = createModelSession({ document: traced }).dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: 'late-refund',
-          steps: {
-            upsert: [
-              {
-                id: 'refunded',
-                values: { paid_yuan: 2 },
-              },
-            ],
-          },
-        },
-      ],
-    },
+    input: { storySources: { upsert: [refund] } },
   });
   const delivery = buildDelivery(document, undefined, () => false);
   const projection = projectAcceptanceTests(
@@ -275,6 +265,7 @@ function onboarding() {
       ],
     },
   });
+  const ref = (key: string) => traced.entities.find((e) => e.key === key)!.id;
   const day = (date: number) => `2026-05-${10 + date}T10:00:00Z`;
   const step = (
     sequence: number,
@@ -288,8 +279,10 @@ function onboarding() {
     sequence,
     id,
     activity: '记录',
-    actorRef,
-    workObjectRef,
+    kind: 'operation' as const,
+    operation: { action: 'create' as const },
+    actorRef: ref(actorRef),
+    objectRef: ref(workObjectRef),
     asOf: day(date),
     basedOn,
     values: deadline === undefined ? {} : { expired_at: day(deadline) },
@@ -297,100 +290,114 @@ function onboarding() {
   const { document } = createModelSession({ document: traced }).dispatch({
     operator: 'upsert_stories',
     input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          story: {
+      storySources: {
+        upsert: [
+          {
+            inputs: {},
             type: 'story',
             id: 'quote',
             title: '销售报价',
             kind: 'primary',
-            primaryContextRef: 'sales',
-            steps: [
-              step(1, 'issued', 'salesperson', 'software-quote', 1, [], 4),
+            contextRef: ref('sales'),
+            scenes: [
+              {
+                id: 'main',
+                title: '销售报价',
+                steps: [
+                  step(1, 'issued', 'salesperson', 'software-quote', 1, [], 4),
+                ],
+              },
             ],
           },
-        },
-        {
-          kind: 'fulfillment',
-          story: {
+          {
+            inputs: {},
             type: 'story',
             id: 'onboarding',
             title: '签约、支付首款与开通',
             kind: 'primary',
-            primaryContextRef: 'subscription',
+            contextRef: ref('subscription'),
             prerequisites: [{ storyId: 'quote', stepId: 'issued' }],
-            steps: [
-              step(1, 'signed', 'buyer', 'subscription-agreement', 2, [
-                'quote#issued',
-              ]),
-              step(
-                2,
-                'review',
-                'subscriber',
-                'initial-payment-review',
-                3,
-                ['signed'],
-                5,
-              ),
-              step(3, 'paid', 'provider', 'initial-payment-receipt', 4, [
-                'review',
-              ]),
-              step(
-                4,
-                'activation',
-                'subscriber',
-                'workspace-activation-request',
-                5,
-                ['signed', 'paid'],
-              ),
-              step(
-                5,
-                'activated',
-                'provider',
-                'workspace-activation-confirmation',
-                6,
-                ['activation'],
-              ),
+            scenes: [
+              {
+                id: 'main',
+                title: '签约、支付首款与开通',
+                steps: [
+                  step(1, 'signed', 'buyer', 'subscription-agreement', 2, [
+                    'quote#issued',
+                  ]),
+                  step(
+                    2,
+                    'review',
+                    'subscriber',
+                    'initial-payment-review',
+                    3,
+                    ['signed'],
+                    5,
+                  ),
+                  step(3, 'paid', 'provider', 'initial-payment-receipt', 4, [
+                    'review',
+                  ]),
+                  step(
+                    4,
+                    'activation',
+                    'subscriber',
+                    'workspace-activation-request',
+                    5,
+                    ['signed', 'paid'],
+                  ),
+                  step(
+                    5,
+                    'activated',
+                    'provider',
+                    'workspace-activation-confirmation',
+                    6,
+                    ['activation'],
+                  ),
+                ],
+              },
             ],
           },
-        },
-        {
-          kind: 'fulfillment',
-          story: {
+          {
+            inputs: {},
             type: 'story',
             id: 'late-refund',
             title: '开通逾期退款',
             kind: 'breach_branch',
-            primaryContextRef: 'subscription',
+            contextRef: ref('subscription'),
             forkedFrom: {
               storyId: 'onboarding',
               stepId: 'activation',
               asOf: day(8),
               reason: '截至约定时点未开通。',
             },
-            steps: [
-              step(
-                1,
-                'requested',
-                'subscriber',
-                'activation-refund-request',
-                8,
-                ['onboarding#activation'],
-                10,
-              ),
-              step(
-                2,
-                'refunded',
-                'provider',
-                'activation-refund-confirmation',
-                9,
-                ['requested'],
-              ),
+            scenes: [
+              {
+                id: 'main',
+                title: '开通逾期退款',
+                steps: [
+                  step(
+                    1,
+                    'requested',
+                    'subscriber',
+                    'activation-refund-request',
+                    8,
+                    ['onboarding#activation'],
+                    10,
+                  ),
+                  step(
+                    2,
+                    'refunded',
+                    'provider',
+                    'activation-refund-confirmation',
+                    9,
+                    ['requested'],
+                  ),
+                ],
+              },
             ],
           },
-        },
-      ],
+        ],
+      },
     },
   });
   return document;

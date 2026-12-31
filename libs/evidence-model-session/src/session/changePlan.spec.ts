@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  applyStoryCatalog,
   authoredStories,
   storySources,
   upsertStoryComposition,
@@ -101,6 +102,70 @@ it.each(['businessStories', 'domainStories', 'fulfillmentStories'] as const)(
     expect(s.canUndo()).toBe(false);
   },
 );
+
+it('rejects retired story commands even with host authority', () => {
+  const before = createRehearsablePaymentModel();
+  const [story] = before.stories;
+  const journey = {
+    type: 'journey' as const,
+    id: 'replay',
+    title: '付款重演',
+    rootStoryId: story.id,
+    roleBindings: [],
+    prerequisiteBindings: [],
+  };
+  upsertStoryComposition(before, journey);
+  const s = createModelSession({ document: before });
+  for (const command of [
+    { op: 'story', story },
+    { op: 'journey', journey },
+    { op: 'domain_story', story: createCatalogModel().domainStories![0] },
+    { op: 'remove', kind: 'journey', ref: journey.id },
+    { op: 'describe_flow', type: 'story', id: story.id, description: '修订' },
+    { op: 'edit_story', storyId: story.id, steps: { remove: ['confirm'] } },
+  ]) {
+    const request = plan(s, {
+      origin: ui,
+      command: { op: 'update_model_manifest', name: '未提交' },
+    });
+    request.commands.push(JSON.parse(JSON.stringify({ origin: cli, command })));
+    expect(s.applyPlan(request, host)).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ origin: cli }],
+    });
+    expect(s.getDocument()).toBe(before);
+  }
+  expect(s.canUndo()).toBe(false);
+});
+
+it('rejects retired fields instead of ignoring them beside a valid story edit', () => {
+  const s = session();
+  const before = s.getDocument();
+  const [source] = authoredStories(before);
+  const storySources = { upsert: [{ ...source, title: '不应保存' }] };
+  for (const legacy of [
+    { stories: [{ kind: 'fulfillment', story: before.stories[0] }] },
+    { journeys: [] },
+    { descriptions: [{ type: 'story', id: source.id, description: '修订' }] },
+  ]) {
+    expect(() =>
+      s.dispatch({
+        operator: 'upsert_stories',
+        input: { storySources, ...legacy },
+      }),
+    ).toThrow(expect.objectContaining({ name: 'ZodError' }));
+  }
+  for (const legacy of [{ journeyIds: ['replay'] }, { deleteJourneys: true }]) {
+    expect(() =>
+      s.dispatch({
+        operator: 'delete_stories',
+        input: { storyIds: [source.id], cascade: true, ...legacy },
+      }),
+    ).toThrow(expect.objectContaining({ name: 'ZodError' }));
+  }
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+});
 
 it('does not allow portable authoring plans to claim that a narrative is a verified record', () => {
   const s = session();
@@ -208,27 +273,31 @@ it('attributes broken scenes and their assembly to the removal, not a later edit
     prerequisiteBindings: [],
   });
   const s = createModelSession({ document });
+  const payment = authoredStories(document).find((s) => s.id === 'payment')!;
   const request = plan(
     s,
     { origin: cli, command: { op: 'remove', kind: 'story', ref: 'payment' } },
     {
       origin: ui,
       command: {
-        op: 'story',
-        story: { ...document.stories[0]!, id: 'other-payment' },
+        op: 'edit_story_sources',
+        upsert: [{ ...payment, id: 'other-payment', provenance: 'simulation' }],
       },
     },
   );
   expect(s.preparePlan(request, host)).toMatchObject({
     status: 'invalid',
-    diagnostics: expect.arrayContaining([
-      expect.objectContaining({ code: 'journey.binding', origin: cli }),
-      expect.objectContaining({ code: 'businessStory.invalid', origin: cli }),
-    ]),
+    diagnostics: [
+      {
+        code: 'operator.rejected',
+        origin: cli,
+        message: expect.stringContaining('replay#root'),
+      },
+    ],
   });
 });
 
-it('removes a query-only story without deleting the provider or its issues', () => {
+it('edits and removes a query-only source without changing its provider or issues', () => {
   const s = session();
   const [source] = authoredStories(s.getDocument());
   const [sign] = source.scenes[0].steps;
@@ -265,6 +334,18 @@ it('removes a query-only story without deleting the provider or its issues', () 
     command: { op: 'author_sources', sources: [query] },
   });
   expect(s.applyPlan(add, scope).status).toBe('applied');
+  const before = s.getDocument();
+  const edited = { ...query, title: '查阅付款' };
+  const update = plan(s, {
+    origin: ui,
+    command: { op: 'edit_story_sources', upsert: [edited] },
+  });
+  expect(s.applyPlan(update, host).status).toBe('applied');
+  expect(authoredStories(s.getDocument())).toEqual([source, edited]);
+  expect(s.getDocument().readStories).toEqual([
+    { ...before.readStories[0], title: edited.title },
+  ]);
+  expect(s.getDocument().stories).toEqual(before.stories);
   const remove = plan(s, {
     origin: cli,
     command: { op: 'remove', kind: 'story', ref: query.id },
@@ -334,32 +415,28 @@ it('replays a contract plan by business key only under host authority and rolls 
 it('round-trips a mixed-origin plan and commits the candidate as one undoable edit', () => {
   const s = session();
   const before = s.getDocument();
+  const [source] = authoredStories(before);
+  const renamed = { ...source, title: '新付款' };
+  const paid = structuredClone(renamed);
+  const confirm = paid.scenes[0].steps[2];
+  if (confirm.kind !== 'operation' || !('values' in confirm))
+    throw Error('Expected payment confirmation');
+  confirm.values = { ...confirm.values, paid_minor_units: 315 };
   const request = plan(
     s,
     {
       origin: cli,
-      command: {
-        op: 'story',
-        story: { ...before.stories[0], title: '新付款' },
-      },
+      command: { op: 'author_sources', sources: [renamed] },
     },
     {
       origin: operator,
-      command: {
-        op: 'edit_story',
-        storyId: 'payment',
-        steps: {
-          upsert: [{ id: 'confirm', values: { paid_minor_units: 315 } }],
-        },
-      },
+      command: { op: 'edit_story_sources', upsert: [paid] },
     },
     {
       origin: ui,
       command: {
-        op: 'describe_flow',
-        type: 'story',
-        id: 'payment',
-        description: '复核实收',
+        op: 'edit_story_sources',
+        upsert: [{ ...paid, description: '复核实收' }],
       },
     },
   );
@@ -383,21 +460,18 @@ it('round-trips a mixed-origin plan and commits the candidate as one undoable ed
   expect(s.canUndo()).toBe(false);
 });
 
-it('does not silently discard an edit targeting an earlier removal', () => {
+it('does not silently discard a source removal targeting an earlier removal', () => {
   const s = session();
   const before = s.getDocument();
-  const storyId = before.stories[0].id;
+  const [source] = authoredStories(before);
   const request = plan(
     s,
-    { origin: cli, command: { op: 'remove', kind: 'story', ref: storyId } },
+    { origin: cli, command: { op: 'remove', kind: 'story', ref: source.id } },
     {
       origin: ui,
       command: {
-        op: 'edit_story',
-        storyId,
-        steps: {
-          upsert: [{ id: 'confirm', values: { paid_minor_units: 315 } }],
-        },
+        op: 'edit_story_sources',
+        remove: [{ type: 'story', id: source.id }],
       },
     },
   );
@@ -410,7 +484,9 @@ it('does not silently discard an edit targeting an earlier removal', () => {
 });
 
 it('keeps the revision and redo stack when planned edits cancel out', () => {
-  const s = session();
+  const document = createRehearsablePaymentModel();
+  applyStoryCatalog(document, authoredStories(document));
+  const s = createModelSession({ document });
   const rename = (name: string): PlannedCommand => ({
     origin: ui,
     command: { op: 'update_model_manifest', name },
@@ -421,14 +497,17 @@ it('keeps the revision and redo stack when planned edits cancel out', () => {
   const request = plan(s, rename('临时名称'), rename(before.manifest.name));
   expect(s.preparePlan(request, host).status).toBe('unchanged');
   expect(s.applyPlan(request, host).status).toBe('unchanged');
-  const original = before.stories[0];
+  const [original] = authoredStories(before);
   const restore = plan(
     s,
     {
       origin: ui,
-      command: { op: 'story', story: { ...original, title: '临时标题' } },
+      command: {
+        op: 'edit_story_sources',
+        upsert: [{ ...original, title: '临时标题' }],
+      },
     },
-    { origin: cli, command: { op: 'story', story: original } },
+    { origin: cli, command: { op: 'author_sources', sources: [original] } },
   );
   expect(s.applyPlan(restore, host).status).toBe('unchanged');
   expect(s.version()).toEqual(request.base);
@@ -456,10 +535,8 @@ it('does not grant host authority through provenance or an all-context grant', (
       {
         origin,
         command: {
-          op: 'describe_flow',
-          type: 'story',
-          id: 'payment',
-          description: null,
+          op: 'edit_story_sources',
+          upsert: authoredStories(before),
         },
       },
     );
@@ -477,27 +554,26 @@ it('does not grant host authority through provenance or an all-context grant', (
   expect(s.canUndo()).toBe(false);
 });
 
-it('rolls back a valid prefix when the next operator edits a missing step', () => {
+it('rolls back a valid prefix when the next source refers to a missing step', () => {
   const s = session();
   const before = s.getDocument();
+  const [source] = authoredStories(before);
+  source.scenes[0].steps[1].id = 'renamed-request';
   const result = s.applyPlan(
     plan(
       s,
       {
         origin: cli,
         command: {
-          op: 'describe_flow',
-          type: 'story',
-          id: 'payment',
-          description: '未提交',
+          op: 'update_model_manifest',
+          name: '未提交',
         },
       },
       {
         origin: operator,
         command: {
-          op: 'edit_story',
-          storyId: 'payment',
-          steps: { remove: ['absent'] },
+          op: 'edit_story_sources',
+          upsert: [source],
         },
       },
     ),
@@ -505,7 +581,7 @@ it('rolls back a valid prefix when the next operator edits a missing step', () =
   );
   expect(result).toMatchObject({
     status: 'invalid',
-    diagnostics: [{ origin: operator, code: 'operator.rejected' }],
+    diagnostics: [{ origin: operator, code: 'plan.shape' }],
   });
   expect(s.getDocument()).toBe(before);
   expect(s.canUndo()).toBe(false);
@@ -516,8 +592,7 @@ it.each([
   { op: 'link', kind: { toString: 'references' } },
   { op: 'create', entity: null },
   { op: 'declare_fields', ref: 'payment', fields: {} },
-  { op: 'story', story: null },
-  { op: 'journey' },
+  { op: 'author_sources', sources: [] },
   { op: 'assumption', assumption: {} },
   { op: 'dispute', dispute: { title: 42 } },
   { op: 'rule', rule: { label: '计价', bindings: {} } },
@@ -661,24 +736,20 @@ it('attributes an endpoint-selected merge to the actual relationship it edited',
 it('applies a full batch atomically but never splits an oversized manual operation', () => {
   const s = session();
   const before = s.getDocument();
-  const descriptions = Array.from(
-    { length: MAX_PLAN_OPERATIONS + 1 },
-    (_, i) => ({
-      type: 'story' as const,
-      id: before.stories[0].id,
-      description: `第 ${i + 1} 次修订`,
-    }),
-  );
+  const upsert = Array.from({ length: MAX_PLAN_OPERATIONS + 1 }, (_, i) => ({
+    ruleId: before.rules[0].id,
+    patch: { description: `第 ${i + 1} 次修订` },
+  }));
   const submit = () =>
-    s.dispatch({ operator: 'upsert_stories', input: { descriptions } });
+    s.dispatch({ operator: 'mutate_rules', input: { upsert } });
   expect(submit).toThrowError(
     expect.objectContaining({ code: 'operator.rejected' }),
   );
   expect(s.getDocument()).toBe(before);
   expect(s.canUndo()).toBe(false);
-  descriptions.pop();
-  expect(submit().document.stories[0].description).toBe(
-    descriptions.at(-1)!.description,
+  upsert.pop();
+  expect(submit().document.rules[0].description).toBe(
+    upsert.at(-1)!.patch.description,
   );
   expect(s.undo()).toBe(true);
   expect(s.getDocument()).toBe(before);
@@ -704,86 +775,29 @@ it('rejects the first over-budget instruction before executing any command', () 
   expect(s.canUndo()).toBe(false);
 });
 
-it('stages domain stories using business keys without changing fulfillment stories', () => {
+it('stages a domain source without changing fulfillment stories', () => {
   const document = createCatalogModel();
-  const [story] = document.domainStories ?? [];
+  applyStoryCatalog(document, authoredStories(document));
+  const [story] = authoredStories(document);
   const s = createModelSession({ document });
   const result = s.applyPlan(
     plan(s, {
       origin: cli,
       command: {
-        op: 'domain_story',
-        story: { ...story, contextRef: 'context.catalog', title: '出版章节' },
+        op: 'edit_story_sources',
+        upsert: [{ ...story, title: '出版章节' }],
       },
     }),
     host,
   );
   expect(result.status).toBe('applied');
-  expect(s.getDocument().domainStories).toEqual([
+  expect(authoredStories(s.getDocument())).toEqual([
     { ...story, title: '出版章节' },
   ]);
-  expect(s.getDocument().stories).toBe(document.stories);
-});
-
-it('resolves an existing query from business keys without changing the issue steps', () => {
-  const before = createRehearsablePaymentModel();
-  const story = before.stories[0];
-  const [step] = story.steps;
-  before.readStories.push({
-    type: 'read_story',
-    id: 'payment-read',
-    title: '核对合同',
-    origin: 'authored',
-    primaryContextRef: story.primaryContextRef,
-    steps: [
-      {
-        id: 'read',
-        sequence: 1,
-        readKind: 'canonical_detail',
-        actorRef: step.actorRef,
-        targetEntityRef: step.workObjectRef,
-      },
-    ],
-  });
-  const s = createModelSession({ document: before });
-  const key = (ref: string) => {
-    const entity = before.entities.find((e) => e.id === ref);
-    if (!entity) throw new Error(`Unknown fixture reference ${ref}`);
-    return entity.key;
-  };
-  const result = s.applyPlan(
-    plan(s, {
-      origin: cli,
-      command: {
-        op: 'read_story',
-        story: {
-          type: 'read_story',
-          id: 'payment-read',
-          title: '查阅付款',
-          origin: 'authored',
-          primaryContextRef: key(story.primaryContextRef),
-          steps: [
-            {
-              id: 'read',
-              sequence: 1,
-              readKind: 'canonical_detail',
-              actorRef: key(step.actorRef),
-              targetEntityRef: key(step.workObjectRef),
-            },
-          ],
-        },
-      },
-    }),
-    host,
-  );
-  expect(result.status).toBe('applied');
-  expect(s.getDocument().readStories).toMatchObject([
-    {
-      primaryContextRef: story.primaryContextRef,
-      steps: [{ actorRef: step.actorRef, targetEntityRef: step.workObjectRef }],
-    },
+  expect(s.getDocument().domainStories).toEqual([
+    { ...document.domainStories![0], title: '出版章节' },
   ]);
-  expect(s.getDocument().stories).toEqual(before.stories);
+  expect(s.getDocument().stories).toEqual(document.stories);
 });
 
 it('keeps explicit flow recycling distinct from EML removal', () => {

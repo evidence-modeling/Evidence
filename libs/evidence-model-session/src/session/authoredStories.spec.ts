@@ -264,8 +264,7 @@ it('renames a referenced original without renaming its call alias or losing inli
 
 it('tracks an authored-only scene edit and keeps each overridden call local when changing the original operation', () => {
   const document = createRehearsablePaymentModel();
-  const [payment] = authoredStories(document);
-  const story = structuredClone(payment!);
+  const [story] = authoredStories(document);
   story.scenes[0]!.id = 'original';
   const replay: Story = {
     ...caller,
@@ -314,26 +313,34 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
-  const { document: patched } = session.dispatch({
-    operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: story.id,
-          steps: { upsert: [{ id: step.id, activity: '签约复核' }] },
-        },
-      ],
+  const original = authoredStories(before).find((s) => s.id === story.id)!;
+  const sign = original.scenes[0]!.steps[0]!;
+  if (sign.kind !== 'operation')
+    throw new Error('Expected the issue operation');
+  sign.activity = '签约复核';
+  const external = prepareCommittedTransaction(
+    before,
+    {
+      baseline: before,
+      operator: 'upsert_stories',
+      rationale: '复核签约步骤',
+      command: {
+        operator: 'upsert_stories',
+        input: { storySources: { upsert: [original] } },
+      },
     },
-  });
+    'mcp',
+  );
+  if (!external.transaction) throw new Error('Expected a story edit');
+  session.applyCommittedTransaction(external.transaction);
+  const patched = session.getDocument();
   expect(patched.stories.map((s) => s.steps[0]!.activity)).toEqual([
     '签约复核',
     '签约复核',
   ]);
-  expect(
-    authoredStories(patched).find((s) => s.id === story.id)?.scenes[0]?.id,
-  ).toBe('original');
-  expect(authoredStories(patched)).toContainEqual(replay);
+  expect(authoredStories(patched)).toEqual(
+    expect.arrayContaining([original, replay]),
+  );
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
 });

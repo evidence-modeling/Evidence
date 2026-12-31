@@ -44,6 +44,12 @@ const uniqueTexts = z
 
 /** Local fact ID or canonical `storyId#id` across story dependencies. */
 export const StoryStepIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u);
+/** An unambiguous local step or a complete call/lineage occurrence, scoped by root story. */
+export const StoryTargetIdSchema = z
+  .string()
+  .regex(
+    /^(?:[a-z0-9][a-z0-9._-]*(?:\/@?[a-z0-9][a-z0-9._-]*)*#)?[a-z0-9][a-z0-9._-]*$/u,
+  );
 export const StoryStepRefSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9._-]*(?:#[a-z0-9][a-z0-9._-]*)?$/u);

@@ -72,6 +72,61 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
   expect(replica.getDocument()).toEqual(document);
 });
 
+it.each([
+  {
+    stories: [{ kind: 'fulfillment', storyId: 'payment', cast: [] }],
+  },
+  {
+    journeys: [
+      {
+        type: 'journey',
+        id: 'replay',
+        title: '重演',
+        rootStoryId: 'payment',
+        roleBindings: [],
+        prerequisiteBindings: [],
+      },
+    ],
+  },
+  {
+    descriptions: [{ type: 'story', id: 'payment', description: '付款说明' }],
+  },
+])(
+  'rejects retired writes %o without committing the source portion',
+  (retired) => {
+    const document = createRehearsablePaymentModel();
+    const session = createModelSession({ document });
+    expect(() =>
+      session.dispatch({
+        operator: 'upsert_stories',
+        input: { storySources: { upsert: [business] }, ...retired },
+      }),
+    ).toThrow();
+    expect(session.getDocument()).toBe(document);
+    expect(session.canUndo()).toBe(false);
+  },
+);
+
+it.each([{ journeyIds: [] }, { deleteJourneys: true }])(
+  'rejects retired delete options %o before deleting a story',
+  (retired) => {
+    const session = createModelSession({ document: createEmptyDomainModel() });
+    const { document } = session.dispatch({
+      operator: 'upsert_stories',
+      input: { storySources: { upsert: [business] } },
+    });
+    expect(() =>
+      session.dispatch({
+        operator: 'delete_stories',
+        input: { storyIds: [business.id], ...retired },
+      }),
+    ).toThrow();
+    expect(session.getDocument()).toBe(document);
+    expect(session.undo()).toBe(true);
+    expect(authoredStories(session.getDocument())).toEqual([]);
+  },
+);
+
 const { context, publisher, ops, admin } = catalogIds;
 const createPublisher: Story = {
   type: 'story',
@@ -126,26 +181,10 @@ const editPublisher: Story = {
 };
 
 function paymentSource(): Story {
-  const { id, title, primaryContextRef, steps } = createPaymentStory();
-  return {
-    id,
-    title,
-    type: 'story',
-    contextRef: primaryContextRef,
-    inputs: {},
-    scenes: [
-      {
-        id: 'main',
-        title,
-        steps: steps.map(({ workObjectRef, ...step }) => ({
-          ...step,
-          kind: 'operation',
-          operation: { action: 'create' },
-          objectRef: workObjectRef,
-        })),
-      },
-    ],
-  };
+  return authoredStories({
+    ...createProcurementModel(),
+    stories: [createPaymentStory()],
+  })[0]!;
 }
 
 it('stages callers and operations together and blocks broken scene references without changing history', () => {
@@ -210,12 +249,19 @@ it('stages callers and operations together and blocks broken scene references wi
   session.subscribe(listener);
 
   // The first call produces an identically named step, but it is a different instance.
+  const editedPayment = authoredStories(linkedDocument).find(
+    (story) => story.id === payment.id,
+  )!;
+  const sign = editedPayment.scenes[0]!.steps[0]!;
+  if (sign.kind !== 'operation') throw new Error('Expected signing operation');
+  sign.activity = '不应保存';
   expect(() =>
     session.dispatch({
       operator: 'upsert_stories',
       input: {
         storySources: {
           upsert: [
+            editedPayment,
             {
               ...linked,
               scenes: [
@@ -227,13 +273,6 @@ it('stages callers and operations together and blocks broken scene references wi
             },
           ],
         },
-        stories: [
-          {
-            kind: 'fulfillment',
-            storyId: payment.id,
-            steps: { upsert: [{ id: 'sign', activity: '不应保存' }] },
-          },
-        ],
       },
     }),
   ).toThrow(/second#draft/);
@@ -432,19 +471,20 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
   const { document, transaction } = session.dispatch({
     operator: 'upsert_stories',
     input: {
-      journeys: [
-        {
-          type: 'journey',
-          id: business.id,
-          title: '筹备付款',
-          rootStoryId: 'payment',
-          roleBindings: [],
-          prerequisiteBindings: [],
-        },
-      ],
-      descriptions: [
-        { type: 'journey', id: business.id, description: '付款说明' },
-      ],
+      storySources: {
+        upsert: [
+          {
+            ...business,
+            title: '筹备付款',
+            description: '付款说明',
+            composition: {
+              rootStoryRef: 'payment',
+              roleBindings: [],
+              prerequisiteBindings: [],
+            },
+          },
+        ],
+      },
     },
   });
   expect(transaction).toMatchObject({
@@ -462,7 +502,7 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
     },
   });
   const preview = previewFlowRename(document, {
-    source: { kind: 'journey', id: business.id },
+    source: { kind: 'story', id: business.id },
     mode: 'id',
     newId: 'payment-business',
   });
@@ -494,7 +534,7 @@ it('requires an explicit edit before recycling the root of an authored business 
   expect(() =>
     session.dispatch({
       operator: 'delete_stories',
-      input: { storyIds: ['payment'], cascade: true, deleteJourneys: true },
+      input: { storyIds: ['payment'], cascade: true, deleteCompositions: true },
     }),
   ).toThrow(/publish-business/);
   expect(session.getDocument()).toBe(document);
@@ -523,7 +563,7 @@ it('migrates qualified aggregate parents and targets without changing local step
     input: { storySources: { upsert: [publish] } },
   });
   const preview = previewFlowRename(session.getDocument(), {
-    source: { kind: 'domain_story', id: publish.id },
+    source: { kind: 'story', id: publish.id },
     mode: 'id',
     newId: 'publish-catalog',
   });
@@ -549,8 +589,8 @@ it('migrates qualified aggregate parents and targets without changing local step
 
 it('tracks issue edits and migrates linked scenes when a mixed story is renamed', () => {
   const source = paymentSource();
-  const payment = createPaymentStory();
-  const sign = payment.steps[0]!;
+  const sign = source.scenes[0]!.steps[0]!;
+  if (sign.kind !== 'operation') throw new Error('Expected signing operation');
   const signedRef = `${source.id}#${sign.id}`;
   const { steps } = source.scenes[0];
   const request = steps[1]!;
@@ -563,7 +603,7 @@ it('tracks issue edits and migrates linked scenes when a mixed story is renamed'
     operation: { action: 'read', cardinality: 'one' },
     actorRef: sign.actorRef,
     activity: '查看已签署的采购合同。',
-    objectRef: sign.workObjectRef,
+    objectRef: sign.objectRef,
     targetRef: signedRef,
     scope: 'own',
   } as const;
@@ -601,22 +641,18 @@ it('tracks issue edits and migrates linked scenes when a mixed story is renamed'
     operator: 'upsert_stories',
     input: { storySources: { upsert: [source, linked, aliasReader] } },
   });
+  const edited = authoredStories(session.getDocument()).find(
+    (story) => story.id === source.id,
+  )!;
+  edited.scenes[0]!.steps[0] = { ...sign, activity: '补充签署说明' };
   const { transaction } = session.dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: payment.id,
-          steps: { upsert: [{ id: sign.id, activity: '补充签署说明' }] },
-        },
-      ],
-    },
+    input: { storySources: { upsert: [edited] } },
   });
-  expect(transaction?.affectedIds).toEqual([payment.id]);
+  expect(transaction?.affectedIds).toEqual([source.id]);
   const baseline = session.getDocument();
   const preview = previewFlowRename(baseline, {
-    source: { kind: 'story', id: payment.id },
+    source: { kind: 'story', id: source.id },
     mode: 'id',
     newId: 'payment-renamed',
   });
@@ -637,7 +673,7 @@ it('tracks issue edits and migrates linked scenes when a mixed story is renamed'
     },
     {
       id: aliasReader.id,
-      prerequisites: [{ storyId: 'payment-renamed', alias: payment.id }],
+      prerequisites: [{ storyId: 'payment-renamed', alias: source.id }],
       steps: [{ targetRef: signedRef }],
     },
   ]);

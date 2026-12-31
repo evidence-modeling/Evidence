@@ -37,7 +37,7 @@ import {
   assertOpenApiContract,
 } from '@evidence/api';
 import { excerptOpenApiOperation, pointerTarget } from '@evidence/api/delivery';
-import { digestOf } from '@evidence/model-core';
+import { authoredStories, digestOf } from '@evidence/model-core';
 import {
   acceptanceObligationId,
   compileAcceptancePlan,
@@ -152,32 +152,42 @@ describe(
       let { document } = await readModelDirectory(model);
       const parent = document.stories.find((story) => story.id === 'payment')!;
       const [agreement, request, confirmation] = parent.steps;
+      const source = authoredStories(document).find((s) => s.id === parent.id)!;
+      const receipt = source.scenes[0]!.steps.find(
+        (s) => s.id === confirmation!.id,
+      )!;
+      if (receipt.kind !== 'operation') throw Error('Missing payment receipt');
       document = createModelSession({ document }).dispatch({
         operator: 'upsert_stories',
         input: {
-          stories: [
-            {
-              kind: 'fulfillment',
-              story: {
+          storySources: {
+            upsert: [
+              {
                 type: 'story',
                 kind: 'breach_branch',
-                ...{
-                  id: 'payment-review',
-                  title: '复核付款',
-                  primaryContextRef: parent.primaryContextRef,
-                  forkedFrom: { storyId: parent.id, stepId: request!.id },
-                  steps: [
-                    {
-                      ...confirmation!,
-                      id: 'reviewed',
-                      sequence: 1,
-                      basedOn: [`${parent.id}#${request!.id}`],
-                    },
-                  ],
-                },
+                id: 'payment-review',
+                title: '复核付款',
+                contextRef: parent.primaryContextRef,
+                inputs: {},
+                forkedFrom: { storyId: parent.id, stepId: request!.id },
+                scenes: [
+                  {
+                    id: 'main',
+                    title: '复核付款',
+                    steps: [
+                      {
+                        ...receipt,
+                        operation: { action: 'create' },
+                        id: 'reviewed',
+                        sequence: 1,
+                        basedOn: [`${parent.id}#${request!.id}`],
+                      },
+                    ],
+                  },
+                ],
               },
-            },
-          ],
+            ],
+          },
         },
       }).document;
       const modelDirectory = path.join(root, 'model');

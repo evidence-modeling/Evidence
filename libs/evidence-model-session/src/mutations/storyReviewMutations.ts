@@ -6,7 +6,6 @@ import {
   projectDisputeEvidenceChain,
 } from '@evidence/model-core';
 import {
-  canonicalStepRef,
   equalJsonData,
   type Assumption,
   type DisputePlayback,
@@ -162,7 +161,8 @@ export function reopenChangedEvidence(
   ) =>
     projectDisputeEvidenceChain(index, dispute).map((item) => {
       const { storyId, stepId } = item.stepRef;
-      const step = index.steps.get(canonicalStepRef(storyId, stepId))?.step;
+      const fact = index.fact(storyId, stepId);
+      const step = fact?.step;
       const entityId = step?.workObjectRef;
       const attribute =
         entityId &&
@@ -174,6 +174,7 @@ export function reopenChangedEvidence(
         : undefined;
       return {
         ...item,
+        ref: fact?.ref,
         entityId,
         asOf: step?.asOf,
         source: attribute ? attribute.source : undefined,

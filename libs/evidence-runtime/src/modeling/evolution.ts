@@ -1,4 +1,5 @@
 import {
+  authoredStories,
   analyzeBusinessVariations,
   createStoryIndex,
   indexStorySteps,
@@ -731,13 +732,14 @@ export function validateEvolutionWrite(
   const link = links[0];
   const priorBusiness = before.businessStories ?? [];
   const nextBusiness = after.businessStories ?? [];
-  const linkedOwner = link?.journeyId
-    ? nextBusiness.find(({ id }) => id === link.journeyId)
+  const linkedOwner = link?.compositionId
+    ? nextBusiness.find(({ id }) => id === link.compositionId)
     : undefined;
   // A variation may add its generated assembly, never author extra scenes or
   // repurpose an existing business story as the newly approved example.
   if (
-    nextBusiness.length !== priorBusiness.length + (link?.journeyId ? 1 : 0) ||
+    nextBusiness.length !==
+      priorBusiness.length + (link?.compositionId ? 1 : 0) ||
     (linkedOwner &&
       (priorBusiness.some(({ id }) => id === linkedOwner.id) ||
         !isGeneratedStoryComposition(after, linkedOwner)))
@@ -754,7 +756,7 @@ export function validateEvolutionWrite(
     ) ||
     !equalJsonData(before.domainStories, after.domainStories) ||
     !equalJsonData(before.readStories, after.readStories) ||
-    !preservesRows(before.stories, after.stories) ||
+    !preservesRows(authoredStories(before), authoredStories(after)) ||
     !preservesEntities(before.entities, after.entities) ||
     !preservesRows(before.rules, after.rules) ||
     !preservesRows(before.assumptions ?? [], after.assumptions ?? []) ||
@@ -810,7 +812,7 @@ export function validateEvolutionWrite(
       !after.stories
         .find(({ id }) => id === link.storyId)
         ?.tags?.includes(tag) ||
-      (link.journeyId && (!journey || !linkedOwner?.tags?.includes(tag)))
+      (link.compositionId && (!journey || !linkedOwner?.tags?.includes(tag)))
     )
       return 'review.evolution_example_required';
     if (

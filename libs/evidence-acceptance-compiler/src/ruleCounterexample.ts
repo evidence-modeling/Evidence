@@ -1,4 +1,5 @@
 import { problemAssertions } from './problemAssertions.js';
+import { storySources, storyTarget } from '@evidence/model-core';
 import { problemBody } from '@evidence/api/delivery';
 import {
   readResponsePath,
@@ -11,6 +12,7 @@ import {
   type DomainModelDocument,
   type RuleCounterexample,
   type RuleRejectionContract,
+  type StorySet,
 } from '@evidence/schema';
 import { compilerFail } from './storyCompiler.js';
 import type { AcceptanceStep } from './types.js';
@@ -18,18 +20,30 @@ import type { AcceptanceStep } from './types.js';
 export interface RuleCase {
   ruleRef: string;
   example: RuleCounterexample;
+  targetRef: string;
   rejection: RuleRejectionContract;
 }
 
 export function ruleCases(model: DomainModelDocument): RuleCase[] {
+  let sources: StorySet | undefined;
   return model.rules.flatMap(({ id, kind, counterexamples }) => {
     const rejection = ruleRejectionContract(kind);
     if (!rejection || !counterexamples) return [];
-    return counterexamples.map((example) => ({
-      ruleRef: id,
-      example,
-      rejection,
-    }));
+    return counterexamples.map((example) => {
+      sources ??= storySources(model);
+      const target = storyTarget(
+        model,
+        example.storyId,
+        example.atStepId,
+        sources,
+      );
+      if (!target)
+        return compilerFail(
+          `${id}/${example.id}`,
+          `unknown or ambiguous step '${example.atStepId}' in story '${example.storyId}'`,
+        );
+      return { ruleRef: id, example, targetRef: target.ref, rejection };
+    });
   });
 }
 

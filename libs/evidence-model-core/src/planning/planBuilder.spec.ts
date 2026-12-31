@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
-import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
-import { upsertStoryComposition } from '../story/storySourceBusiness.js';
+import {
+  createEmptyDomainModel,
+  digestCanonicalJson,
+  type Story,
+} from '@evidence/schema';
+import { applyStoryCatalog, authoredStories } from '../story/storyCatalog.js';
 import { createRehearsablePaymentModel } from '../testing/modelFixture.js';
 import { MAX_PLAN_OPERATIONS } from '../changePlan.js';
 import { createPlanBuilder, declareFields, PlanBuildError } from './index.js';
@@ -99,65 +103,61 @@ it('rejects a stale snapshot and cannot use a previously obtained entity outside
   expect(() => restricted.flows(ui)).toThrowError(PlanBuildError);
   expect(restricted.build().commands).toEqual([]);
 });
-it('reserves colliding story and journey IDs before the first save', () => {
-  const request = input(createRehearsablePaymentModel());
-  const builder = createPlanBuilder(request);
-  const flows = builder.flows(ui);
-  const titles = ['采购付款', '销售收款'];
-  const stories = titles.map((title) => flows.newId(ui, 'story', title));
-  const journeys = titles.map((title) => flows.newId(ui, 'journey', title));
-  titles.forEach((title, i) => {
-    flows.saveStory(ui, { ...request.model.stories[0], id: stories[i], title });
-    flows.saveJourney(ui, {
-      type: 'journey',
-      id: journeys[i],
-      title,
-      rootStoryId: stories[i],
-      prerequisiteBindings: [],
-      roleBindings: [],
-    });
-  });
-  expect(builder.build().commands.map(({ command }) => command)).toMatchObject([
-    { story: { title: titles[0] } },
-    { journey: { title: titles[0], rootStoryId: stories[0] } },
-    { story: { title: titles[1] } },
-    { journey: { title: titles[1], rootStoryId: stories[1] } },
-  ]);
-});
 
-it('keeps a new story and an edited journey with a story-shaped ID in the same plan', () => {
+function paymentCatalog() {
   const model = createRehearsablePaymentModel();
-  const [story] = model.stories;
-  const journey = {
-    type: 'journey' as const,
-    id: 'story.payment',
-    title: '付款旅程',
-    rootStoryId: story.id,
-    roleBindings: [],
-    prerequisiteBindings: [],
+  const [payment] = authoredStories(model);
+  payment.provenance = 'simulation';
+  const renewal: Story = {
+    ...payment,
+    id: 'renewal',
+    title: '续订',
+    prerequisites: [{ storyId: payment.id }],
   };
-  upsertStoryComposition(model, journey);
+  const composition: Story = {
+    type: 'story',
+    id: 'story.payment',
+    title: '续订付款',
+    inputs: {},
+    composition: { rootStoryRef: renewal.id },
+    scenes: [
+      {
+        id: 'root',
+        title: renewal.title,
+        steps: [
+          { kind: 'reference', id: 'root', storyRef: renewal.id, bindings: {} },
+        ],
+      },
+    ],
+  };
+  applyStoryCatalog(model, [composition, renewal, payment]);
+  return { model, payment, renewal, composition };
+}
+
+it('reserves colliding IDs across new stories and existing compositions before saving', () => {
+  const { model, payment, composition } = paymentCatalog();
   const builder = createPlanBuilder(input(model));
   const flows = builder.flows(ui);
-  const id = flows.newId(ui, 'story', 'Payment');
-  expect(id).not.toBe(journey.id);
-  expect(() => flows.saveJourney(cli, { ...journey, id })).toThrowError(
-    PlanBuildError,
-  );
-  flows.saveStory(ui, { ...story, id, title: 'Payment' });
-  flows.rename(cli, 'journey', journey.id, '更新旅程');
-  expect(() => flows.saveStory(ui, { ...story, id: journey.id })).toThrowError(
-    PlanBuildError,
+  const titles = ['Payment', 'Payment!'];
+  const drafts = titles.map((title) => ({
+    ...payment,
+    id: flows.newSourceId(ui, title),
+    title,
+  }));
+  for (const draft of drafts) flows.saveSource(ui, draft);
+  expect(new Set([composition.id, ...drafts.map((s) => s.id)]).size).toBe(3);
+  expect(() => flows.newSourceId(cli, composition.title)).toThrowError(
+    expect.objectContaining({ needsFacts: true }),
   );
   expect(() =>
-    flows.saveJourney(cli, { ...journey, id: story.id }),
+    flows.saveSource(cli, { ...composition, title: drafts[0].title }),
   ).toThrowError(PlanBuildError);
+  flows.saveSource(cli, { ...composition, title: '确认续订' });
   expect(builder.build().commands).toMatchObject([
-    { command: { op: 'story', story: { id, title: 'Payment' } } },
     {
       command: {
-        op: 'journey',
-        journey: { id: journey.id, title: '更新旅程' },
+        op: 'author_sources',
+        sources: [...drafts, { id: composition.id, title: '确认续订' }],
       },
     },
   ]);
@@ -205,60 +205,53 @@ it('cannot export a money declaration without its currency invariant after hitti
   expect(contract.attributes?.some(({ name }) => name === 'bonus')).toBe(false);
 });
 
-it('rejects stale story and journey objects saved after their removal', () => {
-  const model = createRehearsablePaymentModel();
-  const [story] = model.stories;
-  const journey = {
-    type: 'journey' as const,
-    id: 'journey.payment',
-    title: '支付过程',
-    rootStoryId: story.id,
-    prerequisiteBindings: [],
-    roleBindings: [],
-  };
-  upsertStoryComposition(model, journey);
+it('rejects stale sources after removal and keeps dependent callers in the impact report', () => {
+  const { model, payment, renewal, composition } = paymentCatalog();
   const builder = createPlanBuilder(input(model));
   const flows = builder.flows(ui);
-  builder.remove(ui, 'journey', journey.id);
-  builder.remove(ui, 'story', story.id);
-  const conflict = expect.objectContaining({
-    diagnostic: expect.objectContaining({
-      code: 'change.conflict',
-      origin: cli,
-    }),
-  });
-  expect(() => flows.saveStory(cli, story)).toThrowError(conflict);
-  expect(() => flows.saveJourney(cli, journey)).toThrowError(conflict);
+  builder.remove(ui, 'story', payment.id);
+  expect(flows.source(payment.id)).toBeUndefined();
+  expect(builder.build().affectedFlows).toEqual(
+    expect.arrayContaining([payment.id, renewal.id, composition.id]),
+  );
+  builder.remove(ui, 'story', composition.id);
+  for (const story of [payment, composition])
+    expect(() => flows.saveSource(cli, story)).toThrowError(
+      expect.objectContaining({
+        diagnostic: expect.objectContaining({
+          code: 'change.conflict',
+          origin: cli,
+        }),
+      }),
+    );
 });
 
-it('batches a flow by identity, preserves distinct step origins and tracks dependent journeys', () => {
-  const request = input(createRehearsablePaymentModel());
-  const builder = createPlanBuilder(request);
+it('keeps canonical step origins and reports transitive callers of edited originals', () => {
+  const { model, payment, renewal, composition } = paymentCatalog();
+  const builder = createPlanBuilder(input(model));
   const flows = builder.flows(ui);
-  const [story] = request.model.stories;
-  flows.saveStory(ui, { ...story, title: '首次修改' }, story.steps[0].id);
-  flows.rename(cli, 'story', story.id, '付款完成');
-  expect(flows.find(ui, 'story', '付款完成').id).toBe(story.id);
-  const journeyId = flows.newId(ui, 'journey', '支付过程');
-  flows.saveJourney(ui, {
-    type: 'journey',
-    id: journeyId,
-    title: '支付过程',
-    rootStoryId: story.id,
-    prerequisiteBindings: [],
-    roleBindings: [],
-  });
+  flows.saveSource(ui, { ...payment, title: '首次修改' }, 'sign');
+  flows.saveSource(cli, { ...payment, title: '付款完成' }, 'confirm');
+  expect(flows.findSource(ui, '付款完成').id).toBe(payment.id);
+  expect(() => builder.remove(ui, 'story', payment.id)).toThrowError(
+    PlanBuildError,
+  );
   const plan = builder.build();
   expect(plan.commands).toMatchObject([
     {
-      command: { op: 'story', story: { title: '付款完成' } },
+      command: { op: 'author_sources', sources: [{ title: '付款完成' }] },
       origin: cli,
-      stepOrigins: { [story.steps[0].id]: ui },
+      stepOrigins: {
+        [payment.id]: cli,
+        [`${payment.id}#sign`]: ui,
+        [`${payment.id}#confirm`]: cli,
+      },
     },
-    { command: { op: 'journey', journey: { rootStoryId: story.id } } },
   ]);
-  expect(plan.affectedFlows).toEqual(
-    expect.arrayContaining([story.id, journeyId]),
+  expect(new Set(plan.affectedFlows)).toEqual(
+    new Set([payment.id, renewal.id, composition.id]),
   );
-  expect(request.model.stories[0].title).toBe('正常付款');
+  expect(authoredStories(model).find((s) => s.id === payment.id)?.title).toBe(
+    payment.title,
+  );
 });

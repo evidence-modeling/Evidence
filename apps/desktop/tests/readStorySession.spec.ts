@@ -3,7 +3,7 @@ import {
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import { storySources } from '@evidence/model-core';
+import { authoredStories, storySources } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
   createPaymentStory,
@@ -17,7 +17,11 @@ it('maintains an explicit query index in one undo step and respects an authored 
   const session = createModelSession({ document });
   session.dispatch({
     operator: 'upsert_stories',
-    input: { stories: [{ kind: 'fulfillment', story }] },
+    input: {
+      storySources: {
+        upsert: authoredStories({ ...document, stories: [story] }),
+      },
+    },
   });
   const before = session.getDocument();
   expect(before.readStories).toEqual([]);
@@ -61,24 +65,27 @@ it('maintains an explicit query index in one undo step and respects an authored 
   expect(session.redo()).toBe(true);
   const read = session.getDocument().readStories[0]!;
   const deniedActorRefs = [story.steps[1]!.actorRef];
-  const authored = {
-    ...read,
-    steps: [{ ...read.steps[0]!, deniedActorRefs }],
-  };
+  const sources = authoredStories(session.getDocument());
+  const authored = sources.find((s) => s.id === read.id)!;
+  const first = authored.scenes[0]!.steps[0]!;
+  if (first.kind !== 'operation') throw Error('Missing query');
+  first.deniedActorRefs = deniedActorRefs;
   session.dispatch({
     operator: 'upsert_stories',
-    input: { stories: [{ kind: 'read', story: authored }] },
+    input: { storySources: { upsert: [authored] } },
   });
   session.dispatch({
     operator: 'upsert_stories',
     input: {
-      stories: [
-        { kind: 'fulfillment', story: { ...story, title: '修订付款流程' } },
-      ],
+      storySources: {
+        upsert: [
+          { ...sources.find((s) => s.id === story.id)!, title: '修订付款流程' },
+        ],
+      },
     },
   });
   const edited = session.getDocument();
-  expect(edited.readStories).toContainEqual(authored);
+  expect(authoredStories(edited)).toContainEqual(authored);
   expect(storySources(edited).fulfillmentStories).toContainEqual(
     expect.objectContaining({
       id: read.id,

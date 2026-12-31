@@ -3,9 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  applyStoryCatalog,
+  authoredStories,
   createDomainGraph,
   deriveBusinessQuestions,
+  indexStoryReview,
   inspectModelHealth,
+  projectDisputeEvidenceChain,
   resolveStoryTraces,
   strictValidateDomainModel,
   upsertStoryComposition,
@@ -951,6 +955,20 @@ it('rejects a field dispute at flow scope when its authored step has different i
   expect(() => review()).toThrow('review.target_stale');
   expect(review('left#sign').review).toMatchObject({ field: { value: 2 } });
   expect(review('right#sign').review).toMatchObject({ field: { value: 5 } });
+
+  // A root-qualified target addresses the overridden receipt without selection.
+  step.storyId = 'checkout';
+  step.stepId = 'right#sign';
+  expect(review().review).toMatchObject({ field: { value: 5 } });
+  expect(
+    projectDisputeEvidenceChain(
+      indexStoryReview(document),
+      document.disputes[0]!,
+    ),
+  ).toMatchObject([{ status: 'supported', value: 5 }]);
+  expect(() => review('left#sign')).toThrow('review.target_stale');
+  step.stepId = 'sign';
+  expect(() => review('right#sign')).toThrow('review.target_stale');
 });
 
 it('does not publish a shared template edit in response to a review of one journey instance', async () => {
@@ -1492,7 +1510,7 @@ it('applies a versioned batch to the named sample and commentary only, with one 
   const initial = editor.snapshot();
   expect(initial.document.readStories).toEqual([]);
   const [story] = initial.document.stories;
-  const [sign, request] = story!.steps;
+  const [sign] = story!.steps;
   const time = '2025-12-31T23:59:00Z';
   const narration = '确认协议后，卖方向买方提出付款申请。';
   const action: ModelingWorkbenchAction = {
@@ -1575,23 +1593,16 @@ ChangeStep(Step(flow, "sign"), {asOf:${JSON.stringify(time)}})`;
   submission.setProgram(good);
   await workbench.run(randomUUID(), action, { trustedUserInput: true });
   const { document, checkpoints } = editor.snapshot();
-  expect(document).toEqual({
-    ...initial.document,
-    stories: [
-      {
-        ...story,
-        steps: [
-          {
-            ...sign,
-            asOf: time,
-            values: { ...sign!.values, id: 'contract-corrected' },
-          },
-          { ...request, narration },
-          ...story!.steps.slice(2),
-        ],
-      },
-    ],
+  const expected = { ...initial.document };
+  const originals = authoredStories(expected);
+  const steps = originals.find((s) => s.id === story!.id)!.scenes[0]!.steps;
+  Object.assign(steps[0]!, {
+    asOf: time,
+    values: { ...sign!.values, id: 'contract-corrected' },
   });
+  Object.assign(steps[1]!, { narration });
+  applyStoryCatalog(expected, originals);
+  expect(document).toEqual(expected);
   expect(checkpoints).toHaveLength(1);
   const commit = events.find((event) => event.kind === 'model.committed');
   if (!commit) throw Error('No scoped comment commit');

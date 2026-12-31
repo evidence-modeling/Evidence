@@ -5,8 +5,6 @@ import {
   deleteStories,
   DeleteStoriesInputSchema,
   editStorySources,
-  stageStoryChanges,
-  UpsertStoriesInputSchema,
 } from '../mutations/batchStories.js';
 import { fail } from '../mutations/guards.js';
 import type { OperatorResult } from '../mutations/operators.js';
@@ -62,32 +60,9 @@ export function applyHostCommand(
       for (const { id } of input.remove ?? []) record(id);
       return result;
     }
-    case 'delete_flows':
-    case 'domain_story':
-    case 'read_story':
-    case 'edit_story':
-    case 'describe_flow': {
-      const { op, ...input } = command;
-      if (op === 'delete_flows') {
-        return deleteStories(draft, DeleteStoriesInputSchema.parse(input));
-      }
-      const batch =
-        op === 'describe_flow'
-          ? { descriptions: [input] }
-          : {
-              stories: [
-                {
-                  ...input,
-                  kind:
-                    op === 'edit_story'
-                      ? 'fulfillment'
-                      : op === 'domain_story'
-                        ? 'domain'
-                        : 'read',
-                },
-              ],
-            };
-      return stageStoryChanges(draft, UpsertStoriesInputSchema.parse(batch));
+    case 'delete_flows': {
+      const { op: _, ...input } = command;
+      return deleteStories(draft, DeleteStoriesInputSchema.parse(input));
     }
     default:
       command satisfies never;

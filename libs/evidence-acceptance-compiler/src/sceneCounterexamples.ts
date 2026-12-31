@@ -24,8 +24,9 @@ export function sceneCounterexamples(
   byInstance: ReadonlyMap<string, AcceptanceStep | DomainSeed>,
   capture: CaptureStoryValue,
 ) {
-  const byTarget = Map.groupBy(rules, ({ example }) =>
-    canonicalStepRef(example.storyId, example.atStepId),
+  const byTarget = Map.groupBy(
+    rules,
+    ({ example, targetRef }) => `${example.storyId}/${targetRef}`,
   );
   // Only a changed basis can select a prefix earlier than the current command.
   const snapshots = rules.some(({ example }) => example.basedOn !== undefined)
@@ -52,7 +53,14 @@ export function sceneCounterexamples(
       delivery: DeliverySource,
       route: AcceptanceStep['route'],
     ) {
-      const cases = byTarget.get(canonicalStepRef(storyId, context.step.id));
+      // A caller owns exactly one occurrence; a bound template owns the local
+      // step in every call. Probe both if the author specified both targets.
+      const occurrence = byTarget.get(ref);
+      const template = byTarget.get(`${storyId}/${storyId}#${context.step.id}`);
+      const cases =
+        occurrence && template
+          ? [...occurrence, ...template]
+          : (occurrence ?? template);
       if (!cases) return;
       const local = (key: string) => {
         const name = key.startsWith(`${storyId}#`)
@@ -62,7 +70,9 @@ export function sceneCounterexamples(
           name.startsWith('input.') && context.inputs[name.slice(6)];
         const source = input
           ? byInstance.get(input.id)?.ref
-          : `${ref.slice(0, ref.lastIndexOf('#'))}#${name}`;
+          : name.includes('#') && ref.includes('/')
+            ? `${ref.slice(0, ref.indexOf('/'))}/${name}`
+            : canonicalStepRef(ref.slice(0, ref.lastIndexOf('#')), name);
         if (!source || !lineage.emitted.has(source))
           return compilerFail(ref, `unknown preceding dependency '${key}'`);
         return source;

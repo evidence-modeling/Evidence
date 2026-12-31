@@ -94,9 +94,7 @@ function pendingReview(graph: DomainGraph) {
         ]
       : dispute.evidenceChain;
     for (const { stepRef, proofField } of targets) {
-      const step = review.steps.get(
-        canonicalStepRef(stepRef.storyId, stepRef.stepId),
-      );
+      const step = review.fact(stepRef.storyId, stepRef.stepId);
       if (step) disputed.add(`${step.step.workObjectRef}#${proofField}`);
     }
   }
@@ -112,11 +110,12 @@ function pendingReview(graph: DomainGraph) {
         status === 'ai_assumed' &&
         category === 'deadline_and_breach' &&
         targetRefs.some(({ storyId, stepId, entityIds, ruleIds }) => {
-          const story = document.stories.find(({ id }) => id === storyId);
-          if (!story) return false;
+          const step = stepId && review.fact(storyId, stepId)?.step;
           const steps = stepId
-            ? story.steps.filter(({ id }) => id === stepId)
-            : story.steps;
+            ? step
+              ? [step]
+              : []
+            : (document.stories.find(({ id }) => id === storyId)?.steps ?? []);
           if (!steps.length) return false;
           if (ruleIds?.length)
             return !!exception.ruleId && ruleIds.includes(exception.ruleId);

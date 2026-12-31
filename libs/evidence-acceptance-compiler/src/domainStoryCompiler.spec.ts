@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
@@ -390,6 +391,50 @@ it('replays each declared domain counterexample even without automatic probes', 
   model.rules.shift();
   example.inputs.status = 'draft';
   expect(project).toThrow('runtime accepted the counterexample');
+});
+
+it('does not silently omit a resource rejection when the target only runs inside a scene', () => {
+  const model = createCatalogModel();
+  const [publish] = authoredStories(model);
+  applyStoryCatalog(model, [
+    publish!,
+    {
+      type: 'story',
+      id: 'release-order',
+      title: '发行',
+      inputs: {},
+      scenes: [
+        {
+          id: 'launch',
+          title: '出版',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'book',
+              storyRef: publish!.id,
+              bindings: {},
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  const rule = fixtureRuleOfKind(
+    model.rules.find(({ id }) => id === 'has-content'),
+    'invariant',
+  );
+  rule.counterexamples = [
+    {
+      id: 'empty',
+      title: '拒绝空白出版',
+      storyId: 'release-order',
+      atStepId: 'book#new',
+      inputs: { status: 'published' },
+    },
+  ];
+  expect(() => projectAcceptanceTests(model)).toThrow(
+    'standalone domain write',
+  );
 });
 
 it('projects computed aggregate examples and checks independent assertions against them', () => {

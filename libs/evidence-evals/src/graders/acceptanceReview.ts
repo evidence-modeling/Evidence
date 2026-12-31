@@ -2,11 +2,9 @@ import {
   createDomainGraph,
   indexStoryReview,
   projectDisputeEvidenceChain,
-  resolveStory,
   type ResolvedStoryStep,
 } from '@evidence/model-core';
 import {
-  canonicalStepRef,
   isFulfillmentConfirmation,
   isTimestampText,
   type Assumption,
@@ -84,8 +82,7 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
     const chain = projectDisputeEvidenceChain(review, dispute);
     const timed = chain.flatMap((proof) => {
       const { storyId, stepId } = proof.stepRef;
-      const ref = canonicalStepRef(storyId, stepId);
-      const fact = review.steps.get(ref);
+      const fact = review.fact(storyId, stepId);
       if (
         !fact ||
         proof.status !== 'supported' ||
@@ -113,8 +110,9 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
       return [
         {
           storyId,
-          stepId,
-          ref,
+          ref: fact.ref,
+          lineageId: fact.lineageId,
+          lineageRef: fact.lineageRef,
           delivered,
           accepted,
           time: Date.parse(proof.value),
@@ -127,15 +125,25 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         why: string,
         verdict: 'fail' | 'missing' | 'uncertain' = 'missing',
       ) => failures.set(`${accepted.ref} ${why}`, verdict);
-      const steps = resolveStory(document, accepted.storyId).steps;
-      const target = steps.find((s) => s.ref === accepted.ref);
+      const steps = review.lineageOf(accepted.lineageId)?.steps ?? [];
+      const target = steps.find((s) => s.ref === accepted.lineageRef);
       if (!target) {
         issue('unresolved acceptance');
         continue;
       }
       const lineage = ancestors(steps, target);
+      const inReceipt = (step: ResolvedStoryStep) =>
+        accepted.ref === accepted.lineageRef
+          ? step.ref
+          : `${accepted.ref.split('#')[0]}#${step.id}`;
       const deliveries = timed.filter(
-        (t) => t.delivered && lineage.some((s) => s.ref === t.ref),
+        (t) =>
+          t.delivered &&
+          lineage.some(
+            (s) =>
+              (t.storyId === accepted.storyId || t.storyId === s.storyId) &&
+              t.ref === inReceipt(s),
+          ),
       );
       if (deliveries.length !== 1) {
         issue('missing or ambiguous delivery for this acceptance');
@@ -150,18 +158,18 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         issue('missing signing dependency');
         continue;
       }
-      const decisions = (step: ResolvedStoryStep) =>
-        review
-          .ownAssumptions(step.storyId, step.id)
+      const decisions = (step: ResolvedStoryStep) => {
+        return review
+          .ownAssumptions(accepted.storyId, inReceipt(step))
           .filter(
             (a) =>
               openDecision(a) &&
               a.targetRefs.some(
                 (t) =>
-                  t.storyId === step.storyId &&
-                  (!t.stepId || t.stepId === step.id),
+                  t.storyId === accepted.storyId || t.storyId === step.storyId,
               ),
           );
+      };
       const records = decisions(target);
       const version = [...records, ...signed.flatMap(decisions)].find((a) => {
         const decision = a.summary + ' ' + a.currentChoice;
@@ -203,19 +211,23 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
       const receipts = new Set([
         delivery.ref,
         accepted.ref,
-        ...signed.map((s) => s.ref),
+        ...signed.map(inReceipt),
       ]);
       const termOnReceipt = chain.some(
         ({ status, stepRef, explanation }) =>
           status === 'supported' &&
-          receipts.has(canonicalStepRef(stepRef.storyId, stepRef.stepId)) &&
+          receipts.has(
+            review.fact(stepRef.storyId, stepRef.stepId)?.ref ?? '',
+          ) &&
           /推定|验收|交付|合同默认/iu.test(explanation) &&
           !/付款|结算|退款|开票|收票|纠正|保修/iu.test(explanation) &&
           sixty.test(explanation) &&
           !unknown.test(explanation) &&
           !wrongAnchor.test(explanation),
       );
-      if (earlierOnSameDelivery(steps, target, delivery.ref, accepted.time)) {
+      if (
+        earlierOnSameDelivery(steps, target, delivery.lineageRef, accepted.time)
+      ) {
         issue('earlier acceptance supersedes the default', 'fail');
         continue;
       }

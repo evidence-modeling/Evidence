@@ -188,7 +188,7 @@ export const parameters = {
     ...query,
     storyId: id,
     recycleDomainRefs: z.array(id).optional(),
-    deleteJourneys: z.boolean().optional(),
+    deleteCompositions: z.boolean().optional(),
     cascade: z.boolean().optional(),
   }),
   'story.step': z.strictObject({ ...flow, stepRef: occurrenceRef }),

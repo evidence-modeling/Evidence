@@ -29,21 +29,6 @@ export class CommandLocations {
     }
   >();
   constructor(public at: CommandOrigin) {}
-  locateStory(
-    story: { id: string; steps: { id: string }[] },
-    origin: CommandOrigin,
-    steps?: Record<string, CommandOrigin>,
-  ) {
-    this.positions.set(story.id, origin);
-    if (!steps) this.stepPositions.delete(story.id);
-    else
-      this.stepPositions.set(story.id, {
-        source: story.steps.map(({ id }) =>
-          Object.hasOwn(steps, id) ? steps[id] : undefined,
-        ),
-      });
-  }
-
   locateSource(
     story: Story,
     origin: CommandOrigin,
@@ -121,10 +106,7 @@ export class CommandLocations {
   ) {
     let removed: Map<string, CommandOrigin> | undefined;
     for (const { command, origin } of commands) {
-      if (
-        command.op === 'remove' &&
-        (command.kind === 'story' || command.kind === 'journey')
-      )
+      if (command.op === 'remove' && command.kind === 'story')
         (removed ??= new Map()).set(command.ref, origin);
     }
     if (!removed) return;

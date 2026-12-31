@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { authoredStories } from '@evidence/model-core';
 import {
   createModelSession,
   primaryNodeIdOf,
@@ -121,13 +122,17 @@ describe('operator dispatch', () => {
   it('dispatches story creation as a local transaction and supports undo and redo', () => {
     const subject = session();
     const before = subject.getDocument();
-    const story = createPaymentStory();
+    const [story] = authoredStories({
+      ...before,
+      stories: [createPaymentStory()],
+    });
     const { document, transaction } = subject.dispatch({
       operator: 'upsert_stories',
-      input: { stories: [{ kind: 'fulfillment', story: story }] },
+      input: { storySources: { upsert: [story] } },
     });
 
-    expect(document.stories).toEqual([...before.stories, story]);
+    expect(authoredStories(document)).toEqual([story]);
+    expect(document.stories).toEqual([createPaymentStory()]);
     expect(transaction).toMatchObject({
       operator: 'upsert_stories',
       source: 'ui',
@@ -300,7 +305,10 @@ describe('turn checkpoints', () => {
   it('extends the same checkpoint and undo entry as each batch arrives', () => {
     const subject = session();
     const before = subject.getDocument();
-    const story = createPaymentStory();
+    const [story] = authoredStories({
+      ...before,
+      stories: [createPaymentStory()],
+    });
     const turnId = 'streaming-draft';
     const listener = vi.fn();
     subject.subscribe(listener);
@@ -308,14 +316,12 @@ describe('turn checkpoints', () => {
     for (const command of [
       {
         operator: 'upsert_stories',
-        input: { stories: [{ kind: 'fulfillment', story: story }] },
+        input: { storySources: { upsert: [story] } },
       },
       {
         operator: 'upsert_stories',
         input: {
-          stories: [
-            { kind: 'fulfillment', story: { ...story, title: '付款流程' } },
-          ],
+          storySources: { upsert: [{ ...story, title: '付款流程' }] },
         },
       },
       { operator: 'update_model_manifest', input: { name: '采购业务' } },
@@ -366,7 +372,10 @@ describe('turn checkpoints', () => {
   it('applies a whole turn once and records history restores as undoable changes', () => {
     const subject = session();
     const original = subject.getDocument();
-    const firstStory = createPaymentStory();
+    const [firstStory] = authoredStories({
+      ...original,
+      stories: [createPaymentStory()],
+    });
     const create = prepareCommittedTransaction(
       original,
       {
@@ -375,7 +384,7 @@ describe('turn checkpoints', () => {
         baseline: original,
         command: {
           operator: 'upsert_stories',
-          input: { stories: [{ kind: 'fulfillment', story: firstStory }] },
+          input: { storySources: { upsert: [firstStory] } },
         },
       },
       'agent',
@@ -389,7 +398,7 @@ describe('turn checkpoints', () => {
         baseline: create.document,
         command: {
           operator: 'upsert_stories',
-          input: { stories: [{ kind: 'fulfillment', story: story }] },
+          input: { storySources: { upsert: [story] } },
         },
       },
       'agent',
@@ -409,7 +418,7 @@ describe('turn checkpoints', () => {
     expect(subject.getCheckpoints()).toMatchObject([
       { turnId: 'draft', changes: { addedStoryIds: [story.id] } },
     ]);
-    expect(subject.getDocument().stories).toContainEqual(story);
+    expect(authoredStories(subject.getDocument())).toContainEqual(story);
     rename(subject, '本地修订');
     const local = subject.getDocument();
     expect(subject.restoreCheckpoint('draft')).toBe(true);

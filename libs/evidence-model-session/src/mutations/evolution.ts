@@ -15,7 +15,7 @@ export function spawnVariation(
     sourceStoryId,
     storyId,
     variationKind,
-    journeyId,
+    compositionId,
   }: Extract<AuthoringCommand, { op: 'spawn_variation' }>,
 ) {
   const source = before.stories.find(({ id }) => id === sourceStoryId);
@@ -55,15 +55,17 @@ export function spawnVariation(
       fail('operator.rejected', '签约前的第二例子需要独立的协商渠道。');
   }
 
-  const business = draft.businessStories?.find(({ id }) => id === journeyId);
+  const business = draft.businessStories?.find(
+    ({ id }) => id === compositionId,
+  );
   const assembly = business?.assembly;
   const provides = assembly?.roleBindings?.some(
     ({ providerStoryId }) => providerStoryId === storyId,
   );
   if (
-    journeyId !== undefined &&
+    compositionId !== undefined &&
     (!assembly ||
-      before.businessStories?.some(({ id }) => id === journeyId) ||
+      before.businessStories?.some(({ id }) => id === compositionId) ||
       !(
         assembly.rootStoryRef === storyId ||
         provides ||

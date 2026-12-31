@@ -8,7 +8,7 @@ const labels = Object.freeze({
   upsert_relationships: '保存业务关系',
   delete_relationships: '删除关系',
   upsert_stories: '保存故事演练',
-  delete_stories: '删除故事与旅程',
+  delete_stories: '删除故事',
   mutate_rules: '保存或删除规则',
   update_model_manifest: '更新模型资料',
   rename_ubiquitous_term: '同步故事术语',

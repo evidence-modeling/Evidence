@@ -1,3 +1,4 @@
+import { authoredStories } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { operatorContracts } from '../contracts.js';
 import {
@@ -145,52 +146,11 @@ export function planStories(
   plan: OperatorPlan,
   input: z.output<typeof UpsertStoriesInputSchema>,
 ) {
-  input.stories?.forEach((item, index) => {
-    const path = `stories.${index}`;
-    if (item.kind === 'domain')
-      plan.add({ op: 'domain_story', story: item.story }, path);
-    else if (item.kind === 'read')
-      plan.add({ op: 'read_story', story: item.story }, path);
-    else if (item.story)
-      plan.add(
-        {
-          op: 'story',
-          story: item.forkFrom
-            ? {
-                ...item.story,
-                kind: 'breach_branch',
-                forkedFrom: item.forkFrom,
-              }
-            : item.story,
-        },
-        path,
-      );
-    else {
-      const { storyId, cast, storytelling, steps } = item;
-      // The schema enforces the full-story/edit and replace/merge exclusions.
-      plan.add(
-        {
-          op: 'edit_story',
-          storyId,
-          cast,
-          storytelling,
-          steps,
-        } as Extract<ChangeCommand, { op: 'edit_story' }>,
-        path,
-      );
-    }
-  });
-  input.journeys?.forEach((journey, i) =>
-    plan.add({ op: 'journey', journey }, `journeys.${i}`),
-  );
   if (input.storySources)
     plan.add(
       { op: 'edit_story_sources', ...input.storySources },
       'storySources',
     );
-  input.descriptions?.forEach((item, i) =>
-    plan.add({ op: 'describe_flow', ...item }, `descriptions.${i}`),
-  );
   if (input.assumptions?.length)
     plan.add(
       { op: 'record_assumptions', assumptions: input.assumptions },
@@ -211,21 +171,26 @@ export function planVariation(
     title,
     description,
     story,
-    journey,
+    composition,
   }: z.output<typeof operatorContracts.spawn_variation_story.inputSchema>,
   model: Readonly<DomainModelDocument>,
 ) {
-  if (model.stories.some((s) => s.id === story.id))
-    fail('id.duplicate', `故事 ${story.id} 已存在。`);
-  plan.add({ op: 'story', story: { ...story, title, description } }, 'story');
-  if (journey) plan.add({ op: 'journey', journey }, 'journey');
+  const additions = [
+    { ...story, title, description },
+    ...(composition ? [composition] : []),
+  ];
+  const originals = model.storyCatalog?.sources ?? authoredStories(model);
+  for (const { id } of additions)
+    if (originals.some((s) => s.id === id))
+      fail('id.duplicate', `故事 ${id} 已存在。`);
+  plan.add({ op: 'edit_story_sources', upsert: additions }, 'story');
   plan.add(
     {
       op: 'spawn_variation',
       sourceStoryId,
       storyId: story.id,
       ...(variationKind && { variationKind }),
-      ...(journey && { journeyId: journey.id }),
+      ...(composition && { compositionId: composition.id }),
     },
     'story',
   );

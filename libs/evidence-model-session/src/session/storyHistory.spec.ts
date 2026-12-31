@@ -1,3 +1,5 @@
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import type { Story, StoryStepAST } from '@evidence/schema';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -10,9 +12,17 @@ import { removeAttributeMutator } from '../mutations/attributeMutations.js';
 import { deleteRuleMutator } from '../mutations/ruleMutations.js';
 import { createModelSession } from './createModelSession.js';
 
-function paymentSession(simulated = false) {
+function paymentFixture() {
   const document = createProcurementModel();
-  const story = createPaymentStory();
+  const [story] = authoredStories({
+    ...document,
+    stories: [createPaymentStory()],
+  });
+  return { document, story };
+}
+
+function paymentSession(simulated = false) {
+  const { document, story } = paymentFixture();
   if (simulated) story.provenance = 'simulation';
   const payment = document.entities.find((e) => e.key === 'request.payment')!;
   payment.attributes!.push({
@@ -22,34 +32,33 @@ function paymentSession(simulated = false) {
     valueType: 'string',
     required: false,
   });
-  story.steps[1]!.values.memo = '首款';
-  document.stories.push(story);
+  const step = story.scenes[0]!.steps[1]!;
+  if (step.kind !== 'operation' || !('values' in step) || !step.values)
+    throw new Error('Expected a payment request');
+  step.values.memo = '首款';
+  applyStoryCatalog(document, [story]);
   const session = createModelSession({ document });
   const request = () => session.getDocument().stories[0]!.steps[1]!;
-  const edit = (patch: {
-    values?: Record<string, unknown>;
-    removeValues?: string[];
-    replaceValues?: Record<string, unknown>;
-  }) =>
-    session.dispatch({
+  const replaceSample = (values: StoryStepAST['values']) => {
+    const [source] = authoredStories(session.getDocument());
+    const current = source.scenes[0]!.steps[1]!;
+    if (current.kind !== 'operation' || !('values' in current))
+      throw new Error('Expected a payment request');
+    current.values = values;
+    return session.dispatch({
       operator: 'upsert_stories',
-      input: {
-        stories: [
-          {
-            kind: 'fulfillment',
-            storyId: story.id,
-            steps: { upsert: [{ id: 'request', ...patch }] },
-          },
-        ],
-      },
+      input: { storySources: { upsert: [source] } },
     });
-  return { session, request, edit };
+  };
+  return { session, request, replaceSample };
 }
 
 it('retells work around a payment without changing the evidence or losing corrections on undo', () => {
   const { session } = paymentSession();
   const before = session.getDocument();
-  const story = before.stories[0]!;
+  const [story] = authoredStories(before);
+  const request = story.scenes[0]!.steps[1]!;
+  if (request.kind !== 'operation') throw new Error('Expected a request');
   const preview = {
     id: 'preview',
     actor: '读者',
@@ -63,105 +72,98 @@ it('retells work around a payment without changing the evidence or losing correc
     activity: '阅读',
     group: '交付',
     afterStepId: 'request',
-    objectRef: 'request.payment',
+    objectRef: request.objectRef,
     workObject: '账单',
   };
-  session.dispatch({
+  story.storytelling = { activities: [preview, after] };
+  const { document: first } = session.dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: story.id,
-          storytelling: { activities: [preview, after] },
-        },
-      ],
-    },
+    input: { storySources: { upsert: [story] } },
   });
-  const first = session.getDocument().stories[0]!;
-  expect(first.storytelling?.activities?.[1]?.objectRef).toBe(
-    story.steps[1]!.workObjectRef,
+  expect(first.stories[0]!.storytelling?.activities?.[1]?.objectRef).toBe(
+    request.objectRef,
   );
-  session.dispatch({
-    operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: story.id,
-          storytelling: {
-            granularity: 'overview',
-            activities: [{ ...preview, workObject: '文章节选' }],
-            steps: [{ stepId: 'request', annotation: '按订单核对' }],
-          },
-        },
-      ],
-    },
-  });
-  const corrected = session.getDocument().stories[0]!;
-  expect(corrected.steps).toEqual(story.steps);
-  expect(corrected.storytelling).toMatchObject({
+  const [revised] = authoredStories(first);
+  revised.storytelling = {
     granularity: 'overview',
-    activities: [{ workObject: '文章节选' }, { afterStepId: 'request' }],
-    steps: [{ annotation: '按订单核对' }],
+    activities: [{ ...preview, workObject: '文章节选' }, after],
+    steps: [{ stepId: 'request', annotation: '按订单核对' }],
+  };
+  const { document: corrected } = session.dispatch({
+    operator: 'upsert_stories',
+    input: { storySources: { upsert: [revised] } },
   });
+  expect(corrected.stories[0]!.steps).toEqual(before.stories[0]!.steps);
+  expect(corrected.stories[0]!.storytelling).toEqual(revised.storytelling);
   for (const activities of [
     [{ ...after, afterStepId: 'unknown' }],
     [preview, preview],
-    [{ ...after, objectRef: 'thing.unknown' }],
+    [{ ...after, objectRef: '177da39a-0b05-4a2f-a60d-7295733618bd' }],
   ]) {
     expect(() =>
       session.dispatch({
         operator: 'upsert_stories',
         input: {
-          stories: [
-            {
-              kind: 'fulfillment',
-              storyId: story.id,
-              storytelling: { activities },
-            },
-          ],
+          storySources: {
+            upsert: [{ ...revised, storytelling: { activities } }],
+          },
         },
       }),
     ).toThrow();
-    expect(session.getDocument().stories[0]).toEqual(corrected);
+    expect(session.getDocument()).toBe(corrected);
   }
   session.undo();
-  expect(session.getDocument().stories[0]).toEqual(first);
+  expect(session.getDocument()).toBe(first);
   session.undo();
   expect(session.getDocument()).toEqual(before);
 });
 
-it('clears only the requested description and keeps explicit read records intact on undo', () => {
-  const document = createProcurementModel();
-  const story = { ...createPaymentStory(), description: '原说明' };
-  const [step] = story.steps;
-  document.stories.push(story);
-  document.readStories.push({
-    type: 'read_story',
+function paymentWithQuery() {
+  const { document, story } = paymentFixture();
+  const sign = story.scenes[0]!.steps[0]!;
+  if (sign.kind !== 'operation') throw new Error('Expected a signing step');
+  const query: Story = {
+    type: 'story',
     id: 'payment-read',
-    title: '付款查阅',
+    title: '核对签署记录',
     origin: 'authored',
-    primaryContextRef: story.primaryContextRef,
-    steps: [
+    contextRef: story.contextRef,
+    prerequisites: [{ storyId: story.id }],
+    inputs: {},
+    scenes: [
       {
-        id: 'read',
-        sequence: 1,
-        readKind: 'canonical_detail',
-        actorRef: step.actorRef,
-        targetEntityRef: step.workObjectRef,
+        id: 'main',
+        title: '付款查阅',
+        steps: [
+          {
+            kind: 'operation',
+            id: 'read',
+            activity: '核对签署记录',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'authorized',
+            actorRef: sign.actorRef,
+            objectRef: sign.objectRef,
+            targetRef: `${story.id}#${sign.id}`,
+          },
+        ],
       },
     ],
-  });
+  };
+  applyStoryCatalog(document, [{ ...story, description: '原说明' }, query]);
+  return { document, story, query };
+}
+
+it('clears only the requested description and keeps explicit read records intact on undo', () => {
+  const { document, story, query } = paymentWithQuery();
+  const [payment] = authoredStories(document);
+  delete payment.description;
   const { document: changed, transaction } = createModelSession({
     document,
   }).dispatch({
     operator: 'upsert_stories',
-    input: {
-      descriptions: [{ type: story.type, id: story.id, description: null }],
-    },
+    input: { storySources: { upsert: [payment] } },
   });
-  expect(changed.stories[0]).toEqual(createPaymentStory());
+  expect(authoredStories(changed)).toEqual([story, query]);
   expect(changed.readStories).toEqual(document.readStories);
   if (!transaction) throw new Error('Expected a description edit');
   expect(applyModelPatches(changed, transaction.inversePatches)).toEqual(
@@ -170,28 +172,7 @@ it('clears only the requested description and keeps explicit read records intact
 });
 
 it('preserves explicit queries on rule edits and migrates dependencies on rename', () => {
-  const document = createProcurementModel();
-  const story = createPaymentStory();
-  document.stories.push(story);
-  const step = story.steps[0]!;
-  document.readStories.push({
-    type: 'read_story',
-    id: 'payment-read',
-    title: '核对签署记录',
-    origin: 'authored',
-    primaryContextRef: story.primaryContextRef,
-    prerequisites: [{ storyId: story.id }],
-    steps: [
-      {
-        id: 'read',
-        sequence: 1,
-        readKind: 'canonical_detail',
-        actorRef: step.actorRef,
-        targetEntityRef: step.workObjectRef,
-        sourceStepRef: `${story.id}#${step.id}`,
-      },
-    ],
-  });
+  const { document, story, query } = paymentWithQuery();
   const session = createModelSession({ document });
   session.dispatch({
     operator: 'mutate_rules',
@@ -203,6 +184,7 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
   });
   const edited = session.getDocument();
   expect(edited.readStories).toEqual(document.readStories);
+  expect(authoredStories(edited)).toContainEqual(query);
   const rename = {
     source: { kind: 'story', id: story.id },
     mode: 'id',
@@ -214,6 +196,12 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
     input: { rename, previewRevision },
   });
   const renamed = session.getDocument();
+  expect(authoredStories(renamed).find((s) => s.id === query.id)).toMatchObject(
+    {
+      prerequisites: [{ storyId: rename.newId }],
+      scenes: [{ steps: [{ targetRef: 'procurement-payment#sign' }] }],
+    },
+  );
   expect(renamed.readStories).toMatchObject([
     {
       id: 'payment-read',
@@ -266,6 +254,12 @@ it.each([false, true])(
     expect(request().expect).toEqual(
       simulated ? undefined : { '$.requested_minor_units': 200 },
     );
+    const [source] = authoredStories(session.getDocument());
+    const submitted = source.scenes[0]!.steps[1]!;
+    if (submitted.kind !== 'operation' || !('values' in submitted))
+      throw new Error('Expected a payment request');
+    expect(submitted.values).toEqual(request().values);
+    expect(submitted.expect).toEqual(request().expect);
     expect(session.getDocument().stories[0]!.steps[2]!.values).toEqual({
       paid_minor_units: 200,
     });
@@ -281,11 +275,13 @@ it.each([
 ])(
   'does not replace a conflicting assertion at %s when a field becomes a reference',
   (path) => {
-    const model = createProcurementModel();
-    const story = createPaymentStory();
-    story.steps[1]!.expect = { [path]: 300 };
-    model.stories.push(story);
-    const session = createModelSession({ document: model });
+    const { document, story } = paymentFixture();
+    const [sign, request] = story.scenes[0]!.steps;
+    if (sign.kind !== 'operation' || request.kind !== 'operation')
+      throw new Error('Expected signing and payment request steps');
+    request.expect = { [path]: 300 };
+    applyStoryCatalog(document, [story]);
+    const session = createModelSession({ document });
     const before = session.getDocument();
     expect(() =>
       session.dispatch({
@@ -301,7 +297,7 @@ it.each([
                     kind: 'direct',
                     source: {
                       kind: 'reference',
-                      entityRef: story.steps[0]!.workObjectRef,
+                      entityRef: sign.objectRef,
                       attribute: 'total_minor_units',
                     },
                   },
@@ -316,128 +312,110 @@ it.each([
   },
 );
 
-it('merges local sample fields and makes explicit deletion and replacement reversible', () => {
-  const { session, request, edit } = paymentSession();
+it('restores changed and omitted sample fields across undo and redo', () => {
+  const { session, request, replaceSample } = paymentSession();
   const original = request();
-  edit({ values: { requested_minor_units: 350 } });
-  expect(request()).toEqual({
-    ...original,
-    values: { ...original.values, requested_minor_units: 350 },
-  });
-  const merged = request();
-  edit({ values: {} });
-  expect(request()).toEqual(merged);
-  edit({
-    removeValues: ['memo'],
-    values: { requested_minor_units: 400 },
-  });
+  const revised = { ...original.values, requested_minor_units: 350 };
+  const { document: first } = replaceSample(revised);
+  expect(request()).toEqual({ ...original, values: revised });
   const replacement = {
     requested_minor_units: 400,
     expired_at: original.values.expired_at,
   };
+  const { document: second } = replaceSample(replacement);
   expect(request().values).toEqual(replacement);
+  expect(authoredStories(second)[0]!.scenes[0]!.steps[1]).toHaveProperty(
+    'values',
+    replacement,
+  );
   expect(session.undo()).toBe(true);
-  expect(request()).toEqual(merged);
+  expect(session.getDocument()).toBe(first);
+  expect(request().values).toEqual(revised);
   expect(session.redo()).toBe(true);
-  expect(request()).not.toHaveProperty('removeValues');
+  expect(session.getDocument()).toBe(second);
   expect(request().values).not.toHaveProperty('memo');
   expect(session.undo()).toBe(true);
-  edit({ replaceValues: replacement });
-  expect(request().values).toEqual(replacement);
-  expect(request()).not.toHaveProperty('replaceValues');
   expect(session.undo()).toBe(true);
-  expect(request()).toEqual(merged);
+  expect(request()).toEqual(original);
 });
 
 it('allows explicitly clearing a sample when its inputs are optional', () => {
-  const document = createProcurementModel();
-  const story = createPaymentStory();
-  document.stories.push(story);
+  const { document, story } = paymentFixture();
+  applyStoryCatalog(document, [story]);
   const confirmation = document.entities.find(
     (e) => e.key === 'confirmation.payment',
   )!;
   confirmation.attributes!.find(
     (a) => a.name === 'paid_minor_units',
   )!.required = false;
+  const [edited] = authoredStories(document);
+  const confirm = edited.scenes[0]!.steps[2]!;
+  if (confirm.kind !== 'operation' || !('values' in confirm))
+    throw new Error('Expected payment confirmation');
+  confirm.values = {};
   const next = createModelSession({ document }).dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: story.id,
-          steps: { upsert: [{ id: 'confirm', replaceValues: {} }] },
-        },
-      ],
-    },
+    input: { storySources: { upsert: [edited] } },
   });
   expect(next.document.stories[0]!.steps[2]!.values).toEqual({});
 });
 
-it('rejects conflicting or unknown sample edits without changing history', () => {
-  const { session, edit } = paymentSession();
+it('rejects missing required or unknown sample fields without changing history', () => {
+  const { session, request, replaceSample } = paymentSession();
   const before = session.getDocument();
-  for (const patch of [
-    {
-      values: { requested_minor_units: 150 },
-      removeValues: ['requested_minor_units'],
-    },
-    { replaceValues: {}, values: {} },
-    { replaceValues: {}, removeValues: ['expired_at'] },
-    { removeValues: ['memo', 'unknown'] },
-    { removeValues: ['memo', 'memo'] },
-    { removeValues: ['requested_minor_units'] },
-    { replaceValues: {} },
+  for (const values of [
+    { ...request().values, unknown: 'unexpected' },
+    { expired_at: request().values.expired_at },
+    {},
   ]) {
-    expect(() => edit(patch)).toThrow();
+    expect(() => replaceSample(values)).toThrow();
     expect(session.getDocument()).toBe(before);
   }
   expect(session.undo()).toBe(false);
 });
 
 it('rolls back broken dependencies and fork anchors and records edits in session history', () => {
-  const document = createProcurementModel();
-  const story = createPaymentStory();
-  document.stories.push(story);
-  const fork = createModelSession({ document }).dispatch({
-    operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          story: {
-            type: 'story',
-            kind: 'breach_branch',
-            ...{
-              id: 'child',
-              title: '子故事',
-              primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
-              forkedFrom: {
-                storyId: story.id,
-                stepId: 'request',
-                triggerRuleRef: 'rule.payment-completed',
-              },
-              steps: [{ ...story.steps[2], basedOn: ['payment#request'] }],
-            },
-          },
-        },
-      ],
+  const { document, story } = paymentFixture();
+  applyStoryCatalog(document, [story]);
+  const scene = story.scenes[0]!;
+  const [sign, request, confirm] = scene.steps;
+  if (confirm.kind !== 'operation' || !('basedOn' in confirm))
+    throw new Error('Expected payment confirmation');
+  const child: Story = {
+    type: 'story',
+    kind: 'breach_branch',
+    id: 'child',
+    title: '子故事',
+    contextRef: story.contextRef,
+    inputs: {},
+    forkedFrom: {
+      storyId: story.id,
+      stepId: request.id,
+      triggerRuleRef: 'rule.payment-completed',
     },
+    scenes: [
+      {
+        id: 'main',
+        title: '逾期付款',
+        steps: [{ ...confirm, basedOn: [`${story.id}#${request.id}`] }],
+      },
+    ],
+  };
+  const { document: before } = createModelSession({ document }).dispatch({
+    operator: 'upsert_stories',
+    input: { storySources: { upsert: [child] } },
   });
-  const before = fork.document;
   const session = createModelSession({ document: before });
   const rejected: OperatorCommand[] = [
     { operator: 'delete_stories', input: { storyIds: [story.id] } },
     {
       operator: 'upsert_stories',
       input: {
-        stories: [
-          {
-            kind: 'fulfillment',
-            storyId: story.id,
-            steps: { remove: ['request'] },
-          },
-        ],
+        storySources: {
+          upsert: [
+            { ...story, scenes: [{ ...scene, steps: [sign, confirm] }] },
+          ],
+        },
       },
     },
     {
@@ -450,13 +428,14 @@ it('rolls back broken dependencies and fork anchors and records edits in session
     {
       operator: 'upsert_stories',
       input: {
-        stories: [
-          {
-            kind: 'fulfillment',
-            storyId: story.id,
-            steps: { order: ['confirm', 'request', 'sign'] },
-          },
-        ],
+        storySources: {
+          upsert: [
+            {
+              ...story,
+              scenes: [{ ...scene, steps: [confirm, request, sign] }],
+            },
+          ],
+        },
       },
     },
   ];
@@ -482,9 +461,7 @@ it('rolls back broken dependencies and fork anchors and records edits in session
   session.dispatch({
     operator: 'upsert_stories',
     input: {
-      stories: [
-        { kind: 'fulfillment', story: { ...before.stories[1], title: '逾期' } },
-      ],
+      storySources: { upsert: [{ ...child, title: '逾期' }] },
     },
   });
   expect(session.undo()).toBe(true);
@@ -498,13 +475,9 @@ it('rolls back broken dependencies and fork anchors and records edits in session
   session.dispatch({
     operator: 'upsert_stories',
     input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: story.id,
-          steps: { remove: ['confirm'] },
-        },
-      ],
+      storySources: {
+        upsert: [{ ...story, scenes: [{ ...scene, steps: [sign, request] }] }],
+      },
     },
   });
   expect(session.getDocument().stories[0].steps).toHaveLength(2);

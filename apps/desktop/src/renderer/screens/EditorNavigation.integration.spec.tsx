@@ -9,6 +9,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { EditorScreen } from './EditorScreen';
@@ -938,9 +939,13 @@ describe('EditorScreen stage navigation', () => {
 
   it('keeps a credential with no observed fields searchable as a read-only preview', async () => {
     const { document } = await loadStoryLensScenario('normal');
-    for (const story of document.stories) {
-      for (const step of story.steps) delete step.values.payment_proof_id;
-    }
+    const sources = authoredStories(document);
+    for (const story of sources)
+      for (const scene of story.scenes)
+        for (const step of scene.steps)
+          if ('values' in step && step.values)
+            delete step.values.payment_proof_id;
+    applyStoryCatalog(document, sources);
     const api = readyProject(document);
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();

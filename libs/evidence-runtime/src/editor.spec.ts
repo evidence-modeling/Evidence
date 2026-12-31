@@ -9,6 +9,7 @@ import {
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, assert, it, expect, vi } from 'vitest';
+import { authoredStories } from '@evidence/model-core';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import * as modelIO from '@evidence/model-io';
 import { parameters } from '@evidence/protocol';
@@ -125,6 +126,8 @@ it('rejects a new conflict between authored readers before adding history or que
   ];
   const { editor, saved } = await setup(document);
   const before = editor.snapshot();
+  const read = authoredStories(document).find((s) => s.id === 'read.first')!;
+  const first = read.scenes[0]!.steps[0]!;
   const addReader = (deniedActorRefs: string[]) =>
     editor.edit({
       method: 'model.apply',
@@ -134,18 +137,28 @@ it('rejects a new conflict between authored readers before adding history or que
         expectedRevision: before.revision,
         operator: 'upsert_stories',
         input: {
-          stories: [
-            {
-              kind: 'read',
-              story: {
-                ...document.readStories[0],
-                steps: [
-                  document.readStories[0]!.steps[0]!,
-                  { ...other, deniedActorRefs },
+          storySources: {
+            upsert: [
+              {
+                ...read,
+                scenes: [
+                  {
+                    ...read.scenes[0],
+                    steps: [
+                      first,
+                      {
+                        ...first,
+                        id: other.id,
+                        sequence: 2,
+                        actorRef: other.actorRef,
+                        deniedActorRefs,
+                      },
+                    ],
+                  },
                 ],
               },
-            },
-          ],
+            ],
+          },
         },
       }),
     });

@@ -120,9 +120,8 @@ export class Composition {
   ) {
     this.flows = plan.flows(origin(at));
   }
-  resolve(at: Position, kind: 'story' | 'journey', id: string): Value {
-    const source = this.flows.source(id);
-    if (!source || (kind === 'journey' && !source.composition))
+  resolve(at: Position, id: string): Value {
+    if (!this.flows.source(id))
       reject(at, 'reference.invalid', '找不到此模型中的故事。');
     return { tag: 'story', id };
   }
@@ -733,7 +732,7 @@ export class Composition {
           sourceStoryId: source.id,
           storyId: story.id,
           ...(kind.data && { variationKind: kind.data }),
-          ...(assembly && { journeyId: assembly.id }),
+          ...(assembly && { compositionId: assembly.id }),
         });
         return { tag: 'effect' };
       }
@@ -922,8 +921,8 @@ export class Composition {
           reject(at, 'field.unknown', `不支持绑定参数 ${key}。`, [...allowed]);
     };
     const story = this.story(at, consumer);
-    const journey = story.composition;
-    if (!journey) {
+    const { composition } = story;
+    if (!composition) {
       check(['as', 'through']);
       const alias = options.has('as')
         ? factId(at, options.get('as'))
@@ -965,7 +964,7 @@ export class Composition {
       });
       return instance;
     }
-    const root = this.requireStory(at, journey.rootStoryRef);
+    const root = this.requireStory(at, composition.rootStoryRef);
     const operations = [...content(provider)].filter(
       (step): step is OperationStep => step.kind === 'operation',
     );
@@ -994,7 +993,7 @@ export class Composition {
         this.anchor(at, slot, slot.story),
       );
       if (
-        journey.roleBindings?.some(
+        composition.roleBindings?.some(
           (entry) =>
             canonicalStepRef(root.id, entry.slotStepRef) === slotStepRef,
         )
@@ -1050,9 +1049,9 @@ export class Composition {
       this.flows.saveSource(origin(at), {
         ...story,
         composition: {
-          ...journey,
+          ...composition,
           roleBindings: [
-            ...(journey.roleBindings ?? []),
+            ...(composition.roleBindings ?? []),
             {
               slotStepRef,
               providerStoryId: provider.id,
@@ -1077,7 +1076,7 @@ export class Composition {
           root.prerequisites?.map((item) => item.alias ?? item.storyId),
         );
       if (
-        journey.prerequisiteBindings?.some(
+        composition.prerequisiteBindings?.some(
           (item) =>
             canonicalStepRef(root.id, item.targetRef) ===
             canonicalStepRef(root.id, targetRef),
@@ -1108,9 +1107,9 @@ export class Composition {
       this.flows.saveSource(origin(at), {
         ...story,
         composition: {
-          ...journey,
+          ...composition,
           prerequisiteBindings: [
-            ...(journey.prerequisiteBindings ?? []),
+            ...(composition.prerequisiteBindings ?? []),
             {
               targetRef,
               providerStoryId: provider.id,

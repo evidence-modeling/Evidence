@@ -21,6 +21,7 @@ import {
   semanticTermKey as termKey,
   semanticTermsOf,
 } from '../model/semanticResult.js';
+import { indexCounterexamples } from '../story/counterexampleIndex.js';
 import { digestOf } from '../validation/modelDigest.js';
 import { storyEntityOccurrences, storyStepLocation } from './storyLocations.js';
 import type { FlowScenarioTrace, StoryStepLocation } from './types.js';
@@ -230,13 +231,7 @@ function buildGlossaryOccurrences(
       new Map(story.steps.map((step) => [step.id, step.values])),
     ]),
   );
-  const counterexampleRules = new Map<string, string[]>();
-  for (const rule of graph.rules()) {
-    if (graph.hasDuplicateRule(rule.id)) continue;
-    for (const { storyId, atStepId } of rule.counterexamples ?? []) {
-      append(counterexampleRules, canonicalStepRef(storyId, atStepId), rule.id);
-    }
-  }
+  const examplesAt = indexCounterexamples(graph);
   const add = (
     key: string,
     occurrence: GlossaryOccurrence,
@@ -369,9 +364,7 @@ function buildGlossaryOccurrences(
           add(termKey(ruleRef(ruleId)), occurrence, captions, original);
         }
       }
-      for (const id of counterexampleRules.get(
-        canonicalStepRef(step.storyId, step.stepId),
-      ) ?? []) {
+      for (const { ruleId: id } of examplesAt(flow.flowId, step) ?? []) {
         if (rulesSeen.has(id)) continue;
         rulesSeen.add(id);
         add(

@@ -27,10 +27,7 @@ function committedStory(
     return;
   for (const role of ['journey', 'primary', 'pre_contract'] as const) {
     const kind = role === 'journey' ? 'journey' : 'story';
-    const added =
-      kind === 'journey'
-        ? checkpoint.changes.addedJourneyIds
-        : checkpoint.changes.addedStoryIds;
+    const added = checkpoint.changes.addedStoryIds;
     const flowOf = (id: string) => {
       if (!added.includes(id)) return;
       if (

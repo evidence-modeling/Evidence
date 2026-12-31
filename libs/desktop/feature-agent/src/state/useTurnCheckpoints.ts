@@ -17,9 +17,13 @@ export const checkpointFlowId = ({
     steps.some(({ workObjectRef }) => affected.has(workObjectRef)),
   );
   return (
-    changes.addedJourneyIds[0] ??
+    afterDocument.businessStories?.find(
+      (s) => s.assembly && changes.addedStoryIds.includes(s.id),
+    )?.id ??
     changes.addedStoryIds[0] ??
-    changes.modifiedJourneyIds[0] ??
+    afterDocument.businessStories?.find(
+      (s) => s.assembly && changes.modifiedStoryIds.includes(s.id),
+    )?.id ??
     afterDocument.businessStories?.find(
       ({ assembly }) => assembly && changedStories.has(assembly.rootStoryRef),
     )?.id ??

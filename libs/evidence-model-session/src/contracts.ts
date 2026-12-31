@@ -7,8 +7,7 @@ import {
   AssumptionSchema,
   DisputePlaybackSchema,
   DomainIdSchema,
-  DomainJourneyASTSchema,
-  DomainStoryASTSchema,
+  StorySchema,
 } from '@evidence/schema';
 import { z } from 'zod';
 import {
@@ -95,7 +94,7 @@ export const operatorContracts = {
   delete_stories: {
     name: 'delete_stories',
     label: modelOperatorLabel('delete_stories'),
-    description: '按 ID 批量删除故事或旅程，可明确授权级联清理。',
+    description: '按 ID 批量删除故事，可明确授权级联清理。',
     inputSchema: DeleteStoriesInputSchema,
   },
   mutate_rules: {
@@ -194,14 +193,17 @@ export const operatorContracts = {
     name: 'spawn_variation_story',
     label: modelOperatorLabel('spawn_variation_story'),
     description:
-      '按用户选定的变化点，创建一条独立短故事，并可登记连接它的旅程。提前建立真实的签约前渠道或可替换履约关系。',
+      '按用户选定的变化点，创建一条独立短故事，并可登记引用它的组合故事。提前建立真实的签约前渠道或可替换履约关系。',
     inputSchema: z.strictObject({
       sourceStoryId: DomainIdSchema,
       variationKind: VariationKindSchema.optional(),
       title: nonEmptyText,
       description: nonEmptyText,
-      story: DomainStoryASTSchema,
-      journey: DomainJourneyASTSchema.optional(),
+      story: StorySchema,
+      composition: StorySchema.refine(
+        (s) => !!s.composition,
+        '请提供包含组合定义的故事。',
+      ).optional(),
     }),
   },
 } as const;

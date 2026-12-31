@@ -302,7 +302,7 @@ Variation(prior,root,{assembly:assembly})`);
   });
   expect(variation.command).toMatchObject({
     op: 'spawn_variation',
-    journeyId: assembly.id,
+    compositionId: assembly.id,
   });
 });
 

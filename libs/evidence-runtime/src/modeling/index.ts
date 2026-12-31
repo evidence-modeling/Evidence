@@ -601,8 +601,8 @@ export async function openModelingWorkspace(
         requiredReplays.flowIds.add(evolution.comparisonFlowId);
       if (variation?.op === 'spawn_variation') {
         requiredReplays.flowIds.add(variation.storyId);
-        if (variation.journeyId)
-          requiredReplays.flowIds.add(variation.journeyId);
+        if (variation.compositionId)
+          requiredReplays.flowIds.add(variation.compositionId);
       }
     }
     const reviewFlows = assumption
@@ -652,12 +652,8 @@ export async function openModelingWorkspace(
               )));
         if (!forbidden && newReadRoleConflict(doc, prepared.document)) {
           const origin =
-            plan.commands.find(
-              ({ command }) =>
-                command.op === 'story' ||
-                command.op === 'journey' ||
-                command.op === 'author_sources',
-            )?.origin ?? plan.commands[0].origin;
+            plan.commands.find(({ command }) => command.op === 'author_sources')
+              ?.origin ?? plan.commands[0].origin;
           return {
             status: 'invalid' as const,
             prepared: {

@@ -36,7 +36,7 @@ export interface StoryDeleteImpact {
 export interface StoryDeleteOptions {
   cascade?: boolean;
   recycleDomainRefs?: string[];
-  deleteJourneys?: boolean;
+  deleteCompositions?: boolean;
 }
 const objects = (story: DomainStoryAST) =>
   [...story.steps, ...(story.fixtures ?? [])].map((s) => s.workObjectRef);
@@ -213,7 +213,7 @@ function simulate(
     const owner = draft.businessStories!.find(({ id }) => id === plan.id)!;
     if (!isGeneratedStoryComposition(input, owner)) {
       protectedAssemblies.push(plan.id);
-    } else if (lostRoot || options.deleteJourneys) {
+    } else if (lostRoot || options.deleteCompositions) {
       removed.add(plan.id);
     } else {
       if (source && composition) {

@@ -305,7 +305,7 @@ it('correlates retries, recovery and receipts without exporting arguments or pri
         const operationId = 'private-operation';
         const write = (id: string) =>
           span.startTool('upsert_stories', id, {
-            descriptions: [{ type: 'journey', id: 'private-name' }],
+            storySources: { remove: [{ type: 'story', id: 'private-name' }] },
           });
         write('failed-call');
         span.endTool('upsert_stories', 'failed-call', true, 'private-error', {
@@ -358,7 +358,7 @@ it('correlates retries, recovery and receipts without exporting arguments or pri
       'evidence.task.id': 'task-1',
       'evidence.request.attempt': 2,
       'evidence.tool.attempt': 1,
-      'evidence.tool.target': 'journey',
+      'evidence.tool.target': 'story',
       'evidence.tool.result_kind': 'business_rejected',
       'evidence.tool.result_code': 'review.required',
       'evidence.tool.recovery': ['request_review'],

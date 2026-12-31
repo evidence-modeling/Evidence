@@ -40,7 +40,7 @@ export function pendingDecision(
         item.targetRefs.some(
           (target) =>
             target.stepId &&
-            review.steps.has(`${target.storyId}#${target.stepId}`) &&
+            review.target(target.storyId, target.stepId) &&
             (step === true ||
               (step.storyId === target.storyId &&
                 step.stepId === target.stepId)),
@@ -376,7 +376,7 @@ export function gradeStoryRevision(
       assertion,
       narrationIncludes,
     } of checks.revisedStorySteps) {
-      const step = index.steps.get(`${storyId}#${stepId}`)?.step;
+      const step = index.fact(storyId, stepId)?.step;
       if (
         checks.expectedAssertionConflict &&
         step &&

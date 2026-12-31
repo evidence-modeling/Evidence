@@ -1,5 +1,7 @@
 import {
   type DomainModelDocument,
+  type StorySet,
+  expectedStoryRejectionStatus,
   ownerContextOf,
   isContextEntity,
   decisionRequestRef,
@@ -9,6 +11,7 @@ import {
 } from '@evidence/schema';
 import { isTerminalHandoff } from '../queries/storyWorkObject.js';
 import { deriveStoryStepInputs } from '../queries/storyLineage.js';
+import { storyExecutionPlan, storyTarget } from '../story/executionPlan.js';
 import {
   addIssue,
   entityOf,
@@ -23,16 +26,8 @@ export const validateRules = (
   document: DomainModelDocument,
   index: ModelIndex,
   ctx: IssueContext,
+  sources: StorySet | undefined,
 ): void => {
-  const stories = new Map(
-    [...document.stories, ...(document.domainStories ?? [])].map((story) => [
-      story.id,
-      story,
-    ]),
-  );
-  const journeys = new Set(
-    document.businessStories?.filter((s) => s.assembly).map(({ id }) => id),
-  );
   const resolve = (id: string) => entityOf(index, id);
   const outgoing = (id: string) => index.outgoing.get(id) ?? [];
   const breaches = new Map<string, RuleAST[]>();
@@ -133,20 +128,49 @@ export const validateRules = (
     }
     let callerInputs: Set<string> | undefined;
     for (const [index, example] of (rule.counterexamples ?? []).entries()) {
-      const story = stories.get(example.storyId);
-      // Journey targets are checked alongside their expansion.
-      if (
-        !journeys.has(example.storyId) &&
-        !story?.steps.some(({ id }) => id === example.atStepId)
-      )
+      const { storyId, atStepId, inputs } = example;
+      const target =
+        sources && storyTarget(document, storyId, atStepId, sources);
+      if (sources && !target) {
+        const matches = (story: { id: string }) => story.id === storyId;
+        const known = document.storyCatalog
+          ? document.storyCatalog.sources.some(matches)
+          : document.stories.some(matches) ||
+            document.domainStories?.some(matches) ||
+            document.businessStories?.some(matches);
         addIssue(
           ctx,
           'rule.counterexample.unresolved',
-          [...path, 'counterexamples', index, story ? 'atStepId' : 'storyId'],
-          `unknown counterexample target '${example.storyId}#${example.atStepId}'`,
+          [...path, 'counterexamples', index, known ? 'atStepId' : 'storyId'],
+          `unknown counterexample target or ambiguous step '${atStepId}' in story '${storyId}'; specify a unique step or its instance path.`,
           rule.id,
         );
-      const { inputs } = example;
+      } else if (target) {
+        const { step } = target;
+        if (
+          ('operation' in step &&
+            (step.operation === 'read' || step.operation === 'list')) ||
+          expectedStoryRejectionStatus(step) !== undefined
+        )
+          addIssue(
+            ctx,
+            'rule.counterexample.unresolved',
+            [...path, 'counterexamples', index, 'atStepId'],
+            `Counterexamples require a successful write, not '${atStepId}'.`,
+            rule.id,
+          );
+        else if (
+          'entityRef' in step &&
+          storyExecutionPlan(document, storyId, sources)?.route !== 'aggregate'
+        )
+          addIssue(
+            ctx,
+            'rule.counterexample.unresolved',
+            [...path, 'counterexamples', index, 'atStepId'],
+            `Resource counterexamples require a standalone domain write; '${atStepId}' only runs within a scene.`,
+            rule.id,
+          );
+      }
       if (!inputs || !rule.trigger) continue;
       const subject = resolve(rule.trigger.subjectRef);
       if (subject?.category !== 'evidence') continue;

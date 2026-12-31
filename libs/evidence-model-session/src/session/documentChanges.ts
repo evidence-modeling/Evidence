@@ -20,8 +20,6 @@ export interface DocumentChanges {
   createdEntities: EntityIdentity[];
   addedStoryIds: string[];
   modifiedStoryIds: string[];
-  addedJourneyIds: string[];
-  modifiedJourneyIds: string[];
 }
 
 function objectsById(document: DomainModelDocument, bySource: boolean) {
@@ -64,8 +62,6 @@ export function documentChanges(
       createdEntities: [],
       addedStoryIds: [],
       modifiedStoryIds: [],
-      addedJourneyIds: [],
-      modifiedJourneyIds: [],
     };
   const bySource = !!(before.storyCatalog || after.storyCatalog);
   const previous = objectsById(before, bySource);
@@ -93,8 +89,6 @@ export function documentChanges(
     .map(({ id, key }) => ({ id, key }));
   const addedStoryIds: string[] = [];
   const modifiedStoryIds: string[] = [];
-  const addedJourneyIds: string[] = [];
-  const modifiedJourneyIds: string[] = [];
   // Transactions identify edited objects; checkpoints also identify the
   // authored stories whose rehearsal changed through a reference.
   const affectedStories =
@@ -113,11 +107,6 @@ export function documentChanges(
     for (const story of after.readStories)
       if (!story.fulfillmentStoryRef) recordStory(story.id);
     for (const story of after.businessStories ?? []) recordStory(story.id);
-  }
-  for (const { id, assembly } of after.businessStories ?? []) {
-    if (!assembly) continue;
-    if (newIds.has(id)) addedJourneyIds.push(id);
-    else if (affectedStories.has(id)) modifiedJourneyIds.push(id);
   }
   const assumptions = new Map(
     (before.assumptions ?? []).map((item) => [item.id, item]),
@@ -142,7 +131,5 @@ export function documentChanges(
     createdEntities,
     addedStoryIds,
     modifiedStoryIds,
-    addedJourneyIds,
-    modifiedJourneyIds,
   };
 }

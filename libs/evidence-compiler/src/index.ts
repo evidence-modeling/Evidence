@@ -52,7 +52,7 @@ import {
 import { ruleArities, ruleArithmetic, ruleBuiltin } from './rules.js';
 
 export interface CompileHandle {
-  kind: 'entity' | 'story' | 'journey';
+  kind: 'entity' | 'story';
   key: string;
   base: ModelVersion;
   modelId: string;
@@ -501,6 +501,7 @@ export function compile({
           const handle = scope.handles?.get(text(expr, args[0]));
           if (
             !handle ||
+            (handle.kind !== 'entity' && handle.kind !== 'story') ||
             !scope.subject ||
             handle.subject !== scope.subject ||
             handle.modelId !== model.manifest.id ||
@@ -519,7 +520,6 @@ export function compile({
             };
           return (composition ??= new Composition(plan, expr)).resolve(
             expr,
-            handle.kind,
             handle.key,
           );
         }

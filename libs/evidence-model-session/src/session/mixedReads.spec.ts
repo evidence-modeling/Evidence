@@ -6,10 +6,11 @@ import {
 } from '@evidence/model-core/testing';
 import type { Assumption, DomainJourneyAST } from '@evidence/schema';
 import {
-  applyStorySources,
-  storySources,
+  applyStoryCatalog,
+  authoredStories,
   upsertStoryComposition,
 } from '@evidence/model-core';
+import { FlowRenameRequestSchema } from '../operators/inputSchemas.js';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 
@@ -38,58 +39,58 @@ function paymentWithQuery() {
   const document = createProcurementModel();
   const payment = createPaymentStory();
   document.stories.push(payment);
-  const set = storySources(document);
-  const story = set.fulfillmentStories[0]!;
+  const [story] = authoredStories(document);
   const contract = payment.steps[0]!;
-  story.steps.push({
+  story.scenes[0].steps.push({
+    kind: 'operation',
     id: 'verify',
-    operation: 'read',
+    operation: { action: 'read', cardinality: 'one' },
     actorRef: contract.actorRef,
     activity: '核对协议',
-    evidenceRef: contract.workObjectRef,
+    objectRef: contract.workObjectRef,
     scope: 'authorized',
     targetRef: contract.id,
   });
-  applyStorySources(document, set);
+  applyStoryCatalog(document, [story]);
   return { document, story, session: createModelSession({ document }) };
 }
 
 it('edits a mixed query in its source and prevents independent creation, reassignment or rename', () => {
-  const { document, story, session } = paymentWithQuery();
+  const { document, session } = paymentWithQuery();
   const read = document.readStories[0]!;
   expect(() =>
-    previewFlowRename(document, {
+    FlowRenameRequestSchema.parse({
       source: { kind: 'read_story', id: read.id },
       mode: 'title',
       newTitle: '只修改查询',
     }),
-  ).toThrow(/所属故事/);
+  ).toThrow();
   for (const invalid of [
+    read,
     { ...read, id: 'another-read' },
     { ...read, fulfillmentStoryRef: 'another-story' },
   ]) {
-    expect(apply(session, { op: 'read_story', story: invalid })).toMatchObject({
-      status: 'invalid',
-    });
+    const command = JSON.parse(
+      JSON.stringify({ op: 'read_story', story: invalid }),
+    );
+    expect(apply(session, command)).toMatchObject({ status: 'invalid' });
     expect(session.getDocument()).toBe(document);
   }
   const description = '核对原始协议';
   const activity = '复核签约记录';
-  const result = apply(
-    session,
-    { op: 'describe_flow', type: 'read_story', id: read.id, description },
-    {
-      op: 'read_story',
-      story: { ...read, steps: [{ ...read.steps[0]!, activity }] },
-    },
-  );
+  const [edited] = authoredStories(document);
+  edited.description = description;
+  const query = edited.scenes[0].steps.at(-1)!;
+  if (query.kind !== 'operation' || query.operation.action !== 'read')
+    throw Error('Expected a query');
+  query.activity = activity;
+  const result = apply(session, { op: 'edit_story_sources', upsert: [edited] });
   expect(result.status).toBe('applied');
-  expect(storySources(session.getDocument()).fulfillmentStories).toEqual([
-    {
-      ...story,
-      description,
-      steps: [...story.steps.slice(0, -1), { ...story.steps.at(-1), activity }],
-    },
+  const saved = session.getDocument();
+  expect(authoredStories(saved)).toEqual([edited]);
+  expect(saved.stories).toEqual([{ ...document.stories[0], description }]);
+  expect(saved.readStories).toEqual([
+    { ...read, steps: [{ ...read.steps[0], activity }] },
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(document);
@@ -107,14 +108,17 @@ it('keeps edits to the issue and query indexes together on owner rename', () => 
     operator: 'rename_flow',
     input: { rename, previewRevision },
   });
-  expect(storySources(session.getDocument()).fulfillmentStories).toEqual([
-    { ...story, id: rename.newId },
+  const saved = session.getDocument();
+  expect(authoredStories(saved)).toEqual([{ ...story, id: rename.newId }]);
+  expect(saved.stories).toMatchObject([{ id: rename.newId }]);
+  expect(saved.readStories).toMatchObject([
+    { id: rename.newId, fulfillmentStoryRef: rename.newId },
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(document);
 });
 
-it.each(['journey', 'story'] as const)(
+it.each(['composition', 'story'] as const)(
   'validates new assumptions after deleting an unrelated %s',
   (kind) => {
     const document = createProcurementModel();
@@ -130,6 +134,9 @@ it.each(['journey', 'story'] as const)(
       prerequisiteBindings: [],
     };
     upsertStoryComposition(document, journey);
+    const sources = authoredStories(document);
+    applyStoryCatalog(document, sources);
+    const payment = sources.find(({ id }) => id === story.id)!;
     const assumption: Assumption = {
       type: 'assumption',
       id: 'payment-window',
@@ -146,13 +153,13 @@ it.each(['journey', 'story'] as const)(
     };
     const session = createModelSession({ document });
     const update: ChangeCommand = {
-      op: 'story',
-      story: { ...story, assumptionRefs: [assumption.id] },
+      op: 'edit_story_sources',
+      upsert: [{ ...payment, assumptionRefs: [assumption.id] }],
     };
-    const remove: ChangeCommand =
-      kind === 'journey'
-        ? { op: 'delete_flows', journeyIds: [journey.id] }
-        : { op: 'delete_flows', storyIds: [retired.id] };
+    const remove: ChangeCommand = {
+      op: 'delete_flows',
+      storyIds: [kind === 'composition' ? journey.id : retired.id],
+    };
     expect(apply(session, update, remove)).toMatchObject({
       status: 'invalid',
       diagnostics: [{ code: 'story.reviewReference' }],
@@ -165,10 +172,10 @@ it.each(['journey', 'story'] as const)(
       }).status,
     ).toBe('applied');
     const saved = session.getDocument();
-    expect(saved.stories.map(({ id }) => id)).toEqual(
-      kind === 'journey' ? [story.id, retired.id] : [story.id],
+    expect(authoredStories(saved).map(({ id }) => id)).toEqual(
+      kind === 'composition' ? [story.id, retired.id] : [story.id],
     );
-    expect(storySources(saved).businessStories).toEqual([]);
+    expect(saved.businessStories ?? []).toEqual([]);
     expect(saved.stories[0]!.assumptionRefs).toEqual([assumption.id]);
     expect(saved.assumptions).toEqual([assumption]);
   },

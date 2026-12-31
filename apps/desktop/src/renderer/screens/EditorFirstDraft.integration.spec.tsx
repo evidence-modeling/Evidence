@@ -8,7 +8,11 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorSnapshot } from '@evidence/model-session/view';
-import { resolveStoryTraces } from '@evidence/model-core';
+import {
+  authoredStories,
+  replaceStoryCompositions,
+  resolveStoryTraces,
+} from '@evidence/model-core';
 import type {
   ModelingWorkbenchEvent,
   ModelingWorkbenchStart,
@@ -124,13 +128,20 @@ async function openDraft(
     journeys: DomainJourneyAST[] = [],
   ) => {
     const { document } = api.agentMock.liveModel()!;
+    const fixture = {
+      ...document,
+      storyCatalog: undefined,
+      stories: [...stories],
+      businessStories: [],
+      readStories: [],
+    };
+    replaceStoryCompositions(fixture, journeys);
     act(() => {
       api.agentMock.commitPatch(
         commandPatch(document, {
           operator: 'upsert_stories',
           input: {
-            stories: stories.map((story) => ({ kind: 'fulfillment', story })),
-            journeys,
+            storySources: { upsert: authoredStories(fixture) },
           },
         }),
         undefined,

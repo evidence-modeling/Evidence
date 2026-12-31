@@ -4,7 +4,7 @@ import {
   type OperatorCommand,
 } from '@evidence/model-session';
 import { evaluateScenario } from '@evidence/fulfillment';
-import { resolveStoryTraces } from '@evidence/model-core';
+import { authoredStories, resolveStoryTraces } from '@evidence/model-core';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { projectAcceptanceTests } from './projectSuite.js';
 
@@ -12,35 +12,49 @@ describe('scenario studio to standard acceptance', () => {
   it('recompiles forked stories after a session edit and undo', () => {
     const model = createAcceptanceModel();
     const parent = model.stories[0]!;
+    const confirmed = authoredStories(model).find((s) => s.id === parent.id)!
+      .scenes[0]!.steps[2]!;
+    if (
+      confirmed.kind !== 'operation' ||
+      confirmed.operation.action !== 'create'
+    )
+      throw Error('Missing confirmation');
     const fork = {
       operator: 'upsert_stories',
       input: {
-        stories: [
-          {
-            kind: 'fulfillment',
-            story: {
+        storySources: {
+          upsert: [
+            {
               type: 'story',
               kind: 'breach_branch',
               id: 'branch',
               title: '采购分支',
-              primaryContextRef: parent.primaryContextRef,
+              contextRef: parent.primaryContextRef,
+              inputs: {},
               forkedFrom: { storyId: parent.id, stepId: 'requested' },
-              steps: [
+              scenes: [
                 {
-                  ...parent.steps[2]!,
-                  asOf: '2026-03-31T18:00:00+08:00',
-                  basedOn: ['payment#requested'],
-                  pathParameters: {
-                    paymentRequestId: {
-                      stepRef: 'payment#requested',
-                      jsonpath: '$.id',
+                  id: 'main',
+                  title: '采购分支',
+                  steps: [
+                    {
+                      ...confirmed,
+                      operation: { action: 'create' },
+                      asOf: '2026-03-31T18:00:00+08:00',
+                      basedOn: ['payment#requested'],
+                      pathParameters: {
+                        paymentRequestId: {
+                          stepRef: 'payment#requested',
+                          jsonpath: '$.id',
+                        },
+                      },
                     },
-                  },
+                  ],
                 },
               ],
             },
-          },
-        ],
+          ],
+        },
       },
     } satisfies OperatorCommand<'upsert_stories'>;
     const { transaction } = prepareCommittedTransaction(

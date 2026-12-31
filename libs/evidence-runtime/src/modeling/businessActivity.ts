@@ -508,17 +508,11 @@ export function describePlan(
         for (const source of c.sources)
           items.push(write('编排故事', source.title));
         break;
-      case 'story':
-        items.push(write('编排故事', c.story.title));
-        break;
-      case 'journey':
-        items.push(write('编排故事', c.journey.title));
-        break;
       case 'spawn_variation':
         items.push(
           write(
             '登记第二例子',
-            `《${name(c.sourceStoryId)}》与《${name(c.storyId)}》${c.journeyId ? ` · 《${name(c.journeyId)}》` : ''}`,
+            `《${name(c.sourceStoryId)}》与《${name(c.storyId)}》${c.compositionId ? ` · 《${name(c.compositionId)}》` : ''}`,
           ),
         );
         break;

@@ -391,7 +391,8 @@ export function projectAcceptanceTests(
           const plan = byId.get(example.storyId);
           return (
             plan?.route === 'scenes' &&
-            plan.source.type === 'fulfillment_story' &&
+            (plan.source.type === 'fulfillment_story' ||
+              plan.source.type === 'business_story') &&
             !mixed.has(example.storyId)
           );
         });
@@ -409,10 +410,12 @@ export function projectAcceptanceTests(
           asyncPoll: execution.acceptance.asyncPoll,
           examples,
           negative: includeDerivedNegative && !readinessOnly,
-          sceneRules: sceneRules.filter(({ example }) =>
-            plan.occurrences.some(
-              ({ storyRef }) => storyRef === example.storyId,
-            ),
+          sceneRules: sceneRules.filter(
+            ({ example }) =>
+              plan.storyId === example.storyId ||
+              plan.occurrences.some(
+                ({ storyRef }) => storyRef === example.storyId,
+              ),
           ),
         },
         storyInputs?.[plan.storyId],

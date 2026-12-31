@@ -11,7 +11,7 @@ type AssumptionResolution =
 
 type FlowRename = {
   source: {
-    kind: 'story' | 'journey' | 'domain_story' | 'read_story';
+    kind: 'story';
     id: string;
   };
 } & ({ mode: 'title'; newTitle: string } | { mode: 'id'; newId: string });

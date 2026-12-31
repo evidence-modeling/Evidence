@@ -69,8 +69,6 @@ function sameGap(a: Gap, b: Gap): boolean {
 
 function authoredOrigin(plan: AuthoringPlan, storyId: string, stepId?: string) {
   for (const { command, origin, stepOrigins } of plan.commands) {
-    if (command.op === 'story' && command.story.id === storyId)
-      return (stepId && stepOrigins?.[stepId]) || origin;
     if (
       command.op === 'author_sources' &&
       command.sources.some((source) => source.id === storyId)
@@ -387,9 +385,10 @@ export function rehearseCandidate(
       const journeyId = lostExample ?? id;
       const flow = plan.commands.find(
         ({ command }) =>
-          (command.op === 'journey' && command.journey.id === journeyId) ||
+          (command.op === 'author_sources' &&
+            command.sources.some((s) => s.id === journeyId)) ||
           (command.op === 'remove' &&
-            command.kind === 'journey' &&
+            command.kind === 'story' &&
             command.ref === journeyId),
       );
       const origin =

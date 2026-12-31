@@ -33,6 +33,10 @@ import {
   storyReceiptValue,
 } from './storyDocument.js';
 import { createStoryFieldTrails } from './storyFieldTrail.js';
+import {
+  indexCounterexamples,
+  type CounterexampleIndex,
+} from './counterexampleIndex.js';
 import { summarizeStoryReceiptFields } from './storyReceiptSummary.js';
 import {
   indexStoryReview,
@@ -156,13 +160,20 @@ export function projectModelStories(
 function storyProjector(graph: DomainGraph) {
   const model = graph.document;
   let rulesByTrigger: Map<string | undefined, RuleAST[]> | undefined;
+  let examplesAt: CounterexampleIndex | undefined;
   let review: StoryReviewIndex | undefined;
   return (flow: FlowScenarioTrace): StoryProjectionResult => {
     rulesByTrigger ??= Map.groupBy(
       model.rules,
       (rule) => rule.trigger?.subjectRef,
     );
-    const projection = projectStoryFactsWithGraph(flow, graph, rulesByTrigger);
+    examplesAt ??= indexCounterexamples(graph);
+    const projection = projectStoryFactsWithGraph(
+      flow,
+      graph,
+      rulesByTrigger,
+      examplesAt,
+    );
     if (!model.assumptions?.length && !model.disputes?.length) {
       const storyIds = new Set(flow.steps.map(({ storyId }) => storyId));
       const variations = model.stories
@@ -186,24 +197,18 @@ function storyProjector(graph: DomainGraph) {
     const assumptions = new Map(
       flow.steps.flatMap((step) =>
         storyReview
-          .ownAssumptions(step.storyId, step.stepId)
+          .ownAssumptions(flow.flowId, step.ref)
           .map((item) => [item.id, item] as const),
       ),
     );
-    const stepRefs = new Set(
-      flow.steps.map(({ storyId, stepId }) =>
-        canonicalStepRef(storyId, stepId),
-      ),
-    );
+    const inFlow = (link: { storyId: string; stepId: string }) =>
+      flow.steps.some((step) => storyReview.matches(flow.flowId, step, link));
     const disputes = (model.disputes ?? [])
       .filter(({ fieldTarget, evidenceChain }) => {
         const target = fieldTarget?.targetStepRef;
         return (
-          (target &&
-            stepRefs.has(canonicalStepRef(target.storyId, target.stepId))) ||
-          evidenceChain.some(({ stepRef: { storyId, stepId } }) =>
-            stepRefs.has(canonicalStepRef(storyId, stepId)),
-          )
+          (target && inFlow(target)) ||
+          evidenceChain.some(({ stepRef }) => inFlow(stepRef))
         );
       })
       .map((dispute) => ({
@@ -211,9 +216,7 @@ function storyProjector(graph: DomainGraph) {
         proof: projectDisputeEvidenceChain(storyReview, dispute).map(
           (proof) => {
             const { storyId, stepId } = proof.stepRef;
-            const fact = storyReview.steps.get(
-              canonicalStepRef(storyId, stepId),
-            );
+            const fact = storyReview.fact(storyId, stepId);
             const field =
               fact &&
               graph.attribute(fact.step.workObjectRef, proof.proofField);
@@ -453,6 +456,7 @@ export const projectStoryFacts = (
     trace,
     model && createDomainGraph(model),
     model && Map.groupBy(model.rules, (rule) => rule.trigger?.subjectRef),
+    undefined,
     trace.prefixProgress ?? {
       compiledCount: 0,
       totalCount: trace.steps.length,
@@ -466,6 +470,7 @@ function projectStoryFactsWithGraph(
   rulesByTrigger:
     | ReadonlyMap<string | undefined, readonly RuleAST[]>
     | undefined,
+  examplesAt = graph && indexCounterexamples(graph),
   prefixProgress = trace.prefixProgress,
   includeInherited = false,
 ): BusinessStoryProjection {
@@ -782,6 +787,7 @@ function projectStoryFactsWithGraph(
           : undefined;
       const attributes = graph?.attributesOf(step.entityId) ?? [];
       const rules = new Set(graph?.rulesAffecting(step.entityId));
+      const examples = examplesAt?.(trace.flowId, step);
       for (const rule of rulesByTrigger?.get(step.entityId) ?? [])
         rules.add(rule);
       const isDerived = (attribute: (typeof attributes)[number]) =>
@@ -831,9 +837,8 @@ function projectStoryFactsWithGraph(
               label,
               description,
               expression,
-              counterexamples: counterexamples?.filter(
-                ({ storyId, atStepId }) =>
-                  storyId === step.storyId && atStepId === step.stepId,
+              counterexamples: counterexamples?.filter((item) =>
+                examples?.some(({ example }) => example === item),
               ),
             }),
           ),

@@ -1,6 +1,6 @@
 import { assert, expect, it } from 'vitest';
 import { compileSource } from '@evidence/compiler';
-import { upsertStoryComposition } from '@evidence/model-core';
+import { authoredStories, upsertStoryComposition } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   applyModelPatches,
@@ -69,7 +69,8 @@ Change(FindParty("卖方销售"),{label:"销售代表"})`,
     status: 'invalid',
     diagnostics: expect.arrayContaining([
       expect.objectContaining({
-        code: 'journey.binding',
+        code: 'operator.rejected',
+        message: expect.stringContaining('journey.payment#root'),
         origin: { kind: 'eml', line: 1, column: 3 },
       }),
     ]),
@@ -325,17 +326,15 @@ it('reopens the same accepted dispute on either path when the proof timestamp ch
   const manual = createModelSession({ document });
   const eml = createModelSession({ document });
   const asOf = '2026-01-01T00:45:00Z';
+  const source = authoredStories(document).find(
+    (s) => s.id === target.storyId,
+  )!;
+  const proof = source.scenes[0]!.steps.find((s) => s.id === target.stepId)!;
+  if (proof.kind !== 'operation') throw Error('Missing receipt');
+  proof.asOf = asOf;
   const edited = manual.dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: target.storyId,
-          steps: { upsert: [{ id: target.stepId, asOf }] },
-        },
-      ],
-    },
+    input: { storySources: { upsert: [source] } },
   });
   const candidate = prepared(
     eml,

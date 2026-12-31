@@ -448,11 +448,13 @@ describe('strict validation of story sources', () => {
         path: 'disputes[0].evidenceChain[0].stepRef.stepId',
       }),
     );
+    proof.stepRef = { storyId: 'post-payment', stepId: 'payment#confirm' };
+    expect(strictValidateDomainModel(model).issues).toEqual([]);
     proof.stepRef = { storyId: 'post-payment', stepId: 'register' };
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'story.reviewReference',
-        path: 'disputes[0].evidenceChain[0].stepRef.storyId',
+        path: 'disputes[0].evidenceChain[0].stepRef.stepId',
       }),
     );
   });

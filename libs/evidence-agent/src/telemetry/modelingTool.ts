@@ -17,20 +17,11 @@ function receipt(output?: string) {
 
 export function toolTarget(args: unknown) {
   const input = record(args);
-  const descriptions = input?.descriptions;
-  const kind =
-    record(record(input?.rename)?.source)?.kind ??
-    input?.type ??
-    (Array.isArray(descriptions) && descriptions.length === 1
-      ? record(descriptions[0])?.type
-      : undefined);
-  return (
-    oneOf(kind, 'domainStory', 'readStory', 'story', 'journey') ??
-    (Array.isArray(input?.journeys)
-      ? 'journey'
-      : Array.isArray(input?.stories)
-        ? 'story'
-        : undefined)
+  if (record(input?.storySources) || Array.isArray(input?.storyIds))
+    return 'story';
+  return oneOf(
+    record(record(input?.rename)?.source)?.kind ?? input?.type,
+    'story',
   );
 }
 

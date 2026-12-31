@@ -66,8 +66,10 @@ export function deriveDomainNegativeFlows(
   ownershipRejectionStatus: OwnershipRejectionStatus,
   includeDerived = true,
 ) {
-  const examples = Map.groupBy(ruleCases(model), ({ example }) =>
-    canonicalStepRef(example.storyId, example.atStepId),
+  if (!compiled.length) return [];
+  const examples = Map.groupBy(
+    ruleCases(model),
+    ({ example }) => example.storyId,
   );
   if (!includeDerived && !examples.size) return [];
   const rules = new Map(model.rules.map((rule) => [rule.id, rule]));
@@ -98,6 +100,10 @@ export function deriveDomainNegativeFlows(
         latest,
       };
     }
+    const byRef = Map.groupBy(
+      examples.get(story.id) ?? [],
+      ({ targetRef }) => targetRef,
+    );
     const original = replay();
     let moved: ReturnType<typeof replay> | undefined;
     let movedLength = 0;
@@ -106,7 +112,7 @@ export function deriveDomainNegativeFlows(
       if (!stepPositions.has(step.id)) stepPositions.set(step.id, i);
     for (const [i, entry] of trace.entries()) {
       const source = flow.steps[i]!;
-      const declared = examples.get(source.ref) ?? [];
+      const declared = byRef.get(source.ref) ?? [];
       if (includeDerived && auth && entry.result.ok) {
         for (const actor of entry.step.deniedActorRefs ?? []) {
           if (source.route.allowedPartyRoleRefs.includes(actor))

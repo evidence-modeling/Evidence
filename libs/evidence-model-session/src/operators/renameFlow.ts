@@ -3,7 +3,7 @@ import { current, produce } from 'immer';
 import {
   assertValidDomainModel,
   isGeneratedStoryComposition,
-  resolveJourneyLineage,
+  storyTarget,
   storyCompositions,
 } from '@evidence/model-core';
 import {
@@ -67,7 +67,7 @@ function implicitUsers(
 }
 
 function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
-  const { kind: requestedKind, id } = rename.source;
+  const { id } = rename.source;
   if (draft.storyCatalog?.generated.includes(id))
     throw new ModelMutationError(
       'flowRename.generatedSource',
@@ -84,19 +84,10 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       : read && !read.fulfillmentStoryRef
         ? 'read_story'
         : 'story';
-  if (requestedKind === 'read_story' && read?.fulfillmentStoryRef)
-    throw new ModelMutationError(
-      'flowRename.generatedSource',
-      '查阅步骤不能单独重命名，请重命名所属故事。',
-    );
-  if (
-    !source ||
-    (requestedKind !== 'story' && requestedKind !== kind) ||
-    (requestedKind === 'journey' && !source.composition)
-  )
+  if (!source)
     throw new ModelMutationError(
       'flowRename.sourceNotFound',
-      `找不到${requestedKind === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
+      `找不到故事「${id}」，请核对 ID。`,
       [],
       { kind: 'flow', reference: id, path: ['rename', 'source', 'id'] },
     );
@@ -107,6 +98,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
 
   const changes: FlowRenameChange[] = [];
   const apply: (() => void)[] = [];
+  const resolveOccurrences: ((model: DomainModelDocument) => void)[] = [];
   function change<K extends PropertyKey>(
     object: { [P in K]?: string },
     field: K,
@@ -129,6 +121,12 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   function commitMigration() {
     for (const write of apply) write();
     saveCatalog(draft, stories);
+    if (resolveOccurrences.length) {
+      const model = current(draft);
+      const offset = apply.length;
+      for (const resolve of resolveOccurrences) resolve(model);
+      for (const applyLink of apply.slice(offset)) applyLink();
+    }
     return changes;
   }
   if (rename.mode === 'title') {
@@ -276,20 +274,44 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
     return users;
   }
-  if (storyUsers) {
+  const before = current(draft);
+  function occurrence<K extends 'stepId' | 'atStepId'>(
+    target: { storyId: string } & { [P in K]?: string },
+    key: K,
+    path: readonly (string | number)[],
+  ) {
+    const ref = target[key];
+    direct(target, 'storyId', path);
+    if (!ref?.includes('#')) return;
+    const resolved = storyTarget(before, target.storyId, ref);
+    if (resolved?.storyId !== id) return;
+    // A named call may spell its alias exactly like the old definition.
+    // Resolve against the recompiled graph before changing any qualified ID.
+    resolveOccurrences.push((model) => {
+      if (storyTarget(model, target.storyId, ref)?.storyId === newId) return;
+      const parts = ref.split('/');
+      const tail = parts.at(-1)!;
+      if (!tail.startsWith(refPrefix)) return;
+      parts[parts.length - 1] = newId + tail.slice(id.length);
+      const next = parts.join('/');
+      if (storyTarget(model, target.storyId, next)?.storyId === newId)
+        change(target, key, path, next);
+    });
+  }
+  {
     for (const [i, { targetRefs }] of (draft.assumptions ?? []).entries())
       for (const [j, target] of targetRefs.entries())
-        direct(target, 'storyId', ['assumptions', i, 'targetRefs', j]);
+        occurrence(target, 'stepId', ['assumptions', i, 'targetRefs', j]);
     for (const [i, dispute] of (draft.disputes ?? []).entries()) {
       if (dispute.fieldTarget)
-        direct(dispute.fieldTarget.targetStepRef, 'storyId', [
+        occurrence(dispute.fieldTarget.targetStepRef, 'stepId', [
           'disputes',
           i,
           'fieldTarget',
           'targetStepRef',
         ]);
       for (const [j, { stepRef }] of dispute.evidenceChain.entries())
-        direct(stepRef, 'storyId', [
+        occurrence(stepRef, 'stepId', [
           'disputes',
           i,
           'evidenceChain',
@@ -355,18 +377,16 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   for (const [i, rule] of draft.rules.entries()) {
     for (const [j, example] of (rule.counterexamples ?? []).entries()) {
       const path = ['rules', i, 'counterexamples', j];
-      if (kind !== 'read_story') direct(example, 'storyId', path);
+      occurrence(example, 'atStepId', path);
       if (!example.basedOn?.some((ref) => ref.startsWith(refPrefix))) continue;
       if (kind === 'domain_story' && example.storyId === id) {
         dependencyList(example.basedOn, [...path, 'basedOn']);
       } else if (storyUsers) {
         const journey = journeyById.get(example.storyId);
         const owner =
-          journey && journey.status !== 'NEEDS_REBIND'
-            ? resolveJourneyLineage(draft, journey.id).steps.find(
-                ({ step }) => step.id === example.atStepId,
-              )?.storyId
-            : (journey?.rootStoryId ?? example.storyId);
+          storyTarget(before, example.storyId, example.atStepId)?.storyId ??
+          journey?.rootStoryId ??
+          example.storyId;
         if (owner && (journey ? usersIn(journey) : storyUsers).has(owner))
           dependencyList(example.basedOn, [...path, 'basedOn']);
       }

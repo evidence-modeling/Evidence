@@ -20,6 +20,7 @@ import {
   StoryExpectationSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
+  StoryTargetIdSchema,
 } from './story.js';
 
 // The assertion reader accepts dot notation and either form of bracket notation.
@@ -33,7 +34,7 @@ const RuleCounterexampleSchema = z.strictObject({
   id: StoryStepIdSchema,
   title: z.string().trim().min(1),
   storyId: DomainIdSchema,
-  atStepId: StoryStepIdSchema,
+  atStepId: StoryTargetIdSchema,
   inputs: JsonObjectSchema.optional(),
   basedOn: z.array(StoryStepRefSchema).optional(),
   expect: StoryExpectationSchema.optional(),

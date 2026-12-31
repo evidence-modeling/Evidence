@@ -7,8 +7,6 @@ import {
   type Delivery,
   type CapabilityOperationAST,
   type DisputePlayback,
-  type DomainJourneyAST,
-  type DomainStoryAST,
   type EntityCreation,
   type RelationshipAST,
   type RuleAST,
@@ -159,7 +157,7 @@ export type AuthoringCommand =
     }
   | {
       op: 'remove';
-      kind: 'entity' | 'relationship' | 'rule' | 'story' | 'journey';
+      kind: 'entity' | 'relationship' | 'rule' | 'story';
       ref: string;
     }
   | { op: 'assumption'; assumption: Omit<Assumption, 'id' | 'status'> }
@@ -168,15 +166,13 @@ export type AuthoringCommand =
   | { op: 'change_access'; ref: string; access: ParticipantAccess[] | null }
   | { op: 'change_delivery'; ref: string; delivery: Delivery | null }
   | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
-  | { op: 'story'; story: DomainStoryAST }
   | { op: 'author_sources'; sources: Story[] }
-  | { op: 'journey'; journey: DomainJourneyAST }
   | {
       op: 'spawn_variation';
       sourceStoryId: string;
       storyId: string;
       variationKind?: VariationKind;
-      journeyId?: string;
+      compositionId?: string;
     }
   | {
       op: 'invert_dependency';
@@ -191,7 +187,7 @@ export type AuthoringCommand =
 export interface PlannedCommand<C extends ChangeCommand = ChangeCommand> {
   command: C;
   origin: CommandOrigin;
-  /** Local step IDs for a single story; source IDs and sourceId#stepId for author_sources. */
+  /** Source IDs and sourceId#stepId for author_sources. */
   stepOrigins?: Record<string, CommandOrigin>;
 }
 

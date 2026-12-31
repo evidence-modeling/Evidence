@@ -145,8 +145,6 @@ export function refineDomainModel(
   validateRelationships(document, index, ctx, hierarchyOf);
   validateEvidenceGraph(document, index, ctx);
   validateBreachFlow(document, index, ctx);
-  validateRules(document, index, ctx);
-  validateDerivedAttributes(index, ctx);
   for (const [position, story] of document.stories.entries()) {
     if (ids.has(story.id))
       addIssue(
@@ -164,15 +162,18 @@ export function refineDomainModel(
   } catch (error) {
     if (document.storyCatalog && error instanceof Error) {
       addIssue(ctx, 'story.shape', ['storyCatalog', 'sources'], error.message);
-      return;
+    } else {
+      if (!(error instanceof StorySourceProjectionError)) throw error;
+      const code =
+        error.path[0] === 'domainStories'
+          ? 'domainStory.invalid'
+          : 'readStory.invalid';
+      addIssue(ctx, code, error.path, error.message, error.ownerId);
     }
-    if (!(error instanceof StorySourceProjectionError)) throw error;
-    const code =
-      error.path[0] === 'domainStories'
-        ? 'domainStory.invalid'
-        : 'readStory.invalid';
-    addIssue(ctx, code, error.path, error.message, error.ownerId);
   }
+  validateRules(document, index, ctx, sources);
+  validateDerivedAttributes(index, ctx);
+  if (!sources && document.storyCatalog) return;
   const systems = indexSystemStorySources(sources);
   validateDomainStories(document, ctx, ids, hierarchyOf, systems);
   validateReadStories(document, ctx, ids, systems);

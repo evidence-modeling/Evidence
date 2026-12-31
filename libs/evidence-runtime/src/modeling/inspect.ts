@@ -90,7 +90,7 @@ export class References {
     const result = new Map<string, CompileHandle>();
     for (const [id, { kind, key }] of this.issued) {
       if (kind === 'story' || kind === 'journey')
-        result.set(id, { base, modelId, subject, kind, key });
+        result.set(id, { base, modelId, subject, kind: 'story', key });
       else if (kind === 'entity' || kind === 'role' || kind === 'context')
         result.set(id, { base, modelId, subject, kind: 'entity', key });
     }
@@ -662,19 +662,24 @@ export async function inspect(
     ]);
     if (doc.assumptions?.length) {
       const fact = occurrence?.fact;
-      const steps = fact
-        ? 'stepId' in fact
-          ? [fact]
-          : undefined
-        : focus.kind === 'story' || focus.kind === 'journey'
-          ? flows.find(
-              (flow) => flow.flowId === key && flow.source === 'authored',
-            )?.steps
-          : undefined;
-      if (steps?.length) {
+      const steps = source
+        ? [source.item]
+        : path
+          ? path.steps.values()
+          : fact
+            ? 'stepId' in fact
+              ? [fact]
+              : undefined
+            : focus.kind === 'story' || focus.kind === 'journey'
+              ? flows.find(
+                  (flow) => flow.flowId === key && flow.source === 'authored',
+                )?.steps
+              : undefined;
+      if (steps) {
         const review = indexStoryReview(doc, graph);
-        for (const { storyId, stepId } of steps)
-          for (const { id } of review.ownAssumptions(storyId, stepId))
+        const root = path?.flow.id ?? occurrence?.flow.flowId ?? key;
+        for (const step of steps)
+          for (const { id } of review.ownAssumptions(root, step.ref))
             dependents.add(id);
       }
     }

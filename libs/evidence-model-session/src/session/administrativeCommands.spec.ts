@@ -1,8 +1,13 @@
 import {
   createPaymentStory,
   createProcurementModel,
+  createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
-import { upsertStoryComposition } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { previewFlowRename } from '../operators/renameFlow.js';
@@ -10,10 +15,9 @@ import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
 import { createModelSession } from './createModelSession.js';
 
 function paymentModel() {
-  const document = createProcurementModel();
-  const story = createPaymentStory();
-  document.stories.push(story);
-  return { document, story };
+  const document = createRehearsablePaymentModel();
+  applyStoryCatalog(document, authoredStories(document));
+  return { document, story: document.stories[0] };
 }
 
 function paymentDispute(storyId: string): DisputePlayback {
@@ -175,11 +179,15 @@ it('only accepts a dispute when an explicit review can corroborate its saved pro
       .status,
   ).toBe('applied');
   // Even if the decision appears first, it must check the final story values.
+  const [source] = authoredStories(session.getDocument());
+  const confirm = source.scenes[0].steps[2];
+  if (confirm.kind !== 'operation' || !('values' in confirm))
+    throw Error('Expected payment confirmation');
+  confirm.values = { ...confirm.values, paid_minor_units: 300 };
   expect(
     apply(session, review, {
-      op: 'edit_story',
-      storyId: story.id,
-      steps: { upsert: [{ id: 'confirm', values: { paid_minor_units: 300 } }] },
+      op: 'edit_story_sources',
+      upsert: [source],
     }),
   ).toMatchObject({
     status: 'invalid',
@@ -237,7 +245,9 @@ it('rejects a stale rename preview on a fresh plan and migrates accepted evidenc
 });
 
 it('rejects a term rename with stale wording even though the entity key still resolves', () => {
-  const { document, story } = paymentModel();
+  const document = createProcurementModel();
+  const story = createPaymentStory();
+  document.stories.push(story);
   const contract = document.entities.find(
     ({ key }) => key === 'contract.procurement',
   );
@@ -252,6 +262,7 @@ it('rejects a term rename with stale wording even though the entity key still re
     roleBindings: [],
     prerequisiteBindings: [],
   });
+  applyStoryCatalog(document, authoredStories(document));
   const session = createModelSession({ document });
   const command = {
     op: 'rename_ubiquitous_term',

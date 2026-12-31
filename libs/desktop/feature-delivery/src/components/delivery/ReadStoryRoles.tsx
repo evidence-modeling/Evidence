@@ -1,26 +1,37 @@
 import { useState } from 'react';
 import type { ReadRouteBinding } from '@evidence/desktop-contracts/delivery';
 import type { EditorClient } from '@evidence/model-session/view';
-import type { ReadStoryAST } from '@evidence/schema';
+import { authoredStories } from '@evidence/model-core';
+import type { ReadStoryAST, Story, OperationStep } from '@evidence/schema';
 import { Checkbox } from '@evidence/desktop-ui-kit';
 
 /** One allowed actor per GET step. Keep all denials on a surviving step for the same operation. */
 function withReader(
-  story: ReadStoryAST,
+  next: Story,
   ids: Set<string>,
   actorRef: string,
   allow: boolean,
 ) {
-  const next = structuredClone(story);
   next.origin = 'authored';
-  const checks = next.steps.filter((s) => ids.has(s.id));
+  const steps = next.scenes.flatMap((scene) => scene.steps);
+  const checks = steps.filter(
+    (s): s is OperationStep =>
+      s.kind === 'operation' && s.operation.action === 'read' && ids.has(s.id),
+  );
+  if (!checks.length) throw Error('找不到对应的查阅步骤。');
   const denied = new Set(checks.flatMap((s) => s.deniedActorRefs ?? []));
   for (const step of checks) delete step.deniedActorRefs;
   if (allow) {
     denied.delete(actorRef);
-    let sequence = Math.max(...next.steps.map((s) => s.sequence)) + 1;
-    while (next.steps.some((s) => s.id === `reader-${sequence}`)) sequence++;
-    next.steps.push({
+    let sequence =
+      1 +
+      Math.max(
+        steps.length,
+        ...steps.map((s) => (s.kind === 'operation' ? (s.sequence ?? 0) : 0)),
+      );
+    while (steps.some((s) => s.id === `reader-${sequence}`)) sequence++;
+    const scene = next.scenes.find((s) => s.steps.includes(checks[0]!))!;
+    scene.steps.push({
       ...checks[0]!,
       id: `reader-${sequence}`,
       sequence,
@@ -28,11 +39,13 @@ function withReader(
     });
   } else {
     denied.add(actorRef);
-    next.steps = next.steps.filter(
-      (s) => !ids.has(s.id) || s.actorRef !== actorRef,
-    );
+    for (const scene of next.scenes)
+      scene.steps = scene.steps.filter(
+        (s) =>
+          s.kind !== 'operation' || !ids.has(s.id) || s.actorRef !== actorRef,
+      );
   }
-  const first = next.steps.find((s) => ids.has(s.id));
+  const first = checks.find((s) => allow || s.actorRef !== actorRef);
   if (!first) throw new Error('至少保留一个查阅角色。');
   if (denied.size) first.deniedActorRefs = [...denied].sort();
   return next;
@@ -75,10 +88,14 @@ export function ReadStoryRoles({
   const toggle = async (actor: string, allow: boolean) => {
     if (disabled || model !== session.getDocument()) return;
     try {
-      const updated = withReader(story, ids, actor, allow);
+      const source = authoredStories(model).find(
+        (s) => s.id === (story.fulfillmentStoryRef ?? story.id),
+      );
+      if (!source) throw Error('请在原故事中调整查阅权限。');
+      const updated = withReader(source, ids, actor, allow);
       await session.requestEdit({
         operator: 'upsert_stories',
-        input: { stories: [{ kind: 'read', story: updated }] },
+        input: { storySources: { upsert: [updated] } },
       });
       setError('');
     } catch (cause) {
@@ -128,7 +145,10 @@ export function ReadStoryRoles({
         );
       })}
       <p className="text-muted-foreground">
-        至少保留一名读者。移除角色会生成 403 验收用例，修改后按手写故事保存。
+        至少保留一名读者。移除角色会生成 403 验收用例。
+      </p>
+      <p className="text-muted-foreground">
+        修改会保存到原故事，其他步骤和绑定保持不变。
       </p>
       {error && (
         <p role="alert" className="text-destructive">

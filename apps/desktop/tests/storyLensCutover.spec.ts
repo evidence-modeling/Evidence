@@ -3,7 +3,9 @@ import { expect, it } from 'vitest';
 import { projectDeliverables } from '@evidence/delivery-pipeline';
 import { useStoryNavigation } from '@evidence/desktop-feature-story';
 import {
+  applyStoryCatalog,
   applyStoryAnalysis,
+  authoredStories,
   buildFmCheckReport,
   createStoryIndex,
   projectModelStories,
@@ -368,9 +370,15 @@ it('keeps review targets independent, requires human confirmation, and preserves
 it('D1 refuses payment confirmation with missing proof and reads the restored proof from the sample', async () => {
   const { document } = await loadStoryLensScenario('dispute');
   const missingProof = structuredClone(document);
-  const payment = directOrderStep(missingProof, 'pay');
+  const sources = authoredStories(document);
+  const payment = sources
+    .find((s) => s.id === directOrderId)!
+    .scenes.flatMap((scene) => scene.steps)
+    .find((step) => step.id === 'pay')!;
+  if (!('values' in payment) || !payment.values) throw Error('Missing payment');
   const original = payment.values.payment_proof_id;
   delete payment.values.payment_proof_id;
+  applyStoryCatalog(missingProof, sources);
   // Missing required proof is an unsaved input; exercise the review guard without loading it.
   const draft = readStory(missingProof);
   expect(draft.projection.disputes?.[0]?.proof).toMatchObject([
@@ -385,6 +393,7 @@ it('D1 refuses payment confirmation with missing proof and reads the restored pr
 
   expect(original).toBe(paymentProof);
   payment.values.payment_proof_id = original!;
+  applyStoryCatalog(missingProof, sources);
   const restored = readStory(missingProof);
   expect(restored.projection.disputes).toMatchObject([
     {
@@ -450,28 +459,15 @@ it('D4 accepts computed payment proof, reopens on evidence change and restores t
   expect(accepted.disputes?.[0]?.status).toBe('accepted');
   expect(accepted.stories).toEqual(withDerivedProof.stories);
 
-  const payment = directOrderStep(accepted, 'pay');
+  const source = authoredStories(accepted).find((s) => s.id === directOrderId)!;
+  const payment = source.scenes
+    .flatMap((s) => s.steps)
+    .find((s) => s.id === 'pay')!;
+  if (!('values' in payment)) throw Error('Missing payment');
+  payment.values = { ...payment.values, payment_proof_id: 'different-receipt' };
   session.dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          storyId: directOrderId,
-          steps: {
-            upsert: [
-              {
-                ...payment,
-                values: {
-                  ...payment.values,
-                  payment_proof_id: 'different-receipt',
-                },
-              },
-            ],
-          },
-        },
-      ],
-    },
+    input: { storySources: { upsert: [source] } },
   });
   expect(session.getDocument().disputes?.[0]?.status).toBe('pending_review');
   const changed = readStory(session.getDocument());

@@ -100,29 +100,23 @@ const definitions = [
   defineModelOperator({
     ...operatorContracts.upsert_stories,
     plan: planStories,
-    summarize: ({ stories = [], journeys = [], storySources }) => {
-      const count =
-        stories.length + journeys.length + (storySources?.upsert?.length ?? 0);
+    summarize: ({ storySources }) => {
+      const count = storySources?.upsert?.length ?? 0;
       const removed = storySources?.remove?.length ?? 0;
       if (removed)
         return count
-          ? `保存 ${count} 个、删除 ${removed} 个故事或旅程`
-          : `删除 ${removed} 个故事来源`;
-      if (count > 1) return `保存 ${count} 个故事或旅程`;
-      const title =
-        stories[0]?.story?.title ??
-        journeys[0]?.title ??
-        storySources?.upsert?.[0]?.title;
+          ? `保存 ${count} 个、删除 ${removed} 个故事`
+          : `删除 ${removed} 个故事`;
+      if (count > 1) return `保存 ${count} 个故事`;
+      const title = storySources?.upsert?.[0]?.title;
       return title ? `保存演练「${title}」` : '保存故事演练';
     },
   }),
   defineModelOperator({
     ...operatorContracts.delete_stories,
     plan: (plan, input) => plan.add({ op: 'delete_flows', ...input }),
-    summarize: ({ storyIds = [], journeyIds = [] }) => {
-      const count = storyIds.length + journeyIds.length;
-      return count === 1 ? '删除故事或旅程' : `删除 ${count} 个故事或旅程`;
-    },
+    summarize: ({ storyIds }) =>
+      storyIds.length === 1 ? '删除故事' : `删除 ${storyIds.length} 个故事`,
   }),
   defineModelOperator({
     ...operatorContracts.mutate_rules,

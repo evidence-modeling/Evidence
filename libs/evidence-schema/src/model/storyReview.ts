@@ -5,12 +5,12 @@ import {
 } from '../primitives/identifiers.js';
 import { isJsonValue } from '../primitives/json.js';
 import { EntityIdSchema } from './entity.js';
-import { StoryStepIdSchema } from './story.js';
+import { StoryTargetIdSchema } from './story.js';
 
 const text = z.string().trim().min(1);
 export const StoryReviewTargetSchema = z.strictObject({
   storyId: DomainIdSchema,
-  stepId: StoryStepIdSchema.optional(),
+  stepId: StoryTargetIdSchema.optional(),
 });
 
 export const AssumptionSchema = z

@@ -12,32 +12,6 @@ import {
   type StoryForkAnchor,
 } from '@evidence/schema';
 
-export function removeBusinessStory(draft: DomainModelDocument, id: string) {
-  const business = draft.businessStories;
-  if (!business) return false;
-  const index = business.findIndex((story) => story.id === id);
-  if (index < 0) return false;
-  if (draft.storyCatalog) {
-    saveCatalog(
-      draft,
-      readCatalog(draft).filter((story) => story.id !== id),
-    );
-  } else if (business.length === 1) delete draft.businessStories;
-  else business.splice(index, 1);
-  return true;
-}
-
-export function deleteJourney(draft: DomainModelDocument, id: string): void {
-  if (
-    !draft.businessStories?.some((story) => story.id === id && story.assembly)
-  )
-    fail('journey.notFound', `Unknown journey '${id}'`, [], {
-      kind: 'journey',
-      reference: id,
-    });
-  removeBusinessStory(draft, id);
-}
-
 export function requireStory(
   model: DomainModelDocument,
   id: string,

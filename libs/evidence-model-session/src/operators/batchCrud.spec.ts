@@ -3,9 +3,12 @@ import {
   createEmptyDomainModel,
   isJsonValue,
   type Assumption,
+  type Story,
 } from '@evidence/schema';
 import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
+  applyStoryCatalog,
+  authoredStories,
   parseModelSourceFiles,
   serializeDomainModel,
   storyCompositions,
@@ -20,107 +23,122 @@ import { resolveEntityInDraft } from '../mutations/resolveRef.js';
 import { applyModelPatches } from '../session/jsonPatches.js';
 import { planOperator } from './planOperator.js';
 
+function paymentFixture() {
+  const document = createProcurementModel();
+  const [story] = authoredStories({
+    ...document,
+    stories: [createPaymentStory()],
+  });
+  return { document, story };
+}
+
 describe('batch model commands', () => {
-  it('normalizes role keys and replaces only the cast in a cast-only upsert', () => {
-    const document = createProcurementModel();
-    const story = createPaymentStory();
-    const roleRef = story.steps[0]!.actorRef;
+  it('keeps a call-specific cast independent when the original cast is cleared', () => {
+    const { document, story } = paymentFixture();
+    const roleRef = resolveEntityInDraft(document, 'role.buyer').id;
+    const consumer: Story = {
+      ...story,
+      id: 'consumer',
+      prerequisites: [{ storyId: story.id, alias: 'first' }],
+    };
+    const replay: Story = {
+      type: 'story',
+      id: 'replay',
+      title: '重演',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '重演付款',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'pay',
+              storyRef: consumer.id,
+              bindings: {},
+            },
+          ],
+        },
+      ],
+      composition: {
+        rootStoryRef: consumer.id,
+        prerequisiteBindings: [
+          {
+            targetRef: 'first',
+            instanceOverrides: { cast: [{ roleRef, name: '小周' }] },
+          },
+        ],
+      },
+    };
     const { document: saved, result } = createModelSession({
       document,
     }).dispatch({
       operator: 'upsert_stories',
       input: {
-        stories: [
-          {
-            kind: 'fulfillment',
-            story: {
-              ...story,
-              cast: [{ roleRef: 'role.buyer', name: ' 小林 ' }],
-            },
-          },
-          {
-            kind: 'fulfillment',
-            story: {
-              ...story,
-              id: 'consumer',
-              prerequisites: [{ storyId: story.id, alias: 'first' }],
-            },
-          },
-        ],
-        journeys: [
-          {
-            type: 'journey',
-            id: 'replay',
-            title: '重演',
-            rootStoryId: 'consumer',
-            roleBindings: [],
-            prerequisiteBindings: [
-              {
-                targetRef: 'first',
-                instanceOverrides: {
-                  cast: [{ roleRef: 'role.buyer', name: '小周' }],
-                },
-              },
-            ],
-          },
-        ],
+        storySources: {
+          upsert: [
+            { ...story, cast: [{ roleRef, name: ' 小林 ' }] },
+            consumer,
+            replay,
+          ],
+        },
       },
     });
-    expect(result.createdIds).toEqual([story.id, 'consumer', 'replay']);
+    expect(result.createdIds).toEqual([story.id, consumer.id, replay.id]);
     const reloaded = parseModelSourceFiles(serializeDomainModel(saved), {
       validate: true,
     });
     expect(reloaded.issues).toEqual([]);
-    const persistedStory = reloaded.document.stories.find(
+    const persisted = authoredStories(reloaded.document).find(
       ({ id }) => id === story.id,
-    );
-    expect(persistedStory?.cast).toEqual([{ roleRef, name: '小林' }]);
-    const [persistedJourney] = storyCompositions(reloaded.document);
+    )!;
+    expect(persisted.cast).toEqual([{ roleRef, name: '小林' }]);
+    const [composition] = storyCompositions(reloaded.document);
     expect(
-      persistedJourney?.prerequisiteBindings[0]?.instanceOverrides?.cast,
+      composition?.prerequisiteBindings[0]?.instanceOverrides?.cast,
     ).toEqual([{ roleRef, name: '小周' }]);
-    const edited = createModelSession({ document: saved }).dispatch({
+    const session = createModelSession({ document: reloaded.document });
+    const { document: edited } = session.dispatch({
       operator: 'upsert_stories',
-      input: {
-        stories: [{ kind: 'fulfillment', storyId: story.id, cast: [] }],
-      },
-    }).document;
-    expect(edited.stories[0]).toEqual({ ...saved.stories[0], cast: [] });
+      input: { storySources: { upsert: [{ ...persisted, cast: [] }] } },
+    });
+    expect(authoredStories(edited)).toContainEqual({ ...persisted, cast: [] });
+    expect(storyCompositions(edited)).toEqual([composition]);
+    expect(session.undo()).toBe(true);
+    expect(session.getDocument()).toBe(reloaded.document);
   });
 
   it('rejects unknown, duplicate, non-role, and unused cast refs', () => {
-    const document = createProcurementModel();
-    const story = createPaymentStory();
-    const roleRef = story.steps[0]!.actorRef;
-    const save = (cast: NonNullable<typeof story.cast>) =>
-      createModelSession({ document }).dispatch({
+    const { document, story } = paymentFixture();
+    const roleRef = resolveEntityInDraft(document, 'role.buyer').id;
+    const unused = resolveEntityInDraft(document, 'role.catalogue-item').id;
+    const missing = '177da39a-0b05-4a2f-a60d-7295733618bd';
+    const session = createModelSession({ document });
+    const save = (cast: NonNullable<Story['cast']>) =>
+      session.dispatch({
         operator: 'upsert_stories',
-        input: {
-          stories: [{ kind: 'fulfillment', story: { ...story, cast } }],
-        },
+        input: { storySources: { upsert: [{ ...story, cast }] } },
       });
-    expect(() => save([{ roleRef: 'role.missing', name: '小林' }])).toThrow(
-      'role.missing',
-    );
+    expect(() => save([{ roleRef: missing, name: '小林' }])).toThrow(missing);
     expect(() =>
       save([
         { roleRef, name: '小林' },
-        { roleRef: 'role.buyer', name: '小周' },
+        { roleRef, name: '小周' },
       ]),
     ).toThrow('duplicate cast binding');
-    expect(() =>
-      save([{ roleRef: story.primaryContextRef, name: '小林' }]),
-    ).toThrow('expected a role');
-    expect(() =>
-      save([{ roleRef: 'role.catalogue-item', name: '小林' }]),
-    ).toThrow('must act or receive');
-    expect(document.stories).toEqual([]);
+    expect(() => save([{ roleRef: story.contextRef!, name: '小林' }])).toThrow(
+      'expected a role',
+    );
+    expect(() => save([{ roleRef: unused, name: '小林' }])).toThrow(
+      'must act or receive',
+    );
+    expect(session.getDocument()).toBe(document);
+    expect(session.canUndo()).toBe(false);
   });
 
   it('validates mutual story and assumption references against the complete batch', () => {
-    const document = createProcurementModel();
+    const { document, story } = paymentFixture();
     const original = structuredClone(document);
-    const story = createPaymentStory();
     const alternate = { ...story, id: 'alternate' };
     const assumption: Assumption = {
       type: 'assumption',
@@ -143,13 +161,12 @@ describe('batch model commands', () => {
       createModelSession({ document }).dispatch({
         operator: 'upsert_stories',
         input: {
-          stories: [
-            { kind: 'fulfillment', story: { ...story, assumptionRefs } },
-            {
-              kind: 'fulfillment',
-              story: { ...alternate, assumptionRefs: [assumption.id] },
-            },
-          ],
+          storySources: {
+            upsert: [
+              { ...story, assumptionRefs },
+              { ...alternate, assumptionRefs: [assumption.id] },
+            ],
+          },
           assumptions: [assumption],
         },
       });
@@ -158,16 +175,15 @@ describe('batch model commands', () => {
       "Invalid review reference 'missing'",
     );
     expect(() => save([assumption.id, assumption.id])).toThrow(
-      'stories[0].assumptionRefs[1]',
+      'assumptionRefs[1]',
     );
     expect(document).toEqual(original);
 
     const editResult = save([assumption.id]);
     if (!editResult.transaction) throw new Error('Expected a story edit');
-    expect(editResult.document.stories.map((s) => s.assumptionRefs)).toEqual([
-      [assumption.id],
-      [assumption.id],
-    ]);
+    expect(
+      authoredStories(editResult.document).map((s) => s.assumptionRefs),
+    ).toEqual([[assumption.id], [assumption.id]]);
     expect(editResult.document.assumptions).toEqual([assumption]);
     expect(
       applyModelPatches(
@@ -178,45 +194,49 @@ describe('batch model commands', () => {
   });
 
   it('preserves HTTP assertions across narration edits, replacements and undo', () => {
-    const document = createProcurementModel();
-    const story = createPaymentStory();
-    const sign = story.steps[0]!;
+    const { document, story } = paymentFixture();
+    const sign = story.scenes[0]!.steps[0]!;
+    if (sign.kind !== 'operation' || !('basedOn' in sign))
+      throw new Error('Expected the signing step');
     sign.expect = { '$.total_minor_units': 200 };
-    const saved = createModelSession({ document }).dispatch({
+    const session = createModelSession({ document });
+    session.dispatch({
       operator: 'upsert_stories',
-      input: { stories: [{ kind: 'fulfillment', story }] },
-    }).document;
-    const edit = (
-      model: typeof document,
-      patch: { expect?: Record<string, unknown>; narration?: string },
-    ) =>
-      createModelSession({ document: model }).dispatch({
-        operator: 'upsert_stories',
-        input: {
-          stories: [
-            {
-              kind: 'fulfillment',
-              storyId: story.id,
-              steps: { upsert: [{ id: sign.id, ...patch }] },
-            },
-          ],
-        },
-      });
-    const updated = edit(saved, { narration: '买方签署采购协议。' }).document;
+      input: { storySources: { upsert: [story] } },
+    });
+    const [narrated] = authoredStories(session.getDocument());
+    narrated.scenes[0]!.steps[0] = { ...sign, narration: '买方签署采购协议。' };
+    const { document: updated } = session.dispatch({
+      operator: 'upsert_stories',
+      input: { storySources: { upsert: [narrated] } },
+    });
     expect(updated.stories[0]!.steps[0]!.expect).toEqual(sign.expect);
     const replacement = { '$.quantity': 2 };
-    const changed = edit(updated, { expect: replacement });
-    if (!changed.transaction) throw new Error('Expected a story edit');
-    expect(changed.document.stories[0]!.steps[0]!.expect).toEqual(replacement);
-    expect(
-      applyModelPatches(changed.document, changed.transaction.inversePatches),
-    ).toEqual(updated);
+    const [changed] = authoredStories(updated);
+    const step = changed.scenes[0]!.steps[0]!;
+    if (step.kind !== 'operation') throw new Error('Expected the signing step');
+    step.expect = replacement;
+    const { document: edited, transaction } = session.dispatch({
+      operator: 'upsert_stories',
+      input: { storySources: { upsert: [changed] } },
+    });
+    if (!transaction) throw new Error('Expected a story edit');
+    expect(edited.stories[0]!.steps[0]!).toMatchObject({
+      expect: replacement,
+      narration: '买方签署采购协议。',
+    });
+    expect(applyModelPatches(edited, transaction.inversePatches)).toEqual(
+      updated,
+    );
+    expect(session.undo()).toBe(true);
+    expect(session.getDocument()).toBe(updated);
   });
 
   it('protects target actors and sample fields used by story steps', () => {
-    const document = createProcurementModel();
-    const story = createPaymentStory();
-    const sign = story.steps[0]!;
+    const { document, story } = paymentFixture();
+    const sign = story.scenes[0]!.steps[0]!;
+    if (sign.kind !== 'operation' || !('targetActorRef' in sign))
+      throw new Error('Expected the signing step');
     const buyer = document.entities.find(({ id }) => id === sign.actorRef)!;
     const auditor = {
       ...buyer,
@@ -227,7 +247,7 @@ describe('batch model commands', () => {
     };
     document.entities.push(auditor);
     sign.targetActorRef = auditor.id;
-    document.stories.push(story);
+    applyStoryCatalog(document, [story]);
     const original = structuredClone(document);
     expect(() =>
       createModelSession({ document }).dispatch({
@@ -246,7 +266,7 @@ describe('batch model commands', () => {
       expect(() =>
         createModelSession({ document }).dispatch({
           operator: 'upsert_entities',
-          input: { entities: [{ ref: sign.workObjectRef, attributes }] },
+          input: { entities: [{ ref: sign.objectRef, attributes }] },
         }),
       ).toThrow(expect.objectContaining({ code: 'attribute.referenced' }));
     expect(document).toEqual(original);

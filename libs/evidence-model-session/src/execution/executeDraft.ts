@@ -1,4 +1,4 @@
-import { produceWithPatches, type Draft } from 'immer';
+import { current, produceWithPatches, type Draft } from 'immer';
 import { assertValidDomainModel } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { reopenChangedEvidence } from '../mutations/storyReviewMutations.js';
@@ -30,7 +30,7 @@ export function executeDraft(
       execution.apply(draft);
       if (!renameFlow) reopenChangedEvidence(before, draft);
       execution.decide?.(draft);
-      assertValidDomainModel(draft);
+      assertValidDomainModel(current(draft));
       // Reject edits to compiled output that did not originate in the catalog.
       if (draft.storyCatalog) assertStorySnapshot(draft);
     } catch (error) {

@@ -51,6 +51,7 @@ export {
   upsertStoryComposition,
 } from './story/storySourceBusiness.js';
 export {
+  storyTarget,
   storyExecutionPlan,
   storyExecutionRef,
   storyExecutionPlans,

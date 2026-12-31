@@ -1,11 +1,10 @@
-import { storyCompositions } from '../story/storySourceBusiness.js';
+import { authoredStories } from '../story/storyCatalog.js';
 import { isAllowedRoleContext } from '../validation/validateEntity.js';
 import {
   isAllowedPlaysRoleEndpoints,
   isAllowedReferenceEndpoints,
   isAllowedSignsEndpoints,
 } from '../validation/validateRelationship.js';
-import { buildStoryDependencyGraph } from '../queries/storyLineage.js';
 import {
   hasGrant,
   MAX_PLAN_OPERATIONS,
@@ -29,7 +28,6 @@ import {
   type AttributeAST,
   type ParticipantAccess,
   type Delivery,
-  type DomainJourneyAST,
   type DomainModelDocument,
   type EntityAST,
   type RelationshipAST,
@@ -117,159 +115,100 @@ export class PlanBuilder {
   private drafts?: FlowDrafts;
   flows(
     origin: CommandOrigin,
-  ): Pick<
-    FlowDrafts,
-    | 'story'
-    | 'journey'
-    | 'resolve'
-    | 'find'
-    | 'newId'
-    | 'saveStory'
-    | 'source'
-    | 'findSource'
-    | 'newSourceId'
-    | 'saveSource'
-    | 'saveJourney'
-    | 'rename'
-  > {
+  ): Pick<FlowDrafts, 'source' | 'findSource' | 'newSourceId' | 'saveSource'> {
     this.requireFlowScope(origin);
     return (this.drafts ??= new FlowDrafts(this.model, this.reads));
   }
-  private affectedFlows(
-    commands: PlannedCommand<AuthoringCommand>[],
-    writes: Set<string>,
-  ) {
+  private affectedFlows(writes: Set<string>) {
     if (!writes.size) return [];
-    const { domainStories } = this.model;
-    let storyChanges:
-      | Map<string, DomainModelDocument['stories'][number]>
-      | undefined;
-    let journeyChanges: Map<string, DomainJourneyAST> | undefined;
-    for (const { command } of commands) {
-      if (command.op === 'story') {
-        storyChanges ??= new Map(
-          this.model.stories.map((story) => [story.id, story]),
-        );
-        storyChanges.set(command.story.id, command.story);
-      }
-      if (command.op === 'journey') {
-        journeyChanges ??= new Map(
-          storyCompositions(this.model).map((journey) => [journey.id, journey]),
-        );
-        journeyChanges.set(command.journey.id, command.journey);
-      }
-    }
+    const sources =
+      this.drafts?.sources.values() ??
+      this.model.storyCatalog?.sources ??
+      authoredStories(this.model);
     const affected = new Set<string>();
-    for (const story of storyChanges?.values() ?? this.model.stories) {
-      if (
-        writes.has(story.id) ||
-        this.affected.has(story.primaryContextRef) ||
-        story.steps.some(
-          (step) => writes.has(step.workObjectRef) || writes.has(step.actorRef),
-        ) ||
-        story.fixtures?.some((f) => writes.has(f.workObjectRef))
-      )
-        affected.add(story.id);
-    }
-    if (affected.size) {
-      const dependencies = buildStoryDependencyGraph(
-        storyChanges?.values() ?? this.model.stories,
-      );
-      for (const id of affected)
-        dependencies.forEachOutNeighbor(id, (child) => {
-          affected.add(child);
-        });
-    }
-    // The dependency graph only indexes issuance. New sources and queries also affect their enclosing scenes.
-    for (const { command } of commands) {
-      if (command.op === 'author_sources')
-        for (const source of command.sources) affected.add(source.id);
-      if (
-        command.op === 'remove' &&
-        (command.kind === 'story' || command.kind === 'journey')
-      )
-        affected.add(command.ref);
-    }
-    for (const read of this.model.readStories)
-      if (
-        this.affected.has(read.primaryContextRef) ||
-        read.steps.some(
-          (step) =>
-            writes.has(step.actorRef) || writes.has(step.targetEntityRef),
-        )
-      )
-        affected.add(read.fulfillmentStoryRef ?? read.id);
-    for (const story of domainStories ?? [])
-      if (
-        this.affected.has(story.contextRef) ||
-        story.steps.some(
-          (step) =>
-            writes.has(step.entityRef) || writes.has(step.actingRoleRef),
-        )
-      )
-        affected.add(story.id);
-    for (const j of journeyChanges?.values() ?? storyCompositions(this.model))
-      if (
-        writes.has(j.id) ||
-        affected.has(j.rootStoryId) ||
-        j.prerequisites?.some((id) => affected.has(id)) ||
-        j.prerequisiteBindings.some(
-          (b) => b.providerStoryId && affected.has(b.providerStoryId),
-        ) ||
-        j.roleBindings.some((b) => affected.has(b.providerStoryId))
-      )
-        affected.add(j.id);
-    // Inline operations and overrides run in private helpers. Report their
-    // authored owners and walk calls transitively, regardless of catalog order.
     const callers = new Map<string, Set<string>>();
     const link = (provider: string, consumer: string) => {
       let ids = callers.get(provider);
       if (!ids) callers.set(provider, (ids = new Set()));
       ids.add(consumer);
     };
-    for (const story of this.model.businessStories ?? [])
+    const touched = (ref?: string) =>
+      ref !== undefined && (writes.has(ref) || this.affected.has(ref));
+    const castChanged = ({ roleRef }: { roleRef: string }) => touched(roleRef);
+    // Drafts include removed IDs so their callers remain visible in the plan.
+    for (const story of sources) {
+      const { id, forkedFrom, composition } = story;
+      if (
+        writes.has(id) ||
+        touched(story.contextRef) ||
+        touched(story.rootEntityRef) ||
+        touched(forkedFrom?.triggerRuleRef) ||
+        Object.values(story.inputs).some(touched) ||
+        story.cast?.some(castChanged) ||
+        story.fixtures?.some((fixture) => touched(fixture.workObjectRef)) ||
+        story.storytelling?.activities?.some((item) => touched(item.objectRef))
+      )
+        affected.add(id);
+      if (forkedFrom) link(forkedFrom.storyId, id);
+      for (const edge of story.prerequisites ?? []) link(edge.storyId, id);
+      if (composition) {
+        link(composition.rootStoryRef, id);
+        for (const provider of composition.prerequisites ?? [])
+          link(provider, id);
+        for (const edge of composition.prerequisiteBindings ?? []) {
+          if (edge.providerStoryId) link(edge.providerStoryId, id);
+          if (edge.instanceOverrides?.cast?.some(castChanged)) affected.add(id);
+        }
+        for (const edge of composition.roleBindings ?? [])
+          link(edge.providerStoryId, id);
+      }
       for (const scene of story.scenes)
-        if (scene.kind !== 'narrative') link(scene.storyRef, story.id);
-    for (const story of domainStories ?? [])
-      for (const dependency of story.prerequisites ?? [])
-        link(dependency.storyId, story.id);
-    for (const story of this.model.readStories)
-      for (const dependency of story.prerequisites ?? [])
-        link(dependency.storyId, story.fulfillmentStoryRef ?? story.id);
-    for (const story of this.model.storyCatalog?.sources ?? [])
-      for (const scene of story.scenes)
-        for (const step of scene.steps)
-          if (step.kind === 'reference') link(step.storyRef, story.id);
+        for (const step of scene.steps) {
+          if (step.kind === 'reference') {
+            link(step.storyRef, id);
+            if (step.overrides?.cast?.some(castChanged)) affected.add(id);
+          } else if (
+            step.kind === 'operation' &&
+            (touched(step.contextRef) ||
+              touched(step.rootEntityRef) ||
+              touched(step.objectRef) ||
+              touched(step.actorRef) ||
+              ('targetActorRef' in step && touched(step.targetActorRef)) ||
+              step.deniedActorRefs?.some(touched))
+          )
+            affected.add(id);
+        }
+    }
+    // Following the growing set closes over callers regardless of catalog order.
     for (const id of affected)
       for (const caller of callers.get(id) ?? []) affected.add(caller);
-    for (const id of this.model.storyCatalog?.generated ?? [])
-      affected.delete(id);
+    for (const { command } of this.variations)
+      affected.add(command.sourceStoryId);
     return [...affected];
   }
   build(): AuthoringPlan {
     // A compound operation may already have staged part of its commands.
     if (this.overflow) this.rejectOverflow(this.overflow);
     const commands = this.commands.slice();
-    const writes = this.drafts ? new Set(this.writes) : this.writes;
-    this.drafts?.appendTo(commands, writes);
+    const writes =
+      this.drafts || this.variations.length
+        ? new Set(this.writes)
+        : this.writes;
+    let operations = commands.length;
+    if (this.drafts) operations += this.drafts.appendTo(commands, writes);
     for (const entry of this.variations) {
-      if (commands.length >= MAX_PLAN_OPERATIONS)
-        this.rejectOverflow(entry.origin);
+      if (++operations > MAX_PLAN_OPERATIONS) this.rejectOverflow(entry.origin);
       commands.push(entry);
       writes.add(entry.command.storyId);
-      if (entry.command.journeyId) writes.add(entry.command.journeyId);
+      if (entry.command.compositionId) writes.add(entry.command.compositionId);
     }
-    const affectedFlows = this.affectedFlows(commands, writes);
-    for (const { command } of this.variations)
-      if (!affectedFlows.includes(command.sourceStoryId))
-        affectedFlows.push(command.sourceStoryId);
     return {
       base: this.base,
       commands,
       reads: [...this.reads],
       writes: [...writes],
       requiredDecisions: this.requiredDecisions.slice(),
-      affectedFlows,
+      affectedFlows: this.affectedFlows(writes),
     };
   }
   private rejectOverflow(pos: CommandOrigin): never {
@@ -699,10 +638,9 @@ export class PlanBuilder {
       if (!edge) reject(pos, 'relationship.notFound', '找不到此关系。');
       this.links.delete(triple(edge.sourceRef, edge.kind, edge.targetRef));
       impacted = [edge.sourceRef, edge.targetRef];
-    }
-    if (kind === 'story' || kind === 'journey') {
+    } else {
       this.drafts ??= new FlowDrafts(this.model, this.reads);
-      this.drafts.remove(pos, kind, ref);
+      this.drafts.remove(pos, ref);
     }
     this.removed.add(ref);
     this.emit(pos, { op: 'remove', kind, ref }, ref, ...impacted);
@@ -941,7 +879,7 @@ export class PlanBuilder {
     this.requireFlowScope(pos);
     const { targetConfirmationRef, providerConfirmationRef, socket } = command;
     if (socket.mode === 'reuse') {
-      // A journey authored below may bind the newly accepted provider output.
+      // A composition authored below may bind the newly accepted provider output.
       this.links.add(triple(providerConfirmationRef, 'plays_role', socket.ref));
       this.emit(
         pos,

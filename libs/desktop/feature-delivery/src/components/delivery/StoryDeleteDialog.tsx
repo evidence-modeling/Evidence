@@ -23,12 +23,12 @@ export function StoryDeleteDialog({
   const source = deliverySources(document)!.byId.get(storyId);
   const business = source?.type === 'business_story' ? source : undefined;
   const [recycleDomainRefs, setDomains] = useState<string[]>([]);
-  const [deleteJourneys, setJourneys] = useState(false);
+  const [deleteCompositions, setCompositions] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
   const input = useMemo(
-    () => ({ document, storyId, recycleDomainRefs, deleteJourneys }),
-    [document, storyId, recycleDomainRefs, deleteJourneys],
+    () => ({ document, storyId, recycleDomainRefs, deleteCompositions }),
+    [document, storyId, recycleDomainRefs, deleteCompositions],
   );
   const [result, setResult] = useState<{
     input: typeof input;
@@ -41,7 +41,7 @@ export function StoryDeleteDialog({
     void session
       .deleteImpact(input.storyId, {
         recycleDomainRefs: input.recycleDomainRefs,
-        deleteJourneys: input.deleteJourneys,
+        deleteCompositions: input.deleteCompositions,
       })
       .then(
         (impact) => {
@@ -139,7 +139,7 @@ export function StoryDeleteDialog({
           storyIds: [storyId],
           cascade: confirmed,
           recycleDomainRefs,
-          deleteJourneys,
+          deleteCompositions,
         },
       });
       onClose();
@@ -176,12 +176,12 @@ export function StoryDeleteDialog({
             </div>
           ) : null,
         )}
-        {(impact.rebind.length > 0 || deleteJourneys) && (
+        {(impact.rebind.length > 0 || deleteCompositions) && (
           <label className="flex items-center gap-2">
             <Checkbox
-              checked={deleteJourneys}
+              checked={deleteCompositions}
               onCheckedChange={(v) => {
-                setJourneys(v === true);
+                setCompositions(v === true);
                 setConfirmed(false);
               }}
             />

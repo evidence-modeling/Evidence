@@ -15,18 +15,12 @@ import {
   isRecord,
   type DomainModelDocument,
   type Story,
-  type StoryProvenance,
 } from '@evidence/schema';
 import { deleteRelationshipMutator } from '../mutations/relationshipMutations.js';
 import { deleteRuleMutator } from '../mutations/ruleMutations.js';
-import {
-  editStorySources,
-  stageStoryChanges,
-  UpsertStoriesInputSchema,
-} from '../mutations/batchStories.js';
+import { editStorySources } from '../mutations/batchStories.js';
 import { invertDependency, spawnVariation } from '../mutations/evolution.js';
 import { fail, modelIds } from '../mutations/guards.js';
-import { deleteJourney, requireStory } from '../mutations/storyMutations.js';
 import { uniqueId } from '../mutations/uniqueId.js';
 import {
   recordAssumptions,
@@ -49,21 +43,6 @@ export interface CommandObserver {
 export interface PendingAssumptionChoice {
   id: string;
   choice: string;
-}
-
-function checkFulfillmentProvenance(
-  draft: DomainModelDocument,
-  id: string,
-  provenance: StoryProvenance | undefined,
-) {
-  const existing =
-    draft.stories.find((s) => s.id === id) ??
-    draft.readStories.find((s) => s.id === id && !s.rootEntityRef);
-  if (provenance !== (existing ? existing.provenance : 'simulation'))
-    fail(
-      'transaction.invalidSource',
-      '新建故事必须标注模拟出处，不能变更已有故事的出处。',
-    );
 }
 
 /** Resolve only entity slots. Text, aliases, bindings and sample data are not entity keys. */
@@ -277,43 +256,12 @@ export function executeCommands(
                 const more =
                   next?.op === 'author_sources' ||
                   (next?.op === 'remove' && next.kind === 'story');
-                if (
-                  more ||
-                  removals ||
-                  draft.storyCatalog ||
-                  !draft.stories.some(({ id }) => id === cmd.ref)
-                ) {
-                  (removals ??= []).push({ type: 'story', id: cmd.ref });
-                  if (more) break;
-                  editStorySources(draft, { remove: removals });
-                  removals = undefined;
-                  break;
-                }
-                draft.stories = draft.stories.filter(
-                  ({ id }) => id !== cmd.ref,
-                );
-                if (
-                  draft.readStories.some(
-                    (read) => read.fulfillmentStoryRef === cmd.ref,
-                  )
-                )
-                  draft.readStories = draft.readStories.filter(
-                    (read) => read.fulfillmentStoryRef !== cmd.ref,
-                  );
+                (removals ??= []).push({ type: 'story', id: cmd.ref });
+                if (more) break;
+                editStorySources(draft, { remove: removals });
+                removals = undefined;
                 break;
               }
-              case 'journey':
-                if (
-                  draft.storyCatalog &&
-                  draft.businessStories?.some(
-                    (s) => s.id === cmd.ref && s.assembly,
-                  )
-                )
-                  editStorySources(draft, {
-                    remove: [{ type: 'story', id: cmd.ref }],
-                  });
-                else deleteJourney(draft, cmd.ref);
-                break;
             }
             break;
           case 'assumption':
@@ -377,34 +325,6 @@ export function executeCommands(
             }
             break;
           }
-          case 'story': {
-            if (allowed)
-              fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
-            const { story } = cmd;
-            if (!scope.allowHostCommands)
-              checkFulfillmentProvenance(draft, story.id, story.provenance);
-            const result = stageStoryChanges(
-              draft,
-              UpsertStoriesInputSchema.parse({
-                stories: [{ kind: 'fulfillment', story }],
-              }),
-            );
-            locations.locateStory(story, locations.at, stepOrigins);
-            observer?.onResult(result);
-            break;
-          }
-          case 'journey': {
-            if (allowed)
-              fail('transaction.invalidSource', '未授权修改跨上下文的旅程。');
-            locations.positions.set(cmd.journey.id, locations.at);
-            const result = stageStoryChanges(
-              draft,
-              UpsertStoriesInputSchema.parse({ journeys: [cmd.journey] }),
-            );
-            observer?.onResult(result);
-            break;
-          }
-
           case 'spawn_variation': {
             if (allowed)
               fail(
@@ -459,14 +379,6 @@ export function executeCommands(
             ctx.flushRoots();
             locations.at = origin;
             host(draft, cmd, ctx);
-            if (cmd.op === 'domain_story' || cmd.op === 'read_story')
-              locations.locateStory(cmd.story, locations.at, stepOrigins);
-            if (cmd.op === 'edit_story')
-              locations.locateStory(
-                requireStory(draft, cmd.storyId),
-                locations.at,
-                stepOrigins,
-              );
             break;
           }
         }

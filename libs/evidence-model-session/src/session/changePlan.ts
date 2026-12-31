@@ -38,9 +38,7 @@ function readablePayload(cmd: ChangeCommand): boolean {
     case 'remove':
       return (
         typeof cmd.ref === 'string' &&
-        ['entity', 'relationship', 'rule', 'story', 'journey'].includes(
-          cmd.kind,
-        )
+        ['entity', 'relationship', 'rule', 'story'].includes(cmd.kind)
       );
     case 'declare_fields':
       return Array.isArray(cmd.fields);
@@ -54,15 +52,12 @@ function readablePayload(cmd: ChangeCommand): boolean {
         cmd.sources.length > 0 &&
         cmd.sources.length <= MAX_PLAN_OPERATIONS
       );
-    case 'story':
-      return isRecord(cmd.story);
-    case 'journey':
-      return isRecord(cmd.journey);
     case 'spawn_variation':
       return (
         typeof cmd.sourceStoryId === 'string' &&
         typeof cmd.storyId === 'string' &&
-        (cmd.journeyId === undefined || typeof cmd.journeyId === 'string')
+        (cmd.compositionId === undefined ||
+          typeof cmd.compositionId === 'string')
       );
     case 'invert_dependency':
       return (

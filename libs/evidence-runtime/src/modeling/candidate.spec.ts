@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
+  authoredStories,
   replaceStoryCompositions,
   storyCompositions,
   upsertStoryComposition,
@@ -76,15 +77,13 @@ function planFor(
   stories: DomainStoryAST[],
   journey?: DomainJourneyAST,
 ): AuthoringPlan {
-  const commands: AuthoringPlan['commands'] = stories.map((story) => ({
-    command: { op: 'story', story },
-    origin,
-  }));
-  const affectedFlows = stories.map(({ id }) => id);
-  if (journey) {
-    commands.push({ command: { op: 'journey', journey }, origin });
-    affectedFlows.push(journey.id);
-  }
+  const model = { ...createRehearsablePaymentModel(), stories };
+  if (journey) upsertStoryComposition(model, journey);
+  const sources = authoredStories(model);
+  const commands: AuthoringPlan['commands'] = [
+    { command: { op: 'author_sources', sources }, origin },
+  ];
+  const affectedFlows = sources.map((s) => s.id);
   return {
     base,
     commands,
@@ -104,7 +103,9 @@ it('keeps a new simulated rehearsal clock repairable but asks about an existing 
   const next = { ...existing, steps: [step] };
   const edited = { ...model, stories: [next] };
   const plan = planFor([next]);
-  plan.commands[0].stepOrigins = { [step.id]: { ...origin, line: 7 } };
+  plan.commands[0].stepOrigins = {
+    [`${next.id}#${step.id}`]: { ...origin, line: 7 },
+  };
   const created = rehearseCandidate(
     { ...model, stories: [] },
     edited,

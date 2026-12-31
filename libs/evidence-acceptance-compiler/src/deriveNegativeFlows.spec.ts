@@ -2,6 +2,12 @@ import { fileURLToPath } from 'node:url';
 import { assert, expect, it } from 'vitest';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { buildDelivery } from '@evidence/api';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  createStoryIndex,
+  strictValidateDomainModel,
+} from '@evidence/model-core';
 import { readModelDirectory } from '@evidence/model-io';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { projectAcceptanceTests } from './projectSuite.js';
@@ -181,6 +187,162 @@ it('derives each structural rejection with a causal prefix, stable identity and 
     }
   }
 }, 15_000);
+
+function splitPayment() {
+  const model = createAcceptanceModel();
+  const payment = authoredStories(model).find(({ id }) => id === 'payment')!;
+  const request = payment.scenes[0]!.steps.find((s) => s.id === 'requested');
+  assert(request?.kind === 'operation');
+  const call = {
+    kind: 'reference' as const,
+    id: 'inner',
+    storyRef: payment.id,
+    bindings: {},
+  };
+  const installment = {
+    type: 'story' as const,
+    id: 'installment',
+    title: '支付一期',
+    inputs: {},
+    scenes: [{ id: 'checkout', title: '付款', steps: [call] }],
+  };
+  applyStoryCatalog(model, [
+    payment,
+    installment,
+    {
+      ...installment,
+      id: 'split',
+      title: '分期付款',
+      scenes: [
+        {
+          id: 'payments',
+          title: '定金和尾款',
+          steps: ['deposit', 'balance'].map((id, i) => ({
+            ...call,
+            id,
+            storyRef: installment.id,
+            overrides: {
+              steps: { requested: { values: { quantity: i + 1 } } },
+            },
+          })),
+        },
+      ],
+    },
+  ]);
+  const example = {
+    id: 'balance-zero',
+    title: '尾款不可为零',
+    storyId: 'split',
+    atStepId: 'balance.inner#requested',
+    inputs: { quantity: 0 },
+    basedOn: ['signed'],
+  };
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.minimum-quantity',
+    kind: 'precondition',
+    label: '最小订购量',
+    description: '数量必须大于零',
+    contextRef: payment.contextRef!,
+    trigger: { event: 'before_emit', subjectRef: request.objectRef },
+    bindings: { request: { ref: request.objectRef } },
+    expression: 'request.quantity > 0',
+    resultType: 'bool',
+    counterexamples: [
+      example,
+      {
+        ...example,
+        id: 'template-zero',
+        storyId: payment.id,
+        atStepId: 'requested',
+      },
+    ],
+  });
+  return { model, example };
+}
+
+it('rejects only the second nested payment and keeps the explicit template case separate', () => {
+  const { model } = splitPayment();
+  const suite = projectAcceptanceTests(model, undefined, undefined, undefined, {
+    includeDerivedNegative: false,
+  });
+  const cases = suite.flows.filter((flow) => flow.counterexample);
+  expect(cases.map((flow) => flow.counterexample)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        counterexampleId: 'template-zero',
+        sourceFlowId: 'payment',
+        sourceStepRef: 'payment#requested',
+      }),
+      expect.objectContaining({
+        counterexampleId: 'balance-zero',
+        sourceFlowId: 'split',
+        sourceStepRef: 'split/balance.inner#requested',
+      }),
+    ]),
+  );
+  expect(cases).toHaveLength(2);
+  const rejected = cases.find((flow) => flow.parentFlowId === 'split')!;
+  expect(rejected.steps).toContainEqual(
+    expect.objectContaining({
+      ref: 'split/deposit.inner#confirmed',
+      status: 201,
+    }),
+  );
+  expect(rejected.steps.at(-1)).toMatchObject({
+    status: 409,
+    basedOn: ['split/balance.inner#signed'],
+    inputs: { quantity: 0 },
+    assertions: { '$.failedRuleRef': 'rule.minimum-quantity' },
+  });
+  validateAcceptancePlan(buildAcceptancePlan(model, suite));
+});
+
+it.each(['requested', 'unknown.inner#requested', 'balance.inner#unknown'])(
+  'rejects an ambiguous or missing payment target %s',
+  (stepId) => {
+    const { model, example } = splitPayment();
+    example.atStepId = stepId;
+    expect(strictValidateDomainModel(model).issues).toContainEqual(
+      expect.objectContaining({
+        code: 'rule.counterexample.unresolved',
+        path: expect.stringMatching(/atStepId$/),
+        objectId: 'rule.minimum-quantity',
+      }),
+    );
+  },
+);
+
+it('selects the second delegated deduction in a graph without leaking into the first', async () => {
+  const { document } = await readModelDirectory(
+    fileURLToPath(
+      new URL(
+        '../../evidence-model-core/tests/fixtures/regression/column-subscription/.evidence/model',
+        import.meta.url,
+      ),
+    ),
+  );
+  const rule = document.rules.find(
+    (r) => r.id === 'rule.prepaid-balance-sufficient',
+  )!;
+  const example = rule.counterexamples![0]!;
+  example.storyId = 'journey-monthly-royalty';
+  example.atStepId = 'sub2/@payment-proof-slot/prepaid-deduct#deduct-1';
+  const suite = projectAcceptanceTests(document, undefined, example.storyId);
+  expect(suite.flows.flatMap((f) => f.counterexample ?? [])).toEqual([
+    expect.objectContaining({ sourceStepRef: example.atStepId }),
+  ]);
+  const { projection } = createStoryIndex(document).read(example.storyId);
+  expect(
+    projection.scenes
+      .filter((scene) => scene.stepId === 'deduct-1')
+      .map(
+        (scene) =>
+          scene.engineeringXRay?.rules.find((r) => r.id === rule.id)
+            ?.counterexamples,
+      ),
+  ).toEqual([[], [example]]);
+});
 
 it('records one deadline skip when a confirmation has two open causal requests', () => {
   const model = createAcceptanceModel();

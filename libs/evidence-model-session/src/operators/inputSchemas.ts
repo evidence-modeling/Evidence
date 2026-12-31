@@ -18,7 +18,7 @@ export const renameEntityInput = z
 export type RenameEntityInput = z.infer<typeof renameEntityInput>;
 
 const source = z.strictObject({
-  kind: z.enum(['story', 'journey', 'domain_story', 'read_story']),
+  kind: z.literal('story'),
   id: DomainIdSchema,
 });
 const title = z.strictObject({

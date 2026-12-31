@@ -15,6 +15,7 @@ import {
 } from '@evidence/schema';
 import {
   resolveJourneyLineage,
+  storyLineageSteps,
   createDomainGraph,
   storyStepInstanceId,
 } from '@evidence/model-core';
@@ -74,20 +75,21 @@ function indexRuleCases(
   flow: AcceptanceFlow,
   cases: RuleCase[],
 ) {
-  const journey =
-    cases.length &&
-    model.businessStories?.some(
-      (story) => story.assembly && story.id === flow.id,
-    )
-      ? resolveJourneyLineage(model, flow.id)
-      : undefined;
+  const targets = cases.some(({ example }) => example.basedOn?.length)
+    ? model.businessStories?.some(
+        (story) => story.assembly && story.id === flow.id,
+      )
+      ? resolveJourneyLineage(model, flow.id).steps
+      : storyLineageSteps(
+          new Map(model.stories.map((story) => [story.id, story])),
+          flow.id,
+        )
+    : undefined;
   const checkpoints = new Set<number>();
   const byRef = Map.groupBy(
     cases.map((item) => {
-      const { example } = item;
-      const target = journey?.steps.find(
-        ({ step }) => step.id === example.atStepId,
-      );
+      const { example, targetRef } = item;
+      const target = targets?.find(({ ref }) => ref === targetRef);
       const resolve =
         target?.resolveRef ?? ((ref: string) => canonicalStepRef(flow.id, ref));
       const dependencies = example.basedOn?.map(resolve);
@@ -99,12 +101,11 @@ function indexRuleCases(
       if (prefixLength !== undefined) checkpoints.add(prefixLength);
       return {
         ...item,
-        ref: target?.ref ?? resolve(example.atStepId),
         dependencies,
         prefixLength,
       };
     }),
-    ({ ref }) => ref,
+    ({ targetRef }) => targetRef,
   );
   return { byRef, checkpoints };
 }

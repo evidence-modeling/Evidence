@@ -10,8 +10,6 @@ const checkpoint = (overrides: Partial<TurnCheckpoint> = {}): TurnCheckpoint =>
       affectedIds: [],
       addedStoryIds: [],
       modifiedStoryIds: [],
-      addedJourneyIds: [],
-      modifiedJourneyIds: [],
       createdIds: [],
       assumptionDelta: [],
     },
@@ -26,9 +24,14 @@ it('prefers a new journey, then its story, then a modified story', () => {
       checkpoint({
         changes: {
           ...checkpoint().changes,
-          addedJourneyIds: ['journey'],
-          addedStoryIds: ['story'],
+          addedStoryIds: ['story', 'journey'],
         },
+        afterDocument: {
+          stories: [],
+          businessStories: [
+            { id: 'journey', assembly: { rootStoryRef: 'story' } },
+          ],
+        } as TurnCheckpoint['afterDocument'],
       }),
     ),
   ).toBe('journey');

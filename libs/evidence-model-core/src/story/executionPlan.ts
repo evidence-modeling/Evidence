@@ -93,6 +93,55 @@ export function storyExecutionRef(
     : `${owner}#${id}`;
 }
 
+/** Match within one root. A repeated local ID is not a request for the first call. */
+export function storyTarget(
+  model: DomainModelDocument,
+  storyId: string,
+  stepId: string,
+  sources?: StorySet,
+):
+  | {
+      ref: string;
+      stepId: string;
+      storyId: string;
+      step: StoryStepAST | BusinessStoryStepContext['step'];
+    }
+  | undefined {
+  try {
+    const set = sources ?? storySources(model);
+    const plan = storyExecutionPlan(model, storyId, set);
+    if (
+      !plan?.authored ||
+      (plan.source.type === 'business_story' &&
+        plan.source.assembly?.status === 'NEEDS_REBIND')
+    )
+      return;
+    const steps =
+      plan.route === 'graph'
+        ? (plan.source.type === 'business_story'
+            ? resolveJourney(model, storyId)
+            : resolveStory(model, storyId)
+          ).steps
+        : storyExecutionSteps(plan.source, set);
+    let found: ReturnType<typeof storyTarget>;
+    for (const entry of steps) {
+      const step = 'step' in entry ? entry.step : entry;
+      if (stepId !== entry.ref && stepId !== step.id) continue;
+      if (found) return;
+      found = { ref: entry.ref, storyId: entry.storyId, stepId: step.id, step };
+    }
+    return found;
+  } catch (error) {
+    // Incomplete lineages get their own validation issues, never a guessed occurrence.
+    if (
+      !(error instanceof Error) ||
+      error instanceof TypeError ||
+      error instanceof RangeError
+    )
+      throw error;
+    return undefined;
+  }
+}
 function planner(model: DomainModelDocument) {
   const generated = new Set(model.storyCatalog?.generated);
   const queries = new Set(

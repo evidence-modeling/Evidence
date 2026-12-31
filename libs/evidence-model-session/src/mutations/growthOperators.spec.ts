@@ -1267,29 +1267,53 @@ it('publishes a variation and its journey together without overwriting an existi
       title: '先报价',
       description: '从渠道报价开始',
       story: {
-        ...source,
+        type: 'story',
         id: 'offer',
-        primaryContextRef: ref('context.quote'),
-        steps: [
+        title: '先报价',
+        kind: 'primary',
+        inputs: {},
+        contextRef: ref('context.quote'),
+        scenes: [
           {
-            id: 'offer',
-            sequence: 1,
-            asOf: step.asOf,
-            basedOn: [],
-            values: { expired_at: '2026-01-02T00:00:00Z' },
-            activity: '报价',
-            actorRef: ref('role.sales'),
-            workObjectRef: ref('evidence.quote'),
+            id: 'main',
+            title: '先报价',
+            steps: [
+              {
+                id: 'offer',
+                kind: 'operation',
+                operation: { action: 'create' },
+                sequence: 1,
+                asOf: step.asOf,
+                basedOn: [],
+                values: { expired_at: '2026-01-02T00:00:00Z' },
+                activity: '报价',
+                actorRef: ref('role.sales'),
+                objectRef: ref('evidence.quote'),
+              },
+            ],
           },
         ],
       },
-      journey: {
-        type: 'journey',
+      composition: {
+        type: 'story',
         id: 'offer-route',
         title: '报价流程',
-        rootStoryId: 'offer',
-        roleBindings: [],
-        prerequisiteBindings: [],
+        inputs: {},
+        composition: { rootStoryRef: 'offer' },
+        scenes: [
+          {
+            id: 'root',
+            title: '先报价',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'root',
+                storyRef: 'offer',
+                bindings: {},
+              },
+            ],
+          },
+        ],
       },
     },
   } satisfies import('../index.js').OperatorCommand<'spawn_variation_story'>;

@@ -1,4 +1,8 @@
-import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
+import {
+  authoredStories,
+  createStoryIndex,
+  type StoryIndex,
+} from '@evidence/model-core';
 import {
   canonicalStepRef,
   equalJsonData,
@@ -35,7 +39,12 @@ export function equalExcept(
   );
 }
 
-const storiesAndDisputeStatus = { stories: true, disputes: true } as const;
+const storiesAndDisputeStatus = {
+  stories: true,
+  storyCatalog: true,
+  disputes: true,
+} as const;
+const scenesOnly = { scenes: true } as const;
 const stepsOnly = { steps: true } as const;
 const statusOnly = { status: true } as const;
 
@@ -64,45 +73,60 @@ export function validateReviewComments(
   )
     return 'review.comments_outside_scope';
   let covered = 0;
-  const scoped = before.stories.every((story, index) => {
-    const next = after.stories[index]!;
+  const originals = before.storyCatalog?.sources ?? authoredStories(before);
+  const edited = after.storyCatalog?.sources ?? authoredStories(after);
+  if (originals.length !== edited.length)
+    return 'review.comments_outside_scope';
+  const scoped = originals.every((story, index) => {
+    const next = edited[index]!;
     if (story === next) return true;
     if (
-      !equalExcept(story, next, stepsOnly) ||
-      story.steps.length !== next.steps.length
+      !equalExcept(story, next, scenesOnly) ||
+      story.scenes.length !== next.scenes.length
     )
       return false;
-    return story.steps.every((step, index) => {
-      const proposed = next.steps[index]!;
-      if (equalJsonData(step, proposed)) return true;
-      const stepFields: Record<string, true> = Object.create(null);
-      let values: Record<string, true> | undefined;
-      for (const { storyId, stepId, fieldName } of comments) {
-        if (storyId !== story.id || stepId !== step.id) continue;
-        if (!fieldName) {
-          stepFields.activity = stepFields.narration = true;
-          if (
-            step.activity !== proposed.activity ||
-            step.narration !== proposed.narration
-          )
-            covered++;
-        } else if (fieldName === 'asOf') {
-          stepFields.asOf = true;
-          if (step.asOf !== proposed.asOf) covered++;
-        } else {
-          values ??= Object.create(null) as Record<string, true>;
-          values[fieldName] = true;
-          if (
-            !equalJsonData(step.values[fieldName], proposed.values[fieldName])
-          )
-            covered++;
+    return story.scenes.every((scene, i) => {
+      const updated = next.scenes[i]!;
+      if (
+        !equalExcept(scene, updated, stepsOnly) ||
+        scene.steps.length !== updated.steps.length
+      )
+        return false;
+      return scene.steps.every((step, j) => {
+        const proposed = updated.steps[j]!;
+        if (equalJsonData(step, proposed)) return true;
+        if (step.kind !== 'operation' || proposed.kind !== 'operation')
+          return false;
+        const oldValues = 'values' in step ? step.values : undefined;
+        const newValues = 'values' in proposed ? proposed.values : undefined;
+        const stepFields: Record<string, true> = Object.create(null);
+        let values: Record<string, true> | undefined;
+        for (const { storyId, stepId, fieldName } of comments) {
+          if (storyId !== story.id || stepId !== step.id) continue;
+          if (!fieldName) {
+            stepFields.activity = stepFields.narration = true;
+            if (
+              step.activity !== proposed.activity ||
+              ('narration' in step ? step.narration : undefined) !==
+                ('narration' in proposed ? proposed.narration : undefined)
+            )
+              covered++;
+          } else if (fieldName === 'asOf') {
+            stepFields.asOf = true;
+            if (step.asOf !== proposed.asOf) covered++;
+          } else {
+            values ??= Object.create(null) as Record<string, true>;
+            values[fieldName] = true;
+            if (!equalJsonData(oldValues?.[fieldName], newValues?.[fieldName]))
+              covered++;
+          }
         }
-      }
-      if (values) stepFields.values = true;
-      return (
-        equalExcept(step, proposed, stepFields) &&
-        (!values || equalExcept(step.values, proposed.values, values))
-      );
+        if (values) stepFields.values = true;
+        return (
+          equalExcept(step, proposed, stepFields) &&
+          (!values || equalExcept(oldValues ?? {}, newValues ?? {}, values))
+        );
+      });
     });
   });
   if (!scoped) return 'review.comments_outside_scope';

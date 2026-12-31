@@ -4,6 +4,7 @@ import {
   createStoryIndex,
   indexStoryReview,
   inspectModelHealth,
+  storyTarget,
   type FlowScenarioTrace,
   type FlowStepTrace,
 } from '@evidence/model-core';
@@ -267,7 +268,7 @@ export function resolveReviewContext(
       if (!flow) unavailable();
       const review = indexStoryReview(document, graph);
       const matching = (step: FlowStepTrace) =>
-        review.ownAssumptions(step.storyId, step.stepId).includes(item);
+        review.ownAssumptions(flow.flowId, step.ref).includes(item);
       if (!(selected ? matching(selected) : flow.steps.some(matching)))
         unavailable();
       intent = 'discussion';
@@ -291,8 +292,15 @@ export function resolveReviewContext(
         for (const id of link.ruleIds ?? []) rules.add(id);
         const linked = story(link.storyId)?.steps;
         if (link.stepId) {
-          const step = linked?.find(({ id }) => id === link.stepId);
-          if (step) objects.add(step.workObjectRef);
+          const step = review.target(link.storyId, link.stepId)?.step;
+          if (step)
+            objects.add(
+              'workObjectRef' in step
+                ? step.workObjectRef
+                : 'entityRef' in step
+                  ? step.entityRef
+                  : step.evidenceRef,
+            );
         } else if (!link.entityIds?.length && !link.ruleIds?.length) {
           for (const step of linked ?? []) objects.add(step.workObjectRef);
         }
@@ -326,15 +334,16 @@ export function resolveReviewContext(
     case 'dispute': {
       const item =
         document.disputes?.find(({ id }) => id === target.id) ?? unavailable();
+      if (!flow) unavailable();
+      const review = indexStoryReview(document, graph);
       const legacyProof =
         !item.fieldTarget &&
         item.evidenceChain.find(({ stepRef }) =>
-          flow?.steps.some(
-            ({ origin, storyId, stepId }) =>
+          flow.steps.some(
+            (step) =>
               // Match projectFlowStory's visible scenes, not its receipt trace.
-              (flow.journey || origin === 'local') &&
-              storyId === stepRef.storyId &&
-              stepId === stepRef.stepId,
+              (flow.journey || step.origin === 'local') &&
+              review.matches(flow.flowId, step, stepRef),
           ),
         );
       const fieldTarget =
@@ -345,7 +354,11 @@ export function resolveReviewContext(
         });
       if (!fieldTarget) unavailable();
       const anchor = fieldTarget.targetStepRef;
-      const disputeStep = uniqueOccurrence(anchor.storyId, anchor.stepId);
+      const matches = (selected ? [selected] : flow.steps).filter((step) =>
+        review.matches(flow.flowId, step, anchor),
+      );
+      if (matches.length !== 1) unavailable();
+      const disputeStep = matches[0]!;
       reviewStep = disputeStep;
       focusField = fieldTarget.fieldName;
       bindOccurrence(disputeStep);
@@ -422,8 +435,13 @@ export function resolveReviewContext(
           stepRef: selected.ref,
           fieldTarget: {
             targetStepRef: {
-              storyId: selected.storyId,
-              stepId: selected.stepId,
+              storyId: flow.flowId,
+              stepId:
+                selected.storyId === flow.flowId &&
+                storyTarget(document, flow.flowId, selected.stepId)?.ref ===
+                  selected.ref
+                  ? selected.stepId
+                  : selected.ref,
             },
             fieldName: target.fieldName,
           },
