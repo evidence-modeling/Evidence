@@ -12437,6 +12437,8 @@
                           ]
                         },
                         "ui:Actions": {
+                          "gap": 4,
+                          "width": 397,
                           "children": [
                             {
                               "type": "frame",
@@ -12856,7 +12858,7 @@
                                       "fontFamily": "Inter",
                                       "fontSize": 12,
                                       "fontWeight": "400",
-                                      "content": "⌄　业务故事"
+                                      "content": "⌄　故事"
                                     },
                                     {
                                       "type": "text",
@@ -13059,7 +13061,7 @@
                                   "fontFamily": "Inter",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "业务故事"
+                                  "content": "故事"
                                 },
                                 {
                                   "type": "icon",
@@ -13087,7 +13089,7 @@
                                   "id": "Aro9N",
                                   "type": "ref",
                                   "ref": "ui:eVLDx",
-                                  "name": "演练故事",
+                                  "name": "验证流程",
                                   "height": 28,
                                   "width": 86,
                                   "descendants": {
@@ -13096,7 +13098,7 @@
                                       "enabled": true
                                     },
                                     "ui:AyFcX": {
-                                      "content": "演练故事"
+                                      "content": "验证流程"
                                     }
                                   }
                                 },
@@ -13106,6 +13108,7 @@
                                   "ref": "ui:H9eZ9",
                                   "name": "上一步",
                                   "opacity": 0.38,
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:E53nVS": {
                                       "icon": "chevron-left"
@@ -13115,7 +13118,10 @@
                                 {
                                   "type": "text",
                                   "id": "nn6Gr",
+                                  "x": 652,
+                                  "y": 6.5,
                                   "name": "01 / 07",
+                                  "enabled": false,
                                   "fill": "$ui:muted-foreground",
                                   "fontFamily": "JetBrains Mono",
                                   "fontSize": 11,
@@ -13127,6 +13133,7 @@
                                   "type": "ref",
                                   "ref": "ui:H9eZ9",
                                   "name": "下一步",
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:E53nVS": {
                                       "icon": "chevron-right"
@@ -13250,6 +13257,7 @@
                                   "type": "ref",
                                   "ref": "ui:DiaNr",
                                   "name": "故事工具",
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:NRhIa": {
                                       "enabled": true,
@@ -14038,14 +14046,14 @@
                                   "id": "Ard9R",
                                   "type": "ref",
                                   "ref": "ui:DiaNr",
-                                  "name": "字段审阅",
+                                  "name": "查看依据",
                                   "descendants": {
                                     "ui:NRhIa": {
                                       "enabled": true,
                                       "icon": "file-text"
                                     },
                                     "ui:SKde4": {
-                                      "content": "字段审阅"
+                                      "content": "查看依据"
                                     },
                                     "ui:Oz8R6": {
                                       "enabled": false
@@ -14083,6 +14091,7 @@
                                   "type": "ref",
                                   "ref": "ui:DiaNr",
                                   "name": "如果违约或超时",
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:NRhIa": {
                                       "enabled": false,
@@ -14090,6 +14099,24 @@
                                     },
                                     "ui:SKde4": {
                                       "content": "如果违约或超时"
+                                    },
+                                    "ui:Oz8R6": {
+                                      "enabled": false
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "Dcjbo",
+                                  "type": "ref",
+                                  "ref": "ui:DiaNr",
+                                  "name": "还有其他情况",
+                                  "descendants": {
+                                    "ui:NRhIa": {
+                                      "icon": "git-branch",
+                                      "enabled": true
+                                    },
+                                    "ui:SKde4": {
+                                      "content": "还有其他情况"
                                     },
                                     "ui:Oz8R6": {
                                       "enabled": false
@@ -15804,6 +15831,8 @@
                           ]
                         },
                         "ui:Actions": {
+                          "gap": 4,
+                          "width": 397,
                           "children": [
                             {
                               "type": "frame",
@@ -16244,7 +16273,7 @@
                                       "fontFamily": "Inter",
                                       "fontSize": 12,
                                       "fontWeight": "400",
-                                      "content": "⌄　业务故事"
+                                      "content": "⌄　故事"
                                     },
                                     {
                                       "type": "text",
@@ -16383,8 +16412,11 @@
                                 {
                                   "type": "frame",
                                   "id": "s4bhkK",
+                                  "x": 0,
+                                  "y": 356,
                                   "name": "领域故事",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 30,
                                   "gap": 6,
                                   "padding": [
@@ -16430,8 +16462,11 @@
                                 {
                                   "type": "frame",
                                   "id": "rRCWg",
+                                  "x": 0,
+                                  "y": 391,
                                   "name": "履约故事",
-                                  "width": "fill_container",
+                                  "enabled": false,
+                                  "width": "fill_container(246)",
                                   "height": 30,
                                   "gap": 6,
                                   "padding": [
@@ -16588,7 +16623,7 @@
                                   "fontFamily": "Inter",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "业务故事"
+                                  "content": "故事"
                                 },
                                 {
                                   "type": "icon",
@@ -16616,7 +16651,7 @@
                                   "id": "U7MzS",
                                   "type": "ref",
                                   "ref": "ui:eVLDx",
-                                  "name": "演练故事",
+                                  "name": "验证流程",
                                   "height": 28,
                                   "width": 86,
                                   "descendants": {
@@ -16625,7 +16660,7 @@
                                       "enabled": true
                                     },
                                     "ui:AyFcX": {
-                                      "content": "演练故事"
+                                      "content": "验证流程"
                                     }
                                   }
                                 },
@@ -16635,6 +16670,7 @@
                                   "ref": "ui:H9eZ9",
                                   "name": "上一步",
                                   "opacity": 0.38,
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:E53nVS": {
                                       "icon": "chevron-left"
@@ -16644,7 +16680,10 @@
                                 {
                                   "type": "text",
                                   "id": "NdjjW",
+                                  "x": 652,
+                                  "y": 6.5,
                                   "name": "01 / 07",
+                                  "enabled": false,
                                   "fill": "$ui:muted-foreground",
                                   "fontFamily": "JetBrains Mono",
                                   "fontSize": 11,
@@ -16656,6 +16695,7 @@
                                   "type": "ref",
                                   "ref": "ui:H9eZ9",
                                   "name": "下一步",
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:E53nVS": {
                                       "icon": "chevron-right"
@@ -16759,7 +16799,10 @@
                                 {
                                   "type": "frame",
                                   "id": "k7jtTj",
+                                  "x": 394,
+                                  "y": 4.5,
                                   "name": "工程透视 · 关联投影",
+                                  "enabled": false,
                                   "gap": 5,
                                   "padding": [
                                     4,
@@ -16812,6 +16855,7 @@
                                   "type": "ref",
                                   "ref": "ui:DiaNr",
                                   "name": "故事工具",
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:NRhIa": {
                                       "enabled": true,
@@ -18048,14 +18092,14 @@
                                   "id": "Y5pk4",
                                   "type": "ref",
                                   "ref": "ui:DiaNr",
-                                  "name": "字段审阅",
+                                  "name": "查看依据",
                                   "descendants": {
                                     "ui:NRhIa": {
                                       "enabled": true,
                                       "icon": "file-text"
                                     },
                                     "ui:SKde4": {
-                                      "content": "字段审阅"
+                                      "content": "查看依据"
                                     },
                                     "ui:Oz8R6": {
                                       "enabled": false
@@ -18093,6 +18137,7 @@
                                   "type": "ref",
                                   "ref": "ui:DiaNr",
                                   "name": "如果违约或超时",
+                                  "enabled": false,
                                   "descendants": {
                                     "ui:NRhIa": {
                                       "enabled": false,
@@ -18100,6 +18145,42 @@
                                     },
                                     "ui:SKde4": {
                                       "content": "如果违约或超时"
+                                    },
+                                    "ui:Oz8R6": {
+                                      "enabled": false
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "jU3xj",
+                                  "type": "ref",
+                                  "ref": "ui:DiaNr",
+                                  "name": "这里不对",
+                                  "descendants": {
+                                    "ui:NRhIa": {
+                                      "icon": "message-square",
+                                      "enabled": true
+                                    },
+                                    "ui:SKde4": {
+                                      "content": "这里不对"
+                                    },
+                                    "ui:Oz8R6": {
+                                      "enabled": false
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "d11d8C",
+                                  "type": "ref",
+                                  "ref": "ui:DiaNr",
+                                  "name": "还有其他情况",
+                                  "descendants": {
+                                    "ui:NRhIa": {
+                                      "icon": "git-branch",
+                                      "enabled": true
+                                    },
+                                    "ui:SKde4": {
+                                      "content": "还有其他情况"
                                     },
                                     "ui:Oz8R6": {
                                       "enabled": false
