@@ -94,6 +94,7 @@ import {
   packBrunoFlows,
   type BrunoToolBinding,
 } from '../../src/renderers/bruno/packedBrunoBindings.js';
+import { authHeaders } from '../../src/runner/authProfiles.js';
 import { prepareAcceptancePlan } from '../../src/runner/index.js';
 import { startChainSession } from '../../src/runner/chainSession.js';
 import {
@@ -105,6 +106,7 @@ import {
   loadExample,
   loadPaymentFixture,
   readFixtureModel,
+  step as fixtureStep,
 } from '../support/fulfillmentExamples.js';
 
 const direct = { flowId: 'direct-order', occurrenceId: 'direct-order#sign' };
@@ -1797,58 +1799,157 @@ it('keeps read-only navigation at zero HTTP and preserves a real Desktop chain r
   expect(server.calls).toEqual([{ method: 'POST', path: '/agreements' }]);
 });
 
-it.each([
-  ['failed', 503],
-  ['unknown', undefined],
-  ['successful', 201],
-] as const)(
-  'keeps the %s payment attempt through a fresh discovery GET without repeating it as a prerequisite',
-  async (outcome, expectedStatus) => {
-    const { model, delivery, projection } = await paymentPublication();
-    const requesting = (method: string, path: string) =>
-      method === 'POST' && /^\/agreements\/[^/]+\/payments$/.test(path);
-    const server = await startPaymentServer('none', {
-      ...paymentServerOptions,
-      change({ method, path }, status, body) {
-        if (!requesting(method, path) || status !== 201) return;
-        if (outcome === 'failed') return { status: 503, body };
-        if (outcome === 'unknown') return null;
-        return undefined;
+const requestPayment = 'payment#requested';
+const discoverPayment = `${requestPayment}#discover`;
+const reviewFlow = 'read.payment-review';
+
+function requesting(method: string, path: string) {
+  return method === 'POST' && /^\/agreements\/[^/]+\/payments$/.test(path);
+}
+
+async function attemptPayment(outcome: 'failed' | 'unknown' | 'successful') {
+  const {
+    document: model,
+    snapshot: delivery,
+    projection,
+    flow,
+  } = await loadPaymentFixture();
+  const payment = flow(paymentTarget.flowId);
+  const request = fixtureStep(payment, requestPayment);
+  if (outcome === 'unknown') {
+    // The original discovery follows the signing POST's Location. A fresh
+    // connection must find the existing agreement without signing another one.
+    const agreement = fixtureStep(payment, discoverPayment);
+    const read = {
+      kind: 'operation',
+      actorRef: request.actingRoleRef,
+      scope: 'authorized',
+    } as const;
+    applyStoryCatalog(model, [
+      ...authoredStories(model),
+      {
+        type: 'story',
+        id: reviewFlow,
+        title: '核对付款申请',
+        contextRef: request.contextRef,
+        inputs: {},
+        scenes: [
+          {
+            id: 'main',
+            title: '核对付款申请',
+            steps: [
+              {
+                ...read,
+                id: 'agreements',
+                activity: '查找已签协议',
+                objectRef: agreement.route.entityRef,
+                readKind: 'top_level_collection',
+                operation: { action: 'read', cardinality: 'many' },
+              },
+              {
+                ...read,
+                id: 'agreement',
+                activity: '查看协议',
+                objectRef: agreement.route.entityRef,
+                operation: { action: 'read', cardinality: 'one' },
+                readKind: 'canonical_detail',
+              },
+              {
+                ...read,
+                id: 'payments',
+                activity: '核对协议下的付款申请',
+                objectRef: request.route.entityRef,
+                readKind: 'contextual_collection',
+                operation: { action: 'read', cardinality: 'many' },
+                parentRef: 'agreement',
+                halRel: 'ev:child-payments',
+              },
+            ],
+          },
+        ],
       },
-    });
-    onTestFinished(server.close);
-    const session = await startChainSession(
-      projection,
+    ]);
+  }
+  const server = await startPaymentServer('none', {
+    ...paymentServerOptions,
+    change({ method, path }, status, body) {
+      if (!requesting(method, path) || status !== 201) return;
+      if (outcome === 'failed') return { status: 503, body };
+      if (outcome === 'unknown') return null;
+      return undefined;
+    },
+  });
+  onTestFinished(server.close);
+  const profiles = paymentProfiles();
+  const connect = (flowId: string) => {
+    const selected =
+      flowId === payment.id
+        ? projection
+        : projectAcceptanceTests(
+            model,
+            delivery.routes,
+            flowId,
+            delivery.openapi,
+            { delivery, execution: projection.execution },
+          );
+    return startChainSession(
+      selected,
       {
         ...delivery,
         model,
         document: delivery.openapi,
         contextIds: delivery.contexts.map(({ id }) => id),
       },
-      paymentTarget.flowId,
+      flowId,
       { mode: 'backend', baseUrl: server.url },
       new AbortController().signal,
-      async () => JSON.stringify(paymentProfiles()),
+      async () => JSON.stringify(profiles),
     );
-    onTestFinished(session.close);
-    const stepRef = 'payment#requested';
-    const discover = `${stepRef}#discover`;
-    const prefix = session.snapshot().steps;
-    for (const { ref } of prefix.slice(
-      0,
-      prefix.findIndex(({ ref }) => ref === stepRef),
-    ))
-      expect(
-        (await session.invoke({ stepRef: ref, prerequisite: true })).receipt
-          .passed,
-        ref,
-      ).toBe(true);
-    const first = await session.invoke({ stepRef, prerequisite: true });
-    expect(first.receipt.status).toBe(expectedStatus);
-    expect(first.receipt.passed).toBe(outcome === 'successful');
+  };
+  let session = await connect(payment.id);
+  onTestFinished(() => session.close());
+  for (const { ref } of payment.steps) {
+    if (ref === requestPayment) break;
     expect(
-      first.snapshot.steps.find(({ ref }) => ref === stepRef)?.writeAttempted,
+      (await session.invoke({ stepRef: ref, prerequisite: true })).receipt
+        .passed,
+      ref,
     ).toBe(true);
+  }
+  const first = await session.invoke({
+    stepRef: requestPayment,
+    prerequisite: true,
+  });
+  expect(first.receipt.passed).toBe(outcome === 'successful');
+  expect(
+    first.snapshot.steps.find(({ ref }) => ref === requestPayment)
+      ?.writeAttempted,
+  ).toBe(true);
+  return {
+    session,
+    server,
+    first,
+    inputs: request.inputs,
+    headers: authHeaders(request, projection.execution, profiles),
+    async reconnectForReview() {
+      await session.close();
+      session = await connect(reviewFlow);
+      return session;
+    },
+  };
+}
+
+it.each([
+  ['failed', 503],
+  ['successful', 201],
+] as const)(
+  'keeps the %s payment attempt through a fresh discovery GET without repeating it as a prerequisite',
+  async (outcome, expectedStatus) => {
+    const { session, server, first } = await attemptPayment(outcome);
+    const stepRef = requestPayment;
+    const discover = discoverPayment;
+    expect(first.receipt.status).toBe(expectedStatus);
+    expect(first.receipt.resultUnknown).toBeUndefined();
     const beforeRead = server.calls.length;
     const refreshed = await session.invoke({ stepRef: discover });
     expect(refreshed.receipt.passed).toBe(true);
@@ -1882,6 +1983,84 @@ it.each([
   },
   15_000,
 );
+
+it('stops on an unknown payment response and rediscovers the reconciled payment after reconnect without replay', async () => {
+  const { session, server, first, inputs, headers, reconnectForReview } =
+    await attemptPayment('unknown');
+  expect(first.receipt.status).toBeUndefined();
+  expect(first.receipt).toMatchObject({ errored: true, resultUnknown: true });
+  expect(first.receipt).not.toHaveProperty('observation');
+  const agreement = first.snapshot.steps.find(
+    ({ ref }) => ref === discoverPayment,
+  );
+  if (!agreement?.receipt) throw Error('Missing agreement discovery receipt');
+  const agreementPath = new URL(agreement.receipt.url).pathname;
+  expect(agreementPath).toMatch(/^\/agreements\/[^/]+$/);
+  const path = `${agreementPath}/payments`;
+  expect(first.receipt.url).toBe(server.url + path);
+  const write = { method: 'POST', path };
+  expect(server.injected).toEqual([write]);
+  const stopped = '执行结果未知，请先核对后端记录，再重新连接。';
+  await expect(session.invoke({ stepRef: discoverPayment })).rejects.toThrow(
+    stopped,
+  );
+  await expect(
+    session.invoke({ stepRef: requestPayment, prerequisite: true }),
+  ).rejects.toThrow(stopped);
+  await expect(session.invoke({ stepRef: requestPayment })).rejects.toThrow(
+    stopped,
+  );
+  await expect(session.reset()).rejects.toThrow(stopped);
+  expect(session.snapshot()).toEqual(first.snapshot);
+  expect(
+    session.snapshot().steps.find(({ ref }) => ref === requestPayment)?.receipt,
+  ).toEqual(first.receipt);
+  expect(server.calls).toEqual([
+    { method: 'POST', path: '/agreements' },
+    { method: 'GET', path: agreementPath },
+    write,
+  ]);
+
+  // Reconcile out of band: the response was lost after the server committed.
+  const records = await fetch(first.receipt.url, { headers });
+  expect(records.status).toBe(200);
+  const ledger = await records.json();
+  expect(ledger).toMatchObject({
+    total: 1,
+    _embedded: {
+      'ev:payments': [
+        { id: expect.any(String), ...inputs, requestState: 'open' },
+      ],
+    },
+  });
+  const beforeReconnect = server.calls.length;
+  const review = await reconnectForReview();
+  expect(server.calls).toHaveLength(beforeReconnect);
+  expect(
+    review
+      .snapshot()
+      .steps.some(({ receipt, writeAttempted }) => receipt || writeAttempted),
+  ).toBe(false);
+  const read = async (id: string) => {
+    const { receipt } = await review.invoke({ stepRef: `${reviewFlow}#${id}` });
+    expect(receipt).toMatchObject({ method: 'GET', status: 200, passed: true });
+    return receipt.body;
+  };
+  await read('agreements');
+  expect(await read('agreement')).toMatchObject({
+    _links: { 'ev:request-payment': { href: path } },
+  });
+  expect(await read('payments')).toEqual(ledger);
+  expect(server.calls.slice(beforeReconnect)).toEqual([
+    { method: 'GET', path: '/agreements' },
+    { method: 'GET', path: agreementPath },
+    { method: 'GET', path },
+  ]);
+  expect(
+    server.calls.filter(({ method, path }) => requesting(method, path)),
+  ).toEqual([write]);
+}, 15_000);
+
 it('resolves every occurrence of the five-step forbidden-field flow by occurrence and obligation', () => {
   const plan = validateAcceptancePlan(input.plan);
   const flowId = quoteForbidden;
