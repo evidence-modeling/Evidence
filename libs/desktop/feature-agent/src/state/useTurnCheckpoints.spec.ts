@@ -50,18 +50,30 @@ it('prefers a new journey, then its story, then a modified story', () => {
       }),
     ),
   ).toBe('journey');
+  const independent = createDesktopStoryFixture();
+  const story = independent.stories[0]!.id;
   expect(
     checkpointFlowId(
       checkpoint({
-        changes: { ...checkpoint().changes, addedStoryIds: ['story'] },
+        afterDocument: independent,
+        changes: { ...checkpoint().changes, addedStoryIds: [story] },
       }),
     ),
-  ).toBe('story');
+  ).toBe(story);
   expect(
     checkpointFlowId(
       checkpoint({
-        changes: { ...checkpoint().changes, modifiedStoryIds: ['story'] },
+        afterDocument: independent,
+        changes: { ...checkpoint().changes, modifiedStoryIds: [story] },
       }),
     ),
-  ).toBe('story');
+  ).toBe(story);
+  expect(
+    checkpointFlowId(
+      checkpoint({
+        afterDocument: independent,
+        changes: { ...checkpoint().changes, modifiedStoryIds: ['removed'] },
+      }),
+    ),
+  ).toBeUndefined();
 });

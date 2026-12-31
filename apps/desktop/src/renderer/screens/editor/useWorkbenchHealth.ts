@@ -67,8 +67,7 @@ export function useWorkbenchHealth({
     state.document.manifest.id,
   );
   const generateScenario = (storyId: string | null) => {
-    const story =
-      storyId && !sources.generated.has(storyId) && sources.byId.get(storyId);
+    const story = storyId && sources.byId.get(storyId);
     const prompt = story
       ? `请根据故事「${story.title}」（故事 ID ${story.id}）核对异常处置和负向边界。业务违约请续写完整补偿流程；纯技术拒收由验收层派生，规则门槛反例请引用故事步骤，不要把反例写成故事步骤。`
       : '请根据当前模型的核心合同与履约对，核对端到端主流程所需的当事人、请求、确认与因果步骤。为已确认的业务流程起草故事，按发生顺序分幕，写清每一步的操作、凭证和验收条件，以便生成 HTTP / Bruno 验收用例。';

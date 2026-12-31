@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inspectModelHealth } from '@evidence/model-core';
+import { inspectModelHealth, uniqueMatch } from '@evidence/model-core';
 import { primaryNodeIdOf } from '@evidence/model-session/view';
 import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
 import { toast } from '@evidence/desktop-ui-kit';
-import { canonicalStepRef, ownerContextOf } from '@evidence/schema';
+import { ownerContextOf } from '@evidence/schema';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
 import {
   isQuestionInFlow,
@@ -115,10 +115,8 @@ export function useWorkbenchDiscussions({
     () =>
       activeStory?.source === 'authored'
         ? new Set(
-            activeStory.steps.flatMap(({ storyId, stepId, origin }) =>
-              activeStory.journey || origin === 'local'
-                ? [canonicalStepRef(storyId, stepId)]
-                : [],
+            activeStory.steps.flatMap(({ ref, origin }) =>
+              activeStory.journey || origin === 'local' ? [ref] : [],
             ),
           )
         : undefined,
@@ -130,7 +128,8 @@ export function useWorkbenchDiscussions({
       flowId && discussionStorySteps
         ? health.businessQuestions.reduce(
             (count, item) =>
-              count + Number(isQuestionInFlow(item, discussionStorySteps)),
+              count +
+              Number(isQuestionInFlow(item, discussionStorySteps, flowId)),
             0,
           )
         : 0,
@@ -144,12 +143,7 @@ export function useWorkbenchDiscussions({
   const discussionFocus = {
     flowId: activeStory?.flowId,
     entityId: discussionEntity ?? undefined,
-    stepRef:
-      focusedDiscussionStep &&
-      canonicalStepRef(
-        focusedDiscussionStep.storyId,
-        focusedDiscussionStep.stepId,
-      ),
+    stepRef: focusedDiscussionStep?.ref,
     storySteps: discussionStorySteps,
     contextRef:
       domain?.contextRef ??
@@ -188,25 +182,28 @@ export function useWorkbenchDiscussions({
     ownOnly = false,
   ): StoryLocation | undefined => {
     if (!item.steps.length) return;
-    const refs = new Set(item.steps.map(({ stepRef }) => stepRef));
+    const refs = new Set(
+      item.steps.map(({ storyId, stepRef }) => storyId + '/' + stepRef),
+    );
     if (
       activeStory?.source === 'authored' &&
       focusedDiscussionStep?.entityId === item.entityId &&
       discussionFocus.stepRef &&
-      refs.has(discussionFocus.stepRef)
+      refs.has(activeStory.flowId + '/' + discussionFocus.stepRef)
     )
       return {
         flowId: activeStory.flowId,
         stepKey: focusedDiscussionStep.ref,
         source: 'review',
       };
-    let fallback: StoryLocation | undefined;
-    for (const flow of [activeStory, ...playback.localFlows]) {
+    const candidates: StoryLocation[] = [];
+    const fallback: StoryLocation[] = [];
+    for (const flow of playback.localFlows) {
       if (flow?.source !== 'authored') continue;
       for (const step of flow.steps) {
         if (
           (!flow.journey && step.origin !== 'local') ||
-          !refs.has(canonicalStepRef(step.storyId, step.stepId))
+          !refs.has(flow.flowId + '/' + step.ref)
         )
           continue;
         const location: StoryLocation = {
@@ -214,11 +211,16 @@ export function useWorkbenchDiscussions({
           stepKey: step.ref,
           source: 'review',
         };
-        if (step.entityId === item.entityId) return location;
-        fallback ??= location;
+        if (step.entityId === item.entityId) candidates.push(location);
+        else if (!ownOnly) fallback.push(location);
       }
     }
-    return ownOnly ? undefined : fallback;
+    const locations = candidates.length ? candidates : fallback;
+    return (
+      uniqueMatch(
+        locations.filter(({ flowId }) => flowId === activeStory?.flowId),
+      ) ?? uniqueMatch(locations)
+    );
   };
   const locateBusinessQuestion = (
     identity: QuestionIdentity,

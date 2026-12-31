@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { storyExecutionIndex } from '@evidence/model-core';
+import { selectStoryPlans, uniqueMatch } from '@evidence/model-core';
 import type {
   EditorClient,
   TurnCheckpoint,
@@ -9,29 +9,25 @@ export const checkpointFlowId = ({
   changes,
   afterDocument,
 }: TurnCheckpoint) => {
-  const changedStories = new Set([
+  const changed = new Set([
     ...changes.addedStoryIds,
     ...changes.modifiedStoryIds,
   ]);
+  const plans = selectStoryPlans(afterDocument, {
+    rootsOnly: true,
+    affected: changed,
+  });
+  const added = plans.filter(({ storyId }) =>
+    changes.addedStoryIds.includes(storyId),
+  );
+  if (added.length) return uniqueMatch(added)?.storyId;
+  if (changed.size) return uniqueMatch(plans)?.storyId;
   const affected = new Set(changes.affectedIds);
-  const { issueStories, businessStories } = storyExecutionIndex(afterDocument);
-  const affectedStory = issueStories.find(({ steps }) =>
-    steps.some(({ workObjectRef }) => affected.has(workObjectRef)),
-  );
-  return (
-    businessStories.find(
-      (s) => s.assembly && changes.addedStoryIds.includes(s.id),
-    )?.id ??
-    changes.addedStoryIds[0] ??
-    businessStories.find(
-      (s) => s.assembly && changes.modifiedStoryIds.includes(s.id),
-    )?.id ??
-    businessStories.find(
-      ({ assembly }) => assembly && changedStories.has(assembly.rootStoryRef),
-    )?.id ??
-    changes.modifiedStoryIds[0] ??
-    affectedStory?.id
-  );
+  return uniqueMatch(
+    selectStoryPlans(afterDocument, { rootsOnly: true }).filter(({ rows }) =>
+      rows.some(({ entityRef }) => affected.has(entityRef)),
+    ),
+  )?.storyId;
 };
 
 export const useTurnCheckpoints = (session: EditorClient) => {

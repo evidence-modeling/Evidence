@@ -801,12 +801,9 @@ const EditorWorkspace = ({
                   nextQuestion={
                     (!source ||
                       source.id === currentFlow?.flowId ||
-                      (source.type === 'business_story' &&
-                        source.scenes.some(
-                          (scene) =>
-                            scene.kind !== 'narrative' &&
-                            scene.storyRef === currentFlow?.flowId,
-                        ))) && (
+                      sources.plan?.rows.some(
+                        (row) => row.storyId === currentFlow?.flowId,
+                      )) && (
                       <EditorNextQuestion
                         surfaces={surfaces}
                         stage={stage}
@@ -918,7 +915,7 @@ const EditorWorkspace = ({
         repairs={repairs}
       />{' '}
       <EditorGlossary
-        storySet={sources.glossarySet}
+        plans={sources.plans}
         projection={projection}
         surfaces={surfaces}
         state={state}

@@ -303,7 +303,9 @@ export function EditorDelivery({
                   ({ flowId, steps }) =>
                     flowId === finding.story?.flowId &&
                     steps.some(
-                      ({ sequence, stepId }) =>
+                      ({ sequence, stepId, ref }) =>
+                        (!finding.story?.stepRef ||
+                          finding.story.stepRef === ref) &&
                         sequence === finding.story?.sequence &&
                         stepId === finding.story.stepId,
                     ),

@@ -378,7 +378,9 @@ export function useSourceStoryCards({
           <>
             <p>
               {operations[op.step.operation]} ·{' '}
-              {sources.generated.has(op.story.id) ? line.group : op.story.title}{' '}
+              {op.story.id === sourceId && sources.plan?.composite
+                ? line.group
+                : op.story.title}{' '}
               · <code>{op.ref}</code>
             </p>
             <SourceOperationDetails
@@ -523,10 +525,12 @@ export function useSourceStoryCards({
             >
               {line.text}
             </button>
-            <span className="text-xs text-muted-foreground">
-              这句是叙述，没有对应操作。
-            </span>
-            {selected && (
+            {(!line.draft || line.draft.kind === 'narrative') && (
+              <span className="text-xs text-muted-foreground">
+                这句是叙述，没有对应操作。
+              </span>
+            )}
+            {selected && !line.draft && (
               <div className="flex flex-wrap gap-1">{cardActions(line)}</div>
             )}
           </div>
@@ -575,9 +579,10 @@ export function useSourceStoryCards({
       !hub.delivery.stale &&
       !checks.externalConflict &&
       !modeling.modelActionsBlocked;
-    const ownerTitle = sources.generated.has(op.story.id)
-      ? line.group
-      : op.story.title;
+    const ownerTitle =
+      op.story.id === sourceId && sources.plan?.composite
+        ? line.group
+        : op.story.title;
     return {
       key,
       executionRef: verification.byLine.get(key),
@@ -736,7 +741,7 @@ export function useSourceStoryCards({
           diagnostics: checks.sensors.issues,
           readOnly: !editable,
           canReviseField: scene
-            ? sourceFieldPermission(document, scene, op.entityId)
+            ? sourceFieldPermission(document, scene, op.entityId, sourceId)
             : undefined,
           onDraft: editable ? modeling.stageComposerDraft : undefined,
           lockRequestInput: editable
@@ -794,6 +799,7 @@ export function useSourceStoryCards({
     ),
     analysis: (
       <>
+        {sources.error && <span role="alert">{sources.error}</span>}
         {progress?.exampleReady !== undefined && (
           <span>
             示例数据齐备{' '}

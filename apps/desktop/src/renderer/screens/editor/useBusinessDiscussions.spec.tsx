@@ -152,10 +152,10 @@ it('recommends only questions grounded in the selected story and its exact step 
   const other = {
     ...storyQuestion,
     id: 'other',
-    steps: [{ ...step, stepRef: 'other#proof' }],
+    steps: [{ ...step, storyId: 'other' }],
   };
   const focus = {
-    flowId: 'journey',
+    flowId: step.storyId,
     stepRef: step.stepRef,
     storySteps: new Set([step.stepRef]),
     entityId: question.entityId,

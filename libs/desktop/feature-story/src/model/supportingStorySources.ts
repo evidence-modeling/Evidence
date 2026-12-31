@@ -1,11 +1,10 @@
 import {
   type DomainGraph,
   type FlowScenarioTrace,
-  storyExecutionIndex,
+  storyTarget,
   validateAttributeSource,
 } from '@evidence/model-core';
 import {
-  canonicalStepRef,
   isEvidenceEntity,
   isRoleEntity,
   type AttributeAST,
@@ -42,13 +41,6 @@ export function supportingStorySources(
     graph.entities().map((entity) => [entity.id, entity]),
   );
   const relationships = graph.relationships();
-  const authoredValues = new Map(
-    storyExecutionIndex(graph.document).issueStories.flatMap((story) =>
-      story.steps.map(
-        (step) => [canonicalStepRef(story.id, step.id), step.values] as const,
-      ),
-    ),
-  );
   const referenceIds = (id: string) =>
     new Set([
       ...graph
@@ -150,7 +142,12 @@ export function supportingStorySources(
             .map((field) => target(entry, field, false));
         if (!linked) return [];
         // A document relationship alone leaves field provenance unspecified.
-        const values = authoredValues.get(entry.step.ref);
+        const row = storyTarget(
+          graph.document,
+          entry.flow.flowId,
+          entry.step.ref,
+        );
+        const values = row && 'values' in row.step && row.step.values;
         if (!values) return [];
         return fields
           .filter(

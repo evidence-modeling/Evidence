@@ -1,32 +1,31 @@
 import {
-  isStoryEvidenceSlot,
   projectStoryFacts,
   storyProjectionStepKey,
   uniqueMatch,
   occurrenceScene,
-  type FlowScenarioTrace,
   type StoryScene,
 } from '@evidence/model-core';
 import {
-  canonicalStepRef,
   expectedStoryRejectionStatus,
   groupDefinedBy,
   isEvidenceEntity,
-  type BusinessStory,
 } from '@evidence/schema';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { SourceLine, SourceStories } from './useSourceStories';
 
 type Operation = NonNullable<SourceLine['operation']>;
-type ResolveScene = (operation: Operation) => StoryScene | undefined;
 type TimelineState = Pick<EditorSessionState, 'flows' | 'graph' | 'document'>;
 
-function project(
-  flow: FlowScenarioTrace,
+export function sourceTimeline(
+  { current, lines }: Pick<SourceStories, 'current' | 'lines'>,
   state: TimelineState,
-  assembly?: BusinessStory['assembly'],
-): ResolveScene {
-  // An expected failure is not a receipt, including as the basis of another step.
+): ReadonlyMap<string, StoryScene> {
+  const result = new Map<string, StoryScene>();
+  if (!current || current.composition?.status === 'NEEDS_REBIND') return result;
+  const flow = uniqueMatch(
+    state.flows.filter(({ flowId }) => flowId === current.id),
+  );
+  if (!flow || flow.source === 'structural') return result;
   const steps = flow.steps.filter(
     (step) => !expectedStoryRejectionStatus({ expect: step.derivedAssertions }),
   );
@@ -35,129 +34,40 @@ function project(
     state.document,
     true,
   );
-  const byRef = groupDefinedBy(scenes, storyProjectionStepKey);
-  const returns = new Map<string, StoryScene>();
-  if (assembly) {
-    const root = assembly.rootStoryRef;
-    for (const binding of assembly.roleBindings ?? []) {
-      const slot = canonicalStepRef(root, binding.slotStepRef);
-      const returned = uniqueMatch(
-        steps.filter(({ storyId, stepId, callStack }) => {
-          const call = callStack?.[0];
-          return (
-            callStack?.length === 1 &&
-            call?.parentStoryId === root &&
-            canonicalStepRef(root, call.slotStepId) === slot &&
-            storyId === binding.providerStoryId &&
-            stepId === binding.returnStepId
-          );
-        }),
-      );
-      const scene = returned && uniqueMatch(byRef.get(returned.ref));
-      if (scene) returns.set(slot, scene);
-    }
-  }
-  return ({
-    story,
-    step,
-    entityId,
-    sceneId,
-    resolvedBasis,
-    ref: occurrence,
-  }) => {
-    if (resolvedBasis) {
-      const match =
-        uniqueMatch(byRef.get(occurrence)) ??
-        (assembly && sceneId === 'root'
-          ? (returns.get(
-              canonicalStepRef(assembly.rootStoryRef, occurrence.slice(5)),
-            ) ??
-            uniqueMatch(
-              byRef.get(canonicalStepRef(assembly.rootStoryRef, step.id)),
-            ))
-          : undefined);
-      return match?.storyId === story.id &&
-        match.stepId === step.id &&
-        match.activity.workObject.entityId === entityId
-        ? match
-        : undefined;
-    }
-    const ref = canonicalStepRef(story.id, step.id);
-    const entity = state.graph.getEntity(entityId);
-    if (isStoryEvidenceSlot(entity)) {
-      const scene = returns.get(ref);
+  const byKey = groupDefinedBy(scenes, storyProjectionStepKey);
+  const byIndex = new Map<number, Operation>();
+  const byRef = new Map<string, Operation>();
+  for (const { key, operation, draft } of lines) {
+    if (draft?.kind === 'operation' && !expectedStoryRejectionStatus(draft)) {
+      const scene = uniqueMatch(byKey.get(key));
       if (
-        scene?.activity.workObject.playedRoles.some(
-          ({ roleId }) => roleId === entityId,
-        )
+        scene?.storyId === current.id &&
+        scene.stepId === draft.id &&
+        scene.activity.workObject.entityId === draft.objectRef &&
+        isEvidenceEntity(state.graph.getEntity(draft.objectRef))
       )
-        return scene;
-      return;
-    }
-    if (!isEvidenceEntity(entity)) return;
-    const key =
-      assembly && story.id !== assembly.rootStoryRef
-        ? canonicalStepRef(sceneId, step.id)
-        : ref;
-    const scene = uniqueMatch(byRef.get(key));
-    if (
-      scene?.storyId === story.id &&
-      scene.stepId === step.id &&
-      scene.activity.workObject.entityId === entityId &&
-      scene.activity.workObject.entityKind === entity.kind
-    )
-      return scene;
-    return undefined;
-  };
-}
-
-export function sourceTimeline(
-  { current, lines }: Pick<SourceStories, 'current' | 'lines'>,
-  state: TimelineState,
-): ReadonlyMap<string, StoryScene> {
-  const result = new Map<string, StoryScene>();
-  if (!current || current.type === 'domain_story') return result;
-  const assembly =
-    current.type === 'business_story' ? current.assembly : undefined;
-  if (assembly?.status === 'NEEDS_REBIND') return result;
-  const flows = groupDefinedBy(state.flows, (flow) => flow.flowId);
-  const projections = new Map<FlowScenarioTrace, ResolveScene>();
-  const issues = lines.filter(
-    (line): line is SourceLine & { operation: Operation } =>
-      line.operation?.story.type === 'fulfillment_story' &&
-      line.operation.step.operation === 'issue' &&
-      !expectedStoryRejectionStatus(line.operation.step),
-  );
-  const groups = groupDefinedBy(issues, ({ operation }) =>
-    assembly || operation.resolvedBasis ? current.id : operation.sceneId,
-  );
-  for (const group of groups.values()) {
-    const flowId =
-      assembly || group[0]!.operation.resolvedBasis
-        ? current.id
-        : group[0]!.operation.story.id;
-    const flow = uniqueMatch(flows.get(flowId));
-    if (!flow || flow.source === 'structural' || !!flow.journey !== !!assembly)
+        result.set(key, scene);
       continue;
-    let resolve = projections.get(flow);
-    if (!resolve) {
-      resolve = project(flow, state, assembly);
-      projections.set(flow, resolve);
     }
-    const byIndex = new Map<number, Operation>();
-    const byRef = new Map<string, Operation>();
-    for (const { key, operation } of group) {
-      const scene = resolve(operation);
-      if (!scene) continue;
-      result.set(key, scene);
-      byIndex.set(scene.stepIndex, operation);
-      byRef.set(storyProjectionStepKey(scene), operation);
-    }
-    for (const { key, operation } of group) {
-      const scene = result.get(key);
-      if (scene)
-        result.set(key, occurrenceScene(scene, operation, byIndex, byRef));
-    }
+    if (!operation || !operation.canOmit) continue;
+    const { row } = operation;
+    const scene = uniqueMatch(byKey.get(row.ref));
+    if (
+      !scene ||
+      scene.storyId !== row.storyId ||
+      scene.stepId !== row.stepId ||
+      scene.activity.workObject.entityId !== row.entityRef ||
+      !isEvidenceEntity(state.graph.getEntity(row.entityRef))
+    )
+      continue;
+    result.set(key, scene);
+    byIndex.set(scene.stepIndex, operation);
+    byRef.set(row.ref, operation);
+  }
+  for (const { key, operation } of lines) {
+    const scene = result.get(key);
+    if (scene && operation)
+      result.set(key, occurrenceScene(scene, operation, byIndex, byRef));
   }
   return result;
 }

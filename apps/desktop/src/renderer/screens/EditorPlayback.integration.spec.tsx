@@ -12,11 +12,9 @@ import {
   createDesktopStoryFixture,
   deliveryTimeoutRule,
 } from '@evidence/desktop-testing/story';
+import { upsertStoryComposition } from '@evidence/model-core';
 import {
   storyExecutionIndex,
-  upsertStoryComposition,
-} from '@evidence/model-core';
-import {
   catalogIds,
   createCatalogModel,
   issueScene,

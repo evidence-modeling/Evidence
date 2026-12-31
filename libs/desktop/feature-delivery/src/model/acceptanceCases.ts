@@ -103,7 +103,7 @@ function domainAcceptanceBindings(
   const bindings = new Map<string, DomainAcceptanceStep[]>();
   story.steps.forEach((step, position) => {
     const ref = canonicalStepRef(story.id, step.id);
-    const route = routes.get(ref);
+    const route = routes.get(story.id + '/' + ref);
     if (!route) return;
     const matches = bindings.get(ref) ?? [];
     matches.push({ ref, routeId: route.id, sequence: position + 1 });
@@ -383,10 +383,14 @@ export function acceptanceCasesOf(
   for (const id of visibleFlows) {
     const flow = uniqueMatch(index.flows.get(id));
     const compiledSteps = index.compiledSteps.get(id);
-    const source = sources?.byId.get(id);
     const projection = operations.get(id);
     const authored = projection?.steps;
-    const domainStory = source?.type === 'domain_story' ? source : undefined;
+    const domainStory =
+      projection?.kind === 'system' &&
+      authored &&
+      [...authored.values()].every(({ step }) => 'entityRef' in step)
+        ? { id, steps: [...authored.values()].map(({ step }) => step) }
+        : undefined;
     const domain = flow
       ? undefined
       : domainAcceptanceBindings(
@@ -398,8 +402,8 @@ export function acceptanceCasesOf(
     const bound = index.storySteps.get(id);
     const sceneFlow = projection?.kind === 'scenes';
     const mixed =
-      source?.type === 'fulfillment_story' &&
-      source.steps.some(({ operation }) => operation !== 'issue');
+      authored &&
+      [...authored.values()].some(({ step }) => step.operation !== 'issue');
     const sourceOrder = sceneFlow || mixed || !flow;
     const ordered = sourceOrder ? authored : bound;
     for (const stepRef of new Set([

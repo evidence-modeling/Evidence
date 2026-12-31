@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyStoryAnalysis } from '@evidence/model-core';
+import { applyStoryAnalysis, occurrenceScene } from '@evidence/model-core';
 import { VERSION } from '@evidence/protocol';
 import { createRuntimeRpcClient } from '@evidence/runtime/rpc';
 import { canonicalStepRef } from '@evidence/schema';
@@ -126,10 +126,17 @@ try {
       assert.equal(replay.observation, 'simulation');
       // Only the report adds labels, timeline, receipts and operation bindings.
       const { contextLabel, timeline, steps, ...rehearsal } = replay;
-      const occurrences = steps.map(({ sceneId, stepId, ref }) => {
-        assert.equal(ref, canonicalStepRef(sceneId, stepId));
-        return { sceneId, stepId };
-      });
+      const occurrences = steps.map(
+        ({ sceneId, stepId, ref, instanceId, receipt }, index) => {
+          assert.equal(ref, canonicalStepRef(sceneId, stepId));
+          assert.equal(instanceId, `${source.id}/${ref}`);
+          if (receipt) {
+            assert.equal(receipt.stepRef, ref);
+            assert.equal(receipt.stepIndex, index + 1);
+          }
+          return { sceneId, stepId };
+        },
+      );
       const result = await data('story.verify', { flowId: source.id });
       assert.deepEqual(result, { ...rehearsal, steps: occurrences });
     }
@@ -150,6 +157,18 @@ try {
       assert.equal(payment.replay.passed, true);
     }
     const { id: flowId } = expected;
+    const selected = JSON.parse(
+      runCli(
+        a,
+        ['story', 'verify', '--flow', flowId, '--json'],
+        expected.replay.passed ? 0 : 1,
+      ),
+    );
+    assert.deepEqual(selected, [expected]);
+    const exported = json('story', 'show', flowId, '--export', '--json');
+    assert.equal(exported.passed, expected.replay.passed);
+    assert.deepEqual(JSON.parse(readFileSync(exported.file, 'utf8')), selected);
+    rmSync(exported.file);
     const story = await data('story.read', { flowId });
     assert.deepEqual(Object.keys(story).sort(), ['flow', 'projection']);
     assert.equal(story.flow.flowId, flowId);
@@ -174,28 +193,111 @@ try {
       timing,
       acceptanceStatus,
       gapSlots,
-    }) => ({ stepRef, activity, timing, acceptanceStatus, gapSlots });
+      prerequisites,
+      documentCard: { sources, submittedFields, systemFields },
+    }) => ({
+      stepRef,
+      activity,
+      timing,
+      acceptanceStatus,
+      gapSlots,
+      prerequisites,
+      sources,
+      submittedFields,
+      systemFields,
+    });
     const scenes = enriched.scenes.filter(({ stepRef }) => stepRef);
     assert(scenes.length, `Missing executed steps in ${flowId}`);
+    // RPC numbers projected receipts; the public timeline also includes
+    // resource prerequisites. Match sources by ref before comparing ordinals.
+    const byRef = new Map(
+      expected.replay.steps.map(({ ref }, i) => [
+        ref,
+        { ref, sequence: i + 1 },
+      ]),
+    );
+    const byIndex = new Map();
+    for (const scene of [
+      ...(enriched.receiptTrace?.prerequisiteScenes ?? []),
+      ...scenes,
+    ]) {
+      const position = byRef.get(scene.stepRef);
+      assert(position, `Missing execution for ${flowId}/${scene.stepRef}`);
+      byIndex.set(scene.stepIndex, position);
+    }
     for (const scene of scenes) {
       const receipt = receipts.get(scene.stepRef);
       assert(receipt, `Missing CLI receipt ${scene.stepRef}`);
-      assert.deepEqual(facts(scene), facts(receipt));
-    }
-    if (name === 'column-subscription') {
-      const request = story.flow.steps.find(
-        (s) => s.entityKind === 'fulfillment_request' && s.asOf,
+      const aligned = occurrenceScene(
+        scene,
+        byRef.get(scene.stepRef),
+        byIndex,
+        byRef,
       );
+      assert.deepEqual(
+        facts(JSON.parse(JSON.stringify(aligned))),
+        facts(receipt),
+      );
+    }
+    const request = story.flow.steps.find(
+      (s) =>
+        s.entityKind === 'fulfillment_request' && s.asOf && receipts.has(s.ref),
+    );
+    if (name === 'column-subscription')
       assert(request, `Missing request with an authored time in ${flowId}`);
-      const stepRef = request.ref;
-      const simulate = await data('story.simulate', {
+    const stepRef = request?.ref ?? scenes[0].stepRef;
+    const position = byRef.get(stepRef);
+    assert(position, `Missing selected occurrence ${flowId}/${stepRef}`);
+    const prefix = await data('story.verify', { flowId, through: stepRef });
+    const { instanceId, alias } = expected.replay.steps[position.sequence - 1];
+    for (const through of new Set([instanceId, alias])) {
+      if (through === stepRef) continue;
+      assert.deepEqual(await data('story.verify', { flowId, through }), prefix);
+    }
+    assert.equal(prefix.status, 'passed');
+    assert.deepEqual(prefix.gaps, []);
+    assert.deepEqual(
+      prefix.steps,
+      expected.replay.steps
+        .slice(0, position.sequence)
+        .map(({ sceneId, stepId }) => ({ sceneId, stepId })),
+    );
+    assert.deepEqual(
+      prefix.results,
+      expected.replay.results.slice(0, position.sequence),
+    );
+    const simulate = async (triggerId) => {
+      const result = await data('story.simulate', {
         flowId,
-        changes: { stepRef },
+        changes: { stepRef, triggerId },
       });
       assert.deepEqual(
-        { sourceDigest, ...simulate },
-        json('story', 'simulate', '--flow', flowId, '--step', stepRef),
+        { sourceDigest, ...result },
+        json(
+          'story',
+          'simulate',
+          '--flow',
+          flowId,
+          '--step',
+          stepRef,
+          ...(triggerId ? ['--trigger', triggerId] : []),
+        ),
       );
+      return result;
+    };
+    const { triggers } = await simulate();
+    assert.deepEqual(
+      (await data('story.step', { flowId, stepRef })).triggers,
+      triggers,
+    );
+    assert(triggers.length, `Missing triggers for ${flowId}/${stepRef}`);
+    for (const trigger of triggers) {
+      const { evaluation } = await simulate(trigger.id);
+      assert.deepEqual(evaluation.trigger, trigger);
+      if (trigger.category === 'missing_evidence') {
+        const omitted = await data('story.verify', { flowId, omit: [stepRef] });
+        assert.deepEqual(evaluation, { ...omitted, trigger, ruleOutcomes: [] });
+      }
     }
     native(a, 'export');
     await call('delivery.export', {
@@ -233,6 +335,16 @@ try {
       sourceDigest,
       flows: stories.length,
       verifyStatus,
+      results: stories.map(({ id, replay }) => ({
+        id,
+        status: replay.status,
+        gaps: replay.gaps.map(({ code, sceneId, stepId }) => ({
+          code,
+          sceneId,
+          stepId,
+        })),
+      })),
+      selection: { flowId, stepRef, triggers: triggers.map(({ id }) => id) },
       tree,
     });
     console.log(name, stories.length, Object.keys(tree).length);

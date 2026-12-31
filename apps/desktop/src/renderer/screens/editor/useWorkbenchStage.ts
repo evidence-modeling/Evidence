@@ -58,8 +58,7 @@ export function useWorkbenchStage({
     document: state.document,
   };
   const domainStories = sources.domainStories.filter(
-    (item) =>
-      item.contextRef === domain?.contextRef && !sources.generated.has(item.id),
+    (item) => item.contextRef === domain?.contextRef,
   );
   const lifecycle =
     domainStories.find((item) => item.id === domain?.domainStoryId) ??

@@ -205,11 +205,10 @@ export function DeliveryAcceptancePreview({
     (flow) => flow.storyId === storyId,
   );
   const compiledCount = analysis.acceptanceFlows ? counts.requests : undefined;
-  const source = storyId && deliverySources(document)?.byId.get(storyId);
   const narrative =
-    source &&
-    source.type === 'business_story' &&
-    source.scenes.every(({ kind }) => kind === 'narrative');
+    storyId &&
+    deliverySources(document)?.plans.find((plan) => plan.storyId === storyId)
+      ?.narrativeOnly;
   const routeLabel = (item: AcceptanceCase) =>
     item.route && `${item.route.method} ${item.route.path}`;
   return (

@@ -1,6 +1,7 @@
 import {
   storyActKeyOf,
   storyLocationKey,
+  type StoryExecutionPlan,
   type FlowPrefixProgress,
   type WorkspaceSearchRecords,
 } from '@evidence/model-core';
@@ -9,7 +10,6 @@ import {
   type DeliveryOccurrenceIndex,
 } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import type { DomainModelDocument, StorySet } from '@evidence/schema';
 import {
   appendSourceStories,
   searchableAmount,
@@ -54,9 +54,7 @@ export interface StorySearchResult {
 }
 
 type SearchOptions = {
-  sources?: StorySet;
-  document?: DomainModelDocument;
-  generated?: ReadonlySet<string>;
+  sources?: readonly StoryExecutionPlan[];
   engineering?: boolean;
   records: WorkspaceSearchRecords;
   progress: ReadonlyMap<string, FlowPrefixProgress>;
@@ -85,15 +83,7 @@ export function buildStorySearchIndex(options: SearchOptions) {
   const delivery =
     engineering && analysis ? indexDeliveryOccurrences(analysis) : undefined;
   const sourceIndex =
-    sources &&
-    appendSourceStories(
-      rows,
-      sources,
-      records,
-      options.generated,
-      delivery,
-      engineering ? options.document : undefined,
-    );
+    sources && appendSourceStories(rows, sources, records, delivery);
   appendDetails(rows, options, sourceIndex, delivery);
   for (const row of rows) {
     row.terms = row.terms.map((term) => term.toLowerCase());
@@ -107,7 +97,6 @@ function appendDetails(
   {
     records,
     engineering = true,
-    generated,
     progress,
     diagnostics,
     inbox,
@@ -121,7 +110,6 @@ function appendDetails(
   const stepsByLocation = new Map<string, StorySearchResult>();
   for (const flow of records.flows) {
     const { flowId, flowTitle } = flow;
-    if (generated?.has(flowId)) continue;
     const root = sourceIndex?.roots.get(flowId);
     if (root && !engineering) continue;
     const structure = flow.source === 'structural';
@@ -224,7 +212,7 @@ function appendDetails(
         unready: !structure && !!reason,
         terms: [
           label,
-          step.storyId !== flowId && !generated?.has(step.storyId)
+          step.storyId !== flowId
             ? (records.storyTitle(step.storyId) ?? '')
             : '',
           [actLabel, step.prerequisiteAlias].filter(Boolean).join(' '),
@@ -339,8 +327,7 @@ function appendDetails(
       destination: { kind: 'domain', id },
     });
     for (const story of stories) {
-      if (sourceIndex?.roots.has(story.id) || generated?.has(story.id))
-        continue;
+      if (sourceIndex?.roots.has(story.id)) continue;
       rows.push({
         id: JSON.stringify(['domain', id, story.id]),
         group: label,

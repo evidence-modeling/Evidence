@@ -3,13 +3,14 @@ import {
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
-import { createModelSession } from '@evidence/model-session';
+import { authoredStories } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   createPaymentSource,
   issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
+import { createModelSession } from '@evidence/model-session';
 
 it('maintains an explicit query index in one undo step and respects an authored role restriction', () => {
   const document = createProcurementModel();

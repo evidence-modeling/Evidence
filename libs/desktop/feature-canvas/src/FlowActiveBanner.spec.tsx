@@ -1,11 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import {
-  createDomainGraph,
-  resolveStorySteps,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { createDomainGraph, resolveStorySteps } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import {
   computeFlowHighlight,
   computeFulfillmentLayout,

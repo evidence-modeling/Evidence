@@ -6,11 +6,8 @@ import {
   within,
 } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import {
-  createDomainGraph,
-  projectStoryFacts,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { createDomainGraph, projectStoryFacts } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { fieldFor } from '@evidence/fulfillment';
 import { reviewRoute } from '@evidence/desktop-testing/liveDelivery';
 import {

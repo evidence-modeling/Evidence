@@ -7,7 +7,7 @@ import {
   semanticQueryOf,
   semanticTermEntityIds,
   storyStepLocationSchema,
-  storySources,
+  selectStoryPlans,
   resolveStoryTraces,
   type DomainGraph,
   indexGlossaryDiagnostics,
@@ -95,7 +95,7 @@ describe('procurement business glossary', () => {
       objectRef: sign!.objectRef,
       scope: 'authorized',
     });
-    const set = storySources(model);
+    const set = selectStoryPlans(model);
     const records = createWorkspaceSearchRecords(
       createDomainGraph(model),
       resolveStoryTraces(model),

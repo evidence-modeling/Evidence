@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
 import type { StoryPlaybackController } from '../../state/useStoryPlayback';
-import { disputeStepIn } from '../../state/disputeStepIn';
+import { disputeStepIn, reviewStepIn } from '../../state/disputeStepIn';
 import {
   DisputePlaybackPane,
   type ProjectedDispute,
@@ -66,7 +66,7 @@ export function useStoryDrawerDisputes({
   }>();
   const disputesByStep = new Map<number, NonNullable<Disputes>[number][]>();
   for (const dispute of disputes ?? []) {
-    const target = disputeStepIn(scenes, dispute);
+    const target = disputeStepIn(scenes, dispute, flowId);
     if (!target) continue;
     const items = disputesByStep.get(target.stepIndex) ?? [];
     items.push(dispute);
@@ -87,7 +87,7 @@ export function useStoryDrawerDisputes({
             result = await onReviewRequest(
               {
                 kind: 'dispute',
-                targetStepRef: { storyId: scene.storyId, stepId: scene.stepId },
+                targetStepRef: { storyId: flowId, stepId: request.stepRef },
                 fieldName,
               },
               scene,
@@ -155,9 +155,7 @@ export function useStoryDrawerDisputes({
                 return;
               }
               const { storyId, stepId } = source;
-              const target = scenes.find(
-                (item) => item.storyId === storyId && item.stepId === stepId,
-              );
+              const target = reviewStepIn(scenes, source, flowId);
               if (target) jumpToScene(target.stepIndex);
               else onOpenPrerequisite?.(storyId, stepId);
             }}

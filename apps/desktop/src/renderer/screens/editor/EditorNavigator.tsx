@@ -64,8 +64,7 @@ export function EditorNavigator({
         <FlowNavigatorRail
           engineering={surfaces.canvasLens === 'engineering'}
           sources={{
-            set: sources.set,
-            generated: sources.generated,
+            plans: sources.plans,
             current: sources.current,
             lines: sources.lines,
             sectionId: sources.sectionId,

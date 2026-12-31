@@ -3,7 +3,7 @@ import type { EditorClient } from '@evidence/model-session/view';
 import type { DomainModelDocument } from '@evidence/schema';
 import { Button, Checkbox, WorkbenchDialog } from '@evidence/desktop-ui-kit';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import { deliverySources } from '../../model/deliveryStories';
+import { storyExecutionPlan } from '@evidence/model-core';
 
 export function StoryDeleteDialog({
   session,
@@ -20,8 +20,9 @@ export function StoryDeleteDialog({
   disabled: boolean;
   onClose: () => void;
 }) {
-  const source = deliverySources(document)!.byId.get(storyId);
-  const business = source?.type === 'business_story' ? source : undefined;
+  const plan = storyExecutionPlan(document, storyId);
+  const source = plan?.source;
+  const business = plan?.composite ? source : undefined;
   const [recycleDomainRefs, setDomains] = useState<string[]>([]);
   const [deleteCompositions, setCompositions] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -117,11 +118,10 @@ export function StoryDeleteDialog({
       </WorkbenchDialog>
     );
   const names = new Map(
-    [
-      ...document.entities,
-      ...document.rules,
-      ...deliverySources(document)!.byId.values(),
-    ].map((s) => [s.id, 'label' in s ? s.label : s.title]),
+    [...document.entities, ...document.rules, ...document.stories].map((s) => [
+      s.id,
+      'label' in s ? s.label : s.title,
+    ]),
   );
   const removed = new Set(impact.removedIds);
   const lost = analysis.reviewRoutes.filter(

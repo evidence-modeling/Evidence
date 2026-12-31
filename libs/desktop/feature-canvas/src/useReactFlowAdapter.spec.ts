@@ -8,11 +8,8 @@ import {
   computeFulfillmentLayout,
   isContextNodeType,
 } from '@evidence/canvas-interaction';
-import {
-  createDomainGraph,
-  resolveStorySteps,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { createDomainGraph, resolveStorySteps } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { createEmptyDomainModel } from '@evidence/schema';

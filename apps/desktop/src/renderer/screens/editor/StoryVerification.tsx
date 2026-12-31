@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { storyExecutionRef } from '@evidence/model-core';
 import {
   readStory,
   storyQueryPolicy,
@@ -30,23 +29,23 @@ export function useStoryVerification(
     state.runtimeConnected && state.persistence.kind !== 'conflict'
       ? state.persistenceId
       : undefined;
-  const flowId = sources.current?.id;
+  const flowId = sources.error ? undefined : sources.current?.id;
   const [savedFrom, setSavedFrom] = useState<{
     flowId: string;
     revision: number;
   }>();
-  const { lines, plan } = sources;
+  const { lines } = sources;
   const references = useMemo(() => {
     const byRef = new Map<string, SourceLine>();
     const byLine = new Map<string, string>();
     for (const line of lines) {
       if (!line.operation) continue;
-      const ref = plan ? storyExecutionRef(plan, line.key) : line.key;
+      const ref = line.operation.row.ref;
       byRef.set(ref, line);
       byLine.set(line.key, ref);
     }
     return { byRef, byLine };
-  }, [plan, lines]);
+  }, [lines]);
   const through = boundary && references.byLine.get(boundary.key);
   const scope = storyQueryScope(handle, rootPath, revision);
   const whole = useQuery({

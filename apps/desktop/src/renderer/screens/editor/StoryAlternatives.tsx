@@ -321,7 +321,7 @@ function Breach({
             )
         : skipToken,
   });
-  if (!request)
+  if (!scope.requests.length)
     return (
       <p>当前故事没有可单独推演的履约申请。未定义的情况可以补充为分支。</p>
     );
@@ -333,7 +333,7 @@ function Breach({
       </label>
       <SelectField
         id={id}
-        value={String(index)}
+        value={request ? String(index) : ''}
         className="min-w-0"
         onValueChange={(value) => {
           setIndex(Number(value));
@@ -346,7 +346,7 @@ function Breach({
           </SelectItem>
         ))}
       </SelectField>
-      {request.sceneId && (
+      {request?.sceneId && (
         <p className="text-muted-foreground">
           仅推演本次引用的「{request.flow.flowTitle}」，不含其他分幕。
         </p>
@@ -380,7 +380,8 @@ function Breach({
       {trial.isError && (
         <TrialError error={trial.error} retry={() => void trial.refetch()} />
       )}
-      {trigger &&
+      {request &&
+        trigger &&
         result &&
         !trial.isFetching &&
         !trial.isError &&
@@ -416,15 +417,15 @@ function Breach({
 
 function Panel({ state, sources, line, onClose, modeling }: Props) {
   const { document, graph, flows } = state;
-  const { lines, current, set } = sources;
+  const { lines, current } = sources;
   const scope = useMemo(
     () =>
       alternativeScope(
         { document, graph, flows },
-        { lines, current, set },
+        { lines, current },
         line.key,
       ),
-    [document, graph, flows, lines, current, set, line.key],
+    [document, graph, flows, lines, current, line.key],
   );
   const [action, setAction] = useState<Action>(
     scope?.choices.length

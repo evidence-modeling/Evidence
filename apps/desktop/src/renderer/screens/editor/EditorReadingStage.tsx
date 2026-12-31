@@ -8,7 +8,11 @@ import {
   gapSlotPrompt,
 } from '@evidence/desktop-feature-canvas';
 import { BookOpen } from 'lucide-react';
-import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
+import {
+  storyProjectionStepKey,
+  storyTarget,
+  type StoryScene,
+} from '@evidence/model-core';
 import type { Assumption } from '@evidence/schema';
 import { rehearsalReviewScope, type ReviewPromptScope } from './reviewRouting';
 import { rehearsalPrompt } from './rehearsalPrompt';
@@ -662,12 +666,12 @@ export function EditorReadingStage({
         onSelectTriageItem={reviews.openTriageItem}
         revealOnGraph={canvas.revealOnGraph}
         onOpenPrerequisite={(storyId, stepId) => {
-          const step = playback.localFlows
-            .find(({ flowId }) => flowId === storyId)
-            ?.steps.find(
-              (candidate) =>
-                candidate.origin === 'local' && candidate.stepId === stepId,
-            );
+          const target = storyTarget(state.document, storyId, stepId);
+          const step =
+            target &&
+            playback.localFlows
+              .find(({ flowId }) => flowId === storyId)
+              ?.steps.find(({ ref }) => ref === target.ref);
           if (step) playback.navigateStory(storyId, step.sequence, '前置事实');
         }}
       />

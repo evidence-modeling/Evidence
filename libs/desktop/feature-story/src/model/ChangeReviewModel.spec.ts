@@ -1,10 +1,10 @@
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
 import {
   applyStoryCatalog,
-  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   catalogIds,
   createCatalogModel,
   createRehearsablePaymentModel,
@@ -66,7 +66,7 @@ describe('change review across model snapshots', () => {
     );
     const journey = impact.find(({ id }) => id === 'payment-journey');
     expect(journey).toMatchObject({
-      kind: 'business_story',
+      kind: 'story',
       change: 'affected',
     });
     expect(journey?.reason?.map(({ id }) => id)).toEqual([
@@ -161,8 +161,8 @@ describe('change review across model snapshots', () => {
     last.queryParams = { detail: true };
     const impact = reviewModelChanges(before, after);
     expect(impact).toMatchObject([
-      { kind: 'fulfillment_story', id: 'payment', change: 'modified' },
-      { kind: 'business_story', id: 'purchase', change: 'affected' },
+      { kind: 'story', id: 'payment', change: 'modified' },
+      { kind: 'story', id: 'purchase', change: 'affected' },
     ]);
     const [review, business] = reviewRehearsals(
       before,

@@ -4,19 +4,17 @@ import {
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
+import { applyStoryCatalog } from '@evidence/model-core';
 import {
-  applyStoryCatalog,
   storyExecutionIndex,
   storySources,
-} from '@evidence/model-core';
-import { createModelSession } from '@evidence/model-session';
-import {
   catalogIds,
   createCatalogModel,
   createProcurementModel,
   createPaymentSource,
   issueScene,
 } from '@evidence/model-core/testing';
+import { createModelSession } from '@evidence/model-session';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { StrictMode, useState } from 'react';
 import {

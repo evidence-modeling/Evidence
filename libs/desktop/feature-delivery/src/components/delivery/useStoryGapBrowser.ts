@@ -45,15 +45,10 @@ export function useStoryGapBrowser({
 }) {
   const sources = deliverySources(document);
   const operations = deliveryOperations(occurrences, document);
-  const instances = useMemo(() => {
-    const rows = contractRows(analysis, 'stories', occurrences, operations);
-    return sources?.generated.size
-      ? rows.filter(
-          ({ target }) =>
-            !target.storyId || !sources.generated.has(target.storyId),
-        )
-      : rows;
-  }, [analysis, occurrences, operations, sources]);
+  const instances = useMemo(
+    () => contractRows(analysis, 'stories', occurrences, operations),
+    [analysis, occurrences, operations],
+  );
   const rows = useMemo(
     () =>
       mode === 'stories'

@@ -10,7 +10,7 @@ import {
   createDomainGraph,
   createWorkspaceSearchRecords,
   indexGlossaryRoutes,
-  storySources,
+  selectStoryPlans,
 } from '@evidence/model-core';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ function props(workspaceId: string) {
   return {
     open: true,
     records: createWorkspaceSearchRecords(createDomainGraph(document), []),
-    storySet: storySources(document),
+    plans: selectStoryPlans(document),
     diagnostics: null,
     projectName: '采购',
     workspaceId,
@@ -101,13 +101,13 @@ describe('业务概念词典', () => {
         },
       ],
     });
-    const storySet = storySources(model);
+    const plans = selectStoryPlans(model);
     const locate = vi.fn();
     render(
       <ConceptGlossaryDialog
         {...props('domain-read')}
         records={createWorkspaceSearchRecords(createDomainGraph(model), [])}
-        storySet={storySet}
+        plans={plans}
         canViewContract={({ stepKey }) =>
           stepKey === 'publisher-access#inspect'
         }

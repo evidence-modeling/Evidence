@@ -1,48 +1,32 @@
 import {
   buildStoryFlowGroups,
+  type StoryExecutionPlan,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
-import type { DomainStoryAST, StorySet } from '@evidence/schema';
+import type { DomainStoryAST, Story } from '@evidence/schema';
 import type { StorySearchFilter } from '../../model/storySearch';
 import type { FlowNavigatorTreeRow } from './FlowNavigatorStoryTree';
 
-export type SourceStory = StorySet[keyof StorySet][number];
+export type SourceStory = Story;
 
 // Keep execution targets for expansion, never as additional destinations.
 export function storyNavigation(
-  set: StorySet | undefined,
-  generated: ReadonlySet<string> | undefined,
+  plans: readonly StoryExecutionPlan[] | undefined,
   stories: readonly DomainStoryAST[],
   journeys: readonly FlowScenarioTrace[],
   structural: readonly FlowScenarioTrace[],
   filter: StorySearchFilter,
 ) {
-  const byId = new Map<string, SourceStory>();
-  const authored: SourceStory[] = [];
+  const byId = new Map<string, StoryExecutionPlan>();
+  const authored: Story[] = [];
   const breach = filter === 'breach';
-  if (set) {
-    for (const group of [
-      set.businessStories,
-      set.domainStories,
-      set.fulfillmentStories,
-    ]) {
-      for (const story of group) {
-        byId.set(story.id, story);
-        if (generated?.has(story.id)) continue;
-        if (
-          breach &&
-          !(
-            story.type === 'fulfillment_story' && story.kind === 'breach_branch'
-          )
-        )
-          continue;
-        authored.push(story);
-      }
-    }
+  for (const plan of plans ?? []) {
+    byId.set(plan.storyId, plan);
+    if (!breach || plan.source.kind === 'breach_branch')
+      authored.push(plan.source);
   }
-  // Graph-only drafts and structural previews can still be opened when no
-  // source exists. A projection must never compete with its source row.
-  const available = (id: string) => !byId.has(id) && !generated?.has(id);
+  // A projection must never compete with its source row.
+  const available = (id: string) => !byId.has(id);
   const byContext = new Map<string, FlowNavigatorTreeRow[]>();
   const projected = new Set<string>();
   let count = authored.length;

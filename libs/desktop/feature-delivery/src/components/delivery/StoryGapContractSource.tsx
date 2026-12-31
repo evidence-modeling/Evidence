@@ -3,7 +3,7 @@ import {
   type DeliveryOccurrenceIndex,
   type DeliveryStoryCall,
 } from '@evidence/acceptance-compiler';
-import { storyExecutionIndex, uniqueMatch } from '@evidence/model-core';
+import { queryPrograms, uniqueMatch } from '@evidence/model-core';
 import { rootEntries } from '@evidence/api/delivery';
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type {
@@ -122,7 +122,7 @@ export function StoryGapContractSource({
   const readStory =
     !authored?.scene &&
     document &&
-    storyExecutionIndex(document).readStories.find(
+    queryPrograms(document).find(
       (story) => !story.fulfillmentStoryRef && story.id === authored?.system.id,
     );
   const compiled = activeStory

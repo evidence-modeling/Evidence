@@ -31,15 +31,14 @@ import {
 import {
   createDomainGraph,
   resolveStorySteps,
-  storyExecutionIndex,
   createDiagnosticIndex,
 } from '@evidence/model-core';
+import { storyExecutionIndex, issueScene } from '@evidence/model-core/testing';
 import {
   createModelSession,
   type ModelSelection,
 } from '@evidence/model-session';
 import { createDesktopFixture } from '@evidence/desktop-testing';
-import { issueScene } from '@evidence/model-core/testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { CanvasViewport } from './CanvasViewport';
 import { canvasActionsFor } from './canvasSuggestions';

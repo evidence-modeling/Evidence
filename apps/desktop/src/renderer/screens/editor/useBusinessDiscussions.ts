@@ -55,9 +55,15 @@ function sameDecision(a?: StoredDecision, b?: StoredDecision) {
 
 export function isQuestionInFlow(
   item: WorkbenchBusinessQuestion,
-  stepRefs?: ReadonlySet<string>,
+  stepRefs: ReadonlySet<string> | undefined,
+  flowId: string,
 ) {
-  return !!stepRefs && item.steps.some(({ stepRef }) => stepRefs.has(stepRef));
+  return (
+    !!stepRefs &&
+    item.steps.some(
+      ({ storyId, stepRef }) => storyId === flowId && stepRefs.has(stepRef),
+    )
+  );
 }
 
 export function recommendBusinessQuestion(
@@ -85,10 +91,13 @@ export function recommendBusinessQuestion(
   let result: WorkbenchBusinessQuestion | undefined;
   let best = 0;
   for (const item of pending) {
-    const inStory = flowId && isQuestionInFlow(item, storySteps);
+    const inStory = flowId && isQuestionInFlow(item, storySteps, flowId);
     if (storyOnly && !inStory) continue;
     const matchingStep =
-      stepRef && item.steps.find((step) => step.stepRef === stepRef);
+      stepRef &&
+      item.steps.find(
+        (step) => step.storyId === flowId && step.stepRef === stepRef,
+      );
     const rank = matchingStep
       ? matchingStep.entityId === item.entityId
         ? 5

@@ -6,6 +6,7 @@ import type {
 import type { FlowPlaybackControls } from '@evidence/desktop-feature-canvas';
 import {
   storyActKeyOf,
+  storyTarget,
   type EntityStoryRef,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
@@ -39,7 +40,7 @@ function includesScope(flow: FlowScenarioTrace, scope: string | null) {
 export const useEditorPlayback = (
   state: EditorSessionState,
   surfaces: EditorSurfaces,
-  { issueStories, set: { businessStories } }: SourceStories,
+  { issueStories, plans }: SourceStories,
   contextKinds: ReadonlyMap<string, ContextKind>,
   terminalWorkObjectRefs: ReadonlySet<string>,
   analysis: StoryPlaybackOptions['analysis'],
@@ -355,7 +356,7 @@ export const useEditorPlayback = (
           flowId: flow.flowId,
           title: flow.flowTitle,
           sequence: step.sequence,
-          stepId: step.stepId,
+          stepId: step.ref,
           stepNumber: ++stepNumber,
           journey: flow.journey,
         });
@@ -367,7 +368,9 @@ export const useEditorPlayback = (
   const providersBySlot = useMemo(() => {
     const slots = new Map<string, EntityStoryRef[]>();
     const flowsById = new Map(localFlows.map((flow) => [flow.flowId, flow]));
-    for (const { assembly } of businessStories) {
+    for (const {
+      source: { composition: assembly },
+    } of plans) {
       if (!assembly) continue;
       for (const binding of assembly.roleBindings ?? []) {
         const key = canonicalStepRef(
@@ -375,22 +378,29 @@ export const useEditorPlayback = (
           binding.slotStepRef,
         );
         const provider = flowsById.get(binding.providerStoryId);
-        const first = provider?.steps.find(({ origin }) => origin === 'local');
-        if (!provider || !first) continue;
+        if (!provider) continue;
+        const target = storyTarget(
+          document,
+          provider.flowId,
+          binding.returnStepId,
+        );
+        const returned =
+          target && provider.steps.find(({ ref }) => ref === target.ref);
+        if (!returned) continue;
         const refs = slots.get(key) ?? [];
         if (!refs.some(({ flowId }) => flowId === provider.flowId))
           refs.push({
             flowId: provider.flowId,
             title: provider.flowTitle,
-            sequence: first.sequence,
-            stepNumber: 1,
-            stepId: first.stepId,
+            sequence: returned.sequence,
+            stepNumber: returned.sequence,
+            stepId: returned.ref,
           });
         slots.set(key, refs);
       }
     }
     return slots;
-  }, [localFlows, businessStories]);
+  }, [document, localFlows, plans]);
   const selectFork = useCallback(
     (fork: FlowForkChip) => {
       if (cursor && currentActor()?.getSnapshot().context.cursor === cursor)

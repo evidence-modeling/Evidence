@@ -1,6 +1,8 @@
 import { useLayoutEffect, useState } from 'react';
 import {
   resolveStoryTraces,
+  storyTarget,
+  uniqueMatch,
   storyProjectionStepKey,
 } from '@evidence/model-core';
 import { equalJsonData, type Assumption } from '@evidence/schema';
@@ -64,12 +66,20 @@ export function useReviewNavigation({
     source: StoryLocationSource = 'diagnostic',
   ) => {
     const flow = playback.localFlows.find((entry) => entry.flowId === flowId);
-    const step = flow?.steps.find(
-      (entry) =>
-        (flow.journey || entry.origin === 'local') &&
-        (sequence === undefined || entry.sequence === sequence) &&
-        (stepId === undefined || entry.stepId === stepId),
-    );
+    const target =
+      stepId === undefined
+        ? undefined
+        : storyTarget(state.document, flowId, stepId);
+    const step =
+      flow &&
+      uniqueMatch(
+        flow.steps.filter(
+          (entry) =>
+            (flow.journey || entry.origin === 'local') &&
+            (sequence === undefined || entry.sequence === sequence) &&
+            (stepId === undefined || entry.ref === target?.ref),
+        ),
+      );
     if ((sequence !== undefined || stepId !== undefined) && !step) return false;
     return playback.locate({ flowId, stepKey: step?.ref, engineering, source });
   };
@@ -190,24 +200,14 @@ export function useReviewNavigation({
     source: Pick<ReviewSource, 'storyId' | 'stepId' | 'fieldName'>,
     returnTo?: StoryLocation,
   ) => {
-    const flows = playback.localFlows;
-    const flow = [
-      flows.find(({ flowId }) => flowId === selectedFlowId),
-      ...flows,
-    ].find((candidate) =>
-      candidate?.steps.some(
-        (step) =>
-          step.storyId === source.storyId &&
-          step.stepId === source.stepId &&
-          (candidate.journey || step.origin === 'local'),
-      ),
+    const target = storyTarget(state.document, source.storyId, source.stepId);
+    if (!target) return;
+    const flow = uniqueMatch(
+      playback.localFlows.filter(({ flowId }) => flowId === source.storyId),
     );
-    const step = flow?.steps.find(
-      (entry) =>
-        entry.storyId === source.storyId &&
-        entry.stepId === source.stepId &&
-        (flow.journey || entry.origin === 'local'),
-    );
+    const step =
+      flow &&
+      uniqueMatch(flow.steps.filter((entry) => entry.ref === target.ref));
     if (!flow || !step) return;
     const returnTarget = review.subject?.target;
     const returnStep =

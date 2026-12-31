@@ -46,7 +46,7 @@ import {
   type LedgerGate,
   type SearchableLedgerRow,
 } from './entityLedgerProjection';
-import type { StorySet } from '@evidence/schema';
+import type { StoryExecutionPlan } from '@evidence/model-core';
 import { glossaryStorySources, searchGlossary } from './glossaryProjection';
 import type {
   GlossaryOccurrence,
@@ -67,7 +67,7 @@ interface ConceptGlossaryDialogProps {
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
   records: WorkspaceSearchRecords;
-  storySet: StorySet;
+  plans: readonly StoryExecutionPlan[];
   diagnostics: DiagnosticIndex | null;
   diagnosticsComplete?: boolean;
   diagnosticsNotice?: string | null;
@@ -113,15 +113,15 @@ export function ConceptGlossaryDialog(props: ConceptGlossaryDialogProps) {
   const {
     workspaceId,
     records,
-    storySet,
+    plans,
     diagnostics,
     diagnosticsComplete,
     routes,
   } = props;
   const getStories = useMemo(() => {
     let stories: WorkspaceSearchRecords['stories'] | undefined;
-    return () => (stories ??= glossaryStorySources(records, storySet));
-  }, [records, storySet]);
+    return () => (stories ??= glossaryStorySources(records, plans));
+  }, [records, plans]);
   const getListRows = useMemo(() => {
     let rows: SearchableLedgerRow[] | undefined;
     return (

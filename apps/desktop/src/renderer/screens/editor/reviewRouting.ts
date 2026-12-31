@@ -1,5 +1,8 @@
 import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
-import type { BusinessStoryProjection } from '@evidence/model-core';
+import {
+  uniqueMatch,
+  type BusinessStoryProjection,
+} from '@evidence/model-core';
 import type { StoryReviewFocus } from '@evidence/desktop-contracts/agentIpc';
 import type {
   ModelingWorkbenchReview,
@@ -122,13 +125,15 @@ export function commentReviewScope(
   const comments: Extract<ReviewTarget, { kind: 'comments' }>['comments'] = [];
   for (const [index, item] of focus.comments.entries()) {
     const stepKey = items?.[index]?.stepKey;
-    const step = flow.steps.find(
-      (step) =>
-        (flow.journey || step.origin === 'local') &&
-        step.storyId === item.storyId &&
-        step.stepId === item.stepId &&
-        step.entityId === item.workObjectRef &&
-        (stepKey ? step.ref === stepKey : step.sequence === item.stepSequence),
+    const step = uniqueMatch(
+      flow.steps.filter(
+        (step) =>
+          (flow.journey || step.origin === 'local') &&
+          step.storyId === item.storyId &&
+          step.stepId === item.stepId &&
+          step.entityId === item.workObjectRef &&
+          (!stepKey || step.ref === stepKey),
+      ),
     );
     if (!step) return;
     comments.push({

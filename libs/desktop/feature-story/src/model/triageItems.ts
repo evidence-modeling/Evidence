@@ -1,4 +1,8 @@
-import { indexStoryReview, type FlowScenarioTrace } from '@evidence/model-core';
+import {
+  indexStoryReview,
+  uniqueMatch,
+  type FlowScenarioTrace,
+} from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { disputeStepIn } from '../state/disputeStepIn';
 
@@ -25,9 +29,10 @@ export function buildTriage(
       ({ origin }) => flow.journey || origin === 'local',
     ),
   }));
-  const review = document.assumptions?.length
-    ? indexStoryReview(document)
-    : undefined;
+  const review =
+    document.assumptions?.length || document.disputes?.length
+      ? indexStoryReview(document)
+      : undefined;
   const inbox: TriageItem[] = [];
   const history: TriageItem[] = [];
   const byFlow = new Map<string, TriageItem[]>();
@@ -37,13 +42,14 @@ export function buildTriage(
     owner: string | undefined,
     findStep: (
       steps: FlowScenarioTrace['steps'],
+      flowId: string,
     ) => FlowScenarioTrace['steps'][number] | undefined,
   ) {
     const identity = JSON.stringify([item.kind, item.id]);
     if (seen.has(identity)) return;
     seen.add(identity);
     const targets = reviewable.flatMap(({ flowId, flowTitle, steps }) => {
-      const step = findStep(steps);
+      const step = findStep(steps, flowId);
       if (!step) return [];
       const target = {
         ...item,
@@ -57,7 +63,8 @@ export function buildTriage(
       byFlow.set(flowId, storyItems);
       return [target];
     });
-    const target = targets.find(({ flowId }) => flowId === owner) ?? targets[0];
+    const target =
+      targets.find(({ flowId }) => flowId === owner) ?? uniqueMatch(targets);
     if (target) (item.processed ? history : inbox).push(target);
   }
   for (const assumption of document.assumptions ?? []) {
@@ -69,12 +76,16 @@ export function buildTriage(
         processed: assumption.status !== 'ai_assumed',
       },
       assumption.targetRefs[0]?.storyId,
-      (steps) =>
-        steps.find((step) =>
+      (steps, flowId) => {
+        const matches = steps.filter((step) =>
           review
-            ?.ownAssumptions(step.storyId, step.stepId)
+            ?.ownAssumptions(flowId, step.ref)
             .some(({ id }) => id === assumption.id),
-        ),
+        );
+        return assumption.targetRefs.some(({ stepId }) => stepId !== undefined)
+          ? uniqueMatch(matches)
+          : matches[0];
+      },
     );
   }
   for (const dispute of document.disputes ?? []) {
@@ -87,7 +98,7 @@ export function buildTriage(
       },
       (dispute.fieldTarget?.targetStepRef ?? dispute.evidenceChain[0]?.stepRef)
         ?.storyId,
-      (steps) => disputeStepIn(steps, dispute),
+      (steps, flowId) => disputeStepIn(steps, dispute, flowId, review),
     );
   }
   for (const items of byFlow.values())

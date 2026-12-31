@@ -7,9 +7,7 @@ import {
   type CollapsedContextProjection,
 } from '@evidence/canvas-interaction';
 import {
-  resolveStorySteps,
-  storyExecutionIndex,
-  resolveJourney,
+  storyExecutionPlan,
   type FlowScenarioTrace,
   type DomainGraph,
 } from '@evidence/model-core';
@@ -38,38 +36,21 @@ export function useFlowHighlight({
         ({ flowId, traceDigest }) =>
           flowId === local.flowId && traceDigest === local.traceDigest,
       ) ?? local;
-    const { issueStories, businessStories } = storyExecutionIndex(document);
-    const story = issueStories.find((s) => s.id === selectedFlowId);
-    if (story)
-      return {
-        story,
-        trace,
-        resolvedSteps: resolveStorySteps(document, story.id),
-        localOnly: true,
-      };
-    if (trace.journey) {
-      const journey = businessStories.find(({ id }) => id === selectedFlowId);
-      const root = issueStories.find(
-        ({ id }) => id === journey?.assembly?.rootStoryRef,
-      );
-      if (journey && root)
-        return {
-          trace,
-          story: { ...root, id: journey.id, title: journey.title },
-          resolvedSteps: resolveJourney(document, journey.id).steps,
-        };
-    }
-    if (trace.source !== 'structural') return null;
-    const resolvedSteps = trace.steps.map((step) => ({
-      ...step,
-      id: step.stepId,
-      workObjectRef: step.entityId,
-      basedOn: [...step.basedOn],
-      values: { ...step.values },
-    }));
+    const plan = storyExecutionPlan(document, trace.flowId);
+    if (trace.source !== 'structural' && !plan) return null;
+    const resolvedSteps =
+      plan?.graph?.steps ??
+      trace.steps.map((step) => ({
+        ...step,
+        id: step.stepId,
+        workObjectRef: step.entityId,
+        basedOn: [...step.basedOn],
+        values: { ...step.values },
+      }));
     return {
       trace,
       resolvedSteps,
+      localOnly: !trace.journey && trace.source === 'authored',
       story: {
         type: 'story' as const,
         kind: trace.kind,

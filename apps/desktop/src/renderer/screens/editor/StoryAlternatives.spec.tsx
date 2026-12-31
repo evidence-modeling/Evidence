@@ -19,9 +19,9 @@ import {
   authoredStories,
   resolveStoryTraces,
   storyExecutionPlan,
-  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   createCatalogModel,
   createFinanceReplayFixture,
   fixtureRuleOfKind,

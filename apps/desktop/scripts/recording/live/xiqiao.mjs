@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { compileStoryCatalog } from '@evidence/model-core';
-import { storyOperation } from '@evidence/schema';
+import { selectStoryPlans } from '@evidence/model-core';
+import { createEmptyDomainModel } from '@evidence/schema';
 import {
   assertDefaultDelivery,
   openApi,
@@ -51,29 +51,22 @@ function purchase({ files, sources }, storyId) {
   }
   // Compile from disk, not the published report. This resolves inline steps,
   // nested calls and per-call value overrides with the same aliases as replay.
-  const projected = compileStoryCatalog([...sources.values()], {
+  const document = {
+    ...createEmptyDomainModel(files.get('model.json')?.value),
     entities: [...entities.values()],
     relationships,
-  });
-  const instances = new Map(
-    [...projected.domainStories, ...projected.fulfillmentStories].map((s) => [
-      s.id,
-      s,
-    ]),
-  );
-  const purchases = projected.businessStories.filter((s) =>
-    storyId !== undefined
-      ? s.id === storyId
-      : s.scenes.some((scene) => scene.kind === 'narrative') &&
-        s.scenes.some((scene) =>
-          instances
-            .get(scene.storyRef)
-            ?.steps.some(
-              (step) =>
-                storyOperation(step.operation).action === 'read' &&
-                step.entitlementRef,
-            ),
-        ),
+    rules: Array.from(files.values(), ({ value }) => value).filter(
+      (value) => value?.type === 'rule',
+    ),
+    stories: [...sources.values()],
+  };
+  const purchases = selectStoryPlans(document, { rootId: storyId }).filter(
+    (plan) =>
+      storyId !== undefined ||
+      (plan.timeline.some((line) => line.text !== undefined) &&
+        plan.rows.some(
+          (row) => row.action.action === 'read' && row.entitlementRef,
+        )),
   );
   assert.equal(
     purchases.length,
@@ -81,34 +74,27 @@ function purchase({ files, sources }, storyId) {
     'Expected one traceable subscription and reading experience',
   );
   const [plan] = purchases;
-  const story = sources.get(plan.id);
-  assert.equal(story?.provenance, 'simulation');
-  const operations = [];
-  let decision = -1;
-  for (const scene of plan.scenes) {
-    if (scene.kind === 'narrative') {
-      if (/考虑|决定|想了|犹豫/.test(scene.text)) decision = operations.length;
-      continue;
-    }
-    const instance = instances.get(scene.storyRef);
-    const resolve = (ref) =>
-      ref.startsWith('input.')
-        ? scene.bindings[ref.slice(6)]
-        : `${scene.id}#${ref.replace(`${instance.id}#`, '')}`;
-    for (const step of instance.steps) {
-      const objectRef = step.entityRef ?? step.evidenceRef;
-      operations.push({
-        ref: `${story.id}/${scene.id}#${step.id}`,
-        key: `${scene.id}#${step.id}`,
-        step: { ...step, objectRef, operation: storyOperation(step.operation) },
-        entity: entities.get(objectRef),
-        basedOn: (step.basedOn ?? []).map(resolve),
-        uses: Object.values(step.uses ?? {}).map(resolve),
-        entitlement: step.entitlementRef && resolve(step.entitlementRef),
-        target: step.targetRef && resolve(step.targetRef),
-      });
-    }
-  }
+  assert.deepEqual(plan.diagnostics, []);
+  const story = plan.source;
+  assert.equal(story.provenance, 'simulation');
+  const operations = plan.rows.map((row) => ({
+    ref: row.instanceId,
+    key: row.ref,
+    step: { ...row.step, objectRef: row.entityRef, operation: row.action },
+    entity: entities.get(row.entityRef),
+    basedOn: row.basedOn,
+    uses: Object.values(row.uses),
+    entitlement: row.entitlementRef,
+    target: row.targetRef,
+  }));
+  const decisionLine = plan.timeline.findLastIndex(
+    (line) => line.text && /考虑|决定|想了|犹豫/.test(line.text),
+  );
+  assert(decisionLine >= 0);
+  const earlier = new Set(
+    plan.timeline.slice(0, decisionLine).map((line) => line.id),
+  );
+  const decision = plan.rows.filter((row) => earlier.has(row.sceneId)).length;
   const before = operations.slice(0, decision);
   const reads = before.filter(
     ({ entity, step }) =>
@@ -137,7 +123,7 @@ function purchase({ files, sources }, storyId) {
       op.target,
   );
   assert(trial && reads.indexOf(trial) > reads.indexOf(intro));
-  return { story, operations, decision, trial, intro, scenes: plan.scenes };
+  return { story, operations, decision, trial, intro };
 }
 
 export function xiqiao(disk) {
@@ -219,13 +205,13 @@ function checkGrant({ operations, decision, intro, trial }, grant) {
 // Keep this outside the working copy; a model cannot supply its own access policy.
 export async function authorizeClassroom(workspace, disk, file) {
   const reports = await readReports(workspace);
-  const story = reports.stories.find((s) => s.title === '小林购买并阅读专栏');
+  const trace = purchase(disk);
+  const story = reports.stories.find((s) => s.id === trace.story.id);
   assert(
     story?.provenance === 'simulation' &&
       story.replay.provenance === 'simulation',
   );
   assert.equal(reports.source.modelId, disk.files.get('model.json').value.id);
-  const trace = purchase(disk, story.id);
   assert.equal(story.title, trace.story.title);
   assert.deepEqual(story.scenes, trace.story.scenes);
   const results = new Map(

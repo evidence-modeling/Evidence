@@ -8,7 +8,7 @@ import {
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorReview } from './useEditorReview';
-import { canonicalStepRef, digestCanonicalJson } from '@evidence/schema';
+import { digestCanonicalJson } from '@evidence/schema';
 import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
 import { isQuestionInFlow, useReviewReminders } from './useBusinessDiscussions';
 import type { ReviewDecision } from './storyQuestionRanking';
@@ -135,9 +135,7 @@ export function useWorkbenchTriage({
       flow &&
       new Set(
         flow.steps.flatMap((step) =>
-          flow.journey || step.origin === 'local'
-            ? [canonicalStepRef(step.storyId, step.stepId)]
-            : [],
+          flow.journey || step.origin === 'local' ? [step.ref] : [],
         ),
       );
     const rows: Array<
@@ -149,7 +147,7 @@ export function useWorkbenchTriage({
       ['answered', answered],
     ] as const) {
       for (const item of questions) {
-        if (!flowId || isQuestionInFlow(item, refs))
+        if (!flowId || isQuestionInFlow(item, refs, flowId))
           rows.push({ item, status });
       }
     }

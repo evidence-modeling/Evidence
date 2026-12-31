@@ -39,6 +39,9 @@ import type { RehearsalScope } from '@evidence/desktop-contracts/agentIpc';
 import {
   computeStoryProjectionDiff,
   createStoryIndex,
+  indexStoryReview,
+  storyProjectionStepKey,
+  uniqueMatch,
   rehearsalPrefixPrompt,
   rehearsalRangeOf,
 } from '@evidence/model-core';
@@ -289,15 +292,20 @@ export const StoryReviewStage = ({
   > = async (reviewRequest, scene) => {
     if (story.loading || story.stale || edits.revision() !== revision)
       return false;
-    const { targetStepRef, fieldName } = reviewRequest;
+    const { fieldName } = reviewRequest;
+    const review = indexStoryReview(document, graph);
     const findDispute = () =>
       edits
         .getDocument()
         .disputes?.find(
           ({ fieldTarget }) =>
-            fieldTarget?.targetStepRef.storyId === targetStepRef.storyId &&
-            fieldTarget?.targetStepRef.stepId === targetStepRef.stepId &&
-            fieldTarget?.fieldName === fieldName,
+            fieldTarget?.fieldName === fieldName &&
+            !!selectedFlowId &&
+            review.matches(
+              selectedFlowId,
+              { ...scene, ref: storyProjectionStepKey(scene) },
+              fieldTarget.targetStepRef,
+            ),
         );
     const existing = findDispute();
     if (existing) {
@@ -382,9 +390,8 @@ export const StoryReviewStage = ({
           : [];
       const stepKey = items?.[index]?.stepKey;
       const step = stepKey
-        ? matches.find(({ ref }) => ref === stepKey)
-        : (matches.find(({ sequence }) => sequence === comment.stepSequence) ??
-          (matches.length === 1 ? matches[0] : undefined));
+        ? uniqueMatch(matches.filter(({ ref }) => ref === stepKey))
+        : uniqueMatch(matches);
       if (
         step &&
         comment.comment.trim() &&
@@ -456,7 +463,12 @@ export const StoryReviewStage = ({
               modelActionsBlocked ||
               !analysis
             }
-            canReviseField={sourceFieldPermission(document, scene, entityRef)}
+            canReviseField={sourceFieldPermission(
+              document,
+              scene,
+              entityRef,
+              selectedFlowId,
+            )}
             lockRequestInput={quickMutate?.lockRequestInput}
             onDraft={onFieldDraft}
             resolveDebug={

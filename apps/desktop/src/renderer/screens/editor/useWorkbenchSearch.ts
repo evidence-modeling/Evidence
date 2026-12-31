@@ -75,9 +75,14 @@ export function useWorkbenchSearch({
   const storySearchIndex = useMemo(
     () =>
       buildStorySearchIndex({
-        sources: sources.set,
-        document: state.document,
-        generated: sources.generated,
+        // Show matches for the current story before its template or other callers.
+        sources:
+          sources.plan && sources.plan !== sources.plans[0]
+            ? [
+                sources.plan,
+                ...sources.plans.filter((plan) => plan !== sources.plan),
+              ]
+            : sources.plans,
         engineering,
         records: searchRecords,
         progress: flowProgress,
@@ -91,9 +96,9 @@ export function useWorkbenchSearch({
         supportingServices,
       }),
     [
-      sources.set,
+      sources.plans,
+      sources.plan,
       sources.domainStories,
-      sources.generated,
       engineering,
       searchRecords,
       flowProgress,
@@ -103,7 +108,6 @@ export function useWorkbenchSearch({
       contextLabels,
       contextKinds,
       supportingServices,
-      state.document,
     ],
   );
   const openSource = (

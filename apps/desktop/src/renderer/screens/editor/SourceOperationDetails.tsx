@@ -8,36 +8,13 @@ import type { SourceLine } from './useSourceStories';
 
 type Operation = NonNullable<SourceLine['operation']>;
 
-/** Resolve in this scene occurrence, never by the first matching story or resource type. */
-function occurrence(op: Operation, ref: string) {
-  const prefix = `${op.story.id}#`;
-  const local = ref.startsWith(prefix) ? ref.slice(prefix.length) : ref;
-  return local.startsWith('input.')
-    ? (op.bindings?.[local.slice(6)] ?? local)
-    : `${op.sceneId}#${local}`;
-}
-
 export function businessBasis(op: Operation, lines: readonly SourceLine[]) {
-  const { step } = op;
-  const refs = new Set<string>();
-  const add = (ref?: string) => {
-    if (ref) refs.add(occurrence(op, ref));
-  };
-  if (step.operation === 'issue') {
-    if (op.resolvedBasis) for (const ref of op.resolvedBasis) refs.add(ref);
-    else step.basedOn?.forEach(add);
-    for (const binding of Object.values(step.pathParameters ?? {}))
-      add(binding.stepRef);
-  }
-  if ('uses' in step) Object.values(step.uses ?? {}).forEach(add);
-  if ('parentRef' in step) add(step.parentRef);
-  if ('targetRef' in step) add(step.targetRef);
-  if ('entitlementRef' in step) add(step.entitlementRef);
+  const refs = new Set(op.row.dependencies);
   return lines.filter(
     (line): line is SourceLine & { operation: Operation } =>
       !!line.operation &&
       line.operation.sequence < op.sequence &&
-      refs.has(line.key),
+      refs.has(line.operation.row.ref),
   );
 }
 
@@ -48,10 +25,7 @@ function deliveryLinks(
 ) {
   const query =
     selected.step.operation === 'read' || selected.step.operation === 'list';
-  const subject =
-    query && 'entitlementRef' in selected.step && selected.step.entitlementRef
-      ? occurrence(selected, selected.step.entitlementRef)
-      : selected.ref;
+  const subject = selected.row.entitlementRef ?? selected.row.ref;
   const links: { request: Operation; write: Operation; receipt: Operation }[] =
     [];
   for (const receipt of steps.values()) {
@@ -62,9 +36,8 @@ function deliveryLinks(
     const entity = graph.getEntity(receipt.entityId);
     if (entity?.category !== 'evidence' || !entity.delivery) continue;
     const { resultUse, requestUse, resourceRef, requestRef } = entity.delivery;
-    const result = step.uses?.[resultUse];
-    if (!result) continue;
-    const writeRef = occurrence(receipt, result);
+    const writeRef = receipt.row.uses[resultUse];
+    if (!writeRef) continue;
     const write = steps.get(writeRef);
     if (
       !write ||
@@ -76,10 +49,11 @@ function deliveryLinks(
       expectedStoryRejectionStatus(write.step)
     )
       continue;
-    const order = write.step.uses?.[requestUse];
-    if (!order) continue;
-    const basis = occurrence(write, order);
-    if (subject !== write.ref && subject !== basis && subject !== receipt.ref)
+    const basis = write.row.uses[requestUse];
+    if (
+      !basis ||
+      (subject !== writeRef && subject !== basis && subject !== receipt.row.ref)
+    )
       continue;
     const request = steps.get(basis);
     if (
@@ -88,7 +62,7 @@ function deliveryLinks(
       request.entityId === requestRef &&
       !expectedStoryRejectionStatus(request.step) &&
       request.sequence < write.sequence &&
-      step.basedOn?.some((ref) => occurrence(receipt, ref) === basis)
+      receipt.row.basedOn.includes(basis)
     )
       links.push({ request, write, receipt });
   }
@@ -111,16 +85,16 @@ export function SourceOperationDetails({
   const rows: [string, ReactNode][] = [];
   const query = step.operation === 'read' || step.operation === 'list';
   const label = (id: string) => graph.getEntity(id)?.label ?? id;
-  const byRef = new Map(steps.map((item) => [item.ref, item]));
+  const byRef = new Map(steps.map((item) => [item.row.ref, item]));
   const reference = (ref: string) => {
     const source = byRef.get(ref);
-    if (!source || ref === op.ref) return <code>{ref}</code>;
+    if (!source || ref === op.row.ref) return <code>{ref}</code>;
     const values = 'values' in source.step ? source.step.values : undefined;
     return (
       <button
         type="button"
         className="text-start text-primary underline-offset-2 hover:underline"
-        onClick={() => onFollow(ref)}
+        onClick={() => onFollow(source.ref)}
       >
         {source.label} · <code>{ref}</code>
         {typeof values?.id === 'string' && ` · ${values.id}`}
@@ -156,12 +130,11 @@ export function SourceOperationDetails({
         ? `input.${actors[0][0]}`
         : '无唯一绑定，以回放身份为准',
     ]);
-  if ('targetRef' in step && step.targetRef)
-    rows.push(['目标实例', reference(occurrence(op, step.targetRef))]);
-  if ('parentRef' in step && step.parentRef)
-    rows.push(['上级实例', reference(occurrence(op, step.parentRef))]);
+  if (op.row.targetRef) rows.push(['目标实例', reference(op.row.targetRef)]);
+  if (op.row.parentRef) rows.push(['上级实例', reference(op.row.parentRef)]);
   const right = query && step.entitlementRef;
-  if (right) rows.push(['依据权益', reference(occurrence(op, right))]);
+  if (op.row.entitlementRef)
+    rows.push(['依据权益', reference(op.row.entitlementRef)]);
   if (step.asOf)
     rows.push(['业务时点', <time dateTime={step.asOf}>{step.asOf}</time>]);
   if (entity?.category === 'participant' && step.operation !== 'issue') {
@@ -189,14 +162,9 @@ export function SourceOperationDetails({
     rows.push(['拒绝反例', step.deniedActorRefs.map(label).join('、')]);
   const expected = expectedStoryRejectionStatus(step);
   if (expected) rows.push(['故事预期', `预期拒绝 ${expected}`]);
-  for (const [name, ref] of Object.entries(('uses' in step && step.uses) || {}))
-    rows.push([`事实 · ${name}`, reference(occurrence(op, ref))]);
-  if (step.operation === 'issue')
-    for (const ref of op.resolvedBasis ?? step.basedOn ?? [])
-      rows.push([
-        '凭证依据',
-        reference(op.resolvedBasis ? ref : occurrence(op, ref)),
-      ]);
+  for (const [name, ref] of Object.entries(op.row.uses))
+    rows.push([`事实 · ${name}`, reference(ref)]);
+  for (const ref of op.row.basedOn) rows.push(['凭证依据', reference(ref)]);
   function outputs(source: Operation) {
     if (source.step.operation !== 'issue') return;
     for (const field of graph.getEntity(source.entityId)?.attributes ?? []) {
@@ -240,11 +208,11 @@ export function SourceOperationDetails({
   }
   const links = deliveryLinks(graph, byRef, op);
   for (const { request, write, receipt } of links) {
-    rows.push(['履约请求', reference(request.ref)]);
+    rows.push(['履约请求', reference(request.row.ref)]);
     if (op !== request) outputs(request);
     rows.push(
-      ['资源写入', reference(write.ref)],
-      ['履约确认', reference(receipt.ref)],
+      ['资源写入', reference(write.row.ref)],
+      ['履约确认', reference(receipt.row.ref)],
     );
   }
   if (right && !links.length)

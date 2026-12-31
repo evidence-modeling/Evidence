@@ -66,7 +66,9 @@ export function ReadStoryRoles({
 }) {
   const [error, setError] = useState('');
   const model = session.getDocument();
-  const matched = bindings.filter((row) => row.routeId === routeId);
+  const matched = bindings.filter(
+    (row) => row.routeId === routeId && row.storyId === story.id,
+  );
   const checks = story.steps.filter((step) =>
     matched.some((row) => row.ref === story.id + '#' + step.id),
   );

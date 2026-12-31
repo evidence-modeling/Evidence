@@ -7,16 +7,10 @@ import type { StoryChangeReviewResult } from '@evidence/desktop-contracts/story'
 import {
   createDomainGraph,
   projectRehearsalFacts,
-  resolveJourney,
-  resolveStory,
-  storyExecutionIndex,
+  storyExecutionPlan,
   type DomainGraph,
 } from '@evidence/model-core';
-import {
-  canonicalStepRef,
-  equalJsonData,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
 import {
   reviewStorySources,
   type ChangeImpact,
@@ -63,86 +57,46 @@ interface ReplayReceipt {
   fields: Fields;
 }
 
-function receiptIndex(
-  graph: DomainGraph,
-  flow: ReviewStory | undefined,
-  sources: ReadonlyMap<string, ReviewStory>,
-) {
+function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
   const receipts = new Map<string, ReplayReceipt>();
   if (!flow) return receipts;
-  const flowId = flow.id;
-  let position = 0;
-  let expandIssues = false;
-  function recordSource(
-    system: Exclude<ReviewStory, { type: 'business_story' }>,
-    scene?: { id: string; title: string },
-  ) {
-    const prefix = scene ? `${flowId}/${scene.id}` : system.id;
-    for (const step of system.steps) {
-      position++;
-      if (step.operation === 'issue' && !scene) {
-        expandIssues = true;
-        continue;
-      }
-      const query = step.operation === 'read' || step.operation === 'list';
-      const operation = query
-        ? step.operation === 'list'
-          ? '读操作（列表）'
-          : '读操作（详情）'
-        : step.operation === 'issue'
-          ? '出具凭证'
-          : '领域样本';
-      receipts.set(canonicalStepRef(prefix, step.id), {
-        label: `${scene ? `${scene.title} · ` : ''}第 ${position} 步 · ${operation} · ${step.activity}`,
-        entityRef: 'entityRef' in step ? step.entityRef : step.evidenceRef,
-        fields: {
-          ...('values' in step && step.values),
-          ...step.expect,
-          '@asOf': step.asOf,
-          ...(query && {
-            '@query': step.queryParams,
-            '@scope': step.scope,
-            '@actor': step.actorRef,
-            '@denied': step.deniedActorRefs,
-            '@source':
-              step.operation === 'read' ? step.targetRef : step.parentRef,
-            '@link': step.halRel,
-            '@kind': step.readKind,
-            '@entitlement':
-              step.operation === 'read' ? step.entitlementRef : undefined,
-          }),
-        },
-      });
-    }
+  const plan = storyExecutionPlan(graph.document, flow.id);
+  if (!plan) return receipts;
+  if (plan.diagnostics.length) throw new Error(plan.diagnostics[0]!.message);
+  for (const [index, row] of plan.rows.entries()) {
+    const { step } = row;
+    if (!('operation' in step)) continue;
+    const position = index + 1;
+    const query = step.operation === 'read' || step.operation === 'list';
+    const operation = query
+      ? step.operation === 'list'
+        ? '读操作（列表）'
+        : '读操作（详情）'
+      : step.operation === 'issue'
+        ? '出具凭证'
+        : '领域样本';
+    receipts.set(plan.composite && !plan.graph ? row.instanceId : row.ref, {
+      label: `${plan.composite ? `${row.title} · ` : ''}第 ${position} 步 · ${operation} · ${step.activity}`,
+      entityRef: row.entityRef,
+      fields: {
+        ...(row.issue?.values ?? ('values' in step && step.values)),
+        ...step.expect,
+        '@asOf': step.asOf,
+        ...(query && {
+          '@query': step.queryParams,
+          '@scope': step.scope,
+          '@actor': step.actorRef,
+          '@denied': step.deniedActorRefs,
+          '@source': row.targetRef ?? row.parentRef,
+          '@link': step.halRel,
+          '@kind': step.readKind,
+          '@entitlement': row.entitlementRef,
+        }),
+      },
+    });
   }
-  if (flow.type === 'business_story') {
-    // Scene replay and graph expansion have different occurrence identities.
-    const { businessStories, readStories } = storyExecutionIndex(
-      graph.document,
-    );
-    if (
-      !flow.assembly ||
-      businessStories.some(({ id }) => id === flow.id) ||
-      readStories.some(
-        (read) => read.fulfillmentStoryRef === flow.assembly?.rootStoryRef,
-      )
-    ) {
-      for (const scene of flow.scenes) {
-        if (scene.kind === 'narrative') continue;
-        const source = sources.get(scene.storyRef);
-        if (source && source.type !== 'business_story')
-          recordSource(source, scene);
-      }
-      return receipts;
-    }
-  } else {
-    recordSource(flow);
-    if (!expandIssues) return receipts;
-  }
-  const expanded =
-    flow.type === 'business_story'
-      ? resolveJourney(graph.document, flow.id)
-      : resolveStory(graph.document, flow.id);
+  const expanded = plan.graph;
+  if (!expanded) return receipts;
   const facts = projectRehearsalFacts(graph, expanded);
   for (const fixture of expanded.fixtures)
     receipts.set(fixture.ref, {
@@ -151,10 +105,7 @@ function receiptIndex(
       fields: fixture.values,
     });
   for (const step of expanded.steps) {
-    const ordinal =
-      step.origin === 'local' && flow.type === 'fulfillment_story'
-        ? (step.sourcePosition ?? step.sequence)
-        : step.sequence;
+    const ordinal = step.sourcePosition ?? step.sequence;
     receipts.set(step.ref, {
       label: `第 ${ordinal} 步 · ${step.activity}`,
       entityRef: step.workObjectRef,
@@ -339,13 +290,10 @@ export function reviewRehearsals(
   ]);
   const impactedIds = new Set(impactedFlows.map(({ id }) => id));
   const result: RehearsalFlowChange[] = [];
-  const beforeGenerated = storyExecutionIndex(baseline).generated;
-  const afterGenerated = storyExecutionIndex(current).generated;
   let graphs: { before: DomainGraph; after: DomainGraph } | undefined;
   for (const id of ids) {
     const left = beforeFlows.get(id);
     const right = afterFlows.get(id);
-    if ((right ? afterGenerated : beforeGenerated).includes(id)) continue;
     const before = beforeReports.get(id);
     const after = afterReports.get(id);
     const failures = failureChanges(
@@ -380,8 +328,8 @@ export function reviewRehearsals(
         before: createDomainGraph(baseline),
         after: createDomainGraph(current),
       };
-      const a = receiptIndex(graphs.before, left, beforeFlows);
-      const b = receiptIndex(graphs.after, right, afterFlows);
+      const a = receiptIndex(graphs.before, left);
+      const b = receiptIndex(graphs.after, right);
       const computed = new Map(
         compiledReceipts?.map((receipt) => [receipt.stepRef, receipt]),
       );

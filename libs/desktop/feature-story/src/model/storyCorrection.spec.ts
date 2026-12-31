@@ -1,16 +1,13 @@
 import { expect, it } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
-  applyStoryCatalog,
-  authoredStories,
   storySources,
-} from '@evidence/model-core';
-import { createModelSession } from '@evidence/model-session';
-import {
   catalogIds,
   createCatalogModel,
   issueScene,
 } from '@evidence/model-core/testing';
+import { createModelSession } from '@evidence/model-session';
 import type { Story, StoryContent } from '@evidence/schema';
 import { storyCorrection } from './storyCorrection';
 
@@ -113,7 +110,7 @@ it('routes the business start time through asOf, and changes a field display nam
   const plan = storyCorrection(document, root.id, line);
   const clock = plan.targets.find((item) => item.id === 'field:started_at')!;
   expect(() => plan.preview(clock, 'instance', '2026-11-09T10:00:00Z')).toThrow(
-    'preceding fixture or step',
+    /next\.batch\.purchase#step-2 must not precede next\.batch\.purchase#step-1/,
   );
   const timestamp = '2026-11-10T07:30:00Z';
   const preview = plan.preview(clock, 'instance', timestamp);

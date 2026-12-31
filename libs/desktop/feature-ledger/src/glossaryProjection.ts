@@ -1,5 +1,6 @@
 import {
   semanticTermKey,
+  type StoryExecutionPlan,
   type GlossaryOccurrence,
   type GlossaryProjection,
   type GlossaryRouteIndex,
@@ -7,7 +8,6 @@ import {
   type GlossaryTerm,
   type WorkspaceSearchRecords,
 } from '@evidence/model-core';
-import { canonicalStepRef, type StorySet } from '@evidence/schema';
 
 export type StoryOccurrence = GlossaryOccurrence & {
   query?: {
@@ -21,50 +21,45 @@ export type StoryOccurrence = GlossaryOccurrence & {
  * stored directly among domain mutations rather than in the query index. */
 export function glossaryStorySources(
   records: WorkspaceSearchRecords,
-  sources: StorySet,
+  plans: readonly StoryExecutionPlan[],
 ): GlossaryStoryIndex {
   const index = records.stories;
   const reads = new Map<string, Map<string, StoryOccurrence>>();
   const issuePositions = new Map<string, number>();
-  for (const stories of [sources.domainStories, sources.fulfillmentStories]) {
-    for (const story of stories) {
-      let hasRead = false;
-      for (const [position, step] of story.steps.entries()) {
-        if (step.operation !== 'read' && step.operation !== 'list') {
-          if (hasRead && step.operation === 'issue')
-            issuePositions.set(
-              canonicalStepRef(story.id, step.id),
-              position + 1,
-            );
-          continue;
-        }
-        hasRead = true;
-        const entityId =
-          'entityRef' in step ? step.entityRef : step.evidenceRef;
-        const entity = records.entity(entityId);
-        if (!entity) continue;
-        const stepKey = canonicalStepRef(story.id, step.id);
-        let group = reads.get(entityId);
-        if (!group) reads.set(entityId, (group = new Map()));
-        group.set(stepKey, {
-          flowId: story.id,
-          storyId: story.id,
-          flowTitle: story.title,
-          stepKey,
-          authorStepRef: stepKey,
-          sourceKind: 'read',
-          read: true,
-          evidenceKind: 'read-only',
-          ordinal: position + 1,
-          entityId,
-          entityLabel: entity.label,
-          query: {
-            domain: story.type === 'domain_story',
-            operation: step.operation,
-            activity: step.activity,
-          },
-        });
+  for (const plan of plans) {
+    let hasRead = false;
+    for (const [position, row] of plan.rows.entries()) {
+      const { step, instanceId, ref: stepKey, entityRef: entityId } = row;
+      if (
+        !('operation' in step) ||
+        (step.operation !== 'read' && step.operation !== 'list')
+      ) {
+        if (hasRead) issuePositions.set(instanceId, position + 1);
+        continue;
       }
+      hasRead = true;
+      const entity = records.entity(entityId);
+      if (!entity) continue;
+      let group = reads.get(entityId);
+      if (!group) reads.set(entityId, (group = new Map()));
+      group.set(instanceId, {
+        flowId: plan.storyId,
+        storyId: row.storyId,
+        flowTitle: plan.title,
+        stepKey,
+        authorStepRef: row.alias,
+        sourceKind: 'read',
+        read: true,
+        evidenceKind: 'read-only',
+        ordinal: position + 1,
+        entityId,
+        entityLabel: entity.label,
+        query: {
+          domain: !!row.rootEntityRef,
+          operation: step.operation,
+          activity: step.activity,
+        },
+      });
     }
   }
   if (!reads.size) return index;
@@ -83,7 +78,7 @@ export function glossaryStorySources(
         for (const [index, entry] of entries.entries()) {
           if (entry.preview || entry.journey || entry.read) continue;
           const ordinal = issuePositions.get(
-            entry.authorStepRef ?? entry.stepKey,
+            entry.flowId + '/' + entry.stepKey,
           );
           if (ordinal === undefined || ordinal === entry.ordinal) continue;
           updated ??= entries.slice();
@@ -105,8 +100,9 @@ export function glossaryStorySources(
       else groups.set(item.flowId, [item]);
     };
     for (const entry of entries) {
-      const source = entry.read && queries.get(entry.stepKey);
-      if (source) queries.set(entry.stepKey, { ...entry, ...source });
+      const key = entry.flowId + '/' + entry.stepKey;
+      const source = entry.read && queries.get(key);
+      if (source) queries.set(key, { ...entry, ...source });
       else add(entry);
     }
     const captions = new Set(index.receiptSearchTerms.get(entityId));

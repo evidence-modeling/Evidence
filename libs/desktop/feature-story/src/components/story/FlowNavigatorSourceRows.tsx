@@ -5,7 +5,8 @@ import {
   DisclosureContent,
   ignoredCommandKey,
 } from '@evidence/desktop-ui-kit';
-import { canonicalStepRef, type StorySet } from '@evidence/schema';
+import type { StoryExecutionPlan } from '@evidence/model-core';
+import { storyReadingRows } from '../../model/storyReadingRows';
 import type { SourceStory } from './flowNavigatorNodeModel';
 import {
   chevronClass,
@@ -14,8 +15,7 @@ import {
 } from './flowNavigatorRailStyles';
 
 export type NavigatorSources = {
-  set: StorySet;
-  generated?: ReadonlySet<string>;
+  plans: readonly StoryExecutionPlan[];
   current?: SourceStory;
   lines?: readonly {
     key: string;
@@ -28,7 +28,7 @@ export type NavigatorSources = {
   open: (id: string, sectionId?: string, stepRef?: string) => boolean;
 };
 
-type SourceIndex = ReadonlyMap<string, SourceStory>;
+type SourceIndex = ReadonlyMap<string, StoryExecutionPlan>;
 
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const target = event.nativeEvent.composedPath()[0];
@@ -73,20 +73,6 @@ export function FlowNavigatorSections({
   focusedReading?: boolean;
 }) {
   const items: { key: string; title: string; sectionId?: string }[] = [];
-  function append(
-    target: SourceStory | undefined,
-    id: string,
-    sectionId?: string,
-  ) {
-    if (!target || target.type === 'business_story') return;
-    for (const step of target.steps) {
-      items.push({
-        key: canonicalStepRef(id, step.id),
-        title: step.activity,
-        sectionId,
-      });
-    }
-  }
   if (sources.lines && sources.current?.id === story.id) {
     for (const line of sources.lines)
       items.push({
@@ -94,17 +80,17 @@ export function FlowNavigatorSections({
         sectionId: line.sectionId,
         title: line.operation?.step.activity ?? line.text,
       });
-  } else if (story.type === 'business_story') {
-    for (const scene of story.scenes) {
-      if (scene.kind === 'narrative' || !byId.has(scene.storyRef)) {
+  } else {
+    const plan = byId.get(story.id);
+    if (plan)
+      for (const entry of storyReadingRows(plan)) {
         items.push({
-          key: scene.id,
-          title: scene.kind === 'narrative' ? scene.text : scene.title,
-          sectionId: scene.sectionId,
+          key: 'text' in entry ? entry.id : entry.alias,
+          title: 'text' in entry ? entry.text : entry.step.activity,
+          sectionId: plan.composite ? entry.sectionId : undefined,
         });
-      } else append(byId.get(scene.storyRef), scene.id, scene.sectionId);
-    }
-  } else append(story, story.id);
+      }
+  }
   const activeKey =
     sources.current?.id === story.id
       ? (sources.stepRef ??

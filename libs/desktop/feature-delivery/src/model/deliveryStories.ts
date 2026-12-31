@@ -7,40 +7,22 @@ import type {
   LiveDeliveryPreview,
 } from '@evidence/desktop-contracts/delivery';
 
-import { storyExecutionIndex, uniqueMatch } from '@evidence/model-core';
+import {
+  selectStoryPlans,
+  type StoryExecutionPlan,
+  type StoryExecutionRow,
+} from '@evidence/model-core';
 import {
   canonicalStepRef,
-  type BusinessStory,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
-  type StorySet,
+  type Story,
 } from '@evidence/schema';
 
-type SystemStory = DomainStory | FulfillmentStory;
-type Scene = BusinessStory['scenes'][number];
 type Use = NonNullable<DeliveryReviewRoute['operationUses']>[number];
-
 interface SourceIndex {
-  byId: Map<string, BusinessStory | SystemStory>;
-  generated: Map<string, SystemStory>;
+  plans: StoryExecutionPlan[];
+  byId: Map<string, Story>;
   operations: WeakMap<DeliveryOccurrenceIndex, OperationFlows>;
-}
-
-function indexSources(set: StorySet, helpers: readonly string[]): SourceIndex {
-  const byId = new Map<string, BusinessStory | SystemStory>();
-  const generated = new Map<string, SystemStory>();
-  const hidden = new Set(helpers);
-  for (const story of set.businessStories) byId.set(story.id, story);
-  // Inline operations are selectable through the owning story, not as stories
-  // that can be reviewed or deleted independently.
-  for (const items of [set.domainStories, set.fulfillmentStories]) {
-    for (const story of items) {
-      if (hidden.has(story.id)) generated.set(story.id, story);
-      else byId.set(story.id, story);
-    }
-  }
-  return { byId, generated, operations: new WeakMap() };
 }
 
 const sources = new WeakMap<DomainModelDocument, SourceIndex>();
@@ -50,8 +32,12 @@ export function deliverySources(document?: DomainModelDocument) {
   if (!document) return;
   let index = sources.get(document);
   if (!index) {
-    const { sources: set, generated } = storyExecutionIndex(document);
-    index = indexSources(set, generated);
+    const plans = selectStoryPlans(document);
+    index = {
+      plans,
+      byId: new Map(plans.map(({ source }) => [source.id, source])),
+      operations: new WeakMap(),
+    };
     sources.set(document, index);
   }
   return index;
@@ -68,16 +54,27 @@ export interface DeliveryOperation {
   flowTitle: string;
   ref: string;
   sequence: number;
-  scene?: Scene;
+  scene?: { id: string; sectionId: string; title: string };
+  alias: string;
   sceneNumber?: number;
-  system: SystemStory;
+  system: Story;
   sourceTitle: string;
   sourceRef: string;
-  step: SystemStory['steps'][number];
+  step: ReturnType<typeof operationStep>;
   route?: DeliveryReviewRoute;
 }
 
+function operationStep({ step }: StoryExecutionRow) {
+  if ('operation' in step) return step;
+  return {
+    ...step,
+    operation: 'issue' as const,
+    evidenceRef: step.workObjectRef,
+  };
+}
+
 export function operationInstanceRef(use: Use) {
+  if (use.instanceId) return use.instanceId;
   return use.businessStoryId && use.sceneId
     ? `${use.businessStoryId}/${canonicalStepRef(use.sceneId, use.stepId)}`
     : canonicalStepRef(use.storyId, use.stepId);
@@ -103,13 +100,11 @@ export function operationRoutes(index: DeliveryOccurrenceIndex) {
   for (const route of index.routes.values()) {
     for (const use of route.operationUses ?? []) {
       if (use.origin !== 'explicit') continue;
-      bind(operationInstanceRef(use), route);
-      if (use.businessStoryId)
-        bind(canonicalStepRef(use.storyId, use.stepId), route);
+      if (use.instanceId) bind(use.instanceId, route);
     }
   }
   for (const { location, route } of index.readCalls())
-    bind(location.stepKey, route);
+    bind(location.flowId + '/' + location.stepKey, route);
   bindings.set(index, routes);
   return routes;
 }
@@ -124,34 +119,7 @@ export function deliverySourceRefs(
   const flow = deliveryOperations(index, document).get(id);
   const refs = new Map<string, string>();
   if (!flow) return refs;
-  for (const { scene, step, ref } of flow.steps.values()) {
-    refs.set(canonicalStepRef(scene?.id ?? id, step.id), ref);
-  }
-  const business = deliverySources(document)?.byId.get(id);
-  if (flow.kind !== 'assembly' || business?.type !== 'business_story')
-    return refs;
-  const assembly = business.assembly;
-  const bound = uniqueMatch(index.flows.get(id));
-  if (!assembly || !bound) return refs;
-  // Only the matching provider return represents the root's authored slot.
-  for (const binding of assembly.roleBindings ?? []) {
-    const { slotStepRef, providerStoryId, returnStepId } = binding;
-    const root = assembly.rootStoryRef;
-    if (slotStepRef.includes('#') && !slotStepRef.startsWith(`${root}#`))
-      continue;
-    const slot = slotStepRef.slice(slotStepRef.indexOf('#') + 1);
-    const returned = uniqueMatch(
-      bound.steps.filter(
-        ({ storyId, stepId, callStack }) =>
-          storyId === providerStoryId &&
-          stepId === returnStepId &&
-          callStack?.length === 1 &&
-          callStack[0]?.parentStoryId === root &&
-          callStack[0].slotStepId === slot,
-      ),
-    );
-    if (returned) refs.set(canonicalStepRef('root', slot), returned.ref);
-  }
+  for (const { alias, ref } of flow.steps.values()) refs.set(alias, ref);
   return refs;
 }
 
@@ -167,77 +135,51 @@ export function deliveryOperations(
   if (cached) return cached;
   const flows: OperationFlows = new Map();
   const routes = operationRoutes(index);
-  for (const source of sources.byId.values()) {
-    const id = source.id;
+  for (const plan of sources.plans) {
+    const { storyId: id, title: flowTitle } = plan;
     const steps = new Map<string, DeliveryOperation>();
-    const compiled = index.compiledSteps.get(id);
-    const bound = index.storySteps.get(id);
-    // An assembly can compile its prerequisites and root using their system
-    // keys. Keep the compiler's exact keys; aliases stay in the expanded index.
-    const assembled =
-      source.type === 'business_story' &&
-      source.assembly &&
-      bound &&
-      !index.compiled
-        .get(id)
-        ?.some(({ steps }) =>
-          steps.some(({ ref }) => ref.startsWith(`${id}/`)),
-        );
-    const append = (
-      system: SystemStory,
-      scene?: Scene,
-      sceneNumber?: number,
-    ) => {
-      const inline = sources.generated.has(system.id);
-      for (const step of system.steps) {
-        const instanceRef = scene
-          ? `${id}/${canonicalStepRef(scene.id, step.id)}`
-          : canonicalStepRef(id, step.id);
-        const ref = assembled
-          ? canonicalStepRef(system.id, step.id)
-          : instanceRef;
-        if (assembled && !compiled?.has(ref) && !bound?.has(ref)) continue;
-        const route = routes.get(instanceRef);
-        steps.set(ref, {
-          flowId: id,
-          flowTitle: source.title,
-          ref,
-          sequence: steps.size + 1,
-          system,
-          sourceTitle: inline ? source.title : system.title,
-          sourceRef:
-            !scene || inline ? ref : canonicalStepRef(system.id, step.id),
-          step,
-          ...(scene && { scene, sceneNumber }),
-          ...(route && { route }),
-        });
-      }
-    };
-    if (source.type === 'business_story') {
-      let number = 0;
-      let section: string | undefined;
-      for (const scene of source.scenes) {
-        if (scene.sectionId !== section) {
-          section = scene.sectionId;
-          number++;
-        }
-        if (scene.kind === 'narrative') continue;
-        const system =
-          sources.byId.get(scene.storyRef) ??
-          sources.generated.get(scene.storyRef);
-        if (system && system.type !== 'business_story')
-          append(system, scene, number);
-      }
-    } else append(source);
-    flows.set(id, {
-      kind:
-        source.type !== 'business_story'
-          ? 'system'
-          : assembled
-            ? 'assembly'
-            : 'scenes',
-      steps,
-    });
+    const kind = !plan.composite
+      ? 'system'
+      : plan.route === 'graph'
+        ? 'assembly'
+        : 'scenes';
+    const sections = new Map(
+      plan.source.scenes.map(({ id }, i) => [id, i + 1]),
+    );
+    for (const row of plan.rows) {
+      const system = sources.byId.get(row.storyId)!;
+      const ref = kind === 'scenes' ? row.instanceId : row.ref;
+      const { sceneId, sectionId, title } = row;
+      const route = routes.get(row.instanceId);
+      // A prerequisite belongs to its own story unless actually bound or
+      // compiled as part of this invocation.
+      if (
+        kind === 'system' &&
+        system.id !== id &&
+        !route &&
+        !index.storySteps.get(id)?.has(ref) &&
+        !index.compiledSteps.get(id)?.has(ref)
+      )
+        continue;
+      steps.set(ref, {
+        flowId: id,
+        flowTitle,
+        ref,
+        alias: row.alias,
+        sequence: steps.size + 1,
+        system,
+        sourceTitle: system.title,
+        sourceRef:
+          system.id === id ? ref : canonicalStepRef(system.id, row.stepId),
+        step: operationStep(row),
+        ...(plan.composite && {
+          scene: { id: sceneId, sectionId, title },
+          sceneNumber: sections.get(sectionId),
+        }),
+        ...(route && { route }),
+      });
+    }
+    flows.set(id, { kind, steps });
   }
   sources.operations.set(index, flows);
   return flows;

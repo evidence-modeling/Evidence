@@ -199,21 +199,13 @@ export function FlowNavigatorRail({
   const navigation = useMemo(
     () =>
       storyNavigation(
-        sources?.set,
-        sources?.generated,
+        sources?.plans,
         stories,
         journeys,
         structuralFlows,
         browseFilter,
       ),
-    [
-      sources?.set,
-      sources?.generated,
-      stories,
-      journeys,
-      structuralFlows,
-      browseFilter,
-    ],
+    [sources?.plans, stories, journeys, structuralFlows, browseFilter],
   );
   const supportingDomains = [...(contextKinds ?? [])].flatMap(([id, kind]) =>
     kind === 'domain' && showAll && onOpenDomain
@@ -223,9 +215,7 @@ export function FlowNavigatorRail({
             label: contextLabels?.get(id) ?? id,
             stories: domainStories.filter(
               (story) =>
-                story.contextRef === id &&
-                !navigation.byId.has(story.id) &&
-                !sources?.generated?.has(story.id),
+                story.contextRef === id && !navigation.byId.has(story.id),
             ),
           },
         ]

@@ -1,7 +1,8 @@
+import { readingPlans } from '../../test-support/readingPlans';
 import {
   createDomainGraph,
   createWorkspaceSearchRecords,
-  storySources,
+  selectStoryPlans,
 } from '@evidence/model-core';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import {
@@ -188,7 +189,7 @@ it('indexes declared minor units but not ordinary integers or private text as so
   const index = buildStorySearchIndex({
     ...searchOptions,
     records: createWorkspaceSearchRecords(createDomainGraph(doc), []),
-    sources,
+    sources: readingPlans(createDesktopFixture(), sources),
   });
   const [payment] = searchStories(index, '12800.12');
   expect(payment?.label).toContain('12,800.12');
@@ -291,7 +292,7 @@ it('scopes repeated mixed scenes by alias alongside standalone sources in both l
   };
   const options = {
     ...searchOptions,
-    sources,
+    sources: readingPlans(createDesktopFixture(), sources),
     records: createWorkspaceSearchRecords(createDomainGraph(doc), [flow]),
   };
   const business = buildStorySearchIndex({ ...options, engineering: false });
@@ -352,7 +353,7 @@ it('scopes repeated mixed scenes by alias alongside standalone sources in both l
   }
   const hidden = buildStorySearchIndex({
     ...options,
-    generated: new Set(['purchase']),
+    sources: options.sources.filter((plan) => plan.storyId !== 'purchase'),
   });
   expect(
     searchStories(hidden, '查看合同').map((row) => row.destination),
@@ -383,7 +384,7 @@ it('merges projected fields, readiness and titles into one selectable authored o
   field.label = '约定交货截止时间';
   const options = {
     ...searchOptions,
-    sources: storySources(document),
+    sources: selectStoryPlans(document),
     records: createWorkspaceSearchRecords(createDomainGraph(document), [flow]),
     progress: new Map([
       [
@@ -464,7 +465,7 @@ it('allows draft read story search and exposes only uniquely bound GET destinati
     reviewRoutes: [route],
     readBindings: [binding],
   };
-  const options = { ...searchOptions, sources: storySources(doc), records };
+  const options = { ...searchOptions, sources: selectStoryPlans(doc), records };
   const draft = buildStorySearchIndex(options);
   expect(
     searchStories(draft, '查阅签署').map((row) => row.destination),

@@ -1,5 +1,6 @@
 import {
   indexStoryFlowSteps,
+  indexStoryReview,
   uniqueMatch,
   type FlowScenarioTrace,
   type FlowStepTrace,
@@ -168,23 +169,23 @@ function defaultStep(model: NavigationModel, flow: FlowScenarioTrace) {
   const steps = flow.journey
     ? flow.steps
     : flow.steps.filter(({ origin }) => origin === 'local');
+  const review =
+    model.document.disputes?.length || model.document.assumptions?.length
+      ? indexStoryReview(model.document)
+      : undefined;
   const disputed = new Set(
     model.document.disputes
       ?.filter(({ status }) => status !== 'accepted')
-      .map((dispute) => disputeStepIn(steps, dispute)),
+      .map((dispute) => disputeStepIn(steps, dispute, flow.flowId, review)),
   );
   const pending = steps.find(
     (step) =>
       disputed.has(step) ||
-      model.document.assumptions?.some(
-        ({ status, impact, targetRefs }) =>
-          status === 'ai_assumed' &&
-          impact === 'high' &&
-          targetRefs.some(
-            ({ storyId, stepId }) =>
-              storyId === step.storyId && (!stepId || stepId === step.stepId),
-          ),
-      ),
+      review
+        ?.ownAssumptions(flow.flowId, step.ref)
+        .some(
+          ({ status, impact }) => status === 'ai_assumed' && impact === 'high',
+        ),
   );
   return exactStoryStep(model, flow, (pending ?? steps[0])?.ref);
 }

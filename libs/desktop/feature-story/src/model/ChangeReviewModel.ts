@@ -1,16 +1,10 @@
 import type { StoryReviewBaseline } from '@evidence/desktop-contracts/story';
-import {
-  diffDomainModels,
-  storyExecutionIndex,
-  participantAccessRefs,
-} from '@evidence/model-core';
+import { diffDomainModels, participantAccessRefs } from '@evidence/model-core';
 import type { TurnCheckpoint } from '@evidence/model-session/view';
 import {
   equalJsonData,
-  type BusinessStory,
+  type Story,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
 } from '@evidence/schema';
 
 export interface ChangeReviewBaselineOption {
@@ -75,19 +69,11 @@ type NodeType =
   | 'flow'
   | 'assumption'
   | 'dispute';
-export type ReviewStory = BusinessStory | DomainStory | FulfillmentStory;
+export type ReviewStory = Story;
 export type ChangeImpactKind = 'object' | 'rule' | ReviewStory['type'];
 
 function indexSources(document: DomainModelDocument) {
-  const { sources } = storyExecutionIndex(document);
-  const index = new Map<string, ReviewStory>();
-  for (const stories of [
-    sources.businessStories,
-    sources.domainStories,
-    sources.fulfillmentStories,
-  ])
-    for (const story of stories) index.set(story.id, story);
-  return index;
+  return new Map(document.stories.map((story) => [story.id, story]));
 }
 
 export function reviewStorySources(
@@ -119,7 +105,7 @@ const storyFieldLabels: Record<string, string> = {
   queries: '读操作',
   steps: '步骤',
   scenes: '分幕',
-  assembly: '故事编排',
+  composition: '故事编排',
   rootStoryId: '主故事',
   title: '标题',
   description: '说明',
@@ -208,11 +194,8 @@ function dependencyIndex(
   for (const story of stories.values()) {
     const key = add('flow', story.id, story.title, story.type);
     for (const input of Object.values(story.inputs)) depend(key, entity(input));
-    if (story.type === 'business_story') {
-      for (const scene of story.scenes)
-        if (scene.kind !== 'narrative') depend(key, flow(scene.storyRef));
-      const assembly = story.assembly;
-      if (!assembly) continue;
+    const assembly = story.composition;
+    if (assembly) {
       depend(
         key,
         flow(assembly.rootStoryRef),
@@ -227,35 +210,43 @@ function dependencyIndex(
           flow(binding.providerStoryId),
           ...Object.values(binding.inputBindings).map(owner),
         );
-      continue;
     }
     depend(
       key,
       entity(story.contextRef),
+      entity(story.rootEntityRef),
       ...(story.prerequisites?.map(({ storyId }) => flow(storyId)) ?? []),
     );
-    for (const step of story.steps) {
-      depend(
-        key,
-        entity('entityRef' in step ? step.entityRef : step.evidenceRef),
-        entity(step.actorRef),
-        ...(step.deniedActorRefs?.map(entity) ?? []),
-      );
-      if ('targetRef' in step) depend(key, owner(step.targetRef));
-      if ('parentRef' in step) depend(key, owner(step.parentRef));
-      if (step.operation !== 'issue') continue;
-      depend(
-        key,
-        entity(step.targetActorRef),
-        ...(step.basedOn?.map(owner) ?? []),
-      );
-      for (const { stepRef } of Object.values(step.pathParameters ?? {}))
-        depend(key, owner(stepRef));
-    }
-    if (story.type === 'domain_story') {
-      depend(key, entity(story.rootEntityRef));
-      continue;
-    }
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (step.kind === 'reference') depend(key, flow(step.storyRef));
+        if (step.kind !== 'operation') continue;
+        depend(
+          key,
+          entity(step.objectRef),
+          entity(step.contextRef),
+          entity(step.rootEntityRef),
+          entity(step.actorRef),
+          ...(step.deniedActorRefs?.map(entity) ?? []),
+        );
+        if ('targetRef' in step) depend(key, owner(step.targetRef));
+        if ('parentRef' in step) depend(key, owner(step.parentRef));
+        if (
+          !(
+            'basedOn' in step ||
+            'targetActorRef' in step ||
+            'pathParameters' in step
+          )
+        )
+          continue;
+        depend(
+          key,
+          entity(step.targetActorRef),
+          ...(step.basedOn?.map(owner) ?? []),
+        );
+        for (const { stepRef } of Object.values(step.pathParameters ?? {}))
+          depend(key, owner(stepRef));
+      }
     depend(
       key,
       flow(story.forkedFrom?.storyId),
@@ -377,24 +368,5 @@ export function reviewModelChanges(
       }
     }
   }
-  const results = [...direct.values(), ...impacted.values()];
-  const beforeGenerated = storyExecutionIndex(baseline).generated;
-  const afterGenerated = storyExecutionIndex(current).generated;
-  if (!beforeGenerated.length && !afterGenerated.length) return results;
-  // Walk through inline operations to reach their owners, but never list
-  // compiler-generated steps as independently changed stories.
-  const visible = (subject: ImpactSubject) => {
-    if (subject.kind === 'object' || subject.kind === 'rule') return true;
-    const generated = sources.after.has(subject.id)
-      ? afterGenerated
-      : beforeGenerated;
-    return !generated.includes(subject.id);
-  };
-  return results.filter(visible).map((item) => {
-    if (!item.reason) return item;
-    const reason = item.reason.filter(visible);
-    if (reason.length) return { ...item, reason };
-    const { reason: _reason, ...change } = item;
-    return { ...change, change: 'modified', details: ['步骤'] };
-  });
+  return [...direct.values(), ...impacted.values()];
 }

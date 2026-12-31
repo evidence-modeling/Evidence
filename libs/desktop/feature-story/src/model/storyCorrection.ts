@@ -1,7 +1,10 @@
 import { analyzeRule } from '@evidence/cel';
 import {
   applyStoryCatalog,
-  authoredStories,
+  storyExecutionPlan,
+  storyTarget,
+  uniqueMatch,
+  type BusinessStoryStepContext,
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import { storyUsers, type OperatorCommand } from '@evidence/model-session/view';
@@ -10,8 +13,6 @@ import {
   isStoryValueOfType,
   type AttributeAST,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
   type RuleAST,
   type Story,
   type StoryContent,
@@ -28,7 +29,7 @@ type Line = {
     story?: { id: string };
     resolvedBasis?: readonly string[];
     entityId: string;
-    step: (DomainStory | FulfillmentStory)['steps'][number];
+    step: BusinessStoryStepContext['step'];
   };
 };
 type Target = { label: string; id: string } & (
@@ -57,39 +58,42 @@ interface Location {
   call?: Call;
 }
 
-// Match the complete occurrence, never split an alias on dots: dots are legal
-// inside authored IDs. Mixed-story operations get an extra inline call.
+// The path carries the actual reference IDs; a dot is legal inside an ID.
 function locate(
-  catalog: ReadonlyMap<string, Story>,
-  story: Story,
+  document: DomainModelDocument,
+  root: Story,
   line: Line,
-  path = '',
-  call?: Call,
 ): Location | undefined {
-  const { operation } = line;
-  for (const scene of story.scenes) {
-    for (const content of scene.steps) {
-      const alias = path ? `${path}.${content.id}` : content.id;
-      if (content.kind === 'reference') {
-        const key = operation?.sceneId ?? line.key;
-        if (key === alias || key.startsWith(`${alias}.`)) {
-          const source = catalog.get(content.storyRef)!;
-          const result = locate(catalog, source, line, alias, call ?? content);
-          if (result) return result;
-        }
-      } else if (content.kind === 'narrative') {
-        if (!operation && alias === line.key) return { story, content, call };
-      } else if (
-        operation &&
-        content.id === operation.step.id &&
-        content.objectRef === operation.entityId &&
-        (operation.sceneId === (path || story.id) ||
-          operation.sceneId === alias)
-      )
-        return { story, content, call };
-    }
-  }
-  return undefined;
+  const target = line.operation
+    ? storyTarget(document, root.id, line.key)
+    : uniqueMatch(
+        storyExecutionPlan(document, root.id)?.timeline.filter(
+          (entry) => entry.id === line.key && entry.text !== undefined,
+        ),
+      );
+  if (!target) return;
+  const story = document.stories.find(({ id }) => id === target.storyId);
+  if (!story) return;
+  const content = uniqueMatch(
+    story.scenes.flatMap(({ steps }) =>
+      steps.filter((step) => step.id === target.stepId),
+    ),
+  );
+  if (!content || content.kind === 'reference') return;
+  if (
+    line.operation &&
+    (content.kind !== 'operation' ||
+      content.objectRef !== line.operation.entityId ||
+      content.id !== line.operation.step.id)
+  )
+    return;
+  const first = target.path[0];
+  const call = root.scenes
+    .flatMap(({ steps }) => steps)
+    .find(
+      (step): step is Call => step.kind === 'reference' && step.id === first,
+    );
+  return { story, content, call };
 }
 
 function uses(rule: RuleAST, id: string) {
@@ -161,23 +165,13 @@ export function storyCorrection(
   storyId: string,
   line: Line,
 ): CorrectionPlanner {
-  const stories = authoredStories(document);
-  const catalog = new Map(stories.map((story) => [story.id, story]));
-  const root = catalog.get(storyId);
-  let location = root && locate(catalog, root, line);
-  const origin = line.operation?.resolvedBasis && line.operation.story?.id;
-  const inherited = !location && !!origin && origin !== storyId;
-  if (inherited) {
-    const owner = catalog.get(origin);
-    if (owner && line.operation)
-      location = locate(catalog, owner, {
-        ...line,
-        operation: { ...line.operation, sceneId: origin },
-      });
-  }
+  const stories = document.stories;
+  const root = stories.find(({ id }) => id === storyId);
+  const location = root && locate(document, root, line);
   if (!root || !location)
     throw new Error('找不到对应的原步骤，请重新选择故事。');
   const { story, content, call } = location;
+  const inherited = !call && story.id !== root.id;
   const targets: Target[] = [{ id: 'text', kind: 'text', label: '步骤叙述' }];
   const op = line.operation;
   if (op && content.kind === 'operation') {
