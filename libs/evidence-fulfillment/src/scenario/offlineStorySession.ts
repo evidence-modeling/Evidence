@@ -1005,7 +1005,6 @@ export function createOfflineStorySession(
       effects.domainInputs = values;
       effects.status = applied.status;
       if (!applied.ok) return rejection(step, applied);
-          !Object.hasOwn(values, applied.field)
       if (step.operation !== 'delete') {
         currentWrite.set(applied.id, `${scene.id}#${step.id}`);
         result = instance(type, applied.id, applied.values);

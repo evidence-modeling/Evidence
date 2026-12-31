@@ -103,13 +103,6 @@ function missingInputs(
   const items = scenes.flatMap(({ id, story }) =>
     story.steps.map((step) => ({ id, step })),
   );
-  const frontier =
-    gap.sceneId === undefined
-      ? 0
-      : items.findIndex(
-          ({ id, step }) => id === gap.sceneId && step.id === gap.stepId,
-        );
-  if (frontier < 0) return compilerFail(story.id, gap.message);
   return {
     storyId: story.id,
     ...(story.type !== 'business_story' && { template: true }),
@@ -120,7 +113,6 @@ function missingInputs(
     frontierCategory: 'example',
     frontierStepId: items[0]!.step.id,
     frontierStepSequence: 1,
-    frontierStepId: items[frontier]!.step.id,
     steps: items.map(({ id, step }, index) => ({
       stepKey: `${id}#${step.id}`,
       stepId: step.id,
@@ -139,9 +131,6 @@ function missingInputs(
               message,
             },
           ],
-                stepId: step.id,
-                entityId:
-                  'entityRef' in step ? step.entityRef : step.evidenceRef,
     })),
   };
 }
@@ -692,7 +681,6 @@ export function compileSceneFlow(
     const gap = replay.gaps[0]!;
     if (gap.code === 'input_missing')
       return { readiness: missingInputs(source, set, gap.message) };
-      return { readiness: missingInputs(source, set, gap) };
     return compilerFail(
       [source.id, gap.sceneId, gap.stepId].filter(Boolean).join('#'),
       gap.message,
