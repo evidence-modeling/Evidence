@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtureModel } from '../../tests/support/fixtures.js';
+import { applyStorySources, storySources } from '../story/storySources.js';
 import {
   resolveJourneyLineage,
   storyRehearsalValues,
@@ -114,6 +115,44 @@ function withInstanceOverrides(instanceOverrides: StoryInstanceOverrides) {
 }
 
 describe('journey lineage', () => {
+  it('preserves custom prose, repeated calls and instance values across source edits', () => {
+    const document = withInstanceOverrides({
+      label: '定金报价',
+      steps: { quote: { values: { unit_price_minor_units: 900 } } },
+    });
+    const authored = storySources(document);
+    const checkout = authored.businessStories.find(
+      ({ id }) => id === 'checkout',
+    )!;
+    checkout.scenes.unshift({
+      kind: 'narrative',
+      id: 'terms',
+      sectionId: 'contract',
+      title: '合同条款',
+      text: '定金和尾款分别支付。',
+    });
+    applyStorySources(document, authored);
+    expect(storySources(document).businessStories).toEqual(
+      authored.businessStories,
+    );
+    const { steps } = resolveJourneyLineage(document, checkout.id);
+    expect(steps[0]?.step.values.unit_price_minor_units).toBe(50);
+    expect(
+      storyRehearsalValues(steps[0]!, quote, document.rules),
+    ).toMatchObject({
+      unit_price_minor_units: 900,
+    });
+    expect(
+      steps
+        .filter((item) => item.storyId === provider.id)
+        .map((item) => item.ref),
+    ).toEqual([
+      'customer/@first/provider#receipt',
+      'customer/@second/provider#receipt',
+    ]);
+    expect(steps.at(-1)?.resolveRef('first')).toBe(steps[2]!.ref);
+    expect(steps.at(-1)?.resolveRef('second')).toBe(steps[3]!.ref);
+  });
   it('resolves a nested binding under a replacement, preserving the caller prefix and cutoff', () => {
     const document = model({
       ...journey,
