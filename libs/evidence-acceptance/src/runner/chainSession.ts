@@ -313,8 +313,6 @@ export async function startChainSession(
     signal.throwIfAborted();
     task?.throwIfAborted();
     if (busy) throw new Error('Another chain operation is in progress.');
-    if (resultUnknown)
-      throw new Error('执行结果未知，请先核对后端记录，再重新连接。');
     busy = true;
     invocationSignal = task ? AbortSignal.any([signal, task]) : signal;
     try {
@@ -331,6 +329,8 @@ export async function startChainSession(
       task?: AbortSignal,
     ) {
       return exclusive(async () => {
+        if (resultUnknown)
+          throw new Error('执行结果未知，请先核对后端记录，再重新连接。');
         const index = flow.steps.findIndex(({ ref }) => ref === stepRef);
         const step = flow.steps[index];
         if (!step) throw new Error('Unknown chain step.');
@@ -399,6 +399,7 @@ export async function startChainSession(
         active = replacement;
         receipts.clear();
         attemptedWrites.clear();
+        resultUnknown = false;
         caseReceipts.clear();
         roleOverrides.clear();
         await retired.close();
