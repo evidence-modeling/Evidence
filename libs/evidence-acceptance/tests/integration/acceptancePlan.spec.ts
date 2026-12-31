@@ -11,7 +11,8 @@ import { beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { buildDelivery, HAL_MEDIA_TYPE } from '@evidence/api';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { writeDirectoryAtomically } from '@evidence/model-io';
-import { digestOf, storyExecutionIndex } from '@evidence/model-core';
+import { digestOf } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import {
   acceptanceObligationPrefix,

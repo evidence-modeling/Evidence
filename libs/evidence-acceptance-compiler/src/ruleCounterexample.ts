@@ -16,6 +16,7 @@ import {
   type DomainModelDocument,
   type RuleCounterexample,
   type RuleRejectionContract,
+  type Story,
 } from '@evidence/schema';
 import { compilerFail } from './storyCompiler.js';
 import type { AcceptanceStep } from './types.js';
@@ -48,20 +49,18 @@ export function ruleCases(model: DomainModelDocument): RuleCase[] {
 export function sceneRuleCases(
   plan: StoryExecutionPlan,
   rules: readonly RuleCase[],
-  plans: ReadonlyMap<string, StoryExecutionPlan>,
+  stories: ReadonlyMap<string, Story>,
 ): RuleCase[] {
   return rules.flatMap((rule) => {
     if (rule.target.rootId === plan.storyId) return [rule];
-    const template = plans.get(rule.target.rootId)!;
+    const template = stories.get(rule.target.rootId)!;
     if (
-      template.composite ||
-      !Object.keys(template.source.inputs).length ||
-      rule.target.storyId !== template.storyId
+      !Object.keys(template.inputs).length ||
+      rule.target.storyId !== template.id
     )
       return [];
     return plan.rows.flatMap((target) =>
-      target.storyId === template.storyId &&
-      target.stepId === rule.target.stepId
+      target.storyId === template.id && target.stepId === rule.target.stepId
         ? [{ ...rule, target }]
         : [],
     );

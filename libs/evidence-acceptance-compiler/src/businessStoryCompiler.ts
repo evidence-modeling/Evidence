@@ -1,6 +1,6 @@
 import {
   allowedCallerRoleRefs,
-  bindDomainOperation,
+  bindPlanOperations,
   SHARED_REQUEST_IDS,
   type DeliveryRoute,
   type HypermediaGraph,
@@ -17,11 +17,7 @@ import {
   type BusinessStoryStepContext,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
-import type {
-  AggregateStory,
-  DomainModelDocument,
-  StorySet,
-} from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
 import { hasStrongDomainETag } from './domainStoryCompiler.js';
 import { bindCompiledExample } from './compiledExamples.js';
@@ -73,11 +69,8 @@ export interface StoryExecutionInputs {
 interface SceneCompilation {
   observeRules?: RuleObserver;
   model: DomainModelDocument;
-  set: StorySet;
-  domainStories: readonly AggregateStory[];
   routes: readonly DeliveryRoute[];
   readRoutes: ReadonlyMap<string, DeliveryRoute>;
-  queries: ReadonlyMap<string, DeliveryRoute>;
   responseSchemaOf: (key: string) => string | undefined;
   navigationOf: (id: string) => HypermediaGraph;
   asyncPoll: AcceptanceExecutionPolicy['acceptance']['asyncPoll'];
@@ -165,11 +158,8 @@ export function compileSceneFlow(
   plan: StoryExecutionPlan,
   {
     model,
-    set,
-    domainStories,
     routes,
     readRoutes,
-    queries,
     navigationOf,
     responseSchemaOf,
     asyncPoll,
@@ -188,7 +178,8 @@ export function compileSceneFlow(
   const { source, rows } = plan;
   if (plan.diagnostics.length)
     return compilerFail(source.id, plan.diagnostics[0]!.message);
-  let position = 0;
+  const { bindings } = bindPlanOperations(model, routes, plan);
+  const byExecutionRef = new Map(rows.map((row) => [row.ref, row]));
   const business = plan.composite;
   const steps: AcceptanceStep[] = [];
   const cases = new Map<string, StoryCase>();
@@ -228,15 +219,13 @@ export function compileSceneFlow(
   let discovery:
     | { discovered?: AcceptanceStep['navigation']; hasReader: boolean }
     | undefined;
-  const refOf = ({ scene, step }: BusinessStoryStepContext) => {
-    const row = rows[position];
-    if (row?.ref !== `${scene.id}#${step.id}`)
-      return compilerFail(
-        source.id,
-        `Unexpected story occurrence '${scene.id}#${step.id}'`,
-      );
-    return business ? row.instanceId : row.ref;
-  };
+  function rowOf({ scene, step }: BusinessStoryStepContext) {
+    const ref = `${scene.id}#${step.id}`;
+    return (
+      byExecutionRef.get(ref) ??
+      compilerFail(source.id, `Unexpected story occurrence '${ref}'`)
+    );
+  }
   const onPrepared: StoryRehearsalOptions['onPrepared'] = (
     supplied,
     runtime,
@@ -298,31 +287,8 @@ export function compileSceneFlow(
     for (const id of byId.keys()) add(id);
     flow.domainSeeds = [...lineage.seeds.values()];
   };
-  const projected = business
-    ? new Map(
-        set.businessStories
-          .find((story) => story.id === source.id)
-          ?.scenes.flatMap((scene) =>
-            scene.kind === 'narrative'
-              ? []
-              : [[scene.id, scene.storyRef] as const],
-          ),
-      )
-    : undefined;
-  function operationOf(
-    { scene, step }: BusinessStoryStepContext,
-    commandRouteId?: string,
-  ) {
-    const template = projected?.get(scene.id);
-    const storyId = template ?? scene.story.id;
-    const domain =
-      'entityRef' in step && domainStories.find((s) => s.id === storyId);
-    const operation = domain && domain.steps.find((s) => s.id === step.id);
-    if (domain && operation)
-      return bindDomainOperation(model, routes, domain, operation);
-    return commandRouteId
-      ? routes.find(({ id }) => id === commandRouteId)
-      : queries.get(`${storyId}#${step.id}`);
+  function operationOf(context: BusinessStoryStepContext) {
+    return bindings.get(rowOf(context).ref);
   }
   const beforeIssue: StoryRehearsalOptions['beforeIssue'] = (
     context,
@@ -330,10 +296,11 @@ export function compileSceneFlow(
     runtime,
     delivery,
   ) => {
-    const ref = refOf(context);
-    const route =
-      routes.find(({ id }) => id === command.routeId) ??
-      compilerFail(ref, 'Missing selected issue operation');
+    const row = rowOf(context);
+    const ref = business ? row.instanceId : row.ref;
+    const route = bindings.get(row.ref);
+    if (!route || route.id !== command.routeId)
+      return compilerFail(ref, 'Missing selected issue operation');
     navigation ??= createStoryNavigation(
       runtime,
       { routes, readRoutes, navigationOf, responseSchemaOf },
@@ -354,8 +321,8 @@ export function compileSceneFlow(
     const { step } = context;
     const origin: AcceptanceStepOrigin = {
       kind: 'story',
-      storyId: rows[position]!.storyId,
-      stepRef: rows[position]!.stepId,
+      storyId: row.storyId,
+      stepRef: row.stepId,
       ...(business && { journeyId: source.id }),
     };
     discovery = navigation.discoverAction(
@@ -384,7 +351,8 @@ export function compileSceneFlow(
       context;
     const { effects, issue } = observation;
     const { command } = effects;
-    const ref = refOf(context);
+    const row = rowOf(context);
+    const ref = business ? row.instanceId : row.ref;
     observeRules?.(
       source.id,
       ref,
@@ -394,7 +362,7 @@ export function compileSceneFlow(
     const query = step.operation === 'read' || step.operation === 'list';
     const domain = 'entityRef' in step;
     const route =
-      operationOf(context, command?.routeId) ??
+      bindings.get(row.ref) ??
       compilerFail(ref, 'Missing selected story operation');
     const status =
       result && 'kind' in result ? result.status : (effects.status ?? 200);
@@ -477,12 +445,12 @@ export function compileSceneFlow(
     const author = issue?.step;
     const provenance: AcceptanceStepOrigin = {
       kind: query ? 'read' : domain ? 'aggregate' : 'story',
-      storyId: rows[position]!.storyId,
-      stepRef: rows[position]!.stepId,
-      ...(author && {
-        sourceKind: author.origin,
-        callStack: author.callStack,
-        prerequisiteAlias: author.prerequisiteAlias,
+      storyId: row.storyId,
+      stepRef: row.stepId,
+      ...(step.operation === 'issue' && {
+        sourceKind: author?.origin ?? 'local',
+        callStack: author?.callStack,
+        prerequisiteAlias: author?.prerequisiteAlias,
       }),
       ...(business && { journeyId: source.id }),
     };
@@ -576,7 +544,9 @@ export function compileSceneFlow(
       ...(strong && { stepKind: query ? 'aggregate_read' : 'domain_write' }),
       ...(route.domainWrite?.requiresIfMatch &&
         previous && { ifMatchFrom: previous }),
-      ...(query && route.requiresAuth === false && { omitAuth: true }),
+      ...((status === 401 || (query && route.requiresAuth === false)) && {
+        omitAuth: true,
+      }),
       ...(instance && { responseSchemaRef: responseSchemaOf(route.entityKey) }),
       ...(created && { requiresLocation: true }),
       ...(created &&
@@ -656,7 +626,6 @@ export function compileSceneFlow(
       item,
       strong && status < 300 ? (rootId ?? instance?.id) : undefined,
     );
-    position++;
     discovery = undefined;
   };
   const replay = rehearsePlan(
@@ -692,7 +661,7 @@ export function compileSceneFlow(
     );
   }
   if (
-    position !== rows.length ||
+    byRef.size !== rows.length ||
     (probes && probes.results.length !== sceneRules.length)
   )
     return compilerFail(source.id, 'Incomplete story or counterexample replay');

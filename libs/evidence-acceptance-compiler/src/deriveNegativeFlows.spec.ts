@@ -296,6 +296,21 @@ it('rejects only the second nested payment and keeps the explicit template case 
     assertions: { '$.failedRuleRef': 'rule.minimum-quantity' },
   });
   validateAcceptancePlan(buildAcceptancePlan(model, suite));
+  const scoped = projectAcceptanceTests(model, undefined, 'split');
+  expect(scoped.flows.map((flow) => flow.id)).toEqual(['split', rejected.id]);
+  expect(scoped.flows[1]).toEqual(rejected);
+  const requested = scoped.flows[0]!.steps.filter(
+    ({ provenance }) =>
+      provenance?.stepRef === 'requested' && !provenance.purpose,
+  );
+  expect(requested.map(({ ref, inputs }) => [ref, inputs.quantity])).toEqual([
+    ['split/deposit.inner#requested', 1],
+    ['split/balance.inner#requested', 2],
+  ]);
+  expect(requested[1]!.dependencies).toContain('split/balance.inner#signed');
+  expect(requested[1]!.dependencies).not.toContain(
+    'split/deposit.inner#signed',
+  );
 });
 
 it.each(['requested', 'unknown.inner#requested', 'balance.inner#unknown'])(

@@ -4,10 +4,8 @@ import {
   type openWorkspace,
   type ResolvedWorkspaceConfig,
 } from '@evidence/model-io';
-import {
-  pendingAssumptionsOf,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { pendingAssumptionsOf, selectStoryPlans } from '@evidence/model-core';
+import { hasResourceWrites } from './workspaceIndex.js';
 import { publishStoryReports } from './storyReferences.js';
 import { simulationReadPolicy } from './simulationReadPolicy.js';
 import {
@@ -426,7 +424,7 @@ export async function renderDeliverables(
       {
         modelId: delivery.modelId,
         modelDigest: delivery.digests.model,
-        hasDomainStories: storyExecutionIndex(model).domainStories.length > 0,
+        hasDomainStories: hasResourceWrites(selectStoryPlans(model)),
         agents: options.effectiveConfig?.delivery.agentsMd ?? true,
         documentation: documentationFiles !== undefined,
       },

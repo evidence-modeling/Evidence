@@ -115,14 +115,12 @@ export function collectStoryReceipts(
   readiness?: FlowReadinessInput,
 ): {
   onStep: NonNullable<StoryRehearsalOptions['onStep']>;
-  sourceRefs: ReadonlyMap<string, string>;
   project(run: StoryRehearsal): Map<string, StoryScene>;
 } {
   const outputs = new Map<string, Output>();
   const fixtures: FlowFixtureTrace[] = [];
   const issues = new Map<string, Omit<FlowStepTrace, 'sequence'>>();
   const missing = new Map<string, number>();
-  const sourceRefs = new Map<string, string>();
   const onStep: NonNullable<StoryRehearsalOptions['onStep']> = (
     { scene, step },
     result,
@@ -132,7 +130,6 @@ export function collectStoryReceipts(
     const row = rows.get(ref);
     if (!row) return;
     const source = issue?.step;
-    if (source) sourceRefs.set(ref, source.ref);
     if (
       !row.output ||
       !result ||
@@ -242,13 +239,19 @@ export function collectStoryReceipts(
     for (const [index, result] of run.results.entries()) {
       const ref = canonicalStepRef(result.sceneId, result.stepId);
       const observed = issues.get(ref);
-      if (observed)
+      if (observed) {
+        // The compiled HTTP step is qualified; an uncompiled frontier is
+        // local to this one readiness report, just like rehearsal results.
+        const status = plan.composite
+          ? (statuses.get(rows.get(ref)!.instanceId) ?? statuses.get(ref))
+          : statuses.get(ref);
         steps.push({
           ...observed,
           sequence: index + 1,
           provenance: result.provenance,
-          acceptanceStatus: statuses.get(ref),
+          acceptanceStatus: status,
         });
+      }
     }
     const projection = projectStoryFacts(
       {
@@ -287,5 +290,5 @@ export function collectStoryReceipts(
     }
     return scenes;
   }
-  return { onStep, sourceRefs, project };
+  return { onStep, project };
 }

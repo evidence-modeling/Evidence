@@ -96,3 +96,51 @@ it('trims and aliases the prefix and derives conditional and denied GET probes',
     .find(({ status }) => status === 304);
   expect(conditional?.assertions).toEqual({});
 });
+
+it('carries the selected aliased prefix through a second read declared before its providers', () => {
+  const model = createAcceptanceModel();
+  const first = model.stories.find(({ id }) => id === 'read.payment')!;
+  const scene = first.scenes[0]!;
+  const detail = scene.steps[0]!;
+  if (detail.kind !== 'operation' || !('targetRef' in detail))
+    throw Error('Missing agreement detail');
+  first.prerequisites = [
+    { storyId: 'payment', stepId: 'signed', alias: 'order' },
+  ];
+  scene.steps = [{ ...detail, targetRef: 'order#signed' }];
+  model.stories.unshift({
+    ...first,
+    id: 'verify-agreement',
+    prerequisites: [{ storyId: first.id, alias: 'prior' }],
+    scenes: [
+      {
+        ...scene,
+        steps: [{ ...detail, id: 'verify', targetRef: `prior#${detail.id}` }],
+      },
+    ],
+  });
+  const project = (id?: string) =>
+    projectAcceptanceTests(model, undefined, id, undefined, {
+      includeDerivedNegative: false,
+    });
+  const full = project();
+  const scoped = project('verify-agreement');
+  expect(scoped.flows.map(({ id }) => id)).toEqual(['verify-agreement']);
+  const { steps } = scoped.flows[0]!;
+  expect(steps).toEqual(
+    full.flows.find(({ id }) => id === 'verify-agreement')!.steps,
+  );
+  expect(
+    steps.map(({ ref, route, status }) => [ref, route.method, status]),
+  ).toEqual([
+    ['prior.order#signed', 'POST', 201],
+    ['prior#agreement', 'GET', 200],
+    ['verify-agreement#verify', 'GET', 200],
+  ]);
+  expect(steps[1]!.dependencies).toEqual(['prior.order#signed']);
+  expect(steps[2]!.dependencies).toEqual(['prior#agreement']);
+  for (const [index, provider] of steps.slice(0, 2).entries()) {
+    const [capture] = Object.values(steps[index + 1]!.parameters);
+    expect(provider.captures[capture!]).toBe('$.id');
+  }
+});

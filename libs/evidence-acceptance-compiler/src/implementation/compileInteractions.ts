@@ -3,7 +3,7 @@ import {
   escapeJsonPointerSegment,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { storyExecutionIndex } from '@evidence/model-core';
+import { selectStoryPlans } from '@evidence/model-core';
 import type { AcceptancePlanStep } from '../acceptancePlanSchema.js';
 import { interactionId } from './interactionContract.js';
 import type { Interaction } from './interactionSpec.js';
@@ -21,17 +21,45 @@ export function interactionPrerequisites(step: AcceptancePlanStep): string[] {
   return [...refs];
 }
 
+interface InteractionSources {
+  pointers: ReadonlyMap<string, string>;
+  calls: ReadonlyMap<string, { intent: string; instanceId?: string }>;
+}
+
+/** Index the authored pointer separately from each effective call's wording. */
+export function interactionSources(
+  model: DomainModelDocument,
+): InteractionSources {
+  const pointers = new Map<string, string>();
+  const calls = new Map<string, { intent: string; instanceId?: string }>();
+  for (const plan of selectStoryPlans(model)) {
+    for (const [section, scene] of plan.source.scenes.entries())
+      for (const [position, step] of scene.steps.entries())
+        if (step.kind === 'operation')
+          pointers.set(
+            `${plan.storyId}#${step.id}`,
+            `#/scenes/${section}/steps/${position}`,
+          );
+    const scoped = plan.route === 'scenes' && plan.composite;
+    for (const { step, instanceId, ref } of plan.rows) {
+      const occurrenceId = scoped ? instanceId : ref;
+      calls.set(
+        implementationOccurrenceKey({ flowId: plan.storyId, occurrenceId }),
+        {
+          intent: ('narration' in step && step.narration) || step.activity,
+          ...(scoped && { instanceId }),
+        },
+      );
+    }
+  }
+  return { pointers, calls };
+}
+
 /** Compile authored business actions and preserve their formal occurrences. */
 export function compileInteractions(
-  model: DomainModelDocument,
+  { pointers, calls }: InteractionSources,
   data: Omit<ImplementationSlice['data'], 'interactions'>,
 ): Interaction[] {
-  const { issueStories, readStories, domainStories } =
-    storyExecutionIndex(model);
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
-  const otherStories = new Map(
-    [...readStories, ...domainStories].map((story) => [story.id, story.steps]),
-  );
   const operations = new Map(
     data.operations.map((route) => [route.routeId, route]),
   );
@@ -55,13 +83,10 @@ export function compileInteractions(
       prerequisiteAlias,
       callStack,
     } = provenance;
-    const story = stories.get(storyId);
-    const stepIndex =
-      (story?.steps ?? otherStories.get(storyId))?.findIndex(
-        ({ id }) => id === stepRef,
-      ) ?? -1;
-    const authored =
-      story && stepIndex >= 0 ? story.steps[stepIndex] : undefined;
+    const occurrence = { flowId, occurrenceId };
+    const key = implementationOccurrenceKey(occurrence);
+    const call = calls.get(key);
+    const pointer = pointers.get(`${storyId}#${stepRef}`);
     const roleRefs = [actingRoleRef];
     const action = route.operationId;
     const branchRef = JSON.stringify([
@@ -77,6 +102,7 @@ export function compileInteractions(
         slotStepId,
         roleEntityRef,
       ]) ?? [],
+      ...(call?.instanceId ? [call.instanceId] : []),
     ]);
     const id = interactionId({
       sliceKey: data.sliceKey,
@@ -85,8 +111,6 @@ export function compileInteractions(
       branchRef,
     });
     const prerequisites = interactionPrerequisites(step);
-    const occurrence = { flowId, occurrenceId };
-    const key = implementationOccurrenceKey(occurrence);
     const existing = interactions.get(id);
     if (existing) {
       existing.occurrences.push(occurrence);
@@ -102,14 +126,14 @@ export function compileInteractions(
     const storySource = {
       kind: 'story' as const,
       ref: storyId,
-      ...(stepIndex >= 0 && { pointer: `#/steps/${stepIndex}` }),
+      ...(pointer && { pointer }),
     };
     const interaction: Interaction = {
       interactionId: id,
       action,
       roleRefs,
       branchRef,
-      intent: authored?.narration ?? authored?.activity ?? data.summary,
+      intent: call?.intent ?? data.summary,
       prerequisites,
       operationRefs: [route.operationId],
       occurrences: [occurrence],

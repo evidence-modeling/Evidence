@@ -7,6 +7,7 @@ import {
 import { createContext, runInContext, runInNewContext } from 'node:vm';
 import { assert, expect, it } from 'vitest';
 import { createAcceptanceModel } from '@evidence/api/testing';
+import { createCatalogModel } from '@evidence/model-core/testing';
 import { buildDelivery } from '@evidence/api';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
@@ -75,6 +76,54 @@ it('exports two complete subscription rehearsals with their own Bruno clocks and
           value: `2026-08-${day}T09:00:00Z`,
         }),
       ]),
+    });
+  }
+});
+
+it('renders both editions with their own chapter input, resource capture and validator', () => {
+  const model = createCatalogModel();
+  model.stories.push({
+    type: 'story',
+    id: 'series',
+    title: '分册出版',
+    inputs: {},
+    scenes: [
+      {
+        id: 'books',
+        title: '出版',
+        steps: ['first', 'second'].map((id) => ({
+          kind: 'reference' as const,
+          id,
+          storyRef: 'publish',
+          bindings: {},
+          overrides: { steps: { add: { values: { title: id } } } },
+        })),
+      },
+    ],
+  });
+  const suite = projectAcceptanceTests(model, undefined, 'series');
+  const files = renderBruno(suite);
+  const [layout] = layoutBrunoFlows(suite.flows);
+  const requests = layout!.requestPaths.map((path) =>
+    bruToJsonV2(files[path]!),
+  );
+  for (const id of ['first', 'second']) {
+    const request = (name: string) =>
+      requests.find(({ meta }) => meta?.name === `series/${id}#${name}`)!;
+    const root = request('new');
+    const detail = request('add-discover');
+    const add = request('add');
+    expect(JSON.parse(add.body!.json!)).toEqual({ title: id });
+    const capture = root.vars!.res!.find(
+      ({ name, value }) =>
+        name.startsWith('capture_') && value === 'res.body?.id',
+    )!;
+    expect(detail.http!.url).toContain(`{{${capture.name}}}`);
+    const version = detail.script!.res!.match(/setVar\("(etag_\d+_\d+)"/)![1];
+    expect(add.headers).toContainEqual({
+      name: 'If-Match',
+      value: `{{${version}}}`,
+      enabled: true,
     });
   }
 });

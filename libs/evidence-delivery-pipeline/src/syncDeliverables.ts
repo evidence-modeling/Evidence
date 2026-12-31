@@ -40,10 +40,7 @@ import {
   prettyCanonicalJson,
   type DomainModelDocument,
 } from '@evidence/schema';
-import {
-  pendingAssumptionsOf,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { pendingAssumptionsOf, selectStoryPlans } from '@evidence/model-core';
 import {
   assertDeliveryProducts,
   renderDefaultWorkflows,
@@ -75,6 +72,7 @@ import {
   type DocumentationProjector,
 } from './documentationProjector.js';
 import {
+  hasResourceWrites,
   renderAgentsEntryBlock,
   renderWorkspaceIndex,
 } from './workspaceIndex.js';
@@ -254,16 +252,14 @@ export async function planWorkspaceDeliverables(
   } = options;
   const { config, effectiveConfig } = inputs;
   const { agentsMd } = effectiveConfig.delivery;
-  const { issueStories, domainStories, readStories } =
-    storyExecutionIndex(document);
+  const plans = selectStoryPlans(document);
   const { openapi, tests, bruno, agents, github, products } =
     resolveExportProducts({
       ...effectiveConfig.delivery,
       openapi: options.openapi,
       tests: options.tests,
       autoSyncWithoutStories:
-        clearAcceptance &&
-        !(issueStories.length || readStories.length || domainStories.length),
+        clearAcceptance && plans.every((plan) => plan.narrativeOnly),
     });
   const published = openapi
     ? releaseBaseline(workspace, document.manifest.id, verify, options.removal)
@@ -391,7 +387,7 @@ export async function planWorkspaceDeliverables(
         (rendered?.publishedTargets.openapi &&
           rendered.publishedTargets.topology))
         ? {
-            workspaceIndex: renderWorkspaceIndex(domainStories.length > 0, {
+            workspaceIndex: renderWorkspaceIndex(hasResourceWrites(plans), {
               openapi: true,
               tests: true,
               bruno: tests

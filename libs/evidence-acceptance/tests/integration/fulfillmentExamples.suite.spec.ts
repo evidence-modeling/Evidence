@@ -10,10 +10,10 @@ import { storyReplayPolicy } from '@evidence/api';
 import {
   applyStoryCatalog,
   authoredStories,
-  storyExecutionIndex,
   createDomainGraph,
   resolveStoryTraces,
 } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   compileAcceptancePlan,

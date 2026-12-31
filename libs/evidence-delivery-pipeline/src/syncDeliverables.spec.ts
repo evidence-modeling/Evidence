@@ -45,7 +45,7 @@ import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
 import { issueScene } from '@evidence/model-core/testing';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
-import { publishStoryReports } from './storyReferences.js';
+import { publishStoryReports, type StoryReport } from './storyReferences.js';
 import {
   projectDeliverables,
   projectWorkspaceImplementation,
@@ -786,6 +786,90 @@ it('retains the acceptance plan when the first payment step and dependent read a
   expect(await readFile(manifestPath, 'utf8')).toBe(manifest);
 });
 
+it('publishes the Bruno request ID and derived fields from the same payment call', async () => {
+  const document = createAcceptanceModel();
+  const payment = document.stories.find(({ id }) => id === 'payment')!;
+  for (const step of issueScene(payment).steps) delete step.values.id;
+  document.stories = [
+    payment,
+    {
+      type: 'story',
+      id: 'checkout',
+      title: '两次付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'orders',
+          title: '依次付款',
+          steps: ['first', 'second'].map((id, i) => ({
+            id,
+            kind: 'reference' as const,
+            storyRef: payment.id,
+            bindings: {},
+            overrides: {
+              steps: { requested: { values: { quantity: i ? 7 : 2 } } },
+            },
+          })),
+        },
+      ],
+    },
+  ];
+  const plan = await planWorkspaceDeliverables(workspace, document, {
+    openapi: true,
+    tests: true,
+    overrides: { bruno: true },
+  });
+  const files = plan.acceptanceFiles!;
+  const folder = Object.keys(files)
+    .find(
+      (file) =>
+        file.endsWith('/folder.bru') &&
+        files[file]!.includes('name: checkout\n'),
+    )!
+    .slice(0, -'folder.bru'.length);
+  const requests = Object.entries(files)
+    .filter(([file]) => file.startsWith(folder) && file.endsWith('.bru'))
+    .map(([, body]) => body);
+  const request = (ref: string) =>
+    requests.find((body) => body.includes(`name: checkout/${ref}\n`))!;
+  const { stories }: { stories: StoryReport[] } = JSON.parse(
+    plan.storyFiles!['stories.json']!,
+  );
+  const { steps } = stories.find(({ id }) => id === 'checkout')!.replay;
+  const captures = new Set<string>();
+  for (const [call, quantity] of [
+    ['first', 2],
+    ['second', 7],
+  ] as const) {
+    const source = `${call}#requested`;
+    const capture = request(source).match(
+      /(capture_\d+_\d+_\d+): res\.body\?\.id/u,
+    )![1]!;
+    expect(captures.has(capture)).toBe(false);
+    captures.add(capture);
+    const ref = `${call}#confirmed`;
+    const confirmation = request(ref);
+    expect(confirmation).toContain(`"paymentRequestId":"${capture}"`);
+    expect(confirmation).toContain(
+      `res.body?.total_amount: eq ${quantity * 50}`,
+    );
+    const receipt = steps.find((step) => step.ref === ref)!.receipt!;
+    expect(receipt.acceptanceStatus).toBe('compiled');
+    const total = receipt.documentCard.systemFields.find(
+      (field) => field.name === 'total_amount',
+    );
+    expect(total).toMatchObject({
+      rawValue: quantity * 50,
+      derivation: {
+        operands: [
+          { source: { receiptRef: source } },
+          { source: { receiptRef: source } },
+        ],
+      },
+    });
+  }
+});
+
 // Regression for f883cd2d2.
 it.each([1, 2])(
   'publishes exactly the first %i ready steps in both OpenAPI and Bruno',
@@ -1168,9 +1252,27 @@ it('publishes story instances and operation links together without modifying sou
   const story = path.join(workspace.stories, 'story.md');
   const json = path.join(workspace.stories, 'stories.json');
   const markdown = await readFile(story, 'utf8');
-  const reports = JSON.parse(await readFile(json, 'utf8'));
-  expect(reports.stories.map((s: { id: string }) => s.id)).toEqual(
-    authoredStories(document).map((s) => s.id),
+  const reports: { stories: StoryReport[] } = JSON.parse(
+    await readFile(json, 'utf8'),
+  );
+  const journey = reports.stories.find(
+    ({ id }) => id === 'journey-subscribe-third-party',
+  )!;
+  const transfer = journey.replay.steps.find(
+    ({ alias }) => alias === 'root#payment-proof-slot',
+  )!;
+  const ref = 'subscribe-core/@payment-proof-slot/third-party-pay#transfer';
+  const instanceId = `${journey.id}/${ref}`;
+  expect(transfer).toMatchObject({
+    ref,
+    instanceId,
+    receipt: { stepRef: ref },
+  });
+  expect(new Set(transfer.bindings!.map(({ use }) => use.instanceId))).toEqual(
+    new Set([instanceId]),
+  );
+  expect(reports.stories.map((s) => s.id)).toEqual(
+    document.stories.map((s) => s.id),
   );
   expect(markdown).toContain('第 1 幕 · 出版方建档、编排章节并发布专栏');
   expect(markdown).toContain('第 2 幕 · 订阅、确认到账与开通');

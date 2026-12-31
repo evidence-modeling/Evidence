@@ -1,7 +1,6 @@
-import {
-  storyExecutionIndex,
-  type DomainGraph,
-  type StoryStateChangeObservation,
+import type {
+  DomainGraph,
+  StoryStateChangeObservation,
 } from '@evidence/model-core';
 import type {
   FulfillmentRuntime,
@@ -24,7 +23,7 @@ export function createStoryDispatch(
   diagnose: DiagnoseStoryStep,
 ) {
   const forkRules = new Map(
-    storyExecutionIndex(graph.document).issueStories.flatMap((story) =>
+    graph.document.stories.flatMap((story) =>
       story.forkedFrom?.triggerRuleRef
         ? [[story.id, story.forkedFrom.triggerRuleRef] as const]
         : [],

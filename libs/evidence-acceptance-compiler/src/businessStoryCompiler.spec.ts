@@ -2,13 +2,9 @@ import { expect, it } from 'vitest';
 import type { StoryExecutionInputs } from './businessStoryCompiler.js';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { buildDelivery } from '@evidence/api';
+import { applyStoryCatalog, migrateStorySet } from '@evidence/model-core';
 import {
-  applyStoryCatalog,
-  migrateStorySet,
-  storyExecutionIndex,
   storySources,
-} from '@evidence/model-core';
-import {
   catalogIds,
   createCatalogModel,
   fixtureRuleOfKind,
@@ -129,10 +125,9 @@ it('executes inline writes and a public query only inside their authored flow', 
   expect(suite.storyReadiness.filter((r) => r.storyId !== source.id)).toEqual(
     [],
   );
-  const helper = storyExecutionIndex(model).readStories[0]!.id;
-  expect(() => projectAcceptanceTests(model, undefined, helper)).toThrow(
-    /unknown story/,
-  );
+  expect(() =>
+    projectAcceptanceTests(model, undefined, 'publish/browse#browse'),
+  ).toThrow(/unknown story/);
 });
 
 it('keeps an overridden payment inside its caller without publishing a second payment template', () => {
@@ -266,6 +261,41 @@ it('binds the first of two live roots by scene and checks its observed state', (
   expect(() => projectAcceptanceTests(model, undefined, story.id)).toThrow(
     /lookup.*不一致/,
   );
+});
+
+it('cuts an inline counterexample at the authored sibling, excluding later writes', () => {
+  const model = createCatalogModel();
+  const source = model.stories[0]!;
+  source.scenes[0]!.steps.unshift({
+    kind: 'narrative',
+    id: 'intro',
+    text: '先创建书籍，再添加章节。',
+  });
+  applyStoryCatalog(model, [source]);
+  const rule = fixtureRuleOfKind(
+    model.rules.find(({ id }) => id === 'has-content'),
+    'invariant',
+  );
+  rule.counterexamples = [
+    {
+      id: 'early',
+      title: '缺少章节',
+      storyId: source.id,
+      atStepId: 'release#release',
+      basedOn: ['new'],
+    },
+  ];
+  const branch = compile(model, source.id).flows.find(
+    (flow) => flow.counterexample,
+  )!;
+  expect(branch.counterexample?.sourceStepRef).toBe('publish/release#release');
+  const writes = branch.steps.filter((step) => step.route.method !== 'GET');
+  expect(writes.map((step) => step.status)).toEqual([201, 409]);
+  expect(writes[1]).toMatchObject({
+    ifMatchFrom: 'publish/new#new',
+    dependencies: ['publish/new#new'],
+    assertions: { '$.failedRuleRef': rule.id },
+  });
 });
 
 it('rewinds only the selected nested release and uses its own earlier aggregate version', () => {

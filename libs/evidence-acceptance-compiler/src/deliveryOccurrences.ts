@@ -6,7 +6,6 @@ import type {
 } from '@evidence/api/delivery';
 import {
   indexStoryFlowSteps,
-  indexStorySteps,
   readStoryRoute,
   storyStepLocation,
   storyLocationKey,
@@ -70,6 +69,8 @@ interface DeliveryOccurrenceInput {
   readBindings?: readonly {
     ref: string;
     storyId: string;
+    sourceStoryId?: string;
+    instanceId?: string;
     stepId: string;
     routeId: string;
   }[];
@@ -120,10 +121,23 @@ export const deliveryCaseSource = (item: RouteNegativeCase) =>
   item.origin === 'derived' ? item.derivation : item.counterexample;
 
 function buildIndex(input: DeliveryOccurrenceInput) {
-  const { byFlow: flows, byStep: storySteps } = indexStoryFlowSteps(
+  const { byFlow: flows, byStep: localSteps } = indexStoryFlowSteps(
     input.storyFlows,
     ({ storyId }) => storyId,
   );
+  // Consumers enumerate each HTTP call once; editor selections can also use
+  // its root-local execution ref. Never infer an occurrence from stepId.
+  const storySteps = new Map(localSteps);
+  for (const flow of input.storyFlows) {
+    if (!flow.steps.some((step) => step.occurrenceId)) continue;
+    if (!localSteps.has(flow.storyId)) continue;
+    storySteps.set(
+      flow.storyId,
+      groupDefinedBy(flow.steps, (step) => step.occurrenceId ?? step.ref),
+    );
+  }
+  const bindingsOf = (flowId: string, ref: string) =>
+    storySteps.get(flowId)?.get(ref) ?? localSteps.get(flowId)?.get(ref);
   const { byFlow: compiled, byStep: compiledSteps } = indexStoryFlowSteps(
     input.acceptanceFlows ?? [],
     ({ id }) => id,
@@ -177,7 +191,10 @@ function buildIndex(input: DeliveryOccurrenceInput) {
       groupDefinedBy(steps, ({ stepKey }) => stepKey),
     ]),
   );
-  const readBindings = indexStorySteps(input.readBindings ?? []);
+  const readBindings = groupDefinedBy(
+    input.readBindings ?? [],
+    ({ storyId, ref }) => storyLocationKey(storyId, ref),
+  );
   const snapshot = {
     modelId: input.preview.modelId,
     modelDigest: input.modelDigest,
@@ -199,6 +216,7 @@ function buildIndex(input: DeliveryOccurrenceInput) {
     flows,
     compiled,
     storySteps,
+    bindingsOf,
     compiledSteps,
     negativeFlows,
     negativeSteps,
@@ -240,7 +258,7 @@ function buildIndex(input: DeliveryOccurrenceInput) {
     },
     storyCall(flowId: string, stepRef: string) {
       const flow = uniqueMatch(flows.get(flowId));
-      const step = uniqueMatch(storySteps.get(flowId)?.get(stepRef));
+      const step = uniqueMatch(bindingsOf(flowId, stepRef));
       return flow && step ? callOf(flow, step) : undefined;
     },
     readCalls() {
@@ -253,7 +271,7 @@ function buildIndex(input: DeliveryOccurrenceInput) {
           {
             route,
             location: storyStepLocation(snapshot, storyId, {
-              storyId,
+              storyId: binding.sourceStoryId ?? storyId,
               stepId,
               ref,
               origin: 'read',
@@ -361,14 +379,14 @@ export function deliveryCompilationGap(
   if (step.bindingError)
     return { kind: 'binding-gap', message: step.bindingError };
   if (!step.routeId) return { kind: 'missing-route' };
+  const report = index.readiness.get(flowId);
   const readiness = uniqueMatch(
-    index.readiness
-      .get(flowId)
-      ?.get(step.ref)
-      ?.filter(
-        ({ stepId, stepSequence }) =>
-          stepId === step.stepId && stepSequence === step.sequence,
-      ),
+    (
+      report?.get(step.occurrenceId ?? step.ref) ?? report?.get(step.ref)
+    )?.filter(
+      ({ stepId, stepSequence }) =>
+        stepId === step.stepId && stepSequence === step.sequence,
+    ),
   );
   if (readiness?.ownGaps.length)
     return { kind: 'binding-gap', message: readiness.ownGaps[0]!.message };
@@ -388,6 +406,9 @@ export function resolveDeliveryOccurrence(
 ): DeliveryOccurrenceResolution {
   const { routeId, caseId } = selection;
   let { storyId, stepRef } = selection;
+  if (storyId && stepRef)
+    stepRef =
+      uniqueMatch(index.bindingsOf(storyId, stepRef))?.occurrenceId ?? stepRef;
   let sourceRouteId = routeId;
   let sourceOccurrence: RouteNegativeCase['sourceOccurrence'];
   let executionAuthor: AcceptanceStep['provenance'];
@@ -441,7 +462,7 @@ export function resolveDeliveryOccurrence(
 
   const flows = index.flows.get(storyId);
   const flow = uniqueMatch(flows);
-  const bindings = index.storySteps.get(storyId)?.get(stepRef);
+  const bindings = index.bindingsOf(storyId, stepRef);
   const compiledFlows = index.compiled.get(storyId);
   const compiledSteps = index.compiledSteps.get(storyId)?.get(stepRef);
   if (
@@ -486,7 +507,10 @@ export function resolveDeliveryOccurrence(
         provenance.storyId !== step.storyId ||
         provenance.stepRef !== step.stepId ||
         provenance.sourceKind !== step.origin ||
-        provenance.journeyId !== (flow?.journey ? storyId : undefined) ||
+        (step.occurrenceId !== undefined &&
+          step.occurrenceId !== `${storyId}/${step.ref}`) ||
+        provenance.journeyId !==
+          (flow?.journey || step.occurrenceId ? storyId : undefined) ||
         provenance.prerequisiteAlias !== step.prerequisiteAlias ||
         !equalJsonData(provenance.callStack, step.callStack)
       : provenance.kind !== 'aggregate' ||

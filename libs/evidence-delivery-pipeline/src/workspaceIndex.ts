@@ -1,4 +1,5 @@
 import { indexPaths } from '@evidence/acceptance';
+import type { StoryExecutionPlan } from '@evidence/model-core';
 import { bindDefaultProduct } from '@evidence/acceptance-compiler/products';
 import { WORKSPACE_RELATIVE_PATHS } from '@evidence/model-io';
 import type { DevelopmentSummary } from './development.js';
@@ -21,6 +22,12 @@ interface NavigationScope {
   development?: DevelopmentSummary;
 }
 const fullScope = { openapi: true, tests: true };
+
+export function hasResourceWrites(plans: readonly StoryExecutionPlan[]) {
+  return plans.some((plan) =>
+    plan.rows.some((row) => row.rootEntityRef && row.action.action !== 'read'),
+  );
+}
 
 function developmentGuide(info: DevelopmentSummary, full: boolean) {
   const base = 'delivery/development';

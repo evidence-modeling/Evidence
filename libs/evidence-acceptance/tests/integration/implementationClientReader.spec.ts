@@ -33,7 +33,7 @@ import {
   type EvidenceApiSnapshot,
 } from '@evidence/api/delivery';
 import { createAcceptanceModel } from '@evidence/api/testing';
-import { storyExecutionIndex } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import type { DomainModelDocument } from '@evidence/schema';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';

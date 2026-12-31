@@ -7,6 +7,7 @@ import type {
   FulfillmentRuntime,
 } from '@evidence/fulfillment';
 import {
+  storyPlanTarget,
   storyStepInstanceId,
   type BusinessStoryStepContext,
   type StoryExecutionPlan,
@@ -33,26 +34,35 @@ export function sceneCounterexamples(
     context: BusinessStoryStepContext,
   ) => AcceptanceStep['route'] | undefined,
 ) {
-  const business = plan.composite;
-  const stepRef = (ref: string) => (business ? `${plan.storyId}/${ref}` : ref);
+  const byRef = new Map(plan.rows.map((row) => [row.ref, row]));
+  const stepRef = (row: StoryExecutionRow) =>
+    plan.composite ? row.instanceId : row.ref;
   const outputRef = (key: string) =>
     key.startsWith('input.') && !key.includes('#')
       ? `${plan.storyId}#${key}`
-      : stepRef(key);
-  const byTarget = Map.groupBy(rules, ({ target }) => stepRef(target.ref));
-  const planned = new Map(plan.rows.map((row) => [stepRef(row.ref), row]));
+      : stepRef(byRef.get(key) ?? compilerFail(key, 'unknown rule dependency'));
+  const byTarget = Map.groupBy(rules, ({ target }) => stepRef(target));
+  const planned = plan.composite
+    ? new Map(plan.rows.map((row) => [row.instanceId, row]))
+    : byRef;
   const versionRoots = new Map<string, string>();
   function preceding(target: StoryExecutionRow, key: string) {
     const name = key.startsWith(`${target.storyId}#`)
       ? key.slice(target.storyId.length + 1)
       : key;
-    const source = name.includes('#')
-      ? name
-      : name.startsWith('input.')
-        ? (target.bindings[name.slice(6)] ?? name)
-        : `${target.sceneId}#${name}`;
-    const ref = outputRef(source);
-    if (!lineage.emitted.has(ref))
+    // A bare dependency belongs to the current call. Inline operations have
+    // separate scene IDs, so resolve their sibling alias in the same scope.
+    let ref: string | undefined;
+    if (name.startsWith('input.') && !name.includes('#')) {
+      ref = outputRef(target.bindings[name.slice(6)] ?? name);
+    } else {
+      const row = name.includes('#')
+        ? storyPlanTarget(plan, name)
+        : (byRef.get(`${target.sceneId}#${name}`) ??
+          storyPlanTarget(plan, [...target.path.slice(0, -1), name].join('.')));
+      if (row) ref = stepRef(row);
+    }
+    if (!ref || !lineage.emitted.has(ref))
       return compilerFail(
         target.instanceId,
         `unknown preceding dependency '${key}'`,
@@ -77,7 +87,7 @@ export function sceneCounterexamples(
     context,
     preview,
   ) => {
-    const ref = stepRef(`${context.scene.id}#${context.step.id}`);
+    const ref = outputRef(`${context.scene.id}#${context.step.id}`);
     const cases = byTarget.get(ref);
     if (!cases) return;
     for (const rule of cases) {

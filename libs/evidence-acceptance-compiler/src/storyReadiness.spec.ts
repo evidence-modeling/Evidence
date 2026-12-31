@@ -147,8 +147,15 @@ it('prioritizes a causality gap over a missing rehearsal clock on the same step'
   const step = issueScene(story).steps[1]!;
   step.basedOn = ['not-a-prior-step'];
   delete step.asOf;
-  const result = projectAcceptanceTests(model, undefined, story.id)
-    .storyReadiness[0]!;
+  const preview = projectAcceptanceTests(model, undefined, story.id);
+  expect(preview.flows).toEqual([]);
+  expect(preview.examples.size).toBe(0);
+  expect(preview.modelDigest).toBeUndefined();
+  const published = projectAcceptanceTests(model, [], story.id);
+  expect(published.flows).toEqual([]);
+  expect(published.storyReadiness[0]!.compiledPrefixLength).toBe(0);
+  const result = preview.storyReadiness[0]!;
+  expect(result.steps[0]!.ownGaps).toEqual([]);
   expect(result).toMatchObject({
     compiledPrefixLength: 1,
     modelingReadyPrefixLength: 1,

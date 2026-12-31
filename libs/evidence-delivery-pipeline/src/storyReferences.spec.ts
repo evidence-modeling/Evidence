@@ -3,7 +3,7 @@ import { createAcceptanceModel } from '@evidence/api/testing';
 import { issueScene } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
 import { ref, xiqiaoModel } from '../tests/support/xiqiao.js';
-import { projectStoryReports } from './storyReferences.js';
+import { projectStoryReports, publishStoryReports } from './storyReferences.js';
 
 function payments() {
   const model = createAcceptanceModel();
@@ -129,6 +129,49 @@ it('keeps reference fields, operands, trails and API bindings in the executed in
     if (call === 'left')
       expect(fields.find((f) => f.name === 'note')?.source).toBeUndefined();
   }
+});
+
+it('keeps a selected root identical to publication without borrowing grants from another invocation', () => {
+  const { model, checkout } = payments();
+  model.stories.push({ ...checkout, id: 'alternate' });
+  const delivery = buildDelivery(model);
+  for (const route of delivery.routes)
+    if (route.operationUses)
+      route.operationUses = route.operationUses.filter(
+        (use) => use.instanceId !== 'checkout/left#confirmed',
+      );
+  const selected = projectStoryReports(model, delivery, [], {
+    targetFlow: checkout.id,
+  }).stories;
+  const published = JSON.parse(
+    publishStoryReports(model, delivery)['stories.json'],
+  );
+  expect(selected).toEqual([published.stories[0]]);
+  const { steps } = selected[0]!.replay;
+  expect(steps.find((step) => step.ref === 'left#confirmed')).toMatchObject({
+    instanceId: 'checkout/left#confirmed',
+    alias: 'left#confirmed',
+    bindings: [],
+    receipt: { documentCard: { sources: [{ receiptRef: 'first#requested' }] } },
+  });
+  const right = steps.find((step) => step.ref === 'right#confirmed')!;
+  expect(new Set(right.bindings!.map(({ use }) => use.instanceId))).toEqual(
+    new Set(['checkout/right#confirmed']),
+  );
+  const template = projectStoryReports(model, delivery, [], {
+    targetFlow: 'confirm',
+  }).stories[0]!;
+  expect(
+    new Set(
+      template.replay.steps[0]!.bindings!.map(({ use }) => use.instanceId),
+    ),
+  ).toEqual(
+    new Set([
+      'alternate/left#confirmed',
+      'alternate/right#confirmed',
+      'checkout/right#confirmed',
+    ]),
+  );
 });
 
 it('never promotes an external input into a replay anchor or borrows the preceding receipt', () => {

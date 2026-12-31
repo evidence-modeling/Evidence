@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import {
   applyStoryCatalog,
   authoredStories,
-  storyExecutionIndex,
+  resourcePrograms,
 } from '@evidence/model-core';
 import {
   catalogIds,
@@ -127,7 +127,7 @@ it('keeps the last strong version across a list, rejected writes and a denied de
   const compile = () =>
     compileDomainStory(
       model,
-      storyExecutionIndex(model).domainStories[0]!,
+      resourcePrograms(model)[0]!,
       routes,
       (key) => key,
     );
@@ -532,7 +532,7 @@ it('projects computed aggregate examples and checks independent assertions again
   const compile = () =>
     compileDomainStory(
       model,
-      storyExecutionIndex(model).domainStories[0]!,
+      resourcePrograms(model)[0]!,
       routes,
       () => undefined,
     );
@@ -609,7 +609,7 @@ it('requires an authored clock for time-dependent writes, including rehearsal', 
   const compile = () =>
     compileDomainStory(
       model,
-      storyExecutionIndex(model).domainStories[0]!,
+      resourcePrograms(model)[0]!,
       routes,
       () => undefined,
     );
@@ -694,7 +694,7 @@ it('recalculates ID-dependent values across independent prerequisites sharing on
     expression: '"pub:" + publisher.id',
   });
   const { routes } = buildDelivery(model);
-  const story = storyExecutionIndex(model).domainStories[0]!;
+  const story = resourcePrograms(model)[0]!;
   const prerequisites = ['first', 'second'].map((id) =>
     compileDomainStory(model, { ...story, id }, routes, () => undefined),
   );
@@ -780,7 +780,7 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
     const { routes } = buildDelivery(model);
     const prerequisite = compileDomainStory(
       model,
-      storyExecutionIndex(model).domainStories[0]!,
+      resourcePrograms(model)[0]!,
       routes,
       () => undefined,
     );

@@ -1,9 +1,9 @@
 import { problemAssertions } from './problemAssertions.js';
-import { bindReadStories, type DeliveryRoute } from '@evidence/api/delivery';
+import { bindPlanOperations, type DeliveryRoute } from '@evidence/api/delivery';
+import type { StoryExecutionPlan } from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
   type DomainModelDocument,
-  type ReadStoryAST,
 } from '@evidence/schema';
 import { applyStoryExpectations } from './storyCompilationValues.js';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
@@ -12,13 +12,16 @@ import { compilerFail } from './storyCompiler.js';
 import type { AcceptanceFlow, AcceptanceStep } from './types.js';
 
 function prefixOf(
-  story: ReadStoryAST,
+  plan: StoryExecutionPlan,
   providers: ReadonlyMap<string, AcceptanceFlow>,
 ) {
+  const { source: story, rows } = plan;
+  const { fixtures } = plan.program();
   const steps: AcceptanceStep[] = [];
   const seeds = new Map<string, AcceptanceFlow['domainSeeds'][number]>();
   const occurrences = new Set<string>();
   const sources = new Map<string, AcceptanceStep>();
+  const fixtureRefs = new Map<string, string>();
   for (const p of story.prerequisites ?? []) {
     const flow = providers.get(p.storyId);
     if (!flow)
@@ -26,19 +29,42 @@ function prefixOf(
         story.id,
         `Missing executable prerequisite ${p.storyId}`,
       );
+    const scope = p.alias ?? p.storyId;
+    const refs = new Map<string, string>();
+    for (const row of rows) {
+      if (row.sceneId === scope)
+        refs.set(row.issue?.ref ?? `${p.storyId}#${row.stepId}`, row.ref);
+      else if (row.sceneId.startsWith(`${scope}.`))
+        refs.set(row.ref.slice(scope.length + 1), row.ref);
+    }
+    // The program uses input slots for fixtures. Their HTTP producer is the
+    // preflight of this prerequisite call, not a synthetic query operation.
+    for (const fixture of fixtures) {
+      if (fixture.sceneId === scope) {
+        const ref =
+          fixture.sourceRef === `${p.storyId}#${fixture.id}`
+            ? `${scope}#${fixture.id}`
+            : p.alias
+              ? `${scope}/${fixture.sourceRef}`
+              : fixture.sourceRef;
+        refs.set(fixture.sourceRef, ref);
+        fixtureRefs.set(fixture.ref, ref);
+      } else if (fixture.sceneId.startsWith(`${scope}.`)) {
+        const ref = `${fixture.sceneId}#${fixture.id}`;
+        refs.set(ref.slice(scope.length + 1), ref);
+        fixtureRefs.set(fixture.ref, ref);
+      }
+    }
     const length = p.stepId
-      ? flow.steps.findIndex(
-          ({ provenance }) =>
-            provenance?.storyId === p.storyId &&
-            provenance.stepRef === p.stepId &&
-            (!provenance.purpose || provenance.purpose === 'preflight'),
-        ) + 1
+      ? flow.steps.findIndex(({ ref }) => ref === `${p.storyId}#${p.stepId}`) +
+        1
       : flow.steps.length;
     if (!length)
       return compilerFail(story.id, `Missing prerequisite step ${p.stepId}`);
     const prefix = copyAcceptancePrefix(flow.steps, length);
     const rename = (ref: string) =>
-      p.alias ? `${p.alias}#${ref.replaceAll('#', '.')}` : ref;
+      refs.get(ref) ??
+      (p.alias ? `${p.alias}#${ref.replaceAll('#', '.')}` : ref);
     const capture = (name: string) => `${p.alias ?? p.storyId}_${name}`;
     const variables = new Map<string, string>();
     for (const item of [...structuredClone(flow.domainSeeds), ...prefix]) {
@@ -60,17 +86,8 @@ function prefixOf(
         seeds.set(ref, { ...item, ref, dependsOn: item.dependsOn.map(rename) });
         continue;
       }
-      const origin = item.provenance!;
-      if (!p.alias && (!origin.purpose || origin.purpose === 'preflight'))
+      if (!item.provenance?.purpose || item.provenance.purpose === 'preflight')
         sources.set(ref, item);
-      if (
-        origin.storyId === p.storyId &&
-        (!origin.purpose || origin.purpose === 'preflight')
-      ) {
-        sources.set(`${p.alias ?? p.storyId}#${origin.stepRef}`, item);
-        if (story.prerequisites?.length === 1)
-          sources.set(origin.stepRef, item);
-      }
       item.ref = ref;
       item.dependencies = item.dependencies.map(rename);
       if (item.basedOn) item.basedOn = item.basedOn.map(rename);
@@ -111,55 +128,63 @@ function prefixOf(
           params[name] = variables.get(value) ?? value;
     }
   }
+  for (const [input, ref] of fixtureRefs) {
+    const preflight = sources.get(ref);
+    if (preflight?.provenance?.purpose === 'preflight')
+      sources.set(input, preflight);
+  }
   return { steps, domainSeeds: [...seeds.values()], sources };
 }
 export function compileReadStories(
   model: DomainModelDocument,
-  readStories: readonly ReadStoryAST[],
+  plans: readonly StoryExecutionPlan[],
   routes: readonly DeliveryRoute[],
   providers: readonly AcceptanceFlow[],
   schemaOf: (key: string) => string | undefined,
   negative: boolean,
+  rootId?: string,
 ) {
-  const { bindings, diagnostics } = bindReadStories(model, routes, readStories);
-  if (diagnostics.length)
-    return compilerFail(diagnostics[0]!.targetRef!, diagnostics[0]!.message);
   const byId = new Map(providers.map((flow) => [flow.id, flow]));
   const output: AcceptanceFlow[] = [];
-  for (const story of readStories) {
-    const { sources, ...prefix } = prefixOf(story, byId);
+  for (const plan of plans) {
+    const { source: story, rows } = plan;
+    const { bindings, diagnostics } = bindPlanOperations(model, routes, plan);
+    if (diagnostics.length)
+      return compilerFail(diagnostics[0]!.targetRef!, diagnostics[0]!.message);
+    const { sources, ...prefix } = prefixOf(plan, byId);
+    const selected = rootId === undefined || rootId === story.id;
     const flow: AcceptanceFlow = {
       id: story.id,
-      storyKind: 'primary',
+      storyKind: story.kind ?? 'primary',
       tier: 'happy',
       origin: 'authored',
-      primaryContextRef: story.primaryContextRef,
+      tags: story.tags,
+      primaryContextRef: story.contextRef,
       ...prefix,
     };
     const { steps } = flow;
-    for (const step of [...story.steps].sort(
-      (a, b) =>
-        (a.sourcePosition ?? a.sequence) - (b.sourcePosition ?? b.sequence),
-    )) {
-      const ref = `${story.id}#${step.id}`;
+    for (const row of rows) {
+      if (row.sceneId !== story.id) continue;
+      const { ref, step, entitlementRef } = row;
+      if (
+        !('operation' in step) ||
+        (step.operation !== 'read' && step.operation !== 'list')
+      )
+        return compilerFail(ref, 'Expected query operation');
       const route = bindings.get(ref) ?? compilerFail(ref, 'Unbound GET');
-      const source = step.sourceStepRef
-        ? sources.get(step.sourceStepRef)
-        : undefined;
-      if (step.sourceStepRef && !source)
-        return compilerFail(
-          ref,
-          `Missing executable source ${step.sourceStepRef}`,
-        );
+      flow.primaryContextRef ??= route.contextRef;
+      const actorSlot = 'actorSlot' in step ? step.actorSlot : undefined;
+      const sourceRef = row.targetRef ?? row.parentRef;
+      const source = sourceRef ? sources.get(sourceRef) : undefined;
+      if (sourceRef && !source)
+        return compilerFail(ref, `Missing executable source ${sourceRef}`);
       const parameters: Record<string, string> = {};
       const dependencies = new Set<string>(source ? [source.ref] : []);
-      const right = step.entitlementRef
-        ? sources.get(step.entitlementRef)
-        : undefined;
-      if (step.entitlementRef && !right)
+      const right = entitlementRef ? sources.get(entitlementRef) : undefined;
+      if (entitlementRef && !right)
         return compilerFail(
           ref,
-          `Missing entitlement source ${step.entitlementRef}`,
+          `Missing entitlement source ${entitlementRef}`,
         );
       if (right) dependencies.add(right.ref);
       for (const [key, entityRef] of Object.entries(
@@ -170,19 +195,40 @@ export function compileReadStories(
           item.route.entityRef === entityRef &&
           item.status < 300 &&
           item.status !== 204;
-        const provider =
-          source && matching(source)
-            ? source
-            : (steps.findLast(
-                (s) =>
-                  matching(s) &&
-                  s.route.responseShape === 'item' &&
-                  s.route.method === 'POST',
-              ) ??
-              steps.findLast(
-                (s) => matching(s) && s.route.responseShape === 'item',
-              ) ??
-              steps.findLast(matching));
+        // Follow only the selected carrier's causal chain. A later sibling of
+        // the same type is not an implicit path parameter.
+        const upstream = new Set<AcceptanceStep>();
+        if (source) upstream.add(source);
+        else {
+          // An implicit detail can sample a unique prerequisite or this
+          // actor's collection, never the last result of an arbitrary role.
+          for (const item of sources.values())
+            if (
+              matching(item) &&
+              (item.provenance?.purpose === 'preflight' ||
+                item.route.method === 'POST' ||
+                (item.route.responseShape === 'collection' &&
+                  item.actingRoleRef === step.actorRef &&
+                  item.actorSlot === actorSlot))
+            )
+              upstream.add(item);
+        }
+        let provider: AcceptanceStep | undefined;
+        for (const item of upstream) {
+          if (matching(item)) {
+            if (provider)
+              return compilerFail(
+                ref,
+                `Ambiguous resource for ${route.path} (${key})`,
+              );
+            provider = item;
+          } else {
+            for (const dependency of item.dependencies) {
+              const earlier = sources.get(dependency);
+              if (earlier) upstream.add(earlier);
+            }
+          }
+        }
         if (!provider)
           return compilerFail(
             ref,
@@ -208,12 +254,12 @@ export function compileReadStories(
       const status = expectedStoryRejectionStatus(step) ?? 200;
       const get: AcceptanceStep = {
         ref,
-        provenance: { kind: 'read', storyId: story.id, stepRef: step.id },
+        provenance: { kind: 'read', storyId: row.storyId, stepRef: row.stepId },
         route,
         contextRef: route.contextRef,
         actingRoleRef: step.actorRef,
         ...(right && { entitlementRef: right.ref }),
-        ...(step.actorSlot && { actorSlot: step.actorSlot }),
+        ...(actorSlot && { actorSlot }),
         asOf: step.asOf ?? steps.at(-1)?.asOf ?? '2000-01-01T00:00:00Z',
         status,
         inputs: {},
@@ -235,7 +281,7 @@ export function compileReadStories(
           omitAuth: true,
         }),
       };
-      if (negative && status < 400) {
+      if (selected && negative && status < 400) {
         const denied = derivedNegativeContract('auth.forbidden_role');
         for (const actor of step.deniedActorRefs ?? []) {
           const id = `${story.id}__${step.id}__forbidden-${actor}`;
@@ -268,11 +314,11 @@ export function compileReadStories(
           });
         }
       }
-      sources.set(step.id, get);
       sources.set(ref, get);
       steps.push(get);
     }
-    output.push(flow);
+    byId.set(story.id, flow);
+    if (selected) output.push(flow);
   }
   return output;
 }

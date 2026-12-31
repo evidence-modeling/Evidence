@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import { buildDelivery } from '@evidence/api';
 import {
   migrateStorySet,
-  storySources,
   strictValidateDomainModel,
 } from '@evidence/model-core';
+import { storySources } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   createEmptyDomainModel,

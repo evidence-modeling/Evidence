@@ -104,8 +104,7 @@ export function renderStoryReport(
         code(`${method} ${path}`),
         link,
         ...relations.map(code),
-        use.businessStoryId &&
-          code(`${use.businessStoryId}/${use.sceneId}#${use.stepId}`),
+        use.instanceId && code(use.instanceId),
         use.targetRef && `目标 ${code(use.targetRef)}`,
         use.expectedStatus && `预期 ${use.expectedStatus}`,
       ].filter(Boolean);
@@ -154,27 +153,10 @@ export function renderStoryReport(
       lines.push(`分支起点：${code(canonicalStepRef(storyId, stepId))}`, '');
     }
     const steps = replay.steps;
-    const occurrences = groupDefinedBy(steps, (step) => step.sceneId);
-    // Materialized query prerequisites precede their source invocation. Keep them
-    // with that invocation rather than appending them after the final act.
-    if (timeline) {
-      const sceneIds = new Set(
-        timeline
-          .filter((item) => item.text === undefined)
-          .map((item) => item.id),
-      );
-      let pending: typeof steps = [];
-      for (const [id, group] of occurrences) {
-        if (!sceneIds.has(id)) {
-          pending.push(...group);
-          occurrences.delete(id);
-        } else if (pending.length) {
-          occurrences.set(id, pending.concat(group));
-          pending = [];
-        }
-      }
-      if (pending.length) occurrences.set(story.id, pending);
-    }
+    const occurrences = groupDefinedBy(
+      steps,
+      (step) => step.timelineId ?? step.sceneId,
+    );
     const results = new Map(
       replay.results.map((item) => [
         canonicalStepRef(item.sceneId, item.stepId),
@@ -191,9 +173,11 @@ export function renderStoryReport(
         const result = results.get(ref);
         const headline = receipt?.narrative.headline ?? sentence(step, ref);
         const origin =
-          step.sourceRef && step.sourceRef !== ref
-            ? ` ← ${code(step.sourceRef)}`
-            : '';
+          step.alias && step.alias !== ref
+            ? ` ← ${code(`${story.id}/${step.alias}`)}`
+            : step.sourceRef && step.sourceRef !== ref
+              ? ` ← ${code(step.sourceRef)}`
+              : '';
         lines.push(
           heading(timeline ? 4 : 3, `${++ordinal}. ${text(headline)}`),
           '',

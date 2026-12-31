@@ -1,8 +1,12 @@
 import { expect, it } from 'vitest';
-import { createCatalogModel, catalogIds } from '@evidence/model-core/testing';
+import {
+  createCatalogModel,
+  catalogIds,
+  storySources,
+} from '@evidence/model-core/testing';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
-import { migrateStorySet, storySources } from '@evidence/model-core';
+import { migrateStorySet } from '@evidence/model-core';
 import {
   compileAcceptancePlan,
   projectAcceptanceTests,

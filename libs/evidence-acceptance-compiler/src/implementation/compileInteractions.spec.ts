@@ -146,6 +146,63 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
   ).toBe(true);
 });
 
+it('keeps the original operation pointer and separates the intent of two calls', () => {
+  const model = createAcceptanceModel();
+  const payment = model.stories.find(({ id }) => id === 'payment')!;
+  model.stories = [
+    payment,
+    {
+      type: 'story',
+      id: 'split',
+      title: '分期付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'payments',
+          title: '付款',
+          steps: ['deposit', 'balance'].map((id, index) => ({
+            id,
+            kind: 'reference' as const,
+            storyRef: payment.id,
+            bindings: {},
+            overrides: {
+              steps: { requested: { text: index ? '支付尾款' : '支付定金' } },
+            },
+          })),
+        },
+      ],
+    },
+  ];
+  const delivery = buildDelivery(model);
+  const plan = buildAcceptancePlan(
+    model,
+    projectAcceptanceTests(model, delivery.routes, 'split', delivery.openapi),
+  );
+  const { slices } = buildImplementationContext({ model, delivery, plan });
+  const interactions = slices.flatMap(({ data }) => data.interactions);
+  for (const [id, intent] of [
+    ['deposit', '支付定金'],
+    ['balance', '支付尾款'],
+  ]) {
+    const occurrence = {
+      flowId: 'split',
+      occurrenceId: `split/${id}#requested`,
+    };
+    const interaction = interactions.find(({ occurrences }) =>
+      occurrences.some(
+        ({ occurrenceId }) => occurrenceId === occurrence.occurrenceId,
+      ),
+    );
+    expect(interaction).toMatchObject({ intent, occurrences: [occurrence] });
+    expect(interaction!.sources).toContainEqual({
+      kind: 'story',
+      ref: payment.id,
+      pointer: '#/scenes/0/steps/1',
+    });
+    expect(interaction!.prerequisites).toContain(`split/${id}#signed`);
+  }
+});
+
 it('explains missing business sources when only service discovery remains', () => {
   const model = createAcceptanceModel();
   model.stories = [];

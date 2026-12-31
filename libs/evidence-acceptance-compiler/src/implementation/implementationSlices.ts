@@ -34,7 +34,10 @@ import type {
   AcceptancePlanSource,
   AcceptancePlanStep,
 } from '../acceptancePlanSchema.js';
-import { compileInteractions } from './compileInteractions.js';
+import {
+  compileInteractions,
+  interactionSources,
+} from './compileInteractions.js';
 import { compileImplementationPlan } from './compileImplementationPlan.js';
 import {
   validateImplementationPlan,
@@ -621,6 +624,7 @@ export function buildImplementationContext({
   const tierRank = new Map(
     plan.data.stages.map(({ tier }, index) => [tier, index]),
   );
+  const sources = interactionSources(model);
   const slices = [...groups.keys()].sort(compareText).map((sliceKey) => {
     const { identity, routes: owned } = groups.get(sliceKey)!;
     owned.sort((a, b) => compareText(a.id, b.id));
@@ -764,7 +768,10 @@ export function buildImplementationContext({
           ),
       }),
     ) as Omit<ImplementationSlice['data'], 'interactions'>;
-    const data = { ...facts, interactions: compileInteractions(model, facts) };
+    const data = {
+      ...facts,
+      interactions: compileInteractions(sources, facts),
+    };
     const policyDigest = digestOf({
       clockHeader: plan.data.execution.acceptance.clockHeader,
       auth: {
