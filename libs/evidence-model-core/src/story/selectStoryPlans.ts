@@ -64,7 +64,9 @@ export function selectStoryPlans(
         owners.add(source.id);
       }
       for (const id of calls(source)) {
-        bound.add(id);
+        // A composition also presents its prerequisite flows as calls. They
+        // still run on their own, with grants distinct from the composition.
+        if (!source.composition?.prerequisites?.includes(id)) bound.add(id);
         register(id);
       }
       for (const id of prerequisites(source)) register(id);

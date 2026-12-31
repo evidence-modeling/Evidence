@@ -1258,6 +1258,18 @@ it('publishes story instances and operation links together without modifying sou
   const journey = reports.stories.find(
     ({ id }) => id === 'journey-subscribe-third-party',
   )!;
+  const lifecycle = reports.stories.find(
+    ({ id }) => id === 'column-lifecycle',
+  )!;
+  expect(lifecycle.replay.status).toBe('passed');
+  for (const report of [lifecycle, journey]) {
+    const verify = report.replay.steps.find(
+      (step) => step.ref === 'column-lifecycle#verify',
+    )!;
+    expect(verify.bindings?.map(({ use }) => use.instanceId)).toEqual([
+      `${report.id}/column-lifecycle#verify`,
+    ]);
+  }
   const transfer = journey.replay.steps.find(
     ({ alias }) => alias === 'root#payment-proof-slot',
   )!;
