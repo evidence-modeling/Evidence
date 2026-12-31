@@ -181,9 +181,15 @@ export class PlanBuilder {
         });
     }
     // The dependency graph only indexes issuance. New sources and queries also affect their enclosing scenes.
-    for (const { command } of commands)
+    for (const { command } of commands) {
       if (command.op === 'author_sources')
         for (const source of command.sources) affected.add(source.id);
+      if (
+        command.op === 'remove' &&
+        (command.kind === 'story' || command.kind === 'journey')
+      )
+        affected.add(command.ref);
+    }
     for (const read of this.model.readStories)
       if (
         this.affected.has(read.primaryContextRef) ||
@@ -213,13 +219,31 @@ export class PlanBuilder {
         j.roleBindings.some((b) => affected.has(b.providerStoryId))
       )
         affected.add(j.id);
+    // Inline operations and overrides run in private helpers. Report their
+    // authored owners and walk calls transitively, regardless of catalog order.
+    const callers = new Map<string, Set<string>>();
+    const link = (provider: string, consumer: string) => {
+      let ids = callers.get(provider);
+      if (!ids) callers.set(provider, (ids = new Set()));
+      ids.add(consumer);
+    };
     for (const story of this.model.businessStories ?? [])
-      if (
-        story.scenes.some(
-          (scene) => scene.kind !== 'narrative' && affected.has(scene.storyRef),
-        )
-      )
-        affected.add(story.id);
+      for (const scene of story.scenes)
+        if (scene.kind !== 'narrative') link(scene.storyRef, story.id);
+    for (const story of domainStories ?? [])
+      for (const dependency of story.prerequisites ?? [])
+        link(dependency.storyId, story.id);
+    for (const story of this.model.readStories)
+      for (const dependency of story.prerequisites ?? [])
+        link(dependency.storyId, story.fulfillmentStoryRef ?? story.id);
+    for (const story of this.model.storyLayout?.sources ?? [])
+      for (const scene of story.scenes)
+        for (const step of scene.steps)
+          if (step.kind === 'reference') link(step.storyRef, story.id);
+    for (const id of affected)
+      for (const caller of callers.get(id) ?? []) affected.add(caller);
+    for (const id of this.model.storyLayout?.generated ?? [])
+      affected.delete(id);
     return [...affected];
   }
   build(): AuthoringPlan {

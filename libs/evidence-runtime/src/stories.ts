@@ -6,7 +6,12 @@ import {
   renderStoryReport,
   simulationReadPolicy,
 } from '@evidence/delivery-pipeline';
-import { compactCanonicalJson, prettyCanonicalJson } from '@evidence/schema';
+import { authoredStories } from '@evidence/model-core';
+import {
+  compactCanonicalJson,
+  prettyCanonicalJson,
+  storyOperation,
+} from '@evidence/schema';
 import { withWorkspaceLease } from './lease.js';
 import { readCommandModel } from './queries.js';
 
@@ -15,14 +20,12 @@ export function renderStories(
   {
     format,
     targetFlow,
-    system = false,
     exportStory,
     compact,
     color,
   }: {
     format: string;
     targetFlow?: string;
-    system?: boolean;
     exportStory: boolean;
     compact: boolean;
     color: boolean;
@@ -41,34 +44,49 @@ export function renderStories(
       model,
       delivery,
       readiness,
-      {
-        system,
-        targetFlow,
-      },
+      { targetFlow, detailedReplay: true },
       execution,
     );
-    const stories = system ? reports.systemStories : reports.businessStories;
+    const stories = [...reports.businessStories, ...reports.systemStories];
     if (targetFlow !== undefined && !stories.length) return undefined;
-    const content =
-      format === 'json'
-        ? (compact ? compactCanonicalJson : prettyCanonicalJson)(
-            stories,
-          ).trimEnd()
-        : renderStoryReport(stories, {
-            markdown: format === 'markdown',
-            system,
-            compact,
-            color: color && !exportStory,
-          });
-    if (!exportStory) return { content };
+    const passed =
+      stories.length > 0 && stories.every(({ replay }) => replay?.passed);
+    let content: string;
+    if (format === 'json') {
+      const sources = new Map(
+        authoredStories(model).map((story) => [story.id, story]),
+      );
+      const rows = stories.map((report) => {
+        const { replay, readiness } = report;
+        return {
+          ...sources.get(report.id)!,
+          draft: 'draft' in report && report.draft,
+          readiness,
+          replay: replay && {
+            ...replay,
+            steps: replay.steps.map(({ operation, ...step }) => ({
+              ...step,
+              ...(operation && { operation: storyOperation(operation) }),
+            })),
+          },
+        };
+      });
+      content = (compact ? compactCanonicalJson : prettyCanonicalJson)(
+        rows,
+      ).trimEnd();
+    } else {
+      content = renderStoryReport(stories, {
+        markdown: format === 'markdown',
+        compact,
+        color: color && !exportStory,
+      });
+    }
+    if (!exportStory) return { content, passed };
     const extension =
       format === 'markdown' ? 'md' : format === 'text' ? 'txt' : 'json';
-    const file = path.join(
-      workspace.stories,
-      `${system ? 'system' : 'story'}.${extension}`,
-    );
+    const file = path.join(workspace.stories, `story.${extension}`);
     await writeWorkspaceFile(workspace.root, file, `${content}\n`);
-    return { file, content };
+    return { file, content, passed };
   };
   return exportStory ? withWorkspaceLease([root], render) : render();
 }

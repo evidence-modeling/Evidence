@@ -1,4 +1,5 @@
 import type { KeyDataSourceKind } from '../keyData/keyDataSource.js';
+import { authoredStories } from '../story/storyCatalog.js';
 import {
   isRecord,
   type AggregateStory,
@@ -7,6 +8,7 @@ import {
   type AttributeAST,
   type DomainModelDocument,
   type DomainStoryAST,
+  type Story,
   type EntityAST,
   type RelationshipAST,
   type RuleAST,
@@ -71,6 +73,7 @@ export interface RuleDiff {
 }
 
 type StorySource =
+  | Story
   | ReadStoryAST
   | (DomainStoryAST & { queries?: ReadStoryAST['steps'] })
   | BusinessStory
@@ -394,14 +397,18 @@ function changedStorySteps(
 ): readonly string[] {
   if (!after) return [];
   const changed: string[] = [];
+  const entries = (story: StorySource, field: string) =>
+    field === 'scenes' && story.type === 'story' && 'scenes' in story
+      ? story.scenes.flatMap(({ id, steps }) =>
+          steps.map((step) => ({ ...step, sceneId: id })),
+        )
+      : (Reflect.get(story, field) as { id: string }[] | undefined);
   for (const field of ['steps', 'scenes', 'queries'] as const) {
     if (before?.type === after.type && !fields.includes(field)) continue;
-    const next = Reflect.get(after, field) as { id: string }[] | undefined;
+    const next = entries(after, field);
     if (!next) continue;
     const prior =
-      before?.type === after.type
-        ? (Reflect.get(before, field) as { id: string }[] | undefined)
-        : undefined;
+      before?.type === after.type ? entries(before, field) : undefined;
     if (!prior) {
       for (const step of next) changed.push(step.id);
       continue;
@@ -525,9 +532,13 @@ export const diffDomainModels = (
     relationshipDiff,
   );
   const rules = compareById(base.rules, target.rules, ruleDiff);
+  // Compare both sides at the same level, even when adding or removing the
+  // last nested call switches a story between direct and expanded execution.
+  const sources =
+    base.storyLayout || target.storyLayout ? authoredStories : storiesOf;
   const stories = compareById(
-    storiesOf(base),
-    storiesOf(target),
+    sources(base),
+    sources(target),
     (id, before, after): StoryDiff => {
       const fields =
         before && after

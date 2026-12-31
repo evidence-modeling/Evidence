@@ -2,6 +2,7 @@ import { produceWithPatches, type Draft } from 'immer';
 import { assertValidDomainModel } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { reopenChangedEvidence } from '../mutations/storyReviewMutations.js';
+import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
 import {
   documentChanges,
   type DocumentChanges,
@@ -30,6 +31,8 @@ export function executeDraft(
       if (!renameFlow) reopenChangedEvidence(before, draft);
       execution.decide?.(draft);
       assertValidDomainModel(draft);
+      // Legacy host edits must never leave generated instances out of sync with the source.
+      if (draft.storyLayout) assertStorySnapshot(draft);
     } catch (error) {
       // Capture input locations before Immer revokes the draft.
       execution.onError?.(error, draft);

@@ -1,0 +1,41 @@
+{
+  "id": "escrow-signing",
+  "title": "签署资金托管协议",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "procurement-signing"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "361a1a86-fd12-54ab-94b2-31aba914b6e7",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "签署资金托管协议",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "step-4",
+          "activity": "签署",
+          "actorRef": "2acaf861-6307-539c-983a-3c7704345c3a",
+          "objectRef": "2944bc31-69c7-5e85-bad5-f7a00bdf3ba9",
+          "asOf": "2026-01-04T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "escrow_locked_amount": {
+              "minorUnits": 100000000,
+              "currency": "CNY"
+            }
+          },
+          "basedOn": ["procurement-signing#step-3"],
+          "targetActorRef": "75c8786d-be26-5d21-9761-1475db2b21ad"
+        }
+      ]
+    }
+  ]
+}

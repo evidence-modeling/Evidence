@@ -10,85 +10,137 @@ import {
 import { withRecordingTemp } from '../runtime/workspace.mjs';
 import { xiqiao } from '../live/xiqiao.mjs';
 
-async function save(root, tree, value) {
-  const dir = path.join(root, '.evidence/model', tree);
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, `${value.id}.json`), JSON.stringify(value));
+async function save(root, file, value) {
+  const target = path.join(root, '.evidence/model', file);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, JSON.stringify(value));
 }
 
-test('count each saved system operation once, never exported prose or repeated scenes', () =>
+function story(id, steps, inputs = {}) {
+  return {
+    id,
+    type: 'story',
+    title: id,
+    inputs,
+    scenes: [{ id: 'main', title: id, steps }],
+  };
+}
+
+function call(id, storyRef, bindings = {}) {
+  return { kind: 'reference', id, storyRef, bindings };
+}
+
+function create(id, objectRef, actorRef, options = {}) {
+  return {
+    kind: 'operation',
+    id,
+    objectRef,
+    actorRef,
+    activity: id,
+    operation: { action: 'create' },
+    ...options,
+  };
+}
+
+function read(id, objectRef, targetRef) {
+  return {
+    kind: 'operation',
+    id,
+    objectRef,
+    actorRef: 'reader',
+    activity: id,
+    operation: { action: 'read', cardinality: targetRef ? 'one' : 'many' },
+    scope: 'public',
+    ...(targetRef && { targetRef }),
+  };
+}
+
+const decision = { id: 'decision', kind: 'narrative', text: '小林决定购买。' };
+
+test('count only authored operations, never repeated calls, overrides, or published reports', () =>
   withRecordingTemp(async (root) => {
-    await save(root, 'business-stories', {
-      id: 'order',
-      type: 'business_story',
-      scenes: [
-        { kind: 'domain', storyRef: 'look' },
-        { kind: 'domain', storyRef: 'look' },
-      ],
-    });
-    await save(root, 'domain-stories', {
-      id: 'look',
-      type: 'domain_story',
-      steps: [{ operation: 'list' }],
-    });
-    const payment = {
-      id: 'buy',
-      type: 'fulfillment_story',
-      steps: [{ operation: 'issue' }, { operation: 'read' }],
-    };
-    await save(root, 'fulfillment-stories', payment);
+    const purchase = story('purchase', [
+      read('list', 'column'),
+      decision,
+      call('first', 'payment'),
+      {
+        ...call('second', 'payment'),
+        overrides: { steps: { paid: { values: { amount_minor: 3900 } } } },
+      },
+    ]);
+    const payment = story('payment', [
+      create('paid', 'receipt', 'seller'),
+      read('proof', 'receipt', 'paid'),
+    ]);
+    await save(root, 'model.json', { type: 'fm_model', storyFormat: 2 });
+    await save(root, 'stories/story--purchase.json', purchase);
+    await save(root, 'stories/story--payment.json', payment);
     const original = await snapshot(root);
-    assert.deepEqual(original.counts, {
-      businessStories: 1,
-      domainStories: 1,
-      fulfillmentStories: 1,
-      operations: 3,
+    assert.deepEqual(original.counts, { stories: 2, operations: 3 });
+    assert.deepEqual(original.sources.get('purchase'), purchase);
+    await save(root, '../stories/stories.json', {
+      stories: [purchase, payment],
     });
-    await save(root, '../stories', { id: 'stories', type: 'story' });
     assert.equal((await snapshot(root)).digest, original.digest);
-    await save(root, 'domain-stories', payment);
+    await save(root, 'domain-stories/domain-story--payment.json', payment);
     await assert.rejects(snapshot(root), /domain-stories/);
   }));
 
-test('never accept a runtime index in place of a saved story source', () =>
+test('reject unversioned storage, a runtime index, misplaced or duplicate stories', () =>
   withRecordingTemp(async (root) => {
-    await save(root, 'stories', { type: 'story', id: 'purchase' });
-    await assert.rejects(snapshot(root), /stories\/purchase/);
+    const purchase = story('purchase', [decision]);
+    await save(root, 'model.json', { type: 'fm_model' });
+    await assert.rejects(snapshot(root), /model.json/);
+    await save(root, 'model.json', { type: 'fm_model', storyFormat: 2 });
+    await save(root, 'stories/story--purchase.json', {
+      type: 'story',
+      id: 'purchase',
+      steps: [],
+    });
+    await assert.rejects(snapshot(root), /stories\/story--purchase/);
+    await save(root, 'stories/story--purchase.json', purchase);
+    await save(root, 'entities/other.json', purchase);
+    await assert.rejects(snapshot(root), /entities\/other/);
+    await save(root, 'entities/other.json', { type: 'entity' });
+    await save(root, 'stories/duplicate.json', purchase);
+    await assert.rejects(snapshot(root), /stories\//);
   }));
 
-test('a later turn counts additions once and cannot overwrite an earlier decision or receipt', () => {
+test('a later turn can append to a scene but cannot overwrite a decision, receipt, or call override', () => {
   const before = new Map([
     [
       'purchase',
-      {
-        type: 'business_story',
-        scenes: [{ kind: 'narrative', text: '已决定购买' }],
-      },
+      story('purchase', [
+        decision,
+        {
+          ...call('pay', 'order'),
+          overrides: { steps: { paid: { values: { amount_minor: 3900 } } } },
+        },
+      ]),
     ],
-    [
-      'order',
-      {
-        type: 'fulfillment_story',
-        steps: [{ id: 'paid', operation: 'issue', actorRef: 'seller' }],
-      },
-    ],
+    ['order', story('order', [create('paid', 'receipt', 'seller')])],
   ]);
   const after = structuredClone(before);
-  after.get('purchase').scenes.push({ kind: 'domain', storyRef: 'grant' });
-  after.set('grant', {
-    type: 'domain_story',
-    steps: [{ operation: 'create' }],
+  const purchase = after.get('purchase');
+  purchase.scenes[0].steps.push(call('grant', 'grant'));
+  purchase.scenes.push({
+    id: 'read',
+    title: '阅读',
+    steps: [read('list', 'article')],
   });
+  after.set('grant', story('grant', [create('open', 'right', 'platform')]));
   assert.deepEqual(appendedSources(before, after), {
-    businessStories: 1,
-    fulfillmentStories: 0,
-    domainStories: 1,
-    operations: 1,
+    stories: 2,
+    operations: 2,
   });
   for (const mutate of [
     (m) => m.delete('purchase'),
-    (m) => (m.get('purchase').scenes[0].text = '已付款'),
-    (m) => (m.get('order').steps[0].actorRef = 'buyer'),
+    (m) => (m.get('purchase').scenes[0].steps[0].text = '已付款'),
+    (m) =>
+      (m.get(
+        'purchase',
+      ).scenes[0].steps[1].overrides.steps.paid.values.amount_minor = 3800),
+    (m) => (m.get('order').scenes[0].steps[0].actorRef = 'buyer'),
   ]) {
     const bad = structuredClone(after);
     mutate(bad);
@@ -97,7 +149,7 @@ test('a later turn counts additions once and cannot overwrite an earlier decisio
 });
 
 test('an authored operation must match the saved instance, actor and published method', () => {
-  const step = { operation: 'issue', evidenceRef: 'order', actorRef: 'buyer' };
+  const step = create('sign', 'order', 'buyer');
   const operations = [{ ref: 'buy#sign', step }];
   const contract = {
     paths: { '/orders': { post: { operationId: 'issueOrder' } } },
@@ -137,107 +189,118 @@ test('an authored operation must match the saved instance, actor and published m
     { actingRoleRef: 'seller' },
     { occurrenceId: 'other#sign' },
     { route: { ...issue.route, method: 'GET' } },
+    { route: { ...issue.route, entityRef: 'another' } },
     { route: { ...issue.route, operationId: 'another' } },
   ])
     assert.throws(() => check({ ...issue, ...wrong }));
+  for (const [mode, method] of [
+    ['full', 'PUT'],
+    ['partial', 'PATCH'],
+  ]) {
+    step.operation = { action: 'update', mode };
+    step.targetRef = 'signed';
+    contract.paths['/orders'][method.toLowerCase()] = { operationId: mode };
+    const update = {
+      ...issue,
+      route: { ...issue.route, method, operationId: mode },
+    };
+    assert.equal(check(update), 1);
+    assert.throws(() => check(issue));
+  }
 });
 
 function classroom() {
   const files = new Map();
   const sources = new Map();
-  const story = {
-    id: 'subscription',
-    title: '从试读到阅读正文',
-    type: 'business_story',
-    provenance: 'simulation',
-    scenes: [],
-  };
-  sources.set(story.id, story);
-  function scene(kind, id, bindings, steps) {
-    story.scenes.push({ id, kind, bindings, storyRef: id });
-    sources.set(id, { id, type: `${kind}_story`, steps });
+  function register(id, category, kind, contextRef) {
+    files.set(id, {
+      value: { type: 'entity', id, category, kind, contextRef },
+    });
   }
+  register('column', 'participant', 'thing', 'content');
+  register('article', 'participant', 'thing', 'content');
+  register('access', 'participant', 'thing', 'rights');
   function issue(id, kind, actorRef, basedOn, uses) {
-    files.set(id, { value: { id, type: 'entity', kind } });
+    register(id, 'evidence', kind, 'sale');
     const values = ['bill', 'pay', 'paid'].includes(id)
       ? { amount: { currency: 'CNY', minorUnits: 3900 } }
       : {};
-    return {
-      id,
-      operation: 'issue',
-      evidenceRef: id,
-      actorRef,
-      basedOn,
-      uses,
-      values,
-    };
+    return create(id, id, actorRef, { basedOn, uses, values });
   }
-  scene('domain', 'view', { column: 'input.column', sample: 'input.sample' }, [
-    { id: 'list', operation: 'list', scope: 'public', entityRef: 'column' },
-    {
-      id: 'detail',
-      operation: 'read',
-      scope: 'public',
-      entityRef: 'column',
-      targetRef: 'input.column',
-    },
-    {
-      id: 'sample',
-      operation: 'read',
-      scope: 'public',
-      actorRef: 'reader',
-      entityRef: 'article',
-      targetRef: 'input.sample',
-    },
-  ]);
-  story.scenes.push({ kind: 'narrative', text: '小林决定购买。' });
-  scene('fulfillment', 'order', { column: 'view#detail' }, [
-    issue('sign', 'contract', 'buyer', [], { item: 'input.column' }),
-    issue('bill', 'fulfillment_request', 'seller', ['sign']),
-    issue('pay', 'fulfillment_confirmation', 'buyer', ['bill']),
-    issue('paid', 'fulfillment_confirmation', 'seller', ['pay']),
-    issue('open', 'fulfillment_request', 'buyer', ['paid', 'sign']),
-  ]);
-  scene('domain', 'grant', { paid: 'order#paid', request: 'order#open' }, [
-    {
-      id: 'new',
-      operation: 'create',
-      actorRef: 'platform',
-      entityRef: 'access',
-      uses: { proof: 'input.paid', request: 'input.request' },
-    },
-  ]);
-  scene(
-    'fulfillment',
-    'receipt',
-    { grant: 'grant#new', request: 'order#open' },
+  const purchase = story(
+    'subscription',
     [
-      issue('done', 'fulfillment_confirmation', 'seller', ['input.request'], {
-        grant: 'input.grant',
-      }),
+      read('list', 'column'),
+      read('detail', 'column', 'input.column'),
+      read('sample', 'article', 'input.sample'),
+      decision,
     ],
+    { column: 'column', sample: 'article', paid: 'article' },
   );
-  scene('domain', 'read', { article: 'input.paid', right: 'grant#new' }, [
-    {
-      id: 'full',
-      operation: 'read',
-      actorRef: 'reader',
-      scope: 'authorized',
-      entityRef: 'article',
-      targetRef: 'input.article',
-      entitlementRef: 'input.right',
-    },
-  ]);
-  return { files, sources };
+  purchase.title = '从试读到阅读正文';
+  purchase.provenance = 'simulation';
+  purchase.scenes.push({
+    id: 'subscribe',
+    title: '订阅',
+    steps: [
+      call('purchase', 'order', { column: 'detail' }),
+      create('grant', 'access', 'platform', {
+        uses: { proof: 'purchase#paid', request: 'purchase#open' },
+      }),
+      issue('done', 'fulfillment_confirmation', 'seller', ['purchase#open'], {
+        grant: 'grant',
+      }),
+      call('read', 'read', { article: 'input.paid', right: 'grant' }),
+    ],
+  });
+  sources.set(purchase.id, purchase);
+  sources.set(
+    'order',
+    story(
+      'order',
+      [
+        issue('sign', 'contract', 'buyer', [], { item: 'input.column' }),
+        issue('bill', 'fulfillment_request', 'seller', ['sign']),
+        issue('pay', 'fulfillment_confirmation', 'buyer', ['bill']),
+        issue('paid', 'fulfillment_confirmation', 'seller', ['pay']),
+        issue('open', 'fulfillment_request', 'buyer', ['paid', 'sign']),
+      ],
+      { column: 'column' },
+    ),
+  );
+  sources.set(
+    'read',
+    story(
+      'read',
+      [
+        {
+          ...read('full', 'article', 'input.article'),
+          scope: 'authorized',
+          entitlementRef: 'input.right',
+        },
+      ],
+      { article: 'article', right: 'access' },
+    ),
+  );
+  return {
+    files,
+    sources,
+    browse: purchase.scenes[0].steps,
+    subscription: purchase.scenes[1].steps,
+    order: sources.get('order').scenes[0].steps,
+  };
 }
 
 test('Xiqiao binds payment, grant, confirmation and full reading to their actual scene instances', () => {
   const { operations } = xiqiao(classroom());
   assert.equal(operations.at(-1).ref, 'subscription/read#full');
+  assert.equal(
+    operations.find((op) => op.step.id === 'paid').ref,
+    'subscription/purchase#paid',
+  );
   const direct = classroom();
-  const order = direct.sources.get('order');
-  order.steps.splice(2, 1);
-  order.steps[2].basedOn = ['bill'];
+  direct.order.splice(2, 1);
+  direct.order[2].basedOn = ['bill'];
   assert.throws(() => xiqiao(direct));
   const timed = classroom();
   timed.files.get('bill').value.attributes = [{ timeRole: 'deadline' }];
@@ -253,28 +316,40 @@ test('Xiqiao binds payment, grant, confirmation and full reading to their actual
           attributes: [{ timeRole: 'deadline' }],
         },
       }),
-    ({ sources }) => sources.get('view').steps.pop(),
+    ({ browse }) => browse.splice(2, 1),
     ({ files }) =>
       files.set('expiry', {
         value: { type: 'rule', trigger: { event: 'on_deadline' } },
       }),
-    ({ sources }) => (sources.get('order').steps[4].basedOn = ['pay']),
-    ({ sources }) =>
-      (sources.get('order').steps[2].values.amount.minorUnits = 390),
-    ({ sources }) => (sources.get('grant').steps[0].actorRef = 'reader'),
-    ({ sources }) =>
-      (sources.get('subscription').scenes.at(-1).bindings.article =
-        'input.sample'),
-    ({ sources }) => (sources.get('order').steps[3].actorRef = 'buyer'),
-    ({ sources }) =>
-      (sources.get('grant').steps[0].uses.proof = 'input.request'),
-    ({ sources }) =>
-      (sources.get('subscription').scenes.at(-1).bindings.right =
-        'receipt#done'),
-    ({ sources }) => (sources.get('read').steps[0].scope = 'public'),
+    ({ order }) => (order[4].basedOn = ['pay']),
+    ({ order }) => (order[2].values.amount.minorUnits = 390),
+    ({ subscription }) => (subscription[1].actorRef = 'reader'),
+    ({ subscription }) => (subscription[3].bindings.article = 'input.sample'),
+    ({ order }) => (order[3].actorRef = 'buyer'),
+    ({ subscription }) => (subscription[1].uses.proof = 'purchase#open'),
+    ({ subscription }) => (subscription[3].bindings.right = 'done'),
+    ({ sources }) => (sources.get('read').scenes[0].steps[0].scope = 'public'),
+    ({ files }) => (files.get('paid').value.category = 'participant'),
   ]) {
     const disk = classroom();
     corrupt(disk);
     assert.throws(() => xiqiao(disk));
   }
+});
+
+test('validate the effective payment on this call, not the shared sample', () => {
+  const disk = classroom();
+  const payment = disk.order[2];
+  const amount = { currency: 'CNY', minorUnits: 3800 };
+  disk.subscription[0].overrides = { steps: { pay: { values: { amount } } } };
+  assert.throws(() => xiqiao(disk), /39 CNY/);
+  payment.values.amount.minorUnits = 3800;
+  amount.minorUnits = 3900;
+  const { operations } = xiqiao(disk);
+  assert.equal(
+    operations.find((op) => op.key === 'purchase#pay').step.values.amount
+      .minorUnits,
+    3900,
+  );
+  assert.equal(payment.values.amount.minorUnits, 3800);
 });

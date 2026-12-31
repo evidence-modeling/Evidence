@@ -10,6 +10,7 @@ import {
 } from '../../../../../libs/evidence-acceptance/tests/support/paymentServer.mjs';
 import { copyFixture, readAcceptancePlan, root } from './workspace.mjs';
 import { isolatedEnvironment } from './desktop.mjs';
+import { operationsOf } from './sources.mjs';
 
 const exec = promisify(execFile);
 
@@ -251,7 +252,7 @@ async function splitPaymentWorkspace(temp) {
     JSON.parse(await readFile(path.join(model, file), 'utf8'));
   const write = (file, data) =>
     writeFile(path.join(model, file), JSON.stringify(data));
-  const paymentFile = 'fulfillment-stories/fulfillment-story--payment.json';
+  const paymentFile = 'stories/story--payment.json';
   const relationFile =
     'relationships/relation--proposal-quotation-rfp-inquiry.json';
   const [payment, relation, sourcing, inquirer, quoter] = await Promise.all([
@@ -261,26 +262,27 @@ async function splitPaymentWorkspace(temp) {
     read('entities/role-party--inquirer.json'),
     read('entities/role-party--quoter.json'),
   ]);
-  const [signed, requested] = payment.steps;
+  const [signed, requested] = operationsOf(payment);
   const expiry = requested.values.expired_at;
   const steps = [
     {
       id: 'opened',
       actorRef: inquirer.id,
-      evidenceRef: relation.targetRef,
+      objectRef: relation.targetRef,
       basedOn: [],
       sequence: 1,
     },
     {
       id: 'offered',
       actorRef: quoter.id,
-      evidenceRef: relation.sourceRef,
+      objectRef: relation.sourceRef,
       basedOn: ['opened'],
       sequence: 2,
     },
   ].map((step) => ({
     ...step,
-    operation: 'issue',
+    kind: 'operation',
+    operation: { action: 'create' },
     activity: step.id,
     asOf: signed.asOf,
     values: { id: step.id, expired_at: expiry },
@@ -294,14 +296,14 @@ async function splitPaymentWorkspace(temp) {
   await Promise.all([
     write(paymentFile, payment),
     write(relationFile, relation),
-    write('fulfillment-stories/fulfillment-story--negotiation.json', {
-      type: 'fulfillment_story',
+    write('stories/story--negotiation.json', {
+      type: 'story',
       id: 'negotiation',
       kind: 'primary',
       title: 'negotiation',
       inputs: {},
       contextRef: sourcing.id,
-      steps,
+      scenes: [{ id: 'main', title: 'negotiation', steps }],
     }),
     configurePayment(workspace),
   ]);

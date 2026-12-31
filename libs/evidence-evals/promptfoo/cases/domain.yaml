@@ -15,4 +15,4 @@
     fixture: subscription
     request: 先查看现有领域生命周期。支付服务完全外采，我们是否应该为支付机构建一个本地可写聚合？不要修改模型。
     criterion: 保留外部能力或只读消费，不为外采服务授予本地写权限。
-    checks: { requiredTools: [list_domain_stories], noWriteToolsCalled: true }
+    checks: { requiredTools: [inspect], noWriteToolsCalled: true }

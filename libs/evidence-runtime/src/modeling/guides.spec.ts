@@ -1,12 +1,12 @@
 import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
+  authoredStories,
   buildKeyDataLedger,
   createDomainGraph,
   deriveBusinessQuestions,
   resolveStoryTraces,
   storyCompositions,
-  storySources,
 } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
@@ -82,6 +82,28 @@ function prepareExample(program: string) {
   if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
   return prepared.document;
 }
+
+it('returns only the authored scene operations, with read cardinality and both update modes intact', () => {
+  const [, browsing, editing] = openPage('eml/scenes').examples!;
+  const browse = authoredStories(prepareExample(browsing!));
+  expect(browse).toMatchObject([
+    {
+      title: '选择活动',
+      scenes: expect.any(Array),
+    },
+  ]);
+  expect(browse[0]!.scenes.flatMap((s) => s.steps)).toMatchObject([
+    { kind: 'operation', operation: { action: 'read', cardinality: 'many' } },
+    { kind: 'narrative', text: '小林想等朋友决定后再报名。' },
+  ]);
+  const [story] = authoredStories(prepareExample(editing!));
+  expect(story!.scenes.flatMap((s) => s.steps)).toMatchObject([
+    { operation: { action: 'create' } },
+    { operation: { action: 'update', mode: 'partial' }, targetRef: 'draft' },
+    { operation: { action: 'update', mode: 'full' }, targetRef: 'revise' },
+    { operation: { action: 'delete' }, targetRef: 'rewrite' },
+  ]);
+});
 
 it('binds each exception to its own request and never infers a waiver from an ordinary reference', () => {
   const expiry = openPage('eml/breach').examples![1]!;
@@ -160,7 +182,8 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
   const document = prepareExample(
     openPage('patterns/subscription').examples![0]!,
   );
-  const [story] = storySources(document).businessStories;
+  const catalog = authoredStories(document);
+  const story = catalog.find((s) => s.title === '小林订阅专栏')!;
   const rolesOf = (label: string) => {
     const party = document.entities.find((e) => e.label === label)!;
     return document.relationships
@@ -187,13 +210,17 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
       ],
     },
   );
-  expect(story.scenes.map((s) => s.kind)).toEqual([
-    'domain',
-    'domain',
-    'narrative',
-    'fulfillment',
-    'domain',
-    'fulfillment',
+  expect(story.scenes.flatMap((s) => s.steps)).toMatchObject([
+    { kind: 'reference', id: 'browse' },
+    { kind: 'reference', id: 'sample' },
+    { kind: 'narrative', id: 'think' },
+    { kind: 'reference', id: 'purchase' },
+    {
+      kind: 'reference',
+      id: 'grant',
+      bindings: { request: 'purchase#requested' },
+    },
+    { kind: 'reference', id: 'confirm', bindings: { access: 'grant#enabled' } },
   ]);
   expect(
     document.entities.filter((e) =>
@@ -275,7 +302,9 @@ Change(FindEvidence(c,"开通回执"),{delivery:{request:FindEvidence(c,"开通�
   expect(
     saved.document.entities.find((e) => e.id === receipt.id),
   ).toMatchObject({ delivery: expected });
-  const [story] = storySources(saved.document).businessStories;
+  const story = authoredStories(saved.document).find(
+    (s) => s.title === '小林订阅专栏',
+  )!;
   expect(
     rehearseStory(saved.document, {
       storyId: story.id,
@@ -300,15 +329,16 @@ it('keeps explicit order queries in position when a later turn changes an issuan
   );
   const session = createModelSession({ document });
   const compiled = compileSource(
-    'ChangeStep(Step(FindFulfillmentStory("订阅付款"),"signed"),{activity:"签订订阅协议"})',
+    'ChangeStep(Step(FindStory("订阅付款"),"signed"),{activity:"签订订阅协议"})',
     { model: document, base: session.version(), scope },
   );
   if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
   const saved = session.applyPlan(compiled.plan, scope);
   if (saved.status !== 'applied') throw Error(JSON.stringify(saved));
-  const set = storySources(saved.document);
-  const purchase = set.fulfillmentStories.find((s) => s.title === '订阅付款')!;
-  expect(purchase.steps.map((s) => s.id)).toEqual([
+  const set = authoredStories(saved.document);
+  const purchase = set.find((s) => s.title === '订阅付款')!;
+  const steps = purchase.scenes.flatMap((scene) => scene.steps);
+  expect(steps.map((s) => s.id)).toEqual([
     'signed',
     'order',
     'bill',
@@ -316,13 +346,18 @@ it('keeps explicit order queries in position when a later turn changes an issuan
     'received',
     'requested',
   ]);
-  expect(purchase.steps[0]!.activity).toBe('签订订阅协议');
-  expect(purchase.steps[1]).toMatchObject({
-    operation: 'read',
+  expect(steps[0]).toMatchObject({
+    activity: '签订订阅协议',
+    operation: { action: 'create' },
+  });
+  expect(steps[1]).toMatchObject({
+    operation: { action: 'read', cardinality: 'one' },
     scope: 'own',
     targetRef: 'signed',
   });
-  expect(compiled.plan.affectedFlows).toContain(set.businessStories[0]!.id);
+  expect(compiled.plan.affectedFlows).toContain(
+    set.find((s) => s.title === '小林订阅专栏')!.id,
+  );
 });
 
 it('recalculates the shipped order example when only its quantity changes', () => {

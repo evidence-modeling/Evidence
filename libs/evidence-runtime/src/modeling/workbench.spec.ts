@@ -187,8 +187,8 @@ Assign(FindParty("溪桥课堂"),seller)
 Assign(Person("小林",{domain:domain}),buyer)
 const agreement = Contract(sales,"购课协议",{buyer:buyer,seller:seller,subject:Product("教材",{domain:domain}),amount:Integer()})
 Require("金额为正", {kind:"precondition",event:"before_emit",subject:agreement}, GreaterThan(agreement.amount, 0))
-const flow = FulfillmentStory("签约",{context:sales,provenance:"simulation"})
-const signed = Perform(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
+const flow = Story("签约",{context:sales,provenance:"simulation"})
+const signed = Create(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
 Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;
 
@@ -510,9 +510,7 @@ it.each([
         operationId,
         base: { revision: 1 },
         storyChanges: {
-          businessStories: 0,
-          domainStories: 0,
-          fulfillmentStories: 1,
+          stories: 1,
           operations: 1,
         },
       },
@@ -823,21 +821,19 @@ it('counts a source operation once even when a scene is repeated', async () => {
     program: `${firstDraft}
 const visitor = Role(domain, "访客", {kind:"party"})
 const course = Resource("课程", {domain:domain, access:[{operation:"list",scope:"public"}],fields:{name:Text()}})
-const browse = DomainStory("选课", {context:domain, root:course})
-List(browse, course, {id:"list", actor:visitor, activity:"浏览课程", scope:"public"})
-const purchase = BusinessStory("小林购课", {provenance:"simulation"})
-Scene(purchase, browse, {id:"visit"})
+const browse = Story("选课", {context:domain, root:course})
+Read(browse, course, {cardinality:"many",id:"list", actor:visitor, activity:"浏览课程", scope:"public"})
+const purchase = Story("小林购课", {provenance:"simulation"})
+Call(purchase, browse, {id:"visit"})
 Narrate(purchase, {id:"pause", text:"小林想再考虑一天。"})
-Scene(purchase, browse, {id:"return"})
-Scene(purchase, flow, {id:"buy"})`,
+Call(purchase, browse, {id:"return"})
+Call(purchase, flow, {id:"buy"})`,
   });
   expect(
     events.find((event) => event.kind === 'model.committed'),
   ).toMatchObject({
     storyChanges: {
-      businessStories: 1,
-      domainStories: 1,
-      fulfillmentStories: 1,
+      stories: 3,
       operations: 2,
     },
   });
@@ -847,15 +843,15 @@ Scene(purchase, flow, {id:"buy"})`,
     items: expect.arrayContaining([
       expect.objectContaining({
         operator: 'author_sources',
-        label: '编排业务故事',
+        label: '编排故事',
         detail: '小林购课',
       }),
       expect.objectContaining({
         operator: 'author_sources',
-        label: '编排领域故事',
+        label: '编排故事',
         detail: '选课',
       }),
-      expect.objectContaining({ label: '编排履约故事', detail: '签约' }),
+      expect.objectContaining({ label: '编排故事', detail: '签约' }),
     ]),
   });
 });

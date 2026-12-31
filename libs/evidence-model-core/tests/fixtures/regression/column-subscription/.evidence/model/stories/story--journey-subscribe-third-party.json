@@ -1,0 +1,48 @@
+{
+  "id": "journey-subscribe-third-party",
+  "title": "第三方代付订阅",
+  "inputs": {},
+  "type": "story",
+  "provenance": "simulation",
+  "composition": {
+    "rootStoryRef": "subscribe-core",
+    "prerequisites": ["column-lifecycle"],
+    "prerequisiteBindings": [],
+    "roleBindings": [
+      {
+        "slotStepRef": "subscribe-core#payment-proof-slot",
+        "providerStoryId": "third-party-pay",
+        "returnStepId": "transfer",
+        "inputBindings": {
+          "billing_request": "bill-1"
+        }
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "prerequisite-1",
+      "title": "出版方建档、编排章节并发布专栏",
+      "steps": [
+        {
+          "kind": "reference",
+          "id": "prerequisite-1",
+          "storyRef": "column-lifecycle",
+          "bindings": {}
+        }
+      ]
+    },
+    {
+      "id": "root",
+      "title": "订阅、确认到账与开通",
+      "steps": [
+        {
+          "kind": "reference",
+          "id": "root",
+          "storyRef": "subscribe-core",
+          "bindings": {}
+        }
+      ]
+    }
+  ]
+}

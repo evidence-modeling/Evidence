@@ -131,7 +131,7 @@ function partitionQueriesByAggregate(
   };
 }
 
-/** Project a detached, editable snapshot of the three authoritative story sources. */
+/** Reconstruct the typed compiler partitions. Use authoredStories for source edits. */
 export function storySources(document: DomainModelDocument): StorySet {
   const queriesByOwner = new Map<
     string,

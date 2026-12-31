@@ -1,0 +1,57 @@
+{
+  "id": "standard-test-report-testing-qualification",
+  "title": "采样交接后异步签发合规检测报告：检测资质初审",
+  "inputs": {},
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "4e3348ea-2ee6-514f-abe1-e97fa6b7a833",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "采样交接后异步签发合规检测报告：检测资质初审",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "qualify",
+          "activity": "提出",
+          "actorRef": "b6f439f4-a624-51d1-a03a-7982725382e6",
+          "objectRef": "ce85d33e-f6f0-5987-a4f0-82992b782da9",
+          "asOf": "2026-09-01T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "standard-test-report-qualify",
+            "qualification_ref": "qualification-2030",
+            "sample_id": "fixture-unit-2030",
+            "method": "electrical-safety"
+          },
+          "basedOn": [],
+          "targetActorRef": "abbe52c7-6776-58de-aaf5-4d065c97ac92",
+          "narration": "委托单位归档有效资质并提交电气安全检测项目和样品编号。"
+        },
+        {
+          "kind": "operation",
+          "id": "offer",
+          "activity": "出具",
+          "actorRef": "abbe52c7-6776-58de-aaf5-4d065c97ac92",
+          "objectRef": "16b25794-b3ee-5899-ae02-08cf03290850",
+          "asOf": "2026-09-01T10:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "standard-test-report-offer",
+            "approved": true,
+            "verified_qualification_ref": "qualification-2030"
+          },
+          "basedOn": ["qualify"],
+          "targetActorRef": "b6f439f4-a624-51d1-a03a-7982725382e6",
+          "narration": "实验室审核资质并确认待检测项目，允许转入签约。"
+        }
+      ]
+    }
+  ]
+}

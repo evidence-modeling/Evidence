@@ -1,0 +1,174 @@
+{
+  "id": "column-lifecycle",
+  "title": "出版方建档、编排章节并发布专栏",
+  "inputs": {},
+  "type": "story",
+  "contextRef": "6e1f3e1e-7d22-5574-8628-0357373a9129",
+  "rootEntityRef": "d1dfec0f-1d89-57cd-9799-61bd6e13c9e0",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "出版方建档、编排章节并发布专栏",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "publisher",
+          "activity": "publisher",
+          "actorRef": "7fb6eb55-4d79-5fb2-8684-41bc85742904",
+          "objectRef": "d1dfec0f-1d89-57cd-9799-61bd6e13c9e0",
+          "asOf": "2026-08-09T09:00:00Z",
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "display_name": "内容平台"
+          }
+        },
+        {
+          "kind": "operation",
+          "id": "draft",
+          "activity": "draft",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
+          "asOf": "2026-08-09T09:01:00Z",
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "title": "系统设计内功",
+            "planned_chapters": 30,
+            "status": "draft"
+          },
+          "parentRef": "publisher"
+        },
+        {
+          "kind": "operation",
+          "id": "chapter",
+          "activity": "chapter",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "asOf": "2026-08-09T09:02:00Z",
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "title": "第 1 讲：业务建模起点",
+            "chapter_code": "SD-01",
+            "summary": "初稿提纲"
+          },
+          "parentRef": "draft"
+        },
+        {
+          "kind": "operation",
+          "id": "chapter-temp",
+          "activity": "chapter-temp",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "asOf": "2026-08-09T09:03:00Z",
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "title": "待删草稿",
+            "chapter_code": "SD-TEMP"
+          },
+          "parentRef": "draft"
+        },
+        {
+          "kind": "operation",
+          "id": "update-chapter",
+          "activity": "update-chapter",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "asOf": "2026-08-09T09:04:00Z",
+          "operation": {
+            "action": "update",
+            "mode": "partial"
+          },
+          "targetRef": "chapter",
+          "values": {
+            "summary": "已复核提纲"
+          }
+        },
+        {
+          "kind": "operation",
+          "id": "replace-chapter",
+          "activity": "replace-chapter",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "asOf": "2026-08-09T09:05:00Z",
+          "operation": {
+            "action": "update",
+            "mode": "full"
+          },
+          "targetRef": "chapter",
+          "values": {
+            "title": "第 1 讲：业务建模起点"
+          }
+        },
+        {
+          "kind": "operation",
+          "id": "delete-chapter",
+          "activity": "delete-chapter",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "asOf": "2026-08-09T09:06:00Z",
+          "operation": {
+            "action": "delete"
+          },
+          "targetRef": "chapter-temp"
+        },
+        {
+          "kind": "operation",
+          "id": "publish",
+          "activity": "publish",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
+          "asOf": "2026-08-09T09:07:00Z",
+          "operation": {
+            "action": "update",
+            "mode": "partial"
+          },
+          "targetRef": "draft",
+          "values": {
+            "status": "published"
+          }
+        },
+        {
+          "kind": "operation",
+          "id": "verify",
+          "activity": "verify",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
+          "asOf": "2026-08-09T09:08:00Z",
+          "expect": {
+            "$.status": "published"
+          },
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "targetRef": "draft"
+        },
+        {
+          "kind": "operation",
+          "id": "verify-chapter",
+          "activity": "verify-chapter",
+          "actorRef": "1bf0e138-6298-5481-a350-8c56514e66da",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "asOf": "2026-08-09T09:09:00Z",
+          "expect": {
+            "$.chapter_code": "SD-01"
+          },
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "targetRef": "chapter"
+        }
+      ]
+    }
+  ]
+}

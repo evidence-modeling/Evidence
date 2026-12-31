@@ -42,8 +42,8 @@ const scenes = [
     'payment-channel',
     '新增支付渠道',
     'Adding a payment channel',
-    'AI 新增云桥支付后，在同一份模型中核对三条业务故事和交付契约。',
-    'A live AI edit adds Yunqiao. All three business stories use the same saved model.',
+    'AI 新增云桥支付后，在同一份模型中核对三条订阅故事和交付契约。',
+    'A live AI edit adds Yunqiao. All three subscription stories use the same saved model.',
   ],
   [
     'story-whatif',

@@ -19,11 +19,11 @@ import {
 } from '@evidence/model-io';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
-  applyStorySources,
+  applyStoryCatalog,
+  authoredStories,
   resolveStoryTraces,
   resolveStoryFixtures,
   resolveJourney,
-  storySources,
   type StoryScene,
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -41,26 +41,31 @@ const model = () => path.join(root, '.evidence/model');
 beforeEach(async () => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), 'evidence-story-e2e-')));
   const { document } = await readModelDirectory(fixture('procurement'));
-  const sources = storySources(document);
-  sources.businessStories.push({
-    type: 'business_story',
-    id: 'checkout',
-    title: '采购结算',
-    provenance: 'simulation',
-    inputs: {},
-    scenes: [
-      {
-        kind: 'fulfillment',
-        id: 'root',
-        sectionId: 'pay',
-        title: '申请与确认',
-        storyRef: 'payment',
-        bindings: {},
-      },
-    ],
-    assembly: { rootStoryRef: 'payment' },
-  });
-  applyStorySources(document, sources);
+  applyStoryCatalog(document, [
+    ...authoredStories(document),
+    {
+      type: 'story',
+      id: 'checkout',
+      title: '采购结算',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          id: 'pay',
+          title: '申请与确认',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'root',
+              storyRef: 'payment',
+              bindings: {},
+            },
+          ],
+        },
+      ],
+      composition: { rootStoryRef: 'payment' },
+    },
+  ]);
   await initializeWorkspace(root, document);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -94,7 +99,12 @@ interface StoryOutput {
   id: string;
   type: string;
   replay: {
-    steps: { ref: string; sourceStepId: string; receipt?: StoryScene }[];
+    steps: {
+      ref: string;
+      sourceStepId: string;
+      receipt?: StoryScene;
+      operation?: { action: string };
+    }[];
   };
 }
 const stories = (content: string): StoryOutput[] => JSON.parse(content);
@@ -110,9 +120,9 @@ describe('built evidence story binary', () => {
     expect(result.code, result.stderr).toBe(0);
     expect(result.stderr).toBe('');
     const projections = stories(result.stdout);
-    expect(projections).toHaveLength(1);
+    expect(projections.map(({ id }) => id)).toEqual(['checkout', 'payment']);
     const [checkout] = projections;
-    expect(checkout?.id).toBe('checkout');
+    expect(checkout?.type).toBe('story');
     const scenes = checkout!.replay.steps.map((step) => step.receipt!);
     expect(scenes[0]?.narrative).toMatchObject({
       prose: narration,
@@ -226,30 +236,25 @@ describe('built evidence story binary', () => {
     expect(markdown.stdout).not.toContain('关闭续费并处理冷静期退款');
   });
 
-  it('exports selected system stories separately from business stories', async () => {
+  it('exports all authored roots or a selected story with its operation bindings', async () => {
     const all = await invoke(['--export']);
     expect(all.code, all.stderr).toBe(0);
-    const directory = path.join(root, '.evidence/stories');
-    const story = readFileSync(path.join(directory, 'story.md'), 'utf8');
+    const file = path.join(root, '.evidence/stories/story.md');
+    const story = readFileSync(file, 'utf8');
     expect(story).toContain('采购结算');
-    const selected = await invoke([
-      '--system',
-      '--flow',
-      'payment',
-      '--export',
-    ]);
+    expect(story).toContain('POST /agreements');
+    const selected = await invoke(['show', 'payment', '--export']);
     expect(selected.code, selected.stderr).toBe(0);
-    expect(selected.stdout).toContain(path.join(directory, 'system.md'));
-    expect(readFileSync(path.join(directory, 'system.md'), 'utf8')).toContain(
-      'POST /agreements',
-    );
-    expect(readFileSync(path.join(directory, 'story.md'), 'utf8')).toBe(story);
+    expect(selected.stdout).toContain(file);
+    const content = readFileSync(file, 'utf8');
+    expect(content).toContain('POST /agreements');
+    expect(content).not.toContain('采购结算');
   });
 
   it('defaults to Markdown', async () => {
     const fromTree = await invoke([]);
     expect(fromTree.code, fromTree.stderr).toBe(0);
-    expect(fromTree.stdout).toMatch(/^# 业务故事\n/u);
+    expect(fromTree.stdout).toMatch(/^# 故事\n/u);
     expect(fromTree.stdout).toContain('### 1.');
     expect(fromTree.stdout).toContain('承接第 2 步');
     expect(fromTree.stdout).toContain('total\\_amount：500');
@@ -315,12 +320,11 @@ describe('built evidence story binary', () => {
         flowId,
         '--format',
         'json',
-        ...(flow?.journey ? [] : ['--system']),
       ]);
       expect(result.code, result.stderr).toBe(0);
       const [story] = stories(result.stdout);
       const issues = story!.replay.steps.filter(
-        (step) => 'operation' in step && step.operation === 'issue',
+        (step) => step.operation?.action === 'create' && step.receipt,
       );
       expect(issues.map(({ sourceStepId }) => sourceStepId)).toEqual(
         flow?.steps.map(({ stepId }) => stepId),
@@ -357,12 +361,7 @@ describe('built evidence story binary', () => {
       'libs/evidence-model-core/tests/fixtures/models/multi-context-procurement',
     );
     const args = ['--workspace', workspace, '--format', 'markdown'];
-    const happyPath = await invoke([
-      ...args,
-      '--system',
-      '--flow',
-      'happy-path',
-    ]);
+    const happyPath = await invoke([...args, '--flow', 'happy-path']);
     expect(happyPath.code, happyPath.stderr).toBe(0);
     expect(happyPath.stdout).toContain(
       '卖方就「支付首期生产预付款」发起《首期生产预付款支付请求',
@@ -373,7 +372,6 @@ describe('built evidence story binary', () => {
     expect(happyPath.stdout).toContain('openapi.json#/paths/');
     const engineering = await invoke([
       ...args,
-      '--system',
       '--flow',
       'late-delivery-ctx-main-procurement',
     ]);
@@ -387,19 +385,13 @@ describe('built evidence story binary', () => {
       model(),
       (await readModelDirectory(fixture('procurement-deposit'))).document,
     );
-    const all = await invoke(['--system', '--format', 'json']);
+    const all = await invoke(['--format', 'json']);
     expect(all.code, all.stderr).toBe(0);
     expect(stories(all.stdout).map((story) => story.id)).toEqual(
       expect.arrayContaining(['deposit', 'payment']),
     );
     for (const flow of ['payment', 'deposit']) {
-      const selected = await invoke([
-        '--system',
-        '--format',
-        'json',
-        '--flow',
-        flow,
-      ]);
+      const selected = await invoke(['--format', 'json', '--flow', flow]);
       expect(selected.code, selected.stderr).toBe(0);
       expect(stories(selected.stdout)).toEqual(
         stories(all.stdout).filter((story) => story.id === flow),
@@ -408,7 +400,7 @@ describe('built evidence story binary', () => {
     const absent = await invoke(['--flow', 'pay', '--export']);
     expect(absent.code).toBe(1);
     expect(absent.stdout).toBe('');
-    expect(absent.stderr).toContain("未找到 ID 为 'pay' 的业务故事");
+    expect(absent.stderr).toContain("未找到 ID 为 'pay' 的故事");
     expect(readdirSync(root)).toEqual(['.evidence']);
   });
 
@@ -422,7 +414,7 @@ describe('built evidence story binary', () => {
       expect(direct.code, direct.stderr).toBe(0);
       expect(exported.code, exported.stderr).toBe(0);
       expect(exported.stdout.trim()).toBe(
-        `业务故事已成功导出至: ${path.join(root, out)}`,
+        `故事已成功导出至: ${path.join(root, out)}`,
       );
       expect(exported.stderr).toBe('');
       const content = readFileSync(path.join(root, out), 'utf8');
@@ -458,11 +450,7 @@ describe('built evidence story binary', () => {
 
   it('never invents structural business stories for an empty source set', async () => {
     await editModel((document) => {
-      applyStorySources(document, {
-        businessStories: [],
-        domainStories: [],
-        fulfillmentStories: [],
-      });
+      applyStoryCatalog(document, []);
     });
     const result = await invoke(['--format', 'json', '--export']);
     expect(result.code, result.stderr).toBe(0);
@@ -473,10 +461,10 @@ describe('built evidence story binary', () => {
     ).toEqual([]);
     const human = await invoke([]);
     expect(human.code, human.stderr).toBe(0);
-    expect(human.stdout).toContain('尚无业务故事');
-    expect(
-      stories((await invoke(['--system', '--format', 'json'])).stdout),
-    ).toEqual([]);
+    expect(human.stdout).toContain('尚无故事');
+    const verification = await invoke(['verify', '--json']);
+    expect(verification.code).toBe(1);
+    expect(stories(verification.stdout)).toEqual([]);
   });
 
   it('rejects invalid options or a missing workspace without creating exports', async () => {
@@ -511,13 +499,10 @@ describe('built evidence story binary', () => {
 
   it('rejects a story step depending on a later step before export', async () => {
     // The model writer rejects forward references itself. Exercise the CLI on a hand-edited file.
-    const file = path.join(
-      model(),
-      'fulfillment-stories/fulfillment-story--payment.json',
-    );
+    const file = path.join(model(), 'stories/story--payment.json');
     const source = JSON.parse(readFileSync(file, 'utf8'));
-    expect(source.steps[0].id).toBe('signed');
-    source.steps[0].basedOn = ['confirmed'];
+    expect(source.scenes[0].steps[0].id).toBe('signed');
+    source.scenes[0].steps[0].basedOn = ['confirmed'];
     writeFileSync(file, JSON.stringify(source));
     const result = await invoke(['--format', 'json', '--export']);
     expect(result.code).toBe(1);

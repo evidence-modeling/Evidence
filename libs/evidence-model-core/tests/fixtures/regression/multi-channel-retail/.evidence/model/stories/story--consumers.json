@@ -1,0 +1,45 @@
+{
+  "id": "read.consumers",
+  "title": "查阅消费者名录",
+  "inputs": {},
+  "origin": "authored",
+  "type": "story",
+  "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
+  "rootEntityRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "查阅消费者名录",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+          "objectRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "top_level_collection"
+        },
+        {
+          "kind": "operation",
+          "id": "get-2",
+          "activity": "get-2",
+          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+          "objectRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443",
+          "sequence": 2,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail"
+        }
+      ]
+    }
+  ]
+}

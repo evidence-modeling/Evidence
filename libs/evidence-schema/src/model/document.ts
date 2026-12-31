@@ -15,6 +15,7 @@ export const FM_RULE_LANGUAGE = 'CEL' as const;
 export const DomainModelManifestSchema = z
   .object({
     type: z.literal('fm_model'),
+    storyFormat: z.literal(2).optional(),
     id: DomainIdSchema,
     name: z.string().min(1),
     ruleLanguage: z.literal(FM_RULE_LANGUAGE),
@@ -53,6 +54,7 @@ export type DomainModelDocument = z.infer<
 
 export const EMPTY_MODEL_MANIFEST: DomainModelManifest = {
   type: 'fm_model',
+  storyFormat: 2,
   id: 'untitled',
   name: 'Untitled model',
   ruleLanguage: FM_RULE_LANGUAGE,

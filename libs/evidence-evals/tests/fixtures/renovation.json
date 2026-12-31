@@ -8,7 +8,8 @@
       "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
       "af191b1d-6371-4e74-b6fd-0649dca435c8",
       "4bcbf233-68a2-4c77-be14-558ea3cc48eb"
-    ]
+    ],
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -642,67 +643,82 @@
       }
     }
   ],
-  "businessStories": [
+  "stories": [
     {
-      "type": "business_story",
       "id": "house-renovation",
       "title": "从房产建档到装修验收",
-      "provenance": "simulation",
       "inputs": {},
-      "scenes": [
-        {
-          "kind": "domain",
-          "id": "prerequisite-1",
-          "sectionId": "prerequisite-1",
-          "title": "登记房产并维护户型图和房间",
-          "storyRef": "house-lifecycle",
-          "bindings": {}
-        },
-        {
-          "kind": "fulfillment",
-          "id": "root",
-          "sectionId": "root",
-          "title": "签订装修合同并验收施工",
-          "storyRef": "renovation-delivery",
-          "bindings": {}
-        }
-      ],
-      "assembly": {
+      "type": "story",
+      "provenance": "simulation",
+      "composition": {
         "rootStoryRef": "renovation-delivery",
         "prerequisites": ["house-lifecycle"],
-        "roleBindings": [],
-        "prerequisiteBindings": []
-      }
-    }
-  ],
-  "domainStories": [
-    {
-      "type": "domain_story",
-      "id": "house-lifecycle",
-      "title": "登记房产并维护户型图和房间",
-      "contextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
-      "rootEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-      "inputs": {},
-      "steps": [
+        "prerequisiteBindings": [],
+        "roleBindings": []
+      },
+      "scenes": [
         {
-          "id": "register-house",
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "activity": "register-house",
-          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-          "asOf": "2026-08-10T09:00:00Z",
-          "operation": "create",
-          "values": {
-            "address": "梧桐路 18 号",
-            "area_sqm": 92
-          }
+          "id": "prerequisite-1",
+          "title": "登记房产并维护户型图和房间",
+          "steps": [
+            {
+              "kind": "reference",
+              "id": "prerequisite-1",
+              "storyRef": "house-lifecycle",
+              "bindings": {}
+            }
+          ]
+        },
+        {
+          "id": "root",
+          "title": "签订装修合同并验收施工",
+          "steps": [
+            {
+              "kind": "reference",
+              "id": "root",
+              "storyRef": "renovation-delivery",
+              "bindings": {}
+            }
+          ]
         }
       ]
-    }
-  ],
-  "fulfillmentStories": [
+    },
+    {
+      "id": "house-lifecycle",
+      "title": "登记房产并维护户型图和房间",
+      "inputs": {},
+      "type": "story",
+      "contextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
+      "rootEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+      "scenes": [
+        {
+          "id": "main",
+          "title": "登记房产并维护户型图和房间",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "register-house",
+              "activity": "register-house",
+              "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+              "objectRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+              "asOf": "2026-08-10T09:00:00Z",
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "address": "梧桐路 18 号",
+                "area_sqm": 92
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "design-bidding",
       "title": "从房产发起招标并取得设计方案",
+      "inputs": {},
+      "kind": "primary",
       "fixtures": [
         {
           "id": "read-house",
@@ -714,105 +730,130 @@
           }
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
-      "inputs": {},
-      "kind": "primary",
-      "steps": [
+      "scenes": [
         {
-          "id": "open-brief",
-          "activity": "发布",
-          "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "asOf": "2026-08-10T10:00:00Z",
-          "narration": "招标业主从已登记的房产发出装修设计需求，邀请设计师出具方案。",
-          "operation": "issue",
-          "evidenceRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
-          "basedOn": ["read-house"],
-          "values": {
-            "id": "home-renovation-open-brief",
-            "requirements": "改善玄关收纳并保留两间卧室"
-          },
-          "sequence": 1
-        },
-        {
-          "id": "submit-plan",
-          "activity": "提交",
-          "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetActorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "asOf": "2026-08-10T11:00:00Z",
-          "narration": "设计师提交玄关收纳设计并保留两间卧室。",
-          "operation": "issue",
-          "evidenceRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
-          "basedOn": ["open-brief"],
-          "values": {
-            "id": "home-renovation-submit-plan",
-            "design": "保留两间卧室，沿玄关布置通顶收纳柜"
-          },
-          "sequence": 2
+          "id": "main",
+          "title": "从房产发起招标并取得设计方案",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "open-brief",
+              "activity": "发布",
+              "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
+              "objectRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+              "asOf": "2026-08-10T10:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "home-renovation-open-brief",
+                "requirements": "改善玄关收纳并保留两间卧室"
+              },
+              "basedOn": ["read-house"],
+              "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
+              "narration": "招标业主从已登记的房产发出装修设计需求，邀请设计师出具方案。"
+            },
+            {
+              "kind": "operation",
+              "id": "submit-plan",
+              "activity": "提交",
+              "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
+              "objectRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
+              "asOf": "2026-08-10T11:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "home-renovation-submit-plan",
+                "design": "保留两间卧室，沿玄关布置通顶收纳柜"
+              },
+              "basedOn": ["open-brief"],
+              "targetActorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
+              "narration": "设计师提交玄关收纳设计并保留两间卧室。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "renovation-delivery",
       "title": "签订装修合同并验收施工",
+      "inputs": {},
       "prerequisites": [
         {
           "storyId": "design-bidding"
         }
       ],
-      "type": "fulfillment_story",
-      "contextRef": "4bcbf233-68a2-4c77-be14-558ea3cc48eb",
-      "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "4bcbf233-68a2-4c77-be14-558ea3cc48eb",
+      "scenes": [
         {
-          "id": "sign",
-          "activity": "签署",
-          "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "asOf": "2026-08-10T12:00:00Z",
-          "narration": "招标业主接受中选设计方案，签署指定房产的施工合同。",
-          "operation": "issue",
-          "evidenceRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
-          "basedOn": ["design-bidding#submit-plan"],
-          "values": {
-            "id": "home-renovation-sign",
-            "scope": "按中选方案改造玄关并保留卧室布局"
-          },
-          "sequence": 1
-        },
-        {
-          "id": "request-delivery",
-          "activity": "提交",
-          "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "targetActorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "asOf": "2026-08-24T10:00:00Z",
-          "narration": "施工方完成装修后提交交付申请，请委托方现场验收。",
-          "operation": "issue",
-          "evidenceRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
-          "basedOn": ["sign"],
-          "values": {
-            "id": "home-renovation-request-delivery",
-            "checklist": "核对玄关柜尺寸与卧室通行宽度"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "accept-work",
-          "activity": "验收",
-          "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "targetActorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "asOf": "2026-08-24T15:00:00Z",
-          "narration": "委托方核对玄关和卧室改造，出具竣工验收确认。",
-          "operation": "issue",
-          "evidenceRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
-          "basedOn": ["request-delivery"],
-          "values": {
-            "id": "home-renovation-accept-work",
-            "inspection_ref": "inspection-wt18-01"
-          },
-          "sequence": 3
+          "id": "main",
+          "title": "签订装修合同并验收施工",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "sign",
+              "activity": "签署",
+              "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
+              "objectRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
+              "asOf": "2026-08-10T12:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "home-renovation-sign",
+                "scope": "按中选方案改造玄关并保留卧室布局"
+              },
+              "basedOn": ["design-bidding#submit-plan"],
+              "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
+              "narration": "招标业主接受中选设计方案，签署指定房产的施工合同。"
+            },
+            {
+              "kind": "operation",
+              "id": "request-delivery",
+              "activity": "提交",
+              "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
+              "objectRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
+              "asOf": "2026-08-24T10:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "home-renovation-request-delivery",
+                "checklist": "核对玄关柜尺寸与卧室通行宽度"
+              },
+              "basedOn": ["sign"],
+              "targetActorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
+              "narration": "施工方完成装修后提交交付申请，请委托方现场验收。"
+            },
+            {
+              "kind": "operation",
+              "id": "accept-work",
+              "activity": "验收",
+              "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
+              "objectRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
+              "asOf": "2026-08-24T15:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "home-renovation-accept-work",
+                "inspection_ref": "inspection-wt18-01"
+              },
+              "basedOn": ["request-delivery"],
+              "targetActorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
+              "narration": "委托方核对玄关和卧室改造，出具竣工验收确认。"
+            }
+          ]
         }
       ]
     }

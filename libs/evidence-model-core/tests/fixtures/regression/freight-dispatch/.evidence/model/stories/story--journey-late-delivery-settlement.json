@@ -1,0 +1,26 @@
+{
+  "id": "journey-late-delivery-settlement",
+  "title": "延迟送达与运费结算",
+  "inputs": {},
+  "type": "story",
+  "provenance": "simulation",
+  "composition": {
+    "rootStoryRef": "late-settlement",
+    "prerequisiteBindings": [],
+    "roleBindings": []
+  },
+  "scenes": [
+    {
+      "id": "root",
+      "title": "延迟送达后的运费结算与开票",
+      "steps": [
+        {
+          "kind": "reference",
+          "id": "root",
+          "storyRef": "late-settlement",
+          "bindings": {}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "id": "monthly-author-royalty",
+  "title": "作者月度分成抵扣结算",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "author-contract-onboarding"
+    },
+    {
+      "storyId": "subscribe-core",
+      "stepId": "paid-1",
+      "alias": "sub1"
+    },
+    {
+      "storyId": "subscribe-core",
+      "stepId": "paid-1",
+      "alias": "sub2"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "661f9284-d088-533a-b1f7-0e6bc9e225c2",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "作者月度分成抵扣结算",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "request-royalty",
+          "activity": "提交",
+          "actorRef": "0a3d30d1-8b0d-5947-827e-087e487c0003",
+          "objectRef": "a83ba6bc-3131-57dd-af71-9413845ad3dd",
+          "asOf": "2026-09-01T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-request-royalty",
+            "period_start": "2026-08-01T00:00:00Z",
+            "period_end": "2026-08-31T23:59:59Z",
+            "gross_subscription_minor": 7800
+          },
+          "basedOn": [
+            "author-contract-onboarding#sign-author",
+            "author-contract-onboarding#pay-advance",
+            "sub1#paid-1",
+            "sub2#paid-1"
+          ],
+          "targetActorRef": "11f5265c-d1c6-566f-a963-c40e60f64626",
+          "narration": "签约作者汇总8月两笔共计78元的《订阅款到账确认》并关联已付15元预付稿费凭证，提交《专栏分成结算申请》。系统按30%分成率自动核算毛分成23.40元，先抵扣15元预付款后得出盈余实付8.40元。"
+        },
+        {
+          "kind": "operation",
+          "id": "settle-royalty",
+          "activity": "出具",
+          "actorRef": "11f5265c-d1c6-566f-a963-c40e60f64626",
+          "objectRef": "f0f7c376-88f8-5a70-9fd4-0ec1dad624ea",
+          "asOf": "2026-09-02T10:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-settle-royalty",
+            "paid_minor": 840
+          },
+          "basedOn": ["request-royalty"],
+          "targetActorRef": "0a3d30d1-8b0d-5947-827e-087e487c0003",
+          "narration": "平台签约方在结算窗口内向签约作者支付8.40元盈余分成，并出具《专栏分成结算回执》闭合本期收益结算。"
+        }
+      ]
+    }
+  ]
+}

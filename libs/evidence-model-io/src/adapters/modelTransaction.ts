@@ -16,6 +16,8 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import {
+  isLegacyStorySourcePath,
+  type ModelRootBytes,
   isModelSourcePath,
   modelDigestOf,
   ModelSourceChangedError,
@@ -46,6 +48,7 @@ const fileDigest = z
 const sourceDigest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const journalSchema = z.object({
   version: z.literal(1),
+  migration: z.literal(true).optional(),
   token: z.uuid(),
   operationId: operationIdSchema,
   oldSourceDigest: sourceDigest,
@@ -74,9 +77,12 @@ const workPath = (directory: string) => path.join(directory, 'data');
 const replacementPath = (work: string, index: number) =>
   path.join(work, `replacement-${index}`);
 
-function assertRelativeSource(file: string): void {
+function assertRelativeSource(file: string, migration = false): void {
   if (
-    !isModelSourcePath(file) ||
+    !(
+      isModelSourcePath(file) ||
+      (migration && isLegacyStorySourcePath(file))
+    ) ||
     file
       .split('/')
       .some(
@@ -97,8 +103,8 @@ function assertDirectory(directory: string): void {
     throw Error(`MODEL_UNSAFE_PATH: ${directory} is not a directory`);
 }
 
-function sourceEntry(root: string, file: string) {
-  assertRelativeSource(file);
+function sourceEntry(root: string, file: string, migration?: boolean) {
+  assertRelativeSource(file, migration);
   assertDirectory(root);
   let absolute = root;
   const segments = file.split('/');
@@ -146,7 +152,7 @@ function readJournal(work: string, token: string): Journal {
   if (journal.token !== token) throw Error('Mismatched model journal token');
   const seen = new Set<string>();
   for (const entry of journal.entries) {
-    assertRelativeSource(entry.file);
+    assertRelativeSource(entry.file, journal.migration);
     if (seen.has(entry.file) || entry.old === entry.new)
       throw Error(`Invalid model journal entry for ${entry.file}`);
     seen.add(entry.file);
@@ -210,7 +216,7 @@ function installImage(
   const directories = new Set<string>();
   for (const [index, entry] of journal.entries.entries()) {
     const destination = path.join(root, entry.file);
-    const current = sourceEntry(root, entry.file);
+    const current = sourceEntry(root, entry.file, journal.migration);
     const found = current ? digestOf(readFileSync(destination)) : null;
     const target = entry[image];
     const other = entry[image === 'new' ? 'old' : 'new'];
@@ -234,7 +240,7 @@ function installImage(
         throw Error(`Corrupt staged model file for ${entry.file}`);
       mkdirSync(parent, { recursive: true });
       // Stage first, then check the target again just before replacing it.
-      const latest = sourceEntry(root, entry.file);
+      const latest = sourceEntry(root, entry.file, journal.migration);
       if ((latest ? digestOf(readFileSync(destination)) : null) !== found)
         throw new ModelSourceChangedError(
           `模型文件已被外部修改：${entry.file}`,
@@ -289,7 +295,7 @@ export async function recoverModelTransaction(
     // Check *all* affected paths and the unaffected source in advance. If
     // another editor changed anything, preserve the journal and the scene.
     for (const [index, entry] of journal.entries.entries()) {
-      sourceEntry(root, entry.file);
+      sourceEntry(root, entry.file, journal.migration);
       const bytes = observed.get(entry.file);
       const found = bytes ? digestOf(bytes) : null;
       if (found !== entry.old && found !== entry.new)
@@ -331,9 +337,15 @@ export async function publishModelTransaction(
   current: Pick<StableModelRoot, 'fileDigests' | 'digest'>,
   expectedSourceDigest: string,
   changes: readonly StagedFile[],
-  transaction: ModelTransactionOptions,
+  transaction:
+    | ModelTransactionOptions
+    | {
+        operationId: string;
+        verifyMigration: (files: ModelRootBytes[]) => void;
+      },
 ): Promise<void> {
   const operationId = operationIdSchema.parse(transaction.operationId);
+  const migration = 'verifyMigration' in transaction;
   const root = path.resolve(modelDirectory);
   const directory = transactionDirectory(root);
   const work = workPath(directory);
@@ -351,7 +363,7 @@ export async function publishModelTransaction(
   try {
     mkdirSync(work, { mode: 0o700 });
     const entries = changes.map(({ file, content }, index) => {
-      const entry = sourceEntry(root, file);
+      const entry = sourceEntry(root, file, migration);
       const oldBytes = entry ? readFileSync(path.join(root, file)) : null;
       const old = oldBytes === null ? null : digestOf(oldBytes);
       if (old !== (current.fileDigests[file] ?? null))
@@ -368,6 +380,7 @@ export async function publishModelTransaction(
     });
     const journal: Journal = {
       version: 1,
+      ...(migration && { migration: true as const }),
       token,
       operationId,
       oldSourceDigest: current.digest,
@@ -379,19 +392,21 @@ export async function publishModelTransaction(
     // Recovery is possible even if the first callback persists its receipt
     // and is interrupted before the first source replacement.
     writeTransactionState(directory, { phase: 'active', token });
-    await transaction.prepared(expectedSourceDigest);
+    if (!migration) await transaction.prepared(expectedSourceDigest);
     if ((await diskDigest(root)) !== current.digest)
       throw new ModelSourceChangedError(
         'WORKSPACE_CHANGED: 写入期间磁盘上的模型已变更。',
       );
-    await transaction.beforePublish();
+    if (!migration) await transaction.beforePublish();
     installImage(root, work, journal, 'new', () => {
       mutating = true;
     });
-    if ((await diskDigest(root)) !== expectedSourceDigest)
+    const published = await readModelRootBytesUnchecked(root);
+    if (modelDigestOf(published) !== expectedSourceDigest)
       throw new ModelSourceChangedError(
         'WORKSPACE_CHANGED: 写入期间磁盘上的模型已变更。',
       );
+    if (migration) transaction.verifyMigration(published);
     writeTransactionState(directory, { phase: 'committed', token });
     retireJournal(directory, token);
   } catch (error) {

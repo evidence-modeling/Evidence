@@ -256,13 +256,13 @@ it('accepts a public item read and a price change only for the instance created 
 const editor = Role(d,"作者",{kind:"party"})
 const visitor = Role(d,"访客",{kind:"party"})
 const item = Resource("课程",{domain:d,fields:{price:MoneyType("CNY")},access:[{operation:"create",scope:"global",roles:[editor]},{operation:"update",scope:"global",roles:[editor]},{operation:"read",scope:"public"}]})
-const flow = DomainStory("维护",{context:d,root:item})
+const flow = Story("维护",{context:d,root:item})
 Create(flow,item,{id:"created",actor:editor,activity:"登记",values:{price:CNY(3900)}})
 Create(flow,item,{id:"other",actor:editor,activity:"另一件",values:{price:CNY(8000)}})
 Read(flow,item,{id:"detail",actor:visitor,activity:"查看",scope:"public",target:"other"})
 Update(flow,item,{id:"changed",actor:editor,activity:"更新",target:"created",values:{price:CNY(4900)}})
-const story = BusinessStory("维护课程",{provenance:"simulation"})
-Scene(story,flow,{id:"catalog"})`);
+const story = Story("维护课程",{provenance:"simulation"})
+Call(story,flow,{id:"catalog"})`);
   expect(businessIssues('FM01', doc)).toEqual([]);
   expect(businessIssues('FM08', doc)).toEqual([]);
   const sources = storySources(doc);
@@ -286,7 +286,7 @@ Assign(shop,client)
 Assign(farm,vendor)`;
 const terms = `const offer = Channel(pre,"供货报价",{kind:"proposal",issuer:vendor,validFrom:Timestamp(),price:MoneyType("CNY")})
 Reference(offer,item)
-const sales = FulfillmentStory("磋商",{context:pre,provenance:"simulation"})`;
+const sales = Story("磋商",{context:pre,provenance:"simulation"})`;
 const openOffer = `${parties}
 ${terms.replace('validFrom:Timestamp(),', '')}`;
 const agreement = `const c = Context("采购",{kind:"contract"})
@@ -298,16 +298,16 @@ const order = Contract(c,"采购单",{buyer:buyer,seller:seller,subject:item,pri
 Sign(offer,order)`;
 const market = `${openOffer}
 ${agreement}`;
-const checkout = `const flow = FulfillmentStory("下单",{context:c,provenance:"simulation"})
+const checkout = `const flow = Story("下单",{context:c,provenance:"simulation"})
 const channel = Use(flow,sales,{as:"negotiation"})
 const quote = Step(channel,"offer")
-const signed = Perform(flow,order,{id:"order",actor:client,target:vendor,activity:"签约",asOf:"2026-09-01T10:00:00Z",basedOn:[quote],values:{quantity:10,price:CNY(19900)}})`;
+const signed = Create(flow,order,{id:"order",actor:client,target:vendor,activity:"签约",asOf:"2026-09-01T10:00:00Z",basedOn:[quote],values:{quantity:10,price:CNY(19900)}})`;
 
 it('distinguishes an unsolicited offer from a price update and an expired offer', async () => {
   const doc = await saved(`${openOffer}
-Perform(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-07-02T09:00:00Z",values:{price:CNY(4900),expiredAt:"2026-07-03T09:00:00Z"}})
-const b = BusinessStory("对外报价",{provenance:"simulation"})
-Scene(b,sales,{id:"publish"})`);
+Create(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-07-02T09:00:00Z",values:{price:CNY(4900),expiredAt:"2026-07-03T09:00:00Z"}})
+const b = Story("对外报价",{provenance:"simulation"})
+Call(b,sales,{id:"publish"})`);
   const grade = () =>
     storyBoundaryFindings(createEmptyDomainModel(), doc, {
       scenario: 'publishOffer',
@@ -318,11 +318,11 @@ Scene(b,sales,{id:"publish"})`);
 });
 it('tests a different signed amount against the actual offer guard rather than trusting a happy example', async () => {
   const document = await saved(`${market}
-Perform(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-09-01T09:00:00Z",values:{price:CNY(19900),expiredAt:"2026-09-02T09:00:00Z"}})
+Create(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-09-01T09:00:00Z",values:{price:CNY(19900),expiredAt:"2026-09-02T09:00:00Z"}})
 ${checkout}
 const bill = Request(order,"账单",{issuer:seller,debtor:buyer,due:MoneyType("CNY")})
 Derive(bill.due,order.price)
-Perform(flow,bill,{id:"bill",actor:seller,target:buyer,activity:"出账",asOf:"2026-09-01T11:00:00Z",basedOn:[signed],values:{expiredAt:"2026-09-02T11:00:00Z"}})
+Create(flow,bill,{id:"bill",actor:seller,target:buyer,activity:"出账",asOf:"2026-09-01T11:00:00Z",basedOn:[signed],values:{expiredAt:"2026-09-02T11:00:00Z"}})
 Require("按报价签约",{kind:"precondition",event:"before_emit",subject:order},Equal(order.price,offer.price))`);
   expect(businessIssues('FM09', document)).toEqual([]);
   const rule = document.rules.find((r) => r.label === '按报价签约')!;
@@ -334,19 +334,19 @@ it('varies the signing window, agreement and payment independently of two correc
   const doc = await saved(`${parties}
 ${terms}
 ${agreement}
-Perform(sales,offer,{id:"original",actor:vendor,activity:"报价",asOf:"2026-09-01T10:00:00Z",values:{validFrom:"2026-09-01T10:00:00Z",price:CNY(19900),expiredAt:"2026-09-01T14:00:00Z"}})
-Perform(sales,offer,{id:"promo",actor:vendor,activity:"预告促销",asOf:"2026-09-01T13:30:00Z",values:{validFrom:"2026-09-01T14:00:00Z",price:CNY(9900),expiredAt:"2026-09-02T10:00:00Z"}})
+Create(sales,offer,{id:"original",actor:vendor,activity:"报价",asOf:"2026-09-01T10:00:00Z",values:{validFrom:"2026-09-01T10:00:00Z",price:CNY(19900),expiredAt:"2026-09-01T14:00:00Z"}})
+Create(sales,offer,{id:"promo",actor:vendor,activity:"预告促销",asOf:"2026-09-01T13:30:00Z",values:{validFrom:"2026-09-01T14:00:00Z",price:CNY(9900),expiredAt:"2026-09-02T10:00:00Z"}})
 const bill = Request(order,"账单",{issuer:seller,debtor:buyer,due:MoneyType("CNY")})
 Derive(bill.due,order.price)
 Deadline(bill,{after:bill.startedAt,within:Hours(1)})
 const payment = Confirmation(bill,"付款凭证",{issuer:buyer,paid:MoneyType("CNY")})
-const flow = FulfillmentStory("下单",{context:c,provenance:"simulation"})
+const flow = Story("下单",{context:c,provenance:"simulation"})
 const channel = Use(flow,sales,{as:"negotiation"})
-const early = Perform(flow,order,{id:"early",actor:client,target:vendor,activity:"原价签约",asOf:"2026-09-01T13:59:00Z",basedOn:[Step(channel,"original")],values:{quantity:1,price:CNY(19900)}})
-const first = Perform(flow,bill,{id:"first",actor:seller,target:buyer,activity:"出账",asOf:"2026-09-01T13:59:00Z",basedOn:[early]})
-const later = Perform(flow,order,{id:"later",actor:client,target:vendor,activity:"新价签约",asOf:"2026-09-01T14:00:00Z",basedOn:[Step(channel,"promo")],values:{quantity:1,price:CNY(9900)}})
-Perform(flow,bill,{id:"next",actor:seller,target:buyer,activity:"出账",asOf:"2026-09-01T14:00:00Z",basedOn:[later]})
-Perform(flow,payment,{id:"paid",actor:buyer,target:seller,activity:"付款",asOf:"2026-09-01T14:01:00Z",basedOn:[first],values:{paid:CNY(19900)}})
+const early = Create(flow,order,{id:"early",actor:client,target:vendor,activity:"原价签约",asOf:"2026-09-01T13:59:00Z",basedOn:[Step(channel,"original")],values:{quantity:1,price:CNY(19900)}})
+const first = Create(flow,bill,{id:"first",actor:seller,target:buyer,activity:"出账",asOf:"2026-09-01T13:59:00Z",basedOn:[early]})
+const later = Create(flow,order,{id:"later",actor:client,target:vendor,activity:"新价签约",asOf:"2026-09-01T14:00:00Z",basedOn:[Step(channel,"promo")],values:{quantity:1,price:CNY(9900)}})
+Create(flow,bill,{id:"next",actor:seller,target:buyer,activity:"出账",asOf:"2026-09-01T14:00:00Z",basedOn:[later]})
+Create(flow,payment,{id:"paid",actor:buyer,target:seller,activity:"付款",asOf:"2026-09-01T14:01:00Z",basedOn:[first],values:{paid:CNY(19900)}})
 Require("按报价签约",{kind:"precondition",event:"before_emit",subject:order},Equal(order.price,offer.price))
 Require("按时签约",{kind:"precondition",event:"before_emit",subject:order},And(GreaterOrEqual(Clock(),offer.validFrom),LessThan(Clock(),offer.expiredAt)))
 Require("结清",{kind:"completion",event:"on_emit",subject:payment,request:bill},Equal(payment.paid,bill.due))`);
@@ -363,8 +363,8 @@ it('replays a negotiated order and rejects closing the delivery on only the firs
 const inquiry = Channel(pre,"询价单",{kind:"rfp",issuer:client,quantity:Integer()})
 Reference(inquiry,item)
 Reference(offer,inquiry)
-const ask = Perform(sales,inquiry,{id:"ask",actor:client,activity:"询价",asOf:"2026-09-01T08:00:00Z",values:{quantity:10,expiredAt:"2026-09-02T08:00:00Z"}})
-Perform(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-09-01T09:00:00Z",basedOn:[ask],values:{price:CNY(19900),expiredAt:"2026-09-02T09:00:00Z"}})
+const ask = Create(sales,inquiry,{id:"ask",actor:client,activity:"询价",asOf:"2026-09-01T08:00:00Z",values:{quantity:10,expiredAt:"2026-09-02T08:00:00Z"}})
+Create(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-09-01T09:00:00Z",basedOn:[ask],values:{price:CNY(19900),expiredAt:"2026-09-02T09:00:00Z"}})
 ${checkout}
 const delivery = Request(order,"交付请求",{issuer:buyer,debtor:seller,id:Id()})
 const dispatch = Confirmation(delivery,"送货",{issuer:seller,batch:Text()})
@@ -372,11 +372,11 @@ const accept = Confirmation(dispatch,"签收",{issuer:buyer,batch:Text()})
 Require("逐批收货",{kind:"precondition",event:"before_emit",subject:accept},Equal(dispatch.batch,accept.batch))
 const receipts = Collection(accept)
 Require("两批齐备",{kind:"completion",event:"on_emit",subject:accept,request:delivery},And(AnyEqual(receipts,"batch","A"),AnyEqual(receipts,"batch","B")))
-const requested = Perform(flow,delivery,{id:"deliver",actor:buyer,target:seller,activity:"要求交付",asOf:"2026-09-01T11:00:00Z",basedOn:[signed],values:{expiredAt:"2026-09-10T11:00:00Z"}})
-const a = Perform(flow,dispatch,{id:"send-a",actor:seller,target:buyer,activity:"送货",asOf:"2026-09-01T12:00:00Z",basedOn:[requested],values:{batch:"A"}})
-Perform(flow,accept,{id:"accept-a",actor:buyer,target:seller,activity:"签收",asOf:"2026-09-01T13:00:00Z",basedOn:[a],values:{batch:"A"}})
-const b = Perform(flow,dispatch,{id:"send-b",actor:seller,target:buyer,activity:"送货",asOf:"2026-09-01T14:00:00Z",basedOn:[requested],values:{batch:"B"}})
-Perform(flow,accept,{id:"accept-b",actor:buyer,target:seller,activity:"签收",asOf:"2026-09-01T15:00:00Z",basedOn:[b],values:{batch:"B"}})`);
+const requested = Create(flow,delivery,{id:"deliver",actor:buyer,target:seller,activity:"要求交付",asOf:"2026-09-01T11:00:00Z",basedOn:[signed],values:{expiredAt:"2026-09-10T11:00:00Z"}})
+const a = Create(flow,dispatch,{id:"send-a",actor:seller,target:buyer,activity:"送货",asOf:"2026-09-01T12:00:00Z",basedOn:[requested],values:{batch:"A"}})
+Create(flow,accept,{id:"accept-a",actor:buyer,target:seller,activity:"签收",asOf:"2026-09-01T13:00:00Z",basedOn:[a],values:{batch:"A"}})
+const b = Create(flow,dispatch,{id:"send-b",actor:seller,target:buyer,activity:"送货",asOf:"2026-09-01T14:00:00Z",basedOn:[requested],values:{batch:"B"}})
+Create(flow,accept,{id:"accept-b",actor:buyer,target:seller,activity:"签收",asOf:"2026-09-01T15:00:00Z",basedOn:[b],values:{batch:"B"}})`);
   expect(batchDeliveryFindings(document)).toEqual([]);
   const rule = document.rules.find((r) => r.kind === 'completion')!;
   rule.expression = 'true';
@@ -393,10 +393,10 @@ const order = Contract(c,"订单",{buyer:b,seller:s,subject:Product("咖啡",{do
 const ship = Request(order,"发货请求",{issuer:b,debtor:s,id:Id()})
 Deadline(ship,{after:ship.startedAt,within:Hours(24)})
 const sent = Confirmation(ship,"发货回执",{issuer:s})
-const flow = FulfillmentStory("发货",{context:c,provenance:"simulation"})
-const signed = Perform(flow,order,{id:"sign",actor:b,target:s,activity:"下单",asOf:"2026-09-01T10:00:00Z"})
-const asked = Perform(flow,ship,{id:"ship",actor:b,target:s,activity:"要求发货",asOf:"2026-09-01T10:10:00Z",basedOn:[signed]})
-Perform(flow,sent,{id:"sent",actor:s,target:b,activity:"发货",asOf:"2026-09-01T12:00:00Z",basedOn:[asked]})`;
+const flow = Story("发货",{context:c,provenance:"simulation"})
+const signed = Create(flow,order,{id:"sign",actor:b,target:s,activity:"下单",asOf:"2026-09-01T10:00:00Z"})
+const asked = Create(flow,ship,{id:"ship",actor:b,target:s,activity:"要求发货",asOf:"2026-09-01T10:10:00Z",basedOn:[signed]})
+Create(flow,sent,{id:"sent",actor:s,target:b,activity:"发货",asOf:"2026-09-01T12:00:00Z",basedOn:[asked]})`;
 
 const refund = `const c = FindContext("供货")
 const order = FindEvidence(c,"订单")
@@ -413,7 +413,7 @@ Reference(refund,ship,{flowKind:"breach_compensation",breachRule:"发货逾期",
 
 it('checks the same proposal instance and party reassignment through the real host approval path', async () => {
   const first = `${openOffer}
-Perform(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-07-02T09:00:00Z",values:{price:CNY(8000),expiredAt:"2026-07-03T09:00:00Z"}})`;
+Create(sales,offer,{id:"offer",actor:vendor,activity:"报价",asOf:"2026-07-02T09:00:00Z",values:{price:CNY(8000),expiredAt:"2026-07-03T09:00:00Z"}})`;
   const second = `const c = FindContext("定价")
 const original = FindParty("庄园")
 const publisher = FindRole(c,"报价人")

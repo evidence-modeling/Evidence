@@ -36,10 +36,10 @@ function story(
   receivedAt: string,
   clock = '2026-01-04T00:00:00Z',
 ) {
-  return `const ${variable} = FulfillmentStory("${title}",{context:c,provenance:"simulation"})
-const ${variable}Sale = Perform(${variable},contract,{id:"signed",actor:buyer,target:seller,activity:"Sign",asOf:"2025-12-31T23:59:00Z"})
-const ${variable}Request = Perform(${variable},request,{id:"request",actor:seller,target:buyer,activity:"Request",asOf:"2026-01-01T00:00:00Z",basedOn:[${variable}Sale],values:{expiredAt:"2026-01-05T00:00:00Z"}})
-Perform(${variable},receipt,{id:"received",actor:buyer,target:seller,activity:"Record receipt",asOf:"${clock}",basedOn:[${variable}Request],values:{receivedAt:"${receivedAt}"}})`;
+  return `const ${variable} = Story("${title}",{context:c,provenance:"simulation"})
+const ${variable}Sale = Create(${variable},contract,{id:"signed",actor:buyer,target:seller,activity:"Sign",asOf:"2025-12-31T23:59:00Z"})
+const ${variable}Request = Create(${variable},request,{id:"request",actor:seller,target:buyer,activity:"Request",asOf:"2026-01-01T00:00:00Z",basedOn:[${variable}Sale],values:{expiredAt:"2026-01-05T00:00:00Z"}})
+Create(${variable},receipt,{id:"received",actor:buyer,target:seller,activity:"Record receipt",asOf:"${clock}",basedOn:[${variable}Request],values:{receivedAt:"${receivedAt}"}})`;
 }
 
 const early24 = '2026-01-01T12:00:00Z';
@@ -60,10 +60,10 @@ Require("Delivery deadline",{kind:"precondition",event:"before_emit",subject:rec
 
 const proofLookup = `const c = FindContext("Sale")
 const receipt = FindEvidence(c,"Delivery receipt")
-const boundary = Step(FindFulfillmentStory("At the deadline"),"received")`;
+const boundary = Step(FindStory("At the deadline"),"received")`;
 const lookup = `${proofLookup}
 const request = FindEvidence(c,"Confirm delivery")
-const positive = Step(FindFulfillmentStory("Early receipt"),"received")
+const positive = Step(FindStory("Early receipt"),"received")
 const rule = FindRule(c,"Delivery deadline")`;
 
 const initialPrice = `${definitions.replace('receivedAt:Timestamp()', 'receivedAt:Timestamp(),quote:MoneyType("CNY")')}
@@ -71,19 +71,19 @@ ${story('exact', 'At the deadline', at24).replace(`receivedAt:"${at24}"`, `recei
 const late = Counterexample(exact.received,{id:"late",title:"Reject different amount",inputs:{quote:CNY(125000)},basedOn:[exact.request]})
 Require("Delivery price",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[late]},Equal(receipt.quote,CNY(120000)))`;
 
-const monthlySettlement = `const flow = FindFulfillmentStory("At the deadline")
+const monthlySettlement = `const flow = FindStory("At the deadline")
 const contract = FindEvidence(c,"Purchase")
 const buyer = FindRole(c,"Buyer")
 const seller = FindRole(c,"Seller")
 const settlement = Request(contract,"Monthly settlement",{issuer:seller,debtor:buyer,basedOn:receipt,amount:MoneyType("CNY")})
 const paid = Confirmation(settlement,"Monthly payment receipt",{issuer:buyer})
-const billed = Perform(flow,settlement,{id:"monthly",actor:seller,target:buyer,activity:"Bill monthly",asOf:"2026-01-31T00:00:00Z",basedOn:[Step(flow,"signed"),boundary],values:{amount:CNY(150000),expiredAt:"2026-02-15T00:00:00Z"}})
-Perform(flow,paid,{id:"month-paid",actor:buyer,target:seller,activity:"Pay monthly",asOf:"2026-02-01T00:00:00Z",basedOn:[billed]})`;
+const billed = Create(flow,settlement,{id:"monthly",actor:seller,target:buyer,activity:"Bill monthly",asOf:"2026-01-31T00:00:00Z",basedOn:[Step(flow,"signed"),boundary],values:{amount:CNY(150000),expiredAt:"2026-02-15T00:00:00Z"}})
+Create(flow,paid,{id:"month-paid",actor:buyer,target:seller,activity:"Pay monthly",asOf:"2026-02-01T00:00:00Z",basedOn:[billed]})`;
 
 const revisedDeadline = `${lookup}
 ChangeStep(positive,{values:{receivedAt:"${late24}"}})
 ChangeStep(boundary,{values:{receivedAt:"${at48}"}})
-const late = Counterexample(boundary,{id:"late",title:"Refuse late delivery",inputs:{receivedAt:"${late48}"},basedOn:[Step(FindFulfillmentStory("At the deadline"),"request")]})
+const late = Counterexample(boundary,{id:"late",title:"Refuse late delivery",inputs:{receivedAt:"${late48}"},basedOn:[Step(FindStory("At the deadline"),"request")]})
 ChangeRule(rule,{predicate:LessOrEqual(receipt.receivedAt,request.startedAt + Hours(48)),counterexamples:[late]})`;
 
 function expectCases(
@@ -202,9 +202,9 @@ ChangeRule(rule,{counterexamples:[late]})`);
       });
       const templateAnchor = await execute(
         `${lookup}
-const template = FulfillmentStory("Receipt template",{context:c,provenance:"simulation"})
+const template = Story("Receipt template",{context:c,provenance:"simulation"})
 const upstream = Input(template,"request",request)
-const received = Perform(template,receipt,{id:"received",actor:FindRole(c,"Buyer"),target:FindRole(c,"Seller"),activity:"Record receipt",asOf:"2026-01-04T00:00:00Z",basedOn:[upstream],values:{receivedAt:"${at24}"}})
+const received = Create(template,receipt,{id:"received",actor:FindRole(c,"Buyer"),target:FindRole(c,"Seller"),activity:"Record receipt",asOf:"2026-01-04T00:00:00Z",basedOn:[upstream],values:{receivedAt:"${at24}"}})
 const late = Counterexample(received,{id:"late",title:"Refuse late delivery",inputs:{receivedAt:"${late24}"}})
 ChangeRule(rule,{counterexamples:[late]})`,
         false,
@@ -396,12 +396,12 @@ it('does not decide a discussion, stale choice, misaligned edit, failed check or
       ],
       [
         { review },
-        'Change(FindFulfillmentStory("At the deadline"),{label:"New heading"})',
+        'Change(FindStory("At the deadline"),{label:"New heading"})',
         { status: 'denied', reason: 'review.correction_mismatch' },
       ],
       [
         { review },
-        `${revisedDeadline}\nChangeStep(Step(FindFulfillmentStory("At the deadline"),"request"),{values:{expiredAt:"2026-01-06T00:00:00Z"}})`,
+        `${revisedDeadline}\nChangeStep(Step(FindStory("At the deadline"),"request"),{values:{expiredAt:"2026-01-06T00:00:00Z"}})`,
         { status: 'denied', reason: 'review.correction_mismatch' },
       ],
       [
@@ -665,7 +665,7 @@ it('adopts monthly settlement through a new obligation and proof-linked steps on
     const unrelated = host.port.beginTurn({ review });
     expect(
       await execute(
-        `${change}\nChangeStep(Step(FindFulfillmentStory("Early receipt"),"received"),{values:{receivedAt:"${at24}"}})`,
+        `${change}\nChangeStep(Step(FindStory("Early receipt"),"received"),{values:{receivedAt:"${at24}"}})`,
       ),
     ).toMatchObject({ status: 'denied', reason: 'review.correction_mismatch' });
     await unrelated.finish('discard', signal);

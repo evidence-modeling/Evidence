@@ -124,6 +124,12 @@ test('the event receipt preserves the failure stage but never serializes raw evi
     activity,
     duplicate,
     projectEvent({
+      kind: 'model.committed',
+      changes: [],
+      storyChanges: { stories: 1, operations: 2, detail: value },
+      checks: [],
+    }),
+    projectEvent({
       kind: 'source.resolved',
       sources: [
         {
@@ -155,13 +161,14 @@ test('the event receipt preserves the failure stage but never serializes raw evi
   assert.equal(activity.category, 'read');
   assert.equal(duplicate.status, 'completed');
   assert.equal(duplicate.outcome, 'duplicate_write');
+  assert.deepEqual(records[3].storyChanges, { stories: 1, operations: 2 });
   const report = JSON.stringify(records);
   assert.ok(!report.includes(value));
   assert.ok(!report.includes('citationMarks'));
 });
 
 test('keep known source diagnostics without releasing program text or user-derived codes', () => {
-  const secret = 'BusinessStory("private", {})';
+  const secret = 'Story("private", {})';
   const result = projectEvent({
     kind: 'task.blocked',
     reason: 'invalid',
@@ -171,7 +178,7 @@ test('keep known source diagnostics without releasing program text or user-deriv
       'story.scene',
       'rehearsal.role.forbidden',
       'rehearsal.entitlement_policy_missing',
-      'type.businessStory',
+      'type.story',
       'story.private',
       secret,
     ].map((code) => ({
@@ -190,7 +197,7 @@ test('keep known source diagnostics without releasing program text or user-deriv
       'story.scene',
       'rehearsal.role.forbidden',
       'rehearsal.entitlement_policy_missing',
-      'type.businessStory',
+      'type.story',
       'unlisted',
       'unlisted',
     ],

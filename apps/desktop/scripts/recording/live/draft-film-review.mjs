@@ -12,6 +12,7 @@ import { director } from '../runtime/director.mjs';
 import { createRun, output, summary } from '../runtime/manifest.mjs';
 import { checkEncoder } from '../runtime/media.mjs';
 import { fileDigest, treeDigest } from '../runtime/workspace.mjs';
+import { operationsOf } from '../runtime/sources.mjs';
 import { facts, checkReview } from './review.mjs';
 import { button } from './settings.mjs';
 import { brief } from './draft-film-source.mjs';
@@ -115,19 +116,23 @@ async function record(runId, id) {
         const dir = path.join(workspace, '.evidence/model');
         const values = Object.values(await facts(dir));
         const order = values.find(
-          (e) => e.type === 'entity' && e.label === '采购订单',
+          (e) =>
+            e.type === 'entity' &&
+            e.category === 'evidence' &&
+            e.label === '采购订单',
         );
         const orders = values.filter(
           (story) =>
-            story.type === 'fulfillment_story' &&
-            story.steps.some(
-              (s) => s.operation === 'issue' && s.evidenceRef === order?.id,
+            story.type === 'story' &&
+            operationsOf(story).some(
+              (s) =>
+                s.operation.action === 'create' && s.objectRef === order?.id,
             ),
         );
         assert.equal(
           orders.length,
           1,
-          'Expected one saved procurement fulfillment story',
+          'Expected one saved story issuing the procurement order',
         );
         await selectStory(d, orders[0].id, orders[0].title);
         await showStoryDetails(page);

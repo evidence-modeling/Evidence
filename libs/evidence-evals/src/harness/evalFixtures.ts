@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  applyStorySources,
+  applyStoryCatalog,
+  authoredStories,
   DomainModelDocumentSchema,
   parseSourceDocument,
-  storySources,
 } from '@evidence/model-core';
 import { createSensorsEngine, type SensorOutcome } from '@evidence/sensors';
 import {
@@ -104,28 +104,38 @@ export function addOrderInquiry(
   orderId: 'direct-order' | 'wholesale-order',
   deniedActorRefs?: string[],
 ) {
-  const order = document.stories.find(({ id }) => id === orderId)!;
-  const sign = order.steps.find(({ id }) => id === 'sign')!;
-  const sources = storySources(document);
-  sources.fulfillmentStories.push({
-    type: 'fulfillment_story',
+  const stories = authoredStories(document);
+  const order = stories.find(({ id }) => id === orderId)!;
+  const sign = order.scenes
+    .flatMap((s) => s.steps)
+    .find((s) => s.id === 'sign');
+  if (sign?.kind !== 'operation') throw Error('Missing order signature');
+  stories.push({
+    type: 'story',
     id: 'order-inquiry',
     title: '采购方核对订单',
-    contextRef: order.primaryContextRef,
+    contextRef: order.contextRef,
     inputs: {},
     prerequisites: [{ storyId: orderId }],
-    steps: [
+    scenes: [
       {
-        id: 'check-order',
-        operation: 'read',
-        activity: '核对签约内容',
-        scope: 'authorized',
-        actorRef: sign.actorRef,
-        evidenceRef: sign.workObjectRef,
-        targetRef: `${orderId}#sign`,
-        deniedActorRefs,
+        id: 'main',
+        title: '采购方核对订单',
+        steps: [
+          {
+            id: 'check-order',
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            activity: '核对签约内容',
+            scope: 'authorized',
+            actorRef: sign.actorRef,
+            objectRef: sign.objectRef,
+            targetRef: `${orderId}#sign`,
+            deniedActorRefs,
+          },
+        ],
       },
     ],
   });
-  applyStorySources(document, sources);
+  applyStoryCatalog(document, stories);
 }

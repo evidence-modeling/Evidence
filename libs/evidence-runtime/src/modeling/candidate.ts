@@ -378,8 +378,10 @@ export function rehearseCandidate(
             command.sources.some(
               (source) =>
                 source.id === id &&
-                (source.type !== 'business_story' ||
-                  source.provenance === 'simulation'),
+                (source.type === 'story'
+                  ? source.provenance !== 'record'
+                  : source.type !== 'business_story' ||
+                    source.provenance === 'simulation'),
             ),
         ) &&
         (code === 'no_steps' ||

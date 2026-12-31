@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  applyStorySources,
-  storySources,
-  upsertStoryComposition,
-} from '@evidence/model-core';
+import { storyCatalog, upsertStoryComposition } from '@evidence/model-core';
 import {
   AggregateStorySchema,
   AssumptionSchema,
@@ -29,9 +25,16 @@ import {
   StoryInstanceOverridesSchema,
   StoryStepASTSchema,
   StoryStepIdSchema,
+  StorySchema,
   type DomainModelDocument,
 } from '@evidence/schema';
 import { entityIdOf } from './resolveRef.js';
+import {
+  needsCatalogDeletion,
+  readCatalog,
+  refreshCallers,
+  saveCatalog,
+} from './authoredCatalog.js';
 import { fail } from './guards.js';
 import {
   deleteStory,
@@ -181,6 +184,7 @@ const JourneyDraftSchema = DomainJourneyASTSchema.extend({
 });
 
 const StorySourceSchema = z.discriminatedUnion('type', [
+  StorySchema,
   BusinessStorySchema,
   DomainStorySchema,
   FulfillmentStorySchema,
@@ -190,7 +194,12 @@ const EditStorySourcesInputSchema = z
     upsert: StorySourceSchema.array().optional(),
     remove: z
       .strictObject({
-        type: z.enum(['business_story', 'domain_story', 'fulfillment_story']),
+        type: z.enum([
+          'story',
+          'business_story',
+          'domain_story',
+          'fulfillment_story',
+        ]),
         id: DomainIdSchema,
       })
       .array()
@@ -205,7 +214,7 @@ export const UpsertStoriesInputSchema = z
   .strictObject({
     stories: z.array(StoryItemSchema).optional(),
     storySources: EditStorySourcesInputSchema.optional().describe(
-      '用 type 和 id 整份保存或删除三类故事来源；引用模型对象使用 UUID。同一批次可同时迁移跨幕绑定与其目标。',
+      '按 id 整份保存或删除故事（type: story）。引用模型对象使用 UUID。同一批次可同时迁移跨幕绑定与其目标。',
     ),
     journeys: z.array(JourneyDraftSchema).optional(),
     descriptions: z
@@ -362,44 +371,65 @@ function stageById<T extends { id: string }>(
   createdIds.push(next.id);
 }
 
-/** Compile once after every edit so scene targets and their users can change together. */
-export function editStorySources(draft: DomainModelDocument, input: unknown) {
-  const { upsert = [], remove = [] } = EditStorySourcesInputSchema.parse(input);
-  const set = storySources(draft);
-  const edits = new Set<string>();
-  for (const { id, type } of [...remove, ...upsert]) {
-    const key = `${type}:${id}`;
-    if (edits.has(key))
-      fail('operator.rejected', `同一批次不能多次修改 ${type}「${id}」。`);
-    edits.add(key);
-  }
+/** Compiler-only partitions are adapted at the boundary, never used as the editable baseline. */
+function authoredSource(source: z.output<typeof StorySourceSchema>) {
+  if (source.type === 'story') return source;
+  return storyCatalog({
+    businessStories: source.type === 'business_story' ? [source] : [],
+    domainStories: source.type === 'domain_story' ? [source] : [],
+    fulfillmentStories: source.type === 'fulfillment_story' ? [source] : [],
+  })[0]!;
+}
 
-  for (const { id, type } of remove) {
-    const list =
-      type === 'business_story'
-        ? set.businessStories
-        : type === 'domain_story'
-          ? set.domainStories
-          : set.fulfillmentStories;
-    const index = list.findIndex((story) => story.id === id);
-    if (index === -1) fail('story.notFound', `找不到 ${type}「${id}」。`);
-    list.splice(index, 1);
-  }
-  const createdIds: string[] = [];
-  for (const story of upsert) {
-    switch (story.type) {
-      case 'business_story':
-        stageById(set.businessStories, story, createdIds);
-        break;
-      case 'domain_story':
-        stageById(set.domainStories, story, createdIds);
-        break;
-      case 'fulfillment_story':
-        stageById(set.fulfillmentStories, story, createdIds);
-        break;
+/** Compile once after all edits so a target and its callers can change together. */
+export function editStorySources(
+  draft: DomainModelDocument,
+  input: unknown,
+  portable = false,
+) {
+  const { upsert = [], remove = [] } = EditStorySourcesInputSchema.parse(input);
+  const stories = new Map(readCatalog(draft).map((story) => [story.id, story]));
+  const edits = new Set<string>();
+  const generated = new Set(draft.storyLayout?.generated);
+  for (const { id, type } of [...remove, ...upsert]) {
+    if (edits.has(id))
+      fail('operator.rejected', `同一批次不能多次修改故事「${id}」。`);
+    edits.add(id);
+    if (generated.has(id))
+      fail('operator.rejected', `「${id}」是生成的步骤组，请修改原故事。`);
+    if (type !== 'story' && stories.has(id)) {
+      const kind = draft.businessStories?.some((s) => s.id === id)
+        ? 'business_story'
+        : draft.domainStories?.some((s) => s.id === id) ||
+            draft.readStories.some((s) => s.id === id && s.rootEntityRef)
+          ? 'domain_story'
+          : 'fulfillment_story';
+      if (type !== kind) fail('story.notFound', `找不到 ${type}「${id}」。`);
     }
   }
-  applyStorySources(draft, set);
+  for (const { id } of remove)
+    if (!stories.delete(id)) fail('story.notFound', `找不到故事「${id}」。`);
+  const createdIds: string[] = [];
+  for (const source of upsert) {
+    const previous = stories.get(source.id);
+    if (
+      portable &&
+      source.type !== 'domain_story' &&
+      source.provenance !== (previous ? previous.provenance : 'simulation')
+    )
+      fail(
+        'transaction.invalidSource',
+        '不能用模拟建模指令创建或转换真实记录。',
+      );
+    if (
+      source.type !== 'story' &&
+      draft.storyLayout?.sources.some((s) => s.id === source.id)
+    )
+      fail('operator.rejected', `请提交「${source.id}」的完整原故事。`);
+    if (!previous) createdIds.push(source.id);
+    stories.set(source.id, authoredSource(source));
+  }
+  saveCatalog(draft, [...stories.values()]);
   return { createdIds };
 }
 
@@ -532,7 +562,40 @@ export function stageStoryChanges(
       DomainJourneyASTSchema.parse({ ...journey, prerequisiteBindings }),
     );
   }
+  if (draft.storyLayout && (input.stories?.length || input.journeys?.length)) {
+    const edited = new Set(input.journeys?.map((j) => j.id));
+    for (const item of input.stories ?? [])
+      edited.add(
+        item.kind === 'fulfillment'
+          ? (item.story?.id ?? item.storyId!)
+          : item.story.id,
+      );
+    refreshCallers(draft, edited);
+  }
   for (const { type, id, description } of input.descriptions ?? []) {
+    if (
+      draft.storyLayout ||
+      (type === 'story' && !draft.stories.some((s) => s.id === id))
+    ) {
+      if (
+        (type === 'journey' &&
+          !draft.businessStories?.some((s) => s.id === id && s.assembly)) ||
+        (type === 'domain_story' &&
+          !draft.domainStories?.some((s) => s.id === id)) ||
+        (type === 'read_story' && !draft.readStories.some((s) => s.id === id))
+      )
+        fail(
+          'operator.rejected',
+          `找不到 ${type} ${id}，请核对目标类型和 ID。`,
+        );
+      const stories = readCatalog(draft);
+      const story = stories.find((s) => s.id === id);
+      if (!story) fail('story.notFound', `找不到故事「${id}」。`);
+      if (description === null) delete story.description;
+      else story.description = description;
+      saveCatalog(draft, stories);
+      continue;
+    }
     const items = {
       journey: draft.businessStories,
       story: draft.stories,
@@ -567,6 +630,20 @@ export function deleteStories(
     ...options
   }: z.output<typeof DeleteStoriesInputSchema>,
 ) {
+  if (draft.storyLayout) {
+    for (const id of journeyIds)
+      if (!draft.businessStories?.some((s) => s.id === id && s.assembly))
+        fail('journey.notFound', `Unknown journey '${id}'`);
+    const ids = new Set(journeyIds);
+    for (const id of storyIds) if (needsCatalogDeletion(draft, id)) ids.add(id);
+    if (ids.size) {
+      editStorySources(draft, {
+        remove: [...ids].map((id) => ({ type: 'story', id })),
+      });
+      storyIds = storyIds.filter((id) => !ids.has(id));
+      journeyIds = [];
+    }
+  }
   for (const id of new Set(journeyIds)) deleteJourney(draft, id);
   const refs = recycleDomainRefs?.map((ref) => entityIdOf(draft, ref));
   for (const id of new Set(storyIds)) {

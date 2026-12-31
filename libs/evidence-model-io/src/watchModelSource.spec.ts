@@ -49,6 +49,7 @@ describe('model source watching (real filesystem)', () => {
       const files = [
         'entities/a/one.json',
         'rules/a/b/two.json',
+        'stories/a/b/c/story--publish.json',
         'business-stories/a/b/c/three.json',
         'domain-stories/a/b/four.json',
         'fulfillment-stories/a/five.json',
@@ -58,6 +59,8 @@ describe('model source watching (real filesystem)', () => {
         'entities/.hidden/one.json',
         'rules/a/generated/two.json',
         'fulfillment-stories/a/__pycache__/three.json',
+        'stories/generated/four.json',
+        '.model.backup-stories-v1.json',
       ];
       for (const relative of reversed ? paths.reverse() : paths) {
         const file = path.join(fm, relative);
@@ -114,7 +117,7 @@ describe('model source watching (real filesystem)', () => {
     const source = path.join(root, 'model');
     const delivery = path.join(root, 'delivery');
     const format = path.join(root, 'config.json');
-    const readStory = path.join(source, 'fulfillment-stories', 'read.json');
+    const readStory = path.join(source, 'stories', 'read.json');
     await mkdir(source);
     await mkdir(path.dirname(readStory));
     await start(source, [format]);

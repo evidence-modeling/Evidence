@@ -152,7 +152,7 @@ async function seeded() {
 
 it('keeps a narrative draft unverified and continues the same scene from a fresh authorized reference', async () => {
   const { root, host, open, grant, base } = await setup();
-  const program = `const b = BusinessStory("小林选课",{provenance:"simulation"})
+  const program = `const b = Story("小林选课",{provenance:"simulation"})
 Narrate(b,{id:"browse",text:"小林浏览专栏。"})
 Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
   const args = { ...request(base, program), requireRehearsal: true };
@@ -221,16 +221,16 @@ Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
   const update = `const d = Context("溪桥课堂",{kind:"domain"})
 const reader = Role(d,"读者",{kind:"party"})
 const column = Resource("专栏",{domain:d,access:[{operation:"list",scope:"public"}]})
-const view = DomainStory("浏览专栏",{context:d,root:column})
-List(view,column,{id:"catalog",actor:reader,activity:"浏览专栏",scope:"public"})
-Scene(Ref("${ref.id}"),view,{id:"browse"})`;
+const view = Story("浏览专栏",{context:d,root:column})
+Read(view,column,{cardinality:"many",id:"catalog",actor:reader,activity:"浏览专栏",scope:"public"})
+Call(Ref("${ref.id}"),view,{id:"browse"})`;
   const restricted = await open({ ...grant, contexts: [] });
   expect(
     await execute(
       restricted,
       request(
         saved.base,
-        'Narrate(FindBusinessStory("小林选课"),{id:"extra",text:"补充。"})',
+        'Narrate(FindStory("小林选课"),{id:"extra",text:"补充。"})',
       ),
     ),
   ).toMatchObject({ committed: false });
@@ -253,6 +253,27 @@ Scene(Ref("${ref.id}"),view,{id:"browse"})`;
     { steps: [{ scope: 'public' }] },
   ]);
   expect(document.entities.some((e) => e.category === 'evidence')).toBe(false);
+  const updated = await open();
+  const matches = await inspect(updated, { view: 'search', query: '浏览专栏' });
+  if (matches.view !== 'search') throw Error('Missing story catalog');
+  const browse = matches.items.find((item) => item.title === '浏览专栏')!;
+  expect(
+    await inspect(updated, {
+      view: 'detail',
+      ref: browse.ref,
+      fields: ['operation'],
+    }),
+  ).toMatchObject({
+    items: [
+      {
+        value: {
+          id: 'catalog',
+          operation: { action: 'read', cardinality: 'many' },
+          scope: 'public',
+        },
+      },
+    ],
+  });
 });
 
 it('rechecks entitlement on the observed grant for a non-writer at preview, save and replay', async () => {
@@ -263,16 +284,16 @@ const operator = Role(d,"管理员",{kind:"party"})
 const reader = Role(d,"读者",{kind:"party"})
 const right = Resource("阅读权益",{domain:d,roles:[operator],fields:{status:Text()}})
 const text = Resource("正文",{domain:d,access:[{operation:"create",scope:"global",roles:[writer]},{operation:"read",scope:"authorized",roles:[reader],entitlement:right,condition:"entitlement.status == '有效'"}],fields:{title:Text()}})
-const publish = DomainStory("发布正文",{context:d,root:text})
+const publish = Story("发布正文",{context:d,root:text})
 Create(publish,text,{id:"post",actor:writer,activity:"发布正文",values:{title:"设计"}})
-const enable = DomainStory("开通权益",{context:d,root:right})
+const enable = Story("开通权益",{context:d,root:right})
 Create(enable,right,{id:"grant",actor:operator,activity:"开通权益",values:{status:"有效"}})
-const read = DomainStory("打开正文",{context:d,root:text,inputs:{article:text,access:right}})
+const read = Story("打开正文",{context:d,root:text,inputs:{article:text,access:right}})
 Read(read,text,{id:"full",actor:reader,activity:"阅读正文",scope:"authorized",target:"input.article",entitlement:"input.access"})
-const business = BusinessStory("获准访问",{provenance:"simulation"})
-Scene(business,publish,{id:"publish"})
-Scene(business,enable,{id:"enable"})
-Scene(business,read,{id:"read",bindings:{article:"publish#post",access:"enable#grant"}})`;
+const business = Story("获准访问",{provenance:"simulation"})
+Call(business,publish,{id:"publish"})
+Call(business,enable,{id:"enable"})
+Call(business,read,{id:"read",bindings:{article:"publish#post",access:"enable#grant"}})`;
   const apply = () => ({ ...request(base, program), requireRehearsal: true });
   expect(await execute(host, apply())).toMatchObject({
     status: 'invalid',
@@ -927,12 +948,10 @@ it.each(['execute', 'approval', 'undo'] as const)(
     const story = document.stories.find(({ id }) => id === 'payment')!;
     const args = request(
       base,
-      `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
+      `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
     );
     const storyChanges = {
-      businessStories: 0,
-      domainStories: 0,
-      fulfillmentStories: 1,
+      stories: 1,
       operations: 1,
     };
     const original = path === 'undo' ? await execute(host, args) : undefined;
@@ -1023,7 +1042,7 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
   const story = document.stories.find(({ id }) => id === 'payment')!;
   const args = request(
     base,
-    `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
+    `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
   );
   const commit = io.commitModelDirectory;
   const spy = vi
@@ -1068,8 +1087,8 @@ const s = FindRole(sales,"卖方")
 const agreement = FindEvidence(sales,"购课协议")
 const bill = Request(agreement,"购课请求",{issuer:b,debtor:s})
 ${provenance === 'derived deadline' ? 'Deadline(bill,{after:bill.startedAt,within:Hours(24)})' : ''}
-const flow = ${simulated ? 'FulfillmentStory("购课演练",{context:sales,provenance:"simulation"})' : 'FindFulfillmentStory("购课")'}
-  Perform(flow,bill,{id:"requested",actor:b,target:s,${step}${provenance === 'step' ? ',provenance:"simulation"' : ''}})`;
+const flow = ${simulated ? 'Story("购课演练",{context:sales,provenance:"simulation"})' : 'FindStory("购课")'}
+  Create(flow,bill,{id:"requested",actor:b,target:s,${step}${provenance === 'step' ? ',provenance:"simulation"' : ''}})`;
     const executeGuarded = (source: string, at = base) =>
       execute(host, { ...request(at, source), requireRehearsal: true });
     const result = await executeGuarded(program);
@@ -1132,7 +1151,7 @@ const flow = ${simulated ? 'FulfillmentStory("购课演练",{context:sales,prove
     if (saved.status !== 'committed') throw Error(saved.status);
     const after = await workspaceFingerprint(root);
     const historical = await executeGuarded(
-      `const flow = FindFulfillmentStory("${title}")\nChangeStep(flow.requested,{remove:["expired_at"]})`,
+      `const flow = FindStory("${title}")\nChangeStep(flow.requested,{remove:["expired_at"]})`,
       saved.base,
     );
     expect(historical).toMatchObject({
@@ -1191,11 +1210,11 @@ it.each([
     const program = `const pre = FindContext("课程询报价")
 const issuer = FindRole(pre,"发起方")
 const quote = FindEvidence(pre,"${label}")
-const flow = FindFulfillmentStory("课程询报价")
-Perform(flow,quote,{id:"issued",actor:issuer,activity:"发出",asOf:"2026-08-10T09:00:00+08:00"})`;
+const flow = FindStory("课程询报价")
+Create(flow,quote,{id:"issued",actor:issuer,activity:"发出",asOf:"2026-08-10T09:00:00+08:00"})`;
     const simulation = program.replace(
-      'FindFulfillmentStory("课程询报价")',
-      'FulfillmentStory("询报价演练",{context:pre,provenance:"simulation"})',
+      'FindStory("课程询报价")',
+      'Story("询报价演练",{context:pre,provenance:"simulation"})',
     );
     expect(
       await execute(host, {
@@ -1231,7 +1250,7 @@ it('rehearses a recorded story and new assembly in isolation and waits for a mis
   const { root, host, base, grant } = await setup(recorded);
   const before = await workspaceFingerprint(root);
   const program = `${missingSigningClock}
-AssembleBusinessStory("购课旅程",flow)`;
+Story("购课旅程",{rootStory:flow})`;
   const preview = await execute(host, request(base, program, 'preview'));
   expect(preview).toMatchObject({
     status: 'previewed',
@@ -1316,7 +1335,7 @@ it('protects the reviewed field without locking an unrelated sample edit on the 
   ];
   await saveWorkspace(root, original.document, original.sourceDigest);
   const program = (values: string) =>
-    `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(story.title)}), "requested"), {values:{${values}}})`;
+    `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {values:{${values}}})`;
   const first = await execute(
     host,
     request((await state(host)).base, program('unitPrice:51')),
@@ -1348,7 +1367,7 @@ ChangeRule(FindRule(c,"Total amount"), order.unitPrice)`,
   ],
   [
     'operand',
-    'ChangeStep(Step(FindFulfillmentStory("支付货款"), "requested"), {values:{unitPrice:51}})',
+    'ChangeStep(Step(FindStory("支付货款"), "requested"), {values:{unitPrice:51}})',
   ],
 ])(
   'requires approval when a %s changes an already-reviewed derived target',
@@ -1447,8 +1466,8 @@ Assign(Party("设备站",{domain:domain}),owner)
 const meter = Product("检测仪",{domain:domain})
 const agreement = Contract(rental,"检测仪租用协议",{buyer:renter,seller:owner,subject:meter,rentalDays:{type:Integer(),label:"租用天数"},batchNo:Text()})
 DeclareFields(agreement,{meterCount:{type:Integer(),label:"租用台数",meaning:"本协议约定租用的检测仪台数"}})
-const flow = FulfillmentStory("租用检测仪",{context:rental,provenance:"simulation"})
-Perform(flow,agreement,{id:"agreed",actor:renter,target:owner,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{rentalDays:4,batchNo:"B42",meterCount:2}})`;
+const flow = Story("租用检测仪",{context:rental,provenance:"simulation"})
+Create(flow,agreement,{id:"agreed",actor:renter,target:owner,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{rentalDays:4,batchNo:"B42",meterCount:2}})`;
   const saved = await execute(host, request(base, program));
   expect(saved).toMatchObject({ status: 'committed', committed: true });
   const { document } = await readWorkspaceSnapshot(root);

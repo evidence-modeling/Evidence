@@ -1,10 +1,11 @@
 import {
+  authoredStories,
   createDomainGraph,
   diffDomainModels,
   projectRehearsalFacts,
   resolveStory,
-  storySources,
   type DomainGraph,
+  type ModelDiff,
 } from '@evidence/model-core';
 import type {
   ModelingExecuteResponse,
@@ -18,7 +19,8 @@ import {
   isFulfillmentConfirmation,
   type DomainModelDocument as Document,
   type RelationshipAST,
-  type StorySet,
+  type OperationStep,
+  type Story,
 } from '@evidence/schema';
 import { entityKind, type References } from './inspect.js';
 import {
@@ -67,6 +69,14 @@ function storyOf(doc: Document, id: string) {
 }
 
 function stepOf(doc: Document, { storyId, stepId }: ReviewTarget) {
+  const source = doc.storyLayout?.sources.find((s) => s.id === storyId);
+  if (source) {
+    for (const scene of source.scenes) {
+      const step = scene.steps.find((s) => s.id === stepId);
+      if (step) return step;
+    }
+    return;
+  }
   return (
     storyOf(doc, storyId)?.steps.find(({ id }) => id === stepId) ??
     doc.readStories
@@ -85,9 +95,10 @@ function reviewedFieldProjection(doc: Document, readGraph: () => DomainGraph) {
   >();
   return (target: { storyId: string; stepId: string }, field: string) => {
     const step = stepOf(doc, target);
-    if (!step || !('workObjectRef' in step)) return;
+    if (!step || !('workObjectRef' in step || 'objectRef' in step)) return;
     if (field === 'asOf') return { value: step.asOf };
-    if (Object.hasOwn(step.values, field)) return { value: step.values[field] };
+    if ('values' in step && step.values && Object.hasOwn(step.values, field))
+      return { value: step.values[field] };
     if (!facts.has(target.storyId)) {
       let resolved: ReturnType<typeof resolveStory> | undefined;
       try {
@@ -225,12 +236,19 @@ function widensReceiptAcceptance(
   return false;
 }
 
-type Source = StorySet[keyof StorySet][number];
-type Operations = Exclude<Source, { type: 'business_story' }>['steps'];
+function operations(story?: Story) {
+  const result: OperationStep[] = [];
+  if (story)
+    for (const scene of story.scenes)
+      for (const step of scene.steps)
+        if (step.kind === 'operation') result.push(step);
+  return result;
+}
 
-function changedOperations(before: Operations, after: Operations) {
+function changedOperations(before: OperationStep[], after: OperationStep[]) {
+  if (!before.length || !after.length) return before.length + after.length;
   const retained = new Set(after.map(({ id }) => id));
-  const previous = new Map<string, Operations[number]>();
+  const previous = new Map<string, OperationStep>();
   for (const step of before)
     if (retained.has(step.id)) previous.set(step.id, step);
   // Compare relative order only among survivors. An insertion should not
@@ -249,42 +267,77 @@ function changedOperations(before: Operations, after: Operations) {
   return changes;
 }
 
-function sourceChanges(before: Document, after: Document): StoryChanges {
-  const base = storySources(before);
-  const target = storySources(after);
-  const counts = {
-    businessStories: 0,
-    domainStories: 0,
-    fulfillmentStories: 0,
-    operations: 0,
-  };
-  for (const kind of [
-    'businessStories',
-    'domainStories',
-    'fulfillmentStories',
-  ] as const) {
-    const previous = new Map<string, Source>();
-    for (const story of base[kind]) previous.set(story.id, story);
-    for (const story of target[kind]) {
-      const prior = previous.get(story.id);
-      previous.delete(story.id);
-      if (equalJsonData(prior, story)) continue;
-      counts[kind]++;
-      if ('steps' in story)
-        counts.operations +=
-          prior && 'steps' in prior
-            ? changedOperations(prior.steps, story.steps)
-            : story.steps.length;
-    }
-    counts[kind] += previous.size;
-    for (const story of previous.values())
-      if ('steps' in story) counts.operations += story.steps.length;
+// Compare authored steps, not generated helpers or the query execution index.
+function recordedStories(stories: ReadonlyMap<string, Story>) {
+  const protectedIds = new Set<string>();
+  for (const story of stories.values())
+    if (story.provenance === 'record') protectedIds.add(story.id);
+  for (const id of protectedIds) {
+    const story = stories.get(id);
+    if (!story) continue;
+    for (const scene of story.scenes)
+      for (const step of scene.steps)
+        if (step.kind === 'reference') protectedIds.add(step.storyRef);
+    for (const dependency of story.prerequisites ?? [])
+      protectedIds.add(dependency.storyId);
+    if (story.forkedFrom) protectedIds.add(story.forkedFrom.storyId);
+    if (story.composition) protectedIds.add(story.composition.rootStoryRef);
+    for (const ref of story.composition?.prerequisites ?? [])
+      protectedIds.add(ref);
+    for (const binding of story.composition?.roleBindings ?? [])
+      protectedIds.add(binding.providerStoryId);
+    for (const binding of story.composition?.prerequisiteBindings ?? [])
+      if (binding.providerStoryId) protectedIds.add(binding.providerStoryId);
   }
-  return counts.businessStories ||
-    counts.domainStories ||
-    counts.fulfillmentStories
-    ? counts
-    : undefined;
+  return protectedIds;
+}
+
+function* changedStories(before: Document, after: Document, diff: ModelDiff) {
+  // With layout metadata the core diff has already recovered both source
+  // catalogs. Reuse those stories instead of compiling the layout twice.
+  if (before.storyLayout || after.storyLayout) {
+    const authored = (value: ModelDiff['stories'][number]['base']) =>
+      value?.type === 'story' && 'scenes' in value ? value : undefined;
+    const previous = new Map<string, Story>();
+    for (const { base } of diff.stories) {
+      const story = authored(base);
+      if (story) previous.set(story.id, story);
+    }
+    const protectedIds = recordedStories(previous);
+    for (const { id, target, changeType } of diff.stories) {
+      if (changeType === 'unchanged') continue;
+      yield {
+        prior: previous.get(id),
+        story: authored(target),
+        recorded: protectedIds.has(id),
+      };
+    }
+    return;
+  }
+  const previous = new Map(authoredStories(before).map((s) => [s.id, s]));
+  const protectedIds = recordedStories(previous);
+  for (const story of authoredStories(after)) {
+    const prior = previous.get(story.id);
+    previous.delete(story.id);
+    if (!equalJsonData(prior, story))
+      yield { prior, story, recorded: protectedIds.has(story.id) };
+  }
+  for (const prior of previous.values())
+    yield { prior, story: undefined, recorded: protectedIds.has(prior.id) };
+}
+
+// Keep stable step IDs at the level where add() checks overwrites and removals.
+function reviewStory(story?: Story) {
+  if (!story) return;
+  const { scenes, ...metadata } = story;
+  return {
+    ...metadata,
+    steps: scenes.flatMap(({ id, title, steps }) =>
+      id === 'main' && title === story.title
+        ? steps
+        : steps.map((step) => ({ sectionId: id, title, ...step })),
+    ),
+  };
 }
 
 export function differences(
@@ -421,8 +474,8 @@ export function differences(
       if (equalJsonData(a, b)) continue;
       if (field === 'access' || field === 'delivery') approvals.add(item);
       if (
-        kind === 'story' &&
-        (field === 'steps' || field === 'scenes' || field === 'queries') &&
+        (kind === 'story' || kind === 'journey') &&
+        field === 'steps' &&
         Array.isArray(a) &&
         Array.isArray(b)
       ) {
@@ -542,38 +595,30 @@ export function differences(
     )
       approvals.add(changedRows.get(r.id)!);
   }
-  // Keep the execution diff for review and authorization. Only the projected
-  // sources own counts, including standalone queries classified by context.
-  const storyChanges = model.stories.length
-    ? sourceChanges(before, after)
-    : undefined;
-  const recordedScenes = new Set(
-    before.businessStories?.flatMap((story) =>
-      story.provenance === 'record'
-        ? story.scenes.flatMap((scene) =>
-            scene.kind === 'narrative' ? [] : [scene.storyRef],
-          )
-        : [],
-    ),
-  );
-  for (const s of model.stories) {
-    if (s.changeType === 'unchanged') continue;
-    const recorded = [s.target, s.base].some(
-      (flow) => flow && 'provenance' in flow && flow.provenance === 'record',
-    );
-    add(
-      [s.target, s.base].some(
-        (flow) => flow && 'assembly' in flow && flow.assembly,
-      )
-        ? 'journey'
-        : 'story',
-      s.id,
-      s.title,
-      s.base,
-      s.target,
-    );
-    if (recorded || recordedScenes.has(s.id))
-      approvals.add(changedRows.get(s.id)!);
+  let storyChanges: StoryChanges;
+  if (model.stories.some((s) => s.changeType !== 'unchanged')) {
+    for (const { prior, story, recorded } of changedStories(
+      before,
+      after,
+      model,
+    )) {
+      const { id, title } = (story ?? prior)!;
+      storyChanges ??= { stories: 0, operations: 0 };
+      storyChanges.stories++;
+      storyChanges.operations += changedOperations(
+        operations(prior),
+        operations(story),
+      );
+      add(
+        story?.composition || prior?.composition ? 'journey' : 'story',
+        id,
+        title,
+        reviewStory(prior),
+        reviewStory(story),
+      );
+      if (recorded || story?.provenance === 'record')
+        approvals.add(changedRows.get(id)!);
+    }
   }
   if (!equalJsonData(before.assumptions, after.assumptions)) {
     const previous = new Map(
@@ -630,10 +675,19 @@ export function differences(
       }
       for (const id of target.entityIds ?? []) protectedEntities.add(id);
       if (prior) {
-        const steps = 'steps' in prior ? prior.steps : [prior];
+        const steps =
+          'steps' in prior
+            ? prior.steps
+            : 'scenes' in prior && prior.type === 'story'
+              ? operations(prior)
+              : [prior];
         for (const step of steps) {
           if ('workObjectRef' in step)
             protectedEntities.add(step.workObjectRef);
+          if ('objectRef' in step) protectedEntities.add(step.objectRef);
+          if ('entityRef' in step) protectedEntities.add(step.entityRef);
+          if ('targetEntityRef' in step)
+            protectedEntities.add(step.targetEntityRef);
           if ('actorRef' in step) protectedEntities.add(step.actorRef);
           if ('targetActorRef' in step && step.targetActorRef)
             protectedEntities.add(step.targetActorRef);
@@ -669,7 +723,11 @@ export function differences(
     const next = stepOf(after, step);
     if (!prior || !next) continue;
     const workObject = (fact: typeof prior) =>
-      'workObjectRef' in fact ? fact.workObjectRef : undefined;
+      'workObjectRef' in fact
+        ? fact.workObjectRef
+        : 'objectRef' in fact
+          ? fact.objectRef
+          : undefined;
     const beforeObject = workObject(prior);
     const afterObject = workObject(next);
     const beforeRule =

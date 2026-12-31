@@ -482,7 +482,7 @@ it('keeps a protected scoped edit pending while showing its hypothetical busines
               intent: 'apply',
               description: '增加演练采购数量',
               program:
-                'ChangeStep(Step(FindFulfillmentStory("正常付款"), "sign"), {values:{quantity:3}})',
+                'ChangeStep(Step(FindStory("正常付款"), "sign"), {values:{quantity:3}})',
             },
             'protected-write',
             turn.signal,
@@ -703,11 +703,10 @@ it('provides a scoped first occurrence when a journey is added around an existin
   await workbench.run(randomUUID(), {
     kind: 'eml',
     intent: 'apply',
-    program:
-      'AssembleBusinessStory("结算复核", FindFulfillmentStory("正常付款"))',
+    program: 'Story("结算复核", {rootStory:FindStory("正常付款")})',
   });
   const commit = events.find((event) => event.kind === 'model.committed');
-  if (!commit) throw Error('AssembleBusinessStory did not commit');
+  if (!commit) throw Error('Story did not commit');
   const flow = Object.values(commit.locations ?? {}).find(
     (location) => location.kind === 'flow' && location.title === '结算复核',
   );
@@ -971,7 +970,7 @@ it('does not publish a shared template edit in response to a review of one journ
             operationId: randomUUID(),
             description: '修正右侧实例的示例数量',
             intent: 'apply',
-            program: `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(provider.title)}), "sign"), {values:{quantity:6}})`,
+            program: `ChangeStep(Step(FindStory(${JSON.stringify(provider.title)}), "sign"), {values:{quantity:6}})`,
           },
           signal,
         );
@@ -1061,11 +1060,11 @@ function paymentVariation(options: { time?: string; amount?: number } = {}) {
   return `const c = FindContext("采购合同上下文")
 const buyer = FindRole(c, "买方")
 const seller = FindRole(c, "卖方")
-const base = FindFulfillmentStory("正常付款")
-const second = FulfillmentStory("第二例付款", {context:c,provenance:"simulation"})
-const ordered = Perform(second, FindEvidence(c,"采购合同"), {id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"contract-${suffix}",quantity:${amount / 100}}})
-const billed = Perform(second, FindEvidence(c,"付款请求"), {id:"request",actor:seller,target:buyer,activity:"发起",asOf:"2026-01-01T00:00:00Z",values:{id:"request-${suffix}",expiredAt:"2026-01-01T01:00:00Z",requestedMinorUnits:${amount}},basedOn:[ordered]})
-Perform(second, FindEvidence(c,"付款确认"), {id:"confirm",actor:buyer,target:seller,activity:"确认",${time ? `asOf:${JSON.stringify(time)},` : ''}values:{paidMinorUnits:${amount}},basedOn:[billed]})
+const base = FindStory("正常付款")
+const second = Story("第二例付款", {context:c,provenance:"simulation"})
+const ordered = Create(second, FindEvidence(c,"采购合同"), {id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"contract-${suffix}",quantity:${amount / 100}}})
+const billed = Create(second, FindEvidence(c,"付款请求"), {id:"request",actor:seller,target:buyer,activity:"发起",asOf:"2026-01-01T00:00:00Z",values:{id:"request-${suffix}",expiredAt:"2026-01-01T01:00:00Z",requestedMinorUnits:${amount}},basedOn:[ordered]})
+Create(second, FindEvidence(c,"付款确认"), {id:"confirm",actor:buyer,target:seller,activity:"确认",${time ? `asOf:${JSON.stringify(time)},` : ''}values:{paidMinorUnits:${amount}},basedOn:[billed]})
 Variation(base,second,{})`;
 }
 
@@ -1456,7 +1455,7 @@ it('does not propagate local step commentary into another flow using that step',
   );
   const initial = editor.snapshot();
   submission.setProgram(
-    `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(provider.title)}), "sign"), {narration:"这是本例的说明。"})`,
+    `ChangeStep(Step(FindStory(${JSON.stringify(provider.title)}), "sign"), {narration:"这是本例的说明。"})`,
   );
   await workbench.run(
     randomUUID(),
@@ -1528,7 +1527,7 @@ it('applies a versioned batch to the named sample and commentary only, with one 
       },
     },
   };
-  const signTimeOnly = `const flow = FindFulfillmentStory("正常付款")
+  const signTimeOnly = `const flow = FindStory("正常付款")
 ChangeStep(Step(flow, "sign"), {asOf:${JSON.stringify(time)}})`;
   const requestNote = `ChangeStep(Step(flow, "request"), {narration:${JSON.stringify(narration)}})`;
   const good = `${signTimeOnly}\n${requestNote}\nChangeStep(Step(flow, "sign"), {values:{id:"contract-corrected"}})`;
@@ -1663,7 +1662,7 @@ const contract = FindEvidence(context, ${JSON.stringify(contract.label)})`;
       }),
     };
     submission.setProgram(
-      `${formula}\nChangeStep(Step(FindFulfillmentStory("正常付款"), "request"), {narration:"不修改这一步。"})`,
+      `${formula}\nChangeStep(Step(FindStory("正常付款"), "request"), {narration:"不修改这一步。"})`,
     );
     await workbench.run(randomUUID(), action, { trustedUserInput: true });
     expect(submission.receipts.at(-1)).toMatchObject({
@@ -1731,7 +1730,7 @@ it('answers an engineering draft in read-only mode without granting a field edit
             intent: 'apply',
             description: '改签约数量',
             program:
-              'ChangeStep(Step(FindFulfillmentStory("正常付款"),"sign"),{values:{quantity:3}})',
+              'ChangeStep(Step(FindStory("正常付款"),"sign"),{values:{quantity:3}})',
           },
           input.signal,
         );
@@ -1806,7 +1805,7 @@ it('does not silently replace a field proof that the user already accepted', asy
   );
   const baseline = editor.snapshot();
   submission.setProgram(
-    'ChangeStep(Step(FindFulfillmentStory("正常付款"), "sign"), {asOf:"2025-12-31T23:59:00Z"})',
+    'ChangeStep(Step(FindStory("正常付款"), "sign"), {asOf:"2025-12-31T23:59:00Z"})',
   );
   await workbench.run(
     randomUUID(),
@@ -1848,7 +1847,7 @@ it('does not publish a scoped comment when the persisted base changes after pref
   const { workbench, editor, events } = await openReview(submission.prompt);
   const baseline = editor.snapshot();
   submission.setProgram(
-    'ChangeStep(Step(FindFulfillmentStory("正常付款"), "sign"), {narration:"签订采购协议。"})',
+    'ChangeStep(Step(FindStory("正常付款"), "sign"), {narration:"签订采购协议。"})',
   );
   await workbench.run(
     randomUUID(),
@@ -1883,7 +1882,7 @@ const disputeProgram = (
   claim: string,
   field: string,
   proof: string,
-) => `const signed = Step(FindFulfillmentStory("正常付款"), "sign")
+) => `const signed = Step(FindStory("正常付款"), "sign")
 Dispute(signed, {title:"数量争议",challengerRole:"买方",claim:${JSON.stringify(claim)},field:${JSON.stringify(field)},evidence:[{step:signed,field:${JSON.stringify(proof)},evidenceLabel:"银行回执",explanation:"核对原件"}],verdict:"待用户核对"})`;
 
 it('creates a pending challenge only for the exact selected field using saved proof', async () => {
@@ -2101,7 +2100,7 @@ it('supplements a legacy dispute using its original visible proof anchor, withou
   });
   expect(editor.snapshot().document).toEqual(before.document);
 
-  submission.setProgram(`const story = FindFulfillmentStory("正常付款")
+  submission.setProgram(`const story = FindStory("正常付款")
 Dispute(Step(story,"sign"),{title:"不覆盖现有标题",challengerRole:"买方",claim:${JSON.stringify(legacy.claim)},field:"quantity",evidence:[{step:Step(story,"request"),field:"id",evidenceLabel:"付款请求",explanation:"定位关联付款请求"}],verdict:"等待用户核对"})`);
   await workbench.run(randomUUID(), action, { trustedUserInput: true });
   const saved = editor.snapshot();
@@ -2164,7 +2163,7 @@ it('supplements a legacy dispute on the visible story step rather than an earlie
     { flowId: 'payment', stepRef: 'payment#request' },
   );
   const before = editor.snapshot();
-  submission.setProgram(`const request = Step(FindFulfillmentStory("正常付款"), "request")
+  submission.setProgram(`const request = Step(FindStory("正常付款"), "request")
 Dispute(request,{title:"付款争议",challengerRole:"买方",claim:${JSON.stringify(claim)},field:"requestedMinorUnits",evidence:[{step:request,field:"id",evidenceLabel:"付款请求",explanation:"付款原件的编号"}],verdict:"等待用户核对"})`);
   await workbench.run(
     randomUUID(),

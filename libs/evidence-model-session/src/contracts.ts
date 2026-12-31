@@ -89,7 +89,7 @@ export const operatorContracts = {
     name: 'upsert_stories',
     label: modelOperatorLabel('upsert_stories'),
     description:
-      '用 storySources.upsert 按 type 和 id 整份保存业务、领域或履约故事，用 storySources.remove 删除。模型对象用 UUID；同一批核对跨幕绑定和目标。业务故事用 scenes 串联经历，非系统活动写成 narrative 幕，查询写在领域或履约故事的 read、list 步骤中。仅改已有说明时用 descriptions，不重交整份。局部编辑履约步骤时用 storyId 和 steps.upsert，values 按顶层合并，明确要求删除或重建时才用 removeValues 或 replaceValues。可同时登记假设和争议举证。',
+      '用 storySources.upsert 按 id 整份保存故事（type: story），用 storySources.remove 提交 {type: story, id} 删除。scenes 中每幕的 steps 可混排叙述（narrative）、故事引用（reference）和操作（operation）。模型对象用 UUID。请修改被引用的原故事，调用处的样本差异用 overrides 表示。可在同一批次更新引用和目标、登记假设和争议举证。',
     inputSchema: UpsertStoriesInputSchema,
   },
   delete_stories: {

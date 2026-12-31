@@ -1,17 +1,17 @@
 function month(period: string, hours: number) {
   const asOf = `2026-${period}-28T18`;
-  return `const meter${period} = Perform(rent,reading,{id:"period-${period}",actor:owner,target:user,activity:"核对本月用量",asOf:"${asOf}:00:00Z",basedOn:[signed,delivered],values:{period:"2026-${period}"}})
-const actual${period} = Perform(rent,usage,{id:"usage-${period}",actor:counter,target:user,activity:"计时平台回传本月使用小时数",asOf:"${asOf}:01:00Z",basedOn:[meter${period}],values:{hours:${hours}}})
-const bill${period} = Perform(rent,bill,{id:"bill-${period}",actor:owner,target:user,activity:"按本月用量出账",asOf:"${asOf}:02:00Z",basedOn:[signed,actual${period}]})
-Perform(rent,paid,{id:"pay-${period}",actor:user,target:owner,activity:"支付本月租金",asOf:"${asOf}:03:00Z",basedOn:[bill${period}],values:{paid:CNY(${hours * 300})}})`;
+  return `const meter${period} = Create(rent,reading,{id:"period-${period}",actor:owner,target:user,activity:"核对本月用量",asOf:"${asOf}:00:00Z",basedOn:[signed,delivered],values:{period:"2026-${period}"}})
+const actual${period} = Create(rent,usage,{id:"usage-${period}",actor:counter,target:user,activity:"计时平台回传本月使用小时数",asOf:"${asOf}:01:00Z",basedOn:[meter${period}],values:{hours:${hours}}})
+const bill${period} = Create(rent,bill,{id:"bill-${period}",actor:owner,target:user,activity:"按本月用量出账",asOf:"${asOf}:02:00Z",basedOn:[signed,actual${period}]})
+Create(rent,paid,{id:"pay-${period}",actor:user,target:owner,activity:"支付本月租金",asOf:"${asOf}:03:00Z",basedOn:[bill${period}],values:{paid:CNY(${hours * 300})}})`;
 }
 
 export function rental(damaged: boolean) {
   const resolution = damaged
-    ? `const claim = Perform(rent,penalty,{id:"claim",actor:owner,target:user,activity:"按验损单索赔",asOf:"2026-03-01T11:00:00Z",basedOn:[signed,returned,inspected]})
-Perform(rent,compensated,{id:"compensate",actor:user,target:owner,activity:"支付损坏赔偿",asOf:"2026-03-01T12:00:00Z",basedOn:[claim],values:{amount:CNY(5000)}})`
-    : `const dueBack = Perform(rent,refund,{id:"refund",actor:user,target:owner,activity:"申请退还押金",asOf:"2026-03-01T11:00:00Z",basedOn:[signed,security,inspected]})
-Perform(rent,refunded,{id:"refunded",actor:owner,target:user,activity:"全额退还押金",asOf:"2026-03-01T12:00:00Z",basedOn:[dueBack],values:{amount:CNY(20000)}})`;
+    ? `const claim = Create(rent,penalty,{id:"claim",actor:owner,target:user,activity:"按验损单索赔",asOf:"2026-03-01T11:00:00Z",basedOn:[signed,returned,inspected]})
+Create(rent,compensated,{id:"compensate",actor:user,target:owner,activity:"支付损坏赔偿",asOf:"2026-03-01T12:00:00Z",basedOn:[claim],values:{amount:CNY(5000)}})`
+    : `const dueBack = Create(rent,refund,{id:"refund",actor:user,target:owner,activity:"申请退还押金",asOf:"2026-03-01T11:00:00Z",basedOn:[signed,security,inspected]})
+Create(rent,refunded,{id:"refunded",actor:owner,target:user,activity:"全额退还押金",asOf:"2026-03-01T12:00:00Z",basedOn:[dueBack],values:{amount:CNY(20000)}})`;
   return `const d = Context("设备目录",{kind:"domain"})
 const device = Product("挖掘机",{domain:d})
 const supplier = Party("租赁公司",{domain:d})
@@ -25,9 +25,9 @@ const inquiry = Channel(pre,"租赁询价单",{kind:"rfp",issuer:client,id:Id(),
 Reference(inquiry,device)
 const quote = Channel(pre,"租赁报价单",{kind:"proposal",issuer:provider,id:Id(),hourly:MoneyType("CNY")})
 Reference(quote,inquiry)
-const negotiation = FulfillmentStory("询问设备时租",{context:pre,provenance:"simulation"})
-const asked = Perform(negotiation,inquiry,{id:"ask",actor:client,activity:"询价",asOf:"2026-01-01T08:00:00Z",values:{device:"E12",expiredAt:"2026-01-02T08:00:00Z"}})
-Perform(negotiation,quote,{id:"answer",actor:provider,activity:"回复小时租金",asOf:"2026-01-01T09:00:00Z",basedOn:[asked],values:{hourly:CNY(300),expiredAt:"2026-01-02T09:00:00Z"}})
+const negotiation = Story("询问设备时租",{context:pre,provenance:"simulation"})
+const asked = Create(negotiation,inquiry,{id:"ask",actor:client,activity:"询价",asOf:"2026-01-01T08:00:00Z",values:{device:"E12",expiredAt:"2026-01-02T08:00:00Z"}})
+Create(negotiation,quote,{id:"answer",actor:provider,activity:"回复小时租金",asOf:"2026-01-01T09:00:00Z",basedOn:[asked],values:{hourly:CNY(300),expiredAt:"2026-01-02T09:00:00Z"}})
 const c = Context("设备租用",{kind:"contract"})
 const owner = Role(c,"出租方",{kind:"party"})
 const user = Role(c,"承租方",{kind:"party"})
@@ -67,18 +67,18 @@ Derive(penalty.due,inspection.damage)
 const compensated = Confirmation(penalty,"损坏赔偿",{issuer:user,amount:MoneyType("CNY")})
 Require("按损失赔付",{kind:"precondition",event:"before_emit",subject:compensated},Equal(compensated.amount,penalty.due))
 ${['deposit', 'handover', 'reading', 'bill', 'back', 'refund', 'penalty'].map((request) => `Deadline(${request},{after:${request}.startedAt,within:Hours(24)})`).join('\n')}
-const rent = FulfillmentStory("租用并退还设备",{context:c,provenance:"simulation",inputs:{quote:quote}})
-const signed = Perform(rent,lease,{id:"sign",actor:client,target:provider,activity:"采纳报价签约",asOf:"2026-01-01T10:00:00Z",basedOn:["input.quote"],values:{rate:CNY(300),deposit:CNY(20000)}})
-const requested = Perform(rent,deposit,{id:"deposit",actor:owner,target:user,activity:"收取押金",asOf:"2026-01-01T11:00:00Z",basedOn:[signed]})
-const security = Perform(rent,deposited,{id:"secured",actor:user,target:owner,activity:"支付押金",asOf:"2026-01-01T11:10:00Z",basedOn:[requested],values:{amount:CNY(20000)}})
-const pickup = Perform(rent,handover,{id:"pickup",actor:user,target:owner,activity:"申请提机",asOf:"2026-01-01T11:20:00Z",basedOn:[signed,security]})
-const delivered = Perform(rent,delivery,{id:"delivered",actor:owner,target:user,activity:"交付设备",asOf:"2026-01-01T12:00:00Z",basedOn:[pickup],values:{serial:"E12"}})
+const rent = Story("租用并退还设备",{context:c,provenance:"simulation",inputs:{quote:quote}})
+const signed = Create(rent,lease,{id:"sign",actor:client,target:provider,activity:"采纳报价签约",asOf:"2026-01-01T10:00:00Z",basedOn:["input.quote"],values:{rate:CNY(300),deposit:CNY(20000)}})
+const requested = Create(rent,deposit,{id:"deposit",actor:owner,target:user,activity:"收取押金",asOf:"2026-01-01T11:00:00Z",basedOn:[signed]})
+const security = Create(rent,deposited,{id:"secured",actor:user,target:owner,activity:"支付押金",asOf:"2026-01-01T11:10:00Z",basedOn:[requested],values:{amount:CNY(20000)}})
+const pickup = Create(rent,handover,{id:"pickup",actor:user,target:owner,activity:"申请提机",asOf:"2026-01-01T11:20:00Z",basedOn:[signed,security]})
+const delivered = Create(rent,delivery,{id:"delivered",actor:owner,target:user,activity:"交付设备",asOf:"2026-01-01T12:00:00Z",basedOn:[pickup],values:{serial:"E12"}})
 ${month('01', 12)}
 ${month('02', 5)}
-const returned = Perform(rent,back,{id:"return",actor:owner,target:user,activity:"要求完好退机",asOf:"2026-03-01T09:00:00Z",basedOn:[signed,delivered]})
-const inspected = Perform(rent,inspection,{id:"inspect",actor:user,target:owner,activity:"双方核对设备损失",asOf:"2026-03-01T10:00:00Z",basedOn:[returned],values:{damage:CNY(${damaged ? 5000 : 0})}})
+const returned = Create(rent,back,{id:"return",actor:owner,target:user,activity:"要求完好退机",asOf:"2026-03-01T09:00:00Z",basedOn:[signed,delivered]})
+const inspected = Create(rent,inspection,{id:"inspect",actor:user,target:owner,activity:"双方核对设备损失",asOf:"2026-03-01T10:00:00Z",basedOn:[returned],values:{damage:CNY(${damaged ? 5000 : 0})}})
 ${resolution}
-const b = BusinessStory("设备按月结算与退租",{provenance:"simulation"})
-Scene(b,negotiation,{id:"quote"})
-Scene(b,rent,{id:"lease",bindings:{quote:"quote#answer"}})`;
+const b = Story("设备按月结算与退租",{provenance:"simulation"})
+Call(b,negotiation,{id:"quote"})
+Call(b,rent,{id:"lease",bindings:{quote:"quote#answer"}})`;
 }

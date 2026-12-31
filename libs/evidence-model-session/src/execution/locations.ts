@@ -10,6 +10,7 @@ import {
   type DomainModelDocument,
   type DomainStory,
   type FulfillmentStory,
+  type Story,
 } from '@evidence/schema';
 
 const stepIndex = (path: string) => /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
@@ -25,6 +26,7 @@ export class CommandLocations {
     string,
     {
       source: (CommandOrigin | undefined)[];
+      sceneOffsets?: number[];
       issues?: (CommandOrigin | undefined)[];
       queries?: (CommandOrigin | undefined)[];
     }
@@ -46,13 +48,38 @@ export class CommandLocations {
   }
 
   locateSource(
-    story: BusinessStory | DomainStory | FulfillmentStory,
+    story: Story | BusinessStory | DomainStory | FulfillmentStory,
     origin: CommandOrigin,
     origins?: Record<string, CommandOrigin>,
   ) {
     this.positions.set(story.id, origin);
     if (!origins) {
       this.stepPositions.delete(story.id);
+      return;
+    }
+    if (story.type === 'story') {
+      const source: (CommandOrigin | undefined)[] = [];
+      const issues: (CommandOrigin | undefined)[] = [];
+      const queries: (CommandOrigin | undefined)[] = [];
+      const sceneOffsets: number[] = [];
+      for (const scene of story.scenes) {
+        sceneOffsets.push(source.length);
+        for (const step of scene.steps) {
+          const at =
+            typeof step.id === 'string'
+              ? origins[canonicalStepRef(story.id, step.id)]
+              : undefined;
+          source.push(at);
+          if (step.kind === 'operation')
+            (step.operation?.action === 'read' ? queries : issues).push(at);
+        }
+      }
+      this.stepPositions.set(story.id, {
+        source,
+        issues,
+        queries,
+        sceneOffsets,
+      });
       return;
     }
     const items = story.type === 'business_story' ? story.scenes : story.steps;
@@ -69,6 +96,41 @@ export class CommandLocations {
         (step.operation === 'issue' ? issues : queries).push(source[index]);
       this.stepPositions.set(story.id, { source, issues, queries });
     } else this.stepPositions.set(story.id, { source });
+  }
+
+  private readonly inlineOwners = new Map<
+    string,
+    { id: string; title: string }
+  >();
+  locateGenerated(
+    document: DomainModelDocument,
+    origins?: Record<string, CommandOrigin>,
+  ) {
+    if (!document.storyLayout?.generated.length) return;
+    const generated = new Set(document.storyLayout.generated);
+    const originals = new Map(
+      document.storyLayout.sources.map((s) => [s.id, s]),
+    );
+    for (const { id, title, scenes } of document.businessStories ?? []) {
+      const at = this.positions.get(id);
+      const source = originals.get(id);
+      if (!at || !source) continue;
+      const steps = new Map(
+        source.scenes.flatMap((s) => s.steps).map((step) => [step.id, step]),
+      );
+      for (const scene of scenes) {
+        if (scene.kind === 'narrative' || !generated.has(scene.storyRef))
+          continue;
+        const step = steps.get(scene.id);
+        if (!step) continue;
+        if (step.kind === 'operation')
+          this.inlineOwners.set(scene.storyRef, { id, title });
+        this.positions.set(
+          scene.storyRef,
+          origins?.[canonicalStepRef(id, scene.id)] ?? at,
+        );
+      }
+    }
   }
 
   readonly record = (id: string) => {
@@ -164,10 +226,11 @@ export class CommandLocations {
     );
     const field = entity?.attributes?.find((input) => input.name === name);
     // Copy only the needed scalars before Immer revokes the draft.
+    const owner = this.inlineOwners.get(story.id) ?? story;
     this.storyInputs.set(path, {
-      storyId: story.id,
+      storyId: owner.id,
       stepId: step.id,
-      title: story.title,
+      title: owner.title,
       activity: step.activity,
       simulation:
         step.provenance === 'simulation' || story.provenance === 'simulation',
@@ -184,8 +247,11 @@ export class CommandLocations {
 
   origin(objectId: string | undefined, path: string) {
     if (!objectId) return this.at;
-    const step = stepIndex(path) ?? /\.scenes(?:\.|\[)(\d+)/u.exec(path)?.[1];
+    const scene = /\.scenes(?:\.|\[)(\d+)/u.exec(path)?.[1];
+    const nested = scene !== undefined && path.startsWith('upsert.');
+    const step = stepIndex(path) ?? (nested ? undefined : scene);
     const positions = this.stepPositions.get(objectId);
+    const offset = nested ? (positions?.sceneOffsets?.[Number(scene)] ?? 0) : 0;
     const indexed = path.startsWith('stories[')
       ? positions?.issues
       : path.startsWith('readStories[')
@@ -194,7 +260,7 @@ export class CommandLocations {
     const authored =
       step === undefined
         ? undefined
-        : (indexed ?? positions?.source)?.[Number(step)];
+        : (indexed ?? positions?.source)?.[offset + Number(step)];
     return (
       authored ??
       this.positions.get(objectId) ??

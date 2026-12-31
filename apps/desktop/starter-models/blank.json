@@ -5,12 +5,11 @@
     "name": "空白模型",
     "ruleLanguage": "CEL",
     "entryContextRefs": [],
-    "description": "空白起点：先确定合同上下文的当事双方，再从主要履约项开始补齐凭证。"
+    "description": "空白起点：先确定合同上下文的当事双方，再从主要履约项开始补齐凭证。",
+    "storyFormat": 2
   },
   "entities": [],
   "relationships": [],
   "rules": [],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": []
+  "stories": []
 }

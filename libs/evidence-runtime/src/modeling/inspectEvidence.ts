@@ -18,6 +18,7 @@ import {
   isJsonValue,
   isRuleClockBinding,
   ownerContextOf,
+  storyOperation,
   type DomainModelDocument,
   type EntityAST,
   type RuleAST,
@@ -223,7 +224,7 @@ export function inspectStorySources(
       });
     };
     add('activity', step.activity);
-    add('operation', step.operation);
+    add('operation', storyOperation(step.operation));
     if (item.bindings) add('bindings', item.bindings);
     if ('uses' in step && step.uses) add('uses', step.uses);
     if (step.operation === 'issue' && step.basedOn)

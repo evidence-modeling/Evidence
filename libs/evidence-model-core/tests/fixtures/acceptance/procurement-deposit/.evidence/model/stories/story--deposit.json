@@ -1,0 +1,71 @@
+{
+  "id": "deposit",
+  "title": "deposit",
+  "inputs": {},
+  "tags": ["deposit", "dod"],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "49eed369-c00a-5d32-a50b-e138642ff58b",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "deposit",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "deposit-signed",
+          "activity": "签署",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "52edbfe4-97ec-5df6-ad1b-7e418d90d52b",
+          "asOf": "2026-03-31T10:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "agreement-deposit-001"
+          },
+          "basedOn": [],
+          "targetActorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a"
+        },
+        {
+          "kind": "operation",
+          "id": "deposit-requested",
+          "activity": "发起",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "4f46fbfb-7375-541a-af06-fea57bb46901",
+          "asOf": "2026-03-31T10:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "deposit-request-001",
+            "quantity": 10,
+            "unit_price": 50,
+            "expired_at": "2026-04-01T10:00:00Z"
+          },
+          "basedOn": ["deposit-signed"],
+          "targetActorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88"
+        },
+        {
+          "kind": "operation",
+          "id": "deposit-confirmed",
+          "activity": "出具",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "925588a1-7696-5c8f-8eca-6040d451746d",
+          "asOf": "2026-03-31T10:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "deposit-confirmation-001"
+          },
+          "basedOn": ["deposit-requested"],
+          "targetActorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a"
+        }
+      ]
+    }
+  ]
+}

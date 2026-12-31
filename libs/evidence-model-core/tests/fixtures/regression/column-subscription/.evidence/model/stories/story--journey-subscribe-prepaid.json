@@ -1,0 +1,35 @@
+{
+  "id": "journey-subscribe-prepaid",
+  "title": "预付账户订阅",
+  "inputs": {},
+  "type": "story",
+  "provenance": "simulation",
+  "composition": {
+    "rootStoryRef": "subscribe-core",
+    "prerequisiteBindings": [],
+    "roleBindings": [
+      {
+        "slotStepRef": "subscribe-core#payment-proof-slot",
+        "providerStoryId": "prepaid-deduct",
+        "returnStepId": "deducted-1",
+        "inputBindings": {
+          "billing_request": "bill-1"
+        }
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "root",
+      "title": "订阅、确认到账与开通",
+      "steps": [
+        {
+          "kind": "reference",
+          "id": "root",
+          "storyRef": "subscribe-core",
+          "bindings": {}
+        }
+      ]
+    }
+  ]
+}

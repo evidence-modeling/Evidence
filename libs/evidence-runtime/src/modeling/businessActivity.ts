@@ -1,4 +1,4 @@
-import { formatBusinessQuantity, storySources } from '@evidence/model-core';
+import { authoredStories, formatBusinessQuantity } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import type {
   ModelingRef,
@@ -17,14 +17,8 @@ import type { BusinessActivity } from './workbenchActivity.js';
 
 type Result = Extract<ModelingResponse, { status: 'ok' }>;
 type Item = NonNullable<BusinessActivity['items']>[number];
-const storyLabels = {
-  business_story: '业务故事',
-  domain_story: '领域故事',
-  fulfillment_story: '履约故事',
-};
 
 const fieldNames: Record<string, string> = {
-  sourceType: '故事类型',
   scene: '故事场景',
   asOf: '业务时点',
   label: '名称',
@@ -115,11 +109,7 @@ export function describeRead(
   const data = result.data;
   const ref = 'ref' in request.arguments ? request.arguments.ref : undefined;
   const sources = () => refs.sourceStories(doc, result.base);
-  function storyLabel(r: ModelingRef) {
-    const key = refs.resolve(r);
-    const story = key && sources().root(key)?.source;
-    return story ? storyLabels[story.type] : '故事';
-  }
+
   const occurrence = (r: ModelingRef) => {
     if (!['step', 'source', 'example'].includes(r.kind)) return;
     const key = refs.resolve(r);
@@ -278,7 +268,7 @@ export function describeRead(
           ? '查阅待处理事项'
           : data.view === 'outline'
             ? ref?.kind === 'story' || ref?.kind === 'journey'
-              ? `查阅${storyLabel(ref)}`
+              ? '查阅故事'
               : '查阅业务目录'
             : data.items.length &&
                 data.items.every((i) =>
@@ -296,7 +286,7 @@ export function describeRead(
             : r.kind === 'step'
               ? '步骤'
               : r.kind === 'story' || r.kind === 'journey'
-                ? storyLabel(r)
+                ? '故事'
                 : r.kind === 'rule'
                   ? '规则'
                   : r.kind === 'relationship'
@@ -406,13 +396,7 @@ export function describeRead(
             : undefined;
         return row(
           fieldTitle(i.name),
-          [
-            related,
-            i.name === 'sourceType' && ref ? storyLabel(ref) : valueLabel,
-            fields,
-          ]
-            .filter(Boolean)
-            .join(' · '),
+          [related, valueLabel, fields].filter(Boolean).join(' · '),
           category,
         );
       });
@@ -440,8 +424,8 @@ export function describePlan(
   function name(key: string) {
     if (!hasStoryNames && !names.has(key)) {
       for (const doc of [before, after])
-        for (const group of Object.values(storySources(doc)))
-          for (const story of group) names.set(story.id, story.title);
+        for (const story of authoredStories(doc))
+          names.set(story.id, story.title);
       hasStoryNames = true;
     }
     return names.get(key) ?? '关联对象';
@@ -522,13 +506,13 @@ export function describePlan(
         break;
       case 'author_sources':
         for (const source of c.sources)
-          items.push(write(`编排${storyLabels[source.type]}`, source.title));
+          items.push(write('编排故事', source.title));
         break;
       case 'story':
-        items.push(write('编排履约故事', c.story.title));
+        items.push(write('编排故事', c.story.title));
         break;
       case 'journey':
-        items.push(write('编排业务故事', c.journey.title));
+        items.push(write('编排故事', c.journey.title));
         break;
       case 'spawn_variation':
         items.push(

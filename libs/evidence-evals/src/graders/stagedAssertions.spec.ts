@@ -4,7 +4,7 @@ import {
   createModelSession,
   type OperatorCommand,
 } from '@evidence/model-session';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { createProcurementModel } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
 import { expect, it, vi } from 'vitest';
@@ -147,7 +147,9 @@ async function stagedCase(id: string) {
       writeTools: [...writeTools],
     };
   }
-  return { beforeDocument, checks: vars.checks, run, trial };
+  const entityId = (key: string) =>
+    document.entities.find((e) => e.key === key)!.id;
+  return { beforeDocument, checks: vars.checks, run, trial, entityId };
 }
 
 it('SE02 records the selected alternative and validates revised steps in the main modeling turn', async () => {
@@ -160,31 +162,29 @@ it('SE02 records the selected alternative and validates revised steps in the mai
     },
   });
   const changes = checks.revisedStorySteps!;
-  const stories = beforeDocument.stories.filter((story) =>
+  const stories = authoredStories(beforeDocument).filter((story) =>
     changes.some(({ storyId }) => storyId === story.id),
   );
-  await run('upsert_stories', {
-    stories: stories.map((story) => ({
-      kind: 'fulfillment',
-      story: {
-        ...story,
-        steps: story.steps.map((step) => {
-          const change = changes.find(
-            ({ storyId, stepId }) => storyId === story.id && stepId === step.id,
-          );
-          return change
-            ? {
-                ...step,
-                ...(step.id === 'activate' && {
-                  values: { ...step.values, [change.field!]: change.value },
-                }),
-                narration: step.narration!.replaceAll('7月1日', '7月2日'),
-              }
-            : step;
-        }),
-      },
-    })),
-  });
+  for (const story of stories) {
+    for (const scene of story.scenes) {
+      for (const step of scene.steps) {
+        const change = changes.find(
+          ({ storyId, stepId }) => storyId === story.id && stepId === step.id,
+        );
+        if (!change) continue;
+        if (
+          step.kind !== 'operation' ||
+          !('narration' in step) ||
+          !step.narration
+        )
+          throw Error('Expected an annotated handoff');
+        if (step.id === 'activate')
+          step.values = { ...step.values, [change.field!]: change.value };
+        step.narration = step.narration.replaceAll('7月1日', '7月2日');
+      }
+    }
+  }
+  await run('upsert_stories', { storySources: { upsert: stories } });
   await run('mutate_rules', {
     upsert: [
       {
@@ -351,7 +351,7 @@ it('SE03 scores the proved amount and rejects a fabricated approval ID', async (
 });
 
 it('SE04 requires the local writer and a before-write rule on the domain root', async () => {
-  const { checks, run, trial } = await stagedCase('SE04');
+  const { checks, run, trial, entityId } = await stagedCase('SE04');
   await run('get_modeling_bootstrap_context', {});
   await run('grow_domain', {
     context: { key: 'context.asset-ledger', label: '设备台账' },
@@ -416,43 +416,55 @@ it('SE04 requires the local writer and a before-write rule on the domain root', 
     ],
   });
   const actor = {
-    actingRoleRef: 'role.asset-registrar',
-    entityRef: 'thing.asset',
+    kind: 'operation',
+    actorRef: entityId('role.asset-registrar'),
+    objectRef: entityId('thing.asset'),
   };
   await run('upsert_stories', {
-    stories: [
-      {
-        kind: 'domain',
-        story: {
-          type: 'domain_story',
+    storySources: {
+      upsert: [
+        {
+          type: 'story',
           id: 'asset-ledger-lifecycle',
           title: '管理员建档并更新时数',
-          contextRef: 'context.asset-ledger',
-          rootEntityRef: 'thing.asset',
-          steps: [
+          contextRef: entityId('context.asset-ledger'),
+          rootEntityRef: actor.objectRef,
+          provenance: 'simulation',
+          inputs: {},
+          scenes: [
             {
-              ...actor,
-              id: 'register',
-              operation: 'create',
-              values: { operating_hours: 0 },
-            },
-            {
-              ...actor,
-              id: 'update',
-              operation: 'update',
-              targetStepRef: 'register',
-              values: { operating_hours: 120 },
-            },
-            {
-              ...actor,
-              id: 'read',
-              operation: 'read',
-              targetStepRef: 'register',
+              id: 'main',
+              title: '管理员建档并更新时数',
+              steps: [
+                {
+                  ...actor,
+                  id: 'register',
+                  activity: '登记设备',
+                  operation: { action: 'create' },
+                  values: { operating_hours: 0 },
+                },
+                {
+                  ...actor,
+                  id: 'update',
+                  activity: '更新运行小时',
+                  operation: { action: 'update', mode: 'partial' },
+                  targetRef: 'register',
+                  values: { operating_hours: 120 },
+                },
+                {
+                  ...actor,
+                  id: 'read',
+                  activity: '核对设备状态',
+                  operation: { action: 'read', cardinality: 'one' },
+                  scope: 'authorized',
+                  targetRef: 'register',
+                },
+              ],
             },
           ],
         },
-      },
-    ],
+      ],
+    },
   });
   await run('run_sensors', {});
   const metadata = await trial();
@@ -492,32 +504,37 @@ it('SE04 requires the local writer and a before-write rule on the domain root', 
 });
 
 it('SE06 requires an authored denial and a successful API gate after the edit', async () => {
-  const { beforeDocument, checks, run, trial } = await stagedCase('SE06');
-  const ref = (key: string) =>
-    beforeDocument.entities.find((entity) => entity.key === key)!.id;
+  const { checks, run, trial, entityId: ref } = await stagedCase('SE06');
   const gateArgs = { target: 'api' };
   await run('run_stage_gate', gateArgs);
   await run('upsert_stories', {
     storySources: {
       upsert: [
         {
-          type: 'fulfillment_story',
+          type: 'story',
           origin: 'authored',
           id: 'read.subscription-payment-boundary',
           title: '订阅方查阅订阅款到账确认',
           contextRef: ref('context.content-subscription'),
           inputs: {},
           prerequisites: [{ storyId: 'subscribe-core', stepId: 'paid-1' }],
-          steps: [
+          scenes: [
             {
-              id: 'read-payment',
-              operation: 'read',
-              activity: '核对到账确认',
-              scope: 'authorized',
-              actorRef: ref('role.subscriber'),
-              evidenceRef: ref('confirmation.subscription-payment'),
-              deniedActorRefs: [ref('role.payment-agent')],
-              targetRef: 'subscribe-core#paid-1',
+              id: 'main',
+              title: '订阅方查阅订阅款到账确认',
+              steps: [
+                {
+                  kind: 'operation',
+                  id: 'read-payment',
+                  operation: { action: 'read', cardinality: 'one' },
+                  activity: '核对到账确认',
+                  scope: 'authorized',
+                  actorRef: ref('role.subscriber'),
+                  objectRef: ref('confirmation.subscription-payment'),
+                  deniedActorRefs: [ref('role.payment-agent')],
+                  targetRef: 'subscribe-core#paid-1',
+                },
+              ],
             },
           ],
         },
@@ -544,12 +561,13 @@ it('SE06 requires an authored denial and a successful API gate after the edit', 
   ).toContain('readDenial: read.subscription-payment-boundary');
 
   const rejected = structuredClone(metadata.finalDocument);
-  const sources = storySources(rejected);
-  const query = sources.fulfillmentStories.find(
+  const stories = authoredStories(rejected);
+  const query = stories.find(
     ({ id }) => id === 'read.subscription-payment-boundary',
-  )!.steps[0]!;
+  )!.scenes[0]!.steps[0]!;
+  if (query.kind !== 'operation') throw Error('Expected a read step');
   query.expect = { '$.status': 403 };
-  applyStorySources(rejected, sources);
+  applyStoryCatalog(rejected, stories);
   expect(
     gradeSensors({ ...metadata, finalDocument: rejected }, checks, 100).reason,
   ).toContain('readDenial: read.subscription-payment-boundary');

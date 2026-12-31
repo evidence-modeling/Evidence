@@ -1,0 +1,91 @@
+{
+  "id": "custom-design-custom-design-bidding",
+  "title": "两轮定制设计后签约开工：定制装修磋商",
+  "inputs": {},
+  "kind": "primary",
+  "fixtures": [
+    {
+      "id": "register-house",
+      "workObjectRef": "e0458137-66bc-5901-adc7-e5ac3b0d7013",
+      "values": {
+        "id": "house-18",
+        "address": "示例路 18 号"
+      }
+    }
+  ],
+  "type": "story",
+  "contextRef": "2a3e46fc-218f-5121-a7ee-1b61ccf06970",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "两轮定制设计后签约开工：定制装修磋商",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "brief",
+          "activity": "发出",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "cac2a808-316a-5b13-a943-8b414b06b0f9",
+          "asOf": "2026-04-01T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "custom-design-brief",
+            "work_scope": "厨房与卫生间翻新"
+          },
+          "basedOn": ["register-house"],
+          "targetActorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "narration": "委托设计方（委托家庭）向设计投标方（装修工作室）发出《装修方案征询》，请为已登记房屋的厨房与卫生间提出翻新方案。征询截止时间为4月8日 09:00（UTC）。",
+          "pathParameters": {
+            "houseId": {
+              "stepRef": "register-house",
+              "jsonpath": "$.id"
+            }
+          }
+        },
+        {
+          "kind": "operation",
+          "id": "first-design",
+          "activity": "提交",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "60761307-7ffd-5309-b368-86b574eaf818",
+          "asOf": "2026-04-02T08:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "custom-design-first-design",
+            "revision": 1,
+            "work_scope": "厨房翻新"
+          },
+          "basedOn": ["brief"],
+          "targetActorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "narration": "设计投标方响应《装修方案征询》，向委托设计方提交第一版《装修方案提案》。这一版只覆盖厨房翻新，有效至4月5日 08:00（UTC）。"
+        },
+        {
+          "kind": "operation",
+          "id": "revised-design",
+          "activity": "修订",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "60761307-7ffd-5309-b368-86b574eaf818",
+          "asOf": "2026-04-02T16:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "custom-design-revised-design",
+            "revision": 2,
+            "work_scope": "厨房与卫生间翻新"
+          },
+          "basedOn": ["brief", "first-design"],
+          "targetActorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "narration": "设计投标方对照《装修方案征询》修订第一版提案，向委托设计方提交第二版《装修方案提案》。施工范围从厨房扩大到厨房与卫生间，提案有效至4月5日 16:00（UTC）。"
+        }
+      ]
+    }
+  ]
+}

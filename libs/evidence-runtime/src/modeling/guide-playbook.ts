@@ -52,7 +52,7 @@ export const playbookGuides = {
     kind: 'guide',
     text: `按每项约定核对当事方、触发、请求方、责任方、交付物、期限和完成依据。Contract 记约定，Request 记谁要求谁办理，Confirmation 由履行方出具；接收方另有签收或验收责任时再接相应确认。交付与验收、付款与实收分别举证，不用一方的单据替另一方作证。
 例如订单确定成交条件，卖方出账，买方付款，卖方核实到账；若约定到账后申请开通，用同笔实收作申请依据，绑定该申请的权益写入及开通回执。按原文确定承诺到哪里，不把这条示例链当作所有订单的前置条件。
-核对每一步的字段来源和实际依据。Perform、ChangeStep 的 values 只填独立输入和必要外部观察；上游引用、系统时标和派生值不手抄。按约定用 Derive 或 Deadline，改源后重算。实收不能从应付代填。
+核对每一步的字段来源和实际依据。Create、ChangeStep 的 values 只填独立输入和必要外部观察；上游引用、系统时标和派生值不手抄。按约定用 Derive 或 Deadline，改源后重算。实收不能从应付代填。
 先把正常履约主线走到约定结果。原文已给的拒收、逾期、部分履约、补偿等例外直接按条件建模，有依据的守卫配本笔可提交的拒收反例。再逐个 Request 检查未完成或未按时完成会影响谁；后果未知就留待后续讨论，不阻塞正常模拟，不从缺失回执推断违约、处罚或免责，不把未知后果当作已有方案登记或自行批准。`,
     related: [
       { path: 'methods/four-color', when: '从交付结果反查依据' },
@@ -66,9 +66,9 @@ export const playbookGuides = {
   'methods/storytelling': {
     title: '用故事表达同一份业务模型',
     kind: 'guide',
-    text: `领域故事讲述（Domain Storytelling）只负责表达，不决定业务归属、权限或义务。用经办人熟悉的语言按时间讲“谁对什么做了什么，结果如何”。BusinessStory 串起全程；考虑、闲谈或依据不足的片段用 Narrate 保留原话，不能当成已验证操作。缺少交易细节不丢掉整段经历。
-用 Scene 按需交替引用领域操作 DomainStory 和凭证办理 FulfillmentStory。浏览集合用 List，查看详情用 Read；查资源和查订单分别跟随各自对象，只声明有依据的访问范围。操作与证明结果的凭证分开。实际交接用 inputs、bindings 和步骤引用传递同一实例；先后不等于强制依赖。没有业务需要不补技术查询或虚构上游创建。
-续写先核对原幕 id，在原故事补全，不重建、不丢原话。只有装配前置实例或替换提供方才用 AssembleBusinessStory。`,
+    text: `用经办人熟悉的语言，按时间讲“谁对什么做了什么，结果如何”。用 Story 表达全程，场景只组织叙述，不决定业务归属、权限或义务。考虑、闲谈或依据不足的片段用 Narrate 保留原话，不能当成已验证操作。缺少交易细节不丢掉整段经历。
+在故事中直接写 Create、Read、Update、Delete。浏览集合用 Read 的 cardinality:"many"，查看详情用 "one"。签发凭证和创建资源都用 Create，操作结果与证明结果的凭证分开。只声明有依据的访问范围，不补技术查询或虚构上游创建。复用已有故事用 Call，实际交接用 inputs、bindings 和步骤引用传递同一实例；先后不等于强制依赖。
+续写先核对原步骤 id，用 FindStory 在原故事补全，不重建、不丢原话。只有装配前置实例或替换提供方才用 Story(title, {rootStory:root})。`,
     related: [
       { path: 'eml/scenes', when: '查询幕、步骤、输入和绑定签名' },
       { path: 'eml/assembly', when: '核对跨故事前置或替换提供方' },
@@ -107,7 +107,7 @@ export const playbookGuides = {
 - 已有分支按实际条件表达。演示守卫拦截用 what_if；保存拒收后的例子只记录已定义的拒收动作或凭证，不把被拒步骤当成功，不改原规则。
 - 接收方式不同不等于独立服务合同或签约前协商。涉及报价按 patterns/pricing 判断；涉及能力或独立责任查 patterns/third-party。稳定的跨合同依赖可直接引用，确需替换才考虑角色槽。
 - 职责不变而提供方改变，先复用已有角色。选定 roleify_and_invert_dependency 时，核对同一接收方认可另一方实际确认的依据。在同一程序复用凭证角色或从确切直连抽取，再在新装配绑定实际接收步骤，保留原有责任和完成依据。仅在前置、替换或编排变化时按 eml/assembly 装配。
-保存独立第二例时新建可单独回放的 FulfillmentStory 和本地 Perform 步骤，不借原例的历史分叉或冒用原件。用 Variation 关联两例，按选定变化填写 kind 和必要的 assembly。`,
+保存独立第二例时新建可单独回放的 Story 和本地 Create 步骤，不借原例的历史分叉或冒用原件。用 Variation 关联两例，按选定变化填写 kind 和必要的 assembly。`,
     related: [
       { path: 'patterns/pricing', when: '判断是否存在独立签约前条件' },
       { path: 'patterns/third-party', when: '区分外部能力与服务义务' },

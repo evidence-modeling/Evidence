@@ -14,6 +14,7 @@ import {
   isJsonValue,
   isRecord,
   type DomainModelDocument,
+  type Story,
   type StoryProvenance,
 } from '@evidence/schema';
 import { deleteRelationshipMutator } from '../mutations/relationshipMutations.js';
@@ -63,6 +64,106 @@ function checkFulfillmentProvenance(
       'transaction.invalidSource',
       '新建履约故事必须标注模拟出处，不能变更已有故事的出处。',
     );
+}
+
+/** Resolve only entity slots. Text, aliases, bindings and sample data are not entity keys. */
+function bindAuthoredStory(
+  source: Story,
+  ctx: ExecutionContext,
+  origin: CommandOrigin,
+  origins?: Record<string, CommandOrigin>,
+) {
+  const { id, locations } = ctx;
+  const owners = (item: Pick<Story, 'contextRef' | 'rootEntityRef'>) => ({
+    ...(item.contextRef !== undefined && { contextRef: id(item.contextRef) }),
+    ...(item.rootEntityRef !== undefined && {
+      rootEntityRef: id(item.rootEntityRef),
+    }),
+  });
+  const cast = (bindings: Story['cast']) =>
+    Array.isArray(bindings)
+      ? {
+          cast: bindings.map((binding) =>
+            isRecord(binding)
+              ? { ...binding, roleRef: id(binding.roleRef) }
+              : binding,
+          ),
+        }
+      : {};
+  if (!Array.isArray(source.scenes)) fail('input.required', '缺少故事的幕。');
+  const story = {
+    ...source,
+    ...owners(source),
+    ...cast(source.cast),
+    ...(Array.isArray(source.fixtures) && {
+      fixtures: source.fixtures.map((f) =>
+        isRecord(f) ? { ...f, workObjectRef: id(f.workObjectRef) } : f,
+      ),
+    }),
+    ...(Array.isArray(source.storytelling?.activities) && {
+      storytelling: {
+        ...source.storytelling,
+        activities: source.storytelling.activities.map((a) =>
+          isRecord(a) && a.objectRef !== undefined
+            ? { ...a, objectRef: id(a.objectRef) }
+            : a,
+        ),
+      },
+    }),
+    ...(Array.isArray(source.composition?.prerequisiteBindings) && {
+      composition: {
+        ...source.composition,
+        prerequisiteBindings: source.composition.prerequisiteBindings.map(
+          (b) =>
+            b?.instanceOverrides?.cast
+              ? {
+                  ...b,
+                  instanceOverrides: {
+                    ...b.instanceOverrides,
+                    ...cast(b.instanceOverrides.cast),
+                  },
+                }
+              : b,
+        ),
+      },
+    }),
+    scenes: source.scenes.map((scene) => {
+      if (!isRecord(scene) || !Array.isArray(scene.steps))
+        fail('input.required', '缺少故事步骤。');
+      return {
+        ...scene,
+        steps: scene.steps.map((step) => {
+          if (!isRecord(step)) fail('input.required', '缺少故事步骤。');
+          locations.at =
+            (typeof step.id === 'string' &&
+              origins?.[canonicalStepRef(source.id, step.id)]) ||
+            origin;
+          if (step.kind === 'reference' && step.overrides?.cast)
+            return {
+              ...step,
+              overrides: { ...step.overrides, ...cast(step.overrides.cast) },
+            };
+          if (step.kind !== 'operation') return step;
+          return {
+            ...step,
+            ...owners(step),
+            actorRef: id(step.actorRef),
+            objectRef: id(step.objectRef),
+            ...('targetActorRef' in step &&
+              step.targetActorRef !== undefined && {
+                targetActorRef: id(step.targetActorRef),
+              }),
+            ...(Array.isArray(step.deniedActorRefs) && {
+              deniedActorRefs: step.deniedActorRefs.map(id),
+            }),
+          };
+        }),
+      };
+    }),
+  };
+  locations.at = origin;
+  locations.locateSource(source, origin, origins);
+  return story;
 }
 
 /** The host has checked the base and envelope. Authority is still checked at
@@ -126,7 +227,13 @@ export function executeCommands(
         commands,
       );
       const { allowed } = ctx;
-      for (const { command: cmd, origin, stepOrigins } of commands) {
+      // A source batch may retire both a callee and its callers, or replace a
+      // caller in the immediately following author_sources declaration.
+      let removals: { type: 'story'; id: string }[] | undefined;
+      for (const [
+        index,
+        { command: cmd, origin, stepOrigins },
+      ] of commands.entries()) {
         locations.at = origin;
         switch (cmd.op) {
           case 'create':
@@ -162,13 +269,21 @@ export function executeCommands(
               case 'rule':
                 deleteRuleMutator(draft, cmd.ref);
                 break;
-              case 'story':
-                if (!draft.stories.some(({ id }) => id === cmd.ref)) {
-                  // A query-only fulfillment has no issuance index. Resolve by
-                  // source kind so this cannot remove a domain resource query.
-                  editStorySources(draft, {
-                    remove: [{ type: 'fulfillment_story', id: cmd.ref }],
-                  });
+              case 'story': {
+                const next = commands[index + 1]?.command;
+                const more =
+                  next?.op === 'author_sources' ||
+                  (next?.op === 'remove' && next.kind === 'story');
+                if (
+                  more ||
+                  removals ||
+                  draft.storyLayout ||
+                  !draft.stories.some(({ id }) => id === cmd.ref)
+                ) {
+                  (removals ??= []).push({ type: 'story', id: cmd.ref });
+                  if (more) break;
+                  editStorySources(draft, { remove: removals });
+                  removals = undefined;
                   break;
                 }
                 draft.stories = draft.stories.filter(
@@ -183,8 +298,18 @@ export function executeCommands(
                     (read) => read.fulfillmentStoryRef !== cmd.ref,
                   );
                 break;
+              }
               case 'journey':
-                deleteJourney(draft, cmd.ref);
+                if (
+                  draft.storyLayout &&
+                  draft.businessStories?.some(
+                    (s) => s.id === cmd.ref && s.assembly,
+                  )
+                )
+                  editStorySources(draft, {
+                    remove: [{ type: 'story', id: cmd.ref }],
+                  });
+                else deleteJourney(draft, cmd.ref);
                 break;
             }
             break;
@@ -220,17 +345,14 @@ export function executeCommands(
                   ctx.id(ref),
                 ]),
               );
-              if (source.type === 'business_story') {
-                const previous = draft.businessStories?.find(
-                  (s) => s.id === source.id,
+              if (source.type === 'story')
+                return bindAuthoredStory(
+                  { ...source, inputs },
+                  ctx,
+                  sourceOrigin,
+                  stepOrigins,
                 );
-                if (
-                  source.provenance !== (previous?.provenance ?? 'simulation')
-                )
-                  fail(
-                    'transaction.invalidSource',
-                    '不能用模拟建模指令创建或转换真实记录。',
-                  );
+              if (source.type === 'business_story') {
                 if (
                   !Array.isArray(source.scenes) ||
                   !source.scenes.every(isRecord)
@@ -241,8 +363,6 @@ export function executeCommands(
               }
               if (!Array.isArray(source.steps))
                 fail('input.required', '缺少系统故事步骤。');
-              if (source.type === 'fulfillment_story')
-                checkFulfillmentProvenance(draft, source.id, source.provenance);
               // Only bind entity slots. A narrative, sample value or scene alias can equal a new entity key.
               const steps = source.steps.map((step) => {
                 if (!isRecord(step))
@@ -282,9 +402,21 @@ export function executeCommands(
               };
             });
             try {
-              const result = editStorySources(draft, { upsert });
+              const result = editStorySources(
+                draft,
+                { upsert, remove: removals },
+                true,
+              );
+              removals = undefined;
+              locations.locateGenerated(draft, stepOrigins);
               observer?.onResult(result);
             } catch (error) {
+              // Lowering errors carry a qualified operation before there is an IR index.
+              if (error instanceof Error && stepOrigins) {
+                const ref = error.message.split(':', 1)[0]!;
+                if (Object.hasOwn(stepOrigins, ref))
+                  locations.at = stepOrigins[ref]!;
+              }
               if (error instanceof ZodError) {
                 const [collection, index, ...path] = error.issues[0].path;
                 if (collection === 'upsert' && typeof index === 'number')

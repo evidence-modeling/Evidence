@@ -279,8 +279,8 @@ it.each([
   ],
 ])('rejects invalid refusal examples: %s', (source, code) => {
   expect(
-    run(`const flow = FulfillmentStory("Delivery",{context:sales,provenance:"simulation"})
-const confirmation = Perform(flow,receipt,{id:"received",actor:buyer,target:seller,activity:"Confirm"})
+    run(`const flow = Story("Delivery",{context:sales,provenance:"simulation"})
+const confirmation = Create(flow,receipt,{id:"received",actor:buyer,target:seller,activity:"Confirm"})
 const sample = Counterexample(confirmation,{id:"late",title:"Late",inputs:{transaction:"other"}})
 ${source}`),
   ).toMatchObject({ status: 'invalid', diagnostics: [{ code }] });

@@ -14,6 +14,7 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import { ModelMutationError } from '../mutations/errors.js';
+import { refreshCallers } from '../mutations/authoredCatalog.js';
 
 const sources = {
   story: 'stories',
@@ -82,12 +83,32 @@ function implicitUsers(
 }
 
 function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
-  const { kind, id } = rename.source;
+  const { kind: requestedKind, id } = rename.source;
+  if (draft.storyLayout?.generated.includes(id))
+    throw new ModelMutationError(
+      'flowRename.generatedSource',
+      '请重命名原故事，而不是生成的步骤组。',
+    );
+  const kind =
+    requestedKind !== 'story'
+      ? requestedKind
+      : draft.businessStories?.some((s) => s.id === id)
+        ? 'journey'
+        : draft.domainStories?.some((s) => s.id === id)
+          ? 'domain_story'
+          : draft.readStories.some((s) => s.id === id && !s.fulfillmentStoryRef)
+            ? 'read_story'
+            : 'story';
   const collection = sources[kind];
   const items = draft[collection] ?? [];
   const index = items.findIndex((item) => item.id === id);
   const source = items[index];
-  if (!source || (source.type === 'business_story' && !source.assembly))
+  if (
+    !source ||
+    (requestedKind === 'journey' &&
+      source.type === 'business_story' &&
+      !source.assembly)
+  )
     throw new ModelMutationError(
       'flowRename.sourceNotFound',
       `没有找到类型为 ${kind}、ID 为「${id}」的来源。请核对类型和 ID。`,
@@ -123,6 +144,14 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     });
   }
   change(source, field, [collection, index], newValue);
+  for (const [i, original] of (draft.storyLayout?.sources ?? []).entries())
+    if (original.id === id)
+      change(original, field, ['storyLayout', 'sources', i], newValue);
+
+  function commitMigration() {
+    for (const write of apply) write();
+    refreshCallers(draft);
+  }
   if (kind === 'story') {
     for (const [i, read] of draft.readStories.entries())
       if (read.fulfillmentStoryRef === id)
@@ -142,7 +171,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
             );
       }
     }
-    for (const write of apply) write();
+    commitMigration();
     return changes;
   }
 
@@ -201,6 +230,62 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   }
 
   const referenceUsers = implicitUsers(draft, id);
+  for (const [i, story] of (draft.storyLayout?.sources ?? []).entries()) {
+    const path = ['storyLayout', 'sources', i];
+    for (const [j, edge] of (story.prerequisites ?? []).entries())
+      direct(edge, 'storyId', [...path, 'prerequisites', j]);
+    if (story.forkedFrom)
+      direct(story.forkedFrom, 'storyId', [...path, 'forkedFrom']);
+    for (const [j, tag] of (story.tags ?? []).entries())
+      if (tag === `variation:${id}`)
+        change(story.tags!, j, [...path, 'tags'], `variation:${newId}`);
+    const rewrite = referenceUsers.has(story.id);
+    if (rewrite)
+      for (const [j, fixture] of (story.fixtures ?? []).entries()) {
+        const fixturePath = [...path, 'fixtures', j];
+        dependencyList(fixture.dependsOn, [...fixturePath, 'dependsOn']);
+        for (const [key, parameter] of Object.entries(
+          fixture.pathParameters ?? {},
+        ))
+          qualified(parameter, 'stepRef', [
+            ...fixturePath,
+            'pathParameters',
+            key,
+          ]);
+      }
+    let shadowed = false;
+    for (const [j, scene] of story.scenes.entries())
+      for (const [k, step] of scene.steps.entries()) {
+        const stepPath = [...path, 'scenes', j, 'steps', k];
+        if (step.kind === 'reference') {
+          direct(step, 'storyRef', stepPath);
+          if (story.id === id && !shadowed)
+            for (const key of Object.keys(step.bindings))
+              qualified(step.bindings, key, [...stepPath, 'bindings']);
+          // A call alias is local, even when spelled like the renamed story.
+          if (step.id === id) shadowed = true;
+        } else if (step.kind === 'operation' && rewrite && !shadowed) {
+          if ('parentRef' in step) qualified(step, 'parentRef', stepPath);
+          if ('targetRef' in step) qualified(step, 'targetRef', stepPath);
+          if ('entitlementRef' in step)
+            qualified(step, 'entitlementRef', stepPath);
+          if ('uses' in step)
+            for (const key of Object.keys(step.uses ?? {}))
+              qualified(step.uses!, key, [...stepPath, 'uses']);
+          if ('basedOn' in step)
+            dependencyList(step.basedOn, [...stepPath, 'basedOn']);
+          if ('pathParameters' in step)
+            for (const [key, parameter] of Object.entries(
+              step.pathParameters ?? {},
+            ))
+              qualified(parameter, 'stepRef', [
+                ...stepPath,
+                'pathParameters',
+                key,
+              ]);
+        }
+      }
+  }
   const storyUsers = kind === 'story' ? referenceUsers : undefined;
   const storyById = new Map(draft.stories.map((story) => [story.id, story]));
   const journeyById = new Map(
@@ -390,7 +475,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       }
     }
   }
-  for (const write of apply) write();
+  commitMigration();
   return changes;
 }
 

@@ -42,9 +42,7 @@ function accepted(
 it('accepts optional source counts only on confirmed saves', () => {
   const checkpoint = { kind: 'checkpoint', id: operationId };
   const storyChanges = {
-    businessStories: 1,
-    domainStories: 2,
-    fulfillmentStories: 1,
+    stories: 4,
     operations: 5,
   };
   const changes = ['first', 'second', 'detail', 'collection'].map((id) => ({

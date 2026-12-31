@@ -48,6 +48,7 @@ export {
 
 export {
   analyzeStoryDeleteImpact,
+  type StoryDeleteImpact,
   type StoryDeleteOptions,
 } from './mutations/storyCascadeGc.js';
 

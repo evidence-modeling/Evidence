@@ -127,7 +127,7 @@ const story: StoryReport = {
 };
 
 it('renders a causal storyboard with real paragraphs and safely escaped model values', () => {
-  const result = renderStoryReport([story], { markdown: true, system: false });
+  const result = renderStoryReport([story], { markdown: true });
   expect(result).toContain('离线回放：通过（模拟，未请求服务）');
   expect(result).toContain('卖方（甲公司） → 买方（乙公司）');
   expect(result).toContain('单据：付款申请（扮演：账单）');
@@ -147,7 +147,6 @@ it('keeps explicit simulation labels on money and timing in story exports', () =
     const text = renderStoryReport([story], {
       compact: true,
       markdown,
-      system: false,
     });
     expect(text.match(/.*含模拟样例/u)?.[0]).toContain('采购结算');
     expect(text).toContain('买方（乙公司） · 模拟样例');
@@ -159,7 +158,6 @@ it('keeps the causal rails and commercial values in compact text, without adding
   const plain = renderStoryReport([story], {
     compact: true,
     markdown: false,
-    system: false,
   });
   expect(plain).toContain('卖方（甲公司） → 买方（乙公司）');
   expect(plain).toContain('单据：付款申请（扮演：账单）');
@@ -170,9 +168,7 @@ it('keeps the causal rails and commercial values in compact text, without adding
   expect(plain).not.toContain('提交给买方。');
   expect(plain).not.toContain('\u001b');
   expect(
-    renderStoryReport([story], { markdown: false, system: false, color: true }),
+    renderStoryReport([story], { markdown: false, color: true }),
   ).toContain('\u001b');
-  expect(renderStoryReport([], { markdown: true, system: false })).toContain(
-    '尚无业务故事',
-  );
+  expect(renderStoryReport([], { markdown: true })).toContain('尚无故事');
 });

@@ -8,26 +8,27 @@ import {
   StoryProvenanceSchema,
   canonicalStepRef,
   equalJsonData,
-  type DomainStoryAST,
+  type Story,
+  type StoryContent,
+  type OperationStep,
   type RuleCounterexample,
-  type FulfillmentStory,
 } from '@evidence/schema';
 import { VariationKindSchema } from '@evidence/model-core/change-plan';
-import { isStoryCaller, type PlanBuilder } from '@evidence/model-core/planning';
+import { type PlanBuilder } from '@evidence/model-core/planning';
 import { origin, reject } from './diagnostics.js';
 import {
-  changeSourceStep,
-  deniedActors,
+  bindings,
+  callBindings,
+  content,
   inputEntity,
+  insertionBoundary,
   localBinding,
-  selectSourceStep,
-  sourceArities,
-  sourceCall,
-  storyInputs,
-  uses,
+  locate,
+  operationByName,
+  saveContent,
+  writeOperation,
 } from './storySources.js';
 import {
-  changeValues,
   clock,
   entityAt,
   factId,
@@ -38,11 +39,11 @@ import {
   text,
   values,
   type Call,
+  type Options,
   type Value,
 } from './values.js';
 
-type FulfillmentRef = { tag: 'story'; id: string };
-type AssemblyRef = { tag: 'journey'; id: string };
+type StoryRef = { tag: 'story'; id: string };
 type Instance = {
   tag: 'story-instance';
   provider: string;
@@ -56,21 +57,23 @@ type Step = {
   id: string;
   instance?: Instance;
   input?: true;
+  output?: string;
 };
 export type CompositionValue =
-  | FulfillmentRef
-  | AssemblyRef
+  | StoryRef
   | Instance
   | Step
   | { tag: 'counterexample'; example: RuleCounterexample; subjectRef: string };
 
 const arities = {
-  ...sourceArities,
-  FulfillmentStory: 2,
-  FindFulfillmentStory: 1,
-  AssembleBusinessStory: 2,
-  FindAssembly: 1,
-  Perform: 3,
+  Story: 2,
+  FindStory: 1,
+  Narrate: 2,
+  Call: 3,
+  Create: 3,
+  Read: 3,
+  Update: 3,
+  Delete: 3,
   Expose: 2,
   Use: 3,
   Step: 2,
@@ -95,12 +98,7 @@ function tagged<T extends CompositionValue['tag']>(
   tag: T,
 ) {
   if (typeof value !== 'object' || value.tag !== tag) {
-    const expected =
-      tag === 'story'
-        ? '履约故事'
-        : tag === 'journey'
-          ? '业务故事装配'
-          : '履约出具步骤';
+    const expected = tag === 'story' ? '故事' : '故事步骤';
     reject(at, `type.${tag}`, `需要${expected}引用。`);
   }
   return value as Extract<CompositionValue, { tag: T }>;
@@ -123,86 +121,96 @@ export class Composition {
     this.flows = plan.flows(origin(at));
   }
   resolve(at: Position, kind: 'story' | 'journey', id: string): Value {
-    if (kind === 'story') {
-      if (this.flows.source('business_story', id))
-        return { tag: 'business-story', id };
-      if (this.flows.source('domain_story', id))
-        return { tag: 'domain-story', id };
-    }
-    this.flows.resolve(origin(at), kind, id);
-    return { tag: kind, id };
-  }
-  private fulfillment(at: Position, id: string) {
-    return (
-      this.flows.source('fulfillment_story', id) ??
-      reject(at, 'flow.notFound', '找不到此履约故事。')
-    );
+    const source = this.flows.source(id);
+    if (!source || (kind === 'journey' && !source.composition))
+      reject(at, 'reference.invalid', '找不到此模型中的故事。');
+    return { tag: 'story', id };
   }
   private story(at: Position, value: Value | undefined) {
-    const ref = tagged(at, value, 'story');
-    return this.requireStory(at, ref.id);
+    return this.requireStory(at, tagged(at, value, 'story').id);
   }
   private requireStory(at: Position, id: string) {
     return (
-      this.flows.story(id) ?? reject(at, 'flow.notFound', '找不到此故事。')
+      this.flows.source(id) ?? reject(at, 'flow.notFound', '找不到此故事。')
     );
   }
   private authored(at: Position, ref: Step) {
-    const model = this.story(at, { tag: 'story', id: ref.story });
-    const step = model.steps.find(({ id }) => id === ref.id);
-    if (!step)
+    const source = this.requireStory(at, ref.story);
+    return (
+      locate(source, ref.id)?.step ??
       reject(
         at,
         'story.stepNotFound',
-        `「${model.title}」找不到原步骤 ${ref.id}。`,
-        model.steps.map(({ id }) => id),
-      );
-    return step;
+        `「${source.title}」找不到原步骤 ${ref.id}。`,
+        [...content(source)].map(({ id }) => id),
+      )
+    );
+  }
+  private operation(at: Position, ref: Step): OperationStep {
+    const item = this.authored(at, ref);
+    if (item.kind !== 'operation' || ref.input || ref.output)
+      reject(at, 'story.anchor', '需要原故事的操作步骤。');
+    return item;
   }
   private select(
     at: Position,
-    ref: FulfillmentRef | Instance,
+    ref: StoryRef | Instance | Step,
     id: string,
-  ): Value {
+  ): Step {
+    if (ref.tag === 'step') {
+      const call = this.authored(at, ref);
+      if (call.kind !== 'reference' || ref.input || ref.instance || ref.output)
+        reject(at, 'story.anchor', '需要故事调用。');
+      if (
+        !operationByName(
+          this.flows,
+          at,
+          this.requireStory(at, call.storyRef),
+          id,
+        )
+      )
+        reject(at, 'story.stepNotFound', `找不到调用输出 ${id}。`);
+      return { ...ref, output: id };
+    }
     const story = ref.tag === 'story' ? ref.id : ref.provider;
-    if (
-      ref.tag === 'story' &&
-      this.flows
-        .source('fulfillment_story', story)
-        ?.steps.some((step) => step.id === id && step.operation !== 'issue')
-    )
-      return { tag: 'source-step', kind: 'fulfillment_story', story, id };
     const step: Step = {
       tag: 'step',
       story,
       id,
       ...(ref.tag === 'story-instance' && { instance: ref }),
     };
-    const source = this.authored(at, step);
+    this.authored(at, step);
     if (
       ref.tag === 'story-instance' &&
       ref.through &&
-      source.sequence > this.authored(at, { ...step, id: ref.through }).sequence
+      !this.inPrefix(at, story, id, ref.through)
     )
       reject(at, 'story.prefix', `步骤 ${id} 不在所选前置实例的范围内。`);
     return step;
   }
-  private reference(at: Position, story: DomainStoryAST, value: Value): string {
+  private inPrefix(at: Position, story: string, id: string, through: string) {
+    for (const step of content(this.requireStory(at, story))) {
+      if (step.id === id) return true;
+      if (step.id === through) break;
+    }
+    return false;
+  }
+  private reference(
+    at: Position,
+    story: Story,
+    value: Value,
+    before?: string,
+  ): string {
     if (
       typeof value === 'string' ||
-      (typeof value === 'object' && value.tag === 'source-step')
-    ) {
-      const source = this.fulfillment(at, story.id);
-      const alias = localBinding(at, source, value);
-      if (!alias.startsWith('input.')) return alias;
-      const name = alias.slice('input.'.length);
-      return (
-        story.inputs?.find((input) => (input.sourceId ?? input.id) === name)
-          ?.id ?? reject(at, 'story.binding', `找不到履约输入 ${name}。`)
-      );
-    }
+      (typeof value === 'object' &&
+        value.tag === 'step' &&
+        !value.instance &&
+        value.story === story.id)
+    )
+      return localBinding(this.flows, at, story, value, undefined, before);
     const ref = tagged(at, value, 'step');
-    if (!ref.input) this.authored(at, ref);
+    this.operation(at, ref);
     const instance = ref.instance;
     if (
       instance?.owner === story.id &&
@@ -211,13 +219,10 @@ export class Composition {
       )
     )
       return canonicalStepRef(instance.prefix, ref.id);
-    if (!ref.instance && ref.story === story.id) return ref.id;
     if (
-      !ref.instance &&
+      !instance &&
       story.forkedFrom?.storyId === ref.story &&
-      !ref.input &&
-      this.authored(at, ref).sequence <=
-        this.authored(at, { ...ref, id: story.forkedFrom.stepId }).sequence
+      this.inPrefix(at, ref.story, ref.id, story.forkedFrom.stepId)
     )
       return canonicalStepRef(ref.story, ref.id);
     reject(
@@ -225,14 +230,6 @@ export class Composition {
       'story.dependency',
       `请先将 ${ref.story} 声明为「${story.title}」的前置实例，再引用该实例输出。`,
     );
-  }
-  private flow(at: Position, value: Value | undefined) {
-    if (
-      typeof value !== 'object' ||
-      (value.tag !== 'story' && value.tag !== 'journey')
-    )
-      reject(at, 'type.flow', '需要履约故事或业务故事装配引用。');
-    return value;
   }
   private reviewTarget(at: Position, value: Value | undefined) {
     if (typeof value === 'object' && value.tag === 'story')
@@ -243,19 +240,15 @@ export class Composition {
   }
   field(at: Position, value: Value, name: string): Value | undefined {
     if (typeof value !== 'object') return;
-    if (value.tag === 'domain-story')
-      return selectSourceStep(
-        this.flows,
-        at,
-        value.id,
-        'domain_story',
-        fieldName(at, name),
-      );
     if (value.tag === 'story' || value.tag === 'story-instance')
       return this.select(at, value, fieldName(at, name));
     if (value.tag === 'step') {
       const step = this.authored(at, value);
-      const owner = this.plan.resolve(origin(at), step.workObjectRef);
+      if (step.kind === 'reference')
+        return this.select(at, value, fieldName(at, name));
+      if (step.kind !== 'operation' || value.input)
+        reject(at, 'story.anchor', '需要原故事的操作步骤。');
+      const owner = this.plan.resolve(origin(at), step.objectRef);
       const normalized = fieldName(at, name);
       const attribute = owner.attributes?.find(
         (attr) => attr.name === normalized,
@@ -273,19 +266,30 @@ export class Composition {
   }
   call(at: Call, args: Value[]): Value {
     const [a, b, c] = args;
-    if (Object.hasOwn(sourceArities, at.name))
-      return sourceCall(this.flows, at, args);
     switch (at.name) {
       case 'Remove': {
-        const flow = this.flow(at, a);
-        this.plan.remove(origin(at), flow.tag, flow.id);
+        const flow = this.story(at, a);
+        if (flow.provenance === 'record')
+          reject(at, 'story.provenance', '不能用模拟草稿删除真实记录。');
+        this.plan.remove(origin(at), 'story', flow.id);
         return { tag: 'effect' };
       }
       case 'Change': {
-        const flow = this.flow(at, a);
+        const flow = this.story(at, a);
         const title = text(at, record(at, b, ['label']).get('label'));
-        this.flows.rename(origin(at), flow.tag, flow.id, title);
-        return flow;
+        if (flow.title !== title) {
+          const [first] = flow.scenes;
+          // Only the implicit heading of a single operation group follows its name.
+          const scenes =
+            flow.scenes.length === 1 &&
+            first?.id === 'main' &&
+            first.title === flow.title &&
+            first.steps.every((s) => s.kind === 'operation')
+              ? [{ ...first, title }]
+              : flow.scenes;
+          this.flows.saveSource(origin(at), { ...flow, title, scenes });
+        }
+        return a;
       }
       case 'Assume': {
         const options = record(at, b, [
@@ -340,9 +344,13 @@ export class Composition {
         const ref = tagged(stepAt, a, 'step');
         if (ref.instance || ref.input)
           reject(stepAt, 'rule.counterexample.step', '需要原故事的业务步骤。');
-        const step = this.authored(stepAt, ref);
+        const step = this.operation(stepAt, ref);
         const story = this.requireStory(stepAt, ref.story);
-        const evidence = this.plan.resolve(origin(stepAt), step.workObjectRef);
+        const evidence = this.plan.resolve(
+          origin(stepAt),
+          step.objectRef,
+          'evidence',
+        );
         const options = record(optionsAt, b, [
           'id',
           'title',
@@ -388,7 +396,7 @@ export class Composition {
           const field = fieldName(at, name);
           const owner = this.plan.resolve(
             origin(at),
-            this.authored(at, ref).workObjectRef,
+            this.operation(at, ref).objectRef,
           );
           if (!owner.attributes?.some(({ name }) => name === field))
             reject(
@@ -457,40 +465,38 @@ export class Composition {
         });
         return { tag: 'effect' };
       }
-      case 'FindFulfillmentStory':
+      case 'FindStory':
         return {
           tag: 'story',
-          id: this.flows.find(origin(at), 'story', text(at, a)).id,
+          id: this.flows.findSource(origin(at), text(at, a)).id,
         };
-      case 'FindAssembly':
-        return {
-          tag: 'journey',
-          id: this.flows.find(origin(at), 'journey', text(at, a)).id,
-        };
-      case 'FulfillmentStory': {
+      case 'Story': {
         const title = text(at, a);
-        const options = record(at, b, [
-          'context',
-          'kind',
-          'fork',
-          'asOf',
-          'provenance',
-          'inputs',
-        ]);
-        if (options.get('provenance') !== 'simulation')
-          reject(
-            at,
-            'story.provenance',
-            '模拟故事请标注 provenance: "simulation"。',
-          );
-        const context = entityAt(at, options.get('context'), 'context');
-        if (context.kind !== 'contract' && context.kind !== 'pre_contract')
-          reject(at, 'story.context', '履约故事需要合约或签约前上下文。');
-        const id = this.flows.newSourceId(
-          origin(at),
-          'fulfillment_story',
-          title,
-        );
+        const options: Options =
+          b === undefined
+            ? new Map()
+            : record(at, b, [
+                'context',
+                'root',
+                'kind',
+                'fork',
+                'asOf',
+                'provenance',
+                'inputs',
+                'rootStory',
+              ]);
+        const context = options.has('context')
+          ? entityAt(at, options.get('context'), 'context')
+          : undefined;
+        const root = options.has('root')
+          ? entityAt(at, options.get('root'), 'participant')
+          : undefined;
+        if (
+          root &&
+          context &&
+          (context.kind !== 'domain' || root.contextRef !== context.id)
+        )
+          reject(at, 'story.context', '根资源不属于所选领域上下文。');
         const rawFork = options.get('fork');
         const kind = StoryKindSchema.safeParse(
           options.get('kind') ??
@@ -509,153 +515,180 @@ export class Composition {
         const asOf = clock(at, options.get('asOf'));
         if (asOf && rawFork === undefined)
           reject(at, 'story.fork', '分叉时点需要明确的原步骤。');
-        const source =
+        const fork =
           rawFork === undefined ? undefined : tagged(at, rawFork, 'step');
-        if (source) this.anchor(at, source, source.story);
-        this.flows.saveSource(origin(at), {
-          type: 'fulfillment_story',
+        if (fork) {
+          this.anchor(at, fork, fork.story);
+          const step = this.operation(at, fork);
+          if (
+            step.operation.action !== 'create' ||
+            this.plan.resolve(origin(at), step.objectRef).category ===
+              'participant'
+          )
+            reject(at, 'story.fork', '分叉必须指向原故事的凭证创建步骤。');
+        }
+        const id = this.flows.newSourceId(origin(at), title);
+        const story: Story = {
+          type: 'story',
           id,
           title,
-          kind: kind.data,
-          provenance: 'simulation',
-          contextRef: context.id,
-          inputs: storyInputs(at, options),
-          steps: [],
-          ...(source && {
+          provenance: provenance(at, options.get('provenance')) ?? 'simulation',
+          ...(context || root
+            ? { contextRef: context?.id ?? root?.contextRef }
+            : {}),
+          ...(root && { rootEntityRef: root.id, origin: 'authored' }),
+          ...(options.has('kind') || fork ? { kind: kind.data } : {}),
+          ...(fork && {
             forkedFrom: {
-              storyId: source.story,
-              stepId: source.id,
-              ...(asOf !== undefined && { asOf }),
+              storyId: fork.story,
+              stepId: fork.id,
+              ...(asOf && { asOf }),
             },
           }),
-        });
+          inputs: bindings(at, options.get('inputs'), (value) =>
+            inputEntity(at, value),
+          ),
+          scenes: [],
+        };
+        if (options.has('rootStory')) {
+          if (root || context || fork || options.has('kind'))
+            reject(
+              at,
+              'story.composition',
+              '装配通过 rootStory 指定根故事，不同时指定根资源、上下文或分支。',
+            );
+          const provider = this.story(at, options.get('rootStory'));
+          const bound: [string, string][] = [];
+          for (const [name, type] of Object.entries(provider.inputs)) {
+            const key = `root.${name}`;
+            story.inputs[key] = type;
+            bound.push([name, `input.${key}`]);
+          }
+          story.composition = {
+            rootStoryRef: provider.id,
+            prerequisiteBindings: [],
+            roleBindings: [],
+          };
+          story.scenes.push({
+            id: 'root',
+            title: provider.title,
+            steps: [
+              {
+                kind: 'reference',
+                id: 'root',
+                storyRef: provider.id,
+                bindings: Object.fromEntries(bound),
+              },
+            ],
+          });
+        }
+        this.flows.saveSource(
+          origin(at),
+          story,
+          story.composition ? 'root' : undefined,
+        );
         return { tag: 'story', id };
       }
-      case 'AssembleBusinessStory': {
-        const title = text(at, a);
-        const root = this.story(at, b);
-        const id = this.flows.newId(origin(at), 'journey', title);
-        this.flows.saveJourney(origin(at), {
-          type: 'journey',
-          id,
-          title,
-          rootStoryId: root.id,
-          prerequisiteBindings: [],
-          roleBindings: [],
-        });
-
-        return { tag: 'journey', id };
-      }
       case 'Step': {
-        if (typeof a === 'object' && a.tag === 'domain-story')
-          return selectSourceStep(
-            this.flows,
-            at,
-            a.id,
-            'domain_story',
-            factId(at, b),
-          );
         const ref =
-          typeof a === 'object' && a.tag === 'story-instance'
+          typeof a === 'object' &&
+          (a.tag === 'story-instance' || a.tag === 'step')
             ? a
             : tagged(at, a, 'story');
         return this.select(at, ref, factId(at, b));
       }
       case 'Input': {
-        if (
-          typeof a === 'object' &&
-          (a.tag === 'domain-story' || a.tag === 'business-story')
-        )
-          return sourceCall(this.flows, at, args);
         const story = this.story(at, a);
         const id = factId(at, b);
-        this.freshFact(at, story, id);
-        const entityRef = inputEntity(at, c);
-        const source = this.fulfillment(at, story.id);
+        if (Object.hasOwn(story.inputs, id))
+          reject(at, 'story.duplicate', `「${story.title}」已有输入 ${id}。`);
         this.flows.saveSource(origin(at), {
-          ...source,
-          inputs: { ...source.inputs, [id]: entityRef },
+          ...story,
+          inputs: { ...story.inputs, [id]: inputEntity(at, c) },
         });
         return { tag: 'step', story: story.id, id, input: true };
       }
-      case 'Perform': {
+      case 'Narrate':
+      case 'Call': {
         const story = this.story(at, a);
-        const evidence = entityAt(at, b);
-        if (
-          evidence.category !== 'evidence' &&
-          !(evidence.category === 'role' && evidence.kind === 'evidence')
-        )
-          reject(at, 'story.workObject', '步骤需要凭证定义或凭证角色槽。');
-        const options = record(at, c, [
-          'id',
-          'actor',
-          'activity',
-          'narration',
-          'target',
-          'asOf',
-          'basedOn',
-          'values',
-          'uses',
-          'deniedActors',
-          'provenance',
-        ]);
-        const sampleProvenance = provenance(at, options.get('provenance'));
+        const narrative = at.name === 'Narrate';
+        const options = narrative
+          ? record(at, b, ['id', 'text', 'title', 'sectionId'])
+          : record(at, c, [
+              'id',
+              'title',
+              'sectionId',
+              'bindings',
+              'overrides',
+            ]);
         const id = factId(at, options.get('id'));
-        this.freshFact(at, story, id);
-        const source = this.fulfillment(at, story.id);
-        const basedOn = options.has('basedOn')
-          ? list(at, options.get('basedOn')).map((ref) => {
-              const key = this.reference(at, story, ref);
-              const input = story.inputs?.find((slot) => slot.id === key);
-              return input ? `input.${input.sourceId ?? input.id}` : key;
-            })
-          : [];
-        if (new Set(basedOn).size !== basedOn.length)
-          reject(at, 'story.dependency', '不能重复绑定同一个步骤来源。');
-        const actor = entityAt(at, options.get('actor'), 'role');
-        if (!isStoryCaller(actor, evidence))
-          reject(
+        const old = locate(story, id)?.step;
+        if (
+          old?.kind === 'operation' ||
+          (narrative && old?.kind === 'reference')
+        )
+          reject(at, 'story.scene', '不能用另一种步骤覆盖已有操作或调用。');
+        if (narrative) {
+          const body = text(at, options.get('text'));
+          saveContent(
+            this.flows,
             at,
-            'story.reference',
-            `「${actor.label}」不能签发「${evidence.label}」。请用当事方角色或本确认声明的第三方回调；计算结果用 CapabilityOutput 写入凭证字段，不能代替履约确认。`,
+            story,
+            { kind: 'narrative', id, text: body },
+            options,
+            body,
           );
-        const actorRef = actor.id;
-        const step: FulfillmentStory['steps'][number] = {
-          operation: 'issue',
-          id,
-          sequence:
-            story.steps.reduce(
-              (last, item) => Math.max(last, item.sequence),
-              0,
-            ) + 1,
-          actorRef,
-          activity: text(at, options.get('activity')),
-          ...(options.has('deniedActors') && {
-            deniedActorRefs: deniedActors(at, options, actorRef, {
-              issuance: evidence,
-            }),
-          }),
-          ...(options.has('uses') && {
-            uses: uses(at, source, options),
-          }),
-          ...(options.has('narration') && {
-            narration: text(at, options.get('narration')),
-          }),
-          evidenceRef: evidence.id,
-          basedOn,
-          values: values(at, options.get('values'), evidence),
-          ...(sampleProvenance && { provenance: sampleProvenance }),
-          ...(options.has('asOf') && { asOf: clock(at, options.get('asOf')) }),
-          ...(options.has('target') && {
-            targetActorRef: entityAt(at, options.get('target'), 'role').id,
-          }),
-        };
-        this.flows.saveSource(
-          origin(at),
-          { ...source, steps: [...source.steps, step] },
-          id,
-        );
+        } else {
+          const provider = this.story(at, b);
+          const seen = new Set([provider.id]);
+          for (const next of seen) {
+            if (next === story.id)
+              reject(at, 'story.cycle', '故事调用不能形成环。');
+            for (const step of content(this.requireStory(at, next)))
+              if (step.kind === 'reference') seen.add(step.storyRef);
+          }
+          const reuse =
+            old?.kind === 'reference' && old.storyRef === provider.id
+              ? old
+              : undefined;
+          const overrides = options.has('overrides')
+            ? this.overrides(at, provider, options.get('overrides')!)
+            : reuse?.overrides;
+          const step: StoryContent = {
+            kind: 'reference',
+            id,
+            storyRef: provider.id,
+            bindings:
+              reuse && !options.has('bindings')
+                ? reuse.bindings
+                : callBindings(
+                    this.flows,
+                    at,
+                    story,
+                    provider,
+                    options.get('bindings'),
+                    insertionBoundary(story, at, options, id),
+                  ),
+            ...(overrides && { overrides }),
+          };
+          saveContent(this.flows, at, story, step, options, provider.title);
+        }
         return { tag: 'step', story: story.id, id };
+      }
+      case 'Create':
+      case 'Read':
+      case 'Update':
+      case 'Delete': {
+        const story = this.story(at, a);
+        return writeOperation(
+          this.flows,
+          this.plan,
+          at,
+          story,
+          entityAt(at, b),
+          c,
+          (value, before) => this.reference(at, story, value, before),
+        );
       }
       case 'Expose': {
         const story = this.story(at, a);
@@ -691,8 +724,10 @@ export class Composition {
             VariationKindSchema.options,
           );
         const assembly = options.has('assembly')
-          ? tagged(at, options.get('assembly'), 'journey')
+          ? this.story(at, options.get('assembly'))
           : undefined;
+        if (assembly && !assembly.composition)
+          reject(at, 'story.composition', '需要指定包含 rootStory 的故事。');
         this.plan.spawnVariation(origin(at), {
           op: 'spawn_variation',
           sourceStoryId: source.id,
@@ -740,60 +775,76 @@ export class Composition {
       }
       case 'ChangeStep':
       case 'RemoveStep': {
-        if (typeof a === 'object' && a.tag === 'source-step')
-          return changeSourceStep(this.flows, this.plan, at, a, b);
         const ref = tagged(at, a, 'step');
-        const id = this.anchor(at, ref, ref.story);
-        const story = this.fulfillment(at, ref.story);
-        const index = story.steps.findIndex((step) => step.id === id);
-        const old = story.steps[index];
-        if (old.operation !== 'issue')
-          reject(at, 'story.anchor', '需要履约出具步骤。');
-        if (at.name === 'RemoveStep')
-          this.flows.saveSource(origin(at), {
-            ...story,
-            steps: story.steps.toSpliced(index, 1),
-          });
-        else {
-          const options = record(at, b, [
-            'asOf',
-            'values',
-            'remove',
-            'activity',
-            'narration',
-            'uses',
-            'deniedActors',
-          ]);
-          const next = {
-            ...old,
-            ...(options.has('deniedActors') && {
-              deniedActorRefs: deniedActors(at, options, old.actorRef, {
-                issuance: this.plan.resolve(origin(at), old.evidenceRef),
+        this.anchor(at, ref, ref.story);
+        const story = this.requireStory(at, ref.story);
+        const { scene, index, step } = locate(story, ref.id)!;
+        if (at.name === 'RemoveStep') {
+          const i = story.scenes.indexOf(scene);
+          const scenes =
+            scene.steps.length === 1
+              ? story.scenes.toSpliced(i, 1)
+              : story.scenes.with(i, {
+                  ...scene,
+                  steps: scene.steps.toSpliced(index, 1),
+                });
+          this.flows.saveSource(origin(at), { ...story, scenes }, ref.id);
+        } else if (step.kind === 'operation') {
+          writeOperation(
+            this.flows,
+            this.plan,
+            at,
+            story,
+            this.plan.resolve(origin(at), step.objectRef),
+            b,
+            (value, before) => this.reference(at, story, value, before),
+            step,
+          );
+        } else if (step.kind === 'narrative') {
+          const options = record(at, b, ['text', 'title']);
+          saveContent(
+            this.flows,
+            at,
+            story,
+            {
+              ...step,
+              text: options.has('text')
+                ? text(at, options.get('text'))
+                : step.text,
+            },
+            options,
+            scene.title,
+          );
+        } else {
+          const options = record(at, b, ['title', 'bindings', 'overrides']);
+          const provider = this.requireStory(at, step.storyRef);
+          saveContent(
+            this.flows,
+            at,
+            story,
+            {
+              ...step,
+              ...(options.has('bindings') && {
+                bindings: callBindings(
+                  this.flows,
+                  at,
+                  story,
+                  provider,
+                  options.get('bindings'),
+                  ref.id,
+                ),
               }),
-            }),
-            ...(options.has('activity') && {
-              activity: text(at, options.get('activity')),
-            }),
-            ...(options.has('narration') && {
-              narration: text(at, options.get('narration')),
-            }),
-            ...((options.has('values') || options.has('remove')) && {
-              values: changeValues(
-                at,
-                options,
-                this.plan.resolve(origin(at), old.evidenceRef),
-                old.values,
-              ),
-            }),
-          };
-          if (options.has('asOf')) next.asOf = clock(at, options.get('asOf'));
-          if (options.has('uses')) next.uses = uses(at, story, options, index);
-          if (!equalJsonData(old, next))
-            this.flows.saveSource(
-              origin(at),
-              { ...story, steps: story.steps.with(index, next) },
-              id,
-            );
+              ...(options.has('overrides') && {
+                overrides: this.overrides(
+                  at,
+                  provider,
+                  options.get('overrides')!,
+                ),
+              }),
+            },
+            options,
+            scene.title,
+          );
         }
         return { tag: 'effect' };
       }
@@ -802,47 +853,51 @@ export class Composition {
         const ids = list(at, b).map((value) =>
           this.anchor(at, tagged(at, value, 'step'), story.id),
         );
+        const ordered = [...content(story)];
+        const issues = new Set(
+          ordered.filter(
+            (step) =>
+              step.kind === 'operation' &&
+              step.operation.action === 'create' &&
+              this.plan.resolve(origin(at), step.objectRef).category !==
+                'participant',
+          ),
+        );
+        // Reordering just the issued facts leaves interleaved reads in their slots.
+        const slots =
+          ids.length === ordered.length
+            ? ordered
+            : ordered.filter((step) => issues.has(step));
+        const steps = new Map(slots.map((step) => [step.id, step]));
         if (
-          ids.length !== story.steps.length ||
-          new Set(ids).size !== ids.length
+          !ids.length ||
+          ids.length !== slots.length ||
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => !steps.has(id))
         )
           reject(at, 'story.order', '顺序必须恰好包含故事的每个原步骤一次。');
-        const source = this.fulfillment(at, story.id);
-        const issues = new Map(
-          source.steps
-            .filter((s) => s.operation === 'issue')
-            .map((s) => [s.id, s]),
-        );
-        let sequence = 0;
-        // Queries occupy source positions of their own; reorder only issue slots.
-        const steps = source.steps.map((step) =>
-          step.operation === 'issue'
-            ? { ...issues.get(ids[sequence])!, sequence: ++sequence }
-            : step,
-        );
-        if (!equalJsonData(source.steps, steps))
-          this.flows.saveSource(origin(at), { ...source, steps });
+        let index = 0,
+          sequence = 0;
+        const scenes = story.scenes.map((scene) => ({
+          ...scene,
+          steps: scene.steps.map((item) => {
+            if (!steps.has(item.id)) return item;
+            const step = steps.get(ids[index++])!;
+            return step.kind === 'operation' && issues.has(step)
+              ? { ...step, sequence: ++sequence }
+              : step;
+          }),
+        }));
+        if (!equalJsonData(story.scenes, scenes))
+          this.flows.saveSource(origin(at), { ...story, scenes });
         return { tag: 'effect' };
       }
       default:
         return reject(at, 'builtin.unknown', `未知组合操作 ${at.name}。`);
     }
   }
-  private freshFact(at: Position, story: DomainStoryAST, id: string) {
-    if (
-      id.startsWith('input.') ||
-      story.inputs?.some((input) => input.sourceId === id) ||
-      [story.steps, story.inputs, story.fixtures].some((facts) =>
-        facts?.some((fact) => fact.id === id),
-      ) ||
-      this.flows
-        .source('fulfillment_story', story.id)
-        ?.steps.some((step) => step.operation !== 'issue' && step.id === id)
-    )
-      reject(at, 'story.duplicate', `「${story.title}」已使用 ${id}。`);
-  }
   private anchor(at: Position, ref: Step, story: string) {
-    if (ref.instance || ref.input || ref.story !== story)
+    if (ref.instance || ref.input || ref.output || ref.story !== story)
       reject(
         at,
         'story.anchor',
@@ -853,7 +908,7 @@ export class Composition {
   private use(
     at: Position,
     consumer: Value,
-    provider: DomainStoryAST,
+    provider: Story,
     options: Map<string, Value>,
   ): Value {
     const throughValue = options.get('through');
@@ -866,9 +921,10 @@ export class Composition {
         if (!allowed.includes(key))
           reject(at, 'field.unknown', `不支持绑定参数 ${key}。`, [...allowed]);
     };
-    if (typeof consumer === 'object' && consumer.tag === 'story') {
+    const story = this.story(at, consumer);
+    const journey = story.composition;
+    if (!journey) {
       check(['as', 'through']);
-      const story = this.story(at, consumer);
       const alias = options.has('as')
         ? factId(at, options.get('as'))
         : undefined;
@@ -894,7 +950,7 @@ export class Composition {
       for (const id of seen) {
         if (id === story.id)
           reject(at, 'story.cycle', '故事前置依赖不能引用自己或形成环。');
-        const node = this.flows.story(id);
+        const node = this.flows.source(id);
         for (const edge of node?.prerequisites ?? []) seen.add(edge.storyId);
         if (node?.forkedFrom) seen.add(node.forkedFrom.storyId);
       }
@@ -904,24 +960,26 @@ export class Composition {
         ...(through && { stepId: through }),
       };
       this.flows.saveSource(origin(at), {
-        ...this.fulfillment(at, story.id),
+        ...story,
         prerequisites: [...(story.prerequisites ?? []), edge],
       });
       return instance;
     }
-    const journey =
-      this.flows.journey(tagged(at, consumer, 'journey').id) ??
-      reject(at, 'flow.notFound', '找不到此业务故事装配。');
-    const root = this.requireStory(at, journey.rootStoryId);
+    const root = this.requireStory(at, journey.rootStoryRef);
+    const operations = [...content(provider)].filter(
+      (step): step is OperationStep => step.kind === 'operation',
+    );
     if (options.has('slot')) {
       check(['slot', 'through', 'as', 'inputs']);
       const slot = tagged(at, options.get('slot'), 'step');
-      const target = this.authored(at, slot);
-      const role = this.plan.resolve(origin(at), target.workObjectRef);
+      const target = this.operation(at, slot);
+      const role = this.plan.resolve(origin(at), target.objectRef);
       if (role.category !== 'role' || role.kind !== 'evidence')
         reject(at, 'story.slot', `「${role.label}」不是凭证角色槽。`);
-      const candidates = provider.steps.filter((step) =>
-        this.plan.linked(step.workObjectRef, 'plays_role', role.id),
+      const candidates = operations.filter(
+        (step) =>
+          step.operation.action === 'create' &&
+          this.plan.linked(step.objectRef, 'plays_role', role.id),
       );
       if (!through || !candidates.some(({ id }) => id === through))
         reject(
@@ -936,7 +994,7 @@ export class Composition {
         this.anchor(at, slot, slot.story),
       );
       if (
-        journey.roleBindings.some(
+        journey.roleBindings?.some(
           (entry) =>
             canonicalStepRef(root.id, entry.slotStepRef) === slotStepRef,
         )
@@ -946,62 +1004,64 @@ export class Composition {
       if (options.has('inputs')) {
         for (const [selector, value] of record(at, options.get('inputs'))) {
           const name = fieldName(at, selector);
-          const input = provider.inputs?.find(
-            (slot) => (slot.sourceId ?? slot.id) === name,
-          );
-          if (!input)
+          if (!Object.hasOwn(provider.inputs, name))
             reject(
               at,
               'story.slotInput',
               `提供方没有输入槽 ${name}。`,
-              provider.inputs?.map((slot) => slot.sourceId ?? slot.id),
+              Object.keys(provider.inputs),
             );
-          if (bound.has(input.id))
+          if (bound.has(name))
             reject(at, 'story.slotInput', `重复绑定提供方输入槽 ${name}。`);
           const source = tagged(at, value, 'step');
+          const caller = this.requireStory(at, slot.story);
           const sourceRef = source.input
-            ? this.flows
-                .story(source.story)
-                ?.inputs?.find(({ id }) => id === source.id)?.entityRef
-            : this.authored(at, source).workObjectRef;
-          if (sourceRef !== input.entityRef)
+            ? caller.inputs[source.id]
+            : this.operation(at, source).objectRef;
+          if (sourceRef !== provider.inputs[name])
             reject(
               at,
               'story.slotInput',
-              `「${name}」需要「${this.plan.resolve(origin(at), input.entityRef).label}」原件。`,
+              `「${name}」需要「${this.plan.resolve(origin(at), provider.inputs[name]).label}」原件。`,
             );
+          const key = this.reference(at, caller, source);
           bound.set(
-            input.id,
-            this.reference(at, this.requireStory(at, slot.story), source),
+            name,
+            source.input && !locate(caller, source.id) ? source.id : key,
           );
         }
       }
-      const absent = provider.inputs?.filter(({ id }) => !bound.has(id));
-      if (absent?.length)
+      const absent = Object.keys(provider.inputs).filter(
+        (name) => !bound.has(name),
+      );
+      if (absent.length)
         reject(
           at,
           'story.slotInput',
           '还缺少提供方的输入原件。',
           absent.map(
-            ({ id, sourceId, entityRef }) =>
-              `${sourceId ?? id}: ${this.plan.resolve(origin(at), entityRef).label}`,
+            (name) =>
+              `${name}: ${this.plan.resolve(origin(at), provider.inputs[name]).label}`,
           ),
         );
       const alias = options.has('as')
         ? factId(at, options.get('as'))
         : undefined;
-      this.flows.saveJourney(origin(at), {
-        ...journey,
-        roleBindings: [
-          ...journey.roleBindings,
-          {
-            slotStepRef,
-            providerStoryId: provider.id,
-            returnStepId: through,
-            inputBindings: Object.fromEntries(bound),
-            ...(alias !== undefined && { alias }),
-          },
-        ],
+      this.flows.saveSource(origin(at), {
+        ...story,
+        composition: {
+          ...journey,
+          roleBindings: [
+            ...(journey.roleBindings ?? []),
+            {
+              slotStepRef,
+              providerStoryId: provider.id,
+              returnStepId: through,
+              inputBindings: Object.fromEntries(bound),
+              ...(alias !== undefined && { alias }),
+            },
+          ],
+        },
       });
     } else {
       check(['at', 'through', 'overrides']);
@@ -1017,7 +1077,7 @@ export class Composition {
           root.prerequisites?.map((item) => item.alias ?? item.storyId),
         );
       if (
-        journey.prerequisiteBindings.some(
+        journey.prerequisiteBindings?.some(
           (item) =>
             canonicalStepRef(root.id, item.targetRef) ===
             canonicalStepRef(root.id, targetRef),
@@ -1027,78 +1087,87 @@ export class Composition {
       const expected =
         edge.stepId === undefined
           ? undefined
-          : this.requireStory(at, edge.storyId).steps.find(
-              (step) => step.id === edge.stepId,
-            );
-      const actual = provider.steps.find(
+          : this.operation(at, {
+              tag: 'step',
+              story: edge.storyId,
+              id: edge.stepId,
+            });
+      const actual = operations.find(
         ({ id }) => id === (through ?? expected?.id),
       );
-      if (expected && actual?.workObjectRef !== expected.workObjectRef)
+      if (expected && actual?.objectRef !== expected.objectRef)
         reject(
           at,
           'story.prerequisite',
-          `此槽需要「${this.plan.resolve(origin(at), expected.workObjectRef).label}」的真实步骤。`,
-          provider.steps
-            .filter((step) => step.workObjectRef === expected.workObjectRef)
+          `此槽需要「${this.plan.resolve(origin(at), expected.objectRef).label}」的真实步骤。`,
+          operations
+            .filter((step) => step.objectRef === expected.objectRef)
             .map(({ id }) => id),
         );
       const raw = options.get('overrides');
-      let instanceOverrides;
-      if (raw !== undefined) {
-        const fields = record(at, raw, ['timeShift', 'label', 'steps']);
-        const steps = fields.get('steps');
-        const parsed = StoryInstanceOverridesSchema.safeParse({
-          ...(fields.has('timeShift') && {
-            timeShift: text(at, fields.get('timeShift')),
-          }),
-          ...(fields.has('label') && { label: text(at, fields.get('label')) }),
-          ...(steps !== undefined && {
-            steps: Object.fromEntries(
-              [...record(at, steps)].map(([selector, patch]) => {
-                const id = fieldName(at, selector);
-                const step = this.authored(at, {
-                  tag: 'step',
-                  story: provider.id,
-                  id,
-                });
-                const fields = record(at, patch, ['asOf', 'values']);
-                return [
-                  id,
-                  {
-                    ...(fields.has('asOf') && {
-                      asOf: clock(at, fields.get('asOf')),
-                    }),
-                    ...(fields.has('values') && {
-                      values: values(
-                        at,
-                        fields.get('values'),
-                        this.plan.resolve(origin(at), step.workObjectRef),
-                      ),
-                    }),
-                  },
-                ];
+      this.flows.saveSource(origin(at), {
+        ...story,
+        composition: {
+          ...journey,
+          prerequisiteBindings: [
+            ...(journey.prerequisiteBindings ?? []),
+            {
+              targetRef,
+              providerStoryId: provider.id,
+              ...(through !== undefined && { stepId: through }),
+              ...(raw !== undefined && {
+                instanceOverrides: this.overrides(at, provider, raw),
               }),
-            ),
-          }),
-        });
-        if (!parsed.success)
-          reject(at, 'story.overrides', parsed.error.issues[0].message);
-        instanceOverrides = parsed.data;
-      }
-      this.flows.saveJourney(origin(at), {
-        ...journey,
-        prerequisiteBindings: [
-          ...journey.prerequisiteBindings,
-          {
-            targetRef,
-            providerStoryId: provider.id,
-            ...(through !== undefined && { stepId: through }),
-            ...(instanceOverrides !== undefined && { instanceOverrides }),
-          },
-        ],
+            },
+          ],
+        },
       });
     }
-
     return { tag: 'effect' };
+  }
+  private overrides(at: Position, provider: Story, raw: Value) {
+    const fields = record(at, raw, ['timeShift', 'label', 'steps']);
+    const steps = fields.get('steps');
+    const parsed = StoryInstanceOverridesSchema.safeParse({
+      ...(fields.has('timeShift') && {
+        timeShift: text(at, fields.get('timeShift')),
+      }),
+      ...(fields.has('label') && { label: text(at, fields.get('label')) }),
+      ...(steps !== undefined && {
+        steps: Object.fromEntries(
+          [...record(at, steps)].map(([selector, patch]) => {
+            const id = fieldName(at, selector);
+            const step =
+              operationByName(this.flows, at, provider, id) ??
+              reject(at, 'story.stepNotFound', `找不到原步骤 ${id}。`);
+            const edits = record(at, patch, ['asOf', 'values']);
+            if (
+              edits.has('values') &&
+              step.operation.action !== 'create' &&
+              step.operation.action !== 'update'
+            )
+              reject(at, 'story.overrides', '只能修改创建或更新操作的字段值。');
+            return [
+              id,
+              {
+                ...(edits.has('asOf') && {
+                  asOf: clock(at, edits.get('asOf')),
+                }),
+                ...(edits.has('values') && {
+                  values: values(
+                    at,
+                    edits.get('values'),
+                    this.plan.resolve(origin(at), step.objectRef),
+                  ),
+                }),
+              },
+            ];
+          }),
+        ),
+      }),
+    });
+    if (!parsed.success)
+      reject(at, 'story.overrides', parsed.error.issues[0].message);
+    return parsed.data;
   }
 }

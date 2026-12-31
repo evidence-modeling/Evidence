@@ -14,7 +14,11 @@ import {
 } from '../runtime/desktop.mjs';
 import { checkEncoder, encode } from '../runtime/media.mjs';
 import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
-import { appendedSources, snapshot } from '../runtime/sources.mjs';
+import {
+  appendedSources,
+  operationsOf,
+  snapshot,
+} from '../runtime/sources.mjs';
 import {
   authorizeClassroom,
   checkXiqiaoDelivery,
@@ -29,13 +33,13 @@ const model = 'auto/gpt-6.3-astra';
 const flow = 'payment';
 const requested = `${flow}#requested`;
 const confirmed = `${flow}#confirmed`;
-const storyFile = 'fulfillment-stories/fulfillment-story--payment.json';
+const storyFile = 'stories/story--payment.json';
 const orgFile = 'entities/context-domain--organization.json';
 const partyLabel = '青禾物流';
 const domainLabel = '样本检测';
 const labLabel = '山岚检测中心';
 const scenarios = {
-  xiqiao: '从空白工程讲述溪桥课堂，核对三类故事原件、回放和交付',
+  xiqiao: '从空白工程讲述溪桥课堂，核对故事原件、回放和交付',
   blank:
     '从仅有 model.json 的空白工程建立观测设备租赁模型，重新打开并回放签约故事',
   'new-domain': '新增独立领域和主体，核对保存回执和磁盘原件',
@@ -219,8 +223,8 @@ rule.constant rule.context rule.counterexample.duplicate rule.counterexample.ste
 rule.course rule.cycle rule.expression rule.field rule.kind rule.percentage rule.trigger rule.type
 story.anchor story.binding story.clock story.context story.cycle story.deniedActors story.dependency story.duplicate story.entitlement story.expose story.fork story.input story.kind
 story.operation story.order story.overrides story.prefix story.prerequisite story.provenance story.queryParams story.readKind story.scene story.scope story.slot story.slotInput story.stepId
-story.stepNotFound story.value story.variationKind story.workObject type.arithmetic type.boolean type.businessStory type.effect type.entity type.fact type.field type.flow type.integer type.list
-type.money type.record type.rule type.systemStory type.text
+story.stepNotFound story.value story.variationKind story.workObject type.arithmetic type.boolean type.effect type.entity type.fact type.field type.flow type.integer type.list
+type.money type.record type.rule type.story type.text
 story.input.required story.observation.required story.permissionConflict story.reference story.reviewReference story.shape
 base.stale change.conflict change.new confirmation.intermediate contract.roles field.empty limit.collection limit.depth limit.operations limit.statements
 name.duplicateField relationship.endpoint relationship.notFound representation.assignment representation.notFound representation.unconfirmed request.basis request.roles
@@ -331,9 +335,7 @@ export function projectEvent(event) {
       return {
         changes: count(event.changes),
         storyChanges: event.storyChanges && {
-          businessStories: event.storyChanges.businessStories,
-          domainStories: event.storyChanges.domainStories,
-          fulfillmentStories: event.storyChanges.fulfillmentStories,
+          stories: event.storyChanges.stories,
           operations: event.storyChanges.operations,
         },
         checks: event.checks.map(({ code, passed }) => ({
@@ -495,7 +497,10 @@ async function preparePurchaseExample(workspace) {
     const target = path.join(workspace, '.evidence/model', file);
     const item = JSON.parse(await readFile(target, 'utf8'));
     if (item.type === 'fm_model') item.name = '采购付款';
-    if (file === storyFile) item.title = title;
+    if (file === storyFile) {
+      item.title = title;
+      item.scenes[0].title = title;
+    }
     if (item.type === 'rule') {
       item.label = '货款总额';
       item.description = '按申请单上的数量和单价计算货款。';
@@ -582,17 +587,22 @@ const unchangedExcept = (before, after, except) =>
     return same(normalized.before, normalized.after);
   });
 const amount = (disk) =>
-  disk.files.get(storyFile)?.value?.steps.find(({ id }) => id === 'requested')
-    ?.values;
+  operationsOf(disk.files.get(storyFile).value).find(
+    ({ id }) => id === 'requested',
+  )?.values;
 
 function quantityOnly(before, after) {
-  const story = before.files.get(storyFile)?.value;
-  const steps = withUpdatedQuantity(story?.steps);
+  const story = before.files.get(storyFile).value;
+  const [scene] = story.scenes;
+  const steps = withUpdatedQuantity(scene.steps);
   return (
     !!steps &&
     before.files.size === after.files.size &&
     unchangedExcept(before, after, [storyFile]) &&
-    same(after.files.get(storyFile)?.value, { ...story, steps })
+    same(after.files.get(storyFile)?.value, {
+      ...story,
+      scenes: story.scenes.with(0, { ...scene, steps }),
+    })
   );
 }
 
@@ -652,11 +662,7 @@ function verifyLease(disk) {
   const facts = [...disk.files.values()].map((entry) => entry.value);
   const entities = facts.filter((f) => f?.type === 'entity');
   const edges = facts.filter((f) => f?.type === 'relationship');
-  const stories = facts.filter(
-    (f) =>
-      f?.type === 'fulfillment_story' &&
-      f.steps.some((s) => s.operation === 'issue'),
-  );
+  const stories = [...disk.sources.values()];
   const find = (category, label) =>
     entities.find((e) => e.category === category && e.label === label);
   const domain = find('context', '天文观测'),
@@ -672,7 +678,8 @@ function verifyLease(disk) {
       (e) => e.kind === kind && e.sourceRef === a.id && e.targetRef === b.id,
     );
   const [story] = stories;
-  const step = story?.steps?.[0];
+  const steps = story && operationsOf(story);
+  const step = steps?.[0];
   return (
     entities.length === 8 &&
     edges.length === 3 &&
@@ -690,12 +697,13 @@ function verifyLease(disk) {
     edge('references', agreement, scope) &&
     stories.length === 1 &&
     story.title === '社团租用望远镜' &&
-    story.contextRef === context.id &&
-    story.steps.length === 1 &&
-    step.operation === 'issue' &&
+    steps.length === 1 &&
+    (step.contextRef ?? story.contextRef ?? agreement.contextRef) ===
+      context.id &&
+    step.operation.action === 'create' &&
     step.actorRef === buyer.id &&
     step.targetActorRef === seller.id &&
-    step.evidenceRef === agreement.id &&
+    step.objectRef === agreement.id &&
     step.activity.includes('签') &&
     Date.parse(step.asOf) === Date.parse('2026-12-01T09:00:00+08:00')
   );
@@ -790,22 +798,18 @@ async function selectSavedStory(page, disk, classroom) {
     const reading = page.getByRole('region', { name: '业务故事复述' });
     await reading.locator('[data-story-timeline]').waitFor();
     await enterEngineering(page);
-    for (const name of ['领域故事', '履约故事']) {
-      const group = await expandNavigatorGroup(page, name);
-      await group.waitFor();
-    }
     return { id: story.id, steps: operations.length };
   }
   await enterEngineering(page);
   const lease = [...disk.sources.values()].find(
-    (s) => s.type === 'fulfillment_story' && s.title === '社团租用望远镜',
+    (s) => s.title === '社团租用望远镜',
   );
   const nav = await expandNavigatorGroup(page, '履约故事');
   await button(nav, lease.title).click();
   const detail = page.getByRole('region', { name: '履约故事详情' });
   await detail.getByRole('heading', { name: lease.title, level: 1 }).waitFor();
   await detail.getByRole('button', { name: /签.*POST \// }).waitFor();
-  return { id: lease.id, steps: lease.steps.length };
+  return { id: lease.id, steps: operationsOf(lease).length };
 }
 
 async function coldOpen(output, report, signal) {
@@ -873,11 +877,13 @@ async function perform({
     report.startedEmpty =
       initial.files.size === 1 && initial.files.has('model.json');
     requireResult(report.startedEmpty, '空白工程应只有 model.json。');
-  } else if (!renovation)
+  } else if (!renovation) {
+    const payment = amount(initial);
     requireResult(
-      amount(initial)?.quantity === 10 && amount(initial)?.unit_price === 50,
+      payment?.quantity === 10 && payment.unit_price === 50,
       '隔离夹具的数量或单价与场景不符。',
     );
+  }
   let disk = initial;
   const defaultSelection = [
     'blank',
@@ -1036,7 +1042,7 @@ async function perform({
           '需要人工核对经办授权事实；脚本未确认。',
         );
         // Proposal diffs use the runtime projection; saved changes are checked
-        // separately against the fulfillment source file.
+        // separately against the authored scenes on disk.
         const matches =
           write === 'quantity'
             ? isQuantityProposal(
@@ -1215,20 +1221,21 @@ async function perform({
             ),
         );
         const facts = [...initial.files.values()].map((f) => f.value);
-        const step = facts
-          .find(
-            (f) =>
-              f?.type === 'fulfillment_story' &&
-              f.id === started.selection.flowId,
-          )
-          ?.steps.find(
+        const story = initial.sources.get(started.selection.flowId);
+        const step =
+          story &&
+          operationsOf(story).find(
             (s) =>
               `${started.selection.flowId}#${s.id}` ===
                 started.selection.stepRef &&
               s.values?.work_scope === source?.value,
           );
         const entity = facts.find(
-          (f) => f?.type === 'entity' && f.id === step?.evidenceRef,
+          (f) =>
+            f?.type === 'entity' &&
+            f.category === 'evidence' &&
+            step?.operation.action === 'create' &&
+            f.id === step.objectRef,
         );
         const label = entity?.attributes?.find(
           (a) => a.name === 'work_scope',
@@ -1559,7 +1566,7 @@ async function perform({
         }
         requireResult(
           same(receipt.storyChanges, changes) && changes.operations > 0,
-          '保存回执的三类故事和操作变化与本轮磁盘原件不符。',
+          '保存回执的故事和操作变化与本轮磁盘原件不符。',
         );
         if (classroom)
           requireResult(

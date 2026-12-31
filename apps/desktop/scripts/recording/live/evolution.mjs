@@ -30,7 +30,7 @@ const change =
   '读者还可以委托云桥支付代付。云桥按委托划款后出具回执。只认可同一账单、实付 39 元且没有超过原申请期限的付款。已有的第三方代付和预付账户要继续使用，原来的开通条件不变。';
 const prompts = {
   E05: change,
-  E06: '请在订阅履约故事 subscribe-core 中保存这项查阅要求：订阅方可查看自己的《订阅款到账确认》，依据是本故事 paid-1 签发的那一张原件；第三方代付合同的支付执行方不是本合同当事方，必须明确拒绝其读取。已有这一步就只补充拒绝者。不要改其他故事、凭证或权限。',
+  E06: '请在订阅故事 subscribe-core 中保存这项查阅要求：订阅方可查看自己的《订阅款到账确认》，依据是本故事 paid-1 签发的那一张原件；第三方代付合同的支付执行方不是本合同当事方，必须明确拒绝其读取。已有这一步就只补充拒绝者。不要改其他故事、凭证或权限。',
   E12: change,
 };
 const scene = process.argv[2];
@@ -67,7 +67,7 @@ try {
     const baseline = await facts(source);
     const assembled = (files) =>
       Object.values(files).filter(
-        (item) => item.type === 'business_story' && item.assembly,
+        (item) => item.type === 'story' && item.composition,
       );
     const priorJourneys = new Set(assembled(baseline).map((item) => item.id));
     m.receipts = {};

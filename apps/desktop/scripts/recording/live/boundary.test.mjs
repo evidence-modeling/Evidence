@@ -2,14 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyBoundary } from './boundary.mjs';
 
-const source = 'fulfillment-stories/fulfillment-story--subscribe-core.json';
-const issued = { id: 'paid-1', operation: 'issue', evidenceRef: 'payment' };
+const source = 'stories/story--subscribe-core.json';
+const issued = {
+  id: 'paid-1',
+  kind: 'operation',
+  operation: { action: 'create' },
+  objectRef: 'payment',
+};
+const scenes = (...steps) => [{ id: 'main', title: '订阅', steps }];
 const subscriber = {
   id: 'read-subscriber',
-  operation: 'read',
+  kind: 'operation',
+  operation: { action: 'read', cardinality: 'one' },
   activity: '查阅到账确认',
   actorRef: 'subscriber',
-  evidenceRef: 'payment',
+  objectRef: 'payment',
   scope: 'authorized',
   readKind: 'canonical_detail',
   targetRef: 'subscribe-core#paid-1',
@@ -20,25 +27,36 @@ const publisher = {
   actorRef: 'publisher',
 };
 const before = {
-  subscriber: { type: 'entity', key: 'role.subscriber', id: 'subscriber' },
-  agent: { type: 'entity', key: 'role.payment-agent', id: 'agent' },
+  subscriber: {
+    type: 'entity',
+    category: 'role',
+    key: 'role.subscriber',
+    id: 'subscriber',
+  },
+  agent: {
+    type: 'entity',
+    category: 'role',
+    key: 'role.payment-agent',
+    id: 'agent',
+  },
   payment: {
     type: 'entity',
+    category: 'evidence',
     key: 'confirmation.subscription-payment',
     id: 'payment',
     attributes: [{ name: 'amount' }],
   },
   journey: {
-    type: 'business_story',
-    assembly: { rootStoryRef: 'subscribe-core' },
+    type: 'story',
+    composition: { rootStoryRef: 'subscribe-core' },
   },
   [source]: {
-    type: 'fulfillment_story',
+    type: 'story',
     id: 'subscribe-core',
     title: '订阅',
     inputs: {},
     contextRef: 'subscription',
-    steps: [issued, publisher, subscriber],
+    scenes: scenes(issued, publisher, subscriber),
   },
 };
 test('check the same receipt and preserve other readers through schema defaults', () => {
@@ -47,7 +65,7 @@ test('check the same receipt and preserve other readers through schema defaults'
     ...before,
     journey: {
       ...before.journey,
-      assembly: { ...before.journey.assembly, prerequisiteBindings: [] },
+      composition: { ...before.journey.composition, prerequisiteBindings: [] },
     },
     payment: {
       ...before.payment,
@@ -55,13 +73,13 @@ test('check the same receipt and preserve other readers through schema defaults'
     },
     [source]: {
       ...before[source],
-      steps: [issued, publisher, allowed],
+      scenes: scenes(issued, publisher, allowed),
     },
   };
   assert.equal(verifyBoundary(before, after).paymentAgent, 'agent');
   const added = {
     ...before,
-    [source]: { ...before[source], steps: [issued, publisher] },
+    [source]: { ...before[source], scenes: scenes(issued, publisher) },
   };
   assert.equal(
     verifyBoundary(added, after).ref,
@@ -71,6 +89,11 @@ test('check the same receipt and preserve other readers through schema defaults'
     [issued, allowed],
     [issued, publisher, subscriber],
     [issued, publisher, { ...allowed, targetRef: 'other#paid' }],
+    [
+      issued,
+      publisher,
+      { ...allowed, operation: { action: 'read', cardinality: 'many' } },
+    ],
     [issued, { ...publisher, scope: 'public' }, allowed],
     [issued, { ...publisher, deniedActorRefs: ['subscriber'] }, allowed],
     [
@@ -82,7 +105,7 @@ test('check the same receipt and preserve other readers through schema defaults'
     assert.throws(() =>
       verifyBoundary(before, {
         ...after,
-        [source]: { ...after[source], steps },
+        [source]: { ...after[source], scenes: scenes(...steps) },
       }),
     );
   assert.throws(() =>
@@ -90,7 +113,7 @@ test('check the same receipt and preserve other readers through schema defaults'
       ...after,
       journey: {
         ...before.journey,
-        assembly: { ...before.journey.assembly, rootStoryRef: 'other' },
+        composition: { ...before.journey.composition, rootStoryRef: 'other' },
       },
     }),
   );

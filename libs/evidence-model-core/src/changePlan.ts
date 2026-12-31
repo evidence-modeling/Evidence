@@ -2,6 +2,7 @@ import {
   equalJsonData,
   type Assumption,
   type BusinessStory,
+  type Story,
   type DomainStory,
   type FulfillmentStory,
   type AttributeAST,
@@ -173,7 +174,7 @@ export type AuthoringCommand =
   | { op: 'story'; story: DomainStoryAST }
   | {
       op: 'author_sources';
-      sources: (BusinessStory | DomainStory | FulfillmentStory)[];
+      sources: (Story | BusinessStory | DomainStory | FulfillmentStory)[];
     }
   | { op: 'journey'; journey: DomainJourneyAST }
   | {

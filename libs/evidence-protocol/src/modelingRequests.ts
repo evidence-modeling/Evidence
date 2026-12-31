@@ -158,7 +158,7 @@ export const ModelingExecuteRequestSchema = z.union([
     program: z
       .string()
       .describe(
-        'Local EML, not JavaScript, JSON or Markdown. Omit for draft repair.',
+        'Local EML, not JavaScript, JSON or Markdown. Use Story(title, options?) or FindStory(title); pass the story, object and options to Create, Read, Update or Delete. Omit for draft repair.',
       ),
   }),
   z.strictObject({

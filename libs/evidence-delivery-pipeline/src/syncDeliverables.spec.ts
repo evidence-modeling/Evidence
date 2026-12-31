@@ -43,7 +43,11 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  authoredStories,
+  storySources,
+} from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import {
   projectDeliverables,
@@ -1116,9 +1120,9 @@ it('publishes business instances and system operation links without modifying so
   const { document } = await readModelRoot(example.model);
   await initializeWorkspace(workspace.root, document);
 
-  const ids = await readdir(workspace.businessStories);
-  expect(ids).toHaveLength(storySources(document).businessStories.length);
-  const source = path.join(workspace.businessStories, ids[0]!);
+  const ids = await readdir(workspace.modelStories);
+  expect(ids).toHaveLength(authoredStories(document).length);
+  const source = path.join(workspace.modelStories, ids[0]!);
   const original = await readFile(source, 'utf8');
   const plan = await planWorkspaceDeliverables(workspace, document, {
     openapi: true,

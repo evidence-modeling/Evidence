@@ -27,6 +27,7 @@ import type {
 } from '@evidence/protocol/modeling';
 import {
   digestCanonicalJson,
+  storyOperation,
   type DomainModelDocument as Document,
   type StoryProvenance,
 } from '@evidence/schema';
@@ -240,7 +241,10 @@ export async function inspect(
       key,
       kind: args.ref.kind,
       title: source.item.ref,
-      value: source.item.step,
+      value: {
+        ...source.item.step,
+        operation: storyOperation(source.item.step.operation),
+      },
       parent: source.path.flow.id,
       provenance: source.item.provenance,
     });
@@ -486,48 +490,67 @@ export async function inspect(
     return step ? { ...result, data: { ...result.data, focus: step } } : result;
   }
   if (args.view === 'detail' || args.view === 'sources') {
-    const data = fields(focus.value).filter(
+    const story =
+      args.view === 'detail' &&
+      (focus.kind === 'story' || focus.kind === 'journey')
+        ? sources?.authored(key)
+        : undefined;
+    const data = fields(story ?? focus.value).filter(
       ({ name, value }) =>
-        !['steps', 'fixtures'].includes(name) &&
+        !['steps', 'scenes', 'fixtures'].includes(name) &&
         JSON.stringify(value).length <= 4096,
     );
-    if (
-      all &&
-      (focus.kind === 'story' || focus.kind === 'journey') &&
-      args.view === 'detail'
-    ) {
-      const story = sources?.root(key)?.source;
-      if (story) {
-        if (include('sourceType'))
-          data.push({ name: 'sourceType', type: 'string', value: story.type });
-        const entries =
-          story.type === 'business_story' ? story.scenes : story.steps;
-        for (const entry of entries) {
-          const name = 'operation' in entry ? 'operation' : 'scene';
+    if (story) {
+      for (const scene of story.scenes) {
+        for (const entry of scene.steps) {
+          const name = entry.kind === 'operation' ? 'operation' : 'scene';
           if (!include(name)) continue;
+          const section = { sectionId: scene.id, title: scene.title };
           const value =
-            'operation' in entry
+            entry.kind === 'operation'
               ? {
+                  ...section,
                   id: entry.id,
                   operation: entry.operation,
                   activity: entry.activity,
                   actor: refs.issue('role', entry.actorRef),
                   object: refs.issue(
-                    'entity',
-                    'entityRef' in entry ? entry.entityRef : entry.evidenceRef,
+                    rows.get(entry.objectRef)?.kind === 'role'
+                      ? 'role'
+                      : 'entity',
+                    entry.objectRef,
                   ),
                   ...('scope' in entry && { scope: entry.scope }),
                   ...('targetRef' in entry &&
                     entry.targetRef && { target: entry.targetRef }),
+                  ...('targetActorRef' in entry &&
+                    entry.targetActorRef && {
+                      target: refs.issue('role', entry.targetActorRef),
+                    }),
                   ...('parentRef' in entry &&
                     entry.parentRef && { parent: entry.parentRef }),
+                  ...('entitlementRef' in entry &&
+                    entry.entitlementRef && {
+                      entitlement: entry.entitlementRef,
+                    }),
                   ...('uses' in entry && entry.uses && { uses: entry.uses }),
                   ...('basedOn' in entry &&
                     entry.basedOn && { basedOn: entry.basedOn }),
                 }
-              : entry.kind === 'narrative' || !sources?.root(entry.storyRef)
-                ? entry
-                : { ...entry, system: refs.issue('story', entry.storyRef) };
+              : entry.kind === 'narrative'
+                ? { ...section, ...entry }
+                : {
+                    ...section,
+                    id: entry.id,
+                    kind: entry.kind,
+                    bindings: entry.bindings,
+                    story: refs.issue(
+                      rows.get(entry.storyRef)?.kind === 'journey'
+                        ? 'journey'
+                        : 'story',
+                      entry.storyRef,
+                    ),
+                  };
           data.push({ name, type: 'object', value });
         }
       }

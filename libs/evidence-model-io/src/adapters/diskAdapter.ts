@@ -16,6 +16,7 @@ import {
 import path from 'node:path';
 
 import {
+  MODEL_MANIFEST_PATH,
   parseModelSourceFiles,
   serializeDomainModel,
   type ModelSourceFile,
@@ -97,7 +98,10 @@ function parseOrderedModelFiles(files: ModelSourceFile[]) {
 
 function assertValidStorySources(issues: readonly ModelSourceIssue[]): void {
   const storyIssues = issues.filter(
-    ({ path, code }) => isStorySourcePath(path) || code?.startsWith('story.'),
+    ({ path, code }) =>
+      path === MODEL_MANIFEST_PATH ||
+      isStorySourcePath(path) ||
+      code?.startsWith('story.'),
   );
   if (storyIssues.length)
     throw new Error(
@@ -177,7 +181,7 @@ export async function writeModelDirectory(
   // Preflight current sources before computing any replacements or removals.
   const existing = await readModelRootFiles(root);
   const current = parseModelSourceFiles(existing);
-  assertValidStorySources(current.issues);
+  if (existing.length) assertValidStorySources(current.issues);
   const expected =
     options.expectedFiles &&
     new Map(options.expectedFiles.map(({ path, content }) => [path, content]));

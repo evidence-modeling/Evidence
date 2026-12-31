@@ -1,0 +1,83 @@
+{
+  "id": "read.context-package-offering-c7ea02b652ac",
+  "title": "查阅选用整屋基础装修套餐 · 装修套餐选购",
+  "inputs": {},
+  "origin": "ai_derived",
+  "prerequisites": [
+    {
+      "storyId": "standard-package"
+    }
+  ],
+  "type": "story",
+  "contextRef": "40767036-68bf-5239-9f63-6e1e6300cd07",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "查阅选用整屋基础装修套餐 · 装修套餐选购",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "offer-get-1",
+          "activity": "查阅套餐",
+          "actorRef": "cf60c19d-5a45-51c6-a2e7-3138c97d09d8",
+          "objectRef": "5fd76559-f3e6-5cb9-9d31-ed518c95296e",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "standard-package-package-offering#offer"
+        },
+        {
+          "kind": "operation",
+          "id": "offer-get-2",
+          "activity": "查阅套餐",
+          "actorRef": "f315701f-6c79-5701-aeaa-88e1ce972e56",
+          "objectRef": "5fd76559-f3e6-5cb9-9d31-ed518c95296e",
+          "sequence": 2,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "standard-package-package-offering#offer"
+        },
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "cf60c19d-5a45-51c6-a2e7-3138c97d09d8",
+          "objectRef": "e6be410d-cc32-5ea6-9173-bde42eec7935",
+          "sequence": 3,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "halRel": "ev:contracts",
+          "targetRef": "offer-get-1"
+        },
+        {
+          "kind": "operation",
+          "id": "get-2",
+          "activity": "get-2",
+          "actorRef": "f315701f-6c79-5701-aeaa-88e1ce972e56",
+          "objectRef": "e6be410d-cc32-5ea6-9173-bde42eec7935",
+          "sequence": 4,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "halRel": "ev:contracts",
+          "targetRef": "offer-get-2"
+        }
+      ]
+    }
+  ]
+}

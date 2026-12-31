@@ -488,12 +488,13 @@ export function compile({
           reject(expr, 'builtin.unknown', `未知内置操作 ${expr.name}。`);
         if (
           expr.args.length !== arity &&
-          !(expr.name === 'Reference' && expr.args.length === 3)
+          !(expr.name === 'Reference' && expr.args.length === 3) &&
+          !(expr.name === 'Story' && expr.args.length === 1)
         )
           reject(
             expr,
             'builtin.arity',
-            `${expr.name} 需要 ${expr.name === 'Reference' ? '2 或 3' : arity} 个参数。`,
+            `${expr.name} 需要 ${expr.name === 'Reference' ? '2 或 3' : expr.name === 'Story' ? '1 或 2' : arity} 个参数。`,
           );
         const args = expr.args.map(evaluate);
         if (expr.name === 'Ref') {
@@ -525,7 +526,7 @@ export function compile({
         if (
           (expr.name === 'Remove' || expr.name === 'Change') &&
           typeof args[0] === 'object' &&
-          (args[0].tag === 'story' || args[0].tag === 'journey')
+          args[0].tag === 'story'
         )
           return (composition ??= new Composition(plan, expr)).call(expr, args);
         if (arities.has(expr.name))

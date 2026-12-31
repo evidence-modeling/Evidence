@@ -1,4 +1,5 @@
 import {
+  authoredStories,
   businessPresets,
   participantAccessRefs,
   isDeniedBusinessMention,
@@ -6,7 +7,7 @@ import {
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
 import type { ModelingBase, ModelingRef } from '@evidence/protocol/modeling';
-import type { DomainModelDocument, EntityAST } from '@evidence/schema';
+import type { DomainModelDocument, EntityAST, Story } from '@evidence/schema';
 import { guideIndex } from './guide-content.js';
 import { entityKind, type References } from './inspect.js';
 
@@ -14,7 +15,7 @@ const briefLimit = 8_000;
 const entriesPerGroup = 6;
 const starterBriefs = new Set(businessPresets.map(({ content }) => content));
 const draftRequest =
-  /^(?:(?:请|麻烦|能否|可以)\s*)?(?:(?:帮我|给我|为我)\s*)?(?:起草|建模|落图|(?:(?:把|将|根据|按|用)[^。！？?!]{1,80})?(?:整理成|起草|生成)(?:一份|一个|可审阅的)?(?:首稿|初稿|第一版|业务故事)|(?:创建|生成|制作|保存|写|做)(?:一份|一个)?(?:首稿|初稿|第一版|草稿|模型|(?:可审阅的)?业务故事)|把[^。！？?!]{1,48}(?:落图|建模)|(?:please\s+|(?:can|could) you\s+)?(?:draft|model)\s+\S)/iu;
+  /^(?:(?:请|麻烦|能否|可以)\s*)?(?:(?:帮我|给我|为我)\s*)?(?:起草|建模|落图|(?:(?:把|将|根据|按|用)[^。！？?!]{1,80})?(?:整理成|起草|生成)(?:一份|一个|可审阅的)?(?:首稿|初稿|第一版|(?:业务)?故事)|(?:创建|生成|制作|保存|写|做)(?:一份|一个)?(?:首稿|初稿|第一版|草稿|模型|(?:可审阅的)?(?:业务)?故事)|把[^。！？?!]{1,48}(?:落图|建模)|(?:please\s+|(?:can|could) you\s+)?(?:draft|model)\s+\S)/iu;
 const readOpening =
   /^(?:(?:请|麻烦)?\s*(?:帮我|给我)?\s*(?:查(?:看|询|一下|查)?|看(?:看|一下)|核对|解释|介绍|告诉我|提取|总结|追溯|体检|回放|复盘)|(?:please\s+)?(?:explain|show|summari[sz]e|review|inspect|list)\b)/iu;
 const noWrite =
@@ -285,13 +286,21 @@ export function collectDraftReuse(
       )
     );
   }
-  const story = (row: DomainModelDocument['stories'][number]): Candidate => ({
+  const stories = allowed ? [] : authoredStories(doc);
+  const story = (row: Story): Candidate => ({
     id: row.id,
     label: row.title,
-    kind: row.kind,
-    refKind: 'story',
-    context: row.primaryContextRef,
+    kind: row.type,
+    refKind: row.composition ? 'journey' : 'story',
+    context: row.contextRef,
   });
+  const usesObject = (story: Story, match: (id: string) => boolean) =>
+    story.scenes.some((scene) =>
+      scene.steps.some(
+        (step) => step.kind === 'operation' && match(step.objectRef),
+      ),
+    );
+  const excluded = denied.has.bind(denied);
   if (!allowed) {
     for (const r of doc.rules) {
       if (
@@ -304,52 +313,13 @@ export function collectDraftReuse(
       seed('rules', rule(r));
       if (subject) related.add(subject);
     }
-    for (const group of [
-      doc.businessStories,
-      doc.domainStories,
-      doc.readStories,
-    ]) {
-      for (const s of group ?? []) {
-        if (direct.stories.length === entriesPerGroup) break;
-        if (s.type === 'read_story' && s.fulfillmentStoryRef) continue;
-        if (!mentioned(s.id, s.title, s.id)) continue;
-        if (
-          s.type !== 'business_story' &&
-          s.steps.some((step) =>
-            denied.has(
-              'entityRef' in step ? step.entityRef : step.targetEntityRef,
-            ),
-          )
-        )
-          continue;
-        seed('stories', {
-          id: s.id,
-          label: s.title,
-          refKind:
-            s.type === 'business_story' && s.assembly ? 'journey' : 'story',
-          kind:
-            s.type === 'read_story'
-              ? s.rootEntityRef
-                ? 'domain_story'
-                : 'fulfillment_story'
-              : s.type,
-          ...(s.type !== 'business_story' && {
-            context:
-              s.type === 'domain_story' ? s.contextRef : s.primaryContextRef,
-          }),
-        });
-      }
-    }
-    for (const s of doc.stories) {
-      if (
-        !mentioned(s.id, s.title, s.id) ||
-        direct.stories.length === entriesPerGroup
-      )
-        continue;
-      if (s.steps.some(({ workObjectRef }) => denied.has(workObjectRef)))
-        continue;
+    for (const s of stories) {
+      if (direct.stories.length === entriesPerGroup) break;
+      if (!mentioned(s.id, s.title, s.id) || usesObject(s, excluded)) continue;
       seed('stories', story(s));
-      for (const { workObjectRef } of s.steps) related.add(workObjectRef);
+      for (const scene of s.scenes)
+        for (const step of scene.steps)
+          if (step.kind === 'operation') related.add(step.objectRef);
     }
   }
 
@@ -411,13 +381,13 @@ export function collectDraftReuse(
       )
         add('rules', rule(r), 'related');
     }
-    for (const s of doc.stories) {
+    for (const s of stories) {
       if (result.stories.length === entriesPerGroup) break;
       if (
         !seeds.has(s.id) &&
-        !s.steps.some(({ workObjectRef }) => denied.has(workObjectRef)) &&
-        (contractContexts.has(s.primaryContextRef) ||
-          s.steps.some(({ workObjectRef }) => relevant(workObjectRef)))
+        !usesObject(s, excluded) &&
+        ((s.contextRef && contractContexts.has(s.contextRef)) ||
+          usesObject(s, relevant))
       )
         add('stories', story(s), 'related');
     }

@@ -1,0 +1,57 @@
+{
+  "id": "defect-escalation-ctx-main-procurement",
+  "title": "质检争议：智能装备采购",
+  "inputs": {},
+  "kind": "breach_branch",
+  "forkedFrom": {
+    "storyId": "happy-path",
+    "stepId": "step-7",
+    "triggerRuleRef": "rule-defect-escalation",
+    "reason": "质检争议"
+  },
+  "type": "story",
+  "contextRef": "a61db0cc-296c-553a-8614-66972d4c340a",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "质检争议：智能装备采购",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "step-8",
+          "activity": "就「完成整机出厂与航运交付」出具",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "51f1ebfe-e665-56b2-8099-f86eaa23bf53",
+          "asOf": "2026-02-09T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "port_arrival_status": "待技术核验"
+          },
+          "basedOn": ["happy-path#step-7"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        },
+        {
+          "kind": "operation",
+          "id": "step-9",
+          "activity": "登记",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "58e3b3d7-1505-556a-b5f1-fd1b86e5d899",
+          "asOf": "2026-02-12T09:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "passed_safety_checks": false,
+            "iso_standard_code": "ISO-10218"
+          },
+          "basedOn": ["step-8"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        }
+      ]
+    }
+  ]
+}

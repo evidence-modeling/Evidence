@@ -1,0 +1,36 @@
+{
+  "id": "read.houses",
+  "title": "查阅房屋列表",
+  "inputs": {},
+  "origin": "authored",
+  "prerequisites": [
+    {
+      "storyId": "custom-design-custom-design-bidding"
+    }
+  ],
+  "type": "story",
+  "contextRef": "ae9b898f-3ce9-5244-824f-c7964bb23a20",
+  "rootEntityRef": "e0458137-66bc-5901-adc7-e5ac3b0d7013",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "查阅房屋列表",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "e0458137-66bc-5901-adc7-e5ac3b0d7013",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "top_level_collection"
+        }
+      ]
+    }
+  ]
+}

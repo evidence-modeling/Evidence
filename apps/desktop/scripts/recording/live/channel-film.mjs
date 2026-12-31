@@ -16,6 +16,7 @@ import { director } from '../runtime/director.mjs';
 import { createRun, summary } from '../runtime/manifest.mjs';
 import { checkEncoder } from '../runtime/media.mjs';
 import { snapshotDigests } from '../runtime/snapshots.mjs';
+import { operationsOf } from '../runtime/sources.mjs';
 import {
   demoWorkspace,
   treeDigest,
@@ -49,8 +50,8 @@ export function channel(before, after) {
   };
   const routes = items.filter(
     (item) =>
-      item.type === 'business_story' &&
-      item.assembly?.rootStoryRef === 'subscribe-core',
+      item.type === 'story' &&
+      item.composition?.rootStoryRef === 'subscribe-core',
   );
   assert.equal(routes.length, 3);
   const journeys = [
@@ -58,18 +59,21 @@ export function channel(before, after) {
     routes.find((item) => !old.includes(item.id)),
   ];
   const journey = journeys[2];
-  const binding = journey.assembly.roleBindings.find(
+  const binding = journey.composition.roleBindings.find(
     (b) => b.slotStepRef === 'subscribe-core#payment-proof-slot',
   );
   const provider = byId(binding.providerStoryId);
-  assert.equal(provider.type, 'fulfillment_story');
+  assert.equal(provider.type, 'story');
   assert(!Object.values(original).some((item) => item.id === provider.id));
   const core = byId('subscribe-core');
-  assert.equal(core.type, 'fulfillment_story');
-  assert.notEqual(provider.contextRef, core.contextRef);
-  const proof = provider.steps.find((s) => s.id === binding.returnStepId);
-  assert.equal(proof?.operation, 'issue');
-  const receipt = byId(proof.evidenceRef);
+  assert.equal(core.type, 'story');
+  const steps = operationsOf(provider);
+  const issued = (step) =>
+    step.operation.action === 'create' &&
+    byId(step.objectRef).category === 'evidence';
+  const proof = steps.find((s) => s.id === binding.returnStepId);
+  assert(proof && issued(proof));
+  const receipt = byId(proof.objectRef);
   assert.equal(receipt.kind, 'fulfillment_confirmation');
   assert.match(journey.title + provider.title + receipt.label, /云桥/);
   const role = Object.values(original).find(
@@ -83,35 +87,37 @@ export function channel(before, after) {
         i.targetRef === role.id,
     ),
   );
-  const mandate = provider.steps.find(
-    (s) => s.operation === 'issue' && byId(s.evidenceRef).kind === 'contract',
+  const mandate = steps.find(
+    (s) => issued(s) && byId(s.objectRef).kind === 'contract',
   );
-  const order = provider.steps.find(
+  const order = steps.find(
     (s) =>
-      s.operation === 'issue' &&
-      byId(s.evidenceRef).kind === 'fulfillment_request' &&
+      issued(s) &&
+      byId(s.objectRef).kind === 'fulfillment_request' &&
       proof.basedOn?.some(
         (ref) => ref === s.id || ref === `${provider.id}#${s.id}`,
       ),
   );
-  const sequence = (s) => s.sequence ?? provider.steps.indexOf(s) + 1;
+  const sequence = (s) => s.sequence ?? steps.indexOf(s) + 1;
   assert(
     mandate &&
       order &&
       sequence(mandate) < sequence(order) &&
       sequence(order) < sequence(proof),
   );
+  const bill = operationsOf(core).find((s) => s.id === 'bill-1');
+  assert(bill && issued(bill) && bill.values.id);
+  const context = (story, step) =>
+    step.contextRef ?? story.contextRef ?? byId(step.objectRef).contextRef;
+  const origin = context(core, bill);
+  const payment = context(provider, proof);
+  assert(payment && origin && payment !== origin);
+  assert.equal(context(provider, mandate), payment);
+  assert.equal(context(provider, order), payment);
   assert.equal(proof.values.paid_minor, 3900);
-  assert.equal(
-    proof.values.bill_id,
-    core.steps.find((s) => s.id === 'bill-1').values.id,
-  );
+  assert.equal(proof.values.bill_id, bill.values.id);
   const title = (s) =>
-    byId(s.actorRef).label +
-    s.activity +
-    '《' +
-    byId(s.evidenceRef).label +
-    '》';
+    byId(s.actorRef).label + s.activity + '《' + byId(s.objectRef).label + '》';
   return {
     journeys,
     mandate: title(mandate),

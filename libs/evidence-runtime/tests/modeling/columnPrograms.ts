@@ -22,7 +22,7 @@ const role = (context: string, label: string) =>
   `FindRole(${context}, ${q(label)})`;
 const evidence = (context: string, label: string) =>
   `FindEvidence(${context}, ${q(label)})`;
-const s = (title: string) => `FindFulfillmentStory(${q(title)})`;
+const s = (title: string) => `FindStory(${q(title)})`;
 const lookup = (
   context: string,
   buyer: string,
@@ -55,7 +55,7 @@ const fields = (values: Record<string, unknown>) =>
   );
 export const cny = (minorUnits: number) => ({ currency: 'CNY', minorUnits });
 const story = (title: string) =>
-  `const st = FulfillmentStory(${q(title)}, {context:c,provenance:"simulation"})`;
+  `const st = Story(${q(title)}, {context:c,provenance:"simulation"})`;
 const perform = (
   id: string,
   definition: string,
@@ -66,17 +66,17 @@ const perform = (
   basedOn: string[] = [],
   target?: 'buyer' | 'seller',
 ) =>
-  `const ${id} = Perform(st, ${definition}, {id:${q(id)}, actor:${actor}, activity:${q(activity)}, asOf:${q(asOf)}, values:${fields(values)}, basedOn:[${basedOn.join(',')}]${target ? `,target:${target}` : ''}})`;
+  `const ${id} = Create(st, ${definition}, {id:${q(id)}, actor:${actor}, activity:${q(activity)}, asOf:${q(asOf)}, values:${fields(values)}, basedOn:[${basedOn.join(',')}]${target ? `,target:${target}` : ''}})`;
 const expose = (...names: string[]) =>
   `Expose(st, {${names.map((name) => `${name}:${name}`).join(',')}})`;
 const step = (instance: string, id: string) => `Step(${instance}, ${q(id)})`;
 const use = (name: string, title: string, through?: string) =>
   lines(
-    `const ${name}FulfillmentStory = ${s(title)}`,
-    `const ${name} = Use(st, ${name}FulfillmentStory, {as:${q(name)}${through ? `,through:${step(`${name}FulfillmentStory`, through)}` : ''}})`,
+    `const ${name}Story = ${s(title)}`,
+    `const ${name} = Use(st, ${name}Story, {as:${q(name)}${through ? `,through:${step(`${name}Story`, through)}` : ''}})`,
   );
 const assemble = (key: string, root = 'st') =>
-  `const j = AssembleBusinessStory(${q(key)}, ${root})`;
+  `const j = Story(${q(key)}, {rootStory:${root}})`;
 
 export const identityProgram = lines(
   `const c = Context(${q(domain)}, {kind:"domain"})`,
@@ -442,7 +442,7 @@ function bindSale(alias: string, sale: Sale, through?: 'receipt') {
         ]),
     ),
   };
-  return `Use(j, ${alias}FulfillmentStory, {at:${q(alias)}${through ? `,through:${step(`${alias}FulfillmentStory`, through)}` : ''},overrides:{steps:${record(steps)}}})`;
+  return `Use(j, ${alias}Story, {at:${q(alias)}${through ? `,through:${step(`${alias}Story`, through)}` : ''},overrides:{steps:${record(steps)}}})`;
 }
 const topupStory = '历史余额充值';
 export const topupProgram = lines(

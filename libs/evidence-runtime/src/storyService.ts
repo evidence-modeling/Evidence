@@ -18,7 +18,13 @@ export function storyReadinessFor(
   rootPath: string,
   model: DomainModelDocument,
 ) {
-  if (!model.stories.length || !strictValidateDomainModel(model).valid)
+  if (
+    (!model.stories.length &&
+      !model.domainStories?.length &&
+      !model.readStories.length &&
+      !model.businessStories?.length) ||
+    !strictValidateDomainModel(model).valid
+  )
     return [];
   const config = resolveWorkspaceConfig(readWorkspaceConfig(rootPath));
   const delivery = buildDelivery(model, config.delivery, () => false);

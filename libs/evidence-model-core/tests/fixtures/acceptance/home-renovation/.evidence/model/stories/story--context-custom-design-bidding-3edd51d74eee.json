@@ -1,0 +1,141 @@
+{
+  "id": "read.context-custom-design-bidding-3edd51d74eee",
+  "title": "查阅两轮定制设计后签约开工：定制装修磋商 · 定制装修磋商",
+  "inputs": {},
+  "origin": "ai_derived",
+  "prerequisites": [
+    {
+      "storyId": "custom-design-custom-design-bidding"
+    }
+  ],
+  "type": "story",
+  "contextRef": "2a3e46fc-218f-5121-a7ee-1b61ccf06970",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "查阅两轮定制设计后签约开工：定制装修磋商 · 定制装修磋商",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "cac2a808-316a-5b13-a943-8b414b06b0f9",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "custom-design-custom-design-bidding#register-house"
+        },
+        {
+          "kind": "operation",
+          "id": "get-2",
+          "activity": "get-2",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "cac2a808-316a-5b13-a943-8b414b06b0f9",
+          "sequence": 2,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "custom-design-custom-design-bidding#register-house"
+        },
+        {
+          "kind": "operation",
+          "id": "get-3",
+          "activity": "get-3",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "60761307-7ffd-5309-b368-86b574eaf818",
+          "sequence": 3,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "custom-design-custom-design-bidding#brief"
+        },
+        {
+          "kind": "operation",
+          "id": "get-4",
+          "activity": "get-4",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "60761307-7ffd-5309-b368-86b574eaf818",
+          "sequence": 4,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "custom-design-custom-design-bidding#brief"
+        },
+        {
+          "kind": "operation",
+          "id": "get-5",
+          "activity": "get-5",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "60761307-7ffd-5309-b368-86b574eaf818",
+          "sequence": 5,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "custom-design-custom-design-bidding#first-design"
+        },
+        {
+          "kind": "operation",
+          "id": "get-6",
+          "activity": "get-6",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "60761307-7ffd-5309-b368-86b574eaf818",
+          "sequence": 6,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "custom-design-custom-design-bidding#first-design"
+        },
+        {
+          "kind": "operation",
+          "id": "get-7",
+          "activity": "get-7",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "cac2a808-316a-5b13-a943-8b414b06b0f9",
+          "sequence": 7,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "custom-design-custom-design-bidding#brief"
+        },
+        {
+          "kind": "operation",
+          "id": "get-8",
+          "activity": "get-8",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "cac2a808-316a-5b13-a943-8b414b06b0f9",
+          "sequence": 8,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "custom-design-custom-design-bidding#brief"
+        }
+      ]
+    }
+  ]
+}

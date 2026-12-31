@@ -1,5 +1,12 @@
 import { JsonPatchSchema, type JsonPatchOperation } from './jsonPatchSchema.js';
-import { enablePatches, produce, type Draft, type Patch } from 'immer';
+import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
+import {
+  enablePatches,
+  original,
+  produce,
+  type Draft,
+  type Patch,
+} from 'immer';
 import jsonPatch from 'fast-json-patch';
 import {
   DomainModelDocumentSyntaxSchema,
@@ -95,6 +102,23 @@ const applyJsonPatchMutator = (
     }
   }
   DomainModelDocumentSyntaxSchema.parse(next);
+  assertStorySnapshot(next);
+  const generated = original(draft)?.storyLayout?.generated;
+  if (generated?.length) {
+    // A replay can retire helpers, but cannot silently promote them to originals.
+    const retired = new Set(generated);
+    for (const id of next.storyLayout?.generated ?? []) retired.delete(id);
+    if (
+      retired.size &&
+      [
+        next.stories,
+        next.readStories,
+        next.domainStories,
+        next.businessStories,
+      ].some((items) => items?.some((s) => retired.has(s.id)))
+    )
+      throw new Error('不能将生成的步骤组作为原故事回放。');
+  }
   // Root add/replace/copy/move may replace the RFC document, even after earlier
   // writes. Reconcile it into the draft instead of returning a replacement from
   // an already-mutated Immer recipe.

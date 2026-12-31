@@ -5,6 +5,7 @@ import type {
   DomainStoryAST,
   FulfillmentStory,
   ReadStoryAST,
+  Story,
   StoryStepAST,
 } from '@evidence/schema';
 
@@ -27,9 +28,9 @@ type StepEdit = Pick<StoryStepAST, 'id'> &
 export type FlowCommand =
   | {
       op: 'edit_story_sources';
-      upsert?: (BusinessStory | DomainStory | FulfillmentStory)[];
+      upsert?: (Story | BusinessStory | DomainStory | FulfillmentStory)[];
       remove?: {
-        type: 'business_story' | 'domain_story' | 'fulfillment_story';
+        type: 'story' | 'business_story' | 'domain_story' | 'fulfillment_story';
         id: string;
       }[];
     }

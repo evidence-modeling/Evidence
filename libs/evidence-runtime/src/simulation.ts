@@ -27,16 +27,15 @@ export function projectFlow(
   return selected;
 }
 
-/** The CLI selects a public source view; editor requests may also target structural flows. */
+/** CLI simulations require an authored root. The editor may also target structural flows. */
 export function simulateSourceStory(
   root: string,
   model: DomainModelDocument,
   flowId: string,
   stepRef: string,
   triggerId?: string,
-  system = false,
 ) {
-  return simulateStory(root, model, flowId, stepRef, triggerId, system);
+  return simulateStory(root, model, flowId, stepRef, triggerId, 'authored');
 }
 
 export function simulateStory(
@@ -45,15 +44,11 @@ export function simulateStory(
   flowId: string,
   stepRef: string,
   triggerId?: string,
-  system?: boolean,
+  scope: 'authored' | 'editor' = 'editor',
 ) {
   const set = storySources(model);
   const plan = storyExecutionPlan(model, flowId, set);
-  if (
-    (plan && !plan.authored) ||
-    (system !== undefined &&
-      (!plan || system !== (plan.source.type !== 'business_story')))
-  )
+  if (plan ? !plan.authored : scope === 'authored')
     throw Error('FLOW_NOT_FOUND');
   if (!plan || plan.route === 'graph') {
     const story = plan?.source;

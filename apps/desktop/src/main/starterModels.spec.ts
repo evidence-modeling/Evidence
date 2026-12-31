@@ -122,9 +122,7 @@ describe('starter models', () => {
           entities: [],
           relationships: [],
           rules: [],
-          businessStories: [],
-          domainStories: [],
-          fulfillmentStories: [],
+          stories: [],
         }),
       );
       const starters = createStarterModels(directory);

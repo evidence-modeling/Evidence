@@ -2,19 +2,12 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { watch } from 'chokidar';
 
+import { MODEL_MANIFEST_PATH } from '@evidence/model-core';
 import {
-  MODEL_MANIFEST_PATH,
-  MODEL_SOURCE_TREES,
-  RETIRED_MODEL_STORY_TREES,
-} from '@evidence/model-core';
-import {
+  MODEL_INPUT_TREES,
   isIgnoredModelPathSegment,
   isModelInputPath,
 } from './adapters/modelRoot.js';
-const INPUT_TREES: readonly string[] = [
-  ...MODEL_SOURCE_TREES,
-  ...RETIRED_MODEL_STORY_TREES,
-];
 const DEFAULT_DEBOUNCE_MS = 200;
 
 export interface ModelWatcher {
@@ -84,7 +77,7 @@ export const watchModelSource = (
         return false;
       const relative = path.relative(target, file);
       const parts = relative.split(path.sep);
-      if (!INPUT_TREES.includes(parts[0] ?? ''))
+      if (!MODEL_INPUT_TREES.includes(parts[0] ?? ''))
         return relative !== MODEL_MANIFEST_PATH;
       return (
         parts.some(isIgnoredModelPathSegment) ||

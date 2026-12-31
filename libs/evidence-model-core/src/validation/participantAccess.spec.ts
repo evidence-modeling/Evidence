@@ -6,6 +6,7 @@ import {
   resolveParticipantAccess,
   serializeDomainModel,
   storySources,
+  storyCatalog,
   strictValidateDomainModel,
 } from '../index.js';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
@@ -173,7 +174,7 @@ it('checks list privileges in query indexes, keeps their entitlement, and allows
     relationships,
     manifest,
     rules,
-    ...set,
+    stories: storyCatalog(set),
   });
   expect(storySources(compiled).domainStories).toContainEqual(
     set.domainStories[1],
@@ -216,7 +217,13 @@ it('migrates public legacy queries without inferring permissions when loading ne
       ],
     },
   ];
-  const source = { manifest, entities, relationships, rules, ...set };
+  const source = {
+    manifest,
+    entities,
+    relationships,
+    rules,
+    stories: storyCatalog(set),
+  };
   expect(() => parseSourceDocument(source)).toThrow(/access declaration/);
   Object.assign(root, { roleRefs: [admin, ops] });
   expect(lookup(parseSourceDocument(source), chapter).access).toEqual([
@@ -236,7 +243,7 @@ it('migrates imported write roles once, separating global and root-owned operati
     entities,
     relationships,
     rules,
-    ...storySources(model),
+    stories: storyCatalog(storySources(model)),
   };
   const imported = parseSourceDocument(source);
   const parsed = parseModelSourceFiles(serializeDomainModel(model), {

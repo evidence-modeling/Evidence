@@ -1,4 +1,5 @@
 import {
+  authoredStories,
   createDomainGraph,
   resolveStoryTraces,
   storyCompositions,
@@ -24,6 +25,11 @@ import type { SensorEvidence } from './sensorEvidence.js';
 import { reviewableTrace } from './sensorStoryRules.js';
 
 type Committed = Extract<ModelingExecuteResponse, { status: 'committed' }>;
+
+function addsStory(before: DomainModelDocument, after: DomainModelDocument) {
+  const existing = new Set(authoredStories(before).map((story) => story.id));
+  return authoredStories(after).some((story) => !existing.has(story.id));
+}
 
 export function gradeDirectSave(
   metadata: EvidenceMetadata,
@@ -76,11 +82,8 @@ export function gradeDirectSave(
     !sameModelingBase(commit.base, after.data) ||
     !commit.checks.some(({ code }) => code === 'persistence.reread') ||
     !commit.checks.some(({ code }) => code === 'model.strict') ||
-    (metadata.finalDocument.stories.some(
-      ({ id }) =>
-        !metadata.beforeDocument.stories.some((story) => story.id === id),
-    ) &&
-      !commit.checks.some(({ code }) => code === 'rehearsal.replay')) ||
+    (!commit.checks.some(({ code }) => code === 'rehearsal.replay') &&
+      addsStory(metadata.beforeDocument, metadata.finalDocument)) ||
     !isDeepStrictEqual(
       commit.checks.filter((check) => !check.passed),
       draftGap

@@ -1,0 +1,98 @@
+{
+  "id": "late-delivery-ctx-main-procurement",
+  "title": "逾期交货：智能装备采购",
+  "inputs": {},
+  "kind": "breach_branch",
+  "forkedFrom": {
+    "storyId": "happy-path",
+    "stepId": "step-7",
+    "triggerRuleRef": "rule-breach-detection-overdue",
+    "reason": "逾期交货"
+  },
+  "type": "story",
+  "contextRef": "a61db0cc-296c-553a-8614-66972d4c340a",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "逾期交货：智能装备采购",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "step-8",
+          "activity": "就「完成整机出厂与航运交付」出具",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "51f1ebfe-e665-56b2-8099-f86eaa23bf53",
+          "asOf": "2026-02-12T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "port_arrival_status": "逾期到港"
+          },
+          "basedOn": ["happy-path#step-7"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        },
+        {
+          "kind": "operation",
+          "id": "step-9",
+          "activity": "就「赔付交货逾期违约金」发起",
+          "actorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88",
+          "objectRef": "e0525193-1cd8-5e45-bb4b-2e1ccd5814c5",
+          "asOf": "2026-02-12T10:00:00Z",
+          "expect": {
+            "$.claimed_penalty_amount.minorUnits": 100000
+          },
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "overdue_days": 2,
+            "expired_at": "2026-02-15T18:00:00Z"
+          },
+          "basedOn": ["step-8", "happy-path#step-7"],
+          "targetActorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe"
+        },
+        {
+          "kind": "operation",
+          "id": "step-10",
+          "activity": "登记",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "58e3b3d7-1505-556a-b5f1-fd1b86e5d899",
+          "asOf": "2026-02-13T09:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "passed_safety_checks": true,
+            "iso_standard_code": "ISO-10218"
+          },
+          "basedOn": ["step-8"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        },
+        {
+          "kind": "operation",
+          "id": "step-11",
+          "activity": "就「赔付交货逾期违约金」出具",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "ab4beebf-056e-5ae7-861a-4c1cc86e7eaf",
+          "asOf": "2026-02-13T10:00:00Z",
+          "sequence": 4,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "settled_penalty_amount": {
+              "minorUnits": 100000,
+              "currency": "CNY"
+            }
+          },
+          "basedOn": ["step-9"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        }
+      ]
+    }
+  ]
+}

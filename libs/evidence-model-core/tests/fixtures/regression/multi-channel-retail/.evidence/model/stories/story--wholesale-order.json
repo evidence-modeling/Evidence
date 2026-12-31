@@ -1,0 +1,122 @@
+{
+  "id": "wholesale-order",
+  "title": "企业买家经过两轮还价后签约",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "wholesale-order-wholesale"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "企业买家经过两轮还价后签约",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "sign",
+          "activity": "接受终版报价并签约",
+          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+          "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "sku": "tea",
+            "unit_price_minor": 950
+          },
+          "basedOn": ["wholesale-order-wholesale#final"]
+        },
+        {
+          "kind": "operation",
+          "id": "pay",
+          "activity": "请支付",
+          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+          "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {},
+          "basedOn": ["sign"]
+        },
+        {
+          "kind": "operation",
+          "id": "paid",
+          "activity": "确认支付",
+          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+          "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {},
+          "basedOn": ["pay"]
+        },
+        {
+          "kind": "operation",
+          "id": "ship",
+          "activity": "要求发货",
+          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+          "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 4,
+          "operation": {
+            "action": "create"
+          },
+          "values": {},
+          "basedOn": ["sign", "paid"]
+        },
+        {
+          "kind": "operation",
+          "id": "sent",
+          "activity": "确认发货",
+          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+          "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 5,
+          "operation": {
+            "action": "create"
+          },
+          "values": {},
+          "basedOn": ["ship"]
+        },
+        {
+          "kind": "operation",
+          "id": "receive",
+          "activity": "请签收",
+          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+          "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 6,
+          "operation": {
+            "action": "create"
+          },
+          "values": {},
+          "basedOn": ["sign", "sent"]
+        },
+        {
+          "kind": "operation",
+          "id": "received",
+          "activity": "确认收货",
+          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+          "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+          "asOf": "2026-04-03T09:00:00Z",
+          "sequence": 7,
+          "operation": {
+            "action": "create"
+          },
+          "values": {},
+          "basedOn": ["receive"]
+        }
+      ]
+    }
+  ]
+}

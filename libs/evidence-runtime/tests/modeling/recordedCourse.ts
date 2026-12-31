@@ -66,5 +66,5 @@ Channel(pre,"${channel.label}",{kind:"${channel.kind}",issuer:issuer,subjectMatt
 
 export const missingSigningClock = `const sales = FindContext("销售")
 const agreement = FindEvidence(sales,"购课协议")
-const flow = FindFulfillmentStory("签约")
-Perform(flow,agreement,{id:"signed",actor:FindRole(sales,"买方"),target:FindRole(sales,"卖方"),activity:"签约"})`;
+const flow = FindStory("签约")
+Create(flow,agreement,{id:"signed",actor:FindRole(sales,"买方"),target:FindRole(sales,"卖方"),activity:"签约"})`;

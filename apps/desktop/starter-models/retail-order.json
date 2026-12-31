@@ -5,7 +5,8 @@
     "name": "多渠道零售",
     "ruleLanguage": "CEL",
     "entryContextRefs": ["10fbc096-7fb0-5f67-8234-98460e7b119a"],
-    "description": "从门店或电商下单并付款，凭签收记录完成发货，逾期可申请退回货款。"
+    "description": "从门店或电商下单并付款，凭签收记录完成发货，逾期可申请退回货款。",
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -1582,158 +1583,219 @@
       }
     }
   ],
-  "businessStories": [],
-  "domainStories": [
+  "stories": [
     {
-      "type": "domain_story",
       "id": "read.brand-merchants",
       "title": "查阅品牌商家名录",
+      "inputs": {},
       "origin": "authored",
+      "type": "story",
       "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
       "rootEntityRef": "4494c478-17ed-5c08-b151-f6f22dd9cb94",
-      "inputs": {},
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅品牌商家列表",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "entityRef": "4494c478-17ed-5c08-b151-f6f22dd9cb94"
-        },
-        {
-          "id": "get-2",
-          "activity": "查看品牌商家",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "entityRef": "4494c478-17ed-5c08-b151-f6f22dd9cb94"
+          "id": "main",
+          "title": "查阅品牌商家名录",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅品牌商家列表",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "4494c478-17ed-5c08-b151-f6f22dd9cb94",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "查看品牌商家",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "4494c478-17ed-5c08-b151-f6f22dd9cb94",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail"
+            }
+          ]
         }
       ]
     },
     {
-      "type": "domain_story",
       "id": "read.business-buyers",
       "title": "查阅企业买家名录",
+      "inputs": {},
       "origin": "authored",
+      "type": "story",
       "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
       "rootEntityRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7",
-      "inputs": {},
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅企业买家列表",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "entityRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7"
-        },
-        {
-          "id": "get-2",
-          "activity": "查看企业买家",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "entityRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7"
+          "id": "main",
+          "title": "查阅企业买家名录",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅企业买家列表",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "查看企业买家",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail"
+            }
+          ]
         }
       ]
     },
     {
-      "type": "domain_story",
       "id": "read.catalog-products",
       "title": "下单后查阅商品目录",
-      "origin": "authored",
-      "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
-      "rootEntityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
       "inputs": {},
+      "origin": "authored",
       "prerequisites": [
         {
           "storyId": "cart-checkout-online"
         }
       ],
-      "steps": [
+      "type": "story",
+      "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
+      "rootEntityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅商品规格列表",
-          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "entityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2"
+          "id": "main",
+          "title": "下单后查阅商品目录",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅商品规格列表",
+              "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+              "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            }
+          ]
         }
       ]
     },
     {
-      "type": "domain_story",
       "id": "read.consumers",
       "title": "查阅消费者名录",
+      "inputs": {},
       "origin": "authored",
+      "type": "story",
       "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
       "rootEntityRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443",
-      "inputs": {},
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅消费者列表",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "entityRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443"
-        },
-        {
-          "id": "get-2",
-          "activity": "查看消费者",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "entityRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443"
+          "id": "main",
+          "title": "查阅消费者名录",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅消费者列表",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "查看消费者",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "ff79329a-d50e-52c1-8dc2-8dbddafd9443",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail"
+            }
+          ]
         }
       ]
     },
     {
-      "type": "domain_story",
       "id": "read.context-catalog-6bcd83a298c8",
       "title": "查阅消费者选购两件商品并签约：线上组合下单 · 商品目录",
-      "origin": "ai_derived",
-      "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
-      "rootEntityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
       "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "cart-checkout-online"
         }
       ],
-      "steps": [
+      "type": "story",
+      "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
+      "rootEntityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查看商品规格",
-          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "entityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2"
+          "id": "main",
+          "title": "查阅消费者选购两件商品并签约：线上组合下单 · 商品目录",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查看商品规格",
+              "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+              "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail"
+            }
+          ]
         }
       ]
-    }
-  ],
-  "fulfillmentStories": [
+    },
     {
       "id": "cart-checkout-online",
       "title": "消费者选购两件商品并签约：线上组合下单",
+      "inputs": {},
+      "kind": "primary",
       "fixtures": [
         {
           "id": "tea",
@@ -1754,162 +1816,210 @@
           }
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "44964faf-c639-59ad-aab2-ce8728a5f56f",
-      "inputs": {},
-      "kind": "primary",
-      "steps": [
+      "scenes": [
         {
-          "id": "cart",
-          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
-          "activity": "核定组合价",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab",
-          "basedOn": ["tea", "cup"],
-          "values": {
-            "sku_ids": ["tea", "cup"],
-            "selected_skus": ["tea", "cup"],
-            "basket_total_minor": 1800
-          },
-          "sequence": 1
+          "id": "main",
+          "title": "消费者选购两件商品并签约：线上组合下单",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "cart",
+              "activity": "核定组合价",
+              "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+              "objectRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "sku_ids": ["tea", "cup"],
+                "selected_skus": ["tea", "cup"],
+                "basket_total_minor": 1800
+              },
+              "basedOn": ["tea", "cup"]
+            }
+          ]
         }
       ]
     },
     {
       "id": "cart-checkout",
       "title": "消费者选购两件商品并签约",
+      "inputs": {},
       "prerequisites": [
         {
           "storyId": "cart-checkout-online"
         }
       ],
-      "type": "fulfillment_story",
-      "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
-      "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
+      "scenes": [
         {
-          "id": "sign",
-          "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
-          "activity": "接受组合报价并签约",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
-          "basedOn": ["cart-checkout-online#cart"],
-          "values": {
-            "selected_skus": ["tea", "cup"],
-            "basket_total_minor": 1800
-          },
-          "sequence": 1
-        },
-        {
-          "id": "pay",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "请支付",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
-          "basedOn": ["sign"],
-          "values": {},
-          "sequence": 2
-        },
-        {
-          "id": "paid",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "确认支付",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
-          "basedOn": ["pay"],
-          "values": {},
-          "sequence": 3
-        },
-        {
-          "id": "ship",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "要求发货",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
-          "basedOn": ["sign", "paid"],
-          "values": {},
-          "sequence": 4
-        },
-        {
-          "id": "sent",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "确认发货",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
-          "basedOn": ["ship"],
-          "values": {},
-          "sequence": 5
-        },
-        {
-          "id": "receive",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "请签收",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
-          "basedOn": ["sign", "sent"],
-          "values": {},
-          "sequence": 6
-        },
-        {
-          "id": "received",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "确认收货",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
-          "basedOn": ["receive"],
-          "values": {},
-          "sequence": 7
+          "id": "main",
+          "title": "消费者选购两件商品并签约",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "sign",
+              "activity": "接受组合报价并签约",
+              "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "selected_skus": ["tea", "cup"],
+                "basket_total_minor": 1800
+              },
+              "basedOn": ["cart-checkout-online#cart"]
+            },
+            {
+              "kind": "operation",
+              "id": "pay",
+              "activity": "请支付",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["sign"]
+            },
+            {
+              "kind": "operation",
+              "id": "paid",
+              "activity": "确认支付",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["pay"]
+            },
+            {
+              "kind": "operation",
+              "id": "ship",
+              "activity": "要求发货",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["sign", "paid"]
+            },
+            {
+              "kind": "operation",
+              "id": "sent",
+              "activity": "确认发货",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["ship"]
+            },
+            {
+              "kind": "operation",
+              "id": "receive",
+              "activity": "请签收",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 6,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["sign", "sent"]
+            },
+            {
+              "kind": "operation",
+              "id": "received",
+              "activity": "确认收货",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 7,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["receive"]
+            }
+          ]
         }
       ]
     },
     {
       "id": "overdue-refund",
       "title": "发货逾期后退回货款",
+      "inputs": {},
+      "kind": "breach_branch",
       "forkedFrom": {
         "storyId": "wholesale-order",
         "stepId": "ship"
       },
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
-      "inputs": {},
-      "kind": "breach_branch",
-      "steps": [
+      "scenes": [
         {
-          "id": "refund",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "申请退回货款",
-          "asOf": "2026-04-05T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
-          "basedOn": ["wholesale-order#ship"],
-          "values": {},
-          "sequence": 1
-        },
-        {
-          "id": "refunded",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "确认退款",
-          "asOf": "2026-04-05T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
-          "basedOn": ["refund"],
-          "values": {},
-          "sequence": 2
+          "id": "main",
+          "title": "发货逾期后退回货款",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "refund",
+              "activity": "申请退回货款",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
+              "asOf": "2026-04-05T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["wholesale-order#ship"]
+            },
+            {
+              "kind": "operation",
+              "id": "refunded",
+              "activity": "确认退款",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
+              "asOf": "2026-04-05T09:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["refund"]
+            }
+          ]
         }
       ]
     },
     {
       "id": "wholesale-order-wholesale",
       "title": "企业买家经过两轮还价后签约：企业采购协商",
+      "inputs": {},
+      "kind": "primary",
       "fixtures": [
         {
           "id": "tea",
@@ -1921,903 +2031,1214 @@
           }
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "3e5ac374-d9a7-5377-9bac-4b31c1774b9e",
-      "inputs": {},
-      "kind": "primary",
-      "steps": [
+      "scenes": [
         {
-          "id": "inquire",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "activity": "询问批量采购条件",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "129be43c-84c6-58d5-8472-bec9a0383c60",
-          "basedOn": ["tea"],
-          "values": {
-            "sku_id": "tea",
-            "sku": "tea",
-            "quantity": 50
-          },
-          "sequence": 1
-        },
-        {
-          "id": "initial",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "activity": "提交首轮报价",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
-          "basedOn": ["inquire"],
-          "values": {
-            "unit_price_minor": 1100
-          },
-          "sequence": 2
-        },
-        {
-          "id": "counter",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "activity": "提出还价",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
-          "basedOn": ["initial"],
-          "values": {
-            "unit_price_minor": 900
-          },
-          "sequence": 3
-        },
-        {
-          "id": "final",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "activity": "确认成交报价",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
-          "basedOn": ["counter"],
-          "values": {
-            "unit_price_minor": 950
-          },
-          "sequence": 4
+          "id": "main",
+          "title": "企业买家经过两轮还价后签约：企业采购协商",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "inquire",
+              "activity": "询问批量采购条件",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "129be43c-84c6-58d5-8472-bec9a0383c60",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "sku_id": "tea",
+                "sku": "tea",
+                "quantity": 50
+              },
+              "basedOn": ["tea"]
+            },
+            {
+              "kind": "operation",
+              "id": "initial",
+              "activity": "提交首轮报价",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "unit_price_minor": 1100
+              },
+              "basedOn": ["inquire"]
+            },
+            {
+              "kind": "operation",
+              "id": "counter",
+              "activity": "提出还价",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "unit_price_minor": 900
+              },
+              "basedOn": ["initial"]
+            },
+            {
+              "kind": "operation",
+              "id": "final",
+              "activity": "确认成交报价",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "unit_price_minor": 950
+              },
+              "basedOn": ["counter"]
+            }
+          ]
         }
       ]
     },
     {
       "id": "wholesale-order",
       "title": "企业买家经过两轮还价后签约",
+      "inputs": {},
       "prerequisites": [
         {
           "storyId": "wholesale-order-wholesale"
         }
       ],
-      "type": "fulfillment_story",
-      "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
-      "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
+      "scenes": [
         {
-          "id": "sign",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "activity": "接受终版报价并签约",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
-          "basedOn": ["wholesale-order-wholesale#final"],
-          "values": {
-            "sku": "tea",
-            "unit_price_minor": 950
-          },
-          "sequence": 1
-        },
-        {
-          "id": "pay",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "请支付",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
-          "basedOn": ["sign"],
-          "values": {},
-          "sequence": 2
-        },
-        {
-          "id": "paid",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "确认支付",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
-          "basedOn": ["pay"],
-          "values": {},
-          "sequence": 3
-        },
-        {
-          "id": "ship",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "要求发货",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
-          "basedOn": ["sign", "paid"],
-          "values": {},
-          "sequence": 4
-        },
-        {
-          "id": "sent",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "确认发货",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
-          "basedOn": ["ship"],
-          "values": {},
-          "sequence": 5
-        },
-        {
-          "id": "receive",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "activity": "请签收",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
-          "basedOn": ["sign", "sent"],
-          "values": {},
-          "sequence": 6
-        },
-        {
-          "id": "received",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "activity": "确认收货",
-          "asOf": "2026-04-03T09:00:00Z",
-          "operation": "issue",
-          "evidenceRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
-          "basedOn": ["receive"],
-          "values": {},
-          "sequence": 7
+          "id": "main",
+          "title": "企业买家经过两轮还价后签约",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "sign",
+              "activity": "接受终版报价并签约",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "sku": "tea",
+                "unit_price_minor": 950
+              },
+              "basedOn": ["wholesale-order-wholesale#final"]
+            },
+            {
+              "kind": "operation",
+              "id": "pay",
+              "activity": "请支付",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["sign"]
+            },
+            {
+              "kind": "operation",
+              "id": "paid",
+              "activity": "确认支付",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["pay"]
+            },
+            {
+              "kind": "operation",
+              "id": "ship",
+              "activity": "要求发货",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["sign", "paid"]
+            },
+            {
+              "kind": "operation",
+              "id": "sent",
+              "activity": "确认发货",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["ship"]
+            },
+            {
+              "kind": "operation",
+              "id": "receive",
+              "activity": "请签收",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 6,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["sign", "sent"]
+            },
+            {
+              "kind": "operation",
+              "id": "received",
+              "activity": "确认收货",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+              "asOf": "2026-04-03T09:00:00Z",
+              "sequence": 7,
+              "operation": {
+                "action": "create"
+              },
+              "values": {},
+              "basedOn": ["receive"]
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-online-6bcd83a298c8",
       "title": "查阅消费者选购两件商品并签约：线上组合下单 · 线上组合下单",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "cart-checkout-online"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "44964faf-c639-59ad-aab2-ce8728a5f56f",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅购物车组合报价列表",
-          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "evidenceRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab"
-        },
-        {
-          "id": "get-2",
-          "activity": "查阅购物车组合报价列表",
-          "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "evidenceRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab"
-        },
-        {
-          "id": "get-3",
-          "activity": "查看购物车组合报价",
-          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
-          "scope": "authorized",
-          "sequence": 3,
-          "operation": "read",
-          "targetRef": "cart-checkout-online#cart",
-          "readKind": "canonical_detail",
-          "evidenceRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab"
-        },
-        {
-          "id": "get-4",
-          "activity": "查看购物车组合报价",
-          "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
-          "scope": "authorized",
-          "sequence": 4,
-          "operation": "read",
-          "targetRef": "cart-checkout-online#cart",
-          "readKind": "canonical_detail",
-          "evidenceRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab"
+          "id": "main",
+          "title": "查阅消费者选购两件商品并签约：线上组合下单 · 线上组合下单",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅购物车组合报价列表",
+              "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+              "objectRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "查阅购物车组合报价列表",
+              "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
+              "objectRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-3",
+              "activity": "查看购物车组合报价",
+              "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+              "objectRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab",
+              "sequence": 3,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout-online#cart"
+            },
+            {
+              "kind": "operation",
+              "id": "get-4",
+              "activity": "查看购物车组合报价",
+              "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
+              "objectRef": "854e7e15-5c7a-541d-843d-4cb5d68a42ab",
+              "sequence": 4,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout-online#cart"
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-online-e021cafa7277",
       "title": "查阅消费者选购两件商品并签约 · 线上组合下单",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "cart-checkout"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "44964faf-c639-59ad-aab2-ce8728a5f56f",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "从购物车组合报价查看采购订单合同",
-          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
-          "targetRef": "cart-checkout-online#cart",
-          "halRel": "ev:contracts"
-        },
-        {
-          "id": "get-2",
-          "activity": "从购物车组合报价查看采购订单合同",
-          "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
-          "targetRef": "cart-checkout-online#cart",
-          "halRel": "ev:contracts"
+          "id": "main",
+          "title": "查阅消费者选购两件商品并签约 · 线上组合下单",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "从购物车组合报价查看采购订单合同",
+              "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:contracts",
+              "targetRef": "cart-checkout-online#cart"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "从购物车组合报价查看采购订单合同",
+              "actorRef": "2d4845b0-fda5-59af-8691-7f710791e112",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:contracts",
+              "targetRef": "cart-checkout-online#cart"
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-purchases-e021cafa7277",
       "title": "查阅消费者选购两件商品并签约 · 采购订单",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "cart-checkout"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "从采购订单合同查看支付货款请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
-          "targetRef": "cart-checkout#sign",
-          "halRel": "ev:child-payment"
-        },
-        {
-          "id": "get-2",
-          "activity": "从采购订单合同查看支付货款请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
-          "targetRef": "cart-checkout#sign",
-          "halRel": "ev:child-payment"
-        },
-        {
-          "id": "get-3",
-          "activity": "从采购订单合同查看签收请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 3,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
-          "targetRef": "cart-checkout#sign",
-          "halRel": "ev:child-receipt"
-        },
-        {
-          "id": "get-4",
-          "activity": "从采购订单合同查看签收请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 4,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
-          "targetRef": "cart-checkout#sign",
-          "halRel": "ev:child-receipt"
-        },
-        {
-          "id": "get-5",
-          "activity": "从采购订单合同查看发货请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 5,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
-          "targetRef": "cart-checkout#sign",
-          "halRel": "ev:child-shipment"
-        },
-        {
-          "id": "get-6",
-          "activity": "从采购订单合同查看发货请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 6,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
-          "targetRef": "cart-checkout#sign",
-          "halRel": "ev:child-shipment"
-        },
-        {
-          "id": "get-7",
-          "activity": "从支付货款请求查看支付货款凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 7,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
-          "targetRef": "cart-checkout#pay",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-8",
-          "activity": "从支付货款请求查看支付货款凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 8,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
-          "targetRef": "cart-checkout#pay",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-9",
-          "activity": "从签收请求查看签收凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 9,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
-          "targetRef": "cart-checkout#receive",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-10",
-          "activity": "从签收请求查看签收凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 10,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
-          "targetRef": "cart-checkout#receive",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-11",
-          "activity": "从发货请求查看发货凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 11,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
-          "targetRef": "cart-checkout#ship",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-12",
-          "activity": "从发货请求查看发货凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 12,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
-          "targetRef": "cart-checkout#ship",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-13",
-          "activity": "查看支付货款凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 13,
-          "operation": "read",
-          "targetRef": "cart-checkout#paid",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313"
-        },
-        {
-          "id": "get-14",
-          "activity": "查看支付货款凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 14,
-          "operation": "read",
-          "targetRef": "cart-checkout#paid",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313"
-        },
-        {
-          "id": "get-15",
-          "activity": "查看签收凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 15,
-          "operation": "read",
-          "targetRef": "cart-checkout#received",
-          "readKind": "canonical_detail",
-          "evidenceRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b"
-        },
-        {
-          "id": "get-16",
-          "activity": "查看签收凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 16,
-          "operation": "read",
-          "targetRef": "cart-checkout#received",
-          "readKind": "canonical_detail",
-          "evidenceRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b"
-        },
-        {
-          "id": "get-17",
-          "activity": "查看发货凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 17,
-          "operation": "read",
-          "targetRef": "cart-checkout#sent",
-          "readKind": "canonical_detail",
-          "evidenceRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd"
-        },
-        {
-          "id": "get-18",
-          "activity": "查看发货凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 18,
-          "operation": "read",
-          "targetRef": "cart-checkout#sent",
-          "readKind": "canonical_detail",
-          "evidenceRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd"
-        },
-        {
-          "id": "get-19",
-          "activity": "查看采购订单合同",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 19,
-          "operation": "read",
-          "targetRef": "cart-checkout#sign",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c"
-        },
-        {
-          "id": "get-20",
-          "activity": "查看采购订单合同",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 20,
-          "operation": "read",
-          "targetRef": "cart-checkout#sign",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c"
-        },
-        {
-          "id": "get-21",
-          "activity": "查看支付货款请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 21,
-          "operation": "read",
-          "targetRef": "cart-checkout#pay",
-          "readKind": "canonical_detail",
-          "evidenceRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af"
-        },
-        {
-          "id": "get-22",
-          "activity": "查看支付货款请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 22,
-          "operation": "read",
-          "targetRef": "cart-checkout#pay",
-          "readKind": "canonical_detail",
-          "evidenceRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af"
-        },
-        {
-          "id": "get-23",
-          "activity": "查看签收请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 23,
-          "operation": "read",
-          "targetRef": "cart-checkout#receive",
-          "readKind": "canonical_detail",
-          "evidenceRef": "6a2fe91f-5d04-55bb-9639-48addee84653"
-        },
-        {
-          "id": "get-24",
-          "activity": "查看签收请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 24,
-          "operation": "read",
-          "targetRef": "cart-checkout#receive",
-          "readKind": "canonical_detail",
-          "evidenceRef": "6a2fe91f-5d04-55bb-9639-48addee84653"
-        },
-        {
-          "id": "get-25",
-          "activity": "查看发货请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 25,
-          "operation": "read",
-          "targetRef": "cart-checkout#ship",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c"
-        },
-        {
-          "id": "get-26",
-          "activity": "查看发货请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 26,
-          "operation": "read",
-          "targetRef": "cart-checkout#ship",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c"
+          "id": "main",
+          "title": "查阅消费者选购两件商品并签约 · 采购订单",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "从采购订单合同查看支付货款请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-payment",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "从采购订单合同查看支付货款请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-payment",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-3",
+              "activity": "从采购订单合同查看签收请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+              "sequence": 3,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-receipt",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-4",
+              "activity": "从采购订单合同查看签收请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+              "sequence": 4,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-receipt",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-5",
+              "activity": "从采购订单合同查看发货请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+              "sequence": 5,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-shipment",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-6",
+              "activity": "从采购订单合同查看发货请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+              "sequence": 6,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-shipment",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-7",
+              "activity": "从支付货款请求查看支付货款凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+              "sequence": 7,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "cart-checkout#pay"
+            },
+            {
+              "kind": "operation",
+              "id": "get-8",
+              "activity": "从支付货款请求查看支付货款凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+              "sequence": 8,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "cart-checkout#pay"
+            },
+            {
+              "kind": "operation",
+              "id": "get-9",
+              "activity": "从签收请求查看签收凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+              "sequence": 9,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "cart-checkout#receive"
+            },
+            {
+              "kind": "operation",
+              "id": "get-10",
+              "activity": "从签收请求查看签收凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+              "sequence": 10,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "cart-checkout#receive"
+            },
+            {
+              "kind": "operation",
+              "id": "get-11",
+              "activity": "从发货请求查看发货凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+              "sequence": 11,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "cart-checkout#ship"
+            },
+            {
+              "kind": "operation",
+              "id": "get-12",
+              "activity": "从发货请求查看发货凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+              "sequence": 12,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "cart-checkout#ship"
+            },
+            {
+              "kind": "operation",
+              "id": "get-13",
+              "activity": "查看支付货款凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+              "sequence": 13,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#paid"
+            },
+            {
+              "kind": "operation",
+              "id": "get-14",
+              "activity": "查看支付货款凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
+              "sequence": 14,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#paid"
+            },
+            {
+              "kind": "operation",
+              "id": "get-15",
+              "activity": "查看签收凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+              "sequence": 15,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#received"
+            },
+            {
+              "kind": "operation",
+              "id": "get-16",
+              "activity": "查看签收凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
+              "sequence": 16,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#received"
+            },
+            {
+              "kind": "operation",
+              "id": "get-17",
+              "activity": "查看发货凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+              "sequence": 17,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#sent"
+            },
+            {
+              "kind": "operation",
+              "id": "get-18",
+              "activity": "查看发货凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
+              "sequence": 18,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#sent"
+            },
+            {
+              "kind": "operation",
+              "id": "get-19",
+              "activity": "查看采购订单合同",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "sequence": 19,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-20",
+              "activity": "查看采购订单合同",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "sequence": 20,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#sign"
+            },
+            {
+              "kind": "operation",
+              "id": "get-21",
+              "activity": "查看支付货款请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+              "sequence": 21,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#pay"
+            },
+            {
+              "kind": "operation",
+              "id": "get-22",
+              "activity": "查看支付货款请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af",
+              "sequence": 22,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#pay"
+            },
+            {
+              "kind": "operation",
+              "id": "get-23",
+              "activity": "查看签收请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+              "sequence": 23,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#receive"
+            },
+            {
+              "kind": "operation",
+              "id": "get-24",
+              "activity": "查看签收请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "6a2fe91f-5d04-55bb-9639-48addee84653",
+              "sequence": 24,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#receive"
+            },
+            {
+              "kind": "operation",
+              "id": "get-25",
+              "activity": "查看发货请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+              "sequence": 25,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#ship"
+            },
+            {
+              "kind": "operation",
+              "id": "get-26",
+              "activity": "查看发货请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c",
+              "sequence": 26,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "cart-checkout#ship"
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-purchases-e33271286f0c",
       "title": "查阅发货逾期后退回货款 · 采购订单",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "overdue-refund"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "10fbc096-7fb0-5f67-8234-98460e7b119a",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "从逾期退款请求查看逾期退款凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
-          "targetRef": "overdue-refund#refund",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-2",
-          "activity": "从逾期退款请求查看逾期退款凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
-          "targetRef": "overdue-refund#refund",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-3",
-          "activity": "从发货请求查看逾期退款请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 3,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
-          "targetRef": "wholesale-order#ship",
-          "halRel": "ev:child-compensations-refund"
-        },
-        {
-          "id": "get-4",
-          "activity": "从发货请求查看逾期退款请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 4,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
-          "targetRef": "wholesale-order#ship",
-          "halRel": "ev:child-compensations-refund"
-        },
-        {
-          "id": "get-5",
-          "activity": "查看逾期退款凭证",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 5,
-          "operation": "read",
-          "targetRef": "overdue-refund#refunded",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83"
-        },
-        {
-          "id": "get-6",
-          "activity": "查看逾期退款凭证",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 6,
-          "operation": "read",
-          "targetRef": "overdue-refund#refunded",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83"
-        },
-        {
-          "id": "get-7",
-          "activity": "查看逾期退款请求",
-          "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
-          "scope": "authorized",
-          "sequence": 7,
-          "operation": "read",
-          "targetRef": "overdue-refund#refund",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9842b2e5-eaba-5f34-b864-95d82149f293"
-        },
-        {
-          "id": "get-8",
-          "activity": "查看逾期退款请求",
-          "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
-          "scope": "authorized",
-          "sequence": 8,
-          "operation": "read",
-          "targetRef": "overdue-refund#refund",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9842b2e5-eaba-5f34-b864-95d82149f293"
+          "id": "main",
+          "title": "查阅发货逾期后退回货款 · 采购订单",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "从逾期退款请求查看逾期退款凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "overdue-refund#refund"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "从逾期退款请求查看逾期退款凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "overdue-refund#refund"
+            },
+            {
+              "kind": "operation",
+              "id": "get-3",
+              "activity": "从发货请求查看逾期退款请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
+              "sequence": 3,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-compensations-refund",
+              "targetRef": "wholesale-order#ship"
+            },
+            {
+              "kind": "operation",
+              "id": "get-4",
+              "activity": "从发货请求查看逾期退款请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
+              "sequence": 4,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-compensations-refund",
+              "targetRef": "wholesale-order#ship"
+            },
+            {
+              "kind": "operation",
+              "id": "get-5",
+              "activity": "查看逾期退款凭证",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
+              "sequence": 5,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "overdue-refund#refunded"
+            },
+            {
+              "kind": "operation",
+              "id": "get-6",
+              "activity": "查看逾期退款凭证",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
+              "sequence": 6,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "overdue-refund#refunded"
+            },
+            {
+              "kind": "operation",
+              "id": "get-7",
+              "activity": "查看逾期退款请求",
+              "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+              "objectRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
+              "sequence": 7,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "overdue-refund#refund"
+            },
+            {
+              "kind": "operation",
+              "id": "get-8",
+              "activity": "查看逾期退款请求",
+              "actorRef": "a7a243b8-7207-5c83-8243-f3fd17caa3c7",
+              "objectRef": "9842b2e5-eaba-5f34-b864-95d82149f293",
+              "sequence": 8,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "overdue-refund#refund"
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-wholesale-699913e541b4",
       "title": "查阅企业买家经过两轮还价后签约：企业采购协商 · 企业采购协商",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "wholesale-order-wholesale"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "3e5ac374-d9a7-5377-9bac-4b31c1774b9e",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅终版报价列表",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
-          "parentRef": "wholesale-order-wholesale#counter"
-        },
-        {
-          "id": "get-2",
-          "activity": "查阅终版报价列表",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
-          "parentRef": "wholesale-order-wholesale#counter"
-        },
-        {
-          "id": "get-3",
-          "activity": "查阅首轮报价列表",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 3,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
-          "parentRef": "wholesale-order-wholesale#inquire"
-        },
-        {
-          "id": "get-4",
-          "activity": "查阅首轮报价列表",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 4,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
-          "parentRef": "wholesale-order-wholesale#inquire"
-        },
-        {
-          "id": "get-5",
-          "activity": "查阅还价单列表",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 5,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
-          "parentRef": "wholesale-order-wholesale#initial"
-        },
-        {
-          "id": "get-6",
-          "activity": "查阅还价单列表",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 6,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
-          "parentRef": "wholesale-order-wholesale#initial"
-        },
-        {
-          "id": "get-7",
-          "activity": "查阅首轮询价列表",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 7,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "evidenceRef": "129be43c-84c6-58d5-8472-bec9a0383c60"
-        },
-        {
-          "id": "get-8",
-          "activity": "查阅首轮询价列表",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 8,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "evidenceRef": "129be43c-84c6-58d5-8472-bec9a0383c60"
-        },
-        {
-          "id": "get-9",
-          "activity": "查看终版报价",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 9,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#final",
-          "readKind": "canonical_detail",
-          "evidenceRef": "caed3679-0cee-53a5-a97b-08410f5abe32"
-        },
-        {
-          "id": "get-10",
-          "activity": "查看终版报价",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 10,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#final",
-          "readKind": "canonical_detail",
-          "evidenceRef": "caed3679-0cee-53a5-a97b-08410f5abe32"
-        },
-        {
-          "id": "get-11",
-          "activity": "查看首轮报价",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 11,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#initial",
-          "readKind": "canonical_detail",
-          "evidenceRef": "bc73858b-3167-5fbc-ac3b-826934247dd2"
-        },
-        {
-          "id": "get-12",
-          "activity": "查看首轮报价",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 12,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#initial",
-          "readKind": "canonical_detail",
-          "evidenceRef": "bc73858b-3167-5fbc-ac3b-826934247dd2"
-        },
-        {
-          "id": "get-13",
-          "activity": "查看还价单",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 13,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#counter",
-          "readKind": "canonical_detail",
-          "evidenceRef": "3b63de4b-407e-58f0-9fa3-2e898837437c"
-        },
-        {
-          "id": "get-14",
-          "activity": "查看还价单",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 14,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#counter",
-          "readKind": "canonical_detail",
-          "evidenceRef": "3b63de4b-407e-58f0-9fa3-2e898837437c"
-        },
-        {
-          "id": "get-15",
-          "activity": "查看首轮询价",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 15,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#inquire",
-          "readKind": "canonical_detail",
-          "evidenceRef": "129be43c-84c6-58d5-8472-bec9a0383c60"
-        },
-        {
-          "id": "get-16",
-          "activity": "查看首轮询价",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 16,
-          "operation": "read",
-          "targetRef": "wholesale-order-wholesale#inquire",
-          "readKind": "canonical_detail",
-          "evidenceRef": "129be43c-84c6-58d5-8472-bec9a0383c60"
+          "id": "main",
+          "title": "查阅企业买家经过两轮还价后签约：企业采购协商 · 企业采购协商",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅终版报价列表",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "wholesale-order-wholesale#counter"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "查阅终版报价列表",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "wholesale-order-wholesale#counter"
+            },
+            {
+              "kind": "operation",
+              "id": "get-3",
+              "activity": "查阅首轮报价列表",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
+              "sequence": 3,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "wholesale-order-wholesale#inquire"
+            },
+            {
+              "kind": "operation",
+              "id": "get-4",
+              "activity": "查阅首轮报价列表",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
+              "sequence": 4,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "wholesale-order-wholesale#inquire"
+            },
+            {
+              "kind": "operation",
+              "id": "get-5",
+              "activity": "查阅还价单列表",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
+              "sequence": 5,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "wholesale-order-wholesale#initial"
+            },
+            {
+              "kind": "operation",
+              "id": "get-6",
+              "activity": "查阅还价单列表",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
+              "sequence": 6,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "wholesale-order-wholesale#initial"
+            },
+            {
+              "kind": "operation",
+              "id": "get-7",
+              "activity": "查阅首轮询价列表",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "129be43c-84c6-58d5-8472-bec9a0383c60",
+              "sequence": 7,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-8",
+              "activity": "查阅首轮询价列表",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "129be43c-84c6-58d5-8472-bec9a0383c60",
+              "sequence": 8,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-9",
+              "activity": "查看终版报价",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
+              "sequence": 9,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#final"
+            },
+            {
+              "kind": "operation",
+              "id": "get-10",
+              "activity": "查看终版报价",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "caed3679-0cee-53a5-a97b-08410f5abe32",
+              "sequence": 10,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#final"
+            },
+            {
+              "kind": "operation",
+              "id": "get-11",
+              "activity": "查看首轮报价",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
+              "sequence": 11,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#initial"
+            },
+            {
+              "kind": "operation",
+              "id": "get-12",
+              "activity": "查看首轮报价",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "bc73858b-3167-5fbc-ac3b-826934247dd2",
+              "sequence": 12,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#initial"
+            },
+            {
+              "kind": "operation",
+              "id": "get-13",
+              "activity": "查看还价单",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
+              "sequence": 13,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#counter"
+            },
+            {
+              "kind": "operation",
+              "id": "get-14",
+              "activity": "查看还价单",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "3b63de4b-407e-58f0-9fa3-2e898837437c",
+              "sequence": 14,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#counter"
+            },
+            {
+              "kind": "operation",
+              "id": "get-15",
+              "activity": "查看首轮询价",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "129be43c-84c6-58d5-8472-bec9a0383c60",
+              "sequence": 15,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#inquire"
+            },
+            {
+              "kind": "operation",
+              "id": "get-16",
+              "activity": "查看首轮询价",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "129be43c-84c6-58d5-8472-bec9a0383c60",
+              "sequence": 16,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "wholesale-order-wholesale#inquire"
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-wholesale-e33271286f0c",
       "title": "查阅发货逾期后退回货款 · 企业采购协商",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "overdue-refund"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "3e5ac374-d9a7-5377-9bac-4b31c1774b9e",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "从终版报价查看采购订单合同",
-          "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
-          "targetRef": "wholesale-order-wholesale#final",
-          "halRel": "ev:contracts"
-        },
-        {
-          "id": "get-2",
-          "activity": "从终版报价查看采购订单合同",
-          "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
-          "targetRef": "wholesale-order-wholesale#final",
-          "halRel": "ev:contracts"
+          "id": "main",
+          "title": "查阅发货逾期后退回货款 · 企业采购协商",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "从终版报价查看采购订单合同",
+              "actorRef": "6963f9e2-5109-5870-830b-d00525570fed",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:contracts",
+              "targetRef": "wholesale-order-wholesale#final"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "从终版报价查看采购订单合同",
+              "actorRef": "8dbeb348-0dc3-56e2-bfe8-5dcabd5a6a39",
+              "objectRef": "9eb1434d-9d8d-5b54-8fb7-931fe424b16c",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:contracts",
+              "targetRef": "wholesale-order-wholesale#final"
+            }
+          ]
         }
       ]
     }

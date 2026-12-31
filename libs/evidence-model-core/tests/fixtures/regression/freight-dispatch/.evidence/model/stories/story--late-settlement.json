@@ -1,0 +1,116 @@
+{
+  "id": "late-settlement",
+  "title": "延迟送达后的运费结算与开票",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "late-waybill-fulfillment"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "延迟送达后的运费结算与开票",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "settle",
+          "activity": "签发",
+          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+          "objectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
+          "asOf": "2026-08-04T13:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "late-settlement-settle",
+            "signoff_id": "late-settlement-signed"
+          },
+          "basedOn": [
+            "late-waybill-fulfillment#signed",
+            "late-waybill-fulfillment#arrived"
+          ],
+          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票逾期2天，扣款50元，应付运费800元。"
+        },
+        {
+          "kind": "operation",
+          "id": "bill",
+          "activity": "发出",
+          "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+          "objectRef": "107e3743-f9cc-5238-808b-121c32be78f7",
+          "asOf": "2026-08-04T13:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "late-settlement-bill"
+          },
+          "basedOn": ["settle"],
+          "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付800元。付款申请有效至8月5日 13:00（UTC）。"
+        },
+        {
+          "kind": "operation",
+          "id": "paid",
+          "activity": "出具",
+          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+          "objectRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
+          "asOf": "2026-08-04T14:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "late-settlement-paid"
+          },
+          "basedOn": ["bill"],
+          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付800元。"
+        },
+        {
+          "kind": "operation",
+          "id": "invoice",
+          "activity": "提交",
+          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+          "objectRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
+          "asOf": "2026-08-04T15:00:00Z",
+          "sequence": 4,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "late-settlement-invoice"
+          },
+          "basedOn": ["paid"],
+          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的800元开票。申请有效至8月6日 15:00（UTC）。"
+        },
+        {
+          "kind": "operation",
+          "id": "issued",
+          "activity": "开具",
+          "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+          "objectRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
+          "asOf": "2026-08-04T16:00:00Z",
+          "sequence": 5,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "late-settlement-issued",
+            "invoice_number": "INV-882"
+          },
+          "basedOn": ["invoice"],
+          "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-882，票面金额为800元。"
+        }
+      ]
+    }
+  ]
+}

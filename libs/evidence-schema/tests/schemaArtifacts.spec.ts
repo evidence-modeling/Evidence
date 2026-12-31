@@ -109,17 +109,13 @@ describe('published FM JSON Schemas', () => {
     query.operation.cardinality = 'several';
     expect(validate(source)).toBe(false);
   });
-  it('publishes the three source stories and their source set separately from the compiled IR', () => {
-    expect(validatorFor('business-story')(xiqiao.businessStories[0])).toBe(
-      true,
-    );
-    expect(validatorFor('domain-story')(xiqiao.domainStories[0])).toBe(true);
-    expect(
-      validatorFor('fulfillment-story')(xiqiao.fulfillmentStories[0]),
-    ).toBe(true);
-    const validateSet = validatorFor('story-set');
-    expect(validateSet(xiqiao)).toBe(true);
-    expect(validateSet({ ...xiqiao, fulfillmentStories: [story] })).toBe(false);
+  it('publishes only versioned sources and keeps the compiler indexes separate', () => {
+    const validateSet = validatorFor('story-catalog');
+    expect(validateSet(xiqiao)).toBe(false);
+    expect(validateSet([story])).toBe(false);
+    const manifest = validatorFor('model');
+    expect(manifest({ ...model, storyFormat: 2 })).toBe(true);
+    expect(manifest({ ...model, storyFormat: undefined })).toBe(false);
     expect(
       validateCompiled({
         model,

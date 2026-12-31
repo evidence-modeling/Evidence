@@ -15,7 +15,23 @@ import {
 import { deleteEntitiesMutator, entityReferences } from './entityMutations.js';
 import { deleteRuleMutator } from './ruleMutations.js';
 import { fail } from './guards.js';
+import {
+  needsCatalogDeletion,
+  readCatalog,
+  saveCatalog,
+  storyUsers,
+} from './authoredCatalog.js';
 
+export interface StoryDeleteImpact {
+  storyId: string;
+  removedIds: string[];
+  entityIds: string[];
+  hardBlockers: string[];
+  autoRecycle: string[];
+  optionalRecycle: string[];
+  rebind: string[];
+  validationError: string | undefined;
+}
 export interface StoryDeleteOptions {
   cascade?: boolean;
   recycleDomainRefs?: string[];
@@ -322,11 +338,44 @@ function simulate(
     },
   };
 }
-export const analyzeStoryDeleteImpact = (
+export function analyzeStoryDeleteImpact(
   model: DomainModelDocument,
   id: string,
   options: StoryDeleteOptions = {},
-) => simulate(model, id, options, true).impact;
+): StoryDeleteImpact {
+  if (!needsCatalogDeletion(model, id))
+    return simulate(model, id, options, true).impact;
+  const stories = readCatalog(model);
+  const index = stories.findIndex((s) => s.id === id);
+  if (index < 0) fail('story.notFound', `找不到原故事「${id}」。`);
+  const users = storyUsers(model, [id]);
+  users.delete(id);
+  let validationError: string | undefined;
+  if (users.size)
+    validationError = `请先修改引用「${id}」的故事：${[...users].join('、')}`;
+  else {
+    const candidate = { ...model };
+    stories.splice(index, 1);
+    try {
+      saveCatalog(candidate, stories);
+      assertValidDomainModel(candidate);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      validationError = error.message;
+      users.add(validationError);
+    }
+  }
+  return {
+    storyId: id,
+    removedIds: [id],
+    entityIds: [],
+    hardBlockers: [...users],
+    autoRecycle: [],
+    optionalRecycle: [],
+    rebind: [],
+    validationError,
+  };
+}
 export function deleteStoryWithCascadeMutator(
   model: DomainModelDocument,
   id: string,

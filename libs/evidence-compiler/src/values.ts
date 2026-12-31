@@ -12,7 +12,6 @@ import {
 } from '@evidence/schema';
 import { reject } from './diagnostics.js';
 import type { CompositionValue } from './composition.js';
-import type { SourceValue } from './storySources.js';
 import type { RuleValue } from './rules.js';
 
 export type Call = Extract<Expression, { kind: 'call' }>;
@@ -35,7 +34,6 @@ export type Value =
   | { tag: 'rule' | 'relationship'; id: string }
   | { tag: 'effect' }
   | CompositionValue
-  | SourceValue
   | RuleValue;
 
 export function text(pos: Position, value: Value | undefined) {

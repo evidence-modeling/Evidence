@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   initializeWorkspace,
@@ -38,57 +38,52 @@ beforeEach(async () => {
   const { document } = await readModelDirectory(
     path.join(fixtures, 'acceptance/procurement/.evidence/model'),
   );
-  const sources = storySources(document);
-  sources.businessStories.push(
+  applyStoryCatalog(document, [
+    ...authoredStories(document),
     {
-      type: 'business_story',
+      type: 'story',
       id: 'checkout',
       title: '采购付款',
       inputs: {},
       provenance: 'record',
       scenes: [
         {
-          kind: 'narrative',
-          id: 'intro',
-          sectionId: 'decide',
+          id: 'decide',
           title: '选定供应商',
-          text: '双方商量采购条件。',
+          steps: [
+            { kind: 'narrative', id: 'intro', text: '双方商量采购条件。' },
+          ],
         },
         {
-          kind: 'narrative',
-          id: 'agree',
-          sectionId: 'pay',
+          id: 'pay',
           title: '付款',
-          text: '采购员同意报价。',
-        },
-        {
-          kind: 'fulfillment',
-          id: 'purchase',
-          sectionId: 'pay',
-          title: '付款',
-          storyRef: 'payment',
-          bindings: {},
+          steps: [
+            { kind: 'narrative', id: 'agree', text: '采购员同意报价。' },
+            {
+              kind: 'reference',
+              id: 'purchase',
+              storyRef: 'payment',
+              bindings: {},
+            },
+          ],
         },
       ],
     },
     {
-      type: 'business_story',
+      type: 'story',
       id: 'draft',
       title: '询价',
       inputs: {},
       provenance: 'record',
       scenes: [
         {
-          kind: 'narrative',
           id: 'ask',
-          sectionId: 'ask',
           title: '商量',
-          text: '先了解价格。',
+          steps: [{ kind: 'narrative', id: 'ask', text: '先了解价格。' }],
         },
       ],
     },
-  );
-  applyStorySources(document, sources);
+  ]);
   await initializeWorkspace(root, document);
   output = [];
   errors = [];
@@ -103,10 +98,28 @@ async function story(...args: string[]) {
 
 describe('story command dispatch', () => {
   it('keeps authored sections, narrative-only drafts and instance replay distinct', async () => {
-    const [checkout, draft] = JSON.parse(await story('--format', 'json'));
+    const rows = JSON.parse(await story('list', '--json'));
+    const [checkout, draft, payment, query] = [
+      'checkout',
+      'draft',
+      'payment',
+      'read.context-procurement-040ffd5925d4',
+    ].map((id) => rows.find((s: { id: string }) => s.id === id));
+    expect(query.scenes[0].steps[0].operation.action).toBe('read');
+    expect(payment).toMatchObject({ id: 'payment', type: 'story' });
     expect(checkout).toMatchObject({
       id: 'checkout',
-      type: 'business_story',
+      type: 'story',
+      scenes: [
+        { id: 'decide' },
+        {
+          id: 'pay',
+          steps: [
+            { kind: 'narrative' },
+            { kind: 'reference', storyRef: 'payment' },
+          ],
+        },
+      ],
       draft: false,
       replay: {
         passed: true,
@@ -118,7 +131,11 @@ describe('story command dispatch', () => {
       },
     });
     expect(draft).toMatchObject({ id: 'draft', draft: true });
-    expect(draft).not.toHaveProperty('replay');
+    expect(draft.replay).toMatchObject({
+      status: 'narrative_only',
+      passed: false,
+      observation: 'simulation',
+    });
     for (const format of ['markdown', 'text']) {
       const content = await story('--format', format);
       expect(content).toMatch(
@@ -126,11 +143,79 @@ describe('story command dispatch', () => {
       );
       expect(content).not.toContain('第 3 幕');
       expect(content).toContain('叙事草稿');
-      expect(content).not.toMatch(/POST |GET |履约故事|查阅payment/u);
+      expect(content).not.toMatch(/领域故事|履约故事/u);
+      expect(content).toContain(query.title);
+      expect(content).toContain('POST /agreements');
     }
     expect(await story('--flow', 'draft')).not.toMatch(
       /通过|已编译|purchase#/u,
     );
+  });
+
+  it('gates only on offline replay and never passes a narrative draft', async () => {
+    const [payment] = JSON.parse(await story('verify', 'payment', '--json'));
+    expect(payment.replay).toMatchObject({
+      observation: 'simulation',
+      status: 'passed',
+      passed: true,
+    });
+    expect(payment.scenes[0].steps[0]).toMatchObject({
+      kind: 'operation',
+      operation: { action: 'create' },
+    });
+    expect(await story('verify', '--flow', 'checkout')).toContain(
+      '模拟，未请求服务',
+    );
+    for (const selection of [['draft'], []]) {
+      expect(
+        await dispatch(['story', 'verify', ...selection, '--json'], context()),
+      ).toBe(1);
+      expect(JSON.parse(output.pop()!)).toContainEqual(
+        expect.objectContaining({
+          id: 'draft',
+          replay: expect.objectContaining({
+            status: 'narrative_only',
+            passed: false,
+          }),
+        }),
+      );
+    }
+  });
+
+  it('keeps invocation overrides in the source but excludes generated roots from all actions', async () => {
+    const model = path.join(root, '.evidence/model');
+    const { document } = await readModelDirectory(model);
+    const catalog = authoredStories(document);
+    const reference = catalog.find((s) => s.id === 'checkout')!.scenes[1]!
+      .steps[1]!;
+    if (reference.kind !== 'reference')
+      throw Error('Expected a payment reference');
+    reference.overrides = { label: '预付款' };
+    applyStoryCatalog(document, catalog);
+    const helper = document.storyLayout!.generated[0]!;
+    await writeModelDirectory(model, document);
+    const rows = JSON.parse(await story('list', '--json'));
+    expect(rows.map(({ id }: { id: string }) => id).sort()).toEqual([
+      'checkout',
+      'draft',
+      'payment',
+      'read.context-procurement-040ffd5925d4',
+    ]);
+    expect(
+      rows.find(({ id }: { id: string }) => id === 'checkout').scenes[1]
+        .steps[1],
+    ).toEqual(reference);
+    for (const action of [
+      ['show', helper],
+      ['verify', helper],
+      ['simulate', helper, '--step', `${helper}#signed`],
+    ]) {
+      expect(await dispatch(['story', ...action, '--json'], context())).toBe(1);
+      expect(JSON.parse(output.pop()!)).toMatchObject({
+        passed: false,
+        error: expect.stringMatching(/未找到|FLOW_NOT_FOUND/u),
+      });
+    }
   });
 
   it('lists a missing-evidence hypothesis only for the selected issue and replays it in isolation', async () => {
@@ -165,19 +250,23 @@ describe('story command dispatch', () => {
   it('omits only the second invocation of a reused payment story', async () => {
     const model = path.join(root, '.evidence/model');
     const { document } = await readModelDirectory(model);
-    const sources = storySources(document);
-    const payment = sources.fulfillmentStories.find((s) => s.id === 'payment')!;
-    for (const step of payment.steps)
-      if (step.operation === 'issue' && step.values) delete step.values.id;
-    sources.businessStories[0]!.scenes = ['first', 'second'].map((id) => ({
-      kind: 'fulfillment',
-      id,
-      sectionId: 'pay',
-      title: '两次付款',
-      storyRef: payment.id,
-      bindings: {},
-    }));
-    applyStorySources(document, sources);
+    const sources = authoredStories(document);
+    const payment = sources.find((s) => s.id === 'payment')!;
+    for (const step of payment.scenes[0]!.steps)
+      if ('values' in step && step.values) delete step.values.id;
+    sources.find((s) => s.id === 'checkout')!.scenes = [
+      {
+        id: 'pay',
+        title: '两次付款',
+        steps: ['first', 'second'].map((id) => ({
+          kind: 'reference',
+          id,
+          storyRef: payment.id,
+          bindings: {},
+        })),
+      },
+    ];
+    applyStoryCatalog(document, sources);
     await writeModelDirectory(model, document);
     const args = ['--flow', 'checkout', '--step', 'second#requested'];
     const { evaluation } = JSON.parse(
@@ -193,16 +282,30 @@ describe('story command dispatch', () => {
       await story('--flow', 'checkout', '--format', 'json'),
     );
     expect(report.replay.passed).toBe(true);
+    expect(
+      report.replay.steps.map(
+        (step: { bindings: { use: { sceneId: string } }[] }) => [
+          ...new Set(step.bindings.map(({ use }) => use.sceneId)),
+        ],
+      ),
+    ).toEqual([
+      ['first'],
+      ['first'],
+      ['first'],
+      ['second'],
+      ['second'],
+      ['second'],
+    ]);
     expect(report.replay.results.at(-1)).toMatchObject({
       sceneId: 'second',
       stepId: 'confirmed',
     });
-    const bindings = await story('--system', '--flow', 'payment');
+    const bindings = await story('show', 'payment');
     expect(bindings).toContain('checkout/first#requested');
     expect(bindings).toContain('checkout/second#requested');
   });
 
-  it('locates real graph calls, overrides and domain operations without merging the views', async () => {
+  it('locates real graph calls, overrides and operation bindings in the same view', async () => {
     const workspace = [
       '--workspace',
       path.join(fixtures, 'regression/column-subscription'),
@@ -217,7 +320,6 @@ describe('story command dispatch', () => {
     const [domain] = JSON.parse(
       await story(
         ...workspace,
-        '--system',
         '--format',
         'json',
         '--flow',
@@ -225,10 +327,10 @@ describe('story command dispatch', () => {
       ),
     );
     expect(domain).toMatchObject({
-      type: 'domain_story',
+      type: 'story',
       id: 'column-lifecycle',
     });
-    expect(domain.steps[0].bindings).toContainEqual(
+    expect(domain.replay.steps[0].bindings).toContainEqual(
       expect.objectContaining({
         method: 'POST',
         use: expect.objectContaining({
@@ -259,10 +361,12 @@ describe('story command dispatch', () => {
     expect(result.evaluation.trigger.id).toBe(triggers[0].id);
   });
 
-  it('rejects invalid options and cross-view selection before writing', async () => {
+  it('rejects invalid options and missing roots before writing', async () => {
     for (const flags of [
       ['--format', 'yaml'],
-      ['--flow', 'payment'],
+      ['--flow', 'missing'],
+      ['show'],
+      ['show', 'checkout', '--flow', 'payment'],
       ['--system', '--flow', 'checkout'],
       ['--flow', 'checkout', '--flow', 'checkout'],
       ['--no-ai'],
@@ -284,37 +388,26 @@ describe('story command dispatch', () => {
     expect(readFileSync(exported, 'utf8')).toBe('Previous story');
   });
 
-  it('documents both views without a separate orchestration command', async () => {
+  it('documents offline actions without a separate orchestration command', async () => {
     const help = await story('--help');
     expect(help).toContain('Usage: evidence story');
     expect(help).toContain('--workspace');
     expect(help).toContain('default: markdown');
-    expect(help).toContain('--system');
+    expect(help).not.toContain('--system');
+    expect(help).toContain('list | show | verify | simulate');
     expect(help).toContain('replay.steps[].ref');
     expect(help).not.toMatch(/journey/iu);
   });
 
-  it('exports each view separately with no terminal controls', async () => {
+  it('exports a single report with no terminal controls', async () => {
     await story('--format', 'text', '--export');
-    await story(
-      '--system',
-      '--flow',
-      'payment',
-      '--format',
-      'text',
-      '--export',
-    );
     const content = readFileSync(
       path.join(root, '.evidence/stories/story.txt'),
       'utf8',
     );
-    const system = readFileSync(
-      path.join(root, '.evidence/stories/system.txt'),
-      'utf8',
-    );
     expect(content).toContain('采购付款');
-    expect(system).toContain('POST /agreements');
-    expect(system).toContain('checkout/purchase#signed');
-    expect(content + system).not.toContain('\u001b');
+    expect(content).toContain('POST /agreements');
+    expect(content).toContain('checkout/purchase#signed');
+    expect(content).not.toContain('\u001b');
   });
 });

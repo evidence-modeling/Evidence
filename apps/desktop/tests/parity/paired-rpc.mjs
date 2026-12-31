@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
+import { snapshot } from '../../scripts/recording/runtime/sources.mjs';
 import { copyFixture } from '../../scripts/recording/runtime/workspace.mjs';
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
   encoding: 'utf8',
@@ -39,12 +40,17 @@ let temporary;
 let server;
 let closed;
 try {
-  const [{ VERSION }, { createRuntimeRpcClient }, { applyStoryAnalysis }] =
-    await Promise.all([
-      import(import.meta.resolve('@evidence/protocol')),
-      import(import.meta.resolve('@evidence/runtime/rpc')),
-      import(import.meta.resolve('@evidence/model-core')),
-    ]);
+  const [
+    { VERSION },
+    { createRuntimeRpcClient },
+    { applyStoryAnalysis },
+    { storyOperation },
+  ] = await Promise.all([
+    import(import.meta.resolve('@evidence/protocol')),
+    import(import.meta.resolve('@evidence/runtime/rpc')),
+    import(import.meta.resolve('@evidence/model-core')),
+    import(import.meta.resolve('@evidence/schema')),
+  ]);
   temporary = realpathSync(mkdtempSync(join(tmpdir(), 'evidence-parity-')));
   const env = { ...process.env, HOME: temporary, USERPROFILE: temporary };
   const native = (root, ...args) =>
@@ -98,17 +104,16 @@ try {
       rmSync(file);
     }
     const stories = json('story', '--format', 'json');
-    const systems = json('story', '--system', '--format', 'json');
-    assert(stories.every(({ type }) => type === 'business_story'));
-    assert(
-      systems.every(({ type }) =>
-        ['domain_story', 'fulfillment_story'].includes(type),
-      ),
-    );
+    const { sources } = await snapshot(b);
+    assert.equal(stories.length, sources.size);
+    for (const { draft, replay, readiness, ...source } of stories) {
+      assert.equal(source.type, 'story');
+      assert.deepEqual(source, sources.get(source.id));
+    }
     const expected =
       name === 'column-subscription'
         ? stories.find(({ id }) => id === 'journey-subscribe-prepaid')
-        : systems.find(({ replay }) =>
+        : stories.find(({ replay }) =>
             replay.steps.some(({ receipt }) => receipt?.stepRef),
           );
     assert(expected, `Missing replay with receipts for ${name}`);
@@ -171,8 +176,42 @@ try {
     const published = JSON.parse(
       readFileSync(join(b, '.evidence/stories/stories.json'), 'utf8'),
     );
-    assert.deepEqual(published.businessStories, stories);
-    assert.deepEqual(published.systemStories, systems);
+    // Published reports group projections by execution role and keep route
+    // bindings on the source operation, not on each replay occurrence.
+    const reports = [...published.businessStories, ...published.systemStories];
+    assert.deepEqual(
+      reports.map(({ id }) => id),
+      stories.map(({ id }) => id),
+    );
+    const bindings = new Map();
+    for (const report of published.systemStories) {
+      for (const step of report.steps)
+        bindings.set(`${report.id}#${step.id}`, step.bindings);
+    }
+    for (const [index, report] of reports.entries()) {
+      const { title, draft, replay, readiness } = stories[index];
+      assert.equal(title, report.title);
+      assert.equal(draft, report.draft ?? false);
+      assert.deepEqual(readiness, report.readiness);
+      if (draft) {
+        assert.equal(report.replay, undefined);
+        assert.equal(replay.status, 'narrative_only');
+        assert.equal(replay.passed, false);
+        continue;
+      }
+      assert.deepEqual(replay, {
+        ...report.replay,
+        steps: report.replay.steps.map((step) =>
+          step.operation
+            ? {
+                ...step,
+                operation: storyOperation(step.operation),
+                bindings: bindings.get(`${step.storyId}#${step.sourceStepId}`),
+              }
+            : step,
+        ),
+      });
+    }
     assert.deepEqual(
       await data('delivery.diff'),
       json('diff', '--review-removals', '--format', 'json'),

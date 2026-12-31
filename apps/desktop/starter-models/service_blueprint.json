@@ -9,7 +9,8 @@
       "823aa1c3-df88-5528-9f69-21811e75575a",
       "e204b913-cea1-5230-8ade-f9077a27521d"
     ],
-    "description": "服务蓝图变种的建模起点：把蓝图里的阶段、活动与交互产物落到询价、服务合同与交付验收这一条最小链路上，供工作坊继续补充后台行为与违约补偿。"
+    "description": "服务蓝图变种的建模起点：把蓝图里的阶段、活动与交互产物落到询价、服务合同与交付验收这一条最小链路上，供工作坊继续补充后台行为与违约补偿。",
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -488,7 +489,5 @@
       "resultType": "bool"
     }
   ],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": []
+  "stories": []
 }

@@ -15,6 +15,7 @@ const baseDocument = (): DomainModelDocument => ({
   manifest: {
     type: 'fm_model',
     id: 'attribute-commands',
+    storyFormat: 2,
     name: '属性命令夹具（Attribute Commands Fixture）',
     ruleLanguage: 'CEL',
     entryContextRefs: ['e0d0675e-06b3-5915-af89-0107287723fe'],

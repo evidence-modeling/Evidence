@@ -130,7 +130,17 @@ function lowerCatalog(
       if (composition)
         throw new Error(`${story.id}: a composition must specify its calls`);
       const resource = !!story.rootEntityRef;
-      const steps = content.map((step) => resolveStep(nodes, step, resource));
+      const steps = content.map((step) => {
+        try {
+          return resolveStep(nodes, step, resource);
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          throw new Error(`${story.id}#${error.message}`, { cause: error });
+        }
+      });
+      // Records are the default in the execution index. The authored layout
+      // retains the explicit marker so saving is lossless.
+      if (story.provenance === 'record') delete story.provenance;
       if (resource)
         domainStories.push({ ...story, type: 'domain_story', steps });
       else
@@ -147,8 +157,9 @@ function lowerCatalog(
             kind: resources.has(item.storyRef) ? 'domain' : 'fulfillment',
           };
     }
+    const { contextRef: _context, rootEntityRef: _root, ...header } = story;
     businessStories.push({
-      ...story,
+      ...header,
       type: 'business_story',
       provenance: story.provenance ?? 'simulation',
       ...(composition && { assembly: composition }),

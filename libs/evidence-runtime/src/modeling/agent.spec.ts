@@ -1286,7 +1286,7 @@ it('C08 answers the three recorded questions from saved originals through fresh 
       operationId: randomUUID(),
       description: '更正已开通记录的发生时点',
       base: editorState.base,
-      program: `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(column.purchaseStory)}), "opened"), {asOf:${JSON.stringify(revised)}})`,
+      program: `ChangeStep(Step(FindStory(${JSON.stringify(column.purchaseStory)}), "opened"), {asOf:${JSON.stringify(revised)}})`,
     }),
   ).toMatchObject({ status: 'committed' });
   editor.close();
@@ -2816,7 +2816,7 @@ it('previews a replay regression but blocks both agent apply and its equivalent 
   document.stories[0]!.steps[0]!.expect = { '$.total_minor_units': 200 };
   const { root, host, responses, run } = await setup('W', document);
   const before = await workspaceFingerprint(root);
-  const program = `const sample = Step(FindFulfillmentStory("正常付款"), "sign")
+  const program = `const sample = Step(FindStory("正常付款"), "sign")
 ChangeStep(sample, {values:{quantity:3}})`;
   const execute = (base: ModelingBase, args: object) => ({
     name: 'execute',
@@ -3005,7 +3005,7 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
           base: state.base,
           intent: 'apply',
           description: '仅改申请数量',
-          program: `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(currentFocus.storyTitle)}), ${JSON.stringify(currentFocus.stepId)}), {values:{quantity:12}})`,
+          program: `ChangeStep(Step(FindStory(${JSON.stringify(currentFocus.storyTitle)}), ${JSON.stringify(currentFocus.stepId)}), {values:{quantity:12}})`,
         },
       },
     ];

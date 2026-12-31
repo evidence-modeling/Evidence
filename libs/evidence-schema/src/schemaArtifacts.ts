@@ -44,12 +44,6 @@ import {
   DisputePlaybackSchema,
 } from './model/storyReview.js';
 import { JsonObjectSchema } from './primitives/json.js';
-import {
-  BusinessStorySchema,
-  DomainStorySchema,
-  FulfillmentStorySchema,
-  StorySetSchema,
-} from './model/storySources.js';
 import { StorySchema, StoryCatalogSchema } from './model/unifiedStory.js';
 
 const schemaBase = 'https://jayclock.dev/fm/';
@@ -301,21 +295,10 @@ const contractMetadata = () => {
   metadata.add(ReadStoryStepSchema.shape.deniedActorRefs, {
     uniqueItems: true,
   });
-  const readRequiresTarget = {
-    if: { ...has('operation'), ...fields({ operation: is('read') }) },
-    then: { anyOf: [has('targetRef'), has('readKind')] },
-  };
-  const sourceSteps = fields({ steps: { items: readRequiresTarget } });
-  metadata.add(DomainStorySchema, { allOf: [sourceSteps] });
-  metadata.add(FulfillmentStorySchema, {
-    allOf: [
-      sourceSteps,
-      {
-        if: { ...has('kind'), ...fields({ kind: is('breach_branch') }) },
-        then: has('forkedFrom'),
-        else: forbids('forkedFrom'),
-      },
-    ],
+  metadata.add(StorySchema, {
+    if: { ...has('kind'), ...fields({ kind: is('breach_branch') }) },
+    then: has('forkedFrom'),
+    else: forbids('forkedFrom'),
   });
   metadata.add(StoryExpectationSchema, {
     patternProperties: { '^\\$': {} },
@@ -334,6 +317,7 @@ const compiled = z.strictObject({
   readStories: model.readStories,
   domainStories: model.domainStories,
   businessStories: model.businessStories,
+  storyLayout: model.storyLayout,
   assumptions: model.assumptions,
   disputes: model.disputes,
 });
@@ -387,16 +371,16 @@ const traceability = z.strictObject({
 
 export function generateSchemaArtifacts(): Record<string, string> {
   const entries = [
-    ['model', DomainModelManifestSchema, '履约建模法模型清单'],
+    [
+      'model',
+      DomainModelManifestSchema.required({ storyFormat: true }),
+      '履约建模法模型清单',
+    ],
     ['entity', EntityASTSchema, 'Business model entity'],
     ['relationship', RelationshipASTSchema, '履约建模法关系'],
     ['rule', RuleASTSchema, '履约建模法规则'],
     ['assumption', AssumptionSchema, 'Story assumption'],
     ['dispute-playback', DisputePlaybackSchema, 'Dispute playback'],
-    ['business-story', BusinessStorySchema, 'Business story'],
-    ['domain-story', DomainStorySchema, 'Domain system story'],
-    ['fulfillment-story', FulfillmentStorySchema, 'Fulfillment system story'],
-    ['story-set', StorySetSchema, 'Model story sources'],
     ['story', StorySchema, 'Authored story'],
     ['story-catalog', StoryCatalogSchema, 'Authored stories'],
     ['compiled-model', compiled, '履约建模法编译文档'],

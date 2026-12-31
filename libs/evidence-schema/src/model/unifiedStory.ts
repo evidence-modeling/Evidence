@@ -106,7 +106,14 @@ export const StorySchema = z
       )
       .min(1),
   })
-  .superRefine(({ scenes }, ctx) => {
+  .superRefine(({ scenes, kind, forkedFrom }, ctx) => {
+    if ((kind === 'breach_branch') !== (forkedFrom !== undefined))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['forkedFrom'],
+        message:
+          'Only breach branches declare a fork, and they must declare one',
+      });
     const sections = new Set<string>();
     const aliases = new Set<string>();
     for (const [i, scene] of scenes.entries()) {

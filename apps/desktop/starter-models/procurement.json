@@ -9,7 +9,8 @@
       "0d761f71-8776-5414-9524-fbe6f0c7298d",
       "a6373f4c-11cc-5f5f-af2f-d65bba50ecb6"
     ],
-    "description": "公对公商品采购履约起点：询价与报价、采购协议、发货/支付/开票三组履约项，以及标的物所在的商品目录上下文。"
+    "description": "公对公商品采购履约起点：询价与报价、采购协议、发货/支付/开票三组履约项，以及标的物所在的商品目录上下文。",
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -817,7 +818,5 @@
       "resultType": "bool"
     }
   ],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": []
+  "stories": []
 }

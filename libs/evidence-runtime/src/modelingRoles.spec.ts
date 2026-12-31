@@ -62,10 +62,10 @@ ${request}
 const receipt = Confirmation(invoice,"Receipt",{issuer:buyer,callbacks:[gateway],id:Id(),receipt:CapabilityOutput(gateway,"verifyPayment","receiptNumber")})
 DeclareFields(receipt,{credits:CapabilityOutput(calculator,"calculate","credit_total")})
 Reference(receipt,calculator)
-const story = FulfillmentStory("Successful subscription",{context:main, provenance:"simulation"})
-const signed = Perform(story,sale,{id:"signed",actor:buyer,target:seller,activity:"Sign",asOf:"2026-01-01T00:00:00Z",values:{id:"agreement-1"}})
-const billed = Perform(story,invoice,{id:"billed",actor:seller,target:buyer,activity:"Request payment",asOf:"2026-01-01T00:01:00Z",basedOn:[signed],values:{id:"request-1",expiredAt:"2026-01-02T00:00:00Z"}})
-Perform(story,receipt,{id:"confirmed",actor:gateway,target:buyer,activity:"Record callback",asOf:"2026-01-01T00:02:00Z",basedOn:[billed],values:{id:"receipt-1",receipt:"payment-notification",credits:42}})`,
+const story = Story("Successful subscription",{context:main, provenance:"simulation"})
+const signed = Create(story,sale,{id:"signed",actor:buyer,target:seller,activity:"Sign",asOf:"2026-01-01T00:00:00Z",values:{id:"agreement-1"}})
+const billed = Create(story,invoice,{id:"billed",actor:seller,target:buyer,activity:"Request payment",asOf:"2026-01-01T00:01:00Z",basedOn:[signed],values:{id:"request-1",expiredAt:"2026-01-02T00:00:00Z"}})
+Create(story,receipt,{id:"confirmed",actor:gateway,target:buyer,activity:"Record callback",asOf:"2026-01-01T00:02:00Z",basedOn:[billed],values:{id:"receipt-1",receipt:"payment-notification",credits:42}})`,
   );
   const gateway = entity(model, 'Payment gateway');
   const calculator = entity(model, 'Credit calculator');

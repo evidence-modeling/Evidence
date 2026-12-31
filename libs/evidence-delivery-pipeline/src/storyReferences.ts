@@ -26,7 +26,7 @@ type SystemStory = DomainStory | FulfillmentStory;
 type Source = BusinessStory | SystemStory;
 type Step = SystemStory['steps'][number];
 
-interface Binding {
+export interface StoryOperationBinding {
   operationId: string;
   method: string;
   path: string;
@@ -53,6 +53,7 @@ interface Replay extends Omit<StoryRehearsal, 'steps'> {
     stepId: string;
     ref: string;
     receipt?: StoryScene;
+    bindings?: StoryOperationBinding[];
   })[];
 }
 
@@ -69,7 +70,7 @@ interface StoryReports {
     | Omit<FulfillmentStory, 'steps'>
   ) & {
     contextLabel: string;
-    steps: (Step & StepDetail & { bindings: Binding[] })[];
+    steps: (Step & StepDetail & { bindings: StoryOperationBinding[] })[];
     replay: Replay;
     readiness?: FlowReadinessInput;
   })[];
@@ -82,7 +83,7 @@ export type StoryReport = (
 
 function operationBindings(delivery: DeliveryBundle) {
   const rels = operationRelsOf(delivery);
-  const byStep = new Map<string, Binding[]>();
+  const byStep = new Map<string, StoryOperationBinding[]>();
   for (const route of delivery.routes) {
     if (!route.operationUses) continue;
     const { method, path, operationId } = route;
@@ -103,7 +104,7 @@ export function projectStoryReports(
   model: DomainModelDocument,
   delivery: DeliveryBundle,
   readiness: readonly FlowReadinessInput[] = [],
-  selection?: { system: boolean; targetFlow?: string },
+  selection?: { targetFlow?: string; detailedReplay?: boolean },
   execution?: StoryExecutionInputs,
 ): StoryReports {
   const set = storySources(model);
@@ -116,13 +117,13 @@ export function projectStoryReports(
   );
   const selected = (story: Source) =>
     plans.has(story.id) &&
-    (!selection ||
-      (selection.system === (story.type !== 'business_story') &&
-        (selection.targetFlow === undefined ||
-          selection.targetFlow === story.id)));
+    (selection?.targetFlow === undefined || selection.targetFlow === story.id);
   const business = set.businessStories.filter(selected);
   const engineering = systems.filter(selected);
-  const bindings = engineering.length ? operationBindings(delivery) : undefined;
+  const bindings =
+    engineering.length || (selection?.detailedReplay && business.length)
+      ? operationBindings(delivery)
+      : undefined;
   const readRoles = new Map<string, readonly string[]>();
   for (const route of delivery.routes) {
     if (route.method !== 'GET') continue;
@@ -236,11 +237,28 @@ export function projectStoryReports(
             ?.steps.find((step) => step.id === (receipt?.stepId ?? stepId));
           if (step) detail = describe(storyId, step);
         }
+        let links: StoryOperationBinding[] | undefined;
+        if (selection?.detailedReplay && detail) {
+          links =
+            bindings!.get(
+              canonicalStepRef(detail.storyId, detail.sourceStepId),
+            ) ?? [];
+          // A template lists all uses; an invocation must not borrow a sibling's binding.
+          if (source.type === 'business_story') {
+            links = links.filter(
+              ({ use }) =>
+                !use.businessStoryId ||
+                (use.businessStoryId === source.id &&
+                  (!scene || use.sceneId === scene.id)),
+            );
+          }
+        }
         return {
           sceneId,
           stepId,
           ref,
           ...detail,
+          ...(links && { bindings: links }),
           ...(receipt && { receipt }),
         };
       }),
@@ -254,7 +272,9 @@ export function projectStoryReports(
       return {
         ...story,
         draft,
-        ...(draft ? {} : { replay: replay(story) }),
+        ...(draft && !selection?.detailedReplay
+          ? {}
+          : { replay: replay(story) }),
         readiness: acceptance.get(story.id),
       };
     }),
@@ -297,9 +317,14 @@ export function renderStoryReports({
 }: StoryReports) {
   return {
     'story.md':
-      renderStoryReport(businessStories, { markdown: true, system: false }) +
-      '\n',
+      renderStoryReport(businessStories, {
+        markdown: true,
+        publication: 'business',
+      }) + '\n',
     'system.md':
-      renderStoryReport(systemStories, { markdown: true, system: true }) + '\n',
+      renderStoryReport(systemStories, {
+        markdown: true,
+        publication: 'system',
+      }) + '\n',
   };
 }

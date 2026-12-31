@@ -681,6 +681,7 @@ export const DomainStorySchema = z
     ...systemHeader,
     type: z.literal('domain_story'),
     rootEntityRef: entityRef,
+    provenance: StoryProvenanceSchema.optional(),
     steps: z.array(domainStep).min(1),
   })
   .superRefine(validateSteps);

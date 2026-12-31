@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { storySources } from '@evidence/model-core';
+import { authoredStories } from '@evidence/model-core';
 import { parseRequest } from '@evidence/protocol';
-import type { StorySet } from '@evidence/schema';
+import type { Story } from '@evidence/schema';
 import { expect, it, vi } from 'vitest';
 import { createRuntimeHost } from './host.js';
 import { readWorkspaceSnapshot } from './workspaces.js';
@@ -15,7 +15,7 @@ const templates = resolve(
 
 it('persists business scenes, domain operations and fulfillment queries when creating a project', async () => {
   const templateId = 'renovation-project';
-  const source: StorySet = JSON.parse(
+  const source: { stories: Story[] } = JSON.parse(
     readFileSync(join(templates, `${templateId}.json`), 'utf8'),
   );
   const root = mkdtempSync(join(tmpdir(), 'starter-model-'));
@@ -31,16 +31,10 @@ it('persists business scenes, domain operations and fulfillment queries when cre
     );
     const { document } = await readWorkspaceSnapshot(root);
     expect(document.manifest).toMatchObject({ name: '装修项目', id: 'home' });
-    const saved = storySources(document);
-    for (const key of [
-      'businessStories',
-      'domainStories',
-      'fulfillmentStories',
-    ] as const) {
-      for (const stories of [saved[key], source[key]])
-        stories.sort((a, b) => a.id.localeCompare(b.id));
-      expect(saved[key]).toEqual(source[key]);
-    }
+    const saved = authoredStories(document);
+    for (const stories of [saved, source.stories])
+      stories.sort((a, b) => a.id.localeCompare(b.id));
+    expect(saved).toEqual(source.stories);
   } finally {
     await host.shutdown(true);
     rmSync(root, { recursive: true, force: true });

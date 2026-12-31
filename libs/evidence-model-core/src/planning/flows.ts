@@ -4,9 +4,7 @@ import {
   type DomainModelDocument,
   type DomainStoryAST,
   type DomainJourneyAST,
-  type BusinessStory,
-  type DomainStory,
-  type FulfillmentStory,
+  type Story,
 } from '@evidence/schema';
 import {
   type AuthoringCommand,
@@ -15,16 +13,44 @@ import {
   MAX_PLAN_OPERATIONS,
 } from '../changePlan.js';
 import { reject } from './diagnostics.js';
-import { storySources } from '../story/storySources.js';
+import { authoredStories } from '../story/storyCatalog.js';
 import { storyCompositions } from '../story/storySourceBusiness.js';
-import {
-  compileFulfillmentStory,
-  projectFulfillmentStory,
-} from '../story/storySourceFulfillment.js';
 
-type Source = BusinessStory | DomainStory | FulfillmentStory;
-type SourceKind = Source['type'];
-type SourceOf<K extends SourceKind> = Extract<Source, { type: K }>;
+function callInputs(story: Story) {
+  const names = new Set<string>();
+  for (const scene of story.scenes)
+    for (const step of scene.steps) {
+      if (step.kind === 'operation') return;
+      if (step.kind === 'reference')
+        for (const value of Object.values(step.bindings))
+          if (value.startsWith('input.') && !value.includes('#'))
+            names.add(value.slice(6));
+    }
+  return names;
+}
+
+/** A later call can reuse an input after an earlier call stops using it. */
+function boundSource(source: Story, previous: Story | undefined) {
+  if (
+    !previous ||
+    source.composition ||
+    previous.composition ||
+    source.provenance !== 'simulation' ||
+    !Object.keys(source.inputs).length
+  )
+    return source;
+  const prior = callInputs(previous);
+  if (!prior?.size) return source;
+  const live = callInputs(source);
+  if (!live) return source;
+  let inputs: Story['inputs'] | undefined;
+  for (const key of prior)
+    if (!live.has(key)) {
+      inputs ??= { ...source.inputs };
+      delete inputs[key];
+    }
+  return inputs ? { ...source, inputs } : source;
+}
 
 type FlowKind = 'story' | 'journey';
 /** Keep the final edit of each flow, but remember the origin of every changed step. */
@@ -37,8 +63,9 @@ export class FlowDrafts {
   >();
   private readonly positions = new Map<string, Map<string, CommandOrigin>>();
   private readonly reserved = new Map<string, string>();
-  private sources?: Map<string, Source>;
+  private sources?: Map<string, Story>;
   private readonly sourceEdits = new Map<string, CommandOrigin>();
+  private readonly priorSources = new Map<string, Story>();
   private readonly removed = new Set<string>();
   constructor(
     private readonly model: DomainModelDocument,
@@ -48,70 +75,33 @@ export class FlowDrafts {
     this.journeys = new Map(storyCompositions(model).map((j) => [j.id, j]));
   }
   private sourceIndex() {
-    if (!this.sources) {
-      const set = storySources(this.model);
-      this.sources = new Map<string, Source>();
-      for (const group of [
-        set.businessStories,
-        set.domainStories,
-        set.fulfillmentStories,
-      ])
-        for (const item of group) this.sources.set(item.id, item);
-    }
-    return this.sources;
+    return (this.sources ??= new Map(
+      authoredStories(this.model).map((s) => [s.id, s]),
+    ));
   }
-  source<K extends SourceKind>(kind: K, id: string): SourceOf<K> | undefined {
+  source(id: string) {
     if (this.removed.has(id)) return;
-    const pending = this.writes.get(id)?.command;
-    if (kind === 'fulfillment_story' && pending?.op === 'story') {
-      const read = this.model.readStories.find(
-        (r) => r.fulfillmentStoryRef === id,
-      );
-      return projectFulfillmentStory(pending.story, read) as SourceOf<K>;
-    }
     const item = this.sourceIndex().get(id);
-    if (item?.type !== kind) return;
-    if (!this.reserved.has(id)) this.reads.add(id);
-    return item as SourceOf<K>;
+    if (item && !this.reserved.has(id)) this.reads.add(id);
+    return item;
   }
-  findSource<K extends SourceKind>(
-    at: CommandOrigin,
-    kind: K,
-    title: string,
-  ): SourceOf<K> {
-    const ids = new Set<string>();
-    for (const item of this.sourceIndex().values()) {
-      if (
-        item.type === kind &&
-        item.title === title &&
-        !this.removed.has(item.id) &&
-        !this.writes.has(item.id)
-      )
-        ids.add(item.id);
-    }
-    if (kind === 'fulfillment_story')
-      for (const item of this.stories.values())
-        if (item.title === title) ids.add(item.id);
-    if (ids.size !== 1)
+  findSource(at: CommandOrigin, title: string) {
+    const matches = [...this.sourceIndex().values()].filter(
+      (item) => item.title === title && !this.removed.has(item.id),
+    );
+    if (matches.length !== 1)
       reject(
         at,
-        ids.size ? 'identity.ambiguous' : 'flow.notFound',
+        matches.length ? 'identity.ambiguous' : 'flow.notFound',
         `无法唯一定位「${title}」。`,
-        [...ids],
-        ids.size > 1,
+        matches.map((s) => s.id),
+        matches.length > 1,
       );
-    const [id] = ids;
-    this.reads.add(id);
-    return this.source(kind, id)!;
+    return this.source(matches[0].id)!;
   }
-  newSourceId(at: CommandOrigin, kind: SourceKind, title: string) {
+  private uniqueTitle(at: CommandOrigin, title: string, id?: string) {
     for (const item of this.sourceIndex().values())
-      if (
-        item.type === kind &&
-        item.title === title &&
-        !this.removed.has(item.id) &&
-        !this.writes.has(item.id)
-      )
+      if (item.id !== id && item.title === title && !this.removed.has(item.id))
         reject(
           at,
           'identity.ambiguous',
@@ -119,43 +109,27 @@ export class FlowDrafts {
           undefined,
           true,
         );
-    if (kind === 'fulfillment_story') return this.newId(at, 'story', title);
-    return this.allocate(
-      kind === 'business_story' ? 'business' : 'domain',
-      title,
-    );
   }
-  private indexFulfillment(source: FulfillmentStory) {
-    const { owner } = compileFulfillmentStory(source, undefined);
-    // Query-only stories have no issue index yet. A later Perform can start one.
-    this.stories.set(
-      source.id,
-      owner ?? {
-        id: source.id,
-        title: source.title,
-        type: 'story',
-        kind: source.kind ?? 'primary',
-        primaryContextRef: source.contextRef,
-        steps: [],
-        prerequisites: source.prerequisites,
-        forkedFrom: source.forkedFrom,
-        fixtures: source.fixtures,
-        provenance: source.provenance,
-        inputs: Object.entries(source.inputs).map(([id, entityRef]) => ({
-          id,
-          entityRef,
-        })),
-      },
-    );
+  newSourceId(at: CommandOrigin, title: string) {
+    this.uniqueTitle(at, title);
+    return this.allocate('story', title);
   }
-  saveSource(at: CommandOrigin, source: Source, step?: string) {
-    if (this.removed.has(source.id))
-      reject(at, 'change.conflict', '不能修改已移除的故事。');
-    if (source.type === 'fulfillment_story') {
-      this.assertWritable(at, 'story', source.id);
-      this.indexFulfillment(source);
-      this.writes.delete(source.id);
-    }
+  saveSource(at: CommandOrigin, source: Story, step?: string) {
+    if (this.removed.has(source.id) || this.writes.has(source.id))
+      reject(at, 'change.conflict', '不能修改已移除的故事或混用两种编辑方式。');
+    const previous = this.sourceIndex().get(source.id);
+    if (!previous && !this.reserved.has(source.id))
+      reject(at, 'reference.invalid', '只能修改已创作的故事。');
+    if (previous?.provenance === 'record')
+      reject(at, 'story.provenance', '不能用模拟草稿改写真实记录。');
+    if (previous && source.title !== previous.title)
+      this.uniqueTitle(at, source.title, source.id);
+    if (
+      previous &&
+      !this.sourceEdits.has(source.id) &&
+      Object.keys(previous.inputs).length
+    )
+      this.priorSources.set(source.id, previous);
     this.sourceIndex().set(source.id, source);
     this.sourceEdits.set(source.id, at);
     if (step) this.locateStep(source.id, step, at);
@@ -170,10 +144,6 @@ export class FlowDrafts {
     return kind === 'story' ? this.stories : this.journeys;
   }
   resolve(at: CommandOrigin, kind: FlowKind, id: string) {
-    if (kind === 'story' && !this.stories.has(id)) {
-      const source = this.source('fulfillment_story', id);
-      if (source) this.indexFulfillment(source);
-    }
     const entry = this.entries(kind).get(id);
     if (!entry)
       reject(
@@ -185,12 +155,8 @@ export class FlowDrafts {
     return entry;
   }
   find(at: CommandOrigin, kind: FlowKind, title: string) {
-    if (kind === 'story') {
-      const source = this.findSource(at, 'fulfillment_story', title);
-      return this.resolve(at, kind, source.id);
-    }
-    const entries = this.journeys.values();
-    const matches: DomainJourneyAST[] = [];
+    const entries = this.entries(kind).values();
+    const matches: (DomainJourneyAST | DomainStoryAST)[] = [];
     for (const entry of entries) if (entry.title === title) matches.push(entry);
     if (matches.length !== 1)
       reject(
@@ -242,22 +208,6 @@ export class FlowDrafts {
     const entry = entries.get(id);
     if (!entry) reject(at, 'flow.notFound', '找不到此履约故事或业务故事装配。');
     if (entry.title === title) return;
-    if (kind === 'story') {
-      for (const other of this.sourceIndex().values())
-        if (
-          other.type === 'fulfillment_story' &&
-          other.title === title &&
-          !this.removed.has(other.id) &&
-          !this.writes.has(other.id)
-        )
-          reject(
-            at,
-            'identity.ambiguous',
-            `「${title}」已存在。`,
-            undefined,
-            true,
-          );
-    }
     for (const other of entries.values()) {
       if (other.id !== id && other.title === title)
         reject(
@@ -269,9 +219,7 @@ export class FlowDrafts {
         );
     }
     if (!('steps' in entry)) this.saveJourney(at, { ...entry, title });
-    else if (this.writes.has(id)) this.saveStory(at, { ...entry, title });
-    else
-      this.saveSource(at, { ...this.source('fulfillment_story', id)!, title });
+    else this.saveStory(at, { ...entry, title });
   }
   remove(at: CommandOrigin, kind: FlowKind, id: string) {
     if (this.writes.has(id) || this.sourceEdits.has(id))
@@ -280,13 +228,21 @@ export class FlowDrafts {
         'change.conflict',
         '不能移除当前稿中新增或已变更的故事或装配。',
       );
-    if (!this.entries(kind).delete(id))
-      reject(at, 'flow.notFound', '找不到此履约故事或业务故事装配。');
+    if (kind === 'story') {
+      if (!this.source(id)) reject(at, 'flow.notFound', '找不到此故事。');
+      this.stories.delete(id);
+      this.journeys.delete(id);
+    } else if (!this.journeys.delete(id))
+      reject(at, 'flow.notFound', '找不到此故事装配。');
     this.removed.add(id);
   }
   private assertWritable(at: CommandOrigin, kind: FlowKind, id: string) {
-    if (this.removed.has(id))
-      reject(at, 'change.conflict', '不能修改当前稿中已移除的故事或装配。');
+    if (
+      this.removed.has(id) ||
+      this.sourceEdits.has(id) ||
+      this.model.storyLayout?.generated.includes(id)
+    )
+      reject(at, 'change.conflict', '不能修改已移除、已编辑或自动生成的故事。');
     const other = kind === 'story' ? 'journey' : 'story';
     if (this.entries(other).has(id) || this.reserved.get(id) === other)
       reject(
@@ -297,33 +253,11 @@ export class FlowDrafts {
   }
   saveStory(at: CommandOrigin, story: DomainStoryAST, step?: string) {
     this.assertWritable(at, 'story', story.id);
-    const previous = this.model.readStories.some(
-      (s) => s.fulfillmentStoryRef === story.id,
-    )
-      ? this.sourceIndex().get(story.id)
-      : this.sources?.get(story.id);
-    if (
-      previous?.type === 'fulfillment_story' &&
-      (this.sourceEdits.has(story.id) ||
-        previous.steps.some((s) => s.operation !== 'issue'))
-    ) {
-      const projected = projectFulfillmentStory(story);
-      const issues = new Map(projected.steps.map((s) => [s.id, s]));
-      const steps = previous.steps.flatMap((s) => {
-        if (s.operation !== 'issue') return [s];
-        const next = issues.get(s.id);
-        issues.delete(s.id);
-        return next ? [next] : [];
-      });
-      steps.push(...issues.values());
-      this.saveSource(at, { ...previous, ...projected, steps });
-    } else {
-      this.stories.set(story.id, story);
-      this.writes.set(story.id, {
-        origin: at,
-        command: { op: 'story', story },
-      });
-    }
+    this.stories.set(story.id, story);
+    this.writes.set(story.id, {
+      origin: at,
+      command: { op: 'story', story },
+    });
     if (step) this.locateStep(story.id, step, at);
   }
   private locateStep(id: string, step: string, at: CommandOrigin) {
@@ -343,26 +277,23 @@ export class FlowDrafts {
   appendTo(commands: PlannedCommand<AuthoringCommand>[], writes: Set<string>) {
     // Stage all scene providers together before the assemblies that consume them.
     if (this.sourceEdits.size) {
-      const sources: Source[] = [];
+      const sources: Story[] = [];
       const origins = new Map<string, CommandOrigin>();
       for (const [id, origin] of this.sourceEdits) {
         const source = this.sourceIndex().get(id)!;
-        if (
-          !(source.type === 'business_story' ? source.scenes : source.steps)
-            .length
-        )
-          reject(
-            origin,
-            'story.empty',
-            '业务故事至少需要一幕，系统故事至少需要一个操作。',
-          );
+        if (!source.scenes.length)
+          reject(origin, 'story.empty', '故事至少需要一个步骤。');
         if (commands.length + sources.length >= MAX_PLAN_OPERATIONS)
           reject(
             origin,
             'limit.operations',
             `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
           );
-        sources.push(source);
+        sources.push(
+          this.positions.has(id)
+            ? boundSource(source, this.priorSources.get(id))
+            : source,
+        );
         origins.set(id, origin);
         for (const [step, at] of this.positions.get(id) ?? [])
           origins.set(canonicalStepRef(id, step), at);

@@ -5,6 +5,11 @@ import { createFinanceReplayFixture } from '../testing/modelFixture.js';
 import { storySources } from './storySources.js';
 import { storyExecutionPlans } from './executionPlan.js';
 import { createStoryIndex } from './flowStoryProjector.js';
+import { diffDomainModels } from '../diff/modelDiff.js';
+import {
+  parseModelSourceFiles,
+  serializeDomainModel,
+} from '../adapters/modelSourceFiles.js';
 import {
   applyStoryCatalog,
   authoredStories,
@@ -73,6 +78,22 @@ it('keeps payment instances local without serializing generated overrides as new
       (c) => plans.find((p) => p.storyId === c.storyRef)?.authored,
     ),
   ).toEqual([false, false]);
+  const { document, issues } = parseModelSourceFiles(
+    serializeDomainModel(model),
+  );
+  expect(issues).toEqual([]);
+  expect(authoredStories(document)).toEqual(sources);
+  const second = sources[0]!.scenes[0]!.steps[1]!;
+  if (second.kind !== 'reference') throw Error('Missing second call');
+  second.overrides = { steps: { [pay.id]: { values: { quantity: 3 } } } };
+  applyStoryCatalog(document, sources);
+  expect(
+    diffDomainModels(model, document).stories.filter(
+      (s) => s.changeType !== 'unchanged',
+    ),
+  ).toEqual([
+    expect.objectContaining({ id: 'split', changedStepIds: ['balance'] }),
+  ]);
 });
 
 it('keeps authored prose and inline operations together when editing a projected story', () => {

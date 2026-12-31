@@ -104,12 +104,14 @@ export {
 } from './keyData/keyDataLedger.js';
 
 export {
+  LEGACY_MODEL_STORY_TREES,
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
   MODEL_STORY_SOURCE_TREES,
   RETIRED_MODEL_STORY_TREES,
   modelSourcePaths,
+  parseLegacyModelSourceFiles,
   parseModelSourceFiles,
   parseSourceDocument,
   serializeDomainModel,

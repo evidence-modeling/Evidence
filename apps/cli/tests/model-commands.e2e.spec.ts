@@ -39,6 +39,13 @@ it('initializes an existing directory explicitly and refuses to replace it', asy
     stderr: expect.stringContaining('WORKSPACE_NOT_FOUND'),
   });
   await run(['init', '--name', 'Example']);
+  const manifest = JSON.parse(
+    await readFile(path.join(root, '.evidence/model/model.json'), 'utf8'),
+  );
+  expect(manifest.storyFormat).toBe(2);
+  expect(
+    JSON.parse((await run(['migrate', '--dry-run', '--json'])).stdout),
+  ).toMatchObject({ status: 'current' });
   const { stdout } = await run(['inspect', '--json']);
   expect(JSON.parse(stdout)).toMatchObject({
     modelName: 'Example',

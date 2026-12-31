@@ -1,0 +1,51 @@
+{
+  "id": "read.context-custom-design-bidding-d563bd7227de",
+  "title": "查阅两轮定制设计后签约开工 · 定制装修磋商",
+  "inputs": {},
+  "origin": "ai_derived",
+  "prerequisites": [
+    {
+      "storyId": "custom-design"
+    }
+  ],
+  "type": "story",
+  "contextRef": "2a3e46fc-218f-5121-a7ee-1b61ccf06970",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "查阅两轮定制设计后签约开工 · 定制装修磋商",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "add85db1-ef8e-5043-95e0-8f73932cdf00",
+          "objectRef": "e6be410d-cc32-5ea6-9173-bde42eec7935",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "custom-design-custom-design-bidding#revised-design"
+        },
+        {
+          "kind": "operation",
+          "id": "get-2",
+          "activity": "get-2",
+          "actorRef": "06a3e503-e8c7-55de-b8aa-fdeeda9eca56",
+          "objectRef": "e6be410d-cc32-5ea6-9173-bde42eec7935",
+          "sequence": 2,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "custom-design-custom-design-bidding#revised-design"
+        }
+      ]
+    }
+  ]
+}

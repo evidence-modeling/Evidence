@@ -92,7 +92,7 @@ const tools = [
   ),
   tool(
     'inspect',
-    'Use {view:"sources",ref,fields?,depth:0,limit?} for one known step (omit depth for upstream proof); sources.focus gives neighboring step refs. Use {view:"search",query,ref?,limit?} to find a named object, or {view:"outline",ref,limit?} for a flow. For continuation use {view:"detail",ref} on the story: scene and operation items carry stable IDs. Copy live {kind,id} refs and pagination cursor exactly.',
+    'Use {view:"sources",ref,fields?,depth:0,limit?} for one known step (omit depth for upstream proof); sources.focus gives neighboring step refs. Use {view:"search",query,ref?,limit?} to find a named object, or {view:"outline",ref,limit?} for a flow. For continuation use {view:"detail",ref} on the story: scene and operation items carry stable IDs, including calls and CRUD options. Copy live {kind,id} refs and pagination cursor exactly.',
     allModes,
     ModelingInspectRequestSchema,
     ModelingInspectResponseSchema,
@@ -100,7 +100,7 @@ const tools = [
   ),
   tool(
     'execute',
-    'Submit local EML: {operationId,base,description,intent:"apply"|"preview",program}. Separate statements with newlines, never semicolons. For story syntax read eml/scenes. Preview and incomplete drafts are not verified evidence. Use requireRehearsal:true on apply to check for new gaps before approval or saving. For a failed draft replace program with editId,editVersion,edits:[{find,replace}]. Never resend an unknown write.',
+    'Submit local EML: {operationId,base,description,intent:"apply"|"preview",program}. Separate statements with newlines, never semicolons. Use Story or FindStory with Narrate, Call and Create/Read/Update/Delete. See eml/scenes. Preview and incomplete drafts are not verified evidence. Use requireRehearsal:true on apply to check for new gaps before approval or saving. For a failed draft replace program with editId,editVersion,edits:[{find,replace}]. Never resend an unknown write.',
     writeModes,
     ModelingExecuteRequestSchema,
     ModelingExecuteResponseSchema,

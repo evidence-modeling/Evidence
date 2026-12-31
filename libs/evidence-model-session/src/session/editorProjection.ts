@@ -5,6 +5,7 @@ import {
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import { freeze } from 'immer';
+import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { ModelSessionEvent } from './types.js';
 import {
@@ -16,7 +17,7 @@ import {
   type SelectionActions,
 } from './modelSelection.js';
 import type {
-  analyzeStoryDeleteImpact,
+  StoryDeleteImpact,
   StoryDeleteOptions,
 } from '../mutations/storyCascadeGc.js';
 import type { OperatorCommand } from '../operators/registry.js';
@@ -38,7 +39,7 @@ export type EditorClient = EditorView & {
   deleteImpact: (
     storyId: string,
     options: StoryDeleteOptions,
-  ) => Promise<ReturnType<typeof analyzeStoryDeleteImpact>>;
+  ) => Promise<StoryDeleteImpact>;
   requestEdit: (
     command: OperatorCommand,
     options?: { expectedRevision: number },
@@ -134,6 +135,15 @@ export function createEditorProjection<Port extends EditorPort>(
   const getGraph = () => (graph ??= createDomainGraph(state.document));
   const selection = createModelSelection(getGraph, emit);
   function normalize(snapshot: EditorSnapshot): EditorSnapshot {
+    assertStorySnapshot(snapshot.document);
+    for (const checkpoint of snapshot.checkpoints) {
+      if (
+        checkpoint.storyFormat !== 2 ||
+        checkpoint.beforeDocument.manifest.storyFormat !== 2 ||
+        checkpoint.afterDocument.manifest.storyFormat !== 2
+      )
+        throw new Error('检查点的故事格式不兼容。');
+    }
     const document = freeze(snapshot.document, true);
     if (snapshot.flows) freeze(snapshot.flows, true);
     return {

@@ -13,6 +13,7 @@ const document = (): DomainModelDocument => ({
   manifest: {
     type: 'fm_model',
     id: 'fulfillment-pair',
+    storyFormat: 2,
     name: '履约配对夹具（Fulfillment Pair Fixture）',
     ruleLanguage: 'CEL',
     entryContextRefs: ['e0d0675e-06b3-5915-af89-0107287723fe'],

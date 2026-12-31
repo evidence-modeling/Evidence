@@ -1,0 +1,115 @@
+{
+  "id": "happy-path",
+  "title": "顺畅履约",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "escrow-signing"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "a61db0cc-296c-553a-8614-66972d4c340a",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "顺畅履约",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "step-5",
+          "activity": "就「支付首期生产预付款」发起",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "b851034d-a82f-5901-b364-25158d819df6",
+          "asOf": "2026-01-05T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "advance_amount": {
+              "minorUnits": 30000000,
+              "currency": "CNY"
+            },
+            "expired_at": "2026-01-07T18:00:00Z"
+          },
+          "basedOn": ["procurement-signing#step-3", "escrow-signing#step-4"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        },
+        {
+          "kind": "operation",
+          "id": "step-6",
+          "activity": "就「支付首期生产预付款」出具",
+          "actorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88",
+          "objectRef": "2494b2a8-bbed-5cff-805e-016471be8400",
+          "asOf": "2026-01-06T09:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "confirmed_amount": {
+              "minorUnits": 30000000,
+              "currency": "CNY"
+            }
+          },
+          "basedOn": ["step-5"],
+          "targetActorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe"
+        },
+        {
+          "kind": "operation",
+          "id": "step-7",
+          "activity": "就「完成整机出厂与航运交付」发起",
+          "actorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88",
+          "objectRef": "71b1c7b5-ecf9-58b5-bad3-6e3593bb3f7d",
+          "asOf": "2026-01-07T09:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "shipped_units_count": 2,
+            "expired_at": "2026-02-10T09:00:00Z"
+          },
+          "basedOn": ["step-6"],
+          "targetActorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe"
+        },
+        {
+          "kind": "operation",
+          "id": "step-8",
+          "activity": "就「完成整机出厂与航运交付」出具",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "51f1ebfe-e665-56b2-8099-f86eaa23bf53",
+          "asOf": "2026-02-09T09:00:00Z",
+          "sequence": 4,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "port_arrival_status": "已到港"
+          },
+          "basedOn": ["step-7"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        },
+        {
+          "kind": "operation",
+          "id": "step-9",
+          "activity": "登记",
+          "actorRef": "cc200709-d1f7-567e-b2c6-1f37e64be6fe",
+          "objectRef": "58e3b3d7-1505-556a-b5f1-fd1b86e5d899",
+          "asOf": "2026-02-10T10:00:00Z",
+          "sequence": 5,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "passed_safety_checks": true,
+            "iso_standard_code": "ISO-10218"
+          },
+          "basedOn": ["step-8"],
+          "targetActorRef": "b56e5141-d902-5a05-a3f8-c809ad9b0c88"
+        }
+      ]
+    }
+  ]
+}

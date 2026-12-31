@@ -146,6 +146,21 @@ function createCli(context: CommandContext): CAC {
     );
   cli
     .command(
+      'migrate',
+      'Migrate saved stories to format 2 and regenerate delivery',
+    )
+    .option(
+      '--dry-run',
+      'Preview files, references, cases and blockers without writing',
+    )
+    .option('--rollback', 'Restore the backup from a previous migration')
+    .option('--json', 'Machine-readable migration report')
+    // Like export, this loads delivery services that static check must not import.
+    .action(async (options: CommandOptions) =>
+      (await import('./commands/migrate.js')).migrateCommand(options, context),
+    );
+  cli
+    .command(
       'inspect-plan',
       'Read resolved calls and assertions from a published acceptance plan',
     )
@@ -208,34 +223,36 @@ function createCli(context: CommandContext): CAC {
     );
   cli
     .command(
-      'story [action]',
-      'Read business stories by act or simulate a what-if scenario',
-    )
-    .option(
-      '--system',
-      'Show domain and fulfillment stories with operation bindings',
+      'story [action] [id]',
+      'List authored stories, show a story, verify offline or simulate a what-if (list | show | verify | simulate; no HTTP requests)',
     )
     .option(
       '--flow <id>',
-      'Exact story ID in the selected view (required for simulate)',
+      'Exact story ID instead of a positional ID (required for show and simulate)',
     )
     .option(
       '--step <ref>',
       'For simulate: copy replay.steps[].ref from --format json',
     )
     .option('--trigger <id>', 'What-if trigger ID (omit to list choices)')
-    .option('--json', 'Emit structured simulation results and errors')
+    .option('--json', 'Emit structured results and errors')
     .option('--format <type>', 'Output format: markdown | json | text', {
       default: 'markdown',
     })
     .option('--export', 'Write to .evidence/stories')
     .option('--compact', 'Compact stories (single-line JSON)')
-    .action(async (action: string | undefined, options: CommandOptions) =>
-      (await import('./commands/story.js')).storyCommand(
-        options,
-        context,
-        action,
-      ),
+    .action(
+      async (
+        action: string | undefined,
+        id: string | undefined,
+        options: CommandOptions,
+      ) =>
+        (await import('./commands/story.js')).storyCommand(
+          options,
+          context,
+          action,
+          id,
+        ),
     );
   const acceptanceOptions = (command: Command) =>
     command

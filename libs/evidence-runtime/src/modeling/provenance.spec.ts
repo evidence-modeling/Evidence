@@ -72,12 +72,12 @@ it('preserves simulated samples on disk and through source references, rule outp
 const buyer = FindRole(c, "买方")
 const seller = FindRole(c, "卖方")
 const contract = FindEvidence(c, "采购合同")
-const s = FulfillmentStory("模拟采购", {context:c, provenance:"simulation"})
-Perform(s, contract, {id:"sign", actor:buyer, target:seller, activity:"签署", narration:"买卖双方签署了一份示例采购合同。", asOf:"2026-01-01T00:00:00Z", values:{id:"example-order", quantity:3}})
-const follow = FindFulfillmentStory("采购回放")
+const s = Story("模拟采购", {context:c, provenance:"simulation"})
+Create(s, contract, {id:"sign", actor:buyer, target:seller, activity:"签署", narration:"买卖双方签署了一份示例采购合同。", asOf:"2026-01-01T00:00:00Z", values:{id:"example-order", quantity:3}})
+const follow = FindStory("采购回放")
 const instance = Use(follow, s, {as:"sample", through:s.sign})
-Perform(follow, FindEvidence(c,"付款请求"), {id:"request", actor:seller, target:buyer, activity:"发起", asOf:"2026-01-01T00:15:00Z", basedOn:[instance.sign], values:{id:"example-request", expiredAt:"2026-01-01T01:00:00Z", requestedMinorUnits:300}})
-Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签署", provenance:"simulation", asOf:"2026-01-01T01:00:00Z", values:{id:"other-order", quantity:7}})`;
+Create(follow, FindEvidence(c,"付款请求"), {id:"request", actor:seller, target:buyer, activity:"发起", asOf:"2026-01-01T00:15:00Z", basedOn:[instance.sign], values:{id:"example-request", expiredAt:"2026-01-01T01:00:00Z", requestedMinorUnits:300}})
+Create(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签署", provenance:"simulation", asOf:"2026-01-01T01:00:00Z", values:{id:"other-order", quantity:7}})`;
     const applied = await host.port.call('execute', {
       base: state.base,
       intent: 'apply',

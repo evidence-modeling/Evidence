@@ -1,0 +1,135 @@
+{
+  "id": "author-contract-onboarding",
+  "title": "作者签约、预付款与首章交付",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "author-proposal-channel"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "661f9284-d088-533a-b1f7-0e6bc9e225c2",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "作者签约、预付款与首章交付",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "sign-author",
+          "activity": "签署",
+          "actorRef": "02bc0b92-4ba9-5fb9-91ed-0e11a40f9688",
+          "objectRef": "9caeefc3-5421-5800-936a-9f5a1b8db802",
+          "asOf": "2026-08-06T09:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-sign-author",
+            "column_id": "column-system-design",
+            "planned_chapters": 30,
+            "advance_minor": 1500,
+            "royalty_rate_bps": 3000,
+            "breach_penalty_minor": 10000,
+            "settlement_cycle_days": 30
+          },
+          "basedOn": [
+            "author-proposal-channel#sample-approved",
+            "author-proposal-channel#register-column"
+          ],
+          "targetActorRef": "db6fc3af-2923-59dd-8d9a-4f2f62b0586e",
+          "narration": "立项策划编辑接受选题提案作者提交的第2版《试写大纲与样稿》，签署《作者创作协议书》。双方约定预付稿费15元、分成比例30%、断更违约金100元。",
+          "pathParameters": {
+            "sampleManuscriptId": {
+              "stepRef": "author-proposal-channel#sample-approved",
+              "jsonpath": "$.id"
+            }
+          }
+        },
+        {
+          "kind": "operation",
+          "id": "request-advance",
+          "activity": "提交",
+          "actorRef": "0a3d30d1-8b0d-5947-827e-087e487c0003",
+          "objectRef": "2fcaefe7-857a-5c2c-8cc4-a01a83b65119",
+          "asOf": "2026-08-06T10:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-request-advance"
+          },
+          "basedOn": ["sign-author"],
+          "targetActorRef": "11f5265c-d1c6-566f-a963-c40e60f64626",
+          "narration": "签约作者依协议向平台签约方提交《预付稿费申请》，应收预付款自动核算为15元。"
+        },
+        {
+          "kind": "operation",
+          "id": "pay-advance",
+          "activity": "出具",
+          "actorRef": "11f5265c-d1c6-566f-a963-c40e60f64626",
+          "objectRef": "052d19e6-cf20-5983-b576-c86b86b5be5d",
+          "asOf": "2026-08-06T12:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-pay-advance",
+            "paid_minor": 1500
+          },
+          "basedOn": ["request-advance"],
+          "targetActorRef": "0a3d30d1-8b0d-5947-827e-087e487c0003",
+          "narration": "平台签约方向签约作者支付15元预付稿费并出具《预付稿费支付凭证》，后续结算分成时须先抵扣该笔预付款。"
+        },
+        {
+          "kind": "operation",
+          "id": "request-ch1",
+          "activity": "发出",
+          "actorRef": "11f5265c-d1c6-566f-a963-c40e60f64626",
+          "objectRef": "8e037162-f67a-523a-bef6-583816db1dea",
+          "asOf": "2026-08-07T09:00:00Z",
+          "sequence": 4,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-request-ch1",
+            "chapter_id": "chapter-sd-01",
+            "chapter_index": 1
+          },
+          "basedOn": [
+            "sign-author",
+            "author-proposal-channel#register-chapter"
+          ],
+          "targetActorRef": "0a3d30d1-8b0d-5947-827e-087e487c0003",
+          "narration": "平台签约方围绕领域章节标的向签约作者发出第1章的《章节交稿申请》，交稿窗口7天。"
+        },
+        {
+          "kind": "operation",
+          "id": "deliver-ch1",
+          "activity": "出具",
+          "actorRef": "0a3d30d1-8b0d-5947-827e-087e487c0003",
+          "objectRef": "fb3a4778-e8bc-5d25-b693-347e8cf0fbee",
+          "asOf": "2026-08-08T15:00:00Z",
+          "sequence": 5,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-deliver-ch1"
+          },
+          "basedOn": [
+            "request-ch1",
+            "author-proposal-channel#register-chapter"
+          ],
+          "targetActorRef": "11f5265c-d1c6-566f-a963-c40e60f64626",
+          "narration": "签约作者按期完成第1章文稿创作并落入专栏出版领域标的，出具《章节交稿确认》。"
+        }
+      ]
+    }
+  ]
+}

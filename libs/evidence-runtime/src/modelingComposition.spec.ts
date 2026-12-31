@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
-import { evaluateScenario } from '@evidence/fulfillment';
+import { evaluateScenario, rehearseStory } from '@evidence/fulfillment';
 import {
   replaceStoryCompositions,
   storyCompositions,
@@ -59,9 +59,9 @@ it('publishes a new EML story and a renamed journey even when the journey owns t
   const saved = apply(
     session,
     `const c = FindContext("采购合同上下文")
-const s = FulfillmentStory("Payment", {context:c, provenance:"simulation"})
-Perform(s, FindEvidence(c,"采购合同"), {id:"sign",actor:FindRole(c,"买方"),target:FindRole(c,"卖方"),activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{quantity:1,id:"new-contract"}})
-Change(FindAssembly("付款旅程"),{label:"新版旅程"})`,
+const s = Story("Payment", {context:c, provenance:"simulation"})
+Create(s, FindEvidence(c,"采购合同"), {id:"sign",actor:FindRole(c,"买方"),target:FindRole(c,"卖方"),activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{quantity:1,id:"new-contract"}})
+Change(FindStory("付款旅程"),{label:"新版旅程"})`,
   );
   expect(saved.stories.find(({ title }) => title === 'Payment')).toMatchObject({
     id: expect.not.stringMatching(/^story\.payment$/),
@@ -94,14 +94,14 @@ it('S2: saves two instances of one authored story, reopens and resolves the orig
 const actor = FindRole(domain, ${label(sign.actorRef)})
 const target = FindRole(domain, ${label(sign.targetActorRef!)})
 const terms = FindEvidence(domain, ${label(sign.workObjectRef)})
-const payment = FindFulfillmentStory(${JSON.stringify(payment.title)})
+const payment = FindStory(${JSON.stringify(payment.title)})
 Expose(payment, {confirm: payment.confirm})
-const root = FulfillmentStory("两次独立付款", {context: domain, provenance:"simulation"})
+const root = Story("两次独立付款", {context: domain, provenance:"simulation"})
 Use(root, payment, {as: "a", through: payment.confirm})
 Use(root, payment, {as: "b", through: payment.confirm})
-Perform(root, terms, {id: "later-a", actor: actor, target: target, activity: "签署", asOf: "2026-01-01T04:00:00Z", values: {quantity: 1, id: "later-a"}})
-Perform(root, terms, {id: "later-b", actor: actor, target: target, activity: "签署", asOf: "2026-01-01T04:00:00Z", values: {quantity: 1, id: "later-b"}})
-const assembly = AssembleBusinessStory("两次付款回放", root)`;
+Create(root, terms, {id: "later-a", actor: actor, target: target, activity: "签署", asOf: "2026-01-01T04:00:00Z", values: {quantity: 1, id: "later-a"}})
+Create(root, terms, {id: "later-b", actor: actor, target: target, activity: "签署", asOf: "2026-01-01T04:00:00Z", values: {quantity: 1, id: "later-b"}})
+const assembly = Story("两次付款回放", {rootStory:root})`;
   const source = `${setup}
 Use(assembly, payment, {at: "b", through: payment.confirm, overrides: {timeShift: "PT2H", steps: {sign: {values: {id: "contract-18"}}, request: {values: {id: "request-18"}}, confirm: {values: {paidMinorUnits: 100}}}}})`;
   const implicit = `${setup}\nUse(assembly, payment, {at: "b"})`;
@@ -145,7 +145,7 @@ Use(assembly, payment, {at: "b", through: payment.confirm, overrides: {timeShift
     subject: owner,
     handles: refs.handles(originalVersion, original.manifest.id, owner),
   };
-  const reuse = `const root = FindFulfillmentStory("两次独立付款")\nconst original = Ref(${JSON.stringify(selected.id)})\nconst saved = Use(root, original, {as: "a", through: original.confirm})\nconst selected = saved.confirm`;
+  const reuse = `const root = FindStory("两次独立付款")\nconst original = Ref(${JSON.stringify(selected.id)})\nconst saved = Use(root, original, {as: "a", through: original.confirm})\nconst selected = saved.confirm`;
   const existingRef = compileSource(reuse, {
     model: original,
     base: originalVersion,
@@ -157,7 +157,7 @@ Use(assembly, payment, {at: "b", through: payment.confirm, overrides: {timeShift
   const reordered = await reopen(
     apply(
       initial,
-      `const s = FindFulfillmentStory(${JSON.stringify(payment.title)})\nReorder(s, [s.sign, s.${request.id}, s.confirm, Step(s, "another-contract")])`,
+      `const s = FindStory(${JSON.stringify(payment.title)})\nReorder(s, [s.sign, s.${request.id}, s.confirm, Step(s, "another-contract")])`,
     ),
   );
   expect(receiptResults(reordered.getDocument(), 8)).toEqual(first);
@@ -174,7 +174,7 @@ Use(assembly, payment, {at: "b", through: payment.confirm, overrides: {timeShift
   const before = reordered.version();
   const deletion = planFor(
     reordered,
-    `const s = FindFulfillmentStory(${JSON.stringify(payment.title)})\nRemoveStep(s.confirm)`,
+    `const s = FindStory(${JSON.stringify(payment.title)})\nRemoveStep(s.confirm)`,
   );
   expect(deletion.affectedFlows).toContain(flow.id);
   expect(reordered.applyPlan(deletion, scope)).toMatchObject({
@@ -217,7 +217,7 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
   replaceStoryCompositions(model, []);
   const session = createModelSession({ document: model });
   const draft = (returned: string) =>
-    `const caller = FindFulfillmentStory("核算全程")\nconst finance = FindFulfillmentStory("财务交接")\nconst assembly = AssembleBusinessStory("原件核算", caller)\nUse(assembly, finance, {slot: Step(caller, "finance-slot"), through: Step(finance, "${returned}"), as: "accounting-call"})`;
+    `const caller = FindStory("核算全程")\nconst finance = FindStory("财务交接")\nconst assembly = Story("原件核算", {rootStory:caller})\nUse(assembly, finance, {slot: Step(caller, "finance-slot"), through: Step(finance, "${returned}"), as: "accounting-call"})`;
   expect(
     compileSource(draft('handoff'), { model, base: session.version(), scope }),
   ).toMatchObject({
@@ -243,18 +243,18 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
   const delegated = createModelSession({ document: saved });
   const source = `const commerce = FindContext(${label(payment.primaryContextRef)})
 const receiving = FindContext(${label(context)})
-const payment = FindFulfillmentStory(${JSON.stringify(payment.title)})
+const payment = FindStory(${JSON.stringify(payment.title)})
 const inboundRequest = FindEvidence(commerce, ${label(request.workObjectRef)})
 const selectedReceipt = FindEvidence(commerce, ${label(forward.workObjectRef)})
 const reviewer = FindRole(commerce, ${label(forward.actorRef)})
 const slot = FindRole(receiving, ${label(slot.id)})
-const provider = FulfillmentStory("复核实收委托", {context: commerce, provenance:"simulation"})
+const provider = Story("复核实收委托", {context: commerce, provenance:"simulation"})
 const req = Input(provider, "request", inboundRequest)
-const proof = Perform(provider, selectedReceipt, {id:"proof", actor:reviewer, activity:"转交", asOf:"2026-01-01T00:40:00Z", basedOn:[req]})
-const target = FulfillmentStory("按已选付款请求复核", {context:receiving, provenance:"simulation"})
+const proof = Create(provider, selectedReceipt, {id:"proof", actor:reviewer, activity:"转交", asOf:"2026-01-01T00:40:00Z", basedOn:[req]})
+const target = Story("按已选付款请求复核", {context:receiving, provenance:"simulation"})
 const input = Use(target, payment, {through: payment.request})
-const output = Perform(target, slot, {id:"finance-slot", actor:FindRole(commerce, ${label(consumer.actorRef)}), activity:"复核", asOf:"2026-01-01T00:50:00Z", basedOn:[input.request]})
-const assembly = AssembleBusinessStory("临时复核输入", target)
+const output = Create(target, slot, {id:"finance-slot", actor:FindRole(commerce, ${label(consumer.actorRef)}), activity:"复核", asOf:"2026-01-01T00:50:00Z", basedOn:[input.request]})
+const assembly = Story("临时复核输入", {rootStory:target})
 Use(assembly, provider, {slot:output, through:proof, inputs:{request:input.request}})`;
   const reloaded = (await reopen(apply(delegated, source))).getDocument();
   const reviewed = evaluateScenario(
@@ -272,7 +272,14 @@ Use(assembly, provider, {slot:output, through:proof, inputs:{request:input.reque
   const template = reloaded.stories.find(
     ({ title }) => title === '复核实收委托',
   )!;
-  expect(evaluateScenario(reloaded, template.id)[0].gaps).not.toHaveLength(0);
+  expect(evaluateScenario(reloaded, template.id)).toEqual([]);
+  expect(rehearseStory(reloaded, { storyId: template.id })).toMatchObject({
+    status: 'incomplete',
+    passed: false,
+    gaps: [
+      { code: 'input_missing', message: expect.stringContaining('request') },
+    ],
+  });
 });
 
 it('replays an EML branch at the original request without modifying the normal payment', async () => {
@@ -301,16 +308,16 @@ it('replays an EML branch at the original request without modifying the normal p
   const label = (ref: string) =>
     JSON.stringify(model.entities.find(({ id }) => id === ref)!.label);
   const source = `const commerce = FindContext(${label(payment.primaryContextRef)})
-const payment = FindFulfillmentStory(${JSON.stringify(payment.title)})
+const payment = FindStory(${JSON.stringify(payment.title)})
 const receiver = FindRole(commerce, ${label(handoff.actorRef)})
 const payer = FindRole(commerce, ${label(confirmation.actorRef)})
 const receipt = FindEvidence(commerce, ${label(confirmation.workObjectRef)})
 const handoff = FindEvidence(commerce, ${label(handoff.workObjectRef)})
-const branch = FulfillmentStory("先部分回款再结清", {context:commerce, provenance:"simulation", fork:payment.request, asOf:${JSON.stringify(partial.asOf)}})
-const partial = Perform(branch, receipt, {id:"partial", actor:payer, activity:"确认", asOf:${JSON.stringify(partial.asOf)}, basedOn:[payment.request], values:{id:"receipt-partial",paidMinorUnits:40}})
-const remainder = Perform(branch, receipt, {id:"remainder", actor:payer, activity:"确认", asOf:${JSON.stringify(remainder.asOf)}, basedOn:[payment.request,partial], values:{id:"receipt-remainder",paidMinorUnits:160}})
-Perform(branch, handoff, {id:"handoff", actor:receiver, activity:"交接", asOf:${JSON.stringify(handoff.asOf)}, basedOn:[remainder], values:{expiredAt:${JSON.stringify(handoff.values.expired_at)}}})
-AssembleBusinessStory("同一原单补足", branch)`;
+const branch = Story("先部分回款再结清", {context:commerce, provenance:"simulation", fork:payment.request, asOf:${JSON.stringify(partial.asOf)}})
+const partial = Create(branch, receipt, {id:"partial", actor:payer, activity:"确认", asOf:${JSON.stringify(partial.asOf)}, basedOn:[payment.request], values:{id:"receipt-partial",paidMinorUnits:40}})
+const remainder = Create(branch, receipt, {id:"remainder", actor:payer, activity:"确认", asOf:${JSON.stringify(remainder.asOf)}, basedOn:[payment.request,partial], values:{id:"receipt-remainder",paidMinorUnits:160}})
+Create(branch, handoff, {id:"handoff", actor:receiver, activity:"交接", asOf:${JSON.stringify(handoff.asOf)}, basedOn:[remainder], values:{expiredAt:${JSON.stringify(handoff.values.expired_at)}}})
+Story("同一原单补足", {rootStory:branch})`;
   const withoutClock = source.replace(
     `fork:payment.request, asOf:${JSON.stringify(partial.asOf)}`,
     'fork:payment.request',

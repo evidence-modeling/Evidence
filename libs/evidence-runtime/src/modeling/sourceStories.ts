@@ -1,4 +1,5 @@
 import {
+  authoredStories,
   storyExecutionPlans,
   storySources,
   type StoryExecutionPlan,
@@ -8,6 +9,7 @@ import type {
   DomainModelDocument,
   DomainStory,
   FulfillmentStory,
+  Story,
   StoryProvenance,
 } from '@evidence/schema';
 
@@ -39,10 +41,19 @@ export class SourceStories {
   private readonly byId = new Map<string, StoryExecutionPlan>();
   private readonly paths = new Map<string, SourcePath>();
 
-  constructor(doc: DomainModelDocument) {
+  private authoredById?: Map<string, Story>;
+
+  constructor(private readonly doc: DomainModelDocument) {
     this.set = storySources(doc);
     this.plans = storyExecutionPlans(doc, this.set);
     for (const plan of this.plans) this.byId.set(plan.storyId, plan);
+  }
+
+  authored(id: string) {
+    this.authoredById ??= new Map(
+      authoredStories(this.doc).map((story) => [story.id, story]),
+    );
+    return this.authoredById.get(id);
   }
 
   root(id: string) {

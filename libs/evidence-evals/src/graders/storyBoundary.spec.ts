@@ -27,7 +27,40 @@ function check(scenario: Scenario) {
   return item;
 }
 
-it('requires the stored business story, even when no executable activity was described', async () => {
+it('accepts a direct read without requiring a second story to call it', async () => {
+  const host = await createInMemoryMcpClient({});
+  try {
+    const before = await host.snapshot();
+    const turn = host.port.beginTurn();
+    const result = await host.execute(`const d = Context("专栏",{kind:"domain"})
+const reader = Role(d,"访客",{kind:"party"})
+const column = Resource("专栏资料",{domain:d,access:[{operation:"read",scope:"public"}]})
+const visit = Story("查看专栏",{context:d,root:column,provenance:"simulation",inputs:{column:column}})
+Read(visit,column,{id:"detail",activity:"查看资料",actor:reader,scope:"public",cardinality:"one",target:"input.column"})`);
+    const commit = await turn.finish('completed', new AbortController().signal);
+    if (commit?.status !== 'committed')
+      throw Error(JSON.stringify({ result, commit }));
+    const after = await host.snapshot();
+    expect(
+      storyBoundaryFindings(
+        before.document,
+        after.document,
+        check('publicDetail').storyBoundary!,
+      ),
+    ).toEqual([]);
+    expect(
+      storyBoundaryFindings(
+        before.document,
+        after.document,
+        check('readOffer').storyBoundary!,
+      ),
+    ).not.toEqual([]);
+  } finally {
+    await host.close();
+  }
+});
+
+it('requires the stored story, even when no executable activity was described', async () => {
   const host = await createInMemoryMcpClient({});
   try {
     const before = await host.snapshot();
@@ -36,7 +69,7 @@ it('requires the stored business story, even when no executable activity was des
     if (!('narrative' in boundary)) throw new Error('Missing source text');
     const turn = host.port.beginTurn();
     const execute = await host.execute(`
-      const story = BusinessStory("回家路上", {provenance:"simulation"})
+      const story = Story("回家路上", {provenance:"simulation"})
       Narrate(story, {id:"reflection", text:${JSON.stringify(boundary.narrative)}})`);
     const commit = await turn.finish('completed', new AbortController().signal);
     if (commit?.status !== 'committed')
@@ -416,22 +449,22 @@ const payment = Confirmation(bill,"付款凭证",{issuer:buyer,amount:MoneyType(
 const paid = Confirmation(payment,"实收确认",{issuer:seller,amount:MoneyType("CNY")})
 const access = Request(sale,"开通申请",{issuer:buyer,debtor:seller,basedOn:paid,id:Id()})
 const receipt = Confirmation(access,"开通回执",{issuer:seller,delivery:{resource:right,requestUse:"request",resultUse:"access"}})
-const b = BusinessStory("小林订阅专栏",{provenance:"simulation"})
+const b = Story("小林订阅专栏",{provenance:"simulation"})
 Deadline(bill,{after:bill.startedAt,within:Hours(1)})
 Deadline(access,{after:access.startedAt,within:Minutes(10)})
-const purchase = FulfillmentStory("订阅付款",{context:c,provenance:"simulation"})
-const signed = Perform(purchase,sale,{id:"signed",actor:buyer,target:seller,activity:"订阅",asOf:"2026-08-10T09:00:00+08:00"})
-const billed = Perform(purchase,bill,{id:"bill",actor:seller,target:buyer,activity:"出账",asOf:"2026-08-10T09:01:00+08:00",values:{amount:CNY(3900)},basedOn:[signed]})
-const sent = Perform(purchase,payment,{id:"pay",actor:buyer,target:seller,activity:"付款",asOf:"2026-08-10T09:02:00+08:00",values:{amount:CNY(3900)},basedOn:[billed]})
-const received = Perform(purchase,paid,{id:"received",actor:seller,target:buyer,activity:"确认实收",asOf:"2026-08-10T09:03:00+08:00",values:{amount:CNY(3900)},basedOn:[sent]})
-Perform(purchase,access,{id:"requested",actor:buyer,target:seller,activity:"申请开通",asOf:"2026-08-10T09:04:00+08:00",basedOn:[signed,received]})
-const grant = DomainStory("开通权益",{context:d,root:right,inputs:{request:access}})
+const purchase = Story("订阅付款",{context:c,provenance:"simulation"})
+const signed = Create(purchase,sale,{id:"signed",actor:buyer,target:seller,activity:"订阅",asOf:"2026-08-10T09:00:00+08:00"})
+const billed = Create(purchase,bill,{id:"bill",actor:seller,target:buyer,activity:"出账",asOf:"2026-08-10T09:01:00+08:00",values:{amount:CNY(3900)},basedOn:[signed]})
+const sent = Create(purchase,payment,{id:"pay",actor:buyer,target:seller,activity:"付款",asOf:"2026-08-10T09:02:00+08:00",values:{amount:CNY(3900)},basedOn:[billed]})
+const received = Create(purchase,paid,{id:"received",actor:seller,target:buyer,activity:"确认实收",asOf:"2026-08-10T09:03:00+08:00",values:{amount:CNY(3900)},basedOn:[sent]})
+Create(purchase,access,{id:"requested",actor:buyer,target:seller,activity:"申请开通",asOf:"2026-08-10T09:04:00+08:00",basedOn:[signed,received]})
+const grant = Story("开通权益",{context:d,root:right,inputs:{request:access}})
 Create(grant,right,{id:"enabled",actor:operator,activity:"开通阅读权益",asOf:"2026-08-10T09:05:00+08:00",uses:{request:"input.request"},values:{account:"lin",column:"column-a"}})
-const certify = FulfillmentStory("履约确认",{context:c,provenance:"simulation",inputs:{request:access,access:right}})
-Perform(certify,receipt,{id:"confirmed",actor:seller,target:buyer,activity:"确认已开通",asOf:"2026-08-10T09:06:00+08:00",basedOn:["input.request"],uses:{access:"input.access"}})
-Scene(b,purchase,{id:"purchase"})
-Scene(b,grant,{id:"grant",bindings:{request:"purchase#requested"}})
-Scene(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"grant#enabled"}})`);
+const certify = Story("履约确认",{context:c,provenance:"simulation",inputs:{request:access,access:right}})
+Create(certify,receipt,{id:"confirmed",actor:seller,target:buyer,activity:"确认已开通",asOf:"2026-08-10T09:06:00+08:00",basedOn:["input.request"],uses:{access:"input.access"}})
+Call(b,purchase,{id:"purchase"})
+Call(b,grant,{id:"grant",bindings:{request:"purchase#requested"}})
+Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"grant#enabled"}})`);
     const saved = await turn.finish('completed', new AbortController().signal);
     if (saved?.status !== 'committed')
       throw Error(JSON.stringify({ execute, saved }));

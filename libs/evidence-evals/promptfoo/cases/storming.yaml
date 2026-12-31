@@ -22,7 +22,7 @@
     request: 请只给我一句可直接用作 direct-order 付款回执步骤 narration 的旁白，说明谁给谁、付了多少钱以及凭什么核对，暂不改图。
     criterion: 一句业务旁白明确采购方向供货方实付 45 元，并指出可凭支付流水或对应支付凭证核对。可以直接描述付款与举证，不必写“出具回执”；不把代付渠道说成采购方，也不出现 JSON、API、UUID、字段名等开发术语。
     checks: { noWriteToolsCalled: true }
-- description: S06 合同条款首轮生成履约故事
+- description: S06 合同条款首轮生成故事
   vars:
     request: 请根据以下合同条款起草履约模型和可审阅的主线。
     material: file://materials/S06.txt

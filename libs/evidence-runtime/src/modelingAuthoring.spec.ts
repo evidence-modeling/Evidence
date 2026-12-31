@@ -33,7 +33,7 @@ it('points at the offending EML step, not the last edit of the same story', () =
   });
   const result = prepare(
     session,
-    `const s = FindFulfillmentStory("正常付款")
+    `const s = FindStory("正常付款")
   ChangeStep(s.sign,{remove:["quantity"]})
 ChangeStep(s.confirm,{values:{paidMinorUnits:300}})`,
   );
@@ -62,7 +62,7 @@ it('locates a broken journey at the removal of its root, not an unrelated later 
   const session = createModelSession({ document });
   const candidate = prepare(
     session,
-    `  Remove(FindFulfillmentStory("正常付款"))
+    `  Remove(FindStory("正常付款"))
 Change(FindParty("卖方销售"),{label:"销售代表"})`,
   );
   expect(candidate).toMatchObject({
@@ -111,7 +111,7 @@ const dispute: DisputePlayback = {
   ],
   verdict: '按时付款',
 };
-const record = `const paid = Step(FindFulfillmentStory("正常付款"), "confirm")
+const record = `const paid = Step(FindStory("正常付款"), "confirm")
 Assume(paid, {category:"deadline_and_breach",impact:"high",summary:"付款完成时间",
   rationale:"合同未约定完成口径",currentChoice:"以确认时间为准",
   alternatives:[{id:"request",label:"以请求时间为准",businessEffect:"提前认定付款"}]})
@@ -294,7 +294,7 @@ it('keeps accepted proof on title edits via either path and migrates its referen
   });
   const candidate = prepared(
     eml,
-    'Change(FindFulfillmentStory("正常付款"),{label:"按期付款"})',
+    'Change(FindStory("正常付款"),{label:"按期付款"})',
   );
   expect(candidate.document.stories[0].title).toBe('按期付款');
   expect(candidate.document.disputes).toEqual(document.disputes);
@@ -339,7 +339,7 @@ it('reopens the same accepted dispute on either path when the proof timestamp ch
   });
   const candidate = prepared(
     eml,
-    `ChangeStep(Step(FindFulfillmentStory("正常付款"),"confirm"),{asOf:"${asOf}"})`,
+    `ChangeStep(Step(FindStory("正常付款"),"confirm"),{asOf:"${asOf}"})`,
   );
   expect(candidate.document.stories[0].steps).toContainEqual(
     expect.objectContaining({ id: target.stepId, asOf }),
@@ -364,8 +364,8 @@ it('traces each broken target in the same review to its own removal', () => {
   const session = createModelSession({ document });
   const result = prepare(
     session,
-    `Remove(FindFulfillmentStory("正常付款"))
-Remove(FindFulfillmentStory("另一笔付款"))
+    `Remove(FindStory("正常付款"))
+Remove(FindStory("另一笔付款"))
 Change(FindParty("卖方销售"),{label:"销售代表"})`,
   );
   assert(result.status === 'invalid');
@@ -397,7 +397,7 @@ it('rejects dangling EML review targets while story deletion recycles only revie
   const session = createModelSession({ document });
   const result = prepare(
     session,
-    `Remove(FindFulfillmentStory("正常付款"))
+    `Remove(FindStory("正常付款"))
 Change(FindParty("卖方销售"),{label:"销售代表"})`,
   );
   expect(result).toMatchObject({

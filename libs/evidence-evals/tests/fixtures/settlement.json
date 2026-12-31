@@ -7,7 +7,8 @@
     "entryContextRefs": [
       "ecd39f3c-6a46-51da-b5b3-598899394175",
       "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f"
-    ]
+    ],
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -1125,350 +1126,426 @@
       }
     }
   ],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": [
+  "stories": [
     {
       "id": "late-settlement",
       "title": "延迟送达后的运费结算与开票",
+      "inputs": {},
       "prerequisites": [
         {
           "storyId": "late-waybill-fulfillment"
         }
       ],
-      "type": "fulfillment_story",
-      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
-      "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
+      "scenes": [
         {
-          "id": "settle",
-          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "activity": "签发",
-          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "asOf": "2026-08-04T13:00:00Z",
-          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票逾期2天，扣款50元，应付运费800元。",
-          "operation": "issue",
-          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
-          "basedOn": [
-            "late-waybill-fulfillment#signed",
-            "late-waybill-fulfillment#arrived"
-          ],
-          "values": {
-            "id": "late-settlement-settle",
-            "signoff_id": "late-settlement-signed"
-          },
-          "sequence": 1
-        },
-        {
-          "id": "bill",
-          "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "activity": "发出",
-          "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "asOf": "2026-08-04T13:00:00Z",
-          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付800元。付款申请有效至8月5日 13:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7",
-          "basedOn": ["settle"],
-          "values": {
-            "id": "late-settlement-bill"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "paid",
-          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "activity": "出具",
-          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "asOf": "2026-08-04T14:00:00Z",
-          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付800元。",
-          "operation": "issue",
-          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
-          "basedOn": ["bill"],
-          "values": {
-            "id": "late-settlement-paid"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "invoice",
-          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "activity": "提交",
-          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "asOf": "2026-08-04T15:00:00Z",
-          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的800元开票。申请有效至8月6日 15:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
-          "basedOn": ["paid"],
-          "values": {
-            "id": "late-settlement-invoice"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "issued",
-          "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "activity": "开具",
-          "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "asOf": "2026-08-04T16:00:00Z",
-          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-882，票面金额为800元。",
-          "operation": "issue",
-          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
-          "basedOn": ["invoice"],
-          "values": {
-            "id": "late-settlement-issued",
-            "invoice_number": "INV-882"
-          },
-          "sequence": 5
+          "id": "main",
+          "title": "延迟送达后的运费结算与开票",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "settle",
+              "activity": "签发",
+              "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "objectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
+              "asOf": "2026-08-04T13:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-settle",
+                "signoff_id": "late-settlement-signed"
+              },
+              "basedOn": [
+                "late-waybill-fulfillment#signed",
+                "late-waybill-fulfillment#arrived"
+              ],
+              "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票逾期2天，扣款50元，应付运费800元。"
+            },
+            {
+              "kind": "operation",
+              "id": "bill",
+              "activity": "发出",
+              "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "objectRef": "107e3743-f9cc-5238-808b-121c32be78f7",
+              "asOf": "2026-08-04T13:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-bill"
+              },
+              "basedOn": ["settle"],
+              "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付800元。付款申请有效至8月5日 13:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "paid",
+              "activity": "出具",
+              "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "objectRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
+              "asOf": "2026-08-04T14:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-paid"
+              },
+              "basedOn": ["bill"],
+              "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付800元。"
+            },
+            {
+              "kind": "operation",
+              "id": "invoice",
+              "activity": "提交",
+              "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "objectRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
+              "asOf": "2026-08-04T15:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-invoice"
+              },
+              "basedOn": ["paid"],
+              "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的800元开票。申请有效至8月6日 15:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "issued",
+              "activity": "开具",
+              "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "objectRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
+              "asOf": "2026-08-04T16:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-issued",
+                "invoice_number": "INV-882"
+              },
+              "basedOn": ["invoice"],
+              "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-882，票面金额为800元。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "late-waybill-fulfillment",
       "title": "货物延迟送达与签收",
+      "inputs": {},
+      "kind": "breach_branch",
       "forkedFrom": {
         "storyId": "waybill-fulfillment",
         "stepId": "unload",
         "triggerRuleRef": "rule.late-arrival",
         "reason": "司机在约定送达时间之后卸货"
       },
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
-      "inputs": {},
-      "kind": "breach_branch",
-      "steps": [
+      "scenes": [
         {
-          "id": "arrived",
-          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "activity": "出具",
-          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "asOf": "2026-08-04T11:00:00Z",
-          "narration": "承运方（承运司机）按《卸货送达申请》核对封签 seal-381，在8月4日 11:00（UTC）向托运方（托运货主）出具《卸货送达回执》。本次卸货比申请截止时间晚26小时，回执记为逾期2天。",
-          "operation": "issue",
-          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236",
-          "basedOn": ["waybill-fulfillment#unload"],
-          "values": {
-            "id": "late-settlement-arrived",
-            "seal_id": "seal-381"
-          },
-          "sequence": 1
-        },
-        {
-          "id": "ask-signoff",
-          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "activity": "发出",
-          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "asOf": "2026-08-04T11:00:00Z",
-          "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月5日 11:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
-          "basedOn": ["arrived"],
-          "values": {
-            "id": "late-settlement-ask-signoff"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "signed",
-          "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "activity": "签发",
-          "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "asOf": "2026-08-04T12:00:00Z",
-          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月4日 12:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
-          "basedOn": ["ask-signoff"],
-          "values": {
-            "id": "late-settlement-signed",
-            "seal_id": "seal-381"
-          },
-          "sequence": 3
+          "id": "main",
+          "title": "货物延迟送达与签收",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "arrived",
+              "activity": "出具",
+              "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "objectRef": "3197146f-effb-5209-9879-6e8e738f3236",
+              "asOf": "2026-08-04T11:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-arrived",
+                "seal_id": "seal-381"
+              },
+              "basedOn": ["waybill-fulfillment#unload"],
+              "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "narration": "承运方（承运司机）按《卸货送达申请》核对封签 seal-381，在8月4日 11:00（UTC）向托运方（托运货主）出具《卸货送达回执》。本次卸货比申请截止时间晚26小时，回执记为逾期2天。"
+            },
+            {
+              "kind": "operation",
+              "id": "ask-signoff",
+              "activity": "发出",
+              "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "objectRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+              "asOf": "2026-08-04T11:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-ask-signoff"
+              },
+              "basedOn": ["arrived"],
+              "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月5日 11:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "signed",
+              "activity": "签发",
+              "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "objectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+              "asOf": "2026-08-04T12:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "late-settlement-signed",
+                "seal_id": "seal-381"
+              },
+              "basedOn": ["ask-signoff"],
+              "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月4日 12:00（UTC）。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "on-time-settlement",
       "title": "按期送达后的运费结算与开票",
+      "inputs": {},
       "prerequisites": [
         {
           "storyId": "waybill-fulfillment"
         }
       ],
-      "type": "fulfillment_story",
-      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
-      "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
+      "scenes": [
         {
-          "id": "settle",
-          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "activity": "签发",
-          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "asOf": "2026-08-03T03:00:00Z",
-          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。",
-          "operation": "issue",
-          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
-          "basedOn": [
-            "waybill-fulfillment#signed",
-            "waybill-fulfillment#arrived"
-          ],
-          "values": {
-            "id": "on-time-settlement-settle",
-            "signoff_id": "on-time-settlement-signed"
-          },
-          "sequence": 1
-        },
-        {
-          "id": "bill",
-          "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "activity": "发出",
-          "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "asOf": "2026-08-03T03:00:00Z",
-          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付850元。付款申请有效至8月4日 03:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7",
-          "basedOn": ["settle"],
-          "values": {
-            "id": "on-time-settlement-bill"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "paid",
-          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "activity": "出具",
-          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "asOf": "2026-08-03T04:00:00Z",
-          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付850元。",
-          "operation": "issue",
-          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
-          "basedOn": ["bill"],
-          "values": {
-            "id": "on-time-settlement-paid"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "invoice",
-          "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "activity": "提交",
-          "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "asOf": "2026-08-03T05:00:00Z",
-          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的850元开票。申请有效至8月5日 05:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
-          "basedOn": ["paid"],
-          "values": {
-            "id": "on-time-settlement-invoice"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "issued",
-          "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "activity": "开具",
-          "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "asOf": "2026-08-03T06:00:00Z",
-          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-881，票面金额为850元。",
-          "operation": "issue",
-          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
-          "basedOn": ["invoice"],
-          "values": {
-            "id": "on-time-settlement-issued",
-            "invoice_number": "INV-881"
-          },
-          "sequence": 5
+          "id": "main",
+          "title": "按期送达后的运费结算与开票",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "settle",
+              "activity": "签发",
+              "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "objectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
+              "asOf": "2026-08-03T03:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-settle",
+                "signoff_id": "on-time-settlement-signed"
+              },
+              "basedOn": [
+                "waybill-fulfillment#signed",
+                "waybill-fulfillment#arrived"
+              ],
+              "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。"
+            },
+            {
+              "kind": "operation",
+              "id": "bill",
+              "activity": "发出",
+              "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "objectRef": "107e3743-f9cc-5238-808b-121c32be78f7",
+              "asOf": "2026-08-03T03:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-bill"
+              },
+              "basedOn": ["settle"],
+              "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付850元。付款申请有效至8月4日 03:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "paid",
+              "activity": "出具",
+              "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "objectRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
+              "asOf": "2026-08-03T04:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-paid"
+              },
+              "basedOn": ["bill"],
+              "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付850元。"
+            },
+            {
+              "kind": "operation",
+              "id": "invoice",
+              "activity": "提交",
+              "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "objectRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
+              "asOf": "2026-08-03T05:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-invoice"
+              },
+              "basedOn": ["paid"],
+              "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的850元开票。申请有效至8月5日 05:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "issued",
+              "activity": "开具",
+              "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
+              "objectRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
+              "asOf": "2026-08-03T06:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-issued",
+                "invoice_number": "INV-881"
+              },
+              "basedOn": ["invoice"],
+              "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
+              "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-881，票面金额为850元。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "waybill-fulfillment",
       "title": "货物托运与按期签收",
-      "type": "fulfillment_story",
-      "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
       "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
+      "scenes": [
         {
-          "id": "waybill",
-          "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "activity": "签发",
-          "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "asOf": "2026-08-01T11:00:00Z",
-          "narration": "托运方与承运方签发货物运单，运费合计850元。运单约定8月3日09:00（UTC）前送达，每开始一个逾期日扣25元。",
-          "operation": "issue",
-          "evidenceRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
-          "basedOn": [],
-          "values": {
-            "id": "on-time-settlement-waybill",
-            "base_minor": 80000,
-            "surcharge_minor": 5000,
-            "deliver_by": "2026-08-03T09:00:00Z",
-            "daily_penalty_minor": 2500
-          },
-          "sequence": 1
-        },
-        {
-          "id": "unload",
-          "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "activity": "提交",
-          "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "asOf": "2026-08-01T15:00:00Z",
-          "narration": "托运方提交卸货送达申请，约定8月3日09:00（UTC）前送达卸货。",
-          "operation": "issue",
-          "evidenceRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
-          "basedOn": ["waybill"],
-          "values": {
-            "id": "on-time-settlement-unload"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "arrived",
-          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "activity": "出具",
-          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "asOf": "2026-08-03T01:00:00Z",
-          "narration": "承运方按《卸货送达申请》核对封签 seal-381，在8月3日 01:00（UTC）向托运方出具《卸货送达回执》。实际卸货时间早于申请截止时间，回执记为逾期0天。",
-          "operation": "issue",
-          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236",
-          "basedOn": ["unload"],
-          "values": {
-            "id": "on-time-settlement-arrived",
-            "seal_id": "seal-381"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "ask-signoff",
-          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "activity": "发出",
-          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "asOf": "2026-08-03T01:00:00Z",
-          "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月4日 01:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
-          "basedOn": ["arrived"],
-          "values": {
-            "id": "on-time-settlement-ask-signoff"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "signed",
-          "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "activity": "签发",
-          "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "asOf": "2026-08-03T02:00:00Z",
-          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月3日 02:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
-          "basedOn": ["ask-signoff"],
-          "values": {
-            "id": "on-time-settlement-signed",
-            "seal_id": "seal-381"
-          },
-          "sequence": 5
+          "id": "main",
+          "title": "货物托运与按期签收",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "waybill",
+              "activity": "签发",
+              "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "objectRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
+              "asOf": "2026-08-01T11:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-waybill",
+                "base_minor": 80000,
+                "surcharge_minor": 5000,
+                "deliver_by": "2026-08-03T09:00:00Z",
+                "daily_penalty_minor": 2500
+              },
+              "basedOn": [],
+              "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "narration": "托运方与承运方签发货物运单，运费合计850元。运单约定8月3日09:00（UTC）前送达，每开始一个逾期日扣25元。"
+            },
+            {
+              "kind": "operation",
+              "id": "unload",
+              "activity": "提交",
+              "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "objectRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
+              "asOf": "2026-08-01T15:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-unload"
+              },
+              "basedOn": ["waybill"],
+              "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "narration": "托运方提交卸货送达申请，约定8月3日09:00（UTC）前送达卸货。"
+            },
+            {
+              "kind": "operation",
+              "id": "arrived",
+              "activity": "出具",
+              "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "objectRef": "3197146f-effb-5209-9879-6e8e738f3236",
+              "asOf": "2026-08-03T01:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-arrived",
+                "seal_id": "seal-381"
+              },
+              "basedOn": ["unload"],
+              "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "narration": "承运方按《卸货送达申请》核对封签 seal-381，在8月3日 01:00（UTC）向托运方出具《卸货送达回执》。实际卸货时间早于申请截止时间，回执记为逾期0天。"
+            },
+            {
+              "kind": "operation",
+              "id": "ask-signoff",
+              "activity": "发出",
+              "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "objectRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+              "asOf": "2026-08-03T01:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-ask-signoff"
+              },
+              "basedOn": ["arrived"],
+              "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月4日 01:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "signed",
+              "activity": "签发",
+              "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+              "objectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+              "asOf": "2026-08-03T02:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "on-time-settlement-signed",
+                "seal_id": "seal-381"
+              },
+              "basedOn": ["ask-signoff"],
+              "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+              "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月3日 02:00（UTC）。"
+            }
+          ]
         }
       ]
     }

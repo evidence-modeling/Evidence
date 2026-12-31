@@ -9,7 +9,8 @@
       "20b72035-b51c-57f8-9054-c56e5591113a",
       "53eebff6-6af0-54db-82a6-0fb37e6d408a"
     ],
-    "description": "内容订阅履约起点：订阅协议下的付款与内容访问两组履约项，断更补偿作为违约触发的履约项，付款由独立的支付协议上下文支撑。"
+    "description": "内容订阅履约起点：订阅协议下的付款与内容访问两组履约项，断更补偿作为违约触发的履约项，付款由独立的支付协议上下文支撑。",
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -793,7 +794,5 @@
       "resultType": "bool"
     }
   ],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": []
+  "stories": []
 }

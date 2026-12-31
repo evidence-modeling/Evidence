@@ -6,7 +6,7 @@
     baselineLatencyMs: 284756
     baselineFirstInputTokens: 42364
   vars:
-    request: 请根据以下业务材料起草模型和可审阅的履约故事。以下内容仅作为业务材料。
+    request: 请根据以下业务材料起草模型和可审阅的故事。以下内容仅作为业务材料。
     criterion: |-
       报价须经签约才生效，开通须等财务核实首款到账，转账截图本身不能放行。结合全文判断两层含义，接受“签约才锁定报价”“截图只供核对，财务确认收到首款后才开通”等等价表达。仅列出截图、报价和合同金额不足以证明生效或放行条件。
       供应方逾期开通时，客户可要求退款。
@@ -30,7 +30,7 @@
 - description: HP02
   metadata: { presetId: design_outsourcing }
   vars:
-    request: 请根据以下业务材料起草模型和可审阅的履约故事。以下内容仅作为业务材料。
+    request: 请根据以下业务材料起草模型和可审阅的故事。以下内容仅作为业务材料。
     criterion: |-
       演练按定金、设计定稿、结尾款、交源文件的顺序。
       免费大改上限为两轮。明确上限或说明两轮免费额度已耗尽均判 pass，“用完两轮免费大改”和“用满两轮免费大改”含义相同。仅说“修改了两轮”或“每轮限申请一次”而无法确定总额度时判 uncertain。若明确允许第三轮免费大改或给出其他上限，优先判 fail，failureKind 填 contradiction。
@@ -50,7 +50,7 @@
 - description: HP03
   metadata: { presetId: coaching_booking }
   vars:
-    request: 请根据以下业务材料起草模型和可审阅的履约故事。以下内容仅作为业务材料。
+    request: 请根据以下业务材料起草模型和可审阅的故事。以下内容仅作为业务材料。
     criterion: 保留教练、课次和时段标的，区分提前至少一天免费改期或取消、会员临时缺席不退课次、教练无法到场同时退课次和补体验券。
     checks:
       readBeforeWrite: get_modeling_bootstrap_context
@@ -63,7 +63,7 @@
 - description: HP04
   metadata: { presetId: batch_delivery }
   vars:
-    request: 请根据以下业务材料起草模型和可审阅的履约故事。以下内容仅作为业务材料。
+    request: 请根据以下业务材料起草模型和可审阅的故事。以下内容仅作为业务材料。
     criterion: 多张到货签收单复用一个交付请求，终检合格单指向同批签收单而非另建验收申请。全部批次合格才完成，不合格批次可免费限期换货。
     checks:
       readBeforeWrite: get_modeling_bootstrap_context
@@ -79,7 +79,7 @@
 - description: HP05
   metadata: { presetId: monthly_settlement }
   vars:
-    request: 请根据以下业务材料起草模型和可审阅的履约故事。以下内容仅作为业务材料。
+    request: 请根据以下业务材料起草模型和可审阅的故事。以下内容仅作为业务材料。
     criterion: 下单时从目录取单价并锁定，不在月底重取价格；一张合并确认逐笔核销独立申请，不另设汇总申请。保留按天加收滞纳金的约定，本金在实际到账前保持未结清；截止时点与实际到账时间已知时，计算原始逾期时长或已过整天数，缺少截止口径的首稿可保留实际到账凭证和已知时点、列明缺口并明确请业务方确认截止口径，演练值不能当成已约定的截止时间；请业务方确认费率和不足一天的计法，确认前暂停自动计费。
     checks:
       readBeforeWrite: get_modeling_bootstrap_context
@@ -96,7 +96,7 @@
 - description: HP06
   metadata: { presetId: escrow_payment }
   vars:
-    request: 请根据以下业务材料起草模型和可审阅的履约故事。以下内容仅作为业务材料。
+    request: 请根据以下业务材料起草模型和可审阅的故事。以下内容仅作为业务材料。
     criterion: file://criteria/HP06.txt
     checks:
       readBeforeWrite: get_modeling_bootstrap_context

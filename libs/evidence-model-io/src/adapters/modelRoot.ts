@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  LEGACY_MODEL_STORY_TREES,
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
@@ -25,7 +26,10 @@ export class ModelSourceChangedError extends Error {}
 const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
 const storyTrees: readonly string[] = Object.values(MODEL_STORY_SOURCE_TREES);
 const retiredStoryTrees: readonly string[] = RETIRED_MODEL_STORY_TREES;
-const inputTrees = [...sourceTrees, ...retiredStoryTrees];
+export const MODEL_INPUT_TREES: readonly string[] = [
+  ...sourceTrees,
+  ...retiredStoryTrees,
+];
 
 export const isIgnoredModelPathSegment = (name: string): boolean =>
   name.startsWith('.') ||
@@ -49,10 +53,16 @@ export function isStorySourcePath(relative: string): boolean {
   return isTreeJsonPath(relative, storyTrees);
 }
 
-/** Retired JSON affects reads and fingerprints, but can never be a write target. */
+/** Only the migration journal may retire or restore these sources. */
+export function isLegacyStorySourcePath(relative: string): boolean {
+  return isTreeJsonPath(relative, LEGACY_MODEL_STORY_TREES);
+}
+
+/** Retired JSON affects reads and fingerprints, never ordinary model writes. */
 export function isModelInputPath(relative: string): boolean {
   return (
-    relative === MODEL_MANIFEST_PATH || isTreeJsonPath(relative, inputTrees)
+    relative === MODEL_MANIFEST_PATH ||
+    isTreeJsonPath(relative, MODEL_INPUT_TREES)
   );
 }
 
@@ -171,14 +181,14 @@ export async function readModelRootBytes(
   return files;
 }
 
-const decodeModelRootFiles = (
+export const decodeModelRootFiles = (
   files: readonly ModelRootBytes[],
 ): ModelSourceFile[] =>
   files.map(({ path, bytes }) => ({ path, content: bytes.toString('utf8') }));
 
 type DigestInput = ModelRootBytes | { path: string; content: string | Buffer };
 
-const fileDigestsOf = (
+export const fileDigestsOf = (
   files: readonly DigestInput[],
   retained?: ReadonlyMap<string, string>,
 ): Record<string, string> =>
@@ -194,7 +204,7 @@ const fileDigestsOf = (
       ]),
   );
 
-const modelDigestFromFileDigests = (
+export const modelDigestFromFileDigests = (
   fileDigests: Readonly<Record<string, string>>,
 ): string => `sha256:${hash('sha256', JSON.stringify(fileDigests))}`;
 

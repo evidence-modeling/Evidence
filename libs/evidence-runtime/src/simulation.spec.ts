@@ -81,14 +81,7 @@ it('simulates the selected invocation without promoting its private override to 
   ]);
   const helper = model.storyLayout!.generated[0]!;
   expect(() =>
-    simulateSourceStory(
-      root,
-      model,
-      helper,
-      `${helper}#request`,
-      undefined,
-      true,
-    ),
+    simulateSourceStory(root, model, helper, `${helper}#request`),
   ).toThrow('FLOW_NOT_FOUND');
   expect(() => simulateStory(root, model, helper, `${helper}#request`)).toThrow(
     'FLOW_NOT_FOUND',

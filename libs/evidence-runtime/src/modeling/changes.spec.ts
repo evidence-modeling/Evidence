@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import {
+  applyStoryCatalog,
   applyStorySources,
   storySources,
   upsertStoryComposition,
@@ -66,9 +68,7 @@ it.each(['record', 'simulation'] as const)(
     after.businessStories![0]!.scenes[0]!.title = '同意';
     const result = differences(before, after, [], new References());
     expect(result.storyChanges).toEqual({
-      businessStories: 1,
-      domainStories: 0,
-      fulfillmentStories: 1,
+      stories: 2,
       operations: 1,
     });
     expect(result.requiredApprovals.map((row) => row.summary).sort()).toEqual(
@@ -77,7 +77,91 @@ it.each(['record', 'simulation'] as const)(
   },
 );
 
-it('counts an assembled business story and both sides of fulfillment removals', () => {
+it('keeps approval on the original operation through nested calls from a recorded story', () => {
+  function model(actorRef: string) {
+    const document = createCatalogModel();
+    applyStoryCatalog(document, [
+      {
+        id: 'registration',
+        type: 'story',
+        title: '登记出版社',
+        inputs: {},
+        scenes: [
+          {
+            id: 'setup',
+            title: '登记',
+            steps: [
+              { kind: 'narrative', id: 'intro', text: '准备登记。' },
+              {
+                kind: 'operation',
+                id: 'create',
+                activity: '登记',
+                actorRef,
+                objectRef: catalogIds.publisher,
+                operation: { action: 'create' },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'setup',
+        type: 'story',
+        title: '开通目录',
+        inputs: {},
+        scenes: [
+          {
+            id: 'open',
+            title: '开通',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'registration',
+                storyRef: 'registration',
+                bindings: {},
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'record',
+        type: 'story',
+        title: '办理记录',
+        provenance: 'record',
+        inputs: {},
+        scenes: [
+          {
+            id: 'record',
+            title: '记录',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'setup',
+                storyRef: 'setup',
+                bindings: {},
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    return document;
+  }
+  const result = differences(
+    model(catalogIds.admin),
+    model(catalogIds.ops),
+    [],
+    new References(),
+  );
+  expect(result.storyChanges).toEqual({ stories: 1, operations: 1 });
+  expect(result.changes).toEqual([{ kind: 'story', key: 'registration' }]);
+  expect(result.requiredApprovals.map((row) => row.summary)).toEqual([
+    '修改 · 登记出版社',
+  ]);
+});
+
+it('counts a composed story, replaced operations and removed stories', () => {
   const initial = createEmptyDomainModel({ name: '合同' });
   const amended = workStory('amended', 'sign', 'confirm', 'archive');
   const removed = workStory('removed', 'sign', 'archive');
@@ -110,9 +194,7 @@ it('counts an assembled business story and both sides of fulfillment removals', 
   });
   expect(differences(before, after, [], new References()).storyChanges).toEqual(
     {
-      businessStories: 1,
-      domainStories: 0,
-      fulfillmentStories: 2,
+      stories: 3,
       operations: 4, // replacement (add and remove), plus two deleted with the story
     },
   );
@@ -168,9 +250,7 @@ it('counts queries by source, not by their shared execution index', () => {
   });
   const mixed = modelWith(sources);
   const counts = {
-    businessStories: 0,
-    domainStories: 1,
-    fulfillmentStories: 1,
+    stories: 2,
     operations: 2,
   };
   expect(differences(before, mixed, [], new References()).storyChanges).toEqual(
@@ -183,19 +263,19 @@ it('counts queries by source, not by their shared execution index', () => {
   queryEdit.fulfillmentStories[0]!.steps[1]!.activity = '查看我的合同';
   expect(
     differences(mixed, modelWith(queryEdit), [], new References()).storyChanges,
-  ).toEqual({ ...counts, domainStories: 0, operations: 1 });
+  ).toEqual({ ...counts, stories: 1, operations: 1 });
   const reordered = storySources(mixed);
   reordered.fulfillmentStories[0]!.steps.reverse();
   const after = modelWith(reordered);
   expect(differences(mixed, after, [], new References()).storyChanges).toEqual({
     ...counts,
-    domainStories: 0,
+    stories: 1,
   });
   const renamed = storySources(after);
   renamed.fulfillmentStories[0]!.title = '签约与查询';
   expect(
     differences(after, modelWith(renamed), [], new References()).storyChanges,
-  ).toEqual({ ...counts, domainStories: 0, operations: 0 });
+  ).toEqual({ ...counts, stories: 1, operations: 0 });
   // A mixed story has only one source title, even if the query index changes.
   after.readStories.find((s) => s.fulfillmentStoryRef)!.title = '查询索引';
   expect(

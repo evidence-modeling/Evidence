@@ -944,14 +944,14 @@ async function run() {
     const rootPath = path.join(temp, 'chain-' + instanceId);
     const model = path.join(rootPath, '.evidence', 'model');
     await cp(fixture, model, { recursive: true });
-    const file = path.join(
-      model,
-      'fulfillment-stories/fulfillment-story--payment.json',
-    );
+    const file = path.join(model, 'stories/story--payment.json');
     const story = await readJson(file);
-    assert.equal(story.type, 'fulfillment_story');
-    const signed = story.steps.find(({ id }) => id === 'signed');
-    assert.equal(signed?.operation, 'issue');
+    assert.equal(story.type, 'story');
+    const signed = story.scenes
+      .flatMap(({ steps }) => steps)
+      .find(({ id }) => id === 'signed');
+    assert.equal(signed?.kind, 'operation');
+    assert.deepEqual(signed.operation, { action: 'create' });
     signed.values.id = instanceId;
     await writeFile(file, JSON.stringify(story, null, 2));
     const [page] = await Promise.all([
@@ -1159,8 +1159,8 @@ Represent(e,p,r)`);
     extra = {},
   ) => `const c = FindContext(${label(contract.contextRef)})
 const agreement = FindEvidence(c, ${label(contract.id)})
-const s = FulfillmentStory("签署采购协议", {context: c, provenance: "simulation"})
-const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(contract.roleRefs[0])}), target: FindRole(c, ${label(contract.roleRefs[1])}), activity: "签署", asOf: "2026-03-31T10:00:00Z", values: {quantity: 1, total_minor_units: 100${Object.entries(
+const s = Story("签署采购协议", {context: c, provenance: "simulation"})
+const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(contract.roleRefs[0])}), target: FindRole(c, ${label(contract.roleRefs[1])}), activity: "签署", asOf: "2026-03-31T10:00:00Z", values: {quantity: 1, total_minor_units: 100${Object.entries(
     extra,
   )
     .map(([field, value]) => `, ${field}: ${JSON.stringify(value)}`)
@@ -1184,15 +1184,19 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   const savedModel = await snapshot(workspace);
   assert.equal(savedModel.sources.size, 1);
   const [signingSource] = savedModel.sources.values();
-  assert.equal(signingSource.type, 'fulfillment_story');
+  assert.equal(savedModel.files.get('model.json').value.storyFormat, 2);
+  assert.equal(signingSource.type, 'story');
   assert.equal(signingSource.provenance, 'simulation');
   assert.equal(signingSource.title, '签署采购协议');
   assert.equal(signingSource.contextRef, contract.contextRef);
-  assert.equal(signingSource.steps.length, 1);
-  const [issue] = signingSource.steps;
+  assert.equal(signingSource.scenes.length, 1);
+  const [{ steps }] = signingSource.scenes;
+  assert.equal(steps.length, 1);
+  const [issue] = steps;
   assert.equal(issue.id, 'signed');
-  assert.equal(issue.operation, 'issue');
-  assert.equal(issue.evidenceRef, contract.id);
+  assert.equal(issue.kind, 'operation');
+  assert.deepEqual(issue.operation, { action: 'create' });
+  assert.equal(issue.objectRef, contract.id);
   assert.equal(issue.actorRef, contract.roleRefs[0]);
   assert.equal(issue.targetActorRef, contract.roleRefs[1]);
   const storyId = signingSource.id;
@@ -1201,7 +1205,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
     'Saved signing story, fresh bridge replay and invalid-input isolation passed',
   );
   const assume = (impact) =>
-    `Assume(Step(FindFulfillmentStory("签署采购协议"), "signed"), {impact: "${impact}", category: "pricing_and_derivation", summary: "现付不计折扣", rationale: "折扣条件尚待确认。", currentChoice: "不计折扣", alternatives: [{id: "discount", label: "计入折扣", businessEffect: "结算金额减少。"}]})`;
+    `Assume(Step(FindStory("签署采购协议"), "signed"), {impact: "${impact}", category: "pricing_and_derivation", summary: "现付不计折扣", rationale: "折扣条件尚待确认。", currentChoice: "不计折扣", alternatives: [{id: "discount", label: "计入折扣", businessEffect: "结算金额减少。"}]})`;
   const inspectSavedModel = () =>
     editor.evaluate(async (root) => {
       const result = await window.evidenceAPI.projects.inspectDisk(root);
@@ -1209,7 +1213,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
       return result.document;
     }, workspace);
   const beforeRemoval = await inspectSavedModel();
-  await edit('Remove(FindFulfillmentStory("签署采购协议"))');
+  await edit('Remove(FindStory("签署采购协议"))');
   await thread.getByRole('button', { name: '批准本次修改' }).waitFor();
   await thread.getByRole('button', { name: '取消任务' }).click();
   await thread.getByText('操作已停止，没有新的保存。').waitFor();

@@ -13,6 +13,7 @@ import {
   type DomainModelDocument as Document,
   type DomainStoryAST,
   type RuleAST,
+  type Story,
 } from '@evidence/schema';
 
 export type AssumptionCorrection = { assumption: Assumption; choice: string };
@@ -156,7 +157,30 @@ function changedPriceSamples(
   }
 }
 
-function stepFacts(step: DomainStoryAST['steps'][number]) {
+// Use authored IDs when an inline operation runs in a private helper. Keep
+// every operation fact (including actor, target, mode and scope) comparable.
+function reviewable(story: Story) {
+  const steps = story.scenes.flatMap(({ steps }) =>
+    steps
+      .filter((step) => step.kind === 'operation')
+      .map((step) => ({
+        ...step,
+        workObjectRef: step.objectRef,
+        targetActorRef:
+          'targetActorRef' in step ? step.targetActorRef : undefined,
+        basedOn: ('basedOn' in step && step.basedOn) || [],
+        values: ('values' in step && step.values) || {},
+        narration: 'narration' in step ? step.narration : undefined,
+        provenance: 'provenance' in step ? step.provenance : undefined,
+      })),
+  );
+  return { ...story, steps };
+}
+
+type ReviewStory = DomainStoryAST | ReturnType<typeof reviewable>;
+type ReviewStep = ReviewStory['steps'][number];
+
+function stepFacts(step: ReviewStep) {
   const {
     narration,
     activity,
@@ -182,8 +206,17 @@ export function matchesAssumptionCorrection(
   const scopes = new Map<string, Set<string> | null>();
   const entities = new Set<string>();
   const rules = new Set<string>();
-  const stories = new Map(before.stories.map((story) => [story.id, story]));
-  const afterStories = new Map(after.stories.map((story) => [story.id, story]));
+  const stories = new Map<string, ReviewStory>();
+  const afterStories = new Map<string, ReviewStory>();
+  for (const { base, target } of model.stories) {
+    if (base?.type === 'story')
+      stories.set(base.id, 'scenes' in base ? reviewable(base) : base);
+    if (target?.type === 'story')
+      afterStories.set(
+        target.id,
+        'scenes' in target ? reviewable(target) : target,
+      );
+  }
   const declaredRules = new Set<string>();
   for (const { storyId, stepId, entityIds, ruleIds } of assumption.targetRefs) {
     if (!stepId) scopes.set(storyId, null);
@@ -220,7 +253,7 @@ export function matchesAssumptionCorrection(
     if (addedEntities.has(id)) newDependencies.add(id);
   };
   const addedSteps = new Map<string, Set<string>>();
-  for (const amended of after.stories) {
+  for (const amended of afterStories.values()) {
     const scope = scopes.get(amended.id);
     const prior = stories.get(amended.id);
     // Follow only explicit proof links, not other steps in the same contract.
@@ -516,8 +549,8 @@ export function matchesAssumptionCorrection(
     );
   };
   const matchesRuleSample = (
-    prior: DomainStoryAST['steps'][number] | undefined,
-    step: DomainStoryAST['steps'][number],
+    prior: ReviewStep | undefined,
+    step: ReviewStep,
   ) => {
     if (
       !prior ||
@@ -533,10 +566,26 @@ export function matchesAssumptionCorrection(
   };
   for (const { id, base, target, fields, changeType } of model.stories) {
     if (changeType === 'unchanged') continue;
-    const story = (target ?? base)!;
-    if (story.type !== 'story') return false;
-    const old = base?.type === 'story' ? base : undefined;
-    const updated = target?.type === 'story' ? target : undefined;
+    if ((base && base.type !== 'story') || (target && target.type !== 'story'))
+      return false;
+    const old = stories.get(id);
+    const updated = afterStories.get(id);
+    // Correcting one decision cannot silently add, remove or rebind calls or prose.
+    if (updated && 'scenes' in updated) {
+      const remaining = (story: Story) =>
+        story.scenes.flatMap(({ id, title, steps }) =>
+          steps
+            .filter((step) => step.kind !== 'operation')
+            .map((step) => ({ sectionId: id, title, step })),
+        );
+      if (
+        !equalJsonData(
+          old && 'scenes' in old ? remaining(old) : [],
+          remaining(updated),
+        )
+      )
+        return false;
+    }
     const scope = scopes.get(id);
     const additions = addedSteps.get(id);
     if (!old || !updated) {
@@ -549,10 +598,14 @@ export function matchesAssumptionCorrection(
     }
     if (
       !scopes.has(id) &&
-      fields.some((field) => field !== 'steps' && field !== 'fixtures')
+      fields.some(
+        (field) =>
+          field !== 'steps' && field !== 'scenes' && field !== 'fixtures',
+      )
     )
       return false;
-    const previous = new Map(old.steps.map((step) => [step.id, step]));
+    const previous = new Map<string, ReviewStep>();
+    for (const step of old.steps) previous.set(step.id, step);
     for (const step of updated.steps) {
       const prior = previous.get(step.id);
       previous.delete(step.id);

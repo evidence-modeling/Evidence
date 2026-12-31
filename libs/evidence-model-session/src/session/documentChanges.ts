@@ -5,6 +5,7 @@ import {
 } from '@evidence/schema';
 
 import type { EntityIdentity } from '../mutations/entityMutations.js';
+import { storyUsers } from '../mutations/authoredCatalog.js';
 
 export interface DocumentChanges {
   assumptionDelta: {
@@ -31,12 +32,16 @@ function objectsById(document: DomainModelDocument) {
     ...document.readStories,
     ...(document.domainStories ?? []),
     ...(document.businessStories ?? []),
+    ...(document.storyLayout?.sources ?? []),
     ...(document.assumptions ?? []),
     ...(document.disputes ?? []),
   ];
   type ModelObject = (typeof objects)[number];
+  const generated =
+    document.storyLayout && new Set(document.storyLayout.generated);
   const index = new Map<string, ModelObject | ModelObject[]>();
   for (const item of objects) {
+    if (generated?.has(item.id)) continue;
     // A source may compile to multiple execution records under the same ID.
     const previous = index.get(item.id);
     if (Array.isArray(previous)) previous.push(item);
@@ -88,14 +93,25 @@ export function documentChanges(
   const modifiedStoryIds: string[] = [];
   const addedJourneyIds: string[] = [];
   const modifiedJourneyIds: string[] = [];
-  for (const { id } of after.stories) {
+  // Transactions identify edited objects; checkpoints also identify the
+  // authored stories whose rehearsal changed through a reference.
+  const affectedStories =
+    after.businessStories?.length && affectedIds.size
+      ? storyUsers(after, affectedIds)
+      : affectedIds;
+  const recordStory = (id: string) => {
     if (newIds.has(id)) addedStoryIds.push(id);
-    else if (affectedIds.has(id)) modifiedStoryIds.push(id);
-  }
+    else if (affectedStories.has(id)) modifiedStoryIds.push(id);
+  };
+  for (const story of after.stories) recordStory(story.id);
+  for (const story of after.domainStories ?? []) recordStory(story.id);
+  for (const story of after.readStories)
+    if (!story.fulfillmentStoryRef) recordStory(story.id);
   for (const { id, assembly } of after.businessStories ?? []) {
+    recordStory(id);
     if (!assembly) continue;
     if (newIds.has(id)) addedJourneyIds.push(id);
-    else if (affectedIds.has(id)) modifiedJourneyIds.push(id);
+    else if (affectedStories.has(id)) modifiedJourneyIds.push(id);
   }
   const assumptions = new Map(
     (before.assumptions ?? []).map((item) => [item.id, item]),

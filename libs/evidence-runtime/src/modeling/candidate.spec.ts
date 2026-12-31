@@ -137,10 +137,10 @@ it('locates a missing sample clock in the right story when a batch reuses a step
 const buyer = FindRole(c,"买方")
 const seller = FindRole(c,"卖方")
 const contract = FindEvidence(c,"采购合同")
-const first = FulfillmentStory("首单",{context:c,provenance:"simulation"})
-  Perform(first,contract,{id:"sign",actor:buyer,target:seller,activity:"签署",values:{id:"first",quantity:1}})
-const second = FulfillmentStory("次单",{context:c,provenance:"simulation"})
-Perform(second,contract,{id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"second",quantity:1}})`,
+const first = Story("首单",{context:c,provenance:"simulation"})
+  Create(first,contract,{id:"sign",actor:buyer,target:seller,activity:"签署",values:{id:"first",quantity:1}})
+const second = Story("次单",{context:c,provenance:"simulation"})
+Create(second,contract,{id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"second",quantity:1}})`,
     'apply',
   );
   expect(result).toMatchObject({
@@ -744,7 +744,7 @@ it('allows approval of a reorder without attributing an unchanged fixture gap to
     },
   ];
   const { execute, approve, root } = await openPaymentWorkspace(document);
-  const program = `const s = FindFulfillmentStory("正常付款")
+  const program = `const s = FindStory("正常付款")
 Reorder(s, [s.alternate, s.sign])`;
   const preview = await execute(program, 'preview');
   if (preview.status !== 'previewed') throw Error(JSON.stringify(preview));
@@ -804,7 +804,7 @@ it.each([
       });
     }
     const { execute } = await openPaymentWorkspace(before);
-    const program = `const s = FindFulfillmentStory("正常付款")
+    const program = `const s = FindStory("正常付款")
 ChangeStep(s.sign,{values:{quantity:${quantity}}})
 Change(s,{label:"复核签约"})`;
     const preview = await execute(program, 'preview');

@@ -30,6 +30,11 @@ export {
   type ModelTransactionOptions,
 } from './adapters/modelTransaction.js';
 export { ModelTransactionUnknownError } from './adapters/modelTransactionGate.js';
+export {
+  migrateModelDirectory,
+  type ModelMigrationOptions,
+  type ModelMigrationReport,
+} from './adapters/migrateModelDirectory.js';
 
 export {
   modelDigestOf,

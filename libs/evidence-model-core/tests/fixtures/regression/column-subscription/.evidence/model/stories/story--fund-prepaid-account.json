@@ -1,0 +1,72 @@
+{
+  "id": "fund-prepaid-account",
+  "title": "预付费账户开户与缴存",
+  "inputs": {},
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "17f25936-e4d9-527e-8b5f-5f053debe73c",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "预付费账户开户与缴存",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "open-account",
+          "activity": "签署",
+          "actorRef": "460a00e3-220a-54de-92eb-b71ef5a84d48",
+          "objectRef": "6984198f-a156-5ee1-ac26-b777257264b9",
+          "asOf": "2026-08-10T08:30:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-open-account",
+            "balance_minor": 10000
+          },
+          "basedOn": [],
+          "targetActorRef": "b6dce689-1812-5587-91fb-5e8f6539b7e1",
+          "narration": "预付账户持有人（订阅用户）与预付账户发行方签署100元额度的《预付费账户协议书》，用于多笔专栏订阅付款。"
+        },
+        {
+          "kind": "operation",
+          "id": "request-funding",
+          "activity": "发出",
+          "actorRef": "b6dce689-1812-5587-91fb-5e8f6539b7e1",
+          "objectRef": "f02c5b12-b7f2-5803-b37d-199765e738eb",
+          "asOf": "2026-08-10T08:30:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-request-funding"
+          },
+          "basedOn": ["open-account"],
+          "targetActorRef": "460a00e3-220a-54de-92eb-b71ef5a84d48",
+          "narration": "预付账户发行方发出100元的《预付账户缴存申请》。"
+        },
+        {
+          "kind": "operation",
+          "id": "confirm-funding",
+          "activity": "签发",
+          "actorRef": "460a00e3-220a-54de-92eb-b71ef5a84d48",
+          "objectRef": "35686bd3-15ff-5312-8cb3-83f3bfb9918e",
+          "asOf": "2026-08-10T08:45:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "author-onboarding-and-royalty-confirm-funding",
+            "paid_minor": 10000
+          },
+          "basedOn": ["request-funding"],
+          "targetActorRef": "b6dce689-1812-5587-91fb-5e8f6539b7e1",
+          "narration": "预付账户持有人缴存100元并签发《预付账户缴存确认》。"
+        }
+      ]
+    }
+  ]
+}

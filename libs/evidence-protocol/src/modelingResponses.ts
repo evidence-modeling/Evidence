@@ -192,12 +192,10 @@ export const ModelingCommitSchema = z.strictObject({
   committed: z.literal(true),
   base: ModelingBaseSchema,
   changes: z.array(ModelingRefSchema).min(1),
-  // Source additions, edits and removals. Operations include reads, never scenes.
+  // Authored story changes; operations exclude calls, narration and generated projections.
   storyChanges: z
     .strictObject({
-      businessStories: count,
-      domainStories: count,
-      fulfillmentStories: count,
+      stories: count,
       operations: count,
     })
     .optional(),

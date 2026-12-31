@@ -14,10 +14,10 @@ export const opening = [
   {
     id: 'channel-result',
     seconds: 8,
-    zh: ['真实起草，已剪短等待。', '接下来打开保存的模型，核对三条业务故事。'],
+    zh: ['真实起草，已剪短等待。', '接下来打开保存的模型，核对三条订阅故事。'],
     en: [
       'AI drafting time has been shortened.',
-      'Reopen the saved model and check all three business stories.',
+      'Reopen the saved model and check all three subscription stories.',
     ],
   },
 ];
@@ -36,9 +36,9 @@ export const cues = [
   {
     id: 'channel-mandate',
     seconds: 12,
-    zh: ['选择新增的云桥业务故事。', '读者另签代付委托，再发出划款指令。'],
+    zh: ['选择新增的云桥订阅故事。', '读者另签代付委托，再发出划款指令。'],
     en: [
-      'Select the new Yunqiao business story.',
+      'Select the new Yunqiao subscription story.',
       'The reader signs a separate mandate and orders payment.',
     ],
   },

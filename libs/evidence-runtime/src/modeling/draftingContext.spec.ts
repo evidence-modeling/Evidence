@@ -227,7 +227,11 @@ it('PM07 keeps grounded pattern hints alongside verified reusable subjects, evid
         }),
       ]),
       stories: [
-        expect.objectContaining({ title: '正常付款', matchedBy: 'related' }),
+        expect.objectContaining({
+          title: '正常付款',
+          kind: 'story',
+          matchedBy: 'related',
+        }),
       ],
     },
   });
@@ -331,7 +335,7 @@ it('takes an explicit new draft even on a focused follow-up with no attachment o
   await task.run({
     turnId: 'explicit',
     followPrevious: true,
-    text: '请把寄养寄居蟹整理成业务故事，谁来照看还没确定。',
+    text: '请把寄养寄居蟹整理成故事，谁来照看还没确定。',
   });
   expect(runPi.mock.calls[0]?.[0].input.draftingContext).toMatchObject({
     patternHints: { matches: [], patterns: [], guides: [] },
@@ -473,7 +477,7 @@ it('keeps the saved draft question and goal for a short follow-up at the new rev
         operationId: turn.input.operationId,
         description: '起草付款完成口径',
         program:
-          'Assume(Step(FindFulfillmentStory("正常付款"), "confirm"), {impact:"high",category:"deadline_and_breach",summary:"付款完成时点",rationale:"样例需要核对完成口径",currentChoice:"以确认付款为准",alternatives:[{id:"submission",label:"以提交付款为准",businessEffect:"更早认定付款完成"}]})',
+          'Assume(Step(FindStory("正常付款"), "confirm"), {impact:"high",category:"deadline_and_breach",summary:"付款完成时点",rationale:"样例需要核对完成口径",currentChoice:"以确认付款为准",alternatives:[{id:"submission",label:"以提交付款为准",businessEffect:"更早认定付款完成"}]})',
       },
       'apply-draft',
       turn.signal,

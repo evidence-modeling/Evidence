@@ -1,9 +1,12 @@
 import type { StorySet } from '@evidence/schema';
+import { createCatalogModel } from '../testing/aggregateFixture.js';
 import { describe, expect, it } from 'vitest';
 
 import {
   MODEL_NON_SOURCE_TREES,
   applyStorySources,
+  authoredStories,
+  storyCatalog,
   modelSourcePaths,
   parseModelSourceFiles,
   parseSourceDocument,
@@ -39,16 +42,23 @@ describe('bundled model sources', () => {
     entities,
     relationships,
     rules,
-    ...storySources(model),
+    stories: authoredStories(model),
   };
 
   it('compiles the payment story from source and refuses a second authority', () => {
     const loaded = parseSourceDocument(source);
     expect(loaded.stories[0]?.steps).toEqual(model.stories[0]?.steps);
-    for (const key of ['stories', 'readStories', 'journeys'])
+    for (const key of [
+      'businessStories',
+      'domainStories',
+      'fulfillmentStories',
+      'readStories',
+      'storyLayout',
+      'journeys',
+    ])
       expect(() => parseSourceDocument({ ...source, [key]: [] })).toThrow(key);
     expect(() =>
-      parseSourceDocument({ ...source, fulfillmentStories: undefined }),
+      parseSourceDocument({ ...source, stories: undefined }),
     ).toThrow();
   });
 });
@@ -143,7 +153,7 @@ describe('stringifyModelJson', () => {
 });
 
 describe('serializeDomainModel', () => {
-  it('writes the manifest first, then the three source trees', () => {
+  it('writes the versioned manifest first, then model sources', () => {
     const model = createProcurementModel();
     const files = serializeDomainModel(model);
     const relationshipsStart = 1 + model.entities.length;
@@ -151,6 +161,7 @@ describe('serializeDomainModel', () => {
     const paths = files.map((file) => file.path);
 
     expect(paths[0]).toBe('model.json');
+    expect(JSON.parse(files[0]!.content).storyFormat).toBe(2);
     expect(
       paths
         .slice(1, relationshipsStart)
@@ -185,7 +196,7 @@ describe('parseModelSourceFiles', () => {
     'rejects retired sources with validate=%s',
     (validate) => {
       const retired = [
-        { path: 'stories/nested/old.json', content: 'not even JSON' },
+        { path: 'business-stories/nested/old.json', content: 'not even JSON' },
         { path: 'read-stories/read.json', content: '{}' },
         { path: 'journeys/journey.json', content: '{}' },
         {
@@ -211,8 +222,28 @@ describe('parseModelSourceFiles', () => {
     },
   );
 
-  it('round-trips three source classes without persisting the execution IR', () => {
+  it('never treats the historical stories folder as a versioned source', () => {
+    const [manifest] = serializeDomainModel(createProcurementModel());
+    const old = JSON.parse(manifest!.content);
+    delete old.storyFormat;
+    const { document, issues } = parseModelSourceFiles([
+      { path: 'model.json', content: JSON.stringify(old) },
+      {
+        path: 'stories/old.json',
+        content: JSON.stringify(createPaymentStory()),
+      },
+    ]);
+    expect(issues).toContainEqual(
+      expect.objectContaining({ path: 'model.json', code: 'story.format' }),
+    );
+    expect(document.stories).toEqual([]);
+  });
+
+  it('round-trips calls and operations without persisting the execution IR', () => {
     const model = createProcurementModel();
+    const catalog = createCatalogModel();
+    model.entities.push(...catalog.entities);
+    model.relationships.push(...catalog.relationships);
     const sources: StorySet = {
       businessStories: [
         {
@@ -277,9 +308,9 @@ describe('parseModelSourceFiles', () => {
     applyStorySources(model, sources);
     const files = serializeDomainModel(model);
     expect(files.slice(-3).map(({ path }) => path)).toEqual([
-      'business-stories/business-story--checkout.json',
-      'domain-stories/domain-story--publish.json',
-      'fulfillment-stories/fulfillment-story--payment.json',
+      'stories/story--checkout.json',
+      'stories/story--payment.json',
+      'stories/story--publish.json',
     ]);
     const parsed = parseModelSourceFiles(files);
     expect(parsed.issues).toEqual([]);
@@ -293,7 +324,7 @@ describe('parseModelSourceFiles', () => {
     });
 
     const business = files.at(-3)!;
-    business.path = 'business-stories/custom/checkout.json';
+    business.path = 'stories/custom/checkout.json';
     business.content = business.content.replace(
       '"storyRef": "payment"',
       '"storyRef": "absent"',
@@ -302,26 +333,24 @@ describe('parseModelSourceFiles', () => {
       {
         path: business.path,
         code: 'story.shape',
-        message: 'scenes[0].storyRef: Unknown fulfillment story: absent',
+        message: 'checkout#checkout: Unknown story: absent',
       },
     ]);
   });
 
   it('rejects duplicate normalized source paths even when IDs differ', () => {
-    const path = 'business-stories/nested/narrative.json';
-    const alias = 'business-stories/nested\\narrative.json';
+    const path = 'stories/nested/narrative.json';
+    const alias = 'stories/nested\\narrative.json';
     const source = {
-      type: 'business_story',
+      type: 'story',
       title: 'Decision',
       provenance: 'record',
       inputs: {},
       scenes: [
         {
-          kind: 'narrative',
-          id: 'decide',
-          sectionId: 'decision',
+          id: 'decision',
           title: 'Decision',
-          text: 'Approved.',
+          steps: [{ kind: 'narrative', id: 'decide', text: 'Approved.' }],
         },
       ],
     };
@@ -339,13 +368,14 @@ describe('parseModelSourceFiles', () => {
     ]);
   });
 
-  it('locates strict fulfillment validation at a custom source path', () => {
+  it('locates an unresolved operation target at a custom source path even before validation', () => {
     const model = createProcurementModel();
     model.stories.push(createPaymentStory());
     const files = serializeDomainModel(model);
     const file = files.at(-1)!;
-    file.path = 'fulfillment-stories/nested/custom-payment.json';
-    const source = storySources(model).fulfillmentStories[0]!;
+    file.path = 'stories/nested/custom-payment.json';
+    const set = storySources(model);
+    const source = set.fulfillmentStories[0]!;
     source.steps.push({
       id: 'inspect',
       actorRef: source.steps[0]!.actorRef,
@@ -354,37 +384,32 @@ describe('parseModelSourceFiles', () => {
       scope: 'own',
       evidenceRef: '00000000-0000-4000-8000-000000000001',
     });
-    file.content = JSON.stringify(source);
-    expect(parseModelSourceFiles(files).issues).toEqual([]);
-    expect(
-      parseModelSourceFiles(files, { validate: true }).issues,
-    ).toContainEqual({
-      path: file.path,
-      code: 'story.reference',
-      message: expect.stringMatching(
-        /^fulfillmentStories\[0\]\.steps\[3\]\.evidenceRef: Expected evidence owned by this context/,
-      ),
-    });
+    file.content = JSON.stringify(storyCatalog(set)[0]);
+    for (const validate of [false, true])
+      expect(parseModelSourceFiles(files, { validate }).issues).toContainEqual({
+        path: file.path,
+        code: 'story.shape',
+        message: expect.stringMatching(/payment#inspect: unknown target/),
+      });
   });
 
   it('does not load a story from the wrong source directory', () => {
-    const path = 'domain-stories/misfiled.json';
+    const path = 'rules/misfiled.json';
     const { issues } = parseModelSourceFiles([
       ...serializeDomainModel(createProcurementModel()),
-      { path, content: '{"type":"business_story","id":"misfiled"}' },
+      { path, content: '{"type":"story","id":"misfiled"}' },
     ]);
     expect(issues).toEqual([
       {
         path,
         code: 'story.source.type',
-        message:
-          "Story document type 'business_story' belongs in 'business-stories/'.",
+        message: "Story document type 'story' belongs in 'stories/'.",
       },
     ]);
   });
 
   it('strictly rejects a legacy domain step in the surviving directory', () => {
-    const path = 'domain-stories/custom.json';
+    const path = 'stories/custom.json';
     const { issues } = parseModelSourceFiles(
       [
         ...serializeDomainModel(createProcurementModel()),
@@ -415,8 +440,8 @@ describe('parseModelSourceFiles', () => {
     expect(issues).toEqual([
       {
         path,
-        code: 'story.shape',
-        message: 'steps[0]: Unrecognized key: "actingRoleRef"',
+        code: 'story.source.retired',
+        message: expect.stringContaining('domain_story'),
       },
     ]);
   });

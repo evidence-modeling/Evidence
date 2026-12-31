@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
+  authoredStories,
   createDomainGraph,
   decideParticipantRead,
   extractRuleAttributeAccesses,
@@ -10,7 +11,7 @@ import {
 import {
   expectedStoryRejectionStatus,
   isTimestampText,
-  type BusinessStory,
+  type Story,
   type DomainModelDocument,
   type DomainStory,
   type FulfillmentStory,
@@ -23,7 +24,7 @@ import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 
 type Check = NonNullable<CaseChecks['storyBoundary']>;
 type Action = {
-  scene: Exclude<BusinessStory['scenes'][number], { kind: 'narrative' }>;
+  scene: { id: string; storyRef: string; bindings: Record<string, string> };
   step: DomainStory['steps'][number] | FulfillmentStory['steps'][number];
 };
 
@@ -110,6 +111,17 @@ function correctQuotationWindow(
   return true;
 }
 
+// The requested experience can be a single direct operation, or it can call other
+// authored stories. Count only its root, never the private execution helpers.
+function roots(stories: Story[]) {
+  const invoked = new Set<string>();
+  for (const story of stories)
+    for (const scene of story.scenes)
+      for (const step of scene.steps)
+        if (step.kind === 'reference') invoked.add(step.storyRef);
+  return stories.filter((s) => !invoked.has(s.id));
+}
+
 /** A saved account can be correct without claiming executable acceptance. Only
  * the new story's exact missing external instance (or narration) is expected. */
 export function draftExpectation(
@@ -124,16 +136,14 @@ export function draftExpectation(
   | undefined {
   if (['quotation', 'publishOffer', 'grantAccess'].includes(check.scenario))
     return;
-  const added = document.businessStories?.filter(
-    (story) => !before.businessStories?.some((s) => s.id === story.id),
+  const existing = new Set(authoredStories(before).map((s) => s.id));
+  const added = roots(
+    authoredStories(document).filter((s) => !existing.has(s.id)),
   );
-  if (added?.length !== 1) return;
+  if (added.length !== 1) return;
   const [story] = added;
   if (story.provenance !== 'simulation') return;
-  const replay = rehearseStory(document, {
-    storyId: story.id,
-    kind: 'business',
-  });
+  const replay = rehearseStory(document, { storyId: story.id });
   const [gap] = replay.gaps;
   if (!gap || replay.gaps.length !== 1) return;
   if (check.scenario === 'narrative' && gap.code === 'no_steps')
@@ -164,7 +174,7 @@ export function storyBoundaryFindings(
   ) => {
     findings.push({ verdict, reason: `${check.scenario}: ${reason}` });
   };
-  const initial = storySources(before);
+
   const saved = storySources(document);
   const additions = <T extends { id: string }>(original: T[], current: T[]) => {
     const prior = new Map(original.map((item) => [item.id, item]));
@@ -179,11 +189,8 @@ export function storyBoundaryFindings(
       report('existing model or story was changed');
     return added;
   };
-  const business = additions(initial.businessStories, saved.businessStories);
-  const domains = additions(initial.domainStories, saved.domainStories);
-  const fulfillments = additions(
-    initial.fulfillmentStories,
-    saved.fulfillmentStories,
+  const stories = roots(
+    additions(authoredStories(before), authoredStories(document)),
   );
   const entities = additions(before.entities, document.entities);
   const rules = additions(before.rules, document.rules);
@@ -226,34 +233,37 @@ export function storyBoundaryFindings(
   )
     report('invented time window');
 
-  const [story] = business;
+  const [story] = stories;
   if (!story) {
-    report('no new business story', 'missing');
+    report('no new story', 'missing');
     return findings;
   }
-  if (business.length !== 1) report('expected one complete story');
-  if (story.provenance !== 'simulation')
-    report('expected a simulated business story');
+  if (stories.length !== 1) report('expected one complete story');
+  if (story.provenance !== 'simulation') report('expected a simulated story');
   const graph = createDomainGraph(document);
   const types = new Map(document.entities.map((entity) => [entity.id, entity]));
   const actions: Action[] = [];
   const sequence: string[] = [];
   const issued = new Set<string>();
-  const unused = new Set([...domains, ...fulfillments]);
-  for (const scene of story.scenes) {
+  const compiled = saved.businessStories.find((s) => s.id === story.id);
+  const scenes = compiled?.scenes ?? [
+    { id: story.id, kind: 'direct' as const, storyRef: story.id, bindings: {} },
+  ];
+  const systems = new Map(
+    [...saved.domainStories, ...saved.fulfillmentStories].map((s) => [s.id, s]),
+  );
+  for (const scene of scenes) {
     if (scene.kind === 'narrative') {
       if ('narrative' in check && scene.text.includes(check.narrative))
         sequence.push('narrative');
       continue;
     }
-    const systems =
-      scene.kind === 'domain' ? saved.domainStories : saved.fulfillmentStories;
-    const source = systems.find(({ id }) => id === scene.storyRef);
+    const source = systems.get(scene.storyRef);
     if (!source) {
       report(`missing source ${scene.storyRef}`, 'missing');
       continue;
     }
-    unused.delete(source);
+
     for (const step of source.steps) {
       actions.push({ scene, step });
       if (expectedStoryRejectionStatus(step) !== undefined)
@@ -272,8 +282,7 @@ export function storyBoundaryFindings(
       } else sequence.push(`${step.scope} evidence ${step.operation}`);
     }
   }
-  if (unused.size)
-    report('new system story not composed into the business story');
+
   if (
     entities.some(
       (entity) => entity.category === 'evidence' && !issued.has(entity.id),
@@ -543,7 +552,6 @@ export function storyBoundaryFindings(
         report('no delivery binding for this entitlement and opening request');
       const replay = rehearseStory(document, {
         storyId: story.id,
-        kind: 'business',
       });
       if (!replay.passed)
         report('cannot rehearse the payment and entitlement chain');

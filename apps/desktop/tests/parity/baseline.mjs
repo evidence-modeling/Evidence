@@ -86,6 +86,7 @@ try {
   manifest.source = tree(project);
   const commands = [
     'init',
+    'migrate',
     'check',
     'story',
     'test',
@@ -115,11 +116,20 @@ try {
     false,
   );
   const stories = JSON.parse(
-    runCli(project, 'story', '--system', '--format', 'json').stdout,
+    runCli(project, 'story', 'list', '--format', 'json').stdout,
   );
   const payment = stories.find(({ id }) => id === 'payment');
-  assert.equal(payment.type, 'fulfillment_story');
-  assert(payment.steps.some(({ operation }) => operation === 'issue'));
+  assert.equal(payment.type, 'story');
+  const signed = payment.scenes
+    .flatMap(({ steps }) => steps)
+    .find(({ id }) => id === 'signed');
+  assert.equal(signed?.kind, 'operation');
+  assert.deepEqual(signed.operation, { action: 'create' });
+  const replay = payment.replay.steps.find(
+    ({ ref }) => ref === 'payment#signed',
+  );
+  assert.deepEqual(replay.operation, signed.operation);
+  assert(replay.bindings.some(({ method }) => method === 'POST'));
   runCli(project, 'export', '--verify', '--strict');
   assert.deepEqual(tree(project), manifest.source);
   const contract = join(project, '.evidence/delivery/release/openapi.json');

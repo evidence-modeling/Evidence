@@ -6,8 +6,9 @@ import {
   canonicalStepRef,
   compactCanonicalJson,
   groupDefinedBy,
+  storyOperation,
 } from '@evidence/schema';
-import type { StoryReport } from './storyReferences.js';
+import type { StoryReport, StoryOperationBinding } from './storyReferences.js';
 
 const { storiesDir, releaseDir } = WORKSPACE_RELATIVE_PATHS;
 const release = posix.relative(storiesDir, releaseDir);
@@ -54,12 +55,13 @@ const markdownText = (value: string) =>
 export function renderStoryReport(
   reports: readonly StoryReport[],
   {
-    system,
+    publication,
     markdown,
     compact,
     color,
   }: {
-    system: boolean;
+    /** Only the two published Markdown files have separate headings. */
+    publication?: 'business' | 'system';
     markdown: boolean;
     compact?: boolean;
     color?: boolean;
@@ -74,21 +76,57 @@ export function renderStoryReport(
       : color
         ? `\u001b[${level === 2 ? '36' : '1'}m${value}\u001b[0m`
         : value;
-  const title = system ? '系统故事' : '业务故事';
+  const title =
+    publication === 'system'
+      ? '系统故事'
+      : publication === 'business'
+        ? '业务故事'
+        : '故事';
   const lines = [heading(1, title), ''];
   if (!reports.length) lines.push(`当前模型中尚无${title}。`);
   const paragraph = (value: string) => {
     for (const part of value.trim().split(/\r?\n\s*\r?\n/u))
       lines.push(text(part), '');
   };
+  function renderBindings(bindings: readonly StoryOperationBinding[]) {
+    if (!bindings.some(({ use }) => use.origin === 'explicit'))
+      lines.push('尚未绑定操作');
+    for (const {
+      method,
+      path,
+      operationId,
+      pointer,
+      relations,
+      use,
+    } of bindings) {
+      const target = pointer.replaceAll('(', '%28').replaceAll(')', '%29');
+      const link = markdown
+        ? `[${code(operationId)}](${release}/${openApiEntry}${target})`
+        : code(operationId);
+      const detail = [
+        use.origin === 'required_dependency'
+          ? `必要读取：${use.dependency}`
+          : '操作',
+        code(`${method} ${path}`),
+        link,
+        ...relations.map(code),
+        use.businessStoryId &&
+          code(`${use.businessStoryId}/${use.sceneId}#${use.stepId}`),
+        use.targetRef && `目标 ${code(use.targetRef)}`,
+        use.expectedStatus && `预期 ${use.expectedStatus}`,
+      ].filter(Boolean);
+      lines.push(`- ${detail.join(' · ')}`);
+    }
+  }
   for (const story of reports) {
     const { replay, readiness } = story;
     const business = story.type === 'business_story';
-    const category = business
-      ? ''
-      : story.type === 'domain_story'
-        ? '领域故事 · '
-        : '履约故事 · ';
+    const category =
+      business || !publication
+        ? ''
+        : story.type === 'domain_story'
+          ? '领域故事 · '
+          : '履约故事 · ';
     const simulation =
       replay?.provenance === 'simulation' ||
       ('provenance' in story && story.provenance === 'simulation');
@@ -105,7 +143,7 @@ export function renderStoryReport(
     if (!compact && story.description) paragraph(story.description);
     if (business && story.draft)
       lines.push('叙事草稿 · 暂无可回放的操作。', '');
-    if (replay) {
+    if (replay && !(business && story.draft)) {
       const states = {
         passed: '通过',
         failed: '未通过',
@@ -136,36 +174,9 @@ export function renderStoryReport(
         lines.push(
           heading(3, `${i + 1}. ${text(sentence(step, step.id))}`),
           '',
-          `${code(canonicalStepRef(story.id, step.id))} · ${step.operation}`,
+          `${code(canonicalStepRef(story.id, step.id))} · ${publication ? step.operation : storyOperation(step.operation).action}`,
         );
-        if (!step.bindings.some(({ use }) => use.origin === 'explicit'))
-          lines.push('尚未绑定操作');
-        for (const {
-          method,
-          path,
-          operationId,
-          pointer,
-          relations,
-          use,
-        } of step.bindings) {
-          const target = pointer.replaceAll('(', '%28').replaceAll(')', '%29');
-          const link = markdown
-            ? `[${code(operationId)}](${release}/${openApiEntry}${target})`
-            : code(operationId);
-          const detail = [
-            use.origin === 'required_dependency'
-              ? `必要读取：${use.dependency}`
-              : '操作',
-            code(`${method} ${path}`),
-            link,
-            ...relations.map(code),
-            use.businessStoryId &&
-              code(`${use.businessStoryId}/${use.sceneId}#${use.stepId}`),
-            use.targetRef && `目标 ${code(use.targetRef)}`,
-            use.expectedStatus && `预期 ${use.expectedStatus}`,
-          ].filter(Boolean);
-          lines.push(`- ${detail.join(' · ')}`);
-        }
+        renderBindings(step.bindings);
         lines.push('');
       }
     }
@@ -269,6 +280,7 @@ export function renderStoryReport(
             }
           }
         }
+        if (business && step.bindings) renderBindings(step.bindings);
         lines.push('');
       }
     };

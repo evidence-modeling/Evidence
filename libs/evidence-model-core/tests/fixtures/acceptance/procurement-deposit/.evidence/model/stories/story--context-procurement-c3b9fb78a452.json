@@ -1,0 +1,201 @@
+{
+  "id": "read.context-procurement-c3b9fb78a452",
+  "title": "查阅deposit · 采购",
+  "inputs": {},
+  "origin": "ai_derived",
+  "prerequisites": [
+    {
+      "storyId": "deposit"
+    }
+  ],
+  "type": "story",
+  "contextRef": "49eed369-c00a-5d32-a50b-e138642ff58b",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "查阅deposit · 采购",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "4f46fbfb-7375-541a-af06-fea57bb46901",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "deposit#deposit-signed"
+        },
+        {
+          "kind": "operation",
+          "id": "get-2",
+          "activity": "get-2",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "4f46fbfb-7375-541a-af06-fea57bb46901",
+          "sequence": 2,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "contextual_collection",
+          "parentRef": "deposit#deposit-signed"
+        },
+        {
+          "kind": "operation",
+          "id": "get-3",
+          "activity": "get-3",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "52edbfe4-97ec-5df6-ad1b-7e418d90d52b",
+          "sequence": 3,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "top_level_collection"
+        },
+        {
+          "kind": "operation",
+          "id": "get-4",
+          "activity": "get-4",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "52edbfe4-97ec-5df6-ad1b-7e418d90d52b",
+          "sequence": 4,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "top_level_collection"
+        },
+        {
+          "kind": "operation",
+          "id": "get-7",
+          "activity": "get-7",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "925588a1-7696-5c8f-8eca-6040d451746d",
+          "sequence": 5,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "deposit#deposit-confirmed"
+        },
+        {
+          "kind": "operation",
+          "id": "get-8",
+          "activity": "get-8",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "925588a1-7696-5c8f-8eca-6040d451746d",
+          "sequence": 6,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "deposit#deposit-confirmed"
+        },
+        {
+          "kind": "operation",
+          "id": "get-9",
+          "activity": "get-9",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "52edbfe4-97ec-5df6-ad1b-7e418d90d52b",
+          "sequence": 7,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "deposit#deposit-signed"
+        },
+        {
+          "kind": "operation",
+          "id": "get-10",
+          "activity": "get-10",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "52edbfe4-97ec-5df6-ad1b-7e418d90d52b",
+          "sequence": 8,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "deposit#deposit-signed"
+        },
+        {
+          "kind": "operation",
+          "id": "get-11",
+          "activity": "get-11",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "4f46fbfb-7375-541a-af06-fea57bb46901",
+          "sequence": 9,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "deposit#deposit-requested"
+        },
+        {
+          "kind": "operation",
+          "id": "get-12",
+          "activity": "get-12",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "4f46fbfb-7375-541a-af06-fea57bb46901",
+          "sequence": 10,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "targetRef": "deposit#deposit-requested"
+        },
+        {
+          "kind": "operation",
+          "id": "get-5",
+          "activity": "get-5",
+          "actorRef": "30a2ee1f-84fe-5db7-ac65-7756fceccf88",
+          "objectRef": "925588a1-7696-5c8f-8eca-6040d451746d",
+          "sequence": 11,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "halRel": "ev:confirmations",
+          "targetRef": "get-11"
+        },
+        {
+          "kind": "operation",
+          "id": "get-6",
+          "activity": "get-6",
+          "actorRef": "68efe1ca-1d31-507a-a39a-f8edbd4afa1a",
+          "objectRef": "925588a1-7696-5c8f-8eca-6040d451746d",
+          "sequence": 12,
+          "operation": {
+            "action": "read",
+            "cardinality": "one"
+          },
+          "scope": "authorized",
+          "readKind": "canonical_detail",
+          "halRel": "ev:confirmations",
+          "targetRef": "get-12"
+        }
+      ]
+    }
+  ]
+}

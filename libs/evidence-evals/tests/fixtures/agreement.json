@@ -4,7 +4,8 @@
     "id": "eval-agreement",
     "name": "商品询价与订单签约",
     "ruleLanguage": "CEL",
-    "entryContextRefs": ["c4ba2d7b-cf05-58b9-95e4-d24365c36c34"]
+    "entryContextRefs": ["c4ba2d7b-cf05-58b9-95e4-d24365c36c34"],
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -940,236 +941,288 @@
       }
     }
   ],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": [
+  "stories": [
     {
       "id": "direct-order",
       "title": "直接签约",
-      "type": "fulfillment_story",
-      "contextRef": "c4ba2d7b-cf05-58b9-95e4-d24365c36c34",
       "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "c4ba2d7b-cf05-58b9-95e4-d24365c36c34",
+      "scenes": [
         {
-          "id": "sign",
-          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "activity": "签署",
-          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "asOf": "2026-07-05T12:00:00Z",
-          "narration": "采购方与供货方签署《商品订单合同》，直接订购3件货号为 cotton-01 的商品。合同单价为15元，合计45元。",
-          "operation": "issue",
-          "evidenceRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5",
-          "basedOn": [],
-          "values": {
-            "id": "direct-order-sign",
-            "sku": "cotton-01",
-            "quantity": 3,
-            "unit_price_minor": 1500
-          },
-          "sequence": 1
-        },
-        {
-          "id": "bill",
-          "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "activity": "发出",
-          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "asOf": "2026-07-05T13:00:00Z",
-          "narration": "供货方根据《商品订单合同》向采购方发出《货款支付申请》，请付货款45元。付款申请有效至7月6日 13:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "50acae6b-003e-5c2e-9fc6-e2c8e62e6e84",
-          "basedOn": ["sign"],
-          "values": {
-            "id": "direct-order-bill"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "pay",
-          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "activity": "出具",
-          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "asOf": "2026-07-05T14:00:00Z",
-          "narration": "采购方按《货款支付申请》通过快捷支付渠道付款，取得《支付凭证》后向供货方出具《货款支付回执》。回执记载实付45元及对应的支付流水。",
-          "operation": "issue",
-          "evidenceRef": "bbe6000e-09f7-5523-bd9c-5882059d572f",
-          "basedOn": ["bill"],
-          "values": {
-            "id": "direct-order-pay",
-            "payment_proof_id": "direct-order-payment-trace"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "ship",
-          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "activity": "提交",
-          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "asOf": "2026-07-05T15:00:00Z",
-          "narration": "采购方凭《货款支付回执》向供货方提交《商品交付申请》，请求交付已付款的商品。申请截止时间为7月8日 15:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "ef856da5-0362-5997-ba39-b1a54a6fdb70",
-          "basedOn": ["pay"],
-          "values": {
-            "id": "direct-order-ship"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "deliver",
-          "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "activity": "出具",
-          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "asOf": "2026-07-06T09:00:00Z",
-          "narration": "供货方根据《商品交付申请》，凭仓储履约服务出具的《发货单》完成3件商品交付，并向采购方出具《商品交付回执》。回执记载实际交付件数和发货单号。",
-          "operation": "issue",
-          "evidenceRef": "f99ee3f1-ece4-559c-b8f9-a484898c705e",
-          "basedOn": ["ship"],
-          "values": {
-            "id": "direct-order-deliver",
-            "delivered_quantity": 3,
-            "dispatch_note_id": "direct-order-dispatch-note"
-          },
-          "sequence": 5
+          "id": "main",
+          "title": "直接签约",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "sign",
+              "activity": "签署",
+              "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "objectRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5",
+              "asOf": "2026-07-05T12:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "direct-order-sign",
+                "sku": "cotton-01",
+                "quantity": 3,
+                "unit_price_minor": 1500
+              },
+              "basedOn": [],
+              "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "narration": "采购方与供货方签署《商品订单合同》，直接订购3件货号为 cotton-01 的商品。合同单价为15元，合计45元。"
+            },
+            {
+              "kind": "operation",
+              "id": "bill",
+              "activity": "发出",
+              "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "objectRef": "50acae6b-003e-5c2e-9fc6-e2c8e62e6e84",
+              "asOf": "2026-07-05T13:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "direct-order-bill"
+              },
+              "basedOn": ["sign"],
+              "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "narration": "供货方根据《商品订单合同》向采购方发出《货款支付申请》，请付货款45元。付款申请有效至7月6日 13:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "pay",
+              "activity": "出具",
+              "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "objectRef": "bbe6000e-09f7-5523-bd9c-5882059d572f",
+              "asOf": "2026-07-05T14:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "direct-order-pay",
+                "payment_proof_id": "direct-order-payment-trace"
+              },
+              "basedOn": ["bill"],
+              "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "narration": "采购方按《货款支付申请》通过快捷支付渠道付款，取得《支付凭证》后向供货方出具《货款支付回执》。回执记载实付45元及对应的支付流水。"
+            },
+            {
+              "kind": "operation",
+              "id": "ship",
+              "activity": "提交",
+              "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "objectRef": "ef856da5-0362-5997-ba39-b1a54a6fdb70",
+              "asOf": "2026-07-05T15:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "direct-order-ship"
+              },
+              "basedOn": ["pay"],
+              "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "narration": "采购方凭《货款支付回执》向供货方提交《商品交付申请》，请求交付已付款的商品。申请截止时间为7月8日 15:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "deliver",
+              "activity": "出具",
+              "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "objectRef": "f99ee3f1-ece4-559c-b8f9-a484898c705e",
+              "asOf": "2026-07-06T09:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "direct-order-deliver",
+                "delivered_quantity": 3,
+                "dispatch_note_id": "direct-order-dispatch-note"
+              },
+              "basedOn": ["ship"],
+              "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "narration": "供货方根据《商品交付申请》，凭仓储履约服务出具的《发货单》完成3件商品交付，并向采购方出具《商品交付回执》。回执记载实际交付件数和发货单号。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "order-from-quotation-procurement-negotiation",
       "title": "经询价报价签约：商品询价磋商",
-      "type": "fulfillment_story",
-      "contextRef": "ea3e7c8c-c206-54ff-9e24-23a1437d3789",
       "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "ea3e7c8c-c206-54ff-9e24-23a1437d3789",
+      "scenes": [
         {
-          "id": "inquire",
-          "actorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
-          "activity": "发出",
-          "targetActorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
-          "asOf": "2026-07-02T09:00:00Z",
-          "narration": "询价方（采购企业）向报价方（供货企业）发出《商品询价书》，询问货号 cotton-01 的12件商品如何计价。询价截止时间为7月5日 09:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "c63aa53d-78a7-5476-b9f8-ea0ecdef5d46",
-          "basedOn": [],
-          "values": {
-            "id": "order-from-quotation-inquire",
-            "sku": "cotton-01",
-            "quantity": 12
-          },
-          "sequence": 1
-        },
-        {
-          "id": "quote",
-          "actorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
-          "activity": "提交",
-          "targetActorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
-          "asOf": "2026-07-02T11:00:00Z",
-          "narration": "报价方就《商品询价书》向询价方提交《商品报价单》，每件12.50元，12件共150元。报价有效至7月4日 11:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "96dffcf3-4679-57fa-b68e-fb7b80619f3d",
-          "basedOn": ["inquire"],
-          "values": {
-            "id": "order-from-quotation-quote",
-            "unit_price_minor": 1250
-          },
-          "sequence": 2
+          "id": "main",
+          "title": "经询价报价签约：商品询价磋商",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "inquire",
+              "activity": "发出",
+              "actorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
+              "objectRef": "c63aa53d-78a7-5476-b9f8-ea0ecdef5d46",
+              "asOf": "2026-07-02T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-inquire",
+                "sku": "cotton-01",
+                "quantity": 12
+              },
+              "basedOn": [],
+              "targetActorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
+              "narration": "询价方（采购企业）向报价方（供货企业）发出《商品询价书》，询问货号 cotton-01 的12件商品如何计价。询价截止时间为7月5日 09:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "quote",
+              "activity": "提交",
+              "actorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
+              "objectRef": "96dffcf3-4679-57fa-b68e-fb7b80619f3d",
+              "asOf": "2026-07-02T11:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-quote",
+                "unit_price_minor": 1250
+              },
+              "basedOn": ["inquire"],
+              "targetActorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
+              "narration": "报价方就《商品询价书》向询价方提交《商品报价单》，每件12.50元，12件共150元。报价有效至7月4日 11:00（UTC）。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "order-from-quotation",
       "title": "经询价报价签约",
+      "inputs": {},
       "prerequisites": [
         {
           "storyId": "order-from-quotation-procurement-negotiation"
         }
       ],
-      "type": "fulfillment_story",
-      "contextRef": "c4ba2d7b-cf05-58b9-95e4-d24365c36c34",
-      "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "c4ba2d7b-cf05-58b9-95e4-d24365c36c34",
+      "scenes": [
         {
-          "id": "sign",
-          "actorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
-          "activity": "签署",
-          "targetActorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
-          "asOf": "2026-07-02T12:00:00Z",
-          "narration": "询价方在采购磋商渠道接受报价方的《商品报价单》，签署《商品订单合同》，订购12件货号为 cotton-01 的商品。合同单价为12.50元，合计150元。",
-          "operation": "issue",
-          "evidenceRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5",
-          "basedOn": ["order-from-quotation-procurement-negotiation#quote"],
-          "values": {
-            "id": "order-from-quotation-sign",
-            "sku": "cotton-01",
-            "quantity": 12,
-            "unit_price_minor": 1250
-          },
-          "sequence": 1
-        },
-        {
-          "id": "bill",
-          "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "activity": "发出",
-          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "asOf": "2026-07-02T13:00:00Z",
-          "narration": "供货方根据《商品订单合同》向采购方发出《货款支付申请》，请付货款150元。付款申请有效至7月3日 13:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "50acae6b-003e-5c2e-9fc6-e2c8e62e6e84",
-          "basedOn": ["sign"],
-          "values": {
-            "id": "order-from-quotation-bill"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "pay",
-          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "activity": "出具",
-          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "asOf": "2026-07-02T14:00:00Z",
-          "narration": "采购方按《货款支付申请》通过快捷支付渠道付款，取得《支付凭证》后向供货方出具《货款支付回执》。回执记载实付150元及对应的支付流水。",
-          "operation": "issue",
-          "evidenceRef": "bbe6000e-09f7-5523-bd9c-5882059d572f",
-          "basedOn": ["bill"],
-          "values": {
-            "id": "order-from-quotation-pay",
-            "payment_proof_id": "order-from-quotation-payment-trace"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "ship",
-          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "activity": "提交",
-          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "asOf": "2026-07-02T15:00:00Z",
-          "narration": "采购方凭《货款支付回执》向供货方提交《商品交付申请》，请求交付已付款的商品。申请截止时间为7月5日 15:00（UTC）。",
-          "operation": "issue",
-          "evidenceRef": "ef856da5-0362-5997-ba39-b1a54a6fdb70",
-          "basedOn": ["pay"],
-          "values": {
-            "id": "order-from-quotation-ship"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "deliver",
-          "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
-          "activity": "出具",
-          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
-          "asOf": "2026-07-03T09:00:00Z",
-          "narration": "供货方根据《商品交付申请》，凭仓储履约服务出具的《发货单》完成12件商品交付，并向采购方出具《商品交付回执》。回执记载实际交付件数和发货单号。",
-          "operation": "issue",
-          "evidenceRef": "f99ee3f1-ece4-559c-b8f9-a484898c705e",
-          "basedOn": ["ship"],
-          "values": {
-            "id": "order-from-quotation-deliver",
-            "delivered_quantity": 12,
-            "dispatch_note_id": "order-from-quotation-dispatch-note"
-          },
-          "sequence": 5
+          "id": "main",
+          "title": "经询价报价签约",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "sign",
+              "activity": "签署",
+              "actorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
+              "objectRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5",
+              "asOf": "2026-07-02T12:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-sign",
+                "sku": "cotton-01",
+                "quantity": 12,
+                "unit_price_minor": 1250
+              },
+              "basedOn": ["order-from-quotation-procurement-negotiation#quote"],
+              "targetActorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
+              "narration": "询价方在采购磋商渠道接受报价方的《商品报价单》，签署《商品订单合同》，订购12件货号为 cotton-01 的商品。合同单价为12.50元，合计150元。"
+            },
+            {
+              "kind": "operation",
+              "id": "bill",
+              "activity": "发出",
+              "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "objectRef": "50acae6b-003e-5c2e-9fc6-e2c8e62e6e84",
+              "asOf": "2026-07-02T13:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-bill"
+              },
+              "basedOn": ["sign"],
+              "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "narration": "供货方根据《商品订单合同》向采购方发出《货款支付申请》，请付货款150元。付款申请有效至7月3日 13:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "pay",
+              "activity": "出具",
+              "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "objectRef": "bbe6000e-09f7-5523-bd9c-5882059d572f",
+              "asOf": "2026-07-02T14:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-pay",
+                "payment_proof_id": "order-from-quotation-payment-trace"
+              },
+              "basedOn": ["bill"],
+              "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "narration": "采购方按《货款支付申请》通过快捷支付渠道付款，取得《支付凭证》后向供货方出具《货款支付回执》。回执记载实付150元及对应的支付流水。"
+            },
+            {
+              "kind": "operation",
+              "id": "ship",
+              "activity": "提交",
+              "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "objectRef": "ef856da5-0362-5997-ba39-b1a54a6fdb70",
+              "asOf": "2026-07-02T15:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-ship"
+              },
+              "basedOn": ["pay"],
+              "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "narration": "采购方凭《货款支付回执》向供货方提交《商品交付申请》，请求交付已付款的商品。申请截止时间为7月5日 15:00（UTC）。"
+            },
+            {
+              "kind": "operation",
+              "id": "deliver",
+              "activity": "出具",
+              "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+              "objectRef": "f99ee3f1-ece4-559c-b8f9-a484898c705e",
+              "asOf": "2026-07-03T09:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "order-from-quotation-deliver",
+                "delivered_quantity": 12,
+                "dispatch_note_id": "order-from-quotation-dispatch-note"
+              },
+              "basedOn": ["ship"],
+              "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+              "narration": "供货方根据《商品交付申请》，凭仓储履约服务出具的《发货单》完成12件商品交付，并向采购方出具《商品交付回执》。回执记载实际交付件数和发货单号。"
+            }
+          ]
         }
       ]
     }

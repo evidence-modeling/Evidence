@@ -5,7 +5,8 @@
     "name": "保险理赔与复议",
     "description": "报案、定损与票据交叉核验；按免赔额、赔付比例和封顶计算，同一报案不得重复领款。",
     "ruleLanguage": "CEL",
-    "entryContextRefs": ["42ded521-cfd9-5647-ae99-fa77b06d7084"]
+    "entryContextRefs": ["42ded521-cfd9-5647-ae99-fa77b06d7084"],
+    "storyFormat": 2
   },
   "entities": [
     {
@@ -1591,1096 +1592,1404 @@
       }
     }
   ],
-  "businessStories": [],
-  "domainStories": [],
-  "fulfillmentStories": [
+  "stories": [
     {
       "id": "approved-claim-payout",
       "title": "核赔通过，按保额封顶打款",
-      "type": "fulfillment_story",
-      "contextRef": "42ded521-cfd9-5647-ae99-fa77b06d7084",
       "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "42ded521-cfd9-5647-ae99-fa77b06d7084",
+      "scenes": [
         {
-          "id": "policy",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "签署",
-          "asOf": "2026-09-01T09:00:00Z",
-          "narration": "签发财产保险单：免赔 500 元，赔付比例 80%，单次赔付封顶 5000 元。",
-          "operation": "issue",
-          "evidenceRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
-          "basedOn": [],
-          "values": {
-            "id": "approved-claim-payout-policy",
-            "product": "property-standard",
-            "deductible_minor": 50000,
-            "limit_minor": 500000,
-            "coverage_percent": 80
-          },
-          "sequence": 1
-        },
-        {
-          "id": "report-request",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-02T09:00:00Z",
-          "narration": "申请人提交事故报案。",
-          "operation": "issue",
-          "evidenceRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
-          "basedOn": ["policy"],
-          "values": {
-            "id": "approved-claim-payout-report-request"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "report",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-02T10:00:00Z",
-          "narration": "保险公司登记报案回执，保留原件编号与出证方。",
-          "operation": "issue",
-          "evidenceRef": "e0463168-5919-5868-a701-a66432517da4",
-          "basedOn": ["report-request"],
-          "values": {
-            "id": "approved-claim-payout-report",
-            "proof_ref": "report-050",
-            "accident_code": "incident-001",
-            "reporter": "现场管理员"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "claim",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-02T11:00:00Z",
-          "narration": "申请人为这次事故提交理赔申请。",
-          "operation": "issue",
-          "evidenceRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
-          "basedOn": ["report"],
-          "values": {
-            "id": "approved-claim-payout-claim",
-            "accident_code": "incident-001"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "accepted",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-02T12:00:00Z",
-          "narration": "保险公司确认受理，同一保单只允许受理本次事故。",
-          "operation": "issue",
-          "evidenceRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
-          "basedOn": ["claim"],
-          "values": {
-            "id": "approved-claim-payout-accepted"
-          },
-          "sequence": 5
-        },
-        {
-          "id": "estimate-request",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-03T09:00:00Z",
-          "narration": "申请核验独立机构出具的定损单。",
-          "operation": "issue",
-          "evidenceRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
-          "basedOn": ["policy"],
-          "values": {
-            "id": "approved-claim-payout-estimate-request"
-          },
-          "sequence": 6
-        },
-        {
-          "id": "estimate",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-03T09:00:00Z",
-          "narration": "核赔员归档定损单编号，事故编号与报案一致。",
-          "operation": "issue",
-          "evidenceRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
-          "basedOn": ["estimate-request"],
-          "values": {
-            "id": "approved-claim-payout-estimate",
-            "proof_ref": "assessment-802",
-            "accident_code": "incident-001",
-            "issuer": "独立定损机构",
-            "loss_minor": 820000
-          },
-          "sequence": 7
-        },
-        {
-          "id": "invoice-request",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "发起",
-          "asOf": "2026-09-04T09:00:00Z",
-          "narration": "核赔员要求提交维修票据。",
-          "operation": "issue",
-          "evidenceRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
-          "basedOn": ["policy"],
-          "values": {
-            "id": "approved-claim-payout-invoice-request"
-          },
-          "sequence": 8
-        },
-        {
-          "id": "invoice",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "确认",
-          "asOf": "2026-09-04T09:00:00Z",
-          "narration": "申请人提交维修方出具的同事故票据。",
-          "operation": "issue",
-          "evidenceRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
-          "basedOn": ["invoice-request"],
-          "values": {
-            "id": "approved-claim-payout-invoice",
-            "proof_ref": "invoice-392",
-            "accident_code": "incident-001",
-            "issuer": "设备维修商",
-            "invoice_minor": 800000
-          },
-          "sequence": 9
-        },
-        {
-          "id": "review",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-04T10:00:00Z",
-          "narration": "申请审查同次事故报案、定损和票据。",
-          "operation": "issue",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
-          "basedOn": ["accepted", "estimate", "invoice"],
-          "values": {
-            "id": "approved-claim-payout-review",
-            "reconsideration": false
-          },
-          "sequence": 10
-        },
-        {
-          "id": "approved",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-05T09:00:00Z",
-          "narration": "按较低的 8000 元核定，扣 500 元免赔后按 80% 计 6000 元，最终封顶 5000 元。",
-          "operation": "issue",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
-          "basedOn": ["review"],
-          "values": {
-            "id": "approved-claim-payout-approved",
-            "approved": true,
-            "reason": "材料齐备，按保单限额赔付"
-          },
-          "sequence": 11
-        },
-        {
-          "id": "payout",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-06T09:00:00Z",
-          "narration": "申请人凭批准决定申请打款。",
-          "operation": "issue",
-          "evidenceRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
-          "basedOn": ["accepted", "approved"],
-          "values": {
-            "id": "approved-claim-payout-payout"
-          },
-          "sequence": 12
-        },
-        {
-          "id": "paid",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-06T10:00:00Z",
-          "narration": "核赔员记录财务打款流水，到账金额与核准赔付相符。",
-          "operation": "issue",
-          "evidenceRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
-          "basedOn": ["payout"],
-          "values": {
-            "id": "approved-claim-payout-paid",
-            "transfer_ref": "transfer-150"
-          },
-          "sequence": 13
+          "id": "main",
+          "title": "核赔通过，按保额封顶打款",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "policy",
+              "activity": "签署",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
+              "asOf": "2026-09-01T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-policy",
+                "product": "property-standard",
+                "deductible_minor": 50000,
+                "limit_minor": 500000,
+                "coverage_percent": 80
+              },
+              "basedOn": [],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "签发财产保险单：免赔 500 元，赔付比例 80%，单次赔付封顶 5000 元。"
+            },
+            {
+              "kind": "operation",
+              "id": "report-request",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
+              "asOf": "2026-09-02T09:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-report-request"
+              },
+              "basedOn": ["policy"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人提交事故报案。"
+            },
+            {
+              "kind": "operation",
+              "id": "report",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "e0463168-5919-5868-a701-a66432517da4",
+              "asOf": "2026-09-02T10:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-report",
+                "proof_ref": "report-050",
+                "accident_code": "incident-001",
+                "reporter": "现场管理员"
+              },
+              "basedOn": ["report-request"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "保险公司登记报案回执，保留原件编号与出证方。"
+            },
+            {
+              "kind": "operation",
+              "id": "claim",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
+              "asOf": "2026-09-02T11:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-claim",
+                "accident_code": "incident-001"
+              },
+              "basedOn": ["report"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人为这次事故提交理赔申请。"
+            },
+            {
+              "kind": "operation",
+              "id": "accepted",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
+              "asOf": "2026-09-02T12:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-accepted"
+              },
+              "basedOn": ["claim"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "保险公司确认受理，同一保单只允许受理本次事故。"
+            },
+            {
+              "kind": "operation",
+              "id": "estimate-request",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
+              "asOf": "2026-09-03T09:00:00Z",
+              "sequence": 6,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-estimate-request"
+              },
+              "basedOn": ["policy"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请核验独立机构出具的定损单。"
+            },
+            {
+              "kind": "operation",
+              "id": "estimate",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
+              "asOf": "2026-09-03T09:00:00Z",
+              "sequence": 7,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-estimate",
+                "proof_ref": "assessment-802",
+                "accident_code": "incident-001",
+                "issuer": "独立定损机构",
+                "loss_minor": 820000
+              },
+              "basedOn": ["estimate-request"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员归档定损单编号，事故编号与报案一致。"
+            },
+            {
+              "kind": "operation",
+              "id": "invoice-request",
+              "activity": "发起",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
+              "asOf": "2026-09-04T09:00:00Z",
+              "sequence": 8,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-invoice-request"
+              },
+              "basedOn": ["policy"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员要求提交维修票据。"
+            },
+            {
+              "kind": "operation",
+              "id": "invoice",
+              "activity": "确认",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
+              "asOf": "2026-09-04T09:00:00Z",
+              "sequence": 9,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-invoice",
+                "proof_ref": "invoice-392",
+                "accident_code": "incident-001",
+                "issuer": "设备维修商",
+                "invoice_minor": 800000
+              },
+              "basedOn": ["invoice-request"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人提交维修方出具的同事故票据。"
+            },
+            {
+              "kind": "operation",
+              "id": "review",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "asOf": "2026-09-04T10:00:00Z",
+              "sequence": 10,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-review",
+                "reconsideration": false
+              },
+              "basedOn": ["accepted", "estimate", "invoice"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请审查同次事故报案、定损和票据。"
+            },
+            {
+              "kind": "operation",
+              "id": "approved",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "asOf": "2026-09-05T09:00:00Z",
+              "sequence": 11,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-approved",
+                "approved": true,
+                "reason": "材料齐备，按保单限额赔付"
+              },
+              "basedOn": ["review"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "按较低的 8000 元核定，扣 500 元免赔后按 80% 计 6000 元，最终封顶 5000 元。"
+            },
+            {
+              "kind": "operation",
+              "id": "payout",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
+              "asOf": "2026-09-06T09:00:00Z",
+              "sequence": 12,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-payout"
+              },
+              "basedOn": ["accepted", "approved"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人凭批准决定申请打款。"
+            },
+            {
+              "kind": "operation",
+              "id": "paid",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
+              "asOf": "2026-09-06T10:00:00Z",
+              "sequence": 13,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "approved-claim-payout-paid",
+                "transfer_ref": "transfer-150"
+              },
+              "basedOn": ["payout"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员记录财务打款流水，到账金额与核准赔付相符。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "rejected-and-reconsidered-claim",
       "title": "初核拒赔，补足票据后复议打款",
-      "type": "fulfillment_story",
-      "contextRef": "42ded521-cfd9-5647-ae99-fa77b06d7084",
       "inputs": {},
       "kind": "primary",
-      "steps": [
+      "type": "story",
+      "contextRef": "42ded521-cfd9-5647-ae99-fa77b06d7084",
+      "scenes": [
         {
-          "id": "policy",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "签署",
-          "asOf": "2026-09-01T09:00:00Z",
-          "narration": "签发财产保险单：免赔 500 元，赔付比例 80%，单次赔付封顶 5000 元。",
-          "operation": "issue",
-          "evidenceRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
-          "basedOn": [],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-policy",
-            "product": "property-standard",
-            "deductible_minor": 50000,
-            "limit_minor": 500000,
-            "coverage_percent": 80
-          },
-          "sequence": 1
-        },
-        {
-          "id": "report-request",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-02T09:00:00Z",
-          "narration": "申请人提交事故报案。",
-          "operation": "issue",
-          "evidenceRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
-          "basedOn": ["policy"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-report-request"
-          },
-          "sequence": 2
-        },
-        {
-          "id": "report",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-02T10:00:00Z",
-          "narration": "保险公司登记报案回执，保留原件编号与出证方。",
-          "operation": "issue",
-          "evidenceRef": "e0463168-5919-5868-a701-a66432517da4",
-          "basedOn": ["report-request"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-report",
-            "proof_ref": "report-050",
-            "accident_code": "incident-002",
-            "reporter": "现场管理员"
-          },
-          "sequence": 3
-        },
-        {
-          "id": "claim",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-02T11:00:00Z",
-          "narration": "申请人为这次事故提交理赔申请。",
-          "operation": "issue",
-          "evidenceRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
-          "basedOn": ["report"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-claim",
-            "accident_code": "incident-002"
-          },
-          "sequence": 4
-        },
-        {
-          "id": "accepted",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-02T12:00:00Z",
-          "narration": "保险公司确认受理，同一保单只允许受理本次事故。",
-          "operation": "issue",
-          "evidenceRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
-          "basedOn": ["claim"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-accepted"
-          },
-          "sequence": 5
-        },
-        {
-          "id": "estimate-request",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-03T09:00:00Z",
-          "narration": "申请核验独立机构出具的定损单。",
-          "operation": "issue",
-          "evidenceRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
-          "basedOn": ["policy"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-estimate-request"
-          },
-          "sequence": 6
-        },
-        {
-          "id": "estimate",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-03T09:00:00Z",
-          "narration": "核赔员归档定损单编号，事故编号与报案一致。",
-          "operation": "issue",
-          "evidenceRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
-          "basedOn": ["estimate-request"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-estimate",
-            "proof_ref": "assessment-802",
-            "accident_code": "incident-002",
-            "issuer": "独立定损机构",
-            "loss_minor": 820000
-          },
-          "sequence": 7
-        },
-        {
-          "id": "first-review",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-03T10:00:00Z",
-          "narration": "报案和定损齐备，但维修方票据尚未收到。",
-          "operation": "issue",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
-          "basedOn": ["accepted", "estimate"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-first-review",
-            "reconsideration": false
-          },
-          "sequence": 8
-        },
-        {
-          "id": "denied",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-03T11:00:00Z",
-          "narration": "核赔员拒赔，要求补交同事故票据。",
-          "operation": "issue",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
-          "basedOn": ["first-review"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-denied",
-            "approved": false,
-            "reason": "缺少费用票据"
-          },
-          "sequence": 9
-        },
-        {
-          "id": "invoice-request",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "发起",
-          "asOf": "2026-09-04T09:00:00Z",
-          "narration": "核赔员要求提交维修票据。",
-          "operation": "issue",
-          "evidenceRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
-          "basedOn": ["policy"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-invoice-request"
-          },
-          "sequence": 10
-        },
-        {
-          "id": "invoice",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "确认",
-          "asOf": "2026-09-04T09:00:00Z",
-          "narration": "申请人提交维修方出具的同事故票据。",
-          "operation": "issue",
-          "evidenceRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
-          "basedOn": ["invoice-request"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-invoice",
-            "proof_ref": "invoice-392",
-            "accident_code": "incident-002",
-            "issuer": "设备维修商",
-            "invoice_minor": 400000
-          },
-          "sequence": 11
-        },
-        {
-          "id": "appeal",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-04T10:00:00Z",
-          "narration": "申请人引用原拒赔决定，补交同事故票据并请求复议。",
-          "operation": "issue",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
-          "basedOn": ["accepted", "estimate", "invoice", "denied"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-appeal",
-            "reconsideration": true
-          },
-          "sequence": 12
-        },
-        {
-          "id": "approved",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-05T09:00:00Z",
-          "narration": "核赔员按 4000 元票据、500 元免赔和 80% 的比例核准赔付 2800 元。",
-          "operation": "issue",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
-          "basedOn": ["appeal"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-approved",
-            "approved": true,
-            "reason": "补件有效"
-          },
-          "sequence": 13
-        },
-        {
-          "id": "payout",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "activity": "发起",
-          "asOf": "2026-09-06T09:00:00Z",
-          "narration": "申请人凭批准决定申请打款。",
-          "operation": "issue",
-          "evidenceRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
-          "basedOn": ["accepted", "approved"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-payout"
-          },
-          "sequence": 14
-        },
-        {
-          "id": "paid",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "activity": "确认",
-          "asOf": "2026-09-06T10:00:00Z",
-          "narration": "核赔员记录财务打款流水，到账金额与核准赔付相符。",
-          "operation": "issue",
-          "evidenceRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
-          "basedOn": ["payout"],
-          "values": {
-            "id": "rejected-and-reconsidered-claim-paid",
-            "transfer_ref": "transfer-150"
-          },
-          "sequence": 15
+          "id": "main",
+          "title": "初核拒赔，补足票据后复议打款",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "policy",
+              "activity": "签署",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
+              "asOf": "2026-09-01T09:00:00Z",
+              "sequence": 1,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-policy",
+                "product": "property-standard",
+                "deductible_minor": 50000,
+                "limit_minor": 500000,
+                "coverage_percent": 80
+              },
+              "basedOn": [],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "签发财产保险单：免赔 500 元，赔付比例 80%，单次赔付封顶 5000 元。"
+            },
+            {
+              "kind": "operation",
+              "id": "report-request",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
+              "asOf": "2026-09-02T09:00:00Z",
+              "sequence": 2,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-report-request"
+              },
+              "basedOn": ["policy"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人提交事故报案。"
+            },
+            {
+              "kind": "operation",
+              "id": "report",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "e0463168-5919-5868-a701-a66432517da4",
+              "asOf": "2026-09-02T10:00:00Z",
+              "sequence": 3,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-report",
+                "proof_ref": "report-050",
+                "accident_code": "incident-002",
+                "reporter": "现场管理员"
+              },
+              "basedOn": ["report-request"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "保险公司登记报案回执，保留原件编号与出证方。"
+            },
+            {
+              "kind": "operation",
+              "id": "claim",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
+              "asOf": "2026-09-02T11:00:00Z",
+              "sequence": 4,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-claim",
+                "accident_code": "incident-002"
+              },
+              "basedOn": ["report"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人为这次事故提交理赔申请。"
+            },
+            {
+              "kind": "operation",
+              "id": "accepted",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
+              "asOf": "2026-09-02T12:00:00Z",
+              "sequence": 5,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-accepted"
+              },
+              "basedOn": ["claim"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "保险公司确认受理，同一保单只允许受理本次事故。"
+            },
+            {
+              "kind": "operation",
+              "id": "estimate-request",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
+              "asOf": "2026-09-03T09:00:00Z",
+              "sequence": 6,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-estimate-request"
+              },
+              "basedOn": ["policy"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请核验独立机构出具的定损单。"
+            },
+            {
+              "kind": "operation",
+              "id": "estimate",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
+              "asOf": "2026-09-03T09:00:00Z",
+              "sequence": 7,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-estimate",
+                "proof_ref": "assessment-802",
+                "accident_code": "incident-002",
+                "issuer": "独立定损机构",
+                "loss_minor": 820000
+              },
+              "basedOn": ["estimate-request"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员归档定损单编号，事故编号与报案一致。"
+            },
+            {
+              "kind": "operation",
+              "id": "first-review",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "asOf": "2026-09-03T10:00:00Z",
+              "sequence": 8,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-first-review",
+                "reconsideration": false
+              },
+              "basedOn": ["accepted", "estimate"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "报案和定损齐备，但维修方票据尚未收到。"
+            },
+            {
+              "kind": "operation",
+              "id": "denied",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "asOf": "2026-09-03T11:00:00Z",
+              "sequence": 9,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-denied",
+                "approved": false,
+                "reason": "缺少费用票据"
+              },
+              "basedOn": ["first-review"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员拒赔，要求补交同事故票据。"
+            },
+            {
+              "kind": "operation",
+              "id": "invoice-request",
+              "activity": "发起",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
+              "asOf": "2026-09-04T09:00:00Z",
+              "sequence": 10,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-invoice-request"
+              },
+              "basedOn": ["policy"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员要求提交维修票据。"
+            },
+            {
+              "kind": "operation",
+              "id": "invoice",
+              "activity": "确认",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
+              "asOf": "2026-09-04T09:00:00Z",
+              "sequence": 11,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-invoice",
+                "proof_ref": "invoice-392",
+                "accident_code": "incident-002",
+                "issuer": "设备维修商",
+                "invoice_minor": 400000
+              },
+              "basedOn": ["invoice-request"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人提交维修方出具的同事故票据。"
+            },
+            {
+              "kind": "operation",
+              "id": "appeal",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "asOf": "2026-09-04T10:00:00Z",
+              "sequence": 12,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-appeal",
+                "reconsideration": true
+              },
+              "basedOn": ["accepted", "estimate", "invoice", "denied"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人引用原拒赔决定，补交同事故票据并请求复议。"
+            },
+            {
+              "kind": "operation",
+              "id": "approved",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "asOf": "2026-09-05T09:00:00Z",
+              "sequence": 13,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-approved",
+                "approved": true,
+                "reason": "补件有效"
+              },
+              "basedOn": ["appeal"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员按 4000 元票据、500 元免赔和 80% 的比例核准赔付 2800 元。"
+            },
+            {
+              "kind": "operation",
+              "id": "payout",
+              "activity": "发起",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
+              "asOf": "2026-09-06T09:00:00Z",
+              "sequence": 14,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-payout"
+              },
+              "basedOn": ["accepted", "approved"],
+              "targetActorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "narration": "申请人凭批准决定申请打款。"
+            },
+            {
+              "kind": "operation",
+              "id": "paid",
+              "activity": "确认",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
+              "asOf": "2026-09-06T10:00:00Z",
+              "sequence": 15,
+              "operation": {
+                "action": "create"
+              },
+              "values": {
+                "id": "rejected-and-reconsidered-claim-paid",
+                "transfer_ref": "transfer-150"
+              },
+              "basedOn": ["payout"],
+              "targetActorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "narration": "核赔员记录财务打款流水，到账金额与核准赔付相符。"
+            }
+          ]
         }
       ]
     },
     {
       "id": "read.context-coverage-ee32a4f41f9f",
       "title": "查阅核赔通过，按保额封顶打款 · 单次事故财产保单",
+      "inputs": {},
+      "origin": "ai_derived",
       "prerequisites": [
         {
           "storyId": "approved-claim-payout"
         }
       ],
-      "type": "fulfillment_story",
+      "type": "story",
       "contextRef": "42ded521-cfd9-5647-ae99-fa77b06d7084",
-      "inputs": {},
-      "origin": "ai_derived",
-      "steps": [
+      "scenes": [
         {
-          "id": "get-1",
-          "activity": "查阅核赔审查申请列表",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 1,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
-          "parentRef": "approved-claim-payout#policy"
-        },
-        {
-          "id": "get-2",
-          "activity": "查阅核赔审查申请列表",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 2,
-          "operation": "list",
-          "readKind": "contextual_collection",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
-          "parentRef": "approved-claim-payout#policy"
-        },
-        {
-          "id": "get-3",
-          "activity": "查阅单次事故财产保单列表",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 3,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "evidenceRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d"
-        },
-        {
-          "id": "get-4",
-          "activity": "查阅单次事故财产保单列表",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 4,
-          "operation": "list",
-          "readKind": "top_level_collection",
-          "evidenceRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d"
-        },
-        {
-          "id": "get-5",
-          "activity": "从单次事故财产保单查看理赔申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 5,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-claim"
-        },
-        {
-          "id": "get-6",
-          "activity": "从单次事故财产保单查看理赔申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 6,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-claim"
-        },
-        {
-          "id": "get-7",
-          "activity": "从单次事故财产保单查看事故报案登记申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 7,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-incident-registration"
-        },
-        {
-          "id": "get-8",
-          "activity": "从单次事故财产保单查看事故报案登记申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 8,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-incident-registration"
-        },
-        {
-          "id": "get-9",
-          "activity": "从单次事故财产保单查看维修票据核验申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 9,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-invoice-verification"
-        },
-        {
-          "id": "get-10",
-          "activity": "从单次事故财产保单查看维修票据核验申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 10,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-invoice-verification"
-        },
-        {
-          "id": "get-11",
-          "activity": "从单次事故财产保单查看定损核验申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 11,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-loss-verification"
-        },
-        {
-          "id": "get-12",
-          "activity": "从单次事故财产保单查看定损核验申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 12,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-loss-verification"
-        },
-        {
-          "id": "get-13",
-          "activity": "从单次事故财产保单查看理赔打款申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 13,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-payout"
-        },
-        {
-          "id": "get-14",
-          "activity": "从单次事故财产保单查看理赔打款申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 14,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
-          "targetRef": "approved-claim-payout#policy",
-          "halRel": "ev:child-payout"
-        },
-        {
-          "id": "get-15",
-          "activity": "从核赔审查申请查看核赔决定书",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 15,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
-          "targetRef": "approved-claim-payout#review",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-16",
-          "activity": "从核赔审查申请查看核赔决定书",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 16,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
-          "targetRef": "approved-claim-payout#review",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-17",
-          "activity": "从理赔申请查看理赔受理回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 17,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
-          "targetRef": "approved-claim-payout#claim",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-18",
-          "activity": "从理赔申请查看理赔受理回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 18,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
-          "targetRef": "approved-claim-payout#claim",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-19",
-          "activity": "从事故报案登记申请查看报案凭证回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 19,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0463168-5919-5868-a701-a66432517da4",
-          "targetRef": "approved-claim-payout#report-request",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-20",
-          "activity": "从事故报案登记申请查看报案凭证回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 20,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0463168-5919-5868-a701-a66432517da4",
-          "targetRef": "approved-claim-payout#report-request",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-21",
-          "activity": "从维修票据核验申请查看维修票据核验回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 21,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
-          "targetRef": "approved-claim-payout#invoice-request",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-22",
-          "activity": "从维修票据核验申请查看维修票据核验回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 22,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
-          "targetRef": "approved-claim-payout#invoice-request",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-23",
-          "activity": "从定损核验申请查看独立定损核验回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 23,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
-          "targetRef": "approved-claim-payout#estimate-request",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-24",
-          "activity": "从定损核验申请查看独立定损核验回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 24,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
-          "targetRef": "approved-claim-payout#estimate-request",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-25",
-          "activity": "从理赔打款申请查看赔款到账回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 25,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
-          "targetRef": "approved-claim-payout#payout",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-26",
-          "activity": "从理赔打款申请查看赔款到账回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 26,
-          "operation": "read",
-          "readKind": "canonical_detail",
-          "evidenceRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
-          "targetRef": "approved-claim-payout#payout",
-          "halRel": "ev:confirmations"
-        },
-        {
-          "id": "get-27",
-          "activity": "查看理赔受理回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 27,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#accepted",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266"
-        },
-        {
-          "id": "get-28",
-          "activity": "查看理赔受理回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 28,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#accepted",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266"
-        },
-        {
-          "id": "get-29",
-          "activity": "查看核赔决定书",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 29,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#approved",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02"
-        },
-        {
-          "id": "get-30",
-          "activity": "查看核赔决定书",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 30,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#approved",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02"
-        },
-        {
-          "id": "get-31",
-          "activity": "查看报案凭证回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 31,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#report",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0463168-5919-5868-a701-a66432517da4"
-        },
-        {
-          "id": "get-32",
-          "activity": "查看报案凭证回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 32,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#report",
-          "readKind": "canonical_detail",
-          "evidenceRef": "e0463168-5919-5868-a701-a66432517da4"
-        },
-        {
-          "id": "get-33",
-          "activity": "查看维修票据核验回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 33,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#invoice",
-          "readKind": "canonical_detail",
-          "evidenceRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e"
-        },
-        {
-          "id": "get-34",
-          "activity": "查看维修票据核验回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 34,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#invoice",
-          "readKind": "canonical_detail",
-          "evidenceRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e"
-        },
-        {
-          "id": "get-35",
-          "activity": "查看独立定损核验回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 35,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#estimate",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1a757b-4229-564c-a018-42e8ca9347fd"
-        },
-        {
-          "id": "get-36",
-          "activity": "查看独立定损核验回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 36,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#estimate",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1a1a757b-4229-564c-a018-42e8ca9347fd"
-        },
-        {
-          "id": "get-37",
-          "activity": "查看赔款到账回执",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 37,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#paid",
-          "readKind": "canonical_detail",
-          "evidenceRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9"
-        },
-        {
-          "id": "get-38",
-          "activity": "查看赔款到账回执",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 38,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#paid",
-          "readKind": "canonical_detail",
-          "evidenceRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9"
-        },
-        {
-          "id": "get-39",
-          "activity": "查看单次事故财产保单",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 39,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#policy",
-          "readKind": "canonical_detail",
-          "evidenceRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d"
-        },
-        {
-          "id": "get-40",
-          "activity": "查看单次事故财产保单",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 40,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#policy",
-          "readKind": "canonical_detail",
-          "evidenceRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d"
-        },
-        {
-          "id": "get-41",
-          "activity": "查看核赔审查申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 41,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#review",
-          "readKind": "canonical_detail",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297"
-        },
-        {
-          "id": "get-42",
-          "activity": "查看核赔审查申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 42,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#review",
-          "readKind": "canonical_detail",
-          "evidenceRef": "74042a2d-123f-56fa-ae9d-69f7a1885297"
-        },
-        {
-          "id": "get-43",
-          "activity": "查看理赔申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 43,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#claim",
-          "readKind": "canonical_detail",
-          "evidenceRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d"
-        },
-        {
-          "id": "get-44",
-          "activity": "查看理赔申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 44,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#claim",
-          "readKind": "canonical_detail",
-          "evidenceRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d"
-        },
-        {
-          "id": "get-45",
-          "activity": "查看事故报案登记申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 45,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#report-request",
-          "readKind": "canonical_detail",
-          "evidenceRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d"
-        },
-        {
-          "id": "get-46",
-          "activity": "查看事故报案登记申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 46,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#report-request",
-          "readKind": "canonical_detail",
-          "evidenceRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d"
-        },
-        {
-          "id": "get-47",
-          "activity": "查看维修票据核验申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 47,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#invoice-request",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6"
-        },
-        {
-          "id": "get-48",
-          "activity": "查看维修票据核验申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 48,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#invoice-request",
-          "readKind": "canonical_detail",
-          "evidenceRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6"
-        },
-        {
-          "id": "get-49",
-          "activity": "查看定损核验申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 49,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#estimate-request",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac"
-        },
-        {
-          "id": "get-50",
-          "activity": "查看定损核验申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 50,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#estimate-request",
-          "readKind": "canonical_detail",
-          "evidenceRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac"
-        },
-        {
-          "id": "get-51",
-          "activity": "查看理赔打款申请",
-          "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
-          "scope": "authorized",
-          "sequence": 51,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#payout",
-          "readKind": "canonical_detail",
-          "evidenceRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52"
-        },
-        {
-          "id": "get-52",
-          "activity": "查看理赔打款申请",
-          "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
-          "scope": "authorized",
-          "sequence": 52,
-          "operation": "read",
-          "targetRef": "approved-claim-payout#payout",
-          "readKind": "canonical_detail",
-          "evidenceRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52"
+          "id": "main",
+          "title": "查阅核赔通过，按保额封顶打款 · 单次事故财产保单",
+          "steps": [
+            {
+              "kind": "operation",
+              "id": "get-1",
+              "activity": "查阅核赔审查申请列表",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "sequence": 1,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-2",
+              "activity": "查阅核赔审查申请列表",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "sequence": 2,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "contextual_collection",
+              "parentRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-3",
+              "activity": "查阅单次事故财产保单列表",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
+              "sequence": 3,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-4",
+              "activity": "查阅单次事故财产保单列表",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
+              "sequence": 4,
+              "operation": {
+                "action": "read",
+                "cardinality": "many"
+              },
+              "scope": "authorized",
+              "readKind": "top_level_collection"
+            },
+            {
+              "kind": "operation",
+              "id": "get-5",
+              "activity": "从单次事故财产保单查看理赔申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
+              "sequence": 5,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-claim",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-6",
+              "activity": "从单次事故财产保单查看理赔申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
+              "sequence": 6,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-claim",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-7",
+              "activity": "从单次事故财产保单查看事故报案登记申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
+              "sequence": 7,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-incident-registration",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-8",
+              "activity": "从单次事故财产保单查看事故报案登记申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
+              "sequence": 8,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-incident-registration",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-9",
+              "activity": "从单次事故财产保单查看维修票据核验申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
+              "sequence": 9,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-invoice-verification",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-10",
+              "activity": "从单次事故财产保单查看维修票据核验申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
+              "sequence": 10,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-invoice-verification",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-11",
+              "activity": "从单次事故财产保单查看定损核验申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
+              "sequence": 11,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-loss-verification",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-12",
+              "activity": "从单次事故财产保单查看定损核验申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
+              "sequence": 12,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-loss-verification",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-13",
+              "activity": "从单次事故财产保单查看理赔打款申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
+              "sequence": 13,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-payout",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-14",
+              "activity": "从单次事故财产保单查看理赔打款申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
+              "sequence": 14,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:child-payout",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-15",
+              "activity": "从核赔审查申请查看核赔决定书",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "sequence": 15,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#review"
+            },
+            {
+              "kind": "operation",
+              "id": "get-16",
+              "activity": "从核赔审查申请查看核赔决定书",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "sequence": 16,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#review"
+            },
+            {
+              "kind": "operation",
+              "id": "get-17",
+              "activity": "从理赔申请查看理赔受理回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
+              "sequence": 17,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#claim"
+            },
+            {
+              "kind": "operation",
+              "id": "get-18",
+              "activity": "从理赔申请查看理赔受理回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
+              "sequence": 18,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#claim"
+            },
+            {
+              "kind": "operation",
+              "id": "get-19",
+              "activity": "从事故报案登记申请查看报案凭证回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "e0463168-5919-5868-a701-a66432517da4",
+              "sequence": 19,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#report-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-20",
+              "activity": "从事故报案登记申请查看报案凭证回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "e0463168-5919-5868-a701-a66432517da4",
+              "sequence": 20,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#report-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-21",
+              "activity": "从维修票据核验申请查看维修票据核验回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
+              "sequence": 21,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#invoice-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-22",
+              "activity": "从维修票据核验申请查看维修票据核验回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
+              "sequence": 22,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#invoice-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-23",
+              "activity": "从定损核验申请查看独立定损核验回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
+              "sequence": 23,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#estimate-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-24",
+              "activity": "从定损核验申请查看独立定损核验回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
+              "sequence": 24,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#estimate-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-25",
+              "activity": "从理赔打款申请查看赔款到账回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
+              "sequence": 25,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#payout"
+            },
+            {
+              "kind": "operation",
+              "id": "get-26",
+              "activity": "从理赔打款申请查看赔款到账回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
+              "sequence": 26,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "approved-claim-payout#payout"
+            },
+            {
+              "kind": "operation",
+              "id": "get-27",
+              "activity": "查看理赔受理回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
+              "sequence": 27,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#accepted"
+            },
+            {
+              "kind": "operation",
+              "id": "get-28",
+              "activity": "查看理赔受理回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1d172b-ed67-5126-a09f-d0d0063ba266",
+              "sequence": 28,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#accepted"
+            },
+            {
+              "kind": "operation",
+              "id": "get-29",
+              "activity": "查看核赔决定书",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "sequence": 29,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#approved"
+            },
+            {
+              "kind": "operation",
+              "id": "get-30",
+              "activity": "查看核赔决定书",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a43e33a6-f5d8-5bb6-a663-ed9501fb5f02",
+              "sequence": 30,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#approved"
+            },
+            {
+              "kind": "operation",
+              "id": "get-31",
+              "activity": "查看报案凭证回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "e0463168-5919-5868-a701-a66432517da4",
+              "sequence": 31,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#report"
+            },
+            {
+              "kind": "operation",
+              "id": "get-32",
+              "activity": "查看报案凭证回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "e0463168-5919-5868-a701-a66432517da4",
+              "sequence": 32,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#report"
+            },
+            {
+              "kind": "operation",
+              "id": "get-33",
+              "activity": "查看维修票据核验回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
+              "sequence": 33,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#invoice"
+            },
+            {
+              "kind": "operation",
+              "id": "get-34",
+              "activity": "查看维修票据核验回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "533b66c0-7261-5e4c-a496-81f0e3a6fd0e",
+              "sequence": 34,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#invoice"
+            },
+            {
+              "kind": "operation",
+              "id": "get-35",
+              "activity": "查看独立定损核验回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
+              "sequence": 35,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#estimate"
+            },
+            {
+              "kind": "operation",
+              "id": "get-36",
+              "activity": "查看独立定损核验回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1a1a757b-4229-564c-a018-42e8ca9347fd",
+              "sequence": 36,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#estimate"
+            },
+            {
+              "kind": "operation",
+              "id": "get-37",
+              "activity": "查看赔款到账回执",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
+              "sequence": 37,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#paid"
+            },
+            {
+              "kind": "operation",
+              "id": "get-38",
+              "activity": "查看赔款到账回执",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "b1207570-c1f8-5a33-ad6b-e52a1e2e46e9",
+              "sequence": 38,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#paid"
+            },
+            {
+              "kind": "operation",
+              "id": "get-39",
+              "activity": "查看单次事故财产保单",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
+              "sequence": 39,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-40",
+              "activity": "查看单次事故财产保单",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "19c6f0d5-8e68-57e7-a2ea-b9cfb26e3c0d",
+              "sequence": 40,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#policy"
+            },
+            {
+              "kind": "operation",
+              "id": "get-41",
+              "activity": "查看核赔审查申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "sequence": 41,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#review"
+            },
+            {
+              "kind": "operation",
+              "id": "get-42",
+              "activity": "查看核赔审查申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "74042a2d-123f-56fa-ae9d-69f7a1885297",
+              "sequence": 42,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#review"
+            },
+            {
+              "kind": "operation",
+              "id": "get-43",
+              "activity": "查看理赔申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
+              "sequence": 43,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#claim"
+            },
+            {
+              "kind": "operation",
+              "id": "get-44",
+              "activity": "查看理赔申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "dc3625e2-fa8c-532d-aaa6-2210fe2ec88d",
+              "sequence": 44,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#claim"
+            },
+            {
+              "kind": "operation",
+              "id": "get-45",
+              "activity": "查看事故报案登记申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
+              "sequence": 45,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#report-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-46",
+              "activity": "查看事故报案登记申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "af1ad662-65e0-53c5-a16e-9ca7c0dd328d",
+              "sequence": 46,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#report-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-47",
+              "activity": "查看维修票据核验申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
+              "sequence": 47,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#invoice-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-48",
+              "activity": "查看维修票据核验申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "1f652a3e-8944-582b-af8d-29c699ff1ad6",
+              "sequence": 48,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#invoice-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-49",
+              "activity": "查看定损核验申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
+              "sequence": 49,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#estimate-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-50",
+              "activity": "查看定损核验申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "a8f31185-3db5-5f36-af6c-9055f2ea8dac",
+              "sequence": 50,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#estimate-request"
+            },
+            {
+              "kind": "operation",
+              "id": "get-51",
+              "activity": "查看理赔打款申请",
+              "actorRef": "71601a4b-caad-51f5-adf5-8a307f178c27",
+              "objectRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
+              "sequence": 51,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#payout"
+            },
+            {
+              "kind": "operation",
+              "id": "get-52",
+              "activity": "查看理赔打款申请",
+              "actorRef": "717fc96c-694d-5cd7-ae7a-323dfbc9049a",
+              "objectRef": "ba822cb8-72ff-517e-a56e-9ec23ca9ab52",
+              "sequence": 52,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "targetRef": "approved-claim-payout#payout"
+            }
+          ]
         }
       ]
     }

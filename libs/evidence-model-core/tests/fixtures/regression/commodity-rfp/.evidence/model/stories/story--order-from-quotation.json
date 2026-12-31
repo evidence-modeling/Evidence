@@ -1,0 +1,155 @@
+{
+  "id": "order-from-quotation",
+  "title": "经询价报价签约",
+  "inputs": {},
+  "prerequisites": [
+    {
+      "storyId": "order-from-quotation-procurement-negotiation"
+    }
+  ],
+  "kind": "primary",
+  "type": "story",
+  "contextRef": "c4ba2d7b-cf05-58b9-95e4-d24365c36c34",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "经询价报价签约",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "sign",
+          "activity": "签署",
+          "actorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
+          "objectRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5",
+          "asOf": "2026-07-02T12:00:00Z",
+          "sequence": 1,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-sign",
+            "sku": "cotton-01",
+            "quantity": 12,
+            "unit_price_minor": 1250
+          },
+          "basedOn": ["order-from-quotation-procurement-negotiation#quote"],
+          "targetActorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
+          "narration": "询价方在采购磋商渠道接受报价方的《商品报价单》，签署《商品订单合同》，订购12件货号为 cotton-01 的商品。合同单价为12.50元，合计150元。"
+        },
+        {
+          "kind": "operation",
+          "id": "bill",
+          "activity": "发出",
+          "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+          "objectRef": "50acae6b-003e-5c2e-9fc6-e2c8e62e6e84",
+          "asOf": "2026-07-02T13:00:00Z",
+          "sequence": 2,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-bill"
+          },
+          "basedOn": ["sign"],
+          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+          "narration": "供货方根据《商品订单合同》向采购方发出《货款支付申请》，请付货款150元。付款申请有效至7月3日 13:00（UTC）。"
+        },
+        {
+          "kind": "operation",
+          "id": "pay",
+          "activity": "出具",
+          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+          "objectRef": "bbe6000e-09f7-5523-bd9c-5882059d572f",
+          "asOf": "2026-07-02T14:00:00Z",
+          "sequence": 3,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-pay",
+            "payment_proof_id": "order-from-quotation-payment-trace"
+          },
+          "basedOn": ["bill"],
+          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+          "narration": "采购方按《货款支付申请》通过快捷支付渠道付款，取得《支付凭证》后向供货方出具《货款支付回执》。回执记载实付150元及对应的支付流水。"
+        },
+        {
+          "kind": "operation",
+          "id": "ship",
+          "activity": "提交",
+          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+          "objectRef": "ef856da5-0362-5997-ba39-b1a54a6fdb70",
+          "asOf": "2026-07-02T15:00:00Z",
+          "sequence": 4,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-ship"
+          },
+          "basedOn": ["pay"],
+          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+          "narration": "采购方凭《货款支付回执》向供货方提交《商品交付申请》，请求交付已付款的商品。申请截止时间为7月5日 15:00（UTC）。"
+        },
+        {
+          "kind": "operation",
+          "id": "deliver",
+          "activity": "出具",
+          "actorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+          "objectRef": "f99ee3f1-ece4-559c-b8f9-a484898c705e",
+          "asOf": "2026-07-03T09:00:00Z",
+          "sequence": 5,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-deliver",
+            "delivered_quantity": 12,
+            "dispatch_note_id": "order-from-quotation-dispatch-note"
+          },
+          "basedOn": ["ship"],
+          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+          "narration": "供货方根据《商品交付申请》，凭仓储履约服务出具的《发货单》完成12件商品交付，并向采购方出具《商品交付回执》。回执记载实际交付件数和发货单号。"
+        },
+        {
+          "kind": "operation",
+          "id": "invoice",
+          "activity": "提交",
+          "actorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+          "objectRef": "7396b080-fd2e-5593-b77e-e6100c2181da",
+          "asOf": "2026-07-03T10:00:00Z",
+          "sequence": 6,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-invoice"
+          },
+          "basedOn": ["pay", "deliver"],
+          "targetActorRef": "156330a3-78e1-56eb-a7d0-f5a95e2247e2",
+          "narration": "采购方凭《货款支付回执》和《商品交付回执》向供货方提交《发票开具申请》，请求按实付的150元开票。申请有效至7月5日 10:00（UTC）。"
+        },
+        {
+          "kind": "operation",
+          "id": "issued",
+          "activity": "出具",
+          "actorRef": "942e3e12-91ff-5c99-8a5d-9e7ca9e33d77",
+          "objectRef": "fb73d517-5b34-57b4-8cc2-2eae06bd8d31",
+          "asOf": "2026-07-03T11:00:00Z",
+          "sequence": 7,
+          "operation": {
+            "action": "create"
+          },
+          "values": {
+            "id": "order-from-quotation-issued",
+            "invoice_number": "order-from-quotation-invoice",
+            "invoiced_minor": 15000
+          },
+          "basedOn": ["invoice"],
+          "targetActorRef": "7e478f09-9208-5ddf-92c7-d48551a25827",
+          "narration": "税务开票服务响应《发票开具申请》，开具《电子发票》，并将《发票开具确认》回传给采购方。确认单载明电子发票号码和150元票面金额。"
+        }
+      ]
+    }
+  ]
+}

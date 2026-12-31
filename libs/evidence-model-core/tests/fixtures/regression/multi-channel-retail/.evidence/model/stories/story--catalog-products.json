@@ -1,0 +1,36 @@
+{
+  "id": "read.catalog-products",
+  "title": "下单后查阅商品目录",
+  "inputs": {},
+  "origin": "authored",
+  "prerequisites": [
+    {
+      "storyId": "cart-checkout-online"
+    }
+  ],
+  "type": "story",
+  "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
+  "rootEntityRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+  "scenes": [
+    {
+      "id": "main",
+      "title": "下单后查阅商品目录",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "get-1",
+          "activity": "get-1",
+          "actorRef": "c7ba9636-e235-5ef9-b04e-7f0214558855",
+          "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+          "sequence": 1,
+          "operation": {
+            "action": "read",
+            "cardinality": "many"
+          },
+          "scope": "authorized",
+          "readKind": "top_level_collection"
+        }
+      ]
+    }
+  ]
+}

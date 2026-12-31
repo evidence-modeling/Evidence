@@ -510,7 +510,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
     ]),
   );
   const story = requireValue(before.document.stories[0], 'signed story');
-  const program = `Assume(Step(FindFulfillmentStory("签署采购协议"),"signed"),{impact:"high",category:"pricing_and_derivation",summary:"现付不计折扣",rationale:"折扣条件尚待确认。",currentChoice:"不计折扣",alternatives:[{id:"discount",label:"计入折扣",businessEffect:"结算金额减少。"}]})`;
+  const program = `Assume(Step(FindStory("签署采购协议"),"signed"),{impact:"high",category:"pricing_and_derivation",summary:"现付不计折扣",rationale:"折扣条件尚待确认。",currentChoice:"不计折扣",alternatives:[{id:"discount",label:"计入折扣",businessEffect:"结算金额减少。"}]})`;
   const limited = await purchase.open({
     mode: 'A',
     targets: [{ id: story.id, fields: ['steps'] }],
@@ -561,7 +561,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
   expect(
     await execute(
       host,
-      await request(host, 'Remove(FindFulfillmentStory("签署采购协议"))'),
+      await request(host, 'Remove(FindStory("签署采购协议"))'),
     ),
   ).toMatchObject({ status: 'invalid' });
   expect((await readWorkspaceSnapshot(purchase.root)).sourceDigest).toBe(
@@ -574,7 +574,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
     before.document,
   );
   const disputeHost = await purchase.open({ task: 'dispute' });
-  const dispute = `const step = Step(FindFulfillmentStory("签署采购协议"),"signed")
+  const dispute = `const step = Step(FindStory("签署采购协议"),"signed")
 Dispute(step,{title:"采购账款争议",challengerRole:"采购方",claim:"应计折扣",field:"totalMinorUnits",evidence:[{step:step,evidenceLabel:"采购协议",field:"totalMinorUnits",explanation:"核对原始条款"}],verdict:"折扣待核对"})`;
   expect(
     await execute(

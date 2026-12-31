@@ -219,6 +219,7 @@ export function projectStandaloneDomainQuery(
     origin,
     contextRef: primaryContextRef,
     rootEntityRef,
+    provenance: read.provenance,
     inputs: projectInputs(inputs),
     prerequisites,
     steps: orderSteps(steps).map((step, index) => ({

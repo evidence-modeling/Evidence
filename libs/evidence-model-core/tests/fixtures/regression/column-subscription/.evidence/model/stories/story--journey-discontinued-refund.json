@@ -1,0 +1,35 @@
+{
+  "id": "journey-discontinued-refund",
+  "title": "作者违约与读者退款",
+  "inputs": {},
+  "type": "story",
+  "provenance": "simulation",
+  "composition": {
+    "rootStoryRef": "reader-discontinued-refund",
+    "prerequisiteBindings": [],
+    "roleBindings": [
+      {
+        "slotStepRef": "subscribe-core#payment-proof-slot",
+        "providerStoryId": "prepaid-deduct",
+        "returnStepId": "deducted-1",
+        "inputBindings": {
+          "billing_request": "bill-1"
+        }
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "root",
+      "title": "专栏断更退还读者订阅款",
+      "steps": [
+        {
+          "kind": "reference",
+          "id": "root",
+          "storyRef": "reader-discontinued-refund",
+          "bindings": {}
+        }
+      ]
+    }
+  ]
+}
