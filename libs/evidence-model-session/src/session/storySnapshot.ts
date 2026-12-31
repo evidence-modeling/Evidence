@@ -6,6 +6,8 @@ import {
 import {
   assertStoryExecutionLinks,
   DomainModelDocumentSyntaxSchema,
+  isDomainModelDocumentShape,
+  StoryCatalogSchema,
   type DomainModelDocument,
 } from '@evidence/schema';
 import { ModelMutationError } from '../mutations/errors.js';
@@ -61,14 +63,27 @@ export function storyUsers(
   return affected;
 }
 
-export function assertStorySnapshot(document: DomainModelDocument) {
-  if (document.manifest.storyFormat !== 2)
+export function assertStorySnapshot(
+  document: DomainModelDocument,
+  boundary: 'editor' | 'patch' = 'editor',
+) {
+  const model = isDraft(document) ? current(document) : document;
+  // An editor can open a draft to repair unrelated entity or rule diagnostics.
+  // RFC patches can replace any part of the document, including the root.
+  if (boundary === 'patch') DomainModelDocumentSyntaxSchema.parse(model);
+  else {
+    if (!isDomainModelDocumentShape(model))
+      throw new ModelMutationError(
+        'transaction.invalidSource',
+        '模型文档必须使用 stories 原稿，不能包含旧故事容器。',
+      );
+    StoryCatalogSchema.parse(model.stories);
+  }
+  if (model.manifest.storyFormat !== 2)
     throw new ModelMutationError(
       'transaction.invalidSource',
       '故事格式不兼容。请先将模型迁移到 storyFormat 2。',
     );
-  const model = isDraft(document) ? current(document) : document;
-  DomainModelDocumentSyntaxSchema.parse(model);
   withCatalogErrors(() =>
     assertStoryExecutionLinks(storyExecutionIndex(model).sources),
   );

@@ -169,6 +169,8 @@ describe('published FM JSON Schemas', () => {
     for (const extra of [
       { stories: undefined },
       { stories: [oldIssue] },
+      { stories: xiqiao.businessStories },
+      { stories: [{ ...story, steps: [] }] },
       { readStories: [] },
       { domainStories: [] },
       { businessStories: [] },

@@ -204,6 +204,30 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   expect(session.getDocument()).toBe(before);
 });
 
+it('opens repairable drafts without accepting malformed stories or invalid patch results', () => {
+  const draft = createEmptyDomainModel({ name: '' });
+  draft.stories.push(narrative);
+  const session = createModelSession({ document: draft });
+  expect(session.getDocument().stories).toEqual([narrative]);
+  expect(() =>
+    applyModelPatches(draft, [
+      { op: 'replace', path: '/stories/0/title', value: '通知' },
+    ]),
+  ).toThrow(/name/);
+  const repaired = applyModelPatches(draft, [
+    { op: 'replace', path: '/manifest/name', value: '通知项目' },
+  ]);
+  expect(repaired.manifest.name).toBe('通知项目');
+  const mixed = { ...repaired, readStories: [] };
+  expect(() => session.reloadDocument(mixed)).toThrow(/stories/);
+  expect(() =>
+    session.reloadDocument({
+      ...repaired,
+      stories: [{ ...narrative, scenes: [] }],
+    }),
+  ).toThrow();
+  expect(session.getDocument()).toBe(draft);
+});
 it('replays authored edits but rejects detached execution data or dropping originals', () => {
   const session = createModelSession({
     document: createRehearsablePaymentModel(),

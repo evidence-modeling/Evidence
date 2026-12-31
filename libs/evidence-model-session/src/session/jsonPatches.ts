@@ -101,7 +101,7 @@ const applyJsonPatchMutator = (
       next = jsonPatch.applyOperation(next, operation, true).newDocument;
     }
   }
-  assertStorySnapshot(next);
+  assertStorySnapshot(next, 'patch');
   // Replaying an edit may retire helpers, but cannot promote them to originals.
   const generated = storyExecutionIndex(original(draft)!).generated;
   if (generated.length) {
