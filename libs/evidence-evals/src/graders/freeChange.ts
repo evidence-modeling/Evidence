@@ -1,12 +1,13 @@
 import { probePrefix } from './sourceSteps.js';
 import { shift } from './businessClock.js';
 import type { ReplayFinding } from './replayPrefix.js';
-import { evaluateScenario } from '@evidence/fulfillment';
 import {
   createDomainGraph,
-  storyExecutionIndex,
+  selectStoryPlans,
+  planIssueLineage,
   extractRuleAttributeAccesses,
-  resolveStory,
+  type ResolvedStoryStep,
+  type StoryExecutionPlan,
   type DomainGraph,
 } from '@evidence/model-core';
 import {
@@ -14,8 +15,6 @@ import {
   isPartyRole,
   isTimestampText,
   type DomainModelDocument,
-  type DomainStoryAST,
-  type StoryStepAST,
 } from '@evidence/schema';
 
 type Action = 'reschedule' | 'cancel';
@@ -30,8 +29,9 @@ const actionNames = {
 
 function probe(
   graph: DomainGraph,
-  story: DomainStoryAST,
-  step: StoryStepAST,
+  plan: StoryExecutionPlan,
+  step: ResolvedStoryStep,
+  prior: ResolvedStoryStep[],
   hours: number,
 ): string[] {
   const { document } = graph;
@@ -48,12 +48,8 @@ function probe(
 
   // Replay only the prefix and the selected request. No later confirmation
   // (including a refund) can affect eligibility at the instant of application.
-  const run = (asOf: string) =>
-    evaluateScenario(
-      probePrefix(document, story.id, step.id, step.id, { asOf }),
-      story.id,
-    );
-  const ref = story.id + '#' + step.id;
+  const ref = step.ref;
+  const run = (asOf: string) => probePrefix(document, plan, ref, ref, { asOf });
   const original = run(step.asOf);
   const invalid = original.find(
     (item) => item.gaps.length || item.status >= 400,
@@ -74,10 +70,6 @@ function probe(
         trigger.subjectRef === request.id &&
         (kind === 'eligibility' || kind === 'precondition'),
     );
-  const prior = resolveStory(document, story.id).steps.slice(
-    0,
-    original.length - 1,
-  );
   const anchors = rules.flatMap((rule) =>
     extractRuleAttributeAccesses(rule).accesses.flatMap(
       ({ entityRef, attribute }) => {
@@ -88,8 +80,10 @@ function probe(
           field.timeRole
         )
           return [];
-        return prior.flatMap((source, index) => {
-          const start = original[index]?.values[attribute];
+        return prior.flatMap((source) => {
+          const start = original.find((r) => r.ref === source.ref)?.values[
+            attribute
+          ];
           return source.workObjectRef === entityRef && isTimestampText(start)
             ? [{ rule, start, source: source.ref + '.' + attribute }]
             : [];
@@ -147,10 +141,13 @@ export function freeChangeFindings(
   actions: Action[],
 ): ReplayFinding[] {
   const graph = createDomainGraph(document);
-  const { issueStories } = storyExecutionIndex(document);
+  const flows = selectStoryPlans(document, { rootsOnly: true }).map((plan) => ({
+    plan,
+    steps: planIssueLineage(plan).steps,
+  }));
   return actions.flatMap((action) => {
-    const candidates = issueStories.flatMap((story) =>
-      story.steps.flatMap((step) => {
+    const candidates = flows.flatMap(({ plan, steps }) =>
+      steps.flatMap((step, position) => {
         const request = graph.getEntity(step.workObjectRef);
         if (!isFulfillmentRequest(request)) return [];
         const names = [
@@ -166,9 +163,9 @@ export function freeChangeFindings(
           return [];
         const where =
           'storyId=' +
-          story.id +
+          plan.storyId +
           ' stepId=' +
-          step.id +
+          (step.storyId === plan.storyId ? step.id : step.ref) +
           ' requestRef=' +
           request.id;
         const conflict = (issue: string) => [
@@ -199,7 +196,7 @@ export function freeChangeFindings(
               where,
               viable: true,
               conflict: false,
-              issues: probe(graph, story, step, hours),
+              issues: probe(graph, plan, step, steps.slice(0, position), hours),
             },
           ];
         } catch (error) {

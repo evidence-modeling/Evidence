@@ -1,3 +1,9 @@
+import { evaluateGraphScenario, evaluateScenario } from '@evidence/fulfillment';
+import {
+  storyPlanTarget,
+  type StoryExecutionPlan,
+  type StoryExecutionRow,
+} from '@evidence/model-core';
 import type {
   DomainModelDocument,
   OperationStep,
@@ -5,6 +11,18 @@ import type {
   StoryContent,
 } from '@evidence/schema';
 
+/** The graph engine stores issue fields on the resolved step itself. */
+export function operationAt({ step, issue }: StoryExecutionRow) {
+  if ('workObjectRef' in step)
+    return {
+      ...step,
+      operation: 'issue' as const,
+      evidenceRef: step.workObjectRef,
+    };
+  if (step.operation === 'issue' && issue)
+    return { ...step, values: issue.values };
+  return step;
+}
 type CreateStep = Extract<OperationStep, { operation: { action: 'create' } }>;
 
 export function isCreate(step: StoryContent): step is CreateStep {
@@ -19,30 +37,49 @@ export function sourceCreate(story: Story, id: string) {
   return undefined;
 }
 
-/** Counterfactuals edit the authored operation, not its resolved issue or input bindings. */
+/** Change only the selected occurrence. Never edit a shared template. */
 export function probePrefix(
   document: DomainModelDocument,
-  storyId: string,
+  plan: StoryExecutionPlan,
   through: string,
-  stepId: string,
+  ref: string,
   change: Pick<CreateStep, 'asOf' | 'values'>,
-): DomainModelDocument {
-  const source = document.stories.find((story) => story.id === storyId);
-  const scene = source?.scenes[0];
-  if (!source || !scene || source.scenes.length !== 1)
-    throw new Error(`Expected an authored operation group: ${storyId}`);
-  const last = scene.steps.findIndex((step) => step.id === through);
-  const at = scene.steps.findIndex((step) => step.id === stepId);
-  const step = scene.steps[at];
-  if (!step || at > last || !isCreate(step))
-    throw new Error(`Missing issue in prefix: ${storyId}#${stepId}`);
-  const steps = scene.steps.slice(0, last + 1);
-  steps[at] = { ...step, ...change };
-  const edited = { ...source, scenes: [{ ...scene, steps }] };
-  return {
-    ...document,
-    stories: document.stories.map((story) =>
-      story === source ? edited : story,
-    ),
-  };
+) {
+  const row = storyPlanTarget(plan, ref);
+  if (!row) throw new Error('Missing issue: ' + ref);
+  if (plan.graph) {
+    const { steps, fixtures } = plan.graph;
+    const last = steps.findIndex((step) => step.ref === through);
+    const at = steps.findIndex((step) => step.ref === ref);
+    if (at < 0 || at > last) throw new Error('Missing issue in prefix: ' + ref);
+    const prefix = steps.slice(0, last + 1);
+    prefix[at] = { ...steps[at]!, ...change };
+    return evaluateGraphScenario(document, plan, { steps: prefix, fixtures });
+  }
+  const edited = structuredClone(plan.source);
+  const local = row.storyId === plan.storyId;
+  const id = local ? row.stepId : row.path[0];
+  const target = edited.scenes
+    .flatMap((s) => s.steps)
+    .find((step) => step.id === id);
+  if (!target) throw new Error('Missing operation: ' + ref);
+  if (local && isCreate(target)) Object.assign(target, change);
+  else if (!local && target.kind === 'reference') {
+    const path = [...row.path.slice(1), row.stepId].join('.');
+    const overrides = (target.overrides ??= {});
+    const steps = (overrides.steps ??= {});
+    const key = Object.hasOwn(steps, row.stepId) ? row.stepId : path;
+    steps[key] = { ...steps[key], ...change };
+  } else throw new Error('Cannot isolate operation: ' + ref);
+  const trial = evaluateScenario(
+    {
+      ...document,
+      stories: document.stories.map((story) =>
+        story.id === plan.storyId ? edited : story,
+      ),
+    },
+    plan.storyId,
+  );
+  const last = trial.findIndex((result) => result.ref === through);
+  return last < 0 ? trial : trial.slice(0, last + 1);
 }

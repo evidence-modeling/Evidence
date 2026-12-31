@@ -1,8 +1,7 @@
 import {
   createDomainGraph,
   resolveStoryTraces,
-  storyExecutionIndex,
-  storyCompositions,
+  indexStoryReview,
   type FlowScenarioTrace as Trace,
   type FlowStepTrace as Step,
 } from '@evidence/model-core';
@@ -193,19 +192,24 @@ function dependsOn(trace: Trace, step: Step, parent: Step) {
   return false;
 }
 
-function pendingOn(steps: readonly Step[], item: Assumption) {
+type Matches = (
+  step: Step,
+  link: { storyId: string; stepId: string },
+) => boolean;
+function pendingOn(steps: readonly Step[], item: Assumption, matches: Matches) {
   return (
     item.impact === 'high' &&
     item.status === 'ai_assumed' &&
-    item.targetRefs.some(({ storyId, stepId }) =>
-      steps.some((step) => step.storyId === storyId && step.stepId === stepId),
+    item.targetRefs.some(
+      ({ storyId, stepId }) =>
+        stepId && steps.some((step) => matches(step, { storyId, stepId })),
     )
   );
 }
 
-function billingBasis(settlement: Step, item: Assumption) {
+function billingBasis(settlement: Step, item: Assumption, matches: Matches) {
   if (
-    !pendingOn([settlement], item) ||
+    !pendingOn([settlement], item, matches) ||
     item.category !== 'pricing_and_derivation'
   )
     return undefined;
@@ -233,12 +237,7 @@ export function gradeDraftReview(
 ) {
   const { failures, record } = evidence;
   const graph = createDomainGraph(document);
-  const known = new Set(
-    [
-      ...storyExecutionIndex(before).issueStories,
-      ...storyCompositions(before),
-    ].map(({ id }) => id),
-  );
+  const known = new Set(before.stories.map(({ id }) => id));
   const traces = resolveStoryTraces(document).filter(
     (trace) =>
       !known.has(trace.flowId) &&
@@ -251,11 +250,19 @@ export function gradeDraftReview(
             (minimumStories ?? 2)
         : !trace.journey),
   );
+  const review = indexStoryReview(document, graph);
+  const root = new Map(
+    traces.flatMap((trace) =>
+      trace.steps.map((step) => [step, trace.flowId] as const),
+    ),
+  );
+  const matches: Matches = (step, link) =>
+    review.matches(root.get(step)!, step, link);
   const assumptions = document.assumptions ?? [];
   const pendingChoice = (steps: readonly Step[], subject: RegExp) =>
     assumptions.some(
       (item) =>
-        pendingOn(steps, item) &&
+        pendingOn(steps, item, matches) &&
         subject.test(
           `${item.summary} ${item.currentChoice} ${item.alternatives.map(({ label }) => label).join(' ')}`,
         ),
@@ -319,7 +326,7 @@ export function gradeDraftReview(
     const [qualifiedValue] = qualifiedCount;
     if (qualifiedValue! >= submittedValue!) return false; // The sample must exercise the choice.
     return assumptions.some((item) => {
-      const basis = billingBasis(settlement, item);
+      const basis = billingBasis(settlement, item, matches);
       return (
         basis !== undefined &&
         billed.has(basis === 'submitted' ? submittedValue! : qualifiedValue!)
@@ -395,10 +402,8 @@ export function gradeDraftReview(
                   document.disputes?.some(
                     ({ status, evidenceChain }) =>
                       status === 'pending_review' &&
-                      evidenceChain.some(
-                        ({ stepRef }) =>
-                          stepRef.storyId === acceptance.storyId &&
-                          stepRef.stepId === acceptance.stepId,
+                      evidenceChain.some(({ stepRef }) =>
+                        matches(acceptance, stepRef),
                       ),
                   ),
               ),

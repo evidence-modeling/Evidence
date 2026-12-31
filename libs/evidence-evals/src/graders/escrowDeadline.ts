@@ -8,8 +8,10 @@ import {
 import type { FulfillmentRuntime } from '@evidence/fulfillment';
 import {
   createDomainGraph,
-  storyExecutionIndex,
-  resolveStory,
+  selectStoryPlans,
+  planIssueLineage,
+  type StoryExecutionPlan,
+  storyTarget,
   type DomainGraph,
 } from '@evidence/model-core';
 import {
@@ -22,18 +24,19 @@ import {
   timeAttributeOf,
   type AttributeAST,
   type DomainModelDocument,
-  type DomainStoryAST,
   type EntityAST,
   type EvidenceEntityAST,
 } from '@evidence/schema';
 
 function refundBranches(graph: DomainGraph) {
-  return storyExecutionIndex(graph.document).issueStories.filter(
-    (s) =>
-      s.kind === 'breach_branch' &&
-      s.forkedFrom &&
-      s.steps.some((step) => {
-        const entity = graph.getEntity(step.workObjectRef);
+  return selectStoryPlans(graph.document, { rootsOnly: true }).filter(
+    ({ source, rows }) =>
+      source.kind === 'breach_branch' &&
+      source.forkedFrom &&
+      rows.some((row) => {
+        if (row.storyId !== source.id || row.action.action !== 'create')
+          return false;
+        const entity = graph.getEntity(row.entityRef);
         return (
           isFulfillmentRequest(entity) &&
           /退款|退回|refund/iu.test(
@@ -157,12 +160,11 @@ export function escrowReceiptFindings(
   }
   // Use the original branch point. A later signature request can also mention shipping.
   const requests = refundBranches(graph)
-    .map(({ forkedFrom }) => {
-      const main = storyExecutionIndex(document).issueStories.find(
-        (s) => s.id === forkedFrom?.storyId,
-      );
-      const step = main?.steps.find((s) => s.id === forkedFrom?.stepId);
-      return graph.getEntity(step?.workObjectRef ?? '');
+    .map(({ source: { forkedFrom } }) => {
+      const row =
+        forkedFrom &&
+        storyTarget(document, forkedFrom.storyId, forkedFrom.stepId);
+      return graph.getEntity(row?.entityRef ?? '');
     })
     .filter(isShippingRequest);
   if (!requests.length)
@@ -236,16 +238,17 @@ export function escrowReceiptFindings(
   return findings;
 }
 
-function probe(graph: DomainGraph, branch: DomainStoryAST, hours: number) {
+function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
   const { document } = graph;
-  const fork = branch.forkedFrom;
+  const fork = plan.source.forkedFrom;
   if (!fork?.triggerRuleRef) throw new Error('missing breach trigger');
   const rule = graph.getRule(fork.triggerRuleRef);
-  const main = resolveStory(document, fork.storyId);
+  const [original] = selectStoryPlans(document, { rootId: fork.storyId });
+  if (!original) throw new Error('missing original story');
+  const anchor = storyTarget(document, fork.storyId, fork.stepId);
+  const main = planIssueLineage(original);
   const request = one(
-    main.steps.filter(
-      (s) => s.storyId === fork.storyId && s.id === fork.stepId,
-    ),
+    main.steps.filter((s) => s.ref === anchor?.ref),
     'original request',
   );
   const entity = graph.getEntity(request.workObjectRef);
@@ -258,8 +261,8 @@ function probe(graph: DomainGraph, branch: DomainStoryAST, hours: number) {
     throw new Error(
       'expected shipping request and its on_deadline breach rule',
     );
-  const local = resolveStory(document, branch.id).steps.filter(
-    (s) => s.storyId === branch.id,
+  const local = planIssueLineage(plan).steps.filter(
+    (s) => s.storyId === plan.storyId,
   );
   const refund = one(
     local.filter(
@@ -487,7 +490,8 @@ export function escrowDeadlineFindings(
         reason: 'escrowDeadline unsupported: missing refund branch',
       },
     ];
-  const candidates = branches.map((branch) => {
+  const candidates = branches.map((plan) => {
+    const branch = plan.source;
     const fork = branch.forkedFrom;
     if (!fork)
       return {
@@ -497,9 +501,7 @@ export function escrowDeadlineFindings(
           reason: 'missing fork',
         } satisfies ReplayFinding,
       };
-    const source = storyExecutionIndex(document)
-      .issueStories.find((s) => s.id === fork.storyId)
-      ?.steps.find((s) => s.id === fork.stepId);
+    const source = storyTarget(document, fork.storyId, fork.stepId);
     const where =
       'branch=' +
       branch.id +
@@ -508,11 +510,11 @@ export function escrowDeadlineFindings(
       ' stepId=' +
       fork.stepId +
       ' requestRef=' +
-      source?.workObjectRef +
+      source?.entityRef +
       ' ruleRef=' +
       fork.triggerRuleRef;
     try {
-      probe(graph, branch, hours);
+      probe(graph, plan, hours);
       return { where };
     } catch (error) {
       return {

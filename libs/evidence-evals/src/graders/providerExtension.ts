@@ -1,7 +1,7 @@
 import { isCreate } from './sourceSteps.js';
 import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
-import { storyCompositions, storyExecutionIndex } from '@evidence/model-core';
+import { selectStoryPlans, storyPlanTarget } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 
 /** A delegated payment provider may extend the graph. Every original record and path must survive. */
@@ -12,14 +12,11 @@ export function providerExtensionIssues(
   anchorKey: string,
 ) {
   const issues: string[] = [];
-  const originalPaths = storyCompositions(before);
-  const savedPaths = storyCompositions(after);
   for (const [key, originals, saved] of [
     ['entities', before.entities, after.entities],
     ['relationships', before.relationships, after.relationships],
     ['rules', before.rules, after.rules],
     ['stories', before.stories, after.stories],
-    ['journeys', originalPaths, savedPaths],
   ] as const) {
     for (const original of originals) {
       if (
@@ -33,10 +30,15 @@ export function providerExtensionIssues(
   }
   const old = new Set(before.entities.map((e) => e.id));
   const anchor = before.entities.find((e) => e.key === anchorKey);
-  const posting = storyExecutionIndex(after)
-    .issueStories.find((s) => s.id === root)
-    ?.steps.find((t) => t.workObjectRef === anchor?.id);
-  if (!posting || anchor?.category !== 'evidence')
+  const [base] = selectStoryPlans(after, { rootId: root });
+  const [posting, extra] =
+    base?.rows.filter(
+      (row) =>
+        row.storyId === root &&
+        row.entityRef === anchor?.id &&
+        row.action.action === 'create',
+    ) ?? [];
+  if (!posting || extra || anchor?.category !== 'evidence')
     return [...issues, 'variationOf: missing original posting'];
   if (
     after.entities.some(
@@ -67,23 +69,43 @@ export function providerExtensionIssues(
     )
   )
     issues.push('variationOf: changed original obligations');
-  const paths = savedPaths.filter((j) => j.rootStoryId === root);
-  if (!paths.some((j) => !originalPaths.some((old) => old.id === j.id)))
+  const paths = selectStoryPlans(after).filter(
+    (plan) => plan.source.composition?.rootStoryRef === root,
+  );
+  if (
+    !paths.some(
+      (plan) => !before.stories.some((old) => old.id === plan.storyId),
+    )
+  )
     issues.push('variationOf: missing new journey');
-  for (const journey of paths) {
+  for (const plan of paths) {
+    const journey = plan.source;
     const replay = evaluateScenario(after, journey.id);
-    const at = replay.findIndex((s) => s.ref === root + '#' + posting.id);
+    const posted = storyPlanTarget(plan, posting.ref);
+    const at = replay.findIndex((s) => s.ref === posted?.ref);
     const received = replay[at];
-    const provider = journey.roleBindings.find((b) =>
-      replay.some(
-        (s) =>
-          s.ref.endsWith('/' + b.providerStoryId + '#' + b.returnStepId) &&
-          s.values.id === received?.values.receipt_id,
-      ),
-    );
+    const [provider, other] = plan.rows.filter((row) => {
+      const frame = row.issue?.callStack?.[0];
+      return (
+        frame?.parentStoryId === root &&
+        row.issue?.callStack?.length === 1 &&
+        posted?.basedOn.includes(row.ref) &&
+        journey.composition?.roleBindings?.some(
+          (binding) =>
+            binding.providerStoryId === row.storyId &&
+            binding.returnStepId === row.stepId &&
+            (binding.slotStepRef === frame.slotStepId ||
+              binding.slotStepRef === root + '#' + frame.slotStepId),
+        )
+      );
+    });
     if (
       !provider ||
+      other ||
       !received ||
+      !received.values.receipt_id ||
+      replay.find((s) => s.ref === provider.ref)?.values.id !==
+        received.values.receipt_id ||
       received.values.paid_minor !== 3900 ||
       replay.some((s) => s.status >= 400 || s.gaps.length) ||
       at === replay.length - 1
@@ -93,9 +115,7 @@ export function providerExtensionIssues(
     }
     for (const wrongBill of [true, false]) {
       const copy = structuredClone(after);
-      const story = copy.stories.find(
-        (s) => s.id === provider.providerStoryId,
-      )!;
+      const story = copy.stories.find((s) => s.id === provider.storyId)!;
       for (const scene of story.scenes) {
         for (const step of scene.steps) {
           if (!isCreate(step) || !step.values) continue;
@@ -108,11 +128,8 @@ export function providerExtensionIssues(
         }
       }
       const trial = evaluateScenario(copy, journey.id);
-      const proof = trial.find((s) =>
-        s.ref.endsWith(
-          '/' + provider.providerStoryId + '#' + provider.returnStepId,
-        ),
-      );
+      const proof = trial.find((s) => s.ref === provider.ref);
+      const attempted = trial.findIndex((s) => s.ref === posted?.ref);
       const changed = wrongBill
         ? proof?.values.bill_id === 'other-bill'
         : proof?.values.paid_minor === 3899;
@@ -125,8 +142,8 @@ export function providerExtensionIssues(
         continue;
       }
       if (
-        trial[at]?.status !== 409 ||
-        trial.slice(at + 1).some((s) => s.status < 400)
+        trial[attempted]?.status !== 409 ||
+        trial.slice(attempted + 1).some((s) => s.status < 400)
       )
         issues.push(
           'variationOf: missing rejection ' +

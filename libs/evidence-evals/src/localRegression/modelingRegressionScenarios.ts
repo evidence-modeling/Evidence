@@ -92,8 +92,11 @@ async function findFlow(replay: Replay, title: string) {
   };
   if (result.status !== 'ok' || !result.data)
     throw new Error('flow search unavailable');
-  const item = result.data.items.find((candidate) => candidate.title === title);
-  if (!item) throw new Error(`Missing flow ${title}`);
+  const [item, extra] = result.data.items.filter(
+    (candidate) =>
+      candidate.title === title && candidate.ref.kind === 'journey',
+  );
+  if (!item || extra) throw new Error(`Missing or ambiguous flow ${title}`);
   return { item, base: result.base };
 }
 
@@ -176,6 +179,7 @@ function savedJourneyReplay(document: DomainModelDocument): ModelingScenario {
           })) as {
             status: string;
             passed?: boolean;
+            verificationStatus?: string;
             compiledCount?: number;
             totalCount?: number;
           };
@@ -184,6 +188,7 @@ function savedJourneyReplay(document: DomainModelDocument): ModelingScenario {
               finding(
                 'saved-journey-replays',
                 rehearsal.status === 'ok' &&
+                  rehearsal.verificationStatus === 'passed' &&
                   rehearsal.passed === true &&
                   rehearsal.totalCount !== undefined &&
                   rehearsal.totalCount > 0 &&
@@ -239,6 +244,7 @@ function whatIfMissingEvidence(
           })) as {
             status: string;
             passed?: boolean;
+            verificationStatus?: string;
             gaps?: unknown[];
             totalCount?: number;
             data?: { diff?: unknown[]; blockingRef?: unknown };
@@ -248,6 +254,7 @@ function whatIfMissingEvidence(
               finding(
                 'missing-evidence-blocks-replay',
                 rehearsal.status === 'ok' &&
+                  rehearsal.verificationStatus === 'incomplete' &&
                   rehearsal.passed === false &&
                   (rehearsal.gaps?.length ?? 0) > 0 &&
                   (rehearsal.totalCount ?? 0) > 0,

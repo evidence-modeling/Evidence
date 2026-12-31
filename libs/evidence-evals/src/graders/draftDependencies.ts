@@ -1,4 +1,4 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { selectStoryPlans } from '@evidence/model-core';
 import {
   isContractContext,
   isContractEntity,
@@ -64,10 +64,12 @@ export function draftDependencyFindings({
   const created = new Map<string, number>(
     beforeDocument.entities.map(({ id }) => [id, 0]),
   );
-  const stories = new Set(
-    storyExecutionIndex(beforeDocument).issueStories.map((s) => s.id),
+  const stories = new Set(beforeDocument.stories.map((s) => s.id));
+  const savedPlans = selectStoryPlans(finalDocument).filter((plan) =>
+    plan.rows.some(
+      ({ step }) => 'workObjectRef' in step || step.operation === 'issue',
+    ),
   );
-  const { issueStories } = storyExecutionIndex(finalDocument);
   let revision = 0;
   for (const event of toolCalls) {
     const id = event.toolCallId;
@@ -113,11 +115,11 @@ export function draftDependencyFindings({
         return fail('inconsistent entity creation');
       created.set(entity.id, revision);
     }
-    for (const story of issueStories)
-      if (ids.has(story.id)) stories.add(story.id);
+    for (const { storyId } of savedPlans)
+      if (ids.has(storyId)) stories.add(storyId);
   }
   if (pending.size || !revision) return missing('incomplete draft writes');
-  if (!issueStories.length || issueStories.some((s) => !stories.has(s.id)))
+  if (!savedPlans.length || savedPlans.some((s) => !stories.has(s.storyId)))
     return missing('missing saved story');
   const entities = new Map(finalDocument.entities.map((e) => [e.id, e]));
   const requests = finalDocument.entities.filter(isFulfillmentRequest);

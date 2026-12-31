@@ -5,8 +5,9 @@ import { evaluateScenario } from '@evidence/fulfillment';
 import {
   indexStoryReview,
   projectDisputeEvidenceChain,
-  storyCompositions,
-  storyExecutionIndex,
+  planIssueLineage,
+  selectStoryPlans,
+  storyPlanTarget,
 } from '@evidence/model-core';
 import {
   sameModelingBase,
@@ -302,10 +303,10 @@ export function reviewIssues(
           variation.provenance === 'simulation',
         'The example must be independent, associated with the selected baseline, and marked simulated',
       );
-      const [inquiry, quote, ...extra] =
-        storyExecutionIndex(saved).issueStories.find(
-          (story) => story.id === variation.id,
-        )?.steps ?? [];
+      const [plan] = selectStoryPlans(saved, { rootId: variation.id });
+      const [inquiry, quote, ...extra] = plan
+        ? planIssueLineage(plan).steps
+        : [];
       const labels = new Map(
         saved.entities.map((entity) => [entity.id, entity.label]),
       );
@@ -317,7 +318,7 @@ export function reviewIssues(
           labels.get(quote.workObjectRef) === '商品报价单' &&
           inquiry.values.quantity === 4 &&
           quote.values.unit_price_minor === 1600 &&
-          quote.basedOn.includes(inquiry.id),
+          quote.basedOn.includes(inquiry.ref),
         'Alternative must request four and quote 16 yuan without signing or delivering',
       );
       check(
@@ -340,16 +341,26 @@ export function reviewIssues(
       );
       const mandate = saved.entities.find((e) => e.label === '云桥代付委托');
       const receipt = saved.entities.find((e) => e.label === '云桥代付回执');
-      const provider = storyExecutionIndex(saved).issueStories.find(
-        (s) => s.title === '云桥支付划付',
+      const [plan, duplicate] = selectStoryPlans(saved).filter(
+        (p) => p.source.composition && p.title === providerJourney,
       );
-      const paths = storyCompositions(saved);
-      const journey = paths.find((j) => j.title === providerJourney);
-      const binding = journey?.roleBindings.find(
-        ({ slotStepRef, providerStoryId }) =>
-          slotStepRef === 'subscribe-core#payment-proof-slot' &&
-          providerStoryId === provider?.id,
+      const journey = !duplicate ? plan?.source : undefined;
+      const binding = journey?.composition?.roleBindings?.find(
+        ({ slotStepRef }) =>
+          slotStepRef === 'subscribe-core#payment-proof-slot',
       );
+      const provider = saved.stories.find(
+        (s) => s.id === binding?.providerStoryId,
+      );
+      const paidRow = plan && storyPlanTarget(plan, 'subscribe-core#paid-1');
+      const [transferRow, extra] =
+        plan?.rows.filter(
+          (row) =>
+            row.storyId === provider?.id &&
+            row.stepId === binding?.returnStepId &&
+            paidRow?.basedOn.includes(row.ref) &&
+            row.issue?.callStack?.[0]?.slotStepId === 'payment-proof-slot',
+        ) ?? [];
       const instruction = saved.entities.find(
         (e) => e.label === '云桥代付指令',
       );
@@ -364,12 +375,6 @@ export function reviewIssues(
             saved.stories.find((s) => s.id === original.id),
           ),
         ) &&
-          storyCompositions(baseline).every((original) =>
-            isDeepStrictEqual(
-              original,
-              paths.find((j) => j.id === original.id),
-            ),
-          ) &&
           isDeepStrictEqual(
             originalConfirmation,
             saved.entities.find((e) => e.id === originalConfirmation?.id),
@@ -411,33 +416,24 @@ export function reviewIssues(
         'Cloudbridge receipt must be approved by the host before publication',
       );
       check(
-        provider?.provenance === 'simulation' &&
+        provider?.title === '云桥支付划付' &&
+          provider.provenance === 'simulation' &&
           provider.tags?.includes('variation:subscribe-core') &&
-          journey?.rootStoryId === 'subscribe-core' &&
+          journey?.composition?.rootStoryRef === 'subscribe-core' &&
           binding &&
-          provider.steps.some(
-            (step) =>
-              step.id === binding.returnStepId &&
-              step.workObjectRef === receipt?.id &&
-              step.values.paid_minor === 3900 &&
-              step.values.bill_id === 'author-onboarding-and-royalty-bill-1',
-          ),
+          !extra &&
+          transferRow &&
+          transferRow.entityRef === receipt?.id &&
+          transferRow.issue?.values.paid_minor === 3900 &&
+          transferRow.issue.values.bill_id ===
+            'author-onboarding-and-royalty-bill-1',
         'Independent simulated provider must supply 39 yuan against the original bill without changing the subscription story',
       );
       replay('journey-subscribe-prepaid', 10);
       replay('journey-subscribe-third-party', 10);
       const rows = replay(journey?.id, 8);
-      const transfer = rows.find(
-        ({ evidence }) =>
-          binding &&
-          evidence?.location.storyId === binding.providerStoryId &&
-          evidence.location.stepId === binding.returnStepId,
-      );
-      const paid = rows.find(
-        ({ evidence }) =>
-          evidence?.location.storyId === 'subscribe-core' &&
-          evidence.location.stepId === 'paid-1',
-      );
+      const transfer = rows.find(({ ref }) => ref === transferRow?.ref);
+      const paid = rows.find(({ ref }) => ref === paidRow?.ref);
       check(
         transfer?.values.id !== undefined &&
           paid?.values.receipt_id === transfer.values.id &&
@@ -454,18 +450,36 @@ export function reviewIssues(
       const inspection = named('独立检测合同');
       const report = named('实验室检测回执');
       const delivered = named('设备交付回执');
-      const { issueStories } = storyExecutionIndex(saved);
-      const deliveryStory = issueStories.find((s) =>
-        s.steps.some((step) => step.workObjectRef === delivered?.id),
+      const [plan, duplicate] = selectStoryPlans(saved).filter(
+        (p) => p.source.composition && p.title === cooperation,
       );
-      const inspectionStory = issueStories.find((s) =>
-        s.steps.some((step) => step.workObjectRef === report?.id),
+      const journey = !duplicate ? plan?.source : undefined;
+      const [deliveryStep, extraDelivery] =
+        plan?.rows.filter(
+          (row) =>
+            row.entityRef === delivered?.id && row.action.action === 'create',
+        ) ?? [];
+      const [inspectionStep, extraInspection] =
+        plan?.rows.filter(
+          (row) =>
+            row.entityRef === report?.id &&
+            row.action.action === 'create' &&
+            deliveryStep?.dependencies.includes(row.ref),
+        ) ?? [];
+      const deliveryStory = saved.stories.find(
+        (s) => s.id === deliveryStep?.storyId,
       );
-      for (const story of [deliveryStory, inspectionStory]) {
-        const requests = story?.steps.flatMap(({ workObjectRef }) => {
-          const request = entities.get(workObjectRef);
-          return isFulfillmentRequest(request) &&
-            request.contextRef === story.primaryContextRef
+      const inspectionStory = saved.stories.find(
+        (s) => s.id === inspectionStep?.storyId,
+      );
+      for (const step of [deliveryStep, inspectionStep]) {
+        const requests = plan?.rows.flatMap((row) => {
+          const request = entities.get(row.entityRef);
+          return step &&
+            row.storyId === step.storyId &&
+            row.action.action === 'create' &&
+            isFulfillmentRequest(request) &&
+            request.contextRef === step.contextRef
             ? [request]
             : [];
         });
@@ -474,9 +488,6 @@ export function reviewIssues(
           'Each contract application must expire 24 hours after issue',
         );
       }
-      const journey = storyCompositions(saved).find(
-        ({ title }) => title === cooperation,
-      );
       check(
         isContractEntity(delivery) &&
           isContractEntity(inspection) &&
@@ -486,12 +497,6 @@ export function reviewIssues(
           report.contextRef === inspection.contextRef &&
           delivered.contextRef === delivery.contextRef,
         'Both confirmations must remain in their own independent contract contexts',
-      );
-      const deliveryStep = deliveryStory?.steps.find(
-        (s) => s.workObjectRef === delivered?.id,
-      );
-      const inspectionStep = inspectionStory?.steps.find(
-        (s) => s.workObjectRef === report?.id,
       );
       const assigned = (actor: string | undefined, party: string) =>
         saved.relationships.some(
@@ -506,13 +511,15 @@ export function reviewIssues(
         'The laboratory signs its report and the seller remains responsible for delivery',
       );
       check(
-        inspectionStep?.values.result === '合格' &&
+        !extraDelivery &&
+          !extraInspection &&
+          inspectionStep?.issue?.values.result === '合格' &&
           inspectionStory?.provenance === 'simulation' &&
           deliveryStory?.provenance === 'simulation',
         'The two examples must keep the stipulated simulated inspection result',
       );
       check(
-        journey?.rootStoryId === deliveryStory?.id &&
+        journey?.composition?.rootStoryRef === deliveryStory?.id &&
           deliveryStory?.prerequisites?.some(
             (part) => part.storyId === inspectionStory?.id,
           ),
@@ -526,11 +533,11 @@ export function reviewIssues(
         'Delivery must reference the actual lab evidence',
       );
       const rows = replay(journey?.id, 6);
-      const test = rows.find(({ values }) => values.result === '合格');
+      const test = rows.find(({ ref }) => ref === inspectionStep?.ref);
       check(
-        test &&
+        test?.values.result === '合格' &&
           rows
-            .at(-1)
+            .find(({ ref }) => ref === deliveryStep?.ref)
             ?.evidence?.dependencies.some(
               ({ toStepRef }) => toStepRef === test.ref,
             ),

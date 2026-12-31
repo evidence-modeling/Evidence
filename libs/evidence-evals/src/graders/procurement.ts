@@ -1,7 +1,7 @@
 import {
   createDomainGraph,
-  storyExecutionIndex,
-  resolveStory,
+  planIssueLineage,
+  selectStoryPlans,
   type DomainGraph,
   type ResolvedStoryStep as Step,
 } from '@evidence/model-core';
@@ -93,8 +93,8 @@ export function batchDeliveryFindings(
 ): ReplayFinding[] {
   const graph = createDomainGraph(document);
   try {
-    for (const story of storyExecutionIndex(document).issueStories) {
-      const main = resolveStory(document, story.id);
+    for (const plan of selectStoryPlans(document, { rootsOnly: true })) {
+      const main = planIssueLineage(plan);
       const { steps } = main;
       for (const order of steps) {
         const contract = graph.getEntity(order.workObjectRef);

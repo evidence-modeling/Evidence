@@ -3,7 +3,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
   createDomainGraph,
-  storyExecutionIndex,
+  planIssueLineage,
+  selectStoryPlans,
+  type StoryExecutionPlan,
   type DomainGraph,
 } from '@evidence/model-core';
 import {
@@ -12,7 +14,6 @@ import {
   isEvidenceEntity,
   isFulfillmentRequest,
   type DomainModelDocument,
-  type DomainStoryAST,
 } from '@evidence/schema';
 import type { CaseChecks } from './caseChecks.js';
 import { batchDeliveryFindings } from './procurement.js';
@@ -177,25 +178,21 @@ const cny = (minorUnits: number) => ({ currency: 'CNY', minorUnits });
 
 function repairPriceReplays(
   draft: DomainModelDocument,
-  story: DomainStoryAST,
+  plan: StoryExecutionPlan,
   graph: DomainGraph,
 ): boolean {
-  const replay = (document: DomainModelDocument) => {
-    try {
-      return evaluateScenario(document, story.id);
-    } catch {
-      return []; // An unreplayable draft provides no pricing evidence.
-    }
-  };
-  const baseline = replay(draft);
+  const story = planIssueLineage(plan);
+  let baseline;
+  try {
+    baseline = evaluateScenario(draft, plan.storyId);
+  } catch {
+    return false; // An unreplayable draft provides no pricing evidence.
+  }
   const bills = story.steps.flatMap((step, position) => {
     const entity = graph.getEntity(step.workObjectRef);
     if (!isFulfillmentRequest(entity)) return [];
     const result = baseline.find(
-      ({ status, evidence }) =>
-        status === 201 &&
-        evidence?.location.storyId === story.id &&
-        evidence.location.stepId === step.id,
+      ({ status, ref }) => status === 201 && ref === step.ref,
     );
     if (!result) return [];
     return (entity.attributes ?? [])
@@ -206,7 +203,7 @@ function repairPriceReplays(
           billTotal.test(`${name} ${label}`) &&
           isDeepStrictEqual(result.values[name], cny(11000)),
       )
-      .map(({ name }) => ({ stepId: step.id, position, name }));
+      .map(({ name }) => ({ ref: step.ref, position, name }));
   });
   const lastBill = bills.at(-1);
   if (!lastBill) return false;
@@ -222,20 +219,22 @@ function repairPriceReplays(
       )
         continue;
       // Vary a submitted parts fee, not the derived result or later payment.
-      const changed = replay(
-        probePrefix(draft, story.id, lastBill.stepId, step.id, {
+      let changed;
+      try {
+        changed = probePrefix(draft, plan, lastBill.ref, step.ref, {
           values: { ...step.values, [name]: cny(4700) },
-        }),
-      );
+        });
+      } catch {
+        continue;
+      }
       if (
         bills.some(
           (bill) =>
             bill.position >= position &&
             changed.some(
-              ({ status, evidence, values }) =>
+              ({ status, ref, values }) =>
                 status === 201 &&
-                evidence?.location.storyId === story.id &&
-                evidence.location.stepId === bill.stepId &&
+                ref === bill.ref &&
                 isDeepStrictEqual(values[bill.name], cny(12700)),
             ),
         )
@@ -251,16 +250,23 @@ function ordinaryRepairFindings(
   draft: DomainModelDocument,
 ): DraftCheck[] {
   const graph = createDomainGraph(draft);
-  const previousStories = new Set(
-    storyExecutionIndex(before).issueStories.map(({ id }) => id),
-  );
-  const newStories = storyExecutionIndex(draft).issueStories.filter(
-    ({ id }) => !previousStories.has(id),
+  const previousStories = new Set(before.stories.map(({ id }) => id));
+  const newStories = selectStoryPlans(draft, { rootsOnly: true }).filter(
+    (plan) => !previousStories.has(plan.storyId),
   );
   const [story] = newStories;
-  const mainline = newStories.length === 1 && story?.kind === 'primary';
+  const mainline =
+    newStories.length === 1 && (story?.source.kind ?? 'primary') === 'primary';
+  const contexts = new Set(
+    story?.rows.flatMap((row) =>
+      row.contextRef && isContractEntity(graph.getEntity(row.entityRef))
+        ? [row.contextRef]
+        : [],
+    ),
+  );
+  const [context] = contexts;
   const contract =
-    story?.primaryContextRef && graph.rootContractOf(story.primaryContextRef);
+    contexts.size === 1 && context && graph.rootContractOf(context);
   const partyRoles = contract ? contract.roleRefs : undefined;
   const previousEntityIds = new Set(before.entities.map(({ id }) => id));
   const extraRoles: ReplayFinding[] =
@@ -330,9 +336,7 @@ function ordinaryRepairFindings(
       checkId: 'firstDraftRepairPrice',
       path: 'finalDocument',
       findings:
-        story &&
-        draft.stories.some((source) => source.id === story.id) &&
-        repairPriceReplays(draft, story, graph)
+        story && repairPriceReplays(draft, story, graph)
           ? []
           : [
               {

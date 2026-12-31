@@ -1,11 +1,12 @@
 import { evaluateRuleOnExample } from '@evidence/cel';
-import { evaluateScenario, rehearseStory } from '@evidence/fulfillment';
+import type { StoryRehearsal } from '@evidence/fulfillment';
 import {
   createDomainGraph,
-  storyExecutionIndex,
   extractRuleAttributeAccesses,
-  resolveStory,
+  planIssueLineage,
+  selectStoryPlans,
   strictValidateDomainModel,
+  type BusinessStoryInstance,
   type DomainGraph,
   type ResolvedStoryStep as Step,
 } from '@evidence/model-core';
@@ -18,30 +19,31 @@ import {
   quantity,
 } from './procurement.js';
 import { replayPrefix } from './replayPrefix.js';
-import { replayBusiness } from './replayBusiness.js';
+import { instance, replayBusiness } from './replayBusiness.js';
 
 export function simulationIssues(
   document: DomainModelDocument,
-  rehearsals: ReturnType<typeof rehearseStory>[] = replayBusiness(document),
+  rehearsals: StoryRehearsal[] = replayBusiness(document),
 ) {
   const issues: string[] = [];
   if (!strictValidateDomainModel(document).valid)
     issues.push('Invalid stored model');
-  const { sources } = storyExecutionIndex(document);
   if (!rehearsals.length) issues.push('No persisted rehearsal');
   for (const replay of rehearsals) {
     if (
-      !replay.passed ||
+      replay.status !== 'passed' ||
       !replay.results.length ||
       replay.provenance !== 'simulation' ||
       replay.results.some((r) => r.provenance !== 'simulation')
     )
       issues.push(
-        `${replay.storyId}: expected a successful simulated rehearsal (${replay.gaps.map((g) => g.code).join(', ')})`,
+        `${replay.storyId}: expected a successful simulated rehearsal (${replay.status}: ${replay.gaps.map((g) => g.code).join(', ')})`,
       );
   }
   if (
-    sources.businessStories.some((b) => b.provenance !== 'simulation') ||
+    selectStoryPlans(document).some(
+      (plan) => plan.composite && plan.source.provenance !== 'simulation',
+    ) ||
     document.assumptions?.some((a) => a.status !== 'ai_assumed') ||
     document.disputes?.some((d) => d.status !== 'pending_review')
   )
@@ -51,31 +53,40 @@ export function simulationIssues(
 
 // Scope each instance chain to one expansion. The same step ID can occur in
 // multiple imports, and the same price on two orders is not an identity.
-export function savedFlows(document: DomainModelDocument) {
+export function savedFlows(
+  document: DomainModelDocument,
+  runs = replayBusiness(document),
+) {
   const graph = createDomainGraph(document);
-  return storyExecutionIndex(document).issueStories.flatMap((story) => {
-    const main = resolveStory(document, story.id);
-    const replay = evaluateScenario(document, story.id);
-    if (
-      !main.steps.length ||
-      replay.length !== main.steps.length ||
-      replay.some(
-        (r) =>
-          r.status < 200 ||
-          r.status >= 300 ||
-          r.gaps.length ||
-          !r.evidence?.instanceId,
+  const plans = new Map(
+    selectStoryPlans(document).map((plan) => [plan.storyId, plan]),
+  );
+  return runs.flatMap((run) => {
+    if (run.status !== 'passed') return [];
+    const plan = plans.get(run.storyId)!;
+    const main = planIssueLineage(plan);
+    if (!main.steps.length) return [];
+    const results = new Map(run.results.map((r) => [r.ref, r]));
+    const facts = new Map<string, BusinessStoryInstance>();
+    for (const step of main.steps) {
+      const result = results.get(step.ref);
+      const fact = result && instance(result);
+      if (
+        !fact ||
+        !result?.status ||
+        result.status < 200 ||
+        result.status >= 300
       )
-    )
-      return [];
-    const results = new Map(replay.map((r) => [r.ref, r]));
+        return [];
+      facts.set(step.ref, fact);
+    }
     const linked = (child: Step, parent: Step) => {
-      const id = results.get(parent.ref)?.evidence?.instanceId;
+      const id = facts.get(parent.ref)!.id;
+      const result = results.get(child.ref)!;
       return (
-        !!id &&
         child.basedOn.includes(parent.ref) &&
-        results.get(child.ref)?.evidence?.parentInstanceIds.includes(id) ===
-          true
+        result.parentInstanceIds?.includes(id) === true &&
+        (!result.basedOn || result.basedOn.includes(id))
       );
     };
     const ofKind = (kind: string) =>
@@ -83,14 +94,34 @@ export function savedFlows(document: DomainModelDocument) {
     return [
       {
         graph,
-        main: { steps: main.steps, fixtures: main.fixtures },
+        plan,
+        main,
         linked,
         ofKind,
-        values: (s: Step) => results.get(s.ref)!.values,
-        evidence: (s: Step) => results.get(s.ref)!.evidence!,
+        values: (s: Step) => facts.get(s.ref)!.data ?? {},
+        evidence: (s: Step) => ({
+          instanceId: facts.get(s.ref)!.id,
+          parentInstanceIds: results.get(s.ref)!.parentInstanceIds,
+          requestTransitions: results.get(s.ref)!.transitions,
+        }),
       },
     ];
   });
+}
+
+// The judge and deterministic checks must see the same root-local observations.
+export function businessReplays(
+  document: DomainModelDocument,
+  runs = replayBusiness(document),
+) {
+  return runs.map(({ storyId, route, provenance, status, gaps, results }) => ({
+    storyId,
+    route,
+    provenance,
+    status,
+    gaps,
+    steps: results,
+  }));
 }
 
 export function declaredPrice(
@@ -117,7 +148,26 @@ export function declaredPrice(
 }
 
 export function priceBehavior(id: string, document: DomainModelDocument) {
-  for (const { graph, main, linked, ofKind, values } of savedFlows(document)) {
+  const flows = savedFlows(document);
+  // Only replay self-contained price prefixes. A detached template cannot
+  // substitute for a caller's selected quote or its actual parent instance.
+  const composed = flows.filter(({ plan, main, linked }) => {
+    if (plan.occurrences.length < 2 || main.steps.length !== plan.rows.length)
+      return false;
+    const parents = new Map(main.steps.map((step) => [step.ref, step]));
+    return plan.rows.every(
+      (row) =>
+        !Object.keys(row.uses).length &&
+        !Object.keys(row.pathParameters ?? {}).length &&
+        row.basedOn.every((ref) => {
+          const parent = parents.get(ref);
+          return parent && linked(parents.get(row.ref)!, parent);
+        }),
+    );
+  });
+  for (const { graph, main, linked, ofKind, values } of composed.length
+    ? composed
+    : flows.filter(({ plan }) => plan.occurrences.length < 2)) {
     const offers = ofKind('proposal');
     const orders = ofKind('contract');
     const bills = ofKind('fulfillment_request');

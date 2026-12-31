@@ -1,8 +1,9 @@
 import { analyzeCelExpression } from '@evidence/cel';
 import {
   createDomainGraph,
-  storyExecutionIndex,
-  resolveStory,
+  planIssueLineage,
+  selectStoryPlans,
+  type ResolvedStoryLineage,
   type DomainGraph,
   type ResolvedStoryStep,
 } from '@evidence/model-core';
@@ -42,7 +43,7 @@ function contracts(
 
 function checkActivation(
   graph: DomainGraph,
-  main: ReturnType<typeof resolveStory>,
+  main: ResolvedStoryLineage,
   request: ResolvedStoryStep,
 ): ReplayFinding[] {
   const reason = 'activationReceipt: ' + request.ref + ' ';
@@ -140,10 +141,11 @@ export function activationReceiptFindings(
   const graph = createDomainGraph(document);
   const findings: ReplayFinding[] = [];
   let found = false;
-  for (const story of storyExecutionIndex(document).issueStories) {
-    if (story.kind !== 'primary') continue;
+  for (const plan of selectStoryPlans(document, { rootsOnly: true })) {
+    const story = plan.source;
+    if (story.kind && story.kind !== 'primary') continue;
     try {
-      const main = resolveStory(document, story.id);
+      const main = planIssueLineage(plan);
       for (const step of main.steps) {
         const entity = graph.getEntity(step.workObjectRef);
         if (!isFulfillmentRequest(entity)) continue;

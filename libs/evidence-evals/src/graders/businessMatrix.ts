@@ -1,5 +1,10 @@
 import { instance, replayBusiness } from './replayBusiness.js';
-import { createDomainGraph, storyExecutionIndex } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  selectStoryPlans,
+  storyTarget,
+} from '@evidence/model-core';
+import { operationAt } from './sourceSteps.js';
 import {
   isContractEntity,
   isFulfillmentRequest,
@@ -67,11 +72,11 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
   const replays = replayBusiness(document);
   const failures = simulationIssues(document, replays);
   const graph = createDomainGraph(document);
-  const { sources, issueStories } = storyExecutionIndex(document);
-  const domains = sources.domainStories.flatMap((s) => s.steps);
-  const issues = sources.fulfillmentStories.flatMap((s) =>
-    s.steps.filter((step) => step.operation === 'issue'),
+  const operations = selectStoryPlans(document, { rootsOnly: true }).flatMap(
+    (plan) => plan.rows.map(operationAt),
   );
+  const domains = operations.filter((step) => 'entityRef' in step);
+  const issues = operations.filter((step) => step.operation === 'issue');
   const requests = issues.filter((s) =>
     isFulfillmentRequest(graph.getEntity(s.evidenceRef)),
   );
@@ -105,7 +110,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     if (!ok) failures.push(`${id}: ${reason}`);
   };
   const linkedPair = () =>
-    savedFlows(document).some(({ ofKind, linked }) =>
+    savedFlows(document, replays).some(({ ofKind, linked }) =>
       ofKind('fulfillment_request').some((r) =>
         ofKind('fulfillment_confirmation').some(
           (c) => linked(c, r) && c.actorRef !== r.actorRef,
@@ -188,17 +193,15 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
             a.category === 'pricing_and_derivation' &&
             a.status === 'ai_assumed' &&
             a.alternatives.length &&
-            a.targetRefs.some((t) =>
-              issueStories.some(
-                (s) =>
-                  s.id === t.storyId &&
-                  s.steps.some(
-                    (step) =>
-                      step.id === t.stepId &&
-                      calculated.has(step.workObjectRef),
-                  ),
-              ),
-            ),
+            a.targetRefs.some((t) => {
+              const row =
+                t.stepId && storyTarget(document, t.storyId, t.stepId);
+              return (
+                row &&
+                operationAt(row).operation === 'issue' &&
+                calculated.has(row.entityRef)
+              );
+            }),
         );
         check(reviewed, 'provisional share is not tied to the calculation');
       }
@@ -365,7 +368,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
       break;
     case 'FM17':
       check(
-        savedFlows(document).some(({ ofKind, linked }) =>
+        savedFlows(document, replays).some(({ ofKind, linked }) =>
           ofKind('contract').some((o) => {
             const periods = ofKind('fulfillment_request').filter(
               (r) =>
@@ -380,7 +383,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
       break;
     case 'FM18':
       check(
-        savedFlows(document).some(({ ofKind, linked, values }) =>
+        savedFlows(document, replays).some(({ ofKind, linked, values }) =>
           ofKind('fulfillment_request').some((b) =>
             ofKind('fulfillment_confirmation').some(
               (p) =>
@@ -410,7 +413,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     case 'FM20':
     case 'TR08':
       check(
-        savedFlows(document).some(({ main, values }) =>
+        savedFlows(document, replays).some(({ main, values }) =>
           main.steps.some((s) =>
             graph
               .attributesOf(s.workObjectRef)
@@ -430,7 +433,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     case 'FM21':
       check(
         contracts.length >= 2 &&
-          savedFlows(document).some(({ main, linked }) =>
+          savedFlows(document, replays).some(({ main, linked }) =>
             main.steps.some((s) =>
               main.steps.some((p) => {
                 const target = graph.getEntity(s.workObjectRef);

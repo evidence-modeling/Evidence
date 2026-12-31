@@ -1,19 +1,19 @@
 import { isDeepStrictEqual } from 'node:util';
-import { rehearseStory } from '@evidence/fulfillment';
+import { replayBusiness } from './replayBusiness.js';
+import { operationAt } from './sourceSteps.js';
 import {
   createDomainGraph,
   decideParticipantRead,
   extractRuleAttributeAccesses,
-  resolveStory,
-  storyExecutionIndex,
+  planIssueLineage,
+  selectStoryPlans,
+  type StoryExecutionRow,
+  type ResolvedStoryLineage,
 } from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
   isTimestampText,
-  type Story,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
 } from '@evidence/schema';
 import { shift } from './businessClock.js';
 import { hasAmount, minorUnits, price, quantity } from './procurement.js';
@@ -23,8 +23,8 @@ import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 
 type Check = NonNullable<CaseChecks['storyBoundary']>;
 type Action = {
-  scene: { id: string; storyRef: string; bindings: Record<string, string> };
-  step: DomainStory['steps'][number] | FulfillmentStory['steps'][number];
+  row: StoryExecutionRow;
+  step: Exclude<StoryExecutionRow['step'], { workObjectRef: string }>;
 };
 
 // Match observable operations, not generated IDs, activity labels or tool order.
@@ -51,46 +51,29 @@ const expected: Record<Check['scenario'], string[]> = {
 
 // A declared input of the correct type isn't enough. It must be bound to the
 // actual earlier instance, and the consumer must use that specific input.
-function consumes({ scene, step }: Action, prior: Action, use?: string) {
+function consumes({ row, step }: Action, prior: Action, use?: string) {
   const refs = use
-    ? 'uses' in step && step.uses?.[use]
-      ? [step.uses[use]]
-      : []
-    : [
-        ...(step.operation === 'issue' ? (step.basedOn ?? []) : []),
-        ...('uses' in step &&
-        (step.operation !== 'issue' || prior.step.operation !== 'issue')
-          ? Object.values(step.uses ?? {})
-          : []),
-      ];
-  return refs.some((ref) => {
-    if (!ref.startsWith('input.'))
-      return (
-        scene === prior.scene &&
-        (ref === prior.step.id || ref === `${scene.storyRef}#${prior.step.id}`)
-      );
-    const bound = scene.bindings[ref.slice(6)];
-    if (bound === `${prior.scene.id}#${prior.step.id}`) return true;
-    // Reading an existing resource does not change its identity.
-    return (
-      bound !== undefined &&
-      prior.step.operation === 'read' &&
-      prior.step.targetRef?.startsWith('input.') &&
-      prior.scene.bindings[prior.step.targetRef.slice(6)] === bound
-    );
-  });
+    ? [row.uses[use]]
+    : step.operation === 'issue' && prior.step.operation === 'issue'
+      ? row.basedOn
+      : [...row.basedOn, ...Object.values(row.uses)];
+  return refs.some(
+    (ref) =>
+      ref === prior.row.ref ||
+      (prior.step.operation === 'read' &&
+        prior.row.targetRef !== undefined &&
+        ref === prior.row.targetRef),
+  );
 }
 
 function correctQuotationWindow(
   document: DomainModelDocument,
-  { scene, step }: Action,
+  story: ResolvedStoryLineage,
+  { row }: Action,
   hours: number,
   start?: string,
 ) {
-  const story = resolveStory(document, scene.storyRef);
-  const quote = story.steps.find(
-    ({ ref }) => ref === `${scene.storyRef}#${step.id}`,
-  );
+  const quote = story.steps.find(({ ref }) => ref === row.ref);
   if (!quote || !isTimestampText(quote.asOf)) return false;
   if (start && Date.parse(quote.asOf) !== Date.parse(start)) return false;
   const { prefix, emit } = replayPrefix(
@@ -110,15 +93,14 @@ function correctQuotationWindow(
   return true;
 }
 
-// The requested experience can be a single direct operation, or it can call other
-// authored stories. Count only its root, never the private execution helpers.
-function roots(stories: Story[]) {
-  const invoked = new Set<string>();
-  for (const story of stories)
-    for (const scene of story.scenes)
-      for (const step of scene.steps)
-        if (step.kind === 'reference') invoked.add(step.storyRef);
-  return stories.filter((s) => !invoked.has(s.id));
+function addedRoots(
+  before: DomainModelDocument,
+  document: DomainModelDocument,
+) {
+  const existing = new Set(before.stories.map((s) => s.id));
+  return selectStoryPlans(document, { rootsOnly: true }).filter(
+    (plan) => !existing.has(plan.storyId),
+  );
 }
 
 /** A saved account can be correct without claiming executable acceptance. Only
@@ -135,24 +117,28 @@ export function draftExpectation(
   | undefined {
   if (['quotation', 'publishOffer', 'grantAccess'].includes(check.scenario))
     return;
-  const existing = new Set(before.stories.map((s) => s.id));
-  const added = roots(document.stories.filter((s) => !existing.has(s.id)));
-  if (added.length !== 1) return;
-  const [story] = added;
-  if (story.provenance !== 'simulation') return;
-  const replay = rehearseStory(document, { storyId: story.id });
+  const [plan, extra] = addedRoots(before, document);
+  if (!plan || extra || plan.source.provenance !== 'simulation') return;
+  const story = plan.source;
+  const [replay] = replayBusiness(document, { rootId: story.id });
+  if (!replay) return;
   const [gap] = replay.gaps;
   if (!gap || replay.gaps.length !== 1) return;
-  if (check.scenario === 'narrative' && gap.code === 'no_steps')
+  if (
+    check.scenario === 'narrative' &&
+    replay.status === 'narrative_only' &&
+    gap.code === 'no_steps'
+  )
     return { code: gap.code };
-  const [first] = replay.steps;
+  const [first] = plan.rows;
   if (
     !first ||
+    replay.status !== 'incomplete' ||
     gap.code !== 'input_missing' ||
     !Object.keys(story.inputs).length
   )
     return;
-  const ref = story.id + '#' + first.stepId;
+  const ref = story.id + '#' + first.step.id;
   return {
     code: gap.code,
     frontier: { ref, message: ref + ': ' + gap.message },
@@ -172,7 +158,6 @@ export function storyBoundaryFindings(
     findings.push({ verdict, reason: `${check.scenario}: ${reason}` });
   };
 
-  const { sources: saved } = storyExecutionIndex(document);
   const additions = <T extends { id: string }>(original: T[], current: T[]) => {
     const prior = new Map(original.map((item) => [item.id, item]));
     const added = current.filter(({ id }) => !prior.has(id));
@@ -186,7 +171,8 @@ export function storyBoundaryFindings(
       report('existing model or story was changed');
     return added;
   };
-  const stories = roots(additions(before.stories, document.stories));
+  additions(before.stories, document.stories);
+  const stories = addedRoots(before, document);
   const entities = additions(before.entities, document.entities);
   const rules = additions(before.rules, document.rules);
   const edges = additions(before.relationships, document.relationships);
@@ -228,55 +214,58 @@ export function storyBoundaryFindings(
   )
     report('invented time window');
 
-  const [story] = stories;
-  if (!story) {
+  const [plan] = stories;
+  if (!plan) {
     report('no new story', 'missing');
     return findings;
   }
   if (stories.length !== 1) report('expected one complete story');
+  const story = plan.source;
+  if (plan.diagnostics.length) {
+    for (const problem of plan.diagnostics) report(problem.message);
+    return findings;
+  }
   if (story.provenance !== 'simulation') report('expected a simulated story');
   const graph = createDomainGraph(document);
   const types = new Map(document.entities.map((entity) => [entity.id, entity]));
   const actions: Action[] = [];
   const sequence: string[] = [];
   const issued = new Set<string>();
-  const compiled = saved.businessStories.find((s) => s.id === story.id);
-  const scenes = compiled?.scenes ?? [
-    { id: story.id, kind: 'direct' as const, storyRef: story.id, bindings: {} },
-  ];
-  const systems = new Map(
-    [...saved.domainStories, ...saved.fulfillmentStories].map((s) => [s.id, s]),
-  );
-  for (const scene of scenes) {
-    if (scene.kind === 'narrative') {
+  const main = planIssueLineage(plan);
+  const record = (row: StoryExecutionRow) => {
+    const step = operationAt(row);
+    actions.push({ row, step });
+    if (expectedStoryRejectionStatus(step) !== undefined)
+      report(`expected successful operation at ${row.ref}`);
+    if (step.operation === 'issue') {
+      const entity = types.get(step.evidenceRef);
+      if (entity?.category !== 'evidence') report('invalid evidence target');
+      issued.add(step.evidenceRef);
+      sequence.push(entity?.kind ?? 'unknown');
+    } else if ('entityRef' in step) {
+      if (types.get(step.entityRef)?.kind !== 'thing')
+        report('expected a domain resource');
+      sequence.push(
+        'scope' in step ? `${step.scope} ${step.operation}` : step.operation,
+      );
+    } else sequence.push(`${step.scope} evidence ${step.operation}`);
+  };
+  let cursor = 0;
+  const scenes = new Set(plan.timeline.map((scene) => scene.id));
+  for (const scene of plan.timeline) {
+    if (scene.text !== undefined) {
       if ('narrative' in check && scene.text.includes(check.narrative))
         sequence.push('narrative');
       continue;
     }
-    const source = systems.get(scene.storyRef);
-    if (!source) {
-      report(`missing source ${scene.storyRef}`, 'missing');
-      continue;
-    }
-
-    for (const step of source.steps) {
-      actions.push({ scene, step });
-      if (expectedStoryRejectionStatus(step) !== undefined)
-        report(`expected successful operation at ${scene.id}#${step.id}`);
-      if (step.operation === 'issue') {
-        const entity = types.get(step.evidenceRef);
-        if (entity?.category !== 'evidence') report('invalid evidence target');
-        issued.add(step.evidenceRef);
-        sequence.push(entity?.kind ?? 'unknown');
-      } else if ('entityRef' in step) {
-        if (types.get(step.entityRef)?.kind !== 'thing')
-          report('expected a domain resource');
-        sequence.push(
-          'scope' in step ? `${step.scope} ${step.operation}` : step.operation,
-        );
-      } else sequence.push(`${step.scope} evidence ${step.operation}`);
+    while (cursor < plan.rows.length) {
+      const row = plan.rows[cursor]!;
+      if (row.sceneId !== scene.id && scenes.has(row.sceneId)) break;
+      record(row);
+      cursor++;
     }
   }
+  while (cursor < plan.rows.length) record(plan.rows[cursor++]!);
 
   if (
     entities.some(
@@ -319,8 +308,7 @@ export function storyBoundaryFindings(
       )
         report('expected an unsolicited offer for this column at CNY 49');
       else {
-        const main = resolveStory(document, actions[0]!.scene.storyRef);
-        const offer = main.steps.find((s) => s.id === first.id);
+        const offer = main.steps.find((s) => s.ref === actions[0]!.row.ref);
         if (
           !offer ||
           !offer.asOf ||
@@ -467,6 +455,7 @@ export function storyBoundaryFindings(
         if (
           !correctQuotationWindow(
             document,
+            main,
             actions[0]!,
             72,
             '2026-07-02T09:00:00Z',
@@ -476,6 +465,7 @@ export function storyBoundaryFindings(
         if (
           !correctQuotationWindow(
             document,
+            main,
             actions[1]!,
             check.hours,
             '2026-07-02T11:00:00Z',
@@ -545,16 +535,12 @@ export function storyBoundaryFindings(
         !consumes(confirmation!, grant!, delivery.resultUse)
       )
         report('no delivery binding for this entitlement and opening request');
-      const replay = rehearseStory(document, {
-        storyId: story.id,
-      });
-      if (!replay.passed)
+      const [replay] = replayBusiness(document, { rootId: story.id });
+      if (replay?.status !== 'passed')
         report('cannot rehearse the payment and entitlement chain');
       if (
-        ![bill!, payment!, receipt!].every(({ scene, step }) => {
-          const value = replay.results.find(
-            (r) => r.sceneId === scene.id && r.stepId === step.id,
-          )?.result;
+        ![bill!, payment!, receipt!].every(({ row, step }) => {
+          const value = replay?.results.find((r) => r.ref === row.ref)?.result;
           return (
             step.operation === 'issue' &&
             value &&
@@ -572,8 +558,8 @@ export function storyBoundaryFindings(
         report('expected CNY 39 billed, paid and acknowledged');
       try {
         if (
-          !correctQuotationWindow(document, bill!, 1) ||
-          !correctQuotationWindow(document, request!, 1 / 6)
+          !correctQuotationWindow(document, main, bill!, 1) ||
+          !correctQuotationWindow(document, main, request!, 1 / 6)
         )
           report('expected an hour for payment and ten minutes for opening');
       } catch (error) {

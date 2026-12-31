@@ -321,10 +321,11 @@ async function createReplay(
           passed = false;
           continue;
         }
-        const item = search.data.items.find(
-          ({ title: found }) => found === title,
+        const [item, extra] = search.data.items.filter(
+          ({ title: found, ref }) =>
+            found === title && (ref.kind === 'story' || ref.kind === 'journey'),
         );
-        if (!item) {
+        if (!item || extra) {
           passed = false;
           continue;
         }
@@ -343,6 +344,7 @@ async function createReplay(
         if (
           rehearsal.status !== 'ok' ||
           rehearsal.mode !== 'replay' ||
+          rehearsal.verificationStatus !== 'passed' ||
           !rehearsal.passed ||
           rehearsal.totalCount === 0 ||
           rehearsal.compiledCount !== rehearsal.totalCount

@@ -132,18 +132,14 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         continue;
       }
       const lineage = ancestors(steps, target);
-      const inReceipt = (step: ResolvedStoryStep) =>
-        accepted.ref === accepted.lineageRef
-          ? step.ref
-          : `${accepted.ref.split('#')[0]}#${step.id}`;
+      // An unaliased prerequisite retains its own exact ref. A sibling root
+      // with the same local call path does not establish this delivery.
+      const belongs = (step: ResolvedStoryStep, storyId: string, ref: string) =>
+        ref === step.ref &&
+        (storyId === accepted.storyId ||
+          (step.origin === 'prerequisite' && storyId === step.storyId));
       const deliveries = timed.filter(
-        (t) =>
-          t.delivered &&
-          lineage.some(
-            (s) =>
-              (t.storyId === accepted.storyId || t.storyId === s.storyId) &&
-              t.ref === inReceipt(s),
-          ),
+        (t) => t.delivered && lineage.some((s) => belongs(s, t.storyId, t.ref)),
       );
       if (deliveries.length !== 1) {
         issue('missing or ambiguous delivery for this acceptance');
@@ -160,7 +156,7 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
       }
       const decisions = (step: ResolvedStoryStep) => {
         return review
-          .ownAssumptions(accepted.storyId, inReceipt(step))
+          .ownAssumptions(accepted.storyId, step.ref)
           .filter(
             (a) =>
               openDecision(a) &&
@@ -208,16 +204,20 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
       // A supported contract or receipt can supply the term. Keep the
       // decision and verdict authoritative for the conditions of this run.
       const chosen = exception.currentChoice + ' ' + dispute.verdict;
-      const receipts = new Set([
-        delivery.ref,
-        accepted.ref,
-        ...signed.map(inReceipt),
-      ]);
+      const receipts = [
+        target,
+        ...signed,
+        ...lineage.filter((s) => s.ref === delivery.ref),
+      ];
       const termOnReceipt = chain.some(
         ({ status, stepRef, explanation }) =>
           status === 'supported' &&
-          receipts.has(
-            review.fact(stepRef.storyId, stepRef.stepId)?.ref ?? '',
+          receipts.some((step) =>
+            belongs(
+              step,
+              stepRef.storyId,
+              review.fact(stepRef.storyId, stepRef.stepId)?.ref ?? '',
+            ),
           ) &&
           /推定|验收|交付|合同默认/iu.test(explanation) &&
           !/付款|结算|退款|开票|收票|纠正|保修/iu.test(explanation) &&

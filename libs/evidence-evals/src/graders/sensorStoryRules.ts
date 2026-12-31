@@ -6,8 +6,7 @@ import {
   indexStoryReview,
   projectDisputeEvidenceChain,
   resolveStoryTraces,
-  storyCompositions,
-  storyExecutionIndex,
+  selectStoryPlans,
   type DomainGraph,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
@@ -45,7 +44,8 @@ export function pendingDecision(
             review.target(target.storyId, target.stepId) &&
             (step === true ||
               (step.storyId === target.storyId &&
-                step.stepId === target.stepId)),
+                review.target(step.storyId, step.stepId)?.instanceId ===
+                  review.target(target.storyId, target.stepId)?.instanceId)),
         )),
   );
 }
@@ -96,12 +96,7 @@ export function storyIssues(
 ) {
   const failures: string[] = [];
   if (checks.firstStory || checks.firstJourney) {
-    const known = new Set(
-      [
-        ...storyExecutionIndex(beforeDocument).issueStories,
-        ...storyCompositions(beforeDocument),
-      ].map(({ id }) => id),
-    );
+    const known = new Set(beforeDocument.stories.map(({ id }) => id));
     const traces = resolveStoryTraces(finalDocument).filter(
       ({ flowId, fragment }) => !known.has(flowId) && !fragment,
     );
@@ -307,10 +302,13 @@ export function gradeStoryReviewEvidence(
     )
       issues.push('variationOf: original story must remain unchanged');
     if (
-      !storyExecutionIndex(finalDocument).issueStories.some(
-        ({ id, tags }) =>
-          !beforeDocument.stories.some((item) => item.id === id) &&
-          tags?.includes(`variation:${checks.variationOf}`),
+      !selectStoryPlans(finalDocument).some(
+        ({ source, rows }) =>
+          !beforeDocument.stories.some((item) => item.id === source.id) &&
+          source.tags?.includes(`variation:${checks.variationOf}`) &&
+          rows.some(
+            ({ step }) => 'workObjectRef' in step || step.operation === 'issue',
+          ),
       )
     )
       issues.push(

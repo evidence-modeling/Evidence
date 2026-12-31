@@ -1,7 +1,7 @@
 import {
   createDomainGraph,
-  resolveStory,
-  storyExecutionIndex,
+  planIssueLineage,
+  selectStoryPlans,
 } from '@evidence/model-core';
 import {
   isFulfillmentRequest,
@@ -26,8 +26,8 @@ export function revisionLimitFinding(document: DomainModelDocument) {
   );
   if (!requests.size || requests.size > 2)
     throw new Error('Cannot identify the two free revision slots');
-  const flows = storyExecutionIndex(document)
-    .issueStories.map(({ id }) => resolveStory(document, id))
+  const flows = selectStoryPlans(document, { rootsOnly: true })
+    .map(planIssueLineage)
     .filter(
       (flow) =>
         flow.steps.filter(({ workObjectRef }) => requests.has(workObjectRef))

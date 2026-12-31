@@ -82,6 +82,7 @@ export type RehearsalRequest = { ref: WorkbookRef } & (
 type Verdicts = { steps: { ref: WorkbookRef; passed: boolean }[] };
 export type Replay = {
   status: 'ok';
+  verificationStatus?: 'passed' | 'failed' | 'incomplete' | 'narrative_only';
   passed: boolean;
   compiledCount: number;
   totalCount: number;

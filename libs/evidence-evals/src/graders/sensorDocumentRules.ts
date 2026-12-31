@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from 'node:util';
-import { storyExecutionIndex } from '@evidence/model-core';
 import { EntityIdSchema, type DomainModelDocument } from '@evidence/schema';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import type { CaseChecks } from './caseChecks.js';
@@ -14,20 +13,24 @@ import {
 } from './sensorToolTrace.js';
 
 function captures(document: DomainModelDocument) {
-  return storyExecutionIndex(document).issueStories.flatMap((story) =>
-    (['steps', 'fixtures'] as const).flatMap((kind) =>
-      (story[kind] ?? [])
-        .filter((item) => item.pathParameters)
-        .map((item) => ({
-          story: story.id,
-          kind,
-          id: item.id,
-          params: item.pathParameters ?? {},
-        })),
-    ),
-  );
+  return document.stories.flatMap((story) => {
+    const steps = story.scenes.flatMap((scene) => scene.steps);
+    return (['steps', 'fixtures'] as const).flatMap((kind) =>
+      (kind === 'steps' ? steps : (story.fixtures ?? [])).flatMap((item) =>
+        'pathParameters' in item && item.pathParameters
+          ? [
+              {
+                story: story.id,
+                kind,
+                id: item.id,
+                params: item.pathParameters,
+              },
+            ]
+          : [],
+      ),
+    );
+  });
 }
-
 function renameComplete(
   beforeDocument: DomainModelDocument,
   finalDocument: DomainModelDocument,

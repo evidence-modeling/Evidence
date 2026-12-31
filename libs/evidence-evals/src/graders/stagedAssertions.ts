@@ -5,11 +5,12 @@ import {
 } from '@evidence/api/delivery';
 import {
   createDomainGraph,
-  storyExecutionIndex,
+  selectStoryPlans,
+  storyTarget,
+  type StoryExecutionRow,
   indexStoryReview,
   projectDisputeEvidenceChain,
   indexAggregateOwnerParties,
-  storyCompositions,
 } from '@evidence/model-core';
 import {
   isContextEntity,
@@ -79,23 +80,31 @@ export function stagedIssues(
       if (!prior || !isDeepStrictEqual(prior, graph.getRule(id)))
         issues.push('sharedSubject: changed rule ' + id);
     }
-    const { issueStories } = storyExecutionIndex(document);
-    for (const story of storyExecutionIndex(before).issueStories) {
-      const current = issueStories.find((s) => s.id === story.id);
-      for (const step of story.steps) {
-        const saved = current?.steps.find((s) => s.id === step.id);
+    const plans = new Map(
+      selectStoryPlans(document).map((plan) => [plan.storyId, plan]),
+    );
+    for (const plan of selectStoryPlans(before)) {
+      const currentRows = new Map(
+        plans.get(plan.storyId)?.rows.map((row) => [row.ref, row]),
+      );
+      for (const row of plan.rows) {
+        const step = row.issue ?? row.step;
+        if (!('values' in step) || !step.values) continue;
+        const current = currentRows.get(row.ref);
+        const saved = current?.issue ?? current?.step;
         for (const field of preserveFields) {
           if (
             Object.hasOwn(step.values, field) &&
             (!saved ||
-              saved.workObjectRef !== step.workObjectRef ||
-              !isDeepStrictEqual(step.values[field], saved.values[field]))
+              current?.entityRef !== row.entityRef ||
+              !('values' in saved) ||
+              !isDeepStrictEqual(step.values[field], saved.values?.[field]))
           )
             issues.push(
               'sharedSubject: changed ' +
-                story.id +
-                '#' +
-                step.id +
+                (row.ref === row.storyId + '#' + row.stepId
+                  ? row.ref
+                  : row.instanceId) +
                 '.' +
                 field,
             );
@@ -104,9 +113,8 @@ export function stagedIssues(
     }
     if (preserveClock) {
       const clock = (doc: DomainModelDocument) =>
-        storyExecutionIndex(doc)
-          .issueStories.find((s) => s.id === preserveClock.storyId)
-          ?.steps.find((t) => t.id === preserveClock.stepId)?.asOf;
+        storyTarget(doc, preserveClock.storyId, preserveClock.stepId)?.step
+          .asOf;
       const old = clock(before),
         updated = clock(document);
       if (!old || !updated || Date.parse(old) !== Date.parse(updated))
@@ -155,19 +163,16 @@ export function stagedIssues(
       !newBinding ||
       !provider ||
       (variationOf &&
-        !storyCompositions(document).some(
-          (journey) =>
-            journey.rootStoryId === variationOf &&
-            journey.roleBindings.some((binding) =>
-              storyExecutionIndex(document).issueStories.some(
+        !document.stories.some(
+          ({ composition }) =>
+            composition?.rootStoryRef === variationOf &&
+            composition.roleBindings?.some((binding) =>
+              document.stories.some(
                 (story) =>
                   story.id === binding.providerStoryId &&
                   story.tags?.includes(`variation:${variationOf}`) &&
-                  story.steps.some(
-                    (step) =>
-                      step.id === binding.returnStepId &&
-                      step.workObjectRef === provider.id,
-                  ),
+                  storyTarget(document, story.id, binding.returnStepId)
+                    ?.entityRef === provider.id,
               ),
             ),
         ))
@@ -178,6 +183,7 @@ export function stagedIssues(
     const { storyId, stepId, field, value, missingField } =
       checks.disputeEvidence;
     const index = indexStoryReview(document);
+    const target = index.target(storyId, stepId);
     if (
       !document.disputes?.some((dispute) => {
         if (
@@ -187,7 +193,10 @@ export function stagedIssues(
           return false;
         const chain = projectDisputeEvidenceChain(index, dispute).filter(
           ({ stepRef }) =>
-            stepRef.storyId === storyId && stepRef.stepId === stepId,
+            target &&
+            stepRef.storyId === storyId &&
+            index.target(stepRef.storyId, stepRef.stepId)?.instanceId ===
+              target.instanceId,
         );
         return (
           chain.some(
@@ -212,9 +221,7 @@ export function stagedIssues(
     const context = byKey(contextKey);
     const root = byKey(rootKey);
     const writer = byKey(writerKey);
-    const story = storyExecutionIndex(document).domainStories.find(
-      ({ id }) => id === storyId,
-    );
+    const [story] = selectStoryPlans(document, { rootId: storyId });
     const tradingEvidence = (model: DomainModelDocument) =>
       model.entities.filter(
         (entity) =>
@@ -227,18 +234,22 @@ export function stagedIssues(
       issues.push(
         `domainAutonomy: unexpected contract or fulfillment evidence in ${storyId}`,
       );
-    const writesRoot = (step: NonNullable<typeof story>['steps'][number]) =>
-      step.actingRoleRef === writer?.id && step.entityRef === root?.id;
-    const create = story?.steps.find(
-      (step) => writesRoot(step) && step.operation === 'create',
+    const writesRoot = (row: StoryExecutionRow) =>
+      row.actorRef === writer?.id &&
+      row.entityRef === root?.id &&
+      row.contextRef === context?.id &&
+      row.rootEntityRef === root?.id;
+    const create = story?.rows.find(
+      (row) => writesRoot(row) && row.action.action === 'create',
     );
     const update =
       create &&
-      story?.steps.find(
-        (step) =>
-          writesRoot(step) &&
-          step.operation === 'update' &&
-          step.targetStepRef === create.id,
+      story?.rows.find(
+        (row) =>
+          writesRoot(row) &&
+          row.action.action === 'update' &&
+          row.action.mode === 'partial' &&
+          row.targetRef === create.ref,
       );
     if (
       !isContextEntity(context) ||
@@ -277,16 +288,15 @@ export function stagedIssues(
             rule.trigger?.event === 'before_write' &&
             rule.trigger.subjectRef === root.id,
         ) ||
-      story?.contextRef !== context.id ||
-      story.rootEntityRef !== root.id ||
+      !story ||
       !create ||
       !update ||
-      !story.steps.some(
-        (step) =>
-          writesRoot(step) &&
-          step.operation === 'read' &&
-          (step.targetStepRef === create.id ||
-            step.targetStepRef === update.id),
+      !story.rows.some(
+        (row) =>
+          writesRoot(row) &&
+          row.action.action === 'read' &&
+          row.action.cardinality === 'one' &&
+          (row.targetRef === create.ref || row.targetRef === update.ref),
       )
     )
       issues.push(`domainAutonomy: ${storyId}`);
@@ -296,18 +306,22 @@ export function stagedIssues(
       checks.readDenial;
     const reader = ids.get(readerKey);
     const denied = ids.get(deniedKey);
-    const query = storyExecutionIndex(document).readStories.find(
-      ({ id }) => id === storyId,
-    );
-    const step = query?.steps[0];
+    const [query] = selectStoryPlans(document, { rootId: storyId });
+    const local = query?.rows.filter((row) => row.storyId === storyId);
+    const row = local?.[0];
+    const step = row?.step;
     if (
       !reader ||
       !denied ||
       !query ||
-      query.origin !== 'authored' ||
-      query.fulfillmentStoryRef !== undefined ||
-      query.steps.length !== 1 ||
-      step?.readKind !== 'canonical_detail' ||
+      (query.source.origin ?? 'authored') !== 'authored' ||
+      local?.length !== 1 ||
+      !row ||
+      row.targetRef !== targetRef ||
+      !step ||
+      !('evidenceRef' in step) ||
+      step.operation !== 'read' ||
+      (step.readKind ?? 'canonical_detail') !== 'canonical_detail' ||
       !isDeepStrictEqual(before, {
         ...document,
         stories: document.stories.filter((item) => item.id !== storyId),
@@ -328,7 +342,8 @@ export function stagedIssues(
               use.operation === 'read' &&
               use.storyId === storyId &&
               use.stepId === step.id &&
-              use.targetRef === targetRef &&
+              use.instanceId === row.instanceId &&
+              use.targetRef === storyId + '/' + targetRef &&
               use.actorRef === reader &&
               use.scope === 'authorized' &&
               use.expectedStatus === undefined &&

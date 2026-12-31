@@ -139,6 +139,7 @@ function whatIf(codec: WorkbookCodec, turn: TurnEvidence | undefined) {
 }
 function complete(result: Replay, flow: FlowScenarioTrace) {
   return (
+    result.verificationStatus === 'passed' &&
     result.passed &&
     result.totalCount === flow.steps.length &&
     result.compiledCount === result.totalCount &&
@@ -180,6 +181,7 @@ export function calculatedTwoReceiptPayable(
       request.mode === 'replay' &&
       (journeyTitle === journeyTitles.two_receipts ||
         journeyTitle === 'two_receipts') &&
+      response.verificationStatus === 'passed' &&
       response.passed &&
       royaltyValues(response, fixture.expected.royalty[0]),
   );
@@ -274,6 +276,7 @@ export async function assertColumn(
       if (
         journeyTitle &&
         request.mode === 'replay' &&
+        response.verificationStatus === 'passed' &&
         response.passed &&
         response.totalCount > 0 &&
         response.compiledCount === response.totalCount &&
@@ -364,6 +367,7 @@ export async function assertColumn(
           request.changes.some(
             (change) => change.kind === 'missing_evidence',
           ) &&
+          response.verificationStatus === 'incomplete' &&
           !response.passed &&
           response.gaps.some((gap) => gap.code === 'missing_evidence') &&
           response.data.steps.at(-1)?.passed === false,
@@ -381,7 +385,10 @@ export async function assertColumn(
                 change.kind === 'time' &&
                 Date.parse(change.asOf) ===
                   Date.parse(e.paymentDeadlineA) + offset,
-            ) && response.data.steps.at(-1)?.passed === offset <= 0,
+            ) &&
+            response.verificationStatus ===
+              (offset <= 0 ? 'passed' : 'failed') &&
+            response.data.steps.at(-1)?.passed === offset <= 0,
         ),
       ),
   );
@@ -424,6 +431,7 @@ export async function assertColumn(
           request.changes.some(
             (change) => change.kind === 'missing_evidence',
           ) &&
+          response.verificationStatus === 'incomplete' &&
           !response.passed &&
           response.gaps.some((gap) => gap.code === 'missing_evidence'),
       ),
@@ -565,6 +573,7 @@ export async function assertColumn(
         request.mode === 'replay' &&
         request.ref.kind === target.ref.kind &&
         request.ref.id === target.ref.id &&
+        response.verificationStatus === 'passed' &&
         response.passed &&
         royaltyValues(response, e.royalty[0]) &&
         response.sources.some(
@@ -596,6 +605,7 @@ export async function assertColumn(
               hasMoney(change.value, 2900) &&
               changedReceipt(request, change.ref),
           ) &&
+          response.verificationStatus === 'passed' &&
           response.passed &&
           royaltyValues(response, {
             revenue: 6800,
@@ -646,11 +656,13 @@ export async function assertColumn(
                 matches(change.value) &&
                 changedReceipt(request, change.ref),
             ) &&
-            ((!response.passed &&
+            ((response.verificationStatus === 'failed' &&
+              !response.passed &&
               !response.sources.some((source) =>
                 moneyFields.payable.test(source.field),
               )) ||
-              royaltyValues(response, e.royalty[1])),
+              (response.verificationStatus === 'passed' &&
+                royaltyValues(response, e.royalty[1]))),
         ),
     );
   }

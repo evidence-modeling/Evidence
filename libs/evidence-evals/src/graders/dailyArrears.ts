@@ -2,8 +2,9 @@ import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 import { shift } from './businessClock.js';
 import {
   createDomainGraph,
-  storyExecutionIndex,
-  resolveStory,
+  planIssueLineage,
+  selectStoryPlans,
+  indexStoryReview,
   extractRuleAttributeAccesses,
   type ResolvedStoryStep,
 } from '@evidence/model-core';
@@ -13,6 +14,11 @@ import {
   isTimestampText,
   type DomainModelDocument,
 } from '@evidence/schema';
+
+type Match = (
+  step: ResolvedStoryStep,
+  ref: { storyId: string; stepId?: string },
+) => boolean;
 
 const day = 86400000;
 const rate = /滞纳金率|费率|日利率|(?:late|daily|penalty).*rate/iu;
@@ -44,14 +50,13 @@ const sampleOnly =
 // Only an explicit pending decision on each request makes it a sample clock.
 function provisionalDeadline(
   document: DomainModelDocument,
+  matches: Match,
   request: ResolvedStoryStep,
 ) {
   const linked = (document.assumptions ?? []).filter(
     (a) =>
       a.category === 'deadline_and_breach' &&
-      a.targetRefs.some(
-        (ref) => ref.storyId === request.storyId && ref.stepId === request.id,
-      ),
+      a.targetRefs.some((ref) => matches(request, ref)),
   );
   if (
     linked.some(
@@ -85,6 +90,7 @@ function provisionalDeadline(
 // explicitly offering both charging policies for the same payment.
 function deferredDayCount(
   decision: NonNullable<DomainModelDocument['assumptions']>[number],
+  matches: Match,
   steps: ResolvedStoryStep[],
 ) {
   const { summary, currentChoice, alternatives, targetRefs } = decision;
@@ -95,11 +101,7 @@ function deferredDayCount(
     !/(?:^|[，,。；;])\s*暂不(?:据此)?(?:折算|计算)计费天数\s*(?:[。；;]|$)/u.test(
       currentChoice,
     ) ||
-    !targetRefs.some((ref) =>
-      steps.some(
-        (step) => step.storyId === ref.storyId && step.id === ref.stepId,
-      ),
-    )
+    !targetRefs.some((ref) => steps.some((step) => matches(step, ref)))
   )
     return false;
   return (
@@ -115,12 +117,13 @@ function deferredDayCount(
 function reviewTerms(
   document: DomainModelDocument,
   steps: ResolvedStoryStep[],
+  main: ResolvedStoryStep[],
+  matches: Match,
 ) {
   const linked = (document.assumptions ?? []).filter((a) =>
     a.targetRefs.some((ref) =>
-      steps.some(
-        (s) =>
-          ref.storyId === s.storyId && (!ref.stepId || s.id === ref.stepId),
+      steps.some((s) =>
+        ref.stepId ? matches(s, ref) : ref.storyId === s.storyId,
       ),
     ),
   );
@@ -135,7 +138,7 @@ function reviewTerms(
         continue;
       }
       if (status !== 'ai_assumed') continue;
-      if (topic === partialDay && deferredDayCount(decision, steps)) {
+      if (topic === partialDay && deferredDayCount(decision, matches, steps)) {
         if (
           settledTerm.test(currentChoice) ||
           /每(?:满|开始)\s*24\s*小时计一[天日]/u.test(currentChoice)
@@ -184,13 +187,11 @@ function reviewTerms(
         steps.some((s) => s.workObjectRef === edge.targetRef) &&
         dailyTerm(edge.notes ?? ''),
     ) ||
-    storyExecutionIndex(document).issueStories.some(
-      (story) =>
-        steps.some((s) => s.storyId === story.id) &&
-        story.steps.some((step) =>
-          Object.values(step.values).some(
-            (v) => typeof v === 'string' && dailyTerm(v),
-          ),
+    main.some(
+      (step) =>
+        steps.some((s) => s.storyId === step.storyId) &&
+        Object.values(step.values).some(
+          (v) => typeof v === 'string' && dailyTerm(v),
         ),
     );
   const missing: string[] = [];
@@ -205,6 +206,8 @@ export function dailyArrearsFindings(
   document: DomainModelDocument,
 ): ReplayFinding[] {
   const graph = createDomainGraph(document);
+  const review = indexStoryReview(document, graph);
+  const plans = selectStoryPlans(document, { rootsOnly: true });
   const issues: ReplayFinding[] = [];
   const issue = (
     reason: string,
@@ -225,8 +228,10 @@ export function dailyArrearsFindings(
           !overdueDays.test(target))
       );
     }) ||
-    storyExecutionIndex(document).issueStories.some((s) =>
-      s.steps.some((t) => Object.keys(t.values).some((k) => rate.test(k))),
+    plans.some((plan) =>
+      planIssueLineage(plan).steps.some((t) =>
+        Object.keys(t.values).some((k) => rate.test(k)),
+      ),
     ) ||
     document.assumptions?.some(
       (a) =>
@@ -238,12 +243,23 @@ export function dailyArrearsFindings(
   )
     issue('dailyArrears: automatic charge or fixed rate before review', 'fail');
   let tested = false;
-  for (const story of storyExecutionIndex(document).issueStories) {
-    const main = resolveStory(document, story.id);
+  for (const plan of plans) {
+    const story = plan.source;
+    const main = planIssueLineage(plan);
+    const matches: Match = (step, ref) =>
+      !!ref.stepId &&
+      review.matches(
+        story.id,
+        { ref: step.ref, storyId: step.storyId, stepId: step.id },
+        { storyId: ref.storyId, stepId: ref.stepId },
+      );
     const { steps } = main;
     for (const [index, step] of steps.entries()) {
       const receipt = graph.getEntity(step.workObjectRef);
-      if (!isFulfillmentConfirmation(receipt) || step.storyId !== story.id)
+      if (
+        !isFulfillmentConfirmation(receipt) ||
+        (!plan.composite && step.storyId !== story.id)
+      )
         continue;
       const rules = document.rules.flatMap((rule) => {
         if (rule.kind !== 'derivation' || rule.target?.entityRef !== receipt.id)
@@ -291,7 +307,7 @@ export function dailyArrearsFindings(
         issue(prefix + ' no bound request', 'missing');
         continue;
       }
-      const missing = reviewTerms(document, [...parents, step]);
+      const missing = reviewTerms(document, [...parents, step], steps, matches);
       if (missing.length)
         issue(
           prefix + ' missing terms under review: ' + missing.join(', '),
@@ -323,7 +339,7 @@ export function dailyArrearsFindings(
           Date.parse(paid) > Date.parse(step.asOf)
         )
           issue(prefix + ' missing or future actual payment time', 'missing');
-        if (!parents.every((p) => provisionalDeadline(document, p)))
+        if (!parents.every((p) => provisionalDeadline(document, matches, p)))
           issue(
             prefix + ' missing derived overdue duration or days',
             'missing',

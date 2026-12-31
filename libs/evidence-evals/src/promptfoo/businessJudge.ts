@@ -1,7 +1,7 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { selectStoryPlans } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { AssertionValueFunctionContext, GradingResult } from 'promptfoo';
-import { savedFlows } from '../graders/businessReplay.js';
+import { businessReplays, savedFlows } from '../graders/businessReplay.js';
 import businessAssert from './businessAssert.js';
 import type { RevisionEvidence } from './businessRevision.js';
 import type { EvidenceMetadata } from './evidenceProvider.js';
@@ -27,29 +27,34 @@ function withoutNarration<T extends object>(record: T) {
 }
 
 function persisted(document: DomainModelDocument) {
-  const { domainStories, fulfillmentStories, businessStories } =
-    storyExecutionIndex(document).sources;
-  const evidence = {
+  const runs = replayBusiness(document);
+  return {
     entities: document.entities.map(withoutNarration),
     relationships: document.relationships.map(withoutNarration),
     rules: document.rules.map(withoutNarration),
     assumptions: document.assumptions,
     disputes: document.disputes,
-    operations: [...domainStories, ...fulfillmentStories].map((s) => ({
-      id: s.id,
-      inputs: s.inputs,
-      steps: s.steps.map(withoutNarration),
-    })),
-    scenes: businessStories.map((s) => ({
-      id: s.id,
-      inputs: s.inputs,
-      provenance: s.provenance,
-      scenes: s.scenes
-        .filter((scene) => scene.kind !== 'narrative')
-        .map(withoutNarration),
-    })),
-    replay: savedFlows(document).map(({ main, values, evidence }) =>
+    operations: document.stories.flatMap((s) => {
+      const steps = s.scenes.flatMap((scene) =>
+        scene.steps
+          .filter((step) => step.kind === 'operation')
+          .map(withoutNarration),
+      );
+      return steps.length ? [{ id: s.id, inputs: s.inputs, steps }] : [];
+    }),
+    scenes: selectStoryPlans(document, { rootsOnly: true }).map((plan) => {
+      return {
+        id: plan.storyId,
+        inputs: plan.source.inputs,
+        provenance: plan.source.provenance,
+        composition: plan.source.composition,
+        scenes: plan.occurrences,
+      };
+    }),
+    businessReplay: businessReplays(document, runs),
+    replay: savedFlows(document, runs).map(({ main, values, evidence, plan }) =>
       main.steps.map((s) => ({
+        storyId: plan.storyId,
         ref: s.ref,
         source: s.workObjectRef,
         actor: s.actorRef,
@@ -60,17 +65,6 @@ function persisted(document: DomainModelDocument) {
         at: s.asOf,
         values: values(s),
       })),
-    ),
-  };
-  return {
-    ...evidence,
-    businessReplay: replayBusiness(document).map(
-      ({ storyId, route, provenance, results }) => ({
-        storyId,
-        route,
-        provenance,
-        steps: results,
-      }),
     ),
   };
 }
