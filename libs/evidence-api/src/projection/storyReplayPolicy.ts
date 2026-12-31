@@ -8,17 +8,10 @@ export function storyReplayPolicy(delivery: () => DeliveryBundle) {
   let grants: Map<string, Route | null> | undefined;
   return (
     plan: StoryExecutionPlan,
-  ): Pick<
-    StoryRehearsalOptions,
-    'canRead' | 'onPrepared' | 'useActorSlots'
-  > => {
+  ): Pick<StoryRehearsalOptions, 'canRead' | 'useActorSlots'> => {
     if (plan.route === 'graph') return {};
-    let templates: ReadonlyMap<string, string>;
     return {
       useActorSlots: true,
-      onPrepared(_, ids) {
-        templates = ids;
-      },
       canRead({ scene, step }) {
         if (!grants) {
           const index = new Map<string, Route | null>();
@@ -41,12 +34,10 @@ export function storyReplayPolicy(delivery: () => DeliveryBundle) {
           }
           grants = index;
         }
-        const template = templates.get(scene.story.id) ?? scene.story.id;
+        const template = scene.story.id;
         const key = `${template}#${step.id}`;
         const route = grants.get(
-          plan.source.type === 'business_story'
-            ? `${plan.storyId}/${scene.id}/${key}`
-            : key,
+          plan.composite ? `${plan.storyId}/${scene.id}/${key}` : key,
         );
         const roles = route?.allowedPartyRoleRefs;
         return !!roles && (!roles.length || roles.includes(step.actorRef));

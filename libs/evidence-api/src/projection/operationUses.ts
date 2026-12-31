@@ -25,11 +25,31 @@ type Dependency = Extract<
 
 /** Only actual operations, not every step of a referenced template (a prefix can stop early). */
 function sceneInstances(model: DomainModelDocument) {
+  const projected = new Map(
+    storyExecutionIndex(model).businessStories.map((s) => [
+      s.id,
+      new Map(
+        s.scenes.flatMap((scene) =>
+          scene.kind === 'narrative'
+            ? []
+            : [[scene.id, scene.storyRef] as const],
+        ),
+      ),
+    ]),
+  );
   const instances = new Map<string, StoryExecutionRow[]>();
   for (const plan of storyExecutionPlans(model)) {
-    if (!plan.authored || plan.source.type !== 'business_story') continue;
+    if (!plan.composite) continue;
     for (const row of plan.rows) {
-      const key = row.storyId + '#' + row.stepId;
+      const template = projected.get(plan.storyId)?.get(row.sceneId);
+      const key =
+        (template &&
+        !row.issue?.callStack &&
+        (!row.issue || row.issue.origin === 'local')
+          ? template
+          : row.storyId) +
+        '#' +
+        row.stepId;
       const group = instances.get(key);
       if (group) group.push(row);
       else instances.set(key, [row]);
@@ -54,6 +74,7 @@ function contextualize(
   const targetRef = use.targetRef && target(use.targetRef);
   return {
     ...use,
+    storyId: row.storyId,
     businessStoryId,
     sceneId,
     ...(targetRef && { targetRef: businessStoryId + '/' + targetRef }),

@@ -188,7 +188,7 @@ export function appendSourceStories(
     const row = storyRow(business);
     const plan =
       document && business.assembly
-        ? storyExecutionPlan(document, business.id, set)
+        ? storyExecutionPlan(document, business.id)
         : undefined;
     roots.set(business.id, row);
     rows.push(row);

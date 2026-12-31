@@ -26,8 +26,8 @@ export function replayBusiness(document: DomainModelDocument) {
       story.scenes.flatMap((s) => (s.kind === 'narrative' ? [] : [s.storyRef])),
     ),
   );
-  return storyExecutionPlans(document, sources)
-    .filter((plan) => plan.authored && !called.has(plan.storyId))
+  return storyExecutionPlans(document)
+    .filter((plan) => !called.has(plan.storyId))
     .map((plan) => {
       const observed = new Map<string, Observation>();
       const options = simulationOptions(undefined, document, plan);
@@ -75,7 +75,7 @@ export function replayBusiness(document: DomainModelDocument) {
           });
         };
       }
-      const run = rehearsePlan(document, options, sources, plan);
+      const run = rehearsePlan(document, options, plan);
       return {
         ...run,
         route: plan.route,

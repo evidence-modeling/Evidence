@@ -463,12 +463,12 @@ export function StoryVariantComparison({
     [sources],
   );
   const left = useMemo(
-    () => storyExecutionPlan(document, flowId, sources),
-    [document, flowId, sources],
+    () => storyExecutionPlan(document, flowId),
+    [document, flowId],
   );
   const right = useMemo(
-    () => storyExecutionPlan(document, variantId, sources),
-    [document, variantId, sources],
+    () => storyExecutionPlan(document, variantId),
+    [document, variantId],
   );
   const baseFlow =
     left?.route === 'graph' && flows.find((flow) => flow.flowId === flowId);

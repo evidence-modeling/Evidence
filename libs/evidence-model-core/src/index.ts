@@ -212,6 +212,7 @@ export {
   compileBusinessStory,
   executeBusinessStory,
   executeBusinessStorySync,
+  executeStoryRowsSync,
   executeSystemStoryScene,
   executeSystemStorySceneSync,
   type BusinessStoryExecution,

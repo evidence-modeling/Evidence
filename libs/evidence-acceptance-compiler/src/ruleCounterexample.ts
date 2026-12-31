@@ -1,6 +1,5 @@
 import { problemAssertions } from './problemAssertions.js';
 import {
-  storyExecutionIndex,
   storyTarget,
   type StoryExecutionPlan,
   type StoryExecutionRow,
@@ -17,7 +16,6 @@ import {
   type DomainModelDocument,
   type RuleCounterexample,
   type RuleRejectionContract,
-  type StorySet,
 } from '@evidence/schema';
 import { compilerFail } from './storyCompiler.js';
 import type { AcceptanceStep } from './types.js';
@@ -29,21 +27,12 @@ export interface RuleCase {
   rejection: RuleRejectionContract;
 }
 
-export function ruleCases(
-  model: DomainModelDocument,
-  sources?: StorySet,
-): RuleCase[] {
+export function ruleCases(model: DomainModelDocument): RuleCase[] {
   return model.rules.flatMap(({ id, kind, counterexamples }) => {
     const rejection = ruleRejectionContract(kind);
     if (!rejection || !counterexamples) return [];
     return counterexamples.map((example) => {
-      sources ??= storyExecutionIndex(model).sources;
-      const target = storyTarget(
-        model,
-        example.storyId,
-        example.atStepId,
-        sources,
-      );
+      const target = storyTarget(model, example.storyId, example.atStepId);
       if (!target)
         return compilerFail(
           `${id}/${example.id}`,
@@ -65,7 +54,7 @@ export function sceneRuleCases(
     if (rule.target.rootId === plan.storyId) return [rule];
     const template = plans.get(rule.target.rootId)!;
     if (
-      template.source.type === 'business_story' ||
+      template.composite ||
       !Object.keys(template.source.inputs).length ||
       rule.target.storyId !== template.storyId
     )

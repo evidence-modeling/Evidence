@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { storySources } from '@evidence/model-core';
+import { migrateStorySet, storySources } from '@evidence/model-core';
 import {
   catalogIds,
   createCapabilityModel,
@@ -301,13 +301,37 @@ it('replays repeated scenes against the exact current output and keeps rejected 
     inputs: {},
     scenes,
   });
-  const run = () => rehearseStory(model, { storyId: 'deliver' }, set);
+  const run = () => {
+    model.stories = migrateStorySet(set);
+    return rehearseStory(model, { storyId: 'deliver' });
+  };
   const success = run();
   expect(success.gaps).toEqual([]);
   expect(success.results.at(-1)).toMatchObject({
     sceneId: 'complete',
     result: { type: receipt.evidenceRef },
   });
+  // Inline operations carry canonical occurrence refs rather than local inputs.
+  const delivery = model.stories.find(({ id }) => id === 'deliver')!;
+  const inline = {
+    kind: 'operation' as const,
+    id: 'complete',
+    activity: receipt.activity,
+    actorRef: receipt.actorRef,
+    targetActorRef: receipt.targetActorRef,
+    objectRef: receipt.evidenceRef,
+    operation: { action: 'create' as const },
+    asOf: receipt.asOf,
+    values: receipt.values,
+    basedOn: [bindings.order],
+    uses: { right: bindings.right },
+  };
+  delivery.scenes.at(-1)!.steps = [inline];
+  expect(rehearseStory(model, { storyId: delivery.id }).passed).toBe(true);
+  inline.uses.right = 'grant-a#activate';
+  expect(rehearseStory(model, { storyId: delivery.id }).gaps).toMatchObject([
+    { code: 'input.invalid', sceneId: 'complete' },
+  ]);
   for (const ref of ['grant-b#renew', 'grant-a#activate']) {
     bindings.right = ref;
     expect(run().gaps).toMatchObject([

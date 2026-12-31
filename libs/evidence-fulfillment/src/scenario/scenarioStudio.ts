@@ -3,7 +3,6 @@ import {
   storyEvidenceLocation,
   storyExecutionPlan,
   type StoryExecutionPlan,
-  storyExecutionIndex,
 } from '@evidence/model-core';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import {
@@ -29,8 +28,7 @@ export function evaluateScenario(
     >;
   },
 ): readonly ScenarioEvaluation[] {
-  const set = storyExecutionIndex(model).sources;
-  const plan = storyExecutionPlan(model, flowId, set);
+  const plan = storyExecutionPlan(model, flowId);
   if (!plan || plan.narrativeOnly) return [];
   if (plan.route === 'graph')
     return evaluateGraphScenario(model, plan, plan.graph!, options);
@@ -43,7 +41,6 @@ export function evaluateScenario(
       simulatedRefs: options?.simulatedRefs,
       ...options?.readPolicy?.(plan),
     },
-    set,
     plan,
     ({ scene, step }, { dispatch, status, response }, issue) => {
       // Missing bindings and samples have no operation response to report.

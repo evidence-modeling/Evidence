@@ -6,6 +6,7 @@ import {
   type FulfillmentStory,
   type StorySet,
 } from '@evidence/schema';
+import type { StoryExecutionRow } from './executionPlan.js';
 
 type SourceScene = BusinessStory['scenes'][number];
 type SystemStory = DomainStory | FulfillmentStory;
@@ -42,7 +43,18 @@ export interface BusinessStoryRejection {
 type StoryInstances = Readonly<Record<string, BusinessStoryInstance>>;
 
 export interface BusinessStoryStepContext {
-  scene: CompiledSystemStoryScene;
+  scene: Pick<
+    CompiledSystemStoryScene,
+    'id' | 'storyRef' | 'sectionId' | 'title' | 'bindings' | 'kind'
+  > & {
+    story: {
+      id: string;
+      title: string;
+      contextRef?: string;
+      rootEntityRef?: string;
+      provenance?: 'record' | 'simulation';
+    };
+  };
   step: SystemStep;
   inputs: StoryInstances;
   target?: BusinessStoryInstance;
@@ -272,6 +284,181 @@ interface StepSelection {
   omit?: ReadonlySet<string>;
 }
 
+interface OperationScope {
+  scene: BusinessStoryStepContext['scene'];
+  inputs: Cells;
+  instances: Instances;
+  lookup: (ref: string) => Cell | undefined;
+  results?: BusinessStoryStepResult[];
+}
+
+type OperationRefs = Partial<
+  Pick<
+    StoryExecutionRow,
+    | 'targetRef'
+    | 'parentRef'
+    | 'entitlementRef'
+    | 'basedOn'
+    | 'uses'
+    | 'pathParameters'
+  >
+>;
+
+/** Both local legacy steps and resolved rows share the same live instance cells. */
+function* operation(
+  { scene, inputs, instances, lookup, results }: OperationScope,
+  step: SystemStep,
+  location: string,
+  refs: OperationRefs,
+): Steps<Cell | undefined> {
+  const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+  const resolve = (ref: string, expected?: string) =>
+    requireCell(lookup(ref), ref, location, expected);
+  const navigates = isStoryNavigationRead(step);
+  const target = refs.targetRef
+    ? resolve(refs.targetRef, navigates ? undefined : type)
+    : undefined;
+  const parent = refs.parentRef ? resolve(refs.parentRef) : undefined;
+  const liveInputs: Record<string, BusinessStoryInstance> = {};
+  for (const [name, cell] of inputs) {
+    if (!isDeleted(cell)) liveInputs[name] = cell.value;
+  }
+  const context: BusinessStoryStepContext = { scene, step, inputs: liveInputs };
+  if (target) context.target = target.value;
+  if (parent) context.parent = parent.value;
+  if (refs.entitlementRef)
+    context.entitlement = resolve(refs.entitlementRef).value;
+  if (refs.basedOn && (refs.basedOn.length || 'basedOn' in step))
+    context.basedOn = refs.basedOn.map((ref) => resolve(ref).value);
+  if (refs.uses) {
+    const uses = Object.entries(refs.uses);
+    if (uses.length || 'uses' in step)
+      context.uses = Object.fromEntries(
+        uses.map(([name, ref]) => [name, resolve(ref).value]),
+      );
+  }
+  if (refs.pathParameters) {
+    context.pathParameters = Object.fromEntries(
+      Object.entries(refs.pathParameters).map(
+        ([name, { stepRef, jsonpath }]) => [
+          name,
+          { instance: resolve(stepRef).value, jsonpath },
+        ],
+      ),
+    );
+  }
+
+  const expectedRejection = expectedStoryRejectionStatus(step);
+  const result = yield context;
+  const rejection =
+    result &&
+    typeof result === 'object' &&
+    'kind' in result &&
+    result.kind === 'rejection'
+      ? result
+      : undefined;
+  let output: Cell | undefined;
+  if (expectedRejection !== undefined) {
+    if (!rejection)
+      throw new Error(
+        `${location}: expected observed rejection ${expectedRejection}`,
+      );
+    if (rejection.status !== expectedRejection)
+      throw new Error(
+        `${location}: observed rejection ${rejection.status}, expected ${expectedRejection}`,
+      );
+  } else if (rejection) {
+    throw new Error(`${location}: unexpected rejection ${rejection.status}`);
+  } else if (step.operation === 'list') {
+    if (!Array.isArray(result))
+      throw new Error(`${location}: expected a list of '${type}' instances`);
+    for (const value of result) requireInstance(value, type, location);
+  } else if (step.operation === 'delete') {
+    if (result !== undefined)
+      throw new Error(`${location}: delete cannot return an instance`);
+    target!.deleted = true;
+  } else if (target && !navigates) {
+    requireInstance(result, type, location);
+    if (result.id !== target.value.id) {
+      throw new Error(
+        `${location}: returned '${result.id}', expected target '${target.value.id}'`,
+      );
+    }
+    // A read or write observes the same resource through a new output alias.
+    target.value = result;
+    output = target;
+  } else {
+    output = instances.remember(
+      result,
+      type,
+      location,
+      step.operation === 'create' ? parent : undefined,
+      target,
+    );
+  }
+  results?.push({ sceneId: scene.id, stepId: step.id, result });
+  return output;
+}
+
+/** Execute a selected operation prefix. Only the exact resolved ref publishes an output. */
+export function executeStoryRowsSync(
+  rows: readonly StoryExecutionRow[],
+  declarations: Readonly<Record<string, string>>,
+  inputs: StoryInstances,
+  handler: BusinessStorySyncHandler,
+  omit?: ReadonlySet<string>,
+): void {
+  if (!rows.length) return;
+  const instances = new Instances();
+  const external = instances.seed(inputs, declarations, rows[0]!.rootId);
+  const outputs: Cells = new Map();
+  const lookup = (ref: string) =>
+    ref.startsWith('input.') && !ref.includes('#')
+      ? external.get(ref.slice(6))
+      : outputs.get(ref);
+  let scope: OperationScope | undefined;
+  for (const row of rows) {
+    const { sceneId, storyId, sectionId, title, bindings, step, ref } = row;
+    if (omit?.has(ref)) continue;
+    if (!('operation' in step))
+      throw new Error(`${ref}: expected a resolved operation`);
+    if (
+      !scope ||
+      scope.scene.id !== sceneId ||
+      scope.scene.story.id !== storyId
+    ) {
+      const bound: Cells = new Map();
+      for (const [name, binding] of Object.entries(bindings))
+        bound.set(
+          name,
+          requireCell(lookup(binding), binding, `${sceneId} binding '${name}'`),
+        );
+      scope = {
+        inputs: bound,
+        instances,
+        lookup,
+        scene: {
+          id: sceneId,
+          kind: 'entityRef' in step ? 'domain' : 'fulfillment',
+          storyRef: storyId,
+          sectionId,
+          title,
+          bindings,
+          story: {
+            id: storyId,
+            title,
+            contextRef: row.contextRef,
+            rootEntityRef: row.rootEntityRef,
+            provenance: row.provenance,
+          },
+        },
+      };
+    }
+    const output = runSync(operation(scope, step, ref, row), handler);
+    if (output) outputs.set(ref, output);
+  }
+}
+
 function* sceneSteps(
   scene: CompiledSystemStoryScene,
   inputs: Cells,
@@ -281,116 +468,26 @@ function* sceneSteps(
 ): Steps<Cells> {
   const outputs: Cells = new Map();
   const ownPrefix = `${scene.story.id}#`;
-  for (const step of scene.story.steps) {
-    const location = `${scene.id}#${step.id}`;
-    if (selection?.omit?.has(location)) {
-      if (selection.through === location) break;
-      continue;
-    }
-    const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
-    const resolve = (ref: string, expected?: string) => {
+  const scope: OperationScope = {
+    scene,
+    inputs,
+    instances,
+    results,
+    lookup(ref) {
       const local = ref.startsWith(ownPrefix)
         ? ref.slice(ownPrefix.length)
         : ref;
-      const cell = local.startsWith('input.')
+      return local.startsWith('input.')
         ? inputs.get(local.slice('input.'.length))
         : outputs.get(local);
-      return requireCell(cell, ref, location, expected);
-    };
-    const navigates = isStoryNavigationRead(step);
-    const target =
-      'targetRef' in step && step.targetRef
-        ? resolve(step.targetRef, navigates ? undefined : type)
-        : undefined;
-    const parent =
-      'parentRef' in step && step.parentRef
-        ? resolve(step.parentRef)
-        : undefined;
-    const liveInputs: Record<string, BusinessStoryInstance> = {};
-    for (const [name, cell] of inputs) {
-      if (!isDeleted(cell)) liveInputs[name] = cell.value;
+    },
+  };
+  for (const step of scene.story.steps) {
+    const location = `${scene.id}#${step.id}`;
+    if (!selection?.omit?.has(location)) {
+      const output = yield* operation(scope, step, location, step);
+      if (output) outputs.set(step.id, output);
     }
-    const context: BusinessStoryStepContext = {
-      scene,
-      step,
-      inputs: liveInputs,
-    };
-    if (target) context.target = target.value;
-    if (parent) context.parent = parent.value;
-    if ('entitlementRef' in step && step.entitlementRef)
-      context.entitlement = resolve(step.entitlementRef).value;
-    if ('basedOn' in step && step.basedOn)
-      context.basedOn = step.basedOn.map((ref) => resolve(ref).value);
-    if ('uses' in step && step.uses) {
-      context.uses = Object.fromEntries(
-        Object.entries(step.uses).map(([name, ref]) => [
-          name,
-          resolve(ref).value,
-        ]),
-      );
-    }
-    if ('pathParameters' in step && step.pathParameters) {
-      context.pathParameters = Object.fromEntries(
-        Object.entries(step.pathParameters).map(
-          ([name, { stepRef, jsonpath }]) => [
-            name,
-            { instance: resolve(stepRef).value, jsonpath },
-          ],
-        ),
-      );
-    }
-
-    const expectedRejection = expectedStoryRejectionStatus(step);
-    const result = yield context;
-    const rejection =
-      result &&
-      typeof result === 'object' &&
-      'kind' in result &&
-      result.kind === 'rejection'
-        ? result
-        : undefined;
-    if (expectedRejection !== undefined) {
-      if (!rejection)
-        throw new Error(
-          `${location}: expected observed rejection ${expectedRejection}`,
-        );
-      if (rejection.status !== expectedRejection)
-        throw new Error(
-          `${location}: observed rejection ${rejection.status}, expected ${expectedRejection}`,
-        );
-    } else if (rejection) {
-      throw new Error(`${location}: unexpected rejection ${rejection.status}`);
-    } else if (step.operation === 'list') {
-      if (!Array.isArray(result))
-        throw new Error(`${location}: expected a list of '${type}' instances`);
-      for (const value of result) requireInstance(value, type, location);
-    } else if (step.operation === 'delete') {
-      if (result !== undefined)
-        throw new Error(`${location}: delete cannot return an instance`);
-      target!.deleted = true;
-    } else if (target && !navigates) {
-      requireInstance(result, type, location);
-      if (result.id !== target.value.id) {
-        throw new Error(
-          `${location}: returned '${result.id}', expected target '${target.value.id}'`,
-        );
-      }
-      // A read or write observes the same resource through a new output alias.
-      target.value = result;
-      outputs.set(step.id, target);
-    } else {
-      outputs.set(
-        step.id,
-        instances.remember(
-          result,
-          type,
-          location,
-          step.operation === 'create' ? parent : undefined,
-          target,
-        ),
-      );
-    }
-    results.push({ sceneId: scene.id, stepId: step.id, result });
     if (selection?.through === location) break;
   }
   return outputs;

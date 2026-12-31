@@ -7,6 +7,7 @@ import {
   type RuleFact,
 } from '@evidence/model-core';
 import {
+  canonicalStepRef,
   equalJsonData,
   isStoryNavigationRead,
   isTimestampText,
@@ -233,9 +234,10 @@ export function createOfflineStorySession(
     const local = ref.startsWith(`${scene.story.id}#`)
       ? ref.slice(scene.story.id.length + 1)
       : ref;
-    const key = local.startsWith('input.')
-      ? scene.bindings[local.slice(6)]
-      : `${scene.id}#${local}`;
+    const key =
+      local.startsWith('input.') && !local.includes('#')
+        ? scene.bindings[local.slice(6)]
+        : canonicalStepRef(scene.id, local);
     return key && (readOrigin.get(key) ?? key);
   }
   const available = new Map<string, BusinessStoryInstance>();

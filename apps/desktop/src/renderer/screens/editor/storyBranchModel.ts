@@ -76,16 +76,16 @@ export function branchContext(
   line: SourceLine,
 ): BranchContext {
   const { sources: set, generated } = storyExecutionIndex(document);
-  const plan = storyExecutionPlan(document, base.id, set);
+  const plan = storyExecutionPlan(document, base.id);
   const op = line.operation;
   let rows: StoryExecutionRow[] = [];
   if (plan && op) {
     const ref = storyExecutionRef(plan, op.ref);
     const at = plan.rows.findIndex((row) => row.ref === ref);
     if (at !== -1) rows = plan.rows.slice(0, at + 1);
-  } else if (plan?.source.type === 'business_story') {
+  } else if (plan?.composite) {
     const before = new Set<string>();
-    for (const scene of plan.source.scenes) {
+    for (const scene of plan.timeline) {
       if (scene.id === line.key) break;
       before.add(scene.id);
     }
@@ -100,7 +100,7 @@ export function branchContext(
     anchor &&
     op.canOmit &&
     parent?.type === 'fulfillment_story' &&
-    (base.id === parent.id || plan?.source.type === 'business_story') &&
+    (base.id === parent.id || plan?.composite) &&
     !Object.keys(parent.inputs).length &&
     !base.composition &&
     !generated.includes(parent.id) &&
@@ -141,7 +141,6 @@ export function branchContext(
             document,
             example.storyId,
             example.atStepId,
-            set,
           );
           if (
             !target ||

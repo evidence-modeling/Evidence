@@ -8,7 +8,7 @@ import {
   type WhatIfTraceInput,
 } from '@evidence/fulfillment';
 import type { StoryExecutionPlan } from '@evidence/model-core';
-import type { DomainModelDocument, StorySet } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import { buildDelivery, storyReplayPolicy } from '@evidence/api';
 import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import {
@@ -86,7 +86,6 @@ function recordedInputs(
  * Fork immediately before its actual dispatch, not from a detached template. */
 export function sceneSimulation(
   document: DomainModelDocument,
-  set: StorySet,
   plan: StoryExecutionPlan,
   options: StoryRehearsalOptions,
   ref: string,
@@ -130,7 +129,6 @@ export function sceneSimulation(
           if (result.data) observed.set(key, result.data);
         },
       },
-      set,
       plan,
     );
   }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
-import { storySources } from '@evidence/model-core';
+import { migrateStorySet, storySources } from '@evidence/model-core';
 import { createAggregateRuntime, rehearseStory } from '../index.js';
 
 const { publisher, chapter, admin, ops, context } = catalogIds;
@@ -193,6 +193,7 @@ it('filters each replayed row, denies missing trusted context and keeps host gra
       },
     ],
   });
+  model.stories = migrateStorySet(set);
   const options = {
     storyId: 'browse',
     asOf,
@@ -202,11 +203,7 @@ it('filters each replayed row, denies missing trusted context and keeps host gra
     canRead: () => true,
   };
   const host = vi.fn(() => true);
-  const run = rehearseStory(
-    model,
-    { ...options, authorizeEntitlement: host },
-    set,
-  );
+  const run = rehearseStory(model, { ...options, authorizeEntitlement: host });
   expect(run.gaps).toEqual([]);
   expect(run.results).toMatchObject([
     { result: [{ id: 'one' }] },
@@ -223,19 +220,15 @@ it('filters each replayed row, denies missing trusted context and keeps host gra
     { canRead: () => false },
   ])
     expect(
-      rehearseStory(
-        model,
-        { ...options, ...patch, authorizeEntitlement: host },
-        set,
-      ).gaps,
+      rehearseStory(model, { ...options, ...patch, authorizeEntitlement: host })
+        .gaps,
     ).toMatchObject([{ code: 'role.forbidden' }]);
   const simulation = { ...options, storyId: 'review' };
-  expect(rehearseStory(model, simulation, set).gaps).toMatchObject([
+  expect(rehearseStory(model, simulation).gaps).toMatchObject([
     { code: 'entitlement_policy_missing' },
   ]);
   expect(
-    rehearseStory(model, { ...simulation, authorizeEntitlement: host }, set)
-      .gaps,
+    rehearseStory(model, { ...simulation, authorizeEntitlement: host }).gaps,
   ).toEqual([]);
   expect(host).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -244,11 +237,15 @@ it('filters each replayed row, denies missing trusted context and keeps host gra
       target: expect.objectContaining({ id: 'one' }),
     }),
   );
+  delete model.stories.find(({ id }) => id === 'review')!.provenance;
+  expect(rehearseStory(model, simulation).gaps).toMatchObject([
+    { code: 'entitlement_policy_missing' },
+  ]);
   expect(
-    rehearseStory(
-      model,
-      { ...simulation, asOf: expires, authorizeEntitlement: host },
-      set,
-    ).gaps,
+    rehearseStory(model, {
+      ...simulation,
+      asOf: expires,
+      authorizeEntitlement: host,
+    }).gaps,
   ).toMatchObject([{ code: 'role.forbidden' }]);
 });

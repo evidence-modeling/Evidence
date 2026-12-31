@@ -49,11 +49,11 @@ export interface AlternativeScope {
 
 export function alternativeScope(
   { document, graph, flows }: Model & Pick<EditorSessionState, 'graph'>,
-  { lines, current, set }: Pick<SourceStories, 'lines' | 'current' | 'set'>,
+  { lines, current }: Pick<SourceStories, 'lines' | 'current' | 'set'>,
   key: string,
 ): AlternativeScope | undefined {
-  const plan = current && storyExecutionPlan(document, current.id, set);
-  if (!plan?.authored) return;
+  const plan = current && storyExecutionPlan(document, current.id);
+  if (!plan) return;
   const at = lines.findIndex((line) => line.key === key);
   if (at < 0) return;
   const flow =
@@ -61,7 +61,7 @@ export function alternativeScope(
   const choices: ReceiptChoice[] = [];
   const labels = new Map<string, string>();
   const requests: AlternativeScope['requests'] = [];
-  const nested = flow ? undefined : storyScenarioStep(graph, flows, set);
+  const nested = flow ? undefined : storyScenarioStep(graph, flows);
   let boundary: string | undefined;
   for (const [index, { operation }] of lines.entries()) {
     if (!operation) continue;

@@ -172,7 +172,7 @@ export function bindStoryFlowsToRoutes(
         exception,
       } = journey
         ? resolveJourney(model, journey.id)
-        : resolveStory(model, story.id));
+        : resolveStory(model, story.id, stories));
     } catch (error) {
       if (journey) return; // Invalid draft journeys are reported by model validation.
       // The prefix is unknown. Show local authored steps and the broken anchor on each gap.

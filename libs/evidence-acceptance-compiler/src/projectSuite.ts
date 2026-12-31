@@ -222,12 +222,12 @@ export function projectAcceptanceTests(
     domainStories,
   } = storyExecutionIndex(model);
   const compositions = storyCompositions(model);
-  const plans = storyExecutionPlans(model, set);
+  const plans = storyExecutionPlans(model);
   const byId = new Map(plans.map((plan) => [plan.storyId, plan]));
   const queries = readStories.filter(({ id }) => {
     const plan = byId.get(id);
     return (
-      plan?.authored &&
+      plan &&
       plan.route === 'query' &&
       (storyId === undefined || id === storyId)
     );
@@ -240,10 +240,7 @@ export function projectAcceptanceTests(
   // complete source set, including inline operations and per-call overrides.
   const selectedRoute = (id: string) => {
     const plan = byId.get(id);
-    if (
-      plan?.authored &&
-      (storyId === undefined || id === storyId || providers?.has(id))
-    )
+    if (plan && (storyId === undefined || id === storyId || providers?.has(id)))
       return plan.route;
     return undefined;
   };
@@ -388,7 +385,7 @@ export function projectAcceptanceTests(
   const businessReadiness: StoryReadinessReport[] = [];
   const scenes: AcceptanceFlow[] = [];
   const denials: AcceptanceFlow[] = [];
-  const rules = !readinessOnly && validation.valid ? ruleCases(model, set) : [];
+  const rules = !readinessOnly && validation.valid ? ruleCases(model) : [];
   const casesByRoute = Map.groupBy(
     rules,
     ({ target }) => byId.get(target.rootId)!.route,
@@ -399,7 +396,7 @@ export function projectAcceptanceTests(
     const sceneRules = casesByRoute.get('scenes') ?? [];
     for (const plan of scenePlans) {
       if (
-        plan.source.type === 'fulfillment_story' &&
+        !plan.composite &&
         plan.rows.some(
           ({ step }) => 'operation' in step && step.operation === 'issue',
         ) &&

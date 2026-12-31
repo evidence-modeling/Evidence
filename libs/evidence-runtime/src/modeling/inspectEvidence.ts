@@ -170,13 +170,13 @@ type SourceFocus = Extract<Page, { view: 'sources' }>['focus'];
 
 export function inspectStorySources(
   graph: DomainGraph,
-  { flow, steps }: SourcePath,
+  { flow, steps, plan }: SourcePath,
   selected: SourceStep | undefined,
   upstream: boolean,
   refs: References,
   include: (name: string) => boolean,
 ) {
-  const journey = flow.type === 'business_story' && flow.assembly;
+  const journey = flow.composition;
   const flowRef = refs.issue(journey ? 'journey' : 'story', flow.id);
   const items: Items<'sources'> = [];
   const scope = selected && new Set([selected.ref]);
@@ -184,10 +184,10 @@ export function inspectStorySources(
     for (const key of scope)
       for (const parent of steps.get(key)!.dependencies)
         if (steps.has(parent)) scope.add(parent);
-  if (!selected && flow.type === 'business_story')
-    for (const scene of flow.scenes) {
+  if (!selected && plan.composite)
+    for (const scene of plan.timeline) {
       const field = `scenes.${scene.id}.text`;
-      if (scene.kind === 'narrative' && include(field))
+      if (scene.text !== undefined && include(field))
         items.push({
           ref: flowRef,
           field,

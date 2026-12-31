@@ -15,7 +15,6 @@ import {
   projectModelStories,
   type StoryExecutionPlan,
   type StoryExecutionRow,
-  storyExecutionIndex,
   storyExecutionPlans,
   type FlowReadinessInput,
   type StoryScene,
@@ -103,14 +102,12 @@ export function projectStoryReports(
   selection?: { targetFlow?: string },
   execution?: StoryExecutionInputs,
 ): StoryReports {
-  const { sources } = storyExecutionIndex(model);
   const plans = new Map(
-    storyExecutionPlans(model, sources)
+    storyExecutionPlans(model)
       .filter(
         (p) =>
-          p.authored &&
-          (selection?.targetFlow === undefined ||
-            p.storyId === selection.targetFlow),
+          selection?.targetFlow === undefined ||
+          p.storyId === selection.targetFlow,
       )
       .map((p) => [p.storyId, p]),
   );
@@ -152,6 +149,11 @@ export function projectStoryReports(
   const replay = (plan: StoryExecutionPlan): Replay => {
     const { source } = plan;
     const graph = plan.route === 'graph';
+    const graphResources = new Set(
+      plan.rows
+        .filter((row) => 'entityRef' in row.step)
+        .map((row) => row.sceneId),
+    );
     const rows = new Map(plan.rows.map((row) => [row.ref, row]));
     const observed = graph
       ? undefined
@@ -165,7 +167,6 @@ export function projectStoryReports(
         ...policy(plan),
         onStep: observed?.onStep,
       },
-      sources,
       plan,
     );
     const facts = observed?.project(run) ?? projected.get(source.id);
@@ -176,21 +177,25 @@ export function projectStoryReports(
     );
     return {
       ...run,
-      ...(source.type === 'business_story'
+      ...(plan.composite
         ? {
-            timeline: source.scenes.map((scene) => ({
+            timeline: plan.timeline.map((scene) => ({
               id:
-                scene.kind === 'narrative' || !graph
+                scene.text !== undefined || !graph
                   ? scene.id
-                  : scene.kind === 'domain'
-                    ? scene.storyRef
+                  : graphResources.has(scene.id)
+                    ? scene.storyId
                     : source.id,
               sectionId: scene.sectionId,
               title: scene.title,
-              ...(scene.kind === 'narrative' && { text: scene.text }),
+              ...(scene.text !== undefined && { text: scene.text }),
             })),
           }
-        : { contextLabel: label(source.contextRef) }),
+        : {
+            contextLabel: label(
+              source.contextRef ?? plan.rows[0]?.contextRef ?? source.id,
+            ),
+          }),
       steps: run.steps.map(({ sceneId, stepId }) => {
         const ref = canonicalStepRef(sceneId, stepId);
         const row = rows.get(ref);
@@ -200,7 +205,7 @@ export function projectStoryReports(
         let links =
           bindings.get(canonicalStepRef(row.storyId, row.stepId)) ?? [];
         // A template lists all uses; an invocation must not borrow a sibling's binding.
-        if (source.type === 'business_story')
+        if (plan.composite)
           links = links.filter(
             ({ use }) =>
               use.businessStoryId === source.id && use.sceneId === row.sceneId,

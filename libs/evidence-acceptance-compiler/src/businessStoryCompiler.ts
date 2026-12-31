@@ -59,7 +59,6 @@ import type {
   RuleObserver,
 } from './types.js';
 
-type Source = StorySet[keyof StorySet][number];
 type Observer = NonNullable<StoryRehearsalOptions['onStep']>;
 type Producer = AcceptanceStep | DomainSeed;
 
@@ -88,32 +87,16 @@ interface SceneCompilation {
 }
 
 function missingInputs(
-  story: Source,
-  set: StorySet,
+  plan: StoryExecutionPlan,
   message: string,
 ): StoryReadinessReport {
-  const scenes =
-    story.type === 'business_story'
-      ? story.scenes.flatMap((scene) => {
-          if (scene.kind === 'narrative') return [];
-          const systems =
-            scene.kind === 'domain'
-              ? set.domainStories
-              : set.fulfillmentStories;
-          return [
-            {
-              id: scene.id,
-              story: systems.find((s) => s.id === scene.storyRef)!,
-            },
-          ];
-        })
-      : [{ id: story.id, story }];
-  const items = scenes.flatMap(({ id, story }) =>
-    story.steps.map((step) => ({ id, step })),
+  const story = plan.source;
+  const items = plan.rows.flatMap(({ sceneId: id, step }) =>
+    'operation' in step ? [{ id, step }] : [],
   );
   return {
     storyId: story.id,
-    ...(story.type !== 'business_story' && { template: true }),
+    ...(!plan.composite && { template: true }),
     totalSteps: items.length,
     compiledPrefixLength: 0,
     fullyReady: false,
@@ -206,7 +189,7 @@ export function compileSceneFlow(
   if (plan.diagnostics.length)
     return compilerFail(source.id, plan.diagnostics[0]!.message);
   let position = 0;
-  const business = source.type === 'business_story';
+  const business = plan.composite;
   const steps: AcceptanceStep[] = [];
   const cases = new Map<string, StoryCase>();
   const lineage = createStoryLineage(cases);
@@ -214,10 +197,7 @@ export function compileSceneFlow(
   const flow: AcceptanceFlow = {
     id: source.id,
     origin: 'authored',
-    storyKind:
-      source.type === 'fulfillment_story'
-        ? (source.kind ?? 'primary')
-        : 'primary',
+    storyKind: source.kind ?? 'primary',
     tier: 'happy',
     tags: source.tags,
     domainSeeds: [],
@@ -257,13 +237,10 @@ export function compileSceneFlow(
       );
     return business ? row.instanceId : row.ref;
   };
-  let templates: ReadonlyMap<string, string>;
   const onPrepared: StoryRehearsalOptions['onPrepared'] = (
     supplied,
-    templateIds,
     runtime,
   ) => {
-    templates = templateIds;
     probes?.checkpoint(runtime);
     if (!supplied || !Object.keys(supplied).length) return;
     const aggregates = aggregateTree(model);
@@ -321,11 +298,23 @@ export function compileSceneFlow(
     for (const id of byId.keys()) add(id);
     flow.domainSeeds = [...lineage.seeds.values()];
   };
+  const projected = business
+    ? new Map(
+        set.businessStories
+          .find((story) => story.id === source.id)
+          ?.scenes.flatMap((scene) =>
+            scene.kind === 'narrative'
+              ? []
+              : [[scene.id, scene.storyRef] as const],
+          ),
+      )
+    : undefined;
   function operationOf(
     { scene, step }: BusinessStoryStepContext,
     commandRouteId?: string,
   ) {
-    const storyId = templates.get(scene.story.id) ?? scene.story.id;
+    const template = projected?.get(scene.id);
+    const storyId = template ?? scene.story.id;
     const domain =
       'entityRef' in step && domainStories.find((s) => s.id === storyId);
     const operation = domain && domain.steps.find((s) => s.id === step.id);
@@ -691,13 +680,12 @@ export function compileSceneFlow(
         );
       },
     },
-    set,
     plan,
   );
   if (!replay.passed) {
     const gap = replay.gaps[0]!;
     if (gap.code === 'input_missing')
-      return { readiness: missingInputs(source, set, gap.message) };
+      return { readiness: missingInputs(plan, gap.message) };
     return compilerFail(
       [source.id, gap.sceneId, gap.stepId].filter(Boolean).join('#'),
       gap.message,

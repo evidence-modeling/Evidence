@@ -313,16 +313,10 @@ describe('offline rehearsal', () => {
     });
   });
 
-  it('does not use a kind hint to resolve a duplicate root ID', () => {
+  it('refuses duplicate root IDs even when the operations differ', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    set.domainStories.push({
-      ...storySources(createCatalogModel()).domainStories[0]!,
-      id: 'payment',
-    });
-    expect(
-      rehearseStory(model, { storyId: 'payment', kind: 'fulfillment' }, set),
-    ).toMatchObject({
+    model.stories.push({ ...createCatalogModel().stories[0]!, id: 'payment' });
+    expect(rehearseStory(model, { storyId: 'payment' })).toMatchObject({
       passed: false,
       results: [],
       gaps: [{ code: 'story_unavailable' }],

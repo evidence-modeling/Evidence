@@ -33,7 +33,7 @@ export function sceneCounterexamples(
     context: BusinessStoryStepContext,
   ) => AcceptanceStep['route'] | undefined,
 ) {
-  const business = plan.source.type === 'business_story';
+  const business = plan.composite;
   const stepRef = (ref: string) => (business ? `${plan.storyId}/${ref}` : ref);
   const outputRef = (key: string) =>
     key.startsWith('input.') && !key.includes('#')

@@ -5,11 +5,7 @@ import {
   WhatIfDispatchError,
   type WhatIfTriggerEvaluation,
 } from '@evidence/fulfillment';
-import {
-  storyExecutionPlan,
-  storyExecutionIndex,
-  whatIfRulesForStep,
-} from '@evidence/model-core';
+import { storyExecutionPlan, whatIfRulesForStep } from '@evidence/model-core';
 import { verifyStory } from './simulation.js';
 import {
   readWorkspaceJson,
@@ -54,9 +50,8 @@ function omissionTrial(
 ) {
   const { graph } = reader.index;
   const model = graph.document;
-  const set = storyExecutionIndex(model).sources;
-  const plan = storyExecutionPlan(model, flowId, set);
-  if (!plan?.authored) throw Error('FLOW_NOT_FOUND');
+  const plan = storyExecutionPlan(model, flowId);
+  if (!plan) throw Error('FLOW_NOT_FOUND');
   const entities = new Map<string, string>();
   for (const { ref, step, entityRef } of plan.rows)
     if ('workObjectRef' in step || step.operation === 'issue')
@@ -66,7 +61,7 @@ function omissionTrial(
     if (!entityRef) throw Error('STEP_NOT_FOUND');
     return { stepRef, entityRef };
   });
-  const replay = verifyStory(root, model, flowId, undefined, refs, set, plan);
+  const replay = verifyStory(root, model, flowId, undefined, refs, plan);
   const gaps = replay.gaps.filter(({ code }) => code !== 'missing_evidence');
   if (!omit.length || replay.gaps.length - gaps.length !== omit.length)
     throw Error(gaps[0]?.message ?? 'EXECUTABLE_HYPOTHESIS_REQUIRED');

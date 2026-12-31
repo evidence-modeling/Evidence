@@ -254,10 +254,7 @@ export function collectStoryReceipts(
       {
         flowId: plan.storyId,
         flowTitle: plan.title,
-        kind:
-          plan.source.type === 'fulfillment_story'
-            ? (plan.source.kind ?? 'primary')
-            : 'primary',
+        kind: plan.source.kind ?? 'primary',
         involvedContextRefs: [],
         involvedRoleRefs: [],
         fixtures,

@@ -3,7 +3,6 @@ import {
   previewJourneyStep,
   storyExecutionPlan,
   storyScenarioStep,
-  storyExecutionIndex,
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import {
@@ -105,7 +104,6 @@ export class StoryReader {
   readonly step;
   readonly scenario;
   private readonly plan;
-  private readonly sources;
 
   constructor(
     document: DomainModelDocument,
@@ -114,9 +112,8 @@ export class StoryReader {
     const index = createStoryIndex(document);
     this.index = index;
     this.read = recent(12, (flowId: string) => index.read(flowId));
-    this.sources = storyExecutionIndex(document).sources;
     const planFor = recent(12, (flowId: string) =>
-      storyExecutionPlan(document, flowId, this.sources),
+      storyExecutionPlan(document, flowId),
     );
     this.plan = planFor;
     const project = storyScenarioStep(index.graph, index.flows);
@@ -127,8 +124,7 @@ export class StoryReader {
         if (flow.source !== 'structural') throw Error('STEP_NOT_FOUND');
         return { flow, step, title: flow.flowTitle, issued: false };
       }
-      if (!plan.authored || plan.diagnostics.length)
-        throw Error('STEP_NOT_FOUND');
+      if (plan.diagnostics.length) throw Error('STEP_NOT_FOUND');
       // An expanded journey may still be displayed by its graph refs, even
       // though bindings require the scene engine. Never guess a template alias.
       const projected =
@@ -152,7 +148,6 @@ export class StoryReader {
         const baseline = rehearsePlan(
           document,
           { ...options, through: row.ref },
-          this.sources,
           plan,
         );
         return {
@@ -164,7 +159,6 @@ export class StoryReader {
       }
       const { observed, issued, scene } = sceneSimulation(
         document,
-        this.sources,
         plan,
         options,
         row.ref,
@@ -212,12 +206,11 @@ export class StoryReader {
   ): StorySimulation {
     const plan = this.plan(flowId);
     if (
-      plan
-        ? !plan.authored
-        : scope === 'authored' ||
-          !this.index.flows.some(
-            (f) => f.flowId === flowId && f.source === 'structural',
-          )
+      !plan &&
+      (scope === 'authored' ||
+        !this.index.flows.some(
+          (f) => f.flowId === flowId && f.source === 'structural',
+        ))
     )
       throw Error('FLOW_NOT_FOUND');
     if (triggerId === undefined)
@@ -243,7 +236,6 @@ export class StoryReader {
           ...simulationOptions(this.root, document, plan),
           omit: [trigger.stepRef],
         },
-        this.sources,
         plan,
       );
       return { triggers, evaluation: { trigger, ...replay, ruleOutcomes: [] } };

@@ -1,25 +1,16 @@
 import {
-  executeBusinessStorySync,
-  executeSystemStorySceneSync,
+  executeStoryRowsSync,
   simulationRefs,
   storyExecutionPlan,
-  storyExecutionIndex,
   type StoryExecutionPlan,
   type BusinessStoryStepContext,
   type BusinessStoryStepResult,
-  type CompiledSystemStoryScene,
 } from '@evidence/model-core';
-import {
-  canonicalStepRef,
-  type DomainModelDocument,
-  type StorySet,
-} from '@evidence/schema';
+import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import type { FulfillmentRuntime } from '../runtime/types.js';
 import type { OfflineIssue } from './offlineLineage.js';
-import { rehearseAggregate } from './aggregateScenario.js';
 import { materializeOfflineStory } from './offlineLineage.js';
 import {
-  assertObservedResponse,
   createOfflineStorySession,
   StoryExecutionGap,
   type OfflineStepEffects,
@@ -27,17 +18,14 @@ import {
 } from './offlineStorySession.js';
 import { evaluateGraphScenario } from './graphScenario.js';
 
-export type StoryRehearsalKind = 'business' | 'domain' | 'fulfillment';
 export interface StoryRehearsalOptions extends OfflineStoryOptions {
   storyId: string;
-  kind?: StoryRehearsalKind;
   /** Inclusive scene#step boundary, or the resolved occurrence ref on a graph. */
   through?: string;
   /** Issuance occurrences to leave out of an isolated simulation. */
   omit?: readonly string[];
   onPrepared?: (
     inputs: OfflineStoryOptions['inputs'],
-    templateIds: ReadonlyMap<string, string>,
     runtime: FulfillmentRuntime,
   ) => void;
   /** Observe the graph engine without switching it to scene execution. */
@@ -91,30 +79,23 @@ function emptyRehearsal(storyId: string): StoryRehearsal {
 export function rehearseStory(
   model: DomainModelDocument,
   options: StoryRehearsalOptions,
-  set?: StorySet,
 ): StoryRehearsal {
-  const { storyId, kind } = options;
+  const { storyId } = options;
+  let plan: StoryExecutionPlan | undefined;
   try {
-    set ??= storyExecutionIndex(model).sources;
+    plan = storyExecutionPlan(model, storyId);
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     const result = emptyRehearsal(storyId);
     result.gaps.push({ code: 'story_unavailable', message: error.message });
     return result;
   }
-  const plan = storyExecutionPlan(model, storyId, set);
-  return rehearsePlan(
-    model,
-    options,
-    set,
-    kind && plan?.source.type !== `${kind}_story` ? undefined : plan,
-  );
+  return rehearsePlan(model, options, plan);
 }
 
 export function rehearsePlan(
   model: DomainModelDocument,
   options: StoryRehearsalOptions & { simulatedRefs?: ReadonlySet<string> },
-  set: StorySet,
   execution: StoryExecutionPlan | undefined,
   observe?: (
     context: BusinessStoryStepContext,
@@ -132,12 +113,15 @@ export function rehearsePlan(
     return result;
   }
   const { source } = execution;
-  let { through } = options;
+  // Unmarked compositions are simulations, not recorded authorization.
+  const simulatedStory =
+    source.provenance === 'simulation' ||
+    (execution.composite && source.provenance === undefined);
+  const { through } = options;
   let omit = options.omit?.length ? new Set(options.omit) : undefined;
-  if (execution.narrativeOnly && through === undefined && !omit) {
+  if (through === undefined && !omit && execution.narrativeOnly) {
     result.status = 'narrative_only';
-    if ('provenance' in source && source.provenance === 'simulation')
-      result.provenance = 'simulation';
+    if (simulatedStory) result.provenance = 'simulation';
     result.gaps.push({
       code: 'no_steps',
       message: '故事只有叙述，没有可验证的系统步骤。',
@@ -149,6 +133,10 @@ export function rehearsePlan(
   let executing = false;
   try {
     const graph = execution.route === 'graph';
+    const diagnostic =
+      through === undefined ? execution.diagnostics[0] : undefined;
+    if (diagnostic)
+      throw new StoryExecutionGap(diagnostic.code, diagnostic.message);
     if (
       graph &&
       !options.asOf &&
@@ -165,36 +153,11 @@ export function rehearsePlan(
       !options.actorForStep &&
       !options.useActorSlots
     )
-      return graphReplay(model, set, execution, result, options, omit);
-    // Later scenes must not demand external inputs or materialize a second
-    // instance of a shared template before the selected step is reached.
-    let selected = source;
-    if (!graph && through !== undefined && source.type === 'business_story') {
-      const boundary = source.scenes.findIndex((scene) =>
-        options.through?.startsWith(`${scene.id}#`),
-      );
-      if (boundary < 0)
-        throw new StoryExecutionGap('step_unavailable', '所选步骤不在故事中。');
-      if (boundary < source.scenes.length - 1) {
-        const scenes = source.scenes.slice(0, boundary + 1);
-        const inputs: Record<string, string> = {};
-        for (const scene of scenes) {
-          if (scene.kind === 'narrative') continue;
-          for (const ref of Object.values(scene.bindings)) {
-            if (!ref.startsWith('input.')) continue;
-            const name = ref.slice(6);
-            inputs[name] = source.inputs[name]!;
-          }
-        }
-        selected = { ...source, scenes, inputs };
-      }
-    }
-    const available = materializeOfflineStory(execution, selected, options);
-    const { story } = available;
+      return graphReplay(model, execution, result, options, omit);
+    const available = materializeOfflineStory(execution, options);
     // Host hooks require the offline session. Translate graph identities only at
     // the planner boundary; never select a repeated provider by its bare ID.
     if (graph) graphLocations = new Map();
-    let reached = false;
     let skipped = 0;
     const localOmissions = graph && omit ? new Set<string>() : omit;
     for (const occurrence of available.rows) {
@@ -217,15 +180,8 @@ export function rehearsePlan(
         if (graph) localOmissions!.add(ref);
       }
       result.steps.push({ sceneId, stepId: step.id });
-      if (through === identity) {
-        through = ref;
-        reached = true;
-        break;
-      }
     }
     omit = localOmissions;
-    if (through !== undefined && !reached)
-      throw new StoryExecutionGap('step_unavailable', '所选步骤不在故事中。');
     if (omit) {
       if (omit.size !== options.omit?.length || skipped !== omit.size)
         throw invalidOmission();
@@ -237,20 +193,12 @@ export function rehearsePlan(
       available.options,
       available.issues,
       simulated,
-      source.type === 'business_story' && source.provenance === 'simulation'
-        ? source.id
-        : undefined,
+      execution.composite && simulatedStory ? source.id : undefined,
     );
-    const inputs = session.inputInstances(story.inputs);
-    const simulatedStory =
-      'provenance' in story && story.provenance === 'simulation';
+    const inputs = session.inputInstances(available.declarations);
     if (simulatedStory) result.provenance = 'simulation';
     session.loadSeeds();
-    options.onPrepared?.(
-      available.options.inputs,
-      available.templateIds,
-      session.fulfillment,
-    );
+    options.onPrepared?.(available.options.inputs, session.fulfillment);
     const handle = (context: BusinessStoryStepContext) => {
       cursor.context = context;
       const effects: OfflineStepEffects = {};
@@ -293,8 +241,7 @@ export function rehearsePlan(
         !!omit ||
         simulatedStory ||
         options.simulatedRefs?.has(ref) ||
-        (scene.story.type === 'fulfillment_story' &&
-          scene.story.provenance === 'simulation') ||
+        scene.story.provenance === 'simulation' ||
         ('provenance' in step && step.provenance === 'simulation') ||
         dependencies.some(
           (dependency) => dependency && simulated.has(dependency.id),
@@ -316,7 +263,7 @@ export function rehearsePlan(
         ...(isSimulated && { provenance: 'simulation' }),
       });
       options.onStep?.(context, value, {
-        storyId: available.templateIds.get(scene.story.id) ?? scene.story.id,
+        storyId: scene.story.id,
         issue,
         effects,
         runtime: session.fulfillment,
@@ -324,30 +271,14 @@ export function rehearsePlan(
       delete cursor.context;
       return value;
     };
-    const selection = { through, omit };
     executing = true;
-    if (story.type === 'business_story') {
-      executeBusinessStorySync(
-        available.set,
-        storyId,
-        inputs,
-        handle,
-        selection,
-      );
-    } else {
-      const scene = {
-        id: storyId,
-        storyRef: storyId,
-        sectionId: storyId,
-        title: story.title,
-        bindings: {},
-      };
-      const compiled: CompiledSystemStoryScene =
-        story.type === 'domain_story'
-          ? { ...scene, kind: 'domain', story }
-          : { ...scene, kind: 'fulfillment', story };
-      executeSystemStorySceneSync(compiled, inputs, handle, selection);
-    }
+    executeStoryRowsSync(
+      available.rows,
+      available.declarations,
+      inputs,
+      handle,
+      omit,
+    );
     if (!omit && result.results.length === 0)
       result.gaps.push({
         code: 'no_steps',
@@ -407,7 +338,6 @@ function finish(result: StoryRehearsal) {
 
 function graphReplay(
   model: DomainModelDocument,
-  set: StorySet,
   plan: StoryExecutionPlan,
   result: StoryRehearsal,
   options: StoryRehearsalOptions,
@@ -415,74 +345,53 @@ function graphReplay(
 ) {
   const { source: story, storyId: ref } = plan;
   const { through } = options;
-  if (story.type === 'business_story') {
-    if (story.assembly?.status === 'NEEDS_REBIND') {
-      result.gaps.push({
-        code: 'unavailable_journey',
-        message: '故事需要重新绑定后才能演练。',
-      });
-      return result;
-    }
-    for (const prerequisite of story.assembly?.prerequisites ?? []) {
-      const domain = set.domainStories.find(({ id }) => id === prerequisite);
-      if (!domain) continue; // Fulfillment prerequisites are part of the resolved lineage below.
-      const aggregate = storyExecutionIndex(model).domainStories.find(
-        ({ id }) => id === prerequisite,
+  if (story.composition?.status === 'NEEDS_REBIND')
+    throw new StoryExecutionGap(
+      'unavailable_journey',
+      '故事需要重新绑定后才能演练。',
+    );
+  if (story.composition?.prerequisites?.length) {
+    const { rows, diagnostics } = plan;
+    const problem = diagnostics[0];
+    if (problem) throw new StoryExecutionGap(problem.code, problem.message);
+    // Each resource prerequisite owns an isolated store. Graph issues follow
+    // these rows and are replayed by the lineage engine below.
+    let index = 0;
+    while (index < rows.length && 'entityRef' in rows[index]!.step) {
+      const start = index;
+      const sceneId = rows[start]!.storyId;
+      do {
+        const row = rows[index++]!;
+        if (row.ref === through) break;
+      } while (
+        rows[index]?.storyId === sceneId &&
+        'entityRef' in rows[index]!.step
       );
-      if (!aggregate)
-        throw new StoryExecutionGap(
-          'domain_prerequisite_failed',
-          `缺少领域前提 '${prerequisite}'。`,
-        );
-      const boundary =
-        through === undefined
-          ? -1
-          : aggregate.steps.findIndex(
-              (step) => canonicalStepRef(prerequisite, step.id) === through,
-            );
-      const runs = rehearseAggregate(
+      const session = createOfflineStorySession(
         model,
-        boundary < 0
-          ? aggregate
-          : { ...aggregate, steps: aggregate.steps.slice(0, boundary + 1) },
+        { useActorSlots: true },
+        new Map(),
+        new Set(),
       );
-      for (const { step, result: actual } of runs) {
-        result.steps.push({ sceneId: prerequisite, stepId: step.id });
-        try {
-          assertObservedResponse(
-            step,
-            actual.ok && step.operation === 'delete'
-              ? undefined
-              : actual.values,
-          );
-        } catch (error) {
-          if (!(error instanceof StoryExecutionGap)) throw error;
-          result.status = error.status;
-          result.gaps.push({
-            code: error.code,
-            message: error.message,
-            sceneId: prerequisite,
-            stepId: step.id,
-          });
-          return result;
-        }
-        result.results.push({
-          sceneId: prerequisite,
-          stepId: step.id,
-          result: !actual.ok
-            ? { kind: 'rejection', status: actual.status, data: actual.values }
-            : step.operation === 'delete'
-              ? undefined
-              : actual.id === undefined
-                ? actual.values.items.map((data) => ({
-                    id: data.id,
-                    type: step.entityRef,
-                    data,
-                  }))
-                : { id: actual.id, type: step.entityRef, data: actual.values },
+      try {
+        executeStoryRowsSync(rows.slice(start, index), {}, {}, (context) => {
+          const stepId = context.step.id;
+          result.steps.push({ sceneId, stepId });
+          const value = session.handle(context, {});
+          result.results.push({ sceneId, stepId, result: value });
+          return value;
         });
+      } catch (error) {
+        if (!(error instanceof StoryExecutionGap)) throw error;
+        result.status = error.status;
+        result.gaps.push({
+          code: error.code,
+          message: error.message,
+          ...result.steps.at(-1),
+        });
+        return result;
       }
-      if (boundary >= 0) {
+      if (rows[index - 1]!.ref === through) {
         if (omit) throw invalidOmission();
         return finish(result);
       }
@@ -504,13 +413,14 @@ function graphReplay(
   )
     throw invalidOmission();
   const simulated = simulationRefs(lineage);
+  const root = story.composition?.rootStoryRef;
   const allSimulated =
     !!omit ||
-    ('provenance' in story && story.provenance === 'simulation') ||
-    (story.type === 'business_story' &&
-      set.fulfillmentStories.find(
-        ({ id }) => id === story.assembly?.rootStoryRef,
-      )?.provenance === 'simulation');
+    story.provenance === 'simulation' ||
+    (root !== undefined &&
+      (story.provenance === undefined ||
+        model.stories.find(({ id }) => id === root)?.provenance ===
+          'simulation'));
   if (allSimulated) result.provenance = 'simulation';
   result.steps.push(
     ...steps.map(({ ref: stepId }) => ({ sceneId: ref, stepId })),

@@ -302,10 +302,8 @@ export function useSourceStories(
         : chosen || root;
   const plan = useMemo(
     () =>
-      candidate
-        ? storyExecutionPlan(state.document, candidate.id, set)
-        : undefined,
-    [candidate, state.document, set],
+      candidate ? storyExecutionPlan(state.document, candidate.id) : undefined,
+    [candidate, state.document],
   );
   const expanded = useMemo(
     () =>
@@ -412,7 +410,7 @@ export function useSourceStories(
       flow && ref && source.type === 'business_story' && source.assembly
         ? source === current
           ? plan
-          : storyExecutionPlan(state.document, source.id, set)
+          : storyExecutionPlan(state.document, source.id)
         : undefined;
     const key = execution && ref ? storyExecutionRef(execution, ref) : ref;
     const sequence =
@@ -468,7 +466,7 @@ export function useSourceStories(
               byId,
               state.graph,
               state.flows?.find((flow) => flow.flowId === source.id),
-              storyExecutionPlan(state.document, source.id, set),
+              storyExecutionPlan(state.document, source.id),
             );
       const target = candidates.find(
         (line) =>

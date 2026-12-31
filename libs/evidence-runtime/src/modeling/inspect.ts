@@ -182,13 +182,8 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
         provenance: s.provenance,
       });
     }
-    for (const { source: story, authored } of sources.plans) {
-      if (
-        !authored ||
-        rows.has(story.id) ||
-        (story.type === 'business_story' && story.assembly)
-      )
-        continue;
+    for (const { source: story } of sources.plans) {
+      if (rows.has(story.id) || story.composition) continue;
       add({
         key: story.id,
         kind: 'story',
@@ -431,11 +426,7 @@ export async function inspect(
         value,
       }));
   if (path && args.view === 'sources') {
-    if (
-      path.flow.type === 'business_story' &&
-      path.flow.assembly?.status === 'NEEDS_REBIND'
-    )
-      return stale;
+    if (path.flow.composition?.status === 'NEEDS_REBIND') return stale;
     const evidence = inspectStorySources(
       storyIndex().graph,
       path,

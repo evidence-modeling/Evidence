@@ -1655,11 +1655,7 @@ export async function openModelingWorkspace(
           const source = refs.sourceStories(doc, base).occurrence(key);
           if (source) {
             const { path, item } = source;
-            if (
-              path.flow.type === 'business_story' &&
-              path.flow.assembly?.status === 'NEEDS_REBIND'
-            )
-              return;
+            if (path.flow.composition?.status === 'NEEDS_REBIND') return;
             return {
               kind: 'step',
               flowId: path.flow.id,
@@ -1702,11 +1698,7 @@ export async function openModelingWorkspace(
         if (live?.contexts !== 'all') return;
         if (ref.kind === 'journey' || ref.kind === 'story') {
           const flow = refs.sourceStories(doc, base).root(key)?.source;
-          if (
-            flow &&
-            (ref.kind === 'journey') ===
-              (flow.type === 'business_story' && !!flow.assembly)
-          )
+          if (flow && (ref.kind === 'journey') === !!flow.composition)
             return { kind: 'flow', flowId: key, title: flow.title };
         }
         if (ref.kind === 'rule') {
@@ -1762,7 +1754,7 @@ export async function openModelingWorkspace(
         const plan = sources.root(flowId);
         if (!plan) return;
         const flow = plan.source;
-        const journey = flow.type === 'business_story' && flow.assembly;
+        const journey = flow.composition;
         const target = stepRef && storyExecutionRef(plan, stepRef);
         const row =
           target === undefined

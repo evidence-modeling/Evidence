@@ -7,7 +7,6 @@ export {
   rehearsePlan,
   type StoryRehearsal,
   type StoryRehearsalGap,
-  type StoryRehearsalKind,
   type StoryRehearsalOptions,
   type StoryRehearsalResult,
 } from './scenario/rehearseStory.js';

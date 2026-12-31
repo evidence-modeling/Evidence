@@ -84,28 +84,26 @@ export function replayFlowsFor(
     candidate instanceof SourceStories
       ? candidate.plans
       : storyExecutionPlans(candidate);
-  const helpers = new Set<string>();
-  for (const { authored, storyId } of plans)
-    if (!authored && affected.has(storyId)) helpers.add(storyId);
   const bound = new Set<string>();
   const stories = [];
   const journeys = [];
   for (const plan of plans) {
-    const { authored, source } = plan;
-    if (!authored || source.type !== 'business_story') continue;
+    const { source } = plan;
+    if (!plan.composite) continue;
     if (
       !affected.has(source.id) &&
-      (!helpers.size || !plan.rows.some(({ storyId }) => helpers.has(storyId)))
+      !plan.rows.some(({ storyId }) => affected.has(storyId))
     )
       continue;
     const { id, title } = source;
     for (const { storyId } of plan.rows) bound.add(storyId);
-    if (source.assembly) journeys.push({ kind: 'journey' as const, id, title });
+    if (source.composition)
+      journeys.push({ kind: 'journey' as const, id, title });
     else stories.push({ kind: 'story' as const, id, title });
   }
   // Input fragments run in their actual scenes unless explicitly required alone.
-  for (const { authored, source } of plans) {
-    if (!authored || source.type === 'business_story') continue;
+  for (const { composite, source } of plans) {
+    if (composite) continue;
     const { id, title, inputs } = source;
     if (
       affected.has(id) &&
@@ -322,8 +320,7 @@ function runRehearsal(
     const { flow, plan } = path;
     if (
       (args.ref.kind === 'journey' || args.ref.kind === 'story') &&
-      (args.ref.kind === 'journey') !==
-        (flow.type === 'business_story' && !!flow.assembly)
+      (args.ref.kind === 'journey') !== !!flow.composition
     )
       return denied('演练引用不可用。');
     const diagnostic = plan.diagnostics[0];
@@ -357,7 +354,7 @@ function runRehearsal(
       // Use the same transport slots as acceptance only for explicitly simulated stories.
       useActorSlots:
         plan.route !== 'graph' &&
-        flow.type === 'business_story' &&
+        plan.composite &&
         flow.provenance === 'simulation',
       authorizeEntitlement,
     } as const;
@@ -436,7 +433,6 @@ function runRehearsal(
             ? observe
             : undefined,
       },
-      sourcesIndex.set,
       plan,
     );
     includesSimulation ||=
@@ -468,7 +464,7 @@ function runRehearsal(
       if (gaps.some(({ code }) => code === 'unsupported_what_if'))
         return denied('只能省略所选演练范围内的签发凭证。');
       if (gaps.some(({ code }) => code === 'missing_evidence')) {
-        const baseline = rehearsePlan(doc, options, sourcesIndex.set, plan);
+        const baseline = rehearsePlan(doc, options, plan);
         for (const item of baseline.results) {
           const id = `${item.sceneId}#${item.stepId}`;
           const ref = refOf(item.sceneId, item.stepId);
@@ -549,9 +545,7 @@ function runRehearsal(
   }
   if (!flow) {
     const source = sourcesIndex.root(key)?.source;
-    return args.ref.kind === 'journey' &&
-      source?.type === 'business_story' &&
-      source.assembly
+    return args.ref.kind === 'journey' && source?.composition
       ? blocked('unavailable_journey', '旅程没有可执行的步骤。')
       : denied('演练引用不可用。');
   }
@@ -706,7 +700,6 @@ function runRehearsal(
     const prefix = rehearsePlan(
       doc,
       { storyId: plan.storyId, through: plan.rows[prerequisiteCount - 1]!.ref },
-      sourcesIndex.set,
       plan,
     );
     const observed = new Map(

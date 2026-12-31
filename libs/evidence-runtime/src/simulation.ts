@@ -1,8 +1,4 @@
-import {
-  projectModelStories,
-  storyExecutionPlan,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { projectModelStories, storyExecutionPlan } from '@evidence/model-core';
 import { rehearsePlan } from '@evidence/fulfillment';
 import type { DomainModelDocument } from '@evidence/schema';
 import { StoryReader, storyReadinessFor } from './storyService.js';
@@ -14,10 +10,9 @@ export function verifyStory(
   flowId: string,
   through?: string,
   omit?: string[],
-  set = storyExecutionIndex(document).sources,
-  plan = storyExecutionPlan(document, flowId, set),
+  plan = storyExecutionPlan(document, flowId),
 ) {
-  if (!plan?.authored) throw Error('FLOW_NOT_FOUND');
+  if (!plan) throw Error('FLOW_NOT_FOUND');
   return rehearsePlan(
     document,
     {
@@ -25,7 +20,6 @@ export function verifyStory(
       through,
       omit,
     },
-    set,
     plan,
   );
 }
