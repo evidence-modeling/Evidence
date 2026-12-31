@@ -1,4 +1,3 @@
-// Keep generated paths portable, including Windows device names with extensions.
 const deviceName = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 export function outputPathSegments(name: string): string[] {
   const segments = name.split('/');

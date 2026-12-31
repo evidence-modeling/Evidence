@@ -13,7 +13,6 @@ import {
   openApiEntry,
 } from '../openapi/contractDocument.js';
 
-/** Read the selected JSON once, without following references to other files. */
 export function readOpenApiContract(
   entry: string,
   check: (file: string) => void,
@@ -29,7 +28,6 @@ export function readOpenApiContract(
   return { bytes, document };
 }
 
-/** An absent or empty release permits manifest mode. A partial release blocks it. */
 export function publishedOpenApiPath(root: string): string | undefined {
   const { release } = workspacePaths(root);
   checkWorkspacePath(root, release, 'directory');
@@ -46,7 +44,6 @@ export function publishedOpenApiPath(root: string): string | undefined {
 
 export const deliveryStatusFile = 'delivery-status.json';
 
-/** Check the recorded owner and bytes of the selected workspace contract. */
 export function readPublishedOpenApi(root: string, modelId?: string) {
   const entry = publishedOpenApiPath(root);
   if (!entry) return undefined;

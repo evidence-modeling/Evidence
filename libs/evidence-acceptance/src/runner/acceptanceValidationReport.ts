@@ -12,7 +12,6 @@ import {
 } from '@evidence/acceptance-compiler/verification';
 import type { AcceptanceRunReport, StepExecutionResult } from './index.js';
 
-// Advisory drift can leave a transport step green while its schema obligation failed.
 export function failedPrerequisite(step: StepExecutionResult) {
   return !step.passed || step.assertions.some((assertion) => !assertion.passed);
 }
@@ -20,7 +19,6 @@ export function failedPrerequisite(step: StepExecutionResult) {
 export const playwrightValidatorId = 'acceptance.playwright';
 export const playwrightStateGroup = 'acceptance-runtime';
 
-// This adapter depends on the host's observation callback, with no eager HTTP imports.
 interface NativeAcceptanceValidationInput {
   readonly obligations: readonly AcceptanceExecutionObligation[];
   readonly startedAt: string;
@@ -119,7 +117,6 @@ interface AcceptanceObservationRun {
   readonly report: AcceptanceRunReport;
 }
 
-/** Freeze only observations attributed to an actual obligation. */
 export function acceptanceValidationReport(
   plan: VerificationPlan,
   obligations: readonly AcceptanceExecutionObligation[],

@@ -176,7 +176,6 @@ export const BuiltinModelSettings = ({
     if (maskKey) setShowKey(false);
   }, [maskKey]);
 
-  // Confirmation can remove the trigger before or after the dialog exits.
   const focusWhenReady = (field: 'provider' | 'key') => {
     const target = document.getElementById(`${id}-${field}`);
     if (target?.matches(':disabled')) deferredFocus.current = target;
@@ -314,7 +313,6 @@ export const BuiltinModelSettings = ({
     ? `「${endpoint.name}」`
     : ` ${aiProviderLabel(providerId, status.customEndpoints)} `;
   const environment = credentials?.envVarName ?? '环境变量';
-  // A configuration change from another window invalidates the open prompt.
   const target = endpoint
     ? `${endpoint.id}:${endpoint.name}:${endpoint.baseURL}:${credentials?.hasStoredKey}`
     : providerId;

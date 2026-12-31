@@ -68,8 +68,6 @@ function decisionAst(rule: RuleAST) {
   }
 }
 
-// Only a comparison against the agreed amount/quantity constrains a single
-// receipt. A positive amount, a collection binding or an installment sum does not.
 function completionConditions(graph: DomainGraph, pair: FulfillmentPair) {
   const conditions = new Map<
     string,
@@ -136,7 +134,6 @@ function completionConditions(graph: DomainGraph, pair: FulfillmentPair) {
   return conditions;
 }
 
-/** One decision per applicable condition. An outcome for another rule is not coverage. */
 export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
   const { request, breachRules } = pair;
   const compensation = graph
@@ -219,13 +216,9 @@ export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
   const conditions = completionConditions(graph, pair);
   for (const rule of breachRules) {
     const onDeadline = rule.trigger?.event === 'on_deadline';
-    // A literal false on_deadline decision keeps this request open. Absence
-    // of a rule (or a note saying "continue") is not such a decision.
     const ast = decisionAst(rule);
     if (ast?.op === 'value' && ast.args === false) continue;
     const fields = extractRuleAttributeAccesses(rule).accesses;
-    // The opposite inequality (e.g. a refund for overpayment) must not
-    // discharge the question about an underpayment on the same two fields.
     if (ast)
       walkCelAst(ast, (node, scope) => {
         if (node.op === '.' || node.op === '[]') {

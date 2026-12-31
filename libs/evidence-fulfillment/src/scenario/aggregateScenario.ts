@@ -61,7 +61,6 @@ export interface AggregateRehearsalEvent {
   ancestors: string[];
 }
 
-/** Resolve references once for OpenAPI examples, HTTP compilation and negative replay. */
 export function rehearseAggregate(
   model: DomainModelDocument,
   story: ResourceProgram,
@@ -206,7 +205,6 @@ export function rehearseAggregate(
         });
       if (operation !== 'read') latest.set(root, actual.etag);
     }
-    // Neither a collection validator nor a problem response versions a root.
     const result: AggregateRehearsalEvent['result'] = actual.ok
       ? actual
       : {

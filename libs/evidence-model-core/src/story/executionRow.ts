@@ -10,7 +10,6 @@ import type { ResolvedStoryStep } from '../trace/storyResolver.js';
 import type { OperationCall } from './operationCalls.js';
 export type Operation = ResolvedOperationStep;
 
-/** ref is local to the root; instanceId is unambiguous across roots, never a resource ID. */
 export interface StoryExecutionRow {
   rootId: string;
   path: readonly string[];
@@ -22,7 +21,6 @@ export interface StoryExecutionRow {
   provenance?: Story['provenance'];
   action: StoryOperation;
   actorRef: string;
-  /** Authored call site. ref is the execution key, which may name a delegated return. */
   alias: string;
   pathParameters?: Record<string, { stepRef: string; jsonpath: string }>;
   sceneId: string;

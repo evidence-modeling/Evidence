@@ -65,7 +65,6 @@ function uniqueIndex<T>(items: readonly T[], keyOf: (item: T) => string) {
   return map;
 }
 
-/** Project only the published plan and cards, in plan order, for export and offline use. */
 export function renderInteractionDelivery({
   source,
   slices,

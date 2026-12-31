@@ -62,7 +62,6 @@ export function operationOwners(
     const contextRef = step.contextRef ?? story.contextRef ?? node?.contextRef;
     if (!contextRef) throw invalid(`${location} has no context`);
     if (node && contextRef !== node.contextRef) {
-      // A pre-contract channel can follow its signing link to the contract.
       const signedContract =
         node.category === 'evidence' &&
         node.kind === 'contract' &&
@@ -93,7 +92,6 @@ export function operationOwners(
       return { contextRef };
     }
     const context = nodes.get(contextRef);
-    // Standalone source designs can declare a root without the graph present.
     if (!context) return { contextRef, rootEntityRef: root ?? node.id };
     if (context.category !== 'context' || context.kind !== 'domain')
       throw invalid(`${location} requires a domain context`);
@@ -117,7 +115,6 @@ export function leafOwner(story: Story, ownerOf: ResolveOwner) {
   let common: Owner | undefined;
   for (const step of story.scenes[0]!.steps) {
     if (step.kind !== 'operation') return;
-    // The execution schema takes an entitlement only through an input slot.
     if (
       'entitlementRef' in step &&
       step.entitlementRef &&

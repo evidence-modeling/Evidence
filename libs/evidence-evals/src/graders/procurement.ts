@@ -8,7 +8,6 @@ import {
 import type { AttributeAST, DomainModelDocument } from '@evidence/schema';
 import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 
-// Unit and purpose belong to the field, never to an unrelated number in a step.
 export function minorUnits(field: AttributeAST, value: unknown) {
   if (
     field.valueType === 'money' &&
@@ -47,8 +46,6 @@ export function hasAmount(
     );
 }
 
-// Walk backward from the actual signature. Parallel quotes, or a signed type
-// with no link to this particular reply, cannot supply a negotiated round.
 export function negotiation(
   graph: DomainGraph,
   steps: Step[],
@@ -165,7 +162,6 @@ export function batchDeliveryFindings(
           ))
             emit(prefix, step);
           if (prefix.get(id)?.requestState !== 'open' || !last.asOf) continue;
-          // Replace the final signature's shipment by the already signed one.
           const repeated = prefix.fork();
           repeated.advanceClock(last.asOf);
           const replay = repeated.dispatch(

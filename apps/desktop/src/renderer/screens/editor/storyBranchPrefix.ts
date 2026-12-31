@@ -7,8 +7,6 @@ import {
   type StoryContent,
 } from '@evidence/schema';
 
-// Updates and detail reads keep the identity of their target. A successful
-// delete invalidates every alias, including outputs below a deleted parent.
 export function availableOutputs(rows: readonly StoryExecutionRow[]) {
   type Instance = { parent?: Instance; deleted?: boolean };
   const instances = new Map<string, Instance>();
@@ -39,8 +37,6 @@ export function availableOutputs(rows: readonly StoryExecutionRow[]) {
   });
 }
 
-/** Bind all the ways an operation may consume a previous instance, not just
- * basedOn. Explicit self references must also follow a copied operation. */
 export function bindOperation(
   step: OperationStep,
   resolve: (ref: string) => string,
@@ -124,8 +120,6 @@ function operation(row: StoryExecutionRow, id: string): OperationStep {
   } as OperationStep;
 }
 
-/** Snapshot the effective prefix only. Calling the full source here would
- * replay its happy-path tail, and a bare local ID would conflate repeated calls. */
 export function branchPrefix(
   rows: readonly StoryExecutionRow[],
   finalBasis?: string[],

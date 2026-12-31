@@ -298,7 +298,6 @@ it('preserves the linked request instance and refuses ambiguous or missing candi
   expect(project(current, { ...request, values: {} })).not.toHaveProperty(
     'trail',
   );
-  // A stale reference cannot import a source outside this receipt's causal lineage.
   const stale = {
     ...request,
     receiptFields: {

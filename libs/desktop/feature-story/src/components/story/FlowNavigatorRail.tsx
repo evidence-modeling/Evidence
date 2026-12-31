@@ -149,7 +149,6 @@ export function FlowNavigatorRail({
       : undefined;
   const [collapsedSource, setCollapsedSource] =
     useState<typeof sourcePosition>();
-  // A fold applies only to the reading position where it was requested.
   if (
     collapsedSource &&
     (collapsedSource.id !== sourcePosition?.id ||

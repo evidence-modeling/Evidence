@@ -80,7 +80,6 @@ describe('selectScope', () => {
     const { document } = await load(
       'multi-context-procurement/.evidence/model',
     );
-    // Keep the contract story outside this isolated channel.
     document.relationships = document.relationships.filter(
       ({ kind }) => kind !== 'signs',
     );
@@ -145,8 +144,6 @@ describe('selectScope', () => {
       .map((entity) => entity.id)
       .sort();
 
-    // The requested scope resolves to two Contexts: the Domain Context the
-    // contract depends on comes along.
     expect(contextIds).toEqual([
       '96f16a76-8ee3-583d-a94a-b482dd97066e',
       'e1a5b7f7-6f7a-5fd6-b3e6-87641c3a971a',

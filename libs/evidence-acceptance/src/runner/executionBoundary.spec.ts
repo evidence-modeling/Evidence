@@ -13,7 +13,6 @@ it('keeps the acceptance executor independent of workspaces and credential disco
     expect(code, name).not.toMatch(
       /@evidence\/(runtime|delivery-pipeline|model-io)|node:(fs|path)|suite\/io|readAcceptanceSuite|readPublishedContract|loadModel|readWorkspaceConfig/,
     );
-    // Interactive debug sessions have a separate credential resolver.
     if (name !== 'chainSession.ts')
       expect(code, name).not.toMatch(/process\.env/);
   }

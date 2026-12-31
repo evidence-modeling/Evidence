@@ -5,7 +5,7 @@ import { revisionId, type RevisionEvidence } from './businessRevision.js';
 import type { EvidenceMetadata } from './evidenceProvider.js';
 import sensorAssert from './sensorAssert.js';
 
-/** @public Promptfoo assertion: no use of assistant output, prompts or criteria. */
+/** @public */
 export default function businessAssert(
   _output: unknown,
   context: Pick<AssertionValueFunctionContext, 'vars' | 'providerResponse'>,

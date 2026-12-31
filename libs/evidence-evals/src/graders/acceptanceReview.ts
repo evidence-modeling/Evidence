@@ -35,8 +35,6 @@ const override =
 const earlierAcceptance =
   /(?:实际)?(?:更早|提前|较早|在先|先行|事先)(?:实际)?(?:验收|接受(?=$|[\s、，。；,;]|(?:或|且|和|及|并)(?:无|未|没有)?拒收))/u;
 
-// A single negation may govern several coordinated exclusions. Only carry
-// it over explicitly named exceptions, never over a new clause or claim.
 function excluded(condition: RegExp, english: string) {
   const item = [
     override.source,
@@ -71,8 +69,6 @@ const unknown =
 const wrongAnchor =
   /(?:签约|签署|开票|付款|收票)(?:之日|日)?(?:起|后|开始).{0,8}(?:60|六十) *(?:天|日)/iu;
 
-// A claim may be intentionally false. Evaluate only the chosen decisions,
-// actual receipt values and the verdict attached to that same chain.
 export function acceptanceReviewFindings(document: DomainModelDocument) {
   const graph = createDomainGraph(document);
   const review = indexStoryReview(document, graph);
@@ -132,8 +128,6 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         continue;
       }
       const lineage = ancestors(steps, target);
-      // An unaliased prerequisite retains its own exact ref. A sibling root
-      // with the same local call path does not establish this delivery.
       const belongs = (step: ResolvedStoryStep, storyId: string, ref: string) =>
         ref === step.ref &&
         (storyId === accepted.storyId ||
@@ -170,7 +164,6 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
       const version = [...records, ...signed.flatMap(decisions)].find((a) => {
         const decision = a.summary + ' ' + a.currentChoice;
         return (
-          // Only the unselected base version may come from an option.
           (/基础|基本|base|basic/iu.test(decision) ||
             a.alternatives.some(
               ({ label, businessEffect }) =>
@@ -201,8 +194,6 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         issue('missing open acceptance exception decision');
         continue;
       }
-      // A supported contract or receipt can supply the term. Keep the
-      // decision and verdict authoritative for the conditions of this run.
       const chosen = exception.currentChoice + ' ' + dispute.verdict;
       const receipts = [
         target,

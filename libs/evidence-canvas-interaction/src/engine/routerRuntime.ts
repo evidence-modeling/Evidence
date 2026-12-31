@@ -12,7 +12,6 @@ export class CanvasRoutingRuntimeNotInitializedError extends Error {
 let runtime: Avoid | undefined;
 let initialization: Promise<void> | undefined;
 
-/** Loads the routing WASM once, from a path, URL or precompiled module. */
 export function initCanvasRoutingRuntime(
   wasm?: Parameters<typeof AvoidLib.load>[0],
 ): Promise<void> {

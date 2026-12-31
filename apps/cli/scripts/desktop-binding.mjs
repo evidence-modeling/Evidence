@@ -53,7 +53,6 @@ export async function bindPublishedCli(prerelease) {
     ref,
     `${ref}^{}`,
   ]);
-  // Prefer the peeled commit of an annotated release tag.
   const commit = stdout.trimEnd().split('\n').at(-1).split('\t')[0];
   assert.match(commit, /^[0-9a-f]{40}$/);
   const response = await fetch(

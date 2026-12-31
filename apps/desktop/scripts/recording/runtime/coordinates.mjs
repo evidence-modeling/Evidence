@@ -2,8 +2,6 @@ const worldName = 'evidence-recording-coordinates';
 const bindingName = '__evidenceRecordingAction';
 const stopName = '__evidenceRecordingStop';
 
-// Also runs in an isolated CDP world. All coordinates are layout-viewport CSS
-// pixels; the visual viewport carries the offset and scale for raster mapping.
 function geometry(target, mark = false) {
   const view = window.visualViewport;
   const viewport = {
@@ -49,8 +47,6 @@ function geometry(target, mark = false) {
   };
 
   if (mark) {
-    // Focus marks can wait for Chromium's own clipping calculation. Input
-    // listeners must sample synchronously, before an action can remove its target.
     return new Promise((resolve) => {
       const observer = new IntersectionObserver(([entry]) => {
         clearTimeout(deadline);
@@ -80,7 +76,7 @@ function geometry(target, mark = false) {
     node && left < right && top < bottom;
     node = parent(node)
   ) {
-    if (node === document.documentElement) break; // Already clipped to the viewport.
+    if (node === document.documentElement) break;
     const style = getComputedStyle(node);
     if (style.display === 'contents' || style.display === 'inline') continue;
     const clipX = style.overflowX !== 'visible';
@@ -104,7 +100,6 @@ function geometry(target, mark = false) {
 }
 
 function observeDocument(measure, binding, stop) {
-  // Scene selectors and pointer coordinates refer to the main page, not frames.
   if (window !== window.top) return;
   globalThis[stop]?.();
   const listeners = new AbortController();
@@ -169,7 +164,6 @@ function observeDocument(measure, binding, stop) {
     (event) => {
       if (!event.isTrusted) return;
       flush();
-      // The browser may use (0,0) for keyboard activation; it is not a pointer.
       const input = event.detail === 0 ? 'keyboard' : 'pointer';
       if (input === 'pointer') pointer = { x: event.clientX, y: event.clientY };
       record(
@@ -200,7 +194,6 @@ function observeDocument(measure, binding, stop) {
         )
       )
         return;
-      // Custom widgets can handle activation without firing a DOM click.
       flush();
       record(event, 'key', target, null, { input: 'keyboard' });
     },
@@ -228,7 +221,6 @@ function observeDocument(measure, binding, stop) {
 }
 
 export async function observeActions(session, events) {
-  // Both domains must be enabled for isolated-world bindings after navigation.
   await Promise.all([
     session.send('Page.enable'),
     session.send('Runtime.enable'),

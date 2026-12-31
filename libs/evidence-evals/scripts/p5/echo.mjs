@@ -50,8 +50,6 @@ function buildTests(trials) {
     const description = key(trial);
     if (seen.has(description)) throw new Error('Duplicate fixed reply');
     seen.add(description);
-    // Promptfoo renders templates and strips trailing newlines in top-level
-    // string variables. Nest the text so these transformations never run.
     return {
       description,
       vars: { frozen: { answer, request, criterion, material, turns } },
@@ -132,7 +130,6 @@ function resultsFor(trials, { results, stats }) {
   });
 }
 
-/** Keep native reports local. The caller owns authorization, budget and archiving. */
 export async function replayEcho(
   trials,
   { outputDir, baseUrl, apiKey, authorized = false, signal },
@@ -196,7 +193,6 @@ export async function replayEcho(
       },
     );
     const [code, cause] = await once(child, 'close');
-    // Native exit 100 means a rubric failed, which is a valid replay outcome.
     if (code !== 0 && code !== 100)
       throw new Error(
         'Promptfoo echo exited ' + (cause ?? code) + '. See echo.log',

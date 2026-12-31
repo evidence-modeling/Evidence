@@ -113,7 +113,7 @@ export function* inspectDeclarations(
         asOf: null,
       });
     } catch {
-      continue; // Invalid declarations do not supply evidence.
+      continue;
     }
     const parsed = declarationValue.safeParse(value);
     if (!parsed.success || JSON.stringify(parsed.data).length > 4096) continue;
@@ -155,8 +155,6 @@ export function inspectRelatedDeclarations(
   for (const fact of facts) {
     if (selected && !selected.has(fact.ref)) continue;
     add(fact.entityId);
-    // A modeled reference identifies the related object, not a formula
-    // relating its settings to values on this particular occurrence.
     for (const edge of graph.outgoing(fact.entityId))
       if (edge.kind === 'references') add(edge.targetRef);
   }
@@ -295,7 +293,6 @@ export function inspectSourceFocus(
     }
     return steps;
   };
-  // An output may depend on this occurrence without being its immediate successor.
   const derived: NonNullable<NonNullable<SourceFocus>['derived']> = [];
   outputs: for (const step of flow.steps) {
     for (const [name, trace] of Object.entries(step.receiptFields ?? {})) {

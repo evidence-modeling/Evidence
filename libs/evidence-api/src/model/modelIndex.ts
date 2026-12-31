@@ -18,11 +18,9 @@ import {
 
 export type ModelSnapshot = Readonly<Record<string, string>>;
 
-/** Current model inputs, independent of any previously saved check report. */
 export interface ModelIndex {
   document: DomainModelDocument;
   graph: DomainGraph;
-  /** Recorded evidence only. Null means no report was supplied, not a passing check. */
   check: unknown;
   modelDigest: string;
   diagnostics: readonly Diagnostic[];
@@ -41,12 +39,10 @@ export interface LoadModelDocumentOptions {
   modelDigest?: string;
 }
 
-/** Builds an index synchronously without filesystem access or invented check results. */
 export const loadModelFromDocument = (
   document: DomainModelDocument,
   options: LoadModelDocumentOptions = {},
 ): LoadModelResult => {
-  // Pin the input so later caller edits cannot silently change an existing index.
   document = structuredClone(document);
   const modelDigest = options.modelDigest ?? digestOf(document);
   const diagnostics: Diagnostic[] = [...(options.diagnostics ?? [])];
@@ -91,7 +87,6 @@ export const loadModelFromDocument = (
   };
 };
 
-/** Reads a model directory. Concurrent input changes invalidate the read. */
 export const loadModel = async (
   modelDirectory: string,
   checkReport?: unknown,

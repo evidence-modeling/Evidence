@@ -26,7 +26,6 @@ export interface HttpRunOptions {
   scope?: string;
   stubMap: ReadonlyMap<string, string>;
   inspectDrift?: SuiteDrift;
-  /** Interactive chains require a real affordance and constrain its origin. */
   interactive?: boolean;
   discoveryRead?: (step: SuiteStep) =>
     | {
@@ -223,8 +222,6 @@ export function createFlowHttp(
           'x-evidence-asof': options.asOf ?? clock,
         }
       : authHeaders(step, options.execution, options.authProfiles, evidenceIds);
-    // A server may have set a cookie during the prefix; don't reuse it for
-    // authentication-negative checks or when switching subjects.
     const { status, headers, text } = await transport(destination, {
       method,
       headers: {

@@ -10,11 +10,9 @@ import {
   type Story,
 } from '@evidence/schema';
 
-// Validation emits bracket paths; Zod reports dot paths for editable sources.
 const sourceStep =
   /\.scenes(?:\.|\[)(\d+)\]?\.steps(?:\.|\[)(\d+)\]?(?:\.(.*))?$/u;
 
-/** Retain the origin of each final object and step, including delayed work. */
 export class CommandLocations {
   readonly positions = new Map<string, CommandOrigin>();
   readonly storyInputs = new Map<
@@ -52,8 +50,6 @@ export class CommandLocations {
     this.positions.set(id, this.at);
   };
 
-  /** Validation reports the surviving owner, not the missing flow. Only infer
-   * origins for unchanged dependents; a direct edit has better provenance. */
   locateRemovedDependencies(
     document: DomainModelDocument,
     commands: readonly PlannedCommand[],
@@ -66,8 +62,6 @@ export class CommandLocations {
     if (!removed) return;
     for (const story of document.stories) removed.delete(story.id);
     if (!removed.size) return;
-    // Each newly reached dependent can in turn be a dependency. Map iteration
-    // includes appended entries without recursively walking long lineages.
     const users = storyDependents(document);
     for (const [id, at] of removed)
       for (const child of users.get(id) ?? [])
@@ -111,7 +105,6 @@ export class CommandLocations {
     const name = location[3].slice('values.'.length);
     const entity = document.entities.find(({ id }) => id === step.objectRef);
     const field = entity?.attributes?.find((input) => input.name === name);
-    // Copy only the needed scalars before Immer revokes the draft.
     this.storyInputs.set(path, {
       storyId: story.id,
       stepId: step.id,

@@ -746,7 +746,7 @@ it.each([
 it.each([
   'column-subscription',
   'commodity-rfp',
-  'home-renovation', // Historical multi-entry regression fixture.
+  'home-renovation',
   'procurement',
   'multi-channel-retail',
   'procurement-deposit',

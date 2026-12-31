@@ -93,7 +93,6 @@ const envelope = {
   sequence: z.int().positive(),
   base: ModelingBaseSchema,
 };
-// Drafts point at the latest durable sequence; they never advance it.
 const draft = z.strictObject({
   ...envelope,
   kind: z.literal('assistant.draft'),
@@ -104,7 +103,6 @@ const activityCategory = z.enum(['read', 'write', 'check', 'delivery']);
 export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
   'kind',
   [
-    // Retains sequence continuity without retaining the now inaccessible payload.
     z.strictObject({ ...envelope, kind: z.literal('task.redacted') }),
     z.strictObject({
       ...envelope,
@@ -250,9 +248,7 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       saved: z.boolean(),
       verified: z.boolean(),
       answer: text.optional(),
-      /** A suggestion for this read-only prompt, not a write authorization. */
       intent: z.literal('modify_story').optional(),
-      // UTF-16 end offsets in the verified answer, never model-supplied markup.
       citationMarks: z
         .array(
           z.strictObject({
@@ -369,9 +365,7 @@ export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('prompt'),
     text,
-    /** Baseline reviewed before a confirmed W prompt; never grants authority. */
     expectedBase: ModelingBaseSchema.optional(),
-    /** Opt-in to Business discussion behavior on a read-only task. */
     business: z.literal(true).optional(),
     review: ModelingWorkbenchReviewSchema.optional(),
   }),
@@ -383,7 +377,6 @@ export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('repair'),
-    /** An assertion about the failed draft, never permission to upgrade it. */
     intent: z.enum(['preview', 'apply']).optional(),
     edits: z
       .array(z.strictObject({ find: text, replace: z.string().max(64 * 1024) }))

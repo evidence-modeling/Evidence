@@ -58,30 +58,22 @@ export interface DispatchHttpRequest {
   path: string;
   headers?: Readonly<Record<string, string | undefined>>;
   body?: unknown;
-  /** Transport-level request schema rejection, applied after authorization. */
   inputError?: 'input.invalid' | 'input.forbiddenField';
   asOf?: string;
   injectedCapabilityResults?: DispatchCommand['injectedCapabilityResults'];
-  /** Trusted creation identity, not a wire header or request field. */
   injectedInstanceId?: string;
-  /** Trusted causal captures from the transport adapter, including cross-context dependencies. */
   parentInstanceIds?: readonly string[];
-  /** Verified by the transport. Raw role, actor, clock and grant headers are not credentials. */
   principal?: {
     roleRef: string;
     actor?: string;
-    /** Trusted isolation boundary shared by the roles in one fulfillment. */
     partition?: string;
   };
-  /** Server-side lookup only; never a caller-provided snapshot. */
   entitlement?: RightAddress;
   recipient?: { actorRef: string; actor: string };
   basedOn?: readonly string[];
-  /** Captured uses aliases for the selected operation, separate from basedOn. */
   factBindings?: Readonly<Record<string, string>>;
 }
 export interface DispatchHttpResponse {
-  /** Local adapter metadata, not part of the HTTP body or headers. */
   instanceId?: string;
   aggregateAddress?: readonly string[];
   status: number;
@@ -137,7 +129,6 @@ export function createHttpDispatcher({
   return prepareHttpDispatcher(definition)(runtime, aggregates);
 }
 
-/** The route table is shared. Every bound dispatcher owns its aggregate runtime. */
 export function prepareHttpDispatcher({
   document,
   routes,
@@ -156,7 +147,6 @@ export function prepareHttpDispatcher({
       )
       .map(({ id }) => id),
   );
-  // The model retains causal entrances even when a deployment overrides their URLs.
   const addresses = buildRouteAddresses(document);
   const segmentsById = new Map(
     addresses.map((r) => [r.id, addressSegments(r)]),
@@ -169,8 +159,6 @@ export function prepareHttpDispatcher({
     )
     .map((parent) => ({ parent, prefix: segmentsById.get(parent.id)! }))
     .sort((a, b) => a.prefix.length - b.prefix.length);
-  // Use Hono's router without a second HTTP server. Keep the reference
-  // adapter synchronous so validation and command execution retain their order.
   const router = new TrieRouter<{
     route: DeliveryRoute;
     parameterNames: readonly string[];
@@ -190,7 +178,6 @@ export function prepareHttpDispatcher({
       return { route, parameterNames, pattern, segments };
     })
     .sort((a, b) => {
-      // At the first differing segment shape, a literal takes precedence.
       for (let i = 0; i < Math.min(a.segments.length, b.segments.length); ++i) {
         const difference =
           Number(a.segments[i]!.startsWith('{')) -
@@ -263,8 +250,6 @@ function bindHttpDispatcher({
   schemas: Map<DeliveryRoute, ReturnType<typeof requestSchema>>;
 }) {
   const targets = new Map(routes.map((route) => [route.id, route]));
-  // Domain facts copied for fulfillment are causal snapshots, not a second
-  // source for GET after an aggregate changes or is deleted.
   const written = new Map<
     string,
     { entityRef: string; address: readonly string[] }
@@ -533,8 +518,6 @@ function bindHttpDispatcher({
         const currentAddress =
           operation === 'create' ? [...address, result.id] : address;
         if (operation === 'delete') {
-          // Keep historical evidence intact, but never reuse a deleted parent
-          // or one of its children as the basis of a new command.
           retired.add(result.id);
           for (const [id, item] of written)
             if (item.address.includes(result.id)) retired.add(id);
@@ -604,7 +587,6 @@ function bindHttpDispatcher({
           failedRuleRef: result.failedRuleRef,
           detail: result.message,
         });
-      // A business-only run reads the immutable fixture store below.
     }
     if (route.method === 'POST') {
       const parsed = schema(route).safeParse(
@@ -793,8 +775,6 @@ function bindHttpDispatcher({
       );
       if (route.responseShape === 'collection') {
         const pagination = route.pagination;
-        // A writable seed can also be a causal input to fulfillment. Check its
-        // live aggregate owner once; never fall back to a less restricted copy.
         const liveIds =
           live?.length && matches.length
             ? new Set(live.map(({ instanceId }) => instanceId))
@@ -946,7 +926,6 @@ function bindHttpDispatcher({
       ...(request.basedOn ?? []),
       ...Object.values(request.factBindings ?? {}),
     ]);
-    // A singleton request's identifier need not appear in its confirmation URI.
     const implicit =
       route.breachBranch?.breachedRequestRef ??
       (route.purpose === 'confirm' ? route.requestRef : undefined);
@@ -1002,7 +981,6 @@ function bindHttpDispatcher({
     const scope = [...ancestry.values()].filter(
       (f) => f.entityRef !== route.entityRef,
     );
-    // Validate the canonical resource address before committing the command.
     const parentPath = route.itemPath.replace(
       /\{([^{}]+)\}/gu,
       (part, name: string) =>

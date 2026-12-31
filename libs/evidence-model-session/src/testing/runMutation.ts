@@ -6,7 +6,6 @@ import '../session/jsonPatches.js';
 
 export type MutationRecipe<T = void> = (draft: Draft<DomainModelDocument>) => T;
 
-/** Exercise private mutation primitives against a draft in unit tests. */
 export const runMutation = <T>(
   before: DomainModelDocument,
   recipe: MutationRecipe<T>,

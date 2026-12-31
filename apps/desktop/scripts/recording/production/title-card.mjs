@@ -149,11 +149,6 @@ function planCard(graphic, source) {
 
 const noGraphics = () => undefined;
 
-/**
- * Plan a cut from assembleProduction. Frame numbers are cut-local and targets
- * are protected output-space rectangles. A card replaces footage; use its own
- * reviewed copy instead of footage annotations.
- */
 export function planGraphics(cut) {
   const { graphic, source, annotations, inFrame, outFrame } = cut;
   if (graphic === undefined && annotations.length === 0) return noGraphics;

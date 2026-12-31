@@ -120,7 +120,6 @@ function materialFields(object: object, ignored: object) {
   );
 }
 
-/** An added provider can change existing terms even when no existing row changes. */
 function widensReceiptAcceptance(
   readBefore: () => DomainGraph,
   after: DomainGraph,
@@ -148,7 +147,6 @@ function widensReceiptAcceptance(
               ? [link.sourceRef]
               : [],
           );
-  // When both halves are new, the provider addition already carries approval.
   const providers = direct
     ? [direct]
     : edge.kind === 'references'
@@ -178,7 +176,6 @@ function widensReceiptAcceptance(
           link.kind === 'references' &&
           (link.flowKind ?? 'primary') === 'primary',
       );
-    // Another slot may accept the same proof, but rules bind to the specific role ID.
     const wasUsingRole =
       role && priorLinks.some(({ targetRef }) => targetRef === role.id);
     for (const provider of providers) {
@@ -230,8 +227,6 @@ function changedOperations(before: OperationStep[], after: OperationStep[]) {
   const previous = new Map<string, OperationStep>();
   for (const step of before)
     if (retained.has(step.id)) previous.set(step.id, step);
-  // Compare relative order only among survivors. An insertion should not
-  // also count every operation that follows it as a move.
   let changes = before.length - previous.size;
   const order = previous.keys();
   for (const step of after) {
@@ -246,7 +241,6 @@ function changedOperations(before: OperationStep[], after: OperationStep[]) {
   return changes;
 }
 
-// Recorded evidence also protects every template it invokes.
 function recordedStories(stories: ReadonlyMap<string, Story>) {
   const protectedIds = new Set<string>();
   for (const story of stories.values())
@@ -281,15 +275,12 @@ function* changedStories(diff: ModelDiff) {
   }
 }
 
-// Keep stable step IDs at the level where add() checks overwrites and removals.
 function reviewStory(story: Story | undefined, other: Story | undefined) {
   if (!story) return;
   const { scenes, ...metadata } = story;
   return {
     ...metadata,
     steps: scenes.flatMap(({ id, title, steps }) => {
-      // Omit the implicit heading on both sides or neither. Renaming a
-      // story alone must not look like moving every step into a new scene.
       if (
         id === 'main' &&
         title === story.title &&
@@ -369,8 +360,6 @@ export function differences(
         key === supplementId &&
         priorStatus === 'gap_reported' &&
         nextStatus === 'pending_review';
-      // Opening a review does not decide it. A previously accepted dispute may
-      // reopen when its proof changes, but the evidence edit still needs approval.
       const reopensDispute =
         kind === 'dispute' &&
         priorStatus === 'accepted' &&
@@ -479,7 +468,6 @@ export function differences(
       } else if (
         !Object.hasOwn(presentation, field) &&
         field !== 'fixtures' &&
-        // Registering new domain actors appends roots without overwriting any.
         !(
           kind === 'context' &&
           field === 'rootRefs' &&
@@ -725,7 +713,6 @@ export function differences(
         nextField(next, fieldName),
       )
     ) {
-      // A protected target can change without a diff on the story itself.
       const item = changedRows.get(dispute.id) ?? {
         ref: refs.issue('dispute', dispute.id),
         summary: `已审争议 · ${dispute.title}`,

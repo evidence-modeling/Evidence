@@ -20,14 +20,12 @@ function visitAuthoredSteps(
 ) {
   for (const { storyId, stepId, callStack } of flow.steps) {
     visit(storyId, stepId);
-    // The returned evidence replaces the authored slot in the trace.
     if (callStack)
       for (const { parentStoryId, slotStepId } of callStack)
         visit(parentStoryId, slotStepId);
   }
 }
 
-/** Find bound authored compositions that each exercise every local step. */
 export function coveringAuthoredCompositions(
   index: StoryIndex | undefined,
   fragmentId: string,
@@ -53,7 +51,6 @@ export function coveringAuthoredCompositions(
   return covering;
 }
 
-/** A complete expanded composition can stand in for a fragment's standalone replay. */
 export function fragmentCoverage(
   index: StoryIndex | undefined,
   compositionIds?: ReadonlySet<string>,
@@ -77,8 +74,6 @@ export function fragmentCoverage(
       seen.add(stepId);
     });
     for (const [storyId, seen] of reached) {
-      // The expanded trace already validates effective prerequisites, which
-      // can differ from the standalone lineage. Require every local step.
       if (
         authored
           .get(storyId)

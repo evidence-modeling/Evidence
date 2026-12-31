@@ -6,7 +6,6 @@ import {
   ROLE_BADGE_STYLE,
 } from './colors';
 
-// WCAG relative luminance for the palette's six-digit sRGB colors.
 function luminance(hex: string) {
   const linear = (offset: number) => {
     const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;

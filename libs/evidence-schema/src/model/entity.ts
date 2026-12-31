@@ -17,7 +17,6 @@ export const EntityKeySchema = z.string().regex(DOMAIN_ID_PATTERN);
 export type EntityId = z.infer<typeof EntityIdSchema>;
 export type EntityKey = z.infer<typeof EntityKeySchema>;
 
-/** Business object categories of the pure graph fulfillment model. */
 export const ENTITY_CATEGORY_DEFINITIONS = {
   evidence: { label: '凭证' },
   participant: { label: '参与方' },
@@ -133,7 +132,6 @@ export const AttributeASTSchema = z
     timeRole: TimeRoleSchema.optional(),
     required: z.boolean(),
     immutable: z.literal(true).optional(),
-    // Source writers may omit the flag; the parser supplies the default.
     keyData: z.boolean().default(false).optional(),
     derivedByRuleRef: DomainIdSchema.optional(),
     source: AttributeSourceSchema.optional(),
@@ -142,7 +140,6 @@ export const AttributeASTSchema = z
   .strict();
 export type AttributeAST = z.infer<typeof AttributeASTSchema>;
 
-/** Shared by entity documents and the operators that create them. */
 export const NamedEntitySchema = z
   .object({
     key: EntityKeySchema.describe(
@@ -172,7 +169,6 @@ const EntityBaseSchema = z.object({
 
 export const FulfillmentActionSchema = z.string().regex(/\S/u);
 
-/** References are UUIDs in a model and may be business keys in an authoring command. */
 export function participantAccessSchema<T extends z.ZodType<string>>(ref: T) {
   const roleRefs = z.array(ref).min(1);
   const query = z.enum(['read', 'list']);
@@ -225,7 +221,6 @@ export function deliverySchema(ref: z.ZodString) {
 export const DeliverySchema = deliverySchema(EntityIdSchema);
 export type Delivery = z.infer<typeof DeliverySchema>;
 
-/** Evidence objects carry a context and may own responsibility metadata. */
 const EvidenceEntitySyntax = EntityBaseSchema.extend({
   category: z.literal('evidence'),
   kind: EvidenceKindSchema,
@@ -234,17 +229,12 @@ const EvidenceEntitySyntax = EntityBaseSchema.extend({
   responsibleRoleRef: EntityIdSchema.optional().describe(
     'Party Role in the same Context as this evidence.',
   ),
-  /** The obligation requested, independent of the documents that attest to it. */
   fulfillmentAction: FulfillmentActionSchema.optional(),
-  /** Explicit delegates for recording this confirmation; they do not own the obligation. */
   callbackRoleRefs: z.array(EntityIdSchema).min(1).optional(),
   delivery: DeliverySchema.optional(),
-  /** Accept processing now; record the outcome separately as a confirmation. */
   asyncAcceptance: z.literal(true).optional(),
   roleRefs: z.array(EntityIdSchema).optional(),
-  /** Routing preference only; subject identity and multiplicity live on references. */
   entryPlacement: z.enum(['anchored', 'top_level']).optional(),
-  /** This channel entry is for a service rather than a catalog Thing. */
   subjectMatter: z.literal('service').optional(),
 }).strict();
 
@@ -304,7 +294,6 @@ const refineEvidence = (
 export const EvidenceEntitySchema =
   EvidenceEntitySyntax.superRefine(refineEvidence);
 
-/** Every Participant (Party or Thing) belongs to a Domain Context. */
 export const ParticipantEntitySchema = EntityBaseSchema.extend({
   access: ParticipantAccessSchema.optional(),
   category: z.literal('participant'),
@@ -325,7 +314,6 @@ export const ContextEntitySchema = EntityBaseSchema.extend({
   rootRefs: z.array(EntityIdSchema).optional(),
 }).strict();
 
-/** One discriminated Zod union is the source of every entity AST type. */
 export const EntityASTSchema = z.discriminatedUnion('category', [
   EvidenceEntitySchema,
   ParticipantEntitySchema,
@@ -333,7 +321,6 @@ export const EntityASTSchema = z.discriminatedUnion('category', [
   ContextEntitySchema,
 ]);
 
-/** Typed creation accepts the entity payload but never a caller-provided ID. */
 export const EntityCreationSchema = z.discriminatedUnion('category', [
   EvidenceEntitySyntax.omit({ id: true }).superRefine(refineEvidence),
   ParticipantEntitySchema.omit({ id: true }),
@@ -403,7 +390,6 @@ export const canonicalTimeRoleForName = (
     (role) => canonicalTimeAttributeName(kind, role) === name,
   );
 
-/** Composite `category.kind` signature used by graph and validation checks. */
 export type EntitySignature = `${EntityCategory}.${string}`;
 
 export function entitySignature(entity: {
@@ -413,7 +399,6 @@ export function entitySignature(entity: {
   return `${entity.category}.${entity.kind}`;
 }
 
-/** A Context owns itself; other model objects belong to their declared Context. */
 export const ownerContextOf = (
   object:
     | { id: string; category?: EntityCategory; contextRef?: string }
@@ -467,7 +452,6 @@ export function isRoleEntity(
   return entity?.category === 'role';
 }
 
-/** A Party Role represents the part a Participant Party plays in a context. */
 export function isPartyRole(
   entity: EntityAST | undefined,
 ): entity is RoleEntityAST & { kind: 'party' } {
@@ -498,7 +482,6 @@ export function isPreContractContext(
   return entity?.category === 'context' && entity.kind === 'pre_contract';
 }
 
-/** Locates one attribute by name without normalising the source value. */
 export function findAttribute(
   entity: EntityAST | undefined,
   attributeName: string,

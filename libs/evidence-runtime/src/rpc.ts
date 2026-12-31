@@ -92,7 +92,6 @@ export function sendTransfers(
     signal: AbortSignal,
     onSettled: (release: () => void) => void,
   ) => {
-    // Leave room for the library's response envelope and request ID.
     const json = JSON.stringify(result);
     const size = Buffer.byteLength(json);
     if (size <= MAX_FRAME_BYTES - 4096) return result;
@@ -103,8 +102,6 @@ export function sendTransfers(
     const release = writer.reserve(count, count * CHUNK_BYTES);
     if (!release) throw rpcError(-32003, 'SERVER_BUSY');
     let transferred = false;
-    // Charge the retained chunks at their decoded size. The writer encodes one
-    // frame at a time, and the receipt uses the same reservation as the chunks.
     try {
       const bytes = Buffer.from(json);
       const metadata = {

@@ -16,7 +16,6 @@ export function ScrollArea({
         disableImplicitContentElement
         className="size-full rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        {/* A vertical viewport must constrain long directory labels to its width. */}
         <Primitive.Content style={{ display: 'block' }}>
           {children}
         </Primitive.Content>

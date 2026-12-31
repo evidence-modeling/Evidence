@@ -36,7 +36,6 @@ export function fitReadingStepOverview(
   };
 }
 
-/** Place the reading order on the same canvas as the full model. */
 export function buildReadingStepLayout(
   graph: DomainGraph,
   model: DomainGraphLayout,
@@ -206,7 +205,6 @@ export function buildReadingStepLayout(
     if (!role || !boxes.has(role)) continue;
     for (const party of parties)
       connect(party, role, '担任', true, 'plays_role', column);
-    // The direction comes from the occurrence's actor and recipient.
     if (column === 0)
       connect(role, objectId, receipt.activity, false, 'role_refs', column);
     else connect(objectId, role, '接收', false, 'role_refs', column);

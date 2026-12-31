@@ -30,7 +30,6 @@ function useWorkspaceWidth() {
   return { width, workspaceRef };
 }
 
-// Freeze the expanded inner box while its grid track closes.
 function usePaneWidth(open: boolean, target: string) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -66,7 +65,6 @@ export const useWorkspaceLayoutState = (
   const [navigatorPins, setNavigatorPins] = useState<
     Partial<Record<WorkbenchLens, boolean>>
   >({});
-  // The saved startup preference seeds the pane once. Changing views is not a pane command.
   const [companionChoice, setCompanionChoice] = useState<boolean>();
   const companionPinned = companionChoice ?? startupLens === 'engineering';
   const navigatorPinned = navigatorPins[lens] ?? true;

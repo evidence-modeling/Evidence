@@ -573,7 +573,6 @@ it('freezes real dependencies and obligations and rejects cross-plan evidence be
     { ...input, stage: 'acceptance' },
     { ...authority, acceptanceObligations: [obligation.obligationId] },
   );
-  // This transport double reports one observed assertion of the compiled real case.
   const observations = {
     verificationDigest: verificationPlanDigest(verification),
     runId: 'fixture-run',

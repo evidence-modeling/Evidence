@@ -69,10 +69,8 @@ export type StoryReceiptFieldTrace =
     };
 
 export interface FlowStepTrace extends StepFingerprintInput {
-  /** Identity in the authoring story, including for inherited steps. */
   readonly storyId: string;
   readonly stepId: string;
-  /** Authored call site when different from the local source ID. */
   readonly alias?: string;
   readonly ref: string;
   readonly origin: StoryFactOrigin;
@@ -121,12 +119,9 @@ export interface FlowScenarioTrace {
   readonly flowTitle: string;
   readonly kind: StoryKind;
   readonly source?: 'structural' | 'authored';
-  /** At least one occurrence in this flow is a simulation. */
   readonly provenance?: StoryProvenance;
   readonly composed?: true;
-  /** The expanded composition contains a breach branch. */
   readonly exception?: true;
-  /** A story needs input facts or a provider for a reachable evidence slot. */
   readonly fragment?: true;
   readonly prefixProgress?: FlowPrefixProgress;
   readonly gapSlots?: readonly FlowGapSlot[];

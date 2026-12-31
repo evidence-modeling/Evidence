@@ -23,7 +23,6 @@ import {
 export interface CompareDiffTargetsOptions {
   base: string;
   target: string;
-  /** Relative operands are accepted only with an explicit working directory. */
   cwd?: string;
 }
 
@@ -51,7 +50,6 @@ async function readContract(input: DiffTarget) {
   return { document, modelId: published?.modelId };
 }
 
-/** Compare saved models or OpenAPI contracts without writing to either input. */
 export const compareDiffTargets = bindDefaultProduct(
   'verify',
   'verify.api-compatibility',

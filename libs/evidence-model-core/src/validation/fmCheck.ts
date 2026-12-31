@@ -94,7 +94,6 @@ export function evaluateModelCheck(
   });
 }
 
-/** Saved legacy reports predate the version marker. Versioned input always uses the strict reader. */
 export function evaluateFmCheckContract(
   report: unknown,
   options: EvaluationOptions = {},
@@ -114,7 +113,6 @@ export function evaluateFmCheckContract(
   return evaluateReport(report, options);
 }
 
-/** Evaluate saved evidence without treating a digest mismatch as a malformed report. */
 function evaluateReport(
   report: unknown,
   options: EvaluationOptions,
@@ -190,7 +188,6 @@ function evaluateReport(
   return { valid: !stale && errors.length === 0, stale, errors, evidence };
 }
 
-/** Consistency and responsibility completeness only; not a backend test runner. */
 export const buildFmCheckReport = (request: FmCheckRequest): FmCheckOutcome => {
   const { model, scopeRefs } = request;
   const digest = request.modelDigest ?? digestOf(model);

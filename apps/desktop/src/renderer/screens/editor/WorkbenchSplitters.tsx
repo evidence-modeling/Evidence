@@ -25,7 +25,6 @@ export function WorkbenchSplitter({
     if (!grid) return action();
     grid.dataset.resizing = '';
     action();
-    // Let React commit the new track size and Chromium paint it before restoring motion.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         if (!drag.current) delete grid.dataset.resizing;

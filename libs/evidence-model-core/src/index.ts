@@ -422,7 +422,6 @@ export {
   type VariationComparisonRow,
 } from './projection/variationComparison.js';
 
-// Domain queries
 export { createQueryResolver } from './queries/querySources.js';
 export {
   domainHierarchy,
@@ -475,7 +474,6 @@ export {
   CompositionLineageError,
 } from './queries/compositionLineage.js';
 
-// Static validation
 export {
   DomainModelDocumentSchema,
   assertValidDomainModel,

@@ -32,7 +32,6 @@ describe('canonical JSON', () => {
     expect(compactCanonicalJson({ 2: 'two', 10: 'ten' })).toBe(
       '{"10":"ten","2":"two"}',
     );
-    // JSON.stringify retains the historical integer-key ordering in files.
     expect(prettyCanonicalJson({ 2: 'two', 10: 'ten' })).toBe(
       '{\n  "2": "two",\n  "10": "ten"\n}\n',
     );

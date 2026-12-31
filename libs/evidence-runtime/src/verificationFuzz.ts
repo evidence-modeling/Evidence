@@ -59,14 +59,11 @@ async function runSchemathesis(
     throw Error('Invalid Authorization header');
   const cwd = await mkdtemp(path.join(tmpdir(), 'evidence-contract-'));
   try {
-    // Isolate project configuration, hooks and output. Credentials never appear in argv.
     await writeFile(path.join(cwd, 'openapi.json'), contract);
     await writeFile(
       path.join(cwd, 'schemathesis.toml'),
       header ? '[headers]\nAuthorization = "${EVIDENCE_AUTHORIZATION}"\n' : '',
     );
-    // Schemathesis sees the operation responses, including paths served by
-    // a different backend than the root probe. Retain only the marker.
     await writeFile(
       path.join(cwd, 'evidence_target.py'),
       `from pathlib import Path

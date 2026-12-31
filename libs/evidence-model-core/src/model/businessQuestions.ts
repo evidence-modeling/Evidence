@@ -81,7 +81,6 @@ export interface BusinessQuestion {
   readonly legacyFingerprint?: string;
 }
 
-/** Review owns the same decision only while it is pending, not every field on a step. */
 function pendingReview(graph: DomainGraph, review: StoryReviewIndex) {
   const { document } = graph;
   const disputed = new Set<string>();
@@ -140,7 +139,6 @@ function pendingReview(graph: DomainGraph, review: StoryReviewIndex) {
   };
 }
 
-/** Recompute from the model, never from whether a local answer was recorded. */
 export function deriveBusinessQuestions(
   graph: DomainGraph,
 ): BusinessQuestion[] {
@@ -220,8 +218,6 @@ export function deriveBusinessQuestions(
     const pair = graph.fulfillmentPair(entity.id);
     const legacyFingerprint = digestCanonicalJson(evidence);
     for (const rule of pair?.completionRules ?? []) rules.set(rule.id, rule);
-    // The decision belongs to the obligation, not to the location where it
-    // was reviewed. Repeating the same facts in a second story adds no terms.
     const occurrences = new Set(
       facts.map(({ step }) =>
         digestCanonicalJson({
@@ -234,8 +230,6 @@ export function deriveBusinessQuestions(
         }),
       ),
     );
-    // A separate remedy (e.g. late payment) must not reopen an answer about
-    // another condition (e.g. underpayment) on the same request.
     const relevantRules = [...rules.values()].filter((rule) => {
       if (rule.kind === 'completion')
         return decisionRequestRef(rule) === entity.id;

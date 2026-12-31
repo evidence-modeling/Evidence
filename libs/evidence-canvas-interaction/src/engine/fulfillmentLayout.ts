@@ -18,7 +18,6 @@ import { getAvoidInstance } from './routerRuntime.js';
 import { layoutFreeRects, type FreeLayoutEdge } from './webcolaFreeLayout.js';
 
 const GAP = 40;
-// Also clears the router's 36 px of top controls plus two 12 px buffers.
 const MACRO_GAP = 64;
 const PAD = 24;
 const HEADER = 60;
@@ -27,7 +26,6 @@ type LayoutProjection = Pick<
   'collapsedPlaceholderIds' | 'placeholders'
 >;
 
-/** Read prerequisites first, including when two requests share a result. */
 function causalOrder(graph: DomainGraph) {
   const next = new Map(
     graph.entities().map(({ id }) => [id, new Set<string>()]),
@@ -62,7 +60,6 @@ const placeRow = (
   return rect(left, top, cards.length ? x - GAP - left : 0, height);
 };
 
-/** Place request rows first, then one column per successive shared result. */
 function placeFulfillmentRows(
   remaining: Map<string, LayoutTreeNode>,
   graph: DomainGraph,
@@ -84,7 +81,6 @@ function placeFulfillmentRows(
   if (!rows.size) return { right: 0, bottom: HEADER };
   const members = new Map<string, LayoutTreeNode>();
   const shared: LayoutTreeNode[] = [];
-  // The remaining cards are in causal order, independent of model file order.
   for (const [id, card] of remaining) {
     const requests = owners.get(id);
     if (requests?.length === 1) rows.get(requests[0]!.id)!.push(card);
@@ -111,7 +107,6 @@ function placeFulfillmentRows(
       const parent = members.get(edge.targetRef);
       if (!parent || !isFulfillmentResultReference(graph, edge)) continue;
       const parentDepth = depth.get(parent.id);
-      // In cyclic drafts, use only already ordered predecessors.
       if (parent.y === undefined && parentDepth === undefined) continue;
       parents.add(parent);
       if (parentDepth !== undefined) column = Math.max(column, parentDepth + 1);
@@ -145,7 +140,6 @@ function placeFulfillmentRows(
   return { right, bottom };
 }
 
-/** Place one context's contents in local coordinates. */
 function placeContents(
   container: LayoutTreeNode,
   graph: DomainGraph,
@@ -182,7 +176,6 @@ function placeContents(
         card.nodeType !== 'role.third_party'
       )
         continue;
-      // A collapsed provider delivering to a local evidence socket sits above it.
       const aboveSocket =
         placeholders?.has(card.id) &&
         graph
@@ -206,7 +199,6 @@ function placeContents(
   const left = PAD + halfWidth(boundary.left);
   let right = left;
   let bottom = HEADER;
-  // Stack each agreement between its signatories, to the left of its requests.
   const agreements = cards
     .map((n) => graph.getEntity(n.id))
     .filter(isContractEntity);
@@ -272,7 +264,6 @@ function placeContents(
   };
 }
 
-/** Project directed relationships onto weighted, undirected layout links. */
 function collectFreeEdges(
   root: LayoutTreeNode,
   ownerOf: ReadonlyMap<string, string>,
@@ -388,7 +379,6 @@ export const computeFulfillmentLayout = (
       bottom = Math.max(bottom, y);
     }
   }
-  // A route can take a detour around the outside of the placed rectangles.
   if (left < 0 || top < 0) {
     for (const node of topLevel) {
       node.x! -= left;

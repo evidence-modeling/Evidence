@@ -122,7 +122,6 @@ it('generates receipt identity before guards and derivations and rejects caller 
   expect(runtime.instances()).toHaveLength(1);
 });
 
-// Regression for a2f76b455.
 it.each([1, 2, 4])(
   'allows one singleton request per contract across %i direct dispatch chains',
   (count) => {
@@ -520,7 +519,6 @@ it('finds exactly the reverse ancestry relation for every four-fact DAG in inser
   }
 });
 
-// Regression for dea73cc76. Receipt decisions are indexed by the causal request instance.
 it.each([2, 3, 5])(
   'only completes the addressed request among %i parallel chains',
   (size) => {
@@ -681,7 +679,6 @@ it('inherits and chains evidence fields from the nearest contract without accept
       callerInputs: { ...requestInputs, agreed_amount: 200 },
     }),
   ).toMatchObject({ status: 422, code: 'input.forbiddenField' });
-  // TR09: identical amounts on distinct contracts are not an identity match.
   expect(
     runtime.dispatch({ ...command, injectedInstanceId: 'another' }).ok,
   ).toBe(true);
@@ -1028,7 +1025,6 @@ it('groups bound fields, validates provider results before guards, and persists 
   );
 });
 
-// Regression for b993d21ec.
 it.each(['route-a', 'route-b', 'route-c'])(
   'preserves capability failures and retries for instance %s',
   (id) => {

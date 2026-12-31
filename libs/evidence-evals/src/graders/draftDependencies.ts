@@ -29,8 +29,6 @@ function saved(output: unknown) {
   }
 }
 
-// Only a validation error or explicit transaction rejection proves that a
-// failed call did not save anything. A lost response is ambiguous.
 function rejected(output: unknown) {
   return (
     typeof output === 'string' &&
@@ -51,8 +49,6 @@ const fail = (reason: string): ReplayFinding[] => [
   { verdict: 'fail', reason: 'draftDependencies: ' + reason },
 ];
 
-/** Resolve dependencies by persisted entity identity. Tool names alone cannot
- * establish that a particular contract was saved before its requests. */
 export function draftDependencyFindings({
   beforeDocument,
   finalDocument,
@@ -160,7 +156,6 @@ export function draftDependencyFindings({
         'unverified confirmation creation for ' + confirmation.key,
       );
     const parents = targets(confirmation.id).filter(isFulfillmentRequest);
-    // A request and confirmation can be committed atomically.
     if (
       !parents.length ||
       parents.some(

@@ -25,8 +25,6 @@ export const workflowStages = {
   '.github/workflows/evidence-contract-fuzz.yml': 'contract-fuzz',
 };
 
-// Release oracle: authored separately from the product registry and renderers.
-// Paths are project-relative on every platform, including in test evidence.
 export const defaultDeliveryAssets = {
   openapi: [openApi],
   releaseMetadata: [
@@ -98,7 +96,6 @@ const modelFixtures = new URL(
   import.meta.url,
 );
 
-/** Populate a new workspace; `initialize` may create it through packaged `init`. */
 export async function prepareDefaultDeliveryCase(
   root,
   testCase,
@@ -222,7 +219,6 @@ const within = (base, file) => {
   return `${base}/${file}`;
 };
 
-/** Assert a complete story-bearing default publication, then return comparable evidence. */
 export async function assertDefaultDelivery(
   root,
   { workflows = true, agents = true, authoredFlow, config, resolvedPlan },
@@ -257,7 +253,6 @@ export async function assertDefaultDelivery(
     return value;
   };
 
-  // Only one OpenAPI entry and no split or external schema references.
   const contract = await json(openApi);
   assert.match(contract.openapi, /^3\.1\./);
   const releaseFiles = await snapshotFiles(root, release);
@@ -494,7 +489,6 @@ export async function assertDefaultDelivery(
   assert.deepEqual(acceptanceFiles, expectedAcceptanceFiles);
   for (const file of Object.keys(acceptanceFiles)) {
     if (Object.hasOwn(files, file)) continue;
-    // Bruno appends independent collection-summary requests after ordered flows.
     assert.match(
       file,
       /^\.evidence\/acceptance\/[^/]+\/[^/]+\/\d+-[^/]+\.bru$/,

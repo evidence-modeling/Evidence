@@ -105,8 +105,6 @@ type NavigationEvent =
   | { type: 'ARRIVED'; visit?: Visit }
   | { type: 'CLEAR' };
 
-// The source modal must release its focus scope before the destination opens.
-// While it closes, duplicate clicks cannot schedule a second trip or pop a parent.
 const navigation = setup({
   types: {
     context: {} as { visit?: Visit; pending?: Passage },
@@ -206,8 +204,6 @@ export function useToolReturn(
     const subscription = next.subscribe(setSnapshot);
     actor.current = next.start();
     return () => {
-      // Carry only the source position across a decision. A new revision
-      // must not inherit the previous check, approvals or nested tools.
       const visit = next.getSnapshot().context.visit;
       if (
         (visit?.source === 'check' &&
@@ -228,7 +224,6 @@ export function useToolReturn(
   }, []);
   const surface = modal?.surface;
   useLayoutEffect(() => {
-    // Reversing an exit or selecting a different step cancels the old handoff.
     if (actor.current?.getSnapshot().matches('closing') && surface) clear();
   }, [surface, clear]);
   useLayoutEffect(() => {

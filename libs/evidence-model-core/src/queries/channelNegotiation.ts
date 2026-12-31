@@ -37,7 +37,6 @@ export function isNegotiationReference(
   );
 }
 
-/** Routing uses all participant references; subject matter itself is limited to Things. */
 export function channelParticipantReferences(
   entry: EvidenceEntityAST,
   outgoing: readonly RelationshipAST[],
@@ -52,7 +51,6 @@ export function channelParticipantReferences(
   );
 }
 
-/** Body fields for the participant references of a top-level entry. */
 export function channelSubjectInputs(
   entry: EvidenceEntityAST,
   outgoing: readonly RelationshipAST[],

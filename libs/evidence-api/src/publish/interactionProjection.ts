@@ -7,7 +7,6 @@ import type { EvidenceApiSnapshot } from '../types.js';
 const entriesOf = (bundle: EvidenceApiSnapshot) =>
   bundle.openapi.paths['/']?.get ? rootEntries(bundle.routes) : [];
 
-/** A route may be advertised both at the root and by several business resources. */
 export function operationRelsOf(bundle: EvidenceApiSnapshot) {
   const rels = new Map<string, Set<string>>();
   function add(id: string, rel: string) {
@@ -30,7 +29,6 @@ function rolesOf(bundle: EvidenceApiSnapshot) {
   const rootRequiresAuth = !!bundle.openapi.paths['/']?.get?.security?.length;
   const rels = operationRelsOf(bundle);
   const roles = new Set(bundle.routes.flatMap(allowedCallerRoleRefs));
-  // Disabling transport authentication does not bypass a business role check.
   const isPublic = (route: DeliveryRoute) =>
     route.requiresAuth === false && !allowedCallerRoleRefs(route).length;
   if (!roles.size && bundle.routes.some((route) => route.requiresAuth))
@@ -86,7 +84,6 @@ const initial = (route: DeliveryRoute) =>
     ? requestLifecycle.initialState
     : 'recorded';
 
-/** A receipt may leave its owner open. Only a deciding rule can close a request. */
 export function transitionsByRequest(
   byEntity: ReadonlyMap<string, readonly DeliveryRoute[]>,
 ) {
@@ -203,7 +200,6 @@ function resourcesOf(bundle: EvidenceApiSnapshot) {
   });
 }
 
-/** Static possibilities only. A live response is authoritative for the current actor and instance. */
 export function interactionProjection(bundle: EvidenceApiSnapshot) {
   return {
     modelId: bundle.modelId,

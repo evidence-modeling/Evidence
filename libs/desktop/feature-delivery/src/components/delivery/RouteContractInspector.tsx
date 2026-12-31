@@ -263,7 +263,6 @@ export function RouteContractInspector({
   const directBranches = nextEdges.filter(
     (edge) => edge.affordance?.breachBranch,
   );
-  // Conditional entrances are advertised on the canonical GET. Keep their source explicit on POST.
   const self = nextEdges.find((edge) => edge.rel === 'self');
   const fromDetail =
     !read && self

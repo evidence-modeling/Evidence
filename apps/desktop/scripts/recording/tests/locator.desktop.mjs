@@ -15,7 +15,6 @@ import { snapshotDigests, verifySnapshot } from '../runtime/snapshots.mjs';
 import { copyFixture } from '../runtime/workspace.mjs';
 import probe from '../scenes/purchase-probe.mjs';
 
-// Exercise the built CLI against actual requests in both service layouts.
 test('recording confirms payment and rejects writes to the calculated amount', async (t) => {
   const temp = await mkdtemp(path.join(tmpdir(), 'record-payment-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
@@ -52,7 +51,6 @@ test('recording confirms payment and rejects writes to the calculated amount', a
   );
 });
 
-// Exercise the packaged UI on a graphical runner only. No product-side overrides.
 test('a stale step locator fails the shot, then a fresh rehearsal restores the order', async () => {
   const signal = AbortSignal.timeout(120000);
   await withDesktop(signal, async ({ dashboard, temp }) => {

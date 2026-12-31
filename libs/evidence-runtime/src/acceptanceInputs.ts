@@ -123,7 +123,6 @@ function parsePublishedPlan(manifest: string, side: 'candidate' | 'baseline') {
   }
 }
 
-/** Bind the disk plan to the current model and settings. Baselines are rebuilt from their own model. */
 async function bindPlan(source: Sample, diskPlan?: AcceptancePlan) {
   const { document, contract: release, effectiveConfig, sourceDigest } = source;
   const published = release?.document;
@@ -163,7 +162,6 @@ async function bindPlan(source: Sample, diskPlan?: AcceptancePlan) {
       ? { contractMode: 'published' as const, contractDigest }
       : { contractMode: 'manifest' as const }),
   };
-  // Deprecated operations remain in the published contract, never in the local stub.
   const stubSource: Omit<StubContract, 'contextIds'> | undefined = published
     ? {
         model: document,
@@ -183,7 +181,6 @@ async function bindPlan(source: Sample, diskPlan?: AcceptancePlan) {
   };
 }
 
-/** Hold the publication lock only during sampling and revalidation, never during compilation or HTTP. */
 export async function acceptanceInputs(
   root: string,
   baselineRoot?: string,
@@ -229,8 +226,6 @@ export async function acceptanceInputs(
       return { source, base, generation };
     });
     const diskPlan = parsePublishedPlan(source.manifest!, 'candidate');
-    // Rebuild from the historical model, but don't silently ignore an old
-    // manifest when the checkout also contains a publication.
     if (base && base !== source && base.manifest !== undefined)
       parsePublishedPlan(base.manifest, 'baseline');
     const current = await bindPlan(source, diskPlan);

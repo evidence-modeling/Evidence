@@ -157,7 +157,6 @@ export interface ModelHealthIssue {
   readonly targetNodeId: string;
   readonly relatedNodeIds: readonly string[];
   readonly exception?: RequestException;
-  /** Open a clarification on the evidence or the request's declared flow step. */
   readonly inquiry?: { nodeId: string; kind: 'trace' | 'story' };
 }
 
@@ -176,7 +175,6 @@ export interface ModelHealthReport {
 const isPrimary = (edge: RelationshipAST): boolean =>
   edge.kind === 'references' && (edge.flowKind ?? 'primary') === 'primary';
 
-/** Advisory only: the absence of a modeled fact is not a business violation. */
 export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
   const budget = () => ({ total: 0, missed: 0, checks: 0, issueCount: 0 });
   const dimensions = {
@@ -489,7 +487,6 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
     }
   }
 
-  // Coverage notices guide authoring without changing the health score.
   const coverage = negativeCoverageGaps(graph);
   dimensions.fulfillment.issueCount += coverage.length;
   for (const {

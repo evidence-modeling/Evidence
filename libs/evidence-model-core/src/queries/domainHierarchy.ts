@@ -11,7 +11,6 @@ export interface DomainHierarchy {
   parents: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** A Thing root may identify its owner through one required local Party. */
 export function indexAggregateOwnerParties(document: DomainModelDocument) {
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
@@ -73,7 +72,6 @@ function hierarchyOf(
   return { roots, parents };
 }
 
-/** A reference out of a root never changes its URI. Other same-domain references point to parents. */
 export function domainHierarchy(
   document: DomainModelDocument,
   context: ContextEntityAST,
@@ -88,7 +86,6 @@ export function domainHierarchy(
   );
 }
 
-/** Partition once for repeated queries on an immutable model. */
 export function indexDomainHierarchies(document: {
   readonly entities: ReadonlyArray<DomainModelDocument['entities'][number]>;
   readonly relationships: readonly RelationshipAST[];
@@ -133,7 +130,6 @@ export interface RootedParticipant {
   parentRef?: string;
 }
 
-/** Keep one record per rooted participant, with each parent before its children. */
 export function rootedAggregateRefs({ roots, parents }: DomainHierarchy) {
   const rooted = new Map<string, RootedParticipant>(
     roots.map(({ id }) => [id, { rootRef: id }]),

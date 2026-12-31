@@ -55,7 +55,6 @@ export interface ModelingStage {
     | 'approval_wait'
     | 'commit'
     | 'rehearse';
-  /** Start measured against the host monotonic clock. */
   startedAt: number;
   durationMs: number;
   status: string;
@@ -115,7 +114,6 @@ export interface HarnessTelemetry {
       modelId?: string;
       writeTools?: ReadonlySet<string>;
       workspaceExample?: string;
-      /** Modeling workbench traces preserve structured metadata, never content. */
       modeling?: true;
       systemPrompt: string;
       userText: string;
@@ -131,7 +129,6 @@ export const noopTelemetry: HarnessTelemetry = {
   shutdown: () => Promise.resolve(),
 };
 
-/** Keep the SDK, exporter, hash and content processing off the default startup path. */
 export async function createHarnessTelemetry(
   env: NodeJS.ProcessEnv = process.env,
   processor?: SpanProcessor,

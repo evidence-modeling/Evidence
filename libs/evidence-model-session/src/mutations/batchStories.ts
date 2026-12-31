@@ -46,7 +46,6 @@ export const DeleteStoriesInputSchema = z.strictObject({
   deleteCompositions: z.boolean().optional(),
 });
 
-/** Compile once after all edits so a target and its callers can change together. */
 export function editStorySources(
   draft: DomainModelDocument,
   input: unknown,
@@ -104,7 +103,6 @@ export function deleteStories(
       remove: [...direct].map((id) => ({ type: 'story', id })),
     });
   const refs = recycleDomainRefs?.map((ref) => entityIdOf(draft, ref));
-  // A preceding cascade may already have removed another selected story.
   for (const id of cascade)
     if (draft.stories.some((story) => story.id === id))
       deleteStory(draft, id, { ...options, recycleDomainRefs: refs });

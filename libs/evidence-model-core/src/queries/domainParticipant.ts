@@ -1,6 +1,5 @@
 import type { EntityAST, ParticipantEntityAST } from '@evidence/schema';
 
-/** A participant resource is owned by a Domain Context, regardless of kind. */
 export function isDomainParticipant(
   entity: EntityAST | undefined,
   entities: Pick<ReadonlyMap<string, EntityAST>, 'get'>,

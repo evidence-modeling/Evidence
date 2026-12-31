@@ -102,8 +102,6 @@ describe('CommandDialog', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onSelect).toHaveBeenCalledTimes(1);
-    // A row may open a sheet or ask a follow-up question, so the primitive does
-    // not assume the palette is done; the caller decides.
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

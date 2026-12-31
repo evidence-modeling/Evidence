@@ -100,9 +100,6 @@ it('keeps the archived checks intact and runs the restored cases on the current 
   });
 });
 
-// The runtime ships one modeling task instruction set in @evidence/runtime.
-// These legacy section names remain only as the static ablation configuration
-// until the Promptfoo prompt suite is regenerated; Provider rejects the option.
 const legacyPromptSections = [
   'role',
   'modeling',

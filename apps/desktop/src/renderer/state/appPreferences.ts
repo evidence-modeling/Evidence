@@ -7,11 +7,10 @@ const legacyKey = 'evidence.canvas.lens';
 const legacyCanvasLens = (): CanvasLens | undefined => {
   try {
     const value = localStorage.getItem(legacyKey);
-    if (value === 'engineering' || value === 'business') return value;
+    return value === 'engineering' || value === 'business' ? value : undefined;
   } catch {
-    // The preferences file still works when renderer storage is unavailable.
+    return undefined;
   }
-  return undefined;
 };
 
 export async function loadAppPreferences(api: EvidenceSettingsApi) {
@@ -21,7 +20,7 @@ export async function loadAppPreferences(api: EvidenceSettingsApi) {
     try {
       localStorage.removeItem(legacyKey);
     } catch {
-      // Main only migrates a value when preferences have no canvas lens yet.
+      return result;
     }
   }
   return result;

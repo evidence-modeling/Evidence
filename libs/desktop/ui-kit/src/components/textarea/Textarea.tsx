@@ -1,4 +1,3 @@
-// Upstream registry source: https://ui.shadcn.com/r/styles/new-york/textarea.json
 import * as React from 'react';
 
 import { cn } from '../../utils.js';

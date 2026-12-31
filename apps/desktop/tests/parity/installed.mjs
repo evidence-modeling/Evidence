@@ -54,7 +54,6 @@ function evidence(root, ...args) {
   return result;
 }
 try {
-  // Compare the two installations, not a staging directory another build may replace.
   const resources =
     process.platform === 'darwin'
       ? join(checkBuild, pkg.productName + '.app', 'Contents', 'Resources')

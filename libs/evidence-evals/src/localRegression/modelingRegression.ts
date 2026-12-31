@@ -81,7 +81,6 @@ export type ModelingScenario = {
   id: string;
   document: DomainModelDocument;
   expectedDiff: readonly { change: string; path: string }[];
-  /** Pure fixture expectation. The execute program is run independently. */
   expectedDocument?: (before: DomainModelDocument) => DomainModelDocument;
   expectedCommits: number;
   mode?: 'R' | 'W';
@@ -356,7 +355,6 @@ async function createReplay(
   };
 }
 
-/** Compare durable business facts while allowing independently assigned IDs. */
 function normalizeDocument(document: DomainModelDocument) {
   const entityKey = new Map<string, string>();
   for (const entity of document.entities) {
@@ -615,7 +613,6 @@ export interface ModelingRegressionReport {
   cases: CaseReport[];
 }
 
-/** Run the deterministic fixture corpus without a live agent, judge, or exporter. */
 export async function runModelingRegression(): Promise<ModelingRegressionReport> {
   const cases: CaseReport[] = [];
   const scenarios = await modelingScenarios();

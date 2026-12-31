@@ -199,8 +199,6 @@ export function applyFulfillmentChain(
       fail('context.responsibility', '履约凭证必须属于指定合同。');
     if (isFulfillmentRequest(entity)) attachRootContract(draft, entity);
   }
-  // Each rule must see its confirmation chain. Embedded pairs and remedies
-  // can introduce targets later in this same transaction.
   let edges = evidences.flatMap(({ key, tracesTo }) =>
     referenceEdges(key, tracesTo),
   );

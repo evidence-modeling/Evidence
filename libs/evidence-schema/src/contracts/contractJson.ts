@@ -58,7 +58,6 @@ export function readContract<T>(
   return parsed.data;
 }
 
-/** Freeze the owned data graph before exposing a prepared contract to its callers. */
 export function freezeContractData<T>(data: T): T {
   if (data && typeof data === 'object' && !Object.isFrozen(data)) {
     Object.freeze(data);

@@ -212,8 +212,6 @@ it.each(['root', 'nested'])(
     const stories = [caller];
     let composition = original;
     if (position === 'nested') {
-      // Finance itself returns concrete evidence, but its prerequisite makes
-      // another call and contributes no authored step to the expanded composition.
       const nested = { ...caller, id: 'nested-caller', title: '复核原件' };
       const finance = model.stories.find(({ id }) => id === 'finance')!;
       finance.prerequisites = [{ storyId: nested.id }];
@@ -504,8 +502,6 @@ it('requires success for designated replay IDs without blocking on other pre-exi
   ).toBe(false);
 });
 
-// A legitimate actor with a rejected payment reaches dispatch. An unauthorized
-// issuer without an explicit negative expectation is rejected before replay.
 function requirePositivePayment(model: DomainModelDocument) {
   const payment = model.stories.find(({ id }) => id === 'payment')!;
   const subjectRef = issueScene(payment).steps[2]!.objectRef;

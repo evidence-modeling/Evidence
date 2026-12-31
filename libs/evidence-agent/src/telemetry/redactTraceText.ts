@@ -1,4 +1,3 @@
-/** Best-effort scrubbing for explicitly opted-in text, also applied at import. */
 export function redactTraceText(text: string, limit = 2048): string {
   return text
     .replace(

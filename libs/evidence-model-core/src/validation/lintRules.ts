@@ -6,16 +6,8 @@ import {
 import { createDomainGraph } from '../model/graph.js';
 import type { FmCheckReport } from './fmCheckSchema.js';
 
-/**
- * Non-blocking modelling advice.
- *
- * An advisory never invalidates a model: it points at something that reads as a
- * shortcut in a board a business person has to review. The check report keeps
- * them apart from `errors` so a consistent model can still carry advice.
- */
 export type ModelAdvisory = FmCheckReport['advisories'][number];
 
-/** Endings for roles such as 计价员 and 资格检查器. */
 const ANTHROPOMORPHIC_SUFFIXES: readonly string[] = [
   '员',
   '器',
@@ -24,13 +16,6 @@ const ANTHROPOMORPHIC_SUFFIXES: readonly string[] = [
   '者',
 ];
 
-/**
- * Trailing words that name the work instead of the participant doing it.
- *
- * The replacement keeps the business noun and swaps the implementation word for
- * the role the contract can reference, so the suggestion reads as
- * a rename rather than a rewrite.
- */
 const IMPLEMENTATION_SUFFIXES: readonly {
   suffix: string;
   replacement: string;
@@ -43,7 +28,6 @@ const IMPLEMENTATION_SUFFIXES: readonly {
   { suffix: '核算', replacement: '核算员' },
 ];
 
-/** A rename that keeps the business noun and fixes only the tail. */
 const suggestionFor = (label: string): string => {
   const implementation = IMPLEMENTATION_SUFFIXES.find((candidate) =>
     label.endsWith(candidate.suffix),
@@ -56,13 +40,6 @@ const suggestionFor = (label: string): string => {
   return `${label}器`;
 };
 
-/**
- * Reports domain roles whose name states the work instead of the actor.
- *
- * `折扣算法` and `价格计算` describe an implementation, and an implementation
- * cannot be swapped by another contract. Renaming them to `折扣计算器` or
- * `价格计算器` is the whole advice; nothing else in the model has to change.
- */
 export const auditDomainRoleNaming = (
   model: DomainModelDocument,
 ): ModelAdvisory[] =>

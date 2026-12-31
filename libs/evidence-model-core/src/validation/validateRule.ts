@@ -60,8 +60,6 @@ export const validateRules = (
         rule.id,
       );
     }
-    // A derivation attached to an unaddressable original is a trace-only
-    // calculation. It is not run by a write route and may be tried explicitly.
     const automatic =
       rule.kind !== 'derivation' ||
       resolve(rule.target.entityRef)?.kind !== 'other_evidence' ||
@@ -96,8 +94,6 @@ export const validateRules = (
           );
         }
       } else if (automatic) {
-        // Derivations and evidence triggers receive a business clock. Domain
-        // writes instead supply previous, next and operation to their CEL scope.
         const domainWrite =
           rule.trigger?.event === 'before_write' ||
           rule.trigger?.event === 'on_write';

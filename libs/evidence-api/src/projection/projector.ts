@@ -40,7 +40,6 @@ import { resolveEffectiveRoutes } from './storyRouteActivation.js';
 export interface BuildProjectionInput {
   index: ModelIndex;
   policy?: DeliveryProjectionPolicy;
-  /** Return true to keep the declared example, false to omit it, or a replacement. */
   includeExample?: (example: DeliveryExample) => boolean | DeliveryExample;
 }
 
@@ -65,7 +64,6 @@ const exampleRoutes = (
       }))
     : candidates;
 
-/** Projects the story-bound routes into a draft API contract. */
 export const buildProjection = (
   input: BuildProjectionInput,
 ): BuildProjectionResult =>
@@ -149,7 +147,6 @@ function projectRoutes(
   };
 }
 
-/** Reuse the selected topology when examples depend on a rehearsal of the contract. */
 export function buildDeliveryWithExamples<T>(
   document: DomainModelDocument,
   options: Pick<BuildProjectionInput, 'policy'> & {
@@ -171,7 +168,6 @@ export function buildDeliveryWithExamples<T>(
     candidates,
   );
   const { value, includeExample } = rehearse(structuredClone(projection));
-  // Apply the filter to all declared examples in candidate order.
   const examples = exampleRoutes(candidates, includeExample);
   const routes = resolveEffectiveRoutes(
     index!.document,
@@ -214,7 +210,6 @@ export function buildDeliveryWithExamples<T>(
   };
 }
 
-/** Synchronous authoring entry point used by desktop and agent previews. */
 export const buildDelivery = (
   document: DomainModelDocument,
   policy?: DeliveryProjectionPolicy,

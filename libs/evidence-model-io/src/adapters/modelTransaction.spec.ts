@@ -198,7 +198,6 @@ describe('model publication journal', () => {
         ModelTransactionUnknownError,
       );
       expect(await readFile(compositionFile, 'utf8')).toBe(external);
-      // The other changed file must not have been rolled back before the conflict.
       expect(await readFile(manifestFile, 'utf8')).toBe(manifest);
       await expect(readModelDirectory(root)).rejects.toBeInstanceOf(
         ModelTransactionUnknownError,

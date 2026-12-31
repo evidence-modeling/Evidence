@@ -47,7 +47,6 @@ export const StorySandboxPane = ({
   };
   useEffect(() => {
     if (!nextRequest) return;
-    // Navigation reads the latest blocked steps after the previous trial resets.
     setNextRequest(undefined);
     onOpenRequest(nextRequest);
   }, [nextRequest, onOpenRequest]);

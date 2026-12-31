@@ -40,7 +40,6 @@ import type {
 } from './transactions.js';
 import type { ModelSelection, ModelSessionEvent } from './types.js';
 
-// Only dispatch of a validated host operator receives this scope.
 const operatorScope = {
   contexts: 'all',
   createContexts: true,
@@ -110,15 +109,12 @@ export interface ModelSession {
       beforeCommit?: (document: DomainModelDocument) => void;
     },
   ): OperatorDispatchResult<TName>;
-  /** Suspend local writes while an external writer owns the document. Selection remains local. */
   isDocumentLocked(): boolean;
   lockDocument(): () => void;
-  /** Replay a committed external write against the live revision. */
   applyCommittedTransaction(
     transaction: CommittedOperatorTransaction,
     turn?: ModelTurn,
   ): void;
-  /** Replay a batch and extend the checkpoint for a continuing turn. */
   applyCommittedTurn(
     transactions: readonly CommittedOperatorTransaction[],
     turn: ModelTurn,
@@ -134,7 +130,6 @@ export interface ModelSession {
   selectEdge(edgeId: string): void;
   selectAttribute(nodeId: string, attributeName: string | null): void;
   clearSelection(): void;
-  /** Adopt an external snapshot and discard the previous document's history. */
   reloadDocument(document: DomainModelDocument): void;
   subscribe(listener: (event: ModelSessionEvent) => void): () => void;
 }

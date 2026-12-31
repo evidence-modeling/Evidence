@@ -11,7 +11,6 @@ import {
 import { assertEntityPlacement, fail } from './guards.js';
 import { assertRelationshipValid } from './relationshipGuards.js';
 
-/** Check the proposed owners and their existing relationships before applying any edits. */
 export function assertEntityEdits(
   document: DomainModelDocument,
   edits: readonly EntityAST[],

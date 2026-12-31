@@ -104,7 +104,6 @@ export function renderMswHandlers(): string {
     throw new Error(
       'Missing developmentReplayCore.ts in the Evidence installation',
     );
-  // Only the adapter's factory and reset function form the downstream API.
   const source = core
     .toString('utf8')
     .replaceAll('\r\n', '\n')

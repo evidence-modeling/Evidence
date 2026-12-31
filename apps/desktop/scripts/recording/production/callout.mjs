@@ -13,7 +13,7 @@ export const colors = {
 };
 
 const cjkFamilies = [
-  'Evidence Recording CJK', // Optional alias for a local font registered by the caller.
+  'Evidence Recording CJK',
   'Noto Sans CJK SC',
   'Noto Sans SC',
   'Source Han Sans SC',
@@ -228,7 +228,6 @@ function calloutLayouts(ctx, text) {
 export function planCallouts(annotations) {
   const layouts = new WeakMap();
   return (ctx, frame, targets) => {
-    // Most frames have no active callouts. Measure each cue only once per context.
     let blocked;
     for (const cue of annotations) {
       if (frame < cue.inFrame || frame >= cue.outFrame) continue;

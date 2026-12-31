@@ -2,8 +2,6 @@ import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 
-// The crash worker uses the same TypeScript source as Vitest. Packages opt in
-// with the repository's @evidence/source export condition.
 registerHooks({
   resolve(specifier, context, next) {
     try {
@@ -35,8 +33,6 @@ fs.renameSync = (from, to) => {
     process.kill(process.pid, 'SIGKILL');
 };
 fs.rmSync = (file, options) => {
-  // The next state change after committed is a durable committed -> idle
-  // transition. Interrupt at its start, before it can hide the commit marker.
   if (
     stopAt === 'committed' &&
     String(file) === path.join(journal, 'next-state') &&
@@ -52,7 +48,6 @@ fs.rmSync = (file, options) => {
 };
 syncBuiltinESMExports();
 
-// Static imports would run before the TypeScript resolver and crash hooks.
 const { commitModelDirectory, readModelDirectory } = await import(
   './diskAdapter.ts'
 );

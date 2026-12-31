@@ -341,7 +341,6 @@ describe('native story acceptance projection', () => {
       valueType: 'id' as const,
       required: true,
     };
-    // The same provider output supplies two fields; the story mocks it once.
     contract.attributes!.push(
       identity,
       { ...quantity, name: 'unit_price_minor' },

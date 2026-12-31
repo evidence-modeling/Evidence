@@ -6,7 +6,6 @@ import {
 } from '@evidence/model-io';
 import { renderDefaultWorkflows } from './defaultDeliveryProducts.js';
 
-/** Preflight workflow ownership before claiming a new workspace. */
 export async function scaffoldWorkspace(
   rootPath: string,
   document: DomainModelDocument,

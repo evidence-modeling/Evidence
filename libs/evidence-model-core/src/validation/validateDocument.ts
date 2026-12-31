@@ -40,7 +40,6 @@ import { validateStories, validateUnlinkedSamples } from './validateStory.js';
 import { validateStorySources } from './validateStorySources.js';
 import { validateDelivery } from './validateDelivery.js';
 
-/** Graph-level FM checks run only after every input has a typed Zod AST. */
 export function refineDomainModel(
   document: DomainModelDocument,
   ctx: IssueContext,
@@ -210,8 +209,6 @@ export function refineDomainModel(
     warnings,
   );
   validateCompositions(document, facts, index.outgoing, ctx);
-  // Operation algorithms enforce extra invariants such as unique issuance
-  // sequence numbers and valid storytelling anchors.
   for (const [programs, schema, code] of [
     [facts, IssuanceProgramSchema, 'story.shape'],
     [resources, ResourceProgramSchema, 'story.resource'],

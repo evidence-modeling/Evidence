@@ -266,7 +266,6 @@ function formatReport(
   } as const satisfies ReportProduct;
 }
 
-/** The publication requirements and their cutover stages are independent of registered code. */
 export const defaultProductInventory = freezeContractData({
   kind: 'DefaultProductInventory',
   withoutConfig: 'lightweight',
@@ -673,7 +672,6 @@ export function resolveDefaultProducts(
   );
 }
 
-/** Check a declared product against the independently named production entry. */
 export function requireDefaultProduct<Phase extends Product['phase']>(
   phase: Phase,
   id: string,

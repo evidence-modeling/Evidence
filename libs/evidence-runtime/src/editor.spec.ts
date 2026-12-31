@@ -212,7 +212,6 @@ it('restores the original rule path when undo queues behind a deletion write', a
   });
   editors.push(editor);
   const { sessionId } = editor.state();
-  // The copied stories omit the derived total. Keep them valid after deletion.
   editor.edit({
     method: 'model.apply',
     params: {

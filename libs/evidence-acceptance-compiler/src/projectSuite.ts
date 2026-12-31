@@ -66,7 +66,6 @@ import type { StoryReadinessReport } from './storyReadiness.js';
 
 type FlowDependencies = (flow: AcceptanceFlow) => readonly string[];
 
-// Bare keys belong to the root of each composition, which changes across a fork.
 function compositionBindingKeys(
   composition: NonNullable<Story['composition']>,
 ) {
@@ -136,7 +135,6 @@ function computeDagDepth(
     let result = 0;
     for (const id of dependenciesOf(flow)) {
       const dependency = byId.get(id);
-      // A single-story preview inlines dependencies without exporting their flows.
       if (!dependency) continue;
       if (tierRank(dependency) > tierRank(flow))
         compilerFail(
@@ -152,7 +150,6 @@ function computeDagDepth(
   return depths;
 }
 
-/** Compile each selected story with its inherited steps and its own response captures. */
 export function projectAcceptanceTests(
   model: DomainModelDocument,
   selectedRoutes?: readonly DeliveryRoute[],
@@ -231,8 +228,6 @@ export function projectAcceptanceTests(
   const queries = plans.filter(
     (plan) => (!root || reading) && plan.route === 'query',
   );
-  // Only a read borrows complete HTTP flows. Other plans already carry their
-  // inherited rows, except for explicit aggregate prerequisites of a graph.
   const providers = new Set(
     queries.flatMap(({ source }) =>
       (source.prerequisites ?? []).map((entry) => entry.storyId),
@@ -259,7 +254,6 @@ export function projectAcceptanceTests(
   if (root?.route === 'graph' && !graphFlows.has(root.storyId))
     compilerFail(root.storyId, 'unknown story');
   const draftPrefixes = new Set<string>();
-  // Resolve gaps against every candidate so an invalid actor or branch keeps its modeling diagnostic.
   if (selected.some((flow) => flow.steps.some((step) => !step.route))) {
     const full = bindStoryFlowsToRoutes(model, candidates);
     const byFlow = new Map(
@@ -285,8 +279,6 @@ export function projectAcceptanceTests(
           step.candidateRoute = candidate.candidateRoute;
           step.referenceIssues = candidate.referenceIssues;
         } else if (preview && candidate?.route) {
-          // A broken plan grants no operation. Rehearse the authorized draft
-          // prefix for diagnostics only; never emit it as a request or sample.
           step.route = candidate.route;
           step.expectedStatus = candidate.expectedStatus;
           draftPrefixes.add(flow.storyId);
@@ -492,7 +484,6 @@ export function projectAcceptanceTests(
   for (const entry of compiled)
     if (entry.examples)
       for (const [ref, fact] of entry.examples) examples.set(ref, fact);
-  // Bind before inserting discovery steps or copying prerequisites and negatives.
   for (const { flow, trace } of domains)
     for (const [index, { result }] of trace.entries())
       if (result.ok && result.id !== undefined && result.status !== 204)
@@ -633,7 +624,6 @@ export function projectAcceptanceTests(
       flowIds.has(id),
     );
   }
-  // A scoped read or an incomplete scene can leave examples without an HTTP flow.
   if (
     storyId !== undefined ||
     standalone.length !== domains.length ||

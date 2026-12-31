@@ -31,8 +31,6 @@ export async function verifyReleaseArchive(file, checksums) {
   return digest;
 }
 
-// Use the npm distributed with Node on Windows; .cmd files are not executable
-// via execFile and shell interpolation would break paths containing spaces.
 export function npm(args, options) {
   if (process.platform !== 'win32') return execute('npm', args, options);
   const entry = path.join(

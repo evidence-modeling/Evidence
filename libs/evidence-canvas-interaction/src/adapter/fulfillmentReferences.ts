@@ -1,7 +1,6 @@
 import type { DomainGraph, FulfillmentPair } from '@evidence/model-core';
 import { isEvidenceEntity, type RelationshipAST } from '@evidence/schema';
 
-/** A local receipt or proof cites its request or an earlier confirmation. */
 export function isFulfillmentResultReference(
   graph: DomainGraph,
   edge: RelationshipAST,
@@ -49,8 +48,6 @@ export function localFulfillmentResultIds(
   for (const result of [...pair.confirmations, ...pair.proofs])
     if (result.contextRef === pair.request.contextRef) members.add(result.id);
 
-  // Domain pairs follow the primary flow. The canvas also places explicit
-  // compensation and escalation receipts with their own follow-up evidence.
   for (const id of members)
     for (const edge of graph.incoming(id))
       if (

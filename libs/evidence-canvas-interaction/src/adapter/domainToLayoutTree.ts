@@ -12,7 +12,6 @@ import {
 import type { LayoutEdgeKind, ResponsibilityLink } from '../layout/types.js';
 import type { LayoutTreeNode } from './layoutTree.js';
 
-// Internal ids cannot collide with ids authored in a document.
 export const relationshipEdgeId = (id: string) => `relationship:${id}`;
 export const pairEdgeId = (request: string, result: string) =>
   `pair:${JSON.stringify([request, result])}`;
@@ -79,7 +78,6 @@ export function collectResponsibilityLinks(
   return links;
 }
 
-/** Construct a fresh compound tree without changing the document or indexes. */
 export const buildLayoutTree = (
   graph: DomainGraph,
   collapsedPlaceholderIds?: ReadonlySet<string>,
@@ -104,7 +102,6 @@ export const buildLayoutTree = (
     children: [],
     edges: [],
   };
-  // The synthetic root is not a business node; its id must also be unique.
   while (nodes.has(root.id)) root.id += '_';
   for (const entity of graph.entities()) {
     const owner =
@@ -114,8 +111,6 @@ export const buildLayoutTree = (
     (owner?.children ?? root.children!).push(nodes.get(entity.id)!);
   }
   const addEdge = (id: string, source: string, target: string) => {
-    // Invalid references are reported by schema validation; they must not
-    // prevent the valid part of a draft from being drawn.
     if (!nodes.has(source) || !nodes.has(target)) return;
     root.edges!.push({ id, sourceId: source, targetId: target });
   };

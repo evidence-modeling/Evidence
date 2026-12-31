@@ -133,8 +133,6 @@ const draft = {
   editId: ModelingEditIdSchema,
   editVersion: ModelingEditVersionSchema,
 };
-// Older durable events contain only the boolean; status is independent of
-// transport success and cannot be reconstructed from a localized gap message.
 export const modelingVerification = {
   verificationStatus: z
     .enum(['passed', 'failed', 'incomplete', 'narrative_only'])
@@ -167,7 +165,6 @@ export function consistentVerification({
       (totalCount > 0 && compiledCount === totalCount && !gaps?.length))
   );
 }
-// No live handles or source values: this snapshot cannot be cited or navigated.
 const candidateRehearsal = storySummary
   .extend({
     gaps: z.array(
@@ -219,7 +216,6 @@ export const ModelingCommitSchema = z.strictObject({
   committed: z.literal(true),
   base: ModelingBaseSchema,
   changes: z.array(ModelingRefSchema).min(1),
-  // Authored story changes; operations exclude calls, narration and generated projections.
   storyChanges: z
     .strictObject({
       stories: count,
@@ -424,7 +420,6 @@ const rehearsal = {
   gaps: z.array(ModelingGapSchema),
   sources: z.array(source),
 };
-// A completed step may be a verified refusal, not a successful resource read.
 export const ModelingReadObservationSchema = z.strictObject({
   role: modelingText,
   actor: modelingText.optional(),

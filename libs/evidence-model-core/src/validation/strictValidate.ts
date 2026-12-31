@@ -15,11 +15,9 @@ import { refineDomainModel } from './validateDocument.js';
 export const DomainModelDocumentSchema =
   DomainModelDocumentSyntaxSchema.superRefine(refineDomainModel);
 
-/** Share one traversal for graph errors and story warnings on a typed AST. */
 export function strictValidateDomainModel(input: unknown): ValidationResult {
   const syntax = DomainModelDocumentSyntaxSchema.safeParse(input);
   if (!syntax.success) {
-    // Keep graph errors that Zod can still report for continuable syntax issues.
     const parsed = DomainModelDocumentSchema.safeParse(input);
     return {
       valid: false,
@@ -28,8 +26,6 @@ export function strictValidateDomainModel(input: unknown): ValidationResult {
       ),
     };
   }
-  // Keep the original document's execution cache when parsing did not supply
-  // defaults or normalize values. Never write parsed values back to the caller.
   const document =
     isDomainModelDocumentShape(input) && equalJsonData(input, syntax.data)
       ? input
@@ -49,7 +45,6 @@ export function strictValidateDomainModel(input: unknown): ValidationResult {
   };
 }
 
-/** Validates without normalizing/mutating the caller's source objects. */
 export function assertValidDomainModel(
   input: unknown,
 ): asserts input is DomainModelDocument {

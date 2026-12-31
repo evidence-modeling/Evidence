@@ -33,7 +33,6 @@ interface EvidenceUnavailable {
   origin: CommandOrigin;
 }
 
-/** Only a sole EML Dispute can be promoted to an update of the host's exact record. */
 export function prepareReviewDispute(
   index: StoryIndex,
   plan: AuthoringPlan,
@@ -124,7 +123,6 @@ export function prepareReviewDispute(
         : step.values[proof.proofField]) === undefined
     )
       return { status: 'evidence_unavailable', origin: entry.origin };
-    // The displayed source name comes from the receipt, not a model-proposed label.
     evidenceChain.push({ ...proof, evidenceLabel: step.entityLabel });
   }
   if (evidenceChain.length === priorCount)
@@ -144,7 +142,6 @@ export function prepareReviewDispute(
     };
   const updated: DisputePlayback = {
     ...previous,
-    // Legacy records inherit the exact original anchor, not the new first proof.
     fieldTarget: scope.fieldTarget,
     status: 'pending_review',
     evidenceChain,
@@ -169,7 +166,6 @@ export function prepareReviewDispute(
 
 const disputesOnly = { disputes: true } as const;
 
-/** Verify the prepared document, including any automatic maintenance side effects. */
 export function matchesReviewDispute(
   before: DomainModelDocument,
   after: DomainModelDocument,

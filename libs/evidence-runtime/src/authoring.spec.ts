@@ -139,7 +139,6 @@ it('detects a conflict on a newly bound collection and allows its repair while a
     ),
   };
 
-  // The chapter creation and publication require an owner-scoped ETag read.
   expect(
     newReadRoleConflict(
       { ...before, stories: before.stories.filter((story) => !story.origin) },

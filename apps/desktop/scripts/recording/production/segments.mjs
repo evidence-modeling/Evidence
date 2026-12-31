@@ -19,7 +19,6 @@ const exec = promisify(execFile);
 const digest = (value) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-// A cache hit can save encoding, never source approval or source verification.
 export async function cached(cache, key, extension, build) {
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const target = path.join(cache, digest(key) + extension);
@@ -55,8 +54,6 @@ function visual({ source, inFrame, outFrame, annotations, focus, graphic }) {
   ]);
 }
 
-// A dissolve shares one composition. Keep the same subtitle edge and scale
-// until the next hard cut, even when actions travel from one edge to the other.
 export function captionLayout(layers) {
   const placements = {};
   for (let begin = 0; begin < layers.length; ) {
@@ -141,7 +138,6 @@ export async function segments(
 }
 
 export async function joinSegments(files, destination, audio) {
-  // Demux only generated cache basenames, not arbitrary paths from editorial JSON.
   const cwd = path.dirname(files[0].file);
   let frames = 0;
   const micros = (n) => Math.round((n * 1e6) / 30);
@@ -150,8 +146,6 @@ export async function joinSegments(files, destination, audio) {
       path.dirname(file) === cwd &&
         /^[a-f0-9]{64}\.mp4$/.test(path.basename(file)),
     );
-    // MP4 rounds movie duration to milliseconds. Use absolute frame boundaries
-    // to prevent concat from accumulating one-frame errors across short cuts.
     const us = micros(frames + length) - micros(frames);
     frames += length;
     return `file ${path.basename(file)}\nduration ${(us / 1e6).toFixed(6)}`;

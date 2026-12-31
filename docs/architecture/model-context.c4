@@ -120,12 +120,10 @@ model {
       summary 'Layered Nx libraries across schema, domain, io, projection, orchestration, and desktop rings'
     }
 
-    // Container-to-container runtime links
     desktop-renderer -[ipc]-> desktop-host 'Sends typed editor requests; receives patches and modeling events'
     desktop-host -[fs]-> workspace-storage 'Stores userData preferences, credentials, and cache'
   }
 
-  // L1 & L2 external interactions
   modeler -> evidence 'Authors fulfillment models visually or via CLI'
   engineer -> evidence 'Exports OpenAPI 3.1 contracts and runs HTTP acceptance'
   ci-maintainer -> evidence 'Runs check, export --verify, and test gates'

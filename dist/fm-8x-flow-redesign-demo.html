@@ -385,8 +385,8 @@
     const hintBanner = document.getElementById('hintBanner');
     const ruleList = document.getElementById('ruleList');
 
-    let layoutStrategy = 'spaghetti'; // 'spaghetti' | 'clean'
-    let legendMode = 'simplified';    // 'simplified' | 'standard'
+    let layoutStrategy = 'spaghetti';
+    let legendMode = 'simplified';
     const procurement = 'ctx-main-procurement';
     const escrow = 'ctx-escrow-settlement';
     let collapsedContract = null;
@@ -394,7 +394,6 @@
     let hoveredId = null;
     let activeRuleId = null;
 
-    // Rule buttons highlight these relationships in either projection.
     const SCHEMA_RULES = [
       {
         id: 'party-outside-and-only-party-role',
@@ -440,9 +439,7 @@
       }
     ];
 
-    // Display labels and geometry for the procurement model.
     const NODES = [
-      // Pre-contract Context (ctx-sourcing)
       {
         id: 'doc-sourcing-rfp', category: 'evidence', stereotype: '<rfp>',
         label: '全球采购招标\n建议书', attrs: ['started_at', 'expired_at'], badge: '买方',
@@ -456,7 +453,6 @@
         detail: '供应商报价方案（时段凭证，归属 pre_contract），可由多份采购合同通过 references 引用，作为签约依据。'
       },
 
-      // Main Contract + 2 Party Roles (ctx-main-procurement: x=416..1238, y=160..686)
       {
         id: 'role-buyer', category: 'role', stereotype: '<party>',
         label: '买方', context: 'ctx-main-procurement', x: 468, y: 215, w: 124, h: 54,
@@ -474,7 +470,6 @@
         detail: '主采购契约乙方角色（role.party，归属 ctx-main-procurement），由 Context 外的顶峰高精数控通过 plays_role 扮演。'
       },
 
-      // Fulfillment 1: Advance Payment
       {
         id: 'req-advance-payment', category: 'evidence', stereotype: '<request>',
         label: '首期预付款\n支付请求', attrs: ['started_at', 'expired_at'], badge: '卖方',
@@ -488,7 +483,6 @@
         detail: '买方登记银行到账回执（时刻），是下游「整机出厂及交付催告请求」的前置依据。'
       },
 
-      // Fulfillment 2: Equipment Delivery + Inspection Cert
       {
         id: 'req-equipment-delivery', category: 'evidence', stereotype: '<request>',
         label: '整机出厂及\n交付催告请求', attrs: ['started_at', 'expired_at'], badge: '买方',
@@ -510,7 +504,6 @@
         detail: '卖方备案 SGS 检验证书（时刻），引用第三方出证系统和合规核验器。银行据此办理托管放款或冻结。'
       },
 
-      // Fulfillment 3: Late Delivery Penalty (peer fulfillment)
       {
         id: 'req-breach-penalty', category: 'evidence', stereotype: '<request>',
         label: '交货逾期违约\n索赔请求', attrs: ['started_at', 'expired_at'], badge: '买方',
@@ -525,14 +518,11 @@
         detail: '卖方确认违约金抵扣结清（时刻），与买方发起的逾期违约索赔请求构成对立双方闭环。'
       },
 
-      // Procurement boundary roles
-      // Right border of ctx-main-procurement is x = 1238
       {
         id: 'role-escrow-custody', category: 'role', stereotype: '<context>',
         label: '资金托管服务', context: 'ctx-main-procurement', x: 1176, y: 242, w: 124, h: 54,
         detail: '其它合约上下文角色化（role.context，骑跨主合约右边界）：主合约对外声明的资金托管抽象接口，由外部支撑合约 ctx-escrow-settlement 扮演。'
       },
-      // Bottom border of ctx-main-procurement is y = 686
       {
         id: 'role-clearing-engine', category: 'role', stereotype: '<domain>',
         label: '违约金核算员', context: 'ctx-main-procurement', x: 792, y: 660, w: 132, h: 52,
@@ -545,7 +535,6 @@
         detail: '采购合同内声明的第三方出证系统。SGS 检验证书备案引用该角色，出证服务独立于签约双方。'
       },
 
-      // Straddling Evidence Role on LEFT border of ctx-escrow-settlement (x = 1338)
       {
         id: 'role-collateral-voucher', category: 'role', stereotype: '<evidence>',
         label: '质押凭单', context: 'ctx-escrow-settlement', isEvidenceRole: true,
@@ -553,7 +542,6 @@
         detail: '托管侧要求的凭证插槽。采购侧的提单签收确认提供这项凭证，也可以先用消费方本地的上下文角色占位。'
       },
 
-      // Escrow Settlement Contract (ctx-escrow-settlement: x=1338..1858, y=160..652)
       {
         id: 'role-escrow-depositor', category: 'role', stereotype: '<party>',
         label: '资金托管\n委托人', context: 'ctx-escrow-settlement',
@@ -604,7 +592,6 @@
         detail: '托管结算代理人确认停止划付（时刻），与委托人构成对立双方。'
       },
 
-      // External Participant Parties (NO contextRef)
       {
         id: 'party-buyer-corp', category: 'participant', stereotype: '<party>',
         label: '领航智能装备\n(Leadtech)', subNote: '无 contextRef',
@@ -624,7 +611,6 @@
         detail: '供应商企业法人（participant.party）。游离于所有 Context 之外，仅扮演主采购契约「卖方」（role.party）。'
       },
 
-      // Domain Context Participant Things (3 real context.domain boxes)
       {
         id: 'thing-robot-workstation', category: 'participant', stereotype: '<thing>',
         label: '机器人工作站', subNote: '标的物（无 domainRole）',
@@ -645,63 +631,52 @@
       }
     ];
 
-    // Model contexts and fulfillment groups
     const CONTEXTS = [
       { id: 'ctx-sourcing', context: procurement, label: '合约前的上下文：设备寻源比选', sub: 'pre_contract · parent→主合约', kind: 'business', x: 36, y: 215, w: 330, h: 268 },
       { id: 'ctx-main-procurement', label: '合约的上下文：智能装备采购（主合约）', sub: 'contract · 服务边界', kind: 'business', x: 416, y: 160, w: 822, h: 526 },
       { id: 'ctx-escrow-settlement', label: '合约的上下文：资金托管监管（支撑合约）', sub: 'contract · 服务边界', kind: 'business', x: 1338, y: 160, w: 524, h: 492 },
 
-      // Uniform Fulfillment Boxes
       { id: 'ff-advance', context: procurement, label: '权责履约：首期预付款（卖方 → 买方）', kind: 'fulfillment', x: 676, y: 202, w: 352, h: 132 },
       { id: 'ff-delivery', context: procurement, label: '权责履约：整机交付与质检备案（买方 → 卖方）', kind: 'fulfillment', x: 676, y: 350, w: 522, h: 146 },
       { id: 'ff-breach', context: procurement, label: '权责履约：逾期违约赔偿（买方 → 卖方）', kind: 'fulfillment', x: 676, y: 508, w: 352, h: 136 },
       { id: 'ff-release', context: escrow, label: '权责履约：托管尾款放款（委托人 → 托管行）', kind: 'fulfillment', x: 1518, y: 202, w: 330, h: 138 },
       { id: 'ff-freeze', context: escrow, label: '权责履约：托管尾款冻结（委托人 → 托管行）', kind: 'fulfillment', x: 1518, y: 398, w: 330, h: 138 },
 
-      // 3 Real Domain Contexts
       { id: 'ctx-machinery-domain', label: '领域上下文：高端装备制造', sub: 'domain · 标的物', kind: 'domain', x: 36, y: 760, w: 320, h: 126 },
       { id: 'ctx-fintech-domain', label: '领域上下文：离岸金融清结算', sub: 'domain · calculator', kind: 'domain', x: 688, y: 760, w: 340, h: 126 },
       { id: 'ctx-inspection-domain', label: '领域上下文：国际出入境合规检验', sub: 'domain · checker', kind: 'domain', x: 1084, y: 760, w: 340, h: 126 }
     ];
 
-    // 31 model relationships (7 plays_role + 24 references) + 4 contract roleRefs bindings
     const EDGES = [
-      // Signing parties declared by each contract
       { id: 'b1', tier: 'skeleton', kind: 'roleRefs', from: 'doc-procurement-contract', to: 'role-buyer', path: 'M 530 312 L 530 269' },
       { id: 'b2', tier: 'skeleton', kind: 'roleRefs', from: 'doc-procurement-contract', to: 'role-seller', path: 'M 530 406 L 530 452' },
       { id: 'b3', tier: 'skeleton', kind: 'roleRefs', from: 'doc-escrow-agreement', to: 'role-escrow-depositor', path: 'M 1440 298 L 1440 269' },
       { id: 'b4', tier: 'skeleton', kind: 'roleRefs', from: 'doc-escrow-agreement', to: 'role-escrow-agent', path: 'M 1440 384 L 1440 556' },
 
-      // References
       { id: 'rel-proposal-references-rfp', tier: 'skeleton', kind: 'references', from: 'doc-supplier-proposal', to: 'doc-sourcing-rfp', c1: '1', c2: '1', c1p: [210, 341], c2p: [191, 341], path: 'M 218 348 L 184 348' },
       { id: 'rel-contract-references-proposal', tier: 'skeleton', kind: 'references', from: 'doc-procurement-contract', to: 'doc-supplier-proposal', c1: '1', c2: '1', c1p: [452, 341], c2p: [354, 341], path: 'M 462 348 L 344 348' },
       { id: 'rel-contract-references-rfp', tier: 'secondary', kind: 'references', from: 'doc-procurement-contract', to: 'doc-sourcing-rfp', c1: '1', c2: '1', c1p: [450, 323], c2p: [134, 292], path: 'M 462 328 L 391 328 L 391 278 L 121 278 L 121 300' },
       { id: 'rel-cert-uses-inspector', tier: 'secondary', kind: 'references', from: 'doc-sgs-inspection-cert', to: 'role-technical-inspector', path: 'M 1110 462 L 1110 620 L 1123 620 L 1123 656' },
       { id: 'rel-contract-uses-escrow', tier: 'secondary', kind: 'references', from: 'doc-procurement-contract', to: 'role-escrow-custody', path: 'M 598 328 L 624 328 L 624 190 L 1238 190 L 1238 242' },
 
-      // Contract <-> All 3 Peer Fulfillments
       { id: 'rel-req-advance-to-contract', tier: 'skeleton', kind: 'references', from: 'req-advance-payment', to: 'doc-procurement-contract', c1: '1', c2: '1', c1p: [686, 264], c2p: [608, 351], path: 'M 696 271 L 642 271 L 642 359 L 598 359' },
       { id: 'rel-delivery-to-contract', tier: 'skeleton', kind: 'references', from: 'req-equipment-delivery', to: 'doc-procurement-contract', c1: '0..N', c2: '1', c1p: [686, 412], c2p: [608, 372], path: 'M 696 419 L 642 419 L 642 359 L 598 359' },
       { id: 'rel-claim-to-contract', tier: 'skeleton', kind: 'references', from: 'req-breach-penalty', to: 'doc-procurement-contract', c1: '0..N', c2: '1', c1p: [686, 570], c2p: [608, 388], path: 'M 696 577 L 642 577 L 642 359 L 598 359' },
 
-      // Within Fulfillments
       { id: 'rel-conf-advance-pairs-req', tier: 'skeleton', kind: 'references', from: 'conf-advance-payment', to: 'req-advance-payment', c1: '1', c2: '1', c1p: [866, 264], c2p: [835, 264], path: 'M 874 271 L 828 271' },
       { id: 'rel-conf-delivery-pairs-req', tier: 'skeleton', kind: 'references', from: 'conf-equipment-delivery', to: 'req-equipment-delivery', c1: '1', c2: '1', c1p: [866, 412], c2p: [835, 412], path: 'M 874 419 L 828 419' },
       { id: 'rel-delivery-requires-inspection', tier: 'skeleton', kind: 'references', from: 'doc-sgs-inspection-cert', to: 'conf-equipment-delivery', c1: '1', c2: '1', c1p: [1013, 412], c2p: [1036, 412], path: 'M 1044 419 L 1006 419' },
       { id: 'rel-breach-claims-overdue', tier: 'skeleton', kind: 'references', flowKind: 'breach_compensation', from: 'req-breach-penalty', to: 'req-equipment-delivery', c1: '1', c2: '1', c1p: [770, 524], c2p: [770, 474], path: 'M 762 534 L 762 462' },
       { id: 'rel-conf-breach-pairs-req', tier: 'skeleton', kind: 'references', flowKind: 'breach_compensation', from: 'conf-breach-settlement', to: 'req-breach-penalty', c1: '1', c2: '1', c1p: [866, 570], c2p: [835, 570], path: 'M 874 577 L 828 577' },
 
-      // Escrow Skeleton References
       { id: 'rel-release-references-agreement', tier: 'skeleton', kind: 'references', from: 'req-escrow-release', to: 'doc-escrow-agreement', c1: '1', c2: '1', c1p: [1527, 264], c2p: [1508, 333], path: 'M 1536 271 L 1512 271 L 1512 341 L 1502 341' },
       { id: 'rel-freeze-references-agreement', tier: 'skeleton', kind: 'references', flowKind: 'escalation', from: 'req-escrow-freeze', to: 'doc-escrow-agreement', c1: '1', c2: '1', c1p: [1527, 460], c2p: [1508, 355], path: 'M 1536 467 L 1512 467 L 1512 341 L 1502 341' },
       { id: 'rel-release-conf-pairs-req', tier: 'skeleton', kind: 'references', from: 'conf-escrow-release', to: 'req-escrow-release', c1: '1', c2: '1', c1p: [1692, 264], c2p: [1675, 264], path: 'M 1700 271 L 1668 271' },
       { id: 'rel-freeze-conf-pairs-req', tier: 'skeleton', kind: 'references', flowKind: 'escalation', from: 'conf-escrow-freeze', to: 'req-escrow-freeze', c1: '1', c2: '1', c1p: [1692, 460], c2p: [1675, 460], path: 'M 1700 467 L 1668 467' },
       { id: 'rel-freeze-references-voucher', tier: 'skeleton', kind: 'references', flowKind: 'escalation', from: 'req-escrow-freeze', to: 'role-collateral-voucher', c1: '1', c2: '1', c1p: [1526, 434], c2p: [1403, 434], path: 'M 1536 441 L 1393 441' },
 
-      // Core Thing reference (Contract -> Workstation)
       { id: 'rel-contract-targets-asset', tier: 'skeleton', kind: 'references', from: 'doc-procurement-contract', to: 'thing-robot-workstation', c1: '1', c2: '1..N', c1p: [452, 377], c2p: [282, 828], path: 'M 462 384 L 396 384 L 396 835 L 272 835' },
 
-      // Role assignments
       { id: 'rel-buyer-plays-main', tier: 'skeleton', kind: 'plays_role', from: 'party-buyer-corp', to: 'role-buyer', path: 'M 840 75 L 530 75 L 530 215' },
       { id: 'rel-buyer-plays-depositor', tier: 'skeleton', kind: 'plays_role', from: 'party-buyer-corp', to: 'role-escrow-depositor', path: 'M 1004 75 L 1440 75 L 1440 215' },
       { id: 'rel-bank-plays-agent', tier: 'skeleton', kind: 'plays_role', from: 'party-escrow-bank', to: 'role-escrow-agent', path: 'M 1700 75 L 1888 75 L 1888 583 L 1496 583' },
@@ -710,7 +685,6 @@
       { id: 'rel-delivery-conf-plays-evidence-role', tier: 'skeleton', kind: 'plays_role', from: 'conf-equipment-delivery', to: 'role-collateral-voucher', path: 'M 940 376 L 940 336 L 1338 336 L 1338 376' },
       { id: 'rel-escrow-plays-context-role', tier: 'skeleton', kind: 'plays_role', from: 'ctx-escrow-settlement', to: 'role-escrow-custody', path: 'M 1338 269 L 1300 269' },
 
-      // Cross-row and cross-context references
       {
         id: 'rel-req-delivery-depends-advance', tier: 'secondary', kind: 'references', label: 'rel-req-delivery-depends-advance：发货催告前置依赖预付款到账回执',
         from: 'req-equipment-delivery', to: 'conf-advance-payment',
@@ -941,14 +915,12 @@
         }
       }
 
-      // Layer 0: Subtle zone labels for Context-free Parties
       const zoneLayer = el('g', { opacity: dimmingActive ? '0.3' : '0.85' }, viewport);
       const topLabel = el('text', { x: 840, y: 34, fill: '#475569', 'font-size': '11', 'font-weight': '600' }, zoneLayer);
       topLabel.textContent = 'Context 外独立参与方（participant.party · 禁止声明 contextRef）';
       const botLabel = el('text', { x: 452, y: 794, fill: '#475569', 'font-size': '11', 'font-weight': '600' }, zoneLayer);
       botLabel.textContent = 'Context 外独立参与方（无领域框）';
 
-      // Layer 1: Context Boxes
       const ctxLayer = el('g', {}, viewport);
       for (const ctx of CONTEXTS) {
         if (!isItemVisible(ctx)) continue;
@@ -967,7 +939,6 @@
         }
       }
 
-      // Layer 2: Timelines (Standard Mode)
       if (legendMode === 'standard') {
         const tlLayer = el('g', { opacity: dimmingActive ? '0.2' : '0.8' }, viewport);
         for (const tl of TIMELINES) {
@@ -978,7 +949,6 @@
         }
       }
 
-      // Layer 3: Base Edges
       const baseEdgeLayer = el('g', {}, viewport);
       const highlightEdges = [];
 
@@ -992,7 +962,6 @@
         drawEdge(baseEdgeLayer, edge, styleForEdge(edge, focusId, activeRule, false), dimmingActive);
       }
 
-      // Layer 4: Nodes and boundary roles
       const nodeLayer = el('g', {}, viewport);
       for (const node of [...NODES, procurementRole]) {
         if (!isItemVisible(node)) continue;
@@ -1044,7 +1013,6 @@
           ft.textContent = node.attrs?.length ? node.attrs.join(' · ') : node.subNote;
         }
 
-        // Corner Role Badge
         if (node.badge) {
           const bw = 44, bh = 19, bx = node.x + node.w - bw + 6, by = node.y - 9;
           el('rect', { x: bx, y: by, width: bw, height: bh, rx: legendMode === 'simplified' ? 6 : 2, fill: '#c27b0e', stroke: '#1e293b', 'stroke-width': 1.3 }, g);
@@ -1052,7 +1020,6 @@
           bt.textContent = node.badge;
         }
 
-        // Reference Chips (only in clean mode)
         if (layoutStrategy === 'clean' && node.chips?.length) {
           const chipText = node.chips.join(' · ');
           const cw = Math.max(node.w, chipText.length * 6.8 + 16);
@@ -1096,7 +1063,6 @@
         }
       }
 
-      // Layer 5: Highlighted Edges Overlay
       const topEdgeLayer = el('g', { style: 'pointer-events:none' }, viewport);
       for (const edge of highlightEdges) {
         drawEdge(topEdgeLayer, edge, styleForEdge(edge, focusId, activeRule, true));
@@ -1164,7 +1130,6 @@
       `;
     }
 
-    // Pan & Zoom
     const svg = document.getElementById('board');
     const stageWrap = document.getElementById('stageWrap');
     let cam = { x: 0, y: 12, scale: 0.94 };

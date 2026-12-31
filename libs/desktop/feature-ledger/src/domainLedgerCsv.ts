@@ -18,7 +18,6 @@ const HEADERS = [
   '关联接口',
 ];
 
-/** UTF-8 BOM for spreadsheet readers; CRLF and quoted fields for CSV parsers. */
 export const serializeLedgerCsv = (
   rows: readonly LedgerEntityRow[],
 ): string => {
@@ -39,7 +38,6 @@ export const serializeLedgerCsv = (
     {
       quotes: true,
       newline: '\r\n',
-      // Quoting alone doesn't prevent spreadsheets from evaluating strings.
       escapeFormulae: /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/u,
     },
   );
@@ -69,7 +67,6 @@ export const downloadLedgerCsv = (
     link.click();
   } finally {
     link.remove();
-    // Chromium must have a chance to consume the Blob before it is released.
     window.setTimeout(release, 1_000);
   }
 };

@@ -238,7 +238,6 @@ export const suiteProjectionSchema = z.strictObject({
 });
 export function validateSuiteReferences(projection: SuiteProjection): void {
   suiteStagePoliciesSchema.parse(projection.stages);
-  // Keep step indexes only for validated authored flows, which can be sources.
   const seenFlows = new Map<string, ReadonlyMap<string, number> | undefined>();
   function validateSource(
     sourceFlowId: string,
@@ -327,7 +326,6 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
         captures.set(capture, -1);
       }
     }
-    // A preflight supersedes the local seed with the same reference.
     for (const step of steps)
       if (step.stepKind === 'domain_read') seen.delete(step.ref);
     const indexes = new Map(steps.map(({ ref }, index) => [ref, index]));
@@ -383,7 +381,6 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
       ].filter(Boolean);
       const post = step.route.method === 'POST';
       const next = steps[index + 1];
-      // API-root discovery runs as its following domain write's actor.
       const rootDiscovery =
         next?.stepKind === 'domain_write' &&
         step.ref === `${next.ref}-discover` &&

@@ -1,8 +1,8 @@
-/** @public Repository tooling composes these entry points with the real workspace host. */
+/** @public */
 export { loadColumnCase } from './columnCase.js';
-/** @public Deterministic workbench checks, independent of any model gateway. */
+/** @public */
 export { localColumn } from './local.js';
-/** @public Real model campaign and its allowlisted gateway evidence format. */
+/** @public */
 export { runWorkbenchCampaign } from './campaign.js';
 export {
   GATEWAY_EVIDENCE_SCHEMA,

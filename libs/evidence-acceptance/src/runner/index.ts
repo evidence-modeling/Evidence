@@ -68,25 +68,18 @@ export interface AcceptanceRunOptions extends Omit<SuiteSelection, 'baseline'> {
   readonly baselineRequired?: boolean;
   readonly signal?: AbortSignal;
   readonly strictDrift?: boolean;
-  /** Permit eligible DoD failures to continue without changing the verdict. */
   readonly allowPending?: boolean;
-  /** Display label for reports only. Execution never opens this path. */
   readonly suitePath: string;
   readonly targetUrl?: string;
   readonly authProfiles?: AuthProfiles;
-  /** Overrides request clocks only; compiled business assertions remain unchanged. */
   readonly asOf?: string;
   readonly timeoutMs?: number;
   readonly concurrency?: number;
-  /** Require smoke before DoD and successful authored flows before derived checks. */
   readonly gatePrerequisites?: boolean;
-  /** Verification must not fall back to a saved deployment for an omitted target. */
   readonly requireExplicitTarget?: boolean;
-  /** Override the suite's stage bail policies. */
   readonly bail?: boolean;
   readonly scope?: string;
   readonly stubMap?: Readonly<Record<string, string>>;
-  /** Optional preflight called only after validation and non-empty selection. */
   readonly preflight?: () => Promise<void>;
 }
 export interface AssertionResult {
@@ -105,7 +98,6 @@ export interface StepExecutionResult {
   readonly occurrenceId?: string;
   readonly method: string;
   readonly url: string;
-  /** Present only when a response was received, even if it failed assertions. */
   readonly observation?: 'http';
   readonly status?: number;
   readonly expectedStatus?: unknown;
@@ -159,7 +151,6 @@ const asOfTimestamp = z.union([
   z.iso.datetime({ precision: 3 }),
 ]);
 
-/** Strict UTC RFC3339, rejecting normalized dates such as February 30. */
 export function validateAsOf(value: string): string {
   if (!asOfTimestamp.safeParse(value).success)
     throw new Error(
@@ -266,8 +257,6 @@ export interface AcceptancePlanRunOptions
   readonly baseline?: AcceptancePlanSide;
 }
 
-/** Prepare native execution from the plan used by delivery, with the runtime
- * transport and authentication supplied separately. */
 export async function prepareAcceptancePlan(
   options: AcceptancePlanRunOptions,
 ): Promise<PreparedPlanAcceptance> {
@@ -311,7 +300,6 @@ async function preparePlan(
         'SNAPSHOT',
         'Stub model does not match the plan',
       );
-    // The caller can edit its document while asynchronous validators are prepared.
     const document = openApi && structuredClone(openApi);
     if (document) validatePlanOpenApi(plan, document);
     return { suite: side.suite, stubSource, openApi: document };
@@ -361,7 +349,6 @@ function verificationRevision(
   };
 }
 
-/** Resolve every executable input, including validators, before the caller's last revision check. */
 export async function prepareAcceptanceSuite(
   options: AcceptanceRunOptions,
 ): Promise<PreparedSuite> {
@@ -620,7 +607,6 @@ async function prepareVerification(
           async observe() {
             if (observing) throw Error('Acceptance execution already started');
             observing = true;
-            // The validator binds its observation to the executable inputs.
             const observed = {
               ...(await run!()),
               planDigest: executed.revision.inputDigest,
@@ -753,14 +739,12 @@ function prepareSuiteSelection(options: AcceptanceRunOptions) {
       missingIdentity ??= error;
     }
   };
-  // Preflight every real request using the policy of the selected execution side.
   for (const { steps } of projection.flows) {
     for (const step of steps) {
       const { asyncPoll: poll, contextRef } = step;
       if (scope && contextRef !== scope && !stubMap.has(contextRef))
         external.add(contextRef);
       else checkIdentity(step);
-      // A poll can omit the initiating credentials. Its named result can use a different role and target.
       for (const result of poll?.results ?? []) {
         const confirmation = steps.find(
           ({ ref }) => ref === result.afterStepRef,
@@ -854,8 +838,6 @@ function prepareSuiteSelection(options: AcceptanceRunOptions) {
           ? 'No acceptance flows in the selected tiers.'
           : 'No incremental flows; baseline and current acceptance requirements are identical.';
         return async () => {
-          // An empty stage may allow continuation. Check the target even when
-          // there will be no business request to observe its response headers.
           await probeTarget(prepared.targetUrl, timeoutMs, signal);
           return { ...emptyReport, emptyReason };
         };
@@ -878,7 +860,6 @@ function prepareSuiteSelection(options: AcceptanceRunOptions) {
           ? { ...stubSource, contextIds: [...external] }
           : undefined;
       options.signal?.throwIfAborted();
-      // The Node-only transport is loaded on execution paths, away from renderer imports.
       const { preparePlaywrightSuite } = await import(
         './playwright/runSuite.js'
       );

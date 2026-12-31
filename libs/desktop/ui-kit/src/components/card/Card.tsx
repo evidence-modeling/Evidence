@@ -4,7 +4,6 @@ import type { ComponentProps } from 'react';
 import { cn } from '../../utils';
 
 interface CardProps extends ComponentProps<'div'> {
-  /** Apply the surface to a semantic child, e.g. a button or an article. */
   asChild?: boolean;
   elevation?: 'flat' | 'story';
 }

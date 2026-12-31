@@ -15,8 +15,6 @@ import path from 'node:path';
 import { it } from 'node:test';
 import { execute, root, tarballName } from './packages.mjs';
 
-// The publish job runs on Linux. Give the subprocess only a recording npm
-// executable on PATH; never inherit registry credentials or run a real publish.
 const linuxPublisher = { skip: process.platform === 'win32' };
 async function fixture(t, version) {
   const cwd = await mkdtemp(

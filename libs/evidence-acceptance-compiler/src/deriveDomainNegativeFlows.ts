@@ -56,9 +56,6 @@ function rejectionStep(
   };
 }
 
-/** Replay only successful prefixes. Moving a proven write earlier can break an
- * invariant, repeating it later can violate a state transition. Only emit
- * counterexamples that the actual domain rules reject. */
 export function deriveDomainNegativeFlows(
   model: DomainModelDocument,
   compiled: CompiledResourceProgram[],
@@ -256,8 +253,6 @@ export function deriveDomainNegativeFlows(
           ],
         });
       }
-      // An aggregate's state is a versioned prefix. A dependency override
-      // selects the version after its last preceding step.
       for (const item of declared) {
         const { example } = item;
         const inputs = { ...source.inputs, ...example.inputs };

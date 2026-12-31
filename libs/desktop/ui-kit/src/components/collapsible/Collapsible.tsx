@@ -49,16 +49,11 @@ export function CollapsibleContent(
 
 type DisclosureContentProps = ComponentProps<'div'> & {
   open: boolean;
-  /** Search, keyboard navigation and other direct actions skip the transition. */
   instant?: boolean;
-  /** Mount expensive content on demand and remove it after the close transition. */
   unmount?: boolean;
-  /** When supplied, use the surface-exit token and notify after the row leaves. */
   onExited?: () => void;
 };
 
-// A row can lose its active-step controls in the same render that closes it.
-// Keep its last open contents until the grid has finished collapsing.
 const DisclosureBody = memo(
   ({ children }: { children: ReactNode; closing: boolean }) => <>{children}</>,
   (_, next) => next.closing,
@@ -86,8 +81,6 @@ export function DisclosureContent({
 
   useLayoutEffect(() => {
     if (open || !tracksExit) return;
-    // A zero-motion surface has no transitionend event. Wait only for work
-    // actually in flight, and ignore a canceled exit if the row reopens.
     const animations = ref.current?.getAnimations?.() ?? [];
     let active = true;
     const finish = () => {
@@ -131,7 +124,6 @@ export function DisclosureContent({
   );
 }
 
-/** Keep Radix's trigger relationship while grid transitions own visibility. */
 export function CollapsibleDisclosure(
   props: Omit<DisclosureContentProps, 'open'>,
 ) {

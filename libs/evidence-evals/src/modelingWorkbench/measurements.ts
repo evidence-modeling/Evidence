@@ -8,8 +8,6 @@ export const GATEWAY_EVIDENCE_SCHEMA = z.strictObject({
   runId: id,
   connection: z.enum(['cold', 'reused', 'unknown']),
   unassignedRootCount: count,
-  // Totals come from the target request collector, not from the application
-  // generation count: retries and SDK-only compaction also traverse the gateway.
   turns: z.array(z.strictObject({ turnId: id, rootCount: count })),
   roots: z.array(
     z.strictObject({
@@ -37,7 +35,6 @@ export const MODELING_RUN_CONFIG_SCHEMA = z.strictObject({
 export type ModelingRunConfig = z.infer<typeof MODELING_RUN_CONFIG_SCHEMA>;
 
 export interface ObservedGeneration {
-  /** 1-based position in this turn, not an SDK retry ordinal. */
   ordinal: number;
   tools: readonly string[];
 }
@@ -54,7 +51,6 @@ export type ApplicationPhase =
 export interface ObservedTurn {
   id: string;
   readOnly: boolean;
-  /** 0-based index of the last three questions, absent on all other turns. */
   question?: number;
   endToEndMs: number;
   approvalWaitMs: number;

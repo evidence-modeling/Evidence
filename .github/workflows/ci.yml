@@ -77,7 +77,6 @@ jobs:
         run: pnpm exec nx affected -t recording-check
       - name: Run affected workspace tests
         env:
-          # Keep two Vitest workers in total. Acceptance also spawns API workers.
           VITEST_MAX_WORKERS: '1'
           NX_PROFILE: dist/ci/test-profile.json
         run: pnpm exec nx affected -t test --parallel=2
@@ -95,7 +94,6 @@ jobs:
       - name: Check affected replay and release isolation on loopback
         run: pnpm exec nx affected -t replay-check
 
-      # The smoke target owns its CLI build dependency.
       - name: Smoke test affected CLI builds
         run: pnpm exec nx affected -t smoke
 
@@ -109,7 +107,6 @@ jobs:
       - id: paths
         name: Classify changes outside the Nx graph
         run: |
-          # A failed comparison or an unowned build input requires the full checks.
           if git diff --quiet --no-renames "$NX_BASE" "$NX_HEAD" -- . \
             ':(exclude,glob)*.md' ':(exclude)apps/docs/' ':(exclude)docs/' ':(exclude)openwiki/'; then
             echo 'kind=docs' >> "$GITHUB_OUTPUT"

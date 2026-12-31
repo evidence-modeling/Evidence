@@ -2,16 +2,6 @@ import { Toaster as SonnerToaster } from 'sonner';
 
 export { toast } from 'sonner';
 
-/**
- * The one notification surface.
- *
- * Export results, save failures and refresh notices used to compete for a strip
- * under the header. A toast is transient, stacks four deep and carries an
- * optional action, so an operation reports itself where the modeler is looking
- * instead of where the layout has room.
- *
- * Sonner injects its own stylesheet, so the library ships no extra CSS.
- */
 export const Toaster = () => (
   <SonnerToaster
     position="bottom-right"

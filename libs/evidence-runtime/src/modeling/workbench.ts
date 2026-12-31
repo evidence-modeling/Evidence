@@ -141,7 +141,6 @@ const pauseKind: Record<ModelingTaskPause, Blocked> = {
   output_truncated: 'failed',
 };
 
-/** Resolve provider credentials in the trusted host, only for an actual prompt. */
 export function createWorkbenchPromptFactory(
   resolve: (root: string) => Promise<BuiltinPiLaunchConfig>,
   telemetry?: HarnessTelemetry,
@@ -261,7 +260,6 @@ export interface ModelingWorkbench {
 const sourceKey = (base: ModelingBase, ref: ModelingRef, field: string) =>
   `${base.revision}:${base.digest}:${ref.kind}:${ref.id}:${field}`;
 
-/** A user-owned task, bound to the existing editor and its lease. The runner receives only the port. */
 export async function openModelingWorkbench(
   editor: WorkspaceEditor,
   options: ModelingWorkbenchOptions,
@@ -276,8 +274,6 @@ export async function openModelingWorkbench(
     throw Error('grant.invalid');
   const { mode, subject, client } = initial;
   let closed = false;
-  // A mode switch starts a new task. A retained prompt runner must never gain
-  // write tools or reuse approvals when the host changes the current mode.
   function authorizeTask() {
     if (closed) return;
     const grant = options.authorize();
@@ -442,16 +438,12 @@ export async function openModelingWorkbench(
   let validating = false;
   let verified = false;
   let status: Finished = 'completed';
-  // Only a precheck of this exact invalid draft may clear its turn interruption.
-  // Other blocks (including an invalid independent draft) keep it interrupted.
   let repairableInvalid: string | undefined;
   let telemetry: HarnessTelemetry | undefined = options.telemetry;
   let trace: Awaited<ReturnType<typeof beginWorkbenchTrace>>;
   let promptTrace: TurnTrace | undefined;
   let sequence = 0;
   const turns = new Set<string>();
-  // Selection is fixed when the workbench opens. Revision and newly submitted
-  // choice are per-turn, never inherited by the task.
   let reviewScope: string | null | undefined;
   let previousChoice = false;
   const events: StoredEvent[] = [];
@@ -680,7 +672,6 @@ export async function openModelingWorkbench(
         status = 'completed';
         if (promptTrace && !verifiedReceipt)
           options.attribute?.(result.checkpoint.id, promptTrace);
-        // Navigation is optional: an unavailable location cannot invalidate a receipt.
         const targets = await host
           .locateMany(result.changes, result.base)
           .catch(() => undefined);
@@ -750,7 +741,6 @@ export async function openModelingWorkbench(
         return;
       case 'stale':
         if (result.base.revision >= base.revision) base = result.base;
-        // A conflict is not permission to reissue an operation against the new base.
         status = 'blocked';
         emit({
           kind: 'task.blocked',
@@ -784,7 +774,6 @@ export async function openModelingWorkbench(
           : undefined;
       if (repairedDraft) trace?.repair();
       const invoke = () => {
-        // Attribute answers to every context the runner could read in this turn.
         includeReadScope();
         return host.port.call(name, args, signal);
       };
@@ -809,8 +798,6 @@ export async function openModelingWorkbench(
         'mode' in result
       ) {
         if (result.mode === 'replay') verified = result.passed;
-        // A diff references steps, whereas inspected citations reference sources.
-        // Resolve the steps independently; hypothetical values are not citations.
         const differences =
           'diff' in result.data ? result.data.diff : undefined;
         let stepLocations: Record<string, ModelingSourceLocation> | undefined;
@@ -944,8 +931,6 @@ export async function openModelingWorkbench(
     port: {
       ...port,
       call(name, args, signal) {
-        // Public reads can overlap a turn or outlive it; their authorization
-        // belongs to this call, not to the previous or current answer.
         return eventScope.run(captureScope(turnId), () =>
           port.call(name, args, signal),
         );
@@ -1071,7 +1056,6 @@ export async function openModelingWorkbench(
                 resolved?.context.intent === 'discussion' ||
                 (!review && discussionRequest(action.text));
               const business = mode === 'R' && !review && action.business;
-              // Never carry a submitted choice forward as the previous task goal.
               const followPrevious =
                 turns.size > 1 && !previousChoice && !resolved?.choice;
               previousChoice = !!resolved?.choice;
@@ -1255,7 +1239,6 @@ export async function openModelingWorkbench(
               invalidAnswer = result.code === 'invalid_answer';
               if (business && promptFocus && !unresolved?.length)
                 intent = result.intent;
-              // A verified publication stays visible even if the answer is interrupted.
               if (result.status !== 'completed') status = result.status;
               const scopeBlock = events.find(
                 (event) =>
@@ -1488,8 +1471,6 @@ export async function openModelingWorkbench(
     },
     snapshot() {
       const grant = readGrant();
-      // Supply the latest draft cursor with empty text when the scope no
-      // longer permits it, so equal-sequence recovery replaces cached text.
       const draft = canRead(draftScope, grant?.contexts)
         ? liveDraft
         : draftCursor;
@@ -1505,8 +1486,6 @@ export async function openModelingWorkbench(
     async locate(at, ref, field) {
       const grant = readGrant();
       if (!grant || at.revision !== editor.state().revision) return;
-      // Authorize exactly the sources in the retained snapshot. A single
-      // story can contain more fields than a fixed-size lookup cache.
       const visible = events.find(
         (event) =>
           sameModelingBase(event.base, at) &&

@@ -42,12 +42,10 @@ import {
 import type { StubContract } from './stubContract.js';
 import { bindEvidenceIds } from '../../suite/evidenceIds.js';
 
-// A request supplies a fresh store even when its stub shares this context with other flows.
 const fixtures = new AsyncLocalStorage<
   NonNullable<SuiteStep['capabilityResults']>
 >();
 
-/** Match the OpenAPI backend's exact-path, then longest-literal precedence. */
 function indexOperations(operations: readonly Operation[]) {
   const exact = new Map(
     operations.map((op) => [`${op.method} ${op.path}`, op]),
@@ -97,13 +95,13 @@ export function prepareStubContract(
   };
   const initialize = async () => {
     const definition = structuredClone(source.document) as Document;
-    let shareAjv = false;
+    let shareAjv: boolean;
     try {
       shareAjv = !/"\$(?:id|anchor|dynamicAnchor|recursiveAnchor)":/.test(
         JSON.stringify(definition),
       );
     } catch {
-      // Leave unusual non-JSON documents with per-operation schema registries.
+      shareAjv = false;
     }
     const validators = new Map<string, InstanceType<typeof Ajv2020>>();
     const router = new OpenAPIBackend({
@@ -115,8 +113,6 @@ export function prepareStubContract(
       ajvOpts: { strict: false, allErrors: true },
       customizeAjv: (_original, options) => {
         if (!shareAjv) return addFormats.default(new Ajv2020(options));
-        // Body and parameter schemas use different coercion options. Add no
-        // request schemas to the shared registry, so references stay local.
         const key = JSON.stringify(options);
         let validator = validators.get(key);
         if (!validator) {
@@ -177,7 +173,6 @@ export function prepareStubContract(
   };
 }
 
-/** Each HTTP request replays its flow step's clock, capability results and causal captures. */
 export async function startContractStubs(
   input: StubContract | ReturnType<typeof prepareStubContract>,
   flow: Pick<SuiteFlow, 'domainSeeds' | 'steps'>,
@@ -276,8 +271,6 @@ export async function startContractStubs(
       const { entityRef, evidence, owner } = seed;
       const instanceId = domainSeedResourceId(seed.ref, seed.values);
       const parentRefs = seed.dependsOn.map((ref) => ids.get(ref)!);
-      // Ordinary preflight fixtures remain read-only. Only explicit aggregate
-      // inputs participate in live aggregate addressing and If-Match checks.
       if (seed.aggregate) {
         const parent = seed.dependsOn[0];
         const address = parent
@@ -303,7 +296,6 @@ export async function startContractStubs(
       ids.set(seed.ref, instanceId);
     }
   }
-  // A discovery GET and the preceding write can resolve to the same fact.
   const parents = (step: SuiteStep) => [
     ...new Set(step.dependencies.flatMap((ref) => ids.get(ref) ?? [])),
   ];
@@ -344,7 +336,6 @@ export async function startContractStubs(
       operationKey(step.contextRef, step.route.method, step.route.path),
     );
     const stepsByRef = Map.groupBy(flow.steps, ({ ref }) => ref);
-    // A prepared contract is shared; a replay belongs only to this flow's ledger.
     const replays = new Map<
       string,
       {
@@ -399,15 +390,11 @@ export async function startContractStubs(
         try {
           body = JSON.parse(body);
         } catch {
-          // Retain the wire text for the schema validator's parse diagnostic.
+          body = request.body;
         }
       }
-      // A parsed string can itself look like JSON. Keep its original quoting
-      // for the validator, which also parses string inputs.
       const validationRequest =
         typeof body === 'object' ? { ...request, body } : request;
-      // The dispatcher evaluates the real If-Match against the aggregate. A
-      // missing or malformed version is a 412 precondition failure.
       const errors =
         backend.validateRequest(
           route.domainWrite?.requiresIfMatch
@@ -421,8 +408,6 @@ export async function startContractStubs(
             : validationRequest,
           operation,
         ).errors ?? [];
-      // The backend validates the JSON schema but does not reject unsupported
-      // media types. Keep that transport error separate from domain input errors.
       const json = () => {
         try {
           return (
@@ -439,8 +424,6 @@ export async function startContractStubs(
         errors.some(({ keyword }) => keyword === 'parse')
       )
         return problem(http, 'request.malformed');
-      // Bounds projected from CEL describe successful writes. Let the dispatcher
-      // check primitive types and run the rule so the rejection identifies it.
       const inputErrors = errors.filter(({ keyword, instancePath, params }) => {
         if (
           keyword !== 'minimum' &&
@@ -595,7 +578,6 @@ export async function startContractStubs(
           );
           scoped.set(contextId, dispatcher);
         }
-        // A POST that failed OpenAPI routing must only probe for 404 vs 405.
         const response = dispatcher.handle({
           method: ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)
             ? 'UNSUPPORTED'
@@ -657,7 +639,6 @@ export async function startContractStubs(
       if (instanceId === ids.get(step.ref) || field(value, 'id') !== instanceId)
         return;
 
-      // A live aggregate can supply a different ID from the authored seed.
       const parentRefs = seed.dependsOn.map((ref) => ids.get(ref)!);
       const existing = runtime.get(instanceId);
       if (!existing) {
@@ -700,8 +681,6 @@ export async function startContractStubs(
       const observed = field(value, 'id');
       if (route.domainWrite || route.method === 'GET') {
         if (typeof observed !== 'string') return;
-        // A live aggregate can supply the input of a later, stubbed issue.
-        // Copy only modeled fields and the addressed parent, never HAL state.
         const node = aggregates?.nodeOf(route.entityRef);
         if (node) {
           const { entity, parentRef } = node;
@@ -719,8 +698,6 @@ export async function startContractStubs(
             observed,
           ];
           if (route.domainWrite) {
-            // A scoped real service supplied the write. Replay its actual identity and
-            // captured inputs so a later stubbed confirmation can check the same write.
             const { factBindings } = bindings(step);
             const facts =
               factBindings &&

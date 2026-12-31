@@ -71,7 +71,6 @@ export function sameModelingRef(
   return !!a && !!b && a.kind === b.kind && a.id === b.id;
 }
 
-/** The model only sees per-turn keys; it cannot supply a locator or a claimed value. */
 export class CitationLedger {
   private readonly issued = new Map<string, ModelingCitation>();
   private readonly keys = new Map<string, string>();
@@ -87,7 +86,6 @@ export class CitationLedger {
       let citation = this.keys.get(key);
       if (citation && !includeKnown) return [];
       if (!citation) {
-        // Repeated inspections return the original key, not an empty page or a second claim.
         citation = this.prefix + this.issued.size;
         this.keys.set(key, citation);
         this.issued.set(citation, { ...source, base });
@@ -126,8 +124,6 @@ async function resolve(
   const { ref, base } = entries[0];
   const fields = [...new Set(entries.map(({ field }) => field))];
   signal?.throwIfAborted();
-  // An item.ref of kind source queries precisely one occurrence; origin.step
-  // instead expands ancestry and is not an interchangeable locator.
   const result = ModelingInspectResponseSchema.safeParse(
     await port.call(
       'inspect',
@@ -165,7 +161,6 @@ async function resolve(
   );
 }
 
-// Multiply the stored decimal representations, not binary float approximations.
 function numericSource(value: ModelingCitation['value']) {
   if (isRecord(value)) {
     const money = JSON_VALUE_SCHEMAS.money.safeParse(value);
@@ -212,7 +207,6 @@ function multiplySources(a: ModelingCitation, b: ModelingCitation) {
   const currency = left.currency ?? right.currency;
   if (currency) {
     const minorUnits = Number(units);
-    // No implicit rounding or currency inference.
     if (scale !== 0 || !Number.isSafeInteger(minorUnits)) return;
     return formatBusinessQuantity(
       { valueType: 'money' },
@@ -225,7 +219,6 @@ function multiplySources(a: ModelingCitation, b: ModelingCitation) {
   return `${units < 0n ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
 }
 
-/** Substitution only uses values re-read at the current base, not figures in prose. */
 export function renderModelingAnswer(
   answer: string,
   cited: ReadonlyMap<string, ModelingCitation>,
@@ -320,7 +313,6 @@ export function renderModelingAnswer(
   };
 }
 
-/** Recheck scope, snapshot and field on every click; never silently rebind a stale jump. */
 export async function resolveModelingCitation(
   port: ModelingPort,
   citation: ModelingCitation,

@@ -37,7 +37,6 @@ it('bundles the package without Node built-ins', async () => {
 
 const workspaceLint = new ESLint({
   cwd: fileURLToPath(new URL('../../../', import.meta.url)),
-  // Test the actual ESLint boundaries without a cached Nx project graph.
   ruleFilter: ({ ruleId }) =>
     ruleId === 'no-restricted-imports' || ruleId === 'no-restricted-syntax',
 });

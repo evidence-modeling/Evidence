@@ -2,7 +2,6 @@ import { isTimestampText, type AttributeAST } from '@evidence/schema';
 
 const currencies = new Set(Intl.supportedValuesOf('currency'));
 
-/** Present a business time in its source offset without discarding precision. */
 export function formatBusinessTimestamp(value: string): string | undefined {
   if (!isTimestampText(value)) return;
   const year = value.slice(0, 4);
@@ -14,7 +13,6 @@ export function formatBusinessTimestamp(value: string): string | undefined {
   return `${year}年${month}月${day}日 ${concise ? clock.slice(0, 5) : clock}（UTC${offset === 'Z' ? '+00:00' : offset}）`;
 }
 
-/** Format a modeled quantity without guessing a currency or losing a subunit. */
 export function formatBusinessQuantity(
   field: AttributeAST | { valueType: 'money' },
   value: unknown,
@@ -54,7 +52,6 @@ export function formatBusinessQuantity(
   }
   if (typeof currency !== 'string' || !/^[A-Z]{3}$/u.test(currency)) return;
   if (!currencies.has(currency)) {
-    // Document cards retain the supplied amount for an unknown currency. Stories omit its scale.
     return currencyDisplay === 'symbol'
       ? `${minor} ${currency}（最小货币单位）`
       : undefined;

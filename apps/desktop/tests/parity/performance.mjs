@@ -64,7 +64,6 @@ const save = () =>
   writeFileSync(join(run, 'performance.json'), JSON.stringify(report, null, 2));
 const last = new Set();
 
-// Observe the first receipt independently of editor shell and font readiness.
 async function measureStories(dashboard, root, sampleIndex) {
   const start = performance.now();
   const [page] = await Promise.all([
@@ -176,8 +175,6 @@ try {
       );
       let previousClose;
       const pendingSamples = [];
-      // Keep the original fresh-directory timing. In all other modes copy the
-      // fixtures before starting the clock, including the first warmup.
       const dirs =
         mode === 'same' ? 1 : mode === 'alternate' ? 2 : count + warmup;
       const roots = Array.from({ length: dirs }, (_, i) =>
@@ -227,8 +224,6 @@ try {
             })
             .waitFor();
           const shown = performance.now();
-          // The graph shows only the current step. Reused workspaces may already
-          // have a renamed contract, so locate the signing step by its action.
           await focusStep(d, /^买方签署.+/);
           const node = page.locator('[data-node-id="' + id + '"]');
           const form = await openRenameForm(page, node);
@@ -295,7 +290,6 @@ try {
             rssKiB: memory.rssKiB,
             processes: memory.processCount,
           };
-          // Do not wait for a ps or PowerShell subprocess between windows.
           pendingSamples.push(
             sampleChildren(pid).then(
               ({ processCount }) => {
@@ -316,8 +310,6 @@ try {
           throw error;
         }
       }
-      // Close may detach a saved workspace while publication still holds its
-      // writer lease. Measure that tail separately before shutting down the app.
       const until = performance.now() + 90000;
       while (writers() && performance.now() < until) await delay(20);
       assert.equal(writers(), 0, 'workspace lease still held after last close');

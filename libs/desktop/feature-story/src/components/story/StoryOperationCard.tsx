@@ -6,7 +6,6 @@ import { StepEngineeringXRay } from './StepEngineeringXRay';
 
 type Contract = ComponentProps<typeof StepEngineeringXRay>;
 
-/** A source occurrence can describe a query or an expected refusal without issuing a receipt. */
 export function StoryOperationCard({
   sequence,
   last,

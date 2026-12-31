@@ -19,8 +19,6 @@ const parsedPlans = new WeakMap<AcceptancePlan, ParsedAcceptancePlan>();
 
 export function parseSuite(text: string): AcceptancePlan {
   const raw: unknown = JSON.parse(text);
-  // JSON.parse keeps only the last member of a duplicate pair. Check decoded
-  // keys on the original wire before any reader can accept that replacement.
   const objects: Set<string>[] = [];
   visit(text, {
     onObjectBegin() {
@@ -65,7 +63,6 @@ export function parseSuite(text: string): AcceptancePlan {
   return parsed.plan;
 }
 
-/** Reuse the validated executable view of an immutable disk snapshot. */
 export function consumeSuitePlan(
   plan: AcceptancePlan,
   expectedSource?: AcceptancePlanSource,

@@ -30,7 +30,6 @@ export function createFulfillmentRuntime(
   return prepareFulfillmentRuntime(document)(ports);
 }
 
-/** Builds model indexes once for sessions with independent ports and facts. */
 export function prepareFulfillmentRuntime(
   document: DomainModelDocument,
   graph = createDomainGraph(document),

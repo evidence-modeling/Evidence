@@ -1,4 +1,3 @@
-// Engine
 export { CEL_SYNTAX_VOCABULARY } from './engine/syntaxVocabulary.js';
 export {
   compileCelExpression,
@@ -12,11 +11,9 @@ export {
   type ExampleRuleInputs,
 } from './engine/exampleEvaluator.js';
 
-// Values
 export { celValueToJson, prepareTypedValue } from './values/codec.js';
 export { validateTypedValue } from './values/validate.js';
 
-// Analysis
 export { type CelCandidate } from './analysis/types.js';
 export {
   analyzeCelExpression,
@@ -31,5 +28,4 @@ export {
   derivationRuleOf,
 } from './analysis/candidates.js';
 
-// Authoring
 export { completionExpressionFor } from './authoring/fulfillmentTemplates.js';

@@ -11,7 +11,6 @@ import type {
   StoryContent,
 } from '@evidence/schema';
 
-/** The graph engine stores issue fields on the resolved step itself. */
 export function operationAt({ step, issue }: StoryExecutionRow) {
   if ('workObjectRef' in step)
     return {
@@ -37,7 +36,6 @@ export function sourceCreate(story: Story, id: string) {
   return undefined;
 }
 
-/** Change only the selected occurrence. Never edit a shared template. */
 export function probePrefix(
   document: DomainModelDocument,
   plan: StoryExecutionPlan,

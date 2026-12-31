@@ -103,7 +103,7 @@ it('rolls back a whole patch when the second replacement overlaps at three exact
 
 it('bounds patch count and UTF-8 bytes, including intermediate replacement results', () => {
   const drafts = new Drafts(() => 0);
-  const program = '汉'.repeat(21845) + 'a'; // Exactly 64 KiB.
+  const program = '汉'.repeat(21845) + 'a';
   const draft = begin(drafts, { ...common, program });
   for (const edits of [
     [],

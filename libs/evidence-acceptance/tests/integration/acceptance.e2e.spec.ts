@@ -548,7 +548,6 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
     {
       split: true,
       asynchronous: true,
-      // The real procurement service cannot see the built-in sourcing stub's ledger.
       seededAgreement: {
         id: 'agreement-001',
         signed_at: signed.asOf!,

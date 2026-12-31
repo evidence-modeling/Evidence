@@ -17,8 +17,6 @@ import {
 import { createWhatIfScenario } from './whatIfScenario.js';
 import { readFixtureModel } from '../../tests/fixtureModels.js';
 
-// This isolated request can be opened without signing a contract. Fields unrelated
-// to a trial are optional, and the service owns the modeled cutoff policy.
 function createProcurementModel() {
   const model = procurementFixture();
   const request = model.entities.find((e) => e.key === 'request.payment')!;

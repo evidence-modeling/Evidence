@@ -163,7 +163,6 @@ export function affectedEngineeringTests(root, revision, base, env) {
       .slice(1);
     if (parents.length !== 2 || parents[0] !== base) return null;
 
-    // Shared inputs and changes outside these project roots require the full run.
     const changed = execFileSync(
       'git',
       ['diff', '--name-only', '--no-renames', '-z', base, revision],
@@ -207,7 +206,6 @@ export function affectedEngineeringTests(root, revision, base, env) {
       (name) => name === 'evidence-evals' || affected.includes(name),
     );
   } catch {
-    // An unavailable Git comparison or Nx scope leaves the full gate in place.
     return null;
   }
 }
@@ -330,8 +328,6 @@ export function journal(dir, revision, stage, signal) {
   }
   return { run, status };
 }
-// A single requested model alias may resolve to different backends within a batch.
-// Keep only model identifiers and usage in the journal, never entire HTTP headers.
 export function judgeUsage(report, receipts) {
   const routes = new Map();
   const trials = [];
@@ -415,8 +411,6 @@ export function approvedConfig(options, environment = process.env) {
       'Model access requires explicit approval, budget and pinned configuration',
     );
   const endpoint = new URL(url);
-  // A local Magpie installation exposes an OpenAI-compatible loopback API.
-  // Require its pinned model catalog before sending authenticated HTTP.
   const localMagpie =
     endpoint.protocol === 'http:' && endpoint.hostname === '127.0.0.1' && dir;
   if (
@@ -533,8 +527,6 @@ export async function runSuites({
   return collected();
 }
 
-// Calibration shares the run ID, checkout, frozen inputs and budget with this
-// business round. A prior approval limits the routes but cannot replace it.
 function assertApprovedRoutes(routes, approved) {
   const allowed = calibrationRoutes(approved);
   if (
@@ -671,8 +663,6 @@ export async function runControlledRound(context, eligibility) {
   return status.decision.gate;
 }
 
-// Rebuild the diagnostic round's route set from its native reports. Journal
-// summaries alone cannot certify the backends that produced a baseline.
 function readRound({
   prior,
   directory,
@@ -831,8 +821,6 @@ export function baselineTrials({
         (!Number.isSafeInteger(draftLatencyMs) || draftLatencyMs <= 0)
       )
         throw new Invalid('Invalid baseline draft latency: ' + key(row));
-      // The diagnostic has no paid adjudication. Reconstruct spend from the
-      // native reports, ignoring any amounts copied into the decision journal.
       return {
         ...decision,
         draftLatencyMs,
@@ -1082,7 +1070,6 @@ export async function main(options, signal) {
         base,
         selectedTests: affectedTests,
       };
-      // The input snapshot still covers every engineering build.
       await nxProjects('projects', 'build', engineeringProjects, 2);
       await nxProjects('project-tests', 'test', affectedTests, 1);
     } else {

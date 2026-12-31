@@ -86,9 +86,6 @@ export function applyRoutePolicies(
     }
     return {
       ...route,
-      // A public domain representation must be discoverable under the same
-      // policy in HAL, the interaction map and the HTTP dispatcher. An explicit
-      // read denial forces authentication and preserves the named reader set.
       ...(publicRead &&
         !route.requiresAuth && {
           allowedPartyRoleRefs: [],

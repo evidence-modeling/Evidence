@@ -65,8 +65,6 @@ function domainAssertions(
     }
     const [key] = segments;
     if (collection) {
-      // The story describes a collection; HTTP carries HAL summaries, not
-      // the full records or the offline runner's {items, count} envelope.
       if (key === 'count' || key === 'total') {
         if (route.pagination?.style === 'cursor')
           return compilerFail(ref, 'Cursor collections do not publish a total');
@@ -81,8 +79,6 @@ function domainAssertions(
         continue;
       }
     }
-    // HAL metadata is not part of the rehearsal. Validate any path into
-    // computed data, including the modeled fields of a whole-body assertion.
     const conflicts =
       key === undefined
         ? fields.some(
@@ -104,8 +100,6 @@ function domainAssertions(
   return assertions;
 }
 
-/** Public and role-scoped reads can share a route with an owner's write
- * preflight, but must not be used as its strong validator. */
 export function hasStrongDomainETag(
   route: DeliveryRoute,
   actingRoleRef: string,
@@ -236,8 +230,6 @@ export function compileResourceProgram(
         actorSlot: step.actorSlot,
         ...(route.requiresAuth === false &&
           route.method === 'GET' && { omitAuth: true }),
-        // A clock-free rehearsal is already complete; this only supplies the
-        // required transport timestamp and cannot drive a derivation.
         asOf:
           step.asOf ??
           new Date(Date.UTC(2000, 0, 1, 0, 0, index)).toISOString(),
@@ -276,8 +268,6 @@ export interface CompiledResourceProgram {
   canRead: (step: ResourceProgram['steps'][number]) => boolean;
 }
 
-/** Prerequisite writes replace matching fixture IDs. Keep the original URI
- * so a scoped run can still use its own seed data. */
 export function prependResourcePrograms(
   model: DomainModelDocument,
   flow: AcceptanceFlow,
@@ -288,8 +278,6 @@ export function prependResourcePrograms(
     structuredClone(flow.steps),
   );
   const prefixByRef = new Map(prefix.map((step) => [step.ref, step]));
-  // Match the final representation of each live instance, within its own
-  // parent, so two columns with different chapters cannot exchange IDs.
   const created = prerequisites.flatMap(({ story, trace }) => {
     const finalByInstance = new Map<string, (typeof trace)[number]>();
     const lastWriteByRoot = new Map<string, string>();
@@ -372,8 +360,6 @@ export function prependResourcePrograms(
       remapped.set(selected.storyId, ids);
     }
   }
-  // Independent rehearsals each start their ID sequence at one. Reserve all
-  // fixture identities before allocating IDs in the combined HTTP session.
   const reserved = new Set<string>();
   for (const seed of flow.domainSeeds)
     if (typeof seed.values.id === 'string') reserved.add(seed.values.id);
@@ -440,7 +426,6 @@ export function prependResourcePrograms(
   flow.steps.unshift(...prefix);
 }
 
-/** Add discovery after negative probes so the aggregate trace retains one event per command. */
 export function followDomainActions(
   flow: AcceptanceFlow,
   routes: readonly DeliveryRoute[],
@@ -476,8 +461,6 @@ export function followDomainActions(
     }
     const root = !target.domainWrite.requiresIfMatch;
     const source = root ? undefined : sources.get(target.id);
-    // The write can be refused even when the actor cannot discover it. In
-    // that case replay the preceding successful version, never a denied GET.
     if (
       denied &&
       source &&
@@ -514,7 +497,6 @@ export function followDomainActions(
       continue;
     }
     const ref = `${step.ref}-discover`;
-    // Even on a public representation, action links depend on the command actor.
     const discovery: DeliveryRoute = source
       ? { ...source, requiresAuth: target.requiresAuth }
       : {
@@ -541,8 +523,6 @@ export function followDomainActions(
       },
       !needsVersion && action ? [action] : [],
     );
-    // An explicit detail already supplied both the selected action and its
-    // strong validator. A list, another actor or another item cannot do so.
     const previous = step.ifMatchFrom && byRef.get(step.ifMatchFrom);
     if (
       previous &&
@@ -554,7 +534,6 @@ export function followDomainActions(
       !previous.omitAuth &&
       equalJsonData(previous.parameters, parameters)
     ) {
-      // Following the rel checks it without changing the shared read prefix.
       step.navigation = { kind: 'follow-hal', fromStepRef: previous.ref, rel };
       output.push(step);
       continue;

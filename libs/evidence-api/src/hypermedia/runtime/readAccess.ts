@@ -36,7 +36,6 @@ type ReadDecision = (
 ) => 'allowed' | 'weak' | 'forbidden' | 'missing';
 
 export interface ReadPolicy {
-  /** Optional additional restriction. Cannot replace the model or supply an entitlement. */
   authorizeRead?: (request: {
     use: OperationUse;
     actor?: string;
@@ -49,7 +48,6 @@ export interface ReadPolicy {
       address: readonly string[];
     };
   }) => boolean;
-  /** Explicit recipient or owner of a previously recorded fact. */
   ownerOfFact?: (fact: FactInstance) => Owner | undefined;
 }
 
@@ -82,8 +80,6 @@ export function prepareReadAccess(
         )
       )
         return false;
-      // A technical navigation grant is not a second, weaker version of a
-      // scoped lookup for the same caller.
       return (
         use.scope !== 'actor' ||
         !grants.some(
@@ -221,7 +217,6 @@ export function prepareReadAccess(
                 );
               if (!checks.get(use)?.(address)) continue;
             } else {
-              // Immutable fixtures are never proof of a live grant or a write version.
               const grant = resolveParticipantAccess(
                 domain,
                 operation,

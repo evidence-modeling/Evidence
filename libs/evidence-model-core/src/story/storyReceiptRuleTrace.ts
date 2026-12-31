@@ -7,7 +7,6 @@ import type { StoryReceiptFieldTrace } from '../trace/types.js';
 import { extractRuleAttributeAccesses } from '../validation/traceability.js';
 import { receiptExpressionKey } from './storyReceiptFormula.js';
 
-/** Filter each recorded member with the same CEL predicate used by the executed rule. */
 export function traceReceiptDerivation(
   graph: DomainGraph,
   rule: RuleAST,

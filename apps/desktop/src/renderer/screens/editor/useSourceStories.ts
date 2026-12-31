@@ -173,8 +173,6 @@ export function useSourceStories(
     storyLocation,
     activeFlowStep,
   } = surfaces;
-  // Initial graph auto-selection is only a fallback. An explicit deep link
-  // (including one arriving before the first source choice) has a real target.
   const graphTarget =
     cursor === null ||
     (cursor === undefined &&
@@ -188,7 +186,6 @@ export function useSourceStories(
   const graphFlow = graphId
     ? state.flows?.find(({ flowId }) => flowId === graphId)
     : undefined;
-  // A review or diagnostic jump selects the same authored occurrence as the rail.
   const graphSource =
     graphId && graphFlow?.source !== 'structural'
       ? byId.get(graphId)
@@ -255,7 +252,6 @@ export function useSourceStories(
       ? undefined
       : line;
   const operation = focused?.operation;
-  // A new snapshot can reuse the same authored object but not the same plan.
   const positions = useRef(new WeakMap<StoryExecutionPlan, string>());
   useLayoutEffect(() => {
     if (!plan || !current) return;
@@ -275,8 +271,6 @@ export function useSourceStories(
       fieldLabel: field?.label,
       fieldName: field?.name,
     };
-  // Commit both positions in the user action. A graph change clears the source
-  // cursor, so write the occurrence (including its field) last in the same batch.
   function selectSource(
     source: Source,
     next: NonNullable<typeof cursor>,

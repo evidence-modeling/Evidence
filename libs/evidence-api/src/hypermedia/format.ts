@@ -58,7 +58,6 @@ export interface HypermediaAffordance {
   actionKey: string;
   title: string;
   target: string;
-  /** A documented possibility; evaluated against a resource instance by its owner. */
   breachBranch?: DeliveryBreachBranch;
 }
 
@@ -80,7 +79,6 @@ export const routeOpensRequest = (
   expectedStatus < 300 &&
   (route.purpose === 'request' || route.purpose === 'compensate');
 
-/** A successful write's initial state, for example representations only. */
 export const withOpenRequestStateSample = (body: unknown): unknown =>
   body && typeof body === 'object' && !Array.isArray(body)
     ? {
@@ -115,7 +113,6 @@ interface RenderOptions {
   includeConditionalActions?: boolean;
 }
 
-/** Static URI templates describe possible targets; callers bind and authorize them at runtime. */
 export const halLinksFor = (
   links: readonly HypermediaLink[],
   affordances: readonly HypermediaAffordance[],
@@ -129,7 +126,6 @@ export const halLinksFor = (
   const outgoing = links.filter((link) => link.sourceRouteId === routeId);
   for (const edge of outgoing) {
     const { rel, href, cardinality, templated, name } = edge;
-    // Static examples cannot select a causal owner when several entrances are possible.
     if (
       templated &&
       (isEvidenceOwnerLink(edge) || rel === 'ev:breached-request') &&

@@ -73,10 +73,10 @@ function ruleTerms(rule: RuleAST): RuleTerms {
           kind: 'duration' as const,
           value: Number(value.slice(0, -1)) / 60,
         };
+      return undefined;
     } catch {
-      // A subexpression without business inputs cannot be a constant term.
+      return undefined;
     }
-    return undefined;
   };
   const visit = (node: Node): unknown => {
     switch (node.op) {
@@ -156,7 +156,6 @@ function changedPriceSamples(
   }
 }
 
-// Compare the complete authored operation, including actor, target, mode and scope.
 function reviewable(story: Story) {
   const steps = story.scenes.flatMap(({ steps }) =>
     steps
@@ -191,9 +190,6 @@ function stepFacts(step: ReviewStep) {
   return facts;
 }
 
-/** A correction is about the targeted model, not a replacement note. Permit
- * surviving proofs outside the selected occurrence only on the changed rule's
- * actual operands, and newly introduced dependencies only when used in scope. */
 export function matchesAssumptionCorrection(
   before: Document,
   after: Document,
@@ -214,7 +210,6 @@ export function matchesAssumptionCorrection(
   for (const link of assumption.targetRefs) {
     const { storyId, entityIds, ruleIds } = link;
     const row = link.stepId && review.target(storyId, link.stepId);
-    // A call-site correction may inform the rule, never authorize a shared template edit.
     const stepId = row && row.storyId === storyId ? row.stepId : link.stepId;
     if (row) {
       entities.add(row.entityRef);
@@ -261,7 +256,6 @@ export function matchesAssumptionCorrection(
   for (const amended of afterStories.values()) {
     const scope = scopes.get(amended.id);
     const prior = stories.get(amended.id);
-    // Follow only explicit proof links, not other steps in the same contract.
     const anchors = new Set(
       scope ?? (scope === null ? prior?.steps.map(({ id }) => id) : []),
     );
@@ -365,8 +359,6 @@ export function matchesAssumptionCorrection(
       const priorTerms = anchoredAmounts.get(id);
       const revised = target && ruleTerms(target);
       if (anchoredKinds.size) {
-        // A quantitative choice may replace its old term, not add another
-        // predicate over the same receipt or change how the decision is evaluated.
         if (
           !priorTerms ||
           !base ||
@@ -404,9 +396,6 @@ export function matchesAssumptionCorrection(
           !old.some((term) => term.kind === 'CNY' && term.value === value)
         )
           rulePrices.add(value);
-      // EML-created assumptions can share a step without sharing its business
-      // term. Do not treat a changed price/deadline as a different decision
-      // unless that decision explicitly names the rule or the quantity.
       if (!declaredRules.has(id) && !equalJsonData(old, next)) {
         const kinds = new Set([...old, ...next].map(({ kind }) => kind));
         if (
@@ -455,8 +444,6 @@ export function matchesAssumptionCorrection(
       return false;
   }
 
-  // A new proof can depend on another new definition (e.g. receipt → monthly
-  // request → agreement), but sharing a pre-existing role is not in itself an anchor.
   const relationships = model.relationships.filter(
     ({ changeType }) => changeType !== 'unchanged',
   );
@@ -573,7 +560,6 @@ export function matchesAssumptionCorrection(
     if (changeType === 'unchanged') continue;
     const old = stories.get(id);
     const updated = afterStories.get(id);
-    // Correcting one decision cannot silently add, remove or rebind calls or prose.
     if (updated) {
       const remaining = (story: Story) =>
         story.scenes.flatMap(({ id, title, steps }) =>
@@ -669,8 +655,6 @@ export function matchesAssumptionCorrection(
       if (previous.size) changedBusinessFacts = true;
     }
   }
-  // Any automatic reopening is checked separately with the existing protected
-  // dispute policy. The correction cannot open or rewrite other review records.
   for (const dispute of after.disputes ?? []) {
     const prior = before.disputes?.find(({ id }) => id === dispute.id);
     if (!prior || !equalJsonData({ ...prior, status: dispute.status }, dispute))

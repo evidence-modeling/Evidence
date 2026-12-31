@@ -25,7 +25,6 @@ async function workspace(scratch, name) {
     APPDATA: home,
     XDG_CONFIG_HOME: home,
   };
-  // Don't let a local preload or dependency override mask a broken package.
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
   delete env.EVIDENCE_OASDIFF_BIN;
@@ -113,7 +112,6 @@ export async function checkHostParity(hostDir, installedCliDir) {
     await host(hostWorkspace, diffArgs);
     await installed(installedWorkspace, diffArgs);
 
-    // Check all managed deliverables in both directions, not only the two JSON artifacts.
     const verifyArgs = [...exportArgs, '--verify'];
     await host(installedWorkspace, verifyArgs, ' on the installed CLI export');
     await installed(

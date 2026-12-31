@@ -22,17 +22,6 @@ import { aggregateTree } from '../model/aggregateTree.js';
 import { aggregateCollectionName } from '../model/domainSegments.js';
 import type { ModelAdvisory } from './lintRules.js';
 
-/**
- * Attribute-level lineage for the CEL rules.
- *
- * Every read a rule performs is traced to the modeled Entity attribute it comes
- * from, so a derived value can be explained by the values it was computed from.
- * The checks that make lineage meaningful are part of the walk: a collection
- * binding must be iterated by a macro, an access must name a real attribute, and
- * a derivation cycle is an error rather than a curiosity.
- */
-
-/** One CEL read of a modeled attribute, through one rule binding. */
 export interface AttributeAccess {
   entityRef: string;
   attribute: string;
@@ -70,7 +59,6 @@ export interface TraceabilityDocument {
   constraints: readonly TraceabilityConstraint[];
 }
 
-/** `entity.attribute` in the `entity#attribute` form the reports use. */
 export const attributePath = (entityRef: string, attribute: string): string =>
   `${entityRef}#${attribute}`;
 
@@ -78,7 +66,6 @@ const dedupe = (messages: readonly string[]): string[] => [
   ...new Set(messages),
 ];
 
-/** Binding name resolved through the current macro scope, else the rule's own. */
 type Source = {
   binding: string;
   entityRef: string;
@@ -119,7 +106,6 @@ const inspectRuleReads = (
   try {
     compiled = compileCelExpression(rule.expression);
   } catch (error) {
-    // Syntax diagnostics belong to the static checks, not to lineage.
     if (error instanceof ParseError) return null;
     throw error;
   }
@@ -240,7 +226,6 @@ const inspectRuleReads = (
   };
 };
 
-/** Extract reads from a source or projected rule, including lexical macro aliases. */
 export const extractRuleAttributeAccesses = (
   rule: RuleExpression,
 ): { accesses: readonly AttributeAccess[]; errors: readonly string[] } => {
@@ -250,7 +235,6 @@ export const extractRuleAttributeAccesses = (
     : { accesses: [], errors: [] };
 };
 
-/** Modeled fields and remaining object associations for a draft-friendly reader. */
 export function resolveRuleFieldReads(
   graph: Pick<DomainGraph, 'attribute'>,
   rule: RuleExpression,
@@ -284,7 +268,6 @@ export function resolveRuleFieldReads(
   };
 }
 
-/** Free identifiers exclude local variables introduced by CEL macros. */
 const freeIdentifiers = (rule: RuleAST): readonly string[] => {
   try {
     return compileCelExpression(rule.expression).identifiers();
@@ -301,7 +284,6 @@ export function ruleReadsClock(rule: RuleAST): boolean {
   });
 }
 
-/** Walk without recursion: long chains and shared parents are common in imports. */
 function* lineageCycles(adjacency: ReadonlyMap<string, Set<string>>) {
   const active = new Map<string, number>();
   const complete = new Set<string>();
@@ -333,7 +315,6 @@ function* lineageCycles(adjacency: ReadonlyMap<string, Set<string>>) {
   }
 }
 
-/** Share the same field graph between the ledger, health checks and FM diagnostics. */
 export function inspectFieldLineage(model: DomainModelDocument) {
   const { warnings, links, unresolved, ambiguous, warn } =
     inspectAttributeSources(model);
@@ -407,8 +388,6 @@ export function inspectFieldLineage(model: DomainModelDocument) {
       warn(path, path.slice(0, path.indexOf('#')), reason);
   };
   for (const cycle of lineageCycles(consumers)) {
-    // Pure reference cycles remain advisory in editable drafts. A derivation
-    // cycle is still a hard error, even when one edge is a direct reference.
     if (cycle.some((path) => targets.has(path)))
       errors.push(
         `attribute lineage cycle: ${[...cycle, cycle[0]].join(' -> ')}`,
@@ -419,7 +398,6 @@ export function inspectFieldLineage(model: DomainModelDocument) {
   for (const path of consumers.keys())
     if (!fields.has(path) || ambiguous.has(path)) unresolved.add(path);
   for (const path of warnings.keys()) unresolved.add(path);
-  // One unresolved operand is sufficient, even if a sibling branch resolves.
   for (const source of unresolved) {
     for (const target of consumers.get(source) ?? []) {
       mark(target, `Source chain reaches an unverified field at '${source}'.`);
@@ -429,12 +407,6 @@ export function inspectFieldLineage(model: DomainModelDocument) {
   return { warnings, links, derivations, errors: errors.sort() };
 }
 
-/**
- * Builds the lineage document and the problems that make it inconsistent.
- *
- * The document is deterministic — nodes by path, edges by target then source —
- * because it is generated output that a review compares across runs.
- */
 export const analyzeTraceability = (
   model: DomainModelDocument,
 ): {

@@ -255,7 +255,6 @@ export function useWorkbenchDiscussions({
     const { entityId, id } = item;
     const scope: ReviewPromptRequest = {
       label: `${revise ? '修订' : '核对'} · ${item.question}`,
-      // The explicit action applies only to this turn. Continuations are read-only.
       readOnly: true,
       selection: location && {
         flowId: location.flowId,
@@ -297,8 +296,6 @@ export function useWorkbenchDiscussions({
     openBusinessQuestion: (identity: QuestionIdentity, answerId?: string) => {
       const item = currentQuestion(identity);
       if (!item || !discussions.start(item, answerId)) return false;
-      // Focus the reviewed request before the dialog can authorize a turn.
-      // Approval still requires the same selection and persisted revision.
       const location = questionLocation(item, true);
       if (
         location &&

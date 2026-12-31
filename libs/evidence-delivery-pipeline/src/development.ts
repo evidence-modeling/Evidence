@@ -95,8 +95,6 @@ function coverage({ data }: DevelopmentScenarios) {
   };
 }
 
-// The product registry loads optional generators only for selected targets. In
-// particular an ordinary export must not load the TypeScript compiler or replay.
 const declarations = bindDefaultProduct(
   'export',
   'development.typescript',
@@ -127,7 +125,6 @@ const writeManifest = bindDefaultProduct(
     prettyCanonicalJson(manifestSchema.parse(manifest)),
 );
 
-/** Project only the exact checked bytes which will be staged in this publication. */
 export async function renderDevelopment(
   modelId: string,
   selection: WorkspaceDeliveryConfig['development'],
@@ -184,7 +181,6 @@ export async function renderDevelopment(
       manifest.mock.handlers = output(handlersFile, handlers());
     }
   } else if ((!openapi || !plan) && previous) {
-    // A partial publication can invalidate an old batch but can never bless it again.
     if (!openapi || !selection?.types?.length) manifest.types = previous.types;
     if (previous.mock) {
       const mock = previous.mock;
@@ -224,7 +220,6 @@ export function readDevelopmentManifest(root: string) {
   return manifest;
 }
 
-/** Only the previous, canonical manifest may authorize replacement or retirement. */
 export function developmentChanges(
   root: string,
   modelId: string,

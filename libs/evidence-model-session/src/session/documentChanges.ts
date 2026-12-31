@@ -35,7 +35,6 @@ function objectsById(document: DomainModelDocument) {
   return index;
 }
 
-/** Array shifts and IPC copies preserve object identity by ID and JSON value. */
 export function documentChanges(
   before: DomainModelDocument,
   after: DomainModelDocument,
@@ -72,8 +71,6 @@ export function documentChanges(
     .map(({ id, key }) => ({ id, key }));
   const addedStoryIds: string[] = [];
   const modifiedStoryIds: string[] = [];
-  // Transactions identify edited objects; checkpoints also identify the
-  // authored stories whose rehearsal changed through a reference.
   const affectedStories =
     affectedIds.size && after.stories.length
       ? storyUsers(after, affectedIds)

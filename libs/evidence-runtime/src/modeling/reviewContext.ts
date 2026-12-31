@@ -134,7 +134,6 @@ function unavailable(): never {
   throw Error('review.target_stale');
 }
 
-/** Resolve against the same immutable persisted snapshot used to start the prompt. */
 export function resolveReviewContext(
   root: string,
   document: DomainModelDocument,
@@ -351,7 +350,6 @@ export function resolveReviewContext(
         item.evidenceChain.find(({ stepRef }) =>
           flow.steps.some(
             (step) =>
-              // Match projectFlowStory's visible scenes, not its receipt trace.
               (flow.composed || step.origin === 'local') &&
               review.matches(flow.flowId, step, stepRef),
           ),

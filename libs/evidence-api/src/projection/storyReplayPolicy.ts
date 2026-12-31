@@ -2,7 +2,6 @@ import type { EvidenceApiSnapshot as DeliveryBundle } from '../types.js';
 import type { StoryExecutionPlan } from '@evidence/model-core';
 import type { StoryRehearsalOptions } from '@evidence/fulfillment';
 
-/** Resolve route grants at the first actual query, never for narrative or receipt-only prefixes. */
 export function storyReplayPolicy(delivery: () => DeliveryBundle) {
   type Route = DeliveryBundle['routes'][number];
   let grants: Map<string, Route | null> | undefined;

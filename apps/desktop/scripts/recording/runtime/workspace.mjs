@@ -39,7 +39,6 @@ export async function fileDigest(file, signal) {
   return hash.digest('hex');
 }
 
-// Include names and link targets. Do not follow links out of the packaged bundle.
 export async function treeDigest(directory, signal) {
   const hash = createHash('sha256');
   async function visit(dir) {
@@ -127,8 +126,6 @@ export async function copyDemoWorkspace(
   signal,
 ) {
   const workspace = path.join(temp, 'demo-workspace');
-  // CLI verification decides whether managed workflows are required. A
-  // workspace with delivery.githubWorkflows=false may have no .github at all.
   const workflows = [];
   for (const parent of ['.evidence', '.github', '.github/workflows']) {
     const directory = await lstat(path.join(source, parent)).catch((error) => {

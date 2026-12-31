@@ -8,7 +8,6 @@ export function signingEvidenceRef(
   return route.purpose === 'sign' ? route.channelBasisRef : undefined;
 }
 
-/** The terminal proposal is accepted by the other played channel parties. */
 export function channelSigningRoles(
   graph: DomainGraph,
   contextRef: string,

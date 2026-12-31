@@ -102,8 +102,6 @@ describe('What-If capability', () => {
 
   it('reads the local completion gap to decide whether to block', () => {
     const model = createDesktopStoryFixture();
-    // No receipt exists in this trial. A collection can decide false on an
-    // empty set; a single missing confirmation cannot supply a CEL binding.
     const rule = model.rules[0]!;
     rule.bindings = {
       receipts: { ref: steps[2]!.entityId, cardinality: 'many' },

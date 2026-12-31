@@ -24,7 +24,6 @@ function locate(file: Buffer, start: Buffer, end: Buffer) {
   return { state: 'found', first, last } as const;
 }
 
-/** Compare only the bytes between the two markers, never surrounding prose. */
 export function verifyManagedSection(file: Buffer, block: string) {
   const { start, end, bytes } = markers(block);
   const location = locate(file, start, end);
@@ -37,7 +36,6 @@ export function verifyManagedSection(file: Buffer, block: string) {
     : 'stale';
 }
 
-/** Append or replace a single owned block without transcoding the file. */
 export function mergeManagedSection(file: Buffer, block: string): Buffer {
   const { start, end, bytes } = markers(block);
   const location = locate(file, start, end);

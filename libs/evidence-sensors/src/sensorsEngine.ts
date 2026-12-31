@@ -12,24 +12,14 @@ import {
 import { checkNativeStageGate } from './native/nativeStageGate.js';
 import { runNativeSensors } from './native/nativeSensors.js';
 
-/**
- * The sensor engine.
- *
- * One implementation, in-process: every check reads the model tree once and
- * runs every check from that read.
- */
-
 export interface SensorsEngineOptions {
-  /** Injected clock, so a report's timestamp is reproducible in a test. */
   now?: () => Date;
 }
 
 export interface RunSensorsInput extends StoryExecutionInputs {
   document?: DomainModelDocument;
   baseDocument?: DomainModelDocument;
-  /** Absolute path of `.evidence/model`. */
   modelRoot: string;
-  /** Context IDs to completeness-check; omitted means consistency only. */
   scopeRefs?: readonly string[];
   signal?: AbortSignal;
 }
@@ -43,19 +33,14 @@ export interface SensorOutcome {
 
 export interface StageGateInput extends StoryExecutionInputs {
   document?: DomainModelDocument;
-  /** Optional published contract baseline; never inferred from the latest edit. */
   baseDocument?: DomainModelDocument;
   target: 'api';
-  /** Absolute path of `.evidence/model`. */
   modelRoot: string;
-  /** Explicitly request the checked model's entry contexts or supply a bounded list. */
   scopeRefs?: readonly string[] | 'manifest';
-  /** Saved `check` report; a fresh one is produced when omitted. */
   fmCheck?: FmCheckReport;
   signal?: AbortSignal;
 }
 
-/** Runs every sensor against one model root. */
 export const createSensorsEngine = ({
   now = () => new Date(),
 }: SensorsEngineOptions = {}) => {
@@ -70,10 +55,6 @@ export const createSensorsEngine = ({
       now,
     });
 
-  /**
-   * FM authorization still comes from a scope check. API hand-off additionally
-   * rechecks the saved model and compares any supplied baseline.
-   */
   const checkStageGate = async (
     input: StageGateInput,
   ): Promise<StageGateSummary> => {

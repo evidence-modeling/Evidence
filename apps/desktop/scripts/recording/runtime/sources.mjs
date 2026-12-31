@@ -19,8 +19,6 @@ function operationCount(story) {
   return count;
 }
 
-// Only authored files count. Runtime flow indexes and exported .evidence/stories
-// are projections, not proof of a successful save.
 export async function snapshot(workspace, signal) {
   const root = path.join(workspace, '.evidence/model');
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
@@ -72,8 +70,6 @@ export async function snapshot(workspace, signal) {
   return { files, sources, counts, digest: digest.digest('hex') };
 }
 
-// Append to the final scene or start new ones. Prior calls, bindings, overrides
-// and narrative decisions are just as immutable as their saved operations.
 export function appendedSources(before, after) {
   const changes = { stories: 0, operations: 0 };
   for (const id of before.keys()) assert(after.has(id));
@@ -104,8 +100,6 @@ export function appendedSources(before, after) {
 
 const methods = { read: 'GET', create: 'POST', delete: 'DELETE' };
 
-// Ignore technical reads only when matching the source timeline. Each authored
-// occurrence must still resolve to its own operation in the published contract.
 export function checkDelivery(plan, contract, id, operations) {
   const flow = plan.data.flows.find(
     (f) => f.origin === 'authored' && f.id === id,

@@ -10,7 +10,6 @@ import {
 type VerificationStage = (typeof verificationStages)[number];
 const verificationProducts = resolveDefaultProducts('verify');
 
-// The executable stages known by the current CLI, runner and workflow.
 const currentVerification = {
   'model-check': { implementation: 'cli.check', stages: ['contract'] },
   'managed-artifacts': {

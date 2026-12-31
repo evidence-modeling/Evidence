@@ -2,7 +2,6 @@ import path from 'node:path';
 import Conf from 'conf';
 import type { z } from 'zod';
 
-/** Keep the file's JSON shape (including array or scalar roots) on disk. */
 export function createLocalConfig<T>(
   file: string,
   schema: z.ZodType<T>,

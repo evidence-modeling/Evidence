@@ -3,21 +3,13 @@ packages:
   - 'libs/*'
   - 'libs/desktop/*'
 
-# Electron Forge resolves the app's runtime tree with flora-colossus, which does
-# not follow the symlinks pnpm creates by default; Forge's documentation
-# therefore requires a hoisted linker.
 nodeLinker: hoisted
 
-# Post-0.5.0 upstream fixes for strict CSP and the exported WASM asset (#45, #44).
 overrides:
   libavoid-js: https://codeload.github.com/Aksem/libavoid-js/tar.gz/ffbcb73f25c3dedb9f0b4c2c2f26fd96d4c48b74
 
-# @electron/node-gyp reaches us as a git dependency of electron-winstaller.
 blockExoticSubdeps: false
 
-# pnpm blocks lifecycle scripts unless they are approved. Electron downloads its
-# own binary, nx and swc fetch platform artifacts, and the packagers build
-# helpers for the installers they produce.
 allowBuilds:
   '@google/genai': true
   '@scarf/scarf': false
@@ -27,13 +19,10 @@ allowBuilds:
   electron-winstaller: true
   fs-xattr: true
   macos-alias: true
-  msw: false # Only the Node interceptor is used in tests. No worker installation.
+  msw: false
   nx: true
   protobufjs: true
 
-# pnpm 12 refuses packages published inside a quarantine window. The Pi SDK is
-# the modeling agent runtime, pinned to exact versions, so it is exempted by
-# version rather than by scope: a later release has to be reviewed again.
 minimumReleaseAgeExclude:
   - '@earendil-works/pi-agent-core@1.12.0'
   - '@earendil-works/pi-ai@1.12.0'
@@ -45,8 +34,6 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-tui@1.12.0'
 
 patchedDependencies:
-  # Prism's shared AJV registry can skip validation when a response schema ID repeats.
   '@stoplight/prism-http@5.16.0': patches/@stoplight__prism-http@5.16.0.patch
-  # Chokidar 4 can miss files written while a newly discovered directory is scanned.
   chokidar@4.0.3: patches/chokidar@4.0.3.patch
   graphology@0.26.0: patches/graphology@0.26.0.patch

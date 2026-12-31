@@ -5,7 +5,6 @@ import { errorMessage, openEditor } from '../../state/editorPersistence';
 
 const opening = fromPromise(
   async ({ input, signal }: { input: string; signal: AbortSignal }) => {
-    // Leave the one-shot launch prompt for the surviving Strict Mode mount.
     await Promise.resolve();
     signal.throwIfAborted();
     return openEditor(input);

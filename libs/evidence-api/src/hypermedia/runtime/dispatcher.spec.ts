@@ -595,7 +595,6 @@ it('projects and serves private conditional reads without validating dynamic hyp
   expect(get('*', dynamic.path.replace(/\{[^{}]+\}/, 'one')).status).toBe(403);
 });
 
-// Regression for 4b588c565.
 it.each([[[]], [['ev:result']], [['ev:child-proof', 'ev:result']]] as const)(
   'keeps receipt conditional reads when its navigation changes to %j',
   (relations) => {
@@ -1428,7 +1427,6 @@ it.each([
 
 it('binds chained confirmations to their own predecessor, not another receipt of the same type', () => {
   const document = createProcurementModel();
-  // This request remains open for the follow-up receipt.
   document.rules = document.rules.filter(({ kind }) => kind !== 'completion');
   const [sign, request, confirm] = createPaymentStory().steps;
   const first = document.entities.find(

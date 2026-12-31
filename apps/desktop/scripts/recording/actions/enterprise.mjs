@@ -57,7 +57,6 @@ async function synchronized(d) {
 export async function openFlow(d, id, title) {
   await selectStory(d, id, title);
   await d.check(title, () => ready(d));
-  // Open the delivery center outside footage after the first analysis.
   if (!d.manifest.synchronizedAt) {
     await synchronized(d);
     d.manifest.synchronizedAt = new Date().toISOString();
@@ -75,8 +74,6 @@ export async function sheet(d, ref) {
 export async function expand(card) {
   const toggle = card.getByRole('button', { name: '展开核对', exact: true });
   if (await toggle.isVisible()) {
-    // Center the receipt inside its scroll pane first. Clicking a disclosure
-    // during row expansion can scroll the entire Electron document instead.
     await card.scrollIntoViewIfNeeded();
     await toggle.scrollIntoViewIfNeeded();
     await toggle.press('Enter');
@@ -86,7 +83,6 @@ export async function expand(card) {
     .waitFor();
 }
 
-// Find fields independently of their values, including when a number changes.
 export async function fields(card, expected) {
   const observed = {};
   for (const [label, value] of Object.entries(expected)) {
@@ -151,7 +147,6 @@ export async function withCasePage(d, kind, action) {
               headers['x-evidence-plan-digest'] ===
                 `sha256:${d.manifest.planDigest}`))
         ) {
-          // Disable site scripts without disabling the isolated CDP observers.
           headers['content-security-policy'] =
             "default-src 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
           return route.fulfill({ response, headers });

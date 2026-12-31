@@ -21,8 +21,6 @@ import { grantsAccess, isCanonicalDetailRoute } from './routeHelpers.js';
 import { weaveHypermedia, type HypermediaGraph } from '../hypermedia/weaver.js';
 import { errorDiagnostic, type Diagnostic } from '../diagnostics.js';
 
-// A negative authorization example must still locate the operation under test.
-// A business failure (e.g. conflict or invalid data) needs an authorized caller.
 function expectsDenial(step: Pick<QueryOperation, 'expect' | 'actorSlot'>) {
   const status = expectedStoryRejectionStatus(step);
   return (
@@ -78,7 +76,6 @@ function selectQuery(
     )
       return false;
     if (detail) {
-      // Only an explicit link can select a noncanonical singleton entrance.
       if (
         route.responseShape !== 'item' ||
         (contextual
@@ -107,8 +104,6 @@ function selectQuery(
       );
     if (!source || detail) return true;
     if (kind === 'top_level_collection') return false;
-    // The canonical item path may have additional parameters. Only the
-    // collection entrance (or its implicit singleton parent) selects a list.
     return (
       route.id.startsWith(`route.list-from-${source.entityRef}.`) ||
       route.breachBranch?.breachedRequestRef === source.entityRef ||
@@ -128,7 +123,6 @@ function liveInstance(value?: Instance) {
   return value;
 }
 
-/** Resolve references in authored order, not the optional display sequence. */
 function domainReferences(
   model: DomainModelDocument,
   story: ResourceProgram,
@@ -182,7 +176,6 @@ function domainReferences(
   return lookup;
 }
 
-/** Return the selected type along with the route; a scene reference is not a policy key. */
 function domainBinding(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
@@ -371,7 +364,6 @@ function queryBinder(
   };
 }
 
-/** Bind each operation against preceding successful outputs in this invocation only. */
 export function createPlanBinder(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],

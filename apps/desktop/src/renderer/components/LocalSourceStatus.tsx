@@ -11,8 +11,6 @@ type Status =
   | 'failed'
   | 'conflict';
 
-// Observe the actual input, including clears by the chat adapter. Never flush an
-// old copy on unmount: another window may already have sent or erased it.
 export function LocalSourceStatus({
   root,
   text,

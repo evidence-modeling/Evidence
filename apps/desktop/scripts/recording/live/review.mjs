@@ -46,8 +46,6 @@ export function checkReview(before, after, id) {
   };
 }
 
-// Rehearse an explicit choice in an isolated copy with the AI disabled. The
-// source is never edited and this exercise conveys no production approval.
 export async function reviewCopy({ runId, id, choice, signal }) {
   assert.match(runId, /^[0-9a-zA-Z-]+$/);
   const source = path.join(output, runId);
@@ -99,7 +97,6 @@ export async function reviewCopy({ runId, id, choice, signal }) {
       await confirm.click();
       await card.getByText('已确认 · ' + choice, { exact: true }).waitFor();
       const model = path.join(copy, '.evidence/model');
-      // The workbench updates before its asynchronous disk save completes.
       const changed = Object.keys(before).find(
         (file) => before[file] === target,
       );

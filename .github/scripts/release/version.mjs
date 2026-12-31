@@ -9,7 +9,6 @@ export function tagPattern(group) {
 
 export function releaseInfo(group, version) {
   const pattern = tagPattern(group);
-  // npm strips build metadata and accepts a leading v. Tags must round-trip.
   if (typeof version !== 'string' || semver.valid(version) !== version)
     throw new Error(
       `Expected a canonical SemVer without build metadata, got ${version}.`,

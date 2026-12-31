@@ -27,8 +27,6 @@ const localEdit =
   /(?:修改|改成|改为|只改|仅改|改一下|删除|移除|重命名|改名|仅新增|只新增|只保存|只登记|原样保留|继续完善|\b(?:rename|remove|delete|replace|update)\b)/iu;
 const initiation =
   /(?:想(?:做|开|把|要)|打算|准备|计划|拟开展|要做|要开|做个|做一个|做一套|创建|构建|设计一套|我们要|we (?:want|plan|intend) to|(?:start|launch|build) (?:a|an|our)\b)/iu;
-// Explicit discussion narrows a writable task. Never infer a grant from text,
-// and keep requests for a preview distinct: those still need execute(preview).
 export function discussionRequest(text: string) {
   return /(?:^|[。！？!?；;，,：:\n])\s*(?:请|麻烦)?(?:先|暂时|这次|本次|本轮|我们|我)?(?:只(?:读(?!权限|账号)|想?讨论|分析|解释|回答)|仅(?:讨论|分析|解释|回答)|先讨论|(?:only|just) (?:discuss|explain|review)\b|read[ -]only\b)/iu.test(
     text,
@@ -43,8 +41,6 @@ export function firstDraftBrief(
 ): string | undefined {
   const request = text.trim().slice(0, briefLimit);
   const opening = request.split(/\r?\n/, 1)[0]!.slice(0, 360);
-  // This only gates optional context collection. The host still owns actions
-  // and the model must follow the user's actual intent when hints are absent.
   if (
     !opening ||
     readOpening.test(opening) ||
@@ -55,13 +51,9 @@ export function firstDraftBrief(
   )
     return;
   if (!draftRequest.test(opening) && !starterBriefs.has(request)) {
-    // An introductory statement can precede the actual question. Later
-    // business descriptions alone (e.g. who checks payment) are not requests.
     const first = opening.match(/^[^。！？!?]*[。！？!?]?/u)?.[0] ?? opening;
     if (continuing || factualOpening.test(first) || /[?？]/u.test(request))
       return;
-    // The homepage sends the original brief, not a command or an attachment.
-    // Do not require a known industry or matching catalog entry for that turn.
     if (focused && !initiation.test(first)) return;
   }
 
@@ -77,8 +69,6 @@ export function firstDraftBrief(
 
 type IndexedGuide = (typeof guideIndex)[number];
 
-// Only directly matched IDs route to knowledge. Never expand a spine's
-// patternIds, related questions or sample names into implicit matches.
 export const guidesByBusinessId: Readonly<
   Record<string, readonly IndexedGuide['path'][]>
 > = {
@@ -202,7 +192,6 @@ function mentions(
   return found ? 'mention' : undefined;
 }
 
-/** Authoring handles only, at the port's current baseline. This does not inspect sample values. */
 export function collectDraftReuse(
   doc: DomainModelDocument,
   contexts: PlanScope['contexts'],
@@ -263,8 +252,6 @@ export function collectDraftReuse(
     if (e.category === 'evidence' && e.responsibleRoleRef)
       related.add(e.responsibleRoleRef);
   }
-  // Like inspect and the flow compiler, narrower grants do not expose stored
-  // rules or stories that may refer to inaccessible contexts and evidence.
   const rule = (row: DomainModelDocument['rules'][number]): Candidate => ({
     id: row.id,
     label: row.label,

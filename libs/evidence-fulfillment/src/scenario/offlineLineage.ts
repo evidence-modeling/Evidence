@@ -11,7 +11,6 @@ import {
 
 export type OfflineIssue = PlannedIssue;
 
-/** Runtime inputs and mutable simulation state belong to this run, never to the plan. */
 export function materializeOfflineStory(
   plan: StoryExecutionPlan,
   options: OfflineStoryOptions & { through?: string },

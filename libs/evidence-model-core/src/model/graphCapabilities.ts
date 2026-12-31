@@ -11,7 +11,6 @@ import {
 } from '@evidence/schema';
 import type { DomainGraph } from './graph.js';
 
-/** Direct request/confirmation references constrain the two responsible parties. */
 export function fulfillmentRolePartners(
   graph: DomainGraph,
   evidence: EvidenceEntityAST,
@@ -80,7 +79,6 @@ export function relationshipCapabilities(
   return { isCrossContext, canRoleify, canSetCardinality };
 }
 
-/** Consumers of a role's outputs, including attributes whose names differ from the output. */
 export function capabilityBindingsOf(graph: DomainGraph, roleRef: string) {
   const bindings = [];
   for (const evidence of graph.entities().filter(isEvidenceEntity)) {

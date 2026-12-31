@@ -7,7 +7,6 @@ import {
 
 import { configForModelDirectory } from '@evidence/model-io';
 
-/** Reads a model root and projects its delivery. */
 export const readDelivery = async (
   modelRoot: string,
 ): Promise<DeliveryBundle> => {

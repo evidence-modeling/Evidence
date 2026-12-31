@@ -43,20 +43,16 @@ export interface AggregateReader {
   actingRoleRef: string;
   actor: string;
   scope?: 'own' | 'authorized' | 'public';
-  /** Address only. Neither entitlement values nor owner are caller inputs. */
   entitlement?: { entityRef: string; address: readonly string[] };
   asOf?: string;
 }
 export interface AggregateCommand extends AggregateReader {
   operation: Exclude<DomainOperation, 'list'>;
   entityRef: string;
-  /** IDs from root to parent for creation, or root to target otherwise. */
   address: readonly string[];
   values?: Values;
-  /** Explicit trusted rehearsal bindings for named guard inputs. */
   facts?: Readonly<Record<string, RuleFact & { readonly emittedAt?: string }>>;
   ifMatch?: string;
-  /** Trusted creation identity supplied by a rehearsal or transport adapter. */
   injectedInstanceId?: string;
 }
 export interface DeliveryWrite {
@@ -101,7 +97,6 @@ export function createAggregateRuntime(
   return prepareAggregateRuntime(model)(generateId);
 }
 
-/** Share the model indexes between sessions with independent roots and IDs. */
 export function prepareAggregateRuntime(
   model: DomainModelDocument,
   {
@@ -220,8 +215,6 @@ function bindAggregateRuntime(
   ownershipRejection: ReturnType<typeof ownershipRejectionContract>,
 ) {
   const store = new Map<string, Aggregate>();
-  // Copy-on-write keeps values stable through sibling edits; replacing or deleting
-  // the item makes its old proof unreachable. Fixtures and previews have no proof.
   const writes = new WeakMap<Values, DeliveryWrite>();
   const effectiveAt = new WeakMap<Values, number>();
   let serial = 0;
@@ -243,7 +236,6 @@ function bindAggregateRuntime(
   const missing = () => fail(fixedProblem('resource.missing'));
   const tag = (root: Instance, version: number) =>
     `"${digestBytes(compactCanonicalJson({ version, root }))}"`;
-  // Guards read dynamic maps. Convert numeric and temporal values without changing stored JSON.
   function guardValues(entityRef: string, values: Values) {
     const fields = typedFields.get(entityRef);
     if (!fields) return values;
@@ -289,7 +281,6 @@ function bindAggregateRuntime(
     if (aggregate && item) return { aggregate, item };
     return undefined;
   }
-  /** Trusted adapter snapshot for resolving facts and preconditions, not a GET. */
   function inspect(
     entityRef: string,
     address: readonly string[],
@@ -484,7 +475,6 @@ function bindAggregateRuntime(
           source?.kind === 'reference' &&
           (create || !attr.immutable)
         ) {
-          // Consume the already computed upstream output, never a body claim.
           const providers = Object.values(command.facts ?? {}).filter(
             (fact) => fact.entityRef === source.entityRef,
           );
@@ -540,8 +530,6 @@ function bindAggregateRuntime(
                 `Binding '${alias}' must refer to the written resource or one of its ancestors.`,
               );
         }
-        // Derivations read modeled values on this command's branch. Child
-        // collections belong to aggregate guards, not per-resource derivations.
         const facts: RuleFact[] = [];
         let ancestor = current?.root;
         for (let depth = 0; ancestor && depth < node.path.length - 1; depth++) {
@@ -617,7 +605,6 @@ function bindAggregateRuntime(
           activation[alias] = matches;
           continue;
         }
-        // Resolve an ancestor on this branch before considering sibling instances.
         let ancestor: Instance | undefined = subject;
         while (ancestor && ancestor.entityRef !== binding.ref)
           ancestor = parents.get(ancestor);
@@ -644,7 +631,6 @@ function bindAggregateRuntime(
       outcomes?.push({ ruleRef: rule.id, label: rule.label, value });
       return value === true;
     };
-    // Copy the path to the write. The store only sees a new root once all rules pass.
     const tree = current && { ...current.root };
     let target = tree;
     let parent: Instance | undefined;
@@ -716,7 +702,6 @@ function bindAggregateRuntime(
       version,
     };
   }
-  /** Trusted adapter enumeration. All externally returned rows require a policy decision. */
   function inspectCollection(
     entityRef: string,
     address: readonly string[],
@@ -752,7 +737,6 @@ function bindAggregateRuntime(
     const allows = policy(entityRef, 'list', reader);
     return allows && inspectCollection(entityRef, address, allows);
   }
-  /** Load an already existing resource without replaying its historical writes. */
   function seed(
     entityRef: string,
     address: readonly string[],
@@ -820,8 +804,6 @@ function bindAggregateRuntime(
       etag: tag(root, version),
     });
   }
-  // A singleton's URI names its slot. Commands still address the concrete
-  // instance, including implicit parents of deeper collection resources.
   function resolveAddress(
     entityRef: string,
     ids: ReadonlyMap<string, string>,
@@ -852,7 +834,6 @@ function bindAggregateRuntime(
     },
     list,
     inspect,
-    /** Bind one operation to current records. Used for filtering before HTTP pagination. */
     prepareRead(
       entityRef: string,
       operation: 'read' | 'list',

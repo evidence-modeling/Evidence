@@ -19,7 +19,6 @@ export function generateSchemaArtifacts() {
     metadata,
     target: 'draft-2020-12',
     io: 'input',
-    // Published workspace references keep their original FM URI.
     uri: (file) => `https://jayclock.dev/fm/${file}`,
   });
   return { [filename]: `${JSON.stringify(schemas[filename], null, 2)}\n` };

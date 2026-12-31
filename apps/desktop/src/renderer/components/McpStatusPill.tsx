@@ -17,12 +17,6 @@ const statusLabel = (status: McpStatus | null): string => {
     : 'MCP 待命';
 };
 
-/**
- * Shows whether external agents can reach this window.
- *
- * The bridge is a local socket, so this is not a network indicator: green means an
- * IDE or CLI is actually connected and reading the model the modeler sees.
- */
 export const McpStatusPill = () => {
   const [status, setStatus] = useState<McpStatus | null>(null);
 

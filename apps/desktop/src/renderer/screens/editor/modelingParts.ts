@@ -186,8 +186,6 @@ function modelingPresentation(
   };
 }
 
-// The external store receives only render keys. Domain objects and callbacks stay
-// with the turn, including the provisional draft and the native approval action.
 export function projectModelingTurn(
   turn: ModelingTurn,
   events: readonly ModelingWorkbenchEvent[],
@@ -224,7 +222,6 @@ export function projectModelingTurn(
   if (presentation.task === 'running' && hasDraft && !answer) append('draft');
   if (answer) content.push({ type: 'text', text: answer });
 
-  // Reuse the preview or approval slot when a publication replaces it.
   const slots = new Map<string, number>();
   const baseSlots = new Map<string, number>();
   for (const event of events) {
@@ -320,8 +317,6 @@ export function projectModelingTurn(
   };
 }
 
-/** Never infer a field from repeated values in prose. A compacted snapshot may
- * no longer include all the sources that the original answer used. */
 export function annotatedAnswer(turn: ModelingTurn | undefined, text: string) {
   const marks = turn?.response?.citationMarks;
   if (!turn || !marks?.length || text !== turn.answer) return text;

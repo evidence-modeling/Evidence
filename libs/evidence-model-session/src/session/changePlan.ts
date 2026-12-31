@@ -29,8 +29,6 @@ export type PlanResult =
   | { status: 'stale'; base: ModelVersion }
   | { status: 'invalid'; diagnostics: PlanDiagnostic[] };
 
-// Only guard fields read before the command's domain schema can run (e.g.
-// before identity allocation or reference binding). Do not parse a model twice.
 function readablePayload(cmd: ChangeCommand): boolean {
   switch (cmd.op) {
     case 'create':
@@ -92,8 +90,6 @@ function readableBindings(value: unknown) {
   return isRecord(value) && Object.values(value).every(isRecord);
 }
 
-/** The session binds the baseline. Synchronous operator planners and portable
- * plans share the same envelope checks and isolated candidate execution. */
 export function executeChangePlan(
   before: DomainModelDocument,
   plan: ChangePlan,
@@ -157,15 +153,12 @@ export function executeChangePlan(
       observer,
       pendingAssumptionChoice,
     );
-    // Replacing an object with equivalent data can still emit an Immer patch.
-    // An empty ID diff alone does not exclude manifest edits or reordering.
     return !change.patches.length ||
       (!change.changes.affectedIds.length &&
         equalJsonData(change.document, before))
       ? { status: 'unchanged', document: before }
       : { status: 'applied', ...change };
   } catch (error) {
-    // Local operators retain typed exceptions and the diagnostic captured on the draft.
     if (observer) throw error;
     if (error instanceof DomainModelValidationError)
       return {

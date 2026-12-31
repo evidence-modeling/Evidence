@@ -142,9 +142,6 @@ export function createFulfillmentRouteAllocation(
   }
 
   function allocateBreachRoutes() {
-    // A branch creates an instance under the breached request. Reads and result
-    // writes use the canonical resource, so depth and additional causes do not
-    // duplicate whole subtrees or move an existing resource.
     const siblingsByParent = new Map<string, BreachBranches[number][]>();
     const namespace = (branch: BreachBranches[number]) =>
       `${branch.kind}\0${branch.edge.targetRef}`;

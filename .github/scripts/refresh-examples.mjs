@@ -11,7 +11,6 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
 });
 
-// Repositories are independent, and one repository can publish several models.
 function* workspaces(directory, repo) {
   if (existsSync(join(directory, '.git'))) repo = directory;
   if (existsSync(join(directory, '.evidence/model/model.json'))) {

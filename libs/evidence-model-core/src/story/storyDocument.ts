@@ -23,7 +23,6 @@ import type {
   StoryReceiptSource,
 } from './types.js';
 
-/** Use the wall clock and offset declared by the example, not the machine's timezone. */
 export const businessDate = (value?: string): string | undefined => {
   if (!value) return undefined;
   const parts =
@@ -187,7 +186,6 @@ function fieldEmphasis(
   return undefined;
 }
 
-/** Apply the receipt's declared count or currency unit to a formatted value. */
 export function receiptFieldValue(
   attribute: { meaning: string; valueType?: string | undefined } | undefined,
   rawValue: unknown,
@@ -221,7 +219,6 @@ type ReceiptOperand = Pick<
   'name' | 'label' | 'rawValue' | 'value' | 'unit'
 >;
 
-/** Only show a numeric equality for a verified product on this receipt. */
 export function receiptCalculation(
   rule: RuleAST | undefined,
   entityId: string,
@@ -268,7 +265,6 @@ export function receiptCalculation(
   return `${result.label} = ${left.value} × ${right.value} = ${result.value}`;
 }
 
-/** A raw document number identifies a receipt only until it has two preceding matches. */
 export function storyDocumentReferences(
   ordered: readonly FlowStepTrace[],
   exact: ReadonlyMap<string, FlowStepTrace> = new Map(
@@ -328,7 +324,6 @@ export function storyReceiptValue(
       )
       .join('、');
   if (typeof value !== 'string') return compactCanonicalJson(value);
-  // A carried-over scalar is the recorded value, even if it resembles a document reference.
   if (origin === 'referenced') return businessDate(value) ?? value;
   return businessTextValue(
     value,
@@ -418,7 +413,6 @@ function storyDocumentFields(
       referenceLabel,
     );
     const display = receiptFieldValue(attribute, rawValue, value);
-    // Older models may link a prior step by ID without declaring an explicit source.
     const references = Array.isArray(rawValue) ? rawValue : [rawValue];
     const linksPriorStep =
       provenance.origin === 'submitted' &&
@@ -631,7 +625,6 @@ function storyDocumentFields(
   return { submittedFields, systemFields, attributes };
 }
 
-/** The verified receipt equation depends only on compiled numeric fields, not document links. */
 export function compiledStoryDocumentCalculation(
   step: FlowStepTrace,
   graph: DomainGraph | undefined,

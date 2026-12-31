@@ -4,7 +4,6 @@ import { evaluateScenario } from '@evidence/fulfillment';
 import { selectStoryPlans, storyPlanTarget } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 
-/** A delegated payment provider may extend the graph. Every original record and path must survive. */
 export function providerExtensionIssues(
   before: DomainModelDocument,
   after: DomainModelDocument,

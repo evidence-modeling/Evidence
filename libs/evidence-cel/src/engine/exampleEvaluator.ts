@@ -10,15 +10,11 @@ import { validateTypedValue } from '../values/validate.js';
 import { compileCelExpression } from './evaluator.js';
 
 export interface ExampleRuleInputs {
-  /** Alias -> concrete modeled values (or list of values for a many binding). */
   readonly bindings: Readonly<Record<string, unknown>>;
-  /** Explicit null means this evaluation has no business clock. */
   readonly asOf: string | null;
-  /** Single evidence refs the caller has established may be absent at this step. */
   readonly absentEvidenceRefs?: ReadonlySet<string>;
 }
 
-/** Prepares a complete, isolated CEL activation from resolved example facts. */
 export function prepareRuleExample(
   model: DomainModelDocument,
   rule: RuleAST,
@@ -81,7 +77,6 @@ export function prepareRuleExample(
   return activation;
 }
 
-/** Evaluates an activation and returns the resulting modeled JSON value. */
 export function evaluatePreparedRuleExample(
   rule: RuleAST,
   activation: Record<string, unknown>,
@@ -91,7 +86,6 @@ export function evaluatePreparedRuleExample(
     const value = celValueToJson(compiled.evaluate(activation));
     const problem = validateTypedValue(value, rule.resultType);
     if (problem !== null) throw new Error(`result ${problem}`);
-    // CEL must not leak undefined, non-finite values or private runtime classes.
     const json = JSON.stringify(value, (_key, item: unknown) => {
       if (
         item === undefined ||
@@ -110,7 +104,6 @@ export function evaluatePreparedRuleExample(
   }
 }
 
-/** Compile-time oracle for callers with resolved example bindings. */
 export function evaluateRuleOnExample(
   model: DomainModelDocument,
   rule: RuleAST,

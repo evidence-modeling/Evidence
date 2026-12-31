@@ -198,8 +198,6 @@ function diagnosticCounts(program: string, diagnostics: ModelingDiagnostic[]) {
           ];
           break;
       }
-      // References use the initializer's identity, not its local name. Hashing
-      // each initializer once also keeps repeated references from expanding it.
       const key = digest([node.kind, shape]);
       nodes.set(`${node.line}:${node.column}`, digest([parent, key]));
       return key;
@@ -219,8 +217,6 @@ function diagnosticCounts(program: string, diagnostics: ModelingDiagnostic[]) {
     const position = `${line}:${column}`;
     let shape = nodes.get(position);
     if (shape === undefined) {
-      // A syntax error may not have an AST. Retain the failing line's token
-      // structure and business names, but not bare local identifiers or layout.
       lines ??= program.split(/\r\n|\r|\n/);
       const source = lines[line - 1] ?? '';
       const tokens =
@@ -258,7 +254,6 @@ function containsFailures(
   return true;
 }
 
-/** A single active working copy, owned by one trusted task binding. */
 export class Drafts {
   #active: Entry | undefined;
   #failure: Failure | undefined;
@@ -305,8 +300,6 @@ export class Drafts {
       prior = draft;
     }
 
-    // A fresh program can answer a manual draft's question without patching
-    // unseen source. It gets a new identity, but shares the same evidence gate.
     const supplement =
       active?.supplement && sameModelingBase(active.draft.base, args.base)
         ? active.supplement
@@ -350,8 +343,6 @@ export class Drafts {
       base: prior?.base ?? Object.freeze({ ...args.base }),
     });
     if (!sameFailureContext) this.#failure = undefined;
-    // Only an accepted submission consumes the supplement. Keep its evidence epoch,
-    // not the user's text, to distinguish a new attempt based on new facts.
     if (supplement) this.#evidenceTurn = supplement.turnId;
     this.#active = {
       draft,
@@ -385,8 +376,6 @@ export class Drafts {
       seen ??= [];
       repeated = seen.some((prior) => containsFailures(counts, prior));
       if (!repeated) {
-        // A state that contains another state's failures cannot detect any
-        // recurrence that the smaller state wouldn't catch on its own.
         let retained = 0;
         for (const prior of seen) {
           if (!containsFailures(prior, counts)) seen[retained++] = prior;
@@ -428,8 +417,6 @@ export class Drafts {
       return;
     const active = this.#repairEntry(base);
     if (active) active.supplement ??= { turnId, text };
-    // A new answer can clear the barrier after the old draft expires. Without
-    // a matching draft, keep the evidence epoch but not the answer's text.
     else if (
       failure.kind === 'needs_facts' ||
       sameModelingBase(failure.base, base)
@@ -471,8 +458,6 @@ export class Drafts {
 
   #discard(draft: Draft): void {
     const failure = this.#failure;
-    // A successfully compiled replacement resolves the failure. Dropping a
-    // failed draft alone must not discard its unresolved diagnostic history.
     if (
       failure &&
       (draft.editVersion !== failure.editVersion ||

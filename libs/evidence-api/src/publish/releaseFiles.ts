@@ -27,7 +27,6 @@ export function releaseTopologyFile(bundle: EvidenceApiSnapshot): DeliveryFile {
   };
 }
 
-/** Publish one contract graph and its logical business topology. */
 export function releaseFilesOf(
   bundle: EvidenceApiSnapshot,
   contract = bundle.openapi,

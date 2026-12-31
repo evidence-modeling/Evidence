@@ -66,7 +66,6 @@ it('classifies fields without needing a projection or filesystem', () => {
     fieldFor({ ...deadline, derivedByRuleRef: 'rule.deadline' }, graph, ref)
       .reason,
   ).toBe('derived');
-  // A dangling derivation never accidentally becomes caller input.
   expect(
     fieldFor(
       { ...field, derivedByRuleRef: 'rule.missing' },

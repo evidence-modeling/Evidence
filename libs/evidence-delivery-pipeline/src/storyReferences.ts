@@ -56,7 +56,6 @@ interface StepDetail {
 
 interface Replay extends Omit<StoryRehearsal, 'steps'> {
   contextLabel?: string;
-  /** Flatten nested references only for reading; the source scenes stay intact. */
   timeline?: { id: string; sectionId: string; title: string; text?: string }[];
   steps: (Partial<StepDetail> & {
     sceneId: string;
@@ -99,15 +98,12 @@ function operationBindings(delivery: DeliveryBundle) {
       templates.set(key, calls);
     }
   }
-  // Only a template's own declaration lists all its callers. An execution
-  // without a grant must never inherit one from another root or invocation.
   return (row: StoryExecutionRow, template: boolean) =>
     template && row.storyId === row.rootId
       ? (templates.get(canonicalStepRef(row.storyId, row.stepId)) ?? [])
       : (instances.get(row.instanceId) ?? []);
 }
 
-/** Source declarations determine membership and order. Traces only add facts to a selected occurrence. */
 export function projectStoryReports(
   model: DomainModelDocument,
   delivery: DeliveryBundle,
@@ -178,8 +174,6 @@ export function projectStoryReports(
     function timelineId(row: StoryExecutionRow) {
       if (graph && row.issue) return graphCall;
       if (calls.has(row.sceneId)) return row.sceneId;
-      // A materialized query prerequisite belongs to its enclosing call,
-      // even when a sibling declares a query with the same local step name.
       for (let i = row.path.length - 1; i > 0; i--) {
         const parent = row.path.slice(0, i).join('.');
         if (calls.has(parent)) return parent;
@@ -203,8 +197,6 @@ export function projectStoryReports(
     );
     const facts = observed?.project(run) ?? projected.get(source.id);
     if (graph && facts) {
-      // Graph projection numbers only issuances. The report also shows
-      // resource prerequisites, so translate every link via its exact ref.
       const byRef = new Map<string, { ref: string; sequence: number }>();
       const byIndex = new Map<number, { ref: string; sequence: number }>();
       for (const [index, { sceneId, stepId }] of run.steps.entries()) {

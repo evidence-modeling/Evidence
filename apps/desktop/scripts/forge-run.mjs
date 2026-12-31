@@ -47,7 +47,6 @@ execFileSync(process.execPath, [forge, ...flags], {
   },
 });
 if (command === 'package' && values.unsigned) {
-  // A Forge process can exit before finalizing its output. Never cache an empty build.
   const output = path.join(
     desktop,
     'out/check',

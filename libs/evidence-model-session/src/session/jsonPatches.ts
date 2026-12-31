@@ -9,7 +9,6 @@ import {
 } from '@evidence/schema';
 enablePatches();
 
-/** Keep Immer paths private. Only RFC 6901 pointers cross process/tool boundaries. */
 export const toJsonPatches = (
   patches: readonly Patch[],
 ): JsonPatchOperation[] =>
@@ -23,8 +22,6 @@ export const toJsonPatches = (
     })),
   );
 
-/** Validate against own JSON members before the library can coerce an array
- * index to int32 (e.g. 4294967296 -> 0), or resolve an inherited property. */
 const assertLocation = (
   root: unknown,
   pointer: string,
@@ -61,7 +58,6 @@ const applyJsonPatchMutator = (
   draft: Draft<DomainModelDocument>,
   patches: readonly JsonPatchOperation[],
 ): void => {
-  // Never freeze caller-owned values or alias them into the document.
   const operations = structuredClone(JsonPatchSchema.parse(patches));
   if (operations.length === 0) return;
   let next: DomainModelDocument = draft;
@@ -78,7 +74,6 @@ const applyJsonPatchMutator = (
         true,
       );
       next = removed.newDocument;
-      // RFC 6902 evaluates the destination after removing the source.
       assertLocation(next, operation.path, true);
       next = jsonPatch.applyOperation(
         next,
@@ -95,9 +90,6 @@ const applyJsonPatchMutator = (
     }
   }
   assertStorySnapshot(next, 'patch');
-  // Root add/replace/copy/move may replace the RFC document, even after earlier
-  // writes. Reconcile it into the draft instead of returning a replacement from
-  // an already-mutated Immer recipe.
   if (next !== draft) {
     for (const key of Object.keys(draft) as (keyof DomainModelDocument)[]) {
       if (!(key in next)) delete draft[key];
@@ -106,7 +98,6 @@ const applyJsonPatchMutator = (
   }
 };
 
-/** Read-only preview or replay of host-generated patches; never mutates the source. */
 export const applyModelPatches = (
   document: DomainModelDocument,
   patches: readonly JsonPatchOperation[],

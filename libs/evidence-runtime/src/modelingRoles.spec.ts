@@ -37,7 +37,6 @@ const compile = (session: ModelSession, program: string) => {
     scope,
   });
   if (result.status !== 'ready') throw Error(JSON.stringify(result));
-  // Portable plans also bind earlier creations after serialization.
   return JSON.parse(JSON.stringify(result.plan)) as typeof result.plan;
 };
 const prepare = (session: ModelSession, program: string) => {

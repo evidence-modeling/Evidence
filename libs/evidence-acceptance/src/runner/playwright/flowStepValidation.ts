@@ -201,12 +201,13 @@ function observedGeneratedId(
       ? pathname === response.url.pathname
       : id ===
         decodeURIComponent(pathname.slice(pathname.lastIndexOf('/') + 1));
-    if (matches && webUrl(self.href, response.url.href).href === location.href)
-      return id;
+    return matches &&
+      webUrl(self.href, response.url.href).href === location.href
+      ? id
+      : undefined;
   } catch {
-    // An invalid ID escape or self URL leaves the generated ID unbound.
+    return undefined;
   }
-  return undefined;
 }
 
 export function checkAllowedMethods(
@@ -283,7 +284,6 @@ export function checkResponseAssertions(
   for (const [path, expected] of Object.entries(
     bindEvidenceIds(step.assertions, evidenceIds),
   )) {
-    // A generated ID slot has no comparable value until this response binds it.
     if (
       generatedId !== undefined &&
       observedId === undefined &&

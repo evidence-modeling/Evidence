@@ -53,8 +53,6 @@ export async function createSuiteDrift(
     expectedStatus: number,
     read: boolean,
   ): readonly DriftIssue[] | undefined => {
-    // A disabled method deliberately has no OpenAPI operation. The runner
-    // checks the problem body and Allow against the effective methods.
     if (
       step.expectedAllow &&
       expectedStatus === 405 &&

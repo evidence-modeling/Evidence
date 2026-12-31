@@ -439,7 +439,6 @@ it('compiles quote, subscription and late-activation refund stories from basedOn
 
   const delivery = buildDelivery(document, undefined, () => false);
   const { schemas } = delivery.openapi.components;
-  // Check the published item schemas for the evidence exercised by the stories.
   const exercised = new Set(
     issuancePrograms.flatMap(({ steps }) =>
       steps.map(({ workObjectRef }) => workObjectRef),

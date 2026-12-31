@@ -74,7 +74,6 @@ function checkOwner(
     );
 }
 
-// Remove only files recorded in this model's previous manifest.
 function obsoleteFiles(
   readRegular: ReadRegular,
   plan: DeliveryPlan,
@@ -106,11 +105,6 @@ function obsoleteFiles(
   });
 }
 
-/**
- * Stage every changed file before replacing any. Renames are atomic per file,
- * not across files: replace the manifest after its artifacts, and status last.
- * A later run repairs interrupted output by comparing actual bytes, not markers.
- */
 export async function writeDelivery(
   out: string,
   plan: DeliveryPlan,

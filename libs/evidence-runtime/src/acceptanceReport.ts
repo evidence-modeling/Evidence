@@ -2,7 +2,6 @@ import type { AcceptanceRunReport } from '@evidence/acceptance/runner';
 import { acceptanceTiers } from '@evidence/acceptance-compiler';
 import type { AcceptanceIdentity } from '@evidence/protocol';
 export interface AcceptanceReport {
-  /** Absent only when reading reports produced before input binding. */
   readonly input?: AcceptanceIdentity;
   readonly passed: boolean;
   readonly targetUrl: string;
@@ -10,7 +9,6 @@ export interface AcceptanceReport {
   readonly totalDurationMs: number;
   readonly suites: readonly AcceptanceRunReport[];
   readonly gate?: 'regression' | 'dod';
-  /** WIP is explicit and never changes passed:false into a green test. */
   readonly pending?: boolean;
 }
 export function reportPlanDigest({

@@ -2,7 +2,6 @@ import type { ValueType } from '@evidence/schema';
 import { Duration, UnsignedInt, parse } from '@marcbachmann/cel-js/evaluator';
 import { readFloatingPoint, validateTypedValue } from './validate.js';
 
-/** CEL types at the model's JSON evaluation boundary. */
 export const CEL_TYPE_NAMES: Record<ValueType, string> = {
   bool: 'bool',
   int: 'int',
@@ -24,7 +23,6 @@ export const CEL_TYPE_NAMES: Record<ValueType, string> = {
 
 const parseDuration = parse('duration(value)');
 
-/** Validates and converts authored JSON for CEL without mutating source facts. */
 export function prepareTypedValue(
   value: unknown,
   type: string,
@@ -46,7 +44,6 @@ export function prepareTypedValue(
     : value;
 }
 
-// Duration values can contain signed nanos or a negative second with positive nanos.
 function durationToJson(value: Duration): string {
   const totalNanos = value.seconds * 1_000_000_000n + BigInt(value.nanos);
   const negative = totalNanos < 0n;
@@ -58,7 +55,6 @@ function durationToJson(value: Duration): string {
   return `${negative ? '-' : ''}${seconds}${fraction}s`;
 }
 
-/** JSON boundary: safe integers stay numbers; wider integers stay exact strings. */
 export const celValueToJson = (value: unknown): unknown => {
   if (value instanceof Date) return `${value.toISOString().slice(0, 19)}Z`;
   if (value instanceof Duration) return durationToJson(value);

@@ -34,7 +34,6 @@ type Reports = NonNullable<Preview['rehearsals']>;
 
 type RequiredReplays = {
   flowIds: ReadonlySet<string>;
-  /** Only the baseline of an explicitly authorized inversion can use coverage. */
   inversionBaselineId?: string;
 };
 
@@ -83,7 +82,6 @@ function authoredOrigin(plan: AuthoringPlan, storyId: string, stepId?: string) {
   return undefined;
 }
 
-/** Reuse acceptance's dispatch and exact rule matching to check affected cases. */
 export function validateCandidateCounterexamples(
   before: DomainModelDocument,
   candidate: DomainModelDocument,
@@ -169,7 +167,6 @@ export function validateCandidateCounterexamples(
   return failures;
 }
 
-/** Compare failures by occurrence and cause, not display order or text alone. */
 export function rehearseCandidate(
   before: DomainModelDocument,
   candidate: DomainModelDocument,
@@ -223,14 +220,12 @@ export function rehearseCandidate(
         original.index,
         fragmentBaselineId,
       )) {
-        // Report regressions on every original example, not just the first witness.
         affected.add(id);
         if (candidateCoverage.has(id)) retainedCoverage.add(id);
       }
     }
   }
   let priorExamples: ReadonlyMap<string, string | undefined> | undefined;
-  // A composition-only edit can leave an otherwise unchanged fragment uncovered.
   if (
     before.stories.some(
       ({ composition }) => composition && composition.status !== 'NEEDS_REBIND',
@@ -307,8 +302,6 @@ export function rehearseCandidate(
       if (requiredIds?.has(id) && id !== fragmentBaselineId) passedRequired++;
       if (authorizedBaseline && composition) {
         (replayedCompositions ??= new Set()).add(id);
-        // Fresh coverage cannot stand in for the selected baseline. One
-        // original composition must actually pass on both snapshots.
         if (retainedCoverage?.has(id) && priorReplay?.passed) {
           if (!baselineWitnesses) {
             baselineWitnesses = new Set();
@@ -319,7 +312,6 @@ export function rehearseCandidate(
       }
       continue;
     }
-    // A pre-existing failure is visible, but does not prevent unrelated edits.
     const prior = comparePrior ? gaps(priorReplay) : [];
     for (const gap of gaps(replay)) {
       const { code, message, ref } = gap;
@@ -372,7 +364,6 @@ export function rehearseCandidate(
         ...(row && { stepId: row.stepId, instanceId: row.instanceId }),
       });
       if (!introduced) continue;
-      // Preserve incomplete source drafts as drafts. Never turn a previously executable story into one silently.
       if (
         !composition &&
         !priorReplay?.passed &&

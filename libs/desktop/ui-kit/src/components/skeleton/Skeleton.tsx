@@ -1,4 +1,3 @@
-// Upstream registry source: https://ui.shadcn.com/r/styles/new-york/skeleton.json
 import { cn } from '../../utils.js';
 
 function Skeleton({

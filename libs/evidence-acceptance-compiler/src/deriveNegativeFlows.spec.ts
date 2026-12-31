@@ -534,7 +534,6 @@ it('does not emit a duplicate rejection when the modeled runtime allows another 
   const request = authored[0]!.steps.find(
     ({ route }) => route.purpose === 'request',
   )!;
-  // An inconsistent candidate route cannot override the runtime's collection semantics.
   expect(request.route.shape).toBe('collection');
   request.route = {
     ...request.route,

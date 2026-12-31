@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 
-// Read the timestamps exactly as rendered. UI may mix UTC and local offsets.
 export function verifyWindow(text) {
   const instants = [
     ...text.matchAll(

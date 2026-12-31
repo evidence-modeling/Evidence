@@ -19,8 +19,6 @@ import type { StoryLineage } from './storyCompilationLineage.js';
 import type { CaptureStoryValue } from './storyCompilationPaths.js';
 import type { AcceptanceStep, DomainSeed } from './types.js';
 
-/** A template with required inputs cannot be replayed alone. Probe its bound
- * occurrence before dispatch, including the domain facts of preceding scenes. */
 export function sceneCounterexamples(
   plan: StoryExecutionPlan,
   rules: readonly RuleCase[],
@@ -50,8 +48,6 @@ export function sceneCounterexamples(
     const name = key.startsWith(`${target.storyId}#`)
       ? key.slice(target.storyId.length + 1)
       : key;
-    // A bare dependency belongs to the current call. Inline operations have
-    // separate scene IDs, so resolve their sibling alias in the same scope.
     let ref: string | undefined;
     if (name.startsWith('input.') && !name.includes('#')) {
       ref = outputRef(target.bindings[name.slice(6)] ?? name);
@@ -69,7 +65,6 @@ export function sceneCounterexamples(
       );
     return ref;
   }
-  // Only a changed basis can select a prefix earlier than the current command.
   const snapshots = rules.some(
     ({ example, target }) =>
       !('entityRef' in target.step) && example.basedOn !== undefined,
@@ -101,8 +96,6 @@ export function sceneCounterexamples(
       }
       if (prefix < steps.length) {
         through = prefix ? planned.get(steps[prefix - 1]!.ref)!.ref : null;
-        // Reconstruct the latest producer and strong version *at the cut*,
-        // never the last producer of a type in the completed scenario.
         const carrier = context.target ?? context.parent;
         const root = carrier && roots.get(carrier.id);
         const producers = new Map<string, AcceptanceStep | DomainSeed>();
@@ -237,7 +230,6 @@ export function sceneCounterexamples(
         }
         const trial = base.fork();
         if (base !== runtime) trial.advanceClock(command.asOf!);
-        // The fork shares the session ID generator. Never advance it for a trial.
         let injectedInstanceId = storyStepInstanceId(`${ref}/reject`, {});
         while (trial.get(injectedInstanceId)) injectedInstanceId += '-next';
         const result = trial.dispatch(

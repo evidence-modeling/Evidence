@@ -294,7 +294,6 @@ function projectRules(
   return rules;
 }
 
-/** Model-only index. Stories, route analysis and diagnostics can change independently. */
 export function projectGlossary(
   graph: DomainGraph,
   lookup = semanticTermsOf(graph),
@@ -468,7 +467,6 @@ export function projectGlossary(
   return { terms, objects, byKey, upstream, downstream };
 }
 
-/** Breadth-first, following only verified links in the requested direction. */
 export function traceGlossaryImpact(
   projection: GlossaryProjection,
   term: TermRef,

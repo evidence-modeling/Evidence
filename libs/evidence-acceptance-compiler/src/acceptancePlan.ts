@@ -49,7 +49,6 @@ import type {
   SuiteStep,
 } from './types.js';
 
-/** Only the internal compiler may use undefined for an absent object field. */
 function assertJson(value: unknown, allowAbsentFields = false): void {
   requireContractJson(
     value,
@@ -63,7 +62,6 @@ function policyDigest(
   data: Pick<AcceptancePlan['data'], 'execution' | 'routePolicy' | 'stages'>,
 ): string {
   const { execution, routePolicy, stages } = data;
-  // Public read contexts are membership tests. Preserve all ordered protocol data.
   const auth = {
     ...execution.auth,
     publicReadContexts: [...new Set(execution.auth.publicReadContexts)].sort(),
@@ -81,14 +79,12 @@ export function serializeAcceptancePlan(
   ));
 }
 
-/** Transport identity for the complete published plan, including example bytes. */
 export function acceptancePlanDigest(plan: AcceptancePlan): string {
   const compiled = compiledPlans.get(plan);
   if (!compiled) return digestOf(serializeAcceptancePlan(plan));
   return (compiled.digest ??= digestOf(serializeAcceptancePlan(plan)));
 }
 
-/** Bind the runner to executable requests, checks and contract bindings only. */
 export function acceptanceExecutionDigest(
   plan: AcceptancePlan,
   openApi?: object,
@@ -304,7 +300,6 @@ export function resolveStepOrigin(
   return step.provenance;
 }
 
-/** Assertion identities are logical: two uses of a shared prefix have different flow IDs. */
 export function* iterateObligations(
   plan: AcceptancePlan,
   selection: {
@@ -460,8 +455,6 @@ const compiledPlans = new WeakMap<
   }
 >();
 
-/** Reuse the checked plan and suite across internal consumers. Only the
- * compiler can create a handle, and its owned JSON graph is immutable. */
 export function compileAcceptancePlan(
   ...args: Parameters<typeof buildPlan>
 ): CompiledAcceptancePlan {
@@ -486,8 +479,6 @@ export function readCompiledAcceptancePlan(
   return compiled;
 }
 
-// Zod owns the parsed tree. Preserve canonical key order for renderers and
-// remove absent optional fields without serializing and parsing the entire plan.
 function normalizeData(value: unknown): void {
   if (Array.isArray(value)) {
     for (const child of value) normalizeData(child);
@@ -712,8 +703,6 @@ function executionSuite(data: AcceptancePlan['data']): SuiteProjection {
   };
 }
 
-/** Both production consumers validate the original plan before using the shared
- * executable view. The view is also the input to the existing disk renderer. */
 export function consumeAcceptancePlan(
   raw: unknown,
   expected?: AcceptancePlanSource,

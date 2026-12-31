@@ -41,7 +41,6 @@ export function readArchive(directory) {
   });
 }
 
-// Promptfoo can finish concurrent repeats out of order. Never zip by index.
 export function indexTrials(
   report,
   suite,

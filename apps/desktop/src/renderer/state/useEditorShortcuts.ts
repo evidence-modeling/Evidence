@@ -76,9 +76,7 @@ export const useEditorShortcuts = (
                   !target?.closest('[data-canvas-composer]'))
               )
                 return;
-            } else if (key.mod && command.scope === 'editing') {
-              // Explicit workbench commands may run while editing. Text undo/redo and bare keys stay local.
-            } else {
+            } else if (!key.mod || command.scope !== 'editing') {
               if (
                 typing ||
                 (local && !key.mod) ||

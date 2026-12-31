@@ -139,7 +139,6 @@ export function createFulfillmentCommandProcessor(
       asOf,
     );
     if (capabilityFailure) return capabilityFailure;
-    // A synchronous capability may have dispatched another command in this session.
     if (facts.has(id))
       return failFixed('state.conflict', `Unavailable instance ID '${id}'.`);
     if (entity.delivery && capabilities.length) {
@@ -173,8 +172,6 @@ export function createFulfillmentCommandProcessor(
       ...facts.lineage(parents).filter((f) => f.entityRef !== entityRef),
       candidate,
     ];
-    // Lineage visits each ancestor once. Keep repeated *explicit* selections
-    // visible to rules so a collection cannot silently accept the same original.
     if (command.parentInstanceIds.length > 1) {
       const selected = new Set<string>();
       for (const parent of command.parentInstanceIds) {

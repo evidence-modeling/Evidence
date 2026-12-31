@@ -8,7 +8,6 @@ on:
 permissions:
   contents: read
 
-# The newest pending push includes every change since the last deployment.
 concurrency:
   group: ${{ github.event_name == 'push' && 'github-pages' || format('docs-{0}', github.run_id) }}
   cancel-in-progress: false
@@ -28,7 +27,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Only the Docs deploy job uses the github-pages environment.
           deployment=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=1" \
             --jq '.[0] | select(.ref == "main" or .ref == "refs/heads/main") | [.id, .sha] | @tsv') || exit 0
           read -r id sha <<< "$deployment"
@@ -63,7 +61,6 @@ jobs:
           else
             base=$DEPLOYED_SHA
             head=$GITHUB_SHA
-            # If a newer push already deployed, this older push must not roll it back.
             if ! git merge-base --is-ancestor "$base" "$head"; then
               if [[ "$PUSH_FORCED" != true ]] && git merge-base --is-ancestor "$head" "$base"; then
                 echo 'skip=true' >> "$GITHUB_OUTPUT"
@@ -82,7 +79,6 @@ jobs:
 
   verify:
     needs: changes
-    # An unavailable baseline or comparison leaves skip unset and builds Docs.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip != 'true') }}
     runs-on: ubuntu-latest
     permissions:

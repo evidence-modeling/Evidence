@@ -8,27 +8,9 @@ import {
   type EvidenceStage,
 } from '@evidence/schema';
 
-/**
- * The four lifecycle stages in 履约建模法.
- *
- * Read the stages in business order: an
- * RFP is opened, a proposal answers it, a contract is signed, and the contract is
- * then discharged by fulfillment requests and confirmations. Modeling it as
- * vocabulary keeps the canvas, the sidebar and the sensors agreeing on one
- * ordering instead of each inventing its own.
- *
- * "Contract signed" is the hinge. Everything to its left is pre-contract and has
- * no legal force; everything to its right is obligated delivery. That is why the
- * stage of a Context is derived from the evidence it holds rather than declared.
- *
- * Each stage carries the label, caption and English name the workshop board
- * prints, so text cannot drift away from the lane it names.
- */
 export interface LifecycleStageDefinition {
   readonly label: string;
-  /** One line describing what a stage holds, printed under its label. */
   readonly caption: string;
-  /** English label displayed alongside the Chinese stage name. */
   readonly englishLabel: string;
 }
 
@@ -62,11 +44,9 @@ export const LIFECYCLE_STAGES = vocabularyIds(LIFECYCLE_STAGE_DEFINITIONS);
 const stageOfKind = (kind: EvidenceKind): LifecycleStage | null =>
   kind === 'other_evidence' ? null : EVIDENCE_KIND_DEFINITIONS[kind].stage;
 
-/** Position of a stage in the reading order; used to compare two stages. */
 export const lifecycleStageRank = (stage: LifecycleStage): number =>
   LIFECYCLE_STAGES.indexOf(stage);
 
-/** The later of two stages, so a Context reports the furthest moment it holds. */
 export const furthestLifecycleStage = (
   a: LifecycleStage | null,
   b: LifecycleStage | null,
@@ -82,26 +62,9 @@ export const furthestLifecycleStage = (
   return lifecycleStageRank(a) >= lifecycleStageRank(b) ? a : b;
 };
 
-/**
- * Stage of one modeled object, or `null` when the object does not sit on the
- * business clock.
- *
- * Roles, Participants and Things are anchored to the Context that owns them and
- * may be referred to from any stage, so giving them a stage would move them off
- * the Contract they belong to. They inherit their Context's lane instead, and so
- * does `other_evidence`.
- */
 export const lifecycleStageOf = (entity: EntityAST): LifecycleStage | null =>
   entity.category === 'evidence' ? stageOfKind(entity.kind) : null;
 
-/**
- * Stage a Context is drawn in.
- *
- * A contract Context is always the hinge. Domain Contexts sit outside the
- * business clock. A pre-contract Context takes
- * the furthest stage among its own evidence, which is what separates a pure
- * enquiry Context (`rfp`) from one that already holds a quote (`proposal`).
- */
 export const lifecycleStageOfContext = (
   context: ContextEntityAST,
   members: readonly EntityAST[] = [],

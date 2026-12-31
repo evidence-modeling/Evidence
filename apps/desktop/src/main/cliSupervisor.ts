@@ -122,7 +122,6 @@ const referenceLifecycle = setup({
   },
 });
 function windowEvent(event: RuntimeEvent, handle: string): RuntimeEvent {
-  // Keep the shared session cursor contiguous without leaking another window's task.
   if (
     (event.type === 'modeling' || event.type === 'failed') &&
     typeof event.data.clientId === 'string'

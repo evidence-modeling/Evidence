@@ -18,7 +18,6 @@ export function TabsList({
   ...props
 }: ComponentProps<typeof Primitive.List> & {
   variant?: 'segmented' | 'underline' | 'pills' | 'plain';
-  /** Opt a controlled segmented list into the sliding indicator. */
   indicatorValue?: string;
 }) {
   const position =

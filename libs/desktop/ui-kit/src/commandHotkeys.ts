@@ -114,7 +114,6 @@ export function activeCommandLayer(
   const layers = document.querySelectorAll(commandLayer);
   const last = layers[layers.length - 1];
   const focused = target?.closest(commandLayer);
-  // A portal menu or a newly opened dialog may already own the window before focus moves.
   return last?.matches('[role="menu"], [role="alertdialog"]') ||
     !focused ||
     (last && focused.contains(last))
@@ -122,7 +121,6 @@ export function activeCommandLayer(
     : focused;
 }
 
-/** Register logical keys and physical codes on the same router. The consuming scope owns cancellation. */
 export function useCommandHotkeys(
   bindings: readonly CommandHotkey[],
   target?: NonNullable<Parameters<typeof useHotkeys>[1]>['target'],
@@ -141,7 +139,6 @@ export function useCommandHotkeys(
           hotkey,
           callback: (event: KeyboardEvent) => {
             if (ignoredCommandKey(event) || (!repeat && event.repeat)) return;
-            // Keep modifiers exact except for Shift used to type the canvas zoom key '+'.
             if (
               event.ctrlKey !== !!hotkey.ctrl ||
               event.metaKey !== !!hotkey.meta ||
@@ -149,7 +146,6 @@ export function useCommandHotkeys(
               (event.shiftKey !== !!hotkey.shift && key.key !== '+')
             )
               return;
-            // The library can fall back to a US physical position. Logical commands use the produced key.
             if (
               key.key !== undefined &&
               key.key.toLowerCase() !== event.key.toLowerCase()

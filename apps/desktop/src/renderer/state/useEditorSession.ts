@@ -147,7 +147,7 @@ export const useEditorSession = (
     }
   }, [projection, persistenceId]);
   const snapshot = useMemo(() => {
-    void version; // Refresh only for session events, not persistence notifications.
+    void version;
     return {
       project,
       rootPath: project.rootPath,

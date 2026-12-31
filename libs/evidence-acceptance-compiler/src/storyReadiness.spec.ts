@@ -291,7 +291,6 @@ it('identifies legal parameter sources and aliases on the acceptance frontier', 
   expect(emitted.captures[confirmed.parameters.paymentRequestId!]).toBe('$.id');
 });
 
-// Regression for 8ce8d7fec.
 it.each([1, 2, 3, 4])(
   'finds derivation binding gaps with %i causal requests even without clocks',
   (count) => {
@@ -337,7 +336,6 @@ it.each([1, 2, 3, 4])(
   },
 );
 
-// Regression for a2b172ea6. An unusable suffix can have authored examples of its own.
 it.each([1, 2, 4, 7])(
   'publishes generated values only before the first rejected command at index %i',
   (frontier) => {

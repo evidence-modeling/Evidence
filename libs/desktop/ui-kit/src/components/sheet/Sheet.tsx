@@ -5,13 +5,6 @@ import type { ComponentProps } from 'react';
 
 import { cn } from '../../utils';
 
-/**
- * A panel that slides over the model instead of replacing it.
- *
- * The rail answers one field at a time; a contract with forty fields needs the
- * other question on a screen wide enough to hold columns. A sheet keeps the
- * canvas mounted underneath, so stepping back is a dismissal, not a route.
- */
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetPortal = DialogPrimitive.Portal;

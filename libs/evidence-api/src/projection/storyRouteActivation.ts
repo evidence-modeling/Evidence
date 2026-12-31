@@ -5,7 +5,6 @@ import { compileOperationUses } from './operationUses.js';
 import { grantsAccess } from './routeHelpers.js';
 import type { DeliveryRoute } from './routes.js';
 
-/** Candidate addresses never grant access. A denial only tests an existing grant. */
 export function resolveEffectiveRoutes(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],

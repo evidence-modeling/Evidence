@@ -7,7 +7,6 @@ import {
   patterns,
 } from './catalog.js';
 
-// The catalog is compiled code. Validate once in CI, never on a user's query.
 const text = z.string().trim().min(1);
 const id = z.string().regex(/^[a-z]+(?:-[a-z]+)*$/);
 const entry = {
@@ -40,7 +39,6 @@ const schema = z
           roles: z.array(text).min(1),
           questions: z.array(text).min(1),
           related: z.array(id),
-          // A pattern is always a leaf, even if it links to other questions.
           patternIds: z.never().optional(),
         }),
       )

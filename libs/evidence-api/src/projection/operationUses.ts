@@ -53,7 +53,6 @@ function resultOf(
   return undefined;
 }
 
-/** A source sample is not an invocation. Only selected roots contribute permissions. */
 export function compileOperationUses(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
@@ -212,7 +211,6 @@ export function compileOperationUses(
         const node = resource && forest.get(resource);
         const grant =
           node && resolveParticipantAccess(node.entity, 'read', actorRef);
-        // A conditional read must not be broadened into a version lookup.
         if (!grant || ('condition' in grant && grant.condition)) continue;
         requireRead(
           byId.get(`route.read.${resource}`),
@@ -224,7 +222,6 @@ export function compileOperationUses(
     }
     if (bound.flow && uses.size) commands.push({ flow: bound.flow, uses });
   }
-  // Explicit read policies take precedence, regardless of declaration order.
   for (const { flow, uses } of commands) {
     const facts = new Map(flow.steps.map((step) => [step.ref, step]));
     const fixtures = new Map(
@@ -260,8 +257,6 @@ export function compileOperationUses(
           );
         }
       }
-      // Follow the issuing response directly within a role. A hand-off needs
-      // the upstream representation only when it actually advertises the action.
       const parents = new Set(dependencies(step));
       for (const ref of parents) {
         const fixture = fixtures.get(ref);
@@ -289,8 +284,6 @@ export function compileOperationUses(
             requireRead(detail, use, 'fixture', `${flow.storyId}/${ref}`);
           continue;
         }
-        // A caller supplying the request as an input is not permission to
-        // fetch its representation. The command already has its capture.
         if (Object.values(inputs).includes(ref)) continue;
         const parent = facts.get(ref);
         if (!parent || (parent.actorRef === actorRef && !route.breachBranch))

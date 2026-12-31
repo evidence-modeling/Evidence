@@ -52,7 +52,6 @@ it('serves only a current HTTP publication, releases its port and leaves no repo
       expect(await dispatch(occupied, context)).toBe(1);
       expect(errors.pop()).toContain('EADDRINUSE');
     } finally {
-      // Only invoke this command's listener. Other tests share the worker.
       const terminate = process
         .listeners('SIGTERM')
         .find((fn) => !signals.has(fn));

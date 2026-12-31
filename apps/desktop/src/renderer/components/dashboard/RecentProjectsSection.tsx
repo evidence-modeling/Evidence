@@ -47,7 +47,6 @@ export function RecentProjectsSection({
   const [query, setQuery] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>();
   const term = query.trim().toLowerCase();
-  // Number drafts before filtering so a search never renames a result.
   const draftLabels = useMemo(() => {
     const counts = new Map<string, number>();
     const labels = new Map<string, string>();

@@ -157,7 +157,6 @@ export function applyEntityEditBatch(
     structuralEdits.set(entity.id, next);
     if (Object.hasOwn(patch, 'responsibleRoleRef')) rebindTargets.push(next);
   }
-  // Check both ends against the final batch, before writing either end.
   if (rebindTargets.length) {
     const preview = {
       ...draft,
@@ -177,7 +176,6 @@ export function applyEntityEditBatch(
 }
 
 const creationOrder = ['context', 'role', 'participant', 'evidence'];
-// A clear on a new attribute means absence, not an undefined document field.
 function newAttribute(attribute: AttributeAST) {
   let next: AttributeAST | undefined;
   for (const key of Object.keys(attribute) as (keyof AttributeAST)[])
@@ -245,7 +243,6 @@ export function upsertEntities(
   }
   const createdIds = identities.map(({ id }) => id);
   const patches = new Map<EntityAST, Partial<EntityAST>>();
-  // Policies can refer to another resource or request created later in the same batch.
   for (const {
     item: { access, delivery },
     identity,
@@ -384,7 +381,6 @@ export function upsertEntities(
   return { createdIds };
 }
 
-// A resolved upstream reference replaces the former input in this transaction.
 export function preserveReferenceSample(
   draft: DomainModelDocument,
   entity: EntityAST,
@@ -392,7 +388,6 @@ export function preserveReferenceSample(
   graph = () => createDomainGraph(draft),
 ): void {
   if (!draft.stories.length || field.source?.kind !== 'reference') return;
-  // A confirmation may legitimately carry an observed capability result.
   if (
     entity.kind === 'fulfillment_confirmation' &&
     storyCapabilitySource(entity, field, graph())

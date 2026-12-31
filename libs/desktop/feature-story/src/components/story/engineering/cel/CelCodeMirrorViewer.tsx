@@ -25,7 +25,6 @@ const theme = EditorView.theme({
   },
 });
 
-/** A selectable CEL view of the current graph value, never a draft. */
 export const CelCodeMirrorViewer = ({
   value,
   candidates,

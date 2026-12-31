@@ -267,8 +267,6 @@ function alignBusinessSteps(
   const rows: Alignment[] = [];
   let left: StoryScene[] = [];
   let right: StoryScene[] = [];
-  // Keep trusted anchors from the model projection. Match unique business
-  // purposes inside each gap while preserving both stories' execution order.
   const flush = () => {
     const rightIndexes = new Map(right.map((scene, index) => [scene, index]));
     const matched = left.flatMap((scene, index) => {

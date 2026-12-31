@@ -153,7 +153,6 @@ function buildDomainContext<Details extends object>(
   return (resourcesByParent.get(null) ?? []).flatMap((root) => build(root, []));
 }
 
-/** An upstream request or its confirmation can enable a later request, even across contracts. */
 function orderFulfillment<Details extends object>(
   roots: readonly FlowReviewNode<Details>[],
   byId: ReadonlyMap<string, FlowReviewNode<Details>>,
@@ -291,8 +290,6 @@ function buildBusinessStages<Details extends object>(
     for (const { ref, route } of entries)
       if (requests.has(ref)) placed.add(route.id);
 
-  // A modeled terminal is an entity; separate breach edges may project different
-  // HTTP entrances to it. Keep each route indexed for route-specific review.
   const terminalRoutes = new Map<string, string>();
   function buildChain(root: FlowReviewNode<Details>): FlowReviewNode<Details> {
     if (!isRequest(root.route)) return root;
@@ -333,7 +330,6 @@ function buildBusinessStages<Details extends object>(
         parentRouteId: parent.id,
         breachedRequestRef: parent.entityRef,
         isRuleBranch,
-        // A branch's contractRef can describe the upstream URL scope.
         crossContextFromParent: route.contextRef !== parent.contextRef,
         sharedReferenceOfRouteId,
       });
@@ -352,7 +348,6 @@ function buildBusinessStages<Details extends object>(
     ...stage,
     nodes: stage.nodes.map(buildChain),
   }));
-  // Cyclic drafts have no entry request. Pick one starting point and visit once.
   for (const route of writes) {
     if (placed.has(route.id)) continue;
     placed.add(route.id);

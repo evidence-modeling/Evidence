@@ -17,7 +17,6 @@ type BindingOptions = { clientId: string } & (
     }
 );
 
-/** Bind tools without forwarding host-only workspace capabilities. */
 export async function bindWorkspaceMcp(
   root: string,
   editor: ActiveModelingEditor,

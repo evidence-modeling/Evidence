@@ -3,8 +3,6 @@ export const endpoint = 'http://127.0.0.1:3425/v1';
 export const button = (page, name) =>
   page.getByRole('button', { name, exact: true });
 
-// Only called with a fresh withDesktop profile. The built-in loopback provider
-// requires no user credentials. Do not run a billed connection test.
 export async function configure(dashboard, modelId = model) {
   await button(dashboard, '配置 AI').click();
   const dialog = dashboard.getByRole('dialog', { name: '设置', exact: true });

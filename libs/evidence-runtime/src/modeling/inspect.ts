@@ -251,7 +251,6 @@ export async function inspect(
     const endpoint = (row: Item) => ({ ref: ref(row), title: row.title });
     return page(
       doc.relationships.flatMap((edge) => {
-        // catalog also checks visibility of the representatives on the edge.
         const row = rows.get(edge.id);
         const source = rows.get(edge.sourceRef);
         const target = rows.get(edge.targetRef);
@@ -450,8 +449,6 @@ export async function inspect(
       !args.fields && focus.kind !== 'source'
         ? inspectRelatedDeclarations(graph, flow, occurrence?.fact, refs)
         : undefined;
-    // Reserve space for both kinds in the initial slice; the regular cursor
-    // enumerates all remaining transaction fields and model declarations.
     const result = page(
       declarations?.length
         ? [...declarations.slice(0, 4), ...items, ...declarations.slice(4)]

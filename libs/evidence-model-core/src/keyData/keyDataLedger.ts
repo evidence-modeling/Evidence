@@ -17,26 +17,18 @@ import {
 } from '../validation/traceability.js';
 import type { ModelAdvisory } from '../validation/lintRules.js';
 
-/** One modeled input that provides a derived value. */
 export interface KeyDataProvider {
-  /** Binding alias used inside the CEL expression. */
   alias: string;
-  /** Modeled object the alias resolves to, or a runtime value type. */
   ref: string;
-  /** Attribute read from the bound object when the alias names one. */
   attribute?: string;
-  /** Runtime value type when the alias is not a modeled object. */
   valueType?: ValueType;
-  /** Set when the provider is a collection binding. */
   cardinality?: 'one' | 'many';
 }
 
-/** One key data item, classified by the shared key data vocabulary. */
 export interface KeyDataEntry {
   entityRef: string;
   entityLabel: string;
   entityKind: string;
-  /** `category.kind` signature, used for grouping in the inspector. */
   entitySignature: string;
   contextRef?: string;
   attribute: string;
@@ -44,21 +36,17 @@ export interface KeyDataEntry {
   meaning: string;
   valueType?: ValueType;
   source: KeyDataSourceKind;
-  /** Derivation rule that produces the value, when the source is `derived`. */
   ruleRef?: string;
   expression?: string;
   providers: readonly KeyDataProvider[];
-  /** True while the business decision is still owed for this item. */
   decisionOwed: boolean;
 }
 
 export interface KeyDataLedger {
   entries: readonly KeyDataEntry[];
   counts: Readonly<Record<KeyDataSourceKind, number>>;
-  /** Items the checker lists as still owed, in document order. */
   decisionOwed: readonly KeyDataEntry[];
   derived: readonly KeyDataEntry[];
-  /** Broken direct or derived chains, including fields outside the key-data ledger. */
   sourceIssueOf(
     entityRef: string,
     attribute: string,
@@ -103,12 +91,6 @@ function bindingProviders(
   return providers;
 }
 
-/**
- * Builds the key data ledger for one document.
- *
- * Only attributes marked `keyData` enter the ledger; other attributes stay out
- * so the ledger never implies a provider requirement the checkers do not make.
- */
 export const buildKeyDataLedger = (
   document: DomainModelDocument,
 ): KeyDataLedger => {
@@ -193,7 +175,6 @@ export const buildKeyDataLedger = (
   };
 };
 
-/** Reads one key data entry, or `undefined` when the attribute is not key data. */
 export const keyDataEntryOf = (
   document: DomainModelDocument,
   entityRef: string,

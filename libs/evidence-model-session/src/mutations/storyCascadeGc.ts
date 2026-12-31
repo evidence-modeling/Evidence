@@ -40,7 +40,6 @@ function* operations(story: Story) {
     for (const step of scene.steps) if (step.kind === 'operation') yield step;
 }
 
-/** Compute the full proposed transaction, even when it requires explicit consent. */
 function simulate(
   input: DomainModelDocument,
   storyId: string,
@@ -70,8 +69,6 @@ function simulate(
     removed.add(id);
   };
   const optionalRecycle: string[] = [];
-  // Reads consume evidence but never own it. A repeated call does not create
-  // another owner: only the definition containing the operation can own it.
   const owners = new Map<string, string[]>();
   for (const story of draft.stories)
     for (const step of operations(story)) {
@@ -84,13 +81,9 @@ function simulate(
       if (!sources) owners.set(step.objectRef, (sources = []));
       if (sources.at(-1) !== story.id) sources.push(story.id);
     }
-  // A dependent can own another request or a whole contract. Close over both
-  // story dependencies and structural ownership before touching any edges.
   let size: number;
   do {
     size = removed.size + entities.size;
-    // Cross-story outputs require an explicit edge. The prefix of a capture
-    // or a basedOn reference can instead be a local call or replay alias.
     for (const story of draft.stories)
       if (
         (story.forkedFrom && removed.has(story.forkedFrom.storyId)) ||
@@ -232,8 +225,6 @@ function simulate(
       removed.add(source.id);
     } else {
       if (lostPrerequisite) {
-        // Remove just the disconnected calls and their input slots. Surviving
-        // aliases remain stable for reviews and history.
         source.scenes = source.scenes.filter((scene) => {
           const call = scene.steps[0];
           if (call?.kind !== 'reference' || !removed.has(call.storyRef))
@@ -416,7 +407,6 @@ export function deleteStoryWithCascadeMutator(
   id: string,
   options: StoryDeleteOptions = {},
 ) {
-  // Whole-model validation belongs to the transaction, not an individual deletion.
   const { draft, impact } = simulate(model, id, options, false);
   if (
     impact.validationError ||

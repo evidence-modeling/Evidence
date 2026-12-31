@@ -24,7 +24,6 @@ export function parseAuthProfiles(
   try {
     return profilesSchema.parse(JSON.parse(text));
   } catch {
-    // Do not expose credentials in parser or validation diagnostics.
     throw new Error(
       'Invalid auth profiles; expected primary and optional foreign maps of role to { token?, actor? }.',
     );

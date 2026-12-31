@@ -63,8 +63,6 @@ const oasMaps = new Set([
   'securitySchemes',
 ]);
 
-/** Exclude example annotations from execution identity. Preserve property names,
- * schema literals and extensions, even when they contain an `examples` key. */
 export function withoutContractExamples(
   input: unknown,
   position: 'oas' | 'map' | 'schema' | 'schemaMap' | 'schemaProperty' = 'oas',
@@ -107,7 +105,6 @@ export function withoutContractExamples(
   return result ?? input;
 }
 
-/** Visit OpenAPI reference positions without traversing literal example or schema instance data. */
 export function visitContractReferences(
   input: unknown,
   position: Position,

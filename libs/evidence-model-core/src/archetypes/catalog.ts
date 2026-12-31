@@ -1,4 +1,3 @@
-/** Knowledge revision, independent of model and MCP wire versions. */
 export const catalogVersion = 3;
 
 interface Entry {
@@ -13,22 +12,17 @@ interface Pattern extends Entry {
   category: 'formation' | 'fulfillment' | 'accounting' | 'evidence';
   roles: string[];
   questions: string[];
-  /** One-hop prompts only. These links never select another candidate. */
   related: string[];
 }
 
 interface Archetype extends Entry {
   archetypeId: string;
-  /** Frozen v1 wire value. Never used to locate a repository. */
   example: string;
   assumption: string;
-  /** Composition is strictly archetype → pattern. */
   patternIds: string[];
-  /** A denied step excludes this spine. Silence is not a denial. */
   excludeWhenDenied?: string[];
 }
 
-/** Standalone prompts never contribute evidence or a candidate. */
 export const clarificationRules = [
   {
     terms: ['押金', 'deposit'],
@@ -37,7 +31,6 @@ export const clarificationRules = [
   },
 ];
 
-// These may describe a response or a standalone offer. They never imply an RFQ.
 export const generalQuoteTerms = ['报价', 'quotation', 'quote'];
 
 export const patterns: Pattern[] = [
@@ -419,7 +412,6 @@ export const archetypes: Archetype[] = [
     archetypeId: 'goods-procurement',
     example: 'commodity-rfp',
     title: '商品询价采购',
-    // A quotation alone can belong to any service, including design work.
     terms: ['采购', '询价', 'rfq', 'procurement'],
     spine: '询价 → 报价 → 签约 → 到货验收',
     assumption: '以报价还是签单为价格依据',
@@ -593,7 +585,6 @@ export const archetypes: Archetype[] = [
   },
 ];
 
-/** Public display data, independent of the matcher's mutable signal tables. */
 export const businessCatalog = {
   archetypes: archetypes.map(
     ({ archetypeId, title, spine, assumption, patternIds }) => ({

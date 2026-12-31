@@ -36,7 +36,6 @@ const grant = '内容提供方出具《阅读权限开通回执》';
 const payment = '订阅方登记《订阅款到账确认》';
 const delivery = (page) => waitForDeliveryCheck(page, 60000);
 
-// Resolve generated IDs from the saved role binding, never from the assistant's reply.
 export function channel(before, after) {
   const original = normalizedFacts(before),
     current = normalizedFacts(after);

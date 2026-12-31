@@ -388,7 +388,6 @@ it('opens the right-side field with its own occurrence and restores the same glo
 
 it('restores filters, expansion, local engineering, row offset and the exact visited field', async () => {
   const { props } = documentWithCandidates();
-  // Leave a distinct right-side step as a single row.
   props.flows[1] = {
     ...props.flows[1]!,
     steps: props.flows[1]!.steps.map((step) => ({

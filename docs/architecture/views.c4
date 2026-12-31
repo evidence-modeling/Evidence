@@ -1,5 +1,4 @@
 views {
-  // L1: System Context
   view index {
     title 'L1 · System Context'
     description 'External actors and systems interacting with Evidence'
@@ -17,7 +16,6 @@ views {
     autoLayout TopBottom
   }
 
-  // L2: Containers (excludes shared library packages)
   view containers {
     title 'L2 · Containers (Runtime & Storage)'
     description 'Runnable applications, storage, and external actors/systems; shared libs live in L3 component views'
@@ -37,7 +35,6 @@ views {
     autoLayout TopBottom 100 60
   }
 
-  // L3A: Core Modeling, Projection & Acceptance Pipeline
   view core-pipeline {
     title 'L3 · Core Pipeline (Schema -> Model -> API -> Acceptance)'
     description 'Model validation, EML change planning, API projection and HTTP acceptance'
@@ -64,7 +61,6 @@ views {
     autoLayout TopBottom 95 60
   }
 
-  // L3B: Modeling Agent, MCP & Acceptance
   view agent-mcp {
     title 'L3 · Modeling Agent, MCP & Acceptance'
     description 'The runtime binds the six-tool contract for Pi and MCP; isolated acceptance composes the real host, protocol and runner'
@@ -90,7 +86,6 @@ views {
     autoLayout TopBottom 95 55
   }
 
-  // L3C: Desktop Workbench Features & IPC Boundary
   view desktop-workbench {
     title 'L3 · Desktop Workbench & IPC Boundary'
     description 'Browser features consume checked workbench events; the CLI runtime shares revisions and undo with manual editing'
@@ -114,7 +109,6 @@ views {
     autoLayout LeftRight 110 48
   }
 
-  // Dynamic View 1: End-to-End Schema -> Model -> OpenAPI -> Acceptance
   dynamic view flow-schema-to-acceptance {
     variant sequence
     title 'Flow · Schema to Model to Acceptance'
@@ -146,7 +140,6 @@ views {
     evidence.libs.evidence-acceptance -> external-tooling 'Invokes oasdiff 1.46.0 for native diff'
   }
 
-  // Dynamic View 2: Desktop write ownership and read-only MCP access
   dynamic view flow-desktop-mcp-write {
     variant sequence
     title 'Flow · Desktop Write & External MCP Read'

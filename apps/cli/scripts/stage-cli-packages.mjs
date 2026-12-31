@@ -78,8 +78,6 @@ const require = createRuntimeRequire(createRuntimeRequire(import.meta.url).resol
     {
       name: 'lazy-conf',
       setup(builder) {
-        // A static import in a single-file bundle initializes conf's signal
-        // handlers even for export --watch, interrupting its graceful stop.
         builder.onResolve({ filter: /^conf$/ }, () => ({
           path: 'conf',
           namespace: 'lazy-conf',
@@ -98,8 +96,6 @@ export default function Conf(options) {
       name: 'external-npm-packages',
       setup(builder) {
         builder.onResolve({ filter: /^[\w@]/ }, ({ path: specifier, kind }) => {
-          // npm receives upstream Prism. Embed the patched validator's own
-          // modules and load its dependencies from the installed Prism tree.
           if (specifier === '@stoplight/prism-http/dist/validator/index.js')
             return;
           if (kind !== 'entry-point' && !specifier.startsWith('@evidence/'))
@@ -203,7 +199,7 @@ async function runtimeDependencies() {
     if (seen.has(pkg.name)) return;
     seen.add(pkg.name);
     for (const [name, range] of Object.entries(pkg.dependencies ?? {})) {
-      if (name === 'tslib') continue; // esbuild emits its own helpers
+      if (name === 'tslib') continue;
       if (name.startsWith('@evidence/')) {
         if (!manifests.has(name) || !range.startsWith('workspace:'))
           throw new Error(

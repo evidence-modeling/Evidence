@@ -15,7 +15,6 @@ import type {
 } from '@evidence/model-core';
 import type { DeliveryContract, DeliveryRoute } from '@evidence/api/delivery';
 
-/** A prefix can be tried more than once. The last observation owns the occurrence. */
 export type RuleObserver = (
   storyId: string,
   ref: string,
@@ -80,9 +79,7 @@ export interface AcceptanceStep extends HypermediaRequirements {
   route: DeliveryRoute;
   navigation: StepNavigation;
   dependencies: readonly string[];
-  /** Modeled rule alias -> causal occurrence, not a caller-owned HTTP field. */
   factBindings?: Record<string, string>;
-  /** Exact causal parents and observed grant, never request fields. */
   basedOn?: string[];
   entitlementRef?: string;
   actor?: string;
@@ -97,25 +94,20 @@ export interface AcceptanceStep extends HypermediaRequirements {
   idempotencyConflictInputs?: Record<string, unknown>;
   conditionalGet?: true;
   raceCount?: number;
-  /** Created and accepted resources publish a canonical Location. */
   requiresLocation?: true;
-  /** Story identity to bind to the server-generated response ID at execution time. */
   generatedId?: string;
   asyncPoll?: AsyncPollSpec;
   inputs: Record<string, unknown>;
   assertions: Record<string, unknown>;
   capabilityResults?: Record<string, CapabilityCallResult>;
   responseSchemaRef?: string;
-  /** Path placeholder -> captured variable name. */
   parameters: Record<string, string>;
-  /** Captured variable -> JSONPath in this response. */
   captures: Record<string, string>;
 }
 
 export interface DomainSeed {
   readonly ref: string;
   readonly entityRef: string;
-  /** Concrete detail URI when the domain model exposes one. */
   readonly path: string | null;
   readonly dependsOn: readonly string[];
   readonly owner?: string;
@@ -128,7 +120,6 @@ export interface DomainSeed {
     matchedRuleRefs?: string[];
   };
   readonly values: Record<string, unknown>;
-  /** Captured variable -> JSONPath in the seeded representation. */
   readonly captures: Record<string, string>;
 }
 
@@ -238,7 +229,6 @@ export interface CompiledExample {
 }
 
 export interface AcceptanceProjection {
-  /** Compiled facts may be shared. Each occurrence keeps its own execution context. */
   examples: ReadonlyMap<string, CompiledExample>;
   storyReadiness: readonly import('./storyReadiness.js').StoryReadinessReport[];
   partialStories: readonly import('./storyReadiness.js').StoryReadinessReport[];
@@ -247,16 +237,13 @@ export interface AcceptanceProjection {
   skippedDerivations?: readonly SkippedDerivation[];
   responseSchemas?: Record<string, Record<string, unknown>>;
   modelId: string;
-  /** Content identity of the model used for executable compilation. */
   modelDigest?: string;
-  /** Source of the operation response contracts used by the compiled plan. */
   openApi: DeliveryContract;
   stages: readonly SuiteStage[];
   flows: AcceptanceFlow[];
   networkCoverage: NetworkCoverage;
 }
 
-/** The persisted runner manifest only needs the HTTP method and path. */
 export type SuiteStep = Omit<
   AcceptanceStep,
   'route' | 'provenance' | 'exampleRef'

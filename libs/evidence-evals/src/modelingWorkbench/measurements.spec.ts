@@ -18,7 +18,6 @@ const writeTools = [
 ];
 const readTools = writeTools.slice(0, 4);
 
-// Unit vectors for the gate's arithmetic, not observations or reusable run data.
 function metricVector(
   durationMs = 1000,
   inputTokens = 9000,
@@ -88,7 +87,7 @@ it('calculates across independent runs, retains the slowest and excludes approva
   const long = metricVector(22_000, 30_000);
   const middle = metricVector(1500, 12_000);
   const report = performanceGate([short, long, middle]);
-  expect(report.passed).toBe(true); // only the median is the stated performance limit
+  expect(report.passed).toBe(true);
   expect(report.slowestRun).toBe(1);
   expect(report.metrics).toContainEqual({
     field: 'inputMedian',

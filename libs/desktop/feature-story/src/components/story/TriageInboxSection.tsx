@@ -128,7 +128,6 @@ function TriageItems({
   const liveById = new Map(items.map((item) => [keyOf(item), item]));
 
   if (items !== listState.observed) {
-    // Leave a resolved row in its original slot until its exit finishes.
     const rows = [...items];
     listState.rows.forEach((row, index) => {
       if (!liveById.has(keyOf(row))) rows.splice(index, 0, row);

@@ -284,7 +284,6 @@ describe('evidence growth', () => {
     expect(
       graph.attribute(ref(after, split.request.key), 'id')?.source,
     ).toBeUndefined();
-    // The existing low-level evidence did not declare an ID and is not backfilled.
     expect(graph.attribute(ref(after, payment.key), 'id')).toBeUndefined();
     expect(
       graph.attribute(ref(after, split.request.key), 'expired_at'),

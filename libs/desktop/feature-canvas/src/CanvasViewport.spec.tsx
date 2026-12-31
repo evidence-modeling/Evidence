@@ -139,12 +139,6 @@ const expectUndimmedCanvas = (container: HTMLElement) => {
     expect(edge).toHaveAttribute('opacity', '1');
 };
 
-/*
- * React Flow measures the pane and every node before it can route an edge, and
- * jsdom never lays anything out. This observer reports a real stage size and
- * hands each observed element back, which is the shape React Flow's measurement
- * hook expects; without it the engine renders cards but no edges.
- */
 class MeasuredResizeObserver {
   constructor(private readonly callback: (entries: unknown[]) => void) {}
 
@@ -1983,8 +1977,6 @@ describe('CanvasViewport', () => {
 
     chooseOption(screen.getByLabelText('业务边界'), /商品采购/);
 
-    // React Flow owns the transform; the fit maths still comes from the
-    // interaction library, so a scoped stage must not keep the old framing.
     await waitFor(() => expect(viewportTransform(container)).not.toBe(before));
     const scoped = viewportTransform(container);
 
@@ -2025,7 +2017,6 @@ describe('CanvasViewport', () => {
         clientY,
         shiftKey: key === 'Shift',
       });
-      // d3 listens on the event's view; jsdom rejects it in MouseEventInit.
       Object.defineProperty(event, 'view', { value: view });
       fireEvent(pane, event);
     };
@@ -2039,8 +2030,6 @@ describe('CanvasViewport', () => {
     mouse('mouseup', 90, 75);
     if (key) fireEvent.keyUp(window.document.body, { key, code });
 
-    // A drag must not clear selection via the background click. Let d3
-    // release its temporary click blocker before the next test uses the pane.
     if (button === 0) mouse('click', 90, 75);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 

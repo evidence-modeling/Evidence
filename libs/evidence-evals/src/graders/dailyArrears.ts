@@ -46,8 +46,6 @@ const fixedRate =
 const sampleOnly =
   /仅供演练|未作为正式费率|不作为计费依据|不用于计费|example only/iu;
 
-// Requests require expired_at even when the brief gives no binding cutoff.
-// Only an explicit pending decision on each request makes it a sample clock.
 function provisionalDeadline(
   document: DomainModelDocument,
   matches: Match,
@@ -86,8 +84,6 @@ function provisionalDeadline(
   });
 }
 
-// A draft can defer converting elapsed time into billable days while
-// explicitly offering both charging policies for the same payment.
 function deferredDayCount(
   decision: NonNullable<DomainModelDocument['assumptions']>[number],
   matches: Match,
@@ -151,8 +147,6 @@ function reviewTerms(
         .map((c) => c.trim())
         .filter(Boolean);
       for (const clause of clauses) {
-        // Resolve shorthand only against its own decision. A pending rate
-        // alone cannot mark the partial-day policy as pending, or vice versa.
         const shorthand = topic === partialDay && dayPolicy.test(clause);
         const general =
           clauses.length === 1 && clause.match(pending)?.[0] === clause;
@@ -201,7 +195,6 @@ function reviewTerms(
   return missing;
 }
 
-// Whole elapsed days and raw duration are facts. Billing a partial day requires a decision.
 export function dailyArrearsFindings(
   document: DomainModelDocument,
 ): ReplayFinding[] {
@@ -288,7 +281,6 @@ export function dailyArrearsFindings(
       const clocks = inputs.filter((a) =>
         paymentTime.test(a.name + ' ' + a.label + ' ' + a.meaning),
       );
-      // Probe late write-off even if a model omitted the elapsed-time derivation.
       if (!rules.length && !clocks.length) continue;
       const prior = steps.slice(0, index);
       const parents = prior.filter(

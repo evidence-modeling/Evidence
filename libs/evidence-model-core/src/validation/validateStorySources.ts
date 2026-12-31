@@ -24,8 +24,6 @@ import {
 import { isStoryInputResource } from './storyInputResource.js';
 import { resolveParticipantAccess } from '../model/participantAccess.js';
 
-/** Link checks run on calls too. Only an issuance's own lineage validator can
- * distinguish an unfinished sample from a future, rejected or expired fact. */
 function linkCode(
   story: Story,
   path: Path,
@@ -105,8 +103,6 @@ export function validateStorySources(
         return local.get(ref.slice(ownPrefix.length));
       return local.get(ref) ?? inherited?.get(ref)?.type;
     };
-    // A composite can address earlier calls, not just its own local operations.
-    // Match the operation by source identity and consume its resolved references.
     const inline = scopes.get(story.id);
     if (inline)
       for (const row of inline.outputs.values())

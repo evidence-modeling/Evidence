@@ -6,7 +6,6 @@ import { markTarget, observeActions, shotActions } from './coordinates.mjs';
 
 export class MediaError extends Error {}
 
-// CDP sends no frames during a hold. Retain the final image through the end mark.
 export function timeline(timestamps, end) {
   assert(timestamps.length > 0, 'Empty capture');
   assert(Number.isFinite(end) && end > timestamps[0], 'Invalid end mark');
@@ -47,8 +46,6 @@ export async function capture(
     if (writes.size >= 32) failed(new Error('Frame queue overflow'));
     if (failure) return;
     const index = timestamps.length;
-    // CDP swap times can regress, especially across navigation. Use the same
-    // first-frame receive time to anchor the encoded footage and input events.
     timestamps.push(performance.now() / 1000);
     const writing = writeFile(
       path.join(directory, index + '.jpg'),

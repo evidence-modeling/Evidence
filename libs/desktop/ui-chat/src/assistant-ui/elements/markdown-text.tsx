@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/markdown-text.json
 'use client';
 
 import '@assistant-ui/react-markdown/styles/dot.css';
@@ -159,7 +158,6 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  // Model output must not navigate the Electron window or load images.
   a: ({ children }) => <span>{children}</span>,
   img: ({ alt }) => <span>{alt}</span>,
   blockquote: ({ className, ...props }) => (

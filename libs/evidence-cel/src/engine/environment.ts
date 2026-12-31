@@ -14,7 +14,6 @@ function sum(values: readonly bigint[]) {
   return total;
 }
 
-/** Keep rule-local declarations isolated while sharing the runtime vocabulary. */
 export function createCelEnvironment(
   options: ConstructorParameters<typeof Environment>[0],
 ) {

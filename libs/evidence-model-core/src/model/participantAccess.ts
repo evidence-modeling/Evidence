@@ -19,7 +19,6 @@ export const participantWrites = [
   'delete',
 ] as const;
 
-/** Translate the original all-write shorthand, preserving the player/owner boundary. */
 export function expandWriteRoles(
   roles: readonly string[],
   hasPlayer: (role: string) => boolean,
@@ -44,7 +43,6 @@ export function hasParticipantWrite(entity: ParticipantEntityAST) {
   );
 }
 
-/** No fallback from a failed condition to a broader scope or another operation. */
 export function resolveParticipantAccess(
   entity: ParticipantEntityAST,
   operation: DomainOperation,
@@ -87,7 +85,6 @@ export function bindParticipantAccess(
   );
 }
 
-// Every stored resource has an identity, including those without an explicit id field.
 function accessType(entity: ParticipantEntityAST): ParticipantEntityAST {
   if (entity.attributes?.some((field) => field.name === 'id')) return entity;
   return {
@@ -157,7 +154,6 @@ function accessValue(
   return values;
 }
 
-/** Supply trusted, current records and an authenticated principal ID, never request body claims. */
 export function decideParticipantRead(
   entity: ParticipantEntityAST,
   request: {
@@ -189,7 +185,6 @@ export function decideParticipantRead(
   if (!grant.condition) return !entitlement;
   const definition = entitlement && resolve(entitlement.type);
   if (entitlement && definition?.category !== 'participant') return false;
-  // Missing optional fields, bad typed values and CEL errors must never grant access.
   try {
     const condition = compileCelExpression(grant.condition);
     if (!asOf && condition.identifiers().includes('asOf')) return false;

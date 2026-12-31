@@ -103,8 +103,6 @@ async function simulate(d, trial) {
   await decision.scrollIntoViewIfNeeded();
   await d.mark(decision, '到期足额判定');
   await result.getByText('判定违约', { exact: true }).waitFor();
-  // Both confirmations contribute to the recomputation. There is no payment
-  // instruction after the deadline review in this story.
   assert.equal(await result.getByRole('list', { name: '中断步骤' }).count(), 0);
   assert.ok(
     await d.story

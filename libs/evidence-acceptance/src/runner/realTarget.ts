@@ -12,7 +12,6 @@ export function requireRealResponse(headers: Headers) {
   if (headers.has('X-Evidence-Mock')) throw new MockTargetError();
 }
 
-/** Probe without credentials, redirects or state changes. A real 404/405 is reachable. */
 export async function probeTarget(
   target: string,
   timeoutMs: number,

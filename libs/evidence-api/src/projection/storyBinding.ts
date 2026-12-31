@@ -30,10 +30,8 @@ import type { DeliveryRoute } from './routes.js';
 export interface BoundStoryStep {
   sequence: number;
   stepId: string;
-  /** The author of this step, including when another story inherits it. */
   storyId: string;
   ref: string;
-  /** HTTP identity when the acceptance flow qualifies the plan-local ref. */
   occurrenceId?: string;
   activity: string;
   actorRef: string;
@@ -49,9 +47,7 @@ export interface BoundStoryStep {
   route: DeliveryRoute | null;
   bindingError?: string;
   referenceIssues?: readonly StoryReferenceIssue[];
-  /** A unique command route whose authored references could not be bound. */
   candidateRoute?: DeliveryRoute;
-  /** Canonical dependencies and authored HTTP facts used by the acceptance compiler. */
   source: ResolvedStoryStep;
 }
 
@@ -147,7 +143,6 @@ function resolvedIssue(
   const { step, issue } = row;
   if ('workObjectRef' in step) return step;
   if (step.operation !== 'issue') throw new Error(`Not an issue: ${row.ref}`);
-  // The lineage owns authored samples. Only the plan knows this call's endpoints.
   return {
     ...(issue ?? step),
     storyId: row.storyId,
@@ -254,11 +249,9 @@ export function createStoryFlowBinder(
       });
     }
     if (draftLineage) {
-      // A broken dependency leaves the earlier commands reviewable.
       for (const issue of draftLineage.steps) bindIssue(issue);
     } else if (problem) {
       if (source.composition) return;
-      // Broken lineage is visible in the editor, never an execution or grant.
       for (const scene of source.scenes) {
         for (const step of scene.steps) {
           if (step.kind !== 'operation' || step.operation.action !== 'create')
@@ -322,7 +315,6 @@ export function createStoryFlowBinder(
   };
 }
 
-/** Review keeps draft gaps and canvas fork order; grants use execution roots only. */
 export function bindStoryFlowsToRoutes(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
@@ -380,7 +372,6 @@ export interface RouteStoryRef {
   role: FlowSegmentRole;
 }
 
-/** A repeated call can have several roles within a single story. */
 export function storyRefsByRoute<T extends { role: FlowSegmentRole }>(
   flows: readonly (Pick<BoundStoryFlow, 'storyId' | 'kind'> & {
     steps: readonly T[];
@@ -404,7 +395,6 @@ export function storyRefsByRoute<T extends { role: FlowSegmentRole }>(
   return result;
 }
 
-/** A projected story step is linked by route ID without embedding another route. */
 export interface DeliveryStoryStepBinding
   extends Omit<BoundStoryStep, 'route' | 'source'> {
   readonly routeId: string | null;

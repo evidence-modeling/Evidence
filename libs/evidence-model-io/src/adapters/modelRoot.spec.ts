@@ -149,7 +149,6 @@ describe('model source selection', () => {
 describe('readStableModelRoot', () => {
   it('parses and fingerprints the same source files, hashing the original bytes', async () => {
     await writeModelDirectory(root, createProcurementModel());
-    // Invalid UTF-8 survives in the raw digest even though decoding replaces it.
     const file = path.join(root, 'model.json');
     const manifest = await readFile(file);
     const offset = manifest.indexOf('"name": "') + '"name": "'.length;

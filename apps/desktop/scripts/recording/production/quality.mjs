@@ -158,7 +158,6 @@ export function validateFilmMetadata({ streams, format }, film) {
     Math.abs(videoSeconds - film.frames / fps) <= videoTick / 2,
     `${tail()}: Expected video duration of ${film.frames} frames, got ${videoSeconds}s`,
   );
-  // Allow encoder padding but do not let it hide a truncated presentation.
   const expectedSeconds = film.frames / fps;
   const audioSeconds = audio.duration_ts * fraction(audio.time_base);
   const audioTailFrames = audioSeconds * fps - film.frames;
@@ -191,8 +190,6 @@ export function validateDecodedFilm({ frames, samples, peak }, film) {
 }
 
 async function decodeFilm(file, film) {
-  // Decode in presentation order without seeking or duplicating frames. This
-  // checks timestamps even inside dissolves, not just at convenient keyframes.
   const child = spawn(
     'ffmpeg',
     [

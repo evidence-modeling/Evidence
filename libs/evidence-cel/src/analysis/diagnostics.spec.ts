@@ -41,8 +41,6 @@ describe('analyzeCelExpression', () => {
 
     expect(analysis.diagnostics).toEqual([]);
     expect(analysis.ok).toBe(true);
-    // The macro local `c` is declared by the macro itself, so only the bound
-    // roots are reported as reads.
     expect(analysis.identifiers).toEqual(['confirmations', 'request']);
   });
 

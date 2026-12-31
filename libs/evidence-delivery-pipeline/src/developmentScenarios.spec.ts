@@ -43,7 +43,6 @@ async function inputs(fixture: 'commodity-rfp' | 'multi-channel-retail') {
     tests: true,
   });
   const { plan } = readCompiledAcceptancePlan(compiledAcceptance!);
-  // Projection must work across the published JSON boundary.
   return JSON.parse(JSON.stringify({ contract, plan })) as {
     contract: DeliveryContract;
     plan: AcceptancePlan;

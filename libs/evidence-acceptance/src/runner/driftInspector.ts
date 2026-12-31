@@ -11,7 +11,6 @@ export interface DriftIssue {
     | 'missing_required'
     | 'type_mismatch'
     | 'schema_mismatch';
-  /** RFC 6901 JSON Pointer, including the offending property when available. */
   readonly path: string;
   readonly message: string;
   readonly keyword: string;
@@ -43,8 +42,6 @@ function toIssue({ code, path = [], message }: IPrismDiagnostic): DriftIssue {
     : keyword === 'required'
       ? /required property '(.*)'$/s.exec(message)?.[1]
       : undefined;
-  // Prism's AJV paths already contain escaped JSON Pointer segments. HTTP
-  // headers are kept under /header to distinguish them from JSON properties.
   const segments = path[0] === 'body' ? path.slice(1) : path;
   return {
     type: extra
@@ -67,7 +64,6 @@ function toIssue({ code, path = [], message }: IPrismDiagnostic): DriftIssue {
 
 export async function loadResponseOperations(document: object) {
   const operations = await prismOperations(document);
-  // Check each original schema before Prism normalizes it for output validation.
   const options = {
     strict: false,
     validateFormats: false,
@@ -106,8 +102,6 @@ export async function loadResponseOperations(document: object) {
             'x-stoplight'?: unknown;
           };
         const encoded = JSON.stringify(definition);
-        // Prism adds an ID per occurrence. Keep the annotation in the key
-        // for any schema that could reach it through a reference.
         const generatedId =
           typeof annotation === 'object' &&
           annotation !== null &&
@@ -127,7 +121,6 @@ export async function loadResponseOperations(document: object) {
             throw new Error('Asynchronous response schemas are not supported');
           checked.schemas.set(key, schema);
         } else if (!schemaReference.test(key)) {
-          // Prism caches output validators by schema identity.
           item.schema = existing;
         }
       }
@@ -136,7 +129,6 @@ export async function loadResponseOperations(document: object) {
           response.headers.map(({ id: _id, ...header }) => header),
         );
         if (schemaReference.test(key)) continue;
-        // The header validator uses the identity of the ordered parameter list.
         const existing = checked.headers.get(key);
         if (existing) response.headers = existing;
         else checked.headers.set(key, response.headers);
@@ -188,7 +180,6 @@ export function responseSchemaDocument(
   const schemas = Object.fromEntries(
     entries.map(({ schema }, index) => {
       const name = componentName(index);
-      // Rebase fragment pointers from the manifest schema root into its component.
       const local: unknown = JSON.parse(
         JSON.stringify(schema, (key, value: unknown) =>
           (key === '$ref' || key === '$dynamicRef') &&
@@ -233,8 +224,6 @@ export async function loadManifestResponses(
   const batches = [shared];
   for (const entry of entries) {
     const encoded = JSON.stringify(entry.schema);
-    // A resource identifier or dynamic scope can affect reference resolution.
-    // Keep such schemas in their original single-operation documents.
     if (resourceIdentity.test(encoded) || scopedReference.test(encoded))
       batches.push([entry]);
     else shared.push(entry);

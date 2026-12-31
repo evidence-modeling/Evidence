@@ -4,14 +4,6 @@ import type { ComponentProps } from 'react';
 
 import { cn } from '../../utils';
 
-/**
- * The desktop density ladder, expressed once.
- *
- * A modelling surface packs a lot of chrome into the top half of the window, so
- * the default control is 28px tall instead of the 36-40px a web form uses, and
- * the type scale is 11-13px. Every primitive in this library reads its height
- * from here rather than inventing one.
- */
 export const controlVariants = cva(
   [
     'inline-flex shrink-0 items-center justify-center gap-control-gap whitespace-nowrap border font-[inherit]',
@@ -56,9 +48,7 @@ export const controlVariants = cva(
 export interface ButtonProps
   extends ComponentProps<'button'>,
     VariantProps<typeof controlVariants> {
-  /** Renders the child element with the button classes instead of a `<button>`. */
   asChild?: boolean;
-  /** Keeps the control disabled and shows a spinner after the label. */
   loading?: boolean;
 }
 

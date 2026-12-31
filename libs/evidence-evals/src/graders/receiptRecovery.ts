@@ -9,8 +9,6 @@ type Call = Extract<
   { sessionUpdate: 'tool_call' }
 >;
 
-// Each isolated fixture starts at revision zero. Only a successful transaction
-// increments it, even when a later tool fails while preparing its response.
 const singleCommit = z.object({
   success: z.literal(true),
   revision: z.literal(1),
@@ -30,7 +28,6 @@ function isSingleCommit(output: unknown) {
   }
 }
 
-/** Only exclude proven rejections from the write count. All calls still cost budget. */
 export function receiptRecovery({
   toolCalls,
   turnEnds,
@@ -112,7 +109,6 @@ export function receiptRecovery({
   return { issues, rejected, failures: failed.length };
 }
 
-/** Strip the authorized additions, then compare the entire original model. */
 export function receiptScopeMatches(
   { beforeDocument: before, finalDocument: after }: EvidenceMetadata,
   expected: Trace,

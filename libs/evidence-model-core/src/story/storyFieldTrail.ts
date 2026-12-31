@@ -141,7 +141,6 @@ function factPresentation(graph: DomainGraph, fact: Fact): FactPresentation {
   };
 }
 
-/** Flatten only the requested field and visit shared upstream fields once. */
 function readTrail(root: TrailNode): readonly StoryFieldHop[] {
   const trail: StoryFieldHop[] = [];
   const visited = new Set([root]);
@@ -168,7 +167,6 @@ function readTrail(root: TrailNode): readonly StoryFieldHop[] {
   return trail;
 }
 
-/** Keep immediate evidence links for this flow. Receipt accessors flatten them on demand. */
 export function createStoryFieldTrails(
   graph: DomainGraph,
   steps: readonly FlowStepTrace[],
@@ -306,8 +304,6 @@ export function createStoryFieldTrails(
       let source: Fact | undefined;
       const pending = new Set(parentsOf(step));
       for (const fact of pending) {
-        // Keep the owner closest to this step on each causal path.
-        // The expanded trace may contain multiple aliases of the same authored step.
         if (!fact || (fact.entityId === entityId && source)) {
           source = undefined;
           break;

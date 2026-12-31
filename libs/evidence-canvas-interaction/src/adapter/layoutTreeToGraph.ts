@@ -14,7 +14,6 @@ import {
 } from './domainToLayoutTree.js';
 import type { LayoutTreeNode } from './layoutTree.js';
 
-/** Flatten the layout tree while retaining local boxes for nested rendering. */
 export const layoutTreeToGraph = (
   root: LayoutTreeNode,
   graph: DomainGraph,

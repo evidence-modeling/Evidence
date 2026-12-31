@@ -120,7 +120,6 @@ type ScopedObservation =
       reason?: string;
       durationMs: number;
       maxProgressGapMs: number;
-      /** Totals include only generations with provider-reported usage. */
       usage?: {
         inputTokens: number;
         outputTokens: number;
@@ -138,7 +137,6 @@ export type ModelingTaskObservation = ScopedObservation & {
 };
 
 type TaskRunInput = ModelingTaskInput & {
-  /** The trusted host may also edit, preview, or retire a draft between turns. */
   readDraftTarget?(base: ModelingBase):
     | {
         editId: string;
@@ -162,7 +160,6 @@ type ReplayRequest = Extract<
   { mode: 'replay' }
 >;
 
-/** Local publication capability. It never appears on the provider or MCP tool list. */
 export interface ModelingWriteTurn {
   replayTargets(): { ref: ReplayRequest['ref']; title: string }[];
   deferReplay(
@@ -176,7 +173,6 @@ export interface ModelingWriteTurn {
 
 export interface ModelingTaskOptions {
   port: ModelingPort & {
-    /** Capture host authority before any turn reads. Recheck it without exposing grant data. */
     bindAuthority?(): () => boolean;
     bindDraftAuthority?(): () => boolean;
     readDraftContext?: DraftContextReader;
@@ -198,7 +194,6 @@ type ReadObstacle = Extract<
   'no_new_evidence' | 'invalid_arguments' | 'read_failed' | 'read_denied'
 >;
 
-/** Keep only task intent and verified refs across turns; Pi owns no durable history. */
 export function createModelingTask({
   port,
   pi,
@@ -261,11 +256,10 @@ export function createModelingTask({
       return !authorizationLost;
     }
     const emit = (event: ScopedObservation) => {
-      // Observer failures must not change tool execution or a verified answer.
       try {
         observe?.({ ...event, taskId, turnId });
       } catch {
-        /* diagnostics only */
+        return;
       }
     };
     const notifyProgress = () => {
@@ -333,7 +327,6 @@ export function createModelingTask({
       const activeRecord = preparation.record;
       record = activeRecord;
       for (const decision of activeRecord.decisions) {
-        // Losing a source does not elevate an unconfirmed statement or leave a false link.
         if (
           decision.source &&
           (await resolveModelingCitation(port, decision.source, signal))
@@ -400,7 +393,6 @@ export function createModelingTask({
         progress.push(receipt);
         recovered = true;
         notifyProgress();
-        // A recovered write may have advanced the baseline since get_state.
         const current = await readState();
         if (
           current.status !== 'ok' ||
@@ -440,7 +432,6 @@ export function createModelingTask({
       let stalled = false;
       let rehearsed = false;
       let rehearsedSimulation = false;
-      // Keep the fingerprints of evicted results, but let Pi fetch their content again.
       const reads = new Map<string, string | undefined>();
       const readCalls = new Map<string, string>();
       const restoredReads = new Set<string>();
@@ -522,12 +513,10 @@ export function createModelingTask({
         if (response.status === 'ok' && response.data.view === 'sources') {
           if (!sameModelingBase(response.base, state.base))
             return { status: 'paused', reason: 'stale' };
-          // The ledger may omit already carried citations from the prompt slice.
           if (focusedField) focusedSources = response.data.items;
           slice = citations.collect(response.base, response.data.items);
           currentFocus = response.data.focus;
           if (carriedSources.length && !fields) {
-            // Follow only recorded operands of the reverified occurrence, never a guessed field name.
             const carried = new Set(
               carriedSources
                 .filter(
@@ -590,8 +579,6 @@ export function createModelingTask({
               : undefined,
         };
       }
-      // A host or manual edit may have left a draft whose source Pi never saw.
-      // Do not ask it for exact replacements against that draft.
       const readableDraft =
         canWrite && draft?.program !== undefined ? draft : undefined;
       const userSupplement = target?.userSupplement;
@@ -650,7 +637,7 @@ export function createModelingTask({
             try {
               input.onStream?.(event);
             } catch {
-              /* presentation is not execution */
+              return;
             }
           }),
         input: {
@@ -700,7 +687,6 @@ export function createModelingTask({
             denied = true;
             return 0;
           }
-          // Evaluate completed tool batches so a rejected sibling cannot mask genuine progress.
           if (batchProgress) {
             stalled = false;
             obstacle = undefined;
@@ -711,7 +697,6 @@ export function createModelingTask({
             }
             stalled = true;
           }
-          // Pi has already applied the model context and provider limits.
           if (request.maxOutput <= 0 || request.maxOutput < request.minOutput) {
             if (!approval) pause = 'context_overflow';
             return 0;
@@ -922,7 +907,6 @@ export function createModelingTask({
               };
             }
             if (write.intent === 'apply') {
-              // Enforce candidate rehearsal for agent writes, including repairs.
               write.requireRehearsal = true;
               inflightFingerprint = fingerprint;
               pending = { operationId: write.operationId, status: 'unknown' };
@@ -1063,7 +1047,6 @@ export function createModelingTask({
                 draft = {
                   id: operation.editId,
                   version: operation.editVersion,
-                  // A rejected patch did not recompile or change the facts barrier.
                   status:
                     rejectedPatch && draft?.status === 'needs_facts'
                       ? 'needs_facts'
@@ -1210,8 +1193,6 @@ export function createModelingTask({
             const indexRetry =
               guide && guide.path === 'index' && recoverGuideIndex;
             if (indexRetry) recoverGuideIndex = false;
-            // Different stories can start with the same declaration. Keep
-            // their cursors discoverable without hashing fresh cursor tokens.
             const pagingTarget =
               request.name === 'inspect' &&
               'view' in data &&
@@ -1240,7 +1221,6 @@ export function createModelingTask({
             }
             if (!reads.has(fingerprint)) madeProgress();
             else if (!indexRetry) {
-              // Reissue an evicted result without counting it as new evidence.
               if (restoredReads.has(fingerprint))
                 noteObstacle('no_new_evidence');
               else restoredReads.add(fingerprint);
@@ -1334,16 +1314,11 @@ export function createModelingTask({
           return { status: 'paused', reason: 'repair_stalled' };
         const answer = parseModelingAnswer(result.text);
         if (!answer) return { status: 'invalid_answer', reason: 'shape' };
-        // The latest request is enough to acknowledge its intent, not to assert
-        // any model facts. Supplied source references still require verification.
         const intent =
           canSuggestStoryChange && !answer.unresolved.length
             ? answer.intent
             : undefined;
         if (input.business && answer.unresolved.length > 1) {
-          // Keep the first actionable gap available to the caller while
-          // refusing to continue this malformed turn. The existing shape
-          // feedback path can ask the model to repair the remaining output.
           return {
             status: 'invalid_answer',
             reason: 'shape',
@@ -1405,9 +1380,6 @@ export function createModelingTask({
         const rendered =
           intent && !answer.citations.length && !supported
             ? {
-                // Do not publish uncited model claims. Keep the exact current
-                // request so confirmation can show what the user actually
-                // asked to change, while making the read-only boundary clear.
                 answer: `本轮请求：${input.text.trim()}\n\n我理解这是修改故事的请求，尚未修改。`,
               }
             : renderModelingAnswer(
@@ -1419,7 +1391,6 @@ export function createModelingTask({
                     'simulation',
               );
         if (!rendered) return { status: 'invalid_answer', reason: 'citation' };
-        // Publication rotates handles. Never persist the old trusted selection as a new ref.
         const next = prepareModelingTaskTurn(
           final,
           sameModelingBase(boundBase, final.base)
@@ -1458,7 +1429,7 @@ export function createModelingTask({
         try {
           input.onValidation?.(phase);
         } catch {
-          /* presentation is not execution */
+          return signal.throwIfAborted();
         }
         signal.throwIfAborted();
       }
@@ -1470,8 +1441,6 @@ export function createModelingTask({
         signal.throwIfAborted();
         if (previousAuthority && !previousAuthority()) {
           record = undefined;
-          // A trusted grant supplement can unblock the same facts-bound draft;
-          // it does not authorize carrying the old conversational record.
           if (draft?.status !== 'needs_facts' || !previousDraftAuthority?.())
             draft = undefined;
         }
@@ -1506,8 +1475,6 @@ export function createModelingTask({
             firstCommitMs ??= performance.now() - start;
             notifyProgress();
             if (record) {
-              // The write is durable. Carry textual follow-up only if the
-              // committed revision is still current; old handles have expired.
               const current = await readState().catch(() => undefined);
               record =
                 current?.status === 'ok' &&

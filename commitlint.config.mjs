@@ -19,7 +19,6 @@ export default {
       ],
     ],
     'header-max-length': [2, 'always', 100],
-    // Allow bilingual subjects and proper nouns such as Nx, OpenAPI and LikeC4.
     'subject-case': [0],
   },
 };

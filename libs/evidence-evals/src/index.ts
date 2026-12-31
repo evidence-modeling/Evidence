@@ -1,2 +1,2 @@
-/** @public Isolated model host for offline evaluation fixtures. */
+/** @public */
 export { createInMemoryMcpClient } from './harness/inMemoryMcpClient.js';

@@ -29,7 +29,6 @@ export interface CompositionStepPreview {
 const isBranch = ({ kind, flowKind }: RelationshipAST) =>
   kind === 'references' && flowKind !== undefined && flowKind !== 'primary';
 
-/** Evaluates only rules with all their bindings visible at this story step. */
 export function previewCompositionStep(
   document: DomainModelDocument,
   flow: FlowScenarioTrace,

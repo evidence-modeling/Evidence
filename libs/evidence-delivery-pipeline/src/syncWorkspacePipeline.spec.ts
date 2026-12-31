@@ -170,7 +170,6 @@ it('preserves the prior OpenAPI and acceptance together when a branch has a stru
       }),
     });
 
-    // A failed render must not bootstrap workflows, even with an explicit opt-in.
     await writeWorkspaceConfig(root, { delivery: { githubWorkflows: true } });
     await rm(workspace.workflows, { recursive: true });
     const draft = structuredClone(document);

@@ -39,7 +39,6 @@ export interface ForkTreeGroup<T extends ForkableStory> {
   readonly lineageStatus: LineageStatus;
 }
 
-/** Find the direct children in input order. */
 export function directForksOf<T extends ForkableStory>(
   stories: readonly T[],
   parentStoryId: string,
@@ -50,7 +49,6 @@ export function directForksOf<T extends ForkableStory>(
   );
 }
 
-/** Flatten fork-only lineage, preserving root and sibling input order by default. */
 export function buildForkTreeGroups<T extends ForkableStory>(
   stories: readonly T[],
   options: {
@@ -100,8 +98,6 @@ export function buildForkTreeGroups<T extends ForkableStory>(
     else if (!byId.has(story.forkedFrom.storyId))
       addGroup(story, 'dangling_parent');
   }
-  // Remaining components have a cycle. Cut at a member of the cycle, not
-  // at the first descendant we encounter, so the whole draft stays together.
   for (const story of byId.values()) {
     if (visited.has(story.id)) continue;
     const path = new Set<string>();
@@ -115,7 +111,6 @@ export function buildForkTreeGroups<T extends ForkableStory>(
   return groups;
 }
 
-/** Find a remedy story, preferring the exact authored fork anchor. */
 export function resolveModeledBreachOutcomes(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
@@ -152,9 +147,7 @@ export interface FlattenedBreachStory {
   readonly rootStoryId: string;
   readonly parentStoryId: string;
   readonly parentStoryTitle: string;
-  /** 1 = direct branch; 2+ = successive breach. */
   readonly depth: number;
-  /** Ordinal of the anchor within the direct parent's authored steps. */
   readonly forkSequence?: number;
   readonly forkStepId: string;
   readonly triggerRuleRef?: string;
@@ -171,7 +164,6 @@ export interface StoryFlowGroup {
   readonly lineageStatus: LineageStatus;
 }
 
-/** Group forks globally. Prerequisites affect replay, not where a story is displayed. */
 export function buildStoryFlowGroups(
   stories: readonly IssuanceProgram[],
 ): StoryFlowGroup[] {

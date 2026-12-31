@@ -142,7 +142,6 @@ function sameOccurrences(
   );
 }
 
-/** Select one file closure from a publication already verified against its model. */
 export function renderBrunoSliceHandoff(
   sliceKey: string,
   { implementationFiles, acceptanceFiles }: HandoffPublication,

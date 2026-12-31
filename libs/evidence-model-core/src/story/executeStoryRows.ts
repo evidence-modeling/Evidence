@@ -11,7 +11,6 @@ export interface StoryExecutionInstance {
   readonly data?: Readonly<Record<string, unknown>>;
 }
 
-/** A handler's observed failure, not a value copied from the step expectation. */
 export interface StoryRejection {
   readonly kind: 'rejection';
   readonly status: number;
@@ -136,7 +135,6 @@ class Instances {
         }
         existing.parent = parent;
       }
-      // A self link can observe the carrier without replacing its bound value.
       if (existing !== carrier) existing.value = value;
       return existing;
     }
@@ -268,7 +266,6 @@ function operation(
         `${location}: returned '${result.id}', expected target '${target.value.id}'`,
       );
     }
-    // A read or write observes the same resource through a new output alias.
     target.value = result;
     output = target;
   } else {
@@ -283,7 +280,6 @@ function operation(
   return output;
 }
 
-/** Execute a selected operation prefix. Only the exact resolved ref publishes an output. */
 export function executeStoryRowsSync(
   rows: readonly StoryExecutionRow[],
   declarations: Readonly<Record<string, string>>,

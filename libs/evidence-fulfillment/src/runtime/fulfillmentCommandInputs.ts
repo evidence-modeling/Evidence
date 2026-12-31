@@ -51,7 +51,6 @@ export function assembleFulfillmentCommand(
     parentInstanceIds.map((id) => facts.get(id)?.entityRef),
   );
   if (routeId === undefined && entity.kind === 'contract') {
-    // Model-only scenario commands select the entrance by their channel dependency.
     const entrances = [...parentTypes]
       .map((ref) => `route.sign-from-${ref}.${entityRef}`)
       .filter((id) => hasChannelSigning(id));

@@ -29,7 +29,6 @@ export function requireEvidenceAnchor(draft: DomainModelDocument, ref: string) {
   return entity;
 }
 
-// Infer edges only after the explicit links and all support objects are staged.
 export function resolveTraceSources(
   draft: DomainModelDocument,
   before: DomainModelDocument,
@@ -86,7 +85,6 @@ export function resolveTraceSources(
       } else if (
         !(isChannelEvidence(upstreamAnchor) && isChannelEvidence(evidence))
       ) {
-        // Negotiation rounds need an explicit direction; never invent a round or a cycle.
         const edge = {
           type: 'relationship',
           kind: 'references',
@@ -141,7 +139,6 @@ export function resolveTraceSources(
   );
 
   if (input.derivationRules.length) {
-    // CEL needs the shape of capability outputs before sources are bound.
     for (const { key, keyDataSources } of sourceUpdates) {
       const evidence = resolveEntityInDraft(draft, key);
       for (const [attribute, decision] of Object.entries(

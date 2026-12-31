@@ -12,7 +12,6 @@ export interface StubContract
   document: DeliveryContract;
   contextIds: readonly string[];
   ownershipRejectionStatus?: OwnershipRejectionStatus;
-  /** Pre-existing read-only records supplied by a reference service fixture. */
   readFixtures?: Readonly<
     Record<string, readonly (Record<string, unknown> & { id: string })[]>
   >;

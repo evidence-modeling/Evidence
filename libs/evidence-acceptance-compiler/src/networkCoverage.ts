@@ -12,7 +12,6 @@ import type {
 
 const succeeded = ({ status }: AcceptanceStep) => status >= 200 && status < 300;
 
-/** Measure authored Story coverage of the selected projection's actionable graph. */
 export function networkCoverageOf(
   network: ApiNetwork,
   flows: readonly AcceptanceFlow[],
@@ -34,7 +33,6 @@ export function networkCoverageOf(
     for (const step of flow.steps) {
       if (!succeeded(step)) continue;
       visitedRoutes.add(step.route.id);
-      // A required link is checked on this exact response.
       for (const edge of outgoing.get(step.route.id) ?? []) {
         if (!edge.affordance) continue;
         if (step.requiredLinkRels.includes(edge.rel)) covered.add(edge.id);
@@ -52,8 +50,6 @@ export function networkCoverageOf(
             covered.add(edge.id);
         }
       }
-      // A breach Story can bind the conditional write by path. The successful
-      // dependency establishes the source instance even when no link is asserted.
       const pending = [...step.dependencies];
       const visited = new Set<string>();
       const sources = new Set<string>();

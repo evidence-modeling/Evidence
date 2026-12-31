@@ -30,7 +30,6 @@ export interface BadgeProps
   extends ComponentProps<'span'>,
     VariantProps<typeof badgeVariants> {}
 
-/** A short, non-interactive status word: counts, staleness, contract kinds. */
 export const Badge = ({ className, variant, ...props }: BadgeProps) => (
   <span
     data-slot="badge"

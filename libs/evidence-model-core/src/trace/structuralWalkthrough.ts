@@ -35,7 +35,6 @@ const verbs = {
   other_evidence: '出具',
 };
 
-/** Read-only ordered walkthroughs for contract contexts not covered by an authored story. */
 export function synthesizeStructuralFlows(
   model: DomainModelDocument,
   report: Pick<FmCheckReport, 'gaps'>,
@@ -159,7 +158,7 @@ export function resolveStructuralStoryTraces(
       const next = pending.findIndex(({ id }) =>
         [...dependencies.get(id)!].every((parent) => ordered.has(parent)),
       );
-      const [entity] = pending.splice(Math.max(next, 0), 1); // Stable cycle fallback for structural reference loops.
+      const [entity] = pending.splice(Math.max(next, 0), 1);
       const { id, kind, label, contextRef, responsibleRoleRef, roleRefs } =
         entity!;
       const fingerprint = {

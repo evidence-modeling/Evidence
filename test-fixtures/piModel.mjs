@@ -23,8 +23,6 @@ export async function startPiModel(agentDir, respond) {
       return;
     }
     const { messages, tools = [] } = JSON.parse(await text(req));
-    // Pi sends the conversation; only results after the current user message
-    // determine the fixture's next tool or reply.
     const userIndex = messages.findLastIndex(({ role }) => role === 'user');
     const toolResults = messages
       .slice(userIndex + 1)
@@ -73,7 +71,7 @@ export async function startPiModel(agentDir, respond) {
         event({ content: chunks[i] });
       }
     }
-    if (reply.hold) return; // The client aborts this unfinished stream.
+    if (reply.hold) return;
     event({}, reply.tool ? 'tool_calls' : 'stop');
     res.end('data: [DONE]\n\n');
   };

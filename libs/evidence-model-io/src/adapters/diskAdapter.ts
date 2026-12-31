@@ -65,8 +65,6 @@ const assertSourceFile = async (root: string, relative: string) => {
       `MODEL_UNSAFE_PATH: ${relative} is not a model source path`,
     );
 
-  // The source scan already checks managed tree roots. Retained paths
-  // may also cross nested directories missing during that scan.
   if (segments.length > 2) {
     let directory = root;
     for (const segment of segments.slice(0, -1)) {
@@ -80,7 +78,6 @@ const assertSourceFile = async (root: string, relative: string) => {
   await assertRegularFile(path.join(root, relative));
 };
 
-/** Resolves an authoring document in the same order as a model directory read. */
 export function resolveModelDirectorySnapshot(
   document: DomainModelDocument,
   sourcePaths: ReadonlyMap<string, string>,
@@ -114,7 +111,6 @@ export type ModelDirectorySnapshot = Pick<
   'document' | 'issues' | 'sourcePaths' | 'files'
 > & { sourceDigest: string };
 
-/** Read authoring inputs together with the byte revision required for a commit. */
 export async function readModelDirectory(
   root: string,
 ): Promise<ModelDirectorySnapshot> {
@@ -161,15 +157,6 @@ const removeStaleFiles = async (
   return removed;
 };
 
-/**
- * Writes a document to a model root, touching only files that changed.
- *
- * - unchanged files are left byte-identical (no git churn);
- * - new or edited files are written through a temp file and atomic rename;
- * - `.json` files under the managed source trees that no longer exist in the
- *   document are removed (rename or delete of a modeled object);
- * - other trees (`validation/`, `generated/`…) are never touched.
- */
 export async function writeModelDirectory(
   root: string,
   document: DomainModelDocument,
@@ -178,7 +165,6 @@ export async function writeModelDirectory(
     expectedFiles?: readonly ModelSourceFile[];
   } = {},
 ): Promise<WriteModelResult> {
-  // Preflight current sources before computing any replacements or removals.
   const existing = await readModelRootFiles(root);
   const current = parseModelSourceFiles(existing);
   if (existing.length) assertValidStorySources(current.issues);
@@ -227,7 +213,6 @@ export async function writeModelDirectory(
   return { written, unchanged, removed };
 }
 
-/** Stage and verify one guarded publication for all changed model sources. */
 export async function commitModelDirectory(
   modelDirectory: string,
   document: DomainModelDocument,
@@ -276,7 +261,6 @@ export async function commitModelDirectory(
       content === file.content ||
       sameStorySource(file.path, content, file.content)
     ) {
-      // Unedited story sources retain their existing on-disk formatting.
       file.content = content!;
       retainedDigests.set(file.path, current.fileDigests[file.path]!);
       unchanged.push(file.path);
@@ -317,7 +301,6 @@ export async function commitModelDirectory(
       };
       const first = staged[0]!;
       if (staged.length === 1 && first.content !== null) {
-        // A single replacement needs no backup gap between two renames.
         await writeFileAtomically(
           path.join(modelDirectory, first.file),
           first.content,

@@ -155,7 +155,6 @@ it('writes API and acceptance outputs from the same persisted revision, blocks b
     readFile(path.join(workspace.delivery, 'openapi.json')),
   ).rejects.toMatchObject({ code: 'ENOENT' });
 
-  // A hand-edited plan must be identified and preserved before regeneration.
   const outdated = JSON.stringify({ ...plan, schemaVersion: 17 });
   await writeFile(manifest, outdated);
   editor.enqueue({ persistenceId: 'editor', revision: 3, document });
@@ -173,7 +172,6 @@ it('writes API and acceptance outputs from the same persisted revision, blocks b
   expect(await readFile(manifest, 'utf8')).toBe(outdated);
   await writeFile(manifest, previous);
 
-  // A user-created file in the generated tree must never disappear during autosync.
   await writeFile(
     path.join(workspace.acceptance, 'notes.md'),
     'hand-maintained',

@@ -87,8 +87,7 @@ function persisted(document: DomainModelDocument) {
   };
 }
 
-/** @public The model never sees grading criteria; the grader never sees a
- * tool transcript, a self-report, or workspace paths. Fail closed offline. */
+/** @public */
 export default async function businessJudge(
   _output: unknown,
   context: AssertionValueFunctionContext,

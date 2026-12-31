@@ -22,7 +22,6 @@ export function NodeXRayPopover({
   selected: boolean;
   companion?: boolean;
 }) {
-  // Keep the narrow companion preview readable at any zoom and away from its card.
   const above = useStore(
     ({ height, transform: [, y, zoom] }) =>
       companion && y + (box.y + box.height / 2) * zoom > height / 2,

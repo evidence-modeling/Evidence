@@ -113,7 +113,6 @@ export function useChainSession({
   const activeView = input && view?.input === input ? view.state : undefined;
   const send = activeView?.send;
 
-  // A new session or playback position supersedes a manually focused chain step.
   const pinnedRef = activeTarget?.ref;
   const pinnedSequence = activeTarget?.sequence;
   const focusScope = useMemo(

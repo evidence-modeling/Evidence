@@ -22,8 +22,6 @@ const save = (file, value) =>
     mode: 0o600,
   });
 
-// Only historical reports without attempt ledgers can receive two further calls.
-// Never resolve file references or load a provider config from the archive.
 export function legacyQueue(report, reportSha256, judgeInput) {
   const suite = report.config?.tags?.suite;
   const spec = fullBatches.find((batch) => batch.suite === suite);

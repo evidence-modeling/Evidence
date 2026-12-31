@@ -8,8 +8,6 @@ import type {
 
 type Tables = PublishedAcceptancePlan['data'];
 
-/** First use fixes the index. Never intern on operation ID alone: method probes,
- * capture aliases and truncated async polls can change individual calls. */
 function table<T>() {
   const rows: T[] = [];
   const index = new Map<string, number>();
@@ -94,8 +92,6 @@ function referenceError(message: string): never {
   throw new AcceptancePlanError('REFERENCE', message);
 }
 
-/** Resolve each definition once. Prefixes may point only at earlier authored
- * flows. Execution state and captures belong to the runner, never this table. */
 export function resolvePublication(
   wire: PublishedAcceptancePlan,
 ): AcceptancePlan {

@@ -142,7 +142,6 @@ export function workspaceQueries(
     );
     if (code === 'CHAIN_EXPIRED') return true;
     if (code !== 'INVALID_WORKSPACE_HANDLE') return false;
-    // Main releases the workspace's chains before replacing its handle.
     try {
       return owner(current.rootPath).handle !== current.handle;
     } catch {

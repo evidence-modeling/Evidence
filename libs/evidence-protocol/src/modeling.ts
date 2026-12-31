@@ -241,7 +241,6 @@ type RequestResult =
       denied: Denial | (Denial & { operationId: string; committed: false });
     };
 
-/** `mode` must come from the host's current grant, never from the wire body. */
 function parseRequest(
   mode: ModelingMode,
   name: unknown,
@@ -409,7 +408,6 @@ function serializeResponse(
     : validationError('invalid_response', parsed.error);
 }
 
-/** Scope, freshness, and field access are host decisions. */
 export const modelingProtocol = Object.freeze({
   listTools,
   parseRequest,

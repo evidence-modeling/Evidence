@@ -45,7 +45,6 @@ it('keeps branch links and HAL responses consistent across cycles', () => {
     expect(target.method).toBe('GET');
     expect(link).not.toHaveProperty('method');
   }
-  // Reversing a modeled dependency changes navigation, not an assumed business order.
   const reversed = structuredClone(document);
   const edge = reversed.relationships.find(
     (edge) =>
@@ -60,7 +59,6 @@ it('keeps branch links and HAL responses consistent across cycles', () => {
   expect(
     linksFor(changed, 'route.request.56f272c4-3923-57fe-a3a8-63d6189daea8'),
   ).toHaveProperty('ev:confirm-payment');
-  // A cycle is a valid graph of possibilities; it must terminate deterministically.
   reversed.relationships.push({
     ...edge,
     id: 'relation.cycle',
@@ -177,7 +175,6 @@ it('uses GET self links for every creation and signs proposals into the contract
   }
 });
 
-// Regression for 37f291e0f.
 it.each([0, 1, 3])(
   'links each request ledger to a shared receipt through %i intermediate confirmations',
   async (depth) => {

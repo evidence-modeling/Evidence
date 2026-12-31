@@ -180,7 +180,6 @@ export function readVerificationPlan(
       obligations.add(obligation);
     }
   }
-  // Each dependency must be available before its consumer in execution order.
   const visiting = new Set<string>();
   const visited = new Set<string>();
   function visit(task: VerificationTask) {
@@ -232,7 +231,6 @@ function tasksOf(
               );
             return task;
           });
-    // The report is a terminal consumer even when an observation is missing.
     tasks.set(id, taskId);
     const inputs: VerificationTask['inputs'] = ['candidate'];
     let status: VerificationTask['applicability'] = 'applicable';

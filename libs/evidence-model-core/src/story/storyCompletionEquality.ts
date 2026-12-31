@@ -48,7 +48,6 @@ interface CompletionEquality {
   readonly requestField: string;
 }
 
-/** Read positive equality tests that are required by a completion predicate. */
 export function completionEqualities(
   graph: DomainGraph,
   rule: CompletionRule,

@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/use-copy-to-clipboard.json
 'use client';
 
 import { useEffect, useRef, useState } from 'react';

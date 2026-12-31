@@ -162,8 +162,6 @@ function agreement(
     verb,
     breach: scene.documentCard.isBreach,
     phase: fulfillment?.phase,
-    // Request sequence numbers are local to the trace. Compare the modeled
-    // obligation and its credential, not the position or the example deadline.
     requests: fulfillment?.requests
       .map(({ action, viaRole, rightHolder, obligor, stepIndex }) => {
         const entityId = uniqueMatch(steps.get(stepIndex))?.entityId;
@@ -414,7 +412,6 @@ export function projectVariationComparison({
   });
 }
 
-/** Resolve only the two selected flows' bindings, by expanded step and route ID. */
 export function variationRouteBindings(
   flowIds: readonly string[],
   flows: readonly {

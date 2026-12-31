@@ -5,7 +5,6 @@ import type {
   ProjectTemplateMeta,
 } from '@evidence/model-core';
 
-/** A directory that owns a canonical .evidence workspace. */
 export interface EvidenceProjectSummary {
   rootPath: string;
   modelDirectory: string;
@@ -15,12 +14,10 @@ export interface EvidenceProjectSummary {
   relationshipCount: number;
   ruleCount: number;
   lastOpenedAt: string;
-  /** Fresh availability check, populated when reading recent projects. */
   exists?: boolean;
   draft?: true;
 }
 
-/** Parse or FM check finding surfaced next to the dashboard entry. */
 export interface ProjectSourceIssue {
   path: string;
   message: string;
@@ -28,9 +25,7 @@ export interface ProjectSourceIssue {
 }
 
 export interface ProjectSourceHandoff {
-  /** Transient source passed only to the newly opened editor window. */
   initialPrompt: string;
-  /** False keeps the source in the composer without submitting it. */
   startAiDraft: boolean;
 }
 
@@ -83,15 +78,12 @@ export type OpenProjectDialogResult =
   | { success: false; canceled: true }
   | { success: false; canceled?: false; error: string };
 
-/** What the delivery hub shows before anything is written. */
 export type DeliveryPreview = DeliveryTopologySummary;
 
 export type { ProjectTemplateId, ProjectTemplateMeta };
 
 export interface CreateProjectInput {
-  /** Absolute path of the selected workspace directory. */
   targetPath: string;
-  /** Exclusively create the suggested directory before initializing it. */
   createDirectory?: true;
   name: string;
   modelId?: string;

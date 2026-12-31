@@ -92,7 +92,6 @@ test('native Promptfoo preserves structured judgments for all configured calibra
     EVIDENCE_EVAL_GRADER: grader,
     EVIDENCE_EVAL_PROVIDER: 'magpie',
     EVIDENCE_EVAL_MODEL: model,
-    // Keep the loopback run isolated when Promptfoo loads the checkout's .env.
     LANGFUSE_PUBLIC_KEY: '',
     LANGFUSE_SECRET_KEY: '',
     EVIDENCE_OTEL_ENDPOINT: '',

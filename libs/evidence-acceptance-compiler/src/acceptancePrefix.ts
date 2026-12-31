@@ -4,7 +4,6 @@ export function copyAcceptancePrefix(
   steps: readonly AcceptanceStep[],
   length: number,
 ): AcceptanceStep[] {
-  // Branch-local capture aliases and truncated polls must not modify the author.
   const prefix = steps
     .slice(0, length)
     .map((step) => ({ ...step, captures: { ...step.captures } }));

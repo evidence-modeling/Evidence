@@ -15,7 +15,6 @@ import { fileDigest } from './runtime/workspace.mjs';
 
 const extensions = ['.mp4', '.jpg', '.zh-CN.vtt', '.en.vtt'];
 
-// Keep the editorial boundaries here. Never render free text from a private report.
 const scenes = [
   [
     'overview',
@@ -194,7 +193,6 @@ async function collect(root, staging, runs) {
         'Digest mismatch ' + file,
       );
     }
-    // Chromium blocks file:// sibling text tracks. Embed the verified bytes only.
     const tracks = await Promise.all(
       files
         .slice(2)
@@ -334,7 +332,6 @@ export async function screening(runs, root = output) {
         );
     for (const file of ['index.html', 'en.html'])
       await rename(path.join(staging, file), path.join(dest, file));
-    // A narrower rerun must not leave a previous scene in the screening set.
     for (const [scene, , , scope] of scenes)
       if (scope && !clips.has(scene))
         for (const ext of extensions)

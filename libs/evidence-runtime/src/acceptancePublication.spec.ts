@@ -141,7 +141,6 @@ async function setup(inside: boolean) {
   const initial = await open(root);
   await published(initial);
   const barrier = pausePublication(inside);
-  // Vitest runs finish hooks in reverse order. Never drain a paused host.
   onTestFinished(barrier.resume);
   const a = await save(initial, changed);
   await barrier.reached;
@@ -225,7 +224,6 @@ it('blocks acceptance sampling during the swap, keeps B usable and cancels witho
     type: 'cancelled',
   });
   await t.completed(t.a, 'waiting', changed);
-  // The uncancelled task must revalidate against A's generation before HTTP.
   expect(
     reads.mock.contexts.filter((context) => context === owner),
   ).toHaveLength(3);

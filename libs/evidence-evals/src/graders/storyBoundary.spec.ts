@@ -415,7 +415,6 @@ it('requires the decision between trial and subscription, bound to the column ac
     purchase,
   );
   expect(grade('trialPurchase')).toEqual([]);
-  // Reading the column preserves its identity, so the original input works too.
   purchase.steps[0]!.bindings.column = 'input.column';
   expect(grade('trialPurchase')).toEqual([]);
   purchase.steps[0]!.bindings.column = 'input.other';
@@ -528,7 +527,6 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
     );
     confirm.bindings.access = 'grant#enabled';
     business.inputs.another_request = request;
-    // Keep the right entitlement, but process or certify a different request.
     opening.bindings.request = 'input.another_request';
     expect(grade()).toEqual([
       {

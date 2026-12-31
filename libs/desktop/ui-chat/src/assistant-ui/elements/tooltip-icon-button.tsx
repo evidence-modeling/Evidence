@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/tooltip-icon-button.json
 'use client';
 
 import { type ComponentPropsWithRef, forwardRef } from 'react';

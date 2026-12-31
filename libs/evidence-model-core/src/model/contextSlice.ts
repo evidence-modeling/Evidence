@@ -5,7 +5,6 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 
-/** Keep whole authored scenes, including callers and their referenced stories. */
 function storiesInContext(
   stories: DomainModelDocument['stories'],
   ids: ReadonlySet<string>,

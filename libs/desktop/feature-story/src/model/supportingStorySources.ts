@@ -141,7 +141,6 @@ export function supportingStorySources(
             .filter((field) => bound.includes(field))
             .map((field) => target(entry, field, false));
         if (!linked) return [];
-        // A document relationship alone leaves field provenance unspecified.
         const row = storyTarget(
           graph.document,
           entry.flow.flowId,

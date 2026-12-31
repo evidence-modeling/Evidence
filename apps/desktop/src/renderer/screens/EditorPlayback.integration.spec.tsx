@@ -353,7 +353,6 @@ describe('Editor story timeline', () => {
       ],
     };
     const checkout = composedStory('checkout', '采购结算故事', root);
-    // Call the same source twice, once per alias, before the settlement.
     checkout.scenes.unshift(
       ...['sub1', 'sub2'].map((alias) => ({
         id: alias,

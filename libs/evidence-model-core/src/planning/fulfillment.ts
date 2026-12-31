@@ -139,7 +139,7 @@ export function createProduct(
   }: {
     label: string;
     domain: ContextEntityAST;
-    /** CNY minor units. */ price?: number;
+    price?: number;
     access?: ParticipantEntityAST['access'];
   },
 ) {
@@ -151,7 +151,6 @@ export function createProduct(
     contextRef: domain.id,
     ...(access && { access }),
     ...(price !== undefined && {
-      // The declared quote is stored as an evaluable value, not a key calculation.
       attributes: [{ ...field('price', 'money', '售价'), keyData: false }],
     }),
   });

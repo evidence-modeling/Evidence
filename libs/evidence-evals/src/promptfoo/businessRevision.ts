@@ -45,8 +45,6 @@ export async function runBusinessRevision(
   return runRevisionTurns(id, [request, ...messages], prompt, signal);
 }
 
-// A script may authorize the requested correction in this blank, disposable
-// simulation only. Never accept decisions, grants, real records or facts.
 const edits: Partial<Record<RevisionId, string[]>> = {
   RV01: ['role', 'entity', 'relationship', 'story', 'rule'],
   RV02: ['story', 'rule', 'entity'],
@@ -99,8 +97,6 @@ function simulatedEdit(
   );
 }
 
-/** A permission switch must open a new task; ordinary corrections continue the
- * same conversation. No model decision can grant approval or confirm facts. */
 export function runRevisionTurns(
   id: RevisionId,
   messages: string[],

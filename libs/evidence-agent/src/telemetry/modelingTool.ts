@@ -10,7 +10,6 @@ function receipt(output?: string) {
   try {
     return record(JSON.parse(output));
   } catch {
-    // Some MCP replies mix JSON with human-readable recovery instructions.
     return undefined;
   }
 }
@@ -25,7 +24,6 @@ export function toolTarget(args: unknown) {
   );
 }
 
-/** Only project controlled categories. Never export references, arguments, prose or receipt IDs. */
 export function modelingResult(
   isError: boolean,
   write: boolean,

@@ -6,7 +6,6 @@ const RATE = /\b(?:rate|ratio|percentage|percent)\b|费率|利率|税率|折扣�
 const QUANTITY = /\b(?:quantity|qty|count|units)\b|数量|件数|份数/;
 const NUMERIC_TYPES = new Set(['int', 'uint', 'double', 'decimal']);
 
-/** A naming hint for questions, not a type or lineage constraint. */
 export const quantitativeKeyDataKind = (attribute: AttributeAST) => {
   if (!attribute.keyData || attribute.timeRole !== undefined) return;
   if (attribute.valueType === 'money') return 'amount';

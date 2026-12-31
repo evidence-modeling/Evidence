@@ -41,7 +41,6 @@ function referencePosition(ref: string): Position {
   return 'oas';
 }
 
-/** Keep the original pointers, with a finite table of exactly the referenced nodes. */
 export function excerptOpenApiOperation(
   document: object,
   {

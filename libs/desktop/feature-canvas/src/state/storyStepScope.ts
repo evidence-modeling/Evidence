@@ -6,7 +6,6 @@ import {
   type Rect,
 } from '@evidence/canvas-interaction';
 
-/** Mask the existing placement so switching ranges keeps the same world coordinates. */
 export function storyStepScope(
   layout: DomainGraphLayout,
   flow: FlowHighlightResult | null,

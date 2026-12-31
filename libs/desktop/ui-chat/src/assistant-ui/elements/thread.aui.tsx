@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/thread.json
 'use client';
 
 import { File, getFileHref } from './file';
@@ -186,42 +185,23 @@ const reasoningDuration = (timing: ThreadGroupPart['timing']) =>
     ? undefined
     : Math.round((timing.completedAt - timing.startedAt) / 1000);
 
-/**
- * Optional component overrides for the thread. `AssistantMessage` and
- * `Welcome` replace whole sections; the remaining slots override how the
- * assistant message renders tool invocations and part groups. `ToolCard` and
- * `summarizeToolGroup` customize the card and its group heading. When `TaskGroup`
- * is set, tools with a nested conversation render through it.
- * `renderUserMessageHeader` adds context immediately above a user bubble.
- * `renderUserMessageAction` replaces the user message's built-in edit action.
- * `renderAssistantMessageHeader` adds context above the assistant's reply.
- * `canShowAssistantActions` hides reply actions for non-reply messages.
- * `renderAssistantActionBarExtra` adds actions beside the reply controls.
- * `renderThreadFooter` adds content after the messages in the scroll viewport.
- * `canReloadMessage` controls regeneration and error recovery for each reply.
- */
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
   ToolCard?: ToolCallMessagePartComponent | undefined;
-  /** Wraps each consecutive run of non-standalone tool calls and activity data. */
   renderActivityGroup?: (messageId: string, children: ReactNode) => ReactNode;
-  /** Renders an individual tool call in place of the default or ToolCard override. */
   renderToolPart?: (messageId: string, part: ThreadToolPart) => ReactNode;
-  /** Renders a named data part, excluding the unsupported-history placeholder. */
   renderDataPart?: (
     messageId: string,
     name: string,
     data: unknown,
   ) => ReactNode;
-  /** Transforms answer Markdown for display only; copy and export use the original text. */
   preprocessAnswer?: (messageId: string, text: string) => string;
   summarizeToolGroup?: (
     parts: readonly ThreadToolPart[],
     active: boolean,
   ) => string;
   toolResultNeedsAttention?: (toolName: string, result: unknown) => boolean;
-  /** When a separate progress view is available, leave details closed unless action is required. */
   compactToolGroup?: (messageId: string, count: number) => string | undefined;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   renderUserMessageHeader?: (messageId: string) => ReactNode;
@@ -311,12 +291,10 @@ const EMPTY_COMPONENTS: ThreadComponents = {};
 const ThreadComponentsContext =
   createContext<ThreadComponents>(EMPTY_COMPONENTS);
 
-// Startup exposes a loading placeholder thread before history resolves.
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&
   (!s.thread.isLoading || s.threads.isLoading);
 
-// A switched thread that is still fetching its history: skeleton, not welcome.
 const isHistoryLoadingView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&
   s.thread.isLoading &&
@@ -423,8 +401,6 @@ const ThreadLoadEarlier: FC = () => {
   const slotRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef<Element | null>(null);
 
-  // The last page removes the button; a keyboard user on it continues from the
-  // next control in tab order rather than from the document body.
   useLayoutEffect(() => {
     const focused = focusedRef.current;
     const slot = slotRef.current;
@@ -563,7 +539,6 @@ export const ThreadComposer: FC<ThreadComposerProps> = ({
             compact && !multiline && 'placeholder-shown:overflow-hidden',
           )}
           minRows={multiline ? 3 : 1}
-          // Size for the draft, not a wrapping placeholder on a narrow canvas.
           maxRows={compact && !multiline && !text ? 1 : undefined}
           rows={multiline ? 3 : 1}
           readOnly={disabled}
@@ -654,7 +629,6 @@ const ComposerAction: FC<
   >
 > = ({ ComposerExtra, beforeSend, compact, disabled, sendLabel }) => {
   const accessibleSendLabel = sendLabel || '发送';
-  // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
     (s) =>
       s.composer.submission !== undefined &&
@@ -914,7 +888,6 @@ function selectAnswerText(root: Element | null): boolean {
   let last = first;
   for (let index = 1; index < parts.length; index++) {
     const next = parts[index]!;
-    // A DOM range cannot skip activity cards between text parts.
     if (last.nextSibling !== next) return false;
     last = next;
   }

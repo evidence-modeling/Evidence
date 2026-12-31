@@ -3,8 +3,6 @@ import { storyTitles } from '../runtime/desktop.mjs';
 import { readAcceptancePlan } from '../runtime/workspace.mjs';
 import { assertInterrupted, focusStep, selectStory } from './story.mjs';
 
-// The desk abbreviates references to document names. Check the exact source
-// steps separately, without presenting the exported plan as an HTTP result.
 export function storyLinks({ data }, id, expected) {
   const flows = data.flows.filter((flow) => flow.id === id);
   assert.equal(flows.length, 1, id);
@@ -48,7 +46,6 @@ export async function selectComposedStory(d, id, title, expected) {
   });
 }
 
-// The ten publication operations precede the ten payment and access operations.
 export function assertLateConfirmation(d) {
   return assertInterrupted(d, [
     '第 13 步 · 代付委托书',
@@ -58,7 +55,6 @@ export function assertLateConfirmation(d) {
   ]);
 }
 
-// Inspect the active document, including collapsed calculated and referenced fields.
 export async function documentStep(
   d,
   name,
@@ -96,7 +92,6 @@ export async function documentStep(
         .getByRole('list', { name: '故事步骤' })
         .getByRole('button');
       const row = rows.nth(current - 1);
-      // The first receipt opens before the user has selected a navigator row.
       if (current === 1) await d.click(row);
       await row.and(d.page.locator('[aria-current="step"]')).waitFor();
     }
@@ -130,7 +125,6 @@ export async function documentStep(
   return receipt;
 }
 
-// Only an exported negative case. No request to the subscription backend.
 export function prepaidDeadline({ data }) {
   const matches = data.flows.filter(
     ({ derivation }) =>

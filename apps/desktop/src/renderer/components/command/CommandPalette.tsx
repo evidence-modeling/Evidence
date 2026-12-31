@@ -24,14 +24,10 @@ import {
   type CommandItem as Command,
 } from '../../state/commandRegistry';
 
-/** One business object the palette may jump to. */
 export interface CommandTarget {
-  /** Node id the canvas, glossary and inspector all select by. */
   id: string;
   label: string;
-  /** Category printed after the object name. */
   category: string;
-  /** Enclosing contexts, root first; shown as the row's trail. */
   path?: readonly string[];
 }
 
@@ -46,15 +42,6 @@ export interface CommandPaletteProps {
   restoreFocus?: () => void;
 }
 
-/**
- * The keyboard entry point to everything the editor can do.
- *
- * Two kinds of row share one list because they answer the same question — "where
- * do I want to be?" — with the same three keys. Typing narrows both, `↑↓` moves,
- * `Enter` commits. Commands come first so an empty query is a menu of actions
- * rather than a wall of entity names; objects appear once the query has
- * something to match against.
- */
 export const CommandPalette = ({
   open,
   onOpenChange,
@@ -95,7 +82,6 @@ export const CommandPalette = ({
     };
   }, [commands, searching]);
 
-  // A dismissed palette must reopen as a menu, not as the previous query.
   useEffect(() => {
     if (!open) setQuery('');
   }, [open]);

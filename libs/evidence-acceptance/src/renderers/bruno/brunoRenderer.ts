@@ -42,7 +42,6 @@ import {
   unsupported,
 } from './literals.js';
 
-// Bruno emits meta values verbatim; validate inline fields even when using its writer.
 function inline(value: string, label: string, ref: string): string {
   if (
     !value ||
@@ -141,7 +140,6 @@ function renderBrunoTags(flow: SuiteFlow) {
   return { tags: [...tags], omitted };
 }
 
-/** Commands are based on the runnable collection. Native-only flows stay in the plan. */
 export function brunoGates(layout: readonly BrunoFlowLayout[]) {
   function gate(tiers: readonly AcceptanceTier[], bail = false) {
     const included = layout.filter(({ flow }) => tiers.includes(flow.tier));
@@ -167,7 +165,6 @@ export function brunoGates(layout: readonly BrunoFlowLayout[]) {
   };
 }
 
-/** Render a native Bruno collection; no Node runner or legacy format involved. */
 export function renderBruno(
   projection: SuiteProjection,
   options: {
@@ -226,7 +223,6 @@ export function renderBruno(
       meta: { name: inline(flow.id, 'flow name', flow.id), seq, tags },
       ...(omitted.length && { docs: omitted.join('\n') }),
     });
-    // Bru runtime variables are collection-wide; every flow owns a unique namespace.
     const versions = new Map<string, string>();
     const variables = new Map<string, string>();
     const evidenceIds = new Map<string, string>();
@@ -340,8 +336,6 @@ export function renderBruno(
         variables.set(name, variable);
         return pair(variable, responseExpression(path, step.ref));
       });
-      // Bruno's declarative variable evaluator lacks res.getHeader. Read the
-      // wire value in the response script so If-Match retains the quotes.
       const after: string[] = [];
       const capturesConditionalEtag =
         flow.steps[stepIndex + 1]?.conditionalGet === true;
@@ -399,8 +393,6 @@ export function renderBruno(
               : pair(auth.apiKeyHeader, credential),
           );
       }
-      // Reuse the resolved POST address, including nested path parameters. Append
-      // reads after the authored steps so their slice prefixes stay unchanged.
       const collection = collections.get(step.route.path);
       if (
         options.delivery &&

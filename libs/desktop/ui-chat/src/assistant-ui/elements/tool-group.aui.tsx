@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/tool-group.json
 'use client';
 
 import { ChevronDownIcon, LoaderIcon } from 'lucide-react';

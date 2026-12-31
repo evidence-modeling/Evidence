@@ -69,7 +69,6 @@ jobs:
         run: pnpm nx run-many -t lint,typecheck
       - name: Run workspace tests
         env:
-          # Match CI: acceptance tests also spawn Playwright API workers.
           VITEST_MAX_WORKERS: '2'
         run: pnpm nx run-many -t test --parallel=1
 
@@ -149,7 +148,6 @@ jobs:
       matrix:
         include:
           - { target: win32-x64, os: windows-latest, arch: x64 }
-          # electron-installer-redhat 3.4.0 needs the pre-4.20 RPM build layout.
           - { target: linux-x64, os: ubuntu-24.04, arch: x64 }
     steps:
       - name: Enable Git long paths before checkout

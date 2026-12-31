@@ -98,8 +98,6 @@ function retainsOriginal(
       !/回执|收款凭证|receipt/iu.test(title)
     )
       return false;
-    // Older copies omit source metadata. The shipping request must still
-    // bind both fields to declared outputs from the same gateway.
     return graph.attributesOf(copy.id).every((field) => {
       const original = receiptIdentifier(field)
         ? receipt
@@ -122,7 +120,6 @@ function retainsOriginal(
   });
 }
 
-// A local custodian of other_evidence is not the issuer of a fulfillment confirmation.
 export function escrowReceiptFindings(
   document: DomainModelDocument,
 ): ReplayFinding[] {
@@ -158,7 +155,6 @@ export function escrowReceiptFindings(
           confirmation.key,
       });
   }
-  // Use the original branch point. A later signature request can also mention shipping.
   const requests = refundBranches(graph)
     .map(({ source: { forkedFrom } }) => {
       const row =
@@ -339,8 +335,6 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
   const open = prefix.fork();
   const issued = emit(open, request);
   const id = issued.instanceId;
-  // Keep request emission fixed and move only the receipt clock. This catches
-  // deadlines calculated from request creation even when both clocks coincide.
   const earlier = shift(start, -1000);
   const shifted = emit(prefix.fork(), request, request.asOf, {
     ...request.values,

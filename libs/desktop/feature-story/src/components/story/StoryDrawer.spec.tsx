@@ -1034,7 +1034,6 @@ describe('StoryDrawer', () => {
   });
 
   it('starts discussion without a deterministic trigger', async () => {
-    // An empty request is a structural walkthrough, not an authored example.
     const model = createDesktopStoryFixture();
     const request = issueScene(model.stories[0]!).steps[1]!;
     const entity = model.entities.find(({ id }) => id === request.objectRef)!;

@@ -3,7 +3,6 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 
-/** A structurally sound contract can be drafted before its obligations are known. */
 export const completenessGaps = (model: DomainModelDocument): string[] => {
   const requestContexts = new Set(
     model.entities

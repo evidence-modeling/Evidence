@@ -87,7 +87,6 @@ const indexes = new WeakMap<
   }
 >();
 
-/** Reuse the same route adjacency for inspectors, diagnostics and agent queries. */
 export function indexApiNetwork(network: ApiNetwork) {
   const cached = indexes.get(network);
   if (cached) return cached;
@@ -134,7 +133,6 @@ export function selectHypermedia(
   };
 }
 
-/** Use the candidate graph to retain evidence of links removed by Route Overlay. */
 export function buildApiNetwork(
   document: DomainModelDocument,
   effectiveRoutes: readonly DeliveryRoute[],
@@ -229,7 +227,6 @@ export function buildApiNetwork(
       action,
     );
   for (const route of routes.values()) {
-    // A collection exposes each item's detail through the embedded summaries' self links.
     if (route.collectionRel)
       addEdge(
         route.id,
@@ -304,8 +301,6 @@ export function buildApiNetwork(
   const candidateReached = reachableFrom(candidateEntries, allEdges);
   const entrySet = new Set(entrypoints);
 
-  // Walk back from retained routes that lost their entrance. Optional leaves and
-  // alternate paths that still reach their destination do not break a chain.
   const disconnected = [...included].filter(
     (id) => candidateReached.has(id) && !reached.has(id),
   );

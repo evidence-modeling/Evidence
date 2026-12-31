@@ -22,7 +22,6 @@ import {
 
 export interface CreateProjectModalProps {
   templates: readonly ProjectTemplateMeta[];
-  /** Template the dashboard already had in mind, if any. */
   initialTemplateId: ProjectTemplateId;
   homeDirectory?: string;
   baseDirectory?: string;
@@ -33,7 +32,6 @@ export interface CreateProjectModalProps {
   onExited?: () => void;
 }
 
-/** Create at the suggested path unless the user explicitly changes location. */
 export const CreateProjectModal = ({
   templates,
   initialTemplateId,

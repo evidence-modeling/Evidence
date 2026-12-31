@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { EntityAST, EntityCategory } from './entity.js';
 import type { DomainOperation } from './resourceProgram.js';
 
-/** Source actions. Methods and receipt issuance are properties of the resolved target. */
 export const StoryOperationSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('create') }),
   z.strictObject({
@@ -20,7 +19,6 @@ export type ResolvedOperation = DomainOperation | 'issue';
 
 type OperationTarget = EntityCategory | Pick<EntityAST, 'category' | 'kind'>;
 
-/** A receipt slot can stand in for issuance, but is not itself readable. */
 export function tryResolveOperationSemantics(
   target: OperationTarget,
   operation: StoryOperation,

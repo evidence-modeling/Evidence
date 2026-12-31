@@ -8,7 +8,6 @@ export default mergeConfig(
     cacheDir: '../../node_modules/.vite/apps/cli',
     test: {
       name: 'cli',
-      // E2E cases can launch several CLI processes in sequence.
       testTimeout: 20_000,
     },
   }),

@@ -46,20 +46,19 @@ export function sensorCheck(
     const issues: unknown = inline
       ? result?.sensorBlockers?.issues
       : result?.issues;
-    if (Array.isArray(issues))
-      return [
-        ...new Set<string>(
-          issues.flatMap((issue) =>
-            (inline || issue?.severity === 'block') &&
-            typeof issue.code === 'string' &&
-            /^[\w.-]{1,80}$/.test(issue.code)
-              ? [issue.code]
-              : [],
-          ),
+    if (!Array.isArray(issues)) return undefined;
+    return [
+      ...new Set<string>(
+        issues.flatMap((issue) =>
+          (inline || issue?.severity === 'block') &&
+          typeof issue.code === 'string' &&
+          /^[\w.-]{1,80}$/.test(issue.code)
+            ? [issue.code]
+            : [],
         ),
-      ];
+      ),
+    ];
   } catch {
-    /* A failed tool can return plain text. */
+    return undefined;
   }
-  return undefined;
 }

@@ -95,7 +95,6 @@ it('checks the complete disk plan and single OpenAPI independently of Bruno and 
   delete changed.data.examples[original];
   for (const step of changed.data.stepDefinitions)
     if (step.exampleRef === original) step.exampleRef = replacement;
-  // This is valid plan data, but it was never generated from this model.
   expect(
     parseSuite(JSON.stringify(changed)).data.examples[replacement],
   ).toEqual(sample);

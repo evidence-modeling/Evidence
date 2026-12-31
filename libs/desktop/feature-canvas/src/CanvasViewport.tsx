@@ -1,5 +1,3 @@
-// The engine ships its structural styles beside its JavaScript; the layer must
-// travel with the component, not with the app that happens to host it.
 import '@xyflow/react/dist/style.css';
 
 import { useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
@@ -83,14 +81,12 @@ export interface CanvasViewportMemory {
     zoom: number;
     scopeId: string | null;
     collapsedContexts?: string;
-    /** World-space offset from the anchor's centre to the user's reading position. */
     offset?: { x: number; y: number };
   } | null;
 }
 
 interface CanvasViewportProps {
   chain?: CanvasChainPresentation;
-  /** App-owned transient camera, retained when a table/split remounts the canvas. */
   viewportMemory?: CanvasViewportMemory;
   graph: DomainGraph;
   onQuickMutate?: CanvasInteraction['onQuickMutate'];
@@ -106,11 +102,9 @@ interface CanvasViewportProps {
   document: DomainModelDocument;
   viewMode: CanvasViewMode;
   selection: ModelSelection;
-  /** A read-only reference preview, independent of selection and review marks. */
   inquiryPreview?: InquiryFocus | null;
   flowHighlight?: FlowHighlightResult | null;
   playback?: FlowPlaybackControls;
-  /** A clipped, mounted canvas defers step following until shown. */
   visible?: boolean;
   activeFlowStep?: number | null;
   previewFlowStep?: number | null;
@@ -118,20 +112,10 @@ interface CanvasViewportProps {
   onPreviewFlowStep?: (sequence: number | null) => void;
   onClearFlow?: () => void;
   onEscapeFlow?: () => void;
-  /** Incremented by navigation to reveal a canvas object or group. */
   focusRequest: CanvasFocusRequest | null;
   onConsumeFocusRequest?: (token: number) => void;
-  /**
-   * Keyboard view commands, one token per key press.
-   *
-   * `fit` and `reset` travel the same channel as `in`/`out` because the viewport
-   * owns the zoom that the chord is about: the app presses one key and the
-   * canvas decides what "100%" or "fit" means for the current stage size.
-   */
   zoomCommand: { direction: ZoomDirection; token: number } | null;
-  /** Supplies viewport controls to the workspace's floating toolbar. */
   hud?: (controls: CanvasHudControls) => ReactNode;
-  /** Rings the objects a pending agent patch touches. */
   overlay?: ModelOverlay | null;
   diagnostics?: DiagnosticIndex;
   onOpenIssues?: (issues: readonly SensorIssue[]) => void;
@@ -149,12 +133,10 @@ interface CanvasViewportProps {
   traceHop?: ConvertLayoutInput['traceHop'];
   readingRouteLabel?: string;
   onDispatchIntent?: (intent: CanvasAiIntent) => Promise<boolean>;
-  /** One camera target per completed agent turn, independent of selection. */
   frameRequest?: CanvasFrameRequest;
   onScopeChange?: (contextId: string | null) => void;
   onSelectNode: CanvasInteraction['onSelectNode'];
   onSelectEdge: CanvasInteraction['onSelectEdge'];
-  /** Reveal an authored edge before centering it, including folded contexts. */
   onClearSelection: () => void;
 }
 
@@ -162,7 +144,6 @@ export type CanvasViewTransform = Viewport;
 
 export type CanvasFocusRequest = {
   token: number;
-  /** Centre within the unobscured canvas when the dock is open. */
   aboveAiDock?: boolean;
   focusElement?: boolean;
 } & (
@@ -175,26 +156,20 @@ export type CanvasFocusRequest = {
 
 export type ZoomDirection = 'in' | 'out' | 'fit' | 'reset' | 'selection';
 
-/** What the background is drawn as. `none` leaves the model on plain paper. */
 export type CanvasGridStyle = 'dots' | 'lines' | 'none';
 
-/** What the floating island needs from the viewport it floats over. */
 export interface CanvasHudControls {
   zoom: number;
   zoomIn: () => void;
   zoomOut: () => void;
-  /** 1:1 at the centre of the stage. */
   resetZoom: () => void;
   fitToContent: () => void;
-  /** The paper the model sits on, switched from the island. */
   grid: CanvasGridStyle;
   onGridChange: (grid: CanvasGridStyle) => void;
-  /** True while the radar thumbnail is expanded. */
   minimapOpen: boolean;
   onToggleMinimap: () => void;
 }
 
-// Right-button panning must be listed explicitly; `true` does not enable it.
 const PAN_MOUSE_BUTTONS = [0, 1, 2];
 const noop = () => undefined;
 
@@ -202,19 +177,6 @@ const EDGE_TYPES = {
   fulfillmentEdge: FulfillmentEdge,
 } satisfies EdgeTypes;
 
-/**
- * The canvas, delegated.
- *
- * `evidence-canvas-interaction` still decides everything a modeler would call
- * the drawing: which Contexts exist, where a card sits, how a route turns. This
- * component only owns the viewport — pan, zoom, fit and the floating
- * furniture — which is the part React Flow has spent years making feel right on
- * a trackpad.
- *
- * The world coordinates are unchanged between the two, which is what makes the
- * delegation cheap: a node's position is the box the layout placed, and an edge
- * is the polyline the router returned.
- */
 export const CanvasViewport = (props: CanvasViewportProps) => (
   <ReactFlowProvider>
     <TooltipProvider>
@@ -306,7 +268,6 @@ const CanvasSurface = ({
   const overviewToolbarRef = useRef<HTMLDivElement>(null);
   const controls = useCanvasViewportControls();
 
-  // Register fold focus restoration and inspection cleanup before camera effects.
   const { collapsedContexts, onFoldAtButton } = useCanvasViewportFold({
     canvasRef,
     viewport,

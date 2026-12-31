@@ -822,8 +822,6 @@ describe('strict validation of story sources', () => {
     if (!('basedOn' in request)) throw new Error('Expected a request basis');
     for (const step of steps)
       if ('targetActorRef' in step) delete step.targetActorRef;
-    // The confirmation actor also signs; use the request actor only for the query
-    // by moving the cast check to a mixed story that issues just the contract.
     const reader = request.actorRef;
     story.cast = [{ roleRef: reader, name: '查阅人' }];
     const query = {

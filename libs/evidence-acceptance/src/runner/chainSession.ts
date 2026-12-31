@@ -16,9 +16,7 @@ import { webUrl } from './webUrl.js';
 
 type Executor = ReturnType<typeof createFlowExecutor>;
 export type CallReceipt = Awaited<ReturnType<Executor['run']>> & {
-  /** Transport started but did not return a usable response. */
   resultUnknown?: true;
-  /** Identity of the executed request, not the currently selected caller. */
   roleLabel?: string;
 };
 export type ChainInvocation = {
@@ -32,7 +30,6 @@ export type ChainTarget =
   | {
       mode: 'backend';
       baseUrl: string;
-      /** An alternate base URL, or null to use the in-process contract stub. */
       stubMap?: Record<string, string | null>;
     };
 
@@ -179,8 +176,6 @@ export async function startChainSession(
       await stubs.close();
       invocationSignal.throwIfAborted();
     }
-    // A race can reject while sibling requests are still settling. Capture
-    // the step's own outcome so a late failure cannot affect the next step.
     let outcome = { lostResponse: false };
     const executor = createFlowExecutor(
       subject,
@@ -393,8 +388,6 @@ export async function startChainSession(
           await replacement.close();
           signal.throwIfAborted();
         }
-        // Publish ownership before awaiting cleanup: an IPC stop during reset
-        // must close the replacement, not the retiring listener a second time.
         const retired = active;
         active = replacement;
         receipts.clear();

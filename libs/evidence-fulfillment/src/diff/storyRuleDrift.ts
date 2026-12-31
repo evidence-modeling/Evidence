@@ -5,7 +5,6 @@ import {
   type ScenarioEvaluation,
 } from '../scenario/scenarioStudio.js';
 
-/** Compare actual derivation results with authored expectations, including inherited inputs. */
 export function derivationDiagnostics(model: DomainModelDocument) {
   const targets = new Map(
     model.rules.flatMap((rule) =>
@@ -35,7 +34,6 @@ export function derivationDiagnostics(model: DomainModelDocument) {
     try {
       evaluations = evaluateScenario(model, story.id);
     } catch {
-      // Incomplete drafts can have a missing work object or fork. Strict validation locates it.
       return [];
     }
     return evaluations.flatMap((evaluation) => {

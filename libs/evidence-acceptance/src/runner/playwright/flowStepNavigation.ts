@@ -70,12 +70,12 @@ export function createFlowStepNavigation(
     if (!dependenciesPassed(step)) return;
     try {
       const url = navigate(step);
-      if (!options.interactive || allowedAddress(url, step))
-        return routeAddress(url, step.contextRef).address.href;
+      return !options.interactive || allowedAddress(url, step)
+        ? routeAddress(url, step.contextRef).address.href
+        : undefined;
     } catch {
-      // A missing or malformed affordance is not runnable.
+      return undefined;
     }
-    return undefined;
   }
 
   function refreshDependents(step: SuiteStep) {
@@ -93,8 +93,6 @@ export function createFlowStepNavigation(
         address(next)
       )
         continue;
-      // The last dependency to pass need not be the link source. Read
-      // the original source's Location when the dependent step is ready.
       const upstream = responseOf(navigation.fromStepRef);
       if (!upstream?.headers.has('location')) continue;
       const source = stepOf(navigation.fromStepRef);
@@ -124,14 +122,12 @@ export function createFlowStepNavigation(
         }
       } catch (error) {
         if (error instanceof MockTargetError) throw error;
-        // Missing or forbidden discovery leaves the downstream step locked.
       }
       discovered.delete(next.ref);
     }
   }
 
   function invalidate(refs: readonly string[]) {
-    // Keep the affordance for the first invalidated step so it can be retried.
     for (const ref of refs) if (ref !== refs[0]) discovered.delete(ref);
   }
 

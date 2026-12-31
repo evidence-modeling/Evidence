@@ -17,7 +17,6 @@ export function ChainJson({
   value: unknown;
   label?: string;
 }) {
-  // Match JSON tokens on the serialized text so selecting the code preserves the exact payload.
   const tokens = json(value).split(
     /("(?:[^"\\]|\\.)*"(?:[ \t]*(?=:))?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b)/g,
   );

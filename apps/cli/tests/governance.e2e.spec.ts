@@ -124,7 +124,6 @@ it('selects baseline and incremental flows and records pending and unchanged DoD
   try {
     for (const [gate, flows] of [
       ['regression', ['payment']],
-      // The new deposit ledger is now discoverable on the agreement response in both stories.
       ['dod', ['deposit', 'payment']],
     ] as const) {
       const red = await run(
@@ -145,7 +144,6 @@ it('selects baseline and incremental flows and records pending and unchanged DoD
       const attempted = steps.filter(
         (step: { skipped: boolean }) => !step.skipped,
       );
-      // A failed smoke run prevents the later selected flow from starting.
       expect(attempted).toMatchObject([
         { flow: flows[0], status: 404, passed: false },
       ]);
@@ -166,7 +164,6 @@ it('selects baseline and incremental flows and records pending and unchanged DoD
       '--tier',
       'rule_counterexample',
       '--allow-pending',
-      // The empty 404 is also OpenAPI drift, which is separately blocking.
       '--allow-drift',
     );
     expect(pending.code, pending.stderr).toBe(0);
@@ -286,7 +283,6 @@ it('accepts an additive deposit contract and blocks new required caller fields',
   const unowned = await invoke(['diff', ...published, '--format', 'json']);
   expect(unowned.code).toBe(1);
   expect(unowned.stderr).toContain('OPENAPI_BASELINE_UNOWNED');
-  // The model identity is readable, but the draft cannot be compiled.
   writeFileSync(manifest, JSON.stringify({ id: owner.id }));
   const service = await invoke(['diff', ...published, '--format', 'json']);
   expect(service.code, service.stderr).toBe(0);

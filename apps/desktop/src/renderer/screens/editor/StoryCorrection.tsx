@@ -160,8 +160,6 @@ function CorrectionForm({
       setAllowed(false);
       setSaving(false);
     }
-    // requestEdit adopts the acknowledged revision before resolving. The
-    // revision-keyed form may already be gone; verification belongs to the reader.
     onSaved();
   }
 

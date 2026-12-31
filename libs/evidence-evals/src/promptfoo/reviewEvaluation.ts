@@ -12,8 +12,6 @@ import {
   reviewCase,
 } from '../localRegression/reviewCases.js';
 
-// A19 depends on a concurrent host edit and a pending approval. Its deterministic
-// case controls both; asking Pi to simulate that race would not exercise it.
 const liveCaseId = z.enum(liveReviewCaseIds);
 
 export async function runReviewEvaluation(
@@ -45,7 +43,6 @@ export async function runReviewEvaluation(
       signal?.throwIfAborted();
       const after = await workspace.snapshot();
       const events = handle.workbench.snapshot().events;
-      // The host's decision emits another finish event without a model reply.
       const reply = events.findLast(
         (event) => event.kind === 'task.finished' && event.answer !== undefined,
       );

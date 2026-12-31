@@ -29,7 +29,6 @@ export const MODEL_MANIFEST_PATH = 'model.json';
 
 export const MODEL_STORY_SOURCE_TREES = { story: 'stories' } as const;
 
-/** JSON under these trees is diagnosed, never treated as writable source. */
 export const RETIRED_MODEL_STORY_TREES = [
   'business-stories',
   'domain-stories',
@@ -38,7 +37,6 @@ export const RETIRED_MODEL_STORY_TREES = [
   'journeys',
 ] as const;
 
-/** Trees that hold model sources and are therefore rewritten by the adapter. */
 export const MODEL_SOURCE_TREES = [
   'entities',
   'relationships',
@@ -52,11 +50,9 @@ const storyTree = MODEL_STORY_SOURCE_TREES.story;
 const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
 const retiredStoryTrees: readonly string[] = RETIRED_MODEL_STORY_TREES;
 
-/** Sibling trees that are not model sources; the adapter never rewrites them. */
 export const MODEL_NON_SOURCE_TREES = ['generated'] as const;
 
 export interface ModelSourceFile {
-  /** POSIX-style path relative to the model root. */
   path: string;
   content: string;
 }
@@ -70,19 +66,15 @@ export interface ModelSourceIssue {
 export interface ModelSourceParseResult {
   document: DomainModelDocument;
   issues: ModelSourceIssue[];
-  /** Actual model-root-relative paths keyed by source document ID. */
   sourcePaths: ReadonlyMap<string, string>;
 }
 
 export interface SerializeOptions {
-  /** Sort object keys so the same document always produces the same bytes. */
   sortKeys?: boolean;
-  /** Existing model-root-relative paths to retain for surviving source IDs. */
   sourcePaths?: ReadonlyMap<string, string>;
 }
 
 export interface ParseOptions {
-  /** Run static FM checks after parsing and append their findings. */
   validate?: boolean;
 }
 
@@ -143,7 +135,6 @@ const relativePathFor = (item: ModelItem): string => {
   return `${MODEL_SOURCE_TREES[2]}/rule--${slug}.json`;
 };
 
-/** A bundle and a directory have the same single source of authored stories. */
 export function parseSourceDocument(input: unknown): DomainModelDocument {
   if (!isRecord(input)) throw new Error('Expected a model source object');
   const { entities, relationships, stories } = input;
@@ -169,7 +160,6 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
     } as DomainModelDocument);
   }
   const document = DomainModelDocumentSchema.parse(source);
-  // JsonObjectSchema checks opaque samples without cloning them.
   document.stories = copyStories(document.stories);
   assertAuthoredStoryLinks(document);
   return document;
@@ -181,7 +171,6 @@ interface NamedItem {
   sortKey: string;
 }
 
-/** Deterministic, collision-free file names for a set of model sources. */
 export const modelSourcePaths = (
   items: readonly ModelItem[],
   existingPaths?: ReadonlyMap<string, string>,
@@ -265,7 +254,6 @@ const sortKeysDeep = (value: unknown): unknown => {
   );
 };
 
-/** Pretty JSON with a trailing newline, matching the on-disk FM convention. */
 export const stringifyModelJson = (
   value: unknown,
   options: SerializeOptions = {},
@@ -278,11 +266,6 @@ export const stringifyModelJson = (
     ) ?? 'null'
   }\n`;
 
-/**
- * Projects a document onto the `.evidence/model/` file layout.
- *
- * The manifest comes first, followed by each source collection in a stable order.
- */
 export function serializeDomainModel(
   document: DomainModelDocument,
   options: SerializeOptions = {},
@@ -323,13 +306,6 @@ export function serializeDomainModel(
   return files;
 }
 
-/**
- * Parses a set of source files into a document.
- *
- * File-level problems (bad JSON, unknown document type, duplicate ids, missing
- * manifest) and story source contract violations are always reported as issues;
- * `validate: true` additionally runs the static FM checks.
- */
 export function parseModelSourceFiles(
   files: readonly ModelSourceFile[],
   options: ParseOptions = {},

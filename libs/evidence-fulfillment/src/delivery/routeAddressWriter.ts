@@ -23,7 +23,6 @@ import {
 
 const singletonConflict = fixedProblem('state.conflict');
 
-/** Read the child endpoint regardless of the relationship's arrow direction. */
 export const childShape = (
   graph: DomainGraph,
   parent: string,
@@ -54,7 +53,6 @@ export type RouteLocation = {
   itemPath: string;
   shape: RouteAddress['shape'];
   parameterEntityRefs: Record<string, string>;
-  /** Includes singleton parents whose IDs do not occur in the URI. */
   ancestors: readonly string[];
 };
 
@@ -193,7 +191,6 @@ export function createRouteAddressWriter(
               )
                 return [];
               const target = graph.getEntity(edge.targetRef);
-              // The address carries the selected channel alternative, if any.
               if (
                 isChannelEvidence(target) &&
                 graph
@@ -293,7 +290,6 @@ export function createRouteAddressWriter(
   ) => {
     const parentRef = entrance.ancestors.at(-1)!;
     const item = entrance.shape === 'singleton';
-    // Branches between the same entity types can have distinct addresses.
     const disambiguator = breachBranch
       ? `-${breachBranch.relationshipRef}`
       : '';

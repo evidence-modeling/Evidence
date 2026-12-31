@@ -23,7 +23,7 @@ export function compileStoryPolling(
   for (const [index, step] of steps.entries()) {
     if (step.status !== 202) continue;
     const read = readRoutes.get(step.route.entityRef);
-    if (!read) continue; // A 202 alone does not publish a polling resource.
+    if (!read) continue;
     const detailNavigation = navigationOf(read!.id);
     const results = detailNavigation.links
       .filter(({ rel }) => rel === 'ev:result')

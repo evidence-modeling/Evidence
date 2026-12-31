@@ -15,7 +15,6 @@ import { rehearsePlan, type StoryRehearsalOptions } from './rehearseStory.js';
 
 export type { ScenarioEvaluation } from './graphScenario.js';
 
-/** Raw step observations, including rejections even when the story expects them. */
 export function evaluateScenario(
   model: DomainModelDocument,
   flowId: string,
@@ -43,7 +42,6 @@ export function evaluateScenario(
     },
     plan,
     ({ scene, step }, { dispatch, status, response }, issue) => {
-      // Missing bindings and samples have no operation response to report.
       if (status === undefined) return;
       const ref = canonicalStepRef(scene.id, step.id);
       const observed: ScenarioEvaluation = {

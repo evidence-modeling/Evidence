@@ -25,7 +25,6 @@ export interface ModelVersion {
   digest: string;
 }
 
-/** Diagnostic metadata only. Authority always comes from the executing host. */
 export const CommandOriginSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('eml'),
@@ -46,12 +45,10 @@ export type StoryInputField = Pick<AttributeAST, 'name'> &
   Partial<Pick<AttributeAST, 'label' | 'valueType' | 'timeRole'>>;
 
 export interface PlanDiagnostic {
-  /** Absent only when the plan envelope itself has no valid origin. */
   origin?: CommandOrigin;
   code: string;
   message: string;
   candidates?: string[];
-  /** Private context for a required value on the rejected authored step. */
   storyInput?: {
     storyId: string;
     stepId: string;
@@ -62,8 +59,6 @@ export interface PlanDiagnostic {
   };
 }
 
-/** New objects are named in their enclosing business context. Existing ones
- * must be confirmed by stable ID, never by a potentially ambiguous label. */
 export type ConfirmedIdentity = string | { label: string; context: string };
 export interface RepresentationGrant {
   representative: ConfirmedIdentity;
@@ -77,7 +72,6 @@ export interface PlanScope {
   grants?: readonly RepresentationGrant[];
 }
 
-/** Supplied by the session's caller, never serialized into a plan or inferred from origin. */
 export interface PlanExecutionScope extends PlanScope {
   allowHostCommands?: boolean;
 }
@@ -109,8 +103,6 @@ export const VariationKindSchema = z.enum([
 ]);
 export type VariationKind = z.infer<typeof VariationKindSchema>;
 
-/** Initial capability declarations are part of creating a fresh role, not a
- * grant to modify an existing role's operation contract. */
 export type AuthoringEntityCreation =
   | Exclude<EntityCreation, { category: 'role' }>
   | (Extract<EntityCreation, { category: 'role' }> & {
@@ -124,13 +116,10 @@ export interface ReferenceOutcome {
   notes: string;
 }
 
-/** A reference is an existing UUID or an earlier creation's business key.
- * Only a model session can bind the latter to a permanent UUID. */
 export type AuthoringCommand =
   | {
       op: 'create';
       entity: AuthoringEntityCreation;
-      /** A nested domain Thing references its parent instead of becoming a root. */
       parentRef?: string;
     }
   | {
@@ -138,7 +127,6 @@ export type AuthoringCommand =
       kind: RelationshipAST['kind'];
       sourceRef: string;
       targetRef: string;
-      /** Resolve only against this Request, including rules created earlier in the plan. */
       outcome?: ReferenceOutcome;
     }
   | {
@@ -187,7 +175,6 @@ export type AuthoringCommand =
 export interface PlannedCommand<C extends ChangeCommand = ChangeCommand> {
   command: C;
   origin: CommandOrigin;
-  /** Source IDs and sourceId#stepId for author_sources. */
   stepOrigins?: Record<string, CommandOrigin>;
 }
 
@@ -200,7 +187,6 @@ export interface ChangePlan<C extends ChangeCommand = ChangeCommand> {
   affectedFlows: string[];
 }
 
-/** Compiler output cannot contain host-only operations, even with a forged origin. */
 export type AuthoringPlan = ChangePlan<AuthoringCommand>;
 
 export const MAX_PLAN_OPERATIONS = 512;

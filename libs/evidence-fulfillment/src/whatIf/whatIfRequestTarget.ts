@@ -44,7 +44,6 @@ export function resolveWhatIfRequestTarget(
   };
   if (lookBack) {
     const ancestors = new Set(step.basedOn);
-    // A proof can depend on its request through a confirmation or another proof.
     for (let i = steps.length - 1; i >= 0; i--) {
       const prior = steps[i]!;
       if (prior.sequence < step.sequence && ancestors.has(prior.ref))

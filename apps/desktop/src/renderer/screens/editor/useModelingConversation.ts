@@ -104,7 +104,7 @@ function rememberTask(storage: string, task: Task) {
       );
     }
   } catch {
-    /* Keep prompts in memory only. */
+    return;
   }
 }
 
@@ -140,7 +140,6 @@ function continuationScope(
   const { label, review, selection, batchId, sentenceDiscussion } = context;
   let readOnly = context.readOnly;
   let target = review?.target;
-  // A button authorizes one turn, not future edits typed into the conversation.
   if (target?.kind === 'assumption') {
     target = { kind: 'assumption', id: target.id };
   } else if (target?.kind === 'dispute' && target.supplement) {
@@ -243,16 +242,12 @@ export function summarizeModelingTurn(
   const blockers = decisions.pending.filter((block) => {
     if (block.reason !== 'invalid') return true;
     if (!finished || finished.sequence < block.sequence) return false;
-    // Older retained activities lacked IDs for failures. Keep that history
-    // without claiming a repair or showing each attempt as a current blocker.
     const id = blockedOperation(block);
     return (
       (finished.status !== 'completed' && block === decisions.pending.at(-1)) ||
       (!!id && identifiedInvalid.has(operationAtBase(block, id)))
     );
   });
-  // Approval still uses the task's single live proposal. Unknown operations
-  // stay independently visible and can be verified by their original ref.
   const blocked =
     blockers.findLast((event) => event.proposal) ??
     blockers.findLast((event) => event.operationRef) ??
@@ -384,7 +379,6 @@ export function useModelingConversation(
   const [decision, setDecision] = useState<ReceiptAnchor>();
   const refreshTask =
     useRef<(id: string, recoveringStart?: boolean) => Promise<void>>(undefined);
-  // A task key binds an active grant, not the read-only conversation archive.
   const storage = `modeling-task:${handle}`;
   const [task, setTask] = useState<Task | undefined>(() => {
     try {
@@ -438,7 +432,6 @@ export function useModelingConversation(
       factsRevision?: number;
     }
   >(undefined);
-  // Going back to an earlier selection restores text, not the old precheck.
   useLayoutEffect(() => {
     submittedEml.current = undefined;
   }, [
@@ -518,7 +511,6 @@ export function useModelingConversation(
       discardBusinessEdit();
       clearDraft();
       const { events, sequence, taskId } = streamRef.current;
-      // Even a refusal arriving after progress cannot rule out a write.
       const started = events.at(-1)?.turnId === turn.id;
       const rejected = refused && !started;
       setStartFailure({
@@ -614,7 +606,6 @@ export function useModelingConversation(
         }
         const receivedThrough = streamRef.current.sequence;
         streamRef.current = restoreModelingEvents(streamRef.current, snapshot);
-        // Only newly recovered events from a locally started turn can land.
         for (const event of streamRef.current.events) {
           if (event.sequence > receivedThrough) noteLocalEvent(event);
         }
@@ -698,7 +689,6 @@ export function useModelingConversation(
       const event = parsed.data;
       const next = receiveModelingEvent(streamRef.current, event);
       if (next.gap) {
-        // A snapshot can recover receipts, not an offer to start a new write.
         discardBusinessEdit();
         if (pending.size >= 96) pending.delete(pending.keys().next().value!);
         if (event.kind !== 'assistant.draft')
@@ -827,7 +817,6 @@ export function useModelingConversation(
     !sourceReadOnly &&
     (!readingSelection ||
       sameReviewSelection(task?.selection, readingSelection));
-  // Returning to a selection can restore its text, never an old write grant.
   const grantChanged =
     !!task &&
     (task.mode !== mode ||
@@ -837,7 +826,6 @@ export function useModelingConversation(
   useLayoutEffect(() => {
     if (!task || task.revoked || !grantChanged || restoring.current === task)
       return;
-    // Keep the task ID for verification and refusal, not for new approvals.
     const revoked = { ...task, revoked: true };
     taskRef.current = revoked;
     setTask(revoked);
@@ -1024,14 +1012,11 @@ export function useModelingConversation(
     readAfterSave = !engineering &&
       (requestedMode === 'W' || action.kind === 'undo'),
   ) {
-    // Reading a field cannot authorize an ordinary edit or an EML submission.
-    // A dedicated review command carries its own revision-bound target.
     if (
       (sourceReadOnly || (sourceField && !context?.review)) &&
       (requestedMode === 'W' || action.kind === 'undo')
     )
       return false;
-    // Don't start an edit whose approval would already be out of scope.
     if (
       requestedMode === 'W' &&
       context?.review?.target.kind === 'gap' &&
@@ -1155,8 +1140,6 @@ export function useModelingConversation(
           });
     starting.current = true;
     const turnId = crypto.randomUUID();
-    // Only the user's own words can be proposed for a fresh write. A quoted
-    // source is context, never an instruction, even on an editable step.
     if (
       !engineering &&
       requestedMode === 'R' &&
@@ -1218,7 +1201,6 @@ export function useModelingConversation(
     };
     setRequests((previous) => [...previous.slice(-95), request]);
     if (nextTask !== task) {
-      // Keep the previous exchange readable, but never replay it under a new grant.
       const previous = streamRef.current.events;
       if (previous.length)
         setArchive((history) => [...history, ...previous].slice(-96));
@@ -1249,7 +1231,6 @@ export function useModelingConversation(
         )
           return;
         const detail = cause instanceof Error ? cause.message : String(cause);
-        // Only explicit runtime refusals prove the write never started.
         const rejected =
           /\b(?:READ_ONLY|MODELING_SCOPE_CHANGED|MODELING_CLIENT_LIMIT|MODELING_TASK_CANCELLED|MODELING_TASK_UNAVAILABLE|CLI_BUSY|FRAME_TOO_LARGE|PROPOSAL_PENDING|TURN_ID_REUSED|task\.busy|task\.closed|grant\.invalid|grant\.revoked)$/.test(
             detail,
@@ -1274,7 +1255,6 @@ export function useModelingConversation(
       !sameReviewSelection(edit.selection, selection)
     )
       return false;
-    // begin invalidates the suggestion synchronously before sending one fresh W.
     return begin(
       { kind: 'prompt', text: edit.text, expectedBase: edit.base },
       'W',

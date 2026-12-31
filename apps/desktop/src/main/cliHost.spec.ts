@@ -338,7 +338,6 @@ it('serializes two windows and the MCP bridge while blocking standalone writers'
       expectedRevision: 0,
       operationId: 'manual-write',
     };
-    // Electron IPC can still receive a method name outside the typed contract.
     await expect(
       supervisor.invoke(
         1,

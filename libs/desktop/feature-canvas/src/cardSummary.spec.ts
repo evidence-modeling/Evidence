@@ -79,7 +79,6 @@ describe('business card summaries', () => {
       label: '供应方企业',
       total: 1,
     });
-    // A contract states both sides by its roles; a badge would name only one.
     expect(
       summaries.get('35f8cb1d-50ea-5a11-a3d0-20b967bfd12a')!.partyBadge,
     ).toBeNull();

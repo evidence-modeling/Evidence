@@ -26,8 +26,6 @@ import { loadPaymentFixture } from '../../tests/support/fulfillmentExamples.js';
 vi.mock(import('../extensions.js'), async (original) => {
   const extensions = await original();
   const { descriptor } = nativeAcceptanceValidator;
-  // The production inventory rejects a reduced validator at composition. Use a
-  // separate registry here to exercise the runner's capability failure report.
   const acceptanceExtensionRegistry = createExtensionRegistry({
     projectors: [],
     validators: [

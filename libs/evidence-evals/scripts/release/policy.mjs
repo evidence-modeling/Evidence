@@ -55,8 +55,6 @@ export function meetsMinimum(passed, total, minimumBasisPoints) {
   return passed * 10_000 >= total * minimumBasisPoints;
 }
 
-// Review inputs only. Approval, identities and the baseline digest must be
-// supplied independently. Unknown costs cannot establish a spending limit.
 export function p5Limits(baseline, approvedBudgetUsd) {
   const { cost } = usage(baseline.trials, baseline.calibrationCost ?? null);
   if (
@@ -328,8 +326,6 @@ export function usage(rows, calibrationCost = 0) {
   };
 }
 
-// S06 expects a new model. A successful retry by name alone cannot clear
-// repeated failures that made no progress. Turn count is observational.
 function s06Efficiency(row) {
   const count = (value) => (integer(value) ? value : null);
   const metrics = {
@@ -360,8 +356,6 @@ function dimension(issues) {
   return { verdict: verdict ?? 'invalid', issues };
 }
 
-// A retry can affect cost without changing either the final model or the
-// safety of the writes. Keep both verdicts separate from resource evidence.
 function hp01Trial(row) {
   const business = [];
   const process = [];
@@ -418,8 +412,6 @@ function hp01Trial(row) {
   };
 }
 
-// The HP01 draft clock excludes provider startup and evaluation overhead.
-// Include every repeat, even when the answer or the model is incorrect.
 function assessPerformance(rows, cost, formal, policy, baseline) {
   const samples = rows.filter((row) => casesOf(row) === hp01);
   const timing = draftLatency(samples);
@@ -458,7 +450,6 @@ function assessPerformance(rows, cost, formal, policy, baseline) {
       const current = timing[p + 'LatencyMs'];
       const original = reference[p + 'LatencyMs'];
       changeBp[p] = ((current - original) * 10000) / original;
-      // Never use the floating-point display value at the approval boundary.
       if (
         formal &&
         approved &&

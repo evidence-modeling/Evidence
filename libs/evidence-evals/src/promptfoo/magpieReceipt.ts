@@ -24,8 +24,6 @@ function count(value: string) {
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
-// Scoped keys can hide both routing headers and replace the response model
-// with a group alias. Only use the actual route from this run's own ledger.
 function matchesRoute(
   row: Record<string, string>,
   response: ProviderResponse,
@@ -63,8 +61,6 @@ function matchesRoute(
   );
 }
 
-// The local usage export also contains unrelated accounts. Only retain the
-// matched response digest and the accounting fields needed for verification.
 export async function magpieReceipt(
   response: ProviderResponse,
   read = usageCsv,
@@ -124,8 +120,8 @@ export async function magpieReceipt(
         costUsd: Number(row.cost_usd),
       };
     }
+    return undefined;
   } catch {
-    // Never surface CLI errors or raw rows. A missing receipt blocks formal use.
+    return undefined;
   }
-  return undefined;
 }

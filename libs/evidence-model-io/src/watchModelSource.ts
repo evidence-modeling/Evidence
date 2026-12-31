@@ -11,7 +11,6 @@ import {
 const DEFAULT_DEBOUNCE_MS = 200;
 
 export interface ModelWatcher {
-  /** Initial discovery is complete; existing files never trigger onChange. */
   readonly ready: Promise<void>;
   close(): Promise<void>;
 }
@@ -32,12 +31,6 @@ const within = (parent: string, file: string) => {
   );
 };
 
-/**
- * Chokidar v4 takes real paths, not globs. Watch the parent so replacing or
- * creating the entire model root is observable, pruning unrelated trees before
- * traversal. Retired JSON is watched so its introduction or removal updates
- * source diagnostics, even though it can no longer be written by the adapter.
- */
 export const watchModelSource = (
   source: string,
   onChange: (paths: readonly string[]) => void,
@@ -58,7 +51,6 @@ export const watchModelSource = (
   const relevant = (file: string): boolean =>
     explicit.has(file) ||
     isModelInputPath(path.relative(target, file).split(path.sep).join('/'));
-  // Watch an existing ancestor even before first save creates .evidence/model.
   let watchRoot = path.dirname(target);
   while (!existsSync(watchRoot) && path.dirname(watchRoot) !== watchRoot)
     watchRoot = path.dirname(watchRoot);
@@ -69,7 +61,6 @@ export const watchModelSource = (
     atomic: true,
     awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 50 },
     ignored: (file, stats) => {
-      // Chokidar may probe missing parents up to the nearest existing ancestor.
       if (
         within(file, target) ||
         [...explicit].some((extra) => within(file, extra))

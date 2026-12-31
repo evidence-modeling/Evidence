@@ -17,8 +17,6 @@ interface RecordedInputs {
   delivery?: DeliverySource;
 }
 
-/** Capture only the resources bound at this issuance, including their current
- * delivery write. A later command may refresh the same aggregate again. */
 function recordedInputs(
   command: DispatchCommand,
   runtime: FulfillmentRuntime,
@@ -60,8 +58,6 @@ function recordedInputs(
   };
 }
 
-/** A bound request can depend on live resources, captures and earlier calls.
- * Fork immediately before its actual dispatch, not from a detached template. */
 export function sceneSimulation(
   document: DomainModelDocument,
   plan: StoryExecutionPlan,
@@ -117,8 +113,6 @@ export function sceneSimulation(
       ? {
           ref,
           fork(through) {
-            // Only a recorded downstream trial needs future command inputs. Its
-            // receipts are never imported into the request's causal snapshot.
             if (through && !instances.has(through) && !record(through).passed)
               throw Error('STEP_NOT_FOUND');
             const runtime = prefix!.fork();

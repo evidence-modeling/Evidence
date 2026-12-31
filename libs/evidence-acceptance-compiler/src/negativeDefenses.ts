@@ -24,7 +24,6 @@ import type {
 
 interface NegativeDefenseEvidence {
   readonly id: string;
-  /** The check and its source can have different routes. */
   readonly occurrence?: AcceptanceOccurrence;
   readonly sourceOccurrence?: AcceptanceOccurrence;
   readonly status: number;
@@ -136,7 +135,6 @@ export function negativeDefensesOf(
   return acceptanceReviewOf(...args).negativeDefenses;
 }
 
-/** Share a single compilation between defenses and the live Bruno preview. */
 export function acceptanceReviewOf(
   document: DomainModelDocument,
   routes: readonly DeliveryRoute[],
@@ -255,7 +253,6 @@ export function acceptanceReviewOf(
       negativeDefenses: Object.fromEntries(byRoute),
     };
   } catch (error) {
-    // The live contract can still be reviewed while a draft fails acceptance compilation.
     if (
       !(error instanceof DomainModelValidationError) &&
       !(

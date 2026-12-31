@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
-// eslint-disable-next-line @nx/enforce-module-boundaries -- Exercise the real CLI entry point from this cross-surface test.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { dispatch } from '../../../cli/src/router';
 import { procurementReviewRoot } from '../../tests/fixtures/storyLensCutover';
 import { agentClient } from '../preload/agent';
@@ -478,7 +478,6 @@ it('D5: keeps CLI and Desktop implementation context in parity across all four v
   let restored: typeof edited;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    // The copied stories omit the derived total. Keep them valid after deletion.
     await request('model.apply', {
       sessionId,
       operationId: 'allow-deleting-moved-rule',
@@ -531,8 +530,6 @@ it('D5: keeps CLI and Desktop implementation context in parity across all four v
     if (view.status !== 'available' || view.audience !== 'full')
       throw Error('Expected the restored full view');
     restored = view;
-    // A context preview must not flush the pending undo. The standalone CLI
-    // still sees the saved deletion until the explicit flush below.
     const cliPending = await queryCli(target, 'full');
     expect(cliPending.status, cliPending.stderr.join('\n')).toBe(0);
     const pending = JSON.parse(cliPending.stdout[0]!);

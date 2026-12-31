@@ -24,7 +24,6 @@ export class ModelTransactionUnknownError extends Error {
   }
 }
 
-// Hidden from model scans/exports and matched by the workspace's *.stage-* ignore rule.
 export const transactionDirectory = (root: string) =>
   path.join(root, '.model.stage-transaction');
 
@@ -67,8 +66,6 @@ export function readIdleTransactionToken(root: string): string | undefined {
 }
 
 export function syncDirectory(directory: string): void {
-  // Node cannot open and flush directory handles on Windows; file data is
-  // still flushed there and the atomic renames survive process interruption.
   if (process.platform === 'win32') return;
   const fd = openSync(directory, 'r');
   try {

@@ -39,7 +39,6 @@ export interface FlowPrefixProgress {
   readonly rehearsalRange?: { fromStep: number; toStep: number };
 }
 
-/** Downstream compilers may supply their exact result without creating a reverse dependency. */
 export interface FlowReadinessInput {
   readonly storyId: string;
   readonly compiledPrefixLength: number;

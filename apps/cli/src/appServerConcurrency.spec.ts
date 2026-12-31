@@ -154,7 +154,6 @@ it('delivers a response when local work delays the first write turn', async () =
   try {
     const response = { jsonrpc: '2.0', id: 1, result: snapshot('A') };
     const sent = writer.write(response);
-    // Let the writer dequeue the frame, without yielding to setImmediate.
     await Promise.resolve();
     vi.advanceTimersByTime(40);
     await sent;
@@ -173,9 +172,7 @@ it('delivers a response when local work delays the first write turn', async () =
 it('drops a stalled write lane after a bounded deadline', async () => {
   const stalled = new Writable({
     highWaterMark: 1,
-    write() {
-      /* no reader */
-    },
+    write: () => undefined,
   });
   const writer = new BoundedWriter(stalled, 20);
   const lost = vi.fn();
@@ -195,9 +192,7 @@ it('drops a stalled write lane after a bounded deadline', async () => {
 
 it('bounds the output queue even before the pipe starts draining', async () => {
   const stalled = new Writable({
-    write() {
-      /* no reader */
-    },
+    write: () => undefined,
   });
   const writer = new BoundedWriter(stalled);
   const writes = Array.from({ length: 129 }, () =>
@@ -220,9 +215,7 @@ it.each([
   'shares the output limit with stalled ordinary responses ($frames reserved frames)',
   async ({ frames, responseBytes, accepted }) => {
     const stalled = new Writable({
-      write() {
-        // Keep the first frame pending while the other responses queue.
-      },
+      write: () => undefined,
     });
     const writer = new BoundedWriter(stalled);
     const release = writer.reserve(frames, frames * CHUNK_BYTES);

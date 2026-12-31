@@ -1498,7 +1498,6 @@ it('remembers only successful CLI creates and opens and preserves starter files'
       ).name,
     ).toBe('saved on quit');
 
-    // A destroyed renderer may still have an in-flight detach at app quit.
     expect(await open()).toMatchObject({ success: true });
     const closing = vi.mocked(host.close);
     closing.mockClear();

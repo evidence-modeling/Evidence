@@ -5,13 +5,6 @@ import {
 } from '@evidence/schema';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 
-/**
- * How the value of one key data item is established.
- *
- * This vocabulary is the authority behind the key data ledger: the inspector,
- * the ledger and the sensors classify an item with it, so a green inspector never
- * hides a decision owed downstream.
- */
 const labels = {
   derived: '派生规则（Derived）',
   'capability-output': '能力操作输出',
@@ -28,16 +21,9 @@ const labels = {
 export type KeyDataSourceKind = keyof typeof labels;
 export const KEY_DATA_SOURCE_LABELS = { ...labels };
 
-/** True when the business decision is still owed for this item. */
 export const isKeyDataDecisionOwed = (kind: KeyDataSourceKind): boolean =>
   kind === 'needs-decision';
 
-/**
- * Classifies one key data item from the modeled object alone.
- *
- * Pure by design: the same inputs always produce the same bucket, so the
- * inspector, the ledger and the sensors agree.
- */
 export const classifyKeyDataSource = (
   entity: Pick<EntityAST, 'category' | 'kind'>,
   attribute: Pick<

@@ -31,7 +31,6 @@ import type {
 
 export { getProjectExampleUrl, hasProjectExample } from './projectExamples.js';
 
-/** IPC channels shared by the main process and the preload bridge. */
 export const EVIDENCE_IPC_CHANNELS = {
   workspaceSettingsGet: 'evidence:settings:workspace-get',
   workspaceSettingsUpdate: 'evidence:settings:workspace-update',
@@ -66,7 +65,6 @@ export const EVIDENCE_IPC_CHANNELS = {
   openDocumentation: 'evidence:project:open-documentation',
 } as const;
 
-/** Identifies a read against the workspace currently bound to this window. */
 export interface WorkspaceRevisionQuery {
   readonly rootPath: string;
   readonly revision: number;
@@ -83,9 +81,7 @@ export interface EvidenceDesktopApi {
   chainDebug: EvidenceChainDebugApi;
   projects: {
     showOpenDialog: () => Promise<OpenProjectDialogResult>;
-    /** Picks the workspace root directory for a new project. */
     showCreateDialog: () => Promise<CreateProjectDialogResult>;
-    /** Writes a starter model to `targetPath` and remembers the project. */
     create: (input: CreateProjectInput) => Promise<CreateProjectResult>;
     startDraft: (input: StartDraftInput) => Promise<CreateProjectResult>;
     readSource: (root: string | null) => Promise<LocalSource>;
@@ -95,9 +91,7 @@ export interface EvidenceDesktopApi {
     ) => Promise<true | LocalSource>;
     onSourceChanged: (listener: (source: LocalSource) => void) => () => void;
     saveDraft: (input: SaveDraftInput) => Promise<SaveDraftResult>;
-    /** Starter templates the dashboard offers, with their real counts. */
     listTemplates: () => Promise<ProjectTemplatesResult>;
-    /** Opens a pinned reference example from the dashboard. */
     openExample: (archetypeId: string) => Promise<void>;
     open: (
       rootPath: string,
@@ -131,7 +125,6 @@ export interface EvidenceDesktopApi {
     }>;
     openDashboard: () => Promise<void>;
     openEditorWindow: (rootPath: string) => Promise<void>;
-    /** Read-only authoring preview; it never triggers disk sync. */
     deliveryLivePreview: (
       input: WorkspaceRevisionQuery,
     ) => Promise<LiveDeliveryResult>;
@@ -150,16 +143,12 @@ export interface EvidenceDesktopApi {
       listener: (status: ArtifactStatus) => void,
     ) => () => void;
   };
-  /** Incremental business walkthrough and isolated What-If sandbox. */
   story: EvidenceStoryApi;
-  /** Pi agent, sensors and patch application. */
   agent: EvidenceAgentApi;
-  /** MCP bridge status and the renderer side of external tool requests. */
   mcp: EvidenceMcpApi;
   system: {
     platform: NodeJS.Platform;
     toggleWindowMaximize: () => Promise<boolean>;
-    /** Resolve an OS-backed DOM File in the sandboxed preload. */
     getPathForFile: (file: File) => string;
   };
 }

@@ -45,8 +45,6 @@ function mapRoleInputs(
   });
 }
 
-/** A generated presentation consists of one direct call per prerequisite and root.
- * Build it from the targets' original input names, not their expanded instances. */
 function presentation(
   document: DomainModelDocument,
   root: string,
@@ -108,7 +106,6 @@ export function compositionBindings(
   };
 }
 
-/** Execution plans are built from the owning story. Only the owner can be edited. */
 export function storyCompositions(
   document: DomainModelDocument,
 ): CompositionPlan[] {
@@ -129,7 +126,6 @@ export function storyCompositions(
       ),
     });
   }
-  // Rename previews also project Immer drafts, which structuredClone rejects.
   return plans.length
     ? (JSON.parse(JSON.stringify(plans)) as CompositionPlan[])
     : plans;

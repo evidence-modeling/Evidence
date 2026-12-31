@@ -38,7 +38,6 @@ export interface ApiSensorOutcome {
   diff: ContractComparison | null;
 }
 
-/** Read-only analysis. Reprojection never acknowledges or repairs a contract. */
 export const checkNativeApiSensor = async ({
   currentDocument,
   baseDocument,
@@ -76,7 +75,6 @@ export const checkNativeApiSensor = async ({
     (route) => ({ route }),
   );
   const covered = new Set(candidateRoutes.map(({ route }) => route.entityRef));
-  // Roles and participants are not automatically public CRUD resources.
   const active = new Set<string>();
   for (const plan of selectStoryPlans(index.document, { rootsOnly: true }))
     for (const row of plan.rows) active.add(row.entityRef);

@@ -23,7 +23,6 @@ const fixture = (body) =>
   </script>
 `);
 
-// Explicit browser test; no workspace, desktop, FFmpeg, or network required.
 test('records real input and clipped geometry across a same-tab navigation', async (t) => {
   const temp = await mkdtemp(path.join(tmpdir(), 'recording-coordinates-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
@@ -68,7 +67,6 @@ test('records real input and clipped geometry across a same-tab navigation', asy
       await remove.waitFor({ state: 'detached' });
       pointerTime = await page.evaluate(() => window.lastClick);
 
-      // A mark can reveal a real offscreen target but cannot invent a click.
       await mark(button('Scroll target'), 'scrolled');
       await assert.rejects(
         mark(remove, 'missing'),
@@ -176,7 +174,6 @@ test('records real input and clipped geometry across a same-tab navigation', asy
     /Remove me|Scroll target|Activate|Synthetic|data:text/,
   );
 
-  // The first-frame time base survives a document change and preserves input timing.
   const elapsed = (clicks[1].time - clicks[0].time) * 1000;
   assert.ok(Math.abs(elapsed - (keyboardTime - pointerTime)) < 0.01);
 
@@ -189,7 +186,6 @@ test('records real input and clipped geometry across a same-tab navigation', asy
     signal: AbortSignal.timeout(5000),
   });
   d.page = page;
-  // Intentional failure exercises shot-scoped diagnostics before encoding.
   await assert.rejects(
     d.shot('switched-page', async () => {
       await d.mark(button('Corner'), 'current tab');

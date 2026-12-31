@@ -49,7 +49,6 @@ export const ResourceOperationSchema = z.strictObject({
 });
 export type ResourceOperation = z.infer<typeof ResourceOperationSchema>;
 
-// Execution representation for a story scoped to one aggregate.
 export const ResourceProgramSchema = z.strictObject({
   id: DomainIdSchema,
   title: z.string().regex(/\S/u),

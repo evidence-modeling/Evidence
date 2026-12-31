@@ -18,7 +18,6 @@ const widths = {
     'h-(--spacing-settings-modal-height) max-w-(--spacing-settings-modal-width) gap-0 overflow-hidden p-0',
 };
 
-/** Workbench.pen form dialogs share chrome without changing other overlays. */
 export const WorkbenchDialog = ({
   size,
   open = true,
@@ -64,8 +63,6 @@ export const WorkbenchDialog = ({
             event.preventDefault();
         }}
         onOpenAutoFocus={(event) => {
-          // The app also opens these dialogs from shortcuts and shared state,
-          // so there is no Radix DialogTrigger to restore focus to.
           const active = document.activeElement;
           invoker.current = active instanceof HTMLElement ? active : null;
           const content = event.target;

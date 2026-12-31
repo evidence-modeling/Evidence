@@ -4,18 +4,8 @@ import {
   type ApiNetworkNode,
 } from './hypermedia/network.js';
 
-/**
- * The findings an API projection reports.
- *
- * Three severities carry three different promises, and the exit status depends
- * on them: an `error` means the design contradicts the model or the contract, a
- * `gap` means the question is still open and a reviewer has to decide, and a
- * `warning` is advice. A gap is not a failure — but it is not a pass either.
- */
-
 export type DiagnosticSeverity = 'error' | 'gap' | 'warning';
 
-/** Which part of the design a gap is asking about. */
 export type DiagnosticCategory =
   | 'business'
   | 'design'
@@ -29,7 +19,6 @@ export interface Diagnostic {
   targetRef?: string;
   location?: string;
   relatedRefs?: readonly string[];
-  /** Stable key a reviewer tracks a gap by until it is resolved. */
   gapKey?: string;
   category?: DiagnosticCategory;
 }
@@ -66,7 +55,6 @@ export const gapDiagnostic = (
   category,
 });
 
-/** Reports print `relatedRefs` as an array and drop absent optional fields. */
 export const diagnosticToJson = (
   diagnostic: Diagnostic,
 ): Record<string, unknown> => {
@@ -90,11 +78,9 @@ export const diagnosticToJson = (
   return result;
 };
 
-/** True when any finding blocks delivery. */
 export const hasErrors = (diagnostics: readonly Diagnostic[]): boolean =>
   diagnostics.some((diagnostic) => diagnostic.severity === 'error');
 
-/** Contract comparison can proceed when the only errors concern navigation. */
 export const hasContractErrors = (
   diagnostics: readonly Diagnostic[],
 ): boolean =>
@@ -103,15 +89,9 @@ export const hasContractErrors = (
       severity === 'error' && code !== 'API_OVERLAY_BROKEN_CHAIN',
   );
 
-/** Stable text for one finding, used to dedupe without collapsing variants. */
 const identityOf = (diagnostic: Diagnostic): string =>
   JSON.stringify(diagnosticToJson(diagnostic));
 
-/**
- * Removes duplicates and orders findings by severity, code, target then message.
- *
- * The order is part of the output so repeated runs produce identical diagnostics.
- */
 export const normalizeDiagnostics = (
   diagnostics: readonly Diagnostic[],
 ): Diagnostic[] => {
@@ -137,8 +117,6 @@ export const normalizeDiagnostics = (
       }
     }
 
-    // Findings that agree on every sorted field still have to print in a fixed
-    // order, so the identity breaks the tie rather than set iteration order.
     return identityOf(left).localeCompare(identityOf(right));
   });
 };

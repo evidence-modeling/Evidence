@@ -111,7 +111,6 @@ export function gradeContractNotice(
       metadata,
       checks.contractNotice,
     );
-    // Attribute the creation to its saved receipt, even after a failed first attempt.
     const authorized = events.slice(turnEnds[0], turnEnds[1]);
     const receipt = authorized.find((event) => {
       if (

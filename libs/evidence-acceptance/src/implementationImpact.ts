@@ -70,7 +70,6 @@ function usesCurrentSliceContract(snapshot: Snapshot): boolean {
   );
 }
 
-/** Live and published snapshots compare semantic facts through the same old/new dependency closure. */
 export function compareImplementationImpact(
   before: Snapshot | undefined,
   after: Snapshot,
@@ -153,7 +152,6 @@ export function compareImplementationImpact(
   }
   const roots = direct.map(({ sliceKey }) => sliceKey);
   const affected = new Set(roots);
-  // Traverse each graph separately. Mixing edges from different revisions can invent paths.
   for (const graph of [oldEntries, newEntries]) {
     for (const key of reverseImplementationClosure(graph.values(), roots))
       affected.add(key);

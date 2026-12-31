@@ -105,7 +105,6 @@ function selectField(
   const attributes = owner.attributes ?? [];
   const key = match === 'key-or-label' ? normalizedFieldName(name) : name;
   let attribute = attributes.find((candidate) => candidate.name === key);
-  // A display label never shadows a stable key, even if the key has the wrong type.
   if (!attribute && match === 'key-or-label') {
     for (const candidate of attributes) {
       if (candidate.label !== name) continue;
@@ -264,7 +263,6 @@ const comparisonOperators = {
   Or: '||',
 } as const;
 
-/** Render only compiler-selected CEL operators, stored attribute names and literals. */
 function lower(
   plan: PlanBuilder,
   pos: Position,
@@ -272,7 +270,6 @@ function lower(
   target?: DefinitionField,
   continueAfterDeadline = false,
 ) {
-  // This explicit decision keeps the obligation open, not a constant guard.
   if (
     continueAfterDeadline &&
     expression.kind === 'literal' &&

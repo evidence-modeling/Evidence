@@ -213,8 +213,6 @@ export function materializeStoryProgram(
           step.callStack[0].slotStepId === slot,
       );
       if (!returned) continue;
-      // The provider's return is the authored scene slot. Keep the other
-      // provider steps private to this materialized instance.
       returns.set(slot, returned);
       refs.set(returned.ref, slot);
       refs.set(slot, slot);
@@ -228,7 +226,6 @@ export function materializeStoryProgram(
           ('evidenceRef' in step ? step.evidenceRef : step.entityRef),
       );
     }
-    // Bare names refer to local outputs, never to an input with the same name.
     const local = (ref: string) => refs.get(ref) ?? ref;
     const convert = (step: ResolvedStoryStep): Operation => {
       const id = refs.get(step.ref)!;
@@ -311,7 +308,6 @@ export function materializeStoryProgram(
         steps.push(convert(resolved));
         position++;
       } else if (item.operation === 'read' || item.operation === 'list') {
-        // Prerequisites (and their fixtures) precede the first authored query.
         while (lineage.steps[position] && !stopAt.has(lineage.steps[position]!))
           steps.push(convert(lineage.steps[position++]!));
         const read = item.operation === 'read';
@@ -354,7 +350,6 @@ export function materializeStoryProgram(
           'query_prerequisite_unavailable',
           'Unknown prerequisite anchor ' + anchor,
         );
-      // Expand a provider's lineage before truncating; a suffix cannot contribute outputs.
     }
     const issuesHere = steps.some((step) => step.operation === 'issue');
     const sources = new Map<string, string | null>();
@@ -370,8 +365,6 @@ export function materializeStoryProgram(
         sources.set(key + '#' + name, ref);
         if (story.prerequisites?.length === 1) sources.set(name, ref);
       } else if (!alias && !sourceRef.includes('/')) {
-        // An alias creates a private subtree. Only unaliased ancestors
-        // publish qualified outputs to this query, never bare step IDs.
         sources.set(sourceRef, sources.has(sourceRef) ? null : ref);
       }
     }
@@ -400,8 +393,6 @@ export function materializeStoryProgram(
             (step) => step.operation === 'read' || step.operation === 'list',
           )
         ) {
-          // A composition can establish query context, but cannot expose a
-          // provider's private output as a step of the composition itself.
           for (const child of nested) {
             const qualify = (ref: string) =>
               ref.startsWith('input.') ? ref : prefix + '.' + ref;
@@ -536,7 +527,6 @@ export function materializeStoryProgram(
     }
   }
   for (const call of calls) {
-    // Bind only within the selected invocation.
     schedule({ ...call, bindings: { ...call.bindings } });
     if (reached) break;
   }

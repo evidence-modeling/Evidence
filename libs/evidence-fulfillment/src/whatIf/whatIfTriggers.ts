@@ -63,7 +63,6 @@ export interface WhatIfTriggerEvaluation {
     readonly result: boolean;
     readonly description?: string;
   }[];
-  /** A native verdict can stand even when this scene cannot supply a CEL decision. */
   readonly unevaluatedRules?: readonly {
     readonly ruleId: string;
     readonly label: string;
@@ -71,7 +70,6 @@ export interface WhatIfTriggerEvaluation {
   }[];
   readonly attempts?: readonly WhatIfAttempt[];
   readonly completionGap?: WhatIfCompletionGap;
-  /** Recorded steps that still succeeded before the recomputed decision failed. */
   readonly adjudication?: {
     readonly stepRef: string;
     readonly acceptedStepRefs: readonly string[];
@@ -96,7 +94,6 @@ type BoundField = {
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-// Incomplete models and ambiguous examples can still be played and edited.
 function whenEvaluable<T>(read: () => T): T | undefined {
   try {
     return read();
@@ -105,7 +102,6 @@ function whenEvaluable<T>(read: () => T): T | undefined {
   }
 }
 
-/** Resolve a single bound field, including macro aliases and money subunits. */
 function boundField(
   graph: DomainGraph,
   rule: RuleAST,
@@ -141,7 +137,6 @@ function boundField(
   return undefined;
 }
 
-/** Resolve fields nested inside collection macros such as map(...).sum(). */
 function boundFields(
   graph: DomainGraph,
   rule: RuleAST,
@@ -192,7 +187,6 @@ function belowTarget(
     return;
   const n = Number(target);
   if (!Number.isFinite(n)) return;
-  // One unit at the precision shown by the threshold (one subunit for money).
   const [mantissa, exponent = '0'] = String(n).split('e');
   const precision = Math.max(
     0,
@@ -232,7 +226,6 @@ function timeTriggers(
   const instant = new Date(alreadyLate ? latest + day : nextDay);
   const late = instant.toISOString();
   if (validateTypedValue(late, 'timestamp')) return [];
-  // A clock-dependent derivation can move the deadline as the sandbox advances.
   const lateTrial = scenario.apply({ asOf: late });
   const deadline = whenEvaluable(lateTrial.requestDeadline);
   if (!deadline?.overdue) return [];
@@ -352,7 +345,6 @@ function deficitTrial(
       ? `只有 ${actual}，少于约定的 ${agreed}`
       : '略低于约定金额';
   const label = source.field.label.replace(/最小(?:货币)?单位/gu, '');
-  // With no recorded delivery, use an amount that satisfies the comparison as a control.
   let normal = source.value ?? target;
   if (source.value === undefined && strictMinimum)
     normal =
@@ -368,7 +360,6 @@ function deficitTrial(
   };
 }
 
-/** Follow modeled derivations, not display labels or names of business fields. */
 function* derivationInputs(
   graph: DomainGraph,
   root: BoundField,
@@ -415,8 +406,6 @@ function lowerQuantity(
 ): number | string | undefined {
   if (probe(nearest) === 'shortfall') return nearest;
   if (integer) {
-    // A surplus may absorb the smallest decrease. Try lower amounts without
-    // treating a rejected receipt as evidence of a quantity shortfall.
     let low = 0n;
     let high = BigInt(nearest) - 1n;
     while (low <= high) {
@@ -528,7 +517,6 @@ function derivedDeficit(
   return undefined;
 }
 
-/** Only offer a counterexample if changing that single field flips the whole rule. */
 function fieldTriggers(
   graph: DomainGraph,
   step: FlowStepTrace,
@@ -720,7 +708,6 @@ function timeBreach(
   return { kind: category, deadline: deadline.value, expectedItems };
 }
 
-/** Evaluate every decision against the same causal snapshot, without changing the trace. */
 export function evaluateWhatIfTrigger(
   graph: DomainGraph,
   trace: WhatIfTraceInput,

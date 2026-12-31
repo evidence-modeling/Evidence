@@ -5,7 +5,6 @@ import {
 } from '@evidence/model-core';
 import type { ProjectTemplateMeta } from '@evidence/desktop-contracts/projects';
 
-// This is the only editorial choice. Unfeatured archetypes remain discoverable.
 const featured = [
   'goods-procurement',
   'content-subscription',

@@ -22,7 +22,6 @@ export interface StoryFork {
   step: FlowStepTrace;
 }
 
-/** A modeled remedy may predate its story or belong to another example of the same request. */
 export function modeledStoryOutcomes(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
@@ -44,7 +43,6 @@ export function modeledStoryOutcomes(
   );
 }
 
-/** Attach each direct child to its parent's authored step, even for repeated work objects. */
 export function storyForks(
   flows: readonly FlowScenarioTrace[],
   current: FlowScenarioTrace,

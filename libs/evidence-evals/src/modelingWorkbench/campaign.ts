@@ -340,8 +340,6 @@ async function runColumnOnce(
     const revisions = division
       ? division.afterBase.revision - division.beforeBase.revision
       : 0;
-    // Every extra invalid division attempt counts conservatively. Different
-    // malformed envelopes are not a loophole for equivalent retries.
     const attempted =
       division?.result.attemptedTools.filter((name) => name === 'execute')
         .length ?? 0;
@@ -364,7 +362,7 @@ async function runColumnOnce(
     try {
       gateway = await model.gateway(runId);
     } catch {
-      /* Missing evidence is a blocking report, never zero usage. */
+      gateway = undefined;
     }
     return {
       findings,
@@ -385,7 +383,7 @@ async function runColumnOnce(
   });
 }
 
-/** @public Runs fresh workspaces, not cache hits or a replayed Promptfoo transcript. */
+/** @public */
 export async function runWorkbenchCampaign(input: {
   workspace: WorkspaceAdapter;
   model: ModelAdapter;
@@ -420,8 +418,6 @@ export async function runWorkbenchCampaign(input: {
       findings.length > 0 &&
       findings.every(({ status }) => status === 'passed'),
   );
-  // Artifact-only C09 evidence must be signed off in the cutover session.
-  // This host runs neither Electron nor the final distributable.
   return {
     kind: 'model' as const,
     passed: correctness && performance.passed,

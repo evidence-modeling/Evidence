@@ -8,22 +8,13 @@ import {
 } from '@evidence/model-core';
 import { readStableModelRoot } from '@evidence/model-io';
 
-/**
- * Reads a model root once for every sensor.
- *
- * The document and its digest come from the same model files, including stories.
- */
 export interface ModelSources {
   model: DomainModelDocument;
-  /** Problems found while reading the sources, as `path: message`. */
   sourceIssues: readonly string[];
-  /** `sha256:...` of the managed source bytes or the in-memory document. */
   digest: string;
-  /** Re-reads the digest so a source changing mid-check invalidates the result. */
   rereadDigest: () => Promise<string>;
 }
 
-/** Reads a model directory. */
 export const loadModelSources = async (
   modelRoot: string,
 ): Promise<ModelSources> => {
@@ -52,7 +43,6 @@ export const modelSourcesFromDocument = (
 
 export interface NativeFmCheckOptions {
   scopeRefs?: readonly string[];
-  /** Skip the second read; only the desktop's debounced run does that. */
   detectInputChange?: boolean;
 }
 
@@ -61,12 +51,6 @@ export interface NativeFmCheckOutcome {
   traceability: TraceabilityDocument;
 }
 
-/**
- * Runs the consistency check and, when asked, the scope completeness check.
- *
- * The traceability document is returned beside the report because the key data
- * audit reads the same lineage: computing it twice would let the two disagree.
- */
 export const runNativeFmCheck = async (
   sources: ModelSources,
   options: NativeFmCheckOptions = {},

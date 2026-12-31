@@ -724,7 +724,6 @@ describe('managed AI settings', () => {
     const form = model.closest('form');
     if (!form) throw Error('Expected the custom endpoint form');
     await act(async () => {
-      // JSDOM does not implement the native Enter submission default action.
       fireEvent.submit(form);
     });
     expect(api.saveCustomEndpoint).not.toHaveBeenCalled();

@@ -56,7 +56,7 @@ function resolveSuggestedPath(baseDir: string, name: string) {
       safeName + (suffix === 1 ? '' : '-' + suffix),
     );
     try {
-      lstatSync(rootPath); // Files and dangling symlinks also occupy the name.
+      lstatSync(rootPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
         return { rootPath, baseDir };
@@ -137,7 +137,6 @@ export function registerProjectIpc({
   );
   const chosen = new WeakMap<WebContents, string>();
   const destination = new WeakMap<WebContents, string>();
-  // Automation can grant direct children of its own isolated directory at launch.
   function granted(root: string) {
     if (!workspaceParent || !path.isAbsolute(workspaceParent)) return false;
     try {
@@ -407,7 +406,6 @@ export function registerProjectIpc({
   ipcMain.handle(
     EVIDENCE_IPC_CHANNELS.openDashboard,
     ({ sender, senderFrame }) => {
-      // The editor window exists even when opening its workspace failed.
       if (
         !senderFrame ||
         senderFrame !== sender.mainFrame ||

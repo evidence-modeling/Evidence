@@ -129,7 +129,6 @@ export function createContractContextOperator(
   };
 }
 
-/** Give an unresolved context role a contract while preserving its existing socket bindings. */
 export function expandContextRoleOperator(
   document: DomainModelDocument,
   {
@@ -269,7 +268,6 @@ export const roleifyConfirmationMutator = (
 
   let socket: Exclude<RoleifyConfirmationIntent['socket'], { mode: 'auto' }>;
   if (requested.mode === 'auto') {
-    // Do not repurpose a socket solely because the same provider plays it.
     const matching = new Set<string>();
     for (const { targetRef } of approved) {
       const role = document.entities.find(({ id }) => id === targetRef);

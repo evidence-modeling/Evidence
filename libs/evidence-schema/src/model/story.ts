@@ -14,7 +14,6 @@ import {
 } from '../primitives/json.js';
 import { vocabularyIds } from '../primitives/vocabulary.js';
 
-/** A bare fact ID belongs to the story which authored the reference. */
 export const canonicalStepRef = (storyId: string, stepRef: string): string =>
   stepRef.includes('#') ? stepRef : `${storyId}#${stepRef}`;
 
@@ -42,9 +41,7 @@ const uniqueTexts = z
     'must contain unique non-empty strings',
   );
 
-/** Local fact ID or canonical `storyId#id` across story dependencies. */
 export const StoryStepIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u);
-/** An unambiguous local step or a complete call/lineage occurrence, scoped by root story. */
 export const StoryTargetIdSchema = z
   .string()
   .regex(
@@ -101,7 +98,6 @@ export const StoryKindSchema = z.enum(
   STORY_KINDS as unknown as [StoryKind, ...StoryKind[]],
 );
 
-/** Explicit lineage anchor declaring where a branch story diverges from its parent. */
 export const StoryForkAnchorSchema = z
   .object({
     storyId: DomainIdSchema,
@@ -113,7 +109,6 @@ export const StoryForkAnchorSchema = z
   .strict();
 export type StoryForkAnchor = z.infer<typeof StoryForkAnchorSchema>;
 
-/** A read-only domain data seed available before the story begins. */
 export const StoryFixtureASTSchema = z
   .object({
     id: StoryStepIdSchema,
@@ -147,7 +142,6 @@ export const StoryCastSchema = z
   })
   .describe('本例中担当指定角色的人或机构的显示名。省略时显示角色称谓。');
 
-/** Fixed-duration shifts of the rehearsal clock, in days and time units. */
 export const StoryTimeShiftPattern =
   /^([+-]?)P(?=\d+D|T\d)(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d{1,3})?)S)?)?$/u;
 
@@ -174,7 +168,6 @@ export type StoryInstanceOverrides = z.infer<
   typeof StoryInstanceOverridesSchema
 >;
 
-/** Unmarked story material is not an assertion of historical authenticity. */
 export const StoryProvenanceSchema = z.literal('simulation');
 export type StoryProvenance = z.infer<typeof StoryProvenanceSchema>;
 
@@ -197,7 +190,6 @@ export const storyStepError: z.core.$ZodErrorMap = (issue) => {
   return `Unrecognized keys ${issue.keys.join(', ')} on ${step}. Move UI checks to downstream tests and remove observations. Use expect for HTTP results and role permissions or read operations for business access.`;
 };
 
-/** One Domain Storytelling sentence bound to formal evidence facts and HTTP assertions. */
 export const StoryStepASTSchema = z.strictObject(
   {
     id: StoryStepIdSchema,
@@ -214,7 +206,6 @@ export const StoryStepASTSchema = z.strictObject(
     uses: StoryLocalBindingsSchema.optional(),
     deniedActorRefs: StoryDeniedActorsSchema.optional(),
     values: JsonObjectSchema.default({}),
-    // Fact sequence is independent of positions occupied by indexed queries.
     sourcePosition: StorySourcePositionSchema.optional(),
     narration: StoryNarrationSchema.optional(),
     pathParameters: storyPathParameters.optional(),
@@ -227,13 +218,10 @@ export type StoryStepAST = z.infer<typeof StoryStepASTSchema>;
 export const StoryInputSlotSchema = z.strictObject({
   id: StoryStepIdSchema,
   entityRef: EntityIdSchema,
-  // A distinct execution ID is needed when an input and a local output share a name.
   sourceId: StoryStepIdSchema.optional(),
 });
 export type StoryInputSlot = z.infer<typeof StoryInputSlotSchema>;
 
-// Narrative activities can describe work without emitting a new evidence fact.
-// Anchors are local step IDs so a change in sequence never retargets a note.
 export const StoryActivitySchema = z.strictObject({
   id: StoryStepIdSchema,
   actor: nonEmptyText,

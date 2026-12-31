@@ -75,7 +75,6 @@ export function useWorkbenchSearch({
   const storySearchIndex = useMemo(
     () =>
       buildStorySearchIndex({
-        // Show matches for the current story before its template or other callers.
         sources:
           sources.plan && sources.plan !== sources.plans[0]
             ? [

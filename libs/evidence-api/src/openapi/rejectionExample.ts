@@ -11,7 +11,6 @@ interface AssertedField {
   value: unknown;
 }
 
-/** Only materialize values the story asserts. A sparse array or wildcard remains a JSONPath assertion. */
 function assertedBody(
   assertions: Record<string, unknown> | undefined,
 ): unknown {

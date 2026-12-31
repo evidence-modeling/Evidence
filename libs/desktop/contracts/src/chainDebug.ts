@@ -46,7 +46,6 @@ export interface EvidenceChainDebugApi {
   stopSession(id: string): Promise<void>;
 }
 
-/** Opens a step in the drawer. Invocations remain a separate user action. */
 export type ChainStepOpenIntent = {
   stepRef: string;
   sequence: number;

@@ -9,7 +9,6 @@ import type { FlowNavigatorTreeRow } from './FlowNavigatorStoryTree';
 
 export type SourceStory = Story;
 
-// Keep execution targets for expansion, never as additional destinations.
 export function storyNavigation(
   plans: readonly StoryExecutionPlan[] | undefined,
   stories: readonly IssuanceProgram[],
@@ -25,7 +24,6 @@ export function storyNavigation(
     if (!breach || plan.source.kind === 'breach_branch')
       authored.push(plan.source);
   }
-  // A projection must never compete with its source row.
   const available = (id: string) => !byId.has(id);
   const byContext = new Map<string, FlowNavigatorTreeRow[]>();
   const projected = new Set<string>();

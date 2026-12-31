@@ -1127,7 +1127,6 @@ describe('EditorScreen', () => {
       const environment = await drawer.findByRole('button', {
         name: `配置联调环境：${target}`,
       });
-      // jsdom does not implement the native dialog methods.
       const dialog = drawer.getByRole<HTMLDialogElement>('dialog', {
         hidden: true,
       });
@@ -2098,7 +2097,6 @@ describe('EditorScreen', () => {
       expectArchived();
 
       checked(revision);
-      // Keep the UI focused on the failed upstream step when retrying.
       expect(drawer.getByLabelText('请求 URL')).toHaveTextContent('/contracts');
       expect(invoke).toHaveBeenCalledTimes(1);
       fireEvent.click(await drawer.findByRole('button', retry));
@@ -2407,8 +2405,6 @@ describe('EditorScreen', () => {
         ),
       ).toHaveStyle({ height: '64px' }),
     );
-    // Undo has no history to walk, and the hub reports that instead of the
-    // header, which no longer carries a greyed-out history button.
     fireEvent.keyDown(window, { key: 'K', metaKey: true });
     expect(await screen.findByRole('option', { name: /撤销/ })).toHaveAttribute(
       'aria-disabled',

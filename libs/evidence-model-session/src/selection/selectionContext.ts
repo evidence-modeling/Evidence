@@ -87,7 +87,6 @@ function describeEdge(graph: DomainGraph, relationship: RelationshipAST) {
   };
 }
 
-/** Describe the ordered selection against a single graph snapshot. */
 export function describeSelectionContext(
   graph: DomainGraph,
   selection: ModelSelection,
@@ -135,7 +134,6 @@ export type SelectionOperator = OperatorCommand<
   'upsert_relationships' | 'upsert_entities' | 'roleify_and_invert_dependency'
 >;
 
-/** Operations whose endpoints are fully identified by this ordered selection. */
 export function selectionOperators(
   graph: DomainGraph,
   entities: readonly EntityAST[],
@@ -285,7 +283,6 @@ export function selectionOperators(
   return candidates;
 }
 
-/** The current entity, including its surrounding business relationships. */
 export const selectedEntityDetails = (
   graph: DomainGraph,
   selection: ModelSelection,

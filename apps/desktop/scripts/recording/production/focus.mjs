@@ -59,10 +59,6 @@ function viewportChanged(previous, current) {
   );
 }
 
-// The visual viewport describes the *visible* CSS span, already divided by
-// visual zoom. Fitting that span into the raw raster accounts for recording
-// resolution and DPR without applying either twice. A scrollbar may reduce
-// one CSS dimension without changing the raster; never stretch that axis.
 function sourceGeometry(action, width, height, fail) {
   const { viewport: view, pointer, visibleRect, rect } = action;
   if (
@@ -158,7 +154,6 @@ function after(items, frame, key = 'frame') {
   return low;
 }
 
-// Native Canvas camera values use sine ease-in-out: zero speed at both ends.
 function ease(t) {
   return (1 - Math.cos(Math.PI * t)) / 2;
 }
@@ -168,8 +163,6 @@ function cameraBeats(marks, clicks, base, scale, markZoom, lastFrame) {
   for (const mark of marks) {
     if (mark.frame >= mark.end) continue;
     const beat = beats.at(-1);
-    // Overlapping marks often identify related figures. Keep them framed
-    // together rather than panning from label to value and back.
     if (beat && mark.frame < beat.end) {
       beat.box = union(beat.box, mark.box);
       beat.end = Math.max(beat.end, mark.end);
@@ -180,8 +173,6 @@ function cameraBeats(marks, clicks, base, scale, markZoom, lastFrame) {
     const next = after(beats, click.frame);
     const previousMark = next > 0 ? beats[next - 1] : undefined;
     const nextMark = beats[next];
-    // Zoom into an unmarked click only when there is room to approach and
-    // retreat. Never hold its pre-click geometry over the resulting screen.
     const frame = Math.max(
       click.frame - CAMERA_TRAVEL,
       click.segmentStart,
@@ -210,7 +201,6 @@ function cameraBeats(marks, clicks, base, scale, markZoom, lastFrame) {
   }));
 }
 
-/** Plan overlays in cut-local frames; recorded time is relative to the source. */
 export function planFocus(cut, { width, height, overlays = true }) {
   const { id, source, inFrame, outFrame, focus } = cut;
   const { scene, shot, actions = [] } = source;
@@ -297,8 +287,6 @@ export function planFocus(cut, { width, height, overlays = true }) {
       );
     previousTime = time;
     if (kind === 'mark') markNumber++;
-    // Each output frame represents its right-open time bin. A click in the
-    // final bin still belongs to this cut, but one at the out-point does not.
     const frame = Math.floor(time * FPS + 1e-8) - inFrame;
     if (frame < 0 || frame >= length) continue;
     const viewChanged = viewportChanged(previousView, viewport);
@@ -464,7 +452,6 @@ export function planFocus(cut, { width, height, overlays = true }) {
         };
         targets.push(ring);
       }
-      // A click samples the control before activation, not the new screen.
       if (age === 0) {
         const rect = project(press.box);
         if (rect) targets.push(rect);

@@ -9,7 +9,6 @@ type Path = PropertyKey[];
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Array positions stay visible to CLI/disk adapters; objectId is for UI selection. */
 const formatPath = (path: Path): string =>
   path.reduce<string>(
     (result, part) =>
@@ -104,7 +103,6 @@ const structuralCode = (
   return 'document.shape';
 };
 
-/** Keep the business diagnostic contract separate from Zod's versioned issue codes. */
 export const mapZodIssues = (
   issues: readonly $ZodIssue[],
   input: unknown,

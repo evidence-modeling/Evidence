@@ -31,7 +31,6 @@ function receiptAst(expression: string) {
   }
 }
 
-/** Stable identity for equivalent business stages expressed as the same CEL subtree. */
 export function receiptExpressionKey(expression: string): string | undefined {
   const ast = receiptAst(expression);
   return ast && expressionKey(ast);
@@ -43,7 +42,6 @@ type OperandLabel = (
   member?: string,
 ) => string | undefined;
 
-/** Display a subset of evaluated CEL and name identical, separately evaluated stages. */
 export function storyReceiptFormula(
   expression: string,
   operand: OperandLabel,

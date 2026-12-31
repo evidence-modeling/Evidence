@@ -7,7 +7,6 @@ import type { SuiteStep } from '@evidence/acceptance-compiler';
 import { boundValueExpression, responseExpression } from './expressions.js';
 import { entries, literal } from './literals.js';
 
-/** Bruno runs collection tests before request tests with sequential scripts. */
 export const contractChecks = String.raw`test("Real service target (no X-Evidence-Mock)", function () {
   expect(res.getHeader("x-evidence-mock") == null).to.equal(true);
 });
@@ -218,8 +217,6 @@ export function checks(
       continue;
     }
     const json = literal(expected, step.ref);
-    // Bru parses assert keys up to the first colon and interpolates/trim strings on
-    // the RHS. Use native Chai tests for any value that isn't unambiguous there.
     const native =
       expected === null ||
       typeof expected === 'boolean' ||
@@ -232,7 +229,6 @@ export function checks(
       asserted.add(expression);
     } else {
       const deep = expected !== null && typeof expected === 'object';
-      // JSON.parse preserves object keys such as __proto__ as data.
       checkValue(
         path,
         expression,

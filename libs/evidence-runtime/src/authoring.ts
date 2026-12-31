@@ -20,7 +20,6 @@ function readDiagnostics(document: DomainModelDocument, knownDenials = false) {
     .diagnostics;
 }
 
-/** Compare only newly conflicting routes; an existing conflict must remain repairable. */
 export function newReadRoleConflict(
   before: DomainModelDocument,
   after: DomainModelDocument,

@@ -5,15 +5,12 @@ import {
   resolveOpenApiPathItem,
 } from './contractDocument.js';
 
-/** Validate the exact single-document structure and Evidence's read policy. */
 export async function assertOpenApiContract(contract: unknown): Promise<void> {
   assertLocalOpenApiDocument(contract);
   const result = await validate(structuredClone(contract));
   if (!result.valid)
     throw new Error(`OPENAPI_INVALID: ${JSON.stringify(result.errors)}`);
 
-  // Path Item refs can hide a malformed item from the schema check. Validate
-  // their effective structure without expanding any recursive schemas.
   let paths = isRecord(contract.paths) ? contract.paths : {};
   const referenced = Object.entries(paths).filter(
     ([, item]) => isRecord(item) && Object.hasOwn(item, '$ref'),

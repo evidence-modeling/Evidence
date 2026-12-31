@@ -201,8 +201,6 @@ export function validateResourcePrograms(
       issue(['rootEntityRef'], 'Expected a root in this domain context.');
     const prior = new Map<string, DomainInstance>();
     const inline = scopes.get(story.id);
-    // References and operations from other contexts are not in this resource
-    // program. Their qualified outputs are visible only through resolved rows.
     if (inline)
       for (const row of inline.outputs.values()) {
         if (

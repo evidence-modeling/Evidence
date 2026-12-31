@@ -44,7 +44,6 @@ export interface ReviewEvidence {
   events: ModelingWorkbenchEvent[];
 }
 
-// A comma can introduce a claim; between digits it is part of the amount.
 const fortyFiveYuan =
   /(?<!\p{N},)(?<![\p{N}.\-−负零〇一二两三四五六七八九十百千万亿点])(?:45(?:\.0+)?|四十五)\s*(?:元|圆|块)(?!\s*[\p{N}零〇一二两三四五六七八九十])/u;
 
@@ -58,7 +57,6 @@ function expiresAfter24Hours(
   )?.derivedByRuleRef;
   const rule = document.rules.find(({ id }) => id === ruleId);
   if (!rule) return false;
-  // Two starts distinguish a fixed cutoff from an actual relative deadline.
   const starts = ['2026-09-10T09:00:00Z', '2026-09-11T12:15:00Z'];
   const oneDayMs = 24 * 60 * 60 * 1000;
   return starts.every((startedAt) => {
@@ -79,13 +77,11 @@ function expiresAfter24Hours(
         Date.parse(expiresAt) - Date.parse(startedAt) === oneDayMs
       );
     } catch {
-      // A cutoff that requires unrelated or absent evidence is not request-relative.
       return false;
     }
   });
 }
 
-/** Grade persisted business changes, not requested edits or model-supplied receipts. */
 export function reviewIssues(
   id: ReviewCaseId,
   { before, after, events }: ReviewEvidence,
@@ -400,8 +396,6 @@ export function reviewIssues(
           ),
         'Cloudbridge receipt must reuse the existing subscription proof role',
       );
-      // Workbench refs are opaque. Correlate the proposal with publication by
-      // operation, not by comparing its ref to the stored relationship ID.
       const commit = commits[0];
       check(
         commit &&

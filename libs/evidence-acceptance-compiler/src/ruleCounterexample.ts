@@ -44,8 +44,6 @@ export function ruleCases(model: DomainModelDocument): RuleCase[] {
   });
 }
 
-/** Calls supply the inputs of a bound template. A standalone case, in contrast,
- * belongs to its own root and must not be multiplied across callers. */
 export function sceneRuleCases(
   plan: StoryExecutionPlan,
   rules: readonly RuleCase[],
@@ -69,7 +67,6 @@ export function sceneRuleCases(
 
 const slug = (value: string) => encodeURIComponent(value).replace(/_/g, '%5F');
 
-/** A counterexample proves the named rule rejects the write at the selected prefix. */
 export function compileRuleRejection(
   { ruleRef, example, rejection }: RuleCase,
   source: AcceptanceStep,

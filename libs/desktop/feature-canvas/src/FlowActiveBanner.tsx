@@ -39,7 +39,6 @@ type SwitchableFlow = {
   actCount?: number;
 };
 
-/** Display values and intents only. Story traces and sandbox state stay outside the canvas. */
 export interface FlowPlaybackControls {
   cameraMode: CameraFollowMode;
   activeActLabel?: string;

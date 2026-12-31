@@ -66,7 +66,6 @@ function cnyPercentage(value: unknown, basisPoints: bigint) {
     throw new RangeError(
       'Percentage requires integer basis points in 0..10000',
     );
-  // The multiplication can exceed int64 even when the final amount fits in JSON.
   return cnyExactQuotient(cnyMinorUnits(value) * basisPoints, BASIS_POINTS);
 }
 
@@ -81,7 +80,6 @@ function uniqueKeys(values: readonly string[]) {
   return true;
 }
 
-// Register the exact operations in both the CEL checker and the CEL evaluator.
 export const royaltyFunctions: Parameters<
   Environment['registerFunction']
 >[0][] = [

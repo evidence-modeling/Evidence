@@ -11,7 +11,6 @@ export const unsupportedHistoryPart = {
   data: null,
 } as const;
 
-// Only assistant image parts go through assistant-ui's base64 URL validator.
 const assistantImageUrl =
   /^(data:image\/[^;,]+(?:;[^;,]+)*;base64,|https:\/\/|blob:)/i;
 
@@ -94,7 +93,6 @@ function mapChanged<T>(
   return changed ?? items;
 }
 
-/** Keep unsupported history visible without handing it to upstream renderers or copy. */
 export function readableMessage(
   message: ThreadMessageLike,
   dataPartNames?: readonly string[],

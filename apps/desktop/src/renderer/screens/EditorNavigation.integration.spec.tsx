@@ -76,8 +76,6 @@ async function openBusinessCompanion() {
 }
 
 describe('EditorScreen stage navigation', () => {
-  // The object list is virtualized. A viewport shim lets jsdom render rows for
-  // interaction tests. Packaged smoke covers geometry in Electron.
   beforeAll(() => {
     Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
       configurable: true,
@@ -1677,7 +1675,6 @@ describe('EditorScreen stage navigation', () => {
     read.mockClear();
     preview.mockClear();
     const requests = [vi.spyOn(api.projects, 'request'), preview, read];
-    // React Flow keeps the pan/zoom transform on its viewport element.
     const world = () =>
       container.querySelector('.react-flow__viewport') as HTMLElement;
 

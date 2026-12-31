@@ -176,8 +176,6 @@ describe('buildFmCheckReport', () => {
       scopeRefs: ['96f16a76-8ee3-583d-a94a-b482dd97066e'],
     });
 
-    // Pinned values for `--scope 96f16a76-8ee3-583d-a94a-b482dd97066e`: the digest and
-    // the summary are report contract, so they must not drift.
     expect(report).toMatchObject({
       valid: true,
       consistent: true,

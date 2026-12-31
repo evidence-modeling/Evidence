@@ -1,4 +1,3 @@
-// L0 Primitives
 export { digestBytes, digestCanonicalJson } from './primitives/digest.js';
 export {
   compareText,
@@ -58,7 +57,6 @@ export {
   decodeUriJsonPointerSegment,
 } from './primitives/jsonPointer.js';
 
-// L1 Model AST
 export * from './model/queryProgram.js';
 export {
   ResourceProgramSchema,

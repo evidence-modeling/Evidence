@@ -60,7 +60,6 @@ export function renameUbiquitousTerm(
     'gu',
   );
   const replace = (text: string) => text.replace(pattern, () => label);
-  // Only generated presentations mirror the source title. Custom scene titles are authored prose.
   function renameText(story: (typeof catalog)[number]) {
     const prior = story.title;
     story.title = replace(prior);

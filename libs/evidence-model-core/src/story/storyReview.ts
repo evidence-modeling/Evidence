@@ -67,7 +67,6 @@ export interface StoryReviewIndex {
   lineageOf(storyId: string): ResolvedStoryLineage | null | undefined;
 }
 
-/** An occurrence ref is unique only within its root, not across the catalog. */
 export function indexStoryReview(
   model: DomainModelDocument,
   graph = createDomainGraph(model),
@@ -213,7 +212,6 @@ export function indexStoryReview(
           lineage ? projectRehearsalFacts(graph, lineage) : null,
         );
       } catch {
-        // An unresolved draft cannot supply proof for a computed field.
         rehearsals.set(lineageId, null);
       }
     }
@@ -230,7 +228,6 @@ export function indexStoryReview(
   };
 }
 
-/** Read the proof value from the actual rehearsal receipt. */
 export function projectDisputeEvidenceChain(
   index: StoryReviewIndex,
   dispute: DisputePlayback,

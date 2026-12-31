@@ -55,7 +55,6 @@ export function validateStoryReview(
         ));
     check(known, storyId, [...path, 'storyId'], id);
     if (!known || stepId === undefined) return;
-    // Legacy assumptions may name a scene itself, including a narrative.
     if (
       kind === 'assumption' &&
       plan.composite &&
@@ -65,7 +64,6 @@ export function validateStoryReview(
     const target = storyTarget(document, storyId, stepId);
     let valid = !!target;
     if (target && kind === 'proof') {
-      // A lookup, rejected operation or unbound evidence role issues no proof.
       valid =
         !!target.output &&
         ('workObjectRef' in target.step || target.step.operation === 'issue') &&

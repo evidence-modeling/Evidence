@@ -30,8 +30,6 @@ export function fail(
   throw new ModelMutationError(code, message, details, location);
 }
 
-// A simulated input isn't independent evidence for a formula. Keep explicit
-// assertions and retain unmarked samples conservatively for historical models.
 export function preserveComputedSample(
   draft: DomainModelDocument,
   entityId: string,
@@ -45,7 +43,6 @@ export function preserveComputedSample(
     simulated: boolean,
   ) {
     if (!step.values || !Object.hasOwn(step.values, name)) return;
-    // Inserted steps can still reference the caller's (possibly frozen) JSON.
     const { [name]: sample, ...remaining } = step.values;
     if (!simulated) {
       let asserted = false;
@@ -198,7 +195,6 @@ export function assertEntityKeyAvailable(
   }
 }
 
-/** Category-specific guards that keep an inserted object well formed. */
 export const assertEntityInsertable = (
   document: DomainModelDocument,
   entity: EntityAST,

@@ -6,7 +6,6 @@ import type {
 } from '@evidence/model-core';
 import { isCapabilityRole } from '@evidence/schema';
 
-/** Capability effects are observed only through explicitly bound outputs of one invocation. */
 export function collectCapabilityStateChanges(
   graph: DomainGraph,
   stepRef: string,

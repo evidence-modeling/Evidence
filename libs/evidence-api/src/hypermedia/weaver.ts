@@ -30,7 +30,6 @@ import {
 
 export * from './format.js';
 
-/** References describe possible navigation, never runtime readiness or permissions. */
 export const weaveHypermedia = (
   document: DomainModelDocument,
   effectiveRoutes: readonly DeliveryRoute[],
@@ -38,7 +37,6 @@ export const weaveHypermedia = (
   graph = createDomainGraph(document),
 ): HypermediaGraph => {
   candidates ??= buildDeliveryRoutes(document, undefined, graph);
-  // Allocate relation names across the entire address space.
   const byId = new Map(candidates.map((route) => [route.id, route]));
   for (const route of effectiveRoutes) byId.set(route.id, route);
   const routes = [...byId.values()];
@@ -245,7 +243,6 @@ export const weaveHypermedia = (
         !byId.has(`route.sign-from-${edge.sourceRef}.${edge.targetRef}`))
     )
       continue;
-    // Negotiation references point upstream. A signing points at its result.
     const dependent = graph.getEntity(
       signing ? edge.targetRef : edge.sourceRef,
     );
@@ -361,7 +358,6 @@ export const weaveHypermedia = (
       for (const target of providersOf(role.id))
         addLink(source, target, 'ev:result', 'many', target.entityKey);
   }
-  // Trace the projected request owners, including those reached through other confirmations.
   for (const confirm of routes) {
     if (confirm.purpose !== 'confirm') continue;
     const results = itemsOf(confirm.entityRef);
@@ -381,8 +377,6 @@ export const weaveHypermedia = (
           addLink(source, trace, 'ev:confirmations', 'many', confirm.entityKey);
     }
   }
-  // Every representation of an item exposes the same navigation, except for
-  // the intentionally reduced contract index in a pre-contract channel.
   for (const route of routes) {
     if (route.responseShape !== 'item' || isProposalContractRead(route))
       continue;
@@ -401,7 +395,6 @@ export const weaveHypermedia = (
     for (const target of actions.get(detail.id)?.values() ?? [])
       addAction(route, target);
   }
-  // A round can have more than one type of response.
   const responsesBySource = Map.groupBy(
     [...links.values()].filter(
       ({ rel }) => rel === 'ev:proposals' || rel === 'ev:rfps',

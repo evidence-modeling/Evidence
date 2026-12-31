@@ -3,7 +3,6 @@ const negation =
 const deniedAfter =
   /^[ \t]*[”"'」》]?[ \t]*(?:不(?:需要(?:了)?|适用|使用|采用|用(?:了)?|收取|签发|出具|开具)|(?:已经?)?取消|免除|省略|(?:is |are )?not (?:needed|required|used|applicable))(?=[ \t]*(?:$|\p{P}))/iu;
 
-/** A denial immediately qualifying this mention, not another clause. */
 export function isDeniedBusinessMention(
   text: string,
   start: number,
@@ -19,7 +18,6 @@ export function isDeniedBusinessMention(
   );
 }
 
-/** Prefer the longest alias. Only English needs word boundaries. */
 export function compileSignal<T extends { terms: readonly string[] }>(
   entry: T,
 ) {

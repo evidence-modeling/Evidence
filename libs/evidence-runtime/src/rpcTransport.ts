@@ -19,8 +19,6 @@ export type Frame = { bytes: number } & (
   | { error: 'PARSE_ERROR' }
 );
 
-// The stock reader buffers arbitrary headers and allocates using the declared
-// length. Validate the header before allocating any body storage.
 export async function* readFrames(input: Readable): AsyncGenerator<Frame> {
   const header = Buffer.allocUnsafe(MAX_HEADER_BYTES);
   const prefix = 'content-length:';
@@ -109,8 +107,6 @@ export class BoundedReader extends AbstractMessageReader {
         const message = await this.receive(frame);
         if (message) {
           callback(message);
-          // MessageConnection schedules dispatch on setImmediate. Feed the next
-          // frame after dispatch so its internal queue cannot retain a burst.
           await setImmediate();
         }
         if (this.#stopped) break;
@@ -148,8 +144,6 @@ export class BoundedWriter extends AbstractMessageWriter {
       contentTypeEncoder: {
         name: 'application/json',
         encode: async () => {
-          // vscode-jsonrpc schedules each write on setImmediate. Time the pipe
-          // only once that turn starts, after any synchronous projection work.
           this.#abort.signal.throwIfAborted();
           this.#timer = setTimeout(
             () => this.abort(Error('OUTPUT_TIMEOUT')),
@@ -190,7 +184,6 @@ export class BoundedWriter extends AbstractMessageWriter {
     };
   }
 
-  // vscode-jsonrpc uses this payload in the notification or response envelope.
   transferFrame<T extends object>(payload: T): T {
     this.#transferFrames.add(payload);
     return payload;

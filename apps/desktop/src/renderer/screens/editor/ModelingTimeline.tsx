@@ -75,7 +75,6 @@ function outcomeFor(code: string | undefined) {
 function toolStatus(activity: Activity, running: boolean): ToolCardStatus {
   if (activity.status === 'started') return running ? 'running' : 'cancelled';
   const status = outcomeFor(activity.outcome)?.[1];
-  // Older receipts can mark a duplicate result as failed.
   if (status && (status !== 'ok' || activity.outcome === 'duplicate_write'))
     return status;
   return activity.status === 'failed' ? 'error' : 'ok';
@@ -117,7 +116,6 @@ const TimelineContext = createContext<{
 } | null>(null);
 
 function isSystemActivity({ toolName }: Activity) {
-  // Sources remain business evidence even when the host re-reads them to verify an answer.
   return toolName === 'get_state' || toolName === 'read_guide';
 }
 
@@ -374,7 +372,6 @@ export function ModelingActivity({
       )}
     </li>
   );
-  // Keep the real assistant-ui part mounted once, in the correct DOM reading order.
   return system && timeline.systemList
     ? createPortal(row, timeline.systemList)
     : row;

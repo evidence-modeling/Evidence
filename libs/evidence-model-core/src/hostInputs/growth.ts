@@ -471,7 +471,6 @@ export const TraceEvidenceInputSchema = z
     '请至少声明一项追溯目标、边界角色、支撑凭证、字段、数据来源、完成规则或派生规则。',
   );
 
-/** A chain resolves deferred references only after embedded pairs and remedies exist. */
 export const FulfillmentChainSchema = z.strictObject({
   contractContextRef: EntityRefSchema,
   evidences: z.array(

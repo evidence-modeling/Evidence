@@ -292,7 +292,6 @@ describe('offline rehearsal', () => {
         { stepId: 'payment#request', result: { id: 'payment-one' } },
       ],
     });
-    // A host-provided clock uses the materialized session, not the graph fast path.
     expect(
       rehearseStory(model, { ...options, asOf: '2026-01-01T00:00:00Z' }),
     ).toMatchObject({

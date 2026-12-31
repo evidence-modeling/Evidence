@@ -14,9 +14,7 @@ import type {
 export type AcceptanceGate = 'regression' | 'dod';
 export interface SuiteSelection {
   readonly gate?: AcceptanceGate;
-  /** Flow ID substring, or * / ? glob. Always selects whole flows. */
   readonly filter?: string;
-  /** Isolate one flow when replaying against its own fixture. */
   readonly exactFlowId?: string;
   readonly tags?: readonly string[];
   readonly tiers?: readonly AcceptanceTier[];
@@ -24,7 +22,6 @@ export interface SuiteSelection {
   readonly baseline?: SuiteProjection;
 }
 
-/** Strip annotations only at schema nodes, never from property names or const data. */
 function validationSchema(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   return Object.fromEntries(
@@ -90,7 +87,6 @@ function validationSchema(value: unknown): unknown {
   );
 }
 
-/** Wire semantics only: a variable name is replaced by its producer and JSONPath. */
 export function fingerprintFlow(
   flow: SuiteFlow,
   responseSchemas?: SuiteProjection['responseSchemas'],
@@ -235,7 +231,6 @@ function indexFlows(projection: SuiteProjection): Map<string, SuiteFlow> {
   return indexed;
 }
 
-/** Select whole flows before execution; their inherited steps are already inlined. */
 export function selectAcceptanceFlows(
   current: SuiteProjection,
   options: SuiteSelection,
@@ -311,7 +306,6 @@ export function selectAcceptanceFlows(
   for (const { tier } of source.stages) {
     const stage = selected.filter((flow) => flow.tier === tier);
     const priority = new Set(changed);
-    // Keep selected ancestors ahead even when an intermediate flow is filtered out.
     for (const flow of stage) {
       if (!changed.has(flow.id)) continue;
       let parent = flow.parentFlowId;

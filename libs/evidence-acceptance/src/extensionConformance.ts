@@ -1,6 +1,5 @@
 import type { ExtensionConformance } from '@evidence/acceptance-compiler/extensions';
 
-/** Versioned fixture inventory maintained alongside the acceptance conformance tests. */
 export const acceptanceExtensionConformance = [
   {
     extensionId: 'implementation-slices',

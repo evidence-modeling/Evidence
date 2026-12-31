@@ -6,7 +6,6 @@ import type { DomainModelDocument } from '@evidence/schema';
 
 type StoryStep = Omit<NonNullable<PlanDiagnostic['storyInput']>, 'field'>;
 
-/** Only an explicitly simulated, newly authored step can use a new example. */
 export function describeMissingStoryInput(
   before: DomainModelDocument,
   kind: 'clock' | 'input' | 'observation',
@@ -39,7 +38,6 @@ export function describeMissingStoryInput(
       message: `${subject}缺少${value}。请在该步的 EML 中补充 ${location}，${instruction}。该值仅用于模拟演练，不代表实际记录或约定。`,
     };
   }
-  // When the declaration's label is just its key, turn it into display words.
   const label =
     field?.label && field.label !== selector && field.label !== field.name
       ? field.label

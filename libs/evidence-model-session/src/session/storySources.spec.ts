@@ -235,7 +235,6 @@ it('stages callers and operations together and blocks broken scene references wi
   const listener = vi.fn();
   session.subscribe(listener);
 
-  // The first call produces an identically named step, but it is a different instance.
   const editedPayment = authoredStories(linkedDocument).find(
     (story) => story.id === payment.id,
   )!;

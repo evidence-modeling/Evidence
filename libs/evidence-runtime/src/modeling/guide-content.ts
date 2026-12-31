@@ -5,7 +5,6 @@ export type GuideRequest = Extract<
   { name: 'read_guide' }
 >['arguments'];
 
-// The published index is also the path contract for every page and cross-link.
 export const guideIndex = [
   { path: 'methods/first-draft', when: '把业务材料落成可审核的首稿' },
   { path: 'methods/four-color', when: '从关键事实逐项追到原件、规则及负责方' },

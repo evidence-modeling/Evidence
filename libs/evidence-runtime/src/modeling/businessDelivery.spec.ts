@@ -63,9 +63,6 @@ async function deliver(
       steps.some((step) => step.kind === 'reference'),
     ),
   )!;
-  // The reference service has a trusted port for causal relationships not
-  // present in an HTTP path. Obtain just those relationships from the authored
-  // story, independently of the acceptance compiler, and discard all values.
   const bindings: {
     id: string;
     basedOn?: string[];
@@ -138,8 +135,6 @@ async function deliver(
       affordances: delivery.affordances,
     },
   });
-  // One isolated story per server. Bind non-URL parents only to IDs actually
-  // issued by this dispatcher. The runner's assertions never supply responses.
   const ids = new Map<string, string>();
   const observed: Record<string, unknown>[] = [];
   const capture = (key: string) => {

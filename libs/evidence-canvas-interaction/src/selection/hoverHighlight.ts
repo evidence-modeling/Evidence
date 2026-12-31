@@ -8,7 +8,6 @@ import type { DomainGraphLayout } from '../layout/types.js';
 export interface HighlightInput {
   graph: DomainGraph;
   layout: DomainGraphLayout;
-  /** The selected business object. */
   activeNodeId?: string | null;
 }
 
@@ -16,7 +15,6 @@ export interface HighlightResult {
   nodeIds: ReadonlySet<string>;
   edgeIds: ReadonlySet<string>;
   contextIds: ReadonlySet<string>;
-  /** True when the renderer should apply the dim mask. */
   dimmed: boolean;
   activeNodeId: string | null;
 }
@@ -31,8 +29,6 @@ export const emptyHighlight = (): HighlightResult => ({
   activeNodeId: null,
 });
 
-/** Follow fulfillment links in both directions. Other references and role
- * assignments stay one hop from the focused object. */
 function includeFulfillmentChain(
   graph: DomainGraph,
   activeId: string,
@@ -55,7 +51,6 @@ function includeFulfillmentChain(
   }
 }
 
-/** Highlight the selected node's neighbours, responsibilities and local fulfillment chain. */
 export const computeHighlight = ({
   graph,
   layout,

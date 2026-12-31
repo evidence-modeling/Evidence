@@ -355,7 +355,6 @@ export function reviewRoute(
   };
 }
 
-/** Deliberately out of display order; a remedy can itself lead to a legal hand-off. */
 export function flowReviewPreview(): LiveDeliveryPreview {
   const preview = liveDeliveryPreview();
   const step = (

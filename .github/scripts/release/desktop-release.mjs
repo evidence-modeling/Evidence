@@ -12,7 +12,6 @@ import {
 
 const env = process.env;
 const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch';
-// Only consume the verified job outputs, never the raw dispatch tag here.
 const { RELEASE_TAG: tag, RELEASE_VERSION: version } = env;
 const prerelease = env.RELEASE_PRERELEASE === 'true';
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
@@ -44,7 +43,6 @@ switch (process.argv[2]) {
     const file = path.join(env.RUNNER_TEMP, 'release-notes.md');
     if (manual) {
       const ref = `refs/tags/${tag}`;
-      // The peeled annotated tag sorts after its ref. Lightweight tags have just the ref.
       const remoteRefs = execFileSync(
         'git',
         ['ls-remote', '--sort=refname', 'origin', ref, `${ref}^{}`],
@@ -68,7 +66,6 @@ switch (process.argv[2]) {
         '```json\n' + JSON.stringify({ desktop, cli }, null, 2) + '\n```';
     }
     writeFileSync(file, notes);
-    // PublisherGithub searches the newest 100 releases. Refuse an older draft to prevent a duplicate.
     const releases = gh(
       'api',
       '--paginate',
@@ -165,7 +162,6 @@ switch (process.argv[2]) {
       release.isDraft && release.targetCommitish === env.GITHUB_SHA,
       'Expected the prepared draft',
     );
-    // Only this job can publish the selected Mac build, never a late local attempt.
     const macFiles = checksums
       .trim()
       .split('\n')

@@ -18,7 +18,6 @@ import {
   createProcurementModel,
 } from '../testing/modelFixture.js';
 
-/** Parsing follows file order, so compare collections as id-sorted sets. */
 const canonical = (document: DomainModelDocument) => ({
   ...document,
   entities: [...document.entities].sort((left, right) =>

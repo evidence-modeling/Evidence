@@ -84,7 +84,6 @@ export async function openEditor(dashboard, workspace) {
         workspace,
       )
       .catch((error) => {
-        // Opening an editor can close its launcher before the IPC promise resolves.
         if (!dashboard.isClosed()) throw error;
       }),
   ]);
@@ -148,7 +147,6 @@ export async function selectStoryTitle(
     name: title,
     exact: true,
   });
-  // Clicking the current title folds its steps rather than selecting it again.
   if (
     (await entry.getAttribute('aria-expanded')) !== 'true' ||
     !(await storyTimeline(page)

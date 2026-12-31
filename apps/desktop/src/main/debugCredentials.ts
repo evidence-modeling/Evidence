@@ -1,4 +1,3 @@
-/** Return the minimum configured role set only after approving every backend. */
 export async function requestProfiles(
   origins: string[],
   roles: string[],

@@ -26,7 +26,6 @@ interface InteractionSources {
   calls: ReadonlyMap<string, { intent: string; instanceId?: string }>;
 }
 
-/** Index the authored pointer separately from each effective call's wording. */
 export function interactionSources(
   model: DomainModelDocument,
 ): InteractionSources {
@@ -55,7 +54,6 @@ export function interactionSources(
   return { pointers, calls };
 }
 
-/** Compile authored business actions and preserve their formal occurrences. */
 export function compileInteractions(
   { pointers, calls }: InteractionSources,
   data: Omit<ImplementationSlice['data'], 'interactions'>,
@@ -150,7 +148,6 @@ export function compileInteractions(
   }
   for (const item of data.cases) {
     if (item.step.status < 400) continue;
-    // These negative cases change the request or actor outside the authored action.
     const rule = item.derivation?.rule;
     if (
       rule === 'input.forbidden_field' ||

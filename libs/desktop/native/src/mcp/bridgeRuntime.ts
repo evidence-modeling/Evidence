@@ -3,9 +3,7 @@ import { startModelingHttp, type ModelingPort } from '@evidence/mcp/modeling';
 import type { McpStatus } from '@evidence/desktop-contracts/mcpIpc';
 
 export interface McpBridgeRuntimeOptions {
-  /** The explicitly selected editor window; null when the choice is ambiguous. */
   selectSender: () => WebContents | null;
-  /** Bind a read-only modeling port to the selected sender's current model session. */
   bindModeling: (sender: WebContents) => ModelingPort & { close(): void };
   publishStatus: (status: McpStatus) => void;
 }
@@ -26,7 +24,6 @@ const revokedCodes: Record<string, true> = {
   WORKSPACE_CLOSE_IN_PROGRESS: true,
 };
 
-/** Bind the selected desktop sender at HTTP session initialization. */
 export const startMcpBridgeRuntime = async ({
   selectSender,
   bindModeling,
@@ -52,7 +49,7 @@ export const startMcpBridgeRuntime = async ({
     try {
       publish();
     } catch {
-      /* A closed window must not break an active MCP request. */
+      return;
     }
   };
   function openPort(): ModelingPort & { close(): void } {

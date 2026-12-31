@@ -13,7 +13,6 @@ export interface WorkspaceAutomation {
   close(discard: boolean): Promise<void>;
 }
 
-/** The root retains its exclusive lease until pending publication has drained. */
 export function automateWorkspace(
   editor: WorkspaceEditor,
   owner: WorkspaceOwner,
@@ -52,8 +51,6 @@ export function automateWorkspace(
     )
       return;
     initialPending = false;
-    // Retire the previous failure before another window can retry it, even
-    // while the replacement is queued behind another publication.
     artifacts = undefined;
     const gen = ++generation;
     pipeline.schedule({

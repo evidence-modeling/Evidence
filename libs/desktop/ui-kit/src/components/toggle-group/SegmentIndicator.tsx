@@ -1,6 +1,5 @@
 import { Children, isValidElement, type ReactNode } from 'react';
 
-/** Shared by controlled toggle groups and tab lists with equal-width items. */
 export const segmentedTrack =
   'relative isolate inline-grid grid-cols-[repeat(var(--segment-count),minmax(0,1fr))]';
 

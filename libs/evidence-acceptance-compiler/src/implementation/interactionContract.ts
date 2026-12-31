@@ -51,7 +51,6 @@ export interface InteractionIdentity {
   branchRef?: string;
 }
 
-/** Adding an occurrence or editing its business values preserves the action identity. */
 export function interactionId({
   sliceKey,
   action,

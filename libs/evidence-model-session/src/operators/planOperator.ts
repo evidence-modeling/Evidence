@@ -24,7 +24,6 @@ export function planOperator<TName extends ModelOperatorName>(
       'operator.unknown',
       `未知的模型算子 ${operator}。`,
     );
-  // The schema, planner and receipt belong to the same registered command.
   const def = MODEL_OPERATORS[operator] as ModelOperatorDefinition;
 
   const parsed = def.inputSchema.safeParse(command.input);
@@ -47,7 +46,6 @@ export function planOperator<TName extends ModelOperatorName>(
         error instanceof Error ? error.message : '模型算子被拒绝。',
       );
   };
-  // Local plans are built and consumed synchronously against the same snapshot.
   const plan = new OperatorPlan(operator);
   try {
     def.plan(plan, input, document);

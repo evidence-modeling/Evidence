@@ -60,7 +60,6 @@ export interface CompileHandle {
 }
 
 export interface CompileScope extends PlanningScope {
-  /** Host-owned inspection results, never a UUID supplied by the program. */
   handles?: ReadonlyMap<string, CompileHandle>;
   subject?: string;
 }

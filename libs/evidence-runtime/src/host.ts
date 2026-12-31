@@ -253,7 +253,6 @@ export function createRuntimeHost(
       request.method === 'modeling.decide' ||
       request.method === 'modeling.verify'
     ) {
-      // Serialize snapshot capture with edits, not the lifetime of an analysis.
       const { result } = await requests.run(paths, async () => ({
         result: dispatch(request, signal),
       }));
@@ -300,8 +299,6 @@ export function createRuntimeHost(
   return {
     handle,
     shutdown(discard = false) {
-      // Shutdown callers share one barrier. If saving fails, the caller with
-      // a live transport can still save a copy, retry, or explicitly discard.
       return (stopping ??= requests
         .drain()
         .then(async () => {

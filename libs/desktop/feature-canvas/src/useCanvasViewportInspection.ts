@@ -51,7 +51,6 @@ export function useCanvasViewportInspection({
       return null;
     const placed = layout.nodeById.get(id) ?? layout.contextGroupById.get(id);
     const summary = summaries.get(id);
-    // Folded representatives do not have an authored schema.
     return placed && summary
       ? {
           entity: placed.entity,
@@ -84,7 +83,6 @@ export function useCanvasViewportInspection({
     previewNode(xrayEnabled ? node.id : null);
   const onNodeMouseLeave = () => previewNode(null);
   const onNodeClick: NodeMouseHandler<CanvasFlowNode> = (_, node) => {
-    // Clicking empty context paper clears selection just like the pane.
     if (getNodeStrategy(node.type)?.capabilities.isContainer)
       onClearSelection();
   };

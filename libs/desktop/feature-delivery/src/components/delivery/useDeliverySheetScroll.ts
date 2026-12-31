@@ -40,7 +40,6 @@ export function useDeliverySheetScroll({
           node.parentElement,
           restorePosition.state.position,
         );
-        // A ref can reattach before the restored scroll event is dispatched.
         scrollPositions.current[view] = node.scrollTop;
       }
     },

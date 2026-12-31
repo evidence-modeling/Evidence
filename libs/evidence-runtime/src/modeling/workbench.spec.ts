@@ -257,7 +257,6 @@ it.each([undefined, 'new owner'])(
           taskId,
           pi: {
             async run({ beforeGeneration }) {
-              // Authorization can change after state and tools were read.
               subject = replacement;
               expect(
                 beforeGeneration({
@@ -1181,7 +1180,6 @@ it('keeps a failed EML precheck read-only through retries, recovery and approval
   expect(missed.find((e) => e.kind === 'task.blocked')).toMatchObject({
     diagnostics: [{ code: 'patch.matches' }],
   });
-  // Even a repair with no renderer intent must inherit the actual draft's mode.
   const repaired = await run({ kind: 'repair', edits });
   expect(repaired[0]).toMatchObject({
     kind: 'task.started',
@@ -1700,8 +1698,6 @@ it.each([
                 if (!draft) throw Error('Missing draft in resumed Pi input');
                 const target = { editId: draft.id, editVersion: draft.version };
                 if (resume) {
-                  // Pi has a new session, and only the unchanged duplicate-person
-                  // source plus the carried user answer can identify the replacement.
                   expect(draft.program).toContain(ambiguity);
                   const name = /^第二位叫(.+)。$/.exec(
                     draft.userSupplement ?? '',
@@ -1896,7 +1892,6 @@ it.each([
         base: committed.base,
       }),
     );
-    // The supplement must not invalidate the checkpoint granted before it.
     saved(
       await start({
         kind: 'undo',

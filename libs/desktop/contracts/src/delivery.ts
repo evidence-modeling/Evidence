@@ -62,7 +62,6 @@ export interface LiveDeliveryPreview {
     >;
     readonly fuzzReadiness: DeliveryFuzzReadiness;
   };
-  /** Full authoring preview. Automatic sync writes only a valid contract. */
   openapi: DeliveryContract;
   diff: ContractComparison | null;
   changeLog: string;
@@ -70,7 +69,6 @@ export interface LiveDeliveryPreview {
   issues: readonly SensorIssue[];
   domainContexts: readonly DeliveryDomainContextMeta[];
   contractFlows: readonly DeliveryContractFlowMeta[];
-  /** Only flows authored in the model's stories. */
   storyFlows: readonly DeliveryStoryFlow[];
   storyReadiness: readonly StoryReadinessReport[];
   storyAnalysis?: readonly StoryFlowAnalysis[];

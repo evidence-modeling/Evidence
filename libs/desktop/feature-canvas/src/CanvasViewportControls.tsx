@@ -23,8 +23,6 @@ export interface CanvasOverviewActions {
 
 export function useCanvasViewportControls() {
   const [grid, setGrid] = useState<CanvasGridStyle>('dots');
-  // The radar is collapsed until asked for: a minimap over a 40-node board is
-  // furniture, and furniture should not take the corner by default.
   const [minimapOpen, setMinimapOpen] = useState(false);
   return {
     grid,
@@ -75,7 +73,6 @@ export function CanvasViewportPaper({
 }
 
 export function CanvasViewportRadar() {
-  // Colour the thumbnail like the model so readers don't need a second legend.
   return (
     <MiniMap
       pannable

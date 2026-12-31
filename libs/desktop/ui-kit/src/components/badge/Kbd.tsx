@@ -2,13 +2,6 @@ import type { ComponentProps } from 'react';
 
 import { cn } from '../../utils';
 
-/**
- * A key cap.
- *
- * Shortcuts are printed on the control that owns them rather than hidden in a
- * help screen, so this is the one place that decides what `⌘K` looks like. It
- * splits `Mod+Shift+K` into separate caps so each modifier reads as a key.
- */
 export const Kbd = ({
   className,
   children,
@@ -35,7 +28,6 @@ const pcKeyLabels: Record<string, string> = {
   '↵': 'Enter',
 };
 
-/** Prints each shortcut using the keyboard labels for the current desktop. */
 export const KbdChord = ({
   chord,
   className,

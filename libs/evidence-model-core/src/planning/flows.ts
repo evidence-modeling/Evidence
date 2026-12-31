@@ -26,7 +26,6 @@ function callInputs(story: Story) {
   return names;
 }
 
-/** A later call can reuse an input after an earlier call stops using it. */
 function boundSource(source: Story, previous: Story | undefined) {
   if (
     !previous ||
@@ -55,7 +54,6 @@ interface SourceEdit {
   positions?: Map<string, CommandOrigin>;
 }
 
-/** Keep one final source per story and the origin of each authored change. */
 export class FlowDrafts {
   readonly sources: Map<string, Story>;
   private readonly reserved = new Set<string>();

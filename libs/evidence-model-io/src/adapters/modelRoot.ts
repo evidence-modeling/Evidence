@@ -40,7 +40,6 @@ function isTreeJsonPath(relative: string, trees: readonly string[]): boolean {
   return trees.includes(parts[0]!) && !parts.some(isIgnoredModelPathSegment);
 }
 
-/** Writable paths relative to the model root, with POSIX separators. */
 export function isModelSourcePath(relative: string): boolean {
   return (
     relative === MODEL_MANIFEST_PATH || isTreeJsonPath(relative, sourceTrees)
@@ -51,7 +50,6 @@ export function isStorySourcePath(relative: string): boolean {
   return isTreeJsonPath(relative, storyTrees);
 }
 
-/** Retired JSON affects reads and fingerprints, never model writes. */
 export function isModelInputPath(relative: string): boolean {
   return (
     relative === MODEL_MANIFEST_PATH ||
@@ -59,14 +57,12 @@ export function isModelInputPath(relative: string): boolean {
   );
 }
 
-/** The model source files, decoded from the same set used for input digests. */
 export async function readModelRootFiles(
   root: string,
 ): Promise<ModelSourceFile[]> {
   return decodeModelRootFiles(await readModelRootBytes(root));
 }
 
-/** One file as the digest reads it: its path and its bytes. */
 export interface ModelRootBytes {
   path: string;
   bytes: Buffer;
@@ -132,7 +128,6 @@ const collectSourcePaths = async (
   }
 };
 
-/** Internal: only the journal owner may inspect sources during publication. */
 export async function readModelRootBytesUnchecked(
   root: string,
 ): Promise<ModelRootBytes[]> {
@@ -153,7 +148,6 @@ export async function readModelRootBytesUnchecked(
   return files;
 }
 
-/** Managed source bytes from one side of each journaled publication. */
 export async function readModelRootBytes(
   root: string,
 ): Promise<ModelRootBytes[]> {
@@ -166,8 +160,6 @@ export async function readModelRootBytes(
       throw new ModelTransactionUnknownError(error);
     throw error;
   }
-  // Detect a publication that began and finished during the scan as well
-  // as a writer that is still active, even for ordinary non-verifying reads.
   if (readIdleTransactionToken(root) !== token)
     throw new ModelTransactionUnknownError();
   return files;
@@ -200,15 +192,9 @@ export const modelDigestFromFileDigests = (
   fileDigests: Readonly<Record<string, string>>,
 ): string => `sha256:${hash('sha256', JSON.stringify(fileDigests))}`;
 
-/**
- * `sha256:...` over the sorted `path → sha256(bytes)` map.
- *
- * Independent of where the model tree lives and of generated output.
- */
 export const modelDigestOf = (files: readonly DigestInput[]): string =>
   modelDigestFromFileDigests(fileDigestsOf(files));
 
-/** Unchanged files retain their original bytes even when decoding was lossy. */
 export const committedModelDigest = (
   files: readonly ModelSourceFile[],
   retained: ReadonlyMap<string, string>,
@@ -230,7 +216,6 @@ export interface StableModelRoot {
   readonly rereadDigest: () => Promise<string>;
 }
 
-/** Parses and hashes the same bytes, with optional verification after parsing. */
 export async function readStableModelRoot(
   root: string,
   { verifyUnchanged = false }: { verifyUnchanged?: boolean } = {},
@@ -252,7 +237,6 @@ export async function readStableModelRoot(
   };
 }
 
-/** Reads a model root and reports file-level problems as issues. */
 export async function readModelRoot(
   root: string,
 ): Promise<ModelSourceParseResult & { files: ModelSourceFile[] }> {

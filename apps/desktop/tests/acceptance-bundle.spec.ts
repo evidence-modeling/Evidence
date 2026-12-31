@@ -15,7 +15,6 @@ it('rejects the acceptance renderer in the desktop CommonJS bundle', async () =>
         configFile: path.join(root, 'vite.main.config.mjs'),
         logLevel: 'silent',
         publicDir: false,
-        // Forge adds the Node condition when building the main entries.
         resolve: { conditions: ['node'] },
         build: {
           outDir,

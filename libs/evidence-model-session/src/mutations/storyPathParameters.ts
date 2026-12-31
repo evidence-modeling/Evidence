@@ -9,7 +9,6 @@ import { selectStoryPlans } from '@evidence/model-core';
 
 type Captures = NonNullable<StoryStepAST['pathParameters']>;
 
-/** Map actual URI parameters only. An entrance can also describe a different canonical itemPath. */
 function pathParametersOf(route: RouteAddress) {
   return Object.entries(route.parameterEntityRefs).filter(([name]) =>
     route.path.includes(`{${name}}`),
@@ -63,8 +62,6 @@ export function migrateStoryPathParameters(
       if (names.size === 1 && next !== undefined && next !== name)
         moves.set(name, next);
     }
-    // Withhold only moves that would overwrite a capture. A blocked move can in turn
-    // occupy another destination; swaps and independent moves are still safe.
     while (moves.size) {
       const occupied = new Set<string>();
       const conflicts = new Set<string>();
@@ -84,8 +81,6 @@ export function migrateStoryPathParameters(
       }
     }
   }
-  // Resolve captures before editing. Different calls to one source can use
-  // different routes, so migrate only names agreed by every occurrence.
   const model = isDraft(draft) ? current(draft) : draft;
   const routes = new Map<string, Set<RouteAddress>>();
   for (const plan of selectStoryPlans(model)) {

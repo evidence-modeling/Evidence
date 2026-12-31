@@ -6,7 +6,6 @@ export type AppRoute =
   | { name: 'dashboard' }
   | { name: 'editor'; rootPath: string };
 
-/** Hash routing keeps the Electron `file://` build working without a server. */
 export const parseRoute = (hash: string): AppRoute => {
   const [pathname, search = ''] = hash.replace(/^#/, '').split('?');
   const params = new URLSearchParams(search);

@@ -104,14 +104,6 @@ const party = (
   label,
 });
 
-/**
- * Minimal but complete Contract Context used by command, session and adapter
- * tests: one Contract bound to two Party Roles, one Fulfillment pair, one proof,
- * one domain object and one derivation rule.
- *
- * `strictValidateDomainModel(model).valid` is asserted in tests, so the fixture
- * cannot drift into an invalid model.
- */
 export function createProcurementModel(): DomainModelDocument {
   const entities: EntityAST[] = [
     context(
@@ -458,7 +450,6 @@ export function createPaymentStory(): IssuanceProgram {
   };
 }
 
-/** Build one authored scene from the issuance samples shared by replay tests. */
 export function fixtureIssuance({
   primaryContextRef,
   inputs,
@@ -519,7 +510,6 @@ type IssueSample = Extract<
   basedOn: string[];
 };
 
-/** Narrow a payment fixture without copying the editable scene or its steps. */
 export function issueScene(story: Story) {
   const scene = story.scenes[0];
   const isSample = (step: StoryContent): step is IssueSample =>
@@ -536,7 +526,6 @@ export function issueScene(story: Story) {
   return scene as { id: string; title: string; steps: IssueSample[] };
 }
 
-/** A payment story with addressed IDs and both actors authorized for offline compilation. */
 export function createRehearsablePaymentModel(): DomainModelDocument {
   const model = createProcurementModel();
   const story = createPaymentStory();
@@ -569,7 +558,6 @@ export function createRehearsablePaymentModel(): DomainModelDocument {
   return model;
 }
 
-/** One order; duplicated references and independent originals are tested separately. */
 export function createFinanceReplayFixture(
   mode: 'shared' | 'independent' | 'installments',
 ) {
@@ -839,7 +827,6 @@ export function createFinanceReplayFixture(
   };
 }
 
-/** A contract whose quantity and assessment reference come from one pricing call. */
 export function createCapabilityModel(): DomainModelDocument {
   const model = createProcurementModel();
   const contract = model.entities.find(

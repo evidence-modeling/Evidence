@@ -39,7 +39,6 @@ const after = (source: OwnedStoryStep, target: OwnedStoryStep) =>
   target.step.asOf !== undefined &&
   Date.parse(source.step.asOf) > Date.parse(target.step.asOf);
 
-/** Instantiate each call in its own namespace; only its declared return escapes. */
 export function resolveCompositionLineage(
   document: DomainModelDocument,
   compositionId: string,
@@ -310,7 +309,6 @@ export function expandComposition(
       const template = stories.get(fact.storyId)!;
       const canonical = canonicalStepRef(fact.storyId, fact.step.id);
       const instance = fact.ref.slice(0, fact.ref.indexOf('#'));
-      // Check before replacing slots, including a branch made entirely of calls.
       if (template.kind === 'breach_branch') exception = true;
       const fork = template.forkedFrom;
       if (fork?.asOf && !checkedForks.has(instance)) {

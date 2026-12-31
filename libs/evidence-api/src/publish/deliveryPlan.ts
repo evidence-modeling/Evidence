@@ -32,7 +32,6 @@ export type DeliveryPlan = {
   | { status: 'blocked' }
 );
 
-/** Delivery is one contract: any blocking diagnostic retains the last valid tree. */
 export async function planDelivery(
   input: DomainModelDocument,
   policy?: DeliveryProjectionPolicy,

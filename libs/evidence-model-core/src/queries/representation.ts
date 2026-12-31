@@ -29,7 +29,6 @@ export type RepresentationDecision =
 export const isRepresentationParty = (entity: EntityAST | undefined): boolean =>
   entity?.category === 'participant' && entity.kind === 'party';
 
-/** Checks delegation on a validated snapshot, not direct role occupancy or tool access. */
 export function checkRepresentation(
   document: {
     readonly entities: readonly EntityAST[];

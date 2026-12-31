@@ -15,7 +15,6 @@ export function applyStoryCatalog(
   document.stories = next;
 }
 
-/** Return an editable, detached copy, including opaque JSON inside steps. */
 export function authoredStories(document: DomainModelDocument): Story[] {
   return copyStories(document.stories);
 }

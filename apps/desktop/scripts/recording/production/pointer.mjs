@@ -1,6 +1,5 @@
 import { clipOutside } from './highlight.mjs';
 
-/** Render only recorded pointer positions and pointer-activated clicks. */
 export function drawPointer(ctx, { pointer, click, highlights }) {
   if (!pointer && !click) return;
   ctx.save();
@@ -25,8 +24,6 @@ export function drawPointer(ctx, { pointer, click, highlights }) {
     ctx.translate(x, y);
     ctx.scale(dx, dy);
     ctx.lineJoin = 'round';
-    // A hollow, small cursor and ring leave the pixels under the hotspot
-    // readable; the glyph trails its tip rather than centering on a value.
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(15, 12);

@@ -36,7 +36,6 @@ export interface OpenApiTagObject {
   description: string;
 }
 
-/** A scoped contract advertises exactly the tags used by its selected operations. */
 export function metadataForTags(used: ReadonlySet<string>): {
   tags: OpenApiTagObject[];
 } {
@@ -74,7 +73,6 @@ function tagsFor(
       const requests = routeRequestRefs(route);
       if (!requests.some((ref) => compensation.has(ref)))
         return ['flow:fulfillment'];
-      // A shared result can close both an ordinary request and a remedy.
       return requests.every((ref) => compensation.has(ref))
         ? ['flow:breach_compensation']
         : ['flow:fulfillment', 'flow:breach_compensation'];

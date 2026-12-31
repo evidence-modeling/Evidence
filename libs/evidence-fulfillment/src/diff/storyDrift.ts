@@ -188,7 +188,6 @@ function scanChangedAnchors(
             ]),
           );
         } catch {
-          // The validator reports the broken fork. Its inherited fixtures are unknown.
           continue;
         }
       }
@@ -210,7 +209,6 @@ function scanChangedAnchors(
   }
 }
 
-/** Report new diagnostics by authored identity, even when stories or steps moved in the arrays. */
 export function detectStoryDrift(
   before: DomainModelDocument,
   after: DomainModelDocument,
@@ -256,7 +254,6 @@ export function detectStoryDrift(
     try {
       issuancePrograms = issuanceFacts(model);
     } catch (error) {
-      // A dangling authored target has a source diagnostic but no executable lineage.
       if (!(error instanceof Error) || !issues.length) throw error;
       return { issues };
     }

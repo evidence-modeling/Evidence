@@ -10,7 +10,6 @@ import { assignFields } from './entityMutations.js';
 import { fail, requireAttribute, requireEntity } from './guards.js';
 import { assertRuleCel, deleteRuleMutator } from './ruleMutations.js';
 
-/** A field rename, removal or type change can invalidate a rule's CEL environment. */
 const checkDependentRules = (
   draft: DomainModelDocument,
   entityId: string,
@@ -117,8 +116,6 @@ const requireUnreferencedSource = (
           readers.push(`${story.id}#${step.id}`);
       }
   }
-  // An optional field can be present only in the sample of one call. In that
-  // case the original operation alone does not identify the affected reader.
   if (!readers.length && hasOverrides) {
     const snapshot = isDraft(model) ? current(model) : model;
     for (const plan of selectStoryPlans(snapshot))

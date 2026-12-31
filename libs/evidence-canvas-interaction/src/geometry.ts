@@ -1,4 +1,3 @@
-/** Shared planar geometry for viewport and layout modules. */
 export interface Point {
   x: number;
   y: number;
@@ -37,7 +36,6 @@ export const rectCenter = (value: Rect): Point => ({
   y: value.y + value.height / 2,
 });
 
-/** Clip the center-to-center line to the two card boundaries. */
 export function routeStraightEdgeBetweenBoxes(
   source: Rect,
   target: Rect,
@@ -80,7 +78,6 @@ export const rectContainsPoint = (value: Rect, point: Point): boolean =>
   point.y >= value.y &&
   point.y <= rectBottom(value);
 
-/** Smallest rectangle covering both inputs. */
 export const unionRects = (left: Rect, right: Rect): Rect => {
   const x = Math.min(left.x, right.x);
   const y = Math.min(left.y, right.y);
@@ -93,7 +90,6 @@ export const unionRects = (left: Rect, right: Rect): Rect => {
   };
 };
 
-/** Union of a list of rectangles; `null` when the list is empty. */
 export const boundsOfRects = (rectangles: readonly Rect[]): Rect | null =>
   rectangles.reduce<Rect | null>(
     (accumulated, current) =>

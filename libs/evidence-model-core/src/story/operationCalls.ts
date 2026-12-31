@@ -86,7 +86,6 @@ export interface OperationIndex {
   lookup(id: string): Story;
 }
 
-/** Resolve only this root. Scopes export qualified endpoints, never a sibling's local variables. */
 export function operationCalls(
   model: DomainModelDocument,
   index: OperationIndex,

@@ -14,36 +14,29 @@ import {
   type KeyDataLedger,
 } from '../keyData/keyDataLedger.js';
 
-/** How one object changed between two model snapshots. */
 export type DiffChangeType = 'added' | 'removed' | 'modified' | 'unchanged';
 
-/** One attribute row inside an entity diff. */
 export interface AttributeDiff {
   name: string;
   label: string;
   changeType: DiffChangeType;
-  /** Field names that differ when `changeType` is `modified`. */
   fields?: readonly string[];
   base?: AttributeAST;
   target?: AttributeAST;
 }
 
-/** One entity (or Context) in a model diff. */
 export interface EntityDiff {
   id: string;
   label: string;
   category: EntityAST['category'];
   kind: string;
   changeType: DiffChangeType;
-  /** Top-level entity fields that differ when `changeType` is `modified`. */
   fields?: readonly string[];
-  /** Only listed when the entity exists on at least one side. */
   attributeDiffs?: readonly AttributeDiff[];
   base?: EntityAST;
   target?: EntityAST;
 }
 
-/** One relationship in a model diff. */
 export interface RelationshipDiff {
   id: string;
   label: string;
@@ -54,7 +47,6 @@ export interface RelationshipDiff {
   target?: RelationshipAST;
 }
 
-/** One CEL rule in a model diff. */
 export interface RuleDiff {
   id: string;
   label: string;
@@ -72,19 +64,11 @@ export interface StoryDiff {
   title: string;
   changeType: DiffChangeType;
   fields: readonly string[];
-  /** Changed steps that still exist in the target story. */
   changedStepIds: readonly string[];
   base?: Story;
   target?: Story;
 }
 
-/**
- * One key data item whose provider decision changed.
- *
- * `source` is what the key data ledger classifies, so a branch that trades a
- * contract term for a pending decision shows up here as drift rather than as a
- * silent count change.
- */
 export interface KeyDataDiff {
   entityRef: string;
   attribute: string;
@@ -99,23 +83,19 @@ export interface KeyDataDiff {
 }
 
 export interface ModelDiffSummary {
-  /** Added, removed and modified objects of every kind. */
   addedCount: number;
   removedCount: number;
   modifiedCount: number;
   keyDataChangedCount: number;
-  /** True when at least one side still owes a provider decision. */
   hasKeyDataDrift: boolean;
   decisionOwedBase: number;
   decisionOwedTarget: number;
 }
 
-/** Structural difference between two `.evidence/model` snapshots. */
 export interface ModelDiff {
   baseModelId: string;
   targetModelId: string;
   summary: ModelDiffSummary;
-  /** Context containers, so the panel can announce a new boundary. */
   contexts: readonly EntityDiff[];
   entities: readonly EntityDiff[];
   relationships: readonly RelationshipDiff[];
@@ -125,8 +105,6 @@ export interface ModelDiff {
 }
 
 type KeysOf<T> = T extends object ? keyof T : never;
-
-// Identity is compared by the enclosing index, including attribute names.
 
 const ENTITY_FIELDS = Object.keys({
   key: true,
@@ -195,7 +173,6 @@ const ATTRIBUTE_FIELDS = Object.keys({
   immutable: true,
 } satisfies Record<Exclude<keyof AttributeAST, 'name'>, true>);
 
-/** Compare JSON structure while treating undefined model members as omitted. */
 function sameModelValue(before: unknown, after: unknown): boolean {
   if (before === after) return true;
   if (Array.isArray(before) && Array.isArray(after)) {
@@ -374,7 +351,6 @@ function changedStorySteps(
   const prior = entries(before);
   const previous = new Map(prior.map((entry) => [entry.step.id, entry]));
   const targetIds = new Set(next.map(({ step }) => step.id));
-  // Compare the order of surviving steps independently of insertions and removals.
   const survivingOrder = prior.filter(({ step }) => targetIds.has(step.id));
   const changed: string[] = [];
   let position = 0;
@@ -405,12 +381,6 @@ const unionIds = (
   return [...ids].sort((left, right) => left.localeCompare(right));
 };
 
-/**
- * Lists the key data items whose provider decision differs.
- *
- * Items that exist on only one side are reported as `added`/`removed` so the
- * diff never implies a decision was carried across branches by accident.
- */
 const keyDataDiffs = (
   base: KeyDataLedger,
   target: KeyDataLedger,
@@ -472,13 +442,6 @@ const keyDataDiffs = (
   return diffs;
 };
 
-/**
- * Compares two model snapshots object by object.
- *
- * Contexts are reported separately because they are containers: the canvas
- * renders them as boundaries rather than nodes, and a branch that adds a
- * Context has not added a business object.
- */
 export const diffDomainModels = (
   base: DomainModelDocument,
   target: DomainModelDocument,

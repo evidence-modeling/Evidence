@@ -11,7 +11,6 @@ const contentTypes: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-/** The renderer origin serves only regular build assets inside the immutable ASAR. */
 export async function rendererResponse(root: string, requestUrl: string) {
   try {
     const url = new URL(requestUrl);

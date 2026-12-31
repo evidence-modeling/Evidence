@@ -24,8 +24,6 @@ export function FlowNavigatorGroup({
     open: disclosure?.expanded ?? reveal !== undefined,
     visited: false,
   });
-  // A new global command wins over manual toggles. Moving away or hiding the
-  // lens must not undo the user's choice; only a new destination reveals it.
   if (state.disclosure !== disclosure || state.reveal !== reveal) {
     setState({
       disclosure,

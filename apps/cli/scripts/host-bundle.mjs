@@ -14,7 +14,6 @@ const [scalarAssets, inventory] = await Promise.all([
 const templates = starterModelAssetNames.map(
   (name) => `dist/starter-models/${name}`,
 );
-// The npm package's dist/browser/standalone.js and LICENSE ship beside dist/.
 const scalarDigests = new Map(
   Object.entries(scalarAssets.files).map(([name, digest]) => [
     `scalar/${name}`,
@@ -161,8 +160,6 @@ export async function verifyHost(
   await verifyInstalledOasdiff(dir, { platform, arch });
   return buildId;
 }
-// The workspace uses a hoisted linker. Mirror the resolved runtime closure,
-// preserving nested versions without copying workspace links or development tools.
 export async function deployHost(source, target) {
   const modules = path.join(root, 'node_modules');
   const seen = new Set();
@@ -194,7 +191,6 @@ export async function deployHost(source, target) {
         filter: (file) =>
           path.basename(file) !== 'node_modules' &&
           !/^\.env(?:\.|$)/.test(path.basename(file)) &&
-          // Nested declaration files can exceed Squirrel's MAX_PATH on install.
           !/(?:\.d\.[cm]?ts|\.map)$/.test(file),
       });
       for (const key of Object.keys({

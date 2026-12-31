@@ -9,8 +9,6 @@ interface ReceiptPosition {
   readonly ref: string;
 }
 
-// A projection may include hidden prerequisites and omit queries. Translate links
-// in the same occurrence as the card, never by a global step id or ordinal offset.
 export function occurrenceScene(
   scene: StoryScene,
   operation: ReceiptPosition,

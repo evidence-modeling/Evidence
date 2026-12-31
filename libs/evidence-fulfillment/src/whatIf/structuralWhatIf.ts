@@ -44,7 +44,6 @@ export function structuralWhatIfTrigger(
   };
 }
 
-/** Follow evidence consumers of the absent fact, never infer a rule verdict or deadline. */
 export function evaluateStructuralWhatIf(
   graph: DomainGraph,
   requestEntityId: string,
@@ -67,7 +66,6 @@ export function evaluateStructuralWhatIf(
       ? []
       : (graph.fulfillmentPair(requestEntityId)?.confirmationRoles ?? []);
   const pending = new Set([...blocked, ...sockets.map(({ id }) => id)]);
-  // If nothing is paired yet, only modeled normal-path consumers of the request can be identified.
   if (!pending.size && triggerKind !== 'missing_proof')
     pending.add(requestEntityId);
   for (const id of pending) {

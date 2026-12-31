@@ -50,7 +50,6 @@ export interface StoryReceiptDerivation {
 }
 
 export interface StoryFieldHop {
-  /** A check names a modeled comparison. Its presence does not imply the rule passed. */
   readonly kind: 'check' | 'reference' | 'operand';
   readonly title: string;
   readonly fieldLabel: string;
@@ -67,12 +66,10 @@ export interface StoryFieldHop {
     readonly label: string;
     readonly value: string;
   }[];
-  /** Immediate predecessors have depth 1. */
   readonly depth: number;
   readonly origin: DocumentCardFieldOrigin | 'fixture';
 }
 
-/** The recorded value and its business provenance on a receipt. */
 export interface DocumentCardField {
   readonly name: string;
   readonly label: string;
@@ -87,7 +84,6 @@ export interface DocumentCardField {
   readonly isMoney?: true;
   readonly source?: StoryReceiptSource & { readonly fieldLabel?: string };
   readonly derivation?: StoryReceiptDerivation;
-  /** Upstream fields in depth-first discovery order. Entries are omitted when the link or value is unavailable. */
   readonly trail?: readonly StoryFieldHop[];
 }
 
@@ -109,7 +105,6 @@ export type StoryStateChangeSource =
       readonly ruleRefs: readonly string[];
     };
 
-/** Exact same-instance values from the offline story replay, not an edit diff. */
 export interface StoryStateChangeObservation {
   readonly entityRef: string;
   readonly instanceId: string;
@@ -155,7 +150,6 @@ export interface StoryRoleRef {
 
 export interface StoryRole extends StoryRoleRef {
   readonly parties: readonly StoryPartyRef[];
-  /** A person or organization named for this role in the current story instance. */
   readonly instanceName?: string;
 }
 
@@ -216,11 +210,9 @@ export interface StepEngineeringProjection {
 }
 
 export interface StoryScene {
-  /** The trace's one-based sequence, assigned by the projector. */
   readonly stepIndex: number;
   readonly storyId: string;
   readonly stepId: string;
-  /** Qualified trace reference, including the instance path in a composition. */
   readonly stepRef?: string;
   readonly origin: StoryFactOrigin;
   readonly provenance?: StoryProvenance;
@@ -273,7 +265,6 @@ export interface StoryActSummary {
     readonly label: string;
     readonly highlights: readonly string[];
   }[];
-  /** Act keys in this projection which consume one or more of these receipts. */
   readonly handoffTargets: readonly string[];
 }
 
@@ -295,9 +286,7 @@ export interface StoryProjection {
   readonly composed?: true;
   readonly acts?: readonly StoryActSummary[];
   readonly source: 'structural' | 'authored';
-  /** At least one occurrence shown in this story is a simulation. */
   readonly provenance?: StoryProvenance;
-  /** Absent while the story's readiness has not been analyzed. */
   readonly prefixProgress?: FlowPrefixProgress;
   readonly gapSlots: readonly FlowGapSlot[];
   readonly primaryContextRef?: string;

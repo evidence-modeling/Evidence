@@ -4,13 +4,6 @@ import type { ComponentProps } from 'react';
 import { cn } from '../../utils';
 import { KbdChord } from '../badge/Kbd';
 
-/**
- * One provider for the whole window.
- *
- * A 200ms delay is short enough to feel like the button explains itself and
- * long enough not to flash while the pointer crosses a toolbar, so the delay
- * lives here instead of on every tooltip.
- */
 export const TooltipProvider = ({
   delayDuration = 200,
   skipDelayDuration = 300,
@@ -28,7 +21,6 @@ export const TooltipTrigger = TooltipPrimitive.Trigger;
 
 export interface TooltipContentProps
   extends ComponentProps<typeof TooltipPrimitive.Content> {
-  /** Printed beside the label as key caps; the shortcut the hint names. */
   shortcut?: string;
 }
 

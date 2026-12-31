@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/reasoning.json
 'use client';
 
 import { memo } from 'react';

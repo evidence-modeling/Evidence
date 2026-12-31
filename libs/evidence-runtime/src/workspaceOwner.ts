@@ -1,8 +1,6 @@
 import { acquireWorkspaceLease, workspaceIdentities } from './lease.js';
 import { createArtifactPipeline } from './artifactPipelineService.js';
 
-/** Reserve every identity synchronously, before waiting for any predecessor.
- * No operation holds a slot while acquiring another slot, even for A → B / B → A. */
 export class WorkspaceQueue {
   private readonly tails = new Map<string, Promise<void>>();
 
@@ -12,8 +10,6 @@ export class WorkspaceQueue {
     if (!keys.length) keys.push('draft');
     const prior = keys.map((key) => this.tails.get(key));
     const result = Promise.all(prior).then(() => {
-      // A missing target can be created by a predecessor. Existing identities
-      // must not change while a request waits behind another operation.
       for (const [i, root] of roots.entries()) {
         const actual = workspaceIdentities(root);
         if (ids[i].some((key, j) => actual[j] !== key))
@@ -21,8 +17,6 @@ export class WorkspaceQueue {
       }
       return work();
     });
-    // Queue tails are barriers only. Return the operation error to its caller
-    // without poisoning the next task or relying on Promise.withResolvers.
     const done = result.then(
       () => undefined,
       () => undefined,
@@ -42,7 +36,6 @@ export class WorkspaceQueue {
   }
 }
 
-/** This critical section never waits for a request lane, rendering, or network I/O. */
 export class Publication {
   private tail = Promise.resolve();
   private generation = 0;
@@ -61,14 +54,12 @@ export class Publication {
       try {
         return await commit();
       } finally {
-        // Even an interrupted replacement may have changed some files.
         this.generation++;
       }
     });
   }
 }
 
-/** The host, not an individual editor or publication, owns the file lease. */
 export class WorkspaceOwner {
   readonly publication = new Publication();
   readonly pipeline = createArtifactPipeline({

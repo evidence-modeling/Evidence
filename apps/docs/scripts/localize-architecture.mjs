@@ -53,8 +53,6 @@ function localized(dictionary, group, key, property) {
   return result;
 }
 
-// Replace only the parser-identified text tokens. The same DSL still defines every
-// relationship, style, view rule and ordered sequence step in the localized input.
 function localizeDocument(document, fqnIndex, dictionary) {
   const edits = [];
   function replace(token, value) {
@@ -140,7 +138,6 @@ export function checkLocalizedModel(en, zh, dictionary) {
       id,
     );
   }
-  // LikeC4 can load DSL files in different orders for the two workspaces.
   const relationships = (model) =>
     Object.values(model.relations)
       .map(({ source, target, kind }) => JSON.stringify([source, target, kind]))

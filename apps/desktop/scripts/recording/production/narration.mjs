@@ -12,7 +12,7 @@ const fps = 30;
 const sampleRate = 48000;
 const samplesPerFrame = sampleRate / fps;
 const channels = 2;
-const bytesPerSampleFrame = channels * 2; // Interleaved signed 16-bit PCM.
+const bytesPerSampleFrame = channels * 2;
 const headerSize = 44;
 
 export function narrationPlacement(cut, samples, previous) {
@@ -40,7 +40,7 @@ function wavHeader(bytes) {
   header.writeUInt32LE(headerSize - 8 + bytes, 4);
   header.write('WAVEfmt ', 8);
   header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 20);
   header.writeUInt16LE(channels, 22);
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(sampleRate * bytesPerSampleFrame, 28);
@@ -87,7 +87,6 @@ async function decodeNarration(file, pcm) {
       'info',
       '-protocol_whitelist',
       'file',
-      // Accept self-contained formats, not playlists with indirect inputs.
       '-format_whitelist',
       'aac,aiff,caf,flac,matroska,mov,mp3,ogg,wav',
       '-i',
@@ -122,7 +121,6 @@ async function decodeNarration(file, pcm) {
 }
 
 async function narrationSamples(pcm) {
-  // Count decoded 48 kHz samples, not container duration or rounded timestamps.
   const samples = (await stat(pcm)).size / bytesPerSampleFrame;
   assert(
     Number.isSafeInteger(samples) && samples > 0,
@@ -157,7 +155,6 @@ export async function renderNarration(film, assetsDir, outputWav, cachePCM) {
     const handle = await open(wav, 'wx');
     try {
       await handle.writeFile(wavHeader(bytes));
-      // Unwritten samples are digital silence, including gaps and the tail.
       await handle.truncate(headerSize + bytes);
     } finally {
       await handle.close();

@@ -333,8 +333,6 @@ export const editorStoryNavigationMachine = setup({
           return;
         }
 
-        // The surface uses a sequence. Reconcile an existing selection against
-        // its occurrence ref before reading that sequence in a different model.
         const modelChanged =
           scopeChanged || context.model?.index !== model.index;
         const pinnedRef =
@@ -358,8 +356,6 @@ export const editorStoryNavigationMachine = setup({
           item: request?.item,
           viaLabel: sameHandle ? pinned?.entry.viaLabel : undefined,
         };
-        // Closing a source modal changes reuse eligibility while its pending
-        // handoff still owns the same selection.
         const cursor =
           !modelChanged &&
           pinned &&
@@ -473,7 +469,6 @@ export const editorStoryNavigationMachine = setup({
             current.entry.lens,
             sourceLabels.receipt,
           );
-          // Playing a modeled branch keeps its explicit return to the fork step.
           enqueue.assign({ ...next, future: [] });
           enqueue(() => apply(change));
           return;

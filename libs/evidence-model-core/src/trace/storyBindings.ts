@@ -75,9 +75,7 @@ export interface StoryBindingDiagnostic {
     entityRef: string;
     instanceId?: string;
     occurrences: readonly StoryEvidenceLocation[];
-    /** Authored spellings in the consumer's scope, not expanded call namespaces. */
     references: readonly string[];
-    /** A compact graph of all causal paths from the consumer to this candidate. */
     paths: readonly StoryEvidenceEdge[];
   }[];
 }
@@ -224,8 +222,6 @@ export function indexStoryBindings(
       if (authored)
         for (const edge of edgesOf(source)) names.add(edge.reference);
     }
-    // Slots, bound inputs and shared seeds may disappear from expanded occurrences.
-    // Try their authored names too, but only keep names accepted by the scoped resolver.
     const stories = issueFacts(graph.document);
     for (const story of stories.values()) {
       for (const { id } of [

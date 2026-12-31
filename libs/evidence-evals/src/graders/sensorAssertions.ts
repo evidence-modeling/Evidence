@@ -60,7 +60,6 @@ export function gradeSensors(
   const writes = new Set(writeTools);
   const isWrite = (call: ToolCall) => writes.has(call.name ?? call.title);
 
-  // Keep report entries and their failure reasons in the original grading order.
   const draft =
     checks.storyBoundary &&
     draftExpectation(beforeDocument, finalDocument, checks.storyBoundary);

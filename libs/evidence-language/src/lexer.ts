@@ -39,7 +39,6 @@ export class ParseError extends Error {
 }
 
 export function utf8Limit(source: string): Diagnostic | undefined {
-  // Even a three-byte UTF-8 encoding per UTF-16 unit can fit for small sources.
   if (source.length * 3 <= MAX_BYTES) return;
 
   let bytes = 0;

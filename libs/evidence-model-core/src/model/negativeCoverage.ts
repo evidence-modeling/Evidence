@@ -13,7 +13,6 @@ export interface NegativeCoverageGap {
   capabilityOperation?: string;
 }
 
-/** CEL decision boundaries require examples; protocol and capability errors are derived. */
 export function negativeCoverageGaps(
   graph: DomainGraph,
 ): NegativeCoverageGap[] {

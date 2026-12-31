@@ -16,7 +16,6 @@ import {
 const { version, tag, distTag } = releaseInfo('cli', await cliVersion());
 const spec = `${cliName}@${version}`;
 const file = path.join(tarballDir, tarballName(version));
-// Nx runs custom targets even on --dry-run. Never contact npm in a preview.
 const dryRun = process.env.NX_DRY_RUN === 'true';
 if (
   !dryRun &&

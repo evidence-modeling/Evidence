@@ -375,7 +375,6 @@ function BreachEntry({
           <button
             type="button"
             onClick={(event) => {
-              // A repeated jump must also move focus when selection doesn't change.
               if (nav.selectedId === sharedReferenceOfRouteId)
                 event.currentTarget
                   .closest('nav')
@@ -546,7 +545,6 @@ export function FlowSpineTree({
       focusedRoute.current = nav.selectedId;
     }
     if (panel.scrollHeight <= panel.clientHeight) return;
-    // Keep the selected row on screen within the scrolling interface pane.
     const row = active.getBoundingClientRect();
     const viewport = panel.getBoundingClientRect();
     if (row.top < viewport.top) panel.scrollTop += row.top - viewport.top;

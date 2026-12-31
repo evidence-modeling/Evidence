@@ -359,7 +359,6 @@ beforeAll(async () => {
         },
       ];
     }
-    // Two identities with the same label, in distinct domain contexts.
     const probe = await workspace();
     const ph = await probe.open();
     await apply(
@@ -1082,8 +1081,6 @@ it('C05 recomputes one/two/changed receipts and rejects duplicate, wrong course 
   const settlement = await stepOf(host, ref, 'settlement');
   const baseline = await rehearsal(host, settlement);
   matchSource(baseline, 'values.order_number', x.sales.B.order);
-  // The unbound root alone would read A twice. It is not interchangeable
-  // with the persisted composition that overrides the wallet occurrence.
   const standalone = await rehearsal(
     host,
     await refOf(host, p.royaltyStory, 'story'),
@@ -1414,8 +1411,6 @@ it('C08 opens each actual original after a cache-free read-only reopen', async (
       const found = entries.filter(
         (row) => row.origin && equalJsonData(row.value, value),
       );
-      // Transaction numbers can also appear on payment instructions. Select the
-      // exact original by evidence definition, not the first matching value.
       const definition = await refOf(host, label, 'entity');
       const matches = found.filter(
         (row) => row.origin && sameRef(row.origin.evidence, definition),

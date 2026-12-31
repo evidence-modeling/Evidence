@@ -139,8 +139,6 @@ function applicability(
   };
 }
 
-// Schemathesis emits ElementTree XML with double-quoted attributes. Redact
-// values separately so diagnostic text cannot consume a closing tag.
 function redactJUnit(document: string) {
   return document.replace(/<[^>]+>|[^<]+/g, (part) =>
     part.startsWith('<')
@@ -408,7 +406,6 @@ function junit(result: ReportData) {
       `<testcase classname="${xml(taskId)}" name="${xml(obligationId)}">${outcome}</testcase>`,
     );
   }
-  // A plan-level blocker may have no executed case to carry its outcome.
   if (
     !disposition.allowContinue &&
     (conclusion === 'error'
@@ -455,8 +452,6 @@ function project(result: VerificationResult): Projection {
     junit: applicability('junit', result, locations.length > 0),
     sarif: applicability('sarif', result, locations.length > 0),
   };
-  // Preserve the checked plan and receipt identities. Redact diagnostic data
-  // before rendering any format so Markdown sees exactly the persisted values.
   const { findings, items, disposition } = validation.data;
   const safeValidation = {
     ...validation,
@@ -485,7 +480,6 @@ function project(result: VerificationResult): Projection {
   return { data, locations };
 }
 
-/** Rebuild a complete Markdown file from a single saved test or verification report. */
 export function renderReportMarkdown(report: unknown): string {
   const payload = readReportPayload(report);
   if (!('plan' in payload)) {
@@ -500,7 +494,6 @@ export function renderReportMarkdown(report: unknown): string {
   try {
     validation = readValidationReport(payload.validation, plan.data);
   } catch {
-    // Validation errors can include raw obligation IDs supplied by the input file.
     throw Error(
       'REPORT_INVALID: invalid validation evidence or verification plan digest',
     );
@@ -627,8 +620,6 @@ export async function writeVerificationReports(
     (name !== undefined && name !== stage && name !== 'dod-smoke')
   )
     throw new Error('Invalid verification report name');
-  // Rejected publication formats and development targets do not replace
-  // existing verification evidence.
   if (
     result.diagnosticOnly ||
     result.validation.data.findings.some(

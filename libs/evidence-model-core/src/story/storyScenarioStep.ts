@@ -8,8 +8,6 @@ import {
   type StoryExecutionPlan,
 } from './executionPlan.js';
 
-/** Project an occurrence, not its template. Resource bindings are executed by
- * the scene session; only evidence dependencies belong in the receipt trace. */
 export function storyScenarioStep(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],

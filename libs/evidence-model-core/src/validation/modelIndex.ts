@@ -11,8 +11,6 @@ export interface InlineScope {
   readonly outputs: ReadonlyMap<string, StoryExecutionRow>;
 }
 
-/** A reference call can publish an output, but its local step names do not
- * enter the caller's scope. Only the plan resolves those references. */
 export function inlineScopes(plans: readonly StoryExecutionPlan[]) {
   const scopes = new Map<string, InlineScope>();
   for (const plan of plans) {

@@ -158,7 +158,6 @@ export async function prepareWorkspaceAcceptance(
     if (error instanceof BlockedAcceptance) throw error;
     if (error instanceof MissingAuthProfileError)
       throw new AcceptanceInputError('ACCEPTANCE_INPUT_MISSING', error.message);
-    // Keep actionable selection and auth diagnostics, never echo parser or validator inputs.
     const detail =
       error instanceof Error &&
       /^(No acceptance |Foreign auth profile|Invalid auth profiles|Cannot load the stub contract|--as-of|--stub-map|Concurrency must)/.test(

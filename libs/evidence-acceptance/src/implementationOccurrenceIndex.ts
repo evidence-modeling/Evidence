@@ -216,7 +216,6 @@ export function indexImplementationOccurrences(
     const failureStep = indexedFlows[flowRef]!.steps.findIndex(
       ([ref]) => ref === failureRef,
     );
-    // An excluded operation can leave replayed steps without a published probe.
     if (failureStep < 0) continue;
     const sourceFlow = flowRefs.get(source.flowId);
     const sourceRef = occurrenceRefs.get(source.occurrenceId);

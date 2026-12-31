@@ -17,8 +17,6 @@ export type StoryOccurrence = GlossaryOccurrence & {
   };
 };
 
-/** Keep indexed locations intact, including their snapshot, and fill in reads
- * stored directly among domain mutations rather than in the query index. */
 export function glossaryStorySources(
   records: WorkspaceSearchRecords,
   plans: readonly StoryExecutionPlan[],
@@ -68,8 +66,6 @@ export function glossaryStorySources(
   const searchTerms = new Map(index.searchTerms);
   const receiptSearchTerms = new Map(index.receiptSearchTerms);
   const definitionCounts = new Map(index.definitionCounts);
-  // The graph counts only issued facts. A query between them also occupies a
-  // source position, including when an issue is shown through a field or role.
   if (issuePositions.size) {
     const replacements = new Map<GlossaryOccurrence, GlossaryOccurrence>();
     for (const locations of [byEntity, byTerm]) {

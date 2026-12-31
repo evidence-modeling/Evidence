@@ -29,7 +29,6 @@ export function liveChainStatus(
   return step.url ? 'ready' : 'locked';
 }
 
-/** Only a resolved, runnable navigation from session state activates the edge. */
 export function projectLiveChainOverlay(
   graph: Pick<DomainGraph, 'getEntity'>,
   network: ApiNetworkProjection | undefined,

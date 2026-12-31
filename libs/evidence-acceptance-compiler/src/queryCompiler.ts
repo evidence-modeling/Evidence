@@ -37,8 +37,6 @@ function prefixOf(
       else if (row.sceneId.startsWith(`${scope}.`))
         refs.set(row.ref.slice(scope.length + 1), row.ref);
     }
-    // The program uses input slots for fixtures. Their HTTP producer is the
-    // preflight of this prerequisite call, not a synthetic query operation.
     for (const fixture of fixtures) {
       if (fixture.sceneId === scope) {
         const ref =
@@ -69,8 +67,6 @@ function prefixOf(
     const variables = new Map<string, string>();
     for (const item of [...structuredClone(flow.domainSeeds), ...prefix]) {
       const ref = rename(item.ref);
-      // An overlapping prerequisite needs its own alias. Only a seed and its
-      // preflight are allowed to share the same ref, in distinct namespaces.
       if ('dependsOn' in item ? seeds.has(ref) : occurrences.has(ref))
         return compilerFail(
           story.id,
@@ -195,13 +191,9 @@ export function compileQueryPrograms(
           item.route.entityRef === entityRef &&
           item.status < 300 &&
           item.status !== 204;
-        // Follow only the selected carrier's causal chain. A later sibling of
-        // the same type is not an implicit path parameter.
         const upstream = new Set<AcceptanceStep>();
         if (source) upstream.add(source);
         else {
-          // An implicit detail can sample a unique prerequisite or this
-          // actor's collection, never the last result of an arbitrary role.
           for (const item of sources.values())
             if (
               matching(item) &&

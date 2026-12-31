@@ -23,8 +23,6 @@ import {
   supplementProgram,
 } from './reviewCases.js';
 
-// Replace only model generation. The bound turn, compiler, publication and
-// citation verification are the same as the live workbench.
 function scriptedEdit(program: string): WorkbenchPromptFactory {
   return ({ port }) => ({
     async run({ signal }) {

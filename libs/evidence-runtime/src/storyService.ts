@@ -25,7 +25,6 @@ import {
 import type { DomainModelDocument } from '@evidence/schema';
 import { simulationOptions } from './sceneSimulation.js';
 
-/** Strict consumers (simulation, MCP) must not use draft delivery results. */
 export function storyReadinessFor(
   rootPath: string,
   model: DomainModelDocument,
@@ -99,7 +98,6 @@ function omission(
   };
 }
 
-/** One immutable editor revision. CLI and RPC select the same executable row. */
 export class StoryReader {
   readonly index;
   readonly read;

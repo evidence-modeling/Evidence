@@ -31,7 +31,6 @@ const AiConfigurationContext = createContext<{
   settingsRevision: number;
 } | null>(null);
 
-/** Only the app shell knows IPC; features receive boolean/callback ports. */
 export const useAiConfiguration = () => useContext(AiConfigurationContext);
 export const AiConfigurationProvider = ({
   children,
@@ -78,10 +77,8 @@ export const AiConfigurationProvider = ({
       if (active) setStatus(next);
     });
     const finish = (next: AiConfigStatus | 'failed') => {
-      // A settings change may have supplied a newer status while reading.
       if (active) setStatus((current) => current ?? next);
     };
-    // The native service caches the model read, including failures.
     void (attempt ? api.reload() : api.getStatus()).then(finish, () =>
       finish('failed'),
     );

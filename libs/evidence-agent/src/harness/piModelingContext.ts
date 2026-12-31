@@ -9,7 +9,6 @@ import { isRecord } from '@evidence/schema';
 import type { PiInputEstimate, PiModelingTurn } from './piModelingRunner.js';
 import { validModelingUsage, withoutModelingUsage } from './piModelingUsage.js';
 
-// Count non-ASCII bytes conservatively for multilingual Evidence inputs.
 function estimate(value: unknown) {
   return Math.ceil(Buffer.byteLength(JSON.stringify(value) ?? '') / 3) + 8;
 }
@@ -54,8 +53,6 @@ export function estimateModelingContext(
         }
         break;
       case 'toolResult': {
-        // Write receipts and diagnostics describe the generated candidate,
-        // not additional source material selected by a read.
         const part =
           message.toolName === 'execute'
             ? 'generation'
@@ -96,10 +93,7 @@ interface ReadExchange {
   calls: string[];
 }
 
-/** A provider-only projection. Pi's history and recorded tool receipts are never edited. */
 export class ModelingContextProjection {
-  // A modeling run uses one append-only transcript with Pi compaction and
-  // context edits disabled. Its positions survive Pi rebuilding message objects.
   private readonly omitted = new Set<number>();
   private staleUsageBefore = 0;
 
@@ -119,7 +113,6 @@ export class ModelingContextProjection {
         messages ??= context.messages.slice(0, index);
         continue;
       }
-      // Invalid counts or counts for a pre-eviction prefix cannot size this request.
       if (
         original.role === 'assistant' &&
         (!validModelingUsage(original.usage) || index < this.staleUsageBefore)
@@ -131,8 +124,6 @@ export class ModelingContextProjection {
     return messages ? normalizeContext({ messages }) : context;
   }
 
-  // Keep the latest exchange, mixed read/write batches, permission/state and
-  // operation receipts. Older guide and inspect reads can be fetched again.
   findOlderExchange(context: TranscriptContext): ReadExchange | undefined {
     const messages = context.messages;
     const latest = messages.findLastIndex(({ role }) => role === 'assistant');
@@ -167,8 +158,6 @@ export class ModelingContextProjection {
         calls.push(result.toolCallId);
       }
       if (expected.size !== 0 || messages[end]?.role === 'toolResult') continue;
-      // Loop's release callback addresses visible reads by call ID. Don't
-      // release empty or ambiguous IDs, even though positions identify the batch.
       if (!occurrences) {
         const counts = new Map<string, number>();
         const record = (id: string) =>

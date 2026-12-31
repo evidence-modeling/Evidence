@@ -73,7 +73,6 @@ export interface StoryPlaybackOptions {
     | { kind: 'ready'; flows: readonly StoryFlowAnalysis[] };
   revision: number;
   enabled: boolean;
-  /** When supplied, the editor owns the cursor. A null step is the flow overview. */
   flowId?: string | null;
   stepSequence?: number | null;
   onPositionChange?: (flowId: string, stepRef: string | null) => void;
@@ -134,7 +133,6 @@ export interface StoryPlaybackController {
   resetSceneTrial: () => void;
 }
 
-/** Read the active body and step independently of delivery analysis. */
 export const useStoryPlayback = ({
   api,
   handle,
@@ -521,7 +519,6 @@ export const useStoryPlayback = ({
       entityId: step.entityId,
       ...(trigger && {
         triggerKind: trigger.category,
-        // The main process can reconstruct long summaries from the trigger kind.
         ...(trigger.triggerSummary.length <= 500 && {
           triggerSummary: trigger.triggerSummary,
         }),
@@ -531,7 +528,6 @@ export const useStoryPlayback = ({
       }),
     };
   }, [ready, whatIfCapability, flow, step, activeEvaluation]);
-  // An open-ended interview uses the same composer as a selected hypothesis.
   const activeWhatIfFocus =
     activeEvaluation || mode?.kind === 'discuss' ? discussionFocus : null;
   const beginWhatIfDiscussion = () => {

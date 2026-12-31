@@ -274,7 +274,6 @@ async function execute({ mode, scene, batch }, control) {
               ? { timeout: preflightLimit, heapMiB: 10_240 }
               : undefined,
           );
-          // Reject a source changed concurrently while the copy was verified.
           verifySnapshot(
             manifest.sourceSnapshot,
             await snapshotDigests(input, signal),
@@ -296,8 +295,6 @@ async function execute({ mode, scene, batch }, control) {
           signal.throwIfAborted();
           preflight.status = 'passed';
           preflight.finishedAt = new Date().toISOString();
-          // This case's exact-byte export verification is offline and precedes the
-          // separately bounded desktop session (including startup and shutdown).
           if (largeCase) signal = bounded(control, 420000 * batch.length);
           await shoot(workspace, temp);
         } catch (error) {
@@ -305,7 +302,6 @@ async function execute({ mode, scene, batch }, control) {
         }
         preflight.finishedAt ??= new Date().toISOString();
         const checks = [];
-        // After the desktop is closed, record integrity even on a timed-out shot.
         const audit = largeCase || signal.aborted ? bounded(control) : signal;
         if (manifest.sourceSnapshot)
           checks.push(

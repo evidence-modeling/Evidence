@@ -12,18 +12,13 @@ type Path = readonly (string | number)[];
 
 export interface OperatorDiagnostic {
   code: string;
-  /** In the operator input, not the generated document. */
   inputPath?: Path;
-  /** Model-wide business key for entities, rule ID for rules. */
   objectRef?: string;
   contextRef?: string;
-  /** Existing business keys, including resolvable keys from the same batch. */
   candidates?: readonly string[];
   requiredAction?: string;
 }
 
-// Preserve the original error types for callers that use the model session
-// directly. Capture location while the Immer draft is still readable.
 const diagnostics = new WeakMap<object, OperatorDiagnostic>();
 
 export function operatorDiagnosticOf(
@@ -188,7 +183,6 @@ export function captureOperatorDiagnostic(
         (typeof item.ref === 'string' &&
           existingKey(model, item.ref) === objectRef),
     );
-    // When the key was not already owned, it is the second creation that failed.
     const path =
       owners[
         code === 'key.duplicate' &&

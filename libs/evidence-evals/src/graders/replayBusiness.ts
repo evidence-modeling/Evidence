@@ -17,7 +17,6 @@ interface Observation {
   transitions?: readonly unknown[];
 }
 
-/** Calls share a session with their caller, never with another root. */
 export function replayBusiness(
   document: DomainModelDocument,
   selection?: { rootId: string; through?: string; omit?: readonly string[] },
@@ -78,7 +77,6 @@ export function replayBusiness(
       };
     }
     const run = rehearsePlan(document, options, plan);
-    // A valid prefix may precede an unbound call in an unfinished draft.
     const selected =
       options.through && run.results.length && plan.diagnostics.length
         ? plan.program(options.through).rows

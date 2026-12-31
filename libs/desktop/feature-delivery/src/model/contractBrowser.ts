@@ -47,7 +47,6 @@ export interface ContractRow {
   root?: true;
 }
 
-/** Match within the current expanded table, preserving missing and duplicate rows. */
 export function resolveContractTarget(
   rows: readonly ContractRow[],
   target: DeliveryOpenTarget,

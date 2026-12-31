@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 
-// A worktree has a .git file, while exports and package builds may have none.
 if (
   process.env.HUSKY !== '0' &&
   process.env.NODE_ENV !== 'production' &&

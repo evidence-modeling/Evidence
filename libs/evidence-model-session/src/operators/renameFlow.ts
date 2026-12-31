@@ -22,8 +22,6 @@ export interface FlowRenameChange {
 }
 
 function revisionOf(document: DomainModelDocument, rename: FlowRenameRequest) {
-  // A content-addressed preview is bound to both the exact baseline and the
-  // requested target and destination; it can never confirm a different rename.
   return digestCanonicalJson({ document, rename });
 }
 
@@ -48,11 +46,9 @@ function implicitUsers(
   for (const story of stories) {
     if (story.forkedFrom) link(story.forkedFrom.storyId, story.id);
     for (const { storyId, alias } of story.prerequisites ?? []) {
-      if (alias) continue; // An explicit alias owns an independent namespace.
+      if (alias) continue;
       const provider = overrides.get(canonicalStepRef(story.id, storyId));
       if (provider && provider !== storyId) {
-        // A composition can substitute another provider while retaining the
-        // authored prerequisite's name as the synthetic instance prefix.
         if (storyId === sourceId) users.add(story.id);
         continue;
       }
@@ -102,7 +98,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   }
   change(source, field, ['stories', index], newValue);
 
-  // Resolve all names against the original graph before applying any writes.
   function commitMigration() {
     for (const write of apply) write();
     saveCatalog(draft, stories);
@@ -115,7 +110,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     return changes;
   }
   if (rename.mode === 'title') {
-    // As in EML Change, only an implicit heading follows the story title.
     const [first] = source.scenes;
     if (
       source.scenes.length === 1 &&
@@ -208,7 +202,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
           if (rewrite && !shadowed)
             for (const key of Object.keys(step.bindings))
               qualified(step.bindings, key, [...stepPath, 'bindings']);
-          // A call alias is local, even when spelled like the renamed story.
           if (step.id === id) shadowed = true;
         } else if (step.kind === 'operation' && rewrite && !shadowed) {
           if ('parentRef' in step) qualified(step, 'parentRef', stepPath);
@@ -263,8 +256,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       !ref.startsWith(refPrefix)
     )
       return;
-    // Preserve the exact spelling of call aliases. The enclosing root of an
-    // instance ID is independent of the called operation's owner.
     resolveOccurrences.push((model) => {
       const owner = resolved.storyId === id ? newId : resolved.storyId;
       const matches = (candidate: string) => {
@@ -277,8 +268,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
         return;
       }
       const parts = next.split('/');
-      // A delegated receipt belongs to the provider, but each /@slot/ is
-      // scoped to its parent instance. Slot aliases never name a story.
       let frame = 0;
       for (let i = 1; i < parts.length; i++) {
         if (!parts[i]!.startsWith('@')) continue;
@@ -330,8 +319,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     ).entries()) {
       const bindingPath = [...path, 'prerequisiteBindings', j];
       direct(binding, 'providerStoryId', bindingPath);
-      // The prefix names the owning story; the key names its prerequisite
-      // (an implicitly named edge changes, an explicit alias does not).
       const separator = binding.targetRef.indexOf('#');
       const owner =
         separator < 0
@@ -403,7 +390,6 @@ export function renameFlow(
   draft: DomainModelDocument,
   { rename, previewRevision }: FlowRenameCommit,
 ) {
-  // Check against the host's draft, not any client-supplied model or patches.
   if (revisionOf(current(draft), rename) !== previewRevision)
     throw new ModelMutationError(
       'flowRename.stalePreview',

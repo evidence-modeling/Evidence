@@ -19,7 +19,6 @@ export interface AggregateNode {
   globalRoleRefs: readonly string[];
 }
 
-/** A domain party role with no local player has global authority where granted. */
 export function aggregateTree(
   document: DomainModelDocument,
   contextRef?: string,

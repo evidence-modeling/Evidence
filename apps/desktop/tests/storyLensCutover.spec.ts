@@ -379,7 +379,6 @@ it('D1 refuses payment confirmation with missing proof and reads the restored pr
   const original = payment.values.payment_proof_id;
   delete payment.values.payment_proof_id;
   applyStoryCatalog(missingProof, sources);
-  // Missing required proof is an unsaved input; exercise the review guard without loading it.
   const draft = readStory(missingProof);
   expect(draft.projection.disputes?.[0]?.proof).toMatchObject([
     { proofField: 'payment_proof_id', status: 'missing' },

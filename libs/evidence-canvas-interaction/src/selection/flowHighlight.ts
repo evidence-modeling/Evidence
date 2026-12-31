@@ -70,7 +70,6 @@ export interface FlowEdgeOverlay {
     | 'roleify_link'
     | 'context_link';
   relationshipId: string;
-  /** A repeated traversal can reverse direction on a later visit. */
   badges: readonly (FlowStepBadge & { reversed: boolean })[];
   role: BusinessSegmentRole;
   reversed: boolean;
@@ -136,7 +135,6 @@ const startOf = ({ edge, reversed }: Hop) =>
 const endOf = ({ edge, reversed }: Hop) =>
   reversed ? edge.sourceRef : edge.targetRef;
 
-/** Suffixes distinguish parallel dependency paths arriving at the same numbered step. */
 function pathSuffix(index: number): string {
   let label = '';
   for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
@@ -145,8 +143,6 @@ function pathSuffix(index: number): string {
   return label;
 }
 
-/** Match authored endpoints before projecting their route. Two consumers can have different
- * placeholders for the same contract, and an aggregate may represent unrelated work objects. */
 function routeFinder(
   graph: DomainGraph,
   layout: DomainGraphLayout,
@@ -229,7 +225,6 @@ function routeFinder(
       for (const last of neighbours(first.to)) {
         if (last.to !== to) continue;
         const path = [...visibleHop(first), ...visibleHop(last)];
-        // The same hidden socket can be represented by different cards in two consumers.
         if (
           path.length === 1 ||
           (path.length === 2 && endOf(path[0]!) === startOf(path[1]!))
@@ -241,7 +236,6 @@ function routeFinder(
   };
 }
 
-/** Follow evaluated references and rule operands, including inputs to intermediate fields. */
 export function computeReceiptEvidencePath({
   graph,
   layout,
@@ -278,8 +272,6 @@ export function computeReceiptEvidencePath({
       include(edge.targetRef);
     }
   };
-  // A reconciliation is an edge in the proof, not a derivation of the paid amount.
-  // Also keep fixture hops when the canvas only has the authored (pre-replay) trace.
   if (trail?.length && !step.receiptFields?.[field]) {
     const parents = [step.entityId];
     for (const hop of trail) {
@@ -316,8 +308,6 @@ export function computeReceiptEvidencePath({
         continue;
       }
 
-      // A distant operand can be carried through one or more authored steps.
-      // Use a causal route to its exact occurrence, even when a card is reused.
       const successor = new Map<string, FlowStepTrace | null>([
         [target.ref, null],
       ]);
@@ -369,8 +359,6 @@ export function computeFlowHighlight({
       (!localOnly || entity.contextRef === story.primaryContextRef)
     );
   });
-  // A detached canvas preview has no trace. Once resolved, retain the actual
-  // call's fixtures and status even when earlier visits have been filtered.
   const fixtures = trace
     ? trace.fixtures
     : resolveStoryFixtures(graph.document, story);
@@ -452,7 +440,6 @@ export function computeFlowHighlight({
     }
     for (const owner of hop.collapsedContextIds) visitsOnEdge.owners.add(owner);
     const existing = visitsOnEdge.bySequence.get(badge.sequence);
-    // Multiple dependencies can share the last hop. It carries the whole step.
     const label =
       existing && existing.label !== badge.label
         ? String(badge.sequence)
@@ -513,8 +500,6 @@ export function computeFlowHighlight({
       if (layout.nodeById.has(id) && !placeholders.has(contextId))
         placeholders.set(contextId, id);
 
-  // An uninterrupted visit inside a folded contract shares its entry badge. A story
-  // beginning inside the fold uses its exit, or the card alone if it never crosses.
   const onEdge = new Set(arrivals.keys());
   for (let start = 0; start < steps.length; ) {
     const owner = steps[start]!.owner;
@@ -707,7 +692,6 @@ export function computeFlowHighlight({
   };
 }
 
-/** Project a runtime snapshot without adding participant visits to the numbered route. */
 export function applySimulationToFlowHighlight(
   base: FlowHighlightResult,
   simulation: FlowSimulationSnapshot,
@@ -719,7 +703,6 @@ export function applySimulationToFlowHighlight(
     if (sequence === activeStep) return 'active';
     return sequence < activeStep ? 'completed' : 'upcoming';
   };
-  // Shared geometry remains visible when a later, exclusive visit is frozen.
   const progressOf = (sequences: readonly number[]) => {
     const states = sequences.map(stateOf);
     return (['active', 'completed', 'upcoming', 'blocked'] as const).find(
@@ -799,7 +782,6 @@ export function applySimulationToFlowHighlight(
       };
       edges.set(id, { ...edge, participantLink });
     };
-    // Folded support links can share an edge with a numbered route. Keep the route's styling.
     for (const id of participant.supportingEdgeIds)
       if (!edges.get(id)?.badges.length) markLink(id, 'context_link');
     for (const id of participant.supportingRoleifyEdgeIds)

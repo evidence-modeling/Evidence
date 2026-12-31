@@ -88,8 +88,6 @@ export function useCanvasViewportFollow({
     ? layout.nodeById.get(stepTarget)?.worldBox
     : undefined;
   const flowId = flowHighlight?.storyId;
-  // A visibility change alone isn't a camera command. Coalesce hidden changes
-  // and use the latest geometry, not React Flow's pre-resize measurement.
   const pendingFollow = useRef(false);
   const lastFollowTarget = useRef<{
     key: string;
@@ -189,8 +187,6 @@ export function useCanvasViewportFollow({
       reducedMotion: reducedMotion(),
     });
     if (decision.center && decision.zoom) {
-      // The safe area begins at 140px and ends 72px above the bottom.
-      // setCenter targets the whole pane, so offset by half that difference.
       void setCenter(
         decision.center.x,
         decision.center.y - 34 / decision.zoom,

@@ -5,7 +5,6 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 
-/** A host-resolved selection of instances, not permission to edit their template. */
 export interface ReviewOccurrenceScope {
   flowId: string;
   stepRefs: string[];
@@ -43,8 +42,6 @@ const scenesOnly = { scenes: true } as const;
 const stepsOnly = { steps: true } as const;
 const statusOnly = { status: true } as const;
 
-/** Comments must address every named step field without editing other records.
- * An accepted proof can reopen automatically; publication still requires approval. */
 export function validateReviewComments(
   before: DomainModelDocument,
   after: DomainModelDocument,
@@ -155,8 +152,6 @@ export function preservesOtherReviewOccurrences(
       return false;
   }
 
-  // Shared rule or binding edits can also change a receipt without touching
-  // the authored step. Compare the persisted instances, not their list order.
   const after = new Map(
     createStoryIndex(candidate)
       .flows.filter(({ source }) => source === 'authored')

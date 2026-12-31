@@ -52,11 +52,8 @@ export type ModelingExecuteRequest = z.input<
 export interface FixtureOptions {
   fixture?: FixtureName;
   document?: DomainModelDocument;
-  /** Additional review state for a fixture. */
   assumptions?: DomainModelDocument['assumptions'];
-  /** Host grant mode. Evaluation fixtures default to full modeling writes. */
   mode?: ModelingMode;
-  /** Simulates a workspace with an explicit approval mandate. */
   approveEach?: boolean;
   now?: () => number;
 }
@@ -103,10 +100,6 @@ export interface EvalModelingHost {
 
 type ModelingExecuteResponse = z.infer<typeof ModelingExecuteResponseSchema>;
 
-/**
- * Open a real isolated modeling workspace for deterministic evaluation.
- * The host owns the grant; only the six-tool ModelingPort reaches callers.
- */
 export async function createInMemoryMcpClient(
   options: FixtureOptions = {},
 ): Promise<EvalModelingHost> {

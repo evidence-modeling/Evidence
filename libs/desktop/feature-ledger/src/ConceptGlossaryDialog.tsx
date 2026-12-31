@@ -442,7 +442,6 @@ function GlossaryDialogSession({
     const focusKey = content.current?.contains(active ?? null)
       ? active?.dataset.glossaryFocus
       : undefined;
-    // A click can hand off before the browser dispatches the last scroll event.
     const viewport = active?.closest<HTMLElement>(
       '[data-glossary-reader] [data-radix-scroll-area-viewport]',
     );
@@ -743,7 +742,6 @@ function GlossaryDialogSession({
             <ReadingArea
               getScroll={getReadingScroll}
               onScrollPositionChange={(scroll) => {
-                // Exit animation keeps the empty viewport mounted at scrollTop 0.
                 if (!open || !positions.current) return;
                 const anchors = positions.current.reading;
                 anchors.set(reading.frame, {
@@ -954,7 +952,6 @@ function GlossaryList({
     const position = getPosition();
     if (!row || !position) return;
     position.restoreRowId = row.dataset.glossaryRow;
-    // Activation can close the list before a queued scroll event is delivered.
     const viewport = row.closest<HTMLElement>('[data-glossary-list-scroll]');
     if (viewport) {
       position.scroll = { top: viewport.scrollTop, left: viewport.scrollLeft };

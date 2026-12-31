@@ -44,9 +44,7 @@ export const QueryProgramSchema = z.strictObject({
   title: z.string().regex(/\S/u),
   origin: StoryReadOriginSchema,
   primaryContextRef: EntityIdSchema,
-  // A mixed story's header and fact-producing steps belong to the issue index.
   issuanceRef: DomainIdSchema.optional(),
-  // Standalone queries can be authored against either kind of context.
   rootEntityRef: EntityIdSchema.optional(),
   description: z.string().optional(),
   tags: z.array(z.string().min(1)).optional(),

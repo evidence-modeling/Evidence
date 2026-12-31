@@ -17,7 +17,6 @@ import {
   type WorkspaceConfig,
 } from './workspaceConfig.js';
 
-/** Standalone model directories have no workspace-owned delivery policy. */
 export function configForModelDirectory(modelDirectory: string) {
   const paths = workspacePaths(path.resolve(modelDirectory, '../..'));
   return resolveWorkspaceConfig(
@@ -27,12 +26,10 @@ export function configForModelDirectory(modelDirectory: string) {
   );
 }
 
-/** A lightweight history check; opening still verifies and parses the workspace. */
 export function modelDirectoryExists(rootPath: string): boolean {
   return existsSync(workspacePaths(rootPath).model);
 }
 
-/** Claim a new root without ever reusing an occupied path. */
 export async function createWorkspaceRoot(rootPath: string): Promise<void> {
   if (!path.isAbsolute(rootPath)) throw new Error('项目位置必须是绝对路径。');
   await mkdir(path.dirname(path.normalize(rootPath)), { recursive: true });
@@ -48,8 +45,6 @@ export function openWorkspace(rootPath: string) {
   return paths;
 }
 
-/** The nearest .evidence entry owns discovery, even without a model manifest.
- * Never silently select a parent workspace across a repository boundary. */
 export function findWorkspace(from: string) {
   let directory = resolveWorkspaceDirectory(from);
   for (;;) {
@@ -64,7 +59,6 @@ export function findWorkspace(from: string) {
   }
 }
 
-/** Initialize only after an explicit request. Never overwrite an existing .evidence entry. */
 export async function initializeWorkspace(
   rootPath: string,
   document: DomainModelDocument,
@@ -76,7 +70,6 @@ export async function initializeWorkspace(
       `WORKSPACE_ALREADY_EXISTS: ${paths.evidence} 已存在，不会覆盖。`,
     );
   const configBytes = JSON.stringify(parseWorkspaceConfig(config)) + '\n';
-  // Claim the directory exclusively; concurrent initializers cannot both write it.
   await mkdir(paths.evidence);
   const stage = path.join(paths.evidence, `.init-${randomUUID()}`);
   try {

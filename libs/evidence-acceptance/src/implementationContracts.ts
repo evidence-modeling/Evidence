@@ -1,4 +1,3 @@
-/** Browser-safe wire contracts for implementation manifest, cards and Bruno bindings. */
 export { validateImplementationSlice } from '@evidence/acceptance-compiler/implementation';
 export {
   generateProjectionResultSchema,

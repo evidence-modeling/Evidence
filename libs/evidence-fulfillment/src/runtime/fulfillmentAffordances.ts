@@ -66,7 +66,6 @@ export function fulfillmentAffordancesOf(
     else
       for (const rule of rulesBySubject.get(entity.id) ?? []) {
         if (rule.trigger!.event !== 'before_emit') continue;
-        // Guards reading as-yet unknown command input are checked when it is submitted.
         const outcome = executeRule(graph, rule, () =>
           resolveRuleBindings(graph, rule, ancestors, asOf),
         );

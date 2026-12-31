@@ -339,8 +339,6 @@ export function otlpTelemetry(
               if (capture && output)
                 root.setAttributes(
                   observation('span', {
-                    // Keep the full trial transcript; individual spans still
-                    // use the usual excerpt limit. Content capture and redaction apply.
                     output: redactTraceText(output, Number.POSITIVE_INFINITY),
                   }),
                 );
@@ -644,7 +642,6 @@ export function otlpTelemetry(
           );
         }
         root.setAttribute('evidence.stop_reason', stopReason);
-        // Tool counts describe execution only. A turn ending normally cannot prove task success.
         const toolCalls = completed + rejected + cancelled + unknown + failed;
         root.setAttributes({
           'evidence.request.retries': requestRetries,

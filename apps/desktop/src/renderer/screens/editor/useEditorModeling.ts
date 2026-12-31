@@ -193,8 +193,6 @@ export const useEditorModeling = (
     }
   }, [composerDraft, dismissStoryComments, draftOffer, offer, stagedDraft]);
 
-  // An invitation to replace the input is not a change of review target.
-  // Activate the batch and graph focus only after the composer accepts it.
   function acceptDraftOffer() {
     if (!draftOffer || session.revision() !== draftOffer.revision) return false;
     if (offer?.batch) {

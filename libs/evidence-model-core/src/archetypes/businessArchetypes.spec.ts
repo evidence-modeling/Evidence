@@ -5,7 +5,6 @@ import {
 } from './businessArchetypes.js';
 import { archetypes } from './catalog.js';
 
-// v1 keys, keywords and tie order frozen at 713dcb7. No external checkouts.
 const baseline = [
   [
     'commodity-rfp',
@@ -89,8 +88,6 @@ it('keeps all historical example keys traceable without deriving IDs from labels
 
 const rental = '先询价租设备，按月结算用量，退租检查后退押金';
 const direct = '不需要报价，按固定价格直接签约';
-// Expected sets are closed: any extra suggestion needs review. The first
-// archetype is preferred. A question can come from a candidate or a gap.
 type Sample = [brief: string, primary: string[], local: string[], ask?: RegExp];
 const samples: Sample[] = [
   ['采购商品询价', ['goods-procurement'], ['request-quote'], /有效期/],

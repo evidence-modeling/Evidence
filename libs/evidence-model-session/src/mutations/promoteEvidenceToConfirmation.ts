@@ -13,7 +13,6 @@ import { fail } from './guards.js';
 const from = EVIDENCE_TIME_ATTRIBUTES.other_evidence.occurrence;
 const to = EVIDENCE_TIME_ATTRIBUTES.fulfillment_confirmation.occurrence;
 
-/** Follow the rule's bindings, including CEL macro aliases and string keys. */
 const renameOccurrenceReads = (rule: RuleAST, entityId: string): string => {
   const aliases = new Set(
     Object.entries(rule.bindings)
@@ -51,7 +50,6 @@ const renameOccurrenceReads = (rule: RuleAST, entityId: string): string => {
   return expression;
 };
 
-/** Retype the same fact and keep its story values, sources and CEL bindings attached. */
 export function promoteEvidenceToConfirmation(
   model: DomainModelDocument,
   evidence: EvidenceEntityAST,

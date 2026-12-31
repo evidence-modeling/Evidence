@@ -959,7 +959,6 @@ it('rejects a field dispute at flow scope when its authored step has different i
   });
   expect(() => review('sign')).toThrow('review.target_stale');
 
-  // A root-qualified target addresses the overridden receipt without selection.
   step.storyId = 'checkout';
   step.stepId = 'right#sign';
   expect(review().review).toMatchObject({ field: { value: 5 } });
@@ -1696,7 +1695,6 @@ const contract = FindEvidence(context, ${JSON.stringify(contract.label)})`;
     submission.setProgram(formula);
     await workbench.run(randomUUID(), action, { trustedUserInput: true });
     if (!existing) {
-      // Existing samples become assertions only after the user approves the source conversion.
       expect(editor.snapshot().document).toEqual(before.document);
       const approval = events.find(
         (event) => event.kind === 'task.blocked' && event.reason === 'approval',

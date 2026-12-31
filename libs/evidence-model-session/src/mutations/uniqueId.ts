@@ -1,11 +1,9 @@
 import { slugifyIdentifier } from '@evidence/schema';
 
-/** Allocates a schema identifier and reserves it in `taken`. */
 export const uniqueId = (
   prefix: string,
   label: string,
   taken: Set<string>,
-  /** Stable token for a label no slug can describe, e.g. a row number. */
   fallback?: string,
 ): string => {
   const slug = slugifyIdentifier(label);

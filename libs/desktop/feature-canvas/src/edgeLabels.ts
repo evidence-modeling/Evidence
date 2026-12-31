@@ -1,6 +1,5 @@
 import type { Point } from '@evidence/canvas-interaction';
 
-/** Keep a label off the elbows, including routes with extra collinear waypoints. */
 export function longestSegmentMidpoint(points: readonly Point[]): Point {
   let start = points[0] ?? { x: 0, y: 0 };
   let midpoint = start;
@@ -22,7 +21,6 @@ export function longestSegmentMidpoint(points: readonly Point[]): Point {
   return midpoint;
 }
 
-/** Only folded runs use ranges. Separate visits to an ordinary edge keep their individual numbers. */
 export function formatFlowSequences(
   sequences: readonly number[],
   folded: boolean,
@@ -38,7 +36,6 @@ export function formatFlowSequences(
   return ranges.join(', ');
 }
 
-/** Position along the routed polyline, not the midpoint of its end points. */
 export const pointOnRoute = (
   points: readonly Point[],
   fraction: number,
@@ -66,7 +63,6 @@ export const pointOnRoute = (
   return points.at(-1) ?? { x: 0, y: 0 };
 };
 
-/** Keep both end labels clickable when the route is shorter than two chips. */
 export function cardinalityChipPositions(
   points: readonly Point[],
   bothVisible: boolean,

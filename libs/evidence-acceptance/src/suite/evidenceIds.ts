@@ -1,4 +1,3 @@
-/** Substitute story IDs in values while preserving object keys and JSON types. */
 export function bindEvidenceIds<T>(
   value: T,
   ids: ReadonlyMap<string, string>,

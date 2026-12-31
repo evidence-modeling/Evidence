@@ -1,6 +1,5 @@
 import type { Story } from '@evidence/schema';
 
-/** A generated replay of a payment fixture with no input slots. */
 export function replayStory(root: Story, id = 'replay'): Story {
   return {
     type: 'story',

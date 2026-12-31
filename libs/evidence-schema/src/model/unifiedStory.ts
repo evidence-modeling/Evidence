@@ -94,7 +94,6 @@ type Query = Omit<
       }
   );
 
-/** Resolved operations are execution facts, not an additional source format. */
 export type ResolvedOperationStep =
   | ({ entityRef: string } & (
       | (Omit<CreateFields, keyof typeof storyIssueFields> & {
@@ -110,7 +109,6 @@ export type ResolvedOperationStep =
       | Query
     ));
 
-// Prose belongs to authored references, not to composition prerequisite bindings.
 const instanceSteps = StoryInstanceOverridesSchema.shape.steps.unwrap();
 export const StoryReferenceOverridesSchema =
   StoryInstanceOverridesSchema.extend({

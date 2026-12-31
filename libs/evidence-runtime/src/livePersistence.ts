@@ -57,8 +57,6 @@ type Options = {
   committed: (model: PersistedModel) => void;
 };
 
-/** A workspace has at most one writer and one waiting snapshot. The queue lives
- * in the host so unmounting or closing a renderer cannot cancel a pending debounce. */
 export function createLivePersistence({
   id,
   rootPath,
@@ -98,7 +96,6 @@ export function createLivePersistence({
     const input = pending;
     pending = undefined;
     ++writes;
-    // Reserve the writer before publishing a status that can call back into the queue.
     running = Promise.resolve()
       .then(async () => {
         if (!canWrite()) {
@@ -131,7 +128,6 @@ export function createLivePersistence({
           revision: input.revision,
           rootPath,
           sourceDigest,
-          // CLI exports use the parser's on-disk ordering and materialized defaults.
           document: result.savedDocument ?? input.document,
           sourcePaths: result.sourcePaths,
         });

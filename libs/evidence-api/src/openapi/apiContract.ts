@@ -69,7 +69,6 @@ const capability = z.strictObject({
   ...CapabilityOperationSchema.omit({ name: true, storyStateChanges: true })
     .shape,
   idempotency: CapabilityIdempotencySchema,
-  // Keep the delivery capability order used by the legacy contract cards.
   operation: id,
   roleRef: id,
   roleKey: id,

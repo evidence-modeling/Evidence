@@ -12,7 +12,6 @@ export interface McpClientConfig {
   transport: 'http' | 'stdio';
 }
 
-/** Only touch clients whose config directory already exists. */
 export const mcpClientConfigs = ({
   platform,
   home = homedir(),
@@ -49,7 +48,6 @@ interface McpConfigFile {
   [key: string]: unknown;
 }
 
-/** Direct HTTP for capable clients; stdio-only clients receive a thin proxy. */
 export const evidenceMcpServerEntry = ({
   executablePath,
   cliEntry,
@@ -149,7 +147,6 @@ function identify(
     });
     if (isDeepStrictEqual(entry, template))
       return endpoint.endsWith('/modeling') ? 'rotate' : 'upgrade';
-    // Only an exact match to a previously managed entry can be migrated.
     const legacyHeader = config.headers?.['Evidence-Modeling-Version'];
     if (
       transport === 'http' &&

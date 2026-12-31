@@ -1,6 +1,5 @@
 import type { DomainModelDocument } from '@evidence/schema';
 
-/** Match the 24-hour windows of the reference HTTP service. */
 export function modelDailyDeadlines(model: DomainModelDocument) {
   for (const entity of model.entities) {
     const deadline = entity.attributes?.find((a) => a.timeRole === 'deadline');
@@ -12,7 +11,6 @@ export function modelDailyDeadlines(model: DomainModelDocument) {
     )
       continue;
     deadline.derivedByRuleRef = `rule.${entity.key}-deadline`;
-    // After derivation the deadline is a response expectation, not an input.
     for (const { scenes } of model.stories)
       for (const { steps } of scenes)
         for (const step of steps) {

@@ -4,12 +4,6 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 
 import { cn } from './utils';
 
-/**
- * Workspace primitives around `react-resizable-panels`.
- *
- * The app uses these wrappers for the resizable inspector. They add the
- * Evidence chrome; resizing and `autoSaveId` persistence stay in the library.
- */
 export const ResizablePanelGroup = ({
   className,
   ...props
@@ -28,16 +22,9 @@ export const ResizablePanel = Panel;
 
 export interface ResizableHandleProps
   extends ComponentProps<typeof PanelResizeHandle> {
-  /** Draws the grip in the middle of the gutter. */
   withHandle?: boolean;
 }
 
-/**
- * The drag gutter between two panels.
- *
- * It is a rail rather than a line so the pointer target stays usable at a 3px
- * visual width, and it highlights on hover to advertise that it can be dragged.
- */
 export const ResizableHandle = ({
   withHandle = false,
   className,

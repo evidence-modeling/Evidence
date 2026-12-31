@@ -56,7 +56,6 @@ export const extensionDescriptorSchema = z.strictObject({
 export type ExtensionDescriptor = z.infer<typeof extensionDescriptorSchema>;
 export type ExtensionKind = ExtensionDescriptor['kind'];
 
-/** Conformance results supplied by the host, independently of registrations. */
 export interface ExtensionConformance {
   readonly extensionId: string;
   readonly implementationVersion: string;

@@ -43,7 +43,6 @@ function sentence(
 const inline = (value: string) =>
   value
     .replace(/\r\n?|\n/gu, ' / ')
-    // Strip terminal controls before applying our own interactive styling.
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f]/gu, '');
 const markdownText = (value: string) =>
@@ -53,7 +52,6 @@ const markdownText = (value: string) =>
     .replace(/>/gu, '&gt;')
     .replace(/([\\`*_{}[\]()#+.!|~=-])/gu, '\\$1');
 
-/** Text and Markdown follow the same source sections, not inferred graph acts. */
 export function renderStoryReport(
   reports: readonly StoryReport[],
   {

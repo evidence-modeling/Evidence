@@ -34,8 +34,6 @@ export const modelingGuides: Readonly<Record<GuidePath, GuideDocument>> = {
   ...diagnosticGuides,
 };
 
-// Embed the same guidance available to read_guide without passing example data
-// or recording a tool consultation the assistant never made.
 export function guideInstructions(...paths: GuidePath[]): string {
   return paths
     .map((path) => {
@@ -45,7 +43,6 @@ export function guideInstructions(...paths: GuidePath[]): string {
     .join('\n');
 }
 
-// Paths select own bundled keys, never inherited properties or filesystem paths.
 function isGuidePath(path: string): path is GuidePath {
   return Object.hasOwn(modelingGuides, path);
 }

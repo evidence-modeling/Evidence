@@ -203,8 +203,6 @@ function projectStoryInternal(
         inputs,
         capabilityResults,
       );
-      // An ingress without a readable owner (for example a delegated callback)
-      // is an explicit entry. An advertised transition must never fall back to it.
       if (discovery.hasReader && !discovered)
         compilerFail(
           ref,
@@ -278,7 +276,6 @@ function projectStoryInternal(
       diagnose,
     );
     const representation = instanceId ? runtime.get(instanceId) : undefined;
-    // A read aliases an existing instance; it must not replace the emitted fact.
     const merged = { ...representation?.values, ...values };
     if (hasRepresentation(status)) {
       requireHttpValues(ref, merged, route.outputFields, 'response');

@@ -57,7 +57,6 @@ describe('direct manipulation in the desktop editor', () => {
 
   it('routes edge labels, cardinality and deletion through the same undo stack and restores the route', async () => {
     const document = createDesktopFixture();
-    // Use a supporting reference so deleting it leaves the fulfillment pair intact.
     document.rules = [];
     const modelEdge = {
       type: 'relationship',

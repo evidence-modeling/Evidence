@@ -91,8 +91,6 @@ export function whatIfContractContext(
   const contractTerms: BusinessFact[] = [];
   if (contract) {
     const fields = new Set<string>();
-    // A request may carry an agreed term even when the signing scene was omitted.
-    // Keep the authored value independent of any sandbox override on that request.
     const carried: Record<string, unknown> = {};
     for (const { name, source } of request.attributes ?? []) {
       if (source?.kind === 'reference' && source.entityRef === contract.id) {

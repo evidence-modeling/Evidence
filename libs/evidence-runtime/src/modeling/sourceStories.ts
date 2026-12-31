@@ -63,7 +63,6 @@ export class SourceStories {
     return path && item ? { path, item } : undefined;
   }
 
-  /** Graph issues keep their trace handles; their resource prerequisites use source handles. */
   path(id: string, includeGraphPrerequisites = false): SourcePath | undefined {
     const plan = this.root(id);
     if (!plan || (plan.route === 'graph' && !includeGraphPrerequisites)) return;

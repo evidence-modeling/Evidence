@@ -152,7 +152,6 @@ export async function openCanvasFlowReview(name?: RegExp) {
   showBusiness();
 }
 
-// Requires a selected story. Use readyCanvas when testing an empty workbench.
 export async function showStoryDetails() {
   const region = await screen.findByRole('region', { name: '业务故事' });
   return within(region);

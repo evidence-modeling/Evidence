@@ -25,7 +25,6 @@ function localSignals(text: string) {
   const signals = new Map(
     patternSignals.map(({ entry, match }) => {
       const signal = match(text, (phrase, start, end) => {
-        // A quotation version is not itself an offer; 分成两批 is not a revenue share.
         if (phrase === '报价')
           return !text.startsWith('版本', end) && text[start - 1] !== '询';
         if (phrase === '分成')
@@ -39,8 +38,6 @@ function localSignals(text: string) {
   );
   const inquiry = signals.get('request-quote')!;
   const offer = signals.get('proactive-quote')!;
-  // A bare quote in an RFQ is evidence for the response, not a second offer.
-  // A denial of an independent offer does not rule out responding to an RFQ.
   if (generalQuoteTerms.some((term) => offer.negative.has(term)))
     inquiry.denied = true;
   if (inquiry.evidence.length) {
@@ -149,7 +146,6 @@ export function matchBusinessPatterns(summary: string) {
   };
 }
 
-/** Array API retained for existing model-core consumers. */
 export function matchBusinessArchetype(summary: string) {
   return matchBusinessPatterns(summary).matches;
 }

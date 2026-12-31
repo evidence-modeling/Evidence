@@ -32,7 +32,6 @@ export function brunoRequestPath(
   return `${folder}/${ordinal(stepIndex)}-${slug || 'request'}.bru`;
 }
 
-/** Folder numbering is local to each tier and follows the projection order. */
 export interface BrunoFlowLayout {
   flow: SuiteFlow;
   folder: string;

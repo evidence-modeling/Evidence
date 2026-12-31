@@ -1,5 +1,3 @@
-# 评审数据，不是可导入的模型或现有评测工具配置。
-# 给 Agent 的材料只取分阶段披露的 inputs。断言和预期结果留给验收方。
 case: column-15-16
 units:
   money: CNY_minor
@@ -57,7 +55,6 @@ inputs:
   deadlines:
     paymentHours: 24
     accessMinutesAfterReceipt: 30
-    # 截止时点仍有效；超过截止时点才逾期。
     inclusive: true
   obligationDeadlines:
     advance: '2026-08-07T18:00:00+08:00'
@@ -90,8 +87,6 @@ inputs:
     relistOnly: true
     compensationOn: '2026-08-31'
     compensationReceived: 10000
-  # 演练条件，不是交易的历史时间。原事实只有日期时，显式指定模拟时点；
-  # 未给出日期的编辑事件也只在演练中定时。全部为 UTC+08:00。
   rehearsalClock:
     firstPitch: '2026-08-03T09:00:00+08:00'
     returnedPitch: '2026-08-03T10:00:00+08:00'

@@ -7,8 +7,6 @@ import { equalJsonData, type Delivery } from '@evidence/schema';
 import type { FulfillmentFactStore } from './fulfillmentFactStore.js';
 import type { DeliverySource, DispatchCommand, FactInstance } from './types.js';
 
-/** A copied domain fact alone does not attest a write. Resolve its current version
- * through the aggregate, then join its named inputs to issued records by identity. */
 export function deliveryExecutionIssue(
   graph: DomainGraph,
   facts: Pick<FulfillmentFactStore, 'get'>,
@@ -80,7 +78,6 @@ export function deliveryExecutionIssue(
         Date.parse(stored.emittedAt) > Date.parse(write.asOf))
     )
       return `Unavailable or later delivery input '${name}'.`;
-    // Offline observations include service metadata omitted by the fact schema.
     const data =
       stored.emittedAt === undefined
         ? { ...stored.values, id }
@@ -113,7 +110,6 @@ export function deliveryExecutionIssue(
   if (issue) return issue;
   for (const ref of delivery.invariantRefs ?? []) {
     const rule = graph.getRule(ref);
-    // on_emit invariants run in the normal issuance pipeline before any transition.
     if (
       rule?.kind !== 'invariant' ||
       !(rule.trigger.event === 'on_write'

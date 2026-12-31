@@ -26,8 +26,6 @@ export function StoryHttpCoverage({
       for (const step of flow.steps) if (step.routeId !== null) bound++;
       return `${bound}/${flow.steps.length}`;
     }
-    // Non-projected stories can reuse a system step in multiple scenes. Count
-    // occurrences, not unique routes or their additional HTTP dependencies.
     if (!steps || !bindings) return;
     let bound = 0;
     for (const step of steps) {

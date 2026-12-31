@@ -14,7 +14,6 @@ export default {
   data: () => ({ expanded: false }),
   methods: {
     selectDefaultTrack({ currentTarget }) {
-      // WebKit can leave both tracks disabled even with the default attribute.
       const tracks = Array.from(currentTarget.textTracks);
       if (tracks.some((track) => track.mode === 'showing')) return;
       const selected = tracks.find(

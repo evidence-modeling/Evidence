@@ -1,8 +1,3 @@
-/**
- * IPC channels for the MCP bridge.
- *
- * Only canvas geometry requires a request to the owning renderer.
- */
 export const EVIDENCE_MCP_IPC_CHANNELS = {
   request: 'evidence:mcp:request',
   response: 'evidence:mcp:response',
@@ -10,10 +5,7 @@ export const EVIDENCE_MCP_IPC_CHANNELS = {
   status: 'evidence:mcp:status',
 } as const;
 
-/** Requests that need the owning canvas. */
-export type McpRendererMethod =
-  /** Geometry of the region to capture, computed by the renderer's layout. */
-  'get_capture_rect';
+export type McpRendererMethod = 'get_capture_rect';
 
 export interface McpRendererRequest {
   requestId: string;
@@ -29,24 +21,19 @@ export type McpRendererResponse =
       error: { code: string; message: string };
     };
 
-/** What the header shows about the bridge. */
 export interface McpStatus {
   listening: boolean;
   endpoint: string | null;
   connections: number;
   calls: number;
-  /** Client config files the app keeps in sync, e.g. `Cursor`. */
   registeredClients: readonly string[];
-  /** Last failure, kept so the header can explain a dead bridge. */
   error: string | null;
 }
 
-/** Tool surface the renderer may reach. */
 export interface EvidenceMcpApi {
   getStatus: () => Promise<McpStatus>;
   onStatus: (listener: (status: McpStatus) => void) => () => void;
   onRequest: (listener: (request: McpRendererRequest) => void) => () => void;
   respond: (response: McpRendererResponse) => void;
-  /** Main asks the renderer to hide editor chrome before a screenshot. */
   onCaptureMode: (listener: (active: boolean) => void) => () => void;
 }

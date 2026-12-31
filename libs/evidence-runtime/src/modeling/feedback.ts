@@ -12,7 +12,6 @@ export type EditorFeedback = {
 
 type Entry = { trace: TurnTrace; recorded: Set<FeedbackKind> };
 
-/** In-memory linkage from a real committed checkpoint to a redacted turn trace. */
 export class ModelingFeedback {
   private readonly checkpoints = new Map<string, Entry>();
   private readonly pending = new Set<Promise<void>>();

@@ -5,9 +5,6 @@ export {
 } from './Resizable.js';
 export { cn } from './utils.js';
 
-// Design-system primitives. Every desktop surface composes these instead of
-// growing its own button, popover or toast, so density and focus rings stay one
-// decision rather than one per screen.
 export { Button } from './components/button/Button.js';
 export { Badge, badgeVariants } from './components/badge/Badge.js';
 export { Kbd, KbdChord } from './components/badge/Kbd.js';

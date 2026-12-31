@@ -1,14 +1,5 @@
 import type { EvidenceEntityAST } from '@evidence/schema';
 
-/**
- * Turning business keys into URL segments.
- *
- * A business key can be dotted (`request.payment`), and a URL segment cannot be. The
- * last dotted part is the business name the modeler already uses, so folding it
- * into a path keeps the address readable: `/procurements/{contractId}/payment`.
- */
-
-/** Alias map id → segment, so two objects never answer to one path. */
 export interface SegmentAllocator {
   segmentOf(id: string): string;
 }
@@ -16,7 +7,6 @@ export interface SegmentAllocator {
 import { rawSegmentOf, pluralSegmentOf } from '@evidence/model-core';
 export { rawSegmentOf, pluralSegmentOf };
 
-/** Instance parameter names follow the singular noun of the allocated resource. */
 export const itemParameterOf = (
   entityKey: string,
   style: 'contract' | 'evidence' | 'domain',
@@ -29,7 +19,6 @@ export const itemParameterOf = (
   );
 };
 
-/** A deterministic suffix depends on the stable seed, never enumeration order or a counter. */
 const stableSuffix = (seed: string): string => {
   let hash = 2166136261;
   for (const character of seed)
@@ -43,7 +32,6 @@ interface SegmentCandidate {
   seed: string;
 }
 
-/** Allocate within one URI namespace. Index IDs are never used as naming seeds. */
 export const createSegmentAllocator = (
   candidates: readonly SegmentCandidate[],
   reserved: readonly string[] = [],
@@ -102,7 +90,6 @@ const evidenceQualifiers: Record<EvidenceEntityAST['kind'], string> = {
   other_evidence: 'evidence',
 };
 
-/** Qualify colliding evidence names before applying deterministic disambiguation. */
 export function allocateResourceRoots(
   roots: readonly {
     id: string;
@@ -133,7 +120,6 @@ export function allocateResourceRoots(
   return { segments, nounOf: (id: string) => nouns.get(id)! };
 }
 
-/** `signContractProductProcurement` — an operation id OpenAPI can key on. */
 export const operationIdFor = (verb: string, businessName: string): string => {
   const words =
     `${verb} ${businessName.replaceAll('.', ' ').replaceAll('-', ' ')}`

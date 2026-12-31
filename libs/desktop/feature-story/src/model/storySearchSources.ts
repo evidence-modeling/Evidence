@@ -10,7 +10,6 @@ import type { AttributeAST, Story } from '@evidence/schema';
 import { storyReadingRows } from './storyReadingRows';
 import type { StorySearchResult } from './storySearch';
 
-// Only index modeled amounts, never arbitrary example strings or numeric IDs.
 export function searchableAmount(
   field: AttributeAST | undefined,
   value: unknown,
@@ -18,7 +17,6 @@ export function searchableAmount(
   if (field?.valueType === 'money')
     return formatBusinessQuantity(field, value, 'symbol');
   if (field?.valueType !== 'int' && field?.valueType !== 'uint') return;
-  // The receipt formatter converts explicitly declared minor units, leaving counts as-is.
   const formatted = formatBusinessQuantity(field, value, 'symbol');
   return formatted !== undefined && formatted !== String(value)
     ? formatted

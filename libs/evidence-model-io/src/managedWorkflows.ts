@@ -16,7 +16,6 @@ export function managedWorkflow(content: string) {
   return `${workflowMarker}\n${digestHeader}${digestBytes(content)}\n${content}`;
 }
 
-// The final unsigned release only varied its concurrency and agent-entry settings.
 const unsigned: Record<string, string> = {
   'evidence-contract-gate.yml':
     '467d839d7e0ac29ec3ae85601f23776b5684d311015a457a2fb406336c323e2e',
@@ -35,7 +34,6 @@ function requireOwnership(file: string, previous: Buffer) {
     const name = path.basename(file);
     let normalized = text;
     if (name === 'evidence-acceptance.yml') {
-      // The unsigned release accepted canonical integers from 1 through 32.
       const concurrency =
         /inputs\.concurrency \|\| ([1-9]|[12]\d|3[0-2]) }}/.exec(text)?.[1];
       if (
@@ -51,8 +49,6 @@ function requireOwnership(file: string, previous: Buffer) {
             'inputs.concurrency || 4',
           );
     } else if (name === 'evidence-contract-gate.yml') {
-      // The old exporter only wrote an override when it differed from the
-      // adjacent config comment (default true when the comment was absent).
       normalized = text.replace(
         /^(?: {10}# \.evidence\/config\.json: agentsMd=(true|false)\n)?( {10}evidence export --verify --strict)(?: (--(?:no-)?agents-md))?$/m,
         (original, configured, command, flag) =>
@@ -104,7 +100,6 @@ export async function writeManagedFiles(
     const content = files[path.basename(file)]!;
     const checkPath = () => checkWorkspacePath(root, file, 'file');
     try {
-      // Do not replace an unmanaged file created after preflight.
       await writeFileAtomically(file, content, {
         overwrite: false,
         beforeRename: checkPath,

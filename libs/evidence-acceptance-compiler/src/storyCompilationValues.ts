@@ -114,7 +114,6 @@ export function resolveDerivationRule(
 
 export const fieldPath = (name: string): string => `$[${JSON.stringify(name)}]`;
 
-/** The story's list envelope is {items, count}; HTTP exposes HAL summaries. */
 export function applyStoryExpectations(
   ref: string,
   route: DeliveryRoute,

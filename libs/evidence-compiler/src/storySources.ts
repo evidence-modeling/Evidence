@@ -72,7 +72,6 @@ export function locate(story: Story, id: string) {
   return undefined;
 }
 
-/** Resolve a call output by path or by an unambiguous short name, never by a generated story ID. */
 export function operationByName(
   flows: Flows,
   at: Position,
@@ -104,7 +103,6 @@ export function operationByName(
   return match;
 }
 
-/** A local reference is an input, an earlier operation or a named call output. */
 export function localBinding(
   flows: Flows,
   at: Position,
@@ -177,7 +175,6 @@ export function callBindings(
   return result;
 }
 
-/** A section stays in place when an earlier narrative is completed or a step is edited. */
 export function saveContent(
   flows: Flows,
   at: Position,
@@ -277,7 +274,6 @@ function queryScope(at: Position, value: Value | undefined) {
   return parsed.data;
 }
 
-/** Append and ChangeStep use the same operation-specific field and binding checks. */
 export function writeOperation(
   flows: Flows,
   plan: PlanBuilder,

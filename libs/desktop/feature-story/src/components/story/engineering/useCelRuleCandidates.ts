@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { collectCelCandidates, type CelCandidate } from '@evidence/cel';
 import { type DomainGraph } from '@evidence/model-core';
 
-/** Read declared rule bindings for diagnostics and business-formula labels. */
 export const useCelRuleCandidates = ({
   graph,
   entityRef,

@@ -174,7 +174,6 @@ it('only accepts a dispute when an explicit review can corroborate its saved pro
     apply(session, { op: 'upsert_dispute_playbacks', disputes: [dispute] })
       .status,
   ).toBe('applied');
-  // Even if the decision appears first, it must check the final story values.
   const [source] = authoredStories(session.getDocument());
   const confirm = source.scenes[0].steps[2];
   if (confirm.kind !== 'operation' || !('values' in confirm))

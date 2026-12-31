@@ -118,7 +118,6 @@ const fieldChip = (field: DeliveryField, body: unknown): IoFieldChip => ({
       : undefined,
 });
 
-/** Resolve references through the projected rules' CEL bindings and lexical scopes. */
 function upstreamFields(route: DeliveryCandidateRoute) {
   const fieldsByEntity = new Map<string, Map<string, string>>();
   const rules = new Map(route.rules.map((rule) => [rule.id, rule]));
@@ -248,7 +247,6 @@ export function resolveEntityApiView({
   }
   const fieldsByEntity = upstreamFields(writeRoute);
   const pathEntityRefs = new Set(Object.values(writeRoute.parameterEntityRefs));
-  // Seed facts carry their canonical story refs in the projected GET examples.
   for (const seedRef of flowStepRoute.domainSeedEntityRefs) {
     const route = details.get(seedRef);
     if (

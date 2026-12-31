@@ -117,7 +117,6 @@ export function DashboardScreen() {
   useLayoutEffect(() => {
     if (!focusAfterUpdate.current) return;
     focusAfterUpdate.current = false;
-    // Only recover focus when the control disappeared, not if the user moved on.
     if (document.activeElement !== document.body) return;
     if (recentList.current) recentList.current.focusSearch();
     else composer.current?.focus();

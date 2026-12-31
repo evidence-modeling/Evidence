@@ -14,7 +14,6 @@ const modelDirectory = fileURLToPath(
   new URL('../../tests/fixtures/full-lifecycle/fm', import.meta.url),
 );
 
-/** The check report the FM stage would have handed over. */
 const checkReportOf = async (root: string) => {
   const { document, issues, digest } = await readStableModelRoot(root);
   const { report } = buildFmCheckReport({

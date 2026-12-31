@@ -1,7 +1,5 @@
 const reads = new Set(['get_state', 'inspect', 'read_guide', 'rehearse']);
 
-// The desktop may reuse a task for several turns. Only the current turn can
-// prove its read/write boundary; archived Pi messages are not a save receipt.
 export function summarize(events) {
   const end = events.at(-1);
   const current = events.filter(

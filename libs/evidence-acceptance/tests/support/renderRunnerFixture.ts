@@ -15,7 +15,6 @@ import {
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { renderCompiledAcceptancePlan } from '../../src/renderers/suiteRenderer.js';
 
-/** Build local suite and contract inputs for runner tests, without workspace delivery orchestration. */
 export const fixtureConfig = workspaceConfigSchema.parse({
   delivery: { auth: { scheme: 'header' } },
 });

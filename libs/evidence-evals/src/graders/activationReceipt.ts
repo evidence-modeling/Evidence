@@ -23,8 +23,6 @@ function parents(step: ResolvedStoryStep) {
   ]);
 }
 
-// Compare signed instances even when the activation traces back to the
-// contract only through the payment request and confirmation.
 function contracts(
   graph: DomainGraph,
   steps: Map<string, ResolvedStoryStep>,

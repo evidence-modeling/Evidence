@@ -253,8 +253,6 @@ async function checkMotion(editor) {
       await sheet
         .getByRole('button', { name: '交付前检查', expanded: true })
         .waitFor();
-      // Commit the enter style before reversing; a same-frame open/close
-      // can legitimately unmount without starting a CSS transition.
       if (!reduced && round < 2) await frame();
       await editor.keyboard.press('ControlOrMeta+E');
       if (!reduced && round < 2) {
@@ -328,8 +326,6 @@ async function checkAssumptionMotion(editor, context) {
     await enterEngineering(page);
     await blockedDelivery.waitFor();
     await pending.click();
-    // Locating an assumption routes to business.
-    // Wait for that navigation before returning to the engineering inbox.
     await page.locator('[data-workbench-lens="business"]').waitFor();
     const confirm = assumption.getByRole('button', { name: '确认业务口径' });
     await confirm.waitFor();
@@ -346,8 +342,6 @@ async function checkAssumptionMotion(editor, context) {
         review.getByRole('button', { name: '添加修改意见' }),
       );
     }
-    // The CLI acknowledges the decision asynchronously. Observe the transition
-    // before clicking so the 160 ms exit cannot disappear between driver calls.
     if (reducedMotion === 'no-preference') {
       await disclosure.evaluate((el) => {
         window.disclosureExit = new Promise((resolve) => {
@@ -413,8 +407,6 @@ async function checkAssumptionMotion(editor, context) {
     await pending.waitFor();
     await blockedDelivery.waitFor();
   }
-  // Reopening updates the inbox before the write finishes. The editor guards
-  // beforeunload until the save status clears.
   await topBar.getByRole('status').waitFor({ state: 'detached' });
   await Promise.all([
     page.waitForEvent('close'),
@@ -450,7 +442,6 @@ async function checkDesktopDefaults(context, editor) {
     ]);
     await enterEngineering(page);
     await page.locator('[data-node-id]').first().waitFor();
-    // Wait for the authored flow, not the empty workspace created by init.
     const deadline = AbortSignal.timeout(30000);
     for (;;) {
       deadline.throwIfAborted();
@@ -561,10 +552,8 @@ async function run() {
       ? path.join(temp, 'Claude')
       : undefined;
   if (claude) await mkdir(claude, { recursive: true });
-  // Windows expands the Documents known folder relative to our temporary USERPROFILE.
   if (platform === 'win32')
     await mkdir(path.join(temp, 'Documents'), { recursive: true });
-  // Playwright _electron.launch requires the Node CLI inspector fuse. Attach only to Chromium.
   const gui = launch(
     [
       '--remote-debugging-port=0',
@@ -572,7 +561,6 @@ async function run() {
       `--user-data-dir=${path.join(temp, 'profile')}`,
       ...(platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []),
     ],
-    // The delivery preview must use the bundled binary, not a CLI override.
     { EVIDENCE_OASDIFF_BIN: path.join(temp, 'must-not-run') },
   );
   const stderr = createInterface({ input: gui.stderr });
@@ -592,7 +580,6 @@ async function run() {
   async function quit() {
     assert.deepEqual(errors, []);
     if (mac && installedDir) {
-      // Closing the dashboard can leave the macOS app running. Quit only our process.
       execFileSync('/usr/bin/osascript', [
         '-l',
         'JavaScript',
@@ -616,7 +603,6 @@ async function run() {
   await dashboard.waitForURL('evidence://app/index.html#/dashboard');
   const versionLabel = dashboard.getByText(`v${pkg.version}`, { exact: true });
   await versionLabel.waitFor();
-  // Reload after the initial WASM stream finishes to capture a full navigation.
   await dashboard.reload();
   await versionLabel.waitFor();
   const ai = await dashboard.evaluate(() =>
@@ -661,8 +647,6 @@ async function run() {
     if (!result.success) throw new Error(result.error);
     return result.document;
   }, workspace);
-  // This workspace exercises Scalar explicitly. checkDesktopDefaults also
-  // verifies unspecialized workspaces without the optional products.
   const configFile = path.join(workspace, '.evidence', 'config.json');
   const workspaceConfig = JSON.parse(await readFile(configFile, 'utf8'));
   await writeFile(
@@ -680,7 +664,6 @@ async function run() {
       .getByRole('button', { name: '打开工作台：Smoke procurement' })
       .click(),
   ]);
-  // Start with the business defaults, then opt into the docked companion graph.
   await resizeWorkbench(editor, 1440, 900);
   await editor.locator('[data-workbench-lens="business"]').waitFor();
   const companion = editor.locator('#workbench-canvas');
@@ -778,8 +761,6 @@ async function run() {
       .querySelector('.react-flow__viewport')
       ?.style.transform.includes('scale(1)'),
   );
-  // scale(1) can arrive one frame before the last fractional translation.
-  // Wait for the camera to settle; retain exact equality across lens changes.
   const camera = await stableCamera(editor);
 
   await editor.keyboard.press('Shift+D');
@@ -938,8 +919,6 @@ async function run() {
   assert(preview.success, preview.error);
   assert.deepEqual(preview.analysis.diff?.changes, []);
 
-  // A valid compiled story exercises the bundled Prism response validator,
-  // not just contract projection or a mocked renderer receipt.
   const fixture = fileURLToPath(
     new URL(
       '../../../libs/evidence-model-core/tests/fixtures/acceptance/procurement/.evidence/model/',
@@ -1021,8 +1000,6 @@ async function run() {
     await readFile(path.join(temp, '.cursor/mcp.json'), 'utf8'),
   );
   const entry = config.mcpServers['evidence-desktop'];
-  // Cursor registers HTTP. Use its credentials to exercise the bundled stdio
-  // adapter independently, including on platforms without Claude Desktop.
   assert.equal(typeof entry?.url, 'string', 'Missing Cursor MCP endpoint');
   const endpoint = new URL(entry.url);
   assert.equal(endpoint.origin, `http://127.0.0.1:${endpoint.port}`);
@@ -1097,7 +1074,6 @@ async function run() {
   const baseline = await snapshot(workspace);
   assert.equal(baseline.sources.size, 0);
 
-  // Edits belong to the trusted workbench, never the external read-only bridge.
   await enterEngineering(editor);
   await composer.getByRole('button', { name: '展开对话', exact: true }).click();
   await thread.waitFor();
@@ -1243,7 +1219,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
     'Cancelled protected story removal without changes; saved a new pending assumption',
   );
 
-  // Renderer and delivery waits are independent of the stdio session timeout.
   await enterBusiness(editor);
   const navigation = storyNavigation(editor);
   const story = storyTitles(editor).getByRole('button', {
@@ -1322,7 +1297,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
       'Timed out waiting for pending delivery: ' + JSON.stringify(status),
     );
   };
-  // Observe the intermediate revision so a stale initial manifest cannot pass.
   const changed = await waitForPending();
   assert.notEqual(changed.modelDigest, preview.analysis.modelDigest);
   checkpoint('pending assumption persisted in delivery');
@@ -1369,8 +1343,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
   ]);
   checkpoint('signed delivery synchronized without pending assumptions');
 
-  // Removing the last story retires published routes. The old synced manifest
-  // must survive this blocked revision and cannot itself prove recovery.
   await story.waitFor();
   const [removal] = await Promise.all([
     nextDelivery('blocked', saved.revision),
@@ -1442,7 +1414,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
   await quit();
   checkpoint('Live delivery, bundled oasdiff and persisted manifests passed');
   if (pairedWorkspace) {
-    // Only the synthetic project, never the isolated profile or MCP credentials.
     await mkdir(pairedWorkspace);
     await cp(workspace, path.join(pairedWorkspace, 'workspace'), {
       recursive: true,
@@ -1453,14 +1424,12 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
 }
 
 try {
-  // Copying the installed tree on Windows can consume most of the UI test budget.
   if (!runtimeOnly && !installedDir)
     await cp(source, bundle, {
       recursive: true,
       verbatimSymlinks: true,
       mode: constants.COPYFILE_FICLONE,
     });
-  // Motion checks also exercise both preferences and every viewport width.
   await until(run(), motionOnly ? 180_000 : 120_000, 'packaged smoke');
 } catch (error) {
   if (lastCompleted) console.error('Last completed stage:', lastCompleted);

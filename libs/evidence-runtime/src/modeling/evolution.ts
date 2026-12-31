@@ -351,7 +351,6 @@ function preservesEntities(
       return false;
     const { rootRefs: oldRoots = [], ...oldContext } = left;
     const { rootRefs: newRoots = [], ...newContext } = right;
-    // New participants are automatically appended to their domain's roots.
     return (
       equalJsonData(oldContext, newContext) &&
       oldRoots.every((id, i) => newRoots[i] === id) &&
@@ -431,7 +430,6 @@ function evolutionClosure(
   return { stories, workObjects, contexts, entities };
 }
 
-/** Follow the occurrence actually used, not all the providers configured for a role. */
 function* usedConfirmations(
   index: StoryIndex,
   flow: FlowScenarioTrace,
@@ -602,8 +600,6 @@ function inversionChange(
       return 'review.evolution_dependency_required';
     exampleProvider = proof;
   } else if (!removed) {
-    // Adding a provider without showing where its returned confirmation is used
-    // changes the accepted evidence but does not model an actual second way of working.
     return 'review.evolution_example_required';
   }
   const comparison = evolution.comparisonFlowId
@@ -702,7 +698,6 @@ function inversionChange(
   };
 }
 
-/** Check actual prepared data, not a description or model-supplied write set. */
 export function validateEvolutionWrite(
   before: DomainModelDocument,
   after: DomainModelDocument,
@@ -734,8 +729,6 @@ export function validateEvolutionWrite(
   const linkedOwner = link?.compositionId
     ? after.stories.find(({ id }) => id === link.compositionId)
     : undefined;
-  // Only the approved generated composition may introduce references. Every
-  // other addition must consist entirely of the new example's issuances.
   if (
     linkedOwner &&
     (oldStories.has(linkedOwner.id) ||

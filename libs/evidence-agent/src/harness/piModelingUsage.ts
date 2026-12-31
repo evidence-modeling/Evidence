@@ -54,8 +54,6 @@ export function isModelingContextOverflow(
   if (message.stopReason === 'stop' || message.stopReason === 'toolUse') {
     return promptTokens > window;
   }
-  // Some providers accept the oversize prompt, then return a zero-token
-  // length stop with the input filling the window (Pi's 99% threshold).
   return (
     message.stopReason === 'length' &&
     output === 0 &&

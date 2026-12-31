@@ -55,8 +55,6 @@ function shareRecalculates(document: DomainModelDocument, percent: number) {
 }
 
 function settlements(document: DomainModelDocument) {
-  // An edit can rebind a scene to a new template without deleting its old
-  // version. Count only settlements reached by the current business story.
   const active = new Set(
     selectStoryPlans(document, { rootsOnly: true })
       .filter((plan) => plan.composite)
@@ -82,8 +80,6 @@ function settlements(document: DomainModelDocument) {
                 graph.getEntity(p.workObjectRef)?.kind ===
                   'fulfillment_confirmation',
             )
-            // Runtime instance IDs and enclosing story IDs are local to a
-            // rehearsal. Compare the actual receipt, not just its step name.
             .map((p) => ({
               entity: p.workObjectRef,
               actor: p.actorRef,

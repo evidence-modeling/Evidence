@@ -99,7 +99,6 @@ function capabilityIdentity(
         ? (entityContext ?? route.contextRef)
         : route.contextRef,
     kind: route.method === 'GET' ? 'read' : 'write',
-    // Direct and proposal-based signing produce the same modeled evidence.
     capabilityRef:
       route.purpose === 'sign' ? `sign:${route.entityRef}` : route.id,
   };
@@ -133,8 +132,6 @@ function prerequisites(
     }: AcceptancePlanStep,
     add: (ref: string) => void,
   ) {
-    // Preflight reads own their captures. A read addressed by a prior write
-    // keeps its causal inputs even when it has a fixture fallback for replays.
     if (route.method === 'GET' && navigation.kind === 'entry') {
       const seed = seeds.get(occurrenceId);
       if (
@@ -157,7 +154,6 @@ function prerequisites(
   visitImplementationInputs(
     [step],
     (ref) => {
-      // A domain preflight supersedes the fixture of the same name for step dependencies.
       const prior = byOccurrence.get(ref);
       if (!prior) {
         if (!seeds.has(ref))
@@ -166,14 +162,12 @@ function prerequisites(
         return;
       }
       const key = byRoute.get(prior.route.id);
-      // Intermediate reads can carry state or navigation from a causal write.
       if (!key || key === owner || prior.route.method === 'GET') return prior;
       keys.add(key);
       return undefined;
     },
     addInputs,
   );
-  // Fixture-to-fixture dependencies stay in the seed namespace even after a preflight.
   for (const ref of usedSeeds)
     for (const dependency of seeds.get(ref)!.dependsOn)
       usedSeeds.add(dependency);
@@ -314,7 +308,6 @@ export function buildImplementationContext({
   const sortedFlows = [...plan.data.flows].sort((a, b) =>
     compareText(a.id, b.id),
   );
-  // Preserve execution order within each flow. Flow enumeration is not capability identity.
   const flows = [
     ...sortedFlows.filter(({ origin }) => origin === 'authored'),
     ...sortedFlows.filter(({ origin }) => origin !== 'authored'),
@@ -335,7 +328,6 @@ export function buildImplementationContext({
       derivation,
       counterexample,
     } = flow;
-    // Consume a single flow at a time; replay checks are interned before the next flow.
     const obligationGroups = Map.groupBy(
       iterateObligations(plan, { flowId }),
       (item) => item.occurrenceId,
@@ -379,7 +371,6 @@ export function buildImplementationContext({
       const key = implementationOccurrenceKey({ flowId, occurrenceId });
       const checked = obligationGroups.get(occurrenceId) ?? [];
       if (failure && step !== failure) {
-        // Root discovery has no card. Index its replay on the failure's card.
         const owner = sliceKey ?? failureSlice;
         if (!owner) throw new Error(`SLICE_PREFIX_OWNER: ${key}`);
         if (checked.length) {
@@ -869,7 +860,6 @@ export interface ImplementationContextMatch {
   operation?: ImplementationOperation;
 }
 
-/** Live reader. Occurrence selection never falls back to a sibling call. */
 export function readImplementationContext(
   context: ImplementationContext,
   target: ImplementationTarget,

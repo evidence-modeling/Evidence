@@ -11,7 +11,6 @@ import {
 } from '@evidence/schema';
 import type { CaseChecks } from './caseChecks.js';
 
-/** OC02 accepts either the original amount or its reference on the statement. */
 export function receiptConversionIssues(
   document: DomainModelDocument,
   expected: NonNullable<CaseChecks['evidenceTrace']>,

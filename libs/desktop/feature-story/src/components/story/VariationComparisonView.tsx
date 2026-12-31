@@ -76,8 +76,6 @@ const rowElements = (viewport: HTMLElement) =>
 const toggleKey = (keys: readonly string[], key: string, add: boolean) =>
   add ? [...keys, key] : keys.filter((item) => item !== key);
 
-// A fork is the run between two aligned steps. Render its independent lists
-// in their own columns without inventing any matches between their items.
 function comparisonSections(rows: readonly Row[]) {
   const sections: (
     | { row: Row }
@@ -298,8 +296,6 @@ export function VariationComparisonView({
     const bottom = footer.current;
     if (!container || !top || !bottom) return;
     const measure = () => {
-      // Only rows need clearance. Padding the whole viewport can make focus on
-      // the sticky footer scroll to its normal-flow position at the very end.
       container.style.setProperty(
         '--comparison-header-height',
         getComputedStyle(top).position === 'sticky'

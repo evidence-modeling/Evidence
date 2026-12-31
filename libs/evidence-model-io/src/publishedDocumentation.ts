@@ -14,8 +14,6 @@ export const offlineDocumentationFiles = [
 
 type DocumentationName = (typeof offlineDocumentationFiles)[number];
 
-// Inline the exact release bytes so a copied directory works under file://.
-// Escaping '<' also prevents a contract literal from ending the script element.
 export function offlineDocumentationPage(openapi: string) {
   return `<!doctype html>
 <html lang="en">
@@ -62,7 +60,6 @@ export interface PublishedDocumentationTarget {
   openApiDigest: string;
 }
 
-/** Capture one verified generation. The viewer serves these bytes without reopening the tree. */
 export function readPublishedDocumentation(
   root: string,
   target: PublishedDocumentationTarget,

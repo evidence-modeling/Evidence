@@ -16,13 +16,10 @@ export type BusinessActivity = Pick<
   Activity,
   'label' | 'detail' | 'category' | 'items' | 'operationId'
 >;
-// A Pi invocation encloses its validated port call. Host-initiated reads have
-// no parent. Keep parallel calls isolated without changing tool arguments.
 const invocation = new AsyncLocalStorage<{ business?: BusinessActivity }>();
 export function recordActivity(describe: () => BusinessActivity) {
   const current = invocation.getStore();
   if (!current) return;
-  // Narration must never abort a transaction or replace its authoritative receipt.
   try {
     current.business = describe();
   } catch {
@@ -117,7 +114,6 @@ function summary(result: object, outcome: string) {
   return undefined;
 }
 
-/** Only project known business metadata, never a program, search query or provider error. */
 export async function withToolActivity<T extends object>(
   emit: ActivitySink,
   name: string,

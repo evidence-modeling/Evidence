@@ -28,8 +28,6 @@ interface Group extends Owner {
   positions: number[];
 }
 
-/** Only local operations are indexed. References, overrides and prerequisite
- * visits belong to a root's plan, not to the declaration of a new story. */
 function localOperations(model: DomainModelDocument) {
   const index = operationIndex(model);
   const providers = new Map<string, Operations>();
@@ -96,8 +94,6 @@ function annotations(source: Story) {
   return { cast, fixtures, forkedFrom, notes, storytelling, assumptionRefs };
 }
 
-/** Cache only detached, immutable facts. In particular, never freeze an Immer
- * draft, a sample owned by the author, or the model's arrays. */
 function snapshot<T>(value: T): T {
   function freeze(item: unknown) {
     if (item && typeof item === 'object') {

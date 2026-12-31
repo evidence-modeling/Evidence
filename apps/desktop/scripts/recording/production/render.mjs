@@ -18,7 +18,6 @@ function ffmpeg(args, input) {
   process.stderr.setEncoding('utf8').on('data', (chunk) => {
     if (error.length < 4096) error += chunk;
   });
-  // A decoder or encoder may fail before its peer has finished streaming.
   const closed = once(process, 'close').catch((cause) => {
     error = cause.message;
     return [null];
@@ -30,8 +29,6 @@ function ffmpeg(args, input) {
   return { process, done };
 }
 
-// Keep only one source frame per active decoder. MP4 presentation order is
-// decoded from frame zero so a non-keyframe cut never snaps to an earlier GOP.
 async function* decode(layer, start, count) {
   const { file, size, cut } = layer;
   const first = cut.inFrame + start;
@@ -91,8 +88,6 @@ function paint(ctx, layer, image, frame) {
   ctx.save();
   ctx.fillStyle = '#101d27';
   ctx.fillRect(0, 0, width, height);
-  // Use the same transform for the recording and its measured overlays. Clip
-  // the camera overscan before it can paint into the reserved subtitle band.
   let targets = state.targets;
   if (layer.reserve) {
     const k = (height - captionInset) / height;
@@ -121,8 +116,6 @@ function paint(ctx, layer, image, frame) {
   ctx.restore();
 }
 
-// Overlap belongs to the incoming segment. Decode the outgoing tail again only
-// for that overlap, rather than buffering it or shifting audio/caption times.
 export async function renderSegment(layer, previous, count, destination) {
   const overlap = previous ? layer.cut.transition.frames : 0;
   const tail =
@@ -179,7 +172,6 @@ export async function renderSegment(layer, previous, count, destination) {
         if (frame + 1 === overlap) assert((await outgoing.next()).done);
       } else paint(ctx, layer, image, frame);
       if (streamError) throw streamError;
-      // Wait until the native canvas buffer is no longer in use before repainting.
       await new Promise((resolve, reject) => {
         input.write(screen.data(), (error) =>
           error ? reject(error) : resolve(),

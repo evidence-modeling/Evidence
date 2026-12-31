@@ -10,7 +10,6 @@ import {
 } from '@evidence/schema';
 import { compileInputs, requiresStepPositions } from './queryOperation.js';
 
-/** Only the facts used to replay a dependency or delegate an evidence slot. */
 export interface IssueFacts {
   readonly id: string;
   readonly title: string;
@@ -49,7 +48,6 @@ interface IssueInputs {
   readonly inputIds?: ReadonlyMap<string, string>;
 }
 
-/** A local output, query or seed can have the same authored name as an input. */
 export function issueInputs(
   source: Story['inputs'],
   steps: readonly { id: string }[],
@@ -112,8 +110,6 @@ export function issueStep(
   };
 }
 
-/** Index authored operations, never generated leaves. An unrelated unfinished
- * call or unknown target must not prevent replay of a valid root. */
 export function issueFacts(
   model: DomainModelDocument,
   entities: ReadonlyMap<string, EntityAST> = new Map(

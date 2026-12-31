@@ -165,7 +165,6 @@ function stepsFor(
   projections: readonly VariationComparisonRow[],
   side: keyof Pair,
 ): Step[] {
-  // Graph replay returns a qualified stepId; materialized calls return scene + local id.
   const results = new Map(
     run.results.map((entry) => [
       canonicalStepRef(entry.sceneId, entry.stepId),
@@ -278,8 +277,6 @@ function stepsFor(
   });
 }
 
-// Align exact calls before considering a unique shared definition (e.g. a
-// provider inside a composition). Never pair repeated definitions by order.
 function align(base: Step[], variant: Step[]): Pair[] {
   const matches = new Map<Step, Step>();
   const used = new Set<Step>();

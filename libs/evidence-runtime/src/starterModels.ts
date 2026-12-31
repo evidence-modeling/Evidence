@@ -14,11 +14,8 @@ export type {
   ProjectTemplateMeta,
 } from '@evidence/model-core';
 
-/** Manifest fields a caller supplies when a project is created. */
 export interface StarterContext {
-  /** Business name the manifest carries and the dashboard shows. */
   name: string;
-  /** Manifest id, unique inside one workspace. */
   modelId: string;
 }
 
@@ -52,8 +49,6 @@ export function createStarterModels(templateDirectory: string) {
       try {
         document = templateDocument(template.id);
       } catch (error) {
-        // A rejected model cannot be offered for creation. Keep other validated
-        // templates available; the dashboard reports missing registry entries.
         if (!(error instanceof ZodError)) throw error;
         return [];
       }

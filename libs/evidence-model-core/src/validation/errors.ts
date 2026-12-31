@@ -1,4 +1,3 @@
-/** Graph-level entity placement failures shared by validation and mutations. */
 export type EntityPlacementCode =
   | 'entity.shape'
   | 'entity.contextRef.missing'
@@ -16,7 +15,6 @@ export type EntityPlacementCode =
   | 'entity.participantParty.contextKind'
   | 'entity.preContract.entryPlacement';
 
-/** Machine-readable identifiers for every static FM finding. */
 export type ValidationCode =
   | EntityPlacementCode
   | 'story.query'
@@ -120,10 +118,8 @@ export type ValidationCode =
 
 export interface ValidationIssue {
   code: ValidationCode;
-  /** JSON-pointer-like location such as `entities[3].attributes[1].name`. */
   path: string;
   message: string;
-  /** Stable id of the object that owns the finding, when one exists. */
   objectId?: string;
 }
 
@@ -180,7 +176,6 @@ export function formatIssue(issue: ValidationIssue): string {
   return `${issue.path}: [${issue.code}] ${issue.message}`;
 }
 
-/** Thrown by {@link assertValidDomainModel} when static checks fail. */
 export class DomainModelValidationError extends Error {
   readonly issues: ValidationIssue[];
 

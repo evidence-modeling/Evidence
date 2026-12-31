@@ -15,6 +15,5 @@ export function requireDivisor(value: unknown): bigint {
 }
 
 export function intDivide(left: unknown, right: unknown): bigint {
-  // BigInt truncates toward zero; the signed minimum divided by -1 overflows.
   return requireCelInt(requireCelInt(left) / requireDivisor(right));
 }

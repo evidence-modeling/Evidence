@@ -74,8 +74,6 @@ function connectorEnd(
   }
   if (from.shape) return { shape: from.shape, pin: SHARED_PORTS };
 
-  // Context faces are free endpoints. Select the nearest unblocked face
-  // without adding a shape that would make the entire frame an obstacle.
   const center = rectCenter(toward.box);
   let nearest: Port | undefined;
   let distance = Infinity;
@@ -112,7 +110,6 @@ function compress(path: readonly Point[]) {
   return points;
 }
 
-/** Route every business and architecture edge in the same nudging transaction. */
 export function routeOrthogonalEdges({
   boxes,
   cards,
@@ -150,7 +147,6 @@ export function routeOrthogonalEdges({
         .filter(({ sourceId, targetId }) => sourceId === targetId)
         .map(({ sourceId }) => sourceId),
     );
-    // Stable registration order gives libavoid stable tie-breaking and lane order.
     const cardShapes = [...cards].sort().flatMap((id) => {
       const box = boxes.get(id);
       if (!box) return [];
@@ -186,8 +182,6 @@ export function routeOrthogonalEdges({
             directions: port.directions,
           })
           .setExclusive(false);
-      // Libavoid merges co-located pins in its visibility graph. Give the loop
-      // its own nearby pins so ordinary edges can still use the shared class.
       const loopPorts = loopNodes.has(id)
         ? loopFaces(
             clearPorts(
@@ -226,7 +220,6 @@ export function routeOrthogonalEdges({
     router.processTransaction();
 
     for (const { edge, connector } of connections) {
-      // libavoid can return a straight placeholder when routing failed.
       const points =
         connector?.hasValidRoute() && !connector.hasCrossingObstacles()
           ? compress(connector.displayRoute())
@@ -239,7 +232,6 @@ export function routeOrthogonalEdges({
     }
     return routes;
   } finally {
-    // libavoid 0.5 owns the shapes, pins and connectors through the router.
     router.delete();
   }
 }

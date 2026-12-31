@@ -90,7 +90,6 @@ export function useWorkbenchTriage({
     state.rootPath,
     state.document.manifest.id,
   );
-  // Prefix the ID because assumption and dispute IDs can coincide.
   const reminderId = (decision: ReviewDecision) =>
     JSON.stringify([decision.type, decision.id]);
   const cannotReview =

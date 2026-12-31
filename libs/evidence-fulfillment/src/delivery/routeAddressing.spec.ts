@@ -71,7 +71,6 @@ it('allocates independent payment details and keeps the creation cardinality', (
     path: '/procurements/{contractId}/payment/confirmation',
     itemPath: '/payment-confirmations/{paymentConfirmationId}',
     uniquenessScope: { ...uniquenessScope, entityRef: confirmation.entityRef },
-    // The request is the implicit parent even though its ID is absent from this URI.
     lineageRefs: [request.entityRef, contract.entityRef],
     causalPredecessors: [request.entityRef, contract.entityRef],
   });

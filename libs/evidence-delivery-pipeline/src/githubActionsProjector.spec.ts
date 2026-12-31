@@ -35,7 +35,6 @@ const decisionStep = acceptanceSteps.find(
 type RunStep = { run: string };
 
 function cliArgs(step: RunStep, env: Record<string, string>) {
-  // Exercise the Bash-to-CLI boundary with a command that records its argv.
   const script = `evidence() { printf '%s\\0' "$@"; }\n${step.run}`;
   return execFileSync(
     'bash',

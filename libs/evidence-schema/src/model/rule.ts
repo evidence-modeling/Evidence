@@ -22,7 +22,6 @@ import {
   StoryTargetIdSchema,
 } from './story.js';
 
-// The assertion reader accepts dot notation and either form of bracket notation.
 export const REJECTION_ASSERTION_PATHS = [
   'status',
   'code',
@@ -68,7 +67,6 @@ export const RuleTriggerSchema = z
   .strict();
 export type RuleTrigger = z.infer<typeof RuleTriggerSchema>;
 
-/** What a rule asserts and whether its result is a decision. */
 export interface RuleKindDefinition {
   readonly label: string;
   readonly booleanResult: boolean;
@@ -169,13 +167,11 @@ export const RuleASTSyntaxSchema = z.discriminatedUnion('kind', [
     kind: z.literal('derivation'),
     resultType: ValueTypeSchema,
     target: RuleTargetSchema,
-    // Authored as a fixed value; a replacement with inputs is a computation.
     declaredValue: z.literal(true).optional(),
   }),
 ]);
 
 type RuleVariant = z.infer<typeof RuleASTSyntaxSchema>;
-// Allow optional reads across variants without exposing inapplicable fields in JSON Schema.
 type WithAbsentFields<T> = T extends RuleVariant
   ? T & {
       [K in Exclude<'target' | 'trigger' | 'counterexamples', keyof T>]?: never;
@@ -246,7 +242,6 @@ export const RuleASTSchema: z.ZodType<
   }
 });
 
-/** Request whose outcome this rule decides, independent of the values it reads. */
 export function decisionRequestRef(
   rule: Pick<RuleAST, 'kind' | 'trigger'>,
 ): string | undefined {
@@ -280,7 +275,6 @@ export function isRuleBinding(value: unknown): value is RuleBinding {
   return RuleBindingSchema.safeParse(value).success;
 }
 
-/** A derivation rule is the only rule kind allowed to write an attribute. */
 export function isDerivationRule(rule: RuleAST | undefined): boolean {
   return rule?.kind === 'derivation';
 }

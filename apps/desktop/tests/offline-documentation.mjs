@@ -268,7 +268,6 @@ async function checkDocumentation(name, directory, operation, check) {
       });
     }
   });
-  // CSP can reject a URL before it becomes a Playwright request.
   cdp.on('Audits.issueAdded', ({ issue }) => {
     const violation = issue.details.contentSecurityPolicyIssueDetails;
     if (isRemote(violation?.blockedURL))
@@ -277,7 +276,6 @@ async function checkDocumentation(name, directory, operation, check) {
   try {
     await cdp.send('Network.enable');
     await cdp.send('Audits.enable');
-    // Keep navigator.onLine offline across file navigations in Chromium.
     await cdp.send('Network.overrideNetworkState', {
       offline: true,
       latency: 0,
@@ -367,7 +365,6 @@ async function checkLargeContract(page, evidence, contract) {
     page.getByRole('button', { name: /^Open Search/ }),
   ).toBeFocused();
 
-  // Return through the keyboard-operable sidebar link before expanding the schema.
   await page
     .getByRole('link', {
       name: `${fixtureSummary} HTTP Method: GET`,
@@ -396,7 +393,6 @@ async function checkLargeContract(page, evidence, contract) {
   );
   await screenshot(page, evidence, 'large-dark');
 
-  // The response's expanded schema renders every field. Its separate code preview is truncated.
   await section
     .getByRole('button', { name: /^200 Item found$/i })
     .press('Enter');

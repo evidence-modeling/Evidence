@@ -294,7 +294,6 @@ async function smokeExplicitDisable(scratch, evidence, cli, env) {
   await writeFile(path.join(root, configFile), config);
   await writeFile(path.join(root, 'AGENTS.md'), instructions);
   await withWatcher(cli, root, env, async (nextSync) => {
-    // The no-config and disabled cases use the same model and acceptance policy.
     const noConfig = path.join(scratch, 'no-config');
     const plan = JSON.parse(await evidence(noConfig, 'inspect-plan'));
     await nextSync(plan.data.flows.length);

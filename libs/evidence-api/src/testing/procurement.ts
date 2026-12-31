@@ -69,7 +69,6 @@ const reference = (
   }),
 });
 
-/** Synthetic, in-memory model inputs; no parallel API contract is maintained. */
 export const createProcurementBaseModel = (): DomainModelDocument => {
   const document = createEmptyDomainModel({
     id: 'procurement-evolution',
@@ -434,7 +433,6 @@ export const introduceContractDrift = (
   )!.derivedByRuleRef;
   confirmation.attributes!.find((field) => field.name === 'note')!.required =
     true;
-  // Remove the entire delivery pair so the drift remains a valid model.
   const removed = new Set([
     identity('request.delivery').id,
     identity('confirmation.delivery').id,

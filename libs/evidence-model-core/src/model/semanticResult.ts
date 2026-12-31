@@ -45,7 +45,6 @@ export function semanticTermKey(term: SemanticTerm): string {
   }
 }
 
-/** The comparison key is also the canonical serialized term reference. */
 export function readSemanticTermKey(key: string): SemanticTerm {
   let value: unknown;
   try {
@@ -264,7 +263,6 @@ export function readSemanticResult(input: unknown): SemanticResult {
   return result;
 }
 
-/** Resolve draft identities without interpreting labels or requiring a compiled snapshot. */
 export function semanticTermsOf(graph: DomainGraph) {
   const seen = new Set<string>();
   const repeated = new Set<string>();
@@ -371,7 +369,6 @@ export function semanticTermEntityIds(
   return [...ids];
 }
 
-/** Indexed against a single model snapshot. Targets are structured identities, not labels. */
 export function semanticQueryOf(
   graph: DomainGraph,
   source?: ContractSource,

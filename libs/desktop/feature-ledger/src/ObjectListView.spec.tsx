@@ -96,7 +96,6 @@ function readBlob(blob: Blob) {
 
 describe('ObjectListView', () => {
   beforeEach(() => {
-    // jsdom has no layout. Use a short viewport so the later rows are virtualized.
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(220);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(220);
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(

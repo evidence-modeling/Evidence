@@ -179,7 +179,6 @@ if (process.argv[2] === 'topology') {
     const [story] = model.stories;
     const [scene] = story.scenes;
     const [sign] = scene.steps;
-    // Replace the complete story, including any reads tied to its steps.
     model.stories = [story];
     story.scenes = [scene];
     scene.steps = Array.from({ length: size }, (_, index) => ({

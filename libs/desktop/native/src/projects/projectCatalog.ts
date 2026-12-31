@@ -18,7 +18,6 @@ export const RECENT_PROJECTS_FILE = 'workspace-recents.json';
 const MAX_RECENT_PROJECTS = 20;
 
 interface ProjectCatalogOptions {
-  /** Absolute path of the JSON file remembering recent projects. */
   recentProjectsFile: string;
   starterModelsDirectory: string;
   draftDirectory?: string;
@@ -78,7 +77,6 @@ export const createProjectCatalog = ({
     '无法读取最近项目。',
   );
   const remember = (project: EvidenceProjectSummary) => {
-    // Opening a workspace must not overwrite unreadable history with one entry.
     let previous;
     try {
       previous = recentProjectsStore.read();

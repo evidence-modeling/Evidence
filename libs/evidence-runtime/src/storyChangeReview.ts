@@ -104,7 +104,6 @@ function changedReplayReceipts(
   return result;
 }
 
-/** Compare immutable snapshots under the same workspace delivery policy. */
 export async function reviewStoryChanges(
   root: string,
   current: DomainModelDocument,
@@ -151,7 +150,6 @@ export async function reviewStoryChanges(
   const after = baseline === current ? before : replay(root, current, policy);
   let contract: ReviewContract;
   try {
-    // Compare matching projections so changing examples cannot mask structural changes.
     const base =
       before.candidate ?? buildDelivery(baseline, policy.delivery, () => false);
     const target =

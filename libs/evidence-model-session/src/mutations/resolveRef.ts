@@ -13,7 +13,6 @@ function lookup(
   rejectAmbiguous: boolean,
   visibleKeyIds?: ReadonlySet<string>,
 ): EntityAST | undefined {
-  // A syntactically valid UUID can also be a business key.
   const canCollide =
     visibleKeyIds?.size !== 0 &&
     /^[a-f]/.test(ref) &&
@@ -41,7 +40,6 @@ function lookup(
   return match;
 }
 
-/** For queries and diagnostic lookups; an ambiguous reference has no match. */
 export function findEntityByRef(
   model: DomainModelDocument,
   ref: string,

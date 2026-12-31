@@ -144,7 +144,6 @@ function selectedFlows(flows: PackedBrunoFlow[], slice: BrunoSliceBinding) {
     });
 }
 
-/** Check slice ownership and positions when the domain context is unavailable. */
 export function checkBrunoSliceReferences(
   binding: BrunoToolBinding,
   flows = resolveBrunoFlows(binding.data),
@@ -192,7 +191,6 @@ export type ResolvedBrunoSlice = BrunoSliceMetadata & {
   prefixes: BrunoOccurrenceBinding[];
 };
 
-/** Resolve one slice for presentation using its references into the Bruno binding. */
 export function readBrunoSlice(
   { data }: BrunoToolBinding,
   sliceKey: string,
@@ -289,7 +287,6 @@ export function readBrunoSlice(
   };
 }
 
-/** Bind a slice to only its selected occurrences and the assets their prefixes use. */
 export function brunoSliceDigest(
   { data }: BrunoToolBinding,
   sliceKey: string,

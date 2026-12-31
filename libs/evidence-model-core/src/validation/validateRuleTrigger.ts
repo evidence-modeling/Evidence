@@ -11,7 +11,6 @@ import {
 type ResolveEntity = (id: string) => EntityAST | undefined;
 type Outgoing = (sourceRef: string) => readonly RelationshipAST[];
 
-/** A result can be a downstream receipt or the external player of a request's evidence role. */
 function confirmsRequest(
   subject: EntityAST,
   request: EvidenceEntityAST,

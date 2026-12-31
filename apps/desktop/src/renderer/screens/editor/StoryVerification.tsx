@@ -63,7 +63,6 @@ export function useStoryVerification(
           )
       : skipToken,
   });
-  // A later failure is not a failure of this prefix. Only reuse a completed run.
   const complete =
     through &&
     whole.isSuccess &&

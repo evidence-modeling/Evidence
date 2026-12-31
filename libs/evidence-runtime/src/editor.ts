@@ -149,7 +149,6 @@ export async function openEditor(
       sourcePaths: initial.sourcePaths,
     };
     layouts.set(lastDocument, initial.sourcePaths);
-    // Undo and checkpoint restoration reuse the original authoring document.
     const layoutFor = (document: DomainModelDocument) => {
       const existing = layouts.get(document);
       if (existing) return existing;
@@ -351,7 +350,6 @@ export async function openEditor(
       root: initial.root,
       status: queue.status,
       implementationSnapshot(document, queryRevision) {
-        // Reuse the known layout when querying the editor's committed revision.
         const authoring =
           queryRevision === revision ? model.getDocument() : document;
         if (authoring !== lastDocument) {
@@ -456,7 +454,6 @@ export async function openEditor(
           else await verifySaved();
           if (teardown) {
             await teardown();
-            // File watchers may have stopped before the last external edit.
             if (!discard) await verifySaved();
           }
           queue.dispose();
@@ -474,7 +471,6 @@ export async function openEditor(
   }
 }
 
-/** Locate the same model member in the before/after checkpoint, even if arrays were reordered. */
 function checkpointValue(
   document: unknown,
   reference: unknown,

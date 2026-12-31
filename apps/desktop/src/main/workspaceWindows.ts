@@ -119,7 +119,6 @@ const documentationInput = z.strictObject({
   path: z.string().startsWith('/'),
 });
 
-/** Only the native window registry can bind a writable session. */
 export function createWorkspaceWindows(
   supervisor: CliSupervisor,
   projectCatalog: ProjectCatalog,
@@ -304,8 +303,6 @@ export function createWorkspaceWindows(
   function observe(sender: WebContents) {
     if (observed.has(sender)) return;
     observed.add(sender);
-    // A native reload must not replace a disconnected canvas. Only the
-    // completed close flow may override the renderer's beforeunload guard.
     sender.on('will-prevent-unload', (event) => {
       const editor = editors.get(sender);
       if (!editor || editor.lifecycle.state().matches('released'))
@@ -331,8 +328,6 @@ export function createWorkspaceWindows(
     );
     return results.every(Boolean);
   }
-  // The Runtime can share read-only references too. Read and release each disk
-  // snapshot before another inspection can obtain the same cached reference.
   let transientTail = Promise.resolve();
   function transientSnapshot(
     method: 'workspace.open' | 'workspace.create',
@@ -420,7 +415,6 @@ export function createWorkspaceWindows(
         )
           throw Error(invalidHandle);
         if (supervisor.sharesSession(previous.handle)) throw Error(reloadInUse);
-        // Validate the confirmed disk version before releasing the pending draft.
         const disk = await readDisk(root);
         if (disk.sourceDigest !== reload.sourceDigest) throw Error(diskChanged);
         if (supervisor.sharesSession(previous.handle)) throw Error(reloadInUse);
@@ -484,8 +478,6 @@ export function createWorkspaceWindows(
           console.warn('Workspace replacement cleanup failed', cleanupError);
         }
       }
-      // A failure after releasing the old Runtime session leaves the renderer
-      // on its existing draft, with the old handle locked for disk inspection.
       if (released) {
         notify(sender, { type: 'disconnected', sessionId: released.handle });
         return failure(Error('WORKSPACE_RELOAD_RESULT_UNKNOWN'));
@@ -799,7 +791,6 @@ export function createWorkspaceWindows(
       );
     },
     reloadWindow(sender: WebContents, ignoreCache: boolean) {
-      // Chromium ignores beforeunload until the first user gesture.
       const editor = editors.get(sender);
       if (
         editor &&

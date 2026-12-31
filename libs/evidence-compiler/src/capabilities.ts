@@ -85,7 +85,6 @@ export function capabilities(
     const inputs = options.has('inputs')
       ? record(pos, options.get('inputs'))
       : undefined;
-    // Reusing one field record in multiple operations still expands it each time.
     budget.fields += outputs.size + (inputs?.size ?? 0);
     if (budget.fields > MAX_CAPABILITY_FIELDS)
       reject(

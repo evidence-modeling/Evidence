@@ -3,8 +3,6 @@ import { defineConfig } from 'vitepress';
 
 const repo = 'https://github.com/evidence-modeling/Evidence';
 const base = process.env.DOCS_BASE || '/';
-// Legacy recordings share three of the new stems. Only offer a player when
-// the complete edition, including both tracks, is available in the build.
 const media = new Set(
   readdirSync(new URL('../public/media/', import.meta.url)),
 );

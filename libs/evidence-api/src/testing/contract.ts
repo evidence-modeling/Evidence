@@ -54,7 +54,6 @@ export const operationFor = (
   return operation as unknown as Operation;
 };
 
-/** Lower-level contract fixtures for address, schema and topology tests without publication. */
 export function fixtureProjection(input: BuildProjectionInput): {
   projection: EvidenceApiSnapshot;
   diagnostics: EvidenceApiSnapshot['diagnostics'];

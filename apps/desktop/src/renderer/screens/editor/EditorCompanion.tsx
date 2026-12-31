@@ -88,8 +88,6 @@ export function EditorCompanion({
   const { story } = playback;
   const { graphDebugStep } = stepInfo;
   const graphFlow = canvas.readingSource ? undefined : stepInfo.graphFlow;
-  // Avoid constructing the canvas in the default business layout, but keep
-  // its viewport and selection mounted after the user has opened it once.
   const [canvasVisited, setCanvasVisited] = useState(layout.companionGraphOpen);
   if (layout.companionGraphOpen && !canvasVisited) setCanvasVisited(true);
   return (

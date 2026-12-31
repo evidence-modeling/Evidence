@@ -32,7 +32,6 @@ export function resolveWorkspaceConfig(
   );
 }
 
-/** Validate the effective configuration while retaining explicitly supplied fields. */
 export function parseWorkspaceConfig(raw: unknown): WorkspaceConfig {
   resolveWorkspaceConfig(raw as WorkspaceConfig);
   return raw as WorkspaceConfig;

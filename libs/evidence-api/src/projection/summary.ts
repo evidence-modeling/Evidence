@@ -1,6 +1,5 @@
 import type { DeliveryField, DeliveryRoute } from './routes.js';
 
-/** Keep identity, modeled key facts, business times, amounts and quantities. */
 export function isSummaryField(field: DeliveryField): boolean {
   const { name, valueType, required } = field;
   return (

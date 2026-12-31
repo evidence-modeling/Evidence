@@ -247,7 +247,6 @@ export async function sampleVerificationModel(root: string) {
   });
   let declaredId: unknown = model.document.manifest.id;
   if (model.issues.some(({ path: file }) => file === MODEL_MANIFEST_PATH)) {
-    // A failed manifest parse leaves the parser's default model in the result.
     const manifest = model.files.find(
       ({ path: file }) => file === MODEL_MANIFEST_PATH,
     );

@@ -73,7 +73,6 @@ export function useStoryDrawerReadingPosition({
   const selectedSequence = selected?.operation?.sequence;
   const positionKey = JSON.stringify([scrollKey, selected?.key ?? step?.ref]);
   const scenes = projection?.scenes ?? noScenes;
-  // Automatic landing and whole-story selection pick a cursor, not evidence.
   const request =
     reviewJump &&
     reviewJump.flowId === scrollKey &&

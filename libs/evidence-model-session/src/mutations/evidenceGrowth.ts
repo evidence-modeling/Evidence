@@ -336,7 +336,6 @@ export const splitEvidenceToPairMutator = (
           allocateEntityIdentities(draft, [input.request.key])[0]!,
           confirmation.contextRef,
           {
-            // A mapped request field is an explicit caller-supplied attribute.
             idFromInput: input.inputAttributes?.some(
               ({ requestAttribute }) =>
                 requestAttribute === SERVICE_ID_ATTRIBUTE.name,

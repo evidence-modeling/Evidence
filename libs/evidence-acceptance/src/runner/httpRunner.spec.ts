@@ -993,7 +993,6 @@ it('bounds parallel flows and tracks each server-generated ID across repeated ru
         created.push(id);
         active.add(id);
         peak = Math.max(peak, active.size);
-        // Let workers rendezvous rather than betting that all of them start within 40 ms.
         if (active.size === firstWave.size) firstWave.release();
         await firstWave.ready;
         const href = `/receipts/${id}`;
@@ -1496,7 +1495,6 @@ it('uses independent candidate and baseline validators and executes once after d
         );
       await expect(prepared.execute()).rejects.toThrow('already started');
       expect(calls).toEqual(endpoints);
-      // A regression must not accidentally validate the baseline against today's contract.
       const currentApi = structuredClone(openApi);
       for (const schema of Object.values(currentApi.components.schemas))
         schema.not = { type: 'string' };

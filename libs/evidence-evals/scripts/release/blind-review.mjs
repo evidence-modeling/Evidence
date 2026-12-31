@@ -4,9 +4,6 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { key, sha256 } from '../p5/trials.mjs';
 
-// alpha/votes.json and beta/votes.json each contain one {id,reviewer,costUsd,checks}
-// per answer. Each check follows the reply rubric. Optional human.json holds
-// individual disputed checks with id and reviewer alongside the check fields.
 const reviewers = ['alpha', 'beta'];
 const text = (value) => typeof value === 'string' && !!value.trim();
 const resolved = (value) => text(value) && !value.trim().startsWith('file://');

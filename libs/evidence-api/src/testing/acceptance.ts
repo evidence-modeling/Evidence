@@ -5,10 +5,8 @@ import {
 } from './procurement.js';
 
 export const EXAMPLE_AS_OF = '2026-03-31T10:00:00Z';
-/** Full model examples also remain valid OpenAPI request/response documentation. */
 export const createAcceptanceModel = (): DomainModelDocument => {
   const model = addPaymentFulfillment(createProcurementBaseModel());
-  // Several requests can belong to one agreement: the confirmation must capture requestId.
   model.relationships.find(
     (edge) =>
       edge.sourceRef === '186b3e07-8be8-5cea-ad93-f899c416d066' &&

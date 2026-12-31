@@ -508,7 +508,6 @@ describe('built evidence story binary', () => {
   );
 
   it('rejects a story step depending on a later step before export', async () => {
-    // The model writer rejects forward references itself. Exercise the CLI on a hand-edited file.
     const file = path.join(model(), 'stories/story--payment.json');
     const source = JSON.parse(readFileSync(file, 'utf8'));
     expect(source.scenes[0].steps[0].id).toBe('signed');

@@ -41,7 +41,6 @@ export const isAllowedRoleContext = (
 
 export interface EntityPlacementIssue {
   readonly code: EntityPlacementCode;
-  /** Path relative to the entity, so document validation can retain exact locations. */
   readonly path: readonly (string | number)[];
   readonly message: string;
 }
@@ -59,7 +58,6 @@ const FulfillmentMetadataSchema = z.object({
   delivery: EvidenceEntitySchema.shape.delivery,
 });
 
-/** Check entity placement without parsing the document or mutating it. */
 export function entityPlacementIssues(
   document: DomainModelDocument,
   entity: EntityAST,
@@ -77,7 +75,6 @@ export function entityPlacementIssues(
     if (message)
       return [{ code: 'entity.roleRefs.count', path: ['roleRefs'], message }];
   }
-  // A mutation preview has not passed the AST parser like document validation has.
   if (entity.category === 'evidence') {
     const { fulfillmentAction, asyncAcceptance, callbackRoleRefs, delivery } =
       entity;

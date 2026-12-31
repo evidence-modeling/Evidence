@@ -16,27 +16,6 @@ import {
 import type { EvidenceApiSnapshot as DeliveryBundle } from '../types.js';
 import { buildDeliveryRoutes, type DeliveryRoute } from './routes.js';
 
-/**
- * Candidate capability boundaries; co-location and transport are deployment decisions.
- *
- * The boundary is the Contract Context, not the noun. Splitting by table would
- * put one agreement's request and confirmation in two contexts and make every
- * close a distributed transaction; splitting by Context keeps each promise and
- * its answer together. What crosses a boundary is a document, never a row: a
- * signature, an external confirmation, a domain answer.
- *
- * Four kinds cover the whole model:
- *
- * - `channel` — the pre-contract Context: enquiry and quote. High churn, high
- *   concurrency, no legal force until the contract is signed.
- * - `fulfillment` — the Contract Context: strict, auditable, and the only place
- *   a fulfillment pair is closed.
- * - `domain` — the owner of persistent domain resources.
- * - `capability` — a Contract Context that answers a socket another contract
- *   depends on, so a payment channel or a carrier can be replaced without
- *   touching the agreement that needs it.
- */
-
 export type ContextBoundaryKind =
   | 'channel'
   | 'fulfillment'
@@ -47,22 +26,15 @@ export interface ContextBoundary {
   id: string;
   name: string;
   kind: ContextBoundaryKind;
-  /** Business roots served here; deployment boundaries never enter public URIs. */
   routePrefixes: readonly string[];
-  /** Exact method/path operations, including cross-context proposal signing. */
   routes: readonly string[];
-  /** Root objects the Context declares. */
   rootRefs: readonly string[];
-  /** Evidence kinds the Context holds, for a reader skimming the topology. */
   evidenceRefs: readonly string[];
-  /** Capability sockets this Context answers for other Contexts. */
   supplies: readonly string[];
-  /** Sockets the Context depends on but does not own. */
   consumes: readonly string[];
   notes: string;
 }
 
-/** HTTP signing, independently produced results, or a model reference. */
 export type DeliveryLinkMode = 'sync' | 'async' | 'reference';
 
 export interface DeliveryLink {
@@ -72,7 +44,6 @@ export interface DeliveryLink {
   kind: 'signs' | 'capability' | 'reads' | 'subject';
   mode: DeliveryLinkMode;
   label: string;
-  /** Object that carries the message: a contract, a confirmation, or a domain participant. */
   viaRef: string;
 }
 
@@ -92,7 +63,6 @@ interface BusinessVariationPoint {
   id: string;
   kind: 'capability_socket' | 'pre_contract_channel';
   consumerContextRef: string;
-  /** Evidence role for a capability, channel context for a signing entry. */
   socketRef: string;
   providerContextRefs: readonly string[];
   asyncSeamIds: readonly string[];
@@ -106,7 +76,6 @@ export interface DeliveryTopology {
   variationPoints: readonly BusinessVariationPoint[];
 }
 
-/** Public summary shared by the desktop preview and MCP. */
 export interface DeliveryTopologySummary {
   modelId: string;
   modelName: string;
@@ -326,7 +295,6 @@ function businessChanges(
   };
 }
 
-/** Only selected evidence from another Contract Context supplies a delivery socket. */
 const socketSupplies = (
   graph: DomainGraph,
   clusters: ReturnType<typeof deriveContextMapGraph>['clusters'],
@@ -357,7 +325,6 @@ const socketSupplies = (
   return supplies;
 };
 
-/** Domain resources read by rules or referenced attribute sources. */
 const domainReads = (graph: DomainGraph, contextId: string): Set<string> => {
   const refs = new Set<string>();
   for (const rule of graph.rulesInContext(contextId))
@@ -384,7 +351,6 @@ const notesFor = (kind: ContextBoundaryKind, supplied: number): string => {
   }
 };
 
-/** Logical ownership and cross-context dependencies of the selected routes. */
 export const buildDeliveryTopology = (
   document: DomainModelDocument,
   routes?: readonly DeliveryRoute[],
@@ -475,7 +441,6 @@ export const buildDeliveryTopology = (
           from: context.id,
           to: entry.consumerContextRef,
           kind: 'capability',
-          // Independent production of a result is not a webhook declaration.
           mode: 'async',
           label: `扮演${socket?.label ?? entry.socketRef}`,
           viaRef: entry.socketRef,

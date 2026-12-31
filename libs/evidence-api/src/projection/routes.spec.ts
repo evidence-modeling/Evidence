@@ -385,7 +385,6 @@ describe('buildDeliveryRoutes', () => {
     expect(propose?.summary).toContain('回应商品询价');
   });
 
-  // Regression for 6a10fd50a.
   it.each([false, true])(
     'uses only the referenced enquiry as the quote entrance (reversed: %s)',
     async (reverse) => {

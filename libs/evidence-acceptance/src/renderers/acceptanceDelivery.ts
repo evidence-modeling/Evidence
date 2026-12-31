@@ -11,7 +11,6 @@ import { indexPaths } from '../implementationGuidance.js';
 import { suiteManifest } from '../suite/schema.js';
 import { writeCanonicalJson } from '@evidence/schema';
 
-/** Check the native plan and any explicitly selected collection against the compiled input. */
 export function assertAcceptanceDelivery(
   compiled: CompiledAcceptancePlan,
   files: Readonly<Record<string, string>>,

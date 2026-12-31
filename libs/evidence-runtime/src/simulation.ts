@@ -20,7 +20,6 @@ export function verifyStory(
   const executionRef = (ref: string) => {
     const row = storyPlanTarget(plan, ref);
     if (row) return row.ref;
-    // A valid exact prefix may precede a broken binding later in this draft.
     if (plan.diagnostics.length) return ref;
     throw Error('STEP_NOT_FOUND');
   };
@@ -49,7 +48,6 @@ export function projectFlow(
   return selected;
 }
 
-/** CLI simulations require an authored root. The editor may also target structural flows. */
 export function simulateSourceStory(
   root: string,
   model: DomainModelDocument,

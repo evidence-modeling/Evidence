@@ -14,14 +14,11 @@ type Draft = {
 };
 type Narrative = StoryExecutionPlan['timeline'][number] & { text: string };
 
-/** Interleave prose at the authored call sites, including nested prose and
- * calls whose prerequisites precede their first visible operation. */
 export function* storyReadingRows(
   plan: StoryExecutionPlan,
 ): Generator<StoryExecutionRow | Narrative | Draft> {
   const { rows, timeline } = plan;
   if (!rows.length && plan.diagnostics.length) {
-    // An invalid or unbound draft has source locations but no executable calls.
     for (const scene of plan.source.scenes)
       for (const draft of scene.steps) {
         yield {

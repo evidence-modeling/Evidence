@@ -22,11 +22,6 @@ function listeners<T>() {
   };
 }
 
-/**
- * Tracks the window's current workspace binding and exposes deterministic
- * diagnostics. Assistant work goes exclusively through projects.request and
- * the modeling workbench events.
- */
 export function agentClient(bridge: ReturnType<typeof workspaceBridge>) {
   let current:
     | { rootPath: string; handle: string; revision: number }

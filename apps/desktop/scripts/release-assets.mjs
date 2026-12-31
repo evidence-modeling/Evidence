@@ -49,7 +49,6 @@ export function verifyGithubAssets(checksums, assets, includeManifest) {
     expected.set(row[2], `sha256:${row[1]}`);
   }
   checkAssetSet(targets, [...expected.keys()]);
-  // A draft retry replaces the old manifest after the installers pass.
   if (includeManifest)
     expected.set('SHA256SUMS.txt', `sha256:${hash('sha256', checksums)}`);
   for (const { name, digest } of assets) {
@@ -76,7 +75,6 @@ export async function inventory(dir, target) {
   ).join('');
 }
 
-/** Stage exactly this make run, with the same basenames Forge sends to GitHub. */
 export async function stageMakeResults(_config, results) {
   const outputs = new Map();
   for (const result of results) {
@@ -91,7 +89,6 @@ export async function stageMakeResults(_config, results) {
     for (const file of result.artifacts) {
       const destination = path.join(
         dir,
-        // GitHub replaces spaces in product names and tildes in Debian prereleases.
         path
           .basename(file)
           .replace(/[^\w.@+-]+/g, '.')

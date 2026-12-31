@@ -2,11 +2,8 @@ import { isJsonValue, unescapeJsonPointerSegment } from '@evidence/schema';
 import jsonPatch from 'fast-json-patch';
 import { z } from 'zod';
 
-// Story facts intentionally carry Record<string, unknown>. Accept their
-// object types at compile time; the boundary guard validates every nested value.
 type JsonValue = null | boolean | number | string | object;
 
-/** RFC 6901 pointer, not Immer's internal array path. Block prototype traversal at the IPC boundary. */
 const pointer = z.string().refine((value) => {
   if (value !== '' && !value.startsWith('/')) return false;
   if (/~(?:[^01]|$)/.test(value)) return false;
@@ -38,7 +35,6 @@ export type JsonPatchOperation = z.infer<typeof JsonPatchItemSchema>;
 export const JsonPatchSchema = z
   .array(JsonPatchItemSchema)
   .superRefine((patches, ctx) => {
-    // Only run the RFC validator after the strict shape and finite/acyclic guards.
     const issue = jsonPatch.validate(patches);
     if (issue)
       ctx.addIssue({

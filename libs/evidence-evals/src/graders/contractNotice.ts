@@ -51,7 +51,6 @@ export function checkContractNotice(
   if (link?.targetCardinality?.min !== 1 || link.targetCardinality.max !== 1)
     scope.push('contractNotice: expected a reference to exactly one order');
 
-  // Only the notice and its link may change.
   const rest = {
     ...after,
     entities: after.entities.filter((e) => e !== notice),

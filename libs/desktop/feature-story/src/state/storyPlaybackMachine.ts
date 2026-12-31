@@ -5,7 +5,6 @@ type PlaybackWorkspace = {
   rootPath: string;
 };
 
-// A committed target authorizes commands until the scope or call instance changes.
 export type PlaybackTarget = {
   playbackScope: string;
   preferredFlowId: string | undefined;

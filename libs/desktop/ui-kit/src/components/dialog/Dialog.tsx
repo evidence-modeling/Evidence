@@ -29,10 +29,8 @@ export const DialogContent = ({
   instant = false,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Content> & {
-  /** The command palette draws its own header and keeps the corner free. */
   showClose?: boolean;
   fullScreen?: boolean;
-  /** Command surfaces open and release focus without waiting for motion. */
   instant?: boolean;
 }) => (
   <DialogPortal>

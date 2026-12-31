@@ -87,7 +87,6 @@ type Rendered = Awaited<ReturnType<typeof renderDeliverables>>;
 const acceptanceDigests = 'evidence-output-digests.json';
 const topologyFile = 'topology.json';
 
-/** Record all plan and Bruno files in the same directory swap. */
 const withAcceptanceDigests = bindDefaultProduct(
   'export',
   'acceptance.plan-digests',
@@ -113,7 +112,6 @@ interface PlanOptions extends ResolveEffectiveConfigOptions {
   openapi?: boolean;
   tests?: boolean;
   verify?: boolean;
-  /** Clear the previous generated suite when the last story is removed. */
   clearAcceptance?: boolean;
   inputs?: Inputs;
   sourcePaths?: ReadonlyMap<string, string>;
@@ -171,8 +169,6 @@ function releaseBaseline(
   if (!removal) {
     const candidate = path.join(release, openApiEntry);
     checkWorkspacePath(root, candidate, 'file');
-    // Verify reports the missing asset. Publication can restore it only if
-    // checkReleaseOutput can reproduce the previously owned OpenAPI bytes.
     if (!entryAt(candidate)) return undefined;
   }
   const entry = publishedOpenApiPath(root);
@@ -185,8 +181,6 @@ function releaseBaseline(
   const { bytes, document } = readOpenApiContract(entry, (file) =>
     checkWorkspacePath(root, file, 'file'),
   );
-  // Only read-only verification can use unowned bytes to reconstruct retired
-  // operations. Recovery must reproduce every surviving release file from source.
   return {
     bytes,
     document: verify ? document : undefined,
@@ -203,12 +197,11 @@ function partialRelease(
   try {
     contract = readPublishedOpenApi(workspace.root, modelId);
   } catch {
-    // Tests-only can render from the model without a usable release.
     return undefined;
   }
   if (!contract) return undefined;
   let topology: Buffer | undefined;
-  let documentation = false;
+  let documentation: boolean;
   try {
     topology = readWorkspaceFile(
       workspace.root,
@@ -224,9 +217,9 @@ function partialRelease(
         isRecord(status.outputs) &&
         status.outputs[openApiEntry] === contract.digest &&
         !!readOfflineDocumentationDigests(status.documentation);
-    }
+    } else documentation = false;
   } catch {
-    // An unavailable topology or status does not invalidate the verified OpenAPI file.
+    documentation = false;
   }
   const topologyDigest = topology && digestBytes(topology);
   const topologyOwned = topologyDigest === contract.outputs[topologyFile];
@@ -238,7 +231,6 @@ function partialRelease(
   };
 }
 
-/** Render and preflight all selected outputs without writing anything. */
 export async function planWorkspaceDeliverables(
   workspace: Workspace,
   document: DomainModelDocument,
@@ -460,8 +452,6 @@ function outputsOf(workspace: Workspace, plan: WorkspaceDeliverablesPlan) {
   const outputs: { directory: string; files: Files }[] = [];
   if (plan.releaseFiles) {
     outputs.push({ directory: workspace.release, files: plan.releaseFiles });
-    // Include the old tree in drift detection and atomic retirement even when
-    // the projector is disabled. An absent directory needs no swap.
     outputs.push({
       directory: workspace.documentation,
       files: plan.documentationFiles ?? {},
@@ -480,7 +470,6 @@ function outputsOf(workspace: Workspace, plan: WorkspaceDeliverablesPlan) {
   return outputs;
 }
 
-/** Only these reports are generated. Preserve separate text, JSON and user reports. */
 function reportsOf(workspace: Workspace, plan: WorkspaceDeliverablesPlan) {
   return Object.entries(plan.storyFiles ?? {}).map(([name, content]) => ({
     file: path.join(workspace.stories, name),
@@ -513,7 +502,6 @@ export interface DeliverableDifference {
   section?: 'Evidence';
 }
 
-/** Compare current output bytes and managed sections without modifying the workspace. */
 export const verifyWorkspaceDeliverables = bindDefaultProduct(
   'verify',
   'verify.managed-artifacts',
@@ -586,7 +574,6 @@ export const verifyWorkspaceDeliverables = bindDefaultProduct(
           plan.fullNavigation &&
           bytes.equals(Buffer.from(plan.fullNavigation.workspaceIndex))
         ) {
-          // The index fixes the generation for both managed agent entries.
           if (agentEntryBlock !== undefined)
             agentEntryBlock = plan.fullNavigation.agentEntryBlock;
         } else add('modified', [file]);
@@ -622,9 +609,7 @@ export const verifyWorkspaceDeliverables = bindDefaultProduct(
 );
 
 interface CommitHooks {
-  /** Serialize only the final generation check and publication, never staging. */
   publish?: (commit: () => Promise<boolean>) => Promise<boolean>;
-  /** Return false when the source revision is no longer current. */
   beforeCommit?: () => boolean | Promise<boolean>;
 }
 
@@ -702,7 +687,6 @@ function publicationFiles(
   ];
 }
 
-/** Publish the selected outputs, leaving byte-identical files and trees untouched. */
 export async function commitWorkspaceDeliverables(
   workspace: Workspace,
   plan: WorkspaceDeliverablesPlan,
@@ -742,8 +726,6 @@ export async function commitWorkspaceDeliverables(
     for (const file of staleFiles) unchanged.delete(file);
     return [{ ...output, unchanged }];
   });
-  // Reject existing user edits before staging. The full tree fingerprint is
-  // checked again under the publication lock.
   const acceptance = changed.find(
     ({ directory }) => directory === workspace.acceptance,
   );
@@ -852,8 +834,6 @@ function checkDocumentationOutput(
   const diff = verifyDirectoryOutput(documentation, digests ?? next ?? {}, {
     ...(digests && { encode: digestBytes }),
   });
-  // A missing file can be rebuilt. Surviving files require prior ownership or
-  // an exact match with the newly projected bytes during status recovery.
   if (
     diff.staleFiles.length ||
     diff.extraFiles.length ||
@@ -864,7 +844,6 @@ function checkDocumentationOutput(
     );
 }
 
-/** Recheck the ownership and bytes of the release files linked by a partial export. */
 function checkReferencedRelease(
   { root, release }: Workspace,
   { modelId, digests }: ReferencedRelease,
@@ -895,7 +874,6 @@ function checkReferencedRelease(
   }
 }
 
-/** Refuse to swap out release files whose ownership or bytes cannot be verified. */
 function checkReleaseOutput(
   workspace: Workspace,
   nextFiles: Files,
@@ -971,8 +949,6 @@ const implementationUnowned =
   'IMPLEMENTATION_OUTPUT_UNOWNED: Preserve edited or unmanaged implementation files before exporting again.';
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const ownedFile = z.object({ file: z.string(), byteDigest: digest });
-// Only digest inventory participates in retirement. No old contract is executed,
-// projected, or accepted for verification, even if its bytes were published here.
 const ownedInventory = z.object({
   kind: z.literal('ImplementationManifest'),
   source: z.object({ modelId: z.string() }),
@@ -1014,12 +990,10 @@ function previousImplementation(
   return {
     data: inventory.data,
     byteDigest: implementationByteDigest(compactCanonicalJson(raw) + '\n'),
-    // Without independent publication proof, require current semantic validation.
     manifest: sealed ? undefined : validateImplementationManifest(raw),
   };
 }
 
-/** A missing generated asset may be rebuilt, while edits and unmanaged files are preserved. */
 function checkImplementationOutput(
   { root }: Workspace,
   directory: string,
@@ -1066,7 +1040,6 @@ function checkImplementationOutput(
   throw new Error(unowned);
 }
 
-/** Verify all surviving files before replacing the acceptance tree. */
 function checkAcceptanceOutput(
   workspace: Workspace,
   next: Files,
@@ -1079,7 +1052,6 @@ function checkAcceptanceOutput(
   );
   const unowned =
     '验收目录含外部修改、非生成文件或旧版产物，未替换。Preserve local changes before regenerating acceptance artifacts.';
-  // Without a digest manifest, all surviving files must match the new output.
   let expected = next;
   if (bytes) {
     let digests: unknown;
@@ -1097,7 +1069,6 @@ function checkAcceptanceOutput(
       )
     )
       throw new Error(`${unowned}\n${acceptanceDigests}`);
-    // The implementation manifest independently records the previous acceptance publication.
     if (products) {
       for (const { base, files } of Object.values(products)) {
         if (base !== 'acceptance-root') continue;

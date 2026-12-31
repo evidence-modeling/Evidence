@@ -14,8 +14,6 @@ export function domainContextOf(graph: DomainGraph, entityId?: string | null) {
     : undefined;
 }
 
-/** Fold internal children only in the global projection. The session graph
- * keeps their identity, references, rules and undo history. */
 export function businessCanvasGraph(graph: DomainGraph) {
   const forest = aggregateTree(graph.document);
   const visible = new Set<string>();

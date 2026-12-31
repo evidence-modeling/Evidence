@@ -13,10 +13,8 @@ type Local = {
   iteration: boolean;
 };
 
-/** Lexical bindings retain the scope in which their value was declared. */
 export type CelScope = ReadonlyMap<string, Local>;
 
-/** Children of the native CEL AST; function names and member keys are not ids. */
 const children = (node: ASTNode): readonly ASTNode[] => {
   switch (node.op) {
     case 'value':
@@ -39,7 +37,6 @@ const children = (node: ASTNode): readonly ASTNode[] => {
   }
 };
 
-/** Walk the native AST in source order, without leaking macro locals. */
 export const walkCelAst = (
   ast: ASTNode,
   visit: (node: ASTNode, scope: CelScope) => void,
@@ -78,7 +75,6 @@ export interface CelReference {
   iterated: boolean;
 }
 
-/** Resolve a static read through lexical aliases, not through transformed data. */
 export const resolveCelReference = (
   node: ASTNode,
   scope: CelScope,
@@ -119,7 +115,6 @@ export const resolveCelReference = (
   }
   if (node.op === 'rcall') {
     const [method, receiver, args] = node.args;
-    // A filter preserves entities; a map only does so for an identity transform.
     if (
       method === 'filter' ||
       (method === 'map' &&

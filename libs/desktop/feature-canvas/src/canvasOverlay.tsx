@@ -14,12 +14,6 @@ export const OVERLAY_LABEL: Record<OverlayChange, string> = {
   modified: '本次补丁修改',
 };
 
-/**
- * A ring around an object the pending patch added, removed or changed.
- *
- * It renders in flow coordinates, so it has to be mounted inside the canvas's
- * viewport portal rather than on the screen.
- */
 export const ChangeRing = ({
   id,
   label,
@@ -76,7 +70,6 @@ export const EdgeChangeHalo = ({
   />
 );
 
-/** Attach review guides to the visible endpoints of unrouted and deleted edges. */
 export function edgeGuideBetween(source: Rect, target: Rect) {
   const sx = source.x + source.width / 2;
   const sy = source.y + source.height / 2;

@@ -1,7 +1,6 @@
 import type { DomainModelDocument, Story } from '@evidence/schema';
 import type { Path } from './modelIndex.js';
 
-/** Resolve validation array offsets against the snapshot that produced them. */
 export function storyIssueLocation(model: DomainModelDocument, path: string) {
   const match =
     /^stories\[(\d+)\](?:\.scenes\[(\d+)\]\.steps\[(\d+)\]|\.fixtures\[(\d+)\])?(?:\.(.*))?$/u.exec(
@@ -28,7 +27,6 @@ const stepFields: Record<string, string> = {
   targetStepRef: 'targetRef',
 };
 
-/** Step IDs are unique across the original scenes, including after prose. */
 export function storyStepPath(source: Story, id: string): Path | undefined {
   for (const [i, scene] of source.scenes.entries()) {
     const j = scene.steps.findIndex((step) => step.id === id);
@@ -37,7 +35,6 @@ export function storyStepPath(source: Story, id: string): Path | undefined {
   return undefined;
 }
 
-/** Algorithm-local offsets and field names never leave validation. */
 export function programPath(
   model: DomainModelDocument,
   program: {

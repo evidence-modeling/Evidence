@@ -105,7 +105,6 @@ jobs:
       - name: Verify the final application signature
         run: |
           app='apps/desktop/out/Evidence Modeling-darwin-arm64/Evidence Modeling.app'
-          # Packaging changes Electron's Info.plist. Preserve Developer ID builds.
           if [[ -z "$APPLE_SIGNING_IDENTITY" ]]; then
             codesign --force --deep --sign - "$app"
           fi

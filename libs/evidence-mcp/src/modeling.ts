@@ -36,14 +36,12 @@ export interface ModelingToolDefinition {
   annotations: { readOnlyHint: boolean };
 }
 
-/** The host binds this port to a grant and owns modeling validation and authorization. */
 export interface ModelingPort {
   isAuthorized?(): boolean;
   listTools(): ModelingToolDefinition[];
   call(name: string, args: unknown, signal?: AbortSignal): Promise<unknown>;
 }
 
-/** Only these explicitly public validation paths cross the transport boundary. */
 export class ModelingMcpRequestError extends Error {
   readonly code: 'unknown_tool' | 'invalid_arguments';
   readonly issues?: readonly { path: readonly (string | number)[] }[];
@@ -80,8 +78,6 @@ function toolError(error: unknown) {
   });
 }
 
-// HTTP cancellations arrive on another POST. Settle the SDK response even if
-// the port has entered work that cannot stop at the point of cancellation.
 async function callHttpTool(
   port: ModelingPort,
   name: string,
@@ -144,7 +140,6 @@ function createServerForPort(
   mcp.setRequestHandler(ListToolsRequestSchema, () => {
     if (!port) throw notInitialized();
     try {
-      // The port supplies MCP object schemas generated from the modeling contract.
       return { tools: port.listTools() as Tool[] };
     } catch {
       throw internalError();
@@ -194,7 +189,6 @@ export interface ModelingHttpHooks {
   onConnectionChange?: (active: number) => void;
 }
 
-/** The bearer is required on every request; each initialized session owns its bound port. */
 export async function startModelingHttp(
   source: ModelingPort | (() => ModelingPort & { close(): void }),
   hooks: ModelingHttpHooks = {},
@@ -214,7 +208,7 @@ export async function startModelingHttp(
     try {
       hooks.onConnectionChange?.(activeCount);
     } catch {
-      /* Status presentation cannot change listener state. */
+      return;
     }
   };
   const server = createServer({ requestTimeout: 30_000 }, (req, res) => {
@@ -329,7 +323,6 @@ export async function startModelingHttp(
   };
 }
 
-/** Stdio has no HTTP credentials; the spawning host supplies the already-bound port. */
 export async function runModelingStdio(port: ModelingPort): Promise<void> {
   const mcp = createModelingMcpServer(port);
   const stopped = Promise.withResolvers<void>();
@@ -350,7 +343,6 @@ export async function runModelingStdio(port: ModelingPort): Promise<void> {
   }
 }
 
-/** Forward standard JSON-RPC between a stdio-only MCP client and the authorized desktop endpoint. */
 export async function runModelingBridgeStdio({
   endpoint,
   token,

@@ -235,8 +235,6 @@ function appendDetails(
         ],
         destination: { kind: 'flow', location },
       };
-      // Enrich the authored occurrence, instead of creating a second graph
-      // destination for the same title, operation or field.
       if (source) {
         source.terms = [...source.terms, ...stepResult.terms];
         source.unready = stepResult.unready;
@@ -411,7 +409,6 @@ export function searchStories(
     else if (row.destination.kind === 'source') sourceFields.push(row);
     else fields.push(row);
   }
-  // Exact graph field matches open the field itself rather than just its source step.
   return fields.length || sourceFields.length
     ? fields.concat(sourceFields, other)
     : other;

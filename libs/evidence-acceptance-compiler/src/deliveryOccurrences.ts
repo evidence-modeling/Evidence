@@ -125,8 +125,6 @@ function buildIndex(input: DeliveryOccurrenceInput) {
     input.storyFlows,
     ({ storyId }) => storyId,
   );
-  // Consumers enumerate each HTTP call once; editor selections can also use
-  // its root-local execution ref. Never infer an occurrence from stepId.
   const storySteps = new Map(localSteps);
   for (const flow of input.storyFlows) {
     if (!flow.steps.some((step) => step.occurrenceId)) continue;
@@ -286,7 +284,6 @@ function buildIndex(input: DeliveryOccurrenceInput) {
 export type DeliveryOccurrenceIndex = ReturnType<typeof buildIndex>;
 const indexes = new WeakMap<DeliveryOccurrenceInput, DeliveryOccurrenceIndex>();
 
-/** Share one occurrence index between readers of the same immutable preview. */
 export function indexDeliveryOccurrences(
   input: DeliveryOccurrenceInput,
 ): DeliveryOccurrenceIndex {
@@ -519,7 +516,6 @@ export function resolveDeliveryOccurrence(
   )
     return { kind: 'mismatch' };
 
-  // A negative request has its own occurrence ID but must keep the source call's author.
   if (
     caseId !== undefined &&
     (!executionAuthor || !sameAuthor(provenance, executionAuthor))

@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/file.json
 'use client';
 
 import { memo, type FC } from 'react';
@@ -59,7 +58,6 @@ function getFileDataKind(
   sourceType?: 'url' | 'id',
 ): FileDataKind {
   if (sourceType === 'url' && /^data:/i.test(data)) return 'data-uri';
-  // A stored part can carry any value here; only the two literals count.
   if (sourceType === 'url' || sourceType === 'id') return sourceType;
   if (/^data:/i.test(data)) return 'data-uri';
   if (/^(https?:\/\/|blob:)/i.test(data)) return 'url';
@@ -125,7 +123,6 @@ function getDataUrlSize(data: string): number {
     return getBase64PayloadSize(payload);
   }
 
-  // Each percent escape is one byte, including octets that are not valid UTF-8.
   return new TextEncoder().encode(payload.replace(/%[\da-f]{2}/gi, '_'))
     .byteLength;
 }
@@ -267,8 +264,6 @@ function FileDownload({
 }
 
 const FileImpl: FileMessagePartComponent = (part) => {
-  // History from storage can carry fields of the wrong type; render a generic
-  // file instead of throwing. Without string data there is nothing to size or download.
   const data = typeof part.data === 'string' ? part.data : undefined;
   const mimeType =
     typeof part.mimeType === 'string'

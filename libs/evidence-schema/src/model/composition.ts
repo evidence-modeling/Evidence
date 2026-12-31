@@ -35,7 +35,6 @@ export type CompositionPrerequisiteBinding = z.infer<
   typeof CompositionPrerequisiteBindingSchema
 >;
 
-/** Resolved bindings for one authored story, never a separate model source. */
 export interface CompositionPlan {
   id: string;
   title: string;

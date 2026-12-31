@@ -208,7 +208,6 @@ export interface Disclosure {
   question?: number;
 }
 
-/** Business turns, not a document import or model-answer rubric. The caller supplies only text to the model. */
 export function columnDisclosures({
   inputs: i,
   expected,

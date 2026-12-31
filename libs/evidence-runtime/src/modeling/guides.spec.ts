@@ -155,7 +155,6 @@ it('publishes a standalone offer against the product without fabricating a buyer
   ]);
   const offer = document.entities.find((e) => e.kind === 'proposal')!;
   const product = document.entities.find((e) => e.kind === 'thing')!;
-  // TR05: a price first set by the responsible issuer ends at this proposal.
   expect(buildKeyDataLedger(document).entries).toContainEqual(
     expect.objectContaining({
       entityRef: offer.id,

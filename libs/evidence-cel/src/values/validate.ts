@@ -9,7 +9,6 @@ import {
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The value CEL's double type can consume, or the corresponding input error. */
 export function readFloatingPoint(value: unknown): number | string {
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : 'must be finite';
@@ -20,12 +19,6 @@ export function readFloatingPoint(value: unknown): number | string {
   return 'must be numeric or a decimal string';
 }
 
-/**
- * Returns the reason `value` does not satisfy `valueType`, or null when it does.
- *
- * `dynamic` and unknown value types accept anything: only the declared FM types
- * carry a rule.
- */
 export const validateTypedValue = (
   value: unknown,
   valueType: string,

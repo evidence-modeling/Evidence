@@ -3,7 +3,7 @@ import type { AssertionValueFunctionContext } from 'promptfoo';
 import { gradeSensors } from '../graders/sensorAssertions.js';
 import type { EvidenceMetadata } from './evidenceProvider.js';
 
-/** @public JavaScript assertion entry point loaded by Promptfoo. */
+/** @public */
 export default function sensorAssert(
   _output: unknown,
   {

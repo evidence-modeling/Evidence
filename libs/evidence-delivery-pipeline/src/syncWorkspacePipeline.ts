@@ -20,7 +20,6 @@ export type WorkspaceModelFingerprint = (
   rootPath: string,
 ) => Promise<string | null>;
 
-/** Bind one job to the saved model bytes, settings, and caller lifetime. */
 export function createWorkspaceRevisionGuard(
   workspace: Workspace,
   {
@@ -55,7 +54,6 @@ export type WorkspacePipelineTools = {
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/** Preflight both outputs together. A failed plan leaves the last valid outputs intact. */
 export async function syncWorkspacePipeline({
   workspace,
   document,

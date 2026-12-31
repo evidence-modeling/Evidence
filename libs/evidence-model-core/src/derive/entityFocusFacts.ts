@@ -18,7 +18,6 @@ const fulfillmentMoment = (entity: EvidenceEntityAST) => ({
   responsibleRoleRef: entity.responsibleRoleRef,
 });
 
-/** Modeling facts for a selected evidence entity. */
 export const analyzeEntityFocusFacts = (
   graph: DomainGraph,
   entityId: string,
@@ -168,7 +167,6 @@ export const analyzeEntityFocusFacts = (
           ({ responsibleRoleRef }) => responsibleRoleRef === undefined,
         ),
     ),
-    // Consumers can read the other facts without building a key data ledger.
     get hasUnresolvedKeyDataLineage() {
       return (keyData ?? buildKeyDataLedger(graph.document).decisionOwed).some(
         (entry) => entry.entityRef === entity.id && entry.decisionOwed,

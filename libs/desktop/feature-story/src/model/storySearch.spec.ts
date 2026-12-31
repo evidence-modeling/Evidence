@@ -393,7 +393,6 @@ it('scopes repeated mixed scenes by alias alongside standalone sources in both l
 it('merges projected fields, readiness and titles into one selectable authored occurrence', () => {
   const document = createDesktopStoryFixture();
   const flow = storyFlow();
-  // Its technical name also appears in CEL rules on other receipts.
   const receipt = document.entities.find(
     ({ id }) => id === flow.steps[1]!.entityId,
   )!;

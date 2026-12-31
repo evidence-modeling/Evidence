@@ -15,7 +15,6 @@ export const unsupported = (ref: string, reason: string): never => {
   throw new Error(`BRUNO_UNSUPPORTED: ${ref}: ${reason}`);
 };
 
-/** Generated expressions are compiler-owned; example values must stay literal. */
 export function assertLiteralData(
   value: unknown,
   delimiter: string,

@@ -111,7 +111,6 @@ function provenance(at: Position, value: Value | undefined) {
   return result.data;
 }
 
-/** Object references are resolved by the model session, not by the EML program. */
 export class Composition {
   private readonly flows;
   constructor(
@@ -278,7 +277,6 @@ export class Composition {
         const title = text(at, record(at, b, ['label']).get('label'));
         if (flow.title !== title) {
           const [first] = flow.scenes;
-          // Only the implicit heading of a single operation group follows its name.
           const scenes =
             flow.scenes.length === 1 &&
             first?.id === 'main' &&
@@ -862,7 +860,6 @@ export class Composition {
                 'participant',
           ),
         );
-        // Reordering just the issued facts leaves interleaved reads in their slots.
         const slots =
           ids.length === ordered.length
             ? ordered

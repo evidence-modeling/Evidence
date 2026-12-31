@@ -121,7 +121,6 @@ export const useDeliveryHub = (
     networkMode: 'always',
     queryFn: async ({ signal }) => {
       const result = await api.deliveryLivePreview({ rootPath, revision });
-      // IPC has no cancellation. Consume the signal only to discard local results.
       signal.throwIfAborted();
       if (!result.success) throw new Error(result.error);
       if (

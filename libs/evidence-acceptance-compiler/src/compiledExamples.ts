@@ -20,7 +20,6 @@ export function bindCompiledExample(
   step.exampleRef = ref;
 }
 
-/** Public examples belong to the exact authored call selected by the API projection. */
 export function projectCompiledExample({
   flows,
   examples,
@@ -54,8 +53,6 @@ export function projectCompiledExample({
         : origin.purpose !== undefined)
     )
       return false;
-    // The request lifecycle belongs to the scenario. Public resource samples
-    // retain the declared business fields, independent of the replay clock.
     let value = fact.value;
     if (
       step.route.requestRef === step.route.entityRef &&

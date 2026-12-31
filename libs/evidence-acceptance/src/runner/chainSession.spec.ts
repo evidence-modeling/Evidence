@@ -294,7 +294,6 @@ it('keeps a lost response after sibling POSTs finish in a four-way singleton rac
           headers: response.headers,
         });
       }
-      // Deliver the transport error only after all three competing responses.
       await Promise.all(replies);
       throw Error('last payment response lost');
     });
@@ -454,7 +453,6 @@ it('discovers a revised proposal from the same RFP once the first proposal passe
     );
     expect(afterBrief.steps[2]?.url).toBeDefined();
     expect(afterBrief.steps[3]?.url).toBeUndefined();
-    // Regression for c229e253f. Link discovery follows successful dependencies.
     for (const step of [first, rediscovery, revised])
       await expect(session.invoke({ stepRef: step!.ref })).rejects.toThrow(
         'Step has no valid upstream navigation.',

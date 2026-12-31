@@ -37,7 +37,6 @@ export type EditorView = SelectionActions &
     | 'isDocumentLocked'
     | 'subscribe'
   >;
-/** A window can request an edit but cannot apply it. */
 export type EditorClient = EditorView & {
   deleteImpact: (
     storyId: string,
@@ -84,7 +83,6 @@ export interface EditorPort {
     operationId: string,
   ) => Promise<{ revision: number }>;
 }
-/** Holds only server-issued snapshots. Focus and selection are local to this window. */
 export function createEditorProjection<Port extends EditorPort>(
   initial: EditorSnapshot,
   port: Port,

@@ -57,7 +57,6 @@ const readCollectionItem = (
   }
 };
 
-/** Loads a fixture tree into the in-memory document shape. */
 export function loadFixtureModel(
   name = 'product-procurement',
 ): DomainModelDocument {

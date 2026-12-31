@@ -11,7 +11,6 @@ export interface CapabilityInvocation {
   readonly roleRef: string;
   readonly roleKey: string;
   readonly operation: string;
-  /** Declared inputs use assembled fields, then causal parents nearest first. `as_of` reads the dispatch clock. */
   readonly inputs: Readonly<Record<string, unknown>>;
   readonly asOf: string;
   readonly idempotencyKey?: string;
@@ -37,7 +36,6 @@ export interface RuntimePorts {
   clock(): string;
   idGenerator(entityKey: string, sequence: number): string;
   readonly capabilities?: CapabilityProvider | CapabilityRegistry;
-  /** Scenario-only provenance for committed facts in this runtime. */
   readonly isSimulatedFact?: (instanceId: string) => boolean;
 }
 export type RequestLifecycleState = 'open' | 'completed' | 'breached';
@@ -60,13 +58,11 @@ export interface DomainFactInstance extends FactIdentity {
 }
 export interface EvidenceFactInstance extends FactIdentity {
   readonly creationRouteId?: string;
-  /** Causal parents are distinct from named fact inputs on issued records. */
   readonly basedOn?: readonly string[];
   readonly uses?: Readonly<Record<string, string>>;
   readonly actingRoleRef?: string;
   readonly emittedAt: string;
   readonly requestState?: RequestLifecycleState;
-  /** All rules that matched the event closing this request. */
   readonly matchedRuleRefs?: readonly string[];
 }
 export type FactInstance = DomainFactInstance | EvidenceFactInstance;
@@ -77,12 +73,10 @@ export type EvidenceFactSeed = Omit<
 
 export interface DispatchCommand {
   readonly entityRef: string;
-  /** The selected operation when dispatching an addressed command. */
   readonly routeId?: string;
   readonly actingRoleRef?: string;
   readonly callerInputs: Readonly<Record<string, unknown>>;
   readonly parentInstanceIds: readonly string[];
-  /** Explicit selections, always resolved against direct stored parents. */
   readonly basedOn?: readonly string[];
   readonly uses?: Readonly<Record<string, string>>;
   readonly asOf?: string;
@@ -90,7 +84,6 @@ export interface DispatchCommand {
     Record<string, CapabilityCallResult>
   >;
   readonly injectedInstanceId?: string;
-  /** Rehearsal assertion: the chosen request was breached by this exact rule. Not a caller field. */
   readonly expectedBreachRuleRef?: string;
 }
 export interface RequestTransition {
@@ -98,7 +91,6 @@ export interface RequestTransition {
   previousState: RequestLifecycleState;
   nextState: RequestLifecycleState;
   provenance?: 'simulation';
-  /** Set only when one rule of the winning decision kind matched. */
   ruleRef?: string;
   matchedRuleRefs: readonly string[];
 }
@@ -125,7 +117,6 @@ type FulfillmentProblemCode = Extract<
 type DispatchFailure = ProblemResponse<FulfillmentProblemCode> & {
   ok: false;
   capabilityRef?: CapabilityRef;
-  /** A supplied field failed validation, rather than a missing input or dependency. */
   invalidField?: string;
   message: string;
   failedRuleRef?: string;
@@ -142,7 +133,6 @@ export type DispatchResult =
       transitionedRequests: RequestTransition[];
     }
   | DispatchFailure;
-/** Trusted live aggregate port. Not serializable as part of a dispatch command. */
 export interface DeliverySource {
   deliveryWrite(
     entityRef: string,
@@ -150,12 +140,10 @@ export interface DeliverySource {
   ): DeliveryWrite | undefined;
 }
 export interface FulfillmentRuntime {
-  /** Load a read-only domain fact and its already seeded parents. */
   seedDomainFact(
     seed: DomainFactSeed,
     options?: { refresh: true },
   ): DomainFactInstance;
-  /** Load a supplied snapshot; this does not issue evidence or run transitions. */
   seedEvidenceFact(seed: EvidenceFactSeed): EvidenceFactInstance;
   dispatch(command: DispatchCommand, source?: DeliverySource): DispatchResult;
   advanceClock(asOf: string): RequestTransition[];
@@ -163,20 +151,17 @@ export interface FulfillmentRuntime {
   get(instanceId: string): FactInstance | undefined;
   instances(entityRef?: string): readonly FactInstance[];
   ancestors(instanceId: string): readonly FactInstance[];
-  /** Transitive descendants of the given type, in fact insertion order. */
   descendants?(instanceId: string, entityRef: string): readonly FactInstance[];
   affordancesOf(
     instanceId: string,
     actingRoleRef?: string,
     asOf?: string,
   ): DynamicAffordance[];
-  /** Inspect a rule against a recorded request, including its own receipts. */
   ruleInputs(
     instanceId: string,
     rule: RuleAST,
     asOf: string,
   ): import('@evidence/cel').ExampleRuleInputs;
-  /** Latest decision actually fired for this request and rule in this branch. */
   lastDecision(
     instanceId: string,
     ruleRef: string,

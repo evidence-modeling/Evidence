@@ -9,8 +9,6 @@ export type CounterexampleIndex = (
   step: Pick<FlowStepTrace, 'storyId' | 'stepId' | 'ref'>,
 ) => readonly CounterexampleEntry[] | undefined;
 
-/** A graph ref can occur in several roots. An explicit leaf target, unlike a
- * caller's instance path, applies wherever that leaf is used. */
 export function indexCounterexamples(graph: DomainGraph): CounterexampleIndex {
   const byTarget = new Map<string, CounterexampleEntry[]>();
   for (const rule of graph.rules()) {

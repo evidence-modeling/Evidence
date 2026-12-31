@@ -6,8 +6,6 @@ export function expandPath(
   template: string,
   variables: Pick<ReadonlyMap<string, unknown>, 'get'>,
 ): string {
-  // Evidence placeholders stand for one encoded segment, never RFC 6570
-  // operators that could inject reserved delimiters into the request URL.
   return template.replace(/\{([^{}]+)\}/g, (_, name: string) => {
     const value = variables.get(name);
     if (
@@ -21,7 +19,6 @@ export function expandPath(
   });
 }
 
-/** A seed used only for rule inputs can have no modeled id attribute. */
 export function domainSeedResourceId(
   ref: string,
   values: Record<string, unknown>,

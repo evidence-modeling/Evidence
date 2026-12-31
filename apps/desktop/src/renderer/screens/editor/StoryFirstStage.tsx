@@ -135,8 +135,6 @@ export function StoryFirstStage({
           : 'minmax(0, 1fr) auto',
       }}
     >
-      {/* Keep the reading pane laid out at its split size so focusing the
-          conversation cannot reset its selection or clamp its scroll offset. */}
       <div
         className={cn(
           'relative row-start-1 min-h-0 min-w-0',

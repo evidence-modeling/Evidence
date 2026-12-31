@@ -97,7 +97,6 @@ export const projectSummary = (
   ...overrides,
 });
 
-/** Starter cards the dashboard fetches; the counts mirror the main process. */
 export const defaultTemplates = (): readonly ProjectTemplateMeta[] => [
   {
     id: 'blank',
@@ -167,11 +166,8 @@ export const healthyReport = (
   ...overrides,
 });
 
-/** Publish deterministic editor projections and sensor reports to renderer tests. */
 export interface AgentMockController {
-  /** Streams one sensor verdict to every renderer subscriber. */
   emitReport: (report: SensorReport) => void;
-  /** Publishes a new snapshot from the simulated server. */
   commitPatch: (
     patch: ModelPatchRequest,
     focusNodeId?: string,
@@ -180,15 +176,10 @@ export interface AgentMockController {
   liveModel: () => LiveModelInput | undefined;
 }
 
-/** Test hooks for the MCP bridge; nothing here touches a real socket. */
 export interface McpMockController {
-  /** Main asks the renderer to answer one tool call. */
   request: (request: McpRendererRequest) => void;
-  /** Answers the renderer sent back, in order. */
   responses: McpRendererResponse[];
-  /** Broadcasts a bridge status to the renderer. */
   emitStatus: (status: McpStatus) => void;
-  /** Toggles screenshot mode the way the main process does. */
   setCaptureMode: (active: boolean) => void;
   captureModes: boolean[];
   setStatus: (status: McpStatus) => void;
@@ -220,10 +211,6 @@ export interface DesktopApiMock extends EvidenceDesktopApi {
   mcpMock: McpMockController;
 }
 
-/**
- * Installs a scripted `window.evidenceAPI` for renderer tests and returns the
- * call log, so component tests never touch Electron IPC.
- */
 export const installDesktopApi = ({
   projects = [],
   openResult = {

@@ -86,7 +86,6 @@ export interface ResolvedStoryFixture extends StoryFixtureAST {
   dependsOn: string[];
 }
 
-// Keep authored spelling and the scoped resolver off the serialized trace.
 const referenceOrigins = new WeakMap<
   ResolvedStoryStep | ResolvedStoryFixture,
   {
@@ -99,7 +98,6 @@ export const storyReferenceOrigin = (
   source: ResolvedStoryStep | ResolvedStoryFixture,
 ) => referenceOrigins.get(source);
 
-// Execution needs the authored inputs and captures, independently of the read projection.
 const replaySteps = new WeakMap<FlowStepTrace, ResolvedStoryStep>();
 const replayFixtures = new WeakMap<FlowFixtureTrace, ResolvedStoryFixture>();
 
@@ -113,8 +111,6 @@ export function storyReplaySource(trace: FlowStepTrace | FlowFixtureTrace) {
   return 'stepId' in trace ? replaySteps.get(trace) : replayFixtures.get(trace);
 }
 
-// Copy JSON values as we remap them; editor drafts can contain proxies that
-// structuredClone cannot copy. Each replay must own its nested sample data.
 function replaceReplayIds(
   value: unknown,
   ids?: ReadonlyMap<string, string>,
@@ -174,7 +170,6 @@ function expand(
       equalJsonData(seed.dependsOn, previous.dependsOn) &&
       equalJsonData(seed.pathParameters, previous.pathParameters)
     ) {
-      // Sharing a replay fixture must not erase either author's simulation mark.
       if (seed.provenance) previous.provenance = seed.provenance;
       redirects.set(seed.ref, previous.ref);
       continue;
@@ -194,8 +189,6 @@ function expand(
     ]);
   }
   if (fixturesOnly) return { steps: [], fixtures };
-  // The runner binds replayed IDs to actual response IDs. Follow resolved refs
-  // rather than the display alias, which is shared by nested replay instances.
   const idsFor = (ref: string, value: unknown) => {
     const ids = new Map<string, string>();
     const ambiguous = new Set<string>();
@@ -237,7 +230,6 @@ function expand(
           values.id,
           storyStepInstanceId(owner.ref, {}),
         ]);
-      // Without replay identities, traversing ancestors cannot change any value.
       const ids = replayIdByRef.size ? idsFor(owner.ref, values.id) : undefined;
       const actorInstanceName = cast?.find(
         ({ roleRef }) => roleRef === step.actorRef,
@@ -295,7 +287,6 @@ function expandStory(
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   let stories = facts ?? issueFacts(model, entities);
   const storyId = typeof story === 'string' ? story : story.id;
-  // The canvas can preview local fixtures before this story joins the graph.
   if (typeof story !== 'string' && !stories.has(storyId)) {
     const {
       forkedFrom: _fork,
@@ -338,7 +329,6 @@ const unique = (values: (string | undefined)[]): string[] =>
   [
     ...new Set(values.filter((value): value is string => value !== undefined)),
   ].sort();
-/** Reuse findings across authored flows and repeated instances of the same work object. */
 export function indexAuthoredTraceGaps(
   graph: DomainGraph,
   report?: Pick<FmCheckReport, 'gaps'>,
@@ -380,8 +370,6 @@ export function simulationRefs({ fixtures, steps }: ResolvedStoryLineage) {
         (simulated ??= new Set()).add(fact.ref);
   if (!simulated) return;
 
-  // Values carried forward or calculated from simulated ancestors remain simulated.
-  // Rehearsal evaluates receipts against these same causal and path-parameter inputs.
   const dependents = new Map<string, string[]>();
   const link = (parent: string, child: string) => {
     const children = dependents.get(parent);
@@ -401,8 +389,6 @@ export function simulationRefs({ fixtures, steps }: ResolvedStoryLineage) {
   return simulated;
 }
 
-/** Only evidence appears on the receipt surface, but its keys and parents
- * belong to the full execution, not a second replay of the source template. */
 export function planIssueLineage(
   plan: StoryExecutionPlan,
 ): ResolvedStoryLineage {
@@ -448,8 +434,6 @@ export function resolveStoryTraces(
   rootId?: string,
 ): FlowScenarioTrace[] {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
-  // Whole-model traces must surface invalid targets, not silently omit them
-  // as non-issuances. Resolving a single root does not validate unrelated drafts.
   const ownerOf = operationOwners(
     model.stories,
     model.entities,
@@ -466,9 +450,6 @@ export function resolveStoryTraces(
       for (const scene of source.scenes)
         for (const step of scene.steps)
           if (step.kind === 'operation') ownerOf(source, step);
-      // A rejected write has no receipt. A local draft can still show what
-      // was authored after it, with the original (now unavailable) references.
-      // Never infer a failed call's expansion or expose this as review evidence.
       if (
         !plan.composite &&
         plan.diagnostics.every(({ code }) => code === 'unresolved_binding') &&

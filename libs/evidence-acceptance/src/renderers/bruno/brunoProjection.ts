@@ -5,7 +5,6 @@ export const brunoInitialRequestRef = (ref: string) => `${ref}#initial`;
 export function brunoProjectionOf(
   projection: SuiteProjection,
 ): SuiteProjection {
-  // Replay and races still need the native runner. Bruno uses two ordered GETs.
   return {
     ...projection,
     flows: projection.flows

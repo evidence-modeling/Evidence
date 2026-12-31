@@ -13,7 +13,6 @@ export function openApiFile(document: object): DeliveryFile {
   return { path: openApiEntry, content: prettyCanonicalJson(document) };
 }
 
-/** Check references before any parser or native tool can resolve them. */
 export function assertLocalOpenApiDocument(
   document: unknown,
 ): asserts document is Record<string, unknown> {
@@ -56,7 +55,6 @@ export function assertLocalOpenApiDocument(
   visitContractReferences(document, 'oas', check);
 }
 
-/** Materialize a Path Item's local reference chain without dereferencing schemas. */
 export function resolveOpenApiPathItem(
   document: object,
   item: unknown,

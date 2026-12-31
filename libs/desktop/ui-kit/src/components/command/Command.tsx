@@ -8,14 +8,6 @@ import { Dialog, DialogContent, DialogTitle } from '../dialog/Dialog';
 
 export { defaultFilter as commandFilter } from 'cmdk';
 
-/**
- * Command-palette primitives around `cmdk`.
- *
- * `cmdk` owns filtering, roving focus and `aria-activedescendant`; this file
- * only decides that the palette is a dense list of one-line rows with a group
- * caption and a right-aligned chord, because that is the shape a modeller can
- * scan at 200 items without reading.
- */
 export const Command = ({
   className,
   ...props
@@ -31,20 +23,12 @@ export interface CommandDialogProps
   extends Omit<ComponentProps<typeof CommandPrimitive>, 'label'> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Accessible name for the palette; also its only heading. */
   label: string;
   className?: string;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onCloseAutoFocus?: (event: Event, invoker: HTMLElement | null) => void;
 }
 
-/**
- * The palette as a modal.
- *
- * It is anchored near the top rather than centred: a list that grows downward
- * should grow into the empty half of the window, and a centred box would jump
- * every time the query narrowed.
- */
 export const CommandDialog = ({
   open,
   onOpenChange,
@@ -57,7 +41,6 @@ export const CommandDialog = ({
 }: CommandDialogProps) => {
   const invoker = useRef<HTMLElement | null>(null);
   const dismissed = useRef(false);
-  // A command may immediately open another surface. Release the modal on close.
   if (!open) return null;
   return (
     <Dialog
@@ -180,7 +163,6 @@ export const CommandItem = ({
   />
 );
 
-/** The chord printed at the right edge of a row. */
 export const CommandShortcut = ({ chord }: { chord: string }) => (
   <KbdChord chord={chord} className="ml-auto shrink-0" />
 );

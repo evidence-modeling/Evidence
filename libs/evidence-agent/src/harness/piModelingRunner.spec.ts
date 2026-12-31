@@ -38,7 +38,6 @@ it('honors provider output floors without raising the host cap', async () => {
   const payloads: unknown[] = [];
   const server = createServer(async (req, res) => {
     payloads.push(JSON.parse((await buffer(req)).toString()));
-    // Only the outgoing provider payload is under test.
     res.writeHead(400, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: { message: 'Local fixture stopped' } }));
   });
@@ -193,12 +192,8 @@ it('exports real Pi generations and tool spans to a local collector without busi
         },
       ],
       beforeGeneration: () => 128,
-      generationFinished() {
-        /* exporter is the observer under test */
-      },
-      toolAttempt() {
-        /* only the genuine tool span is asserted here */
-      },
+      generationFinished: () => undefined,
+      toolAttempt: () => undefined,
       async settle() {
         return { status: 'invalid_answer', reason: 'citation' };
       },
@@ -498,7 +493,6 @@ it.each(['preflight', 'provider', 'reused', 'empty'] as const)(
           expect(JSON.stringify(user?.content)).toContain(
             'User facts must remain.',
           );
-          // A provider can reuse an evicted call ID in a later response.
           return fauxAssistantMessage(
             guide(overflow === 'provider' ? 'old' : 'refetched'),
           );
@@ -722,8 +716,6 @@ it('ignores malformed provider usage for the next context estimate and usage tel
               stopReason: 'toolUse',
             },
           );
-          // A provider can pass through an incorrectly typed number. The large
-          // total accompanying it would otherwise also block the second request.
           message.usage = {
             ...message.usage,
             output: '100' as unknown as AssistantMessage['usage']['output'],

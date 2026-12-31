@@ -80,8 +80,6 @@ export const WorkbenchTopBar = ({
   }, [surfaces.canvasLens]);
   const menuAction = useRef<() => void>(undefined);
 
-  // Start the action after the menu has relinquished focus. Dialogs and
-  // temporary panes can then capture the persistent button as their origin.
   const afterMenuClose = (action: (() => void) | undefined) => () => {
     menuAction.current = action;
   };

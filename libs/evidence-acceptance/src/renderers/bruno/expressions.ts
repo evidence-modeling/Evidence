@@ -4,7 +4,6 @@ import { literal, unsupported } from './literals.js';
 
 export type LinkedNavigation = Exclude<StepNavigation, { kind: 'entry' }>;
 
-/** A generated receipt ID can also appear in later inputs or expected results. */
 export function boundValueExpression(
   value: unknown,
   ids: Pick<ReadonlyMap<string, string>, 'get'>,
@@ -63,7 +62,6 @@ export function addressExpression(navigation: LinkedNavigation): string {
   return `res.body?._links?.[${JSON.stringify(navigation.rel)}]`;
 }
 
-// Bruno wraps the collection and request scripts in separate closures in the same sandbox.
 export const navigationScript = String.raw`globalThis.followEvidenceLink = function (baseKey, targetKey, relation, name, parameters = {}, seeds = {}) {
   const value = bru.getVar(targetKey);
   const link = relation === null

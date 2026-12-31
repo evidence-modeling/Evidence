@@ -84,7 +84,6 @@ export function compileStorySeeds(
       const parentRefs = dependsOn.map(
         (dependency) => emitted.get(dependency)!,
       );
-      // A generated wire identity is metadata, not a modeled business attribute.
       runtime.seedDomainFact({
         instanceId,
         entityRef,

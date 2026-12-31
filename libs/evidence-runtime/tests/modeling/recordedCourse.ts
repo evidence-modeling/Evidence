@@ -12,7 +12,6 @@ Assign(school,s)
 Assign(Person("小林",{domain:domain}),b)
 Contract(sales,"购课协议",{buyer:b,seller:s,subject:Product("系统设计入门",{domain:domain})})`;
 
-// Only the host supplies the recorded original. EML may append to it, not create it.
 export function recordedCourse(
   title: string,
   channel?: { kind: string; label: string },

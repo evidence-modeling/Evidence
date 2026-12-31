@@ -36,18 +36,12 @@ import {
 } from '../queries/channelNegotiation.js';
 import { signingContextsOf } from '../validation/validateRelationship.js';
 
-/** One request paired with the results and rules that decide its fulfillment. */
 export interface FulfillmentPair {
   readonly request: EvidenceEntityAST;
-  /** Root Contract of the request's Contract Context, when modeled. */
   readonly contract: EvidenceEntityAST | null;
-  /** The other party to the bilateral contract, opposite the request's right holder. */
   readonly obligorRoleRef?: string;
-  /** Same-context confirmations referencing the request directly or through another confirmation. */
   readonly confirmations: readonly EvidenceEntityAST[];
-  /** Same-context `role.evidence` sockets directly closing the request. */
   readonly confirmationRoles: readonly RoleEntityAST[];
-  /** `other_evidence` moments referencing the request or its confirmations. */
   readonly proofs: readonly EvidenceEntityAST[];
   readonly completionRules: readonly RuleAST[];
   readonly breachRules: readonly RuleAST[];
@@ -108,12 +102,6 @@ export type RelationshipSemantic =
   | 'automaticExpiry'
   | 'evidenceSocket';
 
-/**
- * Read-only indexes over one immutable {@link DomainModelDocument}.
- *
- * The graph is rebuilt whenever the session document changes; every lookup is
- * O(1) for indexed objects. Fulfillment projections are derived on first use.
- */
 export interface DomainGraph {
   readonly document: DomainModelDocument;
   getEntity(entityId: string): EntityAST | undefined;
@@ -125,17 +113,12 @@ export interface DomainGraph {
   relationships(): readonly RelationshipAST[];
   attributesOf(entityId: string): readonly AttributeAST[];
   attribute(entityId: string, attributeName: string): AttributeAST | undefined;
-  /** Relationships pointing at or from the object. */
   outgoing(objectId: string): readonly RelationshipAST[];
   incoming(objectId: string): readonly RelationshipAST[];
-  /** Distinct object ids reachable through one formal relationship. */
   relatedIds(objectId: string): readonly string[];
-  /** Objects owned by one Context through `contextRef`. */
   entitiesInContext(contextId: string): readonly EntityAST[];
   domainHierarchyOf(context: ContextEntityAST): DomainHierarchy;
-  /** Resolve supporting evidence against its own context and direct channel references. */
   evidenceStageOf(entity: EvidenceEntityAST): EvidenceStage | undefined;
-  /** Root Contract of a Contract Context. */
   rootContractOf(contextId: string): EvidenceEntityAST | undefined;
   rulesInContext(contextId: string): readonly RuleAST[];
   rulesReferencing(entityId: string): readonly RuleAST[];
@@ -147,7 +130,6 @@ export interface DomainGraph {
   fulfillmentPairs(): readonly FulfillmentPair[];
   fulfillmentPair(requestId: string): FulfillmentPair | undefined;
   fulfillmentConfirmations(): readonly ClassifiedConfirmation[];
-  /** Earlier rounds first, then responses; non-topological leftovers in cyclic drafts. */
   negotiationRounds(contextId: string): readonly NegotiationRound[];
   negotiationPredecessors(evidenceId: string): readonly EvidenceEntityAST[];
   negotiationResponses(evidenceId: string): readonly EvidenceEntityAST[];
@@ -156,15 +138,12 @@ export interface DomainGraph {
   preContractPairs(): readonly PreContractPair[];
   subjectMattersOf(evidenceId: string): readonly ParticipantEntityAST[];
   partiesOfRole(roleId: string): readonly ParticipantEntityAST[];
-  /** Confirmation evidence playing this socket, in stable ID order. */
   confirmationProvidersOf(socketRoleId: string): readonly EvidenceEntityAST[];
   playedEvidenceRolesOf(evidenceId: string): readonly RoleEntityAST[];
   socketRolesInContext(contextId: string): readonly RoleEntityAST[];
-  /** Direct, explicitly modeled compensation and terminal hand-offs. */
   breachOutcomesOf(requestId: string): readonly BreachOutcomeBranch[];
   automaticExpirationsOf(requestId: string): readonly AutomaticExpiration[];
   isAutomaticExpiryRecord(entityId: string): boolean;
-  /** Breadth-first, with each reachable request emitted once even in invalid drafts. */
   breachChainsOf(requestId: string): readonly BreachChainNode[];
 }
 
@@ -172,7 +151,6 @@ const isPrimaryReference = (edge: RelationshipAST): boolean =>
   edge.kind === 'references' &&
   (edge.flowKind === undefined || edge.flowKind === 'primary');
 
-/** Scope checks can also start from explicit branch receipts and rule-bound results. */
 export function fulfillmentEndpoints(
   graph: Pick<DomainGraph, 'getEntity' | 'incoming' | 'outgoing'>,
   request: EvidenceEntityAST,
@@ -212,7 +190,6 @@ export function fulfillmentEndpoints(
       confirmations.add(target);
     else collectRole(target);
   }
-  // Set iteration visits newly discovered confirmations once, including in cyclic drafts.
   for (const confirmation of confirmations) collectIncoming(confirmation.id);
   return { confirmations: [...confirmations], confirmationRoles: [...roles] };
 }
@@ -445,7 +422,6 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
         }
       }
     }
-    // A direct request owns the write route even when another confirmation is its basis.
     const direct = directRequestEdges.length > 0;
     const edges = direct ? directRequestEdges : parentEdges;
     const shared = direct

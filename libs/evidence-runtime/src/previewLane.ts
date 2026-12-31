@@ -11,8 +11,6 @@ import {
   type PreviewInput,
 } from './preview.js';
 
-/** One editor session, one opening baseline and one draft analysis policy.
- * Never enqueue exports, checks or mutations here. */
 export class PreviewLane {
   private running = false;
   private next?: () => void;
@@ -49,11 +47,9 @@ export class PreviewLane {
     const run = async () => {
       this.running = true;
       try {
-        // Let queued story reads and newer edits run before starting compilation.
         await setImmediate(undefined, { signal });
         const preview = await previewDelivery(input, sources, index, signal);
         signal.throwIfAborted();
-        // A configuration file can also be replaced outside the editor.
         const current = resolveWorkspaceConfig(
           readWorkspaceConfig(input.rootPath),
         );
@@ -62,7 +58,6 @@ export class PreviewLane {
           !equalJsonData(current.acceptance, acceptance)
         )
           throw Error('REVISION_CONFLICT');
-        // A host can revoke a simulation grant without changing the model revision.
         if (
           process.env.EVIDENCE_SIMULATION_READ_GRANT &&
           this.current?.controller === controller

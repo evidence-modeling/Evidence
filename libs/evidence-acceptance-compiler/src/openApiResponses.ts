@@ -41,8 +41,6 @@ function member(value: unknown, key: string): unknown {
     : undefined;
 }
 
-/** Bind the executable response contracts. Examples can be added or hoisted
- * during publication without changing the response validators. */
 export function openApiResponseDigests(
   openApi: object,
   flows: readonly AcceptancePlanFlow[],
@@ -116,7 +114,6 @@ export function openApiResponseDigests(
       )
         return fail(`Unresolved OpenAPI response reference ${ref}`);
       const refs = new Set<string>();
-      // Register before visiting so recursive schemas remain finite.
       const binding = { refs, digest: '' };
       referenceTargets.set(key, binding);
       binding.digest = digestOf(

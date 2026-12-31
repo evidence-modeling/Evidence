@@ -7,7 +7,6 @@ import {
 } from '@evidence/model-core';
 import type { AttributeAST, AttributeSource } from '@evidence/schema';
 import type { RouteAddress } from './routeAddressing.js';
-/** Why an attribute is or is not part of the request body. */
 export type DeliveryFieldReason =
   | 'caller'
   | 'derived'
@@ -15,7 +14,6 @@ export type DeliveryFieldReason =
   | 'service-id'
   | 'service-value';
 
-/** One attribute as the contract describes it. */
 export interface DeliveryField {
   name: string;
   label: string;
@@ -25,12 +23,10 @@ export interface DeliveryField {
   meaning: string;
   keyData?: boolean;
   timeRole?: AttributeAST['timeRole'];
-  /** Operation and output that supply a service-owned field. */
   capability?: Omit<
     Extract<AttributeSource, { kind: 'capability-output' }>,
     'kind'
   >;
-  /** Rule that produces the value, for a derived field. */
   ruleRef?: string;
   ruleExpression?: string;
 }
@@ -50,7 +46,6 @@ export function subjectField(
   };
 }
 
-/** Shared by contract generation and the live inspector; no filesystem dependencies. */
 export const fieldFor = (
   attribute: AttributeAST,
   graph: DomainGraph,

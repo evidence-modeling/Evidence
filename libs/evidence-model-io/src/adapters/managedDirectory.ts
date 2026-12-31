@@ -45,7 +45,6 @@ function checkDirectory(dir: string, create: boolean): void {
 function directoriesTo(dir: string, create: boolean): void {
   const parent = path.dirname(dir);
   if (parent !== dir) directoriesTo(parent, create);
-  // On platforms such as macOS /var is a symlink; callers canonicalize trusted ancestors first.
   checkDirectory(dir, create);
 }
 
@@ -72,7 +71,6 @@ interface SyncManagedDirectoryOptions {
   beforeCommit?: () => void | Promise<void>;
 }
 
-/** Stage all changes under one lock, then publish in map order. Atomic per file, not across the tree. */
 export async function syncManagedDirectory({
   directory,
   files,

@@ -7,8 +7,6 @@ import {
   CollapsibleTrigger,
 } from '@evidence/desktop-ui-kit';
 
-// Adapted from https://r.assistant-ui.com/elements-approval-card.json and
-// https://r.assistant-ui.com/elements-receipt-focus.json.
 export function ApprovalCard({
   title,
   children,
@@ -94,8 +92,6 @@ export function ApprovalCard({
   );
 }
 
-// https://r.assistant-ui.com/elements-sources.json
-// The host supplies workbench actions through the content slot.
 export function ReviewSources({
   count,
   children,
@@ -119,7 +115,6 @@ export function ReviewSources({
   );
 }
 
-// https://r.assistant-ui.com/elements-draft-restore.json
 export function DraftRestore({
   draft,
   onRestore,

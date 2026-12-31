@@ -437,7 +437,6 @@ describe('convertLayoutToReactFlow', () => {
 
     expect(selected.data).toMatchObject({ selected: true, highlighted: true });
     expect(other.data).toMatchObject({ selected: false, highlighted: false });
-    // A Context is paper: it must never paint over the notes it holds.
     expect(selected.zIndex).toBeGreaterThan(2);
     expect(
       nodes.find((candidate) => isContextNodeType(candidate.type))!.style,

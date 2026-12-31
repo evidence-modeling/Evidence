@@ -11,10 +11,8 @@ export interface BuiltinPiLaunchConfig {
   providerId: string;
   modelId: string;
   thinkingLevel?: Parameters<SettingsManager['setDefaultThinkingLevel']>[0];
-  /** Provider credential kept in memory; not written into Pi settings or child environments. */
   apiKey?: string;
   subscription?: true;
-  /** Bound only inside the desktop CLI host; never serialized over workspace RPC. */
   resolveSubscription?: () => Promise<{
     access: string;
     expires: number;
@@ -22,8 +20,6 @@ export interface BuiltinPiLaunchConfig {
   }>;
 }
 
-// The desktop owns rotation. Resolve each request against its current grant so
-// logout and account changes also invalidate long-running Pi sessions.
 function subscriptionStore({
   providerId,
   resolveSubscription,
@@ -49,8 +45,6 @@ function subscriptionStore({
   return {
     read,
     list: async () => [{ providerId, type: 'oauth' }],
-    // Pi requests modify for a token inside its renewal window. Re-read from
-    // the sole owner rather than attempting a second refresh in this process.
     modify: (id, _fn, options) => read(id, options),
     async delete() {
       throw Error('请在 AI 模型服务中退出订阅。');
@@ -58,7 +52,6 @@ function subscriptionStore({
   };
 }
 
-/** The only shared state between short tasks is the isolated provider runtime. */
 export async function openPiModelRuntime(
   config: BuiltinPiLaunchConfig,
   provided?: ModelRuntime,
@@ -168,7 +161,6 @@ export function generationErrorInfo(
     cause = cause.cause;
     causeCode = errorCodeOf(cause) ?? causeCode;
   }
-  // Pi providers can serialize the cause chain into AssistantMessage.errorMessage.
   causeCode ??= message.match(
     /\b(?:UND_ERR_[A-Z_]+|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN)\b/u,
   )?.[0];

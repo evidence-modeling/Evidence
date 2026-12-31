@@ -311,7 +311,7 @@ it('counts a composed story, replaced operations and removed stories', () => {
   expect(differences(before, after, [], new References()).storyChanges).toEqual(
     {
       stories: 3,
-      operations: 4, // replacement (add and remove), plus two deleted with the story
+      operations: 4,
     },
   );
 });
@@ -405,7 +405,6 @@ it('counts queries by source, not by their shared execution index', () => {
   expect(
     differences(after, renamed, [], new References()).storyChanges,
   ).toEqual({ ...counts, stories: 1, operations: 0 });
-  // A mixed story has only one source title, even if the query index changes.
   const query = queryPrograms(after).find((s) => s.issuanceRef)!;
   expect(query.title).toBe('查看合同');
   expect(Object.isFrozen(query)).toBe(true);

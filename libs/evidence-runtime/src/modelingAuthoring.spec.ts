@@ -144,7 +144,6 @@ it('records the same pending reviews but undoes an EML publication as a unit and
   expect(eml.canUndo()).toBe(false);
   candidate.publish('review', '登记付款口径与争议');
   const published = eml.getDocument();
-  // EML allocates fresh review IDs; operators address records by caller-supplied ID.
   expect(published).toEqual({
     ...second.document,
     assumptions: [{ ...assumption, id: expect.any(String) }],

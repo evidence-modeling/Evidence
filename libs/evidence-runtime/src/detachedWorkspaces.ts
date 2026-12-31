@@ -15,8 +15,6 @@ type Detached = {
   config: string;
 };
 
-/** No session or window identity transfers. Only an unfinished publication can
- * keep a lease alive after the last editor's watcher has been stopped. */
 export class DetachedWorkspaces {
   private readonly pending = new Map<string, Detached>();
   private readonly finishing = new Set<Promise<void>>();
@@ -30,7 +28,6 @@ export class DetachedWorkspaces {
     this.pending.set(key, job);
     const done = job.owner.pipeline.drain().finally(() => {
       this.finishing.delete(done);
-      // A new session may have taken this lease and even detached it again.
       if (this.pending.get(key) === job) {
         this.pending.delete(key);
         job.owner.release();
@@ -46,11 +43,11 @@ export class DetachedWorkspaces {
     const [key] = workspaceIdentities(root);
     const job = this.pending.get(key);
     if (!job) return new WorkspaceOwner(root);
-    // Reserve synchronously: the finalizer above must not release while opening.
     this.pending.delete(key);
     const { owner } = job;
+    let reusable: boolean;
     try {
-      const reusable = await owner.publication.read(async () => {
+      reusable = await owner.publication.read(async () => {
         job.invalidate();
         owner.assertHeld(root);
         return (
@@ -58,10 +55,10 @@ export class DetachedWorkspaces {
           job.config === configOf(root)
         );
       });
-      if (reusable) return owner;
     } catch {
-      // Changed directory identity or unreadable sources require a fresh open.
+      reusable = false;
     }
+    if (reusable) return owner;
     await owner.pipeline.drain();
     owner.release();
     return new WorkspaceOwner(root);

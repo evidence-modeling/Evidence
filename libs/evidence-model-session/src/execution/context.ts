@@ -36,7 +36,6 @@ const InitialCapabilitiesSchema = CapabilityOperationSchema.omit({
   .min(1)
   .optional();
 
-/** Only earlier creations are visible by key; allocation never grants visibility. */
 export class ExecutionContext {
   private readonly newIds = new Set<string>();
   private readonly newRoots = new Map<string, string[]>();
@@ -60,7 +59,6 @@ export class ExecutionContext {
   resolve(raw: string) {
     const ref = EntityRefSchema.parse(raw);
     const { draft, newIds, allowed } = this;
-    // Resolve against the live draft so renames never leave stale key aliases.
     const e = resolveExistingEntityInDraft(draft, ref, newIds);
     if (!e)
       fail('entity.notFound', `unknown entity '${ref}'.`, [], {
@@ -74,7 +72,6 @@ export class ExecutionContext {
   readonly id = (ref: string) => this.resolve(ref).id;
 
   trackHostCreations(previousLength: number) {
-    // Entity-creating host commands append; edits and deletions do not add IDs.
     const { entities } = this.draft;
     for (let i = previousLength; i < entities.length; i++)
       this.newIds.add(entities[i].id);

@@ -8,12 +8,6 @@ interface Token {
   text: string;
 }
 
-/**
- * Runs the stream parser over one line, the way CodeMirror does.
- *
- * Token names are what the highlight style maps to colours, so this asserts the
- * colouring contract without reading styles back out of the DOM.
- */
 const tokenize = (line: string): readonly Token[] => {
   const stream = new StringStream(line, 4, 2, 2);
   const state = celStreamParser.startState?.(2) ?? {
@@ -23,8 +17,6 @@ const tokenize = (line: string): readonly Token[] => {
   const tokens: Token[] = [];
 
   while (!stream.eol()) {
-    // CodeMirror's own loop resets the token start before every call, and
-    // `stream.current()` reads from it.
     stream.start = stream.pos;
     const start = stream.pos;
     const type = (
@@ -52,7 +44,6 @@ describe('celLanguage', () => {
   });
 
   it('colours the macros and the operators', () => {
-    // A macro called on a collection is a member read, exactly as CEL spells it.
     expect(typesOf('confirmations.exists(c, c.closed_at > 0)')).toEqual([
       'variableName',
       'punctuation',

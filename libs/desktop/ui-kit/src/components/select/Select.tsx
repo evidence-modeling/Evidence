@@ -84,7 +84,6 @@ export function SelectItem({
   );
 }
 
-/** A labeled trigger and a single group of options, used by compact workbench forms. */
 export function SelectField({
   id,
   title,

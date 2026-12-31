@@ -7,7 +7,6 @@ import path from 'node:path';
 import type { StoryExecutionInputs } from '@evidence/acceptance-compiler';
 import { equalJsonData } from '@evidence/schema';
 
-/** Local host input, never discovered in a project, accepted over RPC or used for HTTP access. */
 export function simulationReadPolicy(
   root: string,
 ): StoryExecutionInputs['authorizeEntitlement'] {

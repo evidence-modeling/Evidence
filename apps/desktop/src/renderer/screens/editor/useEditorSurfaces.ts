@@ -70,8 +70,6 @@ export const useEditorSurfaces = (
   const { workspaceRef } = layout;
   const rememberFocus = useCallback((surface: keyof typeof origins.current) => {
     const active = document.activeElement;
-    // Reversing a closing sheet can leave focus on one of its own tabs.
-    // Keep the external trigger for the entire open/close cycle.
     if (
       active instanceof HTMLElement &&
       active !== document.body &&
@@ -105,8 +103,6 @@ export const useEditorSurfaces = (
       )
     )
       return;
-    // Radix releases its focus scope after unmount. A new shortcut can
-    // already have moved focus into another surface by then.
     if (
       workspace.contains(document.activeElement) &&
       document.activeElement !== origin &&
@@ -320,7 +316,6 @@ export const useEditorSurfaces = (
   const [selectedScope, setSelectedScope] = useState<string | null>(null);
   const [activeFlowStep, setActiveFlowStep] = useState<number | null>(null);
   const [storyLocation, setStoryLocation] = useState<StoryLocationRequest>();
-  // A graph drill-down (null) is distinct from the initial source selection.
   const [sourceCursor, setSourceCursor] = useState<{
     id: string;
     sectionId?: string;

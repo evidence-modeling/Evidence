@@ -19,7 +19,6 @@ import {
 export interface CollapsedProjectionInput {
   readonly graph: DomainGraph;
   readonly collapsedContextIds: ReadonlySet<string>;
-  /** Keep a single card per context through changes to the expanded groups. */
   readonly independentSummaries?: boolean;
 }
 
@@ -38,9 +37,7 @@ export interface CollapsedEdgeOrigins {
 }
 
 export interface CollapsedContextProjection {
-  /** Transient input for layout and highlighting. Editing always uses the session graph. */
   readonly graph: DomainGraph;
-  /** Only generated nodes, not existing context roles used as representatives. */
   readonly collapsedPlaceholderIds: ReadonlySet<string>;
   readonly placeholders: ReadonlyMap<
     string,
@@ -228,13 +225,11 @@ export function collapseContextProjection({
     const local = consumer
       ? roles.filter((role) => role.contextRef === consumer)
       : roles;
-    // A contract may play several roles in the same consumer. Prefer the one already linked to this socket or evidence.
     const linked =
       peer && local.find((role) => graph.relatedIds(role.id).includes(peer.id));
     const existing = linked ?? local[0];
     if (existing) return existing.id;
 
-    // The overview gives a shared context one card across all of its consumers.
     const { context, summary } = summaries.get(contextId)!;
     const host = isContractContext(context) ? (consumer ?? entry) : undefined;
     const id = `__collapsed_ctx:${host ?? ''}:${contextId}`;

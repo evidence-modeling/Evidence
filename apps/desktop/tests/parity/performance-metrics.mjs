@@ -16,7 +16,6 @@ export function processRows(output) {
 }
 
 function processCommand() {
-  // Win32_Process.WorkingSetSize is in bytes. Keep the same KiB unit as ps.
   const win = process.platform === 'win32';
   return [
     win ? 'powershell.exe' : 'ps',

@@ -17,8 +17,6 @@ export function sameModelingBase(
 }
 
 export const modelingText = z.string().regex(/\S/);
-// The protocol validates the shape only. The host must resolve the opaque ID
-// against the current grant, model and (where applicable) snapshot.
 export const modelingHandle = z
   .string()
   .max(2048)
@@ -59,7 +57,6 @@ export const ModelingProposalRefSchema = ModelingRefSchema.extend({
 export const ModelingCheckpointRefSchema = ModelingRefSchema.extend({
   kind: z.literal('checkpoint'),
 });
-// These are bundled guide identifiers, never filesystem paths.
 export const modelingGuidePath = z
   .string()
   .max(256)

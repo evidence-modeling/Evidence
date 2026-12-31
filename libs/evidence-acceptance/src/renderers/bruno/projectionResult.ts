@@ -36,7 +36,6 @@ import {
   brunoStages,
 } from './brunoLayout.js';
 
-/** Bruno assets and their existing occurrence-to-request and expression-coverage map. */
 export const projectionResultSchema = z.strictObject({
   kind: z.literal('ProjectionResult'),
   source: contractSourceSchema,
@@ -51,7 +50,6 @@ export const projectionResultSchema = z.strictObject({
 });
 export type ProjectionResult = z.infer<typeof projectionResultSchema>;
 
-/** Consume the compiler's ordered stream once, retaining only this occurrence. */
 export function brunoObligationCoverage(plan: AcceptancePlan) {
   const rows = iterateObligations(plan);
   let next = rows.next();

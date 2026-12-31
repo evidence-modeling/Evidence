@@ -10,7 +10,6 @@ import {
 } from '@evidence/schema';
 import { replayPrefix } from './replayPrefix.js';
 
-// Labels only locate candidate operations. Dispatch decisions supply the evidence.
 export function revisionLimitFinding(document: DomainModelDocument) {
   const graph = createDomainGraph(document);
   const requests = new Set(

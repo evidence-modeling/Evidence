@@ -215,8 +215,6 @@ export const useCanvasNavigation = (
       setStoryRange,
     ],
   );
-  // Deletion/undo and selection from inspectors, sensors or MCP must never
-  // leave the editor inspecting an invisible, non-interactive object.
   useEffect(() => {
     if (
       selectedScope !== null &&
@@ -225,13 +223,11 @@ export const useCanvasNavigation = (
       setSelectedScope(null);
   }, [selectedScope, membership, state.selection, setSelectedScope]);
   const tokenRef = useRef(0);
-  // Following a source occurrence moves the camera, never the editing selection.
   const sourceNodeId = source?.nodeId;
   useEffect(() => {
     if (!sourceNodeId) return;
     const token = ++tokenRef.current;
     setFocusRequest({ nodeIds: [sourceNodeId], token });
-    // A hidden companion may not have consumed this before the next sentence.
     return () => consumeFocusRequest(token);
   }, [sourceNodeId, consumeFocusRequest]);
   const [overviewActive, setOverviewActive] = useState(false);

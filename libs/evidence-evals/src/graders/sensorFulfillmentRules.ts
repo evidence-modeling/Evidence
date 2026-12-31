@@ -133,7 +133,6 @@ export function fulfillmentTopologyIssues(
   const confirmationsById = new Map(
     confirmations.map(({ entity }) => [entity.id, entity]),
   );
-  // Count connected rounds, not parallel quotes or unlinked channel documents.
   const preContractRounds = () => {
     let longest = 0;
     for (const context of graph.entities()) {

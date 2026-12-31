@@ -4,7 +4,6 @@ import {
 } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 
-/** A shared route does not make negative examples interchangeable between calls. */
 export function sourceContract(
   analysis: LiveDeliveryPreview,
   flowId: string,

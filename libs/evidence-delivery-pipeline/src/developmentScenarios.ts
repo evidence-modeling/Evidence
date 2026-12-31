@@ -82,8 +82,6 @@ export interface DevelopmentScenarios {
   };
 }
 
-// A gap has a valid plan but no complete fixed exchange. Malformed inputs and
-// contract failures must escape projection, even on derived flows.
 class Unsupported extends Error {}
 
 function record(value: unknown, label: string): Values {
@@ -109,7 +107,6 @@ function operationFor(contract: DeliveryContract, step: Step): Operation {
   return operation;
 }
 
-/** Compile once per schema, with document-local component references only. */
 function validator(contract: DeliveryContract): Validate {
   const ajv = new Ajv2020({
     strict: false,
@@ -123,8 +120,6 @@ function validator(contract: DeliveryContract): Validate {
     const object = record(schema, `${label} schema`);
     let validate = byObject.get(object);
     if (!validate) {
-      // Published JSON duplicates component references and protocol headers
-      // across operations. Keep a single compiled validator per definition.
       const key = JSON.stringify(object);
       validate = compiled.get(key);
       if (!validate) {
@@ -303,8 +298,6 @@ interface Resource {
   self: string;
 }
 
-/** Only use presentation metadata shared by all examples of this operation.
- * No example's fields, status, role or identity can supply a missing fact. */
 function linkTemplates(contract: DeliveryContract, media: Values): Values {
   const links: Values = {};
   const examples = isRecord(media.examples)
@@ -367,8 +360,6 @@ function halLinks(
         if (targets.size)
           return [...targets].map((href) => ({ ...attributes, href }));
       }
-      // The same capability can have several provider routes. A flow binds
-      // only the selected provider's instance, never the other alternatives.
       if (names.some((key) => !variables.has(key))) return [];
       return { ...attributes, href: expandPath(href, variables) };
     };
@@ -481,8 +472,6 @@ interface Projection {
   templates: WeakMap<object, Values>;
 }
 
-/** Resolve a concrete item or page using only this flow's facts and captures.
- * A read through an alternate route may expose fewer fields than its item. */
 function representationFor(
   { plan, contract, templates }: Projection,
   { resources, bindings }: FlowState,
@@ -529,8 +518,6 @@ function representationFor(
     fact ?? (route.method === 'GET' ? resource?.values : undefined);
   if (!values)
     throw new Unsupported('No complete compiled response for this occurrence');
-  // A delegated prerequisite can bring a different contractId. A read retains
-  // its own resource's lineage when binding links.
   if (resource && route.method === 'GET') {
     for (const [name, value] of resource.variables)
       if (!route.path.includes(`{${name}}`)) variables.set(name, value);
@@ -610,8 +597,6 @@ function unsupportedReason(step: Step) {
   return undefined;
 }
 
-// Keep the wire document independent of auth configuration and local files.
-// Fail closed instead of serializing a redacted payload that no longer matches.
 const credentialField =
   /^(?:authorization|proxyauthorization|apikey|password|passwd|secret|clientsecret|privatekey|credentials?|cookie|setcookie|(?:access|refresh|session|id|bearer)?token)$/i;
 const privateValue =
@@ -632,8 +617,6 @@ function assertPortable(value: unknown): void {
   }
 }
 
-/** Each acceptance flow already includes its executable prefix. A parent flow
- * may contain later successes which a derived rejection must never execute. */
 export function projectDevelopmentScenarios(
   contract: DeliveryContract,
   plan: AcceptancePlan,
@@ -677,8 +660,6 @@ export function projectDevelopmentScenarios(
     const captures = new Map<string, unknown>();
     const resources = new Map<string, Resource>();
     const state = { resources, bindings };
-    // A domain prerequisite can create the resource before its seed preflight.
-    // In that case the seed describes the read, not an existing resource.
     for (const seed of flow.domainSeeds) {
       assertPortable(seed.values);
       for (const [name, path] of Object.entries(seed.captures)) {
@@ -704,8 +685,6 @@ export function projectDevelopmentScenarios(
     for (const step of flow.steps) {
       const { occurrenceId, route, provenance: origin } = step;
       try {
-        // Two-request probes explicitly reference the source call. Never look
-        // up an example by operation, even when the URL happens to be unique.
         const probe = step.conditionalGet || step.idempotencyMode;
         const source =
           probe && flow.derivation

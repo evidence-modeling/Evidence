@@ -125,7 +125,7 @@ export function createStoryReplay(
         try {
           capture = readResponsePath(runtime.get(id)?.values, edge.jsonpath);
         } catch {
-          // A malformed JSONPath cannot supply a resource ID.
+          capture = undefined;
         }
         if (capture !== id)
           issues.push({

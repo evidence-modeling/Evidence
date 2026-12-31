@@ -1,9 +1,7 @@
 import type { FmCheckReport } from '../validation/fmCheck.js';
 
-/** How a sensor finding blocks work, in the language the skills already use. */
 export type SensorSeverity = 'block' | 'warn' | 'info';
 
-/** Which check produced a finding. */
 export type SensorSource =
   | 'audit_api'
   | 'check_fm'
@@ -16,20 +14,16 @@ export interface SensorIssue {
   issueId: string;
   severity: SensorSeverity;
   source: SensorSource;
-  /** Stable machine-readable kind, e.g. `FM_INCONSISTENT`. */
   code: string;
   title?: string;
   message: string;
-  /** Entity or `entity#attribute` the finding belongs to, when known. */
   targetNodeId?: string;
-  /** Exact operation for contract findings, including an operation removed since the baseline. */
   apiOperation?: { method: string; path: string };
   contextRef?: string;
   suggestion?: string;
   negativeCoverage?: { ruleRef?: string; capabilityOperation?: string };
 }
 
-/** One key data item that still owes a provider decision. */
 export interface KeyDataDecision {
   path: string;
   contextRef?: string;
@@ -38,11 +32,8 @@ export interface KeyDataDecision {
 }
 
 export interface KeyDataSummary {
-  /** Items the key data ledger inventoried. */
   totalItems: number;
-  /** Items already backed by a contract term, upstream evidence or result fact. */
   resolvedCount: number;
-  /** Items still waiting for a human decision. */
   decisionOwedCount: number;
   unresolvedItems: readonly KeyDataDecision[];
 }
@@ -65,27 +56,22 @@ export interface ApiCoverageSummary {
 
 export interface SensorReport {
   documentRevision?: number;
-  /** In-memory acceptance replay, not real HTTP execution. */
   storyRehearsals?: readonly {
     storyId: string;
     compiledPrefixLength: number;
     totalSteps: number;
   }[];
   apiSummary?: ApiCoverageSummary;
-  /** Draft preview eligibility is independent of release readiness. */
   canPreviewApi?: boolean;
   timestamp: string;
-  /** True when static FM consistency produced no blocking issue. */
   passed: boolean;
   blockCount: number;
   warnCount: number;
   infoCount: number;
   issues: readonly SensorIssue[];
   keyDataSummary: KeyDataSummary;
-  /** False while the ledger still owes a provider decision. */
   isStageGateReady: boolean;
   stageGate?: StageGateSummary;
-  /** Checks the run could not complete, e.g. because the model could not be read. */
   unavailableSensors: readonly SensorSource[];
 }
 
@@ -105,7 +91,6 @@ const issue = (
   ...extra,
 });
 
-/** The subset of FM check evidence accepted by the diagnostic projection. */
 export type FmCheckIssuesInput = Partial<
   Pick<
     FmCheckReport,
@@ -121,14 +106,12 @@ export type FmCheckIssuesInput = Partial<
   >
 >;
 
-/** The key data audit report. */
 export interface KeyDataAuditReport {
   valid?: boolean;
   modelId?: unknown;
   keyDataCount?: number;
   counts?: Readonly<Record<string, number>>;
   needsDecision?: readonly KeyDataDecision[];
-  /** Derived items and the attributes each derivation reads. */
   derived?: readonly {
     path: string;
     ruleRef?: string;
@@ -138,7 +121,6 @@ export interface KeyDataAuditReport {
   note?: string;
 }
 
-/** The stage gate report. */
 export interface StageGateReport {
   passed?: boolean;
   target?: 'api';
@@ -148,13 +130,6 @@ export interface StageGateReport {
 
 const MAX_KEY_DATA = 40;
 
-/**
- * Turns the FM check report into blocking and warning findings.
- *
- * Static inconsistency is blocking: downstream contracts must not be derived
- * from a model that does not close. Scope gaps stay warnings until the scope is
- * asked for, mirroring the skill's own severity language.
- */
 export const fmCheckIssues = (report: FmCheckIssuesInput): SensorIssue[] => {
   const issues: SensorIssue[] = [];
 
@@ -216,14 +191,6 @@ export const fmCheckIssues = (report: FmCheckIssuesInput): SensorIssue[] => {
   return issues;
 };
 
-/**
- * Turns the key data audit report into the ledger summary.
- *
- * Items that still owe a provider decision are warnings, not static errors —
- * the script itself calls them a decision list — but they keep the stage gate
- * closed, which is what stops a model with orphan amounts from reaching API
- * design.
- */
 export const keyDataSummaryOf = (
   report: KeyDataAuditReport,
 ): { summary: KeyDataSummary; issues: SensorIssue[] } => {
@@ -280,7 +247,6 @@ const countBy = (
   severity: SensorSeverity,
 ): number => issues.filter((item) => item.severity === severity).length;
 
-/** Recomputes counters after callers append findings of their own. */
 export const finalizeSensorReport = ({
   issues,
   keyDataSummary,
@@ -330,7 +296,6 @@ const emptyKeyData: KeyDataSummary = {
   unresolvedItems: [],
 };
 
-/** Builds the single report the desktop status bar and tools both read. */
 export const buildSensorReport = ({
   fmCheck,
   keyData,
@@ -340,7 +305,6 @@ export const buildSensorReport = ({
 }: {
   fmCheck?: FmCheckIssuesInput;
   keyData?: KeyDataAuditReport;
-  /** A production trace already compared with this model, when one was read. */
   stageGate?: StageGateSummary;
   unavailableSensors?: readonly SensorSource[];
   now?: () => Date;

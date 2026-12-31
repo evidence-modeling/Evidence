@@ -160,8 +160,6 @@ it('keeps sample amount, clock, and party cast changes local while preserving si
   ]);
   expect(examples(model, baseline, comparison)).toEqual(findings);
 
-  // Actor names and sample values do not create a different obligation. The
-  // existing formal role is the reuse target even when the story titles match.
   model.stories[0]!.cast = [{ name: '东部供应商', roleRef: actor }];
   model.stories[1]!.cast = [{ name: '西部供应商', roleRef: actor }];
   const index = createStoryIndex(model);
@@ -381,8 +379,6 @@ it('separates explicit modeled guards and completion decisions without promoting
     }),
   ]);
 
-  // Plain EML confirmations can still have distinct guards without completion
-  // decisions. Equivalent currency invariants must stay out of the result.
   model.rules = [...currencyGuards, eligibility];
   expect(
     examples(model, steps(baselineReceipt), steps(comparisonReceipt)),
@@ -811,7 +807,6 @@ it.each([false, true])(
       }),
     );
 
-    // Crossing contract contexts does not imply a handoff to the shared work object.
     expect(compare([])).toEqual([]);
   },
 );

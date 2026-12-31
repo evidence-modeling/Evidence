@@ -41,7 +41,6 @@ const modelTarget = (directory: string): DiffTarget => {
       if (bytes) modelId = identifier(JSON.parse(bytes.toString('utf8')), 'id');
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
-      // The model loader reports malformed sources as structured diagnostics.
     }
   }
   return { kind: 'model', path: directory, modelId };
@@ -60,7 +59,6 @@ export function resolveDiffTarget(cwd: string, operand: string): DiffTarget {
   if (entryAt(workspacePaths(absolute).evidence)) {
     const workspace = workspacePaths(resolveWorkspaceDirectory(absolute));
     const release = publishedOpenApiPath(workspace.root);
-    // Published contracts can be compared independently of workspace config.
     if (release) return openApiTarget(workspace, release);
     return modelTarget(openWorkspace(workspace.root).model);
   }

@@ -23,8 +23,6 @@ import {
 import { References } from './inspect.js';
 import { rehearse } from './rehearse.js';
 
-// Announce both editions before checkout: the newest publication is not
-// necessarily in force. Only this offer's stated window is half-open.
 const pricing = `const domain = Context("课程目录",{kind:"domain"})
 const course = Product("摄影入门",{domain:domain})
 const platform = Party("课堂平台",{domain:domain})

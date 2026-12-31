@@ -75,7 +75,6 @@ export interface StoryIndex {
   };
 }
 
-/** Index trace facts once; narrative and full model checks are not part of indexing. */
 export function createStoryIndex(model: DomainModelDocument): StoryIndex {
   const graph = createDomainGraph(model);
   const flows = resolveModelStoryTraces(graph);
@@ -108,7 +107,6 @@ export function createStoryIndex(model: DomainModelDocument): StoryIndex {
   };
 }
 
-/** Project a model in strict (CLI) or draft-friendly (editor) mode. */
 export function projectModelStories(
   model: DomainModelDocument,
   {
@@ -348,7 +346,6 @@ const actorName = ({ actor }: DomainActivity) =>
 const activitySentence = (activity: DomainActivity) =>
   `${actorName(activity)}${activity.actionPhrase}`;
 
-// Qualified refs distinguish nested aliases and calls even when they share a display alias.
 export const storyActKeyOf = ({ ref }: Pick<FlowStepTrace, 'ref'>) =>
   ref.slice(0, ref.indexOf('#'));
 
@@ -440,12 +437,10 @@ function projectCompositionActs(
   });
 }
 
-/** Project the declared scenario without a provider, clock oracle, or cache. */
 export const projectStoryFacts = (
   trace: FlowScenarioTrace,
   model?: DomainModelDocument,
   includeInherited = false,
-  /** Live observations may link only to sources selected by this execution. */
   canReference?: (step: FlowStepTrace, ref: string) => boolean,
 ): StoryProjection =>
   projectStoryFactsWithGraph(
@@ -628,13 +623,11 @@ function projectStoryFactsWithGraph(
       });
       byRequest.set(parent.entityId, instances);
     }
-    // A shared confirmation can cover multiple request types, never an ambiguous instance.
     return [...byRequest.values()]
       .flatMap((instances) => (instances.length === 1 ? instances : []))
       .sort((a, b) => a.stepIndex - b.stepIndex);
   };
 
-  // Read both ends of the handoff from the same accepted, causal match.
   const requestsByConfirmation = new Map<
     FlowStepTrace,
     StoryFulfillmentRequest[]

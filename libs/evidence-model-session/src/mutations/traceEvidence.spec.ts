@@ -241,7 +241,6 @@ describe('trace_evidence', () => {
         },
       ],
     };
-    // Use the same role for inferred fields and an explicitly linked receipt.
     const decision = {
       kind: 'direct',
       createFromOutput: true,

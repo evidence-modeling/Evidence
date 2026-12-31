@@ -9,7 +9,6 @@ import {
   timestamp,
 } from '@evidence/model-core/testing';
 
-/** Compact two-context model used by renderer tests. */
 export const createDesktopFixture = (): DomainModelDocument => ({
   ...createEmptyDomainModel({
     id: 'desktop-fixture',
@@ -172,7 +171,6 @@ export const createDesktopFixture = (): DomainModelDocument => ({
   ],
 });
 
-/** Two direct confirmations from one carrier contract for warning navigation. */
 export const createDesktopArchitectureFixture = (): DomainModelDocument => {
   const document = createDesktopFixture();
   const context = '8f48cdbe-082f-5872-ac0e-24f9de7b0acc';

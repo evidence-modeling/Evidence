@@ -248,8 +248,6 @@ export default {
       await source.getByText(`POST ${path}`, { exact: true }).waitFor();
       await d.mark(title, '交付中心 · 客户合格验收确认');
     });
-    // Loading the full operation context can outlast a clip. Wait for the
-    // actual task before starting the evidence close-up.
     await d.click(boundary.getByText('实现上下文', { exact: true }));
     await d.click(boundary.getByRole('radio', exact('后端')));
     const task = boundary.getByText('服务端 · Implement 登记客户合格验收确认', {

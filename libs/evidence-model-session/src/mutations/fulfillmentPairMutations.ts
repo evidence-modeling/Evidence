@@ -61,15 +61,12 @@ type PairCardinalities = {
 const one = { min: 1, max: 1 } as const;
 
 export interface PairFulfillmentInput extends PairCardinalities {
-  /** Request whose result side is being paired. */
   requestRef: string;
-  /** Confirmation that decides the request; it must belong to the same Context. */
   confirmationRef: string;
   ruleId?: string;
   label?: string;
   description?: string;
   expression?: string;
-  /** Reference id; the pair is one confirmation referencing one request. */
   referenceId?: string;
 }
 
@@ -77,7 +74,6 @@ export interface PairFulfillmentResult {
   request: EvidenceEntityAST;
   confirmation: EvidenceEntityAST;
   rule: RuleAST;
-  /** `null` when the confirmation already referenced the request. */
   reference: RelationshipAST | null;
 }
 
@@ -122,7 +118,6 @@ const requirePairMembers = (
   return { request, confirmation, contextRef: request.contextRef };
 };
 
-/** Links the result to its request without implying a completion rule. */
 export const linkFulfillmentConfirmationMutator = (
   draft: DomainModelDocument,
   request: EvidenceEntityAST,
@@ -167,7 +162,6 @@ export const linkFulfillmentConfirmationMutator = (
   });
 };
 
-/** True when a rule already decides this request's completion. */
 export const completionRuleOf = (
   document: DomainModelDocument,
   requestRef: string,
@@ -243,7 +237,6 @@ export const pairFulfillmentMutator = (
   createRuleMutator(draft, rule);
   return { request, confirmation, rule, reference };
 };
-/** Write a fulfillment pair (or a completion rule on an existing chain). */
 export function writeFulfillmentPair(
   draft: DomainModelDocument,
   input: Pick<PairFulfillmentInput, 'requestRef' | 'confirmationRef'> & {
@@ -275,8 +268,6 @@ export function writeFulfillmentPair(
   requirePartyRole(draft, request.responsibleRoleRef);
   requirePartyRole(draft, confirmation.responsibleRoleRef);
   if (completionRule) {
-    // A downstream confirmation can decide completion through an earlier
-    // confirmation. A shortcut edge would change its topology and write route.
     const connected = createDomainGraph(draft)
       .fulfillmentPair(request.id)
       ?.confirmations.some(({ id }) => id === confirmation.id);

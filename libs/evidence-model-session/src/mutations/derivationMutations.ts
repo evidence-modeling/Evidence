@@ -55,7 +55,6 @@ export const bindDerivedRuleMutator = (
   return createRuleMutator(draft, rule);
 };
 
-/** Attributes whose business time a modeled moment must declare. */
 export const assertMandatoryTime = (
   moment: 'request' | 'confirmation',
   entity: Pick<EntityAST, 'id' | 'attributes'>,

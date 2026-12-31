@@ -10,7 +10,6 @@ export type MutationIssueLocation = {
   relationship?: RelationshipAST;
 };
 
-/** Stable machine-readable failure reasons for rejected commands. */
 export type MutationErrorCode =
   | EntityPlacementIssue['code']
   | 'operator.unknown'

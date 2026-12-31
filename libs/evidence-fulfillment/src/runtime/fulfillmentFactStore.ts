@@ -11,7 +11,6 @@ import type {
   RequestTransition,
 } from './types.js';
 
-/** The session's fact map and its indexes are updated together here. */
 export function createFulfillmentFactStore(
   instances: Map<string, FactInstance>,
   tracksDeadline: (entityRef: string) => boolean,
@@ -52,7 +51,6 @@ export function createFulfillmentFactStore(
       (id) => instances.get(id)!,
     );
   }
-  // Stop at the nearest owner of this type on each path, including across renewals.
   function nearestOfType(ids: readonly string[], entityRef: string) {
     const pending = new Set(ids),
       found: FactInstance[] = [];
@@ -65,7 +63,6 @@ export function createFulfillmentFactStore(
     return found;
   }
   function* descendantIds(ownerId: string, shadowType?: string) {
-    // Another occurrence of the owner's type shadows this owner on that path.
     const reached = new Set(children.get(ownerId));
     for (const id of reached) {
       yield id;

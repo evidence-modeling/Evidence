@@ -123,8 +123,6 @@ export function createStoryLineage(
         (id): id is string => typeof id === 'string',
       );
     });
-    // Like runtime lineage: visit all direct parents before their parents, in
-    // the dispatch order. Use emitted instance IDs so aliases do not repeat facts.
     const roots = [...parentInstanceIds, ...subjectIds];
     const causalIds = new Set(roots);
     const causalFacts: CausalFact[] = [];

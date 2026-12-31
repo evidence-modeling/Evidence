@@ -4,7 +4,6 @@ import { API_FIXTURES } from './fixtures.js';
 
 export const balanceRef = '01000012-0000-5000-8000-000000000000';
 
-/** Two payment requests in the same contract can share one confirmation. */
 export const sharedConfirmationModel = async () => {
   const { document } = await readModelRoot(`${API_FIXTURES}full-lifecycle/fm`);
   const payment = document.relationships.find(

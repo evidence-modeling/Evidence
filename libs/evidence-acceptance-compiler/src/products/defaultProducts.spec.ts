@@ -31,8 +31,6 @@ it('rejects a current verifier bound to the wrong production entry', () => {
   );
 });
 
-// The release checklist comes from the delivery and verification requirements.
-// Keep it independent of resolver output and registered implementations.
 const expected = {
   'openapi.single': 'P2',
   'api.relationships': 'K2.1',

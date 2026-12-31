@@ -51,7 +51,6 @@ import {
 } from './windows';
 
 const isMac = process.platform === 'darwin';
-// Start the login shell while Electron initializes. AI configuration can cache the first credential lookup.
 const loginEnvironment =
   app.isPackaged && process.platform !== 'win32' && !handlingInstallerEvent
     ? importLoginEnvironment()
@@ -144,7 +143,6 @@ const startApplication = async (): Promise<void> => {
   const aiConfigIpc = registerAiConfigIpc(aiConfig, persistence.resetModels);
   persistence.registerQuit(async () => {
     aiConfigIpc.dispose();
-    // A refresh in progress may already have consumed a single-use token.
     await aiConfig.settleCredentialWrites();
   });
   registerSettingsIpc({
@@ -276,7 +274,6 @@ const startApplication = async (): Promise<void> => {
   const about: Electron.MenuItemConstructorOptions = {
     id: 'desktop-about',
     label: '关于 Evidence Modeling',
-    // Frameless Windows/Linux windows retain native menu accelerators, but no menu bar.
     accelerator: isMac ? undefined : 'F1',
     click: (_item, window) => {
       void showDesktopAbout(cliDirectory, window).catch((error: unknown) => {

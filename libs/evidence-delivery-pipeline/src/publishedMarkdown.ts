@@ -128,20 +128,17 @@ function readPublication(bytes: string): Publication {
   return data as unknown as Publication;
 }
 
-/** Read publication evidence without interpreting retired artifact formats. */
 export function publishedInputDigests(root: string, modelId: string) {
   const bytes = readWorkspaceFile(root, path.join(root, markdownFile));
   if (!bytes) return;
   try {
     const data = readPublication(bytes.toString('utf8'));
-    if (data.modelId === modelId) return data.inputs;
+    return data.modelId === modelId ? data.inputs : undefined;
   } catch {
-    // A damaged or partial publication cannot attest to the manifest.
+    return undefined;
   }
-  return undefined;
 }
 
-/** A scoped verify may omit managed agent sections or select part of a full publication. */
 export function includesPublication(
   bytes: Buffer,
   selected: string,

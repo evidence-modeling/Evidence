@@ -6,7 +6,6 @@ export interface ImplementationBatch {
   dependsOn: string[];
 }
 
-/** Walk reverse edges in one snapshot. The returned set includes the roots. */
 export function reverseImplementationClosure(
   entries: Iterable<{ sliceKey: string; dependsOn: readonly string[] }>,
   roots: readonly string[],
@@ -26,7 +25,6 @@ export function reverseImplementationClosure(
   return reached;
 }
 
-/** Condense strongly connected implementation prerequisites, in prerequisite-first order. */
 export function implementationBatches(
   graph: ReadonlyMap<string, readonly string[]>,
 ): ImplementationBatch[] {

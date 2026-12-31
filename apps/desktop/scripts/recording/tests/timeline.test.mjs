@@ -88,7 +88,6 @@ async function library(t, shotIds = enterprise.cuts.map(({ id }) => id)) {
     const { manifest, review, clips } = recordings.get(run);
     const { type } = source;
     const file = `clips/${id}.mp4`;
-    // Hash distinct local byte fixtures; no playback or encoder is needed by the planner.
     const bytes = Buffer.from('private raw clip bytes: ' + id);
     const sha256 = digest(bytes);
     edit.sources[id] = { run, sha256 };
@@ -224,8 +223,6 @@ test('motion preview verifies offline bytes but never grants production approval
   await assert.rejects(motionPreview(runsDir, [run + ':s2']), /s2.*SHA-256/);
 });
 
-// Explicit local codec check only. The caller supplies a short, non-musical
-// audio sample; no case checkout, recorded UI or credentials are involved.
 test(
   'offline package keeps exact dissolve frames, isolated revisions and both VTT tracks',
   {

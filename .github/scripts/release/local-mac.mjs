@@ -20,8 +20,6 @@ const api = (route, ...args) =>
     ...args,
   );
 
-// A job timeout starts after acquisition. Isolate the queue in a cancellable
-// workflow so an offline Mac cannot hold up its parent for 24 hours.
 export async function waitForMac({
   status,
   acquired,

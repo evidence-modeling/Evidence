@@ -15,7 +15,6 @@ import {
 import type { StoryExecutionPlan } from '../story/executionPlan.js';
 import { storyStepPath } from './storyIssueLocation.js';
 
-/** A system template declares the input types. Only a concrete scene supplies its provenance. */
 export function validateDelivery(
   document: DomainModelDocument,
   plans: readonly StoryExecutionPlan[],
@@ -127,7 +126,6 @@ export function validateDelivery(
         row.targetRef && 'operation' in step && !isStoryNavigationRead(step)
           ? prior.get(row.targetRef)
           : undefined;
-      // Aliases follow a changed resource, but only its latest actual write can certify delivery.
       if (target && operation !== 'read') {
         const version = versions.get(target) ?? { current: target };
         version.current.operation = undefined;

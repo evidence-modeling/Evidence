@@ -35,7 +35,6 @@ export interface CanvasFrameRequest {
   skip?: boolean;
 }
 
-/** The box a "zoom to selection" request should frame. */
 const selectedBox = (layout: DomainGraphLayout, selection: ModelSelection) => {
   const points =
     selection.kind === 'relationship'
@@ -186,7 +185,6 @@ export function useCanvasViewportRequests({
       const box = nodeBox(layout, id);
       if (box) return box;
       const owner = ownerContextOf(graph.getEntity(id));
-      // The business projection can represent an internal object only by its context.
       return owner ? nodeBox(layout, owner) : undefined;
     },
     [graph, layout],
@@ -322,7 +320,6 @@ export function useCanvasViewportRequests({
   ]);
   useEffect(() => {
     if (!frameRequest || framedTurn.current === frameRequest.turnId) return;
-    // A committed companion step follows its receipt as the updated layout lands.
     if (
       frameRequest.skip ||
       cameraMode === 'manual' ||

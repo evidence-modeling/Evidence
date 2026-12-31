@@ -40,12 +40,10 @@ const externalRole =
   /第三方|外部(?:检验|检测|验收|核验|审核)|third[ _-]?party|(?:external|independent)[ _-]+(?:inspect|verif|audit)/iu;
 const moneyField =
   /amount|price|cost|total|deposit|fee|rent|refund|charge|payment|_minor|_cents|金额|单价|押金|实付|应付|租金|退款/iu;
-// The commodity procurement example uses 15 yuan per item and 45 yuan total.
 const exampleMoney =
   /(?<![\d.])(?:[¥￥]\s*(?:15|45)(?:\.0+)?(?![\d.])|(?:15|45)(?:\.0+)?\s*(?:元|yuan\b|CNY\b|RMB\b)|(?:1,?500|4,?500)\s*(?:分|cents\b))/iu;
 const exampleMoneyLiteral = /(?<![\w.])(?:15|45|1500|4500)(?:\.0+)?(?![\w.])/u;
 
-/** Inspect only values introduced by the draft. Paths refer to the saved document. */
 function visitChanges(
   previous: unknown,
   current: unknown,
@@ -186,7 +184,7 @@ function repairPriceReplays(
   try {
     baseline = evaluateScenario(draft, plan.storyId);
   } catch {
-    return false; // An unreplayable draft provides no pricing evidence.
+    return false;
   }
   const bills = story.steps.flatMap((step, position) => {
     const entity = graph.getEntity(step.workObjectRef);
@@ -218,7 +216,6 @@ function repairPriceReplays(
         !isDeepStrictEqual(step.values[name], cny(3000))
       )
         continue;
-      // Vary a submitted parts fee, not the derived result or later payment.
       let changed;
       try {
         changed = probePrefix(draft, plan, lastBill.ref, step.ref, {

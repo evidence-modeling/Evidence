@@ -90,7 +90,6 @@ function paymentRoute(id, title, channel, proof, captions) {
     grant,
   ];
   const publicationSteps = id === thirdParty ? 10 : 0;
-  // Keep both routes in the same four beats, with every step verified in order.
   return captions.map(([shotId, seconds, zh, en], group) =>
     shot(shotId, seconds, zh, en, async (d) => {
       if (!group)

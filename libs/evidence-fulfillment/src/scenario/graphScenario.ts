@@ -50,7 +50,6 @@ export interface ScenarioEvaluation {
   values: Record<string, unknown>;
   rules: RuleExecutionOutcome[];
   gaps: string[];
-  /** Structured causes by gap index, when requested for failure comparison. */
   gapDetails?: GapDetails;
   status: number;
   rejectedByRuleRef?: string;

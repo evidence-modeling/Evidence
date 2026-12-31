@@ -223,7 +223,6 @@ export function EntityNodeShell({
       : participantRole === 'recipient'
         ? FLOW_HIGHLIGHT_STYLES.recipientRing
         : undefined;
-  // The flow already uses box-shadow, so draw its selection outside that stroke.
   const selectionClass = flowOverlay
     ? 'outline-2 outline-offset-2 outline-primary'
     : primarySelected
@@ -576,7 +575,6 @@ export function EntityNodeShell({
           +{storyCount} 故事
         </span>
       )}
-      {/* Shares the reserved bottom row without nesting its action inside the card button. */}
       {step && status && <LiveChainBar step={step} status={status} />}
       {sequenceBadge && (
         <div

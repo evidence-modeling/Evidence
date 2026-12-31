@@ -48,7 +48,6 @@ export function followHal(
   variables: Parameters<typeof expandPath>[1],
 ): URL {
   const href = link.templated ? expandPath(link.href, variables) : link.href;
-  // Check the original reference before a URL resolver can normalize it.
   webUrl(href, base.href);
   return webUrl(resolve(base.href, href), base.href);
 }

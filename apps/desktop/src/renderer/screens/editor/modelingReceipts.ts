@@ -49,8 +49,6 @@ export const operationAtBase = (event: AtBase, operationId: string) =>
 export const blockedOperation = (event: Block) =>
   event.operationId ?? event.proposal?.operationId ?? event.operationRef?.id;
 
-// A publication points at the saved base; its candidate and proposal point at
-// the input base. Retained legacy events may record both at the same base.
 function isPublicationOf(commit: Commit, input: AtBase & { sequence: number }) {
   return (
     commit.taskId === input.taskId &&
@@ -98,8 +96,6 @@ export function modelingDecisions(
         const base = baseKey(event);
         const key = id ? operationAtBase(event, id) : base;
         if (id && (event.reason === 'stale' || event.reason === 'denied')) {
-          // A decision about the original operation can report that its base
-          // has since moved on. The operation ref still identifies that write.
           for (const [oldKey, block] of pending) {
             if (
               block.taskId === event.taskId &&
@@ -111,8 +107,6 @@ export function modelingDecisions(
           }
         }
         if (id && event.reason === 'invalid') {
-          // A repair applies to the current work draft, not to every earlier
-          // failed operation on this model. Only an explicit repair links IDs.
           const chain = repairs.has(key) ? chains.get(base) : undefined;
           const previous = chain?.at(-1);
           if (previous && pending.get(previous)?.reason === 'invalid')
@@ -170,7 +164,6 @@ export function modelingDecisions(
           }
           staged.clear();
           for (const [key, block] of pending) {
-            // A stop does not prove that an unacknowledged write did not happen.
             if (block.reason === 'unknown' || block.operationRef) continue;
             pending.delete(key);
             if (block.reason === 'approval') cancelled.add(key);
@@ -294,8 +287,6 @@ export function modelingReceipts(turn: ModelingTurn): ModelingReceipt[] {
   }
 
   receipts.sort((a, b) => a.sequence - b.sequence);
-  // Source reads often arrive before the replay. Keep the resulting decision
-  // or replay in view; the unpaired bibliography belongs below those results.
   if (standalone) receipts.push(standalone);
   for (const receipt of receipts) {
     if (receipt.kind === 'save' || receipt.kind === 'sources')

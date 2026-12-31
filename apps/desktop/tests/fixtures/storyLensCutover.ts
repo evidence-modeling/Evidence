@@ -109,7 +109,6 @@ const dispute: DisputePlayback = {
   status: 'pending_review',
 };
 
-/** Each call reads fresh data from the model-only review fixture. */
 export async function loadStoryLensScenario(scenario: StoryLensScenario) {
   const { document: baseDocument, issues } = await readModelDirectory(
     path.join(procurementReviewRoot, '.evidence/model'),
@@ -129,7 +128,6 @@ export async function loadStoryLensScenario(scenario: StoryLensScenario) {
       input: { disputes: [structuredClone(dispute)] },
     });
   }
-  // Scenarios also exercise unsaved edits that cannot enter a model session.
   return {
     baseDocument,
     document: structuredClone(session.getDocument()),
@@ -137,9 +135,6 @@ export async function loadStoryLensScenario(scenario: StoryLensScenario) {
   };
 }
 
-/** Unsaved projection input. Missing required observations and caller overrides of
- * derived values are rejected by the saved-model validator. Keep the loadable
- * document available for review edits and use this copy for diagnostics only. */
 export function storyLensPreviewDraft(
   scenario: StoryLensScenario,
   document: DomainModelDocument,

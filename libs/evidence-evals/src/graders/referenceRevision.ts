@@ -35,7 +35,6 @@ function visits(document: DomainModelDocument, revised: boolean) {
   return { root: root.storyId, call: second.sceneId };
 }
 
-/** Compare the complete authored program with only the second input substituted. */
 export function changedSecondCall(
   initial: DomainModelDocument,
   final: DomainModelDocument,
@@ -76,8 +75,6 @@ export function changedSecondCall(
   );
 }
 
-/** Workbench handles are opaque. Match the approval to its diff handle and the
- * unique original access policy to the instance used across calls. */
 export function proposedPublicRead(
   document: DomainModelDocument,
   checked: Extract<

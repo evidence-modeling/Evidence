@@ -903,8 +903,6 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
   expect(steps[1]!.inputs).not.toHaveProperty('book');
   expect(steps.at(-1)!.factBindings).toEqual({ payment: steps[3]!.ref });
   expect(steps.at(-1)!.assertions).toMatchObject({ '$["status"]': 'paid' });
-  // Insert a newer write to the same instance after the receipt. A trial at
-  // the receipt must use the old aggregate, but still see the actual payment.
   model.stories.push({
     ...inspect,
     id: 'audit',

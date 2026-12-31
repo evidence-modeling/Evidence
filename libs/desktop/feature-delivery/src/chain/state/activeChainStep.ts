@@ -68,7 +68,6 @@ export function activeChainStepOf({
         frontier !== undefined &&
         sequence >= frontier
       );
-  // A different occurrence of the same object is never a substitute for a pinned step.
   const step =
     !atOrBeyondFrontier && snapshot && snapshot.flowId === flowId
       ? ref

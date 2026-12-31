@@ -167,8 +167,6 @@ function observedAssertions(
   );
 }
 
-/** Reuse the same isolated aggregate store and fulfillment ledger as rehearsal.
- * Instance IDs select earlier occurrences, never the last occurrence of a type. */
 export function compileSceneFlow(
   plan: StoryExecutionPlan,
   {
@@ -494,8 +492,6 @@ export function compileSceneFlow(
       route.requestRefs &&
       !Object.hasOwn(inputs, SHARED_REQUEST_IDS)
     ) {
-      // A confirmation can cite another confirmation (e.g. receipt of payment).
-      // Stop at the nearest matching request on each branch, not every past bill.
       const pending = new Set(command.parentInstanceIds);
       const ids: string[] = [];
       for (const id of pending) {

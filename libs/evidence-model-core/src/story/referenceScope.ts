@@ -24,7 +24,6 @@ interface Endpoint {
   ref: string;
   type?: string;
 }
-// null denotes an ambiguous short name, not an unavailable output.
 export type Scope = Map<string, Endpoint | null>;
 
 export function bind(
@@ -68,8 +67,6 @@ export function bind(
   return inputs;
 }
 
-// A composed call exposes an operation by its path (order.pay) and, only
-// when unique, by its local id (pay). Overrides use the same addressing.
 export function indexOperations(
   calls: Call[],
   start: number,
@@ -182,7 +179,6 @@ export function applyOverrides<T extends Call>(
         Object.assign(step, {
           values: { ...values, ...structuredClone(patch.values) },
         });
-        // Changed samples may represent different actors, as in storyLineage.
         if (Object.keys(patch.values).length) delete leaf.cast;
       }
     }

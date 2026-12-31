@@ -7,8 +7,6 @@ import type { LocalSource } from '@evidence/desktop-contracts/ipc';
 const source = z.object({ version: z.string(), text: z.string() });
 const change = source.extend({ base: z.string(), version: z.uuid() });
 
-// A single main process serializes compare-and-set, including clears. Never
-// derive a writer's next version from a counter another window could predict.
 export function localSources(userData: string) {
   const stores = new Map<
     string | null,

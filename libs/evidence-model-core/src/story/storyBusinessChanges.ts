@@ -99,7 +99,6 @@ export function projectStoryBusinessChanges(
       !equalJsonData(prior.before, before) ||
       !equalJsonData(prior.after, after)
     ) {
-      // Different pairs without an established ordering are ambiguous, not a net change.
       rows.set(key, undefined);
     }
   }

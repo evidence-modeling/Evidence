@@ -175,7 +175,6 @@ describe('sliceDocumentByContext', () => {
     ).toMatchObject({ rules: [], stories: [] });
   });
 
-  // Regression for 034ffa4d7. A single matching reference retains the entire story.
   it('retains exactly the stories that touch the selected context', () => {
     const model = createProcurementModel();
     const [localContext, otherContext] = model.manifest.entryContextRefs;

@@ -115,7 +115,6 @@ function intern<T>(rows: T[]) {
   };
 }
 
-/** Share exact occurrences across prefixes, without conflating different coverage or requests. */
 export function packBrunoFlows(input: PackedBrunoFlow[]) {
   const routes: Tables['routes'] = [];
   const coverage: Tables['coverage'] = [];

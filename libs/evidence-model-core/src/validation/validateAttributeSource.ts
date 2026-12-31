@@ -18,7 +18,6 @@ export interface AttributeSourceIssue {
   readonly reason: string;
 }
 
-/** Other unresolved direct sources remain advisory during authoring. */
 export function contractSourceIssue(
   entity: EntityAST,
   source: AttributeAST['source'],
@@ -40,7 +39,6 @@ export function contractSourceIssue(
   return null;
 }
 
-/** Check a single source declaration; lineage chains are checked separately. */
 export function validateAttributeSource(
   entity: EntityAST,
   attribute: Pick<

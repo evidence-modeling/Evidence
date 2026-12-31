@@ -48,7 +48,6 @@ export type InquiryFocus = (
   inquiry?: 'trace';
 };
 
-/** Local composer and canvas selection; this is never an Agent tool input. */
 export type AgentTurnFocus =
   | InquiryFocus
   | WhatIfFocus
@@ -64,7 +63,6 @@ export type {
   StoryReviewFocus,
 } from '@evidence/model-session';
 
-/** Every diagnostic call carries the project root so main can key its runtimes. */
 export interface AgentProjectInput {
   rootPath: string;
 }
@@ -75,7 +73,6 @@ export interface SensorReportInput extends AgentProjectInput {
 
 export interface SensorTriggerInput extends SensorReportInput {
   revision: number;
-  /** Context IDs to completeness-check; omitted means consistency only. */
   scopeRefs?: readonly string[];
 }
 
@@ -85,11 +82,9 @@ export interface SensorReportPayload {
   report: SensorReport;
 }
 
-/** Deterministic model diagnostics still available to the renderer. */
 export interface EvidenceAgentApi {
   triggerSensors: (input: SensorTriggerInput) => Promise<SensorReport>;
   latestReport: (input: SensorReportInput) => Promise<SensorReport | null>;
-  /** Subscribes to deterministic sensor verdicts; returns an unsubscribe. */
   onReport: (listener: (payload: SensorReportPayload) => void) => () => void;
 }
 

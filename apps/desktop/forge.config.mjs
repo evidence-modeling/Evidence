@@ -37,10 +37,8 @@ const {
 
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
 const config = {
-  // Verification outputs are cacheable, but must never enter release staging.
   ...(process.env.FORGE_VERIFY_BUILD === '1' && { outDir: 'out/check' }),
   packagerConfig: {
-    // Verify cached archives against the integrity-pinned npm package even offline.
     download: {
       checksums: JSON.parse(
         await readFile(
@@ -55,7 +53,6 @@ const config = {
     executableName: 'evidence-modeling',
     icon: asset('icon'),
     extraResource: [windowIcon, host],
-    // Ship the main/renderer bundles and the JSON seeds read relative to the app root.
     ignore: (file) =>
       Boolean(file) &&
       (envPath.test(file) ||
@@ -151,7 +148,6 @@ const config = {
       name: 'evidence_modeling',
       authors: 'JayClock',
       setupIcon: asset('icon.ico'),
-      // Squirrel requires a public URL for the Control Panel icon.
       iconUrl:
         'https://raw.githubusercontent.com/evidence-modeling/Evidence/main/apps/desktop/build-assets/icon.ico',
       ...(WINDOWS_CERT_FILE &&
@@ -177,7 +173,6 @@ const config = {
   plugins: [
     new FusesPlugin({
       version: FuseVersion.V1,
-      // Both Pi and registered external MCP clients use the bundled Node runtime.
       [FuseV1Options.RunAsNode]: true,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,

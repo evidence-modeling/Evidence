@@ -377,7 +377,6 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",assembly:assembl
   expect(
     validateEvolutionWrite(before, bypassCandidate.document, bypass, ordinary),
   ).toBe('review.evolution_scope');
-  // Approval cannot be bypassed by writing the provider assignment directly.
   const refs = new References();
   const impact = differences(before, bypassCandidate.document, [], refs);
   const receipt = bypassCandidate.document.entities.find(

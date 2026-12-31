@@ -237,7 +237,6 @@ Party("Shop", {domain:catalog})`,
     call(eml, ['workbench', 'apply', '--input', program]);
     writeFileSync(program, 'Remove(FindContext("Unused catalog"))');
     const saved = savedFiles(eml);
-    // Even an affirmative response on piped stdin is not approval authority.
     const blocked = call(
       eml,
       ['workbench', 'apply', '--input', program],

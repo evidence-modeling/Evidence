@@ -6,19 +6,16 @@ import { createCelEnvironment } from './environment.js';
 
 const environment = createCelEnvironment({ unlistedVariablesAreDyn: true });
 
-/** Built-in type constants and namespaces are not business bindings. */
 export const isCelBuiltin = (name: string): boolean =>
   environment.hasVariable(name);
 
 export interface CompiledCel {
   readonly source: string;
-  /** The library's reusable expression and native AST, without an adapter tree. */
   readonly expr: ParseResult;
   evaluate(activation: Readonly<Record<string, unknown>>): unknown;
   identifiers(): readonly string[];
 }
 
-/** Native parser/evaluation errors retain their source ranges and causes. */
 export const compileCelExpression = (source: string): CompiledCel => {
   const expr = environment.parse(source);
   return {

@@ -1,4 +1,3 @@
-// Alternate order as well as executables, comparing the very same workspace.
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';

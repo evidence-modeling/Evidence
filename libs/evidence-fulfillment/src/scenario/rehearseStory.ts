@@ -20,17 +20,13 @@ import { evaluateGraphScenario } from './graphScenario.js';
 
 export interface StoryRehearsalOptions extends OfflineStoryOptions {
   storyId: string;
-  /** Inclusive scene#step boundary, or the resolved occurrence ref on a graph. */
   through?: string;
-  /** Issuance occurrences to leave out of an isolated simulation. */
   omit?: readonly string[];
   onPrepared?: (
     inputs: OfflineStoryOptions['inputs'],
     runtime: FulfillmentRuntime,
   ) => void;
-  /** Observe the graph engine without switching it to scene execution. */
   onGraphStep?: (run: ReturnType<typeof evaluateGraphScenario>[number]) => void;
-  /** Observe the fully materialized orchestration step during acceptance compilation. */
   onStep?: (
     context: StoryOperationContext,
     result: StoryOperationResult['result'],
@@ -54,7 +50,6 @@ export interface StoryRehearsalResult extends StoryOperationResult {
 export interface StoryRehearsal {
   storyId: string;
   status: 'passed' | 'failed' | 'incomplete' | 'narrative_only';
-  /** Offline observations never attest to an HTTP exchange. */
   observation: 'simulation';
   passed: boolean;
   provenance?: 'simulation';
@@ -75,7 +70,6 @@ function emptyRehearsal(storyId: string): StoryRehearsal {
   };
 }
 
-/** Rehearse a stored story in isolated domain and fulfillment stores. */
 export function rehearseStory(
   model: DomainModelDocument,
   options: StoryRehearsalOptions,
@@ -113,7 +107,6 @@ export function rehearsePlan(
     return result;
   }
   const { source } = execution;
-  // Unmarked compositions are simulations, not recorded authorization.
   const simulatedStory =
     source.provenance === 'simulation' ||
     (execution.composite && source.provenance === undefined);
@@ -155,8 +148,6 @@ export function rehearsePlan(
     )
       return graphReplay(model, execution, result, options, omit);
     const available = materializeOfflineStory(execution, options);
-    // Host hooks require the offline session. Translate graph identities only at
-    // the planner boundary; never select a repeated provider by its bare ID.
     if (graph) graphLocations = new Map();
     let skipped = 0;
     const localOmissions = graph && omit ? new Set<string>() : omit;
@@ -286,7 +277,6 @@ export function rehearsePlan(
       });
   } catch (error) {
     const current = cursor.context;
-    // A missing local output or scene binding fails in the planner before handle().
     let blocked = current
       ? { sceneId: current.scene.id, stepId: current.step.id }
       : undefined;
@@ -354,8 +344,6 @@ function graphReplay(
     const { rows, diagnostics } = plan;
     const problem = diagnostics[0];
     if (problem) throw new StoryExecutionGap(problem.code, problem.message);
-    // Each resource prerequisite owns an isolated store. Graph issues follow
-    // these rows and are replayed by the lineage engine below.
     let index = 0;
     while (index < rows.length && 'entityRef' in rows[index]!.step) {
       const start = index;

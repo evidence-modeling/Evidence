@@ -5,7 +5,6 @@ export interface CommandContext {
   readonly color: boolean;
 }
 
-/** cac normalizes dashed option names to camelCase. */
 export type CommandOptions = Record<
   string,
   string | number | boolean | string[] | undefined

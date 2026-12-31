@@ -124,7 +124,6 @@ it('prunes managed obsolete units, preserves unrelated files and rejects a super
   ).rejects.toThrow('DELIVERY_MODEL_MISMATCH');
 });
 
-// Regression for 2cf78303c. While staged files are pending, a reader still sees the old draft.
 it.each([false, true])(
   'holds the draft lock through staging and releases it after publication (abort: %s)',
   async (abort) => {

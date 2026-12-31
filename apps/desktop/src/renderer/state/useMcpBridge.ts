@@ -7,7 +7,6 @@ import type {
 
 import { resolveCaptureRect, type CaptureRect } from './mcpCapture';
 
-/** The canvas fills its stage, so the capture needs no viewport inset. */
 const VIEWPORT_INSET = 0;
 
 const rectOf = (element: Element | null): CaptureRect | null => {
@@ -55,7 +54,6 @@ const captureRect = ({
   });
 };
 
-/** Expose only canvas geometry to the native screenshot service. */
 export const useMcpBridge = (): void => {
   useEffect(() => {
     const answer = async (

@@ -3,7 +3,6 @@ import { nearestSourceFact } from '../trace/storyLocations.js';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
 import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 
-/** Validate modeled quantitative sources using the causal receipts in the rehearsal. */
 export function storyBusinessEvidenceErrors(
   model: DomainModelDocument,
 ): string[] {

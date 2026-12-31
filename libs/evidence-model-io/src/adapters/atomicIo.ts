@@ -15,7 +15,6 @@ import { digestBytes } from '@evidence/schema';
 import { outputPathSegments } from './outputPaths.js';
 import { verifyDirectoryOutput } from '../directoryDiff.js';
 
-/** Stage a sibling file, then publish it with a rename or a no-clobber link. */
 export async function writeFileAtomically(
   absolutePath: string,
   content: string | Buffer,
@@ -38,8 +37,6 @@ export async function writeFileAtomically(
     await writeFileAtomic(absolutePath, content, { mode });
     return;
   }
-  // Guarded writes must check the source after staging. No-clobber writes
-  // publish by hard link instead of a replacing rename.
   const temporary = `${absolutePath}.tmp-${randomUUID()}`;
   try {
     await writeFile(temporary, content, { flag: 'wx', flush: true, mode });
@@ -51,7 +48,6 @@ export async function writeFileAtomically(
   }
 }
 
-/** Writes one generated file, flushed so a crash cannot leave a torn tail. */
 const writeFileDurably = (
   directory: string,
   name: string,
@@ -59,14 +55,12 @@ const writeFileDurably = (
 ): void => {
   const destination = path.join(directory, ...outputPathSegments(name));
   mkdirSync(path.dirname(destination), { recursive: true });
-  // Only the staged directory is private; file-level rename here would be redundant.
   writeFileSync(destination, content, { flag: 'wx', flush: true });
 };
 
 type DirectoryOutput = {
   directory: string;
   files: Readonly<Record<string, string>>;
-  /** Regular files already verified byte-for-byte against this generation. */
   unchanged?: ReadonlySet<string>;
 };
 
@@ -94,8 +88,6 @@ function beginStage(destination: string, kind: Stage['kind']): Stage {
   };
 }
 
-/** Keep the actual swap synchronous. Independent renames may be observed by
- * other processes, but a failed rename rolls back all prior swaps. */
 function swapOutputs(staged: Stage[]) {
   try {
     for (const entry of staged) {
@@ -110,7 +102,6 @@ function swapOutputs(staged: Stage[]) {
         renameSync(destination, backup);
         entry.backup = backup;
       }
-      // A retired file stays in the backup until every other swap succeeds.
       if (!entry.remove) {
         renameSync(stage, destination);
         entry.published = true;
@@ -162,15 +153,12 @@ export function writeDirectorySetAtomically(
   }
 }
 
-/** Flush private siblings off the event loop. The caller rechecks ownership
- * and generation inside its publication lock before invoking swap once. */
 export async function withStagedOutputs(
   {
     directories = [],
     files = [],
   }: {
     directories?: readonly DirectoryOutput[];
-    /** A null payload retires an owned file in the same rollback boundary. */
     files?: readonly { file: string; content: string | Buffer | null }[];
   },
   publish: (swap: () => void) => Promise<boolean>,
@@ -185,8 +173,6 @@ export async function withStagedOutputs(
       staged.push(entry);
       checks.push(() => verifyDirectoryOutput(entry.stage, files).synchronized);
       const entries = Object.entries(files);
-      // Limit outstanding writes per tree and settle the entire batch before
-      // cleanup, including failures. Never leave writers racing recursive rm.
       for (let i = 0; i < entries.length; i += 8) {
         const batch = await Promise.allSettled(
           entries.slice(i, i + 8).map(async ([name, content]) => {
@@ -194,8 +180,6 @@ export async function withStagedOutputs(
             const file = path.join(entry.stage, ...segments);
             await mkdir(path.dirname(file), { recursive: true });
             if (unchanged?.has(name)) {
-              // Preserve the existing inode just as for an unchanged tree.
-              // Never write through a link, even if a concurrent edit occurs.
               try {
                 await link(path.join(directory, ...segments), file);
                 return;
@@ -239,7 +223,6 @@ export async function withStagedOutputs(
     return await publish(() => {
       if (!active || swapped) throw Error('DELIVERY_STAGE_CLOSED');
       active = false;
-      // Both linked and freshly written files must still match the plan.
       if (checks.some((check) => !check()))
         throw Error('DELIVERY_OUTPUT_CHANGED: staged files changed');
       swapOutputs(staged);
@@ -249,14 +232,12 @@ export async function withStagedOutputs(
     active = false;
     for (const item of staged) {
       await rm(item.work, { recursive: true, force: true });
-      // Never remove a backup left behind by an unsuccessful rollback.
       if (swapped && item.backup)
         await rm(item.backup, { recursive: true, force: true });
     }
   }
 }
 
-/** Replace one generated directory using the same staged publication. */
 export const writeDirectoryAtomically = (
   directory: string,
   files: Readonly<Record<string, string>>,

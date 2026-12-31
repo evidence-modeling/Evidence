@@ -397,7 +397,6 @@ export function ChainStepDrawer({
     flowId && target && occurrences
       ? uniqueMatch(occurrences.compiledSteps.get(flowId)?.get(target.ref))
       : undefined;
-  // Use the authored binding or the exact active compiled domain request for lookup.
   const lookupRouteId =
     domain && compiled?.occurrence?.routeId !== routeId ? undefined : routeId;
   const lookupRoute = lookupRouteId && occurrences?.routes.get(lookupRouteId);

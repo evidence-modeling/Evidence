@@ -7,7 +7,6 @@ interface Sentence {
   group?: string;
   annotation?: string;
   scene?: StoryScene;
-  /** The exact act occurrence this activity opens or follows. */
   anchorScene?: StoryScene;
 }
 

@@ -1,4 +1,3 @@
-/** The concrete JSONPath fields and indices shared by wire examples and executable assertions. */
 export function parseResponsePath(path: string): (string | number)[] {
   if (!path.startsWith('$'))
     throw new Error(`invalid response JSONPath ${JSON.stringify(path)}`);
@@ -33,7 +32,6 @@ export function parseResponsePath(path: string): (string | number)[] {
   return segments;
 }
 
-/** Only traverse own fields of JSON data, never inherited properties. */
 export function readResponseField(
   value: unknown,
   key: string | number,

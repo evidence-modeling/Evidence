@@ -3,7 +3,6 @@ const INT64_MAX = '9223372036854775807';
 const INT64_MIN_MAGNITUDE = '9223372036854775808';
 const UINT64_MAX = '18446744073709551615';
 
-/** Authored CEL integers use safe JSON numbers or canonical 64-bit decimal text. */
 export function isExactIntegerValue(
   value: unknown,
   unsigned: boolean,
@@ -25,8 +24,6 @@ export function isExactIntegerValue(
   );
 }
 
-// The documented CEL duration grammar. The evaluator converts the text to
-// seconds and nanoseconds with its native parser when a rule uses the value.
 const CEL_DURATION_TEXT =
   /^[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|ms|s|m|h))+$/u;
 

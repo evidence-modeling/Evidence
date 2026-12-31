@@ -38,7 +38,6 @@ import type { StoryInputField } from '@evidence/model-core/change-plan';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { SourceStories } from './sourceStories.js';
 
-/** Only a trusted host can supply a policy. This is not part of a model or tool request. */
 export type EntitlementPolicy = StoryRehearsalOptions['authorizeEntitlement'];
 
 export interface RehearsalRefs {
@@ -71,7 +70,6 @@ type Diff = Extract<ModelingResponse, { mode: 'what_if' }>['data']['diff'];
 type Source = Replay['sources'][number];
 type JsonValue = Source['value'];
 
-/** Use the same scene bindings for preflight, published checks and follow-up replay. */
 export function replayFlowsFor(
   candidate: DomainModelDocument | SourceStories,
   affected: ReadonlySet<string>,
@@ -103,7 +101,6 @@ function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
   );
 }
 
-/** A collection member is not a prerequisite required to address or emit the consumer. */
 function collectionMember(
   graph: DomainGraph,
   consumer: ResolvedStoryStep,
@@ -176,7 +173,6 @@ function collectObservation(
 
 const denied = (reason: string) => ({ status: 'denied' as const, reason });
 
-/** Private keys stay inside this snapshot; never add candidate handles to the live reference table. */
 export function createSnapshotReplay(
   doc: DomainModelDocument,
   base: ModelingBase,
@@ -216,7 +212,6 @@ export function createSnapshotReplay(
   };
 }
 
-/** Replay an authorized, baseline-checked snapshot without persisting a variant. */
 export function rehearse(
   doc: DomainModelDocument,
   args: Request,
@@ -276,8 +271,6 @@ function runRehearsal(
       { steps, blockingRef },
     );
 
-  // A standalone caller may pass a mutable draft. Only reuse plans alongside
-  // a host-provided index for the same immutable snapshot.
   const index =
     visibility === 'live' && !strictValidateDomainModel(doc).valid
       ? undefined
@@ -325,7 +318,6 @@ function runRehearsal(
     const options = {
       storyId: flow.id,
       through: occurrence?.item.ref,
-      // Use the same transport slots as acceptance only for explicitly simulated stories.
       useActorSlots:
         plan.route !== 'graph' &&
         plan.composite &&
@@ -342,8 +334,6 @@ function runRehearsal(
       result,
       { effects },
     ) => {
-      // Even an expected denial must stay visible to approval. A new unauthorized
-      // actor cannot reuse the previous actor's denial as a regression baseline.
       const denial = effects.dispatch;
       if (
         visibility === 'snapshot' &&
@@ -701,8 +691,6 @@ function runRehearsal(
     !!simulatedRefs &&
     (rows.some(({ ref }) => simulatedRefs.has(ref)) ||
       selected.fixtures.some(({ provenance }) => provenance === 'simulation'));
-  // Replay the resolved occurrences, not a synthetic story in a single context.
-  // Keep required edges to missing facts and detach only optional collection members.
   const evaluate = (steps: ResolvedStoryStep[], fixtures = lineage.fixtures) =>
     new Map(
       evaluateGraphScenario(
@@ -852,8 +840,6 @@ function runRehearsal(
           if (detail?.kind === 'fixture') {
             addGap('execution_failed', message, { ref: sourceRef(detail.ref) });
           } else if (detail?.kind === 'dispatch') {
-            // Authorization and rule rejection have identities independent of
-            // their display text. Generic problem codes can cover many causes.
             const cause =
               detail.code === 'role.forbidden' && !detail.failedRuleRef
                 ? [step.actorRef, step.workObjectRef]
@@ -997,8 +983,6 @@ function runRehearsal(
       gaps.length === gapCount;
     if (passed) compiledCount++;
     else if (!blockingRef) {
-      // Only the first blocker determines the verdict. Missing fixtures or
-      // bindings can cause subsequent operations to fail as a consequence.
       blockingRef = ref;
       const cause = actual?.gapDetails?.[0];
       if (

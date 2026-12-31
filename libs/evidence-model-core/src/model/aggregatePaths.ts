@@ -10,7 +10,6 @@ export const aggregatePaths = (
   context: ContextEntityAST,
 ) => rootedAggregatePaths(domainHierarchy(document, context));
 
-/** Materialize full paths only for callers that use every ancestor. */
 export function rootedAggregatePaths(hierarchy: DomainHierarchy) {
   const paths = new Map<string, string[]>();
   for (const [id, { parentRef }] of rootedAggregateRefs(hierarchy))

@@ -97,10 +97,6 @@ export function closeDashboardFor(sender: WebContents) {
     window.close();
 }
 
-/**
- * By default focus the existing editor. Explicit new windows attach to the same
- * CLI session rather than taking independent writer leases.
- */
 export const openEditorWindow = async (
   rootPath: string,
   {
@@ -108,7 +104,6 @@ export const openEditorWindow = async (
     newWindow,
   }: { handoff?: ProjectSourceHandoff; newWindow?: boolean } = {},
 ): Promise<BrowserWindow> => {
-  // A symlink and its target must never open independent writers.
   try {
     rootPath = realpathSync(rootPath);
   } catch {
@@ -140,8 +135,6 @@ export const openEditorWindow = async (
   window.webContents.on('before-input-event', (_event, input) => {
     const mod = isMac ? input.meta : input.control;
     const key = input.key.toLowerCase();
-    // Model recheck, history and canvas reset also match native menu accelerators.
-    // Give the renderer the event so it can resolve the focused surface.
     window.webContents.setIgnoreMenuShortcuts(
       mod &&
         !input.alt &&
@@ -175,7 +168,6 @@ export const takeEditorInitialPrompt = (contents: WebContents) => {
   return prompt;
 };
 
-/** Only the main-process window registry grants authority to write delivery files. */
 export function ownsEditorProject(
   sender: WebContents,
   rootPath: string,

@@ -10,8 +10,6 @@ import { operationHandler, type SessionHandlers } from '../request.js';
 
 export const deliveryHandlers = {
   'delivery.preview': async (call) => {
-    // Rendering a large publication can block the event loop long enough
-    // to starve the preview's native comparator pipes and timeout.
     const { session } = call;
     const { document, revision } = call.snapshot;
     try {
@@ -27,7 +25,6 @@ export const deliveryHandlers = {
       call.signal?.throwIfAborted();
       return call.view(result);
     } finally {
-      // A failed comparison must not suppress publication of a saved model.
       session.automation?.startInitial();
     }
   },

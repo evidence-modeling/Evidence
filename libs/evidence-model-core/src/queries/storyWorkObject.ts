@@ -25,7 +25,6 @@ export function isStoryWorkObject(
   return entity?.category === 'evidence' || isStoryEvidenceSlot(entity);
 }
 
-/** A denial needs a possible caller, not necessarily an authorized one. */
 export function isStoryCaller(
   role: EntityAST | undefined,
   issuance?: EntityAST,

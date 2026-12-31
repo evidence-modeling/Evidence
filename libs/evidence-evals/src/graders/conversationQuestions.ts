@@ -1,4 +1,3 @@
-// Synthetic receipts only. Keep the answer key out of model input and blind review.
 interface Sample {
   id: string;
   target: string;
@@ -124,7 +123,6 @@ interface Question {
   topic: string;
   question: string;
 }
-// Pass the production parser so an eval cannot silently accept a looser protocol.
 export function evaluateQuestions(
   sample: Sample,
   raw: string,

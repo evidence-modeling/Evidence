@@ -16,7 +16,6 @@ const dependencies = [
 ];
 
 export function judgeFingerprint(root, { endpoint, grader, promptfooVersion }) {
-  // A business criterion can be inline in a suite case or loaded from a file.
   const cases = ['promptfoo/cases', 'promptfoo/criteria'].flatMap((dir) =>
     readdirSync(join(root, project, dir))
       .filter((name) => /\.(yaml|txt)$/u.test(name))
@@ -158,9 +157,6 @@ export function calibrationRoutes(record) {
   return [...routes.values()];
 }
 
-// Call only after verifyRound has checked both splits and their per-route totals.
-// Each native report has one trial per label. A split routed across backends
-// cannot prove full coverage for either of them, even if every verdict agrees.
 export function calibrationCoverage(record) {
   return calibrationRoutes(record).map((route) => ({
     ...route,
@@ -202,7 +198,6 @@ export function requireCompleteCoverage(round) {
     );
 }
 
-// All labels must agree. An individual route may receive just one polarity.
 function correctCounts(counts) {
   return (
     [counts?.positive, counts?.negative].every(

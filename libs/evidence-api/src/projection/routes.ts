@@ -42,18 +42,9 @@ import { callbackRoles, callerRoles } from './addressing.js';
 import type { ReadCacheContract } from './cacheContract.js';
 import type { OperationUse } from '../schemas/apiProjectionSchema.js';
 
-/**
- * The HTTP surface a modeled fulfillment implies.
- *
- * What a caller may send is decided by the model, not by convenience: a derived
- * value has a rule, so the service computes it, and a business time is stamped
- * when the moment actually happens, so a caller cannot backdate one.
- */
-
 export interface DeliveryRouteResponse {
   status: number;
   description: string;
-  /** Object the body describes; absent for an empty body. */
   entityRef?: string;
 }
 
@@ -83,10 +74,8 @@ export const apiRootRoute = {
 export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
   activatedByStories?: readonly string[];
   operationUses?: readonly OperationUse[];
-  /** Model grants for this operation, narrowed to covered callers on publication. */
   access?: readonly ParticipantAccess[];
   delivery?: Delivery;
-  /** Present on the final GET projection, after hypermedia selection. */
   cacheContract?: ReadCacheContract;
   domainWrite?: {
     rootRef: string;
@@ -101,7 +90,6 @@ export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
   };
   pagination?: DeliveryProjectionPolicy['pagination'];
   hypermedia?: DeliveryProjectionPolicy['hypermedia'];
-  /** Attributes the caller sends; everything else is the service's job. */
   fields: readonly DeliveryField[];
   derived: readonly DeliveryField[];
   stamped: readonly DeliveryField[];
@@ -116,11 +104,9 @@ export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
   >;
   responses: readonly DeliveryRouteResponse[];
   allowedPartyRoleRefs: readonly string[];
-  /** Third-party delegates explicitly authorized to record this confirmation. */
   allowedCallbackRoleRefs?: readonly string[];
   exposure: 'external' | 'internal';
   outputFields: readonly DeliveryField[];
-  /** Concrete values declared for the route's modeled entity. */
   examples: readonly DeliveryExample[];
   rules: readonly Pick<
     RuleAST,
@@ -134,7 +120,6 @@ export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
   >[];
 }
 
-/** Commands get their own calls. Reads illustrate successful resource facts across all entrances. */
 function examplesOf(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
@@ -158,8 +143,6 @@ function examplesOf(
   })) {
     const occurrence = (ref: string) =>
       plan.composite && !plan.graph ? `${plan.storyId}/${ref}` : ref;
-    // Graph prerequisites publish the original HTTP example in their own
-    // flow. Replay may remap the ID to an existing fixture in the composition.
     if (!plan.graph && plan.rows.some((row) => 'entityRef' in row.step)) {
       const resources = new Map(plan.rows.map((row) => [row.ref, row]));
       rehearsePlan(
@@ -263,7 +246,6 @@ function examplesOf(
   ];
 }
 
-/** Classifies every attribute of one object once, in declaration order. */
 const fieldsOf = (
   route: Omit<RouteAddress, 'accepted'>,
   graph: DomainGraph,
@@ -294,7 +276,6 @@ const fieldsOf = (
   };
 };
 
-/** Business addresses are independent of the Context that deploys them. */
 export const buildDeliveryRoutes = (
   document: DomainModelDocument,
   contextRefs?: ReadonlySet<string>,
@@ -308,7 +289,6 @@ export const buildDeliveryRoutes = (
       const outputFields = graph
         .attributesOf(entityRef)
         .map((attribute) => fieldFor(attribute, graph, entityRef));
-      // The aggregate store assigns an identity even without a business ID field.
       if (
         forest.has(entityRef) &&
         !outputFields.some((field) => field.name === 'id')

@@ -55,8 +55,6 @@ export function simulationIssues(
   return issues;
 }
 
-// Scope each instance chain to one expansion. The same step ID can occur in
-// multiple imports, and the same price on two orders is not an identity.
 export function savedFlows(
   document: DomainModelDocument,
   runs = replayBusiness(document),
@@ -113,7 +111,6 @@ export function savedFlows(
   });
 }
 
-// The judge and deterministic checks must see the same root-local observations.
 export function businessReplays(
   document: DomainModelDocument,
   runs = replayBusiness(document),
@@ -153,8 +150,6 @@ export function declaredPrice(
 
 export function priceBehavior(id: string, document: DomainModelDocument) {
   const flows = savedFlows(document);
-  // Only replay self-contained price prefixes. A detached template cannot
-  // substitute for a caller's selected quote or its actual parent instance.
   const composed = flows.filter(({ plan, main, linked }) => {
     if (plan.occurrences.length < 2 || main.steps.length !== plan.rows.length)
       return false;
@@ -376,7 +371,6 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
       const outsideWindow = (sale: Step, at: string | undefined) => {
         if (!at) return false;
         const { prefix, command } = replayPrefix(graph, main, sale);
-        // If a price was not yet published, it cannot be selected at all.
         const quote = offers.find((o) => linked(sale, o));
         if (!quote?.asOf) return false;
         if (Date.parse(quote.asOf) > Date.parse(at)) return true;
@@ -412,8 +406,6 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
   return false;
 }
 
-// Require a real read of the catalog field at signing. Change the signed
-// input independently to distinguish stored prices from a current-price read.
 export function lockedCatalog(document: DomainModelDocument) {
   for (const { graph, main, linked, ofKind, values } of savedFlows(document)) {
     for (const confirmation of ofKind('fulfillment_confirmation')) {

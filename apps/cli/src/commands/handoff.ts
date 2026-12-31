@@ -61,7 +61,6 @@ export async function handoffCommand(
     return 1;
   }
 
-  // Use the expected bytes that just matched the publication, without reopening any files.
   const files = renderBrunoSliceHandoff(sliceKey, {
     implementationFiles: plan.implementationFiles,
     acceptanceFiles: plan.acceptanceFiles,

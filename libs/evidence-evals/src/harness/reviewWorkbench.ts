@@ -20,7 +20,6 @@ import {
 } from '@evidence/runtime';
 import type { DomainModelDocument } from '@evidence/schema';
 
-/** Keep grants, revision binding and durable snapshots outside the model runner. */
 export async function withReviewWorkspace<T>(
   document: DomainModelDocument,
   use: (workspace: ReviewWorkspace) => Promise<T>,
@@ -77,8 +76,6 @@ export async function withReviewWorkspace<T>(
                 { kind: 'prompt', text, review: { revision, target } },
                 { trustedUserInput: true },
               );
-              // Only the SE01 host grants the new receipt relationship. The
-              // model cannot authorize its own proposal or confirm facts.
               if (
                 target.kind !== 'variation' ||
                 target.variationKind !== 'roleify_and_invert_dependency' ||

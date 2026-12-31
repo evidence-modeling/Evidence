@@ -115,7 +115,6 @@ export function NegativeCasesTable({
       if (receipt.passed || (revealed && !receipt.resultUnknown)) return;
       revealed = true;
       expand(id, true);
-      // Never broaden a pending-only batch to include completed writes.
       if (receipt.resultUnknown)
         setView((previous) => ({ ...previous, filter: 'all' }));
     });

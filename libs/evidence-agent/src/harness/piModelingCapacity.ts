@@ -11,8 +11,6 @@ import {
 } from '@earendil-works/pi-ai/api/simple-options';
 import { isRecord } from '@evidence/schema';
 
-// Responses clamps up to 16. Legacy Claude thinking requires at least 1,024
-// thinking tokens and a strictly larger total (adaptive thinking has no minimum).
 const RESPONSES_MIN_OUTPUT = 16;
 const MIN_THINKING = 1024;
 
@@ -27,7 +25,6 @@ function outputMinimum(
     model.api === 'openai-codex-responses'
   ) {
     const { compat } = model as Model<'openai-responses'>;
-    // Pi omits this field for Sign in with ChatGPT on the regular Responses API.
     const signIn =
       model.api === 'openai-responses' &&
       model.provider === 'openai' &&
@@ -78,8 +75,6 @@ export function modelingOutputCapacity(
   );
   return {
     minOutput,
-    // Pi also applies a conservative context-fit estimate. It is not evidence
-    // of overflow: a legal request at the API minimum can still fit the window.
     maxOutput:
       room < minOutput
         ? 0
@@ -107,8 +102,6 @@ export function modelingOutputOptions(
       const anthropic = model.api === 'anthropic-messages';
       const inference = anthropic ? payload : payload.inferenceConfig;
       if (!isRecord(inference)) return payload;
-      // Pi's token-based thinking adapters add their thinking allowance to the
-      // supplied maxTokens. Pin the wire total and fit thinking inside it.
       inference[anthropic ? 'max_tokens' : 'maxTokens'] = maxTokens;
       const modelFields = anthropic
         ? payload

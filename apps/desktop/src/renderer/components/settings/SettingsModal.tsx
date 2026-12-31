@@ -358,7 +358,6 @@ const SettingsModalSession = ({
   const workspaceValidationError = firstWorkspaceError(errors);
   const hasWorkspaceError = Boolean(workspaceValidationError);
   useEffect(() => {
-    // The resolver can attach errors to fields on either page or to the form.
     if (hasWorkspaceError && !workspaceSubmitting) void validateWorkspace();
   }, [
     hasWorkspaceError,

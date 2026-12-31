@@ -120,7 +120,6 @@ function assertSource(
     fail('attribute.source', `${entity.key}#${field.name}: ${issue.reason}`);
 }
 
-/** Apply one authorized command to the plan's isolated draft. */
 export function applyGraphCommand(
   draft: DomainModelDocument,
   command: GraphCommand,
@@ -278,7 +277,6 @@ export function applyGraphCommand(
     case 'update_rule': {
       const definition = { ...command.rule };
       const existing = draft.rules.find(({ id }) => id === definition.id);
-      // A full update may echo the saved marker, but cannot set or change it.
       if ('declaredValue' in definition) {
         if (
           definition.declaredValue !== true ||

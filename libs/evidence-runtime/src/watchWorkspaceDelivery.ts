@@ -33,7 +33,6 @@ export interface WatchWorkspaceDeliveryOptions {
   onError: (error: unknown) => void;
 }
 
-/** Watch a saved workspace and release its writer lease after all work drains. */
 export async function watchWorkspaceDelivery(
   root: string,
   { signal, onResult, onError }: WatchWorkspaceDeliveryOptions,

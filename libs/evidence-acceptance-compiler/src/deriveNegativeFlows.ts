@@ -80,8 +80,6 @@ function indexRuleCases(flow: AcceptanceFlow, cases: RuleCase[]) {
         ? origin.resolve
         : (ref: string) => canonicalStepRef(flow.id, ref);
       const dependencies = example.basedOn?.map(resolve);
-      // An HTTP client cannot hide a later payment or approval from the server.
-      // Replay only through the last selected fact, or just the seeds for an empty prefix.
       const prefixLength =
         dependencies &&
         flow.steps.findLastIndex(({ ref }) => dependencies.includes(ref)) + 1;
@@ -97,7 +95,6 @@ function indexRuleCases(flow: AcceptanceFlow, cases: RuleCase[]) {
   return { byRef, checkpoints };
 }
 
-/** Replay authored facts once, then fork the runtime for each candidate rejection. */
 export function deriveNegativeFlows(
   model: DomainModelDocument,
   authored: readonly AcceptanceFlow[],
@@ -185,8 +182,6 @@ export function deriveNegativeFlows(
       else runtime.seedDomainFact(fact);
       ids.set(seed.ref, id);
     }
-    // Delivery adds a discovery GET alongside its producer. Both edges can
-    // identify the same business fact, unlike two explicit story inputs.
     const parents = (step: AcceptanceStep) => [
       ...new Set(step.dependencies.flatMap((ref) => ids.get(ref) ?? [])),
     ];
@@ -241,8 +236,6 @@ export function deriveNegativeFlows(
             : undefined,
         );
         if (derivedRule && (!includeDerived || covered.has(routeRule))) return;
-        // A replay must conflict because of business state, not because the
-        // synthetic identity happens to match a previously emitted fact.
         const base =
           prefixLength < index ? snapshots.get(prefixLength)! : runtime;
         let trialId = storyStepInstanceId(`${flow.id}#derived`, {});
@@ -304,7 +297,6 @@ export function deriveNegativeFlows(
         const prefix = copyAcceptancePrefix(flow.steps, prefixLength);
         const domainSeeds = structuredClone(flow.domainSeeds);
         const parameters = { ...step.parameters };
-        // Entry navigation needs concrete bindings even when the authored call used a link.
         const available = [...domainSeeds, ...prefix];
         for (const [, name] of step.route.path.matchAll(/\{([^{}]+)\}/g)) {
           if (parameters[name!]) continue;
@@ -324,7 +316,6 @@ export function deriveNegativeFlows(
                 ? prior.route.outputFields.some((field) => field.name === 'id')
                 : Object.hasOwn(prior.values, 'id')),
           );
-          // A discovery/re-read can observe the same instance as its producer.
           if (
             new Set(producers.map((prior) => ids.get(prior.ref))).size !== 1
           ) {
@@ -516,8 +507,6 @@ export function deriveNegativeFlows(
         pending(route, 'input.forbidden_field', representative.name)
           ? representative
           : undefined;
-      // These defenses run only after a successful authored write. Keep its
-      // earlier prefix when there are still candidates to verify against it.
       const next =
         probeRole || required || forbidden ? runtime.fork() : runtime;
       const call = next.dispatch({
@@ -526,7 +515,6 @@ export function deriveNegativeFlows(
       });
       if (!call.ok) break;
       if (probeRole) {
-        // Probe a role forbidden by the model, not merely one missing story coverage.
         const allowed = new Set(callerRoles(graph, route));
         const role =
           rolesByContext

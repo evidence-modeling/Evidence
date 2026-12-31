@@ -22,7 +22,6 @@ export function splitSensorIssueTarget({
 export const sensorOperationKey = (method: string, path: string) =>
   `${method.toUpperCase()} ${path}`;
 
-/** Route-specific findings take priority over broad model targets. */
 export function indexSensorIssues(issues: readonly SensorIssue[]) {
   return {
     byOperation: groupDefinedBy(
@@ -37,7 +36,6 @@ export function indexSensorIssues(issues: readonly SensorIssue[]) {
   };
 }
 
-/** Explicit references only: a message mentioning an id is not an attachment. */
 export const createDiagnosticIndex = (
   report: SensorReport | null,
   document: DomainModelDocument,

@@ -434,7 +434,6 @@ async function setup(
       },
     }),
   );
-  // Project files are not directives and never enter the prompt.
   await writeFile(
     join(root, 'AGENTS.md'),
     'M4_PROJECT_INSTRUCTIONS_MUST_NOT_BE_READ',
@@ -974,7 +973,6 @@ it.each(['W', 'R'] as const)(
     expect(result.answer.answer).toContain('确认付了 200（模拟样例） 分');
     expect(result.answer.answer).toContain('另一本原件中的付款确认是 200 分');
     const displayTime = '2026年1月1日 08:30（UTC+08:00）（模拟样例）';
-    // Querying asOf guarantees the authored offset even if replay normalizes an output clock.
     const clock = result.answer.citations.find(({ field }) => field === 'asOf');
     expect(clock?.value).toBe(sampleTime);
     const mark = result.answer.citationMarks?.find(({ sources }) =>
@@ -1085,7 +1083,6 @@ it('C08 answers the three recorded questions from saved originals through fresh 
         { field: 'values.confirmed_at' },
       ],
       output(sources: SourceItem[]) {
-        // Both submitted payment and real receipt may have a confirmation timestamp.
         const opened = sources.find(
           (source) =>
             typeof source.value === 'string' &&

@@ -62,8 +62,6 @@ export const initialStatus = (projection: Projection): PersistenceState => {
   return { kind: persistedRevision === revision ? 'persisted' : 'queued' };
 };
 
-// Runtime owns the debounce and writes. This observer only accepts events for
-// the current binding, including when a status read races a live notification.
 const observe = fromCallback<Event, Binding>(({ input, sendBack }) => {
   const { projection, handle } = input;
   const api = window.evidenceAPI.projects;
@@ -95,10 +93,8 @@ const observe = fromCallback<Event, Binding>(({ input, sendBack }) => {
     if (event.sessionId !== handle) return;
     if (event.type === 'disconnected') sendBack({ type: 'DISCONNECT', handle });
     else if (event.type === 'closeCancelled') {
-      // A write may have reached Runtime while its snapshot was refused.
       const revision = projection.client.revision();
       void projection.refresh().then(() => {
-        // A changed document has already triggered its own status read.
         if (
           projection.handle === handle &&
           projection.client.revision() === revision
@@ -108,7 +104,6 @@ const observe = fromCallback<Event, Binding>(({ input, sendBack }) => {
     } else void projection.notify(event.seq, event.revision).catch(failed);
   });
   read();
-  // Cover the gap between the opening snapshot and subscription.
   void projection.refresh().catch(failed);
   return () => {
     offRuntime();

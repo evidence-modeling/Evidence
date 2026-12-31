@@ -1,14 +1,3 @@
-/**
- * Fixture reader for the model-core specs.
- *
- * The production reader lives in `@evidence/model-io`. Keeping it
- * out of this package is the point of the split: `evidence-model-core` stays
- * free of `node:fs` so the renderer can import it. The specs still assert
- * against real source trees, so this test-only mirror walks a fixture root the
- * same way and hands the files to the pure parser in this package.
- *
- * Test-only: `tests/` is included by `tsconfig.spec.json` and never built.
- */
 import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
@@ -51,7 +40,6 @@ async function collectFiles(
   return files;
 }
 
-/** Every source file under a fixture model root, manifest first. */
 async function readModelRootFiles(root: string): Promise<ModelSourceFile[]> {
   const files: ModelSourceFile[] = [];
   try {
@@ -72,7 +60,6 @@ async function readModelRootFiles(root: string): Promise<ModelSourceFile[]> {
   return files;
 }
 
-/** Every file under a fixture model root, with its bytes. */
 export async function readModelRootBytes(root: string) {
   const files = [];
   const paths = (await collectFiles(root)).sort((a, b) => a.localeCompare(b));
@@ -84,7 +71,6 @@ export async function readModelRootBytes(root: string) {
   return files;
 }
 
-/** `sha256:...` over the sorted `path → sha256(bytes)` map. */
 export const modelDigestOf = (
   files: readonly { path: string; content: string | Buffer }[],
 ): string => {
@@ -105,7 +91,6 @@ export const modelDigestOf = (
   return `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`;
 };
 
-/** Reads a fixture model root and reports source issues. */
 export async function readModelRoot(
   root: string,
 ): Promise<ModelSourceParseResult & { files: ModelSourceFile[] }> {

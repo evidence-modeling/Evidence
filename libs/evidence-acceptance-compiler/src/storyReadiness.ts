@@ -130,7 +130,6 @@ function hasCausalOrder(story: BoundStoryFlow, limit: number): boolean {
   return true;
 }
 
-/** Compile a self-contained prefix so captures, observations and polling exclude the suffix. */
 export function compileStoryPrefix(
   story: BoundStoryFlow,
   compile: (slice: BoundStoryFlow) => ReturnType<typeof projectStory>,
@@ -150,7 +149,6 @@ export function compileStoryPrefix(
     const causal = [{ stepRef: source.ref, entityRef: entityId }];
     for (const stepRef of bindings.causalRefs(source)) {
       const entityRef = bindings.entityOf(stepRef);
-      // The compiler evaluates the current receipt, not earlier receipts of its type.
       if (entityRef && entityRef !== entityId)
         causal.push({ stepRef, entityRef });
     }
@@ -201,7 +199,6 @@ export function compileStoryPrefix(
         for (const field of route.serviceValues) {
           if (!field.required || field.capability) continue;
           const origin = graph.attribute(route.entityRef, field.name)?.source;
-          // Participant subjects can also be supplied as instance IDs in the body.
           if (
             isAttributeSourceReference(origin) &&
             graph.getEntity(origin.entityRef)?.category === 'evidence' &&
@@ -214,7 +211,6 @@ export function compileStoryPrefix(
             );
         }
       }
-      // Check rule bindings without evaluating CEL against missing or invented samples.
       if (route.derived.length) {
         for (const field of route.derived) {
           const rule = resolveDerivationRule(graph, route, field);
@@ -255,7 +251,6 @@ export function compileStoryPrefix(
     }
     if (!source.asOf && !step.slot)
       add('missing_as_of', '尚未设定本步模拟演练时点（asOf）。');
-    // Report sample gaps even when an earlier step prevents rule evaluation.
     for (const { kind, name, message } of storyStepValueIssues(
       graph,
       entityId,
@@ -271,8 +266,6 @@ export function compileStoryPrefix(
   let compiledPrefixLength = story.template ? limit : 0;
   let failure: { error: unknown } | undefined;
   if (!story.template && limit > 0) {
-    // With unique, backward dependencies, any failed prefix stays failed when extended.
-    // Keep sequential trials for unresolved or non-causal draft data.
     const causal = hasCausalOrder(story, limit);
     let upper = limit + 1;
     let candidate = causal ? limit : 1;

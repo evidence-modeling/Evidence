@@ -324,7 +324,7 @@ export function gradeDraftReview(
       return false;
     const [submittedValue] = submittedCount;
     const [qualifiedValue] = qualifiedCount;
-    if (qualifiedValue! >= submittedValue!) return false; // The sample must exercise the choice.
+    if (qualifiedValue! >= submittedValue!) return false;
     return assumptions.some((item) => {
       const basis = billingBasis(settlement, item, matches);
       return (
@@ -379,9 +379,6 @@ export function gradeDraftReview(
         'expected a settlement linked to the inspection report and a billed quantity consistent with the open submitted-count versus qualified-count choice';
       break;
     case 'acceptance':
-      // The acceptanceReview grader checks the actual delivery-to-acceptance
-      // clock and the open version/override choices. Check the linked invoice
-      // and payment here rather than inferring fulfillment from prose.
       satisfied = traces.some(
         (trace) =>
           !trace.composed &&

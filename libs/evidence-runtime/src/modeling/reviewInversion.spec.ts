@@ -76,7 +76,6 @@ async function runReview(
     ),
   );
   if (extractDirect) {
-    // Start with an old direct reference alongside the adopted receipt slot.
     const receive = document.relationships.find(
       ({ id }) =>
         id === 'relation.confirmation.subscription-payment-role.payment-proof',
@@ -164,8 +163,6 @@ async function runReview(
 }
 
 it('publishes a new cross-contract receipt on the existing socket only after one business approval and undoes it in one checkpoint', async () => {
-  // The selected receiving story is a fragment; the original prepaid composition
-  // already binds its socket and replays without this proposed provider.
   const { before, editor, events, originalDigest, response, root, workbench } =
     await runReview(variant);
   expect(response).toMatchObject({
@@ -247,7 +244,6 @@ it('publishes a new cross-contract receipt on the existing socket only after one
     ({ code }) => code === 'rehearsal.replay',
   );
   expect(replayChecks.filter(({ passed }) => !passed)).toEqual([]);
-  // The named compositions verified above and the provider story must also replay after saving.
   expect(replayChecks.length).toBeGreaterThanOrEqual(6);
   expect(events.at(-1)).toMatchObject({ kind: 'task.finished', saved: true });
   expect(editor.snapshot().checkpoints.map(({ turnId }) => turnId)).toEqual([
@@ -291,7 +287,6 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       }),
     ]),
   );
-  // A new provider and its composition must not rewrite any authored original.
   expect(saved.stories).toEqual(
     expect.arrayContaining(before.document.stories),
   );
@@ -343,8 +338,6 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       gaps: [],
     });
     if (replay.status !== 'ok') throw Error(`Cannot replay ${title}`);
-    // A mixed assembly includes the domain prerequisite and returns complete
-    // operation results. Compare the same issued and received fields in both.
     const fields = replay.sources.flatMap((source) =>
       source.field === 'result' && isRecord(source.value)
         ? Object.entries(source.value).map(([name, value]) => ({

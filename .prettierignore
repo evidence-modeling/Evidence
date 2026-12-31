@@ -1,4 +1,3 @@
-# Add files here to ignore them from prettier formatting
 /dist
 /coverage
 **/.vitepress/cache
@@ -8,11 +7,9 @@
 package-lock.json
 pnpm-lock.yaml
 
-# Local environment files
 .env
 .env.*
 
-# Maintained by their generators/installers, not by Prettier.
 /.agents/skills/
 /openwiki/
 /libs/evidence-acceptance-compiler/schemas/
@@ -22,7 +19,6 @@ pnpm-lock.yaml
 /libs/evidence-model-core/schemas/
 /libs/evidence-schema/schemas/
 
-# Evidence exports are verified against their renderers (including byte digests).
 **/.evidence/api/generated/
 **/.evidence/fm/generated/
 **/.evidence/delivery/
@@ -40,8 +36,6 @@ pnpm-lock.yaml
 **/.github/workflows/evidence-*.yml
 /libs/evidence-api/tests/fixtures/full-lifecycle/openapi.json
 
-# Published Scalar distribution and license are verified byte for byte.
 /libs/evidence-delivery-pipeline/scalar/
 
-# Nx scratch state
 .nx/self-healing

@@ -21,7 +21,6 @@ function hasRepeatedName(
   );
 }
 
-/** Validate direct declarations before combining references and rule reads. */
 export const inspectAttributeSources = (model: DomainModelDocument) => {
   const entities = new Map<string, DomainModelDocument['entities'][number]>();
   const repeatedEntities = new Set<string>();
@@ -55,8 +54,6 @@ export const inspectAttributeSources = (model: DomainModelDocument) => {
         ambiguous.add(path);
       names.add(attribute.name);
       const source = attribute.source;
-      // Undeclared key inputs owe a decision only on carriers that require it.
-      // Ordinary inputs, signing terms, business clocks and quotes are roots.
       if (source === undefined) {
         if (
           attribute.keyData &&
@@ -66,7 +63,6 @@ export const inspectAttributeSources = (model: DomainModelDocument) => {
           unresolved.add(path);
         continue;
       }
-      // Syntax errors are reported by document validation, not lineage analysis.
       if (source === null || typeof source !== 'object') continue;
       if (source.kind === 'reference') {
         const provider = entities.get(source.entityRef);

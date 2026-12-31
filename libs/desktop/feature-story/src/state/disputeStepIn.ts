@@ -30,8 +30,6 @@ export function reviewStepIn<Step extends Occurrence>(
   );
 }
 
-/** A field dispute has exactly one anchor. Evidence links are ordered, but
- * two calls to the same definition are never ordered alternatives. */
 export function disputeStepIn<Step extends Occurrence>(
   steps: readonly Step[],
   { fieldTarget, evidenceChain }: DisputePlayback,

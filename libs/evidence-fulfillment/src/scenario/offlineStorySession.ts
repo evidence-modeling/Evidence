@@ -55,11 +55,8 @@ export interface OfflineStepEffects {
   dispatchedTransitions?: readonly RequestTransition[];
 }
 export interface RehearsalSeed extends StoryExecutionInstance {
-  /** Direct parent for a nested domain resource. */
   parentId?: string;
-  /** Existing owner identity, not a role ID. */
   owner?: string;
-  /** Explicit recorded evidence metadata; never inferred from the story's assertions. */
   evidence?: Pick<
     EvidenceFactSeed,
     | 'emittedAt'
@@ -72,36 +69,28 @@ export interface RehearsalSeed extends StoryExecutionInstance {
 
 export interface OfflineStoryOptions {
   collectDomainRules?: boolean;
-  /** Use the projected operation's caller set when rehearsing HTTP acceptance. */
   canRead?: (context: StoryOperationContext) => boolean;
-  /** A trusted principal resolver takes precedence over all story and slot inputs. */
   actorForStep?: (
     context: StoryOperationContext,
     roleRef: string,
   ) => string | undefined;
-  /** Acceptance adapters share transport slots across roles unless a real party was bound. */
   useActorSlots?: boolean;
-  /** Observe the predecessor's available actions before dispatch mutates its state. */
   beforeIssue?: (
     context: StoryOperationContext,
     command: DispatchCommand,
     runtime: FulfillmentRuntime,
     delivery: DeliverySource,
   ) => void;
-  /** Trial a resource write on the live prefix, or on an isolated replay through
-   * an earlier scene#step (null selects only seeds). Never commit the trial. */
   beforeDomainWrite?: (
     context: StoryOperationContext,
     preview: (inputs?: Values, through?: string | null) => AggregateResult,
   ) => void;
   inputs?: Readonly<Record<string, RehearsalSeed>>;
-  /** Additional existing records, including parents and candidates for list queries. */
   seeds?: readonly RehearsalSeed[];
   actors?: Readonly<Record<string, string>>;
   sceneActors?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   asOf?: string;
   capabilities?: RuntimePorts['capabilities'];
-  /** Host-only additional check for simulated entitlement reads. Cannot override a denial. */
   authorizeEntitlement?: (request: {
     simulation?: { modelId: string; storyId: string };
     actorRef: string;
@@ -226,8 +215,6 @@ export function createOfflineStorySession(
   const addresses = new Map<string, readonly string[]>();
   const owners = new Map<string, string>();
   const created = new Set<string>();
-  // Planner cells follow updates. A delivery receipt additionally needs the
-  // specific write occurrence named by the scene, not a refreshed older alias.
   const currentWrite = new Map<string, string>();
   const readOrigin = new Map<string, string>();
   function origin({ scene }: StoryOperationContext, ref: string) {
@@ -269,7 +256,6 @@ export function createOfflineStorySession(
     if (cast?.size === 1) return cast.values().next().value;
     const candidates = new Set(
       Object.values(inputs)
-        // The object being addressed (or presented as a grant) is not a credential.
         .filter(
           (input) =>
             input.id !== context.target?.id &&
@@ -309,7 +295,7 @@ export function createOfflineStorySession(
   function publishDomain(ref: StoryExecutionInstance): void {
     const current = get(ref);
     const address = addresses.get(ref.id);
-    if (!address) return; // A participant already stored as a domain fact, or immutable evidence.
+    if (!address) return;
     const parentId = address.at(-2);
     if (parentId) {
       const parentType = aggregate.nodeOf(ref.type)!.parentRef!;
@@ -417,7 +403,7 @@ export function createOfflineStorySession(
     const { step, entitlement, inputs } = context;
     if (!('scope' in step) || step.scope === 'public') return true;
     if (step.scope === 'own') {
-      if (addresses.has(value.id)) return true; // The aggregate checked its root owner.
+      if (addresses.has(value.id)) return true;
       const owner = owners.get(value.id);
       if (owner) return owner === actor;
       return fulfillment
@@ -522,7 +508,6 @@ export function createOfflineStorySession(
       actingRoleRef: role,
       actor: actor ?? '',
       scope: step.scope,
-      // The synthetic fixture epoch is not evidence for a time-limited grant.
       asOf: step.asOf ?? options.asOf,
       entitlement:
         entitlement && right
@@ -941,7 +926,6 @@ export function createOfflineStorySession(
       aggregate.preview({
         ...command,
         values: { ...values, ...inputs },
-        // Aggregate preview still asks for a creation ID. Do not spend one.
         injectedInstanceId:
           step.operation === 'create'
             ? generateId(graph.getEntity(type)!.key, false)
@@ -952,8 +936,6 @@ export function createOfflineStorySession(
       if (through === undefined) return preview(inputs);
       if (through !== null && !history!.has(through))
         return fail('step_unavailable', `找不到前置步骤 '${through}'。`);
-      // Re-read facts and aggregate versions at the selected boundary. In
-      // particular, a later update to a bound instance must not leak back.
       const trial = createOfflineStorySession(
         model,
         { ...options, beforeDomainWrite: undefined, beforeIssue: undefined },

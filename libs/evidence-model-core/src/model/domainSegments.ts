@@ -1,4 +1,3 @@
-/** The last dotted part of a business key, lower-cased and safe inside a path. */
 export const rawSegmentOf = (entityKey: string): string => {
   const last = entityKey.split('.').at(-1) ?? entityKey;
   const folded = last
@@ -9,7 +8,6 @@ export const rawSegmentOf = (entityKey: string): string => {
   return folded === '' ? 'resource' : folded;
 };
 
-/** English business nouns keep their model spelling, with only the final word pluralized. */
 export const pluralSegmentOf = (entityKey: string): string => {
   const segment = rawSegmentOf(entityKey);
   const irregular: Record<string, string> = {

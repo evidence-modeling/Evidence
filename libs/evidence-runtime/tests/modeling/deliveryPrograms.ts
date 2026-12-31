@@ -1,4 +1,3 @@
-// Authored simulations. No service response or derived amount is supplied by a story.
 export const course = `const d = Context("在线课堂",{kind:"domain"})
 const course = Product("摄影入门",{domain:d})
 const school = Party("课堂平台",{domain:d})

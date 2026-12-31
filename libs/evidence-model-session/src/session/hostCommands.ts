@@ -11,7 +11,6 @@ import type { OperatorResult } from '../mutations/operators.js';
 import { applyAdministrativeCommand } from './administrativeCommands.js';
 import { applyGraphCommand } from './graphCommands.js';
 
-/** Host-only commands run on the same isolated draft, never through dispatch. */
 export function applyHostCommand(
   draft: DomainModelDocument,
   command: HostCommand,

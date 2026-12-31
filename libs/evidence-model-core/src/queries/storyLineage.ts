@@ -157,7 +157,6 @@ export interface StoryStepInput {
   timeRole?: AttributeAST['timeRole'];
 }
 
-/** Caller facts, not the service clock, computed outputs, or instance identity. */
 export function deriveStoryStepInputs(
   entity: EntityAST,
   rules: readonly RuleAST[],
@@ -230,8 +229,6 @@ interface ObservationGraph {
   outgoing(ref: string): readonly RelationshipAST[];
 }
 
-/** An attached receipt has no command of its own. Observe the upstream
- * operation on the consuming confirmation, using the confirmation's alias. */
 export function storyCapabilitySource(
   entity: EntityAST | undefined,
   field: AttributeAST,
@@ -282,9 +279,6 @@ export function storyCapabilitySource(
   return undefined;
 }
 
-/** Observed IDs and capability results simulate the service, never the caller.
- * Unlike derived and referenced fields, these observations cannot be recomputed.
- */
 export function storyStepObservations(
   entity: EntityAST,
   rules: readonly RuleAST[],
@@ -387,7 +381,6 @@ export function storyRehearsalValues(
   return values;
 }
 
-/** A cross-contract remedy must consume an actual, reachable branch receipt. */
 export function missingRemedyEvidence(
   owner: IssueFacts,
   edge: StoryPrerequisite,
@@ -474,7 +467,6 @@ function dependencies(story: IssueFacts): StoryPrerequisite[] {
   ];
 }
 
-/** Edges point from a required story to its dependent; unknown nodes remain visible. */
 export function buildStoryDependencyGraph(stories: Iterable<IssueFacts>) {
   const graph = new DirectedGraph({ allowSelfLoops: true });
   for (const story of stories) {
@@ -496,7 +488,6 @@ interface StoryInstance {
   overrides?: StoryInstanceOverrides;
 }
 
-/** An explicit alias creates an isolated replay of the entire dependency subtree. */
 export function storyLineage(
   stories: ReadonlyMap<string, IssueFacts>,
   storyId: string,
@@ -504,8 +495,6 @@ export function storyLineage(
   overrideResolver?: OverrideResolver,
   remedyEntities?: ReadonlyMap<string, EntityAST>,
 ): { steps: OwnedStoryStep[]; fixtures: OwnedStoryFixture[] } {
-  // Discover the effective graph before expanding aliases. A replacement may
-  // introduce a cycle or make an entire default subtree unreachable.
   const resolved = new Map<string, ResolvedPrerequisite[]>();
   const redirects = new Map<string, Map<string, string>>();
   const reachable = new DirectedGraph();
@@ -519,7 +508,6 @@ export function storyLineage(
       ? edges.map((edge) => overrideResolver(id, edge))
       : edges;
     resolved.set(id, prerequisites);
-    // A replacement channel can publish the same terminal fact under a new ID.
     for (const [index, edge] of prerequisites.entries()) {
       const original = edges[index]!;
       if (
@@ -658,8 +646,6 @@ export function storyLineage(
       prerequisiteAlias,
       overrides,
     } = graph.getNodeAttributes(id);
-    // Check only the chosen providers and the part of this instance actually
-    // replayed. An unused default or a citation beyond the cutoff cannot count.
     if (remedyEntities && story.kind === 'primary') {
       for (const [index, edge] of resolved.get(story.id)!.entries()) {
         const error = missingRemedyEvidence(
@@ -697,7 +683,6 @@ export function storyLineage(
     const replayInputsChanged =
       hasSampleOverrides ||
       overriddenSteps.some(({ asOf }) => asOf !== undefined);
-    // New sample values may describe different actors. Clock edits keep the cast.
     const cast =
       overrides?.cast ?? (hasSampleOverrides ? undefined : story.cast);
     for (const step of ordered) {

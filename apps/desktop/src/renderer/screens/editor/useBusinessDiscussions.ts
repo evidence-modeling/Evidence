@@ -19,20 +19,18 @@ const workspaceKey = (rootPath: string, modelId: string) =>
 function readDecisions(key: string): StoredDecision[] | undefined {
   try {
     const entries: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    if (Array.isArray(entries)) {
-      return entries.filter(
-        (entry): entry is StoredDecision =>
-          entry &&
-          typeof entry.id === 'string' &&
-          typeof entry.fingerprint === 'string' &&
-          (entry.decision === 'later' || entry.decision === 'answered') &&
-          (entry.text === undefined || typeof entry.text === 'string'),
-      );
-    }
+    if (!Array.isArray(entries)) return undefined;
+    return entries.filter(
+      (entry): entry is StoredDecision =>
+        entry &&
+        typeof entry.id === 'string' &&
+        typeof entry.fingerprint === 'string' &&
+        (entry.decision === 'later' || entry.decision === 'answered') &&
+        (entry.text === undefined || typeof entry.text === 'string'),
+    );
   } catch {
-    // Discussion history is independent of the model and may be unavailable.
+    return undefined;
   }
-  return undefined;
 }
 
 function matches(a: QuestionIdentity, b: QuestionIdentity) {
@@ -250,7 +248,6 @@ export function useBusinessDiscussions(
     later,
     answered,
     active,
-    // Reclassified checks can show the previous text, never use it as model evidence.
     history: decisions,
     activeConflict:
       !!active &&

@@ -3,7 +3,6 @@ import { equalJsonData, type Assumption } from '@evidence/schema';
 import { Badge, Button, WorkbenchDialog } from '@evidence/desktop-ui-kit';
 import type { EditorSessionState } from '../../state/useEditorSession';
 
-/** A project-level decision need not have a step in the story reader. */
 export function DeliveryAssumptionDialog({
   item,
   revision,

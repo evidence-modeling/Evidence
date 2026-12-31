@@ -28,7 +28,6 @@ export function ChainIoSplit({
   useLayoutEffect(() => {
     const element = split.current;
     if (!element) return;
-    // The panel primitive takes percentages, but its content needs a pixel floor.
     const measure = () => {
       const height = element.clientHeight - handlePx;
       if (height > 0)

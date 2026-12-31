@@ -147,7 +147,6 @@ interface ProjectionOptions extends StoryExecutionInputs {
   sourcePaths?: ReadonlyMap<string, string>;
 }
 
-/** Reproduce the executable inputs without rendering or reading any project files. */
 export async function projectDeliverables(
   model: DomainModelDocument,
   options: ProjectionOptions,
@@ -223,7 +222,6 @@ export async function projectDeliverables(
   };
 }
 
-/** Use the same contract projection for live queries and staged publication. */
 export async function projectWorkspaceImplementation(
   model: DomainModelDocument,
   options: Pick<
@@ -259,7 +257,6 @@ export async function projectWorkspaceImplementation(
       };
 }
 
-/** Query a captured authoring snapshot with the workspace's effective policy. */
 export async function queryWorkspaceImplementation(
   rootPath: string,
   model: DomainModelDocument,
@@ -292,19 +289,16 @@ function matchingPublishedOpenApi(
       current,
       effectiveConfig.delivery,
     );
-    if (
-      existingRelease.bytes.equals(
-        Buffer.from(openApiFile(withRetiredOperations).content),
-      )
+    return existingRelease.bytes.equals(
+      Buffer.from(openApiFile(withRetiredOperations).content),
     )
-      return withRetiredOperations;
+      ? withRetiredOperations
+      : undefined;
   } catch {
-    // A release that would require removal approval cannot supply current links.
+    return undefined;
   }
-  return undefined;
 }
 
-/** Compile everything before the caller atomically publishes a single output tree. */
 export async function renderDeliverables(
   model: DomainModelDocument,
   options: ProjectionOptions & {

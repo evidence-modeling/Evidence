@@ -147,8 +147,6 @@ export function useDeliverySheetNavigation({
     restorePosition,
   });
   useLayoutEffect(() => {
-    // The editor mounts the sheet before the user has selected a story.
-    // Seed both browsers on the first open, then preserve their independent state.
     if (previousSession.current === session && (!open || opened.current))
       return;
     opened.current = open;

@@ -71,7 +71,6 @@ export function bindKeyDataSourceMutator(
     const entities = new Map(
       draft.entities.map((entity) => [entity.id, entity]),
     );
-    // Validate the replacement before removing any existing derivation rule.
     const issue = validateAttributeSource(
       evidence,
       {
@@ -98,7 +97,6 @@ export function bindKeyDataSourceMutator(
     return { createdIds: [] };
   }
 
-  // A concise formula keeps the identity, bindings and metadata of a saved rule.
   const graph = createDomainGraph(draft);
   const rule = graph.derivationRule(evidenceRef, attribute);
   if (
@@ -108,7 +106,6 @@ export function bindKeyDataSourceMutator(
       rule.target.attribute !== attribute)
   )
     fail('attribute.source', '已有派生规则与当前字段不匹配，请先核对来源。');
-  // In-progress models may already owe other source decisions. Reject only errors this edit introduces.
   const existingErrors = new Set(analyzeTraceability(draft).errors);
   const createdIds: string[] = [];
   const bindRule = (

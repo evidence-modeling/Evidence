@@ -89,8 +89,6 @@ beforeAll(async () => {
 
 function readOrderTotals(input: unknown) {
   const original = validateAcceptancePlan(input);
-  // A reader needs no HTTP response, tool scripting, or release directory to
-  // resolve distinct occurrences and their expected business values.
   return examples.map(({ id }) => {
     const { obligationId, assertion, origin, occurrenceId, operationId } = [
       ...iterateObligations(original),
@@ -958,7 +956,6 @@ it.each([
         const { self } = created._links;
         if (fragmentedSelf) self.href += '#fragment';
         if (malformedLocation) {
-          // A valid escape for an incomplete UTF-8 sequence isolates ID decoding.
           self.href = self.href.replace(/[^/]+$/, '%C3');
         }
         if (invalidLocationEscape) self.href += '?bad=%ZZ';
@@ -1368,7 +1365,6 @@ it('runs a published payment plan and its HTTP defenses after reading the Bruno 
       ...authProfiles,
       primary: {
         ...authProfiles.primary,
-        // The generated forbidden-role case reuses a valid actor with the wrong role header.
         'role.unauthorized': Object.values(authProfiles.primary)[0]!,
       },
     },

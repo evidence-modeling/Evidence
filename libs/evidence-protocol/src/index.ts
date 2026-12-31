@@ -68,7 +68,6 @@ const path = z
   .min(1)
   .max(32768)
   .refine((s) => !s.includes('\0'));
-// Debugging also targets loopback, private IPs and service names without a public suffix.
 const target = z
   .string()
   .max(2048)

@@ -97,8 +97,6 @@ function scalar(value: unknown) {
   return undefined;
 }
 
-/** Only the authorized response page is projected. Opaque references resolve
- * against its own snapshot, never a later revision or the model's prose. */
 export function describeRead(
   request: ModelingRequest,
   result: Result,
@@ -404,7 +402,6 @@ export function describeRead(
   }
 }
 
-/** A checked command list describes one candidate transaction, not N saves. */
 export function describePlan(
   plan: AuthoringPlan,
   before: Document,

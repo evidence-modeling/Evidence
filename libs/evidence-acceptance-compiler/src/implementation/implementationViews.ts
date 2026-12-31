@@ -130,7 +130,6 @@ function projectInteraction(
   };
 }
 
-/** A gap with specific references follows those references even when it also names a shared parent. */
 function gapFilter(
   scopes: readonly {
     known: ReadonlySet<string>;
@@ -233,7 +232,6 @@ function ruleEvidence(
   return data.rules.filter(({ id }) => refs.has(id));
 }
 
-/** Select implementation and acceptance evidence using the captured model and exact call identities. */
 export function implementationView(
   context: ImplementationContext,
   { target, audience = 'full' }: ImplementationQuery,
@@ -376,7 +374,6 @@ export function implementationView(
   const cardInteractionIds = new Set(
     data.interactions.map(({ interactionId }) => interactionId),
   );
-  // Only gap references need classification; unrelated prefixes need not be expanded.
   for (const { gaps } of [plan, ...cardTasks]) {
     for (const { refs } of gaps) {
       for (const ref of refs) {
@@ -421,7 +418,6 @@ export function implementationView(
     (task) =>
       audience === 'full' || task.responsibility === responsibility[audience],
   );
-  // Keep the task ID as the reference to its complete assignment in the plan.
   const projectedTasks = wholeCard
     ? tasks
     : tasks.map((task) => ({

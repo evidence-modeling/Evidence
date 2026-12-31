@@ -132,7 +132,6 @@ it('preserves matching files across a swap and rejects a modified staged inode',
         const stage = readdirSync(root).find((name) =>
           name.startsWith('.release.stage-'),
         )!;
-        // Replace just the staged path, leaving the original tree unchanged.
         const staged = path.join(root, stage, 'nested/file');
         rmSync(staged);
         writeFileSync(staged, 'unexpected');

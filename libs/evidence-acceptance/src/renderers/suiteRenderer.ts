@@ -22,7 +22,6 @@ export function renderAcceptanceManifest(plan: AcceptancePlan): string {
   return `${compactCanonicalJson(serializeAcceptancePlan(plan))}\n`;
 }
 
-/** Publish the native plan; only project the collection when explicitly selected. */
 export function renderAcceptancePlan(
   input: AcceptancePlan | PublishedAcceptancePlan,
   {

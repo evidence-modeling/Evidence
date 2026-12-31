@@ -15,9 +15,7 @@ const atoms = new Set<string>(CEL_SYNTAX_VOCABULARY.atoms);
 const types = new Set<string>(VALUE_TYPE_NAMES);
 
 export interface CelParserState {
-  /** Quote character while inside a string literal, null otherwise. */
   quote: string | null;
-  /** True right after a dot, so the next identifier is a member read. */
   afterDot: boolean;
 }
 
@@ -37,13 +35,6 @@ const readString = (stream: StringStream, state: CelParserState): void => {
   }
 };
 
-/**
- * Tokenises enough CEL to colour it and to point at member reads.
- *
- * It is a stream parser, not a grammar: the authority on whether an expression
- * holds is `analyzeCelExpression` plus the sensor engine, and this only mirrors
- * their vocabulary so the picture matches the verdict.
- */
 export const celStreamParser: StreamParser<CelParserState> = {
   name: 'cel',
   startState: () => ({ quote: null, afterDot: false }),
@@ -130,13 +121,6 @@ export const celStreamParser: StreamParser<CelParserState> = {
 
 export const celLanguage = StreamLanguage.define(celStreamParser);
 
-/**
- * A light palette that matches the inspector's ink and accent colours.
- *
- * The modeler reads formulas beside contracts, so the code block stays quiet:
- * keywords and aliases carry the structure, and nothing is louder than a
- * blocking finding.
- */
 export const celHighlightStyle = HighlightStyle.define([
   { tag: tags.keyword, color: 'var(--color-code-keyword)', fontWeight: '600' },
   { tag: tags.operator, color: 'var(--color-destructive)' },

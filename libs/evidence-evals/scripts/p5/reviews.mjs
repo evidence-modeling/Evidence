@@ -23,7 +23,6 @@ export function prepareReviews(trials, directory) {
     const prompt = row.prompt.raw;
     if (prompt !== request && !prompt.startsWith(request + '\n\n'))
       throw new Error('Unexpected frozen prompt for ' + caseId);
-    // File-backed vars may contain personal paths. Use only the rendered material.
     const material = prompt.slice(request.length + 2) || undefined;
     mapping.push({ id, suite, caseId, repeatIndex, answerSha: sha256(answer) });
     return { id, request, material, example, answer };
@@ -65,7 +64,6 @@ function checkDecision(vote, id, answer) {
     throw new Error('Invalid decision or excerpt for ' + id);
 }
 
-// Re-derive the label at ingestion. Never trust an edited summary or array order.
 function resolveVotes({ id, votes, adjudication }, answer) {
   if (!filled(id) || !Array.isArray(votes) || votes.length !== 2)
     throw new Error('Expected two independent reviews for ' + id);
@@ -135,7 +133,6 @@ export function validateReviews(trials, reviews) {
     if (!review || typeof review.pass !== 'boolean')
       throw new Error('Unresolved or missing review: ' + key(trial));
     byTrial.delete(key(trial));
-    // Preserve pre-C4 human-only files.
     if (review.source === undefined && !('votes' in review)) {
       if (!filled(review.reviewer) || !filled(review.reason))
         throw new Error('Missing human reviewer or reason: ' + key(trial));

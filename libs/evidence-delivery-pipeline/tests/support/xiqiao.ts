@@ -60,11 +60,8 @@ function isCreation(
   return step.operation.action === 'create';
 }
 
-/** Bind the design's symbolic resource names, keeping story, scene and step identities. */
 function linkedSources(): Story[] {
   const stories = structuredClone(xiqiao);
-  // A request and its confirmation cannot have the same responsible party.
-  // The buyer pays, the platform confirms receipt; the buyer requests access.
   const purchase = stories.find(({ id }) => id === 'purchase')!;
   const steps = purchase.scenes[0]!.steps;
   const paid = steps.find(({ id }) => id === 'paid');

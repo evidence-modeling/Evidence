@@ -1,7 +1,6 @@
 import type { DeliveryCapabilityRequirement } from '../delivery/capabilities.js';
 import type { CapabilityCallResult } from '../runtime/types.js';
 
-/** Each observed output belongs to the operation that produced it, including output aliases. */
 export function exampleCapabilityResults(
   contracts: readonly DeliveryCapabilityRequirement[],
   values: Readonly<Record<string, unknown>>,

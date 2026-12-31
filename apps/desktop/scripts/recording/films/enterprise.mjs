@@ -1,4 +1,3 @@
-// The editorial copy and media approvals are local inputs, not part of the cut.
 const groups = [
   ['intro', 'graphic', 'i1 i2 i3'],
   ['draft', 'ai', 'd1 d2 d3'],

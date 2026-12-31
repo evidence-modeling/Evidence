@@ -43,7 +43,7 @@ export function ChainAddressBar({
   const parentLabel =
     parent && `${parent.method} ${entityLabel(parent.entityId)}`;
   const prefix = stepsThrough(chain.snapshot?.steps ?? [], step.ref);
-  prefix.pop(); // The selected step is the target, not a prerequisite.
+  prefix.pop();
   const role = chain.roleOf(step);
   const roleLabel =
     step.allowedRoles.find(({ ref }) => ref === role)?.label ?? '无需角色';

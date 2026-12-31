@@ -225,8 +225,6 @@ export function createFulfillmentRequestTransitions(
           matchedRuleRefs: [],
         },
       ] satisfies RequestTransition[];
-    // At equality an explicit clock predicate decides whether the window
-    // has closed. Implicit timeouts still start strictly after the deadline.
     const eligible = elapsed === 0 ? rules.filter(ruleReadsClock) : rules;
     return decisions(request, eligible, asOf, outcomes);
   }

@@ -200,7 +200,6 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
       const newRef = 'finance-requests#request';
       const oldInstance = storyStepInstanceId(oldRef, {});
       const newInstance = storyStepInstanceId(newRef, {});
-      // The typed provenance moves with the request. Values and conclusions must not.
       const expected = JSON.stringify(before, (key, value: unknown) => {
         if (key === 'storyId' && value === rename.source.id)
           return rename.newId;

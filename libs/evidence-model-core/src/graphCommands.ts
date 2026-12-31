@@ -83,9 +83,7 @@ type FieldSourceDecision =
     }
   | { kind: 'expression'; expression: string };
 
-/** Host-only graph edits. Entity references accept UUIDs or model-wide business keys. */
 export type GraphCommand =
-  // Upserts resolve references against the whole batch, not one item at a time.
   | ({ op: 'merge_entities' } & z.input<typeof MergeEntitiesSchema>)
   | ({ op: 'merge_relationships' } & z.output<
       typeof UpsertRelationshipsInputSchema

@@ -3,12 +3,10 @@ import type { DomainModelDocument, RuleAST } from '@evidence/schema';
 import { createCelEnvironment } from '../engine/environment.js';
 import { CEL_TYPE_NAMES } from '../values/codec.js';
 
-/** Type-check against the authored aliases, including element types in CEL macros. */
 export function analyzeRule(
   model: Pick<DomainModelDocument, 'entities'>,
   rule: Pick<RuleAST, 'bindings' | 'expression' | 'resultType' | 'trigger'>,
 ): string | undefined {
-  // Entities and money are JSON records and can contain values of different types.
   const env = createCelEnvironment({ homogeneousAggregateLiterals: false });
   const writing =
     rule.trigger?.event === 'before_write' ||
@@ -42,7 +40,6 @@ export function analyzeRule(
             CEL_TYPE_NAMES[attribute.valueType ?? 'dynamic'],
           ]),
         );
-        // This environment only checks declarations. Values at runtime are plain JSON objects.
         env.registerType(name, { ctor: class {}, fields });
         env.registerOperator(`string in ${name}: bool`, (key, record) =>
           Object.hasOwn(record, key),

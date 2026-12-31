@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/elements-reasoning.json
 import { useEffect, useLayoutEffect } from 'react';
 
 const hasWindow =

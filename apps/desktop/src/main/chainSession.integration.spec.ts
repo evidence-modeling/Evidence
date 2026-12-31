@@ -98,7 +98,6 @@ it.each(['close', 'disconnect', 'lost response', 'missing profile'] as const)(
             params.type === 'failed' ||
             params.type === 'cancelled')
         ) {
-          // Deliver the old task's actual terminal event after the new invocation subscribes.
           oldEvent = params;
           return;
         }
@@ -281,7 +280,6 @@ it.each(['close', 'disconnect', 'lost response', 'missing profile'] as const)(
         }),
       );
       expect(result.current.chain.busy).toBe(true);
-      // Simulate the Desktop transport dropping with a completed receipt in transit.
       await act(async () => publish({ type: 'disconnected', sessionId }));
       expect(listeners.size).toBe(1);
       agent.bind(rootPath, sessionId, revision);

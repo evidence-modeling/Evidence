@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/follow-up-suggestions.json
 'use client';
 
 import {

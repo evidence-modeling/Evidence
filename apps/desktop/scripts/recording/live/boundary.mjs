@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { operationsOf } from '../runtime/sources.mjs';
 
-// Studio materializes these schema defaults on the first save.
 export function normalizedFacts(files) {
   const result = structuredClone(files);
   for (const item of Object.values(result)) {

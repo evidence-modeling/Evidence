@@ -18,7 +18,6 @@ export const verificationTone = {
 
 export function verificationStatus(run: StoryRehearsal): Status {
   if (run.status !== 'passed') return run.status;
-  // Every occurrence must have an observation, including expected refusals and deletes.
   return run.passed &&
     !run.gaps.length &&
     run.steps.length > 0 &&
@@ -49,8 +48,6 @@ export function modelingVerificationStatus(run: {
     !run.firstFailure
   )
     return 'passed';
-  // Retained receipts may only have the old boolean. Missing inputs and failed
-  // assertions can share a gap code, so do not infer a failure from it.
   return run.totalCount === 0 && run.gaps?.[0]?.code === 'no_steps'
     ? 'narrative_only'
     : 'incomplete';

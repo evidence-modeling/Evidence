@@ -1,4 +1,3 @@
-/** Browser-safe acceptance compilation: no I/O, HTTP runner or native diff. */
 export {
   negativeDefensesOf,
   acceptanceReviewOf,

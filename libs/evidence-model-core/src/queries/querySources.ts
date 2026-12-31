@@ -27,7 +27,6 @@ interface QueryPrerequisiteIssue {
   readonly reason: 'missing' | 'invalid' | 'needsRebind';
 }
 
-/** Resolve source references in sequence order while retaining the document's indices. */
 export function createQueryResolver(model: DomainModelDocument) {
   const plans = Map.groupBy(selectStoryPlans(model), (plan) => plan.storyId);
   return (
@@ -85,7 +84,6 @@ export function createQueryResolver(model: DomainModelDocument) {
         kind: 'prerequisite',
         entityRef: fixture.workObjectRef,
       });
-    // Even a later or rejected local operation shadows a bare dependency.
     const reads = new Set(story.steps.map(({ id }) => id));
     const local = new Set(reads);
     const positions = new Map<string, number>();
@@ -100,8 +98,6 @@ export function createQueryResolver(model: DomainModelDocument) {
           outputs.set(step.id, step.objectRef);
       }
     }
-    // An inline read can explicitly consume a call's output. Only the plan
-    // knows the execution key of the selected return (including overrides).
     const planned = new Map<
       string,
       { source?: string; entitlement?: string }

@@ -12,7 +12,6 @@ export const OASDIFF_VERSION = oasdiff.version;
 const overrideHint = `Set EVIDENCE_OASDIFF_BIN to an executable oasdiff ${OASDIFF_VERSION}.`;
 
 function installedBinary(): string {
-  // Run the native child directly so the timeout terminates the comparator, not a JS launcher.
   const { platform, arch } = process;
   const target = platform === 'darwin' ? 'darwin' : `${platform}-${arch}`;
   const filename = platform === 'win32' ? 'oasdiff.exe' : 'oasdiff';
@@ -32,7 +31,6 @@ function installedBinary(): string {
   }
 }
 
-/** Native oasdiff severity: INFO=1, WARN=2, ERR=3. */
 export interface OasdiffChange {
   id: string;
   text: string;
@@ -46,14 +44,11 @@ export interface OasdiffChange {
 export interface OasdiffComparison {
   changes: readonly OasdiffChange[];
   hasBreakingChanges: boolean;
-  /** Native Markdown changelog. */
   changelog: string;
-  /** Native full diff, including documentation and extension edits. */
   details: Record<string, unknown>;
 }
 
 export interface OasdiffOptions {
-  /** Executable path, never a shell command. */
   binary?: string;
   timeoutMs?: number;
 }
@@ -89,7 +84,6 @@ const changesOf = (output: string): OasdiffChange[] => {
   return value;
 };
 
-/** Runs local contracts in a private directory without a shell. */
 export class OasdiffRunner {
   private binary: string | undefined;
   private readonly timeout: number;
@@ -141,7 +135,6 @@ export class OasdiffRunner {
       await writeFile(path.join(directory, before), canonicalJson(base));
       await writeFile(path.join(directory, after), canonicalJson(target));
       const args = [before, after, '--allow-external-refs=false'];
-      // Sequential execution guarantees cleanup only after each process exits.
       const changes = changesOf(
         await this.run(['changelog', ...args, '--format', 'json'], directory),
       );

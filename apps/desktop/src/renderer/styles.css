@@ -2,13 +2,6 @@
 @import '../../../../libs/desktop/ui-kit/src/tokens/dev-mode.css';
 @config '../../../../libs/desktop/ui-kit/tailwind.config.ts';
 
-/*
- * Tailwind v4 derives its content graph from the CSS entry point. Under Vite it
- * scans the directory that owns `@import 'tailwindcss'` and stops there, so the
- * workspace libraries would be invisible: a class used only in `ui-kit` would
- * compile to nothing. Each shared library is therefore named explicitly.
- * See docs/rfc-phase-1-ui-infra-and-command-palette.md §3.3.
- */
 @source '../../../../libs/desktop/ui-kit/src';
 @source '../../../../libs/desktop/ui-chat/src';
 @source '../../../../libs/desktop/feature-canvas/src';
@@ -28,7 +21,6 @@
 }
 
 @theme static {
-  /* Motion: DESIGN.md §7. Use semantic durations even for color-only feedback. */
   --duration-state: 100ms;
   --duration-disclosure: 180ms;
   --duration-panel: 200ms;
@@ -77,7 +69,6 @@
     }
   }
 
-  /* Workbench scale. Keep these distinct even when two sizes coincide. */
   --text-control-xs: 11px;
   --text-control: 12px;
   --text-control-md: 13px;
@@ -188,8 +179,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Spatial and looping effects opt in with motion-safe or no-preference.
-   The reduce baseline keeps final states and immediate color feedback. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration-state: 0ms;
@@ -212,11 +201,6 @@ body {
   -webkit-app-region: no-drag;
 }
 
-/*
- * Screenshot mode for MCP clients: selection rings, hover outlines and editor
- * chrome disappear so the captured PNG is a design-side reference, not a picture
- * of the tool.
- */
 body[data-evidence-capture='true'] [data-node-id] {
   box-shadow: none !important;
   outline: none !important;
@@ -226,9 +210,6 @@ body[data-evidence-capture='true'] [data-evidence-capture-hide] {
   display: none !important;
 }
 
-/* Radix Presence waits for a CSS animation (not a transition) on exit.
-   This animation only retains the node; the visible properties are transitions
-   so reopening midway reverses from the current position and opacity. */
 @keyframes evidence-surface-presence {
   from,
   to {
@@ -273,7 +254,6 @@ body[data-evidence-capture='true'] [data-evidence-capture-hide] {
     transition-duration: var(--duration-panel);
   }
 
-  /* The conversation must accept focus even on its first opening frame. */
   [data-surface-motion='dock'][data-state='open'] {
     transition-property: opacity, transform, scale;
   }
@@ -336,7 +316,6 @@ body[data-evidence-capture='true'] [data-evidence-capture-hide] {
   }
 }
 
-/* Direct manipulation and keyboard-driven navigation update immediately. */
 .react-flow__node.dragging [data-node-id],
 [data-no-motion],
 [data-no-motion] *,
@@ -394,7 +373,6 @@ body[data-evidence-capture='true'] [data-evidence-capture-hide] {
   }
 }
 
-/* Keep the CEL viewer legible on the dark contract code surface. */
 .contract-cel {
   --color-muted: var(--color-code-surface);
   --color-foreground: var(--color-code-foreground);

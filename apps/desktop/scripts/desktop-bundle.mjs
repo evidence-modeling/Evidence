@@ -1,4 +1,3 @@
-/** Inspect rendered modules, including lazy chunks. A tree-shaken type import carries no write capability. */
 export function checkDesktopBundle(bundle, target = 'renderer') {
   const writers = [];
   const acceptanceTools = [];

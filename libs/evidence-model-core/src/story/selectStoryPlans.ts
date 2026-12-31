@@ -6,9 +6,7 @@ import {
 } from './executionPlan.js';
 
 export interface StoryPlanSelection {
-  /** An explicit root may itself be a template. */
   rootId?: string;
-  /** Changed source IDs or qualified instance IDs, not local step names. */
   affected?: ReadonlySet<string>;
   required?: ReadonlySet<string>;
   rootsOnly?: boolean;
@@ -32,8 +30,6 @@ function* calls(source: Story) {
   }
 }
 
-/** Select before materializing rows: even a broken binding must keep its caller
- * in scope for diagnostics. Only explicit dependencies change source order. */
 export function selectStoryPlans(
   model: DomainModelDocument | StoryExecutionPlan[],
   {
@@ -64,8 +60,6 @@ export function selectStoryPlans(
         owners.add(source.id);
       }
       for (const id of calls(source)) {
-        // A composition also presents its prerequisite flows as calls. They
-        // still run on their own, with grants distinct from the composition.
         if (!source.composition?.prerequisites?.includes(id)) bound.add(id);
         register(id);
       }
@@ -86,7 +80,6 @@ export function selectStoryPlans(
       for (const id of changed)
         for (const owner of callers.get(id) ?? []) changed.add(owner);
     }
-    // An isolated cycle has no natural root. Keep it visible for diagnostics.
     const reachable = new Set<string>();
     for (const { storyId } of plans)
       if (!bound.has(storyId)) reachable.add(storyId);

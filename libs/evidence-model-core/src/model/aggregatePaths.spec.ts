@@ -77,7 +77,6 @@ it('finds exactly the participants with a unique rooted ancestry in every three-
           (node) => [node, [id(node)]],
         ),
       );
-      // Compute the least fixed point of root membership independently of traversal order.
       for (const _ of nodes) {
         for (const node of nodes) {
           const parents = parentsOf(node);

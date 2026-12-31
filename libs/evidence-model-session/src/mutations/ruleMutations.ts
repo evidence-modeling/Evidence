@@ -24,7 +24,6 @@ export function assertRuleCel(
   if (diagnostic) fail('rule.celInvalid', `${rule.id}: ${diagnostic}`);
 }
 
-/** Validate the complete candidate before changing its target or the saved rule. */
 const assertRuleWritable = (
   document: DomainModelDocument,
   candidate: unknown,
@@ -79,7 +78,6 @@ const assertRuleWritable = (
     }
   }
 
-  // Counterexample targets are checked after the batch stages its stories.
   for (const [alias, binding] of Object.entries(rule.bindings)) {
     if (
       'ref' in binding &&

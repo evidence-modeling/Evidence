@@ -116,7 +116,6 @@ function story(
   return flow;
 }
 
-// The trace predates moving payment processing into its own canvas context.
 function receiptTrace(doc: DomainModelDocument, flow: IssuanceProgram) {
   return resolveStoryTraces({
     ...doc,
@@ -157,7 +156,6 @@ function projectFlow(
     layout,
     projection,
     story: flow,
-    // Detached overlays can span multiple contexts or outlive a removed node.
     resolvedSteps: flow.forkedFrom
       ? resolveStorySteps(doc, flow.id)
       : storyLineageSteps(new Map([[flow.id, flow]]), flow.id).map(
@@ -1056,7 +1054,6 @@ describe('applySimulationToFlowHighlight', () => {
         'bank.end',
       ]);
       for (let i = 1; i <= count; i++) flow.steps[i]!.basedOn = [`s${i}`];
-      // The newer request is closer, but unrelated to the first confirmation.
       flow.steps[count + 2]!.basedOn = [`s${count + 1}`];
       const base = highlight(doc, flow);
       for (const [sequence, provider] of [

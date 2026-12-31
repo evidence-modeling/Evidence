@@ -274,8 +274,6 @@ const readiness = z.strictObject({
   ),
 });
 
-// Workspace defaults are authoring conveniences. The wire format requires all
-// resolved policy fields, including nested policies, to be present on input.
 function requirePolicyFields(schema: z.core.$ZodType): z.core.$ZodType {
   if (schema instanceof z.ZodDefault || schema instanceof z.ZodPrefault)
     return requirePolicyFields(schema.unwrap());
@@ -294,7 +292,6 @@ function requirePolicyFields(schema: z.core.$ZodType): z.core.$ZodType {
 function resolvedPolicy<T extends z.ZodType>(
   schema: T,
 ): z.ZodType<z.output<T>> {
-  // Unwrapping defaults changes input optionality only.
   return requirePolicyFields(schema) as z.ZodType<z.output<T>>;
 }
 
@@ -344,7 +341,6 @@ const stepDefinition = step
     assertionSetRef: count,
   });
 
-/** References are zero-based and local to one immutable publication. */
 export const acceptancePlanSchema = resolvedAcceptancePlanSchema.extend({
   data: resolvedAcceptancePlanSchema.shape.data.extend({
     operations: z.array(step.pick(operationFields)),
@@ -367,7 +363,6 @@ export type AcceptancePlanFlow = z.infer<typeof flow>;
 export type AcceptancePlanStep = z.infer<typeof step>;
 export type AcceptanceObligation = z.infer<typeof acceptanceObligationSchema>;
 
-/** Generate the reusable, tool-independent assertion and execution wire schema. */
 export function generateAcceptancePlanSchema() {
   return {
     $id: acceptancePlanSchemaId,

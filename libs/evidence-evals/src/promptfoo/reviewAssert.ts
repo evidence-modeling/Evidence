@@ -8,7 +8,7 @@ import { liveReviewCaseIds } from '../localRegression/reviewCases.js';
 
 const liveCaseId = z.enum(liveReviewCaseIds);
 
-/** @public Promptfoo assertion over the actual workbench, not the reply text. */
+/** @public */
 export default function reviewAssert(
   _output: unknown,
   {

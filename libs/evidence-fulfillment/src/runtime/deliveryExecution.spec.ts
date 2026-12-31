@@ -306,7 +306,6 @@ it('replays repeated scenes against the exact current output and keeps rejected 
     sceneId: 'complete',
     result: { type: receipt.objectRef },
   });
-  // Inline operations carry canonical occurrence refs rather than local inputs.
   const delivery = model.stories.find(({ id }) => id === 'deliver')!;
   const inline = {
     kind: 'operation' as const,

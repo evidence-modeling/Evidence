@@ -7,7 +7,6 @@ import {
 
 export type ResolveModelingConfig = () => Promise<BuiltinPiLaunchConfig>;
 
-/** Read explicit CLI configuration once and keep the provider credential in memory. */
 export function modelingConfig(): ResolveModelingConfig {
   const config = process.env[AI_HARNESS_CONFIG_ENV];
   const agentDir = process.env[PI_AGENT_DIR_ENV];

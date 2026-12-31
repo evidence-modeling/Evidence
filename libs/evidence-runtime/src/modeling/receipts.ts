@@ -64,8 +64,6 @@ function receiptStore(root: string, scope: string, actual: string) {
   return { file, store, state: saved.scope === scope ? saved : initial };
 }
 
-/** Reopening an editor may continue a durable receipt sequence, but never
- * rewrites recovery entries without the modeling queue's write authority. */
 export function modelingReceiptRevision(
   root: string,
   modelId: string,
@@ -88,8 +86,6 @@ export function modelingReceiptRevision(
   return revision;
 }
 
-/** Access only inside the workspace queue and lease. A pending result is a
- * prediction, not evidence: never expose it without a matching disk revision. */
 export function receipts(
   root: string,
   scope: string,

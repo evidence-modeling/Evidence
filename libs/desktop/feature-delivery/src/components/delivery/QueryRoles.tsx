@@ -5,7 +5,6 @@ import { authoredStories } from '@evidence/model-core';
 import type { QueryProgram, Story, OperationStep } from '@evidence/schema';
 import { Checkbox } from '@evidence/desktop-ui-kit';
 
-/** One allowed actor per GET step. Keep all denials on a surviving step for the same operation. */
 function withReader(
   next: Story,
   ids: Set<string>,

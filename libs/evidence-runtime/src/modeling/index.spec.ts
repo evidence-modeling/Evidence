@@ -869,7 +869,6 @@ it.each(['contexts', 'targets'] as const)(
           if (scope === 'contexts') grant.contexts = [];
           else grant.targets = [];
           expect(host.port.isAuthorized()).toBe(true);
-          // Both a continuation and a provider-overflow retry use this gate.
           expect(turn.beforeGeneration({ ...generation, attempt: 2 })).toBe(0);
           expect(turn.beforeGeneration({ ...generation, attempt: 3 })).toBe(0);
           return { stopReason: 'blocked' };

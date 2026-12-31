@@ -39,13 +39,11 @@ export interface CommandObserver {
   onError(error: unknown, draft: DomainModelDocument): void;
 }
 
-/** Trusted transaction input, not a plan command or authoring permission. */
 export interface PendingAssumptionChoice {
   id: string;
   choice: string;
 }
 
-/** Resolve only entity slots. Text, aliases, bindings and sample data are not entity keys. */
 function bindAuthoredStory(
   source: Story,
   ctx: ExecutionContext,
@@ -148,8 +146,6 @@ function bindAuthoredStory(
   return story;
 }
 
-/** The host has checked the base and envelope. Authority is still checked at
- * every command, independently of the origin and declared read/write sets. */
 export function executeCommands(
   before: DomainModelDocument,
   commands: readonly PlannedCommand[],
@@ -209,8 +205,6 @@ export function executeCommands(
         commands,
       );
       const { allowed } = ctx;
-      // A source batch may retire both a callee and its callers, or replace a
-      // caller in the immediately following author_sources declaration.
       let removals: { type: 'story'; id: string }[] | undefined;
       for (const [
         index,
@@ -306,7 +300,6 @@ export function executeCommands(
               removals = undefined;
               observer?.onResult(result);
             } catch (error) {
-              // Lowering errors carry a qualified operation before there is an IR index.
               if (error instanceof Error && stepOrigins) {
                 const ref = error.message.split(':', 1)[0]!;
                 if (Object.hasOwn(stepOrigins, ref))
@@ -374,7 +367,6 @@ export function executeCommands(
               decisions.push({ at: locations.at, command: cmd });
               break;
             }
-            // A host edit (e.g. replacing roots) must observe earlier creations.
             ctx.flushRoots();
             locations.at = origin;
             host(draft, cmd, ctx);

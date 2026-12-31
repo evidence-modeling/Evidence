@@ -11,7 +11,6 @@ import { sliceFlow } from '../../src/runner/flowIsolation.js';
 import { loadStubFixture } from './loadStubFixture.js';
 import { startContractStubs } from '../../src/runner/stubs/stubServer.js';
 
-/** Expose one flow's isolated domain runtime as a loopback deployment. */
 export async function runScopedStubFixture(
   options: Omit<
     AcceptancePlanRunOptions,

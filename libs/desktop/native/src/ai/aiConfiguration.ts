@@ -142,8 +142,6 @@ const connectionProbe: Tool = {
   },
 };
 
-// Return promptly even if a transport ignores cancellation. The caller receives
-// the response only if it arrives before cancellation.
 const abortable = async <T>(
   signal: AbortSignal,
   work: () => Promise<T>,
@@ -180,8 +178,6 @@ interface PiModelState {
 }
 
 function assertOfficialSubscriptionHost(providerId: string) {
-  // Pi supports development overrides for Kimi OAuth, including its token
-  // exchange endpoint. Never send an Evidence grant to a substituted host.
   if (providerId === 'kimi-coding') {
     const override =
       process.env.KIMI_CODE_OAUTH_HOST || process.env.KIMI_OAUTH_HOST;
@@ -321,8 +317,6 @@ class AiConfigService {
           !subscriptions.get(provider)?.selected &&
           !runtime.isUsingOAuth(provider),
       );
-    // No models.json, endpoint overrides, or saved model cache may participate
-    // in a subscription request. Both SDK runtimes share this credential store.
     const subscriptionRuntime = hasConnectedSubscription
       ? await createIsolatedPiModelRuntime(undefined, {}, this.credentials)
       : undefined;
@@ -342,8 +336,6 @@ class AiConfigService {
       ({ provider, id }) => provider === defaultProvider && id === defaultModel,
     );
     let model = saved;
-    // Do not fall back to a billed model when the chosen subscription has
-    // been disconnected or its saved model is no longer eligible.
     if (
       !model &&
       !(defaultProvider && this.credentials.subscription(defaultProvider))
@@ -456,8 +448,6 @@ class AiConfigService {
     this.logins.set(providerId, controller);
     let runtime: ModelRuntime | undefined;
     try {
-      // Stage the SDK login in its own runtime. The existing key/grant remains
-      // usable while the browser is open and survives cancellation or failure.
       await this.options.environmentReady;
       signal.throwIfAborted();
       assertOfficialSubscriptionHost(providerId);
@@ -517,7 +507,6 @@ class AiConfigService {
       try {
         await authRuntime.logout(providerId);
       } catch (error) {
-        // The SDK deletes the credential before recomputing its model snapshot.
         if (!(error instanceof CredentialSynchronizationError)) {
           throw new Error('无法断开订阅，请重试。');
         }
@@ -567,7 +556,6 @@ class AiConfigService {
       if (!signal?.aborted) await this.expireSubscription(state, providerId);
       throw new Error(SUBSCRIPTION_UNAVAILABLE);
     }
-    // Refresh can change the model entitlement list (e.g. GitHub Copilot).
     const available = await runtime.getAvailable(providerId, { signal });
     await this.queue;
     if (!this.state || (await this.state) !== state) {
@@ -797,8 +785,6 @@ class AiConfigService {
           };
       }
       if (!resolved) throw new Error(SUBSCRIPTION_UNAVAILABLE);
-      // Pin the resolved auth for this probe. A second resolution after
-      // concurrent logout could otherwise fall back to a billed API key.
       const { auth, env } = resolved;
       if (subscription) probe = { state, providerId: model.provider };
       const provider = runtime.getProvider(model.provider)!;

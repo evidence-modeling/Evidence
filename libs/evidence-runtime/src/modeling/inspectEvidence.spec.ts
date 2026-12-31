@@ -309,8 +309,6 @@ it('marks aggregate replay decisions that use another simulated payment', () => 
   const { model } = installmentFixture();
   const branch = model.stories.find(({ id }) => id === 'remainder')!;
   issueScene(branch).steps[0]!.provenance = 'simulation';
-  // Both payments attach to the request, not to one another. The completion
-  // decision binds both receipts even though the second is not marked.
   issueScene(branch).steps[1]!.basedOn = ['payment#request'];
   expect(strictValidateDomainModel(model).issues).toEqual([]);
   const refs = new References();
@@ -540,7 +538,6 @@ it('reports actual collection bindings, downstream fields, and replays one exact
     },
   });
   expect(model).toEqual(original);
-  // Both receipts are directly bound so omitting the second leaves the first in scope.
   const remainder = model.stories.find(({ id }) => id === 'remainder')!;
   issueScene(remainder).steps.at(-1)!.basedOn.push('partial');
   const withDirectBinding = structuredClone(model);

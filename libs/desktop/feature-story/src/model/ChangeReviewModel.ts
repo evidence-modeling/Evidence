@@ -97,7 +97,6 @@ interface ImpactSubject {
 export interface ChangeImpact extends ImpactSubject {
   change: 'added' | 'removed' | 'modified' | 'affected';
   details: readonly string[];
-  /** A shortest dependency path to a directly changed subject. */
   reason?: readonly ImpactSubject[];
 }
 
@@ -341,7 +340,6 @@ export function reviewModelChanges(
         record(type, id, 'modified');
     }
   }
-  // Traverse each version independently, so a dependency path cannot mix old and new links.
   for (const { subjects, consumers } of [after, before]) {
     const queue: ImpactSubject[] = [];
     const origins = new Map<string, readonly ImpactSubject[]>();

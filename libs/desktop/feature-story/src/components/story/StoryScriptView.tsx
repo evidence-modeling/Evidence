@@ -53,7 +53,6 @@ function adjacentSentence(event: KeyboardEvent<HTMLDivElement>) {
       key !== 'End')
   )
     return;
-  // A review jump may focus the card itself, never intercept its field controls.
   const current = target.hasAttribute('data-story-step')
     ? target.querySelector('[data-story-step-toggle]')
     : target;
@@ -225,7 +224,6 @@ export function StoryScriptView({
     new Map(
       projection.scenes.map((scene) => [storyProjectionStepKey(scene), scene]),
     );
-  // The graph uses execution refs; the timeline and its scroll anchor keep the author's occurrence key.
   const rows = authored?.rows.map(({ key, operation, executionRef }) => {
     const receipt = operation?.receipt;
     const review =

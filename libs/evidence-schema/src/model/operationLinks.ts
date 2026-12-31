@@ -1,6 +1,5 @@
 import type { ResolvedOperationStep, Story } from './unifiedStory.js';
 
-/** A navigation reads through an earlier instance rather than rereading it. */
 export function isStoryNavigationRead(step: {
   operation: string;
   readKind?: string | undefined;
@@ -13,7 +12,6 @@ export function isStoryNavigationRead(step: {
   );
 }
 
-/** An explicit failed outcome must not create or mutate an instance. */
 export function expectedStoryRejectionStatus(step: {
   expect?: Readonly<Record<string, unknown>> | undefined;
 }): number | undefined {
@@ -23,7 +21,6 @@ export function expectedStoryRejectionStatus(step: {
 
 type Issue = (path: (string | number)[], message: string) => void;
 
-// Aliases share a resource; deleting it also invalidates all descendants.
 interface Instance {
   type: string;
   ref?: string;
@@ -97,8 +94,6 @@ function cutoffOf(
     : (story.fixtures?.findIndex(({ id }) => id === stepId) ?? -1) + 1;
 }
 
-/** Dependency outputs visible to one story. An explicit alias isolates the
- * provider's prerequisites from the caller rather than publishing their names. */
 export function storyDependencyOutputs(
   story: OperationSource,
   providers: OperationSources,
@@ -210,8 +205,6 @@ function dependencyOutputs(
   }
   visit(root, []);
 
-  // Replays share unaliased instances. An aliased edge instead gets a fresh
-  // subtree, so its deletions cannot reach a different invocation of a provider.
   for (const replay of ordered) {
     if (replay.ambiguous) continue;
     const { story: provider, key, scope } = replay;
@@ -321,7 +314,6 @@ function walkSteps(
   }: {
     outputs: Instances;
     resolveDependency: ResolveDependency;
-    // Replay computes live outputs; the provider reports its own diagnostics.
     issue?: Issue;
     instancePrefix?: string;
     through?: number;
@@ -464,8 +456,6 @@ function walkSteps(
     ) {
       if (!rejected) emit(step.id, parent ? { type, parent } : { type });
     } else if ('targetRef' in step && step.targetRef) {
-      // An explicitly indexed navigation reads another resource using the
-      // earlier result as a link carrier rather than reading that result itself.
       const navigates = isStoryNavigationRead(step);
       const target = resolve(
         step.targetRef,
@@ -479,9 +469,6 @@ function walkSteps(
   }
 }
 
-/** Validate one root's operation calls. A caller owns the resource lifetime:
- * two different bindings can point to the same object (or its deleted parent).
- * Inputs and outputs are actual qualified references, never generated stories. */
 export function operationLinkScope(
   inputs: Record<string, string>,
   providers: OperationSources,

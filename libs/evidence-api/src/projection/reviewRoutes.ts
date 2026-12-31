@@ -13,7 +13,6 @@ export interface DeliveryReviewRoute extends Readonly<DeliveryRoute> {
   readonly evidenceKind?: EvidenceKind;
   readonly anchorEntityRef?: string;
   readonly anchorEntityLabel?: string;
-  /** Business fields in a GET representation, narrowed for collection and channel reads. */
   readonly responseFields?: DeliveryRoute['outputFields'];
   readonly examples: readonly (DeliveryRoute['examples'][number] & {
     readonly requestBody?: Record<string, unknown>;

@@ -59,7 +59,6 @@ export interface BusinessVariationFinding {
     | 'reuse'
     | 'potential_abstraction'
     | 'separate_contract';
-  /** Observed means present in an unmarked trace, not verified historical fact. */
   readonly basis: 'structural' | 'observed' | 'explicit' | 'simulated';
   readonly signal: string;
   readonly roleKind?: RoleEntityAST['kind'];
@@ -86,9 +85,6 @@ function reference(
   };
 }
 
-/** Prefer exact occurrences, then unique occurrences of the same modeled object.
- * The latter compares samples, not whether the steps have the same business intent.
- */
 function* pairOccurrences<T extends Fact>(
   left: readonly T[],
   right: readonly T[],
@@ -161,7 +157,6 @@ export interface BusinessRoleSignal {
   readonly kind: RoleEntityAST['kind'];
   readonly usage: BusinessRoleUsage;
   readonly ref: BusinessVariationReference;
-  /** A modeled receipt route, not a claim that the request has been fulfilled. */
   readonly fulfillment?: {
     readonly request: BusinessVariationReference;
     readonly completionRuleId?: string;
@@ -433,8 +428,6 @@ function sameGuard(a: RuleAST, b: RuleAST) {
     a.expression.trim() !== b.expression.trim()
   )
     return false;
-  // A binding to the triggered receipt is the same relative input on both
-  // routes. Preserve all other IDs and binding properties exactly.
   const normalize = ({ bindings, trigger }: RuleAST) =>
     Object.fromEntries(
       Object.entries(bindings).map(([name, binding]) => [
@@ -452,7 +445,6 @@ const isGuard = (rule: RuleAST) =>
   rule.kind === 'eligibility' ||
   rule.kind === 'invariant';
 
-// A confirmation can own decisions in its context or supply another context's socket.
 function indexReceiptRules(graph: DomainGraph): ReceiptRules {
   const rulesByContext = new Map<
     string,
@@ -478,9 +470,6 @@ function indexReceiptRules(graph: DomainGraph): ReceiptRules {
   };
 }
 
-/** Only a selected, model-bound external receipt can ground an independent contract.
- * A different context or different cast in a rehearsal does not imply one.
- */
 function externalObligations(
   graph: DomainGraph,
   selected: SelectedFlow,
@@ -553,10 +542,6 @@ function externalObligations(
   return obligations;
 }
 
-/** Compare two selected traces from the same StoryIndex snapshot. This reads their
- * occurrences and local graph relations; it does not project other stories, replay,
- * adjudicate assumptions/disputes, or promote a sample to business policy.
- */
 export function classifyBusinessVariations({
   baseline,
   comparison,
@@ -608,7 +593,6 @@ export interface BusinessVariationFocus {
 export interface SelectedFulfillmentRoute {
   readonly request: BusinessVariationReference;
   readonly receipt: BusinessVariationReference;
-  /** Modeled decision used on this route; not an evaluation result. */
   readonly completionRuleId?: string;
 }
 
@@ -680,7 +664,6 @@ function roleSignals(
   const ranked = [...candidates.values()].sort((a, b) => b.rank - a.rank);
   const retained = new Set<(typeof ranked)[number]>();
   const kinds = new Set<RoleEntityAST['kind']>();
-  // Reserve the best grounded use of each present role kind before filling the cap.
   for (const candidate of ranked) {
     const kind = candidate.use.role.kind;
     if (kinds.has(kind)) continue;
@@ -723,8 +706,6 @@ function fulfillmentAt(
     const routes = selected.receipts.get(receipt);
     for (const request of ancestors) {
       if (request !== occurrence && receipt !== occurrence) continue;
-      // A dependency on two instances of one request cannot identify which
-      // request this receipt is fulfilling, even if one instance is focused.
       if (
         ancestors.some(
           (other) => other !== request && other.entityId === request.entityId,
@@ -745,7 +726,6 @@ function fulfillmentAt(
   return decisions.concat(structural.slice(0, maxRoutes - decisions.length));
 }
 
-/** Selected trace findings and bounded role evidence, from the same modeled uses. */
 export function analyzeBusinessVariations({
   baseline,
   comparison,
@@ -820,8 +800,6 @@ function compareSelectedFlows(
     }
   };
   const matched = focused ? [focused] : [];
-  // Keep the existing ambiguity checks on the complete pair of traces;
-  // choosing one repeated occurrence does not align the remaining copies.
   for (const pair of pairOccurrences(left.steps, right.steps))
     if (!focused || (pair[0] !== focused[0] && pair[1] !== focused[1]))
       matched.push(pair);
@@ -1020,8 +998,6 @@ function compareSelectedFlows(
       responsibleA.role.id !== responsibleB?.role.id
     )
       continue;
-    // A receipt that requires the other receipt is not an independent
-    // implementation. A common modeled socket already provides reuse.
     const alreadyBound = left.uses
       .get(a.step)
       ?.some(

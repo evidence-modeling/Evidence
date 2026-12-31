@@ -8,7 +8,6 @@ export interface VariationAlignmentRow {
   readonly variant?: StoryScene;
 }
 
-/** A maximum-weight common subsequence preserves the actual order of each example. */
 export function alignStoryVariations(
   base: StoryProjection,
   variant: StoryProjection,

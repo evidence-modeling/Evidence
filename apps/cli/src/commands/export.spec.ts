@@ -327,7 +327,6 @@ it('verifies exact artifacts without writes and diagnoses missing, changed and o
 it('verifies selected files one by one without repairing them or requesting HTTP', async () => {
   const fetch = vi.spyOn(globalThis, 'fetch');
   try {
-    // Exercise a missing config and an existing config with unrelated settings.
     rmSync(paths.config, { force: true });
     expect(await dispatch(['export', '--all'], context())).toBe(0);
     await writeWorkspaceConfig(root, {

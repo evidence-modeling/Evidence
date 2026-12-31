@@ -24,8 +24,6 @@ export function withCatalogErrors<T>(run: () => T): T {
   }
 }
 
-/** Resolve references before flattening so narrative-only calls and aliases
- * remain associated with the authored owner. */
 export function storyDependents(document: DomainModelDocument) {
   const users = new Map<string, string[]>();
   function link(source: string, caller: string) {
@@ -67,8 +65,6 @@ export function assertStorySnapshot(
   boundary: 'editor' | 'patch' = 'editor',
 ) {
   const model = isDraft(document) ? current(document) : document;
-  // An editor can open a draft to repair unrelated entity or rule diagnostics.
-  // RFC patches can replace any part of the document, including the root.
   if (boundary === 'patch') DomainModelDocumentSyntaxSchema.parse(model);
   else {
     if (!isDomainModelDocumentShape(model))

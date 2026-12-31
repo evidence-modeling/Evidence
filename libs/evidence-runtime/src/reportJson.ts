@@ -75,7 +75,6 @@ const assertion = z
     };
   });
 
-// Allow only report fields. Runner observations may also carry raw transport data.
 const step = z.object({
   id: z.string(),
   flow: z.string(),
@@ -191,7 +190,6 @@ export function acceptanceEvidence(
   );
 }
 
-// Bind the serialized, redacted evidence and all renderer inputs to one run.
 export function withReportDigest<T extends object>(payload: T) {
   return { ...payload, reportDigest: digestOf(payload) };
 }

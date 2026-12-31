@@ -82,7 +82,6 @@ export interface ImplementationArtifactReader {
   readOpenApi(file: string): string | Uint8Array | undefined;
   readModelSource?(file: string): string | Uint8Array | undefined;
   listImplementation?(): readonly string[];
-  /** Lists implementation products relative to the acceptance root. */
   listAcceptance?(): readonly string[];
 }
 
@@ -196,7 +195,6 @@ function jsonFrom(
   }
 }
 
-/** Collection layout from the ordered plan, independent of any slice's selected requests. */
 function implementationLookups(context: ImplementationContext) {
   const storySlices = new Map<string, Set<string>>();
   const entitySlices = new Map<string, Set<string>>();
@@ -343,7 +341,6 @@ function matchesSliceInventory(
 
 const emptyImplementationReason =
   'No domain implementation routes in this snapshot.';
-/** Assemble a source-bound implementation publication and its tool bindings. */
 export function assembleImplementationArtifacts(
   registry: ExtensionRegistry,
   input: ImplementationPublicationInput,
@@ -514,7 +511,6 @@ function checkPublishedSharedImplementation(
     throw new Error(invalid);
 }
 
-/** Check surviving assets against their own publication before replacing a tree. */
 export function checkPublishedImplementationAssets(
   reader: Pick<ImplementationArtifactReader, 'readImplementation'>,
   manifest: ImplementationManifest,
@@ -740,7 +736,6 @@ function sharedImplementationEvidence(
 
 const implementationAssetsTaskId = 'implementation-assets';
 
-/** Derive the expected inventory from the selected source before reading publication bytes. */
 function verifyImplementationArtifactsCore(
   { input, plan, context, reader, registry }: ImplementationValidationInput,
   { plan: verification, runId }: ExtensionValidationRun,
@@ -814,8 +809,6 @@ function verifyImplementationArtifactsCore(
         value,
         'IMPLEMENTATION_MANIFEST_SHAPE',
       );
-      // A deleted row may also leave dangling indices. Report missing files using
-      // only expected model keys before resolving the untrusted references.
       const published = new Set(
         wire.data.slices.map(({ sliceKey }) => sliceKey),
       );

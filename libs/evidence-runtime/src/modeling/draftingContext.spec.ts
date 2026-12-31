@@ -273,8 +273,6 @@ it.each([
       )!.id;
     await task.run({ turnId, text });
     const turn = runPi.mock.calls[0]![0];
-    // Even an unmatched brief must get the published method before any tool
-    // call; sample prices and deadlines must not arrive as project context.
     for (const path of [
       'methods/first-draft',
       'methods/four-color',

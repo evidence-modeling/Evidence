@@ -15,7 +15,6 @@ export interface FreeLayoutNode {
 export interface FreeLayoutEdge {
   readonly sourceId: string;
   readonly targetId: string;
-  /** Summed weight of parallel edges between these nodes. */
   readonly weight: number;
 }
 
@@ -27,12 +26,10 @@ export interface FreeLayoutOptions {
 
 export interface FreeLayoutResult {
   readonly positions: ReadonlyMap<string, Readonly<Point>>;
-  /** Content size, excluding the offsets. */
   readonly width: number;
   readonly height: number;
 }
 
-/** Find the smallest move along one axis that clears all earlier boxes. */
 function clearCoordinate(box: Rect, placed: readonly Rect[], axis: 'x' | 'y') {
   const [along, across, span] =
     axis === 'x'
@@ -48,7 +45,6 @@ function clearCoordinate(box: Rect, placed: readonly Rect[], axis: 'x' | 'y') {
       start: other[axis] - box[along],
       end: other[axis] + other[along],
     }));
-  // A collision is an open interval: touching padded boxes is allowed.
   let before = box[axis];
   for (const { start, end } of blocked.sort((a, b) => b.end - a.end))
     if (before > start && before < end) before = start;
@@ -58,7 +54,6 @@ function clearCoordinate(box: Rect, placed: readonly Rect[], axis: 'x' | 'y') {
   return box[axis] - before <= after - box[axis] ? before : after;
 }
 
-/** WebCola placement only; the canvas router owns all edge geometry. */
 export function layoutFreeRects(
   nodes: readonly FreeLayoutNode[],
   edges: readonly FreeLayoutEdge[],
@@ -85,7 +80,6 @@ export function layoutFreeRects(
   );
   const seeds = ordered.map((_, i) => ({
     x: ((i % columns) + 0.5) * cellWidth,
-    // Stagger the rows so even a single linked pair can move on both axes.
     y: (Math.floor(i / columns) + 0.5 + ((i % columns) % 2) * 0.2) * cellHeight,
   }));
   const colaNodes = ordered.map(({ width, height }, i) => ({
@@ -116,7 +110,6 @@ export function layoutFreeRects(
     })
     .sort((a, b) => a.source - b.source || a.target - b.target);
 
-  // The package root is CommonJS; its Layout export works in Node and Vite.
   new cola.Layout()
     .size([
       columns * cellWidth,
@@ -130,8 +123,6 @@ export function layoutFreeRects(
     .convergenceThreshold(1e-3)
     .start(30, 0, 25, 0, false);
 
-  // Component packing and rounding can reintroduce collisions. Check each
-  // snapped box against earlier ones and move only as far as necessary.
   const placed: Rect[] = [];
   const boxes = ordered.map(({ width, height }, i) => {
     const { x, y } = colaNodes[i]!;

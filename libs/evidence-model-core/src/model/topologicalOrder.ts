@@ -1,4 +1,3 @@
-/** Emit each node before its successors. Ties and unresolved cycles use the same priority. */
 export function stableTopologicalOrder<T>(
   successors: ReadonlyMap<T, ReadonlySet<T>>,
   compare: (a: T, b: T) => number,
@@ -8,8 +7,6 @@ export function stableTopologicalOrder<T>(
     for (const target of targets)
       inDegree.set(target, (inDegree.get(target) ?? Infinity) + 1);
 
-  // Keep ready nodes in a min-heap. Equal priorities keep the previous
-  // ordering, where the most recently enqueued node was popped first.
   type Entry = { node: T; arrival: number };
   const ready: Entry[] = [];
   let arrival = 0;

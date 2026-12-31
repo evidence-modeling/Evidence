@@ -185,7 +185,6 @@ export function useCanvasViewportFit({
         if (board !== 'model' || previous.key !== key) return;
       }
       if (followCompanionStep) return;
-      // The mounted companion keeps its transform across collapse and lens changes.
     }
     if (
       !companionFlowControls &&
@@ -193,7 +192,6 @@ export function useCanvasViewportFit({
         (flowId && activeFlowStep === null && previous?.step != null) ||
         (previous && previous.collapsedContexts !== collapsedContexts))
     ) {
-      // Refitting can move the inspected edge away from the pointer.
       setHoveredEdgeId(null);
       if (activeFlowStep !== null) return;
       if (previous) fitToContent();
@@ -201,8 +199,6 @@ export function useCanvasViewportFit({
       return;
     }
     if (previous?.key === key) {
-      // Resizable editor panes can report a narrow first measurement. Keep a
-      // fitted board centered as the pane settles, preserving an intentional pan or zoom.
       if (
         previous.width !== viewportWidth ||
         previous.height !== viewportHeight
@@ -250,7 +246,6 @@ export function useCanvasViewportFit({
         return;
       }
     }
-    // On startup, frame the model immediately instead of animating from 100%.
     if (previous === null) fitContentBounds(0);
     else fitToContent();
     setHoveredEdgeId(null);

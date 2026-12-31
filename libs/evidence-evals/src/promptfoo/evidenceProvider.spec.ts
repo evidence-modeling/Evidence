@@ -466,7 +466,6 @@ it.each(restoredDraftCases())(
       let missedCheck = 'draftReview';
       switch (id) {
         case 'R01':
-          // A minimally complete trace is not evidence that its dates were historical.
           delete unreviewable.finalDocument.stories[0]!.provenance;
           missedCheck = 'storyReview';
           break;

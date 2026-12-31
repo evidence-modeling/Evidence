@@ -134,7 +134,6 @@ it('reads signing handoff, rejection, HAL and polling evidence offline in Python
     const direct = nativeSigning(commodity, 'direct-order');
     const quoted = nativeSigning(commodity, 'order-from-quotation');
     expect(evidence.signing).toMatchObject([direct, quoted]);
-    // Resolve the reader's published pointers here so the Python process needs no model.
     const model = join(exampleRoot('commodity-rfp'), modelDir);
     const sourceNode = async ({
       file,
@@ -280,7 +279,6 @@ it('reads signing handoff, rejection, HAL and polling evidence offline in Python
         target: '$.requestState',
         expected: 'completed',
       },
-      // The business completion assertion is on the separate GET occurrence.
       pollFields: ['intervalMs', 'maxAttempts', 'requiredLinkRels', 'results'],
     });
     expect(evidence.rejections).toEqual([

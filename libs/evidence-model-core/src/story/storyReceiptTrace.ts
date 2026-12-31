@@ -22,7 +22,6 @@ export interface StoryReceiptTraceEntry {
   readonly key: string;
   readonly source: StoryReceiptSource;
   readonly scene?: StoryScene;
-  /** Intervening receipts, starting from the receipt being traced. */
   readonly via: readonly Pick<
     StoryReceiptTraceEntry,
     'key' | 'scene' | 'source'
@@ -51,7 +50,6 @@ function receipt(node: TraceNode) {
   };
 }
 
-/** Both directions use the same resolved, example-specific edges. */
 export function createStoryReceiptTrace(projection: StoryProjection) {
   const nodes = new Map<string, TraceNode>();
   const steps = new Map<number, TraceNode & { scene: StoryScene }>();

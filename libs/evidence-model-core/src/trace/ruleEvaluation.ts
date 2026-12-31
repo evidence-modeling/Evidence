@@ -72,7 +72,6 @@ export function matchesRuleBinding(
   );
 }
 
-/** Preview only evaluates rules whose single facts can be resolved unambiguously. */
 export function resolveRuleBindings(
   graph: DomainGraph,
   rule: RuleAST,

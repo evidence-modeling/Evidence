@@ -70,7 +70,6 @@ beforeAll(async () => {
   expect(contract!.paths['/commodity-orders'].get).toBeUndefined();
   const { plan } = readCompiledAcceptancePlan(compiledAcceptance!);
   scenarios = projectDevelopmentScenarios(contract!, plan);
-  // Compile an isolated downstream module with MSW as its only dependency.
   mkdirSync(join(consumer, 'node_modules'));
   symlinkSync(
     dirname(createRequire(import.meta.url).resolve('msw/package.json')),

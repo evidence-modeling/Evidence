@@ -150,7 +150,6 @@ function resolveCaseOccurrence(
   return resolveDeliveryOccurrence(index, selection, domainSteps);
 }
 
-/** The current projection supplies the display ordinal and route for a stable occurrence. */
 export function resolveDeliveryStepDebug(
   analysis: LiveDeliveryPreview,
   revision: number,
@@ -213,7 +212,6 @@ export function resolveDeliveryStepDebug(
         resolution.kind === 'read-only'
       )
         return;
-      // Positive inspection also shows readiness guidance for an uncompiled step.
     }
     intent = { mode, stepRef, sequence: binding.sequence, routeId };
   }
@@ -231,7 +229,6 @@ export function resolveDeliveryStepDebug(
   };
 }
 
-/** A scene request is inspectable even when the chain debugger has no executable binding. */
 function operationStatus(
   index: DeliveryOccurrenceIndex,
   { flowId, scene, ref, step, route }: DeliveryOperation,
@@ -294,8 +291,6 @@ function resolveTarget(
   )
     return { inSession, unavailableReason: '当前联调会话中缺少此用例绑定。' };
 
-  // A counterexample may fail during its prerequisites. Its receipt identifies
-  // the isolated case flow even when the final request was never reached.
   const receipt = runtimeStep
     ? caseId === undefined
       ? runtimeStep.receipt

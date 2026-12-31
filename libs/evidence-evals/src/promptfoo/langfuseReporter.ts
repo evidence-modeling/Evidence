@@ -52,7 +52,7 @@ export function experimentTrial(
 
 const requestOptions = { timeoutInSeconds: 5, maxRetries: 0 };
 
-/** @public Promptfoo afterAll hook shared by all evaluation suites. */
+/** @public */
 export async function afterAll({
   config,
   evalId,

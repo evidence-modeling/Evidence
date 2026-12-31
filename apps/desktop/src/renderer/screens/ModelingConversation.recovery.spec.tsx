@@ -582,7 +582,6 @@ const c = Context("课程创作",{kind:"pre_contract"})
 const r = Role(c,"约稿方",{kind:"party"})
 Assign(p,r)
 Represent(editor,p,r)`;
-        // Give the teacher an explicit responsibility without claiming authorization to represent the party.
         const revised = `${program.slice(0, program.lastIndexOf('Represent'))}const writer = Role(c,"试写作者",{kind:"party"})
 Assign(editor,writer)`;
         const { composer, starts } = await setup('W', undefined, {

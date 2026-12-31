@@ -97,7 +97,6 @@ export type {
   ModelingTaskResult,
 } from './agent.js';
 
-/** Only the owning workbench can start a prompt turn with these capabilities. */
 export interface ModelingPromptOptions {
   review?: { revision: number; assumptionId: string; choice: string };
   reviewReadOnly?: boolean;
@@ -166,7 +165,6 @@ const stale = (operationId: string, base: ModelingBase): Result => ({
   reason: 'baseline.changed',
 });
 
-/** Bind exactly one host task. Never hand the approval/undo capability to MCP. */
 export async function openModelingWorkspace(
   root: string,
   authorize: () => ModelingGrant | undefined,
@@ -277,7 +275,6 @@ export async function openModelingWorkspace(
       proposal = undefined;
     }
   }
-  // Keep the port available to report unknown without exposing a partial snapshot.
   try {
     await workspace.run(async (current) => {
       update(current, initial);
@@ -317,8 +314,6 @@ export async function openModelingWorkspace(
       (contexts ?? liveGrant()?.contexts) === 'all'
     )
       return result;
-    // Operation receipts remain readable by their owner after a grant narrows,
-    // but story metadata is only visible with story access.
     const { storyChanges: _changes, rehearsals: _runs, ...receipt } = result;
     return receipt;
   }
@@ -326,7 +321,6 @@ export async function openModelingWorkspace(
     const saved = current.book.lookup(id, owner, fingerprint);
     if (saved?.status !== 'committed') return saved;
     const cached = memory.get(id)?.result;
-    // Disk confirms the save; only this session can supply the matching diff.
     if (
       cached?.status === 'committed' &&
       (cached.storyChanges || cached.rehearsals) &&
@@ -490,8 +484,6 @@ export async function openModelingWorkspace(
     const local = session.version();
     const requested: RepresentationGrant[] = [];
     const facts: string[] = [];
-    // Only domain permissions enter the engine. Tool metadata, approval rights
-    // and the manual editor's host-command authority do not cross this boundary.
     const scope: PlanExecutionScope = {
       contexts: g.contexts,
       createContexts: g.createContexts,
@@ -626,8 +618,6 @@ export async function openModelingWorkspace(
       'preflight',
       operationId,
       () => {
-        // These grants belong only to this isolated candidate. They never enter
-        // the task's authority, and publication needs two distinct decisions.
         const prepared = session.preparePlan(
           supplement ?? plan,
           supplement
@@ -691,15 +681,12 @@ export async function openModelingWorkspace(
             code === 'story.observation.required',
         )
       ) {
-        // Context-scoped access never includes stories, even when a visible
-        // entity change invalidates a story without changing any story data.
         return scopedDenial('scope.denied');
       }
       if (
         decision &&
         prepared.diagnostics.some(({ origin }) => origin?.kind !== 'eml')
       ) {
-        // The trusted decision tail has no EML line of its own.
         drafts.discard(draft.editId);
         return denied(operationId, 'review.correction_mismatch');
       }
@@ -873,8 +860,6 @@ export async function openModelingWorkspace(
     if (coverage || requiredReplays) {
       const affected = new Set(plan.affectedFlows);
       if (coverage) for (const id of coverage.compositionIds) affected.add(id);
-      // Freeze the approved roots, not the edited IDs. Expanding the roots a
-      // second time would reintroduce fragments covered by these witnesses.
       replayFlows = replayFlowsFor(
         prepared.document,
         affected,
@@ -1034,7 +1019,6 @@ export async function openModelingWorkspace(
     if (writeTurn) throw Error('modeling.turn_active');
     const turn: WriteTurn = { options: structuredClone(options) };
     writeTurn = turn;
-    // Kept off the tool list: a provider cannot publish or approve its draft.
     return {
       replayTargets() {
         const candidate = turn.candidate;
@@ -1118,7 +1102,6 @@ export async function openModelingWorkspace(
           if (turn.candidate) {
             const { draft, operation } = turn.candidate;
             drafts.discard(draft.editId);
-            // Only a committed or terminal outcome may outlive a staged preview.
             if (
               memory.get(operation.operationId)?.result.status === 'previewed'
             )
@@ -1165,7 +1148,6 @@ export async function openModelingWorkspace(
     return authorized(authority, signal) ? result : { status: 'denied' };
   };
   const port = {
-    // Additional host capabilities, not part of the serialized MCP contract.
     beginTurn,
     readDraftContext,
     bindAuthority() {
@@ -1188,8 +1170,6 @@ export async function openModelingWorkspace(
         const live = liveGrant();
         if (!live) return false;
         const { evidenceVersion: _, grants, ...scope } = live;
-        // New trusted evidence can unblock this draft. A narrower grant must
-        // not let a later turn resend source collected under the old scope.
         if (digest(scope) !== boundScope) return false;
         if (!boundGrants.size) return true;
         if (!grants || grants.length < boundGrants.size) return false;
@@ -1426,7 +1406,6 @@ export async function openModelingWorkspace(
         if (!live || digest(live) !== authority)
           return { status: 'denied', reason: 'grant.revoked' };
       }
-      // A local prompt may stage an apply; this is not an MCP apply receipt.
       if (
         writeTurn &&
         request.name === 'execute' &&
@@ -1527,8 +1506,6 @@ export async function openModelingWorkspace(
             return remember(rejected, op.fingerprint, authority);
           }
           if (candidate.facts) {
-            // Rotate the reference even for a repeated click or a lost reply:
-            // the fact-confirmation ticket can never authorize the edit.
             const response: Approval = {
               ...candidate.response,
               proposalRef: { kind: 'proposal', id: randomUUID() },
@@ -1727,7 +1704,6 @@ export async function openModelingWorkspace(
       const g = grant();
       return g && g.mode !== 'R' ? drafts.repairTarget(base) : undefined;
     },
-    /** Host-only user input; never modifies publication authority. */
     supplementDraft(base: ModelingBase, turnId: string, text: string) {
       const g = grant();
       if (g && g.mode !== 'R')

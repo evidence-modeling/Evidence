@@ -7,11 +7,6 @@ import {
 import { expandWriteRoles } from '../model/participantAccess.js';
 import { resourcePrograms, queryPrograms } from '../story/operationFacts.js';
 
-/** The only legacy boundary. Convert before validation and never emit the obsolete field.
- * A played role cannot become global, even if the player is invalid for this root.
- * Preserve prior successful query scopes, not a blanket read grant to every writer.
- * Entitlement queries require a real policy; an old callback cannot be inferred as CEL.
- */
 export function migrateParticipantAccess(document: DomainModelDocument): void {
   if (
     !document.entities.some(
@@ -36,7 +31,7 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
       'roleRefs' in entity
         ? EntityIdSchema.array().min(1).safeParse(entity.roleRefs).data
         : [];
-    if (!roles) continue; // Strict schema reports malformed legacy sources.
+    if (!roles) continue;
     const access: ParticipantAccess[] = expandWriteRoles(roles, (role) =>
       occupied.has(role),
     );

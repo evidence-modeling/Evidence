@@ -105,7 +105,6 @@ const minimalContract = {
 };
 
 describe('OpenAPI consumer contract', () => {
-  // Regression for 6ad22cc25. Authored assertions can only publish valid problem bodies.
   it('publishes valid rejection examples across problem codes and HTTP statuses', () => {
     const { openapi } = fixtureContract(createAcceptanceModel());
     const problem = openapi.components.schemas.ProblemDetails!;
@@ -180,7 +179,6 @@ describe('OpenAPI consumer contract', () => {
       for (const methods of Object.values(contract.paths)) {
         if (methods.post) expect(methods.post.responses?.['400']).toBeDefined();
         for (const operation of Object.values(methods)) {
-          // Vary names the role header; it is not a required production API parameter.
           expect(JSON.stringify(operation.parameters ?? [])).not.toMatch(
             /x-evidence-(role|asof)/i,
           );
@@ -241,7 +239,6 @@ describe('OpenAPI consumer contract', () => {
       expect(snapshot.openapi.openapi).toMatch(/^3\.1\./);
       const resolved = withResolvedSchemas(snapshot);
       expect(JSON.stringify(snapshot)).toBe(original);
-      // The whole generated surface must reject server-owned values, not just one sample route.
       for (const route of snapshot.routes.filter(
         (route) => route.method === 'POST',
       )) {
@@ -413,7 +410,6 @@ describe('OpenAPI consumer contract', () => {
 
   it('generates and strictly compiles real consumer types with no scalar type escape', async () => {
     const contract = fixtureContract(stages[3]!).openapi;
-    // A local object with checked local refs: generation never fetches a document.
     await assertOpenApiContract(contract);
     const original = JSON.stringify(contract);
     const ast = await openapiTS(JSON.stringify(contract), { silent: true });
@@ -421,7 +417,6 @@ describe('OpenAPI consumer contract', () => {
     expect(JSON.stringify(contract)).toBe(original);
     const escapes: string[] = [];
     const inspect = (node: ts.Node): void => {
-      // HTTP response headers are an open transport map, not a payload type escape.
       if (ts.isPropertySignature(node) && node.name.getText() === 'headers')
         return;
       if (
@@ -464,7 +459,6 @@ describe('OpenAPI consumer contract', () => {
       type TypedPointer = Assert<Concrete<NonNullable<Failure["errors"]>[number]["pointer"]>>;
     `;
     expect(diagnosticText(compileTypes(source + usage))).toEqual([]);
-    // Negative control: compiler diagnostics really run, and cannot accept a forged caller amount.
     expect(
       compileTypes(
         source +

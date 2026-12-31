@@ -173,8 +173,6 @@ class Parser {
       );
     }
 
-    // The left operand was read before we knew there was a binary node. Reuse
-    // its tree to check the additional level without reparsing it.
     this.checkTreeDepth(left, depth + 1);
     this.advance();
     const rightStart = this.token;

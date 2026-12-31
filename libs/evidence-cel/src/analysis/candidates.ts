@@ -7,7 +7,6 @@ import type {
 
 import type { CelCandidate } from './types.js';
 
-/** The read-only graph operations needed to suggest and resolve bindings. */
 interface CandidateGraph {
   getEntity(id: string): EntityAST | undefined;
   getRule(id: string): RuleAST | undefined;
@@ -53,13 +52,6 @@ const candidateFor = (
   };
 };
 
-/**
- * Collects the aliases a derivation rule may read for one attribute.
- *
- * The candidate pool is the point of the inline editor: the model can only read
- * modeled attributes, so the suggestions come from the graph rather than from a
- * generic CEL vocabulary.
- */
 export const collectCelCandidates = ({
   graph,
   entityRef,
@@ -95,14 +87,10 @@ export const collectCelCandidates = ({
     return candidates;
   }
 
-  // Contract parameters and sibling evidence in the same Context are the two
-  // other legal sources, so they are offered by name instead of by free text.
   const siblings = [...graph.entitiesInContext(contextRef)].sort((a, b) =>
     a.key.localeCompare(b.key),
   );
   for (const sibling of siblings) {
-    // Only objects that carry values are legal derivation sources: Contexts are
-    // boundaries and Roles describe responsibility, not data.
     if (
       sibling.id === entityRef ||
       (sibling.category !== 'evidence' && sibling.category !== 'participant')
@@ -130,7 +118,6 @@ export const collectCelCandidates = ({
 const aliasesTaken = (candidates: readonly CelCandidate[]): Set<string> =>
   new Set(candidates.map((candidate) => candidate.alias));
 
-/** Turns `evidence.contract` into the CEL-safe alias `contract`. */
 export const aliasFor = (entityKey: string, category: string): string => {
   const head = entityKey.split('.').at(-1) ?? entityKey;
   const normalized = head.replace(/[^A-Za-z0-9_]/g, '_');
@@ -140,7 +127,6 @@ export const aliasFor = (entityKey: string, category: string): string => {
     : `${category}_${normalized}`;
 };
 
-/** Bindings a derivation rule needs to read the candidates it mentions. */
 export const bindingsForAliases = (
   candidates: readonly CelCandidate[],
   aliases: readonly string[],
@@ -166,7 +152,6 @@ export const bindingsForAliases = (
   return bindings;
 };
 
-/** Reads the derivation rule bound to one attribute, if any. */
 export const derivationRuleOf = (
   graph: CandidateGraph,
   entityRef: string,

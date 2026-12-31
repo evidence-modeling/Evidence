@@ -79,7 +79,6 @@ const providerSettings = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 });
 
-/** Serialize once so retries and independent reviewers can verify the frozen input. */
 export function judgeInput(
   answer: string,
   vars: unknown,
@@ -222,20 +221,18 @@ export async function judgeFrozenReply(
   const ids = requirements.map(({ checkId }) => checkId);
   const inputSha256 = createHash('sha256').update(messages).digest('hex');
   const judgeAttempts = [];
-  // Calibration measures the first verdict even if it is invalid.
   const limit = expected === undefined ? maxAttempts : 1;
   let judgeCost: number | null = 0;
   const tokenUsage: TokenUsage[] = [];
   const localBilling = process.env.EVIDENCE_EVAL_MAGPIE_USAGE === '1';
   for (let attempt = 1; attempt <= limit; attempt++) {
-    // A late response may still carry billing evidence. Never count it as a verdict.
     const deadline = AbortSignal.timeout(60_000);
     const abortSignal = localBilling ? AbortSignal.timeout(90_000) : deadline;
     let response: ProviderResponse | undefined;
     try {
       response = await provider.callApi(messages, undefined, { abortSignal });
     } catch {
-      // Provider exceptions can contain request headers, URLs and credentials.
+      response = undefined;
     }
     const grade =
       deadline.aborted || abortSignal.aborted
@@ -300,7 +297,7 @@ export async function judgeFrozenReply(
   };
 }
 
-/** @public Promptfoo assertion. Its native pass flag summarizes the recorded judgments. */
+/** @public */
 export default function judgeAssert(
   output: unknown,
   context: AssertionValueFunctionContext,

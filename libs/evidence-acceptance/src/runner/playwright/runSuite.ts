@@ -87,7 +87,6 @@ export async function preparePlaywrightSuite(
             evidenceIds,
             () => requestFactory.newContext(),
           );
-          // Retain the JSON shape of the step evidence returned by the runner.
           return JSON.parse(JSON.stringify(steps)) as StepExecutionResult[];
         } finally {
           await request.dispose();
@@ -192,7 +191,6 @@ export async function preparePlaywrightSuite(
         ),
       );
     }
-    // Drain the workers and close their transports before discarding all evidence.
     if (invalidTarget) throw invalidTarget;
     return projection.flows.flatMap(
       (flow, index) =>

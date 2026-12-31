@@ -52,7 +52,6 @@ export const LEDGER_CATEGORY_LABELS: Record<
   role: 'Role',
 };
 
-/** An absent index is not a clean scan. A present index describes one revision. */
 export const projectObjectRows = (
   diagnostics: DiagnosticIndex | null,
   objects: readonly GlossaryObject[],

@@ -17,7 +17,6 @@ export interface ContextPaper {
   border: string;
 }
 
-/** The paper under the notes. React Flow owns the child nodes and their coordinates. */
 export function ContextGroupShell({
   data,
   paper,

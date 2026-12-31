@@ -1,6 +1,5 @@
 model {
   extend evidence.libs {
-    // --- Desktop Contracts & Native ---
     desktop-contracts = component 'desktop-contracts' {
       #layer-contract
       #browser-safe
@@ -42,7 +41,6 @@ model {
       -[inproc]-> evidence.libs.evidence-schema 'Uses model snapshot types for project summaries'
     }
 
-    // --- Desktop UI Kit & Chat ---
     desktop-ui-kit = component 'desktop-ui-kit' {
       #layer-ui
       technology 'React / Tailwind / Radix Primitives'
@@ -69,7 +67,6 @@ model {
       -[inproc]-> evidence.libs.desktop-ui-kit 'Composes shared UI primitives'
     }
 
-    // --- Desktop Testing Harness ---
     desktop-testing = component 'desktop-testing' {
       #layer-testing
       #test-only
@@ -89,7 +86,6 @@ model {
       -[inproc]-> evidence.libs.evidence-delivery-contracts 'Reads workspace policy'
     }
 
-    // --- Desktop Feature Libraries ---
     desktop-feature-canvas = component 'desktop-feature-canvas' {
       #layer-feature
       technology 'React / React Flow'
@@ -182,7 +178,6 @@ model {
     }
   }
 
-  // Desktop Host (Electron Main + Preload) composition edges
   evidence.desktop-host -[inproc]-> evidence.libs.evidence-protocol 'Validates app server messages'
   evidence.desktop-host -[inproc]-> evidence.libs.desktop-contracts 'Implements Electron IPC channels'
   evidence.desktop-host -[inproc]-> evidence.libs.desktop-native 'Uses the project catalog, local settings, MCP bridge and AI configuration'
@@ -194,7 +189,6 @@ model {
   evidence.desktop-host -[inproc]-> evidence.libs.evidence-runtime 'Uses the RPC client to communicate with the CLI child'
   evidence.desktop-host -[testdep]-> evidence.libs.desktop-testing 'Main-process test fixtures'
 
-  // Desktop Renderer (Browser UI) composition edges
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-contracts 'Consumes preload window.evidenceAPI types'
   evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-protocol 'Validates workbench events and recovers sequence gaps via snapshots'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-agent 'Locates checkpoints for modeling turns'

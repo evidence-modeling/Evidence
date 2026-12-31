@@ -12,7 +12,6 @@ type PrefixCheck = (
   flowId: string,
 ) => Readonly<ValidationResult['issues']>;
 
-/** Match diagnostics to the evidence, inputs, actors and rules used by one receipt. */
 export function prefixValidation(
   graph: DomainGraph,
   issues: Readonly<ValidationResult['issues']>,
@@ -80,7 +79,6 @@ export function prefixValidation(
     return issues.filter(({ path, objectId, code }) => {
       const location = storyIssueLocation(model, path);
       if (location) {
-        // Readiness reports resolved sample values separately, with field-level gaps.
         if (
           (code === 'story.value' ||
             code === 'story.input.required' ||

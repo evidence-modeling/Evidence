@@ -33,7 +33,6 @@ type ContextLink = {
   sockets: Set<string>;
 };
 
-/** Consumer → provider. Keep the evidence IDs needed to inspect every assertion. */
 export function deriveContextMapGraph(graph: DomainGraph) {
   const contexts = graph
     .entities()
@@ -240,8 +239,6 @@ export interface OrderedContractContext {
   readonly dependsOnContextIds: readonly string[];
 }
 
-/** Business review starts with the consuming contract and then visits its providers.
- * Reuse the context map when the caller has already derived it from this graph. */
 export function orderContractContexts(
   graph: DomainGraph,
   contextMap?: ContextMapGraph,

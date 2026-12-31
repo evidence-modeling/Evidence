@@ -13,7 +13,6 @@ export function storyQueryScope(
 
 export const storyQueryPolicy = {
   staleTime: Infinity,
-  // Keep completed reads available for short navigation and glossary visits.
   gcTime: 60_000,
   retry: false,
   retryOnMount: false,
@@ -23,7 +22,6 @@ export const storyQueryPolicy = {
   structuralSharing: false,
 } as const;
 
-/** The editor owns the workspace lifetime, independently of individual views. */
 export function useStoryQueryScope(
   handle: string | undefined,
   rootPath: string,
@@ -40,7 +38,6 @@ export function useStoryQueryScope(
     active.current = scope;
     return () => {
       active.current = undefined;
-      // Let the view detach its observers and allow Strict Mode effect replay.
       queueMicrotask(() => {
         if (active.current !== scope) client.removeQueries({ queryKey: scope });
       });
@@ -48,7 +45,6 @@ export function useStoryQueryScope(
   }, [client, handle, scope]);
 }
 
-/** Wait for edits to settle only while the same view is selected. */
 export function useStoryEditDelay(
   handle: string | undefined,
   rootPath: string,
@@ -95,12 +91,10 @@ export function storyReadError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Consume the signal so Query drops ignored replies. The IPC still runs. */
 export async function readStory<T>(
   signal: AbortSignal,
   read: () => Promise<T>,
 ) {
-  // An observer may detach during the mounting turn, including Strict Mode replay.
   await Promise.resolve();
   signal.throwIfAborted();
   const result = await read();

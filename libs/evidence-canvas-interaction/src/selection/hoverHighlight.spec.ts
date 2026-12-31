@@ -91,7 +91,7 @@ describe('computeHighlight', () => {
         '5e3bc1db-47fd-5d64-a134-d97689a17011',
       ],
       [request, role],
-      ['c9cbf8ff-62f8-579e-a7cb-78fd6930cd79', first], // Evidence in a different context cites this chain.
+      ['c9cbf8ff-62f8-579e-a7cb-78fd6930cd79', first],
     ] as const)
       doc.relationships.push({
         type: 'relationship',

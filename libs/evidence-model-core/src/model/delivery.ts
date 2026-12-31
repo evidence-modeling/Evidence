@@ -1,6 +1,5 @@
 import type { Delivery } from '@evidence/schema';
 
-/** One observed occurrence, not just its entity type. Readers retain the source identity. */
 export interface DeliveryFact {
   id: string;
   type: string;
@@ -10,7 +9,6 @@ export interface DeliveryFact {
   basedOn?: readonly DeliveryFact[];
 }
 
-/** Check explicit facts along the causal chain; never infer the beneficiary from a role. */
 export function deliveryIssue(
   delivery: Delivery,
   confirmation: DeliveryFact,
@@ -59,7 +57,6 @@ export function deliveryIssue(
           return `Delivery fact '${name}' differs from the request's causal chain.`;
         named = true;
       }
-      // A payment can itself be the causal evidence without a redundant uses alias.
       if (
         fact !== request &&
         fact.type === selected.type &&

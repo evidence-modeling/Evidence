@@ -1,4 +1,3 @@
-// Adapted from shadcn 4.24.1, new-york-v4/table. The parent owns scrolling.
 import * as React from 'react';
 import { cn } from '../../utils';
 

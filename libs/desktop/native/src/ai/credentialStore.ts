@@ -77,8 +77,6 @@ export class AiCredentialStore implements CredentialStore {
     if (encrypted === undefined) return undefined;
     try {
       const raw = this.cipher.decryptString(Buffer.from(encrypted, 'base64'));
-      // Only legacy entries are bare encrypted keys. A key that happens to
-      // look like JSON must not be interpreted as an OAuth credential.
       return typeof entry === 'string'
         ? { type: 'api_key', key: raw }
         : credentialSchema.parse(JSON.parse(raw));
@@ -167,8 +165,6 @@ export class AiCredentialStore implements CredentialStore {
         throw new Error('无法加密 AI 凭据，请检查系统密钥环。');
       }
     }
-    // The non-secret selection survives restarts even without a usable system
-    // cipher; an account exists only as long as its in-memory tokens do.
     this.writeEntry(
       providerId,
       encrypted || subscription ? { encrypted, subscription } : undefined,
@@ -199,8 +195,6 @@ export class AiCredentialStore implements CredentialStore {
   }
 
   delete(providerId: string, options?: AuthOperationOptions) {
-    // The SDK calls delete when the user disconnects a subscription. Keep
-    // the subscription selected so Pi cannot pick up an ambient API key.
     return this.serialize(
       providerId,
       () => this.writeCredential(providerId, undefined, 'signed-out'),

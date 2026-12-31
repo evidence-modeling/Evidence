@@ -25,7 +25,6 @@ export function allocateDomainRoutes(
 ): ReadonlyMap<string, RouteLocation> {
   const anchoredEntryAddresses = new Map<string, RouteLocation>();
   const domainEntityAddresses = new Map<string, RouteLocation>();
-  // Allocate complete domain trees and their pre-contract entrances before walking channels.
   for (const { context, roots, parents } of hierarchies) {
     const childRefs = new Map<string, string[]>();
     for (const [child, candidates] of parents) {

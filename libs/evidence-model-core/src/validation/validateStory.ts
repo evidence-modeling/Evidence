@@ -156,7 +156,6 @@ function validateRemedyCause(
     ].map(resolveRef);
   const requests: OwnedStoryStep[] = [];
   for (const ref of new Set(causes(fact))) {
-    // The ancestry below handles a confirmation or other intermediate evidence.
     if (targets.has(preceding.get(ref)?.step.workObjectRef ?? ''))
       requests.push(preceding.get(ref)!);
   }
@@ -214,7 +213,6 @@ function validateRemedyCause(
     return true;
   const elapsed = Date.parse(at) - Date.parse(due);
   if (elapsed > 0) return true;
-  // Only a rule that can decide this remedy can delegate equality to CEL.
   const clockBound = candidates.some(
     (rule) =>
       (!triggerRef || rule.id === triggerRef) &&
@@ -297,7 +295,6 @@ function validateFork(
     );
 }
 
-/** A dangling target must not hide independent invalid samples in the same draft. */
 export function validateUnlinkedSamples(
   document: DomainModelDocument,
   index: ModelIndex,
@@ -388,7 +385,6 @@ function validateSample(
         : kind === 'missing'
           ? 'story.input.required'
           : 'story.value';
-    // Tracing a confirmation and recording its simulated receipt are separate edits.
     const pendingReceipt =
       kind === 'missing-observation' &&
       entity.attributes?.some(
@@ -400,8 +396,6 @@ function validateSample(
   }
 }
 
-/** A reference changes samples and clocks, never the operation's type or actor.
- * The call path is an array: dots in an authored alias are not separators. */
 function validateReferenceSamples(
   document: DomainModelDocument,
   plans: readonly StoryExecutionPlan[],
@@ -551,8 +545,6 @@ export function validateStories(
   let channelParties: Map<string, RoleEntityAST[]> | undefined;
   const queriesByOwner = Map.groupBy(reads, (read) => read.issuanceRef);
   for (const story of facts) {
-    // An inline story can have more than one issuing context. Replay this
-    // context's own operations, never a sibling group's copy of the same ID.
     stories.set(story.id, story);
     const report: Report = (code, path, message) =>
       addIssue(
@@ -667,7 +659,6 @@ export function validateStories(
       );
       if (error) report('story.dependency', ['prerequisites', index], error);
     }
-    // Templates are declared through input slots or delegated evidence roles in the lineage.
     const template = lineage.steps.some(
       ({ storyId, step }) =>
         !!stories.get(storyId)?.inputs?.length ||

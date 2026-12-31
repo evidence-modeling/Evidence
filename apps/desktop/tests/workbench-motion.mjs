@@ -8,8 +8,6 @@ import {
 } from './workbench-layout.mjs';
 import { showStoryDetails } from '../scripts/recording/runtime/desktop.mjs';
 
-// Arm before dispatch: the whole exit can fit between two CDP round trips.
-// Seek all related transitions on the same timeline, not successive frames.
 export async function armMotion(page, selector, property) {
   await page.evaluate(
     ({ selector, property }) => {
@@ -234,8 +232,6 @@ export async function checkPaneMotion(page, stage, reduced) {
   assert(await stage.evaluate((el) => !el.getAnimations().length));
   await page.mouse.up();
   await resized();
-  // Keep the previous inner width while clipped; reopen to the new clamp,
-  // then recover the user's width when the workspace has room again.
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
     height: window.innerHeight,
@@ -447,7 +443,6 @@ export async function checkDockExit(page, dock, reduced) {
 }
 
 export async function checkStoryMotion(page, reduced) {
-  // The starter model has only a structural preview, not an authored receipt.
   await storyTitles(page)
     .getByRole('region', { name: '自动推导流程' })
     .getByRole('button', { pressed: true })

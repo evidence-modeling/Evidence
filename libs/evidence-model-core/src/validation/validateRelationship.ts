@@ -84,7 +84,6 @@ export function isAllowedSignsEndpoints(
   );
 }
 
-/** A proposal signs across the channel boundary into the contract context. */
 export function signingContextsOf(
   edge: RelationshipAST,
   resolve: (id: string) => EntityAST | undefined,
@@ -116,7 +115,6 @@ interface ReferenceIssue {
   message: string;
 }
 
-/** Additional constraints on a reference between eligible endpoints. */
 export function* referenceConstraintIssues(
   edge: RelationshipAST,
   source: EntityAST,

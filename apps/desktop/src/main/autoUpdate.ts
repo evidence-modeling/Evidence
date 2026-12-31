@@ -13,7 +13,6 @@ export function startAutoUpdates(enabled = true) {
   )
     return;
   try {
-    // The updater logs async autoUpdater errors (including unsigned macOS apps).
     const { stopUpdates } = updateElectronApp({
       repo: 'evidence-modeling/Evidence',
       logger: console,

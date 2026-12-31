@@ -109,8 +109,6 @@ export function filterFlowSpine(
       for (const root of stage.nodes) {
         visitRequest(root);
         for (const { node } of root.breachChain) visitRequest(node);
-        // A descendant match retains its causal path, without promoting those
-        // context-only rows to selectable matches.
         for (let index = root.breachChain.length - 1; index >= 0; index--) {
           const { node, parentRouteId } = root.breachChain[index]!;
           if (visible.has(node.route.id)) visible.add(parentRouteId);

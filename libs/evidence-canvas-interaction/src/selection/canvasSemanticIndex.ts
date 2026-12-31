@@ -78,7 +78,6 @@ export function buildCanvasSemanticIndex(
     nodeById.set(entity.id, node);
     if (owner) owner.nodeIds.push(entity.id);
   }
-  // Preserve the canvas traversal order for command results.
   const nodes: CanvasObject[] = [];
   for (const { id } of entities) {
     const group = contextGroupById.get(id);

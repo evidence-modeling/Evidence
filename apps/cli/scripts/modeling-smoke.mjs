@@ -7,7 +7,6 @@ import { createInterface } from 'node:readline';
 
 export const readTools = ['get_state', 'inspect', 'read_guide', 'rehearse'];
 
-/** Exercise the installed executable as an external MCP client, outside the source tree. */
 export async function withModelingCli(executable, args, options, check) {
   const child = spawn(executable, args, {
     ...options,

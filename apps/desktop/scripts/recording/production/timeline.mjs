@@ -55,7 +55,6 @@ function reviewer(record) {
   return { reviewer: name, reviewedAt: record.reviewedAt };
 }
 
-// Only normal, nonempty files inside an explicit local library can be inputs.
 async function localFile(root, relative) {
   assert(
     typeof relative === 'string' &&
@@ -102,7 +101,6 @@ async function verifyFile(root, file, expected) {
 }
 
 function actionMetadata(value) {
-  // Preserve coordinates and timestamps as recorded, in the source timebase.
   if (typeof value === 'string') text(value, 'recorded action metadata');
   else if (Array.isArray(value)) value.forEach(actionMetadata);
   else if (value && typeof value === 'object') {
@@ -432,8 +430,6 @@ function sourceCaptions(captions, begin, end, frames) {
   );
 }
 
-// Pending, offline captures may only be inspected as whole, silent shots. This
-// does not read or create approval records and is never a production resolver.
 export async function motionPreview(runsDir, selectors) {
   const root = await realpath(runsDir);
   const cuts = [];

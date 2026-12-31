@@ -66,7 +66,6 @@ export function indexImplementationDetails(routes: readonly DeliveryRoute[]) {
     ({ itemPath }) => itemPath,
   );
   return (route: DeliveryRoute) => {
-    // Writes can enter through another context with extra parameters on that route.
     const candidates = (byItemPath.get(route.itemPath) ?? []).filter(
       (candidate) => {
         if (candidate.entityRef !== route.entityRef) return false;
@@ -129,7 +128,6 @@ export function implementationNegativeSource({
   );
 }
 
-/** Follow resolved captures and parent parameters within one execution flow. */
 export function* implementationDetailOccurrences(
   steps: readonly AcceptancePlanStep[],
   writeIndex: number,
@@ -152,7 +150,6 @@ export function* implementationDetailOccurrences(
           if (entityRef === write.route.entityRef) {
             if (latestCapture.has(value))
               return latestCapture.get(value) === writeIndex;
-            // A write to an existing item may address it with an inherited capture.
             return value === write.parameters[name];
           }
           return !targetParameters.some(

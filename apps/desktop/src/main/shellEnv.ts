@@ -34,6 +34,6 @@ export async function importLoginEnvironment() {
     );
     mergeShellEnv(stdout, process.env);
   } catch {
-    // AI configuration can still use saved keys without a login shell.
+    return;
   }
 }

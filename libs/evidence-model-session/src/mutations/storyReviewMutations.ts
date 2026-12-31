@@ -140,7 +140,6 @@ export function reviewDispute(
   return { createdIds: [] };
 }
 
-/** An acceptance applies to the evidence chain that the user actually reviewed. */
 export function reopenChangedEvidence(
   before: DomainModelDocument,
   draft: DomainModelDocument,

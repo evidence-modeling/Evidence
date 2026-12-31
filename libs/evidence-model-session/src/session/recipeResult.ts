@@ -1,6 +1,5 @@
 import { current, isDraft, type Draft } from 'immer';
 
-/** Snapshot draft results before Immer revokes proxies, including nested results. */
 export const snapshotRecipeResult = <T>(
   value: T,
   seen = new WeakMap<object, unknown>(),

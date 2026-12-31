@@ -1,4 +1,3 @@
-# Commit .evidence-cli-version at the repository root.
 stages: [contract]
 
 variables:

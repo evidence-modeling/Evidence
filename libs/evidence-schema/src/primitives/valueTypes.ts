@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-/** Value types accepted by FM attributes, CEL rule results and bindings. */
 export const ValueTypeSchema = z.enum([
   'bool',
   'int',
@@ -26,5 +25,4 @@ export function isValueType(value: unknown): value is ValueType {
   return ValueTypeSchema.safeParse(value).success;
 }
 
-/** How a CEL binding is consumed: a single modeled instance or a collection. */
 export const BindingCardinalitySchema = z.enum(['one', 'many']);

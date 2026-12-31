@@ -10,14 +10,12 @@ export interface ContractComparison extends OasdiffComparison {
   targetModelDigest: string;
 }
 
-/** Compare standalone OpenAPI inputs using the native comparator. */
 export const compareOpenApiContracts = async (
   base: Record<string, unknown>,
   target: Record<string, unknown>,
   runner = new OasdiffRunner(),
 ): Promise<OasdiffComparison> => runner.compare(base, target);
 
-/** Compares the final contracts, including validated route overlays. */
 export const compareContracts = async (
   base: EvidenceApiSnapshot,
   target: EvidenceApiSnapshot,

@@ -116,7 +116,7 @@ export async function verifyAcceptance(
         try {
           target = validateTargetUrl(input.targetUrl);
         } catch {
-          /* Exclude invalid URLs, including embedded credentials. */
+          target = undefined;
         }
       }
       const { scope, filter, tags, tiers, rules } = input;

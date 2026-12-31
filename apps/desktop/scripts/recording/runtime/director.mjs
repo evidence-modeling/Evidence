@@ -21,7 +21,6 @@ export function director({ page, workspace, runDir, temp, manifest, signal }) {
     temp,
     manifest,
     signal,
-    // Reserve room for pointer movement within narrated shots.
     hold: (ms) => hold(manifest.scene === 'purchase-probe' ? ms : ms * 0.8),
     get story() {
       if (storyPage !== this.page) {
@@ -64,7 +63,6 @@ export function director({ page, workspace, runDir, temp, manifest, signal }) {
           lines[0].length === lines[1].length &&
           lines.flat().every((line) => typeof line === 'string' && line.trim()),
       );
-      // Hide the transient loopback URL while retaining the backend indicator.
       if (
         mode === 'record' &&
         manifest.scene === 'http-acceptance' &&

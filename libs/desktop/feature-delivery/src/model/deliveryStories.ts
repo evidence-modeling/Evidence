@@ -27,7 +27,6 @@ interface SourceIndex {
 
 const sources = new WeakMap<DomainModelDocument, SourceIndex>();
 
-/** Editor snapshots are immutable. Share the detached source projection across both tabs. */
 export function deliverySources(document?: DomainModelDocument) {
   if (!document) return;
   let index = sources.get(document);
@@ -85,7 +84,6 @@ const bindings = new WeakMap<
   Map<string, DeliveryReviewRoute | null>
 >();
 
-/** A dependency grants a supporting route, never an additional authored step. */
 export function operationRoutes(index: DeliveryOccurrenceIndex) {
   const cached = bindings.get(index);
   if (cached) return cached;
@@ -109,7 +107,6 @@ export function operationRoutes(index: DeliveryOccurrenceIndex) {
   return routes;
 }
 
-/** A scene key and a compiled assembly occurrence need not have the same prefix. */
 export function deliverySourceRefs(
   analysis: LiveDeliveryPreview,
   document: DomainModelDocument,
@@ -151,8 +148,6 @@ export function deliveryOperations(
       const ref = kind === 'scenes' ? row.instanceId : row.ref;
       const { sceneId, sectionId, title } = row;
       const route = routes.get(row.instanceId);
-      // A prerequisite belongs to its own story unless actually bound or
-      // compiled as part of this invocation.
       if (
         kind === 'system' &&
         system.id !== id &&

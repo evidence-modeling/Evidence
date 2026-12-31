@@ -8,7 +8,6 @@ import {
 export interface CardSummary {
   responsibility: string | null;
   responsibilityRef: string | null;
-  /** The concrete party that signs or stamps this evidence, if one is known. */
   partyBadge: PartyBadge | null;
   subjectMatters: readonly { id: string; label: string }[];
   compensation: boolean;
@@ -26,24 +25,12 @@ export interface CardSummary {
   rules: string[];
 }
 
-/**
- * Who signs a card, shown as a badge instead of a drawn line.
- *
- * A model separates the responsibility (a Role) from the player (a Party). The
- * role is a stable socket; the party is the organisation that actually stamps
- * the document. Drawing the player as an edge crowds a board with lines that
- * carry no business meaning beyond "this organisation signed it", so the card
- * states it in its own corner.
- */
 export interface PartyBadge {
-  /** Every party that plays the responsible role, ordered by ID. */
   participants: readonly { id: string; label: string }[];
-  /** Label of the first player; the rest are counted, not spelled out. */
   label: string;
   total: number;
 }
 
-/** A view of explicit model facts, not another source of editable metadata. */
 export const summarizeCards = (
   document: DomainModelDocument,
   graph = createDomainGraph(document),

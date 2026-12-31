@@ -41,8 +41,6 @@ function firstDistinctPayloads(flows: readonly AcceptanceFlow[]) {
 function differentPayload(
   step: AcceptanceStep,
 ): Record<string, unknown> | undefined {
-  // Change caller-owned data without violating its wire type. An empty write
-  // schema has no second valid representation and cannot test this distinction.
   for (const { name, valueType, required } of step.route.fields) {
     const value = step.inputs[name];
     if (!required && Object.hasOwn(step.inputs, name)) {
@@ -67,7 +65,6 @@ function differentPayload(
   return undefined;
 }
 
-/** HTTP policy checks reuse proven story inputs, but do not simulate transport behavior in FM. */
 export function deriveHttpFlows(
   authored: readonly AcceptanceFlow[],
   routes: readonly DeliveryRoute[],
@@ -112,7 +109,6 @@ export function deriveHttpFlows(
           step.navigation.kind === 'follow-location' &&
           step.navigation.fromStepRef === source.ref
         ) {
-          // The derived read follows the write in its own isolated prefix.
           check.parameters = locationParameters(
             step.route,
             prefix[index]!,
@@ -302,7 +298,6 @@ export function deriveHttpFlows(
             route: read,
             contextRef: read.contextRef,
             actingRoleRef: role ?? source.actingRoleRef,
-            // A different reader can have actions the issuing role cannot see.
             forbiddenLinkRels: undefined,
             inputs: {},
             parameters: {},

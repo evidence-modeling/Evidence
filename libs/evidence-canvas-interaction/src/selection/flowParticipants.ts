@@ -66,7 +66,6 @@ function precedingVisits(steps: readonly ResolvedStoryStep[]) {
     while (pending.length) {
       const { step, expanded } = pending.pop()!;
       if (cache.has(step)) continue;
-      // Known parents have smaller sequences, so a matching step wins over its parents.
       if (step.workObjectRef === object) cache.set(step, step);
       else if (expanded) cache.set(step, latest(parentsOf(step)));
       else {
@@ -111,7 +110,6 @@ function precedingVisits(steps: readonly ResolvedStoryStep[]) {
   };
 }
 
-/** Resolve original endpoints before translating them to visible cards and aggregate edges. */
 export function collectFlowParticipants(
   graph: DomainGraph,
   layout: DomainGraphLayout,
@@ -230,8 +228,6 @@ export function collectFlowParticipants(
         if (use.kind !== 'references') continue;
         const consumers = visits.get(use.sourceRef);
         if (!consumers) continue;
-        // A request precedes the confirmation that closes it. For a prerequisite,
-        // the concrete document precedes the step that refers to its role.
         const closesRequest =
           isFulfillmentConfirmation(entity) &&
           isFulfillmentRequest(graph.getEntity(use.sourceRef));
@@ -288,7 +284,6 @@ export function collectFlowParticipants(
     }
     for (const socket of support.referencedEvidenceRoles) {
       add(socket);
-      // Concrete story receipts are matched to their occurrence by the numbered route and bridges.
       for (const provider of socket.providers)
         if (provider.entity.category === 'role') add(provider, roleifyEdges);
     }

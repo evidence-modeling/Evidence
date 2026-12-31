@@ -40,7 +40,6 @@ function storyComparisonKey(
   ] as const;
 }
 
-/** Keep the completed read observed while its glossary return is available. */
 export function useStoryComparisonRetention(
   handle: string | undefined,
   rootPath: string,

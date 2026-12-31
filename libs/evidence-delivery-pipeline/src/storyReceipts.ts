@@ -29,7 +29,6 @@ interface Output {
   parents: Output[];
 }
 
-/** A dispatch can also see seeds. They participate in rule binding, but have no replay anchor. */
 function observedFields(
   graph: DomainGraph,
   output: Output,
@@ -107,7 +106,6 @@ function observedFields(
   return fields;
 }
 
-/** Keep one ledger per rehearsal. Only explicit plan dependencies can name an earlier output. */
 export function collectStoryReceipts(
   graph: DomainGraph,
   plan: StoryExecutionPlan,
@@ -240,8 +238,6 @@ export function collectStoryReceipts(
       const ref = canonicalStepRef(result.sceneId, result.stepId);
       const observed = issues.get(ref);
       if (observed) {
-        // The compiled HTTP step is qualified; an uncompiled frontier is
-        // local to this one readiness report, just like rehearsal results.
         const status = plan.composite
           ? (statuses.get(rows.get(ref)!.instanceId) ?? statuses.get(ref))
           : statuses.get(ref);

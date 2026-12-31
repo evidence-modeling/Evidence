@@ -52,8 +52,6 @@ async function start(root, phase, run, { version, connect }) {
     throw error;
   }
 }
-// This intermediate process owns both pipe ends. Terminating it simulates loss
-// of the desktop without sending shutdown or requesting workspace.close.
 async function parentExit(root, run, version) {
   const owner = spawn(
     process.execPath,
@@ -104,8 +102,6 @@ try {
   const rpc = { version, connect };
   const run = mkdtempSync(join(tmpdir(), 'evidence-parity-faults-'));
   console.log(run);
-  // Only the test subprocess loads this hook. Stop before the first atomic replacement,
-  // preserving the interrupted staging files for inspection.
   writeFileSync(
     join(run, hookName),
     `import fs from 'node:fs';import path from 'node:path';import {syncBuiltinESMExports} from 'node:module';

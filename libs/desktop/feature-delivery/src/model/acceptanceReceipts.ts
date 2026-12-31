@@ -49,7 +49,6 @@ export function receiptSource(
   return undefined;
 }
 
-/** Extracts display-only outcomes from the current session. */
 export function acceptanceReceipts(
   snapshot: ChainSnapshot | null | undefined,
   target?: ChainTarget,

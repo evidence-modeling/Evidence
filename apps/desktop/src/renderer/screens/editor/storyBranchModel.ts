@@ -337,8 +337,6 @@ function forkStory(
   };
 }
 
-/** The preview is the exact catalog edit. A nested fork substitutes the selected
- * call, since a breach story already inherits its own parent through the anchor. */
 export function branchStory(
   { document }: Model,
   context: BranchContext,

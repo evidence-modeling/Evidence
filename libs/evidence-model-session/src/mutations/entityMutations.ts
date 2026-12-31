@@ -28,7 +28,6 @@ import {
   requireEntity,
 } from './guards.js';
 
-/** Undefined removes an optional field rather than persisting a dirty key. */
 export const assignFields = <T extends object>(
   target: T,
   patch: Readonly<Partial<T>>,
@@ -83,7 +82,6 @@ export function renameEntityMutator(
   if (name !== undefined) entity.name = name;
 }
 
-/** Reserve the entire batch before any relationships or references are built. */
 export const allocateEntityIdentities = (
   document: DomainModelDocument,
   requestedKeys: readonly EntityKey[],
@@ -101,8 +99,6 @@ export const allocateEntityIdentities = (
   return reserveEntityIdentities(document, requestedKeys, keys);
 };
 
-/** Sequential plans reserve UUIDs up front but check each key on insertion:
- * a preceding command can release it by renaming or removing its owner. */
 export function reserveEntityIdentities(
   document: DomainModelDocument,
   requestedKeys: readonly EntityKey[],
@@ -112,7 +108,6 @@ export function reserveEntityIdentities(
   if (!keys) for (const key of requestedKeys) reserved.add(key);
   const ids = modelIds(document);
   return requestedKeys.map((key) => {
-    // Reserve business keys as well as IDs, including later creations' keys.
     for (let attempt = 0; attempt < 16; attempt++) {
       const id = globalThis.crypto.randomUUID();
       if (!ids.has(id) && !reserved.has(id)) {
@@ -206,7 +201,6 @@ export const updateEntityMutator = (
 };
 
 export interface DeleteEntityOptions {
-  /** Responsibility references still block a cascading delete. */
   cascade?: boolean;
 }
 
@@ -216,11 +210,9 @@ export interface EntityReference {
   removable: boolean;
 }
 
-/** All incoming references, including the responsibility edges cascade may not drop. */
 export const entityReferences = (
   document: DomainModelDocument,
   entityId: string,
-  // Resolve occurrence links while all operation targets are still present.
   original: DomainModelDocument = document,
 ): EntityReference[] => {
   const references: EntityReference[] = [];
@@ -426,7 +418,6 @@ export const entityReferences = (
   return references;
 };
 
-/** Check all surviving references before deleting any member of the selection. */
 export const deleteEntitiesMutator = (
   draft: DomainModelDocument,
   entityIds: readonly string[],
@@ -456,7 +447,6 @@ export const deleteEntitiesMutator = (
     draft.relationships = draft.relationships.filter(
       (relationship) => !removedIds.has(relationship.id),
     );
-    // Clear derivation owners as well as the rules that referenced the entity.
     for (const entity of draft.entities) {
       if (
         'rootRefs' in entity &&

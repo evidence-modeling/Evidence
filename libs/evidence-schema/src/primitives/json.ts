@@ -1,10 +1,6 @@
 import isEqualWith from 'lodash-es/isEqualWith.js';
 import { z } from 'zod';
 
-/** JSON facts can arrive over IPC without having passed through JSON.parse.
- * Check ancestors (not a global seen set): aliases are valid, cycles are not.
- * A recursive Zod lazy schema would overflow on such cycles before reporting.
- */
 export const isJsonValue = (
   value: unknown,
   ancestors = new Set<object>(),
@@ -39,7 +35,6 @@ export const JsonObjectSchema = z
   )
   .meta({ type: 'object' });
 
-// Zod permits a timestamp with only hour and minute; FM requires seconds.
 export const TimestampSchema = z.iso
   .datetime({ offset: true })
   .regex(/T\d{2}:\d{2}:\d{2}/, 'timestamp must include seconds');
@@ -54,11 +49,9 @@ const sortedEntries = (value: Record<string, unknown>) =>
     .sort()
     .map((key) => [key, value[key]]);
 
-/** Deep equality for JSON data. A user-supplied key is never a Lodash wrapper. */
 export const equalJsonData = (left: unknown, right: unknown): boolean =>
   isEqualWith(left, right, (a: unknown, b: unknown) => {
     if (!hasWrapperMarker(a) && !hasWrapperMarker(b)) return undefined;
-    // Lodash would otherwise interpret the marker as its own and call value().
     return (
       isRecord(a) &&
       isRecord(b) &&
@@ -66,7 +59,6 @@ export const equalJsonData = (left: unknown, right: unknown): boolean =>
     );
   });
 
-/** True when `value` is an RFC 3339 timestamp with an explicit offset. */
 export const isTimestampText = (value: unknown): value is string =>
   typeof value === 'string' &&
   TimestampSchema.safeParse(value.toUpperCase()).success;
@@ -81,10 +73,6 @@ const toUtcSeconds = (text: string): string | null => {
   return `${iso.slice(0, 19)}Z`;
 };
 
-/**
- * Normalizes a JSON value the way the reports print it: UTC timestamps become
- * `...Z`, a whole double prints as an integer, and containers stay JSON.
- */
 export const normalizeJsonValue = (value: unknown): unknown => {
   if (typeof value === 'string') {
     const normalized = toUtcSeconds(value);

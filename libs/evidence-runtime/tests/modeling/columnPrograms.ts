@@ -958,7 +958,6 @@ export const auditDefinitions = Object.values(audits).map(
 export function auditProgram(key: Obligation) {
   const { audit, dueStep, receipt, source, issuedAt, context } = audits[key];
   const atSales = context === sales;
-  // Use the canonical two-receipt composition, including B's saved instance override.
   const actualSettlement = key === 'royalty';
   const from = actualSettlement ? 'st' : 'obligation';
   return lines(

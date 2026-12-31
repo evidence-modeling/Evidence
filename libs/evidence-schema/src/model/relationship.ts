@@ -3,7 +3,6 @@ import { EntityIdSchema } from './entity.js';
 import { DomainIdSchema } from '../primitives/identifiers.js';
 import { vocabularyIds, vocabularyLabels } from '../primitives/vocabulary.js';
 
-/** Relationship kinds of the pure graph fulfillment model. */
 export const RELATIONSHIP_KIND_DEFINITIONS = {
   plays_role: { label: '扮演角色（Plays Role）' },
   references: { label: '引用（References）' },
@@ -76,7 +75,6 @@ export const RelationshipASTSchema = z
     type: z.literal('relationship'),
     id: DomainIdSchema,
     kind: RelationshipKindSchema,
-    // Absence means primary at read time, never materialize a default on disk.
     flowKind: RelationshipFlowKindSchema.optional(),
     terminalRemedyKind: TerminalRemedyKindSchema.optional(),
     breachRuleRef: DomainIdSchema.optional(),

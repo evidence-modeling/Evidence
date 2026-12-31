@@ -118,7 +118,6 @@ interface SessionOptions {
   initiallyTechnical: boolean;
 }
 
-/** Each mounted session is keyed by workspace and request in the dialog. */
 export function useGlossarySession({
   workspaceHistory,
   requestId,

@@ -45,7 +45,6 @@ import {
   hasLangfuseKeys,
 } from './langfuseReporter.js';
 
-// Persisted eval receipts are consumed by graders and release review scripts.
 type ToolUpdate = { toolCallId: string; name?: string } & (
   | {
       sessionUpdate: 'tool_call';
@@ -64,7 +63,6 @@ type ToolUpdate = { toolCallId: string; name?: string } & (
 
 export interface EvidenceMetadata {
   modeling?: true;
-  /** Read only when replaying archived evaluation results. */
   protocolVersion?: 2 | 3;
   directSave?: {
     before: ModelingBase;
@@ -75,7 +73,6 @@ export interface EvidenceMetadata {
   };
   toolCalls: ToolUpdate[];
   turnEnds: number[];
-  /** Final assistant reply from each completed user turn, in order. */
   turnOutputs?: string[];
   turnSnapshots: {
     turn: number;
@@ -106,11 +103,9 @@ interface ProviderConfig {
   providerId?: string;
   modelId?: string;
   thinkingLevel?: ModelThinkingLevel;
-  /** Legacy prompt ablation is not available on the current modeling runtime. */
   omitPromptSections?: unknown;
 }
 
-/** Historical suite files remain readable, but are no longer model entrypoints. */
 export default class RetiredSuiteProvider {
   constructor() {
     throw new Error(
@@ -294,8 +289,6 @@ export class EvidenceProvider implements ApiProvider {
       const evalHost = host;
       const executeReceipts: ModelingExecuteResponse[] = [];
       const settlementReceipts: ModelingExecuteResponse[] = [];
-      // Record raw workspace outcomes before the Agent decorates them. The
-      // host-only settlement is separate from the model's execute call.
       const port = {
         ...evalHost.port,
         beginTurn() {

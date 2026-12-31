@@ -15,7 +15,6 @@ import type { OperatorResult } from '../mutations/operators.js';
 import { createModelSession } from './createModelSession.js';
 import { ModelMutationError } from '../mutations/errors.js';
 
-/** Records where a transaction originated, independently of operator execution. */
 export type OperatorSource = 'ui' | 'agent' | 'mcp';
 export type ExternalOperatorSource = Exclude<OperatorSource, 'ui'>;
 
@@ -35,7 +34,6 @@ export interface ModelTransaction<
 
 export type CommittedOperatorTransaction =
   ModelTransaction<ExternalOperatorSource> & {
-    /** Digest of the document before this transaction, not the turn's first revision. */
     readonly baselineDigest: string;
   };
 
@@ -53,7 +51,6 @@ const ModelOperatorPatchRequestSchema = z.strictObject({
   operator: OperatorNameSchema,
   rationale: z.string().trim().min(1),
   command: z.strictObject({ operator: OperatorNameSchema, input: z.unknown() }),
-  // The caller's snapshot is compared as-is, never normalized or used as the draft.
   baseline: z.custom<DomainModelDocument>(isDomainModelDocumentShape),
 });
 
@@ -76,7 +73,6 @@ export function prepareCommittedTransaction(
       '模型算子的基线已过期，请重新读取模型后重试。',
     );
 
-  // Prepare replay data in an isolated session. Never publish to the live history here.
   const session = createModelSession({ document });
   const baselineDigest = session.version().digest;
   const {

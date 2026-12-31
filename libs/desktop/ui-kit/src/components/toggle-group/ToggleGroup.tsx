@@ -11,7 +11,6 @@ type ToggleGroupProps = ComponentProps<typeof Primitive.Root> & {
   segmented?: boolean;
 };
 
-/** A controlled, single-value group can opt into an equal-width sliding thumb. */
 export function ToggleGroup({
   className,
   children,

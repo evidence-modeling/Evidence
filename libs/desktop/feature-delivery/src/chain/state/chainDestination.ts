@@ -20,7 +20,6 @@ export function describeDestination(
   { method, contextRef, url, path }: ChainDestination,
 ) {
   const base = backendOf(target, contextRef);
-  // Stub URLs are public navigation links, not the local transport destination.
   const address =
     base === null ? `内置 Stub ${path}` : (url ?? `${base}${path}`);
   return `${contextLabel(contextRef)} → ${method} ${address}`;

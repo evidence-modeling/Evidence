@@ -8,7 +8,6 @@ import { halSelf } from '../hypermedia/format.js';
 import { problemCodes } from '../hypermedia/problem.js';
 import { valueSchemaFor, z } from './zodSchemas.js';
 
-// Uppercase names cannot collide with components derived from FM business keys.
 export const hypermediaSchemaNames = ['HALLink', 'HALLinks'] as const;
 
 type Shape = Record<string, z.ZodType<unknown>>;
@@ -101,7 +100,6 @@ export const requestSchema = (route: DeliveryRoute) => {
   return schema.openapi(`${componentName(route.entityKey)}${suffix}Request`);
 };
 
-/** Retain the same representative for each entity and collection as the public projection. */
 const schemaRoutesOf = (routes: readonly DeliveryRoute[]) => {
   const items = new Map<string, DeliveryRoute>();
   const collections = new Map<string, DeliveryRoute>();
@@ -239,7 +237,6 @@ export const registerSchemas = (
             : schema.optional(),
         ]),
     );
-    // A collection can identify an instance even without a modeled ID attribute.
     summaryShape.id ??= z.string().openapi({
       title: '实例编号',
       description: '集合中标识该资源实例的编号',

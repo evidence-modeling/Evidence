@@ -58,7 +58,6 @@ interface Location {
   call?: Call;
 }
 
-// The path carries the actual reference IDs; a dot is legal inside an ID.
 function locate(
   document: DomainModelDocument,
   root: Story,
@@ -144,8 +143,6 @@ function patchInstance(call: Call, line: Line, target: Target, value: unknown) {
   }
   const patches: NonNullable<typeof overrides.steps> = (overrides.steps ??= {});
   const path = op.sceneId.slice(call.id.length + 1);
-  // A pre-existing short selector already names this unique operation. Adding
-  // the qualified alias as well would create two conflicting patches.
   const key =
     !path || Object.hasOwn(patches, op.step.id)
       ? op.step.id

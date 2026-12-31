@@ -46,11 +46,8 @@ export async function serve(
   let calls = 0;
   const lifetime = new AbortController();
   const automated = process.env.EVIDENCE_DESKTOP_HOST === '1' && !!process.send;
-  // Desktop publication can occupy the event loop while a large response is
-  // draining. Keep the shorter stalled-reader deadline for public stdio.
   const writer = new BoundedWriter(output, automated ? 30_000 : undefined);
   const active = new Set<Promise<void>>();
-  // Only admission checks use wire IDs. MessageConnection owns correlation.
   const ids = new Map<string, string | number>();
   const transfers = new Set<string>();
   const admission = new WeakMap<
@@ -142,8 +139,6 @@ export async function serve(
   connection.onClose(() => lost());
   const sendResult = sendTransfers(connection, writer);
   const disconnect = () => lost();
-  // Electron uses a separate inherited IPC pipe for launch material. No launch
-  // parameters or credentials are accepted by the public JSON-RPC transport.
   const supported: typeof capabilities = automated
     ? [...capabilities, 'workspace.detach', 'modeling.external']
     : capabilities;
@@ -316,8 +311,6 @@ export async function serve(
     try {
       if (signal.aborted) return rpcError(-32800, 'REQUEST_CANCELLED');
       const result = await host.handle(request, signal);
-      // An accepted task or committed mutation may have a receipt even after
-      // cancellation. Keep the receipt so the caller can reconcile it.
       return await sendResult(
         transferKey,
         request,

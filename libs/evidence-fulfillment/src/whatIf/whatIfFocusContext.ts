@@ -26,7 +26,6 @@ interface WhatIfFocusInput {
   targetedRuleId?: string;
 }
 
-/** Rebuild the selected hypothesis from the current business story and model. */
 export function buildWhatIfFocusContext(
   graph: DomainGraph,
   focus: WhatIfFocusInput,
@@ -44,7 +43,6 @@ export function buildWhatIfFocusContext(
       (focus.stepRef !== undefined && step.ref !== focus.stepRef)
     )
       continue;
-    // Without an occurrence ref, accept only an unambiguous authoring anchor.
     if (match) {
       match = undefined;
       break;

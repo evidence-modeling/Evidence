@@ -14,7 +14,6 @@ export { childShape } from './routeAddressWriter.js';
 
 export type DeliveryRouteMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
-/** The business operation a route carries. */
 export type DeliveryRoutePurpose =
   | 'create'
   | 'update'
@@ -29,7 +28,6 @@ export type DeliveryRoutePurpose =
   | 'compensate'
   | 'escalate';
 
-/** The edge is a decision branch, not an executable condition or transport. */
 export type DeliveryBreachBranch = {
   relationshipRef: string;
   breachedRequestRef: string;
@@ -41,7 +39,6 @@ export type DeliveryBreachBranch = {
 );
 
 export interface RouteUniquenessScope {
-  /** Parent instance types, in creation-path parameter order. An empty list is a global slot. */
   parentEntityRefs: readonly string[];
   entityRef: string;
   conflictStatus: ProblemStatus<'state.conflict'>;
@@ -50,7 +47,6 @@ export interface RouteUniquenessScope {
 
 export interface RouteAddress {
   id: string;
-  /** Stable business naming input; never used to resolve a reference. */
   namingId: string;
   entityKey: string;
   operationId: string;
@@ -58,39 +54,26 @@ export interface RouteAddress {
   path: string;
   purpose: DeliveryRoutePurpose;
   breachBranch?: DeliveryBreachBranch;
-  /** The selected predecessor for a channel response or signing command. */
   channelBasisRef?: string;
-  /** Domain participant instance identifiers submitted with a top-level channel entry. */
   subjectInputs?: readonly ChannelSubjectInput[];
-  /** Business context that owns this operation. */
   contextRef: string;
-  /** Evidence or domain object the route acts on. */
   entityRef: string;
   contractRef: string | null;
   requestRef: string | null;
-  /** Request types whose instance IDs a shared creation accepts. */
   requestRefs?: readonly string[];
   confirmationRef: string | null;
   summary: string;
   accepted: boolean;
-  /** Creation cardinality for POST; address shape for GET. */
   shape: 'singleton' | 'collection';
-  /** Atomic uniqueness of a singleton creation; absent for reads and append collections. */
   uniquenessScope?: RouteUniquenessScope;
-  /** Model entity IDs of causal parents to persist with this write. */
   lineageRefs: readonly string[];
-  /** Evidence parents whose business times must not follow this write. */
   causalPredecessors: readonly string[];
-  /** A collection read returns HAL summaries rather than one entity. */
   responseShape: 'item' | 'collection';
-  /** HAL embedding name for collection responses. */
   collectionRel?: string;
-  /** Path variables retain their modeled identity for acceptance captures. */
   parameterEntityRefs: Readonly<Record<string, string>>;
   itemPath: string;
 }
 
-/** Business addresses are independent of the Context that deploys them. */
 export const buildRouteAddresses = (
   document: DomainModelDocument,
   graph = createDomainGraph(document),
@@ -103,7 +86,6 @@ export const buildRouteAddresses = (
   const fulfillment = createFulfillmentRouteAllocation(graph, topology, writer);
   const anchored = allocateDomainRoutes(graph, topology, writer);
 
-  // Allocate all addresses before scope filtering; a scoped export must keep the same URIs.
   for (const context of contexts) {
     if (context.kind === 'contract')
       fulfillment.allocateContractRoutes(context.id);

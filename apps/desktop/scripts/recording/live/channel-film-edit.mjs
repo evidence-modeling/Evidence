@@ -17,7 +17,6 @@ async function source(id) {
   };
 }
 
-// Author a new private edit. Do not change either underlying acceptance outcome.
 export async function edit(recordId, verifyId) {
   const { m: r, ref: capture } = await source(recordId);
   const { m: v, ref: replay } = await source(verifyId);

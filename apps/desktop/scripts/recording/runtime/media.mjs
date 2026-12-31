@@ -83,7 +83,6 @@ export async function encode(directory, file, duration, signal) {
       'Video duration drift',
     );
     const sha256 = await fileDigest(staging, signal);
-    // Temp frames and output may be on different volumes. Stage beside the destination.
     await copyFile(staging, file + '.partial');
     await rename(file + '.partial', file);
     return { width, height, seconds: +stream.duration, fps: 30, sha256 };

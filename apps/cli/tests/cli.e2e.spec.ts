@@ -137,7 +137,6 @@ it('watches saved model and settings changes, preserving the last valid release 
     output = '';
     writeAtomic(
       rule,
-      // Block the first step so there is no executable prefix to publish.
       JSON.stringify({
         type: 'rule',
         id: 'rule.signing-check',

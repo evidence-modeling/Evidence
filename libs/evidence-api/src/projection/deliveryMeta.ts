@@ -12,9 +12,7 @@ export interface DeliveryDomainResourceMeta {
   readonly entityRef: string;
   readonly label: string;
   readonly entityKind: 'party' | 'thing';
-  /** The same-context aggregate parent, if one is modeled. */
   readonly parentEntityRef: string | null;
-  /** Same-context references to resources in a different aggregate. */
   readonly relatedEntityRefs: readonly string[];
 }
 

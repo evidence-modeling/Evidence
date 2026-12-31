@@ -2,7 +2,6 @@ import type { EvidenceKind } from '@evidence/schema';
 import type { DeliveryRoute } from './routes.js';
 import type { OperationUse } from '../schemas/apiProjectionSchema.js';
 
-/** An expected authorization rejection is an assertion, never a grant. */
 export function grantsAccess(use: OperationUse) {
   return (
     use.expectedStatus !== 401 &&
@@ -39,7 +38,6 @@ export const findCanonicalDetailRoute = <
     (route) => route.entityRef === entityRef && isCanonicalDetailRoute(route),
   );
 
-/** A channel can index contracts signed from its proposal, but cannot read contract details. */
 export const isProposalContractRead = (
   route: Pick<DeliveryRoute, 'id' | 'method' | 'entityRef' | 'contractRef'>,
 ): boolean =>

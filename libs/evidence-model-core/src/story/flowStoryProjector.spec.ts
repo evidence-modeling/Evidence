@@ -226,7 +226,7 @@ it('offers rehearsal data independently of the modeling frontier', () => {
   ).toMatchObject({
     prefixProgress: {
       frontierCategory: 'example',
-      modelingReadyPrefixLength: 1, // The request in step 2 still has a key-data decision.
+      modelingReadyPrefixLength: 1,
     },
     scenes: [
       expect.objectContaining({

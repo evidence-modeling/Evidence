@@ -1,4 +1,3 @@
-// Upstream registry source: https://r.assistant-ui.com/image.json
 'use client';
 
 import {
@@ -548,10 +547,6 @@ function ImageContentFilterError({
 
 export type ImageActionsProps = {
   part: ImageMessagePart;
-  /**
-   * Wire to your own generation call to show a regenerate button. The button
-   * renders only when this is set and the part carries a `prompt`.
-   */
   onRegenerate?: () => void | Promise<void>;
   className?: string;
 };

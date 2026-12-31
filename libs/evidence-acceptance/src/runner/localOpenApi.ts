@@ -2,7 +2,6 @@ import { assertOpenApiContract } from '@evidence/api';
 
 const dialect = 'https://json-schema.org/draft/2020-12/schema';
 
-/** Reject external refs before handing a document to any resolver. */
 export function assertLocalReferences(document: object): void {
   const pending: unknown[] = [document];
   const seen = new Set<object>();

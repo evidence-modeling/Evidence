@@ -130,7 +130,6 @@ export function useCanvasViewportCamera({
   const followCompanionStep = hasCompanionStep && cameraMode === 'auto';
   const previousCameraMode = useRef(cameraMode);
   const takeOverCamera = useCallback(() => {
-    // Direct zoom commands and gestures already replace the current transition.
     if (companionFlowControls) {
       previousCameraMode.current = 'manual';
       onCameraModeChange?.('manual');
@@ -160,11 +159,7 @@ export function useCanvasViewportCamera({
     return dockTop > 0 ? Math.min(dockTop, viewportHeight) : viewportHeight;
   }, [canvasRef, viewportHeight]);
 
-  // Order matters: pause an existing transition before the layout fit, then
-  // allow step following, keyboard zoom, navigation focus, and turn framing
-  // to run in that order. Memory is captured on layout-effect cleanup.
   useLayoutEffect(() => {
-    // A toolbar pause has no pointer gesture to interrupt React Flow's transition.
     if (
       previousCameraMode.current === 'auto' &&
       cameraMode === 'manual' &&
@@ -241,7 +236,6 @@ export function useCanvasViewportCamera({
         : undefined,
     };
   });
-  // A surface can unmount before React Flow's debounced move-end notification.
   useLayoutEffect(() => () => rememberViewport(), []);
   const resetZoom = useCallback(
     (duration: number) => {

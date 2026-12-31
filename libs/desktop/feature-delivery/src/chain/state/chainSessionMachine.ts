@@ -105,7 +105,6 @@ const sessionMachine = setup({
   initial: 'starting',
   states: {
     starting: {
-      // A cancelled invoke would discard its late result and leak the remote session.
       on: { SELECT: { actions: 'select' } },
       invoke: {
         src: 'start',
@@ -154,7 +153,6 @@ const sessionMachine = setup({
         running: {
           on: {
             PROGRESS: { actions: assign(({ event }) => event.value) },
-            // Runtime is exclusive. Drain the dispatched call without starting another step.
             RESET: { actions: assign({ resetPending: true }) },
           },
           invoke: {
@@ -180,7 +178,6 @@ const sessionMachine = setup({
               };
             },
             onDone: [
-              // A queued reset must not erase an unconfirmed write.
               {
                 guard: ({ context }) => context.resultUnknown,
                 target: 'review',
@@ -201,7 +198,6 @@ const sessionMachine = setup({
             },
           },
         },
-        // Keep receipts inspectable. Only an explicit new connection can resume.
         review: {},
         resetting: {
           invoke: {
@@ -269,7 +265,6 @@ const sessionMachine = setup({
 });
 
 type SessionActor = ActorRefFrom<typeof sessionMachine>;
-// One preload connection owns one chain, even across editor unmounts.
 const sessions = new Map<EvidenceChainDebugApi, SessionActor>();
 export type SessionView = Pick<
   Context,
@@ -287,7 +282,6 @@ export function connectChain(
   const { api } = owner;
   let closed = false;
   let release: (() => void) | undefined;
-  // Coalesce StrictMode's setup/cleanup/setup before starting a remote session.
   queueMicrotask(() => {
     if (closed) return;
     let actor = sessions.get(api);

@@ -27,7 +27,6 @@ import { buildDeliveryTopology, type DeliveryTopology } from './topology.js';
 
 export type { DeliveryContract } from '../openapi/contractBuilder.js';
 
-/** Project the final routes without inventing addresses outside the model. */
 export const buildDeliveryContract = (
   document: DomainModelDocument,
   routes: readonly DeliveryRoute[] = resolveEffectiveRoutes(
@@ -43,7 +42,6 @@ const hypermediaSchemasOf = ({ components: { schemas } }: DeliveryContract) =>
     ),
   );
 
-/** An item schema with the local OpenAPI references needed to validate it in isolation. */
 export function itemResponseSchemaOf(
   contract: DeliveryContract,
   entityKey: string,
@@ -64,7 +62,6 @@ function exampleValidatorOf(contract: DeliveryContract, entityKey: string) {
     contract,
     entityKey,
   );
-  // Preserve schema key order because it affects the order of Ajv diagnostics.
   const key = JSON.stringify(schema);
   const cached = exampleValidators.get(key);
   if (cached) {
@@ -72,7 +69,6 @@ function exampleValidatorOf(contract: DeliveryContract, entityKey: string) {
     exampleValidators.set(key, cached);
     return cached;
   }
-  // Ajv can retain schema data. Give the cached validator its own snapshot.
   const compiled = compileSchema(JSON.parse(key));
   if (exampleValidators.size === maxExampleValidators)
     exampleValidators.delete(exampleValidators.keys().next().value!);
@@ -80,7 +76,6 @@ function exampleValidatorOf(contract: DeliveryContract, entityKey: string) {
   return compiled;
 }
 
-/** Example facts must satisfy the same payload contract as a real response. */
 export const validateDeliveryExamples = (
   contract: DeliveryContract,
   routes: readonly DeliveryRoute[],
@@ -113,7 +108,6 @@ export const validateDeliveryExamples = (
   return diagnostics;
 };
 
-/** The in-memory delivery projection. */
 export interface ModelDelivery extends DeliveryTopology {
   network: ApiNetwork;
   modelId: string;
@@ -122,7 +116,6 @@ export interface ModelDelivery extends DeliveryTopology {
   hypermedia: readonly HypermediaLink[];
   affordances: readonly HypermediaAffordance[];
   openapi: DeliveryContract;
-  /** Things the model cannot answer, printed so the sketch is not read as a release. */
   limitations: readonly string[];
 }
 
@@ -156,7 +149,6 @@ const limitationsOf = (
   return limitations;
 };
 
-/** Composes routes, topology and contract into one in-memory projection. */
 export const buildModelDelivery = (
   document: DomainModelDocument,
   routes?: readonly DeliveryRoute[],

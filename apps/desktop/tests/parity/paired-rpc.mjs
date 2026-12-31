@@ -124,7 +124,6 @@ try {
       sources.delete(source.id);
       assert.equal(replay.storyId, source.id);
       assert.equal(replay.observation, 'simulation');
-      // Only the report adds labels, timeline, receipts and operation bindings.
       const { contextLabel, timeline, steps, ...rehearsal } = replay;
       const occurrences = steps.map(
         ({ sceneId, stepId, ref, instanceId, receipt }, index) => {
@@ -144,8 +143,6 @@ try {
       name === 'column-subscription'
         ? stories.find(({ id }) => id === 'journey-subscribe-prepaid')
         : stories.find(({ id, replay }) =>
-            // A query can replay another story's receipts as prerequisites.
-            // story.read projects the issuing flow, not that query's prefix.
             replay.steps.some(
               ({ receipt, storyId }) => storyId === id && receipt?.stepRef,
             ),
@@ -208,8 +205,6 @@ try {
     });
     const scenes = enriched.scenes.filter(({ stepRef }) => stepRef);
     assert(scenes.length, `Missing executed steps in ${flowId}`);
-    // RPC numbers projected receipts; the public timeline also includes
-    // resource prerequisites. Match sources by ref before comparing ordinals.
     const byRef = new Map(
       expected.replay.steps.map(({ ref }, i) => [
         ref,
@@ -350,7 +345,6 @@ try {
     console.log(name, stories.length, Object.keys(tree).length);
   }
   await call('shutdown');
-  // CLI commands and RPCs have individual deadlines. Bound only the exit wait.
   const timer = setTimeout(() => server.kill('SIGKILL'), 10_000);
   try {
     const [code, signal] = await closed;

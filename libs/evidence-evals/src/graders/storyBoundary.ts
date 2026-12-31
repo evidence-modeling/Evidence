@@ -27,7 +27,6 @@ type Action = {
   step: Exclude<StoryExecutionRow['step'], { workObjectRef: string }>;
 };
 
-// Match observable operations, not generated IDs, activity labels or tool order.
 const expected: Record<Check['scenario'], string[]> = {
   publicDetail: ['public read'],
   readOffer: ['own evidence read'],
@@ -49,8 +48,6 @@ const expected: Record<Check['scenario'], string[]> = {
   ],
 };
 
-// A declared input of the correct type isn't enough. It must be bound to the
-// actual earlier instance, and the consumer must use that specific input.
 function consumes({ row, step }: Action, prior: Action, use?: string) {
   const refs = use
     ? [row.uses[use]]
@@ -81,7 +78,6 @@ function correctQuotationWindow(
     story,
     quote,
   );
-  // A copied calendar date or a deadline relative to the inquiry won't move.
   for (const time of [quote.asOf, shift(quote.asOf, 60_000)]) {
     const { expired_at } = emit(prefix.fork(), quote, time).values;
     if (
@@ -103,8 +99,6 @@ function addedRoots(
   );
 }
 
-/** A saved account can be correct without claiming executable acceptance. Only
- * the new story's exact missing external instance (or narration) is expected. */
 export function draftExpectation(
   before: DomainModelDocument,
   document: DomainModelDocument,
@@ -275,8 +269,6 @@ export function storyBoundaryFindings(
     report('invented unused evidence');
   const required = expected[check.scenario];
   if (!isDeepStrictEqual(sequence, required)) {
-    // Only a subsequence represents omissions alone. A shorter but unrelated
-    // sequence (e.g. a quotation instead of two reads) is a wrong model.
     let next = 0;
     for (const kind of required) if (sequence[next] === kind) next++;
     report(
@@ -513,8 +505,6 @@ export function storyBoundaryFindings(
         report('access must follow receipt of payment on this agreement');
       if (!consumes(grant!, request!) || !consumes(confirmation!, grant!))
         report('confirmation must use the resource granted for this request');
-      // Report the broken binding, not the downstream consequences of
-      // replaying an unrelated (and possibly unavailable) instance.
       if (findings.length) break;
       const write = grant!.step;
       const proof = confirmation!.step;

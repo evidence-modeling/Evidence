@@ -141,7 +141,6 @@ export interface WorkspaceSearchRecords {
   readonly stories: GlossaryStoryIndex;
 }
 
-/** One immutable model snapshot, shared by the workbench's search surfaces. */
 export function createWorkspaceSearchRecords(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
@@ -455,7 +454,6 @@ function buildGlossaryOccurrences(
         );
     }
   }
-  // The glossary also accepts detached, explicitly supplied read definitions.
   const known = new Set(plans.map((plan) => plan.storyId));
   for (const [key, { story, step }] of readsBySource)
     if (!known.has(story.id))

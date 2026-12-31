@@ -57,7 +57,6 @@ function renderTemplate(
   if (!template)
     throw Error(`GITHUB_WORKFLOW_TEMPLATE: missing or empty ${name}`);
   const unused = new Set(Object.keys(parameters));
-  // A numeric default before a parameter comment keeps the source YAML valid.
   const content = template.replace(
     /(?:\d+ # )?@@([^@\n]+)@@/g,
     (_, key: string) => {

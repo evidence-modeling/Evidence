@@ -1,25 +1,15 @@
 import { z } from 'zod';
 
-/** ASCII slug for schema identifiers; empty if the label has no ASCII alphanumerics. */
 export const slugifyIdentifier = (label: string): string =>
   label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-/**
- * Identifier grammar shared by all objects in the model source tree.
- *
- * These patterns are the single source of truth for the schema package and are
- * reused by the model core and the disk adapter.
- */
-/** Model, relationship, rule and story IDs, and entity business keys: `context.product-procurement`. */
 export const DOMAIN_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 
-/** Attribute names stay lower snake_case: `confirmed_at`, `total_minor_units`. */
 export const ATTRIBUTE_NAME_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
-/** CEL variable aliases declared in `rule.bindings`, e.g. `request`. */
 export const CEL_VARIABLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const ENTITY_ID_PATTERN =

@@ -2,7 +2,6 @@ import { configDefaults, defineConfig, mergeConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { baseConfig } from '../../vitest.shared.mjs';
 
-// These suites launch the staged CLI from dist/cli-host.
 const hostSpecs = [
   'src/main/cliHost.spec.ts',
   'src/main/projectIpc.spec.ts',

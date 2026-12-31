@@ -6,7 +6,6 @@ import type {
   ResponsibilityLink,
 } from './types.js';
 
-/** Geometry and node types only: entity records and runtime Map indexes stay local. */
 export type PlacedNode = Omit<DomainGraphLayout['nodes'][number], 'entity'>;
 export type PlacedContext = Omit<
   DomainGraphLayout['contextGroups'][number],

@@ -3,7 +3,6 @@ import nx from '@nx/eslint-plugin';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import * as jsoncParser from 'jsonc-eslint-parser';
 
-// Check class fragments at their definition too, including variants passed to cn().
 const arbitraryHexColor = String.raw`/(?:[\w-]+-\[|\[[\w-]+:)[^\s\]]*#[a-fA-F0-9]{3,8}\b[^\s\]]*\]/`;
 const desktopRenderer = 'apps/desktop/src/renderer/**/*.{ts,tsx}';
 const desktopPreload = 'apps/desktop/src/preload/**/*.ts';
@@ -53,7 +52,6 @@ const localModelWriteSyntax = (message) => [
     message,
   },
   {
-    // Other clients, such as CodeMirror, also have a dispatch method.
     selector:
       'CallExpression[callee.type="MemberExpression"][callee.object.name=/^(session|modelSession)$/]:matches([callee.property.name="dispatch"], [callee.property.value="dispatch"])',
     message,
@@ -113,7 +111,6 @@ const mainEngineMessage =
 const contractEngineMessage =
   'Desktop contracts may import engine types only. Move runtime logic to the owning layer.';
 
-// Nx's project graph cannot see Node builtins or package entry points.
 const browserImportPatterns = [
   {
     group: ['node:*', 'fs', 'path', 'child_process', 'os', 'stream'],
@@ -168,8 +165,6 @@ const runtimeImportSyntax = (pattern, message) => {
 const runtimeImportsSyntax = (patterns) =>
   patterns.flatMap(({ regex, message }) => runtimeImportSyntax(regex, message));
 
-// Nx sees a single project on both sides of these imports. Keep the
-// package-wide import restrictions when enforcing directions inside it.
 function internalBoundary(
   files,
   pattern,
@@ -230,7 +225,6 @@ const dependencyChecks = ({
   '@nx/dependency-checks': ['error', { ignoredFiles, ignoredDependencies }],
 });
 
-// @nx/eslint/plugin infers project lint targets from this workspace config.
 export default defineConfig(
   globalIgnores([
     '**/dist/',
@@ -242,7 +236,6 @@ export default defineConfig(
     '**/vite.config.*.timestamp*',
     '**/vitest.config.*.timestamp*',
     'apps/desktop/{out,.vite,resources}/',
-    // VitePress serves the generated LikeC4 bundles from public in development.
     'apps/docs/public/diagrams/c4/',
   ]),
   {
@@ -326,15 +319,10 @@ export default defineConfig(
           enforceBuildableLibDependency: true,
           allow: [
             '^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$',
-            // Shared loopback provider, outside both CLI and desktop projects.
             '../../../../test-fixtures/piModel.mjs',
-            // Use the same schema design fixture for cross-scene execution tests.
             '../../../evidence-schema/tests/story-design/xiqiao.js',
           ],
           depConstraints: [
-            // Apps compose libraries; a library never reaches into an app.
-            // Without this the workspace-wide `*` rule accepted any edge, so a
-            // package could import the Electron main process.
             {
               sourceTag: 'type:app',
               onlyDependOnLibsWithTags: ['type:lib'],
@@ -344,35 +332,23 @@ export default defineConfig(
               onlyDependOnLibsWithTags: ['type:lib'],
             },
 
-            // The architectural rings, outermost last. Each ring may only
-            // depend on the rings below it, and on itself: `canvas-interaction`
-            // composes `model-core`, and acceptance composes API projection.
-            // Nothing below may reach upward, which is what
-            // kept failing silently before: `tsc` resolves the path, so only
-            // this rule notices a schema importing a projection.
             {
-              // The vocabulary and the AST every other ring reads.
               sourceTag: 'layer:schema',
               onlyDependOnLibsWithTags: [],
             },
             {
-              // Pure in-memory engines: the graph, CEL, simulation, geometry.
               sourceTag: 'layer:domain',
               onlyDependOnLibsWithTags: ['layer:schema', 'layer:domain'],
             },
             {
-              // Disk and file adapters: Node only, but never a projection.
               sourceTag: 'layer:io',
               onlyDependOnLibsWithTags: ['layer:domain', 'layer:schema'],
             },
             {
-              // Stateless presentational controls; a feature composes them,
-              // they never compose a feature.
               sourceTag: 'layer:ui',
               onlyDependOnLibsWithTags: ['layer:ui', 'layer:schema'],
             },
             {
-              // Delivery projections: API contracts and topology.
               sourceTag: 'layer:projection',
               onlyDependOnLibsWithTags: [
                 'layer:projection',
@@ -382,7 +358,6 @@ export default defineConfig(
               ],
             },
             {
-              // The agent harness, its sensors and the MCP bridge.
               sourceTag: 'layer:orchestration',
               onlyDependOnLibsWithTags: [
                 'layer:orchestration',
@@ -393,7 +368,6 @@ export default defineConfig(
               ],
             },
             {
-              // Node-side desktop services implement contracts and compose the engines.
               sourceTag: 'layer:service',
               onlyDependOnLibsWithTags: [
                 'surface:runtime',
@@ -406,7 +380,6 @@ export default defineConfig(
               ],
             },
             {
-              // Desktop transport DTOs; no Electron or view implementation.
               sourceTag: 'layer:contract',
               onlyDependOnLibsWithTags: [
                 'surface:protocol',
@@ -417,7 +390,6 @@ export default defineConfig(
               ],
             },
             {
-              // Feature libraries assemble the rings below them for one screen.
               sourceTag: 'layer:feature',
               onlyDependOnLibsWithTags: [
                 'layer:contract',
@@ -430,8 +402,6 @@ export default defineConfig(
               ],
             },
             {
-              // Fixtures and render harnesses: read-only for the rings above,
-              // and never a place to put production behaviour.
               sourceTag: 'layer:testing',
               onlyDependOnLibsWithTags: [
                 'layer:domain',
@@ -441,15 +411,10 @@ export default defineConfig(
               ],
             },
             {
-              // The shell assembles anything; nothing may import it.
               sourceTag: 'layer:app',
               onlyDependOnLibsWithTags: ['*'],
             },
 
-            // Where the code runs. A universal library is the one contract
-            // both runtimes share, so it may not lean on either side; a
-            // browser library may reach a Node project only through the
-            // surface it explicitly publishes for the browser.
             {
               sourceTag: 'surface:runtime',
               notDependOnLibsWithTags: ['scope:desktop', 'layer:testing'],
@@ -483,8 +448,6 @@ export default defineConfig(
               onlyDependOnLibsWithTags: [
                 'platform:node',
                 'platform:universal',
-                // The Electron shell renders a browser UI; the ring rules
-                // above still decide which browser library it may assemble.
                 'platform:browser',
               ],
             },
@@ -493,7 +456,6 @@ export default defineConfig(
               onlyDependOnLibsWithTags: [
                 'platform:browser',
                 'platform:universal',
-                // A Node project that publishes a browser-safe entry.
                 'surface:browser-safe',
               ],
               bannedExternalImports: [
@@ -503,11 +465,6 @@ export default defineConfig(
               ],
             },
 
-            // The business contexts. The ring rules already drop most wrong
-            // edges; these catch the ones two libraries share a layer on:
-            // acceptance composes the API contract, never the other way around,
-            // and a desktop-only fixture library is not
-            // something a model package may reach for.
             ...[
               'shared',
               'model',
@@ -630,8 +587,6 @@ export default defineConfig(
     rules: modelBoundaryRules(imports),
   })),
   {
-    // Registry and planners share a package with the executor, so Nx cannot
-    // enforce the direction. Type-only metadata does not load the executor.
     files: [
       `libs/evidence-model-session/src/operators/**/*.${sourceExtensions}`,
     ],
@@ -680,7 +635,6 @@ export default defineConfig(
       ...tests,
       'libs/evidence-acceptance/src/runner/playwright/**/*.ts',
       'libs/evidence-acceptance/src/diff/oasdiffRunner.ts',
-      // Local MCP registration is not workspace I/O.
       'libs/desktop/native/src/mcp/clientRegistration.ts',
     ],
     rules: {
@@ -771,7 +725,6 @@ export default defineConfig(
     { syntax: runtimeImportSyntax(fsPattern, fsMessage) },
   ),
   {
-    // Nx tags the entire Electron app as Node; the renderer needs its own scope.
     files: [desktopRenderer],
     rules: {
       'no-restricted-imports': [
@@ -883,7 +836,6 @@ export default defineConfig(
   },
   {
     files: ['libs/desktop/ui-chat/src/assistant-ui/**/*.{ts,tsx}'],
-    // Keep registry components close to upstream for easy refreshes.
     rules: {
       'no-empty': ['error', { allowEmptyCatch: true }],
       '@typescript-eslint/no-empty-function': 'off',
@@ -917,8 +869,6 @@ export default defineConfig(
         '{projectRoot}/tests/**',
         '{projectRoot}/**/*.spec.{ts,tsx}',
       ],
-      // Electron provides its own runtime; Vite bundles the WASM and CSS.
-      // Testing Library also enters through test setup and helpers.
       ignoredDependencies: [
         '@testing-library/jest-dom',
         '@testing-library/react',
@@ -969,12 +919,10 @@ export default defineConfig(
   },
   {
     files: ['libs/evidence-canvas-interaction/**/package.json'],
-    // The pinned upstream tarball has no semver range for Nx to compare.
     rules: dependencyChecks({ ignoredDependencies: ['libavoid-js'] }),
   },
   {
     files: ['libs/evidence-evals/**/package.json'],
-    // The provider only imports Promptfoo types; the CLI is a dev tool.
     rules: dependencyChecks({ ignoredDependencies: ['promptfoo'] }),
   },
 );

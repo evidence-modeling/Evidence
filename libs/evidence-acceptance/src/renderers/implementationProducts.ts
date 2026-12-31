@@ -51,8 +51,6 @@ export function projectImplementationProducts(
     implementationFiles['plan.json'] =
       compactCanonicalJson(context.implementationPlan) + '\n';
   const implementationDigests = digests(implementationFiles);
-  // The caller already holds the published plan during preflight. Derive its
-  // expected bytes independently without retaining another serialized copy.
   if (mode === 'verify')
     implementationDigests['plan.json'] = digestOf(context.implementationPlan);
   const inventory = {

@@ -103,7 +103,6 @@ export function createWorkspaceHandlers(
     ),
     'workspace.regenerate': operationHandler<'workspace.regenerate'>(
       async (call) => {
-        // A retry must never flush an edit or replace an automatic publication.
         const { revision, persistedRevision, sourceDigest } = call.snapshot;
         const { automation } = call.session;
         if (!automation) throw Error('CAPABILITY_UNAVAILABLE');

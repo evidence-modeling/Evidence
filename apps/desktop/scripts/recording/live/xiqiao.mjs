@@ -24,8 +24,6 @@ export const classroomPrompts = {
     '查看已保存的“小林购买并阅读专栏”，在同一条模拟故事末尾追加并保存：小林打开张老师发布的那篇付费正文。系统核对刚才授予的本人有效权益才允许阅读全文，回执不能代替权益。复用原读者角色、原文章和原权益实例，不要重建。',
 };
 
-// Follow the actual scene aliases and inputs, not titles, generated IDs or the
-// assistant's account of what happened. Repeated templates are distinct here.
 function purchase({ files, sources }, storyId) {
   const entities = new Map();
   const relationships = [];
@@ -49,8 +47,6 @@ function purchase({ files, sources }, storyId) {
       );
     entities.set(value.id, value);
   }
-  // Compile from disk, not the published report. This resolves inline steps,
-  // nested calls and per-call value overrides with the same aliases as replay.
   const document = {
     ...createEmptyDomainModel(files.get('model.json')?.value),
     entities: [...entities.values()],
@@ -148,8 +144,6 @@ function checkGrant({ operations, decision, intro, trial }, grant) {
   const issues = operations.filter(isIssue);
   assert.equal(grant?.entity.category, 'participant');
   assert.equal(grant.step.operation.action, 'create');
-  // Trace back from the concrete entitlement. A new scene or an unrelated
-  // operation must not change which payment this access was granted for.
   const unique = (kind, matches) => {
     const candidates = issues.filter(
       (op) => op.entity?.kind === kind && matches(op),
@@ -201,8 +195,6 @@ function checkGrant({ operations, decision, intro, trial }, grant) {
   assert(operations.indexOf(receipt) > operations.indexOf(grant));
 }
 
-// Standalone recording host only: allow one observed pair of simulated instances.
-// Keep this outside the working copy; a model cannot supply its own access policy.
 export async function authorizeClassroom(workspace, disk, file) {
   const reports = await readReports(workspace);
   const trace = purchase(disk);

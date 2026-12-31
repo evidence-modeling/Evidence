@@ -8,7 +8,6 @@ import {
   type CommandOptions,
 } from './context.js';
 
-// Both tsc and the release bundle emit this module one level below the manifest.
 const { version, hostBundle } = createRequire(import.meta.url)(
   '../package.json',
 ) as {
@@ -42,7 +41,6 @@ function createCli(context: CommandContext): CAC {
       const buildId = hostBundle
         ? createRequire(import.meta.url)('./host.json').buildId
         : version;
-      // Pi and its providers share this process. Only RPC frames belong on stdout.
       globalThis.console = new Console(process.stderr);
       return (await import('./appServer.js')).serve(
         buildId,
@@ -336,7 +334,6 @@ function createCli(context: CommandContext): CAC {
       '--report <stage>',
       'Render one saved report instead of the publication',
     )
-    // Keep static model checks independent of the delivery runtime.
     .action(async (options: CommandOptions) =>
       (await import('./commands/render.js')).renderCommand(options, context),
     );
@@ -349,7 +346,6 @@ function createCli(context: CommandContext): CAC {
     .option('--port <number>', 'Loopback port, or 0 for an available port', {
       default: 4010,
     })
-    // Keep mock runtime dependencies out of all unrelated commands.
     .action(async (options: CommandOptions) =>
       (await import('./commands/mock.js')).mockCommand(options, context),
     );
@@ -430,8 +426,6 @@ function createCli(context: CommandContext): CAC {
   }
   cli.help();
   cli.version(version);
-  // cac's default printer writes to console. Render its registered metadata to
-  // the injected output instead, keeping dispatch embeddable and JSON clean.
   cli.outputHelp = () => {
     const command = cli.matchedCommand;
     const commands = command ? [command] : cli.commands;
@@ -459,8 +453,6 @@ function validateInvocation(cli: CAC): void {
     throw new Error(
       `Unknown command: ${cli.args[0] ?? ''}. Run evidence --help.`,
     );
-  // mri may overwrite mixed aliases or repeated negations instead of
-  // preserving an array.
   const raw = cli.rawArgs.slice(2);
   const end = raw.indexOf('--');
   const flags = end < 0 ? raw : raw.slice(0, end);
@@ -482,8 +474,6 @@ function validateInvocation(cli: CAC): void {
     ).length;
     if (count > 1) throw new Error(`Duplicate option: --${option.name}`);
   }
-  // cac uses arrays for repeated options; only explicitly repeatable flags may
-  // accept them.
   for (const [name, value] of Object.entries(cli.options)) {
     if (name === '--') {
       if ((value as unknown[]).length)
@@ -513,7 +503,6 @@ export async function dispatch(
 ): Promise<number> {
   try {
     const args = [...argv];
-    // The option parser otherwise treats the stdin sentinel as another flag.
     if (args[0] === 'inspect-plan') {
       const input = args.indexOf('--input');
       if (input >= 0 && args[input + 1] === '-')

@@ -39,11 +39,8 @@ import type {
   OverlayChange,
 } from '@evidence/desktop-contracts/canvas';
 
-/** A placed leaf (business entity or folded context representative). */
 export interface EntityNodeData extends Record<string, unknown> {
-  /** The placed object, with its position folded to the node's own origin. */
   node: LayoutNode;
-  /** Precomputed so the card does not scan the document while panning. */
   summary: CardSummary;
   flowOverlay?: FlowNodeOverlay;
   fallbackSteps: FlowHighlightResult['orderedSteps'];
@@ -60,7 +57,6 @@ export interface EntityNodeData extends Record<string, unknown> {
   outOfScope: boolean;
 }
 
-/** A Context's boundary and title. */
 export interface ContextNodeData extends Record<string, unknown> {
   contextId: string;
   label: string;
@@ -71,7 +67,6 @@ export interface ContextNodeData extends Record<string, unknown> {
   negotiationCount?: number;
 }
 
-/** One routed relationship, drawn as the polyline the layout computed. */
 export interface FulfillmentEdgeData extends Record<string, unknown> {
   edge: LayoutEdge;
   selected: boolean;
@@ -147,13 +142,6 @@ export interface ConvertLayoutInput {
   hiddenLabels?: ReadonlyMap<string, readonly string[]>;
 }
 
-/**
- * The layout the algorithm produced, expressed as React Flow's vocabulary.
- *
- * Kept a pure function with one input object: the mapping is the part worth
- * testing — parent organisation, world coordinates, edge binding — and a hook
- * Local node positions map directly to parentId; routes stay in world space.
- */
 export const convertLayoutToReactFlow = ({
   layout,
   graph,
@@ -213,7 +201,6 @@ export const convertLayoutToReactFlow = ({
       names.set(role.roleId, `${role.instanceName}（${role.roleLabel}）`);
       const [party] = role.parties;
       const other = role === active.actor ? active.recipient : active.actor;
-      // A gift's buyer and reader can share a single party type.
       if (
         party &&
         role.parties.length === 1 &&
@@ -222,7 +209,6 @@ export const convertLayoutToReactFlow = ({
         names.set(party.partyId, role.instanceName);
     }
   }
-  // Parents first: React Flow adopts a child only once its parent is known.
   for (const group of layout.contextGroups) {
     const related = (flowHighlight?.contextIds ?? highlightedContextIds).has(
       group.contextId,
@@ -240,14 +226,11 @@ export const convertLayoutToReactFlow = ({
       selectable:
         NODE_STRATEGY_MANIFEST[group.nodeType].capabilities.selectable,
       connectable: false,
-      // Seed the size so the engine can place children and route edges before
-      // it has measured anything; the layout already knows every box.
       initialWidth: group.box.width,
       initialHeight: group.box.height,
       style: {
         width: group.box.width,
         height: group.box.height,
-        // Contexts are paper under the notes; use the pane's grab cursor.
         cursor: 'inherit',
         zIndex: 0,
       },
@@ -299,36 +282,29 @@ export const convertLayoutToReactFlow = ({
       connectable: false,
       initialWidth: node.box.width,
       initialHeight: node.box.height,
-      // Declared rather than measured: the routed polyline does not use the
-      // anchors, but the engine needs them to consider the node connectable.
       handles: edgeHandles(node.box.width, node.box.height),
       style: {
         width: node.box.width,
         height: node.box.height,
       },
-      // The card draws its own frame at the node's origin; the wrapper only
-      // reserves the box so React Flow can measure it.
       data: {
         node: {
           ...node,
           box: { ...node.box, x: 0, y: 0 },
         },
-        summary: summary ??
-          // A card summarised from nothing still has to render; the layout
-          // builder summarises every placed node, so this is unreachable.
-          {
-            attributes: [],
-            totalAttributes: 0,
-            derivedCount: 0,
-            keyDataCount: 0,
-            rules: [],
-            partyBadge: null,
-            subjectMatters: [],
-            compensation: false,
-            terminalRemedies: [],
-            responsibility: null,
-            responsibilityRef: null,
-          },
+        summary: summary ?? {
+          attributes: [],
+          totalAttributes: 0,
+          derivedCount: 0,
+          keyDataCount: 0,
+          rules: [],
+          partyBadge: null,
+          subjectMatters: [],
+          compensation: false,
+          terminalRemedies: [],
+          responsibility: null,
+          responsibilityRef: null,
+        },
         selected: selectedNodes.has(node.nodeId),
         primarySelected: primaryId === node.nodeId,
         highlighted,
@@ -423,7 +399,6 @@ export const convertLayoutToReactFlow = ({
       targetHandle: 'target',
       selectable: false,
       focusable: false,
-      // Muted crossings must paint below the current step's white casing.
       zIndex:
         activeVisit || onEvidencePath ? 6 : highlighted || reviewChange ? 5 : 2,
       data: {
@@ -485,7 +460,6 @@ export const convertLayoutToReactFlow = ({
   return { nodes, edges };
 };
 
-/** Reuse canonical model routes when available; otherwise use a view-only segment. */
 export function projectLiveChainEdges(
   layout: DomainGraphLayout,
   snapshot: LiveChainOverlaySnapshot,
@@ -556,13 +530,6 @@ export function projectLiveChainEdges(
   });
 }
 
-/**
- * The two anchors an edge can attach to.
- *
- * Handwritten because the width and height are already known: letting the
- * engine measure them would leave every edge unrendered on the first paint and
- * in any environment without layout (tests, headless export).
- */
 const edgeHandles = (width: number, height: number): NodeHandle[] => [
   {
     type: 'source',
@@ -584,7 +551,6 @@ const edgeHandles = (width: number, height: number): NodeHandle[] => [
   },
 ];
 
-/** Boxes the canvas must show after a layout or scope change. */
 export const boundsOf = (
   layout: DomainGraphLayout,
   scope: ContextScope | null,

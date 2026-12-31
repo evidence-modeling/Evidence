@@ -8,7 +8,6 @@ import {
 import { whatIfRulesForStep, type DomainGraph } from '@evidence/model-core';
 import { CelRuleDetails } from './CelRuleDetails';
 
-/** Shows declared fulfillment structure without inferring follow-up actions. */
 export const FulfillmentPairSection = ({
   entity,
   graph,

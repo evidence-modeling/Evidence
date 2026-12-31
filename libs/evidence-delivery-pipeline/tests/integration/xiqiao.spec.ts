@@ -490,7 +490,6 @@ it('buys without a trial and binds the receipt and full read to the grant, never
     'direct/confirm#receipt',
   );
 
-  // A receipt still exists, but the right belongs to a different reader.
   const grant = business.scenes
     .flatMap((scene) => scene.steps)
     .find(({ id }) => id === 'grant')!;

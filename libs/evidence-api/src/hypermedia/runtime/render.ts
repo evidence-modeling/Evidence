@@ -93,7 +93,6 @@ export function bindRuntimeHypermedia(
     if (isEvidenceOwnerLink(link)) {
       const refs = refsFor(link.rel);
       const candidates = facts.filter(({ entityRef }) => refs.has(entityRef));
-      // Earlier revisions and renewals can also be in the lineage. Link to the closest owner.
       const [owner, ambiguous] = nearest(candidates);
       if (!owner || ambiguous || owner.entityRef !== target.entityRef)
         return [];
@@ -169,8 +168,6 @@ export function bindRuntimeHypermedia(
     const href = boundPath(link.href, target, facts);
     return href ? [{ ...link, href, templated: false }] : [];
   });
-  // Only one resource may occupy a scalar relation. Drafts with several results
-  // still need to expose every concrete receipt.
   for (const link of links)
     if (
       link.cardinality === 'single' &&

@@ -22,7 +22,6 @@ function planText(file: string) {
   return bytes.toString('utf8');
 }
 
-/** An artifact-only checkout does not need a source model or a live server. */
 export async function inspectPlanCommand(
   options: CommandOptions,
   context: CommandContext,

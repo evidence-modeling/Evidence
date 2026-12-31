@@ -20,8 +20,6 @@ export async function selectStory(d, id, title) {
 }
 
 export async function focusStep(d, name) {
-  // The accessible sentence may be authored prose. Match the visible actor,
-  // verb and document chips in the summary, not a mention in another receipt.
   const summary = d.story.locator('div:has(> [data-story-step-toggle])');
   const button = (
     name === undefined

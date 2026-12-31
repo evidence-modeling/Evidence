@@ -16,9 +16,6 @@ import type {
 import { fail } from '../mutations/guards.js';
 import type { UpsertStoriesInputSchema } from '../mutations/batchStories.js';
 
-/** Synchronous fragments of a host plan, bound to the current session snapshot.
- * Optional properties in typed UI input can be explicitly undefined. Omit them
- * without changing the caller's input or copying already JSON-shaped branches. */
 function omitAbsent(
   value: unknown,
   clears?: ReadonlyMap<object, readonly string[]>,
@@ -81,8 +78,6 @@ export class OperatorPlan {
   readonly commands: PlannedCommand[] = [];
   constructor(private readonly name: string) {}
 
-  /** Host plans do not request grants or declare impact. The session derives
-   * the actual affected objects and flows from the completed draft. */
   build(base: ModelVersion): ChangePlan {
     return {
       base,

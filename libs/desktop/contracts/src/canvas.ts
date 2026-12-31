@@ -7,11 +7,9 @@ export interface CanvasAiIntent {
   prompt?: string;
   readOnly?: boolean;
   rehearsal?: RehearsalScope;
-  /** Set false to skip framing newly created evidence on an empty canvas. */
   sketch?: boolean;
 }
 
-/** Provenance for an unsent field revision in the workbench composer. */
 export interface FieldRevisionDraftIntent extends CanvasAiIntent {
   target: {
     stepRef: string;

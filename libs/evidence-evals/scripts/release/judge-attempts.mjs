@@ -96,7 +96,6 @@ function validateReceipt(entry) {
   }
 }
 
-/** Validate attempt order before using the final verdict or billing summary. */
 export function judgeAttempts(
   grade,
   { grader, echo, inputSha256, maxAttempts },
@@ -155,8 +154,6 @@ export function judgeAttempts(
   return attempts;
 }
 
-/** Count technical validity even when a valid verdict fails the business check.
- * Blind reviews never change the original judge's reliability. */
 export function judgeReliability(trials, receipts = new Set()) {
   let requests = 0;
   let firstValid = 0;

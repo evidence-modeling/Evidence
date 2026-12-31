@@ -1,5 +1,3 @@
-// Reuse the pinned revisions from the docs examples guide and business-patterns
-// page. For repos linked without a revision, pin their verified default-branch commit.
 const projectExampleUrls: Readonly<Record<string, string>> = {
   'goods-procurement':
     'https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557',

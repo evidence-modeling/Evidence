@@ -16,14 +16,12 @@ export type ExternalThreadAdapter = StoreAdapter & {
   };
 };
 
-/** Bind a host-owned conversation and composer through the assistant-ui runtime. */
 export function ExternalThreadProvider({
   adapter,
   children,
   dataPartNames,
 }: PropsWithChildren<{
   adapter: ExternalThreadAdapter;
-  /** Allowlisted data names for nonnegative safe integer references in assistant message bodies. */
   dataPartNames?: readonly string[];
 }>) {
   const convert = adapter.convertMessage;

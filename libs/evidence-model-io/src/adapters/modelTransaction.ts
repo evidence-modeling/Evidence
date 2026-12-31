@@ -32,9 +32,7 @@ import {
 
 export interface ModelTransactionOptions {
   operationId: string;
-  /** Recheck authorization and cancellation immediately before publishing. */
   beforePublish: () => void | Promise<void>;
-  /** Persist the expected byte digest before publication can start. */
   prepared: (expectedSourceDigest: string) => void | Promise<void>;
 }
 
@@ -186,14 +184,11 @@ function cleanJournal(directory: string): void {
 }
 
 function retireJournal(directory: string, token: string): void {
-  // Retire before removing backups: an interruption leaves either a complete
-  // recovery record or an idle gate with an unreferenced staging directory.
   writeTransactionState(directory, { phase: 'idle', token });
   cleanJournal(directory);
 }
 
 function syncSourceDirectories(root: string, directories: Set<string>) {
-  // Include parents of any newly created nested source directories.
   for (const directory of directories) {
     syncDirectory(directory);
     if (directory !== root) directories.add(path.dirname(directory));
@@ -216,8 +211,6 @@ function installImage(
     const other = entry[image === 'new' ? 'old' : 'new'];
     const parent = path.dirname(destination);
     if (found === target) {
-      // A previous publication/recovery may have reached this image without
-      // flushing its directory entry before interruption.
       let directory = parent;
       while (!entryAt(directory)) directory = path.dirname(directory);
       directories.add(directory);
@@ -233,7 +226,6 @@ function installImage(
       if (digestOf(readPayload(replacement)) !== target)
         throw Error(`Corrupt staged model file for ${entry.file}`);
       mkdirSync(parent, { recursive: true });
-      // Stage first, then check the target again just before replacing it.
       const latest = sourceEntry(root, entry.file);
       if ((latest ? digestOf(readFileSync(destination)) : null) !== found)
         throw new ModelSourceChangedError(
@@ -241,7 +233,7 @@ function installImage(
         );
       onMutation?.();
       if (current) renameSync(replacement, destination);
-      else linkSync(replacement, destination); // An addition must not clobber a new file.
+      else linkSync(replacement, destination);
     }
     directories.add(parent);
   }
@@ -252,7 +244,6 @@ async function diskDigest(root: string) {
   return modelDigestOf(await readModelRootBytesUnchecked(root));
 }
 
-/** Undo an unfinished publication or finish a committed one. Caller holds the workspace lease. */
 export async function recoverModelTransaction(
   modelDirectory: string,
 ): Promise<{ operationId: string; committed: boolean } | undefined> {
@@ -264,8 +255,6 @@ export async function recoverModelTransaction(
       if (entryAt(directory)) {
         assertDirectory(root);
         assertDirectory(directory);
-        // A previous writer may have interrupted an idle transition before
-        // the parent directory entry was flushed.
         syncDirectory(directory);
         cleanJournal(directory);
       }
@@ -286,8 +275,6 @@ export async function recoverModelTransaction(
         file.bytes,
       ]),
     );
-    // Check *all* affected paths and the unaffected source in advance. If
-    // another editor changed anything, preserve the journal and the scene.
     for (const [index, entry] of journal.entries.entries()) {
       sourceEntry(root, entry.file);
       const bytes = observed.get(entry.file);
@@ -325,7 +312,6 @@ export async function recoverModelTransaction(
   }
 }
 
-/** Persistent variant of the guarded model write. Caller holds the workspace lease. */
 export async function publishModelTransaction(
   modelDirectory: string,
   current: Pick<StableModelRoot, 'fileDigests' | 'digest'>,
@@ -345,7 +331,6 @@ export async function publishModelTransaction(
     mkdirSync(directory, { mode: 0o700 });
     syncDirectory(root);
   }
-  // An idle journal can only contain unpublished or already retired data.
   cleanJournal(directory);
   let mutating = false;
   try {
@@ -376,8 +361,6 @@ export async function publishModelTransaction(
     };
     storePayload(path.join(work, 'journal.json'), JSON.stringify(journal));
     syncDirectory(work);
-    // Recovery is possible even if the first callback persists its receipt
-    // and is interrupted before the first source replacement.
     writeTransactionState(directory, { phase: 'active', token });
     await transaction.prepared(expectedSourceDigest);
     if ((await diskDigest(root)) !== current.digest)
@@ -401,8 +384,6 @@ export async function publishModelTransaction(
         if (mutating) await recoverModelTransaction(root);
         else retireJournal(directory, token);
       } else if (mutating || (found && found.phase !== 'idle')) {
-        // Once the committed flag exists, no cleanup failure is an ordinary
-        // failed save. Keep evidence for the caller to reconcile the outcome.
         throw new ModelTransactionUnknownError();
       } else cleanJournal(directory);
     } catch (recoveryError) {

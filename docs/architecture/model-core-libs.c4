@@ -44,7 +44,6 @@ model {
       -[inproc]-> evidence.libs.evidence-delivery-contracts 'Reads workspace policy'
     }
 
-    // --- Layer: Schema (universal) ---
     evidence-schema = component 'evidence-schema' {
       #layer-schema
       technology 'TypeScript / Zod / canonical JSON'
@@ -57,7 +56,6 @@ model {
       }
     }
 
-    // --- Layer: Domain (universal) ---
     evidence-delivery-contracts = component 'evidence-delivery-contracts' {
       #layer-domain
       technology 'TypeScript / Zod'
@@ -171,7 +169,6 @@ model {
       -[inproc]-> evidence.libs.evidence-schema 'Reads entity kinds, context boundaries, and flows'
     }
 
-    // --- Layer: IO (node) ---
     evidence-model-io = component 'evidence-model-io' {
       #layer-io
       technology 'Node.js / Workspace Adapter'
@@ -188,7 +185,6 @@ model {
       -[inproc]-> evidence.libs.evidence-delivery-contracts 'Reads workspace policy'
     }
 
-    // --- Layer: Projection (node, browser-safe) ---
     evidence-api = component 'evidence-api' {
       #layer-projection
       #browser-safe
@@ -231,7 +227,6 @@ model {
       -[inproc]-> evidence.libs.evidence-delivery-contracts 'Checks HTTP values and problem codes'
     }
 
-    // --- Layer: Orchestration (node) ---
     evidence-acceptance = component 'evidence-acceptance' {
       #layer-orchestration
       technology 'Node.js / Playwright + Hono + Prism + oasdiff'
@@ -344,7 +339,6 @@ model {
 
   mcp-clients -[mcp]-> evidence.libs.evidence-mcp 'Uses stdio or authenticated loopback HTTP; R exposes four of six tools'
 
-  // CLI composition links into workspace libraries
   evidence.cli -[inproc]-> evidence.libs.evidence-mcp 'Serves the authorized modeling port over MCP stdio'
   evidence.cli -[inproc]-> evidence.libs.evidence-agent 'Resolves model provider configuration'
   evidence.cli -[inproc]-> evidence.libs.evidence-runtime 'Mounts modeling on the workspace runtime and runs delivery commands'
@@ -356,7 +350,6 @@ model {
   evidence.cli -[inproc]-> evidence.libs.evidence-model-io 'Discovers workspaces and writes derived files'
   evidence.cli -[inproc]-> evidence.libs.evidence-schema 'Validates FM documents and schemas'
 
-  // Repository workbench acceptance composes these library boundaries.
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-runtime 'Repository entry point mounts real hosts in isolated workspaces'
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-protocol 'Repository entry point supplies the shipped modeling validators'
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-agent 'Repository entry point runs the same Pi short-task runner for gateway trials'

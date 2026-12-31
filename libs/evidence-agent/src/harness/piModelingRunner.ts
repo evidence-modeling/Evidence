@@ -50,7 +50,6 @@ export interface PiModelingRunnerOptions {
   config: BuiltinPiLaunchConfig;
   modelRuntime?: ModelRuntime;
   telemetry?: HarnessTelemetry;
-  /** Optional exact tokenizer for the configured provider/model; no remote request. */
   estimateInput?: (
     model: Model<Api>,
     context: TranscriptContext,
@@ -81,7 +80,6 @@ export interface PiModelingGeneration {
   input: PiInputEstimate;
   contextWindow: number;
   minOutput: number;
-  /** Context- and provider-clamped output capacity; zero if no legal request fits. */
   maxOutput: number;
 }
 
@@ -115,17 +113,13 @@ export interface PiModelingTurn {
     inputSchema: object;
     annotations: { readOnlyHint: boolean };
   }[];
-  // Returning less than minOutput blocks the provider request.
   beforeGeneration(generation: PiModelingGeneration): number;
   generationFinished(generation: PiModelingGenerationResult): void;
-  /** Releases deduplication for read results no longer visible to the model. */
   forgetReadResults?(callIds: readonly string[]): void;
-  /** Optional business validation before the generation's parent trace ends. */
   settle?(
     result: PiModelingTurnResult,
   ): Promise<{ status: string; reason?: string }>;
   toolAttempt(name: string, callId: string): void;
-  /** An offered tool was rejected before the custom call could execute. */
   toolRejected?(name: string, args: unknown, callId: string): void;
   call(
     name: string,
@@ -145,7 +139,6 @@ export interface PiModelingRunner {
   dispose(): Promise<void>;
 }
 
-/** Provider services can be reused; every run gets a fresh, nonpersisted Pi session. */
 export function createPiModelingRunner({
   cwd,
   config,
@@ -194,7 +187,6 @@ export function createPiModelingRunner({
             : signal;
           callSignal.throwIfAborted();
           const result = await turn.call(tool.name, input, callId, callSignal);
-          // Pending approval permits an explanation, not another tool call.
           if (
             tool.name === 'execute' &&
             'status' in result &&
@@ -312,8 +304,6 @@ export function createPiModelingRunner({
                 verified: false,
               });
             } else if (event.type === 'tool_execution_start') {
-              // Modeling tools run sequentially, so track this occurrence
-              // rather than looking up potentially reused IDs in the response.
               activeToolArguments = event.args;
               span?.startTool(event.toolName, event.toolCallId, event.args);
               turn.onStream?.({
@@ -368,8 +358,6 @@ export function createPiModelingRunner({
                   terminate: true,
                 }
               : beforeToolCall?.(call, abortSignal);
-          // Pi can normally continue after rejecting truncated tool calls. Here
-          // the caller must see the truncation rather than a silent extra turn.
           session.agent.finishTurn = (completed, abortSignal) =>
             completed.message.stopReason === 'length' ||
             isModelingContextOverflow(completed.message, activeContextWindow)
@@ -452,8 +440,6 @@ export function createPiModelingRunner({
               finished(aborted ? 'aborted' : 'error');
             };
             try {
-              // Some adapters use the model's maxTokens in addition to the
-              // request ceiling, so enforce the authorized limit on both.
               const bounded =
                 maxTokens < current.maxTokens
                   ? { ...current, maxTokens }
@@ -477,7 +463,6 @@ export function createPiModelingRunner({
                   return options?.onProviderStreamEvent?.(data, eventModel);
                 },
               });
-              // The result promise observes usage without consuming the iterator.
               void events.result().then((response) => {
                 const validUsage = validModelingUsage(response.usage);
                 const measured = validUsage
@@ -528,8 +513,6 @@ export function createPiModelingRunner({
                   : terminal?.type === 'done'
                     ? terminal.message
                     : undefined;
-              // Retry a provider-confirmed overflow only if this generation
-              // has not emitted output and we can make the request smaller.
               if (
                 !signal.aborted &&
                 response &&
@@ -539,7 +522,6 @@ export function createPiModelingRunner({
                 projection.evictExchange(context, eviction);
                 continue;
               }
-              // Forward at the consumer's pace without a second event queue.
               const forwarded = createAssistantMessageEventStream();
               forwarded.result = () => events.result();
               forwarded[Symbol.asyncIterator] = async function* () {

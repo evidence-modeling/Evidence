@@ -1,5 +1,3 @@
-// This module also ships verbatim in handlers.ts. Keep it self-contained
-// and portable between browser workers, Node and downstream TS projects.
 interface Exchange {
   roleRef: string;
   actorSlot: string;
@@ -50,7 +48,6 @@ interface Session {
 
 function route(path: string): string {
   const url = new URL(path, 'http://localhost');
-  // Preserve the order and multiplicity of values of the same parameter.
   url.searchParams.sort();
   return url.pathname + url.search;
 }
@@ -108,7 +105,6 @@ export function createReplay(
   const flows = scenarios.data.flows.filter((flow) => flow.flowId === flowId);
   if (!flows.length) throw new Error(`Unknown mock flow ${flowId}`);
   if (flows.length !== 1) throw new Error(`Ambiguous mock flow ${flowId}`);
-  // Prerequisites are already expanded in this flow's ordered steps.
   const steps = flows[0]!.steps;
   if (!steps.length) throw new Error(`Empty mock flow ${flowId}`);
   const ids = new Set<string>();
@@ -143,7 +139,6 @@ export function createReplay(
     if (ids.has(step.occurrenceId))
       throw new Error(`Ambiguous occurrence ${step.occurrenceId} in ${flowId}`);
     ids.add(step.occurrenceId);
-    // One conditional GET or idempotency probe spans two HTTP exchanges.
     if (step.initial)
       sequence.push(prepare({ ...step, ...step.initial, readbacks: [] }));
     sequence.push(prepare(step));
@@ -259,8 +254,6 @@ export function createReplay(
       return diagnose(error, step);
     }
 
-    // Only matching planned requests consume a step or bind a key. A
-    // declared business rejection is itself one such planned request.
     const state = session ?? {
       next: 0,
       keys: new Map<string, string>(),

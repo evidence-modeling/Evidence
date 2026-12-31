@@ -1,7 +1,6 @@
 import type { PendingAssumption } from '@evidence/model-core';
 import type { CommandContext } from '../context.js';
 
-/** Print the same business decision checklist in local and release checks. */
 export function reportPendingAssumptions(
   context: CommandContext,
   pending: readonly (Omit<PendingAssumption, 'storyIds'> & {

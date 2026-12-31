@@ -381,7 +381,6 @@ describe('issuance validation', () => {
       targetRef: step.workObjectRef,
       flowKind: 'escalation',
     });
-    // An escalation edge alone is not projected as a terminal hand-off.
     expect(strictValidateDomainModel(model).issues).toContainEqual(issue);
     model.relationships.at(-1)!.terminalRemedyKind = 'lawsuit';
     expect(strictValidateDomainModel(model).issues).toContainEqual(
@@ -404,7 +403,6 @@ describe('issuance validation', () => {
     });
     expect(strictValidateDomainModel(model).issues).toEqual([]);
 
-    // Ordinary evidence is still allowed as an input and in read operations.
     model.relationships.pop();
     model.stories = [
       fixtureIssuance({

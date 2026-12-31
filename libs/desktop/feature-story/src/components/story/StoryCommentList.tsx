@@ -38,7 +38,6 @@ export function StoryCommentList({
     item: QueuedComment;
     text: string;
   }>();
-  // A successful send can remove the original while its replacement is still being typed.
   const settledEdit =
     editing && !queue.some(({ id }) => id === editing.item.id);
   const rows = settledEdit ? [...queue, editing.item] : queue;

@@ -21,7 +21,6 @@ type DependencySocket =
   | { mode: 'reuse'; ref: string }
   | { mode: 'auto' };
 
-/** Host-authorized operations, not commands available to EML authors. */
 export type AdministrativeCommand =
   | {
       op: 'update_model_manifest';

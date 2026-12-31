@@ -1,4 +1,3 @@
-/** A rectangle in CSS pixels, as `getBoundingClientRect` reports it. */
 export interface CaptureRect {
   x: number;
   y: number;
@@ -8,7 +7,6 @@ export interface CaptureRect {
 
 const clamp = (value: number): number => Math.max(0, Math.round(value));
 
-/** Overlap of two rectangles, or `null` when they do not share any pixel. */
 export const intersectRects = (
   left: CaptureRect,
   right: CaptureRect,
@@ -32,7 +30,6 @@ export const intersectRects = (
   };
 };
 
-/** Excludes the viewport insets from the screenshot. */
 export const insetRect = (
   rect: CaptureRect,
   inset: { top: number; left: number },
@@ -43,13 +40,6 @@ export const insetRect = (
   height: Math.max(1, rect.height - inset.top),
 });
 
-/**
- * Chooses the pixels to capture.
- *
- * A node target is clipped to the visible canvas (a node may be larger than the
- * window); without a target the whole visible stage is captured. The viewport inset
- * excludes editor chrome from the screenshot.
- */
 export const resolveCaptureRect = ({
   target,
   stage,

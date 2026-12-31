@@ -33,7 +33,6 @@ describe('model source watching (real filesystem)', () => {
     await expect.poll(() => seen(), { timeout: 5000 }).toContain(file);
   };
 
-  // Regression for 69a142d31.
   it.each([false, true])(
     'does not miss immediately created files across nested source trees (reversed: %s)',
     async (reversed) => {
@@ -65,7 +64,6 @@ describe('model source watching (real filesystem)', () => {
       for (const relative of reversed ? paths.reverse() : paths) {
         const file = path.join(fm, relative);
         await mkdir(path.dirname(file), { recursive: true });
-        // Directory discovery can race the first write.
         await writeFile(file, '{}');
       }
       const expected = files.map((file) => path.join(fm, file)).sort();

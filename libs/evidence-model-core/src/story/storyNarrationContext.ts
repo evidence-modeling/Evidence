@@ -26,13 +26,11 @@ export interface StepSupportingContext {
     readonly operations: readonly CapabilityOperationAST[];
     readonly callback: boolean;
   })[];
-  /** Internal implementation dependencies are for the canvas, not the prose. */
   readonly domainRoleDependencies: readonly Linked<RoleEntityAST>[];
 }
 
 type EntityLookup<T> = (ref: string) => T | undefined;
 
-/** Keep the authored order, preserving parallel relationships without repeating labels. */
 function linkedEntities<T>(
   edges: Iterable<RelationshipAST>,
   endpoint: 'sourceRef' | 'targetRef',
@@ -48,7 +46,6 @@ function linkedEntities<T>(
   );
 }
 
-/** Collect only the authored support of this work object, not a traversal of its story. */
 export function collectStepSupportingContext(
   graph: DomainGraph,
   entityId: string,
@@ -75,7 +72,6 @@ export function collectStepSupportingContext(
       'sourceRef',
       supportOf,
     ),
-    // A step can also point directly to a supporting document it relies on.
     ...linkedEntities(outgoing, 'targetRef', supportOf),
   ];
   const supportingEvidences = [

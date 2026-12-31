@@ -59,7 +59,6 @@ export function createEmptyDomainModel(
   };
 }
 
-/** Cheap shape guard used before strict validation runs. */
 export function isDomainModelDocumentShape(
   value: unknown,
 ): value is DomainModelDocument {

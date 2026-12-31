@@ -98,7 +98,6 @@ export function deliveryVerification(result: DeliveryResult, strict = false) {
   };
 }
 
-/** The caller owns a write lease for publication. Verification never takes ownership. */
 export async function planAndDeliver(
   root: string,
   options: DeliveryOptions,

@@ -33,7 +33,6 @@ const exampleRole = (example: Example) =>
 
 interface ExampleFocus {
   activeStoryId: string | null;
-  /** Qualified occurrence within the selected flow, including inherited calls. */
   activeStepId: string | null;
 }
 

@@ -59,7 +59,6 @@ export function createModelingHandlers(
                   task: taskId,
                   mode,
                   contexts: 'all',
-                  // Valid only until the owning window releases this task.
                   expires: Number.MAX_SAFE_INTEGER,
                   createContexts: mode === 'W',
                   ...(mode === 'W' &&
@@ -94,7 +93,6 @@ export function createModelingHandlers(
     const work = task.run(turnId, action, {
       trustedUserInput: trustedDecisions,
     });
-    // Runtime sends structural progress and a terminal event; this RPC only accepts the action.
     void work.catch((error: unknown) => {
       session.emit(
         editor.state().revision,

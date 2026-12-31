@@ -78,7 +78,6 @@ export function describeWorkbenchEvent(
     }
     case 'assistant.draft':
     case 'task.redacted':
-      // Neither a transient draft nor redacted history is a printable answer.
       return [];
     case 'source.resolved':
       return event.sources.map(

@@ -11,8 +11,6 @@ const productPaths = {
   desktop: ['apps/desktop/', 'libs/desktop/'],
 };
 
-// Nx collapses affectedProjects to '*' if a commit also touches a root file.
-// Query the exact candidate commits in one batch, including deleted paths.
 function matchingCommits(hashes, project) {
   if (!hashes.length) return new Set();
   const matches = execFileSync(

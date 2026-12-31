@@ -6,7 +6,6 @@ import type {
   TraceSourcesSchema,
 } from './hostInputs/growth.js';
 
-/** Ordered host capabilities; no operator names, callbacks or draft access. */
 export type GrowthCommand =
   | { op: 'assign_fulfillment_context'; requestRef: string; contextRef: string }
   | ({ op: 'fulfillment_chain' } & z.output<typeof FulfillmentChainSchema>)

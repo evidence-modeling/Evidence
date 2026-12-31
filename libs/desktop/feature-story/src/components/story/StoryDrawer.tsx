@@ -62,7 +62,6 @@ import {
 } from './StoryDrawerFrame';
 import { useStoryDrawerDisputes } from './useStoryDrawerDisputes';
 
-/** Presentation state can outlive the drawer without keeping its DOM mounted. */
 export function useStoryDrawerViewState() {
   const scrollPositions = useRef(new Map<string, number>());
   const [prerequisites, setPrerequisites] = useState<{

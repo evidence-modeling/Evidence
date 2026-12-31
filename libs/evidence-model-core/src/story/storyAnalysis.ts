@@ -75,7 +75,6 @@ export function buildStoryFindings(model: DomainModelDocument) {
   };
 }
 
-/** Shared gap and frontier rules for full projections and the analysis overlay. */
 export function createStoryFlowReviewer(
   graph: DomainGraph,
   report: Pick<FmCheckReport, 'gaps'>,
@@ -100,7 +99,6 @@ export function createStoryFlowReviewer(
     const gapSlots: FlowGapSlot[] = [];
     const steps = flow.steps.map((step) => {
       const exact = uniqueMatch(results?.get(step.ref));
-      // Legacy unkeyed readiness only describes the source's own steps.
       const result =
         compiled &&
         (exact ??
@@ -210,7 +208,6 @@ export function createStoryFlowReviewer(
   };
 }
 
-/** Analyze the same traces used for reading, without generating any narration. */
 export function analyzeStoryFlows(
   model: DomainModelDocument,
   readiness: readonly FlowReadinessInput[],
@@ -274,7 +271,6 @@ export function storyGapStatusLabel(
   return undefined;
 }
 
-/** Overlay readiness and replay evidence without rebuilding the story body. */
 export function applyStoryAnalysis(
   projection: StoryProjection,
   analysis: StoryFlowAnalysis,

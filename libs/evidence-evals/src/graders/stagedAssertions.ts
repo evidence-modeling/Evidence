@@ -73,8 +73,6 @@ export function stagedIssues(
       })
     )
       issues.push(`sharedSubject: ${subjectKey}`);
-    // The request window may change without moving the renewal itself or
-    // changing the existing plan, price and payment samples.
     for (const id of preserveRules) {
       const prior = before.rules.find((rule) => rule.id === id);
       if (!prior || !isDeepStrictEqual(prior, graph.getRule(id)))

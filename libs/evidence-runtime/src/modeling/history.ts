@@ -32,7 +32,6 @@ const messageLimit = 40;
 const textLimit = 2048;
 const byteLimit = 32 * 1024 * 1024;
 
-/** Read old user/assistant text for display only. Never resume Pi or open a SessionManager. */
 export async function readModelingHistory(
   root: string,
   signal?: AbortSignal,

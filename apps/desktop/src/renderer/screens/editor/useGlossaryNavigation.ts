@@ -165,8 +165,6 @@ export function useGlossaryNavigation({
   };
   const openDefault = () => {
     if (readingSource) {
-      // A scene occurrence is not a ledger flow location. The source reader
-      // keeps that occurrence while the glossary resolves just the term.
       view(
         readingSource.focused?.operation?.entityId,
         readingSource.field?.name,

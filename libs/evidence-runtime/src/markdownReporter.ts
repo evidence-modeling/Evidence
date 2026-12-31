@@ -116,7 +116,6 @@ export function markdownReport(report: AcceptanceReport): string {
 const property = (name: string, value: string) =>
   `<property name="evidence.${xml(name)}" value="${xml(value)}"/>`;
 
-/** JUnit retains failures even when an explicit WIP policy permits exit zero. */
 export function junitReport(report: AcceptanceReport): string {
   const planDigest = reportPlanDigest(report);
   const suites = report.suites.map((suite) => {
@@ -124,7 +123,6 @@ export function junitReport(report: AcceptanceReport): string {
     const failures = suite.steps.filter(
       (step) => !step.passed && !step.skipped,
     ).length;
-    // An advisory HTTP assertion can still fail a required verification obligation.
     const verificationFailure =
       verification &&
       verification.conclusion !== 'passed' &&

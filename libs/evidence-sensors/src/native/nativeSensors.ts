@@ -27,36 +27,18 @@ import { runNativeStoryComplexity } from './nativeStoryComplexity.js';
 import { runNativeAssumptionGate } from './nativeAssumptionGate.js';
 import { runNativeNegativeCoverage } from './nativeNegativeCoverage.js';
 
-/**
- * The native sensor set, in one pass over one model read.
- *
- * The document, its stories and the digest are loaded once, so every
- * sensor describes the same bytes. That is what makes a fresh verdict comparable
- * with a saved one.
- */
-
 export interface NativeSensorsInput extends StoryExecutionInputs {
   document?: DomainModelDocument;
   baseDocument?: DomainModelDocument;
-  /** Absolute path of `.evidence/model`. */
   modelRoot: string;
-  /** Context IDs to completeness-check; omitted means consistency only. */
   scopeRefs?: readonly string[] | 'manifest';
   signal?: AbortSignal;
-  /** Skip the second digest read, which a debounced background run does not need. */
   detectInputChange?: boolean;
-  /** Injected clock, so a report's timestamp is reproducible in a test. */
   now?: () => Date;
 }
 
 export type NativeSensorsOutcome = SensorOutcome;
 
-/**
- * Runs the whole native sensor set and folds the reports into one verdict.
- *
- * The model is the only input: there is no interview record to reconcile, so a
- * verdict describes what the sources say and nothing else.
- */
 export const runNativeSensors = async (
   input: NativeSensorsInput,
 ): Promise<NativeSensorsOutcome> => {

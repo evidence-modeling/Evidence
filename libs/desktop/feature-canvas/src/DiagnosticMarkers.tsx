@@ -6,7 +6,6 @@ import type { DiagnosticIndex, DiagnosticStatus } from '@evidence/model-core';
 import { diagnosticColor } from './diagnosticColor';
 import { pointOnRoute } from './edgeLabels';
 
-/** Sibling controls avoid nested buttons and leave selection/patch rings intact. */
 export const DiagnosticMarkers = ({
   index,
   layout,

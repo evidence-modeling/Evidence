@@ -37,7 +37,6 @@ import {
   runWorkbenchCampaign,
 } from '@evidence/evals/modeling-workbench';
 
-// Composition root only: the eval library does not depend on the Runtime or protocol layer.
 const activeTurnSpan = new AsyncLocalStorage();
 const workspace = {
   codec: {
@@ -240,8 +239,6 @@ async function liveCampaign() {
     input = createReadStream('/dev/tty');
     output = createWriteStream('/dev/tty');
     terminal = createInterface({ input, output, terminal: true });
-    // Only this process-specific model configuration is seen by Pi. No developer
-    // agent directory, user sessions, product prompts or trace exporter is loaded.
     await writeFile(
       join(modelsRoot, 'models.json'),
       JSON.stringify({
@@ -273,16 +270,11 @@ async function liveCampaign() {
       );
     if (!selected || new URL(selected.baseUrl).href !== url.href)
       throw Error('gateway.route_mismatch');
-    // Request capture to verify that the modeling path refuses sensitive content.
-    // A local processor disables all exporters and keeps only correlation,
-    // hierarchy and a redaction boolean; no input/output is written anywhere.
     const traces = new Map();
     const telemetry = await createHarnessTelemetry(
       { EVIDENCE_OTEL_CAPTURE_CONTENT: '1' },
       {
-        onStart() {
-          /* Record only completed spans. */
-        },
+        onStart() {},
         onEnd(span) {
           const turn = span.attributes['evidence.turn.id'];
           const group = traces.get(turn);
@@ -346,8 +338,6 @@ async function liveCampaign() {
                   return turn.beforeGeneration(request);
                 },
                 toolAttempt(name, callId) {
-                  // In the initial task the first execute submits a new draft.
-                  // Count the attempt even if Pi rejects it before execution.
                   if (name === 'execute')
                     drafting.push({ kind: 'draft', generation });
                   turn.toolAttempt(name, callId);
@@ -392,8 +382,6 @@ async function liveCampaign() {
             if (!proposal || approvedWrites.includes(proposal.operationId))
               break;
             const started = performance.now();
-            // A person sees the exact proposal, never a model-generated summary.
-            // Write only to the controlling terminal, not stdout/report files.
             output.write(
               JSON.stringify(
                 { diff: proposal.diff, impact: proposal.impact },

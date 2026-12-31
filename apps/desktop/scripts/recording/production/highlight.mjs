@@ -1,5 +1,3 @@
-// Intersect the complements separately so intersecting targets stay protected
-// too (one even-odd path would paint their overlap).
 export function clipOutside(ctx, { x, y, width, height }) {
   ctx.beginPath();
   ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -7,7 +5,6 @@ export function clipOutside(ctx, { x, y, width, height }) {
   ctx.clip('evenodd');
 }
 
-/** Outline measured fields; dim only their surroundings, never their contents. */
 export function drawHighlight(ctx, { highlights, targets }) {
   if (!highlights.length) return;
   const { width, height } = ctx.canvas;

@@ -202,7 +202,6 @@ const responseValue = (
     : { ...fields, ...hypermedia };
 };
 
-/** The same named request and HAL response bodies published in the OpenAPI operation. */
 export const reviewExamplesOf = (
   route: DeliveryRoute,
   hypermedia: HypermediaGraph,

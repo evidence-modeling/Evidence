@@ -39,8 +39,6 @@ import type { ProjectionResult } from './renderers/bruno/projectionResult.js';
 import { nativeAcceptanceValidator } from './runner/acceptanceValidationReport.js';
 import { acceptanceExtensionConformance } from './extensionConformance.js';
 
-// The Playwright adapter receives the host's prepared observation callback.
-// Composing or inspecting extensions never imports the HTTP engine.
 interface AcceptanceExtensions {
   projectors: readonly Projector<never, unknown>[];
   validators: readonly Validator<never>[];

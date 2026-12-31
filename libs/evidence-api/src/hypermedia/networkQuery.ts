@@ -48,7 +48,6 @@ function address(node: ApiNetworkNode | undefined): NetworkAddress | undefined {
   };
 }
 
-/** Discover modeled actions. Conditional availability and authorization are decided at runtime. */
 export function queryApiNetwork(
   network: ApiNetwork,
   { routeId, roleRef }: ApiNetworkQuery,

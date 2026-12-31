@@ -1,7 +1,6 @@
 import { apiProjectionSchema } from '../schemas/apiProjectionSchema.js';
 import { errorDiagnostic, type Diagnostic } from '../diagnostics.js';
 
-/** Validates a produced document against the projection contract. */
 export const validateProjection = (
   document: unknown,
 ): readonly Diagnostic[] => {

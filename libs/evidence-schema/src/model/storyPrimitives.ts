@@ -24,8 +24,6 @@ import {
 } from './story.js';
 
 export const storyText = z.string().regex(/\S/u);
-// Model linking requires a real entity ID. A standalone design can use a
-// symbolic name instead, so the source syntax accepts both forms.
 export const storyEntityRef = z.union([
   EntityIdSchema,
   z

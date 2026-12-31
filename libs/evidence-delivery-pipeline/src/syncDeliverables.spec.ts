@@ -173,7 +173,6 @@ it('detects a missing capability card and rebuilds the implementation tree from 
     verifyWorkspaceImplementation(workspace, verify)?.data.conclusion,
   ).toBe('passed');
 
-  // A missing file referenced by an unchanged manifest can be restored in place.
   await rm(cardPath);
   expect(await commitWorkspaceDeliverables(workspace, plan)).toBe(true);
   expect(await readFile(cardPath, 'utf8')).toBe(
@@ -205,7 +204,6 @@ it('retires obsolete implementation formats only when the prior publication owns
   await commitWorkspaceDeliverables(workspace, previous);
   const directory = path.join(workspace.delivery, 'implementation');
   const manifest = JSON.parse(previous.implementationFiles!['manifest.json']!);
-  // No consumer may need to decode the superseded operation index for cleanup.
   manifest.data.occurrenceIndex = { obsolete: true };
   const bytes = compactCanonicalJson(manifest) + '\n';
   await writeFile(path.join(directory, 'manifest.json'), bytes);
@@ -870,7 +868,6 @@ it('publishes the Bruno request ID and derived fields from the same payment call
   }
 });
 
-// Regression for f883cd2d2.
 it.each([1, 2])(
   'publishes exactly the first %i ready steps in both OpenAPI and Bruno',
   async (frontier) => {
@@ -882,7 +879,6 @@ it.each([1, 2])(
       tests: true,
     });
     await commitWorkspaceDeliverables(workspace, initial);
-    // The accepted contract can rely on the service stamping the signing time.
     removeClock(document, frontier, true);
     const partial = await planWorkspaceDeliverables(workspace, document, {
       openapi: true,

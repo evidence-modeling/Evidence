@@ -1,4 +1,3 @@
-/** Host-only configuration, template metadata and draft path checks. */
 import { realpathSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 export { createLocalConfig } from './localConfig.js';

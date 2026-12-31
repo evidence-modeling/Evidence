@@ -1,4 +1,3 @@
-// Keep export --watch independent of host configuration's process signal hooks.
 import path from 'node:path';
 import { verificationStages } from '@evidence/acceptance-compiler/products';
 import { rebuildMarkdown } from '@evidence/delivery-pipeline';

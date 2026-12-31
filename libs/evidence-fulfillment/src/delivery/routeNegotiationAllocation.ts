@@ -140,7 +140,6 @@ export function allocateNegotiationRoutes(
         shapes.get(contract.id)!,
         downstream,
       );
-      // The channel owns the command; its result is a canonical contract resource.
       add(
         contract.id,
         contextId,

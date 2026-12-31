@@ -1,4 +1,3 @@
-// Upstream registry source: https://ui.shadcn.com/r/styles/new-york/avatar.json
 'use client';
 
 import * as React from 'react';

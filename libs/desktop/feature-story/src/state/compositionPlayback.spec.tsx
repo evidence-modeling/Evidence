@@ -26,7 +26,6 @@ it('follows local rule verdicts and cross-contract evidence through the projecte
     })),
   ).document;
   const before = JSON.stringify(document);
-  // Start on a different story so both pending selections are uncached.
   const flows = resolveStoryTraces(document).sort((a, b) =>
     a.flowId.localeCompare(b.flowId),
   );

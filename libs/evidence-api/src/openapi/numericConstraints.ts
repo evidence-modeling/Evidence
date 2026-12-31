@@ -31,7 +31,6 @@ function literal(node: Node): number | undefined {
   return undefined;
 }
 
-/** Only unconditional comparisons against a literal constrain every successful instance. */
 export function numericConstraints(route: DeliveryRoute) {
   const result = new Map<string, Constraints>();
   const types = new Map(
@@ -90,7 +89,6 @@ export function numericConstraints(route: DeliveryRoute) {
     try {
       ast = compileCelExpression(rule.expression).expr.ast;
     } catch {
-      // Draft diagnostics own invalid expressions.
       continue;
     }
     if (derived) {

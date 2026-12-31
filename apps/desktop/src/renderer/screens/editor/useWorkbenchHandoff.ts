@@ -65,8 +65,6 @@ export function useWorkbenchHandoff({
   const glossaryQuestion = useGlossaryQuestion({
     state,
     openConversation: modeling.focusComposer,
-    // A dictionary question is scoped by its verified term list, not by an
-    // earlier flow, and accepting its text must not select nodes for editing.
     stageDraft: ({ prompt, label }) =>
       modeling.stageComposerDraft(
         { focus: { kind: 'canvas' }, prompt, readOnly: true },

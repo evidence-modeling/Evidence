@@ -19,7 +19,6 @@ const methods = {
   delete: 'DELETE',
 };
 
-// Join the reviewed inventory to its story instances without deriving any routes or permissions.
 function discrepancies(
   stories: Story[],
   inventory: readonly ExpectedOperation[],
@@ -86,7 +85,7 @@ function discrepancies(
         roles = { allowed: new Set(), denied: new Set() };
         conditions.set(condition, roles);
       }
-      roles.allowed.add('actorRef' in source ? source.actorRef : undefined); // Public includes every actor.
+      roles.allowed.add('actorRef' in source ? source.actorRef : undefined);
       for (const actor of source.deniedActorRefs ?? []) roles.denied.add(actor);
 
       const origin = steps.get(ref);
@@ -190,7 +189,6 @@ function discrepancies(
   for (const ref of steps.keys()) {
     if (!covered.has(ref)) issues.push(`No interface for ${ref}`);
   }
-  // The release patch requires a strong ETag for the same draft, not a separate resource read.
   for (const [ref, patch] of patches) {
     const read = etagReads.get(ref);
     if (!read) issues.push(`Missing strong ETag read for ${ref}`);

@@ -61,7 +61,6 @@ it.each(['business_story', 'domain_story', 'fulfillment_story'] as const)(
     if (type === 'business_story')
       document.stories.push(replayStory(document.stories[0]));
     const s = createModelSession({ document });
-    // An otherwise valid story must not admit a retired discriminator.
     const source = { ...document.stories.at(-1)!, type, title: '不应保存' };
     for (const storySources of [
       { upsert: [source] },

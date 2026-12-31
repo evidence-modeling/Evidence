@@ -100,7 +100,6 @@ it('publishes only story operations, with distinct root relations, public reads 
   );
 });
 
-// Regression for 3ab5ac2bb. Every anonymous operation must pass both gates.
 it.each([
   { scheme: 'none' },
   { scheme: 'bearer', publicReadContexts: ['domain'] },

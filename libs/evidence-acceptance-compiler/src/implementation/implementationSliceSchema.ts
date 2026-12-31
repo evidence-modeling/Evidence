@@ -252,7 +252,6 @@ export type ImplementationOperation = z.infer<typeof route>;
 export type ImplementationDerivedPrefix = z.infer<typeof derivedPrefix>;
 export type ImplementationPrefixCheck = z.infer<typeof prefixCheck>;
 
-/** Intern each assertion and its origin once per card, never its execution identity. */
 export function serializeImplementationSlice({
   kind,
   source,
@@ -282,7 +281,6 @@ function resolveSlice({
   source,
   data,
 }: PublishedSlice): ImplementationSlice {
-  // Reindex by first logical use. Digest identity never depends on dictionary positions.
   const prefixChecks: ImplementationPrefixCheck[] = [];
   const refs = new Map<number, number>();
   const used = new Set<number>();
@@ -339,7 +337,6 @@ function resolveSlice({
   };
 }
 
-/** Resolve the exact formal obligations of a replayed prefix request. */
 export function implementationPrefixObligations(
   data: ImplementationSlice['data'],
   { flowId, occurrenceId, routeId, checkRefs }: ImplementationDerivedPrefix,
@@ -661,7 +658,6 @@ export function checkImplementationSlice(
     const original = authoredByOccurrence.get(
       implementationOccurrenceKey(item.negativeOf),
     );
-    // Canonical detail probes and breach checks can live on a different card.
     const detail =
       (rule === 'auth.unauthenticated' ||
         rule === 'auth.foreign_instance' ||
@@ -693,12 +689,8 @@ export function checkImplementationSlice(
     )
       throw new Error(`SLICE_NEGATIVE_SOURCE: ${key}`);
 
-    // Authored rule examples and domain rule probes can choose a different
-    // prefix length to exercise the required aggregate state.
     if (!rule || rule === 'domain.before_write' || rule === 'domain.on_write')
       continue;
-    // When an authored step is expanded more than once with the same origin,
-    // its copied occurrences distinguish which execution the probe was built for.
     const throughSource = !sameRoute || rule === 'state.duplicate_singleton';
     const replayed = prefixesByFlow.get(flowId);
     let beforeSource = true;

@@ -44,8 +44,6 @@ export function workspaceIdentities(root: string) {
     }
   }
 }
-// Remove only the token observed. Another process may already have reclaimed the
-// directory. A replacement owner always has a different, non-empty directory.
 function remove(directory: string, token: string) {
   try {
     unlinkSync(path.join(directory, token));

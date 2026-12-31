@@ -6,22 +6,11 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 
-/**
- * Responsibility scope, rebuilt from the single FM source.
- *
- * A scope is never persisted as a second model: it is the subset a delivery
- * consumes, derived on demand. Three rules keep it honest — a scope is always
- * whole Contexts plus real outbound dependencies, a shared Participant never
- * drags in an unrelated Contract, and an unresolved Context Role is retained
- * rather than invented.
- */
-
 type ScopeObject = DomainModelDocument[
   | 'entities'
   | 'rules'
   | 'relationships'][number];
 
-/** Raised when the requested scopes do not name independent Contexts. */
 export class ScopeSelectionError extends Error {
   constructor(message: string) {
     super(message);
@@ -29,12 +18,6 @@ export class ScopeSelectionError extends Error {
   }
 }
 
-/**
- * Every `*Ref`, `*Refs`, `ref` and `basedOn` value a document cites.
- *
- * Relationships carry their endpoints, rules carry their bindings and instances
- * carry their basis, so one walk covers all of them.
- */
 export const referencesOf = (
   value: unknown,
   into: Set<string> = new Set<string>(),
@@ -50,7 +33,6 @@ export const referencesOf = (
   }
 
   for (const [key, item] of Object.entries(value)) {
-    // Story payloads and HTTP assertions can contain arbitrary business keys.
     if (['values', 'inputs', 'expect', 'pathParameters'].includes(key))
       continue;
     if ((key.endsWith('Ref') || key === 'ref') && typeof item === 'string') {
@@ -70,13 +52,6 @@ export const referencesOf = (
   return into;
 };
 
-/**
- * Every object a scope can contain, keyed by id.
- *
- * The walk treats entities, rules and relationships alike — an object's Context
- * is whichever of them owns it — so they share one map here and the typed maps
- * below only serve the projection at the end.
- */
 const indexObjects = (model: DomainModelDocument): Map<string, ScopeObject> =>
   new Map(
     [...model.entities, ...model.rules, ...model.relationships].map((item) => [
@@ -85,13 +60,6 @@ const indexObjects = (model: DomainModelDocument): Map<string, ScopeObject> =>
     ]),
   );
 
-/**
- * Keeps whole selected Contexts and their outbound dependencies.
- *
- * A single stage or Fulfillment cannot be selected to hide another obligation
- * of the same contract, and a Participant shared by two Contracts does not pull
- * the unrelated one in: only a non-Party source pulls its outbound references.
- */
 export const selectScope = (
   model: DomainModelDocument,
   scopeRefs: readonly string[],
@@ -185,8 +153,6 @@ export const selectScope = (
     }
   }
 
-  // Keep an authored story intact: a mixed scene may depend on both an
-  // issuance and a query, and a repeated call must retain its template.
   const eligible = new Set<string>();
   const inScope = (ref?: string) => ref === undefined || members.has(ref);
   for (const story of model.stories) {

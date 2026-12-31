@@ -49,7 +49,6 @@ jobs:
         run: pnpm nx run-many -t lint,typecheck
       - name: Run workspace tests
         env:
-          # Acceptance tests also start Playwright API workers.
           VITEST_MAX_WORKERS: '2'
         run: pnpm nx run-many -t test --parallel=1
 
@@ -149,11 +148,9 @@ jobs:
         env:
           EXPECTED_TARGET: ${{ matrix.target }}
           EVIDENCE_DEFAULT_DELIVERY_REPORT: dist/cli-smoke/default-delivery.json
-          # Keep npm's cache and the installed CLI on the runner's scratch volume.
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: node apps/cli/scripts/smoke-tarballs.mjs
-      # The checkout stays read-only; npm uses /tmp and smoke evidence has its own mount.
       - name: Verify native oasdiff and the installed CLI on musl
         if: ${{ matrix.alpine }}
         run: |
@@ -196,7 +193,6 @@ jobs:
       - name: Publish the tested @evidence-modeling/cli tarball
         run: pnpm nx release publish --groups=cli
         env:
-          # Leave empty for npm Trusted Publishing. Use only for bootstrapping.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   github-release:
@@ -225,7 +221,6 @@ jobs:
             gh release upload "$RELEASE_TAG" "$checksum" --clobber
           else
             node .github/scripts/release/notes.mjs cli "$RELEASE_VERSION" "$RELEASE_TAG" > "$RUNNER_TEMP/cli-notes.md"
-            # Reserve GitHub Latest for desktop.
             gh release create "$RELEASE_TAG" "$checksum" --verify-tag --latest=false \
               --prerelease="$RELEASE_PRERELEASE" --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/cli-notes.md"
           fi

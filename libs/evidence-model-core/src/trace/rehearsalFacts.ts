@@ -12,7 +12,6 @@ import type {
   ResolvedStoryStep,
 } from './storyResolver.js';
 
-/** Display and evidence review use computed facts without writing them back into caller samples. */
 export function projectRehearsalFacts(
   graph: DomainGraph,
   {

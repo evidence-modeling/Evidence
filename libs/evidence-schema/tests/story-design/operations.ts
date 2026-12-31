@@ -1,4 +1,4 @@
-type StepRef = `${string}/${string}#${string}`; // root story / reference # operation
+type StepRef = `${string}/${string}#${string}`;
 
 type Access = { deniedActorRefs?: readonly string[] } & (
   | {
@@ -13,13 +13,13 @@ type Access = { deniedActorRefs?: readonly string[] } & (
       actorRef: string;
       view: 'order';
       subscriptionFrom: StepRef;
-      readerFrom: `input.${string}`; // The current reader in the business example, not a query parameter.
+      readerFrom: `input.${string}`;
     }
   | { scope: 'authorized'; actorRef: string; view: 'trial-article' }
   | {
       scope: 'authorized';
       actorRef: string;
-      view: 'full-text'; // Only with an active right for this reader and the article's column.
+      view: 'full-text';
       entitlementFrom: StepRef;
     }
   | { scope: 'actor'; actorRef: string }
@@ -31,7 +31,7 @@ type Source =
       scope: 'own';
       actorRef: string;
       view: 'draft-etag';
-      dependency: 'strong-etag'; // The source key identifies the write that needs this read.
+      dependency: 'strong-etag';
       deniedActorRefs?: readonly string[];
     };
 
@@ -50,7 +50,6 @@ export interface ExpectedOperation {
   readonly sources: Readonly<Record<StepRef, Source>>;
 }
 
-// Reviewed interface expectations for the example, not a projection from the stories.
 export const operations: readonly ExpectedOperation[] = [
   {
     route: 'GET /columns',

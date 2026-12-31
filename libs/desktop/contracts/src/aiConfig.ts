@@ -52,7 +52,6 @@ export interface CustomProviderEndpoint {
 
 export interface SaveProviderKeyRequest {
   providerId: string;
-  /** null clears the saved credential; blank preserves it. */
   apiKey: string | null;
 }
 

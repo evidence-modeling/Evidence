@@ -34,7 +34,6 @@ import {
 
 const FIXTURE_ROOT = path.resolve(
   import.meta.dirname,
-  // src/renderer/screens → workspace root
   '../../../../../libs/evidence-schema/tests/fixtures/product-procurement',
 );
 

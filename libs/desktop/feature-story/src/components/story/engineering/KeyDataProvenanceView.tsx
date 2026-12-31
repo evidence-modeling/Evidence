@@ -30,12 +30,6 @@ const providerLabel = (
     : `${name}.${provider.attribute}${suffix}`;
 };
 
-/**
- * Shows how one key data item is provided.
- *
- * The verdict comes from the same classification the pinned checker uses, so a
- * green badge means the ledger recognises the declared provider.
- */
 export const KeyDataProvenanceView = ({
   entity,
   attribute,

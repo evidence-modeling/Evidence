@@ -277,7 +277,6 @@ function matchesInputs(actual, input) {
   return isDeepStrictEqual(vars, input.vars);
 }
 
-// Count each tool's first call once per trial, in request order.
 export function toolMetrics(calls, success, recovery) {
   const first = new Map();
   for (const { name, status } of calls)
@@ -292,7 +291,6 @@ export function toolMetrics(calls, success, recovery) {
     toolFirstSuccesses: successes,
     toolFirstSuccessRate: first.size ? successes / first.size : null,
     toolFailures: failures,
-    // Historical metric: a later success by name alone is only a possible recovery.
     toolRecoveries: calls.filter(
       (call, i) =>
         call.status === 'failed' &&
@@ -306,8 +304,6 @@ export function toolMetrics(calls, success, recovery) {
   };
 }
 
-// S06 starts at revision zero. Count progress in receipt order, including
-// reads and rejected writes in the intervals between saved revisions.
 export function draftProgress({ toolCalls, writeTools }) {
   const unavailable = {
     progressUpdates: null,
@@ -493,12 +489,10 @@ export function validateReport(report, batch, frozen, exitCode, pending) {
         checks: reply.checks.map(({ checkId, verdict, missing }) => ({
           checkId,
           verdict,
-          // A non-null missing field is required for omissions in both formats.
           omission: verdict === 'fail' && missing !== null,
         })),
       },
       judgeRoute: judgment.metadata.judgeRoute,
-      // Full judgments and excerpts stay in the protected native report.
       judgeAttempts: attempts.map(({ replyJudgment, ...attempt }) => ({
         ...attempt,
         replyJudgment: { verdict: replyJudgment.verdict },

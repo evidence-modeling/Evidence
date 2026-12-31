@@ -15,7 +15,6 @@ type CelDiagnosticCode =
 export interface CelDiagnostic {
   code: CelDiagnosticCode;
   message: string;
-  /** UTF-16 character offset in the original, untrimmed editor source. */
   offset: number;
   length: number;
 }
@@ -23,13 +22,10 @@ export interface CelDiagnostic {
 export interface CelAnalysis {
   ok: boolean;
   diagnostics: readonly CelDiagnostic[];
-  /** Free root identifiers in first-seen order, excluding built-ins. */
   identifiers: readonly string[];
-  /** Modeled attribute reads, resolved through lexical macro aliases. */
   memberReads: readonly { alias: string; attribute: string }[];
 }
 
-/** Offline editor diagnostics from the same parser and AST as execution. */
 export const analyzeCelExpression = ({
   expression,
   candidates,
@@ -53,7 +49,6 @@ export const analyzeCelExpression = ({
   }
   let compiled;
   try {
-    // Do not trim: parser ranges must match the CodeMirror document exactly.
     compiled = compileCelExpression(expression);
   } catch (error) {
     if (!(error instanceof ParseError)) throw error;

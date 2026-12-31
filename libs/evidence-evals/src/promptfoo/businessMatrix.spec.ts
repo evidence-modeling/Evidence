@@ -331,7 +331,6 @@ const item = Resource("课程",{domain:d,access:[{operation:"list",scope:"public
 const flow = Story("浏览",{context:d,root:item,provenance:"simulation"})
 Read(flow,item,{cardinality:"many",id:"all",actor:visitor,activity:"浏览",scope:"public"})`);
   expect(businessIssues('FM27', doc)).toEqual([]);
-  // Exercise the standalone query index as well as the saved catalog above.
   const query = structuredClone(doc);
   const list = query.stories[0]!;
   list.origin = 'authored';

@@ -179,7 +179,6 @@ const definitions = [
   defineModelOperator({
     ...operatorContracts.spawn_variation_story,
     plan: planVariation,
-    // Only the variation, not its optional composition, appears in the receipt.
     receipt: ({ story }) => ({ createdIds: [story.id] }),
   }),
 ] as const;

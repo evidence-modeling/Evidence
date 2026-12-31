@@ -162,7 +162,6 @@ export async function produce({
         2,
       ) + '\n',
     );
-    // A published version is a non-empty directory. Atomic rename cannot replace it.
     await rename(staging, destination);
     return path.join(destination, 'review');
   } catch (error) {

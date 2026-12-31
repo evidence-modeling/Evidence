@@ -16,7 +16,6 @@ type Job = {
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/** Projects only verified disk revisions. A slow old plan can never publish over a newer commit. */
 export function createArtifactPipeline({
   runSensors = createSensorsEngine().runFullSensors,
   ...options

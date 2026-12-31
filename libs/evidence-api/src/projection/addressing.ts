@@ -66,7 +66,6 @@ export const callerRoles = (
     : [];
 };
 
-/** Grant only confirmation writes to explicitly delegated third-party systems. */
 export const callbackRoles = (
   graph: DomainGraph,
   route: Pick<RouteAddress, 'entityRef' | 'contextRef' | 'method' | 'purpose'>,

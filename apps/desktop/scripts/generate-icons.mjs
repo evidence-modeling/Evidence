@@ -1,4 +1,3 @@
-// Run on macOS with the system image tools after editing build-assets/icon.svg.
 import { execFileSync } from 'node:child_process';
 import {
   mkdtempSync,
@@ -45,8 +44,6 @@ try {
     path.join(assets, 'icon.png'),
     readFileSync(path.join(iconset, 'icon_512x512.png')),
   );
-  // Merge the single-size ICOs produced by sips. It writes bitmap entries
-  // for the small sizes and a PNG-compressed entry for 256 px.
   const windowsSizes = [16, 24, 32, 48, 256];
   const directory = Buffer.alloc(6 + 16 * windowsSizes.length);
   directory.writeUInt16LE(1, 2);

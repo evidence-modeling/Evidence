@@ -59,7 +59,6 @@ export function roleHandoffs(
   const rows = issues
     .filter((i) => i.code === 'API_ROLE_ISOLATED_STEP')
     .map(({ targetRef, message }) => {
-      // The diagnostic exposes the entity ID, but the actor is only in the message.
       const resource = resources.find((r) => r.entityRef === targetRef);
       const actor = roles.find((r) => message.includes('「' + r.label + '」'));
       const matches = actor?.operations.filter(

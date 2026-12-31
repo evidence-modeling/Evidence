@@ -10,8 +10,6 @@ export class StorySourceProjectionError extends Error {
     this.name = 'StorySourceProjectionError';
   }
 
-  /** Splitting retains the author's story, scene and step order. Resolve the
-   * owning call (not the root expanding it) only on a failed projection. */
   static atStep(
     message: string,
     stories: readonly Story[],

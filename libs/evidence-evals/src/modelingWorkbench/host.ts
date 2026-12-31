@@ -13,8 +13,6 @@ import type {
   ObservedTurn,
 } from './measurements.js';
 
-// Narrow observation shapes, not MCP schemas. The composition root owns
-// validation with the shipped modeling schemas.
 export interface WorkbookBase {
   revision: number;
   digest: string;
@@ -146,7 +144,6 @@ export interface WorkbookGrant {
 export interface WorkbookSnapshot {
   document: DomainModelDocument;
   sourceDigest: string;
-  /** Digest of durable operation history; not a user-visible checkpoint list. */
   historyDigest: string;
 }
 export interface WorkspaceAdapter {
@@ -205,7 +202,6 @@ export interface ModelAdapter {
     port: ModelingPort;
     host: WorkbookHost;
   }): Promise<WorkbookAgent>;
-  /** Called after all activity ends; no evidence is preferable to guessed timings. */
   gateway(runId: string): Promise<GatewayEvidence | undefined>;
 }
 

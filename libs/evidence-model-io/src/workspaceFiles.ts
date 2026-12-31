@@ -11,7 +11,6 @@ const evidenceDir = '.evidence';
 const modelDir = `${evidenceDir}/model`;
 const deliveryDir = `${evidenceDir}/delivery`;
 
-/** Portable project-relative paths, also used in generated documents and workflows. */
 export const WORKSPACE_RELATIVE_PATHS = {
   evidenceDir,
   modelDir,
@@ -72,8 +71,6 @@ export function directoryHasEntries(directory: string): boolean {
   }
 }
 
-/** Require real directories and regular files below the selected root. Missing
- * entries are allowed for writes; callers requiring an input check for it. */
 export function checkWorkspacePath(
   root: string,
   target: string,
@@ -110,7 +107,6 @@ function checkContainedPath(
   const relative = path.relative(root, target);
   if (path.isAbsolute(relative) || relative.split(path.sep)[0] === '..')
     throw new Error(`WORKSPACE_UNSAFE_PATH: ${target} is outside ${root}`);
-  // Reject non-normalized parent segments before a caller opens the original path.
   if (target.split(path.sep === '\\' ? /[\\/]/ : '/').includes('..'))
     throw new Error(
       `WORKSPACE_UNSAFE_PATH: ${target} contains parent traversal`,
@@ -129,7 +125,6 @@ function checkContainedPath(
   }
 }
 
-/** Verify an existing entry and each component down from its trusted root. */
 export function verifyContainedPath(
   root: string,
   target: string,
@@ -138,7 +133,6 @@ export function verifyContainedPath(
   checkContainedPath(root, target, kind, false);
 }
 
-/** Resolve an existing directory before checking paths below it. */
 export function resolveWorkspaceDirectory(rootPath: string): string {
   const root = realpathSync(rootPath);
   if (!entryAt(root)?.isDirectory())
@@ -176,7 +170,6 @@ export function readWorkspaceJson(
   return schema ? schema.parse(value) : value;
 }
 
-/** Read only the named manifest, without following directory or file symlinks. */
 export function readAcceptanceManifestText(
   directory: string,
   manifestName: string,
@@ -186,7 +179,6 @@ export function readAcceptanceManifestText(
   return readFileSync(file, 'utf8');
 }
 
-/** Replace a single project artifact atomically, leaving equal bytes alone. */
 export async function writeWorkspaceFile(
   root: string,
   file: string,

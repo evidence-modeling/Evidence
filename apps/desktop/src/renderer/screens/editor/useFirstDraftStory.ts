@@ -65,8 +65,6 @@ function committedStory(
         break;
       }
     }
-    // Change refs are opaque. Only the matching checkpoint can supply an ID
-    // if the runtime could not resolve a concrete location for this change.
     if (!flow && unresolved) {
       for (const id of added) {
         const candidate = flowOf(id);

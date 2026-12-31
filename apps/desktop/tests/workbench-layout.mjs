@@ -47,8 +47,6 @@ async function directOrder(page) {
   return review;
 }
 
-// Check rendered geometry against the active theme, not the default pixel
-// values: sm and md happen to coincide in the first reskin experiment.
 export async function checkControl(locator, size, icon = false) {
   const result = await locator.evaluate(
     (el, { size, icon }) => {
@@ -220,7 +218,6 @@ export async function checkDraft(dashboard, context) {
     await snapshot(dashboard, `home-${width}`);
     await checkSettings(dashboard, false, width, height);
   }
-  // Keep the isolated dashboard alive for the template smoke below.
   const preference = { name: '打开工作台后关闭首页' };
   await dashboard.getByRole('button', { ...preference, pressed: true }).click();
   const keepOpen = dashboard.getByRole('button', {
@@ -293,16 +290,12 @@ function assertLensGeometry(before, after, engineering, context) {
     ...rest,
     headings: headings.map(({ top, ...heading }, i) => ({
       ...heading,
-      // The active receipt can have a taller business-only footer at narrow
-      // widths. Every other spacing must match across the two lenses.
       gap:
         i > 0 && headings[i - 1].open === 'false'
           ? top - headings[i - 1].top
           : undefined,
     })),
   });
-  // Engineering adds header metadata. Retain scroll and selection across
-  // layouts and demand exact geometry on return to the business layout.
   assert.deepEqual(
     engineering ? relative(after) : after,
     engineering ? relative(before) : before,
@@ -310,7 +303,6 @@ function assertLensGeometry(before, after, engineering, context) {
   );
 }
 
-// Switch from a persistent control rather than a tree, splitter, or transient menu.
 export async function switchLensByShortcut(page) {
   await workbenchMenu(page).press('Shift+D');
 }
@@ -379,7 +371,6 @@ async function checkStoryLenses(page, review, width) {
 
 export async function resizeWorkbench(page, width, height) {
   await page.setViewportSize({ width, height });
-  // Let ResizeObserver update both pane defaults before sampling the grid.
   await page.evaluate(
     () =>
       new Promise((resolve) =>
@@ -440,7 +431,6 @@ async function checkInitialReceipt(review) {
     await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     evidence,
   );
-  // A step outside the initial viewport must scroll fully into the reading area.
   const toggle = steps.last().locator('[data-story-step-toggle]');
   const scroll = await scroller.evaluate((el) => el.scrollTop);
   const last = await toggle.boundingBox();
@@ -816,8 +806,6 @@ export async function checkDirectOrder(editor, context, temp) {
   await sheet.getByText('流程与接口详情', { exact: true }).click();
   const routes = sheet.getByRole('tab', { name: '按接口浏览' });
   const focus = sheet.getByRole('button', { name: '定位到画布实体' });
-  // The preflight panel can put the selected route below the fold. A
-  // visible locator alone does not mean it appears in the viewport.
   await focus.scrollIntoViewIfNeeded();
   await checkControl(focus, 'xs');
   await snapshot(page, 'bruno-route');
@@ -839,14 +827,13 @@ export async function checkDirectOrder(editor, context, temp) {
   await chain.getByRole('button', { name: '关闭', exact: true }).click();
   await chain.waitFor({ state: 'detached' });
   await checkEngineeringStory(page, review, rail, openDelivery);
-  // A shorter viewport keeps the final row outside TanStack's overscan range.
   await resizeWorkbench(page, 1180, 650);
   await page.keyboard.press('ControlOrMeta+1');
   await glossary.getByRole('radio', { name: '列表', exact: true }).click();
   const viewport = glossary.locator('[data-glossary-list-scroll]');
   const table = glossary.getByRole('table', { name: '业务对象列表' });
   const lastIndex = await table.getAttribute('aria-rowcount');
-  assert.equal(lastIndex, '24'); // Header plus the 23 exportable objects.
+  assert.equal(lastIndex, '24');
   const lastRow = table.locator(
     `[data-glossary-row][aria-rowindex="${lastIndex}"]`,
   );
@@ -914,7 +901,6 @@ async function checkChainSplit(page, chain) {
   assert((await divider.boundingBox()).y < after.y);
   await divider.dblclick();
   assert.equal(await ratio(), original);
-  // Exercise the fallback without accessing the host clipboard.
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -975,7 +961,6 @@ async function checkEngineeringStory(page, review, rail, openDelivery) {
     expected,
   );
   await example.getByRole('button', { name: '正向联调' }).click();
-  // Never run a request until the UI confirms the bundled Stub is active.
   await chain
     .getByRole('button', { name: '配置联调环境：内置 Stub' })
     .waitFor();
@@ -1291,7 +1276,6 @@ export async function checkSourceStory(editor, context, temp) {
     1,
   );
   const steps = stories.getByRole('list', { name: '故事步骤', exact: true });
-  // Membership plus three renewal-enrollment receipts precede the charge.
   const chargeRow = steps.getByRole('button', { name: '05 发出', exact: true });
   await chargeRow.click();
   await chargeRow.and(page.locator('[aria-current="step"]')).waitFor();
@@ -1478,7 +1462,6 @@ export async function checkQuestions(editor, context, temp, requests) {
     .waitFor();
   for (const width of [1440, 1180, 1279, 1280, 1359, 1360, 820, 390, 320]) {
     await resizeWorkbench(page, width, width === 1440 ? 900 : 760);
-    // Wait for the expanded receipt to finish reflowing at this breakpoint, before typing.
     await review.locator('[data-story-step="1"]').evaluate(async (row) => {
       await document.fonts.ready;
       let height = row.getBoundingClientRect().height;

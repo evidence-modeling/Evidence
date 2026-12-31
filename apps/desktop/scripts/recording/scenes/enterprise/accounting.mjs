@@ -46,7 +46,6 @@ async function desktop(d) {
       .filter({ hasText: /已编译\s*113\/113\s*步/ });
     await ready.or(desktopError(d)).first().waitFor({ timeout: 60000 });
     await requireConnected(d);
-    // The summary is roll-up evidence; the step's own status must also be compiled.
     const compiled = signingStep.getByTitle('已编译', exact);
     await compiled.waitFor();
     return {
@@ -112,7 +111,6 @@ async function desktop(d) {
   });
 }
 
-// Follow only the page's own fragment links, and confirm the browser selected the real target.
 async function follow(d, target, expectedHash) {
   const hash = await target.getAttribute('href');
   assert.match(hash ?? '', /^#(?:s\d+|v\d+(?:-\d+)?|top)$/u);

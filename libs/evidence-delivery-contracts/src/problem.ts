@@ -47,7 +47,6 @@ export interface DynamicProblemContract<
   readonly category: ProblemCategory;
 }
 
-// Declaration order is also the published OpenAPI enum and interaction map order.
 export const PROBLEM_CONTRACTS = {
   'route.missing': { status: 404, category: 'not_found' },
   'route.methodNotAllowed': { status: 405, category: 'transient_error' },

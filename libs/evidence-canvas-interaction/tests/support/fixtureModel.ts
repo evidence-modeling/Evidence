@@ -149,10 +149,6 @@ const completion: RuleAST = {
   resultType: 'bool',
 };
 
-/**
- * Peer Contexts, one free party pair, one Fulfillment pair with a proof,
- * a cross-Context reference and explicit responsibility fields.
- */
 const businessKeys = new Map([
   ['35c9520e-e827-5d80-9f42-d2a4e1ad217f', 'context.product-sourcing'],
   ['b42f9151-623d-5450-b4a0-8d9713d923bf', 'context.product-procurement'],

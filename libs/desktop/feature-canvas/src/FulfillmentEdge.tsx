@@ -36,14 +36,6 @@ import { FlowSequenceBadge } from './FlowSequenceBadge';
 import { EdgeChangeHalo, OVERLAY_COLOR, OVERLAY_LABEL } from './canvasOverlay';
 import type { FulfillmentFlowEdge } from './useReactFlowAdapter';
 
-/**
- * One routed edge.
- *
- * The polyline is the one the layout algorithm routed — orthogonal turns,
- * boundary styles and all — rather than a spline the engine invented between two
- * anchors. That is the whole division of labour: Evidence decides where a line
- * goes, React Flow decides how the viewport moves under it.
- */
 export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
   const {
     onHoverEdge,
@@ -731,13 +723,6 @@ const CardinalityChip = ({
   );
 };
 
-/**
- * The direction of a role assignment, drawn at the line's last point.
- *
- * React Flow gives every edge its own `<svg>`, so the old shared `<defs>`
- * marker would be one more document-wide id to keep unique. Two points and an
- * angle are cheaper and survive a route that ends mid-turn.
- */
 const EndArrow = ({
   points,
   color,

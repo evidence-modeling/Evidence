@@ -31,7 +31,6 @@ export function uniqueMatch<T>(items: readonly T[] | undefined): T | undefined {
   return items?.length === 1 ? items[0] : undefined;
 }
 
-/** Keep all candidates so duplicate expanded keys cannot resolve by insertion order. */
 export function indexStorySteps<T extends { ref: string }>(
   steps: readonly T[],
 ) {
@@ -52,7 +51,6 @@ export function indexStoryEntitySteps<
   return groupDefinedBy(entries, ({ step }) => entityOf(step));
 }
 
-/** Visit each causal reference once, including shared ancestors and cyclic drafts. */
 export function collectStoryDependencyRefs(
   roots: Iterable<string>,
   dependenciesOf: (ref: string) => Iterable<string> | undefined,
@@ -65,8 +63,6 @@ export function collectStoryDependencyRefs(
   return refs;
 }
 
-/** A reference inherits the nearest causal instance, never the first equal
- * value. A tie (null) differs from an absent optional provider (undefined). */
 export function nearestSourceFact<T extends { entityRef: string }>(
   entityRef: string,
   roots: readonly string[],
@@ -144,7 +140,6 @@ export function queryRoute<T extends { method: string }>(
   return route?.method === 'GET' ? route : undefined;
 }
 
-/** Object relationships of a visible story occurrence, in reading order. */
 export function* storyEntityOccurrences(flow: FlowScenarioTrace) {
   const facts = new Map<string, string>();
   for (const { ref, entityId } of flow.steps) facts.set(ref, entityId);

@@ -39,7 +39,6 @@ export interface PreviewInput {
   revision: number;
 }
 
-/** Capture the disk inputs once, including the verified published digest. */
 export function previewSources(root: string) {
   const { delivery, acceptance } = resolveWorkspaceConfig(
     readWorkspaceConfig(root),
@@ -122,7 +121,6 @@ export async function previewDelivery(
     { auth: delivery.auth, acceptance },
     { authorizeEntitlement: simulationReadPolicy(input.rootPath) },
   );
-  // An incomplete draft can still expose the valid prefixes of its business stories.
   const previews = review.flows.length ? review.flows : compiled.flows;
   const candidateRoutes = projectCandidateReviewRoutes(
     graph,

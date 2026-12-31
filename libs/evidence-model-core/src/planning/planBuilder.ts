@@ -37,7 +37,6 @@ import { FlowDrafts } from './flows.js';
 import { reject } from './diagnostics.js';
 
 export interface PlanningScope extends PlanScope {
-  /** Request a decision, never grant it. The session checks host grants at execution. */
   requestRepresentation?: (
     grant: RepresentationGrant,
     question: string,
@@ -131,7 +130,6 @@ export class PlanBuilder {
     const touched = (ref?: string) =>
       ref !== undefined && (writes.has(ref) || this.affected.has(ref));
     const castChanged = ({ roleRef }: { roleRef: string }) => touched(roleRef);
-    // Drafts include removed IDs so their callers remain visible in the plan.
     for (const story of sources) {
       const { id, forkedFrom, composition } = story;
       if (
@@ -175,7 +173,6 @@ export class PlanBuilder {
             affected.add(id);
         }
     }
-    // Following the growing set closes over callers regardless of catalog order.
     for (const id of affected)
       for (const caller of callers.get(id) ?? []) affected.add(caller);
     for (const { command } of this.variations)
@@ -183,7 +180,6 @@ export class PlanBuilder {
     return [...affected];
   }
   build(): AuthoringPlan {
-    // A compound operation may already have staged part of its commands.
     if (this.overflow) this.rejectOverflow(this.overflow);
     const commands = this.commands.slice();
     const writes =
@@ -827,8 +823,6 @@ export class PlanBuilder {
     this.resolve(pos, owner);
     if (rule.trigger?.requestRef) this.resolve(pos, rule.trigger.requestRef);
     this.checkBindings(pos, rule.bindings);
-    // The host allocates entity UUIDs when applying the plan. Validate the rule's
-    // non-reference fields now without replacing the real plan-local references.
     const entityRef = '00000000-0000-4000-8000-000000000000';
     const checked = RuleASTSchema.safeParse({
       ...rule,
@@ -875,7 +869,6 @@ export class PlanBuilder {
     this.requireFlowScope(pos);
     const { targetConfirmationRef, providerConfirmationRef, socket } = command;
     if (socket.mode === 'reuse') {
-      // A composition authored below may bind the newly accepted provider output.
       this.links.add(triple(providerConfirmationRef, 'plays_role', socket.ref));
       this.emit(
         pos,

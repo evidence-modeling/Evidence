@@ -60,7 +60,6 @@ export function writeCanonicalJson(
   if (tokens.length) write(tokens.join(''));
 }
 
-/** Stable, compact JSON for synchronous hashes; non-JSON root values become null. */
 export function compactCanonicalJson(value: unknown): string {
   let text = '';
   writeCanonicalJson(value, (chunk) => {
@@ -69,6 +68,5 @@ export function compactCanonicalJson(value: unknown): string {
   return text;
 }
 
-/** Stable persisted JSON: two-space indentation and exactly one final newline. */
 export const prettyCanonicalJson = (value: unknown): string =>
   `${JSON.stringify(JSON.parse(compactCanonicalJson(value)), null, 2)}\n`;

@@ -44,8 +44,6 @@ export function useWorkbenchHealth({
     ? running
     : (artifacts?.delivery ?? currentAnalysis?.savedDelivery);
   const acceptance = regeneration?.pending ? running : artifacts?.acceptance;
-  // An applied projection can still be queued or fail to save. Until the
-  // runtime acknowledges persistence keep the last checked inbox intact.
   const [saved, setSaved] = useState({
     handle: state.persistenceId,
     graph: state.graph,
@@ -152,8 +150,6 @@ export function useWorkbenchHealth({
   }
   const checkAgain = () => {
     if (!state.runtimeConnected || externalConflict) return;
-    // After confirmation the new revision may already be projecting. Both
-    // query clients coalesce in-flight requests for that revision.
     void sensors.refresh();
     delivery.refresh?.();
   };

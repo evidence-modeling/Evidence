@@ -5,7 +5,6 @@ import {
 } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 
-// Flush query updates together with async React act, even with fake timers.
 notifyManager.setScheduler(queueMicrotask);
 
 export function deferredStoryRead<T>() {

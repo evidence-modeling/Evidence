@@ -34,8 +34,6 @@ export function DeliverySurface({
       closing.current = node;
       return;
     }
-    // Presence reuses the focus scope on reversal; Radix autofocus runs only
-    // for a new mount. Do not disturb an already focused descendant.
     const reused = node && node === closing.current;
     closing.current = null;
     if (!reused || node.contains(document.activeElement)) return;
@@ -75,7 +73,6 @@ export function DeliverySurface({
         side="center"
         className="h-[min(calc(100dvh-3rem),60rem)] max-w-(--spacing-delivery-sheet-max-width) overflow-hidden"
         onCloseAutoFocus={(event) => {
-          // FocusScope dispatches after unmount, possibly after a new open.
           if (event.target !== closing.current) {
             event.preventDefault();
             return;

@@ -20,7 +20,6 @@ const statusPolicy = {
 } as const;
 
 async function readStatus<T>(signal: AbortSignal, read: () => Promise<T>) {
-  // Let Strict Mode detach its first observer before starting IPC.
   await Promise.resolve();
   signal.throwIfAborted();
   const data = await read();
@@ -64,7 +63,6 @@ function newerReport<T extends ReportReceipt>(
   if (!first || !second) return first ?? second;
   if (first.data.timestamp !== second.data.timestamp)
     return first.data.timestamp > second.data.timestamp ? first : second;
-  // An explicit response and an Agent event can carry the same verdict.
   if (sameReport(first.data, second.data))
     return first.sequence < second.sequence ? first : second;
   return first.sequence > second.sequence ? first : second;
@@ -91,7 +89,6 @@ function retainComparison<T>(
   let comparison = sameSettings
     ? comparisonForRevision(previous, liveRevision)
     : undefined;
-  // A notification can arrive before its model revision reaches the editor.
   let nextComparison = sameSettings ? previous?.nextComparison : undefined;
   if (nextComparison && nextComparison.revision <= liveRevision)
     nextComparison = undefined;
@@ -107,7 +104,6 @@ function retainComparison<T>(
       settingsRevision: receipt.settingsRevision,
       sequence: receipt.sequence,
     };
-    // A comparison with zero findings also supersedes earlier findings.
     if (revision === liveRevision)
       comparison = newerReport(comparison ?? null, next) ?? undefined;
     else if (nextComparison?.revision === revision)
@@ -165,8 +161,6 @@ export const useEditorDiagnostics = (
   }, [liveRevision, persistenceRevision, settingsRevision, persisted]);
   const scope = useMemo(() => {
     const prefix = ['editor-status', persistenceId, rootPath] as const;
-    // Both reads return the latest workspace snapshot. Keep one entry per
-    // stream and only expose data tagged with the editor's current revision.
     return {
       prefix,
       artifactKey: [...prefix, 'artifacts'] as const,
@@ -214,8 +208,6 @@ export const useEditorDiagnostics = (
           scope.artifactKey,
         );
         if (prior && prior.data.revision > event.revision) return;
-        // Delivery and acceptance events can repeat a previously checked sensor report.
-        // Keep its original receipt so the repeat cannot clear a newer check failure.
         const priorSensors = prior?.data.sensors;
         const sensors = event.sensors;
         const repeatsReport =
@@ -226,7 +218,6 @@ export const useEditorDiagnostics = (
             sensors.report.documentRevision &&
           (priorSensors.report.timestamp > sensors.report.timestamp ||
             sameReport(priorSensors.report, sensors.report));
-        // A pushed update supersedes a snapshot read already in flight.
         void client.cancelQueries({ queryKey: scope.artifactKey, exact: true });
         client.setQueryData(
           scope.artifactKey,
@@ -392,7 +383,6 @@ export const useEditorDiagnostics = (
       revisions.current.settingsRevision !== settingsRevision
     )
       return;
-    // The query owns deduplication and exposes failure to the editor.
     await client.fetchQuery(checkOptions).catch(() => undefined);
   };
 
@@ -404,8 +394,6 @@ export const useEditorDiagnostics = (
       : null;
   const failed =
     saved?.delivery.kind === 'failed' || saved?.acceptance.kind === 'failed';
-  // A receipt acknowledges scheduling, not publication. Share one request
-  // until a new artifact event supersedes this particular failure.
   const retryOptions = queryOptions({
     ...statusPolicy,
     queryKey: [
@@ -463,8 +451,6 @@ export const useEditorDiagnostics = (
       ? artifacts?.sensors
       : undefined;
   const agentReceipt = reportQuery.data;
-  // Notifications carry a model revision and production timestamp, but no settings revision.
-  // After a settings change, wait for an explicit result and discard earlier notifications.
   const agentReport =
     passiveSettingsCurrent &&
     agentReceipt?.settingsRevision === settingsRevision &&
@@ -502,8 +488,6 @@ export const useEditorDiagnostics = (
     persistedReport,
   );
   const report = latest?.data ?? null;
-  // The latest verdict and the latest comparison can come from different receipts.
-  // A persistence status change cannot replace a comparison for this model revision.
   const latestComparison = newerReport(
     newerReport(
       explicitReport?.comparison ?? null,

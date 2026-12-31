@@ -91,7 +91,6 @@ const businessText = (message: string, graph: DomainGraph, fallback: string) =>
         .replace(/\b[A-Z][A-Z\d]*(?:_[A-Z\d]+)+\b/g, '检查项')
     : fallback;
 
-// The contract and acceptance files share one publication and one retry.
 export function publicationProblem(
   sync: DeliverySyncStatus | null | undefined,
   acceptance: AcceptanceSyncStatus | null | undefined,

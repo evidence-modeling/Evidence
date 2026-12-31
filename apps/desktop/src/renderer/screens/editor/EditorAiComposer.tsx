@@ -187,15 +187,12 @@ function DraftSync({
     previousAssumption.current = assumptionKey;
     if (!offer) {
       offered.current = undefined;
-      // Corrections belong to one assumption; switching targets must not make
-      // the previous correction actionable against the newly selected one.
       if (oldAssumption && assumptionKey && oldAssumption !== assumptionKey) {
         const saved = (corrections.current ??= new Map());
         if (text && text !== old?.text) saved.set(oldAssumption, text);
         composer.setText(saved.get(assumptionKey) ?? '');
         saved.delete(assumptionKey);
       } else if (!applied && text && old?.text === text) {
-        // Only discard generated text that the user hasn't edited.
         composer.setText('');
         if (old.context?.batchId)
           toast.info('修改意见仍在列表中，请重新核对后生成草稿。');
@@ -221,7 +218,6 @@ function DraftSync({
   );
 }
 
-// Text belongs to a story step, not to a task, preview, or approval.
 function useEmlEditor(key: string) {
   const [editor, setEditor] = useState(() => ({
     key,
@@ -314,7 +310,6 @@ export const EditorAiComposer = ({
   const dockRef = useRef<HTMLElement>(null);
   const { threadOpen } = modeling;
   const [hasOpenedThread, setHasOpenedThread] = useState(threadOpen);
-  // Defer the first mount, then keep the same thread through close and reopen.
   if (threadOpen && !hasOpenedThread) setHasOpenedThread(true);
   const history = useModelingHistory(
     state.persistenceId,
@@ -427,8 +422,6 @@ export const EditorAiComposer = ({
     (!!sourceField && !draft?.context?.review && !context?.batchId) ||
     discussion ||
     context?.review?.target.kind === 'assumption';
-  // The active task may own a one-off or restored grant. Ordinary prompts
-  // require an explicit choice for this lens and this selection instead.
   const canPropose =
     !showEngineeringControls &&
     !firstStory &&
@@ -517,8 +510,6 @@ export const EditorAiComposer = ({
     return true;
   };
   useImperativeHandle(sendRef, () => requestModelingPrompt);
-  // Quote the selected sentence only for an ordinary read, never for an edit,
-  // a recovery or a reply to a pending question.
   const readingStep =
     sentenceFocus &&
     sendMode === 'R' &&
@@ -580,7 +571,6 @@ export const EditorAiComposer = ({
   function changeMode(value: Mode) {
     if (modeling.draftOffer) modeling.discardDraftOffer();
     chat.discardBusinessEdit();
-    // A one-off write may still own the task while this input is read-only.
     if (value !== sendMode && value === mode) chat.dismissReview();
     setEditPermission(value === 'W' ? permissionScope : undefined);
     setMode(value);

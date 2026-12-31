@@ -9,8 +9,6 @@ import {
 
 import { loadModel, type ModelIndex } from '../model/modelIndex.js';
 
-/** Model fixtures shared by snapshot, adapter and contract tests. */
-
 export const API_FIXTURES = fileURLToPath(
   new URL('../../tests/fixtures/', import.meta.url),
 );
@@ -19,7 +17,6 @@ export const fullLifecycle = (): { modelRoot: string } => ({
   modelRoot: `${API_FIXTURES}full-lifecycle/fm`,
 });
 
-/** The report `check_fm` would have produced for a delivered scope. */
 export const checkReportFor = async (
   modelRoot: string,
   scopes: readonly string[],
@@ -40,7 +37,6 @@ export const checkReportFor = async (
 
 let cachedIndex: ModelIndex | undefined;
 
-/** The checked model the full-lifecycle design was written against. */
 export const fullLifecycleIndex = async (): Promise<ModelIndex> => {
   if (cachedIndex === undefined) {
     const { modelRoot } = fullLifecycle();

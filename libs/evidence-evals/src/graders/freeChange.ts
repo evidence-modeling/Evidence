@@ -19,8 +19,6 @@ import {
 
 type Action = 'reschedule' | 'cancel';
 
-// Names identify the operation only. Neither a title nor an expression match
-// contributes a verdict; both sides of the cutoff must actually dispatch.
 const actionNames = {
   reschedule:
     /改期|改约|改签|调期|调整预约|变更预约|reschedul|rebook|postpone/iu,
@@ -46,8 +44,6 @@ function probe(
     throw new Error('invalid request role');
   if (!isTimestampText(step.asOf)) throw new Error('missing request clock');
 
-  // Replay only the prefix and the selected request. No later confirmation
-  // (including a refund) can affect eligibility at the instant of application.
   const ref = step.ref;
   const run = (asOf: string) => probePrefix(document, plan, ref, ref, { asOf });
   const original = run(step.asOf);
@@ -171,8 +167,6 @@ export function freeChangeFindings(
         const conflict = (issue: string) => [
           { where, viable: false, conflict: true, issues: [issue] },
         ];
-        // A shared form needs a recorded choice on each application. Never
-        // infer either branch from the story title or a later confirmation.
         const shared =
           actionNames.cancel.test(names) && actionNames.reschedule.test(names);
         const choice = step.values.action;
@@ -216,7 +210,6 @@ export function freeChangeFindings(
       return [
         { verdict: 'missing', reason: prefix + 'no matching request step' },
       ];
-    // Select by valid evidence, never by which branch happens to pass.
     const matched = candidates.filter((c) => c.viable);
     if (matched.length > 1)
       return [

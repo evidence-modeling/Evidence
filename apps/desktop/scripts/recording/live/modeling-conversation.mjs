@@ -276,7 +276,6 @@ const safeDiff = (diff) =>
     target: known(ref?.kind, ['story', 'step', 'entity', 'context']) ?? 'other',
   }));
 
-// Do not serialize the envelope, free text, ref IDs, tool args/results, or model values.
 export function projectEvent(event) {
   switch (event.kind) {
     case 'task.started':
@@ -409,7 +408,6 @@ async function watch(page, report) {
   await page.evaluate(() => {
     window.__evidenceRecordingUnsubscribe =
       window.evidenceAPI.projects.onRuntimeEvent((raw) => {
-        // Streaming drafts aren't terminal evidence. Never send their text over CDP.
         const kind = raw.type === 'modeling' && raw.data?.event?.kind;
         if (kind === 'assistant.draft') return;
         if (kind || raw.type === 'disconnected' || raw.type === 'failed')
@@ -471,8 +469,6 @@ async function watch(page, report) {
   };
 }
 
-// The shared HTTP fixture uses API names as display labels. Give only this
-// recording's copy business names before opening it or taking the baseline.
 async function preparePurchaseExample(workspace) {
   const title = '签约和支付货款';
   const names = {
@@ -758,7 +754,6 @@ export function matchesVisibleAnswer(rendered, { answer, citationMarks }) {
   let offset = 0;
   let cited = '';
   for (const { end, sources } of citationMarks ?? []) {
-    // Event offsets are UTF-16 positions in the already substituted answer.
     cited += answer.slice(offset, end);
     for (const source of sources) cited += `[${source}]`;
     offset = end;
@@ -914,7 +909,6 @@ async function perform({
         (await first.getAttribute('data-story-step-key')) === `${flow}#signed`,
         '默认展开的不是采购协议签署步骤。',
       );
-    // An initially expanded receipt need not yet have keyboard or AI focus.
     await storyTitles(page)
       .getByRole('list', { name: '故事步骤' })
       .getByRole('button', { name: /^01 / })
@@ -1079,8 +1073,6 @@ async function perform({
           !block.proposal.facts?.length,
           '需要人工核对经办授权事实；脚本未确认。',
         );
-        // Proposal diffs use the runtime projection; saved changes are checked
-        // separately against the authored scenes on disk.
         const matches =
           write === 'quantity'
             ? isQuantityProposal(
@@ -1859,7 +1851,6 @@ async function main(argv) {
                     }
                   }
                   report.stage = 'finish-capture';
-                  // Retain the visible result or failure at the tail of the video.
                   await delay(1800);
                 },
                 signal,
@@ -1873,8 +1864,6 @@ async function main(argv) {
           grant,
         );
       } finally {
-        // Read after Electron has exited, so a late publication cannot slip
-        // past the last check or disappear with the temporary workspace.
         try {
           const final = await snapshot(workspace);
           report.finalDigest = final.digest;
@@ -1932,7 +1921,6 @@ async function main(argv) {
     });
     report.capture = { frames: recording.frames, seconds: recording.duration };
     report.stage = 'encode';
-    // Encoding is independent from the live turn deadline, also on scenario failure.
     report.video = await encode(
       frames,
       path.join(output, 'conversation.mp4'),

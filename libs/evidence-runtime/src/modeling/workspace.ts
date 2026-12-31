@@ -78,7 +78,6 @@ export interface Publication {
   verify: () => boolean;
   adopt: (checkpointId: string) => void;
   affected: string[];
-  /** Persisted verification can use verified compositions instead of a fragment. */
   replayFlows?: string[];
 }
 export class Workspace {
@@ -262,8 +261,6 @@ export class Workspace {
         this.authorizeEntitlement,
       );
       book.record({ ...entry, pending: false });
-      // Like the story diff, titles belong to the authorized session, not the
-      // durable save journal, which can be reopened with narrower permissions.
       return rehearsals ? { ...result, rehearsals } : result;
     } catch (error) {
       if (!measuredCommit)

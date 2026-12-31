@@ -9,7 +9,6 @@ import type { DomainActivity, StoryScene } from './types.js';
 const documentTitle = (label: string) => `《${label}》`;
 const list = (items: Iterable<string>) => [...new Set(items)].join('、');
 
-/** Keep the business result of an operation, never its internal implementation role. */
 function capabilityResults(step: FlowStepTrace, graph?: DomainGraph) {
   return (graph?.attributesOf(step.entityId) ?? []).flatMap((field) => {
     if (
@@ -102,7 +101,6 @@ export function buildBaselineNarration(
           .filter(({ entity }) => entity.category === 'role')
           .map(({ entity }) => entity.label),
       );
-      // A modeled provider is not an observed document unless this step actually depends on it.
       const receipts = list(
         providers
           .filter(

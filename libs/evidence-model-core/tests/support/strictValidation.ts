@@ -102,7 +102,6 @@ export const checkEvidenceAttributes = (
       item.category === 'evidence' && item.kind === kind,
   )!;
   entity.attributes = attributes;
-  // Check the entity independently of rules that normally read its fields.
   document.rules = [];
   for (const item of document.entities)
     for (const field of item.attributes ?? []) delete field.derivedByRuleRef;

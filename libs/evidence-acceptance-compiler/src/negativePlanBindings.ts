@@ -34,8 +34,6 @@ export function matchesNegativeExecution(
 ): boolean {
   const rule = flow.derivation?.rule;
   if (flow.steps.at(-1) !== step) return false;
-  // Aggregate discovery and prerequisite commands are added after the
-  // negative branches are compiled. Match the original executable prefix.
   let start = 0;
   if (source.provenance.rootStoryId !== undefined) {
     while (
@@ -56,8 +54,6 @@ export function matchesNegativeExecution(
     discovery.actingRoleRef === step.actingRoleRef &&
     (rule === 'auth.forbidden_role' ||
       rule === 'auth.foreign_instance' ||
-      // A seeded aggregate can lack a preceding write. Its rejection needs a
-      // branch-local GET for the current validator, not the author's action.
       (flow.counterexample &&
         step.provenance.kind === 'aggregate' &&
         discovery.stepKind === 'aggregate_read' &&
@@ -107,8 +103,6 @@ export function matchesNegativeExecution(
   )
     return false;
 
-  // A replay can add capture aliases and omit poll results whose confirmation
-  // lies beyond the prefix. Its requests and their business checks stay intact.
   if (end > sourceFlow.steps.length || start > sourceIndex) return false;
   let positions: Map<string, number> | undefined;
   let prerequisiteRefs: Set<string> | undefined;

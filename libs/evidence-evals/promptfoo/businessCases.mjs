@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import generateHomepageCases from './homepageCases.mjs';
 
-// Only the request and its follow-ups reach the modeling task. The independent
-// reviewer sees the criteria plus stored operations, never the task transcript.
 const drafts = [
   [
     'NL01',
@@ -339,8 +337,6 @@ export default async function businessCases() {
       [],
       {
         directSave: true,
-        // The current compiler owns entity keys. Verify the three rounds and
-        // final acceptance using the actual chain, not a legacy key or tool.
         fulfillmentTopology:
           id === 'SE05'
             ? { singleContract: true, minPreContractRounds: 3 }

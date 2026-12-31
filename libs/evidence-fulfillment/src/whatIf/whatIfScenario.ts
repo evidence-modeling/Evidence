@@ -31,19 +31,13 @@ export interface WhatIfExpectedItem {
 }
 
 export interface WhatIfHypothesis {
-  /** An explicit RFC 3339 clock; never inferred from the machine's date. */
   readonly asOf?: string;
-  /** Assume each outstanding confirmation is issued at this instant. */
   readonly confirmedAt?: string;
-  /** Partial overrides of the current step's declared input attributes only. */
   readonly values?: Readonly<Record<string, unknown>>;
-  /** Declared inputs on outstanding confirmations and supporting documents. */
   readonly downstreamValues?: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
   >;
-  /** Deliver the main confirmation while leaving outstanding proofs absent. */
   readonly omitProofs?: boolean;
-  /** Replay a recorded causal branch, varying one receipt's caller inputs. */
   readonly replay?: {
     readonly through: string;
     readonly stepRef: string;
@@ -109,7 +103,6 @@ export interface WhatIfCompletionGap {
 export type WhatIfTraceInput = Pick<FlowScenarioTrace, 'steps' | 'fixtures'> &
   Partial<Pick<FlowScenarioTrace, 'flowId' | 'source'>> & {
     readonly plan?: StoryExecutionPlan;
-    /** A live, isolated prefix. Never reconstruct bound inputs from a sibling trace. */
     readonly scene?: {
       readonly ref: string;
       fork(through?: string): {
@@ -123,7 +116,6 @@ export type WhatIfTraceInput = Pick<FlowScenarioTrace, 'steps' | 'fixtures'> &
     };
   };
 
-/** Structural and detached trials have no stored story to select. */
 export function graphWhatIfPlan(graph: DomainGraph, trace: WhatIfTraceInput) {
   if (!trace.flowId || trace.source === 'structural') return;
   const plan = trace.plan ?? storyExecutionPlan(graph.document, trace.flowId);
@@ -185,7 +177,6 @@ function indexAncestors({ steps, fixtures }: WhatIfTraceInput) {
   };
 }
 
-/** Resolve the same causal inputs for trigger generation and sandbox decisions. */
 export function createWhatIfScenario(
   graph: DomainGraph,
   trace: WhatIfTraceInput,
@@ -219,7 +210,6 @@ export function createWhatIfScenario(
       ),
     ),
   );
-  // An external receipt can supply a referenced evidence role on a confirmation.
   const proofs = new Map(
     (pair?.proofs ?? []).map((proof) => [proof.id, proof]),
   );
@@ -273,7 +263,6 @@ export function createWhatIfScenario(
         fixtures: ReadonlyMap<string, ResolvedStoryFixture>;
       }
     | undefined;
-  // Copied and serialized projections recover the authored captures by flow ID.
   const readAuthoredSources = () => {
     if (authoredSources) return authoredSources;
     if (!plan) return undefined;
@@ -338,8 +327,6 @@ export function createWhatIfScenario(
     };
   };
   const forkGraph = scene ? undefined : prepareGraph();
-  // Complete explicitly proposed field trials with declared caller inputs from a
-  // matching story receipt. Never import future receipts into the causal snapshot.
   const fieldTrial = (
     entityRef: string,
     name: string,
@@ -372,7 +359,6 @@ export function createWhatIfScenario(
       )
         continue;
       const { steps } = ancestors(through);
-      // Prefer the latest eligible receipt, keeping the others intact.
       for (let i = steps.length; i >= 0; i--) {
         const source = i === steps.length ? through : steps[i]!;
         if (

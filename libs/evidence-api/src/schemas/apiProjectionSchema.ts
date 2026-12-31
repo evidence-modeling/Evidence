@@ -88,7 +88,6 @@ const capability = z.looseObject({
     .min(1),
 });
 const use = {
-  /** Executing root and exact operation ref, including delegated or repeated calls. */
   instanceId: nonempty.optional(),
   storyId: nonempty,
   stepId: nonempty,
@@ -286,7 +285,6 @@ const networkEdge = z.discriminatedUnion('layer', [
   edge.extend({ layer: z.enum(['navigation', 'reference', 'capability']) }),
 ]);
 
-/** The structural wire contract; the compiler owns the richer delivery types. */
 export const apiProjectionSchema = z
   .strictObject({
     apiId: nonempty,

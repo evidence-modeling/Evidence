@@ -14,7 +14,6 @@ import scene from './draft-film.mjs';
 export const brief =
   '采购方向供货方订购 3 件商品，每件 15 元，总价由系统核算。付款后采购方提交交付申请，供货方应在申请发起后 72 小时内交齐并提供发货单。开票要有付款和交付回执。';
 
-// A single live request. Later editorial takes always use an isolated copy of this run.
 if (import.meta.main) {
   authorize(scene.id);
   const signal = AbortSignal.timeout(600000);

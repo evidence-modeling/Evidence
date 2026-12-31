@@ -61,9 +61,6 @@ const whenKind = (kind: string, then: Schema): Schema => ({
   then,
 });
 
-// JSON Schema can express some of FM's local cross-field checks. Keep only
-// those declarative constraints here; references and other graph checks run
-// in strictValidateDomainModel. The field types/defaults come from the AST.
 const contractMetadata = () => {
   const metadata = z.registry<Schema>();
   metadata.add(JsonObjectSchema, { type: 'object' });
@@ -305,7 +302,6 @@ const compiled = z.strictObject({
   disputes: model.disputes,
 });
 
-// Lineage is a separate wire format, not an AST node. Reuse AST primitives.
 const attributePath = z
   .string()
   .regex(
@@ -379,7 +375,6 @@ export function generateSchemaArtifacts(): Record<string, string> {
   const { schemas } = z.toJSONSchema(roots, {
     metadata,
     target: 'draft-2020-12',
-    // Source documents are inputs: defaults must not make fields required.
     io: 'input',
     uri: (filename) => `${schemaBase}${filename}`,
     override: ({ zodSchema, jsonSchema }) => {

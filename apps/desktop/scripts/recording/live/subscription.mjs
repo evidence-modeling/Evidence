@@ -61,8 +61,6 @@ export async function focusSubscription({
       ],
     },
   );
-  // With AI configured the field review button displays the value, while
-  // the provenance button is a separate action.
   async function verifyDocument(title, state, fields) {
     await d.check(title, async () => {
       await focusStep(d, title);

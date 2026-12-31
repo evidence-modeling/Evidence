@@ -298,7 +298,6 @@ Product("自定义参考价", {domain:d, price:CNY(3000)})`,
   );
   const custom = byLabel(initial, '自定义参考价');
   const oldDocument = structuredClone(initial);
-  // A user-owned, non-key price can look identical except for its provenance.
   const customRule = oldDocument.rules.find(
     (r) => r.kind === 'derivation' && r.target.entityRef === custom.id,
   );

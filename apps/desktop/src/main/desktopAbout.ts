@@ -21,7 +21,6 @@ async function readHostInfo(cliDirectory: string) {
       await readFile(path.join(cliDirectory, 'dist', 'host.json'), 'utf8'),
     );
   } catch {
-    // About must still report the desktop version if the bundled host is damaged.
     return undefined;
   }
   return hostInfo.safeParse(manifest).data;

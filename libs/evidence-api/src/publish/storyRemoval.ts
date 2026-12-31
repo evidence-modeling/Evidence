@@ -15,7 +15,6 @@ export type RemovalDecision =
   | { sunset: string }
   | { review: (operations: string[], digest: string) => void };
 
-/** Preserve only components reachable from retired operations. Never re-weave their links. */
 function retainComponents(
   previous: DeliveryContract,
   next: DeliveryContract,
@@ -59,7 +58,6 @@ function retainComponents(
   visitContractReferences(operation, 'oas', retain);
 }
 
-/** Only used at the release boundary. Draft projection always follows the current stories. */
 export function protectStoryRemovals(
   previous: DeliveryContract,
   next: DeliveryContract,

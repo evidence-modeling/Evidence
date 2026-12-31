@@ -213,7 +213,6 @@ describe('buildDeliveryContract', () => {
   });
 });
 
-/** A model small enough to reason about, with one unanswered question. */
 const openEndedModel = (): DomainModelDocument => ({
   manifest: {
     type: 'fm_model',
@@ -437,8 +436,6 @@ describe('buildDelivery', () => {
         )
         .map((route) => `${route.method} ${route.path}`);
 
-    // The core agreement names a socket, never the provider, so replacing the
-    // vendor leaves every contract path exactly where it was.
     expect(corePaths(after)).toEqual(corePaths(before));
     expect(after.contexts.map((service) => service.id)).toEqual([
       'c5bedf93-d5a9-597b-83b4-dd0597ac2c92',

@@ -154,7 +154,6 @@ const directForbidden =
 const quoteForbidden =
   'order-from-quotation__neg__sign__input-forbidden-field-total_amount_minor';
 
-// These integration cases publish and verify complete sets of generated cards.
 if (process.env.CI) vi.setConfig({ testTimeout: 15_000 });
 
 const commodity = loadExample('commodity-rfp');
@@ -2237,7 +2236,6 @@ it('enumerates independent reads, seeded resource operations and optional non-PO
     fixture.deliveryPolicy,
   );
   const projected = new Set(fixture.snapshot.routes.map(({ id }) => id));
-  // Expose one real optional aggregate operation without adding a story.
   const optional = buildDeliveryRoutes(model).find(
     ({ id, method, domainWrite }) =>
       domainWrite && method === 'PUT' && !projected.has(id),
@@ -2471,8 +2469,6 @@ it('rejects rebinding a negative to a repeated occurrence of the same operation 
       );
       if (!other) continue;
 
-      // Make the authored provenance identical across the two executions while
-      // keeping the indexed derivation source tied to the original occurrence.
       other.step.provenance = original.step.provenance;
       const target = { flowId: other.flowId, occurrenceId: other.occurrenceId };
       const read = () => {

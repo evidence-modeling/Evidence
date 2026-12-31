@@ -4,9 +4,7 @@ import type { CanvasSemanticIndex } from './canvasSemanticIndex.js';
 
 export interface ContextMembership {
   contextId: string;
-  /** Core objects plus explicit one-hop neighbours, including free participants. */
   nodeIds: ReadonlySet<string>;
-  /** Frames needed to understand the core and neighbour objects. */
   contextIds: ReadonlySet<string>;
   edgeIds: ReadonlySet<string>;
 }
@@ -16,7 +14,6 @@ interface ContextScopeMembership extends ContextMembership {
 }
 
 export interface ContextScope extends ContextMembership {
-  /** The selected frame plus neighbour boxes, without unrelated frames. */
   bounds: Rect;
 }
 
@@ -91,7 +88,6 @@ export function placeContextScope(
   return { ...scope, bounds: boundsOfRects(boxes)! };
 }
 
-/** A mask over the canonical placement, not a second filtered layout. */
 export const computeContextScope = (
   layout: DomainGraphLayout,
   contextId: string | null,

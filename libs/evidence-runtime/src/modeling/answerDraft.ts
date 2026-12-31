@@ -1,4 +1,3 @@
-// Match the answer and transport limits of the verified modeling response.
 const MAX_MESSAGE_LENGTH = 32768;
 const MAX_ANSWER_LENGTH = 16000;
 const MAX_DEPTH = 64;
@@ -20,7 +19,6 @@ function isJsonWhitespace(char: string) {
   return char === ' ' || char === '\n' || char === '\r' || char === '\t';
 }
 
-/** Hold ambiguous prefixes before emitting them, so redaction never has to undo a leak. */
 function createDraftText() {
   let text = '';
   let visible = false;
@@ -38,7 +36,6 @@ function createDraftText() {
   let fenceLineStart = false;
 
   function append(value: string) {
-    // Never join opposite sides of a missing value into a misleading sentence.
     if (awaitingSource) return;
     text += value;
     visible ||= /\S/u.test(value);
@@ -60,7 +57,6 @@ function createDraftText() {
       return brackets.length === 0;
     },
     accept(char: string): boolean {
-      // Plain text needs line breaks and tabs, but not other control characters.
       const code = char.charCodeAt(0);
       if (
         (code < 32 && !isJsonWhitespace(char)) ||
@@ -85,7 +81,6 @@ function createDraftText() {
         return true;
       }
 
-      // A fence closes only on its own line, not on backticks inside its payload.
       if (openingTicks) {
         if (char === '`') {
           openingTicks++;
@@ -124,8 +119,6 @@ function createDraftText() {
         return true;
       }
 
-      // A citation/calculation slot starts with braces too. Do not expose it, or
-      // any structured payload embedded in the prose, even before it closes.
       if (char === '{' || char === '[') {
         endWord();
         brackets.push(char === '{' ? '}' : ']');
@@ -242,7 +235,6 @@ const escapes: Readonly<Record<string, string>> = {
   t: '\t',
 };
 
-/** Project only the top-level JSON answer string; the draft is never evidence. */
 export function createAnswerDraft() {
   let output = createDraftText();
   const stack: Position[] = [];
@@ -373,7 +365,6 @@ export function createAnswerDraft() {
       )
         return false;
       token = undefined;
-      // The current character must now be a separator or a closing delimiter.
     }
     if (isJsonWhitespace(char)) return true;
     if (!started) {
@@ -428,7 +419,6 @@ export function createAnswerDraft() {
       if (failed) return '';
       length += text.length;
       if (length <= MAX_MESSAGE_LENGTH) {
-        // Index by UTF-16 units so raw and escaped surrogate pairs take the same path.
         let at = 0;
         while (at < text.length && accept(text[at])) at++;
         if (at === text.length) return output.text;

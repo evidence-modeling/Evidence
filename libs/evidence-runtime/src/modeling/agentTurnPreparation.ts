@@ -16,7 +16,6 @@ export type ModelingState = Extract<
   { status: 'ok' }
 >;
 export interface ModelingTaskDecision {
-  /** A direct, explicit business statement as supplied to the trusted host. */
   quote: string;
   status: 'pending' | 'confirmed';
   source?: ModelingCitation;
@@ -35,25 +34,16 @@ export interface ModelingTaskInput {
   turnId: string;
   text: string;
   signal?: AbortSignal;
-  /** Transport progress, never a verified answer; must not be persisted as facts. */
   onStream?: (event: PiModelingStreamEvent) => void;
-  /** Presentation hook before final source and model revision checks. */
   onValidation?: (phase: 'sources' | 'revision') => void;
-  /** Trusted instrumentation hook; span stays open through business settlement. */
   onTraceSpan?: (span: TurnSpan) => void;
-  /** Supplied by a host that owns the application root span. */
   traceSpan?: TurnSpan;
-  /** Trusted selection with an optional source field filter, not model-generated arguments. */
   focus?: { ref: ModelingRef; fields?: string[] };
-  /** Use a task's previous target without interpreting the current canvas as a new subject. */
   followPrevious?: boolean;
-  /** Bounded, explicitly classified user/host decisions; never inferred from a model reply. */
   decisions?: readonly ModelingTaskDecision[];
   materials?: readonly string[];
   discussionOnly?: boolean;
-  /** Ordinary Business discussion; meaningful only for a bound read-only task. */
   business?: true;
-  /** Per-request host context, never carried in the task record or repair recovery. */
   review?: { base: ModelingBase; context: ReviewPromptContext };
 }
 
@@ -73,8 +63,6 @@ const firstDraftPaths: readonly GuidePath[] = [
 ];
 
 export function firstDraftInstructions(guides: readonly { path: GuidePath }[]) {
-  // Inline methods, not sample stories or EML reference pages. Those are
-  // navigable by path when the task needs an example or exact signature.
   const paths = new Set(firstDraftPaths);
   for (const { path } of guides) {
     if (path.startsWith('patterns/') && modelingGuides[path].kind === 'guide')
