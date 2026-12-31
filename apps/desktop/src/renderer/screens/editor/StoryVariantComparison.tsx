@@ -6,7 +6,6 @@ import {
   formatBusinessTimestamp,
   projectVariationComparison,
   storyExecutionPlan,
-  storyExecutionIndex,
   uniqueMatch,
   type StoryExecutionRow,
   type VariationComparisonRow,
@@ -279,18 +278,16 @@ function stepsFor(
   });
 }
 
-// Keep the graph's authored alignment. Elsewhere match a call path first, and
-// only use local identities when unique on BOTH sides of the entire comparison.
+// Align exact calls before considering a unique shared definition (e.g. a
+// provider inside a composition). Never pair repeated definitions by order.
 function align(base: Step[], variant: Step[]): Pair[] {
   const matches = new Map<Step, Step>();
   const used = new Set<Step>();
   const keys: ((step: Step) => string | undefined)[] = [
-    ({ projection }) => projection?.key,
+    ({ row }) => row.alias,
     ({ row }) => row.ref,
-    ({ row }) => `${row.storyId}#${row.stepId}`,
-    ({ row }) => `${row.entityRef}#${row.stepId}`,
-    ({ row }) =>
-      `${row.entityRef}:${row.step.actorRef}:${'operation' in row.step ? row.step.operation : 'issue'}`,
+    ({ row }) => canonicalStepRef(row.storyId, row.stepId),
+    ({ row }) => (row.rootId === row.storyId ? row.stepId : undefined),
   ];
   for (const key of keys) {
     const right = groupDefinedBy(variant, key);
@@ -450,17 +447,9 @@ export function StoryVariantComparison({
   } = state;
   const flowId = base.id;
   const variantId = variant.id;
-  const sources = storyExecutionIndex(document).sources;
   const titles = useMemo(
-    () =>
-      new Map(
-        [
-          ...sources.businessStories,
-          ...sources.domainStories,
-          ...sources.fulfillmentStories,
-        ].map((story) => [story.id, story.title]),
-      ),
-    [sources],
+    () => new Map(document.stories.map((story) => [story.id, story.title])),
+    [document.stories],
   );
   const left = useMemo(
     () => storyExecutionPlan(document, flowId),

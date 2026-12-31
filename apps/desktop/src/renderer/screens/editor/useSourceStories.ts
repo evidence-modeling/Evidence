@@ -1,19 +1,17 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   storyExecutionPlan,
-  storyExecutionRef,
-  storyExecutionIndex,
+  issuanceFacts,
+  resourcePrograms,
+  selectStoryPlans,
+  storyTarget,
   uniqueMatch,
-  type FlowScenarioTrace,
+  type StoryExecutionRow,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
 import { expectedStoryRejectionStatus } from '@evidence/schema';
-import type {
-  BusinessStory,
-  DomainStory,
-  FulfillmentStory,
-  StorySet,
-} from '@evidence/schema';
+import type { Story, StoryContent } from '@evidence/schema';
+import { storyReadingRows } from '@evidence/desktop-feature-story';
 import type {
   DeliveryReviewRoute,
   LiveDeliveryPreview,
@@ -21,22 +19,33 @@ import type {
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
 
-type SystemStory = DomainStory | FulfillmentStory;
-type Source = BusinessStory | SystemStory;
-type Step = SystemStory['steps'][number];
+type Source = Story;
+function displayStep({ step, issue }: StoryExecutionRow) {
+  if ('operation' in step)
+    return step.operation === 'issue' && issue && !step.values
+      ? { ...step, values: issue.values }
+      : step;
+  return {
+    ...step,
+    operation: 'issue' as const,
+    evidenceRef: step.workObjectRef,
+  };
+}
 type Binding = NonNullable<DeliveryReviewRoute['operationUses']>[number];
 export interface SourceLine {
   key: string;
   text: string;
   sectionId: string;
   group: string;
+  draft?: StoryContent;
   operation?: {
     ref: string;
     sequence: number;
     sceneId: string;
     bindings?: Readonly<Record<string, string>>;
-    story: SystemStory;
-    step: Step;
+    story: Story;
+    step: ReturnType<typeof displayStep>;
+    row: StoryExecutionRow;
     actor: string;
     entityId: string;
     label: string;
@@ -47,151 +56,60 @@ export interface SourceLine {
 
 const noLines: SourceLine[] = [];
 
-function indexStories(set: StorySet) {
-  const byId = new Map<string, Source>();
-  for (const group of [
-    set.businessStories,
-    set.domainStories,
-    set.fulfillmentStories,
-  ])
-    for (const story of group) byId.set(story.id, story);
-  return byId;
-}
-
 function sourceLines(
-  source: Source | undefined,
-  byId: ReadonlyMap<string, Source>,
+  plan: StoryExecutionPlan | undefined,
+  byId: ReadonlyMap<string, Story>,
   graph: EditorSessionState['graph'],
-  trace?: FlowScenarioTrace,
-  plan?: StoryExecutionPlan,
 ) {
+  if (!plan) return noLines;
   const lines: SourceLine[] = [];
   let sequence = 0;
-  function append(
-    story: SystemStory,
-    sceneId: string,
-    sectionId: string,
-    group: string,
-    bindings?: Readonly<Record<string, string>>,
-    steps: readonly Step[] = story.steps,
-  ) {
-    for (const step of steps) {
-      const entityId = 'entityRef' in step ? step.entityRef : step.evidenceRef;
-      const label = graph.getEntity(entityId)?.label ?? '未关联对象';
-      const actor = graph.getEntity(step.actorRef)?.label ?? '未关联角色';
-      const ref = `${sceneId}#${step.id}`;
-      const text =
-        (step.operation === 'issue' && step.narration) ||
-        (/^(签署|签订|发起|申请|提交|确认|受理|签发|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
-          step.activity,
-        )
-          ? `${actor}${step.activity}${label}`
-          : step.activity);
+  for (const entry of storyReadingRows(plan)) {
+    const { sectionId, title: group } = entry;
+    if ('text' in entry) {
       lines.push({
-        key: ref,
-        text,
+        key: entry.id,
+        text: entry.text,
         sectionId,
         group,
-        operation: {
-          ref,
-          sequence: ++sequence,
-          sceneId,
-          bindings,
-          story,
-          step,
-          actor,
-          entityId,
-          label,
-          canOmit:
-            step.operation === 'issue' && !expectedStoryRejectionStatus(step),
-        },
+        ...('draft' in entry && { draft: entry.draft }),
       });
+      continue;
     }
+    const { alias: ref, sceneId, entityRef: entityId, issue } = entry;
+    const story = byId.get(entry.storyId)!;
+    const step = displayStep(entry);
+    const label = graph.getEntity(entityId)?.label ?? '未关联对象';
+    const actor = graph.getEntity(entry.actorRef)?.label ?? '未关联角色';
+    const text =
+      (step.operation === 'issue' && step.narration) ||
+      (/^(签署|签订|发起|申请|提交|确认|受理|签发|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
+        step.activity,
+      )
+        ? actor + step.activity + label
+        : step.activity);
+    lines.push({
+      key: ref,
+      text,
+      sectionId,
+      group: issue?.instanceLabel ?? issue?.prerequisiteAlias ?? group,
+      operation: {
+        row: entry,
+        ref,
+        sequence: ++sequence,
+        sceneId,
+        bindings: plan.composite ? entry.bindings : undefined,
+        story,
+        step,
+        actor,
+        entityId,
+        label,
+        canOmit:
+          step.operation === 'issue' && !expectedStoryRejectionStatus(step),
+        resolvedBasis: issue && entry.basedOn,
+      },
+    });
   }
-  // A generated presentation names only its root. Expand hidden calls in
-  // execution order; keep the root slot's public key for returned evidence.
-  if (
-    source &&
-    trace?.source === 'authored' &&
-    plan?.route === 'graph' &&
-    trace.steps.some((s) => s.origin !== 'local')
-  ) {
-    const root =
-      source.type === 'business_story'
-        ? source.assembly?.rootStoryRef
-        : source.id;
-    if (source.type === 'business_story')
-      for (const scene of source.scenes) {
-        if (scene.kind !== 'domain') continue;
-        const target = byId.get(scene.storyRef);
-        if (target?.type === 'domain_story')
-          append(
-            target,
-            scene.id,
-            scene.sectionId,
-            scene.title,
-            scene.bindings,
-          );
-      }
-    const slots = new Map<string, string>();
-    const definition = root && byId.get(root);
-    if (
-      source.type === 'business_story' &&
-      definition &&
-      definition.type !== 'business_story'
-    ) {
-      for (const step of definition.steps)
-        slots.set(storyExecutionRef(plan, 'root#' + step.id), step.id);
-    }
-    const keys = new Map<string, string>();
-    for (const fact of trace.steps) {
-      const owner = byId.get(fact.storyId);
-      if (owner?.type !== 'fulfillment_story') continue;
-      const step = owner.steps.find((s) => s.id === fact.stepId);
-      if (!step || step.operation !== 'issue') continue;
-      const slot = slots.get(fact.ref);
-      const sceneId = slot
-        ? 'root'
-        : fact.ref.slice(0, fact.ref.lastIndexOf('#'));
-      const group = slot
-        ? source.title
-        : (fact.instanceLabel ?? fact.prerequisiteAlias ?? owner.title);
-      append(owner, sceneId, sceneId, group, undefined, [
-        {
-          ...step,
-          activity: fact.activity,
-          values: fact.values,
-          asOf: fact.asOf,
-          narration: fact.narration,
-        },
-      ]);
-      const line = lines.at(-1)!;
-      const op = line.operation!;
-      if (slot) line.key = op.ref = 'root#' + slot;
-      op.resolvedBasis = fact.basedOn.map((ref) => keys.get(ref) ?? ref);
-      keys.set(fact.ref, line.key);
-    }
-    return lines;
-  }
-  if (source?.type === 'business_story') {
-    for (const scene of source.scenes) {
-      const { id, sectionId, title: group } = scene;
-      if (scene.kind === 'narrative')
-        lines.push({ key: id, text: scene.text, sectionId, group });
-      else {
-        const story = byId.get(scene.storyRef);
-        if (story && story.type !== 'business_story')
-          append(story, id, sectionId, group, scene.bindings);
-        else
-          lines.push({
-            key: id,
-            text: '此幕引用的故事不存在，请核对来源。',
-            sectionId,
-            group,
-          });
-      }
-    }
-  } else if (source) append(source, source.id, source.id, source.title);
   return lines;
 }
 
@@ -219,52 +137,34 @@ export function useSourceStories(
     >,
   filter?: { flowId: string; revision: number; refs: ReadonlySet<string> },
 ) {
-  const { set, issueStories, domainStories, generated, error } = useMemo(() => {
+  const { plans, issueStories, domainStories, root, error } = useMemo(() => {
     try {
-      const index = storyExecutionIndex(state.document);
+      const plans = selectStoryPlans(state.document);
+      const roots = selectStoryPlans(state.document, { rootsOnly: true });
       return {
-        set: index.sources,
-        issueStories: index.issueStories,
-        domainStories: index.domainStories,
-        generated: new Set(index.generated),
+        plans,
+        issueStories: issuanceFacts(state.document),
+        domainStories: resourcePrograms(state.document),
+        root: (
+          roots.find(({ source }) => source.composition) ??
+          roots.find(({ source }) => source.kind === 'primary') ??
+          roots[0] ??
+          plans[0]
+        )?.source,
       };
     } catch (cause) {
       if (!(cause instanceof Error)) throw cause;
       return {
+        plans: [],
         issueStories: [],
         domainStories: [],
-        generated: new Set<string>(),
-        set: {
-          businessStories: [],
-          domainStories: [],
-          fulfillmentStories: [],
-        } as StorySet,
         error: cause.message,
       };
     }
   }, [state.document]);
-  const byId = useMemo(() => indexStories(set), [set]);
-  const glossarySet = useMemo(() => {
-    if (!generated.size) return set;
-    return {
-      businessStories: set.businessStories,
-      domainStories: set.domainStories.filter(({ id }) => !generated.has(id)),
-      fulfillmentStories: set.fulfillmentStories.filter(
-        ({ id }) => !generated.has(id),
-      ),
-    };
-  }, [set, generated]);
-  // Inline operations still need their compiled targets when expanding calls.
-  // Only the authored roots can own a cursor.
-  const root = useMemo(
-    () =>
-      set.businessStories.find(({ id }) => !generated.has(id)) ??
-      set.fulfillmentStories.find(
-        ({ id, kind }) => kind === 'primary' && !generated.has(id),
-      ) ??
-      set.fulfillmentStories.find(({ id }) => !generated.has(id)) ??
-      set.domainStories.find(({ id }) => !generated.has(id)),
-    [set, generated],
+  const byId = useMemo(
+    () => new Map(plans.map(({ source }) => [source.id, source])),
+    [plans],
   );
   const {
     sourceCursor: cursor,
@@ -290,10 +190,10 @@ export function useSourceStories(
     : undefined;
   // A review or diagnostic jump selects the same authored occurrence as the rail.
   const graphSource =
-    graphId && graphFlow?.source !== 'structural' && !generated.has(graphId)
+    graphId && graphFlow?.source !== 'structural'
       ? byId.get(graphId)
       : undefined;
-  const chosen = cursor && !generated.has(cursor.id) && byId.get(cursor.id);
+  const chosen = cursor && byId.get(cursor.id);
   const candidate =
     stageView.kind === 'domain_zoom'
       ? undefined
@@ -306,15 +206,8 @@ export function useSourceStories(
     [candidate, state.document],
   );
   const expanded = useMemo(
-    () =>
-      sourceLines(
-        candidate,
-        byId,
-        state.graph,
-        state.flows?.find((flow) => flow.flowId === candidate?.id),
-        plan,
-      ),
-    [candidate, byId, state.graph, state.flows, plan],
+    () => sourceLines(plan, byId, state.graph),
+    [plan, byId, state.graph],
   );
   const graphCursor = useMemo<NonNullable<typeof cursor> | undefined>(() => {
     if (!graphSource) return;
@@ -324,15 +217,11 @@ export function useSourceStories(
       location?.stepKey ??
       graphFlow?.steps.find(({ sequence }) => sequence === activeFlowStep)?.ref;
     if (!ref) return activeFlowStep == null ? { id } : undefined;
-    const target =
-      expanded.find((line) => line.key === ref) ??
-      (plan &&
-        uniqueMatch(
-          expanded.filter(
-            (line) =>
-              line.operation && storyExecutionRef(plan, line.key) === ref,
-          ),
-        ));
+    const target = uniqueMatch(
+      expanded.filter((line) =>
+        line.draft ? line.key === ref : line.operation?.row.ref === ref,
+      ),
+    );
     if (!target) return;
     const fieldName = location?.fieldName;
     if (
@@ -342,15 +231,7 @@ export function useSourceStories(
     )
       return;
     return { id, sectionId: target.sectionId, stepRef: target.key, fieldName };
-  }, [
-    graphSource,
-    graphFlow,
-    activeFlowStep,
-    location,
-    expanded,
-    plan,
-    state.graph,
-  ]);
+  }, [graphSource, graphFlow, activeFlowStep, location, expanded, state.graph]);
   const current = graphSource && !graphCursor ? undefined : candidate;
   const lines = current ? expanded : noLines;
   const steps = useMemo(
@@ -374,14 +255,13 @@ export function useSourceStories(
       ? undefined
       : line;
   const operation = focused?.operation;
-  // Remember a position, not a second selection. The projected source object
-  // changes with the document, so a new revision never inherits stale keys.
-  const positions = useRef(new WeakMap<Source, string>());
+  // A new snapshot can reuse the same authored object but not the same plan.
+  const positions = useRef(new WeakMap<StoryExecutionPlan, string>());
   useLayoutEffect(() => {
-    if (!current) return;
-    if (line) positions.current.set(current, line.key);
-    else positions.current.delete(current);
-  }, [current, line]);
+    if (!plan || !current) return;
+    if (line) positions.current.set(plan, line.key);
+    else positions.current.delete(plan);
+  }, [plan, current, line]);
   const fieldName = requested?.fieldName;
   const field =
     operation && fieldName
@@ -406,13 +286,10 @@ export function useSourceStories(
       (flow) => flow.flowId === source.id && flow.source === 'authored',
     );
     const ref = next.stepRef;
-    const execution =
-      flow && ref && source.type === 'business_story' && source.assembly
-        ? source === current
-          ? plan
-          : storyExecutionPlan(state.document, source.id)
+    const key =
+      flow && ref
+        ? storyTarget(state.document, source.id, ref)?.ref
         : undefined;
-    const key = execution && ref ? storyExecutionRef(execution, ref) : ref;
     const sequence =
       key && flow
         ? (uniqueMatch(flow.steps.filter((step) => step.ref === key))
@@ -456,23 +333,26 @@ export function useSourceStories(
   function navigate(next: NonNullable<typeof cursor>, fromDelivery: boolean) {
     const { id, sectionId, stepRef, fieldName } = next;
     const source = byId.get(id);
-    if (!source || generated.has(id)) return false;
+    if (!source) return false;
     if (stepRef || sectionId || fieldName) {
       const candidates =
         source === current
           ? lines
           : sourceLines(
-              source,
+              storyExecutionPlan(state.document, source.id),
               byId,
               state.graph,
-              state.flows?.find((flow) => flow.flowId === source.id),
-              storyExecutionPlan(state.document, source.id),
             );
-      const target = candidates.find(
+      const row = stepRef && storyTarget(state.document, id, stepRef);
+      const matches = candidates.filter(
         (line) =>
-          (!stepRef || line.key === stepRef) &&
+          (!stepRef ||
+            (row
+              ? line.operation?.row === row
+              : !line.operation && line.key === stepRef)) &&
           (!sectionId || line.sectionId === sectionId),
       );
+      const target = stepRef ? uniqueMatch(matches) : matches[0];
       if (
         !target ||
         (fieldName &&
@@ -506,9 +386,10 @@ export function useSourceStories(
   function reopen(id: string) {
     const source = byId.get(id);
     if (!source) return false;
-    const previous = positions.current.get(source);
+    const saved = storyExecutionPlan(state.document, id);
+    const previous = saved && positions.current.get(saved);
     const branch =
-      source.type === 'fulfillment_story' && source.kind === 'breach_branch'
+      source.kind === 'breach_branch'
         ? state.flows
             ?.find((flow) => flow.flowId === id)
             ?.steps.find((step) => step.origin === 'local')?.ref
@@ -530,15 +411,13 @@ export function useSourceStories(
     );
   }
   return {
-    set,
+    plans,
     issueStories,
     domainStories,
-    glossarySet,
     byId,
-    generated,
     plan,
     graphBacked: plan?.route === 'graph',
-    error,
+    error: plan?.diagnostics[0]?.message ?? error,
     empty,
     selection,
     focused,
@@ -548,7 +427,7 @@ export function useSourceStories(
     current,
     sectionId: focused?.sectionId,
     stepRef,
-    executionRef: stepRef && plan ? storyExecutionRef(plan, stepRef) : stepRef,
+    executionRef: operation?.row.ref,
     selected: focused,
     lines,
     steps,
@@ -570,12 +449,14 @@ export function operationBindings(
     { route: DeliveryReviewRoute; use: Binding }[]
   >();
   if (!analysis || !source || !refs) return index;
+  const aliases = new Map<string, string>();
+  for (const [alias, key] of refs) aliases.set(key, alias);
   for (const route of analysis.reviewRoutes) {
     for (const use of route.operationUses ?? []) {
-      const business = source.type === 'business_story';
-      if ((business ? use.businessStoryId : use.storyId) !== source.id)
-        continue;
-      const ref = `${business ? use.sceneId : use.storyId}#${use.stepId}`;
+      if (!use.instanceId?.startsWith(source.id + '/')) continue;
+      const key = use.instanceId.slice(source.id.length + 1);
+      const ref = aliases.get(use.instanceId) ?? aliases.get(key);
+      if (!ref) continue;
       const matches = index.get(ref);
       if (!matches) index.set(ref, [{ route, use }]);
       else if (
@@ -585,26 +466,6 @@ export function operationBindings(
         )
       )
         matches.push({ route, use });
-    }
-  }
-  if (
-    source.type === 'business_story' &&
-    source.assembly?.roleBindings?.length
-  ) {
-    const flow = analysis.storyFlows.find((flow) => flow.storyId === source.id);
-    for (const call of flow?.steps ?? []) {
-      const slot = call.callStack?.[0]?.slotStepId;
-      if (!slot || refs.get(`root#${slot}`) !== call.ref) continue;
-      const route = analysis.reviewRoutes.find(
-        (route) => route.id === call.routeId,
-      );
-      const use = route?.operationUses?.find(
-        (use) =>
-          use.origin === 'explicit' &&
-          use.storyId === call.storyId &&
-          use.stepId === call.stepId,
-      );
-      if (route && use) index.set(`root#${slot}`, [{ route, use }]);
     }
   }
   return index;

@@ -1,3 +1,4 @@
+import { readingPlans } from '../../../test-support/readingPlans';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import {
   act,
@@ -15,9 +16,9 @@ import {
 import {
   createDomainGraph,
   createWorkspaceSearchRecords,
-  storyExecutionIndex,
   type FlowPrefixProgress,
 } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { buildStorySearchIndex } from '../../model/storySearch';
 import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
 import type { DomainStoryAST, StorySet } from '@evidence/schema';
@@ -128,7 +129,15 @@ describe('FlowNavigatorRail', () => {
           title: '采购业务',
           provenance: 'record' as const,
           inputs: {},
-          scenes: [],
+          scenes: [
+            {
+              kind: 'narrative',
+              sectionId: 'intro',
+              id: 'intro',
+              title: '采购',
+              text: '采购业务',
+            },
+          ],
         },
       ],
       domainStories: [],
@@ -139,7 +148,10 @@ describe('FlowNavigatorRail', () => {
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
-      sources: { set, open: vi.fn(() => true) },
+      sources: {
+        plans: readingPlans(createDesktopStoryFixture(), set),
+        open: vi.fn(() => true),
+      },
     };
     const { rerender } = render(<FlowNavigatorRail {...common} />);
     expect(screen.getByRole('heading', { name: '故事导航' })).toBeVisible();
@@ -460,7 +472,10 @@ describe('FlowNavigatorRail', () => {
       fulfillmentStories: [],
     };
     const props = {
-      sources: { set, open: vi.fn() },
+      sources: {
+        plans: readingPlans(createDesktopStoryFixture(), set),
+        open: vi.fn(),
+      },
       stories: storyExecutionIndex(doc).issueStories,
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
@@ -472,7 +487,7 @@ describe('FlowNavigatorRail', () => {
         engineering={engineering}
         searchIndex={buildStorySearchIndex({
           engineering,
-          sources: set,
+          sources: readingPlans(createDesktopStoryFixture(), set),
           records: createWorkspaceSearchRecords(createDomainGraph(doc), [
             storyFlow(),
           ]),
@@ -757,15 +772,15 @@ describe('FlowNavigatorRail', () => {
         },
       ],
     };
-    return { graph, set };
+    return { graph, plans: readingPlans(createDesktopStoryFixture(), set) };
   }
 
   it('expands calls in reading order with exact narrative and operation targets in both lenses', () => {
-    const { graph, set } = sourceNavigationFixture();
+    const { graph, plans } = sourceNavigationFixture();
     const open = vi.fn(() => true);
     const sources = {
-      set,
-      current: set.businessStories[0],
+      plans,
+      current: plans[0]!.source,
       sectionId: 'after',
       open,
     };
@@ -807,16 +822,15 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('does not expose generated helpers or their projections as separate stories', () => {
-    const { graph, set } = sourceNavigationFixture();
+    const { graph, plans } = sourceNavigationFixture();
     const open = vi.fn(() => true);
     render(
       <FlowNavigatorRail
         engineering
-        stories={[graph]}
+        stories={[]}
         sources={{
-          set,
-          current: set.businessStories[0],
-          generated: new Set([graph.id]),
+          plans: plans.filter(({ storyId }) => storyId !== graph.id),
+          current: plans[0]!.source,
           open,
         }}
         selectedStoryId={null}
@@ -830,9 +844,9 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('selects canonical system steps once and reopens the destination after collapsing all', () => {
-    const { graph, set } = sourceNavigationFixture();
-    const domain = set.domainStories[0]!;
-    const fulfillment = set.fulfillmentStories[0]!;
+    const { graph, plans } = sourceNavigationFixture();
+    const domain = plans[1]!.source;
+    const fulfillment = plans[2]!.source;
     const open = vi.fn(() => true);
     const props = {
       engineering: true,
@@ -842,7 +856,7 @@ describe('FlowNavigatorRail', () => {
       onPreviewStep: vi.fn(),
       activeStep: 1,
       searchIndex: buildStorySearchIndex({
-        sources: set,
+        sources: plans,
         engineering: true,
         records: createWorkspaceSearchRecords(
           createDomainGraph(createDesktopStoryFixture()),
@@ -855,7 +869,10 @@ describe('FlowNavigatorRail', () => {
       }),
     };
     const { rerender } = render(
-      <FlowNavigatorRail {...props} sources={{ set, open, current: domain }} />,
+      <FlowNavigatorRail
+        {...props}
+        sources={{ plans, open, current: domain }}
+      />,
     );
     const rail = within(screen.getByRole('navigation', { name: '故事导航' }));
     const domainRow = rail.getByRole('button', {
@@ -872,7 +889,7 @@ describe('FlowNavigatorRail', () => {
     rerender(
       <FlowNavigatorRail
         {...props}
-        sources={{ set, open, current: domain, stepRef: 'customer#find' }}
+        sources={{ plans, open, current: domain, stepRef: 'customer#find' }}
       />,
     );
     expect(domainRow).not.toHaveAttribute('aria-current');
@@ -885,7 +902,7 @@ describe('FlowNavigatorRail', () => {
     expect(rail.queryByRole('list', { name: '故事步骤' })).toBeNull();
     fireEvent.click(fulfillmentRow);
     expect(open).toHaveBeenLastCalledWith(fulfillment.id);
-    const sources = { set, open, current: fulfillment };
+    const sources = { plans, open, current: fulfillment };
     rerender(<FlowNavigatorRail {...props} sources={sources} />);
     expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'true');
     const stepRef = `${fulfillment.id}#confirm`;
@@ -936,14 +953,14 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('preserves manual groups across lenses', () => {
-    const { graph, set } = sourceNavigationFixture();
+    const { graph, plans } = sourceNavigationFixture();
     const rail = (engineering: boolean) => (
       <FlowNavigatorRail
         engineering={engineering}
         sources={{
-          set,
+          plans,
           open: vi.fn(),
-          current: set.businessStories[0],
+          current: plans[0]!.source,
           sectionId: 'after',
         }}
         stories={[graph]}
@@ -1029,7 +1046,7 @@ describe('FlowNavigatorRail', () => {
       fulfillmentStories: [],
     };
     const index = buildStorySearchIndex({
-      sources: set,
+      sources: readingPlans(createDesktopStoryFixture(), set),
       engineering: false,
       records: createWorkspaceSearchRecords(
         createDomainGraph(createDesktopStoryFixture()),
@@ -1047,7 +1064,10 @@ describe('FlowNavigatorRail', () => {
     render(
       <FlowNavigatorRail
         stories={[]}
-        sources={{ set, open: vi.fn() }}
+        sources={{
+          plans: readingPlans(createDesktopStoryFixture(), set),
+          open: vi.fn(),
+        }}
         selectedStoryId={null}
         searchIndex={index}
         onOpenSearchResult={onOpenSearchResult}

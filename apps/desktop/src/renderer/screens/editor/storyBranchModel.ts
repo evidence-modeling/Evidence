@@ -1,8 +1,7 @@
 import {
   applyStoryCatalog,
   storyExecutionPlan,
-  storyExecutionRef,
-  storyExecutionIndex,
+  selectStoryPlans,
   storyTarget,
   strictValidateDomainModel,
   type StoryExecutionRow,
@@ -75,12 +74,11 @@ export function branchContext(
   others: Story[],
   line: SourceLine,
 ): BranchContext {
-  const { sources: set, generated } = storyExecutionIndex(document);
   const plan = storyExecutionPlan(document, base.id);
   const op = line.operation;
   let rows: StoryExecutionRow[] = [];
   if (plan && op) {
-    const ref = storyExecutionRef(plan, op.ref);
+    const ref = op.row.ref;
     const at = plan.rows.findIndex((row) => row.ref === ref);
     if (at !== -1) rows = plan.rows.slice(0, at + 1);
   } else if (plan?.composite) {
@@ -99,12 +97,12 @@ export function branchContext(
   const canFork =
     anchor &&
     op.canOmit &&
-    parent?.type === 'fulfillment_story' &&
+    parent &&
+    anchor.contextRef &&
     (base.id === parent.id || plan?.composite) &&
     !Object.keys(parent.inputs).length &&
     !base.composition &&
-    !generated.includes(parent.id) &&
-    isContractContext(graph.getEntity(parent.contextRef)) &&
+    isContractContext(graph.getEntity(anchor.contextRef)) &&
     (isFulfillmentRequest(graph.getEntity(op.entityId)) ||
       document.relationships.some(
         (edge) =>
@@ -117,7 +115,7 @@ export function branchContext(
     ? {
         storyId: parent.id,
         stepId: op.step.id,
-        contextRef: parent.contextRef,
+        contextRef: anchor.contextRef!,
         start:
           base.id === parent.id
             ? 0
@@ -178,15 +176,19 @@ export function branchContext(
         (item.forkedFrom.storyId === fork?.storyId &&
           item.forkedFrom.stepId === fork.stepId)),
   );
-  const remedies = new Set(
-    set.fulfillmentStories
-      .filter(
-        (story) =>
-          story.contextRef === fork?.contextRef &&
-          story.steps.some((step) => step.operation === 'issue'),
+  const remedies = new Set<string>();
+  if (fork)
+    for (const plan of selectStoryPlans(document)) {
+      if (
+        plan.rows.some(
+          (row) =>
+            row.storyId === plan.storyId &&
+            row.contextRef === fork.contextRef &&
+            (!('operation' in row.step) || row.step.operation === 'issue'),
+        )
       )
-      .map(({ id }) => id),
-  );
+        remedies.add(plan.storyId);
+    }
   return {
     base,
     line,

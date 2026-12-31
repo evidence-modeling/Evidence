@@ -1,26 +1,14 @@
 import {
   formatBusinessQuantity,
-  storyExecutionPlan,
-  storyExecutionRef,
   type StoryExecutionPlan,
   storyLocationKey,
   type WorkspaceSearchRecords,
 } from '@evidence/model-core';
 import type { DeliveryOccurrenceIndex } from '@evidence/acceptance-compiler';
 import type { DeliveryReviewRoute } from '@evidence/desktop-contracts/delivery';
-import {
-  canonicalStepRef,
-  type AttributeAST,
-  type BusinessStory,
-  type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
-  type StorySet,
-} from '@evidence/schema';
+import type { AttributeAST, Story } from '@evidence/schema';
+import { storyReadingRows } from './storyReadingRows';
 import type { StorySearchResult } from './storySearch';
-
-type SystemStory = DomainStory | FulfillmentStory;
-type SourceStory = BusinessStory | SystemStory;
 
 // Only index modeled amounts, never arbitrary example strings or numeric IDs.
 export function searchableAmount(
@@ -37,13 +25,12 @@ export function searchableAmount(
     : undefined;
 }
 
-function storyRow(story: SourceStory): StorySearchResult {
+function storyRow(story: Story): StorySearchResult {
   const { id, title, description, tags } = story;
   const groupId = JSON.stringify(['source', id]);
   return {
     id: groupId,
-    breach:
-      story.type === 'fulfillment_story' && story.kind === 'breach_branch',
+    breach: story.kind === 'breach_branch',
     groupId,
     group: title,
     label: title,
@@ -60,18 +47,13 @@ export interface SourceSearchIndex {
 
 export function appendSourceStories(
   rows: StorySearchResult[],
-  set: StorySet,
+  plans: readonly StoryExecutionPlan[],
   records: WorkspaceSearchRecords,
-  generated?: ReadonlySet<string>,
   delivery?: DeliveryOccurrenceIndex,
-  document?: DomainModelDocument,
 ): SourceSearchIndex {
   const roots = new Map<string, StorySearchResult>();
   const steps = new Map<string, StorySearchResult>();
   const fields = new Set<string>();
-  const systems = new Map<string, SystemStory>();
-  for (const story of set.domainStories) systems.set(story.id, story);
-  for (const story of set.fulfillmentStories) systems.set(story.id, story);
   const routes = new Map<string, DeliveryReviewRoute | null>();
   const bind = (ref: string, route: DeliveryReviewRoute) => {
     const previous = routes.get(ref);
@@ -83,29 +65,64 @@ export function appendSourceStories(
   if (delivery) {
     for (const route of delivery.routes.values()) {
       for (const use of route.operationUses ?? []) {
-        if (use.origin === 'explicit')
-          bind(canonicalStepRef(use.storyId, use.stepId), route);
+        if (use.origin === 'explicit' && use.instanceId)
+          bind(use.instanceId, route);
       }
     }
     for (const { location, route } of delivery.readCalls())
-      bind(location.stepKey, route);
+      bind(location.flowId + '/' + location.stepKey, route);
   }
-  const appendSteps = (
-    id: string,
-    row: StorySearchResult,
-    system: SystemStory,
-    scene?: BusinessStory['scenes'][number],
-    sequence = 0,
-    plan?: StoryExecutionPlan,
-  ) => {
-    for (const step of system.steps) {
-      const position = `第 ${++sequence} 步`;
-      const stepRef = canonicalStepRef(scene?.id ?? system.id, step.id);
-      const entity = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+  const titles = new Map(plans.map(({ storyId, title }) => [storyId, title]));
+  for (const plan of plans) {
+    const { storyId: id, source } = plan;
+    const row = storyRow(source);
+    rows.push(row);
+    roots.set(id, row);
+    let sequence = 0;
+    let section = 0;
+    let current: string | undefined;
+    let terms: string[] = [];
+    for (const item of storyReadingRows(plan)) {
+      const scene = plan.composite ? item : undefined;
+      if (scene && current !== scene.sectionId) {
+        current = scene.sectionId;
+        const label = String(++section).padStart(2, '0') + ' ' + scene.title;
+        terms = [label, current];
+        rows.push({
+          ...row,
+          id: JSON.stringify(['source', id, 'section', current]),
+          label,
+          terms,
+          destination: { kind: 'source', id, sectionId: current },
+        });
+      }
+      if ('text' in item) {
+        terms.push(item.id);
+        rows.push({
+          ...row,
+          id: JSON.stringify(['source', id, 'narrative', item.id]),
+          label: item.text,
+          detail: item.title,
+          terms: [item.text],
+          destination: {
+            kind: 'source',
+            id,
+            sectionId: item.sectionId,
+            stepRef: item.id,
+          },
+        });
+        continue;
+      }
+      const { alias: stepRef, ref: graphRef, entityRef: entity, step } = item;
+      if (scene)
+        terms.push(item.sceneId, item.storyId, titles.get(item.storyId) ?? '');
+      const operation = 'operation' in step ? step.operation : 'issue';
+      const position = '第 ' + ++sequence + ' 步';
       const entityLabel = records.entity(entity)?.label ?? entity;
-      const target =
-        step.operation === 'issue' ? step.targetActorRef : undefined;
-      const isQuery = step.operation === 'read' || step.operation === 'list';
+      const target = 'targetActorRef' in step ? step.targetActorRef : undefined;
+      const isQuery =
+        'operation' in step &&
+        (step.operation === 'read' || step.operation === 'list');
       const label = `${entityLabel} · ${step.activity}`;
       const detail = scene ? `${position} · ${scene.title}` : position;
       const result: StorySearchResult = {
@@ -121,11 +138,11 @@ export function appendSourceStories(
           target ?? '',
           (target && records.entity(target)?.label) ?? '',
           entity,
-          step.operation,
+          operation,
           ...(isQuery ? ['查询', step.scope, step.halRel ?? ''] : []),
           ...('targetRef' in step ? [step.targetRef ?? ''] : []),
           ...('parentRef' in step ? [step.parentRef ?? ''] : []),
-          ...(step.operation === 'issue' ? [step.narration ?? ''] : []),
+          ...('narration' in step ? [step.narration ?? ''] : []),
         ],
         destination: {
           kind: 'source',
@@ -135,10 +152,9 @@ export function appendSourceStories(
         },
       };
       rows.push(result);
-      const graphRef = plan ? storyExecutionRef(plan, stepRef) : stepRef;
       steps.set(storyLocationKey(id, graphRef), result);
-      if (!scene && (isQuery || system.type === 'domain_story')) {
-        const route = routes.get(stepRef);
+      if (scene || isQuery || item.rootEntityRef) {
+        const route = routes.get(item.instanceId);
         if (route) {
           const routeLabel = `${route.method.toUpperCase()} ${route.path}`;
           rows.push({
@@ -147,7 +163,13 @@ export function appendSourceStories(
             label: routeLabel,
             detail: label,
             terms: [routeLabel, route.id, route.operationId, route.summary],
-            destination: { kind: 'route', id, routeId: route.id, stepRef },
+            destination: {
+              kind: 'route',
+              id,
+              routeId: route.id,
+              stepRef:
+                scene && plan.route !== 'graph' ? item.instanceId : graphRef,
+            },
           });
         }
       }
@@ -181,71 +203,6 @@ export function appendSourceStories(
         });
       }
     }
-    return sequence;
-  };
-  for (const business of set.businessStories) {
-    if (generated?.has(business.id)) continue;
-    const row = storyRow(business);
-    const plan =
-      document && business.assembly
-        ? storyExecutionPlan(document, business.id)
-        : undefined;
-    roots.set(business.id, row);
-    rows.push(row);
-    let terms: string[] = [];
-    let sectionId: string | undefined;
-    let number = 0;
-    let sequence = 0;
-    for (const scene of business.scenes) {
-      if (sectionId !== scene.sectionId) {
-        sectionId = scene.sectionId;
-        const label = `${String(++number).padStart(2, '0')} ${scene.title}`;
-        terms = [label, sectionId];
-        rows.push({
-          ...row,
-          id: JSON.stringify(['source', business.id, 'section', sectionId]),
-          label,
-          terms,
-          destination: { kind: 'source', id: business.id, sectionId },
-        });
-      }
-      terms.push(scene.id);
-      if (scene.kind === 'narrative') {
-        rows.push({
-          ...row,
-          id: JSON.stringify(['source', business.id, 'narrative', scene.id]),
-          label: scene.text,
-          detail: scene.title,
-          terms: [scene.text],
-          destination: {
-            kind: 'source',
-            id: business.id,
-            sectionId,
-            stepRef: scene.id,
-          },
-        });
-      } else {
-        const system = systems.get(scene.storyRef);
-        if (!generated?.has(scene.storyRef))
-          terms.push(scene.storyRef, system?.title ?? '');
-        if (system)
-          sequence = appendSteps(
-            business.id,
-            row,
-            system,
-            scene,
-            sequence,
-            plan,
-          );
-      }
-    }
-  }
-  for (const system of systems.values()) {
-    if (generated?.has(system.id)) continue;
-    const row = storyRow(system);
-    roots.set(system.id, row);
-    rows.push(row);
-    appendSteps(system.id, row, system);
   }
   return { roots, steps, fields };
 }

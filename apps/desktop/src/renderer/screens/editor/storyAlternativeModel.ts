@@ -1,6 +1,6 @@
 import {
+  uniqueMatch,
   storyExecutionPlan,
-  storyExecutionRef,
   storyScenarioStep,
   type FlowScenarioTrace,
   type FlowStepTrace,
@@ -49,11 +49,11 @@ export interface AlternativeScope {
 
 export function alternativeScope(
   { document, graph, flows }: Model & Pick<EditorSessionState, 'graph'>,
-  { lines, current }: Pick<SourceStories, 'lines' | 'current' | 'set'>,
+  { lines, current }: Pick<SourceStories, 'lines' | 'current'>,
   key: string,
 ): AlternativeScope | undefined {
   const plan = current && storyExecutionPlan(document, current.id);
-  if (!plan) return;
+  if (!plan || plan.diagnostics.length) return;
   const at = lines.findIndex((line) => line.key === key);
   if (at < 0) return;
   const flow =
@@ -65,7 +65,7 @@ export function alternativeScope(
   let boundary: string | undefined;
   for (const [index, { operation }] of lines.entries()) {
     if (!operation) continue;
-    const ref = storyExecutionRef(plan, operation.ref);
+    const ref = operation.row.ref;
     const position = `第 ${operation.sequence} 步`;
     labels.set(ref, flow ? position : `${position} · ${operation.label}`);
     if (index <= at) {
@@ -110,28 +110,24 @@ export function alternativeScope(
       labels.set(step.ref, `${position} · ${step.entityLabel}`);
     }
   }
-  let selected = requests.findIndex((request) => request.ref === boundary);
-  if (selected < 0 && boundary && requests.length > 1) {
-    const sceneId = !flow ? lines[at]?.operation?.sceneId : undefined;
-    const candidate = requests.find((request) => request.sceneId === sceneId);
-    if (candidate) {
-      const target = sceneId
-        ? candidate.flow.flowId + boundary.slice(boundary.indexOf('#'))
-        : boundary;
-      const ancestors = new Set([target]);
-      for (let i = candidate.flow.steps.length - 1; i >= 0; i--) {
-        const step = candidate.flow.steps[i]!;
-        if (ancestors.has(step.ref))
-          for (const ref of step.basedOn) ancestors.add(ref);
-      }
-      selected = requests.findLastIndex(
-        (request) =>
-          request.sceneId === sceneId && ancestors.has(request.step.ref),
-      );
-      if (selected < 0) selected = requests.indexOf(candidate);
-    }
+  const ancestors = new Set<string>();
+  if (boundary) ancestors.add(boundary);
+  for (let i = plan.rows.length - 1; i >= 0; i--) {
+    const row = plan.rows[i]!;
+    if (ancestors.has(row.ref))
+      for (const ref of row.dependencies) ancestors.add(ref);
   }
-  return { plan, choices, labels, requests, selected: Math.max(0, selected) };
+  const selected =
+    requests.find(({ ref }) => ref === boundary) ??
+    uniqueMatch(requests.filter(({ ref }) => ancestors.has(ref))) ??
+    uniqueMatch(requests);
+  return {
+    plan,
+    choices,
+    labels,
+    requests,
+    selected: selected ? requests.indexOf(selected) : -1,
+  };
 }
 
 export function alternativeCatalog({ document, flows }: Model, flowId: string) {

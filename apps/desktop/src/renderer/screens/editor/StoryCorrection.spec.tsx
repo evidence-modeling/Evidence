@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { applyStoryCatalog, storySources } from '@evidence/model-core';
+import { applyStoryCatalog } from '@evidence/model-core';
 import { createEmptyDomainModel, type Story } from '@evidence/schema';
 import { StoryCorrection } from './StoryCorrection';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -78,9 +78,7 @@ function setup() {
     modeling: { modelActionsBlocked: false } as EditorModeling,
     sources: {
       focused: line,
-      current: storySources(document).businessStories.find(
-        ({ id }) => id === 'order',
-      ),
+      current: document.stories.find(({ id }) => id === 'order'),
     } as SourceStories,
     line,
     onClose: vi.fn(),

@@ -277,8 +277,6 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
   });
 });
 
-            stepId: 'enabled',
-            instanceId: expect.stringMatching(/\/grant#enabled$/),
 it('rechecks entitlement on the observed grant for a non-writer at preview, save and replay', async () => {
   const { root, grant, base, host } = await setup();
   const program = `const d = Context("发布",{kind:"domain"})

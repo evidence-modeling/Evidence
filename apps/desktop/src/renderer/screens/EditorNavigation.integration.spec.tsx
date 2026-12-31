@@ -9,13 +9,9 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
-import {
-  applyStoryCatalog,
-  authoredStories,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import { storyExecutionIndex, issueScene } from '@evidence/model-core/testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { EditorScreen } from './EditorScreen';
 import { loadStoryLensScenario } from '../../../tests/fixtures/storyLensCutover';
@@ -974,6 +970,57 @@ describe('EditorScreen stage navigation', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: '直接签约' }),
     ).toBeVisible();
+    expect(api.calls.persistence).toHaveLength(0);
+  });
+
+  it('keeps the balance call when opening review and changing lenses after selecting the deposit', async () => {
+    const model = createDesktopStoryFixture();
+    const template = model.stories[0]!;
+    template.scenes[0]!.steps.splice(2);
+    issueScene(template).steps[1]!.activity = '申请付款';
+    model.stories.unshift({
+      id: 'installments',
+      type: 'story',
+      title: '分次付款',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: ['deposit', 'balance'].map((id) => ({
+        id,
+        title: id === 'deposit' ? '定金' : '尾款',
+        steps: [{ kind: 'reference', storyRef: template.id, id, bindings: {} }],
+      })),
+    });
+    model.assumptions = [
+      {
+        id: 'payment-date',
+        type: 'assumption',
+        category: 'deadline_and_breach',
+        status: 'ai_assumed',
+        impact: 'high',
+        summary: '核对尾款期限',
+        rationale: '尾款由采购方确认',
+        currentChoice: '周三付清',
+        alternatives: [
+          { id: 'friday', label: '周五付清', businessEffect: '增加两天' },
+        ],
+        targetRefs: [{ storyId: 'installments', stepId: 'balance#step-2' }],
+      },
+    ];
+    const api = readyProject(model);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await screen.findByRole('heading', { name: '分次付款' });
+    const rail = storyNavigation();
+    fireEvent.click(rail.getByRole('button', { name: /02.*申请付款/ }));
+    expect(currentStep()).not.toHaveTextContent('核对尾款期限');
+    await locateFromBusinessInbox('核对尾款期限');
+    const balance = () =>
+      rail.getByRole('button', { name: /04.*申请付款/, current: 'step' });
+    await waitFor(() => expect(balance()).toBeVisible());
+    expect(currentStep()).toHaveTextContent('核对尾款期限');
+    await showEngineering();
+    expect(currentStep()).toHaveTextContent('balance#step-2');
+    await showBusiness();
+    expect(balance()).toBeVisible();
     expect(api.calls.persistence).toHaveLength(0);
   });
 
