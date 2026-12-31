@@ -27,7 +27,7 @@ model {
       }
       -[inproc]-> evidence.libs.evidence-mcp 'Binds the modeling transport port to a workspace and an authorization grant'
       -[inproc]-> evidence.libs.evidence-protocol 'Validates modeling requests, replies and workbench events'
-      -[inproc]-> evidence.libs.evidence-model-session 'Manages transactions, history, checkpoints and read story maintenance'
+      -[inproc]-> evidence.libs.evidence-model-session 'Manages transactions, history, checkpoints and story edits'
       -[inproc]-> evidence.libs.evidence-agent 'Runs fresh Pi turns through a bound modeling port'
       -[inproc]-> evidence.libs.evidence-model-core 'Checks, compiles and traces model snapshots'
       -[inproc]-> evidence.libs.evidence-language 'Identifies repeated diagnostics on working drafts'

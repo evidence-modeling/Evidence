@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>领域故事建模 · Evidence</title>
+    <title>故事建模 · Evidence</title>
     <style>
       :root {
         --ink: #0f172a;
@@ -1420,7 +1420,7 @@
       const examples = [
         {
           name: '青禾健身工作室',
-          journey: '会员从购课到上课',
+          storyTitle: '会员从购课到上课',
           source:
             '会员购买课包后可以预约教练。每次上课扣减一次课时，提前 24 小时可以免费取消。',
           participants: { 会员: '小林', 工作室: '青禾健身', 教练: '周教练' },
@@ -1689,7 +1689,7 @@
         },
         {
           name: '远山制造采购',
-          journey: '采购与分批交付',
+          storyTitle: '采购与分批交付',
           source:
             '采购 100 件轴承，允许分批交货。按验收合格数入库，单批至少 40 件可直接入库。',
           participants: {
@@ -1975,7 +1975,7 @@
             `aria-current="${i === s}"`,
           );
         const groups = [
-          ['main', example.journey],
+          ['main', example.storyTitle],
           ['branch', '分支故事'],
           ['domain', '领域生命周期'],
         ];
@@ -2070,7 +2070,7 @@
           ? (mainFlows[mainFlows.indexOf(flow) + 1] ?? flows[branch])
           : flows[primary];
         $('stage').innerHTML =
-          `<div class="intro"><div class="spread top"><span class="row">${icon('book')}${example.journey} ${icon('right')} ${stageHeading}</span>${button('compare', icon('branch') + '场景推演', 'btn')}</div><div class="group"><h1>${flow.title}</h1><span class="pill ${done && !revising ? 'ok' : ''}">${status}</span></div><p>${fillText(flow.description)}</p></div>
+          `<div class="intro"><div class="spread top"><span class="row">${icon('book')}${example.storyTitle} ${icon('right')} ${stageHeading}</span>${button('compare', icon('branch') + '场景推演', 'btn')}</div><div class="group"><h1>${flow.title}</h1><span class="pill ${done && !revising ? 'ok' : ''}">${status}</span></div><p>${fillText(flow.description)}</p></div>
 <div class="script"><div class="caption spread"><span>${plan ? '拟定故事结构 · 尚未写入' : steps.length + ' 个步骤 · 故事剧本'}</span><span>${revising ? '本地修订 · 尚未回放' : plan ? '按业务材料规划' : '演练数据仅供核对'}</span></div>${plan ? `<article class="sheet plan"><h3>拟定的业务顺序</h3><p>${steps.map((x) => x.role + x.verb + x.doc).join(' → ')}</p><p class="hint">${flow.reason}</p></article>` : `<ol class="timeline">${cards}</ol><div class="stageFooter spread"><span class="muted">${main ? '接下来' : '返回主线'}</span>${button('story' + flows.indexOf(next), next.title + icon('arrow'))}</div>`}</div>`;
         if (state.history.length) {
           const previous = state.history.at(-1);
@@ -2089,7 +2089,7 @@
         const topic = revising
           ? flow.title + ' · 修订预览'
           : [
-              example.journey + ' · 故事构想',
+              example.storyTitle + ' · 故事构想',
               '起草 · ' + titles[primary],
               '演练 · ' + titles[primary],
               '主线已完成离线演练',

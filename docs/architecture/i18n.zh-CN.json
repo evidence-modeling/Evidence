@@ -94,7 +94,7 @@
   "elements": {
     "modeler": {
       "title": "业务建模师与架构师",
-      "summary": "在桌面端或 .evidence/ 文件中编写 FM 模型、CEL 规则与领域故事"
+      "summary": "在桌面端或 .evidence/ 文件中编写 FM 模型、CEL 规则与故事"
     },
     "engineer": {
       "title": "后端与 QA 工程师",
@@ -412,7 +412,7 @@
     "Inspects API projection diagnostics and network": "检查 API 投影诊断与超媒体迁移网络",
     "Inspects and projects OpenAPI 3.1 contracts": "探查并投影 OpenAPI 3.1 契约",
     "Inspects entity and attribute schemas": "检查实体与属性 Schema",
-    "Checks read story generation in integration tests": "在集成测试中校验读取故事生成",
+    "Checks read operations in integration tests": "在集成测试中校验查阅操作",
     "Inspects rule derivations for readOnly field origins": "解析派生规则以识别只读字段来源",
     "Invokes native oasdiff for breaking checks": "调用原生 oasdiff 检查破坏性变更",
     "Invokes oasdiff 1.46.0 for native diff": "调用 oasdiff 1.46.0 执行原生契约比对",
@@ -501,7 +501,7 @@
     "Shares domain document types": "共享领域文档类型",
     "Validates app server messages": "验证应用服务协议消息",
     "Consumes versioned editor requests": "处理带版本的编辑请求",
-    "Manages transactions, history, checkpoints and read story maintenance": "管理事务、历史、检查点与查询故事维护",
+    "Manages transactions, history, checkpoints and story edits": "管理事务、历史、检查点与故事编辑",
     "Checks, compiles and traces model snapshots": "检查、编译模型快照并生成血缘",
     "Compiles story readiness and chain steps": "编译故事就绪状态和调用链步骤",
     "Evaluates isolated what-if scenarios": "执行隔离的假设推演",
@@ -515,7 +515,7 @@
     "Resolves story traces, scene projections, and step previews": "解析故事轨迹、场景投影与步骤预览",
     "Builds and evaluates What-If triggers": "创建并求值 What-If 触发器",
     "Checks offline rehearsal in CLI story tests": "在 CLI 故事测试中验证离线回放",
-    "Loads business stories and domain-stories with their model": "加载模型、业务故事和领域生命周期",
+    "Loads the model and its stories": "加载模型及其故事",
     "Resolves writable fields and nested aggregate paths": "解析可写字段和聚合嵌套路径",
     "Rehearses domain writes, CEL guards and rejected requests": "预演领域写入、CEL 守卫和拒绝请求",
     "Checks fixture GETs, If-Match writes and HAL navigation": "验证预置读取、If-Match 写入和 HAL 导航",

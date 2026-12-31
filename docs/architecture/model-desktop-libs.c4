@@ -204,7 +204,7 @@ model {
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-story 'Mounts story playback, What-If, and step contracts'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-ui-chat 'Renders proposal reviews and draft recovery'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-ui-kit 'Renders shell controls & tokens'
-  evidence.desktop-renderer -[testdep]-> evidence.libs.evidence-api 'Checks read story generation in integration tests'
+  evidence.desktop-renderer -[testdep]-> evidence.libs.evidence-api 'Checks read operations in integration tests'
   evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-canvas-interaction 'Initializes edge routing and shares navigation types'
   evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-model-core 'Reads story steps and resolves cross-feature navigation'
   evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-model-session 'Uses editor view types and dispatches requests'
