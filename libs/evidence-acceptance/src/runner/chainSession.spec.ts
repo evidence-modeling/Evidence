@@ -320,6 +320,8 @@ it('keeps a lost response after sibling POSTs finish in a four-way singleton rac
       '结果未知',
     );
     await expect(session.invoke({ stepRef })).rejects.toThrow('结果未知');
+    await expect(session.reset()).rejects.toThrow('结果未知');
+    expect(session.snapshot().caseReceipts[race.id]).toEqual(receipt);
     expect(replies).toHaveLength(4);
   } finally {
     fetchSpy.mockRestore();
