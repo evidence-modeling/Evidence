@@ -56,7 +56,7 @@ covers:
 { "name": "inspect", "arguments": { "view": "outline", "depth": 1, "limit": 10 } }
 ```
 
-对返回的故事或步骤引用调用 `inspect` 的 `sources` 或 `bindings`；只取回答所需字段。要核对保存的故事，使用同一版本 `base` 和返回的故事引用调用 `rehearse`（`mode: "replay"`）。查看 `passed`、通过的步骤范围和缺口，不把调用成功当成通过。
+故事引用的 `kind` 一律为 `"story"`，包括配置了 `composition` 的故事。对返回的故事或步骤引用调用 `inspect` 的 `sources` 或 `bindings`；只取回答所需字段。要核对保存的故事，使用同一版本 `base` 和返回的故事引用调用 `rehearse`（`mode: "replay"`）。查看 `passed`、通过的步骤范围和缺口，不把调用成功当成通过。
 
 要写入，先用 `read_guide` 读取 `eml/language` 和需要的相关条目。例：在已授权的可写模型里预检新增参与方。下面的 `base` 是示例，请换成 `get_state` 返回的值。每次新的逻辑操作用新 UUID。
 

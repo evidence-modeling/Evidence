@@ -62,7 +62,7 @@ session.undo();
 
 编辑实体或关系时，实体引用接受业务键或 UUID。一个批次生成一个包含正向和逆向补丁的事务。单条实体或关系编辑使用只包含一项的数组。
 
-`upsert_stories` 的 `storySources.upsert` 按 ID 保存完整的 `type: "story"` 对象，不合并局部字段。故事里的实体引用用 UUID。删除用 `storySources.remove: [{ type: "story", id: "story.outing" }]`。同一批次可以同时更新被引用故事和调用方，每个 ID 只提交一次。共享修改写入被引用的原故事，仅对当前调用生效的变更写入引用步骤的 `overrides`。不能编辑派生步骤组。跨故事格式迁移后，请重新打开会话，不要重用旧事务或撤销记录。
+`upsert_stories` 的 `storySources.upsert` 按 ID 保存完整的 `type: "story"` 对象，不合并局部字段。故事里的实体引用用 UUID。删除用 `storySources.remove: [{ type: "story", id: "story.outing" }]`。同一批次可以同时更新被引用故事和调用方，每个 ID 只提交一次。共享修改写入被引用的原故事，仅对当前调用生效的变更写入引用步骤的 `overrides`。不能编辑派生步骤组。
 
 服务和测试也使用 `session.dispatch(command)`。返回值中，`document` 是当前快照，`result` 是算子的业务回执，`transaction` 保存实际变更的对象 ID 和正反补丁。没有变更时 `transaction` 为 `null`，不会新增撤销记录。不要用 `result.createdIds` 推断整批变更的影响范围。
 

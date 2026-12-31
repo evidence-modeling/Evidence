@@ -39,10 +39,10 @@ covers:
 
 ```ts
 import { buildFmCheckReport, projectStoryFacts, resolveStoryTraces } from '@evidence/model-core';
-import { createPaymentStory, createProcurementModel } from '@evidence/model-core/testing';
+import { createPaymentSource, createProcurementModel } from '@evidence/model-core/testing';
 
 const model = createProcurementModel();
-model.stories.push(createPaymentStory()); // 构造测试夹具，不是编辑器写入。
+model.stories.push(createPaymentSource()); // 构造测试夹具，不是编辑器写入。
 const { report } = buildFmCheckReport({ model });
 const stories = resolveStoryTraces(model, report).map((trace) => projectStoryFacts(trace, model));
 console.log(report.consistent, report.complete, stories.length);
@@ -56,7 +56,7 @@ console.log(report.consistent, report.complete, stories.length);
 - 规范路由寻址、情景回放、动态 What-If 与故事漂移从 [`evidence-fulfillment`](/libraries/evidence-fulfillment) 导入。
 - CEL 分析、编译与样例求值从 [`evidence-cel`](/libraries/evidence-cel) 导入。
 
-上述 API 不保留旧入口重导出。`/testing` 子路径仍提供 `createProcurementModel`、`createPaymentStory` 和 `createCapabilityModel` 等夹具。
+上述 API 不保留旧入口重导出。`/testing` 子路径仍提供 `createProcurementModel`、`createPaymentSource` 和 `createCapabilityModel` 等夹具。
 
 ```sh
 pnpm nx run-many -t build,typecheck,lint,test -p evidence-model-core

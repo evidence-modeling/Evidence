@@ -8,7 +8,7 @@ docType: concept
 
 **领域故事法（Domain Storytelling）**让参与者一起说清楚谁做了什么、为什么、结果如何。用[履约建模法](./fulfillment-101)追问：哪份约定要求交付？谁能确认？如果迟到或交付不足，谁负责补救？这些问题可以沿同一条故事回答，不需要先给故事分类。
 
-## 一条故事里能写什么 {#三类故事各负责什么}
+## 一条故事里能写什么
 
 一条故事（`type: "story"`）按顺序分幕（`scenes`）。每幕有自己的 `id` 和标题，`steps` 中可以穿插三种内容：
 
@@ -46,6 +46,6 @@ docType: concept
 
 ## 设计契约与当前工具
 
-工作区清单 `.evidence/model/model.json` 用 `storyFormat: 2` 标识[故事格式](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/unifiedStory.ts)。每条故事保存在 `.evidence/model/stories/story--<slug>.json`。需指定演练起点和前置实例时使用 `composition`。首份跨角色凭证只标志履约段的开始，不必是整条经历的起点。字段见 [DSL 参考](../reference/dsl-schema)，旧项目先按[工作区结构](../reference/workspace-layout)迁移。
+工作区清单 `.evidence/model/model.json` 必须声明 `storyFormat: 2`。每条故事保存在 `.evidence/model/stories/story--<slug>.json`。需指定演练起点和前置实例时，在这条故事上配置 `composition`。首份跨角色凭证只标志履约段的开始，不必是整条经历的起点。字段见 [DSL 参考](../reference/dsl-schema#stories)。
 
 [溪桥课堂的设计测试](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design)仍是测试用例，其预期接口清单不是实际发布契约。联合验收按实际输入绑定核对领域状态和履约凭证。用 `evidence check` 检查工作区模型，用 `evidence story verify <id>` 离线验证指定故事，用 `evidence test --target "$TEST_URL"` 针对运行中的服务执行已导出的 HTTP 验收。参见[故事审阅与 What-If](../how-to/story-and-whatif)。

@@ -21,7 +21,7 @@ covers:
 
 ## 检查并导出已有工作区
 
-打开终端，进入包含 `.evidence/model/` 的工作区根目录，例如刚保存的项目。若使用旧版案例，先按[迁移说明](./examples#sample-migration)处理工作副本。
+打开终端，进入包含 `.evidence/model/` 的工作区根目录，例如刚保存的项目。若使用公开案例，先[核对模型格式](./examples#open-an-example)。
 
 ```sh
 evidence --version

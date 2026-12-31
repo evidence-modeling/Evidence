@@ -65,8 +65,8 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 ### 3.1 投影核心与模型加载（`@evidence/api`）
 
 - **索引与校验**：`loadModel(modelDirectory, checkReport?)`（读取磁盘源树并校验读取期间未发生外部变更）、`loadModelFromDocument(document, options?)`、`digestBytes`、`assertOpenApiContract`、`reviewExamplesOf`、`diagnosticToJson`、`hasErrors`、`hasContractErrors`。
-- **投影与契约构造**：`buildProjection({ index, policy })`、`buildDelivery(document, policy?)`、`buildDeliveryRoutes`、`resolveEffectiveRoutes`、`allowedCallerRoleRefs`、`bindStoryFlowsToRoutes`、`bindReadStories`、`canonicalJson`。
-- **故事绑定**：`bindStoryFlowsToRoutes` 与 `bindReadStories` 消费派生的执行和查询索引。源步骤只声明 `create`、`read`、`update` 或 `delete`。根据 `objectRef` 解析凭证签发，根据 `cardinality` 区分单项与列表，根据 `mode` 区分局部更新与替换。核对 `operationUses` 中每次调用的角色和范围，不能用路径反推授权。
+- **投影与契约构造**：`buildProjection({ index, policy })`、`buildDelivery(document, policy?)`、`buildDeliveryRoutes`、`resolveEffectiveRoutes`、`allowedCallerRoleRefs`、`bindStoryFlowsToRoutes`、`bindQueryPrograms`、`canonicalJson`。
+- **故事绑定**：`bindStoryFlowsToRoutes` 与 `bindQueryPrograms` 消费派生的执行和查询索引。源步骤只声明 `create`、`read`、`update` 或 `delete`。根据 `objectRef` 解析凭证签发，根据 `cardinality` 区分单项与列表，根据 `mode` 区分局部更新与替换。核对 `operationUses` 中每次调用的角色和范围，不能用路径反推授权。
 
 ### 3.2 拓扑与契约同步
 
@@ -81,7 +81,7 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 
 ### 3.4 浏览器安全子入口与测试子入口
 
-- **`@evidence/api/delivery`（`surface:browser-safe`）**：导出无 `node:fs` 依赖的投影与网络能力，包括 `buildDeliveryRoutes`、`buildDeliveryContract`、`resolveEffectiveRoutes`、`fieldFor`、`bindStoryFlowsToRoutes`, `bindReadStories`、`itemResponseSchemaOf`、`weaveHypermedia`、`HAL_MEDIA_TYPE`、`EVIDENCE_CURIE`、`buildApiNetwork`、`indexApiNetwork`、`API_NETWORK_DIAGNOSTIC_CODES`、`parseResponsePath` 与 `compareText`。
+- **`@evidence/api/delivery`（`surface:browser-safe`）**：导出无 `node:fs` 依赖的投影与网络能力，包括 `buildDeliveryRoutes`、`buildDeliveryContract`、`resolveEffectiveRoutes`、`fieldFor`、`bindStoryFlowsToRoutes`, `bindQueryPrograms`、`itemResponseSchemaOf`、`weaveHypermedia`、`HAL_MEDIA_TYPE`、`EVIDENCE_CURIE`、`buildApiNetwork`、`indexApiNetwork`、`API_NETWORK_DIAGNOSTIC_CODES`、`parseResponsePath` 与 `compareText`。
 - **`@evidence/api/testing`**：导出跨库共享的契约与投影测试夹具构造器。
 
 ## 4. 常见错误与诊断排查表

@@ -65,9 +65,8 @@ idempotency replay and concurrent requests. See the
 
 `evidence export --verify` checks the exact bytes of the workspace index and
 selected generated artifacts, and compares only the managed sections of the
-agent files. To upgrade an older publication, follow the
-[workspace migration instructions](../apps/docs/en/reference/workspace-layout.md#migrate-an-existing-workspace)
-before enabling autosync.
+agent files. Before enabling autosync, [review and republish](../apps/docs/en/reference/workspace-layout.md#review-and-republish)
+from a model that declares `storyFormat: 2`.
 
 ## Client migration
 

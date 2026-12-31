@@ -28,7 +28,7 @@ Evidence 支持将建模产物和自动化门禁直接托管进业务仓库的 G
 
 使用[已安装的 CLI](../guide/installation)导出业务工作区（路径为 `$MODEL_DIR`）。从 Evidence 源码运行时，把 `evidence` 换成 `pnpm evidence`。
 
-旧工作区先在工作副本中[预览并完成迁移](../guide/examples#sample-migration)。需要独立的离线检查时，在工作区运行 `evidence story verify <id>`；验证全部故事可省略 ID。仅有叙述、未执行完或未通过都不能作为成功结果。`story list` 和 `story show` 只供查阅，不按验证结果返回退出码。模型模拟不发送 HTTP 请求。
+CI 使用的模型必须在 `.evidence/model/model.json` 中声明 `storyFormat: 2`。需要独立的离线检查时，在工作区运行 `evidence story verify <id>`；验证全部故事可省略 ID。仅有叙述、未执行完或未通过都不能作为成功结果。`story list` 和 `story show` 只供查阅，不按验证结果返回退出码。模型模拟不发送 HTTP 请求。
 
 ```sh
 evidence export --workspace "$MODEL_DIR"

@@ -62,7 +62,7 @@ Use `tracesTo` on a downstream record or domain `thing` to name the upstream `ta
 
 Entity and relationship edits accept entity references by key or UUID. A batch generates one transaction with forward and inverse patches. Editing a single entity or relationship uses a one-item array.
 
-In `upsert_stories`, `storySources.upsert` saves complete `type: "story"` objects by ID, not partial field merges. Story sources reference entities by UUID. To delete, use `storySources.remove: [{ type: "story", id: "story.outing" }]`. Update a referenced story and its callers in one batch, submitting each ID only once. Edit the referenced source for shared changes or use `overrides` on a reference step for just that call. Generated groups cannot be edited. After a story format migration, reopen the session rather than reusing transactions or undo checkpoints.
+In `upsert_stories`, `storySources.upsert` saves complete `type: "story"` objects by ID, not partial field merges. Story sources reference entities by UUID. To delete, use `storySources.remove: [{ type: "story", id: "story.outing" }]`. Update a referenced story and its callers in one batch, submitting each ID only once. Edit the referenced source for shared changes or use `overrides` on a reference step for just that call. Generated groups cannot be edited.
 
 Services and tests use `session.dispatch(command)` too. It returns the current `document`, the operator-specific `result`, and a `transaction` with the actual changed IDs and forward and inverse patches. A no-op returns `transaction: null` without adding an undo entry. Do not infer the full impact of a batch from `result.createdIds`.
 

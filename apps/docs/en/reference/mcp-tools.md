@@ -56,7 +56,7 @@ These are the `name` and `arguments` objects for `tools/call`. Read the state an
 { "name": "inspect", "arguments": { "view": "outline", "depth": 1, "limit": 10 } }
 ```
 
-Use a returned story or step reference with `inspect` and `view: "sources"` or `"bindings"`. Request only the fields you need. For a saved story, call `rehearse` with `mode: "replay"`, the current `base` and the story reference. Read `passed`, the step coverage and the reported gaps; a successful tool call is not a passing rehearsal.
+Story references always use `kind: "story"`, including for stories with `composition`. Use a returned story or step reference with `inspect` and `view: "sources"` or `"bindings"`. Request only the fields you need. For a saved story, call `rehearse` with `mode: "replay"`, the current `base` and the story reference. Read `passed`, the step coverage and the reported gaps; a successful tool call is not a passing rehearsal.
 
 Before writing, read `eml/language` and any relevant entries with `read_guide`. This preview adds a party in an authorized writable model. Replace the illustrative `base` with the one from `get_state`. Use a new UUID for each new logical operation.
 

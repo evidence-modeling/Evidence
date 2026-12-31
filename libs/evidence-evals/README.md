@@ -49,7 +49,7 @@ The independent reviewer receives the business request, requirements and persist
 pnpm exec vitest run --config libs/evidence-evals/vitest.config.mts src/localRegression/reviewCases.spec.ts
 ```
 
-A18–A23 use isolated persisted workspaces and the shipped workbench, compiler, and source verifier. They cover batch comments and undo, stale selection and approval, simulation versus actual receipt, named dispute supplementation, independent variants, and a cross-contract journey. They exercise the workbench protocol, not Desktop selection or authorization controls. A19 is local only: it needs a host edit between proposing and approving, not a model pretending that a revision changed.
+A18–A23 use isolated persisted workspaces and the shipped workbench, compiler, and source verifier. They cover batch comments and undo, stale selection and approval, simulation versus actual receipt, named dispute supplementation, independent variants, and a story spanning multiple contracts. They exercise the workbench protocol, not Desktop selection or authorization controls. A19 is local only: it needs a host edit between proposing and approving, not a model pretending that a revision changed.
 
 The live suite runs the other cases through the shipped Pi workbench and scores persisted behavior separately from the reply. It restores the archived DP01 payment dispute as a revision-bound field challenge and SE01 as an independent provider reusing an existing proof role. A22 covers the original V01 second-example workflow with an independent, explicitly simulated example. A23 tests cross-contract composition without relying on the old mutation-tool sequence. The frozen configurations and their grades remain historical evidence.
 

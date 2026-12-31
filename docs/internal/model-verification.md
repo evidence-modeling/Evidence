@@ -2,9 +2,9 @@
 
 ## 当前故事格式的核对方法
 
-在工作区副本中核对，不要对锁定版本的原案例重写发布物。旧模型先运行 `evidence migrate --dry-run --json`。核对 `files`、`stories`、`rules`、`cases` 和 `references`；遇到 `blocked`，按 `issues` 修复后重新预览。只有 `preview` 才需要运行 `evidence migrate`。`current` 表示已是当前格式。需要恢复时，`evidence migrate --rollback` 会先核对备份和迁移后模型摘要，不覆盖后续编辑，也不恢复旧发布物。
+用当前 CLI 在工作区副本中核对，不改写原案例的发布物。`.evidence/model/model.json` 必须声明 `storyFormat: 2`；未声明版本或版本不符时停止，另选当前格式的模型。
 
-迁移后核对 `.evidence/model/model.json` 中的 `storyFormat: 2` 和 `stories/story--<slug>.json` 中的故事 ID、幕顺序、步骤 ID、输入绑定与重复调用。规则反例仍应指向原步骤，假设和争议仍应指向原故事或原步骤。以实际列表中的 ID 设置 `STORY_ID`，不要从文件名推断。
+核对 `stories/story--<slug>.json` 中的 `type: "story"`、故事 ID、幕顺序、步骤 ID、输入绑定与重复调用。配置 `composition` 后仍用同一故事 ID。核对规则反例指向的步骤，以及假设和争议指向的故事或步骤。以实际列表中的 ID 设置 `STORY_ID`，不要从文件名推断。
 
 ```sh
 evidence check

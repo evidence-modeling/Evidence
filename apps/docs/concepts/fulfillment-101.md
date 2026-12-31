@@ -122,7 +122,7 @@ import { withBase } from 'vitepress'
 
 正确做法是**反转依赖**：在核心合约中保留一个 `role.evidence` 插槽（例如《充值确认》），让外部支付或代扣合约的时刻确认凭证（例如《自动代扣确认》）通过 `Evidence --plays_role--> role.evidence` 扮演该角色。
 
-### `plays_role` 在故事与画布中的表达边界 {#plays-role-在履约故事与画布中的表达边界}
+### `plays_role` 在故事与画布中的表达边界
 
 无论是参与方扮演角色还是凭证扮演角色，`plays_role` 都是**结构映射**，不是独立的业务动作。以下是当前履约流程的表达方式：
 

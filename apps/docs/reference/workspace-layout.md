@@ -56,15 +56,15 @@ my-business-project/
 
 `.evidence/model/stories/` 是唯一的故事源目录。每份 [Story](./dsl-schema) 有独立的 `id`，文件名中的 `<slug>` 不是引用标识。`.evidence/stories/` 存放生成的报告，不能作为故事源导入。
 
-## 迁移已有工作区
+## 核对并重新发布
 
-1. 停止 `export --watch`，关闭桌面工作区。备份模型、配置、发布目录、工作流、手写绑定和历史报告，记录实际运行的 CLI 和桌面端版本。凭据保留在安全存储中。
-2. 在工作区根运行 `evidence migrate --dry-run --json`。普通打开、保存和导出都不会自动升级。无 `storyFormat` 标记的旧工作区可能包含 `business-stories/`、`domain-stories/`、`fulfillment-stories/`，更早的归档可能包含顶层为 `steps` 的 `stories/`、`read-stories/` 或 `journeys/`。先以预览报告确认能否导入。新旧混放、无版本标记的 `scenes` 源、引用歧义或绑定不完整时先解决阻塞。不要只移动文件或补版本号。旧 `observations` 中的页面测试要求需单独交接。
-3. 与维护者核对受影响的文件、故事和步骤 ID、规则反例、假设和争议引用，确认角色、签发依据、分支、查阅权限及重复调用的绑定不变。获准后运行 `evidence migrate`。CLI 备份原清单和旧故事源，按事务切换源文件并重新生成交付物。遇到 `WORKFLOW_NOT_MANAGED`、本地修改或归属不明的文件时，先保留原件并解决冲突。若交付失败，CLI 会尝试回退模型；先检查报告和实际文件再继续。
-4. 运行 `evidence check` 和 `evidence story verify`，分别核对静态检查和离线回放。按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试。按需启用下列离线文档或 Bruno 配置。从当前版本和基线各自的模型运行 `evidence export` 和 `evidence export --verify`。不要拼接不同发布的文件。按[读取说明](../libraries/evidence-acceptance)用 `evidence inspect-plan --summary` 核对数量，再按流程核对样例与检查。可用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建 Markdown。
+CLI 和桌面端只接受 `model/model.json` 声明 `storyFormat: 2` 的工作区。每份故事源都必须是带 `scenes` 的 `type: "story"` 对象。版本缺失、版本不符或混用格式时，不能打开或导入模型。请取得当前格式的源文件，或用当前版本新建项目。
+
+1. 停止 `export --watch`，关闭桌面工作区。保留模型、配置、手写绑定、工作流、发布物和历史报告，记录 CLI 和桌面端版本。凭据保留在安全存储中。
+2. 在工作区根运行 `evidence check` 和 `evidence story verify`，分别核对静态检查和离线回放。检查故事和步骤 ID、规则反例、假设和争议引用，以及重复调用的绑定。
+3. 按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试，按需启用下列离线文档或 Bruno 配置。遇到 `WORKFLOW_NOT_MANAGED` 或文件归属不明时，先备份并移开自行维护的文件，保留本地改动。
+4. 从当前版本和基线各自的模型运行 `evidence export` 和 `evidence export --verify`，两次使用相同选项。不要拼接不同发布的文件。用 `evidence inspect-plan --summary` 核对数量，再[按流程核对样例与检查](../libraries/evidence-acceptance)。可用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建 Markdown。
 5. 在获授权的隔离环境运行 [HTTP 验收](../how-to/ci-gates)，核对执行数和结论。中途失败时停止写入，保留诊断并修复当前消费者或模型，再重新导出和验收。
-
-**回退模型**：保留 `.evidence/model/.model.backup-stories-v1.json`。只有备份完整且整个模型仍与迁移后的摘要一致，才可用 `evidence migrate --rollback` 恢复原清单和故事源。即使只改了其他模型文件也会阻止回退，不要强行覆盖。另存后续改动，从独立备份恢复需要的版本。回退不恢复旧交付物、配置或历史报告；旧格式需用匹配的工具打开。
 
 ## 共享设置
 

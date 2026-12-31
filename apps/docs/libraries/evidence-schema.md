@@ -149,9 +149,9 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 
 - `@evidence/model-session/contracts` 提供凭证角色化、流程重命名、生长和追溯算子的输入契约，包括 `RoleifyConfirmationIntentSchema`、`FlowRenameRequestSchema` 和 `FlowRenameCommitSchema`。
 
-旧工作区如果保存过资料原文或摘录，请先备份，再从 `.evidence/model/model.json` 移除 `sourceDocument`、从实体 JSON 移除 `sourceSnippet`。严格校验会拒绝这些已移除的字段。业务字段的取值来源和派生规则不受影响。
+模型清单不接受 `sourceDocument`，实体不接受 `sourceSnippet`。业务字段可以声明取值来源和派生规则。
 
-- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `story.schema.json`、`story-catalog.schema.json`。运行时投影所用的故事结构包含在 `compiled-model.schema.json` 中，不作为工作区源契约。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
+- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `story.schema.json`、`story-catalog.schema.json`。`compiled-model.schema.json` 的 `stories` 保存分幕原稿，不含运行时执行索引。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
 
 ## 4. 高频 `ValidationCode` 排查表
 

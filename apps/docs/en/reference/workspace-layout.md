@@ -56,15 +56,15 @@ my-business-project/
 
 `.evidence/model/stories/` is the only story source tree. Each [Story](./dsl-schema) has its own `id`; the filename slug is not an identifier for references. `.evidence/stories/` contains generated reports, not importable sources.
 
-## Migrate an existing workspace
+## Review and republish
 
-1. Stop `export --watch` and close the desktop workspace. Back up the model, configuration, publication, workflows, handwritten bindings and historical reports. Record the running CLI and desktop versions. Keep credentials in secure storage.
-2. Run `evidence migrate --dry-run --json` at the workspace root. Opening, saving and exporting never upgrade a workspace. Unversioned inputs may contain `business-stories/`, `domain-stories/` and `fulfillment-stories/`; earlier archives may have `stories/` with top-level `steps`, `read-stories/` or `journeys/`. Check the preview for import support. Resolve blockers such as mixed formats, unmarked `scenes` sources, ambiguous references or incomplete bindings. Do not just move files or add the marker. Hand off UI test requirements from retired `observations` separately.
-3. With the owner, review affected files, story and step IDs, rule counterexamples, assumption and dispute references. Check roles, issuance grounds, branches, query rights and bindings for repeated calls. Once approved, run `evidence migrate`. The CLI backs up the old manifest and story sources, switches sources transactionally and regenerates delivery. On `WORKFLOW_NOT_MANAGED`, local edits or unclear ownership, preserve originals and resolve conflicts first. If delivery fails, the CLI attempts to reverse the model change; inspect the report and files before proceeding.
-4. Run `evidence check` for static validation and `evidence story verify` for offline replay. Update consumers, templates and tests against the [current contracts](./stability-and-versioning). Select offline docs or Bruno below if needed. Run `evidence export` and `evidence export --verify` from each revision’s own model, including any published baseline. Never mix publications. Check counts with `evidence inspect-plan --summary`, then [inspect examples and checks by flow](../libraries/evidence-acceptance). Use [`render`](./cli#render) to rebuild Markdown in a copy containing only JSON from this publication.
+The CLI and desktop app require `storyFormat: 2` in `model/model.json`. Each story source must be a `type: "story"` object with `scenes`. You cannot open or import unversioned models, other versions or mixed formats. Obtain current-format sources or create a project with the current version.
+
+1. Stop `export --watch` and close the desktop workspace. Back up the model, configuration, handwritten bindings, workflows, publication and historical reports. Record the CLI and desktop versions. Keep credentials in secure storage.
+2. Run `evidence check` for static validation and `evidence story verify` for offline replay at the workspace root. Review story and step IDs, rule counterexamples, assumption and dispute references, and bindings for repeated calls.
+3. Update consumers, templates and tests against the [current contracts](./stability-and-versioning). Select offline docs or Bruno below if needed. On `WORKFLOW_NOT_MANAGED` or unclear ownership, back up and move custom files out of managed paths, preserving local edits.
+4. Run `evidence export` and `evidence export --verify` with matching options from each revision’s own model, including any published baseline. Never mix publications. Check counts with `evidence inspect-plan --summary`, then [inspect examples and checks by flow](../libraries/evidence-acceptance). Use [`render`](./cli#render) to rebuild Markdown in a copy containing only JSON from this publication.
 5. Run [HTTP acceptance](../how-to/ci-gates) in an authorized, isolated environment and check execution counts and verdicts. If interrupted, stop writes and retain diagnostics. Correct the current consumer or model, then export and verify again.
-
-**Model rollback:** Keep `.evidence/model/.model.backup-stories-v1.json`. `evidence migrate --rollback` restores the original manifest and story sources only if the backup is intact and the entire model still matches the post-migration digest. Even unrelated model edits block rollback. Do not overwrite them; save those changes separately and recover the desired revision from an independent backup. Rollback does not restore earlier deliverables, configuration or historical reports. Open the old format with matching tools.
 
 ## Shared settings
 

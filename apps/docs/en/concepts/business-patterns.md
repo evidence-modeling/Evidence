@@ -27,7 +27,7 @@ Dashboard matching is a read-only suggestion. Check the matched source phrases a
 
 ## Browse patterns by business intent {#patterns}
 
-Each story link identifies a specific commit in the corresponding example repository. The numbers in link labels identify steps in the story report or end-to-end journey. Each association covers the structure supported by those steps. Use your own project material to establish terms. You can also [look up patterns by example](../guide/examples#patterns-by-example). Built-in matching works offline with no examples downloaded.
+Each story link identifies a specific commit in the corresponding example repository. The numbers in link labels identify steps in the report published at that commit. Each association covers the structure supported by those steps. Use your own project material to establish terms. You can also [look up patterns by example](../guide/examples#patterns-by-example). Built-in matching works offline with no examples downloaded.
 
 ### Request a quote {#request-quote}
 

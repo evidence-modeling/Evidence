@@ -2,7 +2,7 @@
 
 Electron desktop workspace for Fulfillment Modeling (履约建模法). Open a local `<project>/.evidence/model` directory, inspect its interactive story and canvas, and edit through the workspace runtime. The same saved model is the source for Git, delivery checks and authorized modeling tools.
 
-Current projects declare `storyFormat: 2` in `.evidence/model/model.json`. Before opening an older project, close its writers and run `evidence migrate --dry-run` in a copy. Resolve blockers and review the proposed changes before running `evidence migrate`. See [migration and rollback](../cli/README.md#migrate-an-older-model).
+The desktop app requires `storyFormat: 2` in `.evidence/model/model.json`. It cannot open or import an unversioned model or another story format. Use a [current-format project](../cli/README.md#model-requirements) or start from a built-in template.
 
 ## Run
 

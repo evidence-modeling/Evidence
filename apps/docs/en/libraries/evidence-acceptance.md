@@ -79,7 +79,7 @@ for (const check of iterateObligations(plan, { flowId, occurrenceId: 'direct-ord
 
 The [AcceptancePlan JSON Schema](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-acceptance-compiler/schemas/acceptance-plan.schema.json) describes the disk format. Do not cast the JSON to the in-memory type. `resolveFlow(plan, flowId)` returns a resolved flow, `resolveObligation(plan, id)` looks up a check, and `summarizeCoverage(plan)` summarizes coverage. `iterateObligations(plan)` yields every check; filter by `flowId`, `occurrenceId` or both. Trace a negative case by source flow, scene instance and step together. See the [optional Bruno handoff](../how-to/ai-coding-workflow) for request mapping.
 
-Readers in Python or other languages can call [`evidence inspect-plan`](../reference/cli#inspect-plan) for a transient view with complete steps and `data.obligations`. This example looks up facts without manually expanding prefixes or writing back to the plan. [Re-export](../reference/workspace-layout#migrate-an-existing-workspace) older publications from each revision’s model.
+Readers in Python or other languages can call [`evidence inspect-plan`](../reference/cli#inspect-plan) for a transient view with complete steps and `data.obligations`. This example looks up facts without manually expanding prefixes or writing back to the plan. [Re-export](../reference/workspace-layout#review-and-republish) stale publications from each revision’s model.
 
 ```py
 import json

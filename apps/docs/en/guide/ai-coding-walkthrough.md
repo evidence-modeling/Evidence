@@ -39,7 +39,7 @@ Use the procurement model to inspect the published expectations. For the full ap
 
 ### Step 1: Verify the Publication
 
-To reproduce the original publication, use the pinned CLI on that revision. These commands use the current CLI. If the procurement model uses an older format, start with `evidence migrate --dry-run` in a [working copy](./examples#sample-migration), resolve blockers and migrate first. From the current-format workspace root, run:
+Choose a [procurement workspace](./examples#open-an-example) that declares `storyFormat: 2`. Run the current CLI at its root:
 
 ```sh
 evidence check
@@ -50,7 +50,7 @@ evidence context 'direct-order#sign' --flow direct-order --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-`story verify` checks the direct-order example in the model. `export --verify` checks the publication. Neither contacts the test service. Follow `.evidence/INDEX.md` to the contract. For offline browsing, run `evidence export --docs` and open `.evidence/delivery/docs/index.html`. See [workspace migration](../reference/workspace-layout#migrate-an-existing-workspace) to rebuild older outputs.
+`story verify` checks the direct-order example in the model. `export --verify` checks the publication. Neither contacts the test service. Follow `.evidence/INDEX.md` to the contract. For offline browsing, run `evidence export --docs` and open `.evidence/delivery/docs/index.html`. See [review and republish](../reference/workspace-layout#review-and-republish) to rebuild the outputs.
 
 ### Step 2: Read the Two Signing Cases
 

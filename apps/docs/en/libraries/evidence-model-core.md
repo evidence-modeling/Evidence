@@ -39,10 +39,10 @@ Use `parseSourceDocument` for a single source object with `manifest.storyFormat:
 
 ```ts
 import { buildFmCheckReport, projectStoryFacts, resolveStoryTraces } from '@evidence/model-core';
-import { createPaymentStory, createProcurementModel } from '@evidence/model-core/testing';
+import { createPaymentSource, createProcurementModel } from '@evidence/model-core/testing';
 
 const model = createProcurementModel();
-model.stories.push(createPaymentStory()); // Set up a test fixture, not an editor write.
+model.stories.push(createPaymentSource()); // Set up a test fixture, not an editor write.
 const { report } = buildFmCheckReport({ model });
 const stories = resolveStoryTraces(model, report).map((trace) => projectStoryFacts(trace, model));
 console.log(report.consistent, report.complete, stories.length);
@@ -56,7 +56,7 @@ Without a scope, `complete` is `null`. `testExampleCount` counts declared story 
 - Canonical route addresses, scenario replay, dynamic What-If, and story drift from [`evidence-fulfillment`](/en/libraries/evidence-fulfillment).
 - CEL analysis, compilation, and example evaluation from [`evidence-cel`](/en/libraries/evidence-cel).
 
-There are no compatibility re-exports for these APIs. The `/testing` subpath still exposes `createProcurementModel`, `createPaymentStory`, and `createCapabilityModel`.
+There are no compatibility re-exports for these APIs. The `/testing` subpath still exposes `createProcurementModel`, `createPaymentSource`, and `createCapabilityModel`.
 
 ```sh
 pnpm nx run-many -t build,typecheck,lint,test -p evidence-model-core

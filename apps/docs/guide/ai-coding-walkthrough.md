@@ -39,7 +39,7 @@ covers:
 
 ### 第一步：核对发布产物
 
-复现原发布时，在原提交上使用案例指定的 CLI。以下命令使用当前 CLI；若采购模型还是旧格式，请先在[工作副本](./examples#sample-migration)中运行 `evidence migrate --dry-run`，解决阻断项后再迁移。进入当前格式的工作区根目录：
+先按[案例说明](./examples#open-an-example)选用声明 `storyFormat: 2` 的采购模型。在工作区根目录用当前 CLI 执行：
 
 ```sh
 evidence check
@@ -50,7 +50,7 @@ evidence context 'direct-order#sign' --flow direct-order --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-`story verify` 只在模型中验证直签示例，`export --verify` 核对发布物，都不请求测试服务。从 `.evidence/INDEX.md` 打开发布契约。需要离线浏览时，运行 `evidence export --docs` 并打开 `.evidence/delivery/docs/index.html`。重建旧发布物见[迁移说明](../reference/workspace-layout#迁移已有工作区)。
+`story verify` 只在模型中验证直签示例，`export --verify` 核对发布物，都不请求测试服务。从 `.evidence/INDEX.md` 打开发布契约。需要离线浏览时，运行 `evidence export --docs` 并打开 `.evidence/delivery/docs/index.html`。重建发布物见[核对并重新发布](../reference/workspace-layout#核对并重新发布)。
 
 ### 第二步：查阅两条签约用例
 

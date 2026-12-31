@@ -84,7 +84,7 @@ flowchart LR
 - **故事验证与异常推演**：在同一条故事里穿插叙述、操作和对其他故事的引用。点「验证流程」离线演练，按 `Shift+D` 切到工程视角，查看同一步的角色、数据来源和接口。点「还有其他情况」，推演缺少凭证或超时会影响哪些步骤。[故事与异常推演](https://evidence-modeling.github.io/Evidence/how-to/story-and-whatif)
 - **当事方、权益与能力**：同一主体可跨情境担任不同角色。读者可以是订阅买方，会员权益是领域资源，计算有效期不等于开通会员。拒绝名单也只填可发起调用的角色，不填计算器。[角色与故事操作](https://evidence-modeling.github.io/Evidence/reference/dsl-schema)
 - **CEL 派生与能力输出**：故事只填原始事实和必要的外部观察值。改动数量或单价后，回放按 CEL 规则重算总额，无须 AI 再填一次。`reference` 追溯上游字段，`capability-output` 记录外部能力结果。接口排除派生与能力输出入参，验收覆盖 HTTP 422 / 409、能力错误与规则 `counterexamples`。[锁定派生与能力输出](https://evidence-modeling.github.io/Evidence/how-to/cel-derivation)
-- **前后端交接与服务验收**。从 `.evidence/INDEX.md` 领取任务，按能力卡和业务调用说明实现。用 `evidence inspect-plan --summary` 查看验收规模，用 `evidence test` 验收服务。标准导出包含 HAL OpenAPI 3.1 契约。需要离线 Scalar 文档时用 `evidence export --docs`，需要 Bruno 回放时用 `--bruno`，两者都需要时用 `--all`。核验时沿用相同选项。桌面保存与 `evidence export --watch` 会同步发布物。[工作区布局与迁移](https://evidence-modeling.github.io/Evidence/reference/workspace-layout)
+- **前后端交接与服务验收**。从 `.evidence/INDEX.md` 领取任务，按能力卡和业务调用说明实现。用 `evidence inspect-plan --summary` 查看验收规模，用 `evidence test` 验收服务。标准导出包含 HAL OpenAPI 3.1 契约。需要离线 Scalar 文档时用 `evidence export --docs`，需要 Bruno 回放时用 `--bruno`，两者都需要时用 `--all`。核验时沿用相同选项。桌面保存与 `evidence export --watch` 会同步发布物。[工作区布局](https://evidence-modeling.github.io/Evidence/reference/workspace-layout)
 - **可选 OTLP / Langfuse 观测与 Promptfoo 评测**：默认关闭遥测，支持按 `gen_ai.conversation.id` 与 `evidence.turn.id` 追踪内置 Pi 用量和工具轨迹，将审阅撤回、撤销、覆盖等隐式反馈回流至 Promptfoo 评测套件。[可观测性说明](https://evidence-modeling.github.io/Evidence/how-to/observability)
 
 ---
@@ -127,9 +127,9 @@ evidence export
 evidence export --verify
 ```
 
-旧工作区请先关闭编辑器，在副本中运行 `evidence migrate --dry-run`。核对阻塞项和引用，确认可迁移后运行 `evidence migrate`，再执行上述检查。[迁移与回滚](apps/cli/README.md#migrate-an-older-model)
+CLI 和桌面端只接受在 `.evidence/model/model.json` 中声明 `storyFormat: 2` 的模型。每个 `.evidence/model/stories/story--<slug>.json` 文件保存一条带 `scenes` 的 `type: "story"` 故事。未声明版本或使用旧格式的模型无法打开或导入。
 
-新版工作区的 `.evidence/model/model.json` 标记 `storyFormat: 2`，每条故事保存在 `.evidence/model/stories/story--<slug>.json`。从列表复制故事 ID，用 `evidence story show <id> --json` 查看各幕和离线回放结果。`evidence story verify <id>` 只验证这条故事，不带 ID 时验证全部。修改模型后，运行 `evidence export` 重新生成交付物，用 `git diff` 审阅。完整导出在 `.evidence/stories/` 生成 `story.md` 和 `stories.json`（`stories` 数组），在 `.evidence/markdown.json` 记录导出范围和输入摘要。`evidence render` 从已发布的 JSON 重建 Markdown，`evidence render --report <stage>` 则从脱敏后的 JSON 重建单份报告。
+从列表复制故事 ID，用 `evidence story show <id> --json` 查看各幕和离线回放结果。`evidence story verify <id>` 只验证这条故事，不带 ID 时验证全部。修改模型后，运行 `evidence export` 重新生成交付物，用 `git diff` 审阅。完整导出在 `.evidence/stories/` 生成 `story.md` 和 `stories.json`（`stories` 数组），在 `.evidence/markdown.json` 记录导出范围和输入摘要。`evidence render` 从已发布的 JSON 重建 Markdown，`evidence render --report <stage>` 则从脱敏后的 JSON 重建单份报告。
 
 如果 `export --verify` 报告缺少已发布的 `openapi.json`，先用原模型完整导出。只有重建文件与上次发布记录的摘要一致，才会补回缺失的契约。若模型已变更，请从版本库恢复原契约，再审阅变更。
 
@@ -139,7 +139,7 @@ evidence export --verify
 
 在工作区 `.evidence/config.json` 的 `delivery.development` 中启用所需目标，再从工作区运行 `evidence export`。[可选开发产物](apps/docs/reference/workspace-layout.md#可选开发产物)
 
-按[采购演示](apps/docs/guide/examples.md#采购签约与场景回放)读取 `delivery/development/types/api.d.ts`，用 HTTP 或 MSW 回放 4,500 分的签约和禁止填写总价的 `422` 场景。类型来自 OpenAPI，同一版验收计划提供流程和样例事实。接入真实服务时停止回放，切换地址和身份。带 `X-Evidence-Mock: 1` 的响应不能通过服务验收。旧计划即使不开启生成也需[完整重导出](apps/docs/reference/workspace-layout.md#迁移已有工作区)。
+按[采购演示](apps/docs/guide/examples.md#采购签约与场景回放)读取 `delivery/development/types/api.d.ts`，用 HTTP 或 MSW 回放 4,500 分的签约和禁止填写总价的 `422` 场景。类型来自 OpenAPI，同一版验收计划提供流程和样例事实。接入真实服务时停止回放，切换地址和身份。带 `X-Evidence-Mock: 1` 的响应不能通过服务验收。旧计划即使不开启生成也需[完整重导出](apps/docs/reference/workspace-layout.md#核对并重新发布)。
 
 ### 运行 HTTP 黑盒验收
 
@@ -181,7 +181,7 @@ evidence export --verify
 | **L2 · 时间窗**                     | [场地预订与阶梯退改](https://github.com/evidence-modeling/example-venue-booking-cancellation)                                  | 按 72 / 24 小时阶梯退押金，已核销拒绝取消，超售后升级并赔付差价。                                                                                        |
 | **L2 · 一对多**                     | [研发敏捷迭代交付](https://github.com/evidence-modeling/example-sprint-delivery)                                               | 认领一次清单后逐条登记并去重核验多个用户故事                                                                                                             |
 | **L2 · 多对一**                     | [销售绩效协议](https://github.com/evidence-modeling/example-performance-agreement)                                             | 一份大客户签约凭证同时核销季度和年度销售 KPI；复核前禁止锁账（HTTP 409）                                                                                 |
-| **L2 · 规则反例**                   | [官网改版设计与源文件交付](https://github.com/evidence-modeling/example-network)                                               | 沿 17 步旅程核对定金、定稿和尾款的前置条件，以及两轮免费大改的次数限制。                                                                                 |
+| **L2 · 规则反例**                   | [官网改版设计与源文件交付](https://github.com/evidence-modeling/example-network)                                               | 沿 17 步故事核对定金、定稿和尾款的前置条件，以及两轮免费大改的次数限制。                                                                                 |
 | **L2 · 周期计费**                   | [SaaS 周期用量计费](https://github.com/evidence-modeling/example-saas-usage-billing)                                           | 多笔用量按账期核销，超额分档计价，欠费冻结与补缴恢复。                                                                                                   |
 | **L3 · 凭证核验**                   | [保险理赔与复议](https://github.com/evidence-modeling/example-insurance-claim)                                                 | 核对报案、定损与费用票据，按免赔额、比例和上限赔付，支持拒赔后补件复议。                                                                                 |
 | **L3 · 多协议出版协作与凭证角色化** | [内容专栏订阅与多协议出版协作](https://github.com/evidence-modeling/example-column-subscription)                               | 统一 `role.payment-proof` 经 `plays_role` 接入第三方代付与预付费扣款双渠道；覆盖 `pre_contract` 立项门槛、跨合同版税结算、编辑目标驳回与断更退赔递归边界 |

@@ -48,7 +48,7 @@ Check the object, role, HTTP method and path bound to each step, including the c
 
 ### Trace a read back to delivery
 
-In a [working copy](../guide/examples#sample-migration) of the [video VIP example](https://github.com/evidence-modeling/example-video-vip-membership), choose **购买并开通 VIP，到期拒绝播放** in **故事导航**. Press `Shift+D` and select **到期时拒绝播放**.
+In a [working copy](../guide/examples#open-an-example) of the [video VIP example](https://github.com/evidence-modeling/example-video-vip-membership), choose **购买并开通 VIP，到期拒绝播放** in **故事导航**. Press `Shift+D` and select **到期时拒绝播放**.
 
 - Open **查看依据** and check the actor, role, video, membership and business time. Follow the source to the exact occurrence. Playing a role does not establish an active membership.
 - Trace the membership write to its request, calculator outputs and receipt. `uses` selects facts; `basedOn` identifies the request being fulfilled. Activation completes the promise. Playback needs no new receipt. In the engineering companion graph, hover over or select an object to inspect players, references, capability dependencies and delivery links in its schema preview.

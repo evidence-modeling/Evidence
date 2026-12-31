@@ -16,7 +16,7 @@ covers:
 
 # Module 1: Schema Contracts & Workspace IO
 
-At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax and deterministic persistence for `.evidence/` workspaces. The loaded `DomainModelDocument` includes execution indexes and cannot be saved verbatim as source.
+At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax and deterministic persistence for `.evidence/` workspaces. The loaded `DomainModelDocument` keeps the original scenes in `stories`. Execution indexes are derived on demand, not stored in the document.
 
 - **Source Packages**: [`libs/evidence-schema`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema), [`libs/evidence-model-io`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-model-io)
 - **Runtime Boundary**: `evidence-schema` is `platform:universal` (zero Node or DOM dependencies); `evidence-model-io` is `platform:node`, isolating filesystem discovery, symlink checks, and atomic writes.
@@ -42,7 +42,7 @@ At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax an
    - `VALUE_TYPE_NAMES` lists FM types. `@evidence/delivery-contracts` maps them to `HTTP_VALUE_SCHEMAS`.
    - Canonical JSON uses `prettyCanonicalJson` and `compactCanonicalJson`. Import `JsonPatchSchema` (RFC 6902) from `@evidence/model-session/contracts`.
 2. **L1 Model AST (`model/`)**
-   - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, and `entryContextRefs`. Workspace sources also require `storyFormat: 2`. Older formats need [explicit migration](../reference/workspace-layout#migrate-an-existing-workspace).
+   - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, `entryContextRefs`, and the required `storyFormat: 2`.
    - `EntityASTSchema`, `RelationshipASTSchema` and `RuleASTSchema` define entities, relationships and rules. [`StorySchema`](../reference/dsl-schema) defines one authored story; `StoryCatalogSchema` checks the array. Business composition, domain, fulfillment and query indexes are execution projections, not separate sources.
 3. **Queries and two-stage validation (`@evidence/model-core`)**
    - `DomainModelDocumentSyntaxSchema` from `@evidence/schema` rejects unknown keys (`.strict()`);

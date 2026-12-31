@@ -42,7 +42,8 @@ Runtime editor session; Runtime owns workspace writes and delivery publication.
 
 ## Published workspace files
 
-The model manifest `.evidence/model/model.json` declares `storyFormat: 2`.
+The model manifest `.evidence/model/model.json` must declare `storyFormat: 2`.
+Missing or different versions are rejected.
 The adapter stores each authored `Story` as
 `.evidence/model/stories/story--<slug>.json` with `type: "story"` and an
 ordered `scenes` array. Each scene has a title, an ID and `steps`. Narrative,
@@ -56,21 +57,11 @@ are generated, not model inputs. `evidence story list --json` instead returns
 an array directly. `evidence story verify` checks the saved stories offline;
 `evidence test --target "$TEST_URL"` checks the running service.
 
-### Migrating story sources
+### Story identity
 
-Close other writers. On a copy of the workspace run `evidence migrate --dry-run`
-before opening the model. The importer checks unversioned `business-stories/`,
-`domain-stories/` and `fulfillment-stories/` sources, as well as older archives
-with step-based `stories/`, `read-stories/` or `journeys/`. A mixed layout,
-unversioned scene files or unresolved bindings can block migration. Never
-rename files or set the format marker as a substitute for conversion.
-
-Review file changes, story IDs, rules, cases and references. When the preview
-is clear, `evidence migrate` backs up the old sources, switches the model and
-regenerates delivery. Run `evidence check` and `evidence export --verify`.
-`evidence migrate --rollback` restores the previous model, not its publication,
-and refuses to overwrite subsequent model edits. Keep the matching original
-artifacts or regenerate them with the matching CLI.
+Optional `composition` on a story specifies how to assemble a replay. It does
+not create another source or identifier. Use the same `kind: "story"` protocol
+reference for a story with or without `composition`.
 
 ### Reading a publication
 
@@ -99,8 +90,8 @@ paths. `evidence render --workspace <dir>` rebuilds managed Markdown offline,
 including the navigation blocks. `evidence render --workspace <dir> --report <stage>`
 reads the redacted JSON for one saved run and writes that report's Markdown.
 Use `evidence export --verify` to check the publication against the saved model.
-See [migrating an existing workspace](../apps/docs/en/reference/workspace-layout.md#migrate-an-existing-workspace)
-when updating older publications.
+See [review and republish](../apps/docs/en/reference/workspace-layout.md#review-and-republish)
+for updating generated artifacts and handling local edits.
 
 ## Desktop canvas and playback
 

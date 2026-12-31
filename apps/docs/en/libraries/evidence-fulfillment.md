@@ -30,11 +30,11 @@ OpenAPI and HAL projection live in [`evidence-api`](/en/libraries/evidence-api);
 
 ```ts
 import { buildRouteAddresses, evaluateScenario } from '@evidence/fulfillment';
-import { createPaymentStory, createProcurementModel } from '@evidence/model-core/testing';
+import { createPaymentSource, createProcurementModel } from '@evidence/model-core/testing';
 
 const model = createProcurementModel();
-const story = createPaymentStory();
-model.stories.push(story); // In-memory execution fixture only, not a source edit.
+const story = createPaymentSource();
+model.stories.push(story);
 const routes = buildRouteAddresses(model);
 const steps = evaluateScenario(model, story.id);
 ```

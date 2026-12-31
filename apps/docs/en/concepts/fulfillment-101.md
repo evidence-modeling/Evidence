@@ -122,7 +122,7 @@ Core business agreements (subscriptions, orders) often depend on supporting paym
 
 Instead, invert the dependency: declare a `role.evidence` slot inside the core contract and let upstream moment confirmations fulfill it via `Evidence --plays_role--> role.evidence`.
 
-### `plays_role` in stories and on the canvas {#fulfillment-stories-canvas-boundaries-for-plays-role}
+### `plays_role` in stories and on the canvas
 
 Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone business actions. The current fulfillment workflow represents them as follows:
 

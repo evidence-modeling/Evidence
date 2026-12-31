@@ -38,7 +38,7 @@ pnpm nx build cli
 
 ### 找不到示例工作区或版本不匹配
 
-从[案例索引](../guide/examples)选择并克隆案例仓库，打开包含 `.evidence/` 的目录。如需复现指定版本，在案例仓库中检出对应的提交。
+从[案例索引](../guide/examples#open-an-example)选择并克隆仓库，在包含 `.evidence/` 的目录运行 `evidence check`。若工作区未声明 `storyFormat: 2` 或故事源格式不符，请另选当前格式的提交。仅补版本号不能改变源文件格式。
 
 ## 模型检查、导出与故事报告
 
@@ -53,7 +53,7 @@ pnpm nx build cli
 
 ### 5. 案例中的故事报告已过期
 
-复现锁定的案例时使用该仓库指定的 CLI。当前格式或[已迁移的工作副本](../guide/examples#sample-migration)可在工作区根目录运行 `evidence story --export`，只刷新 Markdown 报告。要同步 `.evidence/stories/story.md`、`.evidence/stories/stories.json`、契约和验收计划，运行 `evidence export`，再用相同选项执行 `evidence export --verify`。这两步都不验收运行中的服务。
+在[当前格式的工作副本](../guide/examples#open-an-example)根目录运行 `evidence story --export`，只刷新 Markdown 报告。要同步 `.evidence/stories/story.md`、`.evidence/stories/stories.json`、契约和验收计划，运行 `evidence export`，再用相同选项执行 `evidence export --verify`。这两步都不验收运行中的服务。
 
 ### 6. 画布可以保存模型，但无法通过 API 阶段门禁
 
@@ -98,4 +98,4 @@ pnpm nx build cli
 
 ### 13. `evidence export --watch` 或桌面自动同步提示外部修改保护
 
-审阅冲突文件和重新发布的步骤见[工作区迁移](../reference/workspace-layout#迁移已有工作区)。HTTP 检查失败时，先按流程和调用实例定位卡片，再查 `.evidence/delivery/implementation/triage.json`。
+审阅冲突文件和重新发布的步骤见[核对并重新发布](../reference/workspace-layout#核对并重新发布)。HTTP 检查失败时，先按流程和调用实例定位卡片，再查 `.evidence/delivery/implementation/triage.json`。

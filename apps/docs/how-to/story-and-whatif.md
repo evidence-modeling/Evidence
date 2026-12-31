@@ -48,7 +48,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 
 ### 从一次读取追到交付
 
-在[在线视频会员示例](https://github.com/evidence-modeling/example-video-vip-membership)的[工作副本](../guide/examples#sample-migration)中，从「故事导航」选择「购买并开通 VIP，到期拒绝播放」，按 `Shift+D`，选中「到期时拒绝播放」。
+在[在线视频会员示例](https://github.com/evidence-modeling/example-video-vip-membership)的[工作副本](../guide/examples#open-an-example)中，从「故事导航」选择「购买并开通 VIP，到期拒绝播放」，按 `Shift+D`，选中「到期时拒绝播放」。
 
 - 点「查看依据」，核对主体、角色、目标影片、VIP 资格和业务时点。按来源定位到这一次调用。扮演角色并不能证明会员资格有效。
 - 顺着资格写入查开通申请、计算器输出和开通回执。`uses` 取本次引用的事实，`basedOn` 表明回执履行哪笔申请。回执确认开通，后续播放不再签发凭证。在工程视角的伴随四色图中，悬停或选中对象可在 Schema 预览核对角色扮演、业务引用、能力依赖和交付关联。

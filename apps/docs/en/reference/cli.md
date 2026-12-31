@@ -16,7 +16,7 @@ covers:
 
 After [installing the CLI from npm](../guide/installation), run `evidence --help` and `evidence --version`. To use a built CLI from the Evidence source root, substitute `pnpm evidence` and pass `--workspace` explicitly.
 
-Examples use an installed CLI. Run each command from the workspace root or pass `--workspace` with the directory that contains `.evidence/`. Use `evidence inspect --json` to find context IDs and `evidence story list --json` for story IDs. Commands using procurement or membership IDs assume the corresponding model from the [example index](../guide/examples).
+Examples use the current CLI. The manifest at `.evidence/model/model.json` must declare `storyFormat: 2`; other formats cannot be imported. Run each command from the workspace root or pass `--workspace` with the directory that contains `.evidence/`. Use `evidence inspect --json` to find context IDs and `evidence story list --json` for story IDs. Commands using procurement or membership IDs assume the corresponding model from the [example index](../guide/examples).
 
 ## Global Options
 
@@ -33,7 +33,6 @@ Examples use an installed CLI. Run each command from the workspace root or pass 
 | ---------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `init`                 | `--name <name>`, `--no-github`                                                               | Initialize `.evidence/` in an existing directory (fails if already initialized).           |
 | `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                                            | Run in-memory static model consistency and scoped responsibility checks.                   |
-| `migrate`              | `--dry-run` or `--rollback`, optional `--json`                                               | [Preview, migrate or roll back story sources](#migrate).                                   |
 | `story`                | `list`, `show <id>`, `verify [id]`; `--format markdown\|json\|text`, `--compact`, `--export` | [List, inspect or verify stories offline](#story).                                         |
 | `test`                 | See [`test`](#test)                                                                          | Execute the published acceptance plan against `--target`.                                  |
 | `verify <stage>`       | See [`verify`](#verify)                                                                      | Run formal verification and write applicable reports.                                      |
@@ -115,25 +114,6 @@ evidence check --scope "$CONTEXT_ID"
 
 ---
 
-## `migrate`
-
-Stop other workspace writers and make a separate backup. From the workspace root, preview the conversion and review `files`, `stories`, `rules`, `cases`, `references` and `issues` with the model owner before running the second command.
-
-```sh
-evidence migrate --dry-run --json
-evidence migrate
-evidence check
-evidence export --verify
-```
-
-`deliveryImpact` projects the original sources and the converted candidate under the same current delivery policy. Review the before/after counts, digests and added, removed or changed keys for OpenAPI methods and paths, request, response and shared schemas, access grants, positive and negative HTTP acceptance steps, Bruno files and observed rule results. Differences and projection errors block migration before backup. An empty result does not prove a rule ran. This check does not verify a historical release or run live HTTP tests.
-
-`--dry-run` writes nothing. `preview` means the conversion is ready; `current` means the model is already current. `migrated` means the CLI switched to `storyFormat: 2` and regenerated delivery. `blocked` exits `1`; resolve the reported issues rather than changing the marker by hand.
-
-`evidence migrate --rollback` restores the model from the migration backup and reports `rolled_back` on success. It cannot be combined with `--dry-run` and does not restore old deliverables. See [workspace migration](./workspace-layout#migrate-an-existing-workspace) for supported inputs, backup location and rollback guards.
-
----
-
 ## `story`
 
 List stories, then set `STORY_ID` to a complete returned `id`. You can use `--flow <id>` instead of a positional ID, never both. `list` takes no ID.
@@ -167,7 +147,7 @@ If an issuance step offers `missing_evidence`, select it to see what depends on 
 
 In `evidence story show <id> --json`, inspect `replay.steps[].bindings[]`. Use `operationId`, `method` and `path` to identify the operation, `use` to check its role, scope and source, and `pointer` to locate it in OpenAPI. One path may have several distinct uses. Do not take just the first one, merge permissions or infer a route when there is no binding.
 
-Set `action: "read"` in the step’s `operation`, with `cardinality: "one"` for an item or `"many"` for a collection. A create step never adds a collection query. See [query steps](./dsl-schema#query-steps-in-either-system-story).
+Set `action: "read"` in the step’s `operation`, with `cardinality: "one"` for an item or `"many"` for a collection. A create step never adds a collection query. See [query steps](./dsl-schema#query-steps).
 
 If `API_CONTRACT_STORY_REMOVED` blocks export, run `evidence diff --review-removals` in the workspace. Review each method and path, then use `evidence export --confirm-removal <digest>` to retire them or `evidence export --deprecate-removed <ISO-date>` to retain deprecated operations with `Deprecation` and `Sunset` headers. HAL omits those actions.
 

@@ -20,45 +20,13 @@ own binary, including on other platforms, set `EVIDENCE_OASDIFF_BIN` to an oasdi
 
 From a directory containing `.evidence/model/`, run `evidence check`, `evidence story list`, `evidence story verify` and `evidence export`. The desktop app can save a project from a built-in template. The [example index](https://evidence-modeling.github.io/Evidence/en/guide/examples) links to public models and the full application repositories.
 
-## Migrate an older model
+## Model requirements
 
-Current workspaces use `storyFormat: 2` in `.evidence/model/model.json` and one
-`.evidence/model/stories/story--<slug>.json` per authored story. Use the story’s
-`id`, not its filename, to select it. Opening, checking or exporting an older
-model does not migrate it. Keep a copy and close other writers first.
-
-```sh
-evidence migrate --dry-run --json
-```
-
-Review `status`, `issues`, changed files, stories, rules, counterexamples and
-review references. `deliveryImpact` compares both sources under the current
-export policy: OpenAPI operations and schemas, access grants, positive and
-negative HTTP steps, Bruno files and observed rule results. Each row lists
-counts, digests and added, removed or changed keys. Differences or projection
-errors block migration before backup. This is not a comparison against a
-previously published release or a live HTTP test. Preview does not write.
-The importer checks unversioned
-models with separate story directories and older archives with top-level
-steps, read stories or journeys. Mixed formats, unmarked scene files and
-ambiguous bindings can block migration. Resolve blockers in the original
-format and repeat the preview; do not just set the manifest version.
-
-For `preview`, migrate the copy and review the regenerated artifacts. `current`
-means no migration is needed. A `blocked` report exits with status 1.
-
-```sh
-evidence migrate
-evidence check
-evidence export --verify
-```
-
-Keep the reported backup (`.evidence/model/.model.backup-stories-v1.json`)
-private. `evidence migrate --rollback` restores the prior model sources only
-if the backup matches the migrated revision. It
-refuses to overwrite later model edits. Restore the matching publication
-separately or regenerate it with the original toolchain. `--rollback` and
-`--dry-run` are mutually exclusive.
+The CLI requires `storyFormat: 2` in `.evidence/model/model.json`. It rejects
+unversioned models and other story formats. Each
+`.evidence/model/stories/story--<slug>.json` holds one `type: "story"` object
+with ordered `scenes`. Use the story’s `id`, not its filename, to select it.
+Optional `composition` settings configure replay without creating another ID.
 
 ## Edit a project
 
@@ -156,8 +124,8 @@ Scalar assets. `evidence export --bruno` adds the collection, mapping and
 both. Repeat the same flags for `--verify`, or set `delivery.docs` and
 `delivery.bruno` in `.evidence/config.json` for desktop, watch and CI.
 Unselected managed extras are retired on export if unchanged.
-See [workspace migration](https://evidence-modeling.github.io/Evidence/en/reference/workspace-layout#migrate-an-existing-workspace)
-for upgrading existing releases and preserving local edits.
+See [review and republish](https://evidence-modeling.github.io/Evidence/en/reference/workspace-layout#review-and-republish)
+for updating a publication while preserving local edits.
 
 The frontend view identifies caller inputs, role-specific readable results and
 next actions. Check the current HAL links before offering an action. Keep UI

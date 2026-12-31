@@ -65,8 +65,8 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 ### 3.1 Model Loading & Projection Core (`@evidence/api`)
 
 - **Loading & Validation**: `loadModel(modelDirectory, checkReport?)` (detects concurrent disk edits via `SOURCE_CHANGED`), `loadModelFromDocument(document, options?)`, `digestBytes`, `assertOpenApiContract`, `reviewExamplesOf`, `diagnosticToJson`, `hasErrors`, `hasContractErrors`.
-- **Projection & Contracts**: `buildProjection({ index, policy })`, `buildDelivery(document, policy?)`, `buildDeliveryRoutes`, `resolveEffectiveRoutes`, `allowedCallerRoleRefs`, `bindStoryFlowsToRoutes`, `bindReadStories`, `canonicalJson`.
-- **Story bindings**: `bindStoryFlowsToRoutes` and `bindReadStories` consume derived execution and query indexes. Sources declare only `create`, `read`, `update` or `delete`. Resolve issuance from `objectRef`, item versus collection from `cardinality` and patch versus replacement from `mode`. Check each occurrence’s role and scope in `operationUses`; a path does not imply authorization.
+- **Projection & Contracts**: `buildProjection({ index, policy })`, `buildDelivery(document, policy?)`, `buildDeliveryRoutes`, `resolveEffectiveRoutes`, `allowedCallerRoleRefs`, `bindStoryFlowsToRoutes`, `bindQueryPrograms`, `canonicalJson`.
+- **Story bindings**: `bindStoryFlowsToRoutes` and `bindQueryPrograms` consume derived execution and query indexes. Sources declare only `create`, `read`, `update` or `delete`. Resolve issuance from `objectRef`, item versus collection from `cardinality` and patch versus replacement from `mode`. Check each occurrence’s role and scope in `operationUses`; a path does not imply authorization.
 
 ### 3.2 Topology, sync and release
 
@@ -81,7 +81,7 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 
 ### 3.4 Browser-Safe & Testing Subpaths
 
-- **`@evidence/api/delivery` (`surface:browser-safe`)**: Exports pure in-memory helpers (`buildDeliveryRoutes`, `buildDeliveryContract`, `resolveEffectiveRoutes`, `fieldFor`, `bindStoryFlowsToRoutes`, `bindReadStories`, `itemResponseSchemaOf`, `weaveHypermedia`, `HAL_MEDIA_TYPE`, `EVIDENCE_CURIE`, `buildApiNetwork`, `indexApiNetwork`, `API_NETWORK_DIAGNOSTIC_CODES`, `parseResponsePath`, `compareText`).
+- **`@evidence/api/delivery` (`surface:browser-safe`)**: Exports pure in-memory helpers (`buildDeliveryRoutes`, `buildDeliveryContract`, `resolveEffectiveRoutes`, `fieldFor`, `bindStoryFlowsToRoutes`, `bindQueryPrograms`, `itemResponseSchemaOf`, `weaveHypermedia`, `HAL_MEDIA_TYPE`, `EVIDENCE_CURIE`, `buildApiNetwork`, `indexApiNetwork`, `API_NETWORK_DIAGNOSTIC_CODES`, `parseResponsePath`, `compareText`).
 - **`@evidence/api/testing`**: Exports shared contract and projection fixtures for cross-library tests.
 
 ## 4. Common Errors & Diagnostics

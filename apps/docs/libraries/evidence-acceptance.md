@@ -79,7 +79,7 @@ for (const check of iterateObligations(plan, { flowId, occurrenceId: 'direct-ord
 
 [AcceptancePlan JSON Schema](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-acceptance-compiler/schemas/acceptance-plan.schema.json) 描述磁盘格式。不要把 JSON 强制转换为内存类型。`resolveFlow(plan, flowId)` 返回解析后的流程，`resolveObligation(plan, id)` 按 ID 查检查，`summarizeCoverage(plan)` 汇总覆盖。`iterateObligations(plan)` 枚举全部检查，也可传 `flowId`、`occurrenceId` 或二者。定位反例时同时核对来源流程、幕实例和步骤。请求映射见[可选 Bruno 交接](../how-to/ai-coding-workflow)。
 
-Python 等外部工具可调用 [`evidence inspect-plan`](../reference/cli#inspect-plan)，直接读取临时视图中的完整步骤和 `data.obligations`。以下示例按引用读取样例事实，不手工展开前置，也不写回计划。旧产物须用对应版本的模型[重新导出](../reference/workspace-layout#迁移已有工作区)。
+Python 等外部工具可调用 [`evidence inspect-plan`](../reference/cli#inspect-plan)，直接读取临时视图中的完整步骤和 `data.obligations`。以下示例按引用读取样例事实，不手工展开前置，也不写回计划。产物过期时须从对应的模型[重新导出](../reference/workspace-layout#核对并重新发布)。
 
 ```py
 import json

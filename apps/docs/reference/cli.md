@@ -16,7 +16,7 @@ covers:
 
 通过 [npm 安装 CLI](../guide/installation) 后，可运行 `evidence --help` 和 `evidence --version`。从 Evidence 源码根目录使用构建后的 CLI 时，将 `evidence` 换成 `pnpm evidence`，并显式传入 `--workspace`。
 
-下文使用已安装的 CLI。在工作区根目录运行，或用 `--workspace` 指向包含 `.evidence/` 的目录。用 `evidence inspect --json` 查上下文 ID，用 `evidence story list --json` 查故事 ID。涉及采购或会员 ID 的命令使用[案例索引](../guide/examples)中的对应模型。
+下文使用当前 CLI。模型清单 `.evidence/model/model.json` 必须声明 `storyFormat: 2`，其他格式不能导入。在工作区根目录运行，或用 `--workspace` 指向包含 `.evidence/` 的目录。用 `evidence inspect --json` 查上下文 ID，用 `evidence story list --json` 查故事 ID。涉及采购或会员 ID 的命令使用[案例索引](../guide/examples)中的对应模型。
 
 ## 全局选项
 
@@ -33,7 +33,6 @@ covers:
 | ---------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `init`                 | `--name <name>`、`--no-github`                                                               | 在现有空目录初始化 `.evidence/` 工作区（若目录已初始化则报错）。      |
 | `check`                | `--scope <id>`（可重复）、`--json`、`--strict`                                               | 内存中运行静态模型一致性与指定上下文责任范围检查。                    |
-| `migrate`              | `--dry-run` 或 `--rollback`，可加 `--json`                                                   | [预览、迁移或回退故事源格式](#migrate)。                              |
 | `story`                | `list`、`show <id>`、`verify [id]`；`--format markdown\|json\|text`、`--compact`、`--export` | [列出、查看或离线验证故事](#story)。                                  |
 | `test`                 | 详见 [`test`](#test)                                                                         | 对运行中的服务执行已发布的验收计划。                                  |
 | `verify <stage>`       | 详见 [`verify`](#verify)                                                                     | 运行正式验证并写出适用的报告。                                        |
@@ -115,25 +114,6 @@ evidence check --scope "$CONTEXT_ID"
 
 ---
 
-## `migrate`
-
-先关闭工作区的其他写入程序，保留独立备份。在工作区根预览，检查 `files`、`stories`、`rules`、`cases`、`references` 和 `issues`。与维护者核对无误后再执行第二行。
-
-```sh
-evidence migrate --dry-run --json
-evidence migrate
-evidence check
-evidence export --verify
-```
-
-`deliveryImpact` 在同一份当前交付配置下，对照旧源和转换后的候选模型。逐项查看 OpenAPI 动词与路径、请求和响应及共享 Schema、授权矩阵、正负 HTTP 验收步骤、Bruno 文件和实际观测到的规则结果。每项列出前后数量、摘要及新增、移除、变化的标识。出现差异或投影失败会在写备份前阻断。零条结果不代表规则已执行；这也不代替原版本发布物复验或真实 HTTP 验收。
-
-`--dry-run` 不写文件。`preview` 表示可迁移，`current` 表示已是当前格式。`migrated` 表示模型已切换到 `storyFormat: 2`，并已重新生成交付物。`blocked` 退出 `1`，请按报告修复，不要手改格式标记。
-
-`evidence migrate --rollback` 按原备份回退模型，成功返回 `rolled_back`。不能与 `--dry-run` 合用，也不会恢复旧版交付物。适用范围、备份路径和回退条件见[工作区迁移](./workspace-layout#迁移已有工作区)。
-
----
-
 ## `story`
 
 先列出故事，把返回的完整 `id` 赋给 `STORY_ID`。用 `--flow <id>` 可以代替位置参数，不能同时传两者。`list` 不接受 ID。
@@ -167,7 +147,7 @@ evidence story simulate "$STORY_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" -
 
 在 `evidence story show <id> --json` 的 `replay.steps[].bindings[]` 中，按 `operationId`、`method` 和 `path` 定位接口，按 `use` 核对该次操作的角色、范围和来源。`pointer` 指向 OpenAPI 中的操作。相同路径可能有多条使用依据；不要只取第一条或合并权限。没有绑定不表示可以自行推断路由。
 
-在故事步骤的 `operation` 中显式写 `action: "read"`，用 `cardinality: "one"` 读取单项或 `"many"` 列举集合。创建操作不会补写集合查询。参见[查询步骤](./dsl-schema#两类系统故事的查阅步骤)。
+在故事步骤的 `operation` 中显式写 `action: "read"`，用 `cardinality: "one"` 读取单项或 `"many"` 列举集合。创建操作不会补写集合查询。参见[查询步骤](./dsl-schema#query-steps)。
 
 若导出遇到 `API_CONTRACT_STORY_REMOVED`，先在工作区运行 `evidence diff --review-removals`，逐项核对方法和路径。执行 `evidence export --confirm-removal <digest>` 可确认本次下线。需要过渡期时，用 `evidence export --deprecate-removed <ISO日期>` 保留标记为废弃的操作及 `Deprecation`、`Sunset` 响应头，HAL 不再提供对应动作。
 

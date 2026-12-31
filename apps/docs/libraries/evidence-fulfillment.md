@@ -30,11 +30,11 @@ OpenAPI 与 HAL 投影由 [`evidence-api`](/libraries/evidence-api) 负责，与
 
 ```ts
 import { buildRouteAddresses, evaluateScenario } from '@evidence/fulfillment';
-import { createPaymentStory, createProcurementModel } from '@evidence/model-core/testing';
+import { createPaymentSource, createProcurementModel } from '@evidence/model-core/testing';
 
 const model = createProcurementModel();
-const story = createPaymentStory();
-model.stories.push(story); // 仅组装内存测试用的执行索引，不写故事源。
+const story = createPaymentSource();
+model.stories.push(story);
 const routes = buildRouteAddresses(model);
 const steps = evaluateScenario(model, story.id);
 ```

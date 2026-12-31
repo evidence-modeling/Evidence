@@ -12,7 +12,7 @@ covers:
   - libs/evidence-runtime/src/modeling/workbench.ts
 ---
 
-# Draft and revise a story from source material {#draft-business-and-system-stories-from-source-material}
+# Draft and revise a story from source material
 
 Describe a transaction or import material on the dashboard. When online with [AI configured](./ai-and-mcp), **整理成业务故事** sends the text to AI and the workbench saves the first draft locally. When offline, unconfigured or unable to read configuration, **带入工作台** opens the text without sending it. You can configure AI or retry loading its settings. `Cmd/Ctrl+Enter` follows the displayed action and is inactive while settings load.
 

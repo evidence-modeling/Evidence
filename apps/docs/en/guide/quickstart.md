@@ -21,7 +21,7 @@ covers:
 
 ## Check and export an existing workspace
 
-Open a terminal in the directory containing `.evidence/model/`, such as the project you just saved. For an older example, [migrate a working copy](./examples#sample-migration) first.
+Open a terminal in the directory containing `.evidence/model/`, such as the project you just saved. For a public example, [check the model format](./examples#open-an-example) first.
 
 ```sh
 evidence --version

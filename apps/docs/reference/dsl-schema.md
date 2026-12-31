@@ -109,9 +109,9 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 | `precondition` | 409         | `guard.rejected`      |
 | `invariant`    | 409         | `invariant.violated`  |
 
-## 5. 故事（`stories/story--<slug>.json`） {#\_5-业务故事-business-stories-business-story-slug-json}
+## 5. 故事（`stories/story--<slug>.json`） {#[object Object][n]}}
 
-工作区的 `model.json` 必须有 `storyFormat: 2`。每个源文件保存一个 `type: "story"` 对象，必填 `id`、`title`、`inputs`（输入名到实体引用的映射，无输入写 `{}`）和 `scenes`。可选的 `provenance` 为 `simulation` 或 `record`，不能据此判定事实已核实或验收已通过。旧工作区请先[预览迁移](./workspace-layout#迁移已有工作区)，不要只补版本号。
+工作区的 `model.json` 必须有 `storyFormat: 2`。每个源文件保存一个 `type: "story"` 对象，必填 `id`、`title`、`inputs`（输入名到实体引用的映射，无输入写 `{}`）和 `scenes`。可选的 `provenance` 为 `simulation` 或 `record`，不能据此判定事实已核实或验收已通过。
 
 例如 `.evidence/model/stories/story--choose-event.json`。将下例的 UUID 换成模型中的领域上下文、活动聚合根和访客角色；活动的 `access` 需允许公开列举（`list`）。
 
@@ -149,13 +149,13 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 - 每个故事至少有一幕，每幕有唯一 `id`、`title` 和非空的 `steps`。幕和步骤 ID 符合 `^[a-z0-9][a-z0-9._-]*$`。步骤 ID 在整条故事内唯一，不能以 `input.` 开头。移动或改写同一步时保留 ID，以免反例和审阅引用失效。
 - 一幕可混排 `narrative`（原话 `text`）、`operation`（对对象执行操作）和 `reference`（引用另一条故事）。叙述不会签发凭证或产生请求。只在复用时引用，例如 `{ "kind": "reference", "id": "outing", "storyRef": "story.choose-event", "bindings": {} }`。引用不能形成环。
 - `bindings` 为被引用故事的各项输入绑定实例，如 `input.item` 或先前调用的 `publish#created`（调用步骤 ID 加被调步骤 ID）。只能绑定类型匹配的单实例输出，不能用列表。`overrides` 仅调整这次调用，修改共用步骤请编辑原故事。
-- 可选的 `composition` 用于演练装配。`rootStoryRef` 指定起点，`prerequisites` 可按执行顺序列出不重复的前置故事 ID。`prerequisiteBindings` 替换前置，`roleBindings` 指定履约委托。`NEEDS_REBIND` 表示要先修复绑定。
+- 故事的可选字段 `composition` 配置演练装配，不另设 ID。`rootStoryRef` 指定起点，`prerequisites` 可按执行顺序列出不重复的前置故事 ID。`prerequisiteBindings` 替换前置，`roleBindings` 指定履约委托。`NEEDS_REBIND` 表示要先修复绑定。
 - `prerequisiteBindings[].targetRef` 选择根故事的前置键（优先 `alias`，否则用 `storyId`），也可用 `storyId#前置键` 选择深层前置。每项至少填写 `providerStoryId`、`stepId` 或 `instanceOverrides` 之一，分别用于切换提供方、调整截止步骤或配置演练。替换保留引用前缀；不能重复绑定同一目标或改写 `forkedFrom`。
 - `roleBindings` 每项填写 `slotStepRef`、`providerStoryId`、`returnStepId` 和 `inputBindings`，将履行故事的入参绑定到前序事实。返回凭证必须通过 `plays_role` 扮演槽位角色；可用 `alias` 隔离重复调用。须绑定所有可达槽位，不绑定分叉点之后被截断的槽位。
 
 用 `evidence story show <id> --json` 查看原故事和回放。按幕阅读不等于声明执行依赖；未绑定的片段不能单独导出为验收流。
 
-## 6. 操作与领域资源 {#\_6-领域系统故事-domain-stories-domain-story-slug-json}
+## 6. 操作与领域资源 {#[object Object][n]}}
 
 `kind: "operation"` 的步骤必填 `id`、`actorRef`、`activity`、`objectRef` 和 `operation`。`operation` 是对象，`action` 只有以下四种。由目标类型和参数决定执行语义，不把 `issue`、`list`、`replace` 或 HTTP 方法写成动作。
 
@@ -169,10 +169,10 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 - `contextRef` 和 `rootEntityRef` 可在故事或操作步骤中指定。领域资源必须能沿同域 `references` 唯一回溯到上下文 `rootRefs` 中的根。交易成交价保存在凭证中，外采服务由能力契约描述。
 - `targetRef` 指向 `input.<名称>` 或先前仍有效的单实例步骤。`actorSlot` 默认 `primary`，`foreign` 表示另一主体。`asOf` 指定业务时点，`expect` 用 JSONPath 指定预期响应值。`values` 提供样本；参与方的 `immutable: true` 属性不进入请求体，凭证属性不使用此标记。
 - 在参与方的 `access` 数组里逐项授权，未列出的操作默认不允许。例如 `{ operation: "update", scope: "own", roleRefs: [编辑角色 UUID] }` 不授予创建或读取权限。写操作为 `create`、`update`、`replace`、`delete`，`roleRefs` 必须列出本域的当事方角色。`own` 限于角色扮演方所属的聚合，`global` 仅用于无扮演方的角色。
-- 旧参与方的顶层 `roleRefs` 只在导入时转换为四项写权限，保留原有所有权边界，并迁移能确定的既有查询。无法从旧回调推导权益条件时，需显式补充策略。新文件不要混用两种写法。合同的 `roleRefs` 含义不变。
+- 参与方的授权写在 `access` 各项内。合同上的 `roleRefs` 用来指定签约方角色，不授予资源操作权限。
 - `precondition` 用 `trigger.event: "before_write"` 比较 `previous` 与 `next`（创建时前者为 `null`，删除时后者为 `null`）。`invariant` 用 `trigger.event: "on_write"` 在提交前检查候选聚合树。两者的 `trigger.subjectRef` 都填写领域参与方 UUID。例如，绑定 `column` 后用 `column.status == 'published' ? size(column.chapters) >= 1 : true` 要求发布时至少有一章。现行验收编译器会捕获生成的 ID 和最新强 `ETag`，供后续写入使用。
 
-## 7. 凭证签发与分支 {#\_7-履约系统故事-fulfillment-stories-fulfillment-story-slug-json}
+## 7. 凭证签发与分支 {#[object Object][n]}}
 
 签发用 `operation: { action: "create" }`。`actorRef` 指向执行角色，`objectRef` 指向凭证或本地 `role.evidence` 槽位，可用 `targetActorRef` 指定接收角色。槽位必须绑定真实签发方。用 `basedOn` 声明签发依据。凭证可签发、查阅，不能更新或删除。
 
@@ -185,9 +185,9 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 - `prerequisites` 填 `{ storyId, stepId?, alias? }`。锚点限制前置重放范围，别名隔离重复实例。用 `storyId#stepId` 或 `alias#stepId` 引用前置凭证。受委托故事在 `inputs` 声明所需凭证，在 `basedOn` 或 `pathParameters.stepRef` 中用 `input.<名称>` 引用它。`fixtures` 可预置演练所需的已有领域参与方；`cast` 等角色配置仍保留。
 - `kind: "breach_branch"` 只能在同一合同内分叉。`forkedFrom.stepId` 指向履约请求，或有 `breach_compensation`、`escalation` 出边的凭证，不能指向角色槽位。可选的 `forkedFrom.asOf` 须处在父锚点与分支第一步之间（含边界，时钟平移后同样适用）。
 - 同一实例重放到分叉点为止。要同时演练正常完成与违约，使用独立别名。跨合同补救用 `primary` 故事承接，在本地步骤的 `basedOn` 或 `pathParameters.stepRef` 引用各上游违约分支的可达凭证。
-- 首份跨角色凭证只标志这一段履约流程开始。要同时描述试读、购买决定和签发等经历，可在同一幕中混排叙述与操作，不要伪造凭证充当普通叙述。按[迁移说明](./workspace-layout#迁移已有工作区)交接旧 `observations` 中的页面测试要求，征得同意后再改动模型源文件。
+- 首份跨角色凭证只标志这一段履约流程开始。要同时描述试读、购买决定和签发等经历，可在同一幕中混排叙述与操作，不要伪造凭证充当普通叙述。页面测试要求另记在产品仓库。
 
-### 查阅步骤 {#两类系统故事的查阅步骤}
+### 查阅步骤 {#query-steps}
 
 单条查询也可以通过所属对象的嵌套地址读取。此时用 `contextual_detail`，必须用 `targetRef` 指向已有目标实例，不同时指定 HAL 链接。匹配不到唯一的嵌套单项入口时不能交付。
 
@@ -199,7 +199,7 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 `scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；查询的 `entitlementRef` 只能用于 `authorized`，指向记录该权益的领域资源输入，不能用角色或付款凭证替代。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查询与接口下线)和[接口边界](../concepts/model-to-api-binding)。
 
-故事源字段见 [`unifiedStory.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/unifiedStory.ts)。`compiled-model.schema.json` 中的故事分组、查询索引和展开后的调用用于执行，不能写回源文件。
+故事字段见 [`story.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/story.schema.json)。编译快照的 `stories` 保留原稿。查询索引和展开后的调用按需派生，不写入快照或源文件。
 
 ## 延伸阅读
 

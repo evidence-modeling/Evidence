@@ -38,7 +38,7 @@ Workspace libraries resolve from TypeScript `src/` via the `@evidence/source` ex
 
 ### Missing example workspace or unexpected revision
 
-Choose a repository from the [example index](../guide/examples), clone it and open the directory containing `.evidence/`. To reproduce a specific revision, check out its commit in the example repository.
+Clone a repository from the [example index](../guide/examples#open-an-example) and run `evidence check` in the directory containing `.evidence/`. If the workspace does not declare `storyFormat: 2` or its story sources have another format, select a revision with current-format sources. Changing the marker alone does not change the source format.
 
 ## Checks, Export Sync & Stories
 
@@ -53,7 +53,7 @@ Common causes:
 
 ### 5. An example story report is out of date
 
-Reproduce a pinned example with its own CLI. For a current-format or [migrated copy](../guide/examples#sample-migration), run `evidence story --export` at the workspace root to refresh the Markdown report alone. To synchronize `.evidence/stories/story.md`, `.evidence/stories/stories.json`, the contract and acceptance plan, run `evidence export` followed by `evidence export --verify` with matching options. Neither command tests a running service.
+In a [current-format working copy](../guide/examples#open-an-example), run `evidence story --export` at the workspace root to refresh the Markdown report alone. To synchronize `.evidence/stories/story.md`, `.evidence/stories/stories.json`, the contract and acceptance plan, run `evidence export` followed by `evidence export --verify` with matching options. Neither command tests a running service.
 
 ### 6. Model saves cleanly, but the API stage gate remains closed
 
@@ -98,4 +98,4 @@ Workspaces using Bearer/API Key auth or strict ownership (`acceptance.ownership.
 
 ### 13. `evidence export --watch` or desktop autosync refuses to overwrite `.evidence/acceptance/`
 
-See [workspace migration](../reference/workspace-layout#migrate-an-existing-workspace) for reviewing conflicting files and rebuilding the publication. For a failed HTTP check, match its flow and occurrence to the card, then consult `.evidence/delivery/implementation/triage.json`.
+See [review and republish](../reference/workspace-layout#review-and-republish) for reviewing conflicting files and rebuilding the publication. For a failed HTTP check, match its flow and occurrence to the card, then consult `.evidence/delivery/implementation/triage.json`.

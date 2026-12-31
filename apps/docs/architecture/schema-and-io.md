@@ -16,7 +16,7 @@ covers:
 
 # 模块一：Schema 契约与工作区 IO
 
-本模块在 `layer:schema` 定义模型源的语法契约，在 `layer:io` 读写 `.evidence/` 工作区。加载后的 `DomainModelDocument` 包含执行索引，不能直接当作源文件保存。
+本模块在 `layer:schema` 定义模型源的语法契约，在 `layer:io` 读写 `.evidence/` 工作区。加载后的 `DomainModelDocument` 在 `stories` 中保留分幕原稿。执行索引按需派生，不写入文档。
 
 - **源码位置**：[`libs/evidence-schema`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema)、[`libs/evidence-model-io`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-model-io)
 - **运行时边界**：`evidence-schema` 为 `platform:universal`（零 Node/DOM 依赖，浏览器与 Node 共用）；`evidence-model-io` 为 `platform:node`，独占磁盘 I/O 与路径防越界守卫。
@@ -42,7 +42,7 @@ covers:
    - `VALUE_TYPE_NAMES` 列出 FM 值类型，`@evidence/delivery-contracts` 通过 `HTTP_VALUE_SCHEMAS` 定义对应的 HTTP 表示。
    - `prettyCanonicalJson` 和 `compactCanonicalJson` 提供规范化序列化。JSON Patch 请求由 `@evidence/model-session/contracts` 的 `JsonPatchSchema`（RFC 6902）校验。
 2. **L1 模型 AST（`model/`）**
-   - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"` 与 `entryContextRefs`。 工作区源文件还要求 `storyFormat: 2`。旧格式须[显式迁移](../reference/workspace-layout#迁移已有工作区)。
+   - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"`、`entryContextRefs` 和必填的 `storyFormat: 2`。
    - 实体、关系和规则分别由 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 定义。[`StorySchema`](../reference/dsl-schema) 定义单条故事，`StoryCatalogSchema` 校验故事数组。业务编排、领域操作、履约和查阅索引是执行投影，不是并列的源文件。
 3. **领域查询与两段校验（`@evidence/model-core`）**
    - `@evidence/schema` 的 `DomainModelDocumentSyntaxSchema` 先完成结构合法性（`.strict()` 拒绝未知字段）；

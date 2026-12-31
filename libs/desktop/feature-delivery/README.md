@@ -12,7 +12,7 @@ return <DeliverySheet hub={delivery} sync={currentSyncResult} {...presentationPr
 ```
 
 The hook reads the current model through `deliveryLivePreview`. The browser
-links primary stories, breach branches, domain lifecycles and read stories to
+links a story’s main flow, breach branches, resource changes and queries to
 their published operations, HAL relations, OpenAPI and preview steps. The preview
 does not require a Bruno collection on disk.
 Editing a reader promotes the scenario to `authored`. Removing a reader
