@@ -12,7 +12,7 @@ import {
 } from './ruleEvaluation.js';
 import type { FlowScenarioTrace, FlowStepTrace } from './types.js';
 
-export interface JourneyRulePreview {
+export interface CompositionRulePreview {
   readonly id: string;
   readonly label: string;
   readonly kind: RuleAST['kind'];
@@ -20,22 +20,22 @@ export interface JourneyRulePreview {
   readonly error?: string;
 }
 
-export interface JourneyStepPreview {
+export interface CompositionStepPreview {
   readonly flowKind: RelationshipFlowKind;
   readonly triggeredRuleIds: readonly string[];
-  readonly rules: readonly JourneyRulePreview[];
+  readonly rules: readonly CompositionRulePreview[];
 }
 
 const isBranch = ({ kind, flowKind }: RelationshipAST) =>
   kind === 'references' && flowKind !== undefined && flowKind !== 'primary';
 
 /** Evaluates only rules with all their bindings visible at this story step. */
-export function previewJourneyStep(
+export function previewCompositionStep(
   document: DomainModelDocument,
   flow: FlowScenarioTrace,
   step: FlowStepTrace,
   graph = createDomainGraph(document),
-): JourneyStepPreview {
+): CompositionStepPreview {
   const established = new Set<string>();
   const fixtures = flow.fixtures.filter(({ ref, dependsOn }) => {
     if (!dependsOn.every((dependency) => established.has(dependency)))
@@ -52,7 +52,7 @@ export function previewJourneyStep(
     graph.getEntity(step.entityId)?.kind === 'contract'
       ? []
       : graph.outgoing(step.entityId).filter(isBranch);
-  const rules: JourneyRulePreview[] = [];
+  const rules: CompositionRulePreview[] = [];
   const triggeredRuleIds: string[] = [];
   const triggeredRefs = new Set<string>();
   for (const rule of graph.rules()) {

@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
-  DomainJourneyASTSchema,
   DomainModelDocumentSyntaxSchema,
   createEmptyDomainModel,
   isDomainModelDocumentShape,
@@ -32,41 +31,6 @@ const validatorFor = (name: string) => ajv.compile({ $ref: schemaId(name) });
 const validateCompiled = validatorFor('compiled-model');
 const validateCompiledStory = (candidate: unknown) =>
   validateCompiled({ model, ...collections, stories: [candidate] });
-const validateCompiledJourney = (candidate: {
-  rootStoryId: string;
-  prerequisiteBindings: readonly unknown[];
-}) =>
-  validateCompiled({
-    model,
-    ...collections,
-    stories: [
-      {
-        type: 'story',
-        id: 'checkout',
-        title: 'Checkout',
-        inputs: {},
-        provenance: 'simulation',
-        scenes: [
-          {
-            id: 'root',
-            title: 'Checkout',
-            steps: [
-              {
-                kind: 'reference',
-                id: 'root',
-                storyRef: candidate.rootStoryId,
-                bindings: {},
-              },
-            ],
-          },
-        ],
-        composition: {
-          rootStoryRef: candidate.rootStoryId,
-          prerequisiteBindings: candidate.prerequisiteBindings,
-        },
-      },
-    ],
-  });
 const step = {
   id: 'step',
   sequence: 1,
@@ -143,22 +107,20 @@ describe('published FM JSON Schemas', () => {
     expect(validate(source)).toBe(false);
   });
   it('publishes only versioned sources and keeps the compiler indexes separate', () => {
-    const validateSet = validatorFor('story-catalog');
-    expect(validateSet(xiqiao)).toBe(false);
-    expect(validateSet([oldIssue])).toBe(false);
-    expect(validateSet([story])).toBe(true);
+    const validateCatalog = validatorFor('story-catalog');
+    expect(validateCatalog(xiqiao)).toBe(true);
+    expect(validateCatalog([oldIssue])).toBe(false);
+    expect(validateCompiled({ model, ...collections, stories: xiqiao })).toBe(
+      true,
+    );
     const manifest = validatorFor('model');
-    expect(manifest({ ...model, storyFormat: 2 })).toBe(true);
-    expect(manifest({ ...model, storyFormat: undefined })).toBe(false);
-    expect(
-      validateCompiled({
-        model,
-        ...collections,
-        businessStories: xiqiao.businessStories,
-      }),
-    ).toBe(false);
+    expect(manifest(model)).toBe(true);
+    const unversioned = { ...model, storyFormat: undefined };
+    expect(manifest(unversioned)).toBe(false);
+    expect(validateCompiled({ model: unversioned, ...collections })).toBe(
+      false,
+    );
     expect(validateCompiledStory(oldIssue)).toBe(false);
-    expect(validateCompiledStory(xiqiao.fulfillmentStories[0])).toBe(false);
   });
 
   it('requires authored stories even on empty documents and rejects mixed snapshots', () => {
@@ -169,11 +131,16 @@ describe('published FM JSON Schemas', () => {
     for (const extra of [
       { stories: undefined },
       { stories: [oldIssue] },
-      { stories: xiqiao.businessStories },
+      { stories: [{ ...story, type: 'business_story' }] },
+      { stories: [{ ...story, type: 'domain_story' }] },
+      { stories: [{ ...story, type: 'fulfillment_story' }] },
+      { stories: [{ ...story, type: 'journey' }] },
       { stories: [{ ...story, steps: [] }] },
       { readStories: [] },
       { domainStories: [] },
       { businessStories: [] },
+      { fulfillmentStories: [] },
+      { journeys: [] },
       { storyCatalog: { sources: [], generated: [] } },
     ]) {
       const candidate = { ...empty, ...extra };
@@ -369,15 +336,7 @@ describe('published FM JSON Schemas', () => {
     expect(validate({ ...story, kind: 'breach_branch' })).toBe(false);
   });
 
-  it('keeps rehearsal options exclusive to journey bindings in both schema formats', () => {
-    const validateJourney = validateCompiledJourney;
-    const validateStory = validateCompiledStory;
-    const journey = {
-      type: 'journey',
-      id: 'checkout',
-      title: 'Checkout',
-      rootStoryId: story.id,
-    };
+  it('permits rehearsal options on composition bindings but not prerequisites in both schema formats', () => {
     const instanceOverrides = {
       label: 'Buyer',
       timeShift: '+P2D',
@@ -391,12 +350,9 @@ describe('published FM JSON Schemas', () => {
           valid ? prerequisite : { ...prerequisite, instanceOverrides },
         ],
       };
-      expect(validateStory(source)).toBe(valid);
+      expect(validateCompiledStory(source)).toBe(valid);
       expect(StorySchema.safeParse(source).success).toBe(valid);
     }
-    expect(DomainJourneyASTSchema.parse(journey).prerequisiteBindings).toEqual(
-      [],
-    );
     for (const [binding, valid] of [
       [{ targetRef: 'bill' }, false],
       [{ targetRef: 'bill', stepId: 'step' }, true],
@@ -404,9 +360,16 @@ describe('published FM JSON Schemas', () => {
       [{ targetRef: 'nested#bill', providerStoryId: 'alternate' }, true],
       [{ targetRef: 'nested#bill#step', instanceOverrides }, false],
     ] as const) {
-      const source = { ...journey, prerequisiteBindings: [binding] };
-      expect(validateJourney(source)).toBe(valid);
-      expect(DomainJourneyASTSchema.safeParse(source).success).toBe(valid);
+      const source = {
+        ...story,
+        id: 'checkout',
+        composition: {
+          rootStoryRef: story.id,
+          prerequisiteBindings: [binding],
+        },
+      };
+      expect(validateCompiledStory(source)).toBe(valid);
+      expect(StorySchema.safeParse(source).success).toBe(valid);
     }
   });
 

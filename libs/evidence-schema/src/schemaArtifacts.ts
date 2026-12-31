@@ -15,20 +15,15 @@ import {
   RoleEntitySchema,
   TimeRoleSchema,
 } from './model/entity.js';
-import {
-  DomainJourneyASTSchema,
-  JourneyPrerequisiteBindingSchema,
-} from './model/journey.js';
+import { CompositionPrerequisiteBindingSchema } from './model/composition.js';
 import { RelationshipASTSchema } from './model/relationship.js';
 import {
   REJECTION_ASSERTION_PATHS,
   RULE_TRIGGER_EVENTS_BY_KIND,
   RuleASTSchema,
+  RuleExpectationSchema,
 } from './model/rule.js';
-import {
-  StoryExpectationSchema,
-  StoryFixtureASTSchema,
-} from './model/story.js';
+import { StoryFixtureASTSchema } from './model/story.js';
 import {
   ATTRIBUTE_NAME_PATTERN,
   AttributeNameSchema,
@@ -275,10 +270,13 @@ const contractMetadata = () => {
       },
     ],
   });
-  metadata.add(JourneyPrerequisiteBindingSchema, {
+  metadata.add(CompositionPrerequisiteBindingSchema, {
     anyOf: [has('providerStoryId'), has('stepId'), has('instanceOverrides')],
   });
-  metadata.add(DomainJourneyASTSchema.shape.tags, { uniqueItems: true });
+  metadata.add(RuleExpectationSchema, {
+    patternProperties: { '^\\$': {} },
+    additionalProperties: false,
+  });
   metadata.add(StorySchema.shape.tags, { uniqueItems: true });
   metadata.add(StorySchema.shape.assumptionRefs, {
     uniqueItems: true,
@@ -292,10 +290,6 @@ const contractMetadata = () => {
     if: { ...has('kind'), ...fields({ kind: is('breach_branch') }) },
     then: has('forkedFrom'),
     else: forbids('forkedFrom'),
-  });
-  metadata.add(StoryExpectationSchema, {
-    patternProperties: { '^\\$': {} },
-    additionalProperties: false,
   });
   return metadata;
 };
@@ -360,11 +354,7 @@ const traceability = z.strictObject({
 
 export function generateSchemaArtifacts(): Record<string, string> {
   const entries = [
-    [
-      'model',
-      DomainModelManifestSchema.required({ storyFormat: true }),
-      '履约建模法模型清单',
-    ],
+    ['model', DomainModelManifestSchema, '履约建模法模型清单'],
     ['entity', EntityASTSchema, 'Business model entity'],
     ['relationship', RelationshipASTSchema, '履约建模法关系'],
     ['rule', RuleASTSchema, '履约建模法规则'],

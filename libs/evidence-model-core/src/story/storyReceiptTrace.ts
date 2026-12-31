@@ -1,7 +1,7 @@
 import { storyProjectionStepKey } from './storyProjectionDiff.js';
 import { summarizeStoryReceiptFields } from './storyReceiptSummary.js';
 import type {
-  BusinessStoryProjection,
+  StoryProjection,
   StoryReceiptSource,
   StoryScene,
 } from './types.js';
@@ -52,7 +52,7 @@ function receipt(node: TraceNode) {
 }
 
 /** Both directions use the same resolved, example-specific edges. */
-export function createStoryReceiptTrace(projection: BusinessStoryProjection) {
+export function createStoryReceiptTrace(projection: StoryProjection) {
   const nodes = new Map<string, TraceNode>();
   const steps = new Map<number, TraceNode & { scene: StoryScene }>();
   const { source, receiptTrace } = projection;

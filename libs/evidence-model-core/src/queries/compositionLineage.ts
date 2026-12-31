@@ -1,15 +1,15 @@
 import {
   type DomainModelDocument,
-  type DomainJourneyAST,
+  type CompositionPlan,
   type EntityAST,
-  type JourneyPrerequisiteBinding,
-  type JourneyRoleBinding,
+  type CompositionPrerequisiteBinding,
+  type CompositionRoleBinding,
   type StoryPrerequisite,
   canonicalStepRef,
   expectedStoryRejectionStatus,
 } from '@evidence/schema';
 import { issueFacts, type IssueFacts } from '../story/issueFacts.js';
-import { journeyBindings } from '../story/storySourceBusiness.js';
+import { compositionBindings } from '../story/storyComposition.js';
 import { leafOwner, operationOwners } from '../story/storyOperations.js';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
 import { storyCastBindingIssue } from './storyCast.js';
@@ -25,7 +25,7 @@ import {
 } from './storyLineage.js';
 import { isStoryEvidenceSlot } from './storyWorkObject.js';
 
-export class JourneyLineageError extends Error {
+export class CompositionLineageError extends Error {
   constructor(
     readonly path: (string | number)[],
     message: string,
@@ -40,33 +40,36 @@ const after = (source: OwnedStoryStep, target: OwnedStoryStep) =>
   Date.parse(source.step.asOf) > Date.parse(target.step.asOf);
 
 /** Instantiate each call in its own namespace; only its declared return escapes. */
-export function resolveJourneyLineage(
+export function resolveCompositionLineage(
   document: DomainModelDocument,
-  journeyId: string,
+  compositionId: string,
   facts?: ReadonlyMap<string, IssueFacts>,
   entities: ReadonlyMap<string, EntityAST> = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   ),
 ) {
   const composition = document.stories.find(
-    ({ id }) => id === journeyId,
+    ({ id }) => id === compositionId,
   )?.composition;
   if (!composition)
-    throw new JourneyLineageError([], `unknown journey '${journeyId}'`);
+    throw new CompositionLineageError(
+      [],
+      `unknown composition '${compositionId}'`,
+    );
   const stories = facts ?? issueFacts(document, entities);
-  return expandJourney(
+  return expandComposition(
     document,
-    journeyBindings(composition, stories),
+    compositionBindings(composition, stories),
     stories,
     entities,
     true,
   );
 }
 
-export function expandJourney(
+export function expandComposition(
   document: DomainModelDocument,
-  journey: Pick<
-    DomainJourneyAST,
+  composition: Pick<
+    CompositionPlan,
     'rootStoryId' | 'prerequisites' | 'prerequisiteBindings' | 'roleBindings'
   >,
   facts?: ReadonlyMap<string, IssueFacts>,
@@ -76,23 +79,23 @@ export function expandJourney(
   requireRemedyEvidence = false,
 ) {
   const stories = facts ?? issueFacts(document, entities);
-  const root = stories.get(journey.rootStoryId);
+  const root = stories.get(composition.rootStoryId);
   if (!root)
-    throw new JourneyLineageError(
+    throw new CompositionLineageError(
       ['rootStoryId'],
-      `unknown story '${journey.rootStoryId}'`,
+      `unknown story '${composition.rootStoryId}'`,
     );
 
   const prerequisites = new Map<
     string,
-    { binding: JourneyPrerequisiteBinding; path: (string | number)[] }
+    { binding: CompositionPrerequisiteBinding; path: (string | number)[] }
   >();
   const usedPrerequisites = new Set<string>();
   for (const [index, binding] of (
-    journey.prerequisiteBindings ?? []
+    composition.prerequisiteBindings ?? []
   ).entries()) {
     const path = ['prerequisiteBindings', index];
-    const ref = canonicalStepRef(journey.rootStoryId, binding.targetRef);
+    const ref = canonicalStepRef(composition.rootStoryId, binding.targetRef);
     const [ownerId, key] = ref.split('#');
     const owner = stories.get(ownerId!);
     if (
@@ -100,17 +103,17 @@ export function expandJourney(
         (edge) => (edge.alias ?? edge.storyId) === key,
       )
     )
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'targetRef'],
         `unknown prerequisite '${ref}'. Only prerequisites can be bound, never forkedFrom`,
       );
     if (prerequisites.has(ref))
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'targetRef'],
         `duplicate prerequisite binding '${ref}'`,
       );
     if (binding.providerStoryId && !stories.has(binding.providerStoryId))
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'providerStoryId'],
         `unknown story '${binding.providerStoryId}'`,
       );
@@ -129,7 +132,7 @@ export function expandJourney(
     } = entry.binding;
     const provider = stories.get(providerStoryId)!;
     if (stepId && !provider.steps.some((step) => step.id === stepId))
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...entry.path, 'stepId'],
         `unknown story anchor '${providerStoryId}#${stepId}'`,
       );
@@ -138,7 +141,7 @@ export function expandJourney(
     ).entries()) {
       const issue = storyCastBindingIssue(roleRef, provider, entities);
       if (issue)
-        throw new JourneyLineageError(
+        throw new CompositionLineageError(
           [...entry.path, 'instanceOverrides', 'cast', index, 'roleRef'],
           issue,
         );
@@ -150,7 +153,7 @@ export function expandJourney(
       entities,
       stepId,
     );
-    if (error) throw new JourneyLineageError(entry.path, error);
+    if (error) throw new CompositionLineageError(entry.path, error);
     return {
       storyId: providerStoryId,
       stepId,
@@ -161,9 +164,9 @@ export function expandJourney(
 
   const bindings = new Map<
     string,
-    { binding: JourneyRoleBinding; index: number }
+    { binding: CompositionRoleBinding; index: number }
   >();
-  for (const [index, binding] of (journey.roleBindings ?? []).entries()) {
+  for (const [index, binding] of (composition.roleBindings ?? []).entries()) {
     const ref = canonicalStepRef(root.id, binding.slotStepRef);
     const [storyId, stepId] = ref.split('#');
     const slot = stories.get(storyId!)?.steps.find(({ id }) => id === stepId);
@@ -175,13 +178,13 @@ export function expandJourney(
       bindings.has(ref) ||
       expectedStoryRejectionStatus(slot) !== undefined
     )
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'slotStepRef'],
         `expected a unique evidence role slot at '${ref}'`,
       );
     const provider = stories.get(binding.providerStoryId);
     if (!provider)
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'providerStoryId'],
         `unknown story '${binding.providerStoryId}'`,
       );
@@ -199,14 +202,14 @@ export function expandJourney(
           edge.targetRef === role.id,
       )
     )
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'returnStepId'],
         `return from '${provider.id}' must play evidence role '${role.id}'`,
       );
     const inputIds = new Set((provider.inputs ?? []).map(({ id }) => id));
     for (const key of Object.keys(binding.inputBindings ?? {}))
       if (!inputIds.has(key))
-        throw new JourneyLineageError(
+        throw new CompositionLineageError(
           [...path, 'inputBindings', key],
           `unknown provider input '${key}'`,
         );
@@ -235,9 +238,9 @@ export function expandJourney(
     simulatedCall = false,
   ) {
     if (active.has(storyId))
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         path,
-        `cyclic journey delegation at '${storyId}'`,
+        `cyclic composition delegation at '${storyId}'`,
       );
     let lineage = lineages.get(storyId);
     if (!lineage) {
@@ -250,8 +253,8 @@ export function expandJourney(
           requireRemedyEvidence ? entities : undefined,
         );
       } catch (error) {
-        if (error instanceof JourneyLineageError) throw error;
-        throw new JourneyLineageError(
+        if (error instanceof CompositionLineageError) throw error;
+        throw new CompositionLineageError(
           path,
           error instanceof Error ? error.message : String(error),
         );
@@ -295,14 +298,14 @@ export function expandJourney(
             instanceLabel,
           };
         } catch (error) {
-          throw new JourneyLineageError(path, String(error));
+          throw new CompositionLineageError(path, String(error));
         }
       }
       const owned = owner(fact);
       if (ancestors.has(fact.storyId))
-        throw new JourneyLineageError(
+        throw new CompositionLineageError(
           path,
-          `cyclic journey delegation at '${fact.storyId}'`,
+          `cyclic composition delegation at '${fact.storyId}'`,
         );
       const template = stories.get(fact.storyId)!;
       const canonical = canonicalStepRef(fact.storyId, fact.step.id);
@@ -318,7 +321,7 @@ export function expandJourney(
         if (
           forkClockConflict(fork.asOf, anchor?.actual.step.asOf, fact.step.asOf)
         )
-          throw new JourneyLineageError(
+          throw new CompositionLineageError(
             path,
             `forkedFrom.asOf of '${template.id}' must be between the parent anchor and the first branch step after applying the rehearsal clock`,
           );
@@ -329,7 +332,7 @@ export function expandJourney(
           fact.origin !== 'local' ||
           !inputs.has(canonicalStepRef(storyId, input.id))
         )
-          throw new JourneyLineageError(
+          throw new CompositionLineageError(
             path,
             `unbound input '${fact.storyId}#${input.id}'`,
           );
@@ -348,7 +351,7 @@ export function expandJourney(
               fact.resolveRef(ref) === canonicalStepRef(storyId, input.id),
           )
         )
-          throw new JourneyLineageError(
+          throw new CompositionLineageError(
             path,
             `input '${input.id}' is later than '${canonical}'`,
           );
@@ -362,7 +365,7 @@ export function expandJourney(
         continue;
       }
       if (!entry)
-        throw new JourneyLineageError(
+        throw new CompositionLineageError(
           path,
           `unbound evidence role slot '${canonical}'`,
         );
@@ -387,7 +390,7 @@ export function expandJourney(
           source.entityRef !== input.entityRef ||
           after(source.actual, fact)
         )
-          throw new JourneyLineageError(
+          throw new CompositionLineageError(
             [...bindingPath, 'inputBindings', input.id],
             `input '${input.id}' needs a preceding '${input.entityRef}' at or before '${canonical}'`,
           );
@@ -395,9 +398,9 @@ export function expandJourney(
       }
       const namespace = `${scope}${instance}/@${binding.alias ?? fact.step.id}/`;
       if (namespaces.has(namespace))
-        throw new JourneyLineageError(
+        throw new CompositionLineageError(
           [...bindingPath, 'alias'],
-          `duplicate journey call namespace '${namespace}'`,
+          `duplicate composition call namespace '${namespace}'`,
         );
       namespaces.add(namespace);
       active.add(fact.storyId);
@@ -426,7 +429,7 @@ export function expandJourney(
         `${namespace}${canonicalStepRef(provider.id, binding.returnStepId)}`,
       )?.actual;
       if (!returned || after(returned, fact))
-        throw new JourneyLineageError(
+        throw new CompositionLineageError(
           [...bindingPath, 'returnStepId'],
           `return must be available at or before '${canonical}'`,
         );
@@ -439,20 +442,20 @@ export function expandJourney(
   expand(root.id, '', [], new Map(), ['rootStoryId']);
   for (const [ref, { path }] of prerequisites)
     if (!usedPrerequisites.has(ref))
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         [...path, 'targetRef'],
         `unreachable prerequisite '${ref}'`,
       );
   const clockConflict = findRehearsalClockConflict(steps);
   if (clockConflict)
-    throw new JourneyLineageError(['rootStoryId'], clockConflict);
+    throw new CompositionLineageError(['rootStoryId'], clockConflict);
   for (const [ref, { index }] of bindings)
     if (!used.has(ref))
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         ['roleBindings', index, 'slotStepRef'],
         `unreachable slot '${ref}'`,
       );
-  const ownerOf = journey.prerequisites?.length
+  const ownerOf = composition.prerequisites?.length
     ? operationOwners(
         document.stories,
         document.entities,
@@ -460,7 +463,7 @@ export function expandJourney(
         entities,
       )
     : undefined;
-  const domainPrerequisites = journey.prerequisites?.map((id, i) => {
+  const domainPrerequisites = composition.prerequisites?.map((id, i) => {
     const story = document.stories.find((story) => story.id === id);
     if (
       !story ||
@@ -471,7 +474,7 @@ export function expandJourney(
             step.kind === 'operation' && step.operation.action === 'read',
         ))
     )
-      throw new JourneyLineageError(
+      throw new CompositionLineageError(
         ['prerequisites', i],
         `unknown domain story '${id}'`,
       );

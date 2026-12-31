@@ -1,8 +1,6 @@
 import { expect, it } from 'vitest';
-import { StoryCatalogSchema, type EntityAST } from '@evidence/schema';
-import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
+import { StoryCatalogSchema } from '@evidence/schema';
 import { createFinanceReplayFixture } from '../testing/modelFixture.js';
-import { storySources } from '../testing/legacyStoryFixture.js';
 import { issuanceFacts, resourcePrograms } from './operationFacts.js';
 import { storyExecutionPlans } from './executionPlan.js';
 import { createStoryIndex } from './flowStoryProjector.js';
@@ -12,12 +10,7 @@ import {
   parseModelSourceFiles,
   serializeDomainModel,
 } from '../adapters/modelSourceFiles.js';
-import {
-  applyStoryCatalog,
-  authoredStories,
-  migrateStorySet,
-} from './storyCatalog.js';
-import { compileStoryCatalog } from '../testing/lowerCatalog.js';
+import { applyStoryCatalog, authoredStories } from './storyCatalog.js';
 import { createCatalogModel, catalogIds } from '../testing/aggregateFixture.js';
 
 it('does not recover originals from execution indexes or alias caller-owned JSON', () => {
@@ -211,42 +204,17 @@ it('keeps authored prose and inline operations together when editing a projected
 it('retains cross-story links, scene order, receipt roles and isolated branch anchors', () => {
   for (const mode of ['shared', 'installments'] as const) {
     const { model } = createFinanceReplayFixture(mode);
-    const source = storySources(model);
-    expect(compileStoryCatalog(model.stories, model)).toStrictEqual(source);
+    const parsed = parseModelSourceFiles(serializeDomainModel(model));
+    expect(parsed.issues).toEqual([]);
+    const byId = (doc: typeof model) =>
+      new Map(doc.stories.map((s) => [s.id, s]));
+    expect(byId(parsed.document)).toEqual(byId(model));
   }
 });
 
-it('preserves query cardinality, authorization, receipt dependencies and resource write modes', () => {
-  const nodes = new Map<string, EntityAST>();
-  for (const story of [...xiqiao.domainStories, ...xiqiao.fulfillmentStories]) {
-    for (const step of story.steps) {
-      const resource = 'entityRef' in step;
-      const id = resource ? step.entityRef : step.evidenceRef;
-      nodes.set(id, {
-        type: 'entity',
-        id,
-        key: id,
-        name: id,
-        contextRef: story.contextRef,
-        ...(resource
-          ? { category: 'participant', kind: 'thing' }
-          : { category: 'evidence', kind: 'other_evidence' }),
-        label: id,
-      });
-    }
-  }
-  const stories = migrateStorySet(xiqiao);
-  const model = { entities: [...nodes.values()], relationships: [] };
-  expect(compileStoryCatalog(stories, model)).toEqual(xiqiao);
-  const grant = stories.find((s) => s.id === 'grant')!;
-  const step = grant.scenes[0]!.steps[0]!;
-  if (step.kind !== 'operation') throw new Error('missing grant operation');
-  step.objectRef = 'missing';
-  expect(() => compileStoryCatalog(stories, model)).toThrow(/missing/);
-});
-
-it('rejects duplicate source identities even if old partitions differed', () => {
-  const [first, second] = migrateStorySet(xiqiao);
+it('rejects duplicate source identities across stories with different operations', () => {
+  const [first] = createCatalogModel().stories;
+  const [second] = createFinanceReplayFixture('shared').model.stories;
   expect(() =>
     StoryCatalogSchema.parse([first, { ...second, id: first!.id }]),
   ).toThrow(/Duplicate story/);

@@ -13,7 +13,6 @@ export function storyStepLocation(
   snapshot: StoryStepLocation['snapshot'],
   flowId: string,
   step: StoryStep,
-  journey?: boolean,
 ): StoryStepLocation {
   return {
     snapshot,
@@ -21,7 +20,6 @@ export function storyStepLocation(
     stepKey: step.ref,
     storyId: step.storyId,
     authorStepRef: step.alias ?? canonicalStepRef(step.storyId, step.stepId),
-    ...(journey && { journeyId: flowId }),
     sourceKind: step.origin,
   };
 }
@@ -42,12 +40,13 @@ export function indexStorySteps<T extends { ref: string }>(
 
 export function indexStoryEntitySteps<
   T extends { origin: StoryStepLocation['sourceKind'] },
-  F extends { journey?: boolean; steps: readonly T[] },
+  F extends { composed?: boolean; steps: readonly T[] },
 >(flows: readonly F[], entityOf: (step: T) => string) {
   const entries: { flow: F; step: T }[] = [];
   for (const flow of flows) {
     for (const step of flow.steps) {
-      if (flow.journey || step.origin === 'local') entries.push({ flow, step });
+      if (flow.composed || step.origin === 'local')
+        entries.push({ flow, step });
     }
   }
   return groupDefinedBy(entries, ({ step }) => entityOf(step));
@@ -108,8 +107,6 @@ export function matchesStoryLocation(
     (expected.storyId === undefined || actual.storyId === expected.storyId) &&
     (expected.authorStepRef === undefined ||
       actual.authorStepRef === expected.authorStepRef) &&
-    (expected.journeyId === undefined ||
-      actual.journeyId === expected.journeyId) &&
     (expected.sourceKind === undefined ||
       actual.sourceKind === expected.sourceKind) &&
     (!expected.snapshot ||
@@ -126,7 +123,7 @@ type ReadBinding = {
   instanceId?: string;
   routeId: string;
 };
-export function readStoryRoute<T extends { method: string }>(
+export function queryRoute<T extends { method: string }>(
   binding: ReadBinding,
   routes: ReadonlyMap<string, T>,
 ) {
@@ -154,7 +151,7 @@ export function* storyEntityOccurrences(flow: FlowScenarioTrace) {
   for (const { ref, entityId } of flow.fixtures) facts.set(ref, entityId);
   let ordinal = 0;
   for (const step of flow.steps) {
-    if (!flow.journey && step.origin !== 'local') continue;
+    if (!flow.composed && step.origin !== 'local') continue;
     const related = [
       [step.entityId, 'receipt'],
       [step.actorRef, 'actor'],

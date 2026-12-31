@@ -98,11 +98,11 @@ it('validates aggregate derivation scope, caller inputs and explicit clocks', ()
         path: 'rules[2].bindings.chapters',
       }),
       expect.objectContaining({
-        code: 'domainStory.invalid',
+        code: 'story.resource',
         path: 'stories[0].scenes[0].steps[0].values.computed_at',
       }),
       expect.objectContaining({
-        code: 'domainStory.invalid',
+        code: 'story.resource',
         path: 'stories[0].scenes[0].steps[0].asOf',
       }),
     ]),
@@ -124,11 +124,11 @@ it('rejects an inaccessible child, the wrong parent and a role outside the aggre
   expect(strictValidateDomainModel(document).issues).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
-        code: 'domainStory.invalid',
+        code: 'story.resource',
         path: 'stories[0].scenes[0].steps[1].actorRef',
       }),
       expect.objectContaining({
-        code: 'domainStory.invalid',
+        code: 'story.resource',
         path: 'stories[0].scenes[0].steps[1].parentRef',
       }),
     ]),

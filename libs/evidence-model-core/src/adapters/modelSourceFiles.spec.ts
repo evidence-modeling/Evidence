@@ -1,10 +1,9 @@
-import type { StorySet } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import { createCatalogModel } from '../testing/aggregateFixture.js';
 import { describe, expect, it } from 'vitest';
 
 import {
   MODEL_NON_SOURCE_TREES,
-  applyStorySources,
   authoredStories,
   issuanceFacts,
   modelSourcePaths,
@@ -14,15 +13,13 @@ import {
   stringifyModelJson,
 } from '../index.js';
 import {
-  storySources,
   createPaymentSource,
-  createPaymentStory,
   issueScene,
   createProcurementModel,
 } from '../testing/modelFixture.js';
 
 /** Parsing follows file order, so compare collections as id-sorted sets. */
-const canonical = (document: ReturnType<typeof createProcurementModel>) => ({
+const canonical = (document: DomainModelDocument) => ({
   ...document,
   entities: [...document.entities].sort((left, right) =>
     left.id.localeCompare(right.id),
@@ -202,6 +199,7 @@ describe('parseModelSourceFiles', () => {
     (validate) => {
       const retired = [
         { path: 'business-stories/nested/old.json', content: 'not even JSON' },
+        { path: 'domain-stories/old.json', content: '{}' },
         { path: 'read-stories/read.json', content: '{}' },
         { path: 'journeys/journey.json', content: '{}' },
         {
@@ -227,21 +225,39 @@ describe('parseModelSourceFiles', () => {
     },
   );
 
-  it('never treats the historical stories folder as a versioned source', () => {
-    const [manifest] = serializeDomainModel(createProcurementModel());
-    const old = JSON.parse(manifest!.content);
-    delete old.storyFormat;
-    const { document, issues } = parseModelSourceFiles([
-      { path: 'model.json', content: JSON.stringify(old) },
-      {
-        path: 'stories/old.json',
-        content: JSON.stringify(createPaymentStory()),
-      },
+  it.each([undefined, 1, 3])(
+    'does not infer the source format from the stories when storyFormat is %s',
+    (storyFormat) => {
+      const model = createProcurementModel();
+      model.stories.push(createPaymentSource());
+      const files = serializeDomainModel(model);
+      files[0]!.content = JSON.stringify({ ...model.manifest, storyFormat });
+      for (const validate of [false, true]) {
+        const { document, issues } = parseModelSourceFiles(files, { validate });
+        expect(issues).toEqual([
+          {
+            path: 'model.json',
+            code: 'story.format',
+            message: 'Expected storyFormat 2 in model.json.',
+          },
+        ]);
+        expect(document.stories).toEqual([]);
+      }
+    },
+  );
+
+  it('locates a malformed story at its source even without a valid ID', () => {
+    const path = 'stories/unnamed.json';
+    const { issues } = parseModelSourceFiles([
+      ...serializeDomainModel(createProcurementModel()),
+      { path, content: '{"type":"story","steps":[]}' },
     ]);
-    expect(issues).toContainEqual(
-      expect.objectContaining({ path: 'model.json', code: 'story.format' }),
-    );
-    expect(document.stories).toEqual([]);
+    expect(issues).toContainEqual({
+      path,
+      code: 'story.shape',
+      message: expect.stringMatching(/^scenes:/),
+    });
+    expect(issues.every((issue) => issue.path === path)).toBe(true);
   });
 
   it('round-trips calls and operations without persisting the execution IR', () => {
@@ -249,68 +265,56 @@ describe('parseModelSourceFiles', () => {
     const catalog = createCatalogModel();
     model.entities.push(...catalog.entities);
     model.relationships.push(...catalog.relationships);
-    const sources: StorySet = {
-      businessStories: [
-        {
-          type: 'business_story',
-          id: 'checkout',
-          title: '支付旅程',
-          provenance: 'simulation',
-          inputs: {},
-          scenes: [
-            {
-              kind: 'fulfillment',
-              id: 'checkout',
-              sectionId: 'checkout',
-              title: '付款',
-              storyRef: 'payment',
-              bindings: {},
-            },
-          ],
-        },
-      ],
-      domainStories: [
-        {
-          type: 'domain_story',
-          id: 'publish',
-          title: '出版',
-          contextRef: '12345678-1234-4234-8234-123456789001',
-          rootEntityRef: '12345678-1234-4234-8234-123456789002',
-          inputs: {},
-          steps: [
-            {
-              id: 'new',
-              actorRef: '12345678-1234-4234-8234-123456789003',
-              activity: '创建草稿',
-              operation: 'create',
-              entityRef: '12345678-1234-4234-8234-123456789002',
-            },
-          ],
-        },
-      ],
-      fulfillmentStories: [
-        {
-          type: 'fulfillment_story',
-          id: 'payment',
-          title: '付款',
-          contextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
-          inputs: {},
-          steps: [
-            {
-              id: 'pay',
-              actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
-              activity: '申请',
-              operation: 'issue',
-              evidenceRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
-              asOf: '2026-03-31T10:00:00Z',
-              values: { requested_minor_units: 100 },
-              expect: { '$.requested_minor_units': 100 },
-            },
-          ],
-        },
-      ],
-    };
-    applyStorySources(model, sources);
+    model.stories = [
+      {
+        type: 'story',
+        id: 'checkout',
+        title: '支付流程',
+        provenance: 'simulation',
+        inputs: {},
+        scenes: [
+          {
+            id: 'checkout',
+            title: '付款',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'checkout',
+                storyRef: 'payment',
+                bindings: {},
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'story',
+        id: 'payment',
+        title: '付款',
+        contextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
+        inputs: {},
+        scenes: [
+          {
+            id: 'request',
+            title: '申请付款',
+            steps: [
+              {
+                kind: 'operation',
+                id: 'pay',
+                actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
+                activity: '申请',
+                operation: { action: 'create' },
+                objectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
+                asOf: '2026-03-31T10:00:00Z',
+                values: { requested_minor_units: 100 },
+                expect: { '$.requested_minor_units': 100 },
+              },
+            ],
+          },
+        ],
+      },
+      ...catalog.stories,
+    ];
     const files = serializeDomainModel(model);
     expect(files.slice(-3).map(({ path }) => path)).toEqual([
       'stories/story--checkout.json',
@@ -319,24 +323,23 @@ describe('parseModelSourceFiles', () => {
     ]);
     const parsed = parseModelSourceFiles(files);
     expect(parsed.issues).toEqual([]);
-    expect(storySources(parsed.document)).toEqual(sources);
+    expect(parsed.document.stories).toEqual(model.stories);
     expect(issuanceFacts(parsed.document)[0]).toMatchObject({
-      type: 'story',
       id: 'payment',
       steps: [
         expect.objectContaining({ expect: { '$.requested_minor_units': 100 } }),
       ],
     });
 
-    const business = files.at(-3)!;
-    business.path = 'stories/custom/checkout.json';
-    business.content = business.content.replace(
+    const checkout = files.at(-3)!;
+    checkout.path = 'stories/custom/checkout.json';
+    checkout.content = checkout.content.replace(
       '"storyRef": "payment"',
       '"storyRef": "absent"',
     );
     expect(parseModelSourceFiles(files).issues).toEqual([
       {
-        path: business.path,
+        path: checkout.path,
         code: 'story.shape',
         message: 'checkout#checkout: Unknown story: absent',
       },
@@ -414,40 +417,23 @@ describe('parseModelSourceFiles', () => {
     ]);
   });
 
-  it('strictly rejects a legacy domain step in the surviving directory', () => {
+  it.each([
+    'domain_story',
+    'business_story',
+    'fulfillment_story',
+    'read_story',
+    'journey',
+  ])('rejects %s even in the current story directory', (type) => {
     const path = 'stories/custom.json';
-    const { issues } = parseModelSourceFiles(
-      [
-        ...serializeDomainModel(createProcurementModel()),
-        {
-          path,
-          content: JSON.stringify({
-            type: 'domain_story',
-            id: 'publish',
-            title: '出版',
-            contextRef: 'catalog',
-            rootEntityRef: 'column',
-            inputs: {},
-            steps: [
-              {
-                id: 'draft',
-                activity: '建草稿',
-                operation: 'create',
-                entityRef: 'column',
-                actorRef: 'publisher',
-                actingRoleRef: 'publisher',
-              },
-            ],
-          }),
-        },
-      ],
-      { validate: false },
-    );
+    const { issues } = parseModelSourceFiles([
+      ...serializeDomainModel(createProcurementModel()),
+      { path, content: JSON.stringify({ ...createPaymentSource(), type }) },
+    ]);
     expect(issues).toEqual([
       {
         path,
         code: 'story.source.retired',
-        message: expect.stringContaining('domain_story'),
+        message: expect.stringContaining(type),
       },
     ]);
   });

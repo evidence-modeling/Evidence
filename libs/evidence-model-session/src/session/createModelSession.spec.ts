@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { authoredStories } from '@evidence/model-core';
+import { authoredStories, issuanceFacts } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   createPaymentSource,
   createPaymentStory,
   createProcurementModel,
@@ -131,9 +130,7 @@ describe('operator dispatch', () => {
     });
 
     expect(authoredStories(document)).toEqual([story]);
-    expect(storyExecutionIndex(document).issueStories).toEqual([
-      createPaymentStory(),
-    ]);
+    expect(issuanceFacts(document)).toEqual([createPaymentStory()]);
     expect(transaction).toMatchObject({
       operator: 'upsert_stories',
       source: 'ui',

@@ -19,8 +19,8 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
     )
   )
     return;
-  const domainStories = resourcePrograms(document);
-  const readStories = queryPrograms(document);
+  const resources = resourcePrograms(document);
+  const queries = queryPrograms(document);
   const legacyOnly = !document.entities.some(
     (entity) => entity.category === 'participant' && 'access' in entity,
   );
@@ -65,7 +65,7 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
         );
       }
     }
-    for (const story of domainStories)
+    for (const story of resources)
       for (const step of story.steps)
         if (
           step.entityRef === entity.id &&
@@ -74,7 +74,7 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
           !expectedStoryRejectionStatus(step)
         )
           query(step.operation, step.actingRoleRef, step.scope);
-    for (const story of readStories)
+    for (const story of queries)
       for (const step of story.steps)
         if (
           step.targetEntityRef === entity.id &&

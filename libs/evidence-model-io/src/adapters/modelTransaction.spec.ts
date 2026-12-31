@@ -8,11 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  applyStoryCatalog,
-  authoredStories,
-  upsertStoryComposition,
-} from '@evidence/model-core';
-import {
   createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
@@ -64,38 +59,44 @@ async function interrupt(
   return readFile(join(root, '.intent'), 'utf8');
 }
 
+function paymentRevision(id: string) {
+  const model = createProcurementModel();
+  model.stories = [
+    {
+      type: 'story',
+      id: 'finance',
+      title: '财务演练',
+      provenance: 'simulation',
+      inputs: {},
+      composition: { rootStoryRef: id },
+      scenes: [
+        {
+          id: 'root',
+          title: '付款',
+          steps: [
+            { kind: 'reference', id: 'root', storyRef: id, bindings: {} },
+          ],
+        },
+      ],
+    },
+    { ...createPaymentSource(), id },
+  ];
+  return model;
+}
+
 describe('model publication journal', () => {
   let root: string;
   let before: ModelDirectorySnapshot;
   let next: typeof before.document;
-  let journeyFile: string;
+  let compositionFile: string;
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'evidence-model-transaction-'));
-    const original = createProcurementModel();
-    const story = createPaymentSource();
-    original.stories = [story];
-    upsertStoryComposition(original, {
-      type: 'journey',
-      id: 'finance',
-      title: '财务演练',
-      rootStoryId: story.id,
-      prerequisiteBindings: [],
-      roleBindings: [],
-    });
-    await writeModelDirectory(root, original);
+    await writeModelDirectory(root, paymentRevision('payment'));
     before = await readModelDirectory(root);
-    next = structuredClone(before.document);
+    next = paymentRevision('revised-payment');
     next.manifest.name = 'New model';
-    const sources = authoredStories(next);
-    sources.find((s) => s.id === 'payment')!.id = 'revised-payment';
-    const business = sources.find((s) => s.id === 'finance')!;
-    business.composition!.rootStoryRef = 'revised-payment';
-    for (const scene of business.scenes)
-      for (const step of scene.steps)
-        if (step.kind === 'reference') step.storyRef = 'revised-payment';
-    applyStoryCatalog(next, sources);
-    journeyFile = join(root, before.sourcePaths.get('finance')!);
+    compositionFile = join(root, before.sourcePaths.get('finance')!);
     await writeFile(join(root, '.next.json'), JSON.stringify(next));
   });
 
@@ -103,6 +104,25 @@ describe('model publication journal', () => {
     vi.mocked(fs.renameSync).mockReset();
     vi.mocked(fsp.readFile).mockReset();
     await rm(root, { recursive: true, force: true });
+  });
+
+  it('restores the original story and its dependents when publication without a journal is interrupted', async () => {
+    const interrupted = vi.mocked(fs.renameSync);
+    const rename = interrupted.getMockImplementation()!;
+    interrupted.mockImplementation((source, target) => {
+      if (target === compositionFile && String(source).endsWith('/content'))
+        throw Error('interrupted at composition publication');
+      rename(source, target);
+    });
+    await expect(
+      commitModelDirectory(root, next, {
+        expectedDigest: before.sourceDigest,
+        sourcePaths: before.sourcePaths,
+      }),
+    ).rejects.toThrow('interrupted at composition publication');
+    expect((await readModelDirectory(root)).files).toEqual(before.files);
+    const files = await fsp.readdir(root, { recursive: true });
+    expect(files.some((file) => file.includes('.stage-'))).toBe(false);
   });
 
   it.each(['prepared', 'partial'] as const)(
@@ -118,7 +138,7 @@ describe('model publication journal', () => {
           ? before.document.manifest.name
           : next.manifest.name,
       );
-      expect(await readFile(journeyFile, 'utf8')).toContain('"payment"');
+      expect(await readFile(compositionFile, 'utf8')).toContain('"payment"');
       await expect(readModelDirectory(root)).rejects.toBeInstanceOf(
         ModelTransactionUnknownError,
       );
@@ -143,7 +163,9 @@ describe('model publication journal', () => {
     await expect(readFile(oldStoryFile)).rejects.toMatchObject({
       code: 'ENOENT',
     });
-    expect(await readFile(journeyFile, 'utf8')).toContain('"revised-payment"');
+    expect(await readFile(compositionFile, 'utf8')).toContain(
+      '"revised-payment"',
+    );
     await expect(recoverModelTransaction(root)).resolves.toEqual({
       operationId,
       committed: false,
@@ -170,12 +192,12 @@ describe('model publication journal', () => {
       await interrupt(root, stopAt);
       const manifestFile = join(root, 'model.json');
       const manifest = await readFile(manifestFile, 'utf8');
-      const external = `${await readFile(journeyFile, 'utf8')}\n `;
-      await writeFile(journeyFile, external);
+      const external = `${await readFile(compositionFile, 'utf8')}\n `;
+      await writeFile(compositionFile, external);
       await expect(recoverModelTransaction(root)).rejects.toBeInstanceOf(
         ModelTransactionUnknownError,
       );
-      expect(await readFile(journeyFile, 'utf8')).toBe(external);
+      expect(await readFile(compositionFile, 'utf8')).toBe(external);
       // The other changed file must not have been rolled back before the conflict.
       expect(await readFile(manifestFile, 'utf8')).toBe(manifest);
       await expect(readModelDirectory(root)).rejects.toBeInstanceOf(
@@ -204,13 +226,13 @@ describe('model publication journal', () => {
   it('rejects symlinked affected paths without writing to the external destination', async () => {
     await interrupt(root, 'partial');
     const external = join(root, '.external');
-    await writeFile(external, await readFile(journeyFile));
-    await rm(journeyFile);
-    await symlink(external, journeyFile);
+    await writeFile(external, await readFile(compositionFile));
+    await rm(compositionFile);
+    await symlink(external, compositionFile);
     await expect(recoverModelTransaction(root)).rejects.toBeInstanceOf(
       ModelTransactionUnknownError,
     );
-    expect(fs.lstatSync(journeyFile).isSymbolicLink()).toBe(true);
+    expect(fs.lstatSync(compositionFile).isSymbolicLink()).toBe(true);
     expect(await readFile(external, 'utf8')).toContain('"payment"');
   });
 
@@ -219,7 +241,7 @@ describe('model publication journal', () => {
     const failure = Error('injected rename failure');
     vi.mocked(fs.renameSync).mockImplementation((source, destination) => {
       if (
-        destination === journeyFile &&
+        destination === compositionFile &&
         String(source).includes('/replacement-')
       )
         throw failure;

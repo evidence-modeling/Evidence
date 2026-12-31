@@ -125,7 +125,7 @@ export function operationCalls(
     active.add(source.id);
     if (mode === 'execution' && source.composition?.status === 'NEEDS_REBIND')
       throw new StoryProgramError(
-        'unavailable_journey',
+        'unavailable_composition',
         '故事需要重新绑定后才能演练。',
         source.id,
         path,

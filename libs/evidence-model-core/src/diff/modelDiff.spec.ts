@@ -1,7 +1,7 @@
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
 
 import { issuanceFacts } from '../story/operationFacts.js';
-import { upsertStoryComposition } from '../story/storySourceBusiness.js';
+import { upsertStoryComposition } from '../story/storyComposition.js';
 import {
   createCatalogModel,
   createPaymentSource,
@@ -360,7 +360,6 @@ describe('diffDomainModels', () => {
       base.stories.push(story);
       const domainStory = base.stories[0]!;
       const journey = {
-        type: 'journey' as const,
         id: 'walkthrough',
         title: '演练',
         rootStoryId: story.id,

@@ -26,7 +26,7 @@ export const DomainOperationSchema = z.enum([
   'delete',
 ]);
 export type DomainOperation = z.infer<typeof DomainOperationSchema>;
-export const DomainStoryStepSchema = z.strictObject({
+export const ResourceOperationSchema = z.strictObject({
   id: StoryStepIdSchema,
   actingRoleRef: EntityIdSchema,
   actorSlot: z.enum(['primary', 'foreign']).optional(),
@@ -45,14 +45,12 @@ export const DomainStoryStepSchema = z.strictObject({
   sequence: StorySourcePositionSchema.optional(),
   asOf: TimestampSchema.optional(),
   values: JsonObjectSchema.default({}),
-  sourceValues: z.literal(true).optional(),
   expect: JsonObjectSchema.optional(),
 });
-export type DomainStoryStep = z.infer<typeof DomainStoryStepSchema>;
+export type ResourceOperation = z.infer<typeof ResourceOperationSchema>;
 
 // Execution representation for a story scoped to one aggregate.
-export const AggregateStorySchema = z.strictObject({
-  type: z.literal('domain_story'),
+export const ResourceProgramSchema = z.strictObject({
   id: DomainIdSchema,
   title: z.string().regex(/\S/u),
   contextRef: EntityIdSchema,
@@ -61,9 +59,8 @@ export const AggregateStorySchema = z.strictObject({
   inputs: z.array(StoryInputSlotSchema).optional(),
   origin: StoryReadOriginSchema.optional(),
   prerequisites: z.array(StoryPrerequisiteSchema).optional(),
-  sourceOrder: StorySourcePositionSchema.optional(),
-  steps: z.array(DomainStoryStepSchema).min(1),
+  steps: z.array(ResourceOperationSchema).min(1),
   tags: z.array(z.string().min(1)).optional(),
   description: z.string().optional(),
 });
-export type AggregateStory = z.infer<typeof AggregateStorySchema>;
+export type ResourceProgram = z.infer<typeof ResourceProgramSchema>;

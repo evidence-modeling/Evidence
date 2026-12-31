@@ -2,18 +2,18 @@ import {
   createPaymentSource,
   createProcurementModel,
   createRehearsablePaymentModel,
-  storyExecutionIndex,
 } from '@evidence/model-core/testing';
-import { authoredStories, upsertStoryComposition } from '@evidence/model-core';
+import { authoredStories, issuanceFacts } from '@evidence/model-core';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
+import { replayStory } from '../testing/replayStory.js';
 import { createModelSession } from './createModelSession.js';
 
 function paymentModel() {
   const document = createRehearsablePaymentModel();
-  return { document, story: storyExecutionIndex(document).issueStories[0] };
+  return { document, story: issuanceFacts(document)[0] };
 }
 
 function paymentDispute(storyId: string): DisputePlayback {
@@ -190,11 +190,36 @@ it('only accepts a dispute when an explicit review can corroborate its saved pro
     diagnostics: [{ code: 'operator.rejected' }],
   });
   expect(
-    storyExecutionIndex(session.getDocument()).issueStories[0].steps[2].values
-      .paid_minor_units,
+    issuanceFacts(session.getDocument())[0].steps[2].values.paid_minor_units,
   ).toBe(200);
   expect(apply(session, review).status).toBe('applied');
   expect(session.getDocument().disputes).toEqual([dispute]);
+});
+
+it('locates a missing rename target by story ID after its composition is deleted', () => {
+  const document = createRehearsablePaymentModel();
+  const replay = replayStory(document.stories[0]);
+  document.stories.push(replay);
+  const session = createModelSession({ document });
+  const rename = {
+    mode: 'title',
+    source: { kind: 'story', id: replay.id },
+    newTitle: '核对付款',
+  } as const;
+  session.dispatch({
+    operator: 'delete_stories',
+    input: { storyIds: [replay.id] },
+  });
+  expect(() => previewFlowRename(session.getDocument(), rename)).toThrow(
+    expect.objectContaining({
+      code: 'flowRename.sourceNotFound',
+      target: {
+        kind: 'story',
+        reference: replay.id,
+        path: ['rename', 'source', 'id'],
+      },
+    }),
+  );
 });
 
 it('rejects a stale rename preview on a fresh plan and migrates accepted evidence with a renewed preview', () => {
@@ -250,14 +275,10 @@ it('rejects a term rename with stale wording even though the entity key still re
   );
   if (!contract) throw new Error('Missing procurement contract');
   story.title = `签署${contract.label}`;
-  upsertStoryComposition(document, {
-    type: 'journey',
-    id: 'replay',
+  document.stories.push({
+    ...replayStory(story),
     title: `重演${contract.label}`,
     description: `复核${contract.label}`,
-    rootStoryId: story.id,
-    roleBindings: [],
-    prerequisiteBindings: [],
   });
   const session = createModelSession({ document });
   const command = {
@@ -269,7 +290,7 @@ it('rejects a term rename with stale wording even though the entity key still re
   expect(apply(session, command).status).toBe('applied');
   expect(session.getDocument().stories[0]?.title).toBe('签署采购协议');
   expect(
-    storyExecutionIndex(session.getDocument()).businessStories,
+    session.getDocument().stories.filter((s) => s.composition),
   ).toMatchObject([
     {
       title: '重演采购协议',

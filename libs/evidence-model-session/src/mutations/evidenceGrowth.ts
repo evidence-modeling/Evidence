@@ -12,7 +12,8 @@ import {
   type DomainModelDocument,
   type EvidenceEntityAST,
   type RuleAST,
-  type DomainStoryAST,
+  type Story,
+  type StoryStepAST,
   type TerminalRemedyKind,
   type TimeRole,
 } from '@evidence/schema';
@@ -93,10 +94,10 @@ type BreachOutcome<
   requestRef: string;
   condition: string;
   forkSource?: Pick<
-    NonNullable<DomainStoryAST['forkedFrom']>,
+    NonNullable<Story['forkedFrom']>,
     'storyId' | 'stepId' | 'asOf'
   > &
-    Partial<Pick<DomainStoryAST['steps'][number], 'narration' | 'values'>>;
+    Partial<Pick<StoryStepAST, 'narration' | 'values'>>;
   breachRule?: Pick<
     RuleAST,
     'id' | 'label' | 'description' | 'expression' | 'bindings'

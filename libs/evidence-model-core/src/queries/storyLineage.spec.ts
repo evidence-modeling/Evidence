@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { storyLineage } from '../index.js';
-import type { DomainStoryAST, StoryPrerequisite } from '@evidence/schema';
+import type { IssuanceProgram, StoryPrerequisite } from '@evidence/schema';
 
-const parent: DomainStoryAST = {
-  type: 'story',
+const parent: IssuanceProgram = {
   id: 'payment',
   kind: 'primary',
   title: '付款',
@@ -18,7 +17,7 @@ const parent: DomainStoryAST = {
     values: {},
   })),
 };
-const branch: DomainStoryAST = {
+const branch: IssuanceProgram = {
   ...parent,
   id: 'late',
   kind: 'breach_branch',

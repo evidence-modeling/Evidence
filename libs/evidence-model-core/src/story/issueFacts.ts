@@ -8,7 +8,7 @@ import {
   type StoryProvenance,
   type StoryStepAST,
 } from '@evidence/schema';
-import { compileInputs, requiresStepPositions } from './storySourceQueries.js';
+import { compileInputs, requiresStepPositions } from './queryOperation.js';
 
 /** Only the facts used to replay a dependency or delegate an evidence slot. */
 export interface IssueFacts {
@@ -99,17 +99,12 @@ export function issueStep(
 ): StoryStepAST {
   const mapRef = (ref: string) =>
     ref.startsWith('input.') ? (inputIds?.get(ref.slice(6)) ?? ref) : ref;
-  const sourceDefaults: NonNullable<StoryStepAST['sourceDefaults']> = [];
-  if (basedOn === undefined) sourceDefaults.push('basedOn');
-  if (values === undefined) sourceDefaults.push('values');
-  if (sequence === undefined) sourceDefaults.push('sequence');
   return {
     ...fields,
     workObjectRef,
     basedOn: basedOn?.map(mapRef) ?? [],
     values: values ?? {},
     sequence: sequence ?? position,
-    ...(sourceDefaults.length > 0 && { sourceDefaults }),
     ...(storePosition && { sourcePosition: position }),
     ...(pathParameters && {
       pathParameters: mapPathRefs(pathParameters, mapRef),

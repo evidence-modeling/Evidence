@@ -131,7 +131,7 @@ it('accepts repeated templates and rejects another occurrence of the same reques
   bindings.right = 'grant-b#activate';
   expect(check()).toContainEqual(
     expect.objectContaining({
-      code: 'businessStory.invalid',
+      code: 'story.call',
       objectId: 'deliver',
       path: 'stories[3].scenes[2].steps[0].bindings',
     }),
@@ -139,7 +139,7 @@ it('accepts repeated templates and rejects another occurrence of the same reques
   bindings.right = 'input.a';
   expect(check()).toContainEqual(
     expect.objectContaining({
-      code: 'businessStory.invalid',
+      code: 'story.call',
       objectId: 'deliver',
     }),
   );
@@ -147,7 +147,7 @@ it('accepts repeated templates and rejects another occurrence of the same reques
   bindings.request = 'b#request';
   expect(check()).toContainEqual(
     expect.objectContaining({
-      code: 'businessStory.invalid',
+      code: 'story.call',
       objectId: 'deliver',
     }),
   );
@@ -183,7 +183,7 @@ it('accepts an update but rejects stale outputs after writing through an earlier
   bindings.right = 'grant-a#adjust';
   expect(check()).toContainEqual(
     expect.objectContaining({
-      code: 'businessStory.invalid',
+      code: 'story.call',
       message: expect.stringContaining('successful creation or update'),
     }),
   );

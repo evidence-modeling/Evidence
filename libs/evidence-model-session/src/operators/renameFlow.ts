@@ -51,7 +51,7 @@ function implicitUsers(
       if (alias) continue; // An explicit alias owns an independent namespace.
       const provider = overrides.get(canonicalStepRef(story.id, storyId));
       if (provider && provider !== storyId) {
-        // A journey can substitute another provider while retaining the
+        // A composition can substitute another provider while retaining the
         // authored prerequisite's name as the synthetic instance prefix.
         if (storyId === sourceId) users.add(story.id);
         continue;
@@ -74,7 +74,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       'flowRename.sourceNotFound',
       `找不到故事「${id}」，请核对 ID。`,
       [],
-      { kind: 'flow', reference: id, path: ['rename', 'source', 'id'] },
+      { kind: 'story', reference: id, path: ['rename', 'source', 'id'] },
     );
   const newValue = rename.mode === 'id' ? rename.newId : rename.newTitle;
   const field = rename.mode === 'id' ? 'id' : 'title';
@@ -316,8 +316,8 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
   }
 
-  for (const [i, business] of stories.entries()) {
-    const assembly = business.composition;
+  for (const [i, story] of stories.entries()) {
+    const assembly = story.composition;
     if (!assembly) continue;
     const path = ['stories', i, 'composition'];
     if (assembly.prerequisites) {
@@ -357,7 +357,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       direct(binding, 'providerStoryId', bindingPath);
       qualified(binding, 'slotStepRef', bindingPath);
       for (const [key, ref] of Object.entries(binding.inputBindings ?? {}))
-        if (ref.startsWith(refPrefix) && usersIn(business).has(slotOwner))
+        if (ref.startsWith(refPrefix) && usersIn(story).has(slotOwner))
           qualified(binding.inputBindings, key, [
             ...bindingPath,
             'inputBindings',

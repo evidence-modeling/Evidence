@@ -1,14 +1,14 @@
 import {
   expectedStoryRejectionStatus,
   storyOperation,
+  type ResolvedOperationStep,
   type Story,
   type StoryOperation,
 } from '@evidence/schema';
 import { StoryProgramError } from './storyProgramError.js';
 import type { ResolvedStoryStep } from '../trace/storyResolver.js';
-import type { BusinessStoryStepContext } from './executeStoryRows.js';
 import type { OperationCall } from './operationCalls.js';
-export type Operation = BusinessStoryStepContext['step'];
+export type Operation = ResolvedOperationStep;
 
 /** ref is local to the root; instanceId is unambiguous across roots, never a resource ID. */
 export interface StoryExecutionRow {

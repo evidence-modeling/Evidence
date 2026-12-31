@@ -1,5 +1,5 @@
 import { canonicalStepRef, equalJsonData } from '@evidence/schema';
-import type { BusinessStoryProjection, StoryScene } from './types.js';
+import type { StoryProjection, StoryScene } from './types.js';
 
 export interface StoryStepDiff {
   readonly fieldDiffs: Readonly<
@@ -29,8 +29,8 @@ const fieldsOf = ({ documentCard }: StoryScene) =>
   );
 
 export function computeStoryProjectionDiff(
-  before: BusinessStoryProjection | undefined,
-  after: BusinessStoryProjection | undefined,
+  before: StoryProjection | undefined,
+  after: StoryProjection | undefined,
 ): StoryProjectionDiff {
   const previous = new Map(
     before?.scenes.map((scene) => [storyProjectionStepKey(scene), scene]),

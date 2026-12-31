@@ -8,7 +8,7 @@ import {
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
-import type { DomainValidationGraph } from './validateDomainStory.js';
+import type { DomainValidationGraph } from './validateResourceProgram.js';
 import { operationDependencies } from '../story/operationFacts.js';
 import type { StoryExecutionPlan } from '../story/executionPlan.js';
 import { signingContextsOf } from './validateRelationship.js';
@@ -36,10 +36,10 @@ function linkCode(
       ? story.scenes[Number(path[3])]?.steps[Number(path[5])]
       : undefined;
   if (step?.kind === 'reference' || path[2] === 'composition')
-    return 'businessStory.invalid';
+    return 'story.call';
   if (step?.kind === 'operation') {
     if (entityOf(index, step.objectRef)?.category === 'participant')
-      return 'domainStory.invalid';
+      return 'story.resource';
     if (
       step.operation.action === 'create' &&
       (path[6] === 'basedOn' || path[6] === 'pathParameters')
@@ -87,7 +87,7 @@ export function validateStorySources(
       if (plan.composite && !isStoryInputResource(entityOf(index, ref)))
         addIssue(
           ctx,
-          'businessStory.invalid',
+          'story.call',
           ['stories', i, 'inputs', name],
           `Unknown resource or evidence '${ref}'.`,
           story.id,
@@ -131,7 +131,7 @@ export function validateStorySources(
         const report = (path: Path, message: string, code?: ValidationCode) =>
           addIssue(
             ctx,
-            code ?? (participant ? 'domainStory.invalid' : 'story.reference'),
+            code ?? (participant ? 'story.resource' : 'story.reference'),
             path,
             message,
             story.id,

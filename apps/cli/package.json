@@ -91,7 +91,6 @@
     "@evidence/acceptance": "workspace:*",
     "@evidence/agent": "workspace:*",
     "@evidence/delivery-contracts": "workspace:*",
-    "@evidence/fulfillment": "workspace:*",
     "@evidence/mcp": "workspace:*",
     "@evidence/model-core": "workspace:*",
     "@evidence/model-io": "workspace:*",
@@ -102,6 +101,7 @@
     "tslib": "^2.3.0"
   },
   "devDependencies": {
+    "@evidence/fulfillment": "workspace:*",
     "esbuild": "0.28.2",
     "vitest": "~4.1.0"
   }

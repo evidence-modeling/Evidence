@@ -6,7 +6,6 @@ import {
   createEmptyDomainModel,
   isRecord,
   type Story,
-  type StorySet,
   type DomainModelDocument,
   type DomainModelManifest,
   type Assumption,
@@ -17,7 +16,6 @@ import {
 } from '@evidence/schema';
 import { ZodError } from 'zod';
 import { migrateParticipantAccess } from './migrateParticipantAccess.js';
-import { applyStorySources } from '../story/migrateStories.js';
 import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
 import { assertAuthoredStoryLinks } from '../story/operationFacts.js';
 import { applyStoryCatalog } from '../story/storyCatalog.js';
@@ -30,17 +28,12 @@ import {
 export const MODEL_MANIFEST_PATH = 'model.json';
 
 export const MODEL_STORY_SOURCE_TREES = { story: 'stories' } as const;
-const legacyTrees = {
-  business_story: 'business-stories',
-  domain_story: 'domain-stories',
-  fulfillment_story: 'fulfillment-stories',
-} as const;
 
-export const LEGACY_MODEL_STORY_TREES: readonly string[] =
-  Object.values(legacyTrees);
 /** JSON under these trees is diagnosed, never treated as writable source. */
 export const RETIRED_MODEL_STORY_TREES = [
-  ...LEGACY_MODEL_STORY_TREES,
+  'business-stories',
+  'domain-stories',
+  'fulfillment-stories',
   'read-stories',
   'journeys',
 ] as const;
@@ -55,7 +48,7 @@ export const MODEL_SOURCE_TREES = [
   'disputes',
 ] as const;
 
-const storyTrees: readonly string[] = Object.values(MODEL_STORY_SOURCE_TREES);
+const storyTree = MODEL_STORY_SOURCE_TREES.story;
 const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
 const retiredStoryTrees: readonly string[] = RETIRED_MODEL_STORY_TREES;
 
@@ -150,65 +143,30 @@ const relativePathFor = (item: ModelItem): string => {
   return `${MODEL_SOURCE_TREES[2]}/rule--${slug}.json`;
 };
 
-const sourceManifest = DomainModelManifestSchema.required({
-  storyFormat: true,
-});
-
 /** A bundle and a directory have the same single source of authored stories. */
 export function parseSourceDocument(input: unknown): DomainModelDocument {
   if (!isRecord(input)) throw new Error('Expected a model source object');
-  const {
-    manifest: raw,
-    entities,
-    relationships,
-    rules,
-    stories,
-    ...model
-  } = input;
-  const manifest = sourceManifest.parse(raw);
-  for (const key of [
-    'storyLayout',
-    'storyCatalog',
-    'issueStories',
-    'businessStories',
-    'domainStories',
-    'fulfillmentStories',
-    'readStories',
-    'journeys',
-  ])
-    if (Object.hasOwn(model, key))
-      throw new Error(`Execution index '${key}' is not a model source`);
+  const { entities, relationships, stories } = input;
+  let source = input;
   if (
-    !Array.isArray(entities) ||
-    !Array.isArray(relationships) ||
-    !Array.isArray(stories)
-  )
-    throw new Error('Expected entities, relationships and stories arrays');
-  const source = {
-    manifest,
-    entities,
-    relationships,
-    rules,
-    stories,
-    ...model,
-  };
-  if (entities.every(isRecord) && relationships.every(isRecord)) {
-    if (
-      entities.some(
-        (entity) => entity.category === 'participant' && 'roleRefs' in entity,
-      )
-    ) {
-      source.entities = entities.map((entity) =>
-        entity.category === 'participant' && !('access' in entity)
-          ? { ...entity }
-          : entity,
-      );
-      const legacy = {
-        ...source,
-        stories: DomainModelDocumentSyntaxSchema.shape.stories.parse(stories),
-      };
-      migrateParticipantAccess(legacy as DomainModelDocument);
-    }
+    Array.isArray(entities) &&
+    Array.isArray(relationships) &&
+    entities.every(isRecord) &&
+    relationships.every(isRecord) &&
+    entities.some(
+      (entity) => entity.category === 'participant' && 'roleRefs' in entity,
+    )
+  ) {
+    const participants = entities.map((entity) =>
+      entity.category === 'participant' && !('access' in entity)
+        ? { ...entity }
+        : entity,
+    );
+    source = { ...input, entities: participants };
+    migrateParticipantAccess({
+      ...source,
+      stories: DomainModelDocumentSyntaxSchema.shape.stories.parse(stories),
+    } as DomainModelDocument);
   }
   const document = DomainModelDocumentSchema.parse(source);
   // JsonObjectSchema checks opaque samples without cloning them.
@@ -264,7 +222,7 @@ export const modelSourcePaths = (
       const canonicalTree = treeOf(canonical);
       if (
         canonicalTree !== tree &&
-        (storyTrees.includes(canonicalTree) || storyTrees.includes(tree))
+        (canonicalTree === storyTree || tree === storyTree)
       )
         continue;
       if (assigned.has(path))
@@ -341,10 +299,7 @@ export function serializeDomainModel(
   const files: ModelSourceFile[] = [
     {
       path: MODEL_MANIFEST_PATH,
-      content: stringifyModelJson(
-        { ...document.manifest, storyFormat: 2 },
-        options,
-      ),
+      content: stringifyModelJson(document.manifest, options),
     },
   ];
 
@@ -379,34 +334,14 @@ export function parseModelSourceFiles(
   files: readonly ModelSourceFile[],
   options: ParseOptions = {},
 ): ModelSourceParseResult {
-  return parseFiles(files, options, false);
-}
-
-/** Migration only. Never infer the format from a directory name or an individual file. */
-export function parseLegacyModelSourceFiles(
-  files: readonly ModelSourceFile[],
-  options: ParseOptions = {},
-): ModelSourceParseResult {
-  return parseFiles(files, options, true);
-}
-
-function parseFiles(
-  files: readonly ModelSourceFile[],
-  options: ParseOptions,
-  legacy: boolean,
-): ModelSourceParseResult {
   const issues: ModelSourceIssue[] = [];
   const document = createEmptyDomainModel();
   const stories: Story[] = [];
-  const activeTrees = legacy ? LEGACY_MODEL_STORY_TREES : storyTrees;
+  const storyPaths: string[] = [];
   let manifest: DomainModelManifest | undefined;
   const seenPaths = new Map<string, string>();
   const seenIds = new Map<string, string>();
   const seenKeys = new Map<string, string>();
-  const storyFiles: Record<
-    keyof StorySet,
-    { path: string; data: Record<string, unknown> }[]
-  > = { businessStories: [], domainStories: [], fulfillmentStories: [] };
 
   for (const file of files) {
     const path = normalizePath(file.path);
@@ -440,14 +375,11 @@ function parseFiles(
       continue;
     }
 
-    if (
-      (retiredStoryTrees.includes(tree) || storyTrees.includes(tree)) &&
-      !activeTrees.includes(tree)
-    ) {
+    if (retiredStoryTrees.includes(tree)) {
       issues.push({
         path,
         code: 'story.source.retired',
-        message: `Retired story source directory '${tree}/' or mixed formats. Run evidence migrate --dry-run before writing.`,
+        message: `Retired story source directory '${tree}/'. Only '${storyTree}/' accepts stories.`,
       });
       continue;
     }
@@ -459,34 +391,26 @@ function parseFiles(
     }
 
     const type = parsed['type'];
-    const legacyTree =
+    if (
       type === 'business_story' ||
       type === 'domain_story' ||
-      type === 'fulfillment_story'
-        ? legacyTrees[type]
-        : undefined;
-    if (
+      type === 'fulfillment_story' ||
       type === 'read_story' ||
-      type === 'journey' ||
-      (legacy ? type === 'story' : legacyTree)
+      type === 'journey'
     ) {
       issues.push({
         path,
         code: 'story.source.retired',
-        message: `Retired story document type '${type}'. Check model.json and run evidence migrate --dry-run.`,
+        message: `Retired story document type '${type}'. Expected type 'story' with scenes.`,
       });
       continue;
     }
-    const storyTree = legacy
-      ? legacyTree
-      : type === 'story'
-        ? MODEL_STORY_SOURCE_TREES.story
-        : undefined;
-    if (tree !== storyTree && (storyTree || activeTrees.includes(tree))) {
+    const isStory = type === 'story';
+    if (isStory !== (tree === storyTree)) {
       issues.push({
         path,
         code: 'story.source.type',
-        message: storyTree
+        message: isStory
           ? `Story document type '${type}' belongs in '${storyTree}/'.`
           : `Unsupported document type ${JSON.stringify(type)} in story source directory '${tree}/'.`,
       });
@@ -500,7 +424,7 @@ function parseFiles(
       if (previous !== undefined) {
         issues.push({
           path,
-          ...(storyTree || activeTrees.includes(treeOf(previous))
+          ...(isStory || treeOf(previous) === storyTree
             ? { code: 'story.source.duplicate' }
             : {}),
           message: `duplicate id '${id}' also defined in ${previous}.`,
@@ -557,15 +481,7 @@ function parseFiles(
         break;
       case 'story':
         stories.push(parsed as unknown as Story);
-        break;
-      case 'business_story':
-        storyFiles.businessStories.push({ path, data: parsed });
-        break;
-      case 'domain_story':
-        storyFiles.domainStories.push({ path, data: parsed });
-        break;
-      case 'fulfillment_story':
-        storyFiles.fulfillmentStories.push({ path, data: parsed });
+        storyPaths.push(path);
         break;
       case 'assumption':
         (document.assumptions ??= []).push(parsed as unknown as Assumption);
@@ -591,20 +507,17 @@ function parseFiles(
     });
   } else {
     document.manifest = manifest;
-    if (
-      legacy ? manifest.storyFormat !== undefined : manifest.storyFormat !== 2
-    )
+    if (manifest.storyFormat !== 2)
       issues.push({
         path: MODEL_MANIFEST_PATH,
         code: 'story.format',
-        message: legacy
-          ? 'Expected an unversioned model for migration.'
-          : 'Expected storyFormat 2. Run evidence migrate --dry-run before opening this model.',
+        message: 'Expected storyFormat 2 in model.json.',
       });
     if (options.validate !== true) {
       const result = DomainModelManifestSchema.safeParse(manifest);
       if (!result.success) {
         for (const issue of result.error.issues) {
+          if (issue.path[0] === 'storyFormat') continue;
           issues.push({ path: MODEL_MANIFEST_PATH, message: issue.message });
         }
       }
@@ -619,11 +532,13 @@ function parseFiles(
       if (error instanceof ZodError) {
         for (const issue of error.issues) {
           const [index, ...field] = issue.path;
-          const id = typeof index === 'number' ? stories[index]?.id : undefined;
+          const path =
+            typeof index === 'number' ? storyPaths[index] : undefined;
+          const location = (path ? field : issue.path).join('.');
           issues.push({
-            path: (id && seenIds.get(id)) || MODEL_MANIFEST_PATH,
+            path: path ?? MODEL_MANIFEST_PATH,
             code: 'story.shape',
-            message: `${(id ? field : issue.path).join('.')}: ${issue.message}`,
+            message: location ? `${location}: ${issue.message}` : issue.message,
           });
         }
       } else {
@@ -644,45 +559,6 @@ function parseFiles(
       }
     }
   }
-  if (
-    storyFiles.businessStories.length ||
-    storyFiles.domainStories.length ||
-    storyFiles.fulfillmentStories.length
-  ) {
-    try {
-      // JSON is untyped here; applyStorySources validates the full set before mutating the IR.
-      applyStorySources(document, {
-        businessStories: storyFiles.businessStories.map(({ data }) => data),
-        domainStories: storyFiles.domainStories.map(({ data }) => data),
-        fulfillmentStories: storyFiles.fulfillmentStories.map(
-          ({ data }) => data,
-        ),
-      } as unknown as StorySet);
-    } catch (error) {
-      if (!(error instanceof ZodError)) throw error;
-      for (const issue of error.issues) {
-        const [collection, index, ...field] = issue.path;
-        const file =
-          typeof collection === 'string' &&
-          Object.hasOwn(storyFiles, collection) &&
-          typeof index === 'number'
-            ? storyFiles[collection as keyof StorySet][index]
-            : undefined;
-        const location = (file ? field : issue.path).reduce<string>(
-          (prefix, part) =>
-            typeof part === 'number'
-              ? `${prefix}[${part}]`
-              : `${prefix ? `${prefix}.` : ''}${String(part)}`,
-          '',
-        );
-        issues.push({
-          path: file?.path ?? MODEL_MANIFEST_PATH,
-          code: 'story.shape',
-          message: location ? `${location}: ${issue.message}` : issue.message,
-        });
-      }
-    }
-  }
 
   try {
     migrateParticipantAccess(document);
@@ -696,6 +572,7 @@ function parseFiles(
   }
   if (options.validate === true) {
     for (const issue of strictValidateDomainModel(document).issues) {
+      if (issue.path === 'manifest.storyFormat') continue;
       const storyPath =
         issue.objectId && issue.path.startsWith('stories[')
           ? seenIds.get(issue.objectId)

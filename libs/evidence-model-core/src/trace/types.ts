@@ -26,7 +26,6 @@ export const storyStepLocationSchema = z.strictObject({
   stepKey: locationId,
   storyId: locationId,
   authorStepRef: locationId,
-  journeyId: locationId.optional(),
   sourceKind: z.enum([
     'local',
     'prerequisite',
@@ -114,7 +113,7 @@ export interface EntityStoryRef {
   readonly sequence: number;
   readonly stepNumber: number;
   readonly stepId: string;
-  readonly journey?: true;
+  readonly composed?: true;
 }
 
 export interface FlowScenarioTrace {
@@ -124,7 +123,7 @@ export interface FlowScenarioTrace {
   readonly source?: 'structural' | 'authored';
   /** At least one occurrence in this flow is a simulation. */
   readonly provenance?: StoryProvenance;
-  readonly journey?: true;
+  readonly composed?: true;
   /** An explicit journey includes a breach branch anywhere in its expansion. */
   readonly exception?: true;
   /** A story needs input facts or a provider for a reachable evidence slot. */

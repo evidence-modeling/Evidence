@@ -4,10 +4,13 @@ import {
   createPaymentSource,
   issueScene,
   createProcurementModel,
-  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  issuanceFacts,
+} from '@evidence/model-core';
 import { migrateStoryPathParameters } from './storyPathParameters.js';
 
 it('migrates only agreed, lossless captures when a draft step has several possible routes', () => {
@@ -71,7 +74,5 @@ it('migrates only agreed, lossless captures when a draft step has several possib
   const scene = authoredStories(model)[0]!.scenes[0]!;
   expect(scene.id).toBe('payment-details');
   expect(scene.steps[1]).toMatchObject({ pathParameters: expected });
-  expect(
-    storyExecutionIndex(model).issueStories[0]!.steps[1]!.pathParameters,
-  ).toEqual(expected);
+  expect(issuanceFacts(model)[0]!.steps[1]!.pathParameters).toEqual(expected);
 });

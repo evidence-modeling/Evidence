@@ -12,7 +12,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   issueScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -194,7 +193,7 @@ describe('story command dispatch', () => {
     }
   });
 
-  it('keeps invocation overrides in the source but excludes generated roots from all actions', async () => {
+  it('keeps invocation overrides in the source but never exposes an invocation as a story root', async () => {
     const model = path.join(root, '.evidence/model');
     const { document } = await readModelDirectory(model);
     const catalog = authoredStories(document);
@@ -204,7 +203,6 @@ describe('story command dispatch', () => {
       throw Error('Expected a payment reference');
     reference.overrides = { label: '预付款' };
     applyStoryCatalog(document, catalog);
-    const helper = storyExecutionIndex(document).generated[0]!;
     await writeModelDirectory(model, document);
     const rows = JSON.parse(await story('list', '--json'));
     expect(rows.map(({ id }: { id: string }) => id).sort()).toEqual([
@@ -218,9 +216,9 @@ describe('story command dispatch', () => {
         .steps[1],
     ).toEqual(reference);
     for (const action of [
-      ['show', helper],
-      ['verify', helper],
-      ['simulate', helper, '--step', `${helper}#signed`],
+      ['show', reference.id],
+      ['verify', reference.id],
+      ['simulate', reference.id, '--step', `${reference.id}#signed`],
     ]) {
       expect(await dispatch(['story', ...action, '--json'], context())).toBe(1);
       expect(JSON.parse(output.pop()!)).toMatchObject({

@@ -4,7 +4,7 @@ import {
   createProcurementModel,
   issueScene,
 } from '../testing/modelFixture.js';
-import { previewJourneyStep } from './journeyPreview.js';
+import { previewCompositionStep } from './compositionPreview.js';
 import { resolveStoryTraces } from './storyResolver.js';
 
 const files = import.meta.glob<string>(
@@ -20,7 +20,7 @@ const model = parseModelSourceFiles(
 const flows = resolveStoryTraces(model);
 const preview = (flowId: string, entityId: string) => {
   const flow = flows.find((f) => f.flowId === flowId)!;
-  return previewJourneyStep(
+  return previewCompositionStep(
     model,
     flow,
     flow.steps.find((s) => s.entityId === entityId)!,
@@ -61,12 +61,12 @@ describe('journey step preview', () => {
     rule.expression =
       'latest.product_code == "C" && products.map(p, p.product_code) == ["A", "B", "C"]';
     const [flow] = resolveStoryTraces(document);
-    const result = previewJourneyStep(document, flow!, flow!.steps[0]!);
+    const result = previewCompositionStep(document, flow!, flow!.steps[0]!);
     expect(result.rules.map(({ id }) => id)).not.toContain(rule.id);
     delete rule.bindings.latest;
     rule.expression = 'products.map(p, p.product_code) == ["A", "B", "C"]';
     expect(
-      previewJourneyStep(document, flow!, flow!.steps[0]!).rules,
+      previewCompositionStep(document, flow!, flow!.steps[0]!).rules,
     ).toContainEqual(expect.objectContaining({ id: rule.id, value: true }));
   });
 
@@ -108,9 +108,9 @@ describe('journey step preview', () => {
       'receipt.paid_minor_units == 200 && receipt.confirmed_at == now';
 
     const [flow] = resolveStoryTraces(document);
-    const early = previewJourneyStep(document, flow!, flow!.steps[1]!);
+    const early = previewCompositionStep(document, flow!, flow!.steps[1]!);
     expect(early.rules.map(({ id }) => id)).not.toContain(rule.id);
-    const result = previewJourneyStep(document, flow!, flow!.steps[2]!);
+    const result = previewCompositionStep(document, flow!, flow!.steps[2]!);
     expect(result.rules).toContainEqual(
       expect.objectContaining({ id: rule.id, value: true }),
     );
@@ -125,7 +125,7 @@ describe('journey step preview', () => {
     );
     for (const flow of flows)
       for (const step of flow.steps) {
-        const result = previewJourneyStep(model, flow, step);
+        const result = previewCompositionStep(model, flow, step);
         expect(
           result.rules.filter((r) => r.error),
           `${flow.flowId}/${step.entityId}`,
@@ -198,7 +198,7 @@ describe('journey step preview', () => {
       ...step,
       values: { ...step.values, confirmed_at: 'not-a-time' },
     };
-    const result = previewJourneyStep(
+    const result = previewCompositionStep(
       model,
       { ...flow, steps: flow.steps.map((s) => (s === step ? invalid : s)) },
       invalid,

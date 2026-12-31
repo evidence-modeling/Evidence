@@ -1,5 +1,5 @@
 import type {
-  DomainStoryAST,
+  IssuanceProgram,
   StoryKind,
   StoryPrerequisite,
 } from '@evidence/schema';
@@ -148,7 +148,7 @@ export function resolveModeledBreachOutcomes(
 }
 
 export interface FlattenedBreachStory {
-  readonly story: DomainStoryAST;
+  readonly story: IssuanceProgram;
   readonly rootStoryId: string;
   readonly parentStoryId: string;
   readonly parentStoryTitle: string;
@@ -164,7 +164,7 @@ export interface FlattenedBreachStory {
 }
 
 export interface StoryFlowGroup {
-  readonly root: DomainStoryAST;
+  readonly root: IssuanceProgram;
   readonly prerequisiteRefs: readonly StoryPrerequisite[];
   readonly branches: readonly FlattenedBreachStory[];
   readonly isOrphanDraft: boolean;
@@ -173,11 +173,11 @@ export interface StoryFlowGroup {
 
 /** Group forks globally. Prerequisites affect replay, not where a story is displayed. */
 export function buildStoryFlowGroups(
-  stories: readonly DomainStoryAST[],
+  stories: readonly IssuanceProgram[],
 ): StoryFlowGroup[] {
   const byId = new Map(stories.map((story) => [story.id, story]));
   const ordinalsByParent = new Map<string, ReadonlyMap<string, number>>();
-  const forkSequence = (story: DomainStoryAST, parent: DomainStoryAST) => {
+  const forkSequence = (story: IssuanceProgram, parent: IssuanceProgram) => {
     let ordinals = ordinalsByParent.get(parent.id);
     if (!ordinals) {
       ordinals = new Map(

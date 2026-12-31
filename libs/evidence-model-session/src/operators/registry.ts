@@ -179,7 +179,7 @@ const definitions = [
   defineModelOperator({
     ...operatorContracts.spawn_variation_story,
     plan: planVariation,
-    // The linked journey is an implementation detail of this create receipt.
+    // Only the variation, not its optional composition, appears in the receipt.
     receipt: ({ story }) => ({ createdIds: [story.id] }),
   }),
 ] as const;

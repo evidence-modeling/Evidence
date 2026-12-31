@@ -12,75 +12,54 @@ import {
   storyExecutionPlans,
   storyTarget,
 } from './executionPlan.js';
-import {
-  applyStoryCatalog,
-  authoredStories,
-  migrateStorySet,
-} from './storyCatalog.js';
-import { storySources } from '../testing/legacyStoryFixture.js';
+import { applyStoryCatalog, authoredStories } from './storyCatalog.js';
 import { selectStoryPlans } from './selectStoryPlans.js';
 import { authoredStoryLinkIssues, resourcePrograms } from './operationFacts.js';
 
 it('rejects a missing, forward or collection-valued binding instead of guessing the nearest matching type', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  const source = set.domainStories[0]!;
   const { publisher, admin } = catalogIds;
-  source.steps.push({
+  const source = model.stories[0]!;
+  source.scenes[0]!.steps.push({
+    kind: 'operation',
     id: 'list',
     actorRef: admin,
-    operation: 'list',
-    entityRef: publisher,
+    operation: { action: 'read', cardinality: 'many' },
+    objectRef: publisher,
     activity: 'list',
     scope: 'public',
   });
-  set.domainStories.push({
-    ...source,
-    id: 'inspect',
-    inputs: { item: publisher },
-    steps: [
-      {
-        id: 'read',
-        operation: 'read',
-        activity: 'read',
-        entityRef: publisher,
-        scope: 'authorized',
-        actorRef: admin,
-        targetRef: 'input.item',
-      },
-    ],
-  });
-  const base = {
-    kind: 'domain' as const,
-    id: 'start',
-    sectionId: 'main',
-    title: 'main',
-    storyRef: 'publish',
-    bindings: {},
-  };
   const bindings: Record<string, string> = {};
-  set.businessStories.push({
-    type: 'business_story',
-    id: 'pair',
-    title: 'pair',
-    provenance: 'simulation',
-    inputs: {},
-    scenes: [
-      base,
-      { ...base, id: 'view', storyRef: 'inspect', bindings },
-      { ...base, id: 'end' },
-    ],
-  });
+  model.stories.push(
+    {
+      ...root('inspect', [
+        {
+          kind: 'operation',
+          id: 'read',
+          operation: { action: 'read', cardinality: 'one' },
+          activity: 'read',
+          objectRef: publisher,
+          scope: 'authorized',
+          actorRef: admin,
+          targetRef: 'input.item',
+        },
+      ]),
+      inputs: { item: publisher },
+    },
+    root('pair', [
+      call('start', 'publish'),
+      call('view', 'inspect', bindings),
+      call('end', 'publish'),
+    ]),
+  );
   for (const ref of [undefined, 'end#new', 'start#list']) {
     if (ref) bindings.item = ref;
-    model.stories = migrateStorySet(set);
     const plan = storyExecutionPlan(model, 'pair')!;
     expect(plan.diagnostics).toMatchObject([{ code: 'unresolved_binding' }]);
     expect(plan.rows).toEqual([]);
     expect(storyTarget(model, 'pair', 'view#read')).toBeUndefined();
   }
   bindings.item = 'start#new';
-  model.stories = migrateStorySet(set);
   expect(storyTarget(model, 'pair', 'view#read')).toMatchObject({
     targetRef: 'start#new',
   });
@@ -378,7 +357,7 @@ it('retains nested narrative locations, stops before invalid later calls and inv
   ]);
   order.composition = { rootStoryRef: 'publish', status: 'NEEDS_REBIND' };
   expect(storyExecutionPlan(model, 'order')!.diagnostics).toMatchObject([
-    { code: 'unavailable_journey' },
+    { code: 'unavailable_composition' },
   ]);
 });
 

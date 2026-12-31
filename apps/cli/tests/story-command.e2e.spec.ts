@@ -23,7 +23,7 @@ import {
   authoredStories,
   resolveStoryTraces,
   resolveStoryFixtures,
-  resolveJourney,
+  resolveComposition,
   type StoryScene,
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -344,8 +344,8 @@ describe('built evidence story binary', () => {
       );
 
       expect(flow?.steps[0]).toMatchObject({ stepId: firstStep, sequence: 1 });
-      const fixtures = flow?.journey
-        ? resolveJourney(document, flowId).fixtures
+      const fixtures = flow?.composed
+        ? resolveComposition(document, flowId).fixtures
         : resolveStoryFixtures(document, flowId);
       expect(
         fixtures.map(({ id, workObjectRef, values }) => [

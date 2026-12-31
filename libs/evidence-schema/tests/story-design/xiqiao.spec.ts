@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DomainStorySchema,
-  StorySetSchema,
-  type StorySet,
+  StoryCatalogSchema,
+  StorySchema,
+  type OperationStep,
+  type Story,
+  type StoryContent,
 } from '../../src/index.js';
 import { xiqiao } from './xiqiao.js';
 
-type BusinessStory = StorySet['businessStories'][number];
-type BoundScene = Exclude<
-  BusinessStory['scenes'][number],
-  { kind: 'narrative' }
->;
-type DomainStory = StorySet['domainStories'][number];
+type Reference = Extract<StoryContent, { kind: 'reference' }>;
 
 function byId<T extends { id: string }>(items: readonly T[], id: string): T {
   const item = items.find((candidate) => candidate.id === id);
@@ -19,35 +16,52 @@ function byId<T extends { id: string }>(items: readonly T[], id: string): T {
   return item;
 }
 
-function boundScene(story: BusinessStory, id: string): BoundScene {
-  const scene = byId(story.scenes, id);
-  if (scene.kind === 'narrative')
-    throw new Error(`Expected a bound scene: ${id}`);
-  return scene;
+function reference(story: Story, id: string): Reference {
+  const step = byId(
+    story.scenes.flatMap((scene) => scene.steps),
+    id,
+  );
+  if (step.kind !== 'reference') throw new Error(`Expected a reference: ${id}`);
+  return step;
 }
 
-function businessInputOrResult(scene: BoundScene, localInput?: string) {
+function operations(story: Story) {
+  return story.scenes
+    .flatMap((scene) => scene.steps)
+    .filter((step) => step.kind === 'operation');
+}
+
+function isCreate(
+  step: OperationStep,
+): step is Extract<OperationStep, { operation: { action: 'create' } }> {
+  return step.operation.action === 'create';
+}
+
+function boundInput(call: Reference, localInput?: string) {
   return localInput?.startsWith('input.')
-    ? scene.bindings[localInput.slice('input.'.length)]
+    ? call.bindings[localInput.slice('input.'.length)]
     : undefined;
 }
 
-function publishesWithChapter(story: DomainStory) {
-  const release = story.steps.findIndex(
+function publishesWithChapter(story: Story) {
+  const steps = operations(story);
+  const release = steps.findIndex(
     (step) =>
-      step.operation === 'update' &&
-      step.entityRef === 'column' &&
+      step.operation.action === 'update' &&
+      step.objectRef === 'column' &&
+      'values' in step &&
       step.values?.status === 'published',
   );
-  const update = story.steps[release];
+  const update = steps[release];
   return (
-    update?.operation === 'update' &&
-    story.steps
+    !!update &&
+    'targetRef' in update &&
+    steps
       .slice(0, release)
       .some(
         (step) =>
-          step.operation === 'create' &&
-          step.entityRef === 'article' &&
+          isCreate(step) &&
+          step.objectRef === 'article' &&
           step.parentRef === update.targetRef,
       )
   );
@@ -64,55 +78,59 @@ type ReadingRight = {
 };
 
 function purchasedReadingRight(
-  model: StorySet,
-  business: BusinessStory,
+  stories: Story[],
+  root: Story,
 ): ReadingRight | undefined {
-  const purchase = boundScene(business, 'purchase');
-  const steps = byId(model.fulfillmentStories, purchase.storyRef).steps;
+  const purchase = reference(root, 'purchase');
+  const steps = operations(byId(stories, purchase.storyRef));
   const subscribe = byId(steps, 'subscribe');
   const bill = byId(steps, 'bill');
   const paid = byId(steps, 'paid');
   const request = byId(steps, 'request');
   if (
-    subscribe.operation !== 'issue' ||
+    !isCreate(subscribe) ||
+    subscribe.objectRef !== 'subscription' ||
     subscribe.values?.unit_price_minor !== quotedPriceMinor ||
-    bill.operation !== 'issue' ||
+    !isCreate(bill) ||
+    bill.objectRef !== 'bill' ||
     !bill.basedOn?.includes(subscribe.id) ||
     bill.values?.amount_minor !== quotedPriceMinor ||
-    paid.operation !== 'issue' ||
+    !isCreate(paid) ||
+    paid.objectRef !== 'payment' ||
     !paid.basedOn?.includes(bill.id) ||
     paid.values?.amount_minor !== quotedPriceMinor ||
-    request.operation !== 'issue' ||
+    !isCreate(request) ||
+    request.objectRef !== 'delivery-request' ||
     !request.basedOn?.includes(paid.id)
   )
     return undefined;
-  const readerRef = businessInputOrResult(purchase, subscribe.uses?.reader);
-  const columnRef = businessInputOrResult(purchase, subscribe.uses?.column);
+  const readerRef = boundInput(purchase, subscribe.uses?.reader);
+  const columnRef = boundInput(purchase, subscribe.uses?.column);
   if (
     !readerRef?.startsWith('input.') ||
-    business.inputs[readerRef.slice('input.'.length)] !== 'reader' ||
+    root.inputs[readerRef.slice('input.'.length)] !== 'reader' ||
     !columnRef?.startsWith('input.') ||
-    business.inputs[columnRef.slice('input.'.length)] !== 'column'
+    root.inputs[columnRef.slice('input.'.length)] !== 'column'
   )
     return undefined;
 
-  const grant = boundScene(business, 'grant');
-  const step = byId(byId(model.domainStories, grant.storyRef).steps, 'grant');
+  const grant = reference(root, 'grant');
+  const step = byId(operations(byId(stories, grant.storyRef)), 'grant');
   const requestRef = `${purchase.id}#${request.id}`;
   if (
-    step.operation !== 'create' ||
+    !isCreate(step) ||
+    step.objectRef !== 'reading-right' ||
     step.actorRef !== 'platform' ||
     !step.deniedActorRefs?.includes('reader')
   )
     return undefined;
-  const grantedReader = businessInputOrResult(grant, step.uses?.reader);
-  const grantedColumn = businessInputOrResult(grant, step.uses?.column);
+  const grantedReader = boundInput(grant, step.uses?.reader);
+  const grantedColumn = boundInput(grant, step.uses?.column);
   if (
     grantedReader !== readerRef ||
     grantedColumn !== columnRef ||
-    businessInputOrResult(grant, step.uses?.payment) !==
-      `${purchase.id}#${paid.id}` ||
-    businessInputOrResult(grant, step.uses?.request) !== requestRef
+    boundInput(grant, step.uses?.payment) !== `${purchase.id}#${paid.id}` ||
+    boundInput(grant, step.uses?.request) !== requestRef
   )
     return undefined;
 
@@ -126,150 +144,112 @@ function purchasedReadingRight(
 }
 
 function confirmsPurchasedAccess(
-  model: StorySet,
-  business: BusinessStory,
+  stories: Story[],
+  root: Story,
   right: ReadingRight | undefined,
 ) {
   if (!right?.active) return false;
-  const confirm = boundScene(business, 'confirm');
-  const receipt = byId(
-    byId(model.fulfillmentStories, confirm.storyRef).steps,
-    'receipt',
-  );
+  const confirm = reference(root, 'confirm');
+  const receipt = byId(operations(byId(stories, confirm.storyRef)), 'receipt');
   return (
-    receipt.operation === 'issue' &&
+    isCreate(receipt) &&
+    receipt.objectRef === 'delivery-receipt' &&
     receipt.basedOn?.length === 1 &&
-    businessInputOrResult(confirm, receipt.basedOn[0]) === right.requestRef &&
-    businessInputOrResult(confirm, receipt.uses?.right) === right.resultRef
+    boundInput(confirm, receipt.basedOn[0]) === right.requestRef &&
+    boundInput(confirm, receipt.uses?.right) === right.resultRef
   );
 }
 
 type Article = { columnRef: string; trial: boolean };
 
 function permitsArticleRead(
-  scene: BoundScene,
-  step: DomainStory['steps'][number],
+  call: Reference,
+  step: OperationStep,
   articles: Readonly<Record<string, Article>>,
   right?: ReadingRight,
 ) {
   if (
-    step.operation !== 'read' ||
+    !('scope' in step) ||
+    step.operation.cardinality !== 'one' ||
     step.scope !== 'authorized' ||
     step.actorRef !== 'reader'
   )
     return false;
-  const articleRef = businessInputOrResult(scene, step.targetRef);
+  const articleRef = boundInput(call, step.targetRef);
   const article = articleRef === undefined ? undefined : articles[articleRef];
-  const selectedColumn = scene.bindings.column;
+  const selectedColumn = call.bindings.column;
   if (!article || article.columnRef !== selectedColumn) return false;
   if (!step.entitlementRef) return article.trial;
   return (
     right?.active === true &&
-    right.resultRef === businessInputOrResult(scene, step.entitlementRef) &&
-    right.readerRef === scene.bindings.reader &&
+    right.resultRef === boundInput(call, step.entitlementRef) &&
+    right.readerRef === call.bindings.reader &&
     right.columnRef === selectedColumn
   );
 }
 
-const purchaseAndRead = byId(xiqiao.businessStories, 'subscribe-and-read');
-const published = byId(xiqiao.domainStories, 'publish');
+const purchaseAndRead = byId(xiqiao, 'subscribe-and-read');
 const paidArticle = { columnRef: 'input.column', trial: false };
 
-function withBusinessStory(business: BusinessStory) {
-  return { ...xiqiao, businessStories: [business] };
-}
-
 describe('Xiqiao Classroom story scenarios', () => {
-  it('validates the simulated publishing and reader journeys as independent stories', () => {
-    const model = StorySetSchema.parse(xiqiao);
-    const publishing = byId(model.businessStories, 'publish-column');
-    const reader = byId(model.businessStories, 'subscribe-and-read');
+  it('validates independent simulated publishing and reading stories', () => {
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    const publishing = byId(stories, 'publish-column');
+    const reader = byId(stories, purchaseAndRead.id);
     expect(
       confirmsPurchasedAccess(
-        model,
+        stories,
         reader,
-        purchasedReadingRight(model, reader),
+        purchasedReadingRight(stories, reader),
       ),
     ).toBe(true);
     expect(
       publishesWithChapter(
-        byId(model.domainStories, boundScene(publishing, 'publish').storyRef),
+        byId(stories, reference(publishing, 'publish').storyRef),
       ),
     ).toBe(true);
   });
 
-  it('buys and fulfills without a browse or trial scene, but still needs a reader instance', () => {
-    const direct: BusinessStory = {
+  it('buys and fulfills without browsing or trial, but still needs a reader instance', () => {
+    const direct = StorySchema.parse({
       ...purchaseAndRead,
       id: 'direct-purchase',
       title: '直接购买专栏',
       inputs: { reader: 'reader', column: 'column' },
-      scenes: ['purchase', 'grant', 'confirm'].map((id) =>
-        boundScene(purchaseAndRead, id),
+      scenes: ['purchase', 'access'].map((id) =>
+        byId(purchaseAndRead.scenes, id),
       ),
-    };
-    const model = StorySetSchema.parse(withBusinessStory(direct));
-    const business = byId(model.businessStories, direct.id);
+    });
     expect(
       confirmsPurchasedAccess(
-        model,
-        business,
-        purchasedReadingRight(model, business),
+        xiqiao,
+        direct,
+        purchasedReadingRight(xiqiao, direct),
       ),
     ).toBe(true);
     const missingReader = { ...direct, inputs: { column: 'column' } };
-    const result = StorySetSchema.safeParse(withBusinessStory(missingReader));
-    expect(result.error?.issues).toContainEqual(
-      expect.objectContaining({
-        path: ['businessStories', 0, 'scenes', 0, 'bindings', 'reader'],
-      }),
-    );
-  });
-
-  it('does not bind a collection of articles to a single full-text read', () => {
-    const reading = boundScene(purchaseAndRead, 'reading');
-    const business = {
-      ...purchaseAndRead,
-      scenes: purchaseAndRead.scenes.map((scene) =>
-        scene.id === reading.id
-          ? {
-              ...reading,
-              bindings: { ...reading.bindings, article: 'browse#catalog' },
-            }
-          : scene,
-      ),
-    };
-    const result = StorySetSchema.safeParse(withBusinessStory(business));
-    expect(result.error?.issues).toContainEqual(
-      expect.objectContaining({
-        path: [
-          'businessStories',
-          0,
-          'scenes',
-          business.scenes.findIndex((scene) => scene.id === reading.id),
-          'bindings',
-          'article',
-        ],
-      }),
-    );
+    expect(purchasedReadingRight(xiqiao, missingReader)).toBeUndefined();
   });
 
   it('requires a chapter on the column being published, not merely a valid column update', () => {
-    const draft = byId(published.steps, 'draft');
-    const chapter = byId(published.steps, 'chapter');
-    const release = byId(published.steps, 'release');
+    const published = byId(xiqiao, 'publish');
+    const original = operations(published);
+    const draft = byId(original, 'draft');
+    const chapter = byId(original, 'chapter');
+    const release = byId(original, 'release');
     const anotherDraft = { ...draft, id: 'other-draft' };
-    if (chapter.operation !== 'create')
-      throw new Error('Expected a chapter creation');
+    if (!isCreate(chapter)) throw new Error('Expected a chapter creation');
     const wrongChapter = { ...chapter, parentRef: anotherDraft.id };
     for (const steps of [
       [draft, release],
       [draft, release, chapter],
       [draft, anotherDraft, wrongChapter, release],
     ]) {
-      expect(
-        publishesWithChapter(DomainStorySchema.parse({ ...published, steps })),
-      ).toBe(false);
+      const story = StorySchema.parse({
+        ...published,
+        scenes: [{ ...published.scenes[0], steps }],
+      });
+      expect(publishesWithChapter(story)).toBe(false);
     }
   });
 
@@ -280,85 +260,41 @@ describe('Xiqiao Classroom story scenarios', () => {
   ])(
     'cannot grant or confirm access after a %s against the 3900-fen checkout price',
     (_label, stepId, field, amountMinor) => {
-      const fulfillmentStories = xiqiao.fulfillmentStories.map((story) =>
-        story.id === 'purchase'
-          ? {
-              ...story,
-              steps: story.steps.map((step) =>
-                step.operation === 'issue' && step.id === stepId
-                  ? { ...step, values: { [field]: amountMinor } }
-                  : step,
-              ),
-            }
-          : story,
-      );
-      const model = StorySetSchema.parse({ ...xiqiao, fulfillmentStories });
-      const business = byId(model.businessStories, purchaseAndRead.id);
-      const right = purchasedReadingRight(model, business);
+      const stories = StoryCatalogSchema.parse(xiqiao);
+      const step = byId(operations(byId(stories, 'purchase')), stepId);
+      if (!isCreate(step)) throw new Error('Expected checkout issuance');
+      step.values = { ...step.values, [field]: amountMinor };
+      const right = purchasedReadingRight(stories, purchaseAndRead);
       expect(right).toBeUndefined();
-      expect(confirmsPurchasedAccess(model, business, right)).toBe(false);
+      expect(confirmsPurchasedAccess(stories, purchaseAndRead, right)).toBe(
+        false,
+      );
     },
   );
 
   it('rejects reader and column references swapped consistently in checkout and grant', () => {
-    const swapped = { reader: 'input.column', column: 'input.reader' };
-    const fulfillmentStories = xiqiao.fulfillmentStories.map((story) =>
-      story.id === 'purchase'
-        ? {
-            ...story,
-            steps: story.steps.map((step) =>
-              step.operation === 'issue' && step.id === 'subscribe'
-                ? { ...step, uses: swapped }
-                : step,
-            ),
-          }
-        : story,
-    );
-    const domainStories = xiqiao.domainStories.map((story) =>
-      story.id === 'grant'
-        ? {
-            ...story,
-            steps: story.steps.map((step) =>
-              step.operation === 'create'
-                ? { ...step, uses: { ...step.uses, ...swapped } }
-                : step,
-            ),
-          }
-        : story,
-    );
-    const model = StorySetSchema.parse({
-      ...xiqiao,
-      domainStories,
-      fulfillmentStories,
-    });
-    expect(
-      purchasedReadingRight(
-        model,
-        byId(model.businessStories, purchaseAndRead.id),
-      ),
-    ).toBeUndefined();
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    for (const [story, id] of [
+      ['purchase', 'subscribe'],
+      ['grant', 'grant'],
+    ] as const) {
+      const step = byId(operations(byId(stories, story)), id);
+      if (!isCreate(step)) throw new Error('Expected creation or issuance');
+      step.uses = {
+        ...step.uses,
+        reader: 'input.column',
+        column: 'input.reader',
+      };
+    }
+    expect(purchasedReadingRight(stories, purchaseAndRead)).toBeUndefined();
   });
 
   it('does not let the reader grant access for their own correctly paid order', () => {
-    const domainStories = xiqiao.domainStories.map((story) =>
-      story.id === 'grant'
-        ? {
-            ...story,
-            steps: story.steps.map((step) => ({
-              ...step,
-              actorRef: 'reader',
-              deniedActorRefs: ['platform'],
-            })),
-          }
-        : story,
-    );
-    const model = StorySetSchema.parse({ ...xiqiao, domainStories });
-    expect(
-      purchasedReadingRight(
-        model,
-        byId(model.businessStories, purchaseAndRead.id),
-      ),
-    ).toBeUndefined();
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    const grant = byId(operations(byId(stories, 'grant')), 'grant');
+    grant.actorRef = 'reader';
+    grant.deniedActorRefs = ['platform'];
+    expect(purchasedReadingRight(stories, purchaseAndRead)).toBeUndefined();
   });
 
   it.each([
@@ -370,28 +306,25 @@ describe('Xiqiao Classroom story scenarios', () => {
     ['confirm', 'right', 'other-grant#grant'],
   ])(
     'rejects a type-correct substitution of %s.%s with %s',
-    (sceneId, parameter, binding) => {
+    (callId, parameter, binding) => {
       const otherPurchase = {
-        ...boundScene(purchaseAndRead, 'purchase'),
+        ...reference(purchaseAndRead, 'purchase'),
         id: 'other-purchase',
-        sectionId: 'other-purchase',
         bindings: {
           reader: 'input.other-reader',
           column: 'input.other-column',
         },
       };
       const otherGrant = {
-        ...boundScene(purchaseAndRead, 'grant'),
+        ...reference(purchaseAndRead, 'grant'),
         id: 'other-grant',
-        sectionId: 'other-grant',
         bindings: {
           ...otherPurchase.bindings,
           payment: 'other-purchase#paid',
           request: 'other-purchase#request',
         },
       };
-      const scene = boundScene(purchaseAndRead, sceneId);
-      const business = {
+      const reader = StorySchema.parse({
         ...purchaseAndRead,
         inputs: {
           ...purchaseAndRead.inputs,
@@ -399,47 +332,35 @@ describe('Xiqiao Classroom story scenarios', () => {
           'other-column': 'column',
         },
         scenes: [
-          otherPurchase,
-          otherGrant,
-          ...purchaseAndRead.scenes.map((original) =>
-            original.id === sceneId
-              ? {
-                  ...scene,
-                  bindings: { ...scene.bindings, [parameter]: binding },
-                }
-              : original,
-          ),
+          {
+            id: 'other',
+            title: '另一次购买',
+            steps: [otherPurchase, otherGrant],
+          },
+          ...purchaseAndRead.scenes,
         ],
-      };
-      const model = StorySetSchema.parse(withBusinessStory(business));
-      const parsed = byId(model.businessStories, business.id);
+      });
+      reference(reader, callId).bindings[parameter] = binding;
       expect(
         confirmsPurchasedAccess(
-          model,
-          parsed,
-          purchasedReadingRight(model, parsed),
+          xiqiao,
+          reader,
+          purchasedReadingRight(xiqiao, reader),
         ),
       ).toBe(false);
     },
   );
 
   it('can stop after previewing but only previews trial articles from the selected column', () => {
-    const previewOnly: BusinessStory = {
+    const previewOnly = StorySchema.parse({
       ...purchaseAndRead,
       id: 'preview-only',
       title: '只了解和试读',
       inputs: { column: 'column', trial: 'article' },
-      scenes: [boundScene(purchaseAndRead, 'browse')],
-    };
-    const model = StorySetSchema.parse(withBusinessStory(previewOnly));
-    const preview = boundScene(
-      byId(model.businessStories, previewOnly.id),
-      'browse',
-    );
-    const read = byId(
-      byId(model.domainStories, preview.storyRef).steps,
-      'trial',
-    );
+      scenes: [byId(purchaseAndRead.scenes, 'browse')],
+    });
+    const preview = reference(previewOnly, 'browse');
+    const read = byId(operations(byId(xiqiao, preview.storyRef)), 'trial');
     const article = { columnRef: 'input.column', trial: true };
     expect(permitsArticleRead(preview, read, { 'input.trial': article })).toBe(
       true,
@@ -457,50 +378,43 @@ describe('Xiqiao Classroom story scenarios', () => {
   });
 
   it('does not confirm or allow full reading when the grant fails', () => {
-    const domainStories = xiqiao.domainStories.map((story) =>
-      story.id === 'grant'
-        ? {
-            ...story,
-            steps: story.steps.map((step) => ({
-              ...step,
-              expect: { status: 'failed' },
-            })),
-          }
-        : story,
-    );
-    const model = StorySetSchema.parse({ ...xiqiao, domainStories });
-    const business = byId(model.businessStories, purchaseAndRead.id);
-    const right = purchasedReadingRight(model, business);
-    const scene = boundScene(business, 'reading');
-    const read = byId(byId(model.domainStories, scene.storyRef).steps, 'full');
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    byId(operations(byId(stories, 'grant')), 'grant').expect = {
+      status: 'failed',
+    };
+    const right = purchasedReadingRight(stories, purchaseAndRead);
+    const call = reference(purchaseAndRead, 'reading');
+    const read = byId(operations(byId(stories, call.storyRef)), 'full');
     expect(right?.active).toBe(false);
-    expect(confirmsPurchasedAccess(model, business, right)).toBe(false);
+    expect(confirmsPurchasedAccess(stories, purchaseAndRead, right)).toBe(
+      false,
+    );
     expect(
-      permitsArticleRead(scene, read, { 'input.paid': paidArticle }, right),
+      permitsArticleRead(call, read, { 'input.paid': paidArticle }, right),
     ).toBe(false);
   });
 
   it('reads full text only with the active grant for that reader and that column', () => {
-    const model = StorySetSchema.parse(xiqiao);
-    const business = byId(model.businessStories, purchaseAndRead.id);
-    const scene = boundScene(business, 'reading');
-    const read = byId(byId(model.domainStories, scene.storyRef).steps, 'full');
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    const reader = byId(stories, purchaseAndRead.id);
+    const call = reference(reader, 'reading');
+    const read = byId(operations(byId(stories, call.storyRef)), 'full');
     const articles = { 'input.paid': paidArticle };
-    const right = purchasedReadingRight(model, business);
+    const right = purchasedReadingRight(stories, reader);
     if (!right) throw new Error('Expected the verified reading grant');
-    expect(permitsArticleRead(scene, read, articles, right)).toBe(true);
+    expect(permitsArticleRead(call, read, articles, right)).toBe(true);
     for (const invalid of [
       undefined,
       { ...right, readerRef: 'input.other-reader' },
       { ...right, columnRef: 'input.other-column' },
       { ...right, resultRef: 'confirm#receipt' },
     ]) {
-      expect(permitsArticleRead(scene, read, articles, invalid)).toBe(false);
+      expect(permitsArticleRead(call, read, articles, invalid)).toBe(false);
     }
     const otherColumn = 'input.other-column';
     expect(
       permitsArticleRead(
-        scene,
+        call,
         read,
         { 'input.paid': { ...paidArticle, columnRef: otherColumn } },
         { ...right, columnRef: otherColumn },

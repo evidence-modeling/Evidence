@@ -1,5 +1,5 @@
+import { resourcePrograms } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   createCatalogModel,
   createPaymentSource,
   issueScene,
@@ -115,7 +115,7 @@ describe('bindDerivedRuleMutator', () => {
         },
       }),
     );
-    const steps = storyExecutionIndex(outcome.document).domainStories[0]!.steps;
+    const steps = resourcePrograms(outcome.document)[0]!.steps;
     expect(steps[0]!.values).toEqual({ status: 'draft' });
     expect(steps[0]!.expect).toEqual({ '$.released': false });
     expect(steps[2]!.values).toEqual({ status: 'published' });

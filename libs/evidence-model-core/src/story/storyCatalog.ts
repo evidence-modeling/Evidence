@@ -5,7 +5,6 @@ import {
 } from '@evidence/schema';
 import { assertAuthoredStoryLinks } from './operationFacts.js';
 import { copyStories } from './copyStories.js';
-export { migrateStorySet } from './migrateStories.js';
 
 export function applyStoryCatalog(
   document: DomainModelDocument,

@@ -66,7 +66,51 @@ export const OperationStepSchema = z.union([
   z.strictObject({ ...common, operation: remove, targetRef, uses: write.uses }),
 ]);
 export type OperationStep = z.infer<typeof OperationStepSchema>;
-// Prose belongs to authored references, not to journey prerequisite bindings.
+
+type StepFields<Action extends OperationStep['operation']['action']> = Omit<
+  Extract<OperationStep, { operation: { action: Action } }>,
+  'kind' | 'objectRef' | 'operation' | 'contextRef' | 'rootEntityRef'
+>;
+type CreateFields = StepFields<'create'>;
+type QueryFields = StepFields<'read'>;
+type Query = Omit<
+  QueryFields,
+  'actorSlot' | 'targetRef' | 'parentRef' | 'readKind'
+> &
+  (
+    | {
+        operation: 'read';
+        targetRef?: string | undefined;
+        readKind?:
+          | 'canonical_detail'
+          | 'contextual_detail'
+          | 'async_poll_result'
+          | undefined;
+      }
+    | {
+        operation: 'list';
+        parentRef?: string | undefined;
+        readKind?: 'contextual_collection' | 'top_level_collection' | undefined;
+      }
+  );
+
+/** Resolved operations are execution facts, not an additional source format. */
+export type ResolvedOperationStep =
+  | ({ entityRef: string } & (
+      | (Omit<CreateFields, keyof typeof storyIssueFields> & {
+          operation: 'create';
+        })
+      | (Query & Pick<QueryFields, 'actorSlot'>)
+      | (StepFields<'update'> & { operation: 'update' })
+      | (StepFields<'update'> & { operation: 'replace' })
+      | (StepFields<'delete'> & { operation: 'delete' })
+    ))
+  | ({ evidenceRef: string } & (
+      | (Omit<CreateFields, 'actorSlot' | 'parentRef'> & { operation: 'issue' })
+      | Query
+    ));
+
+// Prose belongs to authored references, not to composition prerequisite bindings.
 const instanceSteps = StoryInstanceOverridesSchema.shape.steps.unwrap();
 export const StoryReferenceOverridesSchema =
   StoryInstanceOverridesSchema.extend({

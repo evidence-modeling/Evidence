@@ -1,8 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { authoredStories, storyCompositions } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
-  storySources,
+  authoredStories,
+  issuanceFacts,
+  queryPrograms,
+  storyCompositions,
+} from '@evidence/model-core';
+import {
   catalogIds,
   createCatalogModel,
   createPaymentSource,
@@ -12,6 +15,7 @@ import {
 import type { ChangePlan } from '@evidence/model-core/change-plan';
 import { createEmptyDomainModel, type Story } from '@evidence/schema';
 import { previewFlowRename } from '../operators/renameFlow.js';
+import { replayStory } from '../testing/replayStory.js';
 import { prepareCommittedTransaction } from './transactions.js';
 import { createModelSession } from './createModelSession.js';
 
@@ -20,9 +24,9 @@ const narrative: Story['scenes'][number] = {
   title: '决定出版',
   steps: [{ kind: 'narrative', id: 'decision', text: '团队确认出版计划。' }],
 };
-const business: Story = {
+const record: Story = {
   type: 'story',
-  id: 'publish-business',
+  id: 'publish-record',
   title: '筹备出版',
   provenance: 'record',
   inputs: {},
@@ -35,16 +39,16 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
   const replica = createModelSession({ document: before });
   const command = {
     operator: 'upsert_stories' as const,
-    input: { storySources: { upsert: [business] } },
+    input: { storySources: { upsert: [record] } },
   };
   const { document, transaction } = writer.dispatch(command);
   expect(transaction).toMatchObject({
-    affectedIds: [business.id],
-    createdIds: [business.id],
+    affectedIds: [record.id],
+    createdIds: [record.id],
   });
-  expect(authoredStories(document)).toEqual([business]);
-  expect(storyExecutionIndex(document).issueStories).toEqual([]);
-  expect(storyExecutionIndex(document).readStories).toEqual([]);
+  expect(authoredStories(document)).toEqual([record]);
+  expect(issuanceFacts(document)).toEqual([]);
+  expect(queryPrograms(document)).toEqual([]);
   expect(storyCompositions(document)).toEqual([]);
   expect(writer.undo()).toBe(true);
   expect(writer.getDocument()).toBe(before);
@@ -70,22 +74,14 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
   expect(replica.getDocument()).toEqual(document);
 });
 
+const replayModel = createRehearsablePaymentModel();
+replayModel.stories.push(replayStory(replayModel.stories[0]));
+
 it.each([
   {
     stories: [{ kind: 'fulfillment', storyId: 'payment', cast: [] }],
   },
-  {
-    journeys: [
-      {
-        type: 'journey',
-        id: 'replay',
-        title: '重演',
-        rootStoryId: 'payment',
-        roleBindings: [],
-        prerequisiteBindings: [],
-      },
-    ],
-  },
+  { journeys: storyCompositions(replayModel) },
   {
     descriptions: [{ type: 'story', id: 'payment', description: '付款说明' }],
   },
@@ -97,7 +93,7 @@ it.each([
     expect(() =>
       session.dispatch({
         operator: 'upsert_stories',
-        input: { storySources: { upsert: [business] }, ...retired },
+        input: { storySources: { upsert: [record] }, ...retired },
       }),
     ).toThrow();
     expect(session.getDocument()).toBe(document);
@@ -111,12 +107,12 @@ it.each([{ journeyIds: [] }, { deleteJourneys: true }])(
     const session = createModelSession({ document: createEmptyDomainModel() });
     const { document } = session.dispatch({
       operator: 'upsert_stories',
-      input: { storySources: { upsert: [business] } },
+      input: { storySources: { upsert: [record] } },
     });
     expect(() =>
       session.dispatch({
         operator: 'delete_stories',
-        input: { storyIds: [business.id], ...retired },
+        input: { storyIds: [record.id], ...retired },
       }),
     ).toThrow();
     expect(session.getDocument()).toBe(document);
@@ -215,7 +211,7 @@ it('stages callers and operations together and blocks broken scene references wi
     ],
   };
   const linked: Story = {
-    ...business,
+    ...record,
     scenes: [narrative, drafts, update, pay],
   };
   const { document: linkedDocument, transaction } = session.dispatch({
@@ -319,7 +315,7 @@ it('does not let an authoring origin or a partial context grant authorize source
     commands: [
       {
         origin: { kind: 'operator', name: 'upsert_stories' },
-        command: { op: 'edit_story_sources', upsert: [business] },
+        command: { op: 'edit_story_sources', upsert: [record] },
       },
     ],
   };
@@ -355,7 +351,7 @@ it('rejects a replay that would replace a newer narrative with another valid nar
       command: {
         operator: 'upsert_stories',
         input: {
-          storySources: { upsert: [{ ...business, id: 'external-record' }] },
+          storySources: { upsert: [{ ...record, id: 'external-record' }] },
         },
       },
     },
@@ -364,7 +360,7 @@ it('rejects a replay that would replace a newer narrative with another valid nar
   if (!transaction) throw new Error('Expected an external transaction');
   const { document } = session.dispatch({
     operator: 'upsert_stories',
-    input: { storySources: { upsert: [business] } },
+    input: { storySources: { upsert: [record] } },
   });
   const version = session.version();
   const listener = vi.fn();
@@ -421,7 +417,7 @@ it('rejects a replay that would orphan a scene added after its source baseline',
   );
   expect(transaction).not.toBeNull();
   const linked: Story = {
-    ...business,
+    ...record,
     scenes: [
       {
         id: 'draft',
@@ -451,13 +447,13 @@ it('rejects a replay that would orphan a scene added after its source baseline',
   expect(session.getDocument()).toBe(baseline);
 });
 
-it('edits the assembly owner once and preserves its authored scenes across undo', () => {
+it('edits the composition owner once and preserves its authored scenes across undo', () => {
   const session = createModelSession({
     document: createRehearsablePaymentModel(),
   });
   const { document: before } = session.dispatch({
     operator: 'upsert_stories',
-    input: { storySources: { upsert: [business] } },
+    input: { storySources: { upsert: [record] } },
   });
   const { document, transaction } = session.dispatch({
     operator: 'upsert_stories',
@@ -465,7 +461,7 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
       storySources: {
         upsert: [
           {
-            ...business,
+            ...record,
             title: '筹备付款',
             description: '付款说明',
             composition: {
@@ -479,11 +475,11 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
     },
   });
   expect(transaction).toMatchObject({
-    affectedIds: [business.id],
+    affectedIds: [record.id],
     createdIds: [],
   });
-  expect(authoredStories(document).find((s) => s.id === business.id)).toEqual({
-    ...business,
+  expect(authoredStories(document).find((s) => s.id === record.id)).toEqual({
+    ...record,
     title: '筹备付款',
     description: '付款说明',
     composition: {
@@ -493,15 +489,15 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
     },
   });
   const preview = previewFlowRename(document, {
-    source: { kind: 'story', id: business.id },
+    source: { kind: 'story', id: record.id },
     mode: 'id',
-    newId: 'payment-business',
+    newId: 'payment-record',
   });
   expect(preview.changes).toEqual([
     {
-      path: `/stories/${document.stories.findIndex((s) => s.id === business.id)}/id`,
-      before: business.id,
-      after: 'payment-business',
+      path: `/stories/${document.stories.findIndex((s) => s.id === record.id)}/id`,
+      before: record.id,
+      after: 'payment-record',
     },
   ]);
   expect(session.undo()).toBe(true);
@@ -510,12 +506,12 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
   expect(session.getDocument()).toBe(document);
 });
 
-it('requires an explicit edit before recycling the root of an authored business assembly', () => {
+it('requires an explicit edit before recycling the root of an authored composition', () => {
   const session = createModelSession({
     document: createRehearsablePaymentModel(),
   });
   const assembled: Story = {
-    ...business,
+    ...record,
     composition: { rootStoryRef: 'payment' },
   };
   const { document } = session.dispatch({
@@ -527,7 +523,7 @@ it('requires an explicit edit before recycling the root of an authored business 
       operator: 'delete_stories',
       input: { storyIds: ['payment'], cascade: true, deleteCompositions: true },
     }),
-  ).toThrow(/publish-business/);
+  ).toThrow(/publish-record/);
   expect(session.getDocument()).toBe(document);
   expect(authoredStories(document)).toContainEqual(assembled);
 });
@@ -562,16 +558,20 @@ it('migrates qualified aggregate parents and targets without changing local step
     operator: 'rename_flow',
     input: { rename: preview.rename, previewRevision: preview.previewRevision },
   });
-  expect(storySources(document).domainStories).toMatchObject([
+  expect(document.stories).toMatchObject([
     {
       id: 'publish-catalog',
-      steps: [
-        { id: root!.id },
-        { id: child.id, parentRef: 'publish-catalog#new' },
+      scenes: [
         {
-          id: release.id,
-          targetRef: 'publish-catalog#new',
-          uses: { chapter: 'publish-catalog#add' },
+          steps: [
+            { id: root!.id },
+            { id: child.id, parentRef: 'publish-catalog#new' },
+            {
+              id: release.id,
+              targetRef: 'publish-catalog#new',
+              uses: { chapter: 'publish-catalog#add' },
+            },
+          ],
         },
       ],
     },
@@ -609,7 +609,7 @@ it('tracks issue edits and migrates linked scenes when a mixed story is renamed'
     scenes: [{ id: 'main', title: '通过固定别名查阅付款凭证', steps: [read] }],
   };
   const linked: Story = {
-    ...business,
+    ...record,
     composition: { rootStoryRef: source.id },
     scenes: [
       narrative,
@@ -651,29 +651,39 @@ it('tracks issue edits and migrates linked scenes when a mixed story is renamed'
     operator: 'rename_flow',
     input: { rename: preview.rename, previewRevision: preview.previewRevision },
   });
-  const set = storySources(renamed);
-  expect(set.fulfillmentStories).toMatchObject([
+  const renamedRef = `payment-renamed#${sign.id}`;
+  expect(renamed.stories).toMatchObject([
     {
       id: 'payment-renamed',
-      steps: [
-        { id: sign.id, activity: '补充签署说明' },
-        { id: request.id, uses: { signed: `payment-renamed#${sign.id}` } },
-        { id: steps[2]!.id },
-        { id: 'look-up', targetRef: `payment-renamed#${sign.id}` },
+      scenes: [
+        {
+          steps: [
+            { id: sign.id, activity: '补充签署说明' },
+            { id: request.id, uses: { signed: renamedRef } },
+            { id: steps[2]!.id },
+            { id: 'look-up', targetRef: renamedRef },
+          ],
+        },
+      ],
+    },
+    {
+      id: linked.id,
+      scenes: [
+        narrative,
+        {
+          id: 'payment',
+          steps: [{ id: 'payment', storyRef: 'payment-renamed' }],
+        },
       ],
     },
     {
       id: aliasReader.id,
       prerequisites: [{ storyId: 'payment-renamed', alias: source.id }],
-      steps: [{ targetRef: signedRef }],
+      scenes: [{ steps: [{ targetRef: signedRef }] }],
     },
   ]);
-  expect(set.businessStories[0]?.assembly).toEqual({
+  expect(renamed.stories[1].composition).toEqual({
     rootStoryRef: 'payment-renamed',
-  });
-  expect(set.businessStories[0]?.scenes[1]).toMatchObject({
-    id: 'payment',
-    storyRef: 'payment-renamed',
   });
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(baseline);

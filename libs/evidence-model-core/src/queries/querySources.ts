@@ -1,26 +1,26 @@
 import {
   expectedStoryRejectionStatus,
   type DomainModelDocument,
-  type ReadStoryAST,
-  type ReadStoryStep,
+  type QueryProgram,
+  type QueryOperation,
 } from '@evidence/schema';
 import { operationDependencies } from '../story/operationFacts.js';
 import { emitsInstance } from '../story/storyOperations.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { uniqueMatch } from '../trace/storyLocations.js';
 
-type ReadStorySource =
+type QuerySource =
   | { readonly kind: 'prerequisite'; readonly entityRef: string }
   | { readonly kind: 'read'; readonly index: number };
 
-interface ResolvedReadStoryStep {
+interface ResolvedQueryOperation {
   index: number;
-  step: Readonly<ReadStoryStep>;
-  source: ReadStorySource | undefined;
-  entitlement?: ReadStorySource;
+  step: Readonly<QueryOperation>;
+  source: QuerySource | undefined;
+  entitlement?: QuerySource;
 }
 
-interface ReadStoryPrerequisiteIssue {
+interface QueryPrerequisiteIssue {
   readonly index: number;
   readonly storyId: string;
   readonly prefix: string;
@@ -28,21 +28,21 @@ interface ReadStoryPrerequisiteIssue {
 }
 
 /** Resolve source references in sequence order while retaining the document's indices. */
-export function createReadStoryResolver(model: DomainModelDocument) {
+export function createQueryResolver(model: DomainModelDocument) {
   const plans = Map.groupBy(selectStoryPlans(model), (plan) => plan.storyId);
   return (
-    story: ReadStoryAST,
+    story: QueryProgram,
   ): {
-    readonly steps: readonly Readonly<ResolvedReadStoryStep>[];
-    readonly prerequisiteIssues: readonly ReadStoryPrerequisiteIssue[];
+    readonly steps: readonly Readonly<ResolvedQueryOperation>[];
+    readonly prerequisiteIssues: readonly QueryPrerequisiteIssue[];
   } => {
     const plan = uniqueMatch(plans.get(story.id));
     const owner = plan?.source;
     const fork = owner?.forkedFrom ?? story.forkedFrom;
     const dependencies = owner?.prerequisites ?? story.prerequisites ?? [];
     const prerequisites = fork ? [...dependencies, fork] : dependencies;
-    const prerequisiteIssues: ReadStoryPrerequisiteIssue[] = [];
-    const sources = new Map<string, ReadStorySource>();
+    const prerequisiteIssues: QueryPrerequisiteIssue[] = [];
+    const sources = new Map<string, QuerySource>();
     let inherited: ReadonlyMap<string, { type: string }> | undefined;
     if (prerequisites.length) {
       const prefixes = new Set([story.id]);
@@ -50,7 +50,7 @@ export function createReadStoryResolver(model: DomainModelDocument) {
         const { storyId, stepId } = dependency;
         const prefix = ('alias' in dependency && dependency.alias) || storyId;
         const provider = uniqueMatch(plans.get(storyId))?.source;
-        let reason: ReadStoryPrerequisiteIssue['reason'] | undefined;
+        let reason: QueryPrerequisiteIssue['reason'] | undefined;
         if (!provider) reason = 'missing';
         else if (
           prefixes.has(prefix) ||
@@ -119,7 +119,7 @@ export function createReadStoryResolver(model: DomainModelDocument) {
         }
       }
     }
-    const steps: ResolvedReadStoryStep[] = story.steps.map((step, index) => ({
+    const steps: ResolvedQueryOperation[] = story.steps.map((step, index) => ({
       index,
       step,
       source: undefined,
@@ -134,7 +134,7 @@ export function createReadStoryResolver(model: DomainModelDocument) {
       function resolve(
         sourceStepRef: string,
         bound?: string,
-      ): ReadStorySource | undefined {
+      ): QuerySource | undefined {
         if (bound) return { kind: 'prerequisite', entityRef: bound };
         const ref = sourceStepRef.startsWith(`${story.id}#`)
           ? sourceStepRef.slice(story.id.length + 1)

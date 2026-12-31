@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { DomainIdSchema, EntityIdSchema } from '../primitives/identifiers.js';
 import { JsonObjectSchema, TimestampSchema } from '../primitives/json.js';
 import {
-  JourneyPrerequisiteBindingSchema,
-  JourneyRoleBindingSchema,
-} from './journey.js';
+  CompositionPrerequisiteBindingSchema,
+  CompositionRoleBindingSchema,
+} from './composition.js';
 import {
   StoryCastSchema,
   StoryFixtureASTSchema,
@@ -61,8 +61,10 @@ export const storySourceProvenance = z.enum(['simulation', 'record']);
 export const storyComposition = z.strictObject({
   rootStoryRef: DomainIdSchema,
   prerequisites: z.array(DomainIdSchema).optional(),
-  prerequisiteBindings: z.array(JourneyPrerequisiteBindingSchema).optional(),
-  roleBindings: z.array(JourneyRoleBindingSchema).optional(),
+  prerequisiteBindings: z
+    .array(CompositionPrerequisiteBindingSchema)
+    .optional(),
+  roleBindings: z.array(CompositionRoleBindingSchema).optional(),
   status: z.literal('NEEDS_REBIND').optional(),
 });
 

@@ -17,7 +17,6 @@ import {
 
 import { equalJsonData, JsonObjectSchema } from '../primitives/json.js';
 import {
-  StoryExpectationSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
   StoryTargetIdSchema,
@@ -30,6 +29,11 @@ export const REJECTION_ASSERTION_PATHS = [
   'failedRuleRef',
 ].flatMap((key) => [`$.${key}`, `$["${key}"]`, `$['${key}']`]);
 
+export const RuleExpectationSchema = JsonObjectSchema.refine(
+  (value) => Object.keys(value).every((key) => key.startsWith('$')),
+  'expect keys must be JSONPath expressions',
+);
+
 const RuleCounterexampleSchema = z.strictObject({
   id: StoryStepIdSchema,
   title: z.string().trim().min(1),
@@ -37,7 +41,7 @@ const RuleCounterexampleSchema = z.strictObject({
   atStepId: StoryTargetIdSchema,
   inputs: JsonObjectSchema.optional(),
   basedOn: z.array(StoryStepRefSchema).optional(),
-  expect: StoryExpectationSchema.optional(),
+  expect: RuleExpectationSchema.optional(),
 });
 export type RuleCounterexample = z.infer<typeof RuleCounterexampleSchema>;
 

@@ -1,23 +1,23 @@
 import {
   operationLinkScope,
   storyDependencyOutputs,
-  type AggregateStory,
+  type ResourceProgram,
   type DomainModelDocument,
-  type DomainStoryAST,
-  type ReadStoryAST,
+  type IssuanceProgram,
+  type QueryProgram,
   type Story,
 } from '@evidence/schema';
 import type { Operation } from './executionRow.js';
 import { issueFacts } from './issueFacts.js';
 import { operationCalls, operationIndex } from './operationCalls.js';
 import { resolveStep, type Owner } from './storyOperations.js';
-import { compileDomainStep } from './storySourceDomain.js';
+import { compileDomainStep } from './resourceOperation.js';
 import {
   compileInputs,
   compileQuery,
   isQuery,
   requiresStepPositions,
-} from './storySourceQueries.js';
+} from './queryOperation.js';
 import { StorySourceProjectionError } from './storySourceProjectionError.js';
 import { StoryProgramError } from './storyProgramError.js';
 
@@ -113,12 +113,12 @@ function snapshot<T>(value: T): T {
 function operationView(model: DomainModelDocument) {
   let local: ReturnType<typeof localOperations> | undefined;
   const operations = () => (local ??= localOperations(model));
-  let issues: DomainStoryAST[] | undefined;
-  let resources: AggregateStory[] | undefined;
-  let queries: ReadStoryAST[] | undefined;
-  function issuance(): DomainStoryAST[] {
+  let issues: IssuanceProgram[] | undefined;
+  let resources: ResourceProgram[] | undefined;
+  let queries: QueryProgram[] | undefined;
+  function issuance(): IssuanceProgram[] {
     const facts = issueFacts(model, operations().index.nodes);
-    const result: DomainStoryAST[] = [];
+    const result: IssuanceProgram[] = [];
     for (const { source, contextRef, rootEntityRef, steps } of operations()
       .groups) {
       if (rootEntityRef) continue;
@@ -130,10 +130,8 @@ function operationView(model: DomainModelDocument) {
       result.push({
         ...metadata(source),
         ...annotations(source),
-        type: 'story',
         primaryContextRef: contextRef,
         kind: factsForSource.kind,
-        ...(source.kind === undefined && { implicitKind: true }),
         origin: source.origin,
         inputs: factsForSource.inputs,
         steps: issued,
@@ -141,14 +139,13 @@ function operationView(model: DomainModelDocument) {
     }
     return snapshot(result);
   }
-  function aggregates(): AggregateStory[] {
-    const result: AggregateStory[] = [];
+  function aggregates(): ResourceProgram[] {
+    const result: ResourceProgram[] = [];
     for (const { source, contextRef, rootEntityRef, steps } of operations()
       .groups) {
       if (!rootEntityRef || (source.origin && steps.every(isQuery))) continue;
       result.push({
         ...metadata(source),
-        type: 'domain_story',
         contextRef,
         rootEntityRef,
         inputs: compileInputs(source.inputs),
@@ -162,8 +159,8 @@ function operationView(model: DomainModelDocument) {
     }
     return snapshot(result);
   }
-  function reads(): ReadStoryAST[] {
-    const result: ReadStoryAST[] = [];
+  function reads(): QueryProgram[] {
+    const result: QueryProgram[] = [];
     for (const {
       source,
       contextRef,
@@ -182,14 +179,13 @@ function operationView(model: DomainModelDocument) {
       );
       if (!queries.length) continue;
       result.push({
-        type: 'read_story',
         primaryContextRef: contextRef,
         rootEntityRef,
         ...(mixed
           ? {
               id: source.id,
               title: source.title,
-              fulfillmentStoryRef: source.id,
+              issuanceRef: source.id,
               origin: 'authored' as const,
             }
           : {
@@ -198,9 +194,6 @@ function operationView(model: DomainModelDocument) {
               inputs: compileInputs(source.inputs),
               kind: source.kind,
               origin: source.origin ?? 'authored',
-              ...(source.origin === undefined && {
-                implicitOrigin: true as const,
-              }),
             }),
         steps: queries,
       });

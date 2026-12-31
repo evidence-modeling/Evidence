@@ -227,7 +227,7 @@ export const selectScope = (
     count = eligible.size;
     for (const story of model.stories) {
       if (!retained(story.id)) continue;
-      const journey = story.composition;
+      const composition = story.composition;
       if (
         (story.forkedFrom && !retained(story.forkedFrom.storyId)) ||
         story.prerequisites?.some(({ storyId }) => !retained(storyId)) ||
@@ -236,15 +236,15 @@ export const selectScope = (
             (step) => step.kind === 'reference' && !retained(step.storyRef),
           ),
         ) ||
-        (journey &&
-          (!retained(journey.rootStoryRef) ||
-            journey.prerequisites?.some((id) => !retained(id)) ||
-            journey.prerequisiteBindings?.some(
+        (composition &&
+          (!retained(composition.rootStoryRef) ||
+            composition.prerequisites?.some((id) => !retained(id)) ||
+            composition.prerequisiteBindings?.some(
               ({ providerStoryId, targetRef }) =>
                 (providerStoryId && !retained(providerStoryId)) ||
                 !retainedTarget(targetRef),
             ) ||
-            journey.roleBindings?.some(
+            composition.roleBindings?.some(
               ({ providerStoryId, slotStepRef }) =>
                 !retained(providerStoryId) || !retainedTarget(slotStepRef),
             )))

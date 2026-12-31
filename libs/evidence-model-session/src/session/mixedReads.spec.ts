@@ -4,14 +4,16 @@ import {
   createPaymentSource,
   issueScene,
   createProcurementModel,
-  storyExecutionIndex,
 } from '@evidence/model-core/testing';
-import type { Assumption, DomainJourneyAST } from '@evidence/schema';
+import type { Assumption } from '@evidence/schema';
 import {
   applyStoryCatalog,
   authoredStories,
-  upsertStoryComposition,
+  issuanceFacts,
+  queryPrograms,
+  storyCompositions,
 } from '@evidence/model-core';
+import { replayStory } from '../testing/replayStory.js';
 import { FlowRenameRequestSchema } from '../operators/inputSchemas.js';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
@@ -57,7 +59,7 @@ function paymentWithQuery() {
 
 it('edits a mixed query in its source and prevents independent creation, reassignment or rename', () => {
   const { document, session } = paymentWithQuery();
-  const read = storyExecutionIndex(document).readStories[0]!;
+  const read = queryPrograms(document)[0]!;
   expect(() =>
     FlowRenameRequestSchema.parse({
       source: { kind: 'read_story', id: read.id },
@@ -68,7 +70,7 @@ it('edits a mixed query in its source and prevents independent creation, reassig
   for (const invalid of [
     read,
     { ...read, id: 'another-read' },
-    { ...read, fulfillmentStoryRef: 'another-story' },
+    { ...read, issuanceRef: 'another-story' },
   ]) {
     const command = JSON.parse(
       JSON.stringify({ op: 'read_story', story: invalid }),
@@ -88,10 +90,10 @@ it('edits a mixed query in its source and prevents independent creation, reassig
   expect(result.status).toBe('applied');
   const saved = session.getDocument();
   expect(authoredStories(saved)).toEqual([edited]);
-  expect(storyExecutionIndex(saved).issueStories).toEqual([
-    { ...storyExecutionIndex(document).issueStories[0], description },
+  expect(issuanceFacts(saved)).toEqual([
+    { ...issuanceFacts(document)[0], description },
   ]);
-  expect(storyExecutionIndex(saved).readStories).toEqual([
+  expect(queryPrograms(saved)).toEqual([
     { ...read, steps: [{ ...read.steps[0], activity }] },
   ]);
   expect(session.undo()).toBe(true);
@@ -112,11 +114,9 @@ it('keeps edits to the issue and query indexes together on owner rename', () => 
   });
   const saved = session.getDocument();
   expect(authoredStories(saved)).toEqual([{ ...story, id: rename.newId }]);
-  expect(storyExecutionIndex(saved).issueStories).toMatchObject([
-    { id: rename.newId },
-  ]);
-  expect(storyExecutionIndex(saved).readStories).toMatchObject([
-    { id: rename.newId, fulfillmentStoryRef: rename.newId },
+  expect(issuanceFacts(saved)).toMatchObject([{ id: rename.newId }]);
+  expect(queryPrograms(saved)).toMatchObject([
+    { id: rename.newId, issuanceRef: rename.newId },
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(document);
@@ -128,19 +128,8 @@ it.each(['composition', 'story'] as const)(
     const document = createProcurementModel();
     const story = createPaymentSource();
     const retired = { ...createPaymentSource(), id: 'retired-payment' };
-    document.stories.push(story, retired);
-    const journey: DomainJourneyAST = {
-      type: 'journey',
-      id: 'retired-payment-replay',
-      title: '旧版付款重演',
-      rootStoryId: retired.id,
-      roleBindings: [],
-      prerequisiteBindings: [],
-    };
-    upsertStoryComposition(document, journey);
-    const sources = authoredStories(document);
-    applyStoryCatalog(document, sources);
-    const payment = sources.find(({ id }) => id === story.id)!;
+    const replay = replayStory(retired, 'retired-payment-replay');
+    applyStoryCatalog(document, [story, retired, replay]);
     const assumption: Assumption = {
       type: 'assumption',
       id: 'payment-window',
@@ -158,11 +147,11 @@ it.each(['composition', 'story'] as const)(
     const session = createModelSession({ document });
     const update: ChangeCommand = {
       op: 'edit_story_sources',
-      upsert: [{ ...payment, assumptionRefs: [assumption.id] }],
+      upsert: [{ ...story, assumptionRefs: [assumption.id] }],
     };
     const remove: ChangeCommand = {
       op: 'delete_flows',
-      storyIds: [kind === 'composition' ? journey.id : retired.id],
+      storyIds: [kind === 'composition' ? replay.id : retired.id],
     };
     expect(apply(session, update, remove)).toMatchObject({
       status: 'invalid',
@@ -179,7 +168,7 @@ it.each(['composition', 'story'] as const)(
     expect(authoredStories(saved).map(({ id }) => id)).toEqual(
       kind === 'composition' ? [story.id, retired.id] : [story.id],
     );
-    expect(storyExecutionIndex(saved).businessStories).toEqual([]);
+    expect(storyCompositions(saved)).toEqual([]);
     expect(saved.stories[0]!.assumptionRefs).toEqual([assumption.id]);
     expect(saved.assumptions).toEqual([assumption]);
   },

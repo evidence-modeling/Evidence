@@ -32,7 +32,7 @@ import {
   storyDocumentReferences,
 } from './storyDocument.js';
 import { projectStoryBusinessChanges } from './storyBusinessChanges.js';
-import type { BusinessStoryProjection, StoryBusinessChange } from './types.js';
+import type { StoryProjection, StoryBusinessChange } from './types.js';
 
 export interface StoryFlowAnalysis {
   readonly flowId: string;
@@ -263,7 +263,7 @@ export function analyzeStoryFlows(
 }
 
 export function storyGapStatusLabel(
-  source: BusinessStoryProjection['source'],
+  source: StoryProjection['source'],
   gapSlots: readonly FlowGapSlot[],
   asOf: string | undefined,
 ): string | undefined {
@@ -276,9 +276,9 @@ export function storyGapStatusLabel(
 
 /** Overlay readiness and replay evidence without rebuilding the story body. */
 export function applyStoryAnalysis(
-  projection: BusinessStoryProjection,
+  projection: StoryProjection,
   analysis: StoryFlowAnalysis,
-): BusinessStoryProjection {
+): StoryProjection {
   if (projection.flowId !== analysis.flowId) return projection;
   const byRef = new Map(analysis.steps.map((step) => [step.stepRef, step]));
   return {

@@ -125,11 +125,6 @@ export const StoryFixtureASTSchema = z
   .strict();
 export type StoryFixtureAST = z.infer<typeof StoryFixtureASTSchema>;
 
-export const StoryExpectationSchema = JsonObjectSchema.refine(
-  (value) => Object.keys(value).every((key) => key.startsWith('$')),
-  'expect keys must be JSONPath expressions',
-);
-
 export const StoryCastBindingSchema = z.strictObject({
   roleRef: EntityIdSchema,
   name: nonEmptyText.trim(),
@@ -199,7 +194,7 @@ export const storyStepError: z.core.$ZodErrorMap = (issue) => {
   const id = isRecord(issue.input) ? issue.input['id'] : undefined;
   const step =
     typeof id === 'string' ? `story step '${id}'` : 'this story step';
-  return `Unrecognized keys ${issue.keys.join(', ')} on ${step}. Move UI checks to downstream tests and remove observations. Use expect for HTTP results and role permissions or read stories for business access.`;
+  return `Unrecognized keys ${issue.keys.join(', ')} on ${step}. Move UI checks to downstream tests and remove observations. Use expect for HTTP results and role permissions or read operations for business access.`;
 };
 
 /** One Domain Storytelling sentence bound to formal evidence facts and HTTP assertions. */
@@ -221,9 +216,6 @@ export const StoryStepASTSchema = z.strictObject(
     values: JsonObjectSchema.default({}),
     // Fact sequence is independent of positions occupied by indexed queries.
     sourcePosition: StorySourcePositionSchema.optional(),
-    sourceDefaults: z
-      .array(z.enum(['basedOn', 'values', 'sequence']))
-      .optional(),
     narration: StoryNarrationSchema.optional(),
     pathParameters: storyPathParameters.optional(),
     expect: JsonObjectSchema.optional(),
@@ -266,15 +258,12 @@ export const StorytellingSchema = z.strictObject({
 export type Storytelling = z.infer<typeof StorytellingSchema>;
 export type StoryActivity = z.infer<typeof StoryActivitySchema>;
 
-export const DomainStoryASTSyntaxSchema = z
+export const IssuanceProgramSyntaxSchema = z
   .object({
-    type: z.literal('story'),
     id: DomainIdSchema,
     title: nonEmptyText,
     kind: StoryKindSchema,
-    implicitKind: z.literal(true).optional(),
     origin: StoryReadOriginSchema.optional(),
-    sourceOrder: StorySourcePositionSchema.optional(),
     provenance: StoryProvenanceSchema.optional(),
     primaryContextRef: EntityIdSchema,
     prerequisites: z.array(StoryPrerequisiteSchema).optional(),
@@ -291,7 +280,7 @@ export const DomainStoryASTSyntaxSchema = z
   })
   .strict();
 
-export const DomainStoryASTSchema = DomainStoryASTSyntaxSchema.superRefine(
+export const IssuanceProgramSchema = IssuanceProgramSyntaxSchema.superRefine(
   (story, ctx) => {
     if ((story.kind === 'breach_branch') !== (story.forkedFrom !== undefined)) {
       ctx.addIssue({
@@ -380,4 +369,4 @@ export const DomainStoryASTSchema = DomainStoryASTSyntaxSchema.superRefine(
     }
   },
 );
-export type DomainStoryAST = z.infer<typeof DomainStoryASTSchema>;
+export type IssuanceProgram = z.infer<typeof IssuanceProgramSchema>;

@@ -11,7 +11,7 @@ import {
   equalJsonData,
   expectedStoryRejectionStatus,
   type DomainModelDocument,
-  type DomainStoryAST,
+  type IssuanceProgram,
   type StoryFixtureAST,
   type StoryProvenance,
   type StoryStepAST,
@@ -28,7 +28,7 @@ import {
   type StoryCallFrame,
   type StoryFactOrigin,
 } from '../queries/storyLineage.js';
-import { resolveJourneyLineage } from '../queries/journeyLineage.js';
+import { resolveCompositionLineage } from '../queries/compositionLineage.js';
 import { createDomainGraph, type DomainGraph } from '../model/graph.js';
 import { projectRehearsalFacts } from './rehearsalFacts.js';
 import { storyStepInstanceId } from './storyStepInstanceId.js';
@@ -252,9 +252,6 @@ function expand(
         ...(step.deniedActorRefs && {
           deniedActorRefs: [...step.deniedActorRefs],
         }),
-        ...(step.sourceDefaults && {
-          sourceDefaults: [...step.sourceDefaults],
-        }),
         ...(actorInstanceName && { actorInstanceName }),
         ...(recipientInstanceName && { recipientInstanceName }),
         ...(rehearsal?.values && {
@@ -291,7 +288,7 @@ export const resolveStory = (
 
 function expandStory(
   model: DomainModelDocument,
-  story: string | DomainStoryAST,
+  story: string | IssuanceProgram,
   fixturesOnly = false,
   facts?: ReadonlyMap<string, IssueFacts>,
 ) {
@@ -316,14 +313,14 @@ function expandStory(
   );
   return expand(lineage, entities, model.rules, fixturesOnly);
 }
-export function resolveJourney(
+export function resolveComposition(
   model: DomainModelDocument,
-  journeyId: string,
+  compositionId: string,
   facts?: ReadonlyMap<string, IssueFacts>,
 ) {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   return expand(
-    resolveJourneyLineage(model, journeyId, facts, entities),
+    resolveCompositionLineage(model, compositionId, facts, entities),
     entities,
     model.rules,
   );
@@ -334,7 +331,7 @@ export const resolveStorySteps = (
 ) => resolveStory(model, storyId).steps;
 export const resolveStoryFixtures = (
   model: DomainModelDocument,
-  story: string | DomainStoryAST,
+  story: string | IssuanceProgram,
 ) => expandStory(model, story, true).fixtures;
 
 const unique = (values: (string | undefined)[]): string[] =>
@@ -503,7 +500,7 @@ export function resolveStoryTraces(
   });
   return entries.map(({ story, plan, resolved }) => {
     const { source, storyId: flowId, title } = plan;
-    const journey = !!source.composition;
+    const composed = !!source.composition;
     const aliases = new Map<string, string>();
     for (const row of plan.rows)
       if (row.alias !== `${row.storyId}#${row.stepId}`)
@@ -604,13 +601,13 @@ export function resolveStoryTraces(
       ...((simulation || simulated?.size) && {
         provenance: 'simulation' as const,
       }),
-      ...(journey && { journey: true }),
-      ...(journey &&
+      ...(composed && { composed: true }),
+      ...(composed &&
         (resolved.exception ||
           steps.some((step) => stories.get(step.storyId)?.forkedFrom)) && {
           exception: true,
         }),
-      ...(!journey &&
+      ...(!composed &&
         (Object.keys(source.inputs).length ||
           steps.some((step) =>
             isStoryEvidenceSlot(entities.get(step.entityId)),

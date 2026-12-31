@@ -148,21 +148,6 @@ function createCli(context: CommandContext): CAC {
     );
   cli
     .command(
-      'migrate',
-      'Migrate saved stories to format 2 and regenerate delivery',
-    )
-    .option(
-      '--dry-run',
-      'Preview files, references, cases and blockers without writing',
-    )
-    .option('--rollback', 'Restore the backup from a previous migration')
-    .option('--json', 'Machine-readable migration report')
-    // Like export, this loads delivery services that static check must not import.
-    .action(async (options: CommandOptions) =>
-      (await import('./commands/migrate.js')).migrateCommand(options, context),
-    );
-  cli
-    .command(
       'inspect-plan',
       'Read resolved calls and assertions from a published acceptance plan',
     )

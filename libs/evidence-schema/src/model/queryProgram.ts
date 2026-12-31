@@ -21,11 +21,10 @@ import {
   StoryStepRefSchema,
 } from './story.js';
 
-export const ReadStoryStepSchema = z.strictObject({
+export const QueryOperationSchema = z.strictObject({
   id: StoryStepIdSchema,
   sequence: StorySourcePositionSchema,
   sourcePosition: StorySourcePositionSchema.optional(),
-  sourceDefaults: z.array(z.enum(['sequence', 'readKind'])).optional(),
   actorRef: EntityIdSchema,
   actorSlot: z.enum(['primary', 'foreign']).optional(),
   activity: z.string().regex(/\S/u).optional(),
@@ -40,16 +39,13 @@ export const ReadStoryStepSchema = z.strictObject({
   expect: JsonObjectSchema.optional(),
   deniedActorRefs: StoryDeniedActorsSchema.optional(),
 });
-export const ReadStorySchema = z.strictObject({
-  type: z.literal('read_story'),
+export const QueryProgramSchema = z.strictObject({
   id: DomainIdSchema,
   title: z.string().regex(/\S/u),
   origin: StoryReadOriginSchema,
-  implicitOrigin: z.literal(true).optional(),
-  sourceOrder: StorySourcePositionSchema.optional(),
   primaryContextRef: EntityIdSchema,
   // A mixed story's header and fact-producing steps belong to the issue index.
-  fulfillmentStoryRef: DomainIdSchema.optional(),
+  issuanceRef: DomainIdSchema.optional(),
   // Standalone queries can be authored against either kind of context.
   rootEntityRef: EntityIdSchema.optional(),
   description: z.string().optional(),
@@ -64,7 +60,7 @@ export const ReadStorySchema = z.strictObject({
   storytelling: StorytellingSchema.optional(),
   notes: z.string().regex(/\S/u).optional(),
   assumptionRefs: z.array(DomainIdSchema).optional(),
-  steps: z.array(ReadStoryStepSchema).min(1),
+  steps: z.array(QueryOperationSchema).min(1),
 });
-export type ReadStoryAST = z.infer<typeof ReadStorySchema>;
-export type ReadStoryStep = z.infer<typeof ReadStoryStepSchema>;
+export type QueryProgram = z.infer<typeof QueryProgramSchema>;
+export type QueryOperation = z.infer<typeof QueryOperationSchema>;

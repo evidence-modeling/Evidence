@@ -60,7 +60,7 @@ describe('model source watching (real filesystem)', () => {
         'rules/a/generated/two.json',
         'fulfillment-stories/a/__pycache__/three.json',
         'stories/generated/four.json',
-        '.model.backup-stories-v1.json',
+        '.scratch.json',
       ];
       for (const relative of reversed ? paths.reverse() : paths) {
         const file = path.join(fm, relative);

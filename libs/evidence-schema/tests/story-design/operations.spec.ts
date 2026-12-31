@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type StorySet, StorySetSchema } from '../../src/index.js';
+import {
+  resolveOperationSemantics,
+  StoryCatalogSchema,
+  type OperationStep,
+  type ResolvedOperation,
+  type Story,
+} from '../../src/index.js';
 import { type ExpectedOperation, operations } from './operations.js';
 import { xiqiao } from './xiqiao.js';
 
-type Step = (
-  | StorySet['domainStories'][number]
-  | StorySet['fulfillmentStories'][number]
-)['steps'][number];
-const resourceOf = (step: Step) =>
-  'entityRef' in step ? step.entityRef : step.evidenceRef;
 const methods = {
   list: 'GET',
   read: 'GET',
@@ -21,39 +21,39 @@ const methods = {
 
 // Join the reviewed inventory to its story instances without deriving any routes or permissions.
 function discrepancies(
-  stories: StorySet,
+  stories: Story[],
   inventory: readonly ExpectedOperation[],
 ) {
   const steps = new Map<
     string,
     {
-      step: Step;
+      step: OperationStep;
+      method: ResolvedOperation;
       businessId: string;
       instance: string;
       inputs: Record<string, string>;
       bindings: Record<string, string>;
     }
   >();
-  for (const business of stories.businessStories) {
-    for (const scene of business.scenes) {
-      if (scene.kind === 'narrative') continue;
-      const definitions =
-        scene.kind === 'domain'
-          ? stories.domainStories
-          : stories.fulfillmentStories;
-      const story = definitions.find(({ id }) => id === scene.storyRef);
+  for (const business of stories) {
+    for (const reference of business.scenes.flatMap((scene) => scene.steps)) {
+      if (reference.kind !== 'reference') continue;
+      const story = stories.find(({ id }) => id === reference.storyRef);
       if (!story)
         throw new Error(
-          `Missing story definition for ${business.id}/${scene.id}`,
+          `Missing story definition for ${business.id}/${reference.id}`,
         );
-      const instance = `${business.id}/${scene.id}`;
-      for (const step of story.steps) {
+      const instance = `${business.id}/${reference.id}`;
+      const category = story.rootEntityRef ? 'participant' : 'evidence';
+      for (const step of story.scenes.flatMap((scene) => scene.steps)) {
+        if (step.kind !== 'operation') continue;
         steps.set(`${instance}#${step.id}`, {
           step,
+          method: resolveOperationSemantics(category, step.operation),
           businessId: business.id,
           instance,
           inputs: story.inputs,
-          bindings: scene.bindings,
+          bindings: reference.bindings,
         });
       }
     }
@@ -94,7 +94,7 @@ function discrepancies(
         issues.push(`Missing source ${ref} for ${route}`);
         continue;
       }
-      const { step, businessId, instance, inputs, bindings } = origin;
+      const { step, method, businessId, instance, inputs, bindings } = origin;
       if ('dependency' in source) {
         if (etagReads.has(ref) || source.actorRef !== step.actorRef)
           issues.push(`Invalid strong ETag authority for ${ref}`);
@@ -103,23 +103,23 @@ function discrepancies(
       }
       if (covered.has(ref)) issues.push(`Multiple interfaces for ${ref}`);
       covered.add(ref);
-      if (step.operation !== operation || resourceOf(step) !== resource) {
+      if (method !== operation || step.objectRef !== resource) {
         issues.push(`Wrong operation or resource for ${ref}: ${route}`);
       }
-      if (step.operation === 'update') patches.set(ref, item);
+      if (method === 'update') patches.set(ref, item);
 
       const parentRef =
-        'parentRef' in step
-          ? step.parentRef
-          : step.operation === 'issue'
-            ? step.basedOn?.[0]
+        method === 'issue' && 'basedOn' in step
+          ? step.basedOn?.[0]
+          : 'parentRef' in step
+            ? step.parentRef
             : undefined;
       const parentStep =
         parentRef && steps.get(`${instance}#${parentRef}`)?.step;
       const parent = parentRef?.startsWith('input.')
         ? inputs[parentRef.slice('input.'.length)]
         : parentStep
-          ? resourceOf(parentStep)
+          ? parentStep.objectRef
           : undefined;
       if (parent !== item.parent)
         issues.push(`Wrong parent for ${ref}: ${route}`);
@@ -142,10 +142,12 @@ function discrepancies(
       if ('subscriptionFrom' in source) {
         const subscription = steps.get(source.subscriptionFrom);
         if (
-          step.operation !== 'read' ||
+          method !== 'read' ||
+          !('targetRef' in step) ||
           source.subscriptionFrom !== `${instance}#${step.targetRef}` ||
-          subscription?.step.operation !== 'issue' ||
-          subscription.step.evidenceRef !== 'subscription'
+          subscription?.method !== 'issue' ||
+          subscription.step.objectRef !== 'subscription' ||
+          !('uses' in subscription.step)
         ) {
           issues.push(`Order must target the issued subscription for ${ref}`);
         } else {
@@ -159,16 +161,16 @@ function discrepancies(
           }
         }
       }
-      const entitlement = step.operation === 'read' && step.entitlementRef;
+      const entitlement = 'entitlementRef' in step && step.entitlementRef;
       if ('entitlementFrom' in source) {
         const binding =
           entitlement && bindings[entitlement.slice('input.'.length)];
-        const grant = steps.get(source.entitlementFrom)?.step;
+        const grant = steps.get(source.entitlementFrom);
         if (
           !binding ||
           source.entitlementFrom !== `${businessId}/${binding}` ||
-          grant?.operation !== 'create' ||
-          resourceOf(grant) !== 'reading-right'
+          grant?.method !== 'create' ||
+          grant.step.objectRef !== 'reading-right'
         ) {
           issues.push(`Wrong entitlement for ${ref}: ${route}`);
         }
@@ -244,14 +246,15 @@ function withSource(
 }
 
 describe('溪桥课堂 interface and permission expectations', () => {
-  it('ties the entire reviewed surface to the two business stories', () => {
+  it('ties the entire reviewed surface to the publishing and reading stories', () => {
     expect(discrepancies(xiqiao, operations)).toEqual([]);
   });
 
   it('rejects a public read whose story step disappeared even though the draft read still justifies the URI', () => {
-    const stories: StorySet = structuredClone(xiqiao);
-    const browse = findFixture(stories.domainStories, 'id', 'browse');
-    browse.steps = browse.steps.filter(({ id }) => id !== 'intro');
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    const browse = findFixture(stories, 'id', 'browse');
+    for (const scene of browse.scenes)
+      scene.steps = scene.steps.filter(({ id }) => id !== 'intro');
     expect(discrepancies(stories, operations)).toContain(
       `Missing source ${intro} for ${column}`,
     );
@@ -264,13 +267,13 @@ describe('溪桥课堂 interface and permission expectations', () => {
   });
 
   it('tracks the scene instance rather than only the reusable story definition', () => {
-    const stories: StorySet = structuredClone(xiqiao);
-    const purchase = findFixture(
-      stories.businessStories,
+    const stories = StoryCatalogSchema.parse(xiqiao);
+    const purchase = findFixture(stories, 'id', 'subscribe-and-read');
+    const reading = findFixture(
+      purchase.scenes.flatMap((scene) => scene.steps),
       'id',
-      'subscribe-and-read',
+      'reading',
     );
-    const reading = findFixture(purchase.scenes, 'id', 'reading');
     reading.id = 'after-purchase';
     expect(discrepancies(stories, operations)).toEqual(
       expect.arrayContaining([
@@ -313,41 +316,41 @@ describe('溪桥课堂 interface and permission expectations', () => {
   });
 
   it('rejects retargeting the order read to a different subscription of the same type', () => {
-    const stories: StorySet = structuredClone(xiqiao);
-    const business = findFixture(
-      stories.businessStories,
+    const stories = structuredClone(xiqiao);
+    const business = findFixture(stories, 'id', 'subscribe-and-read');
+    const scene = findFixture(business.scenes, 'id', 'purchase').steps[0];
+    const purchase = findFixture(stories, 'id', 'purchase');
+    const read = findFixture(
+      purchase.scenes.flatMap((part) => part.steps),
       'id',
-      'subscribe-and-read',
+      'order',
     );
-    const scene = business.scenes.find(({ id }) => id === 'purchase');
-    const purchase = findFixture(stories.fulfillmentStories, 'id', 'purchase');
-    const read = purchase.steps.find(({ id }) => id === 'order');
-    if (scene?.kind !== 'fulfillment' || read?.operation !== 'read')
+    if (
+      scene?.kind !== 'reference' ||
+      read.kind !== 'operation' ||
+      !('scope' in read)
+    )
       throw new Error('Expected the purchase order read');
     business.inputs['another-order'] = 'subscription';
     purchase.inputs['another-order'] = 'subscription';
     scene.bindings['another-order'] = 'input.another-order';
     read.targetRef = 'input.another-order';
-    expect(discrepancies(StorySetSchema.parse(stories), operations)).toContain(
-      `Order must target the issued subscription for ${orderStep}`,
-    );
+    expect(
+      discrepancies(StoryCatalogSchema.parse(stories), operations),
+    ).toContain(`Order must target the issued subscription for ${orderStep}`);
   });
 
   it('rejects the issued order when its owner is another reader with the same role', () => {
-    const stories: StorySet = structuredClone(xiqiao);
-    const business = findFixture(
-      stories.businessStories,
-      'id',
-      'subscribe-and-read',
-    );
-    const scene = business.scenes.find(({ id }) => id === 'purchase');
-    if (scene?.kind !== 'fulfillment')
+    const stories = structuredClone(xiqiao);
+    const business = findFixture(stories, 'id', 'subscribe-and-read');
+    const scene = findFixture(business.scenes, 'id', 'purchase').steps[0];
+    if (scene?.kind !== 'reference')
       throw new Error('Expected the purchase scene');
     business.inputs['another-reader'] = 'reader';
     scene.bindings.reader = 'input.another-reader';
-    expect(discrepancies(StorySetSchema.parse(stories), operations)).toContain(
-      `Order owner must be the current reader for ${orderStep}`,
-    );
+    expect(
+      discrepancies(StoryCatalogSchema.parse(stories), operations),
+    ).toContain(`Order owner must be the current reader for ${orderStep}`);
   });
 
   it('requires the author’s strong ETag read on the patched draft, not an unrelated resource', () => {

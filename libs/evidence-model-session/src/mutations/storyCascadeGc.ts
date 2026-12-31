@@ -347,7 +347,7 @@ function simulate(
     });
   let validationError: string | undefined;
   if (protectedAssemblies.size) {
-    validationError = `请先修改故事的装配：${[...protectedAssemblies].join('、')}`;
+    validationError = `请先更新以下组合故事中的引用：${[...protectedAssemblies].join('、')}`;
     blockers.add(validationError);
   } else {
     try {

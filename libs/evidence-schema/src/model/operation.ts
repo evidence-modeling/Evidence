@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { EntityAST, EntityCategory } from './entity.js';
-import type { DomainOperation } from './domainStory.js';
+import type { DomainOperation } from './resourceProgram.js';
 
 /** Source actions. Methods and receipt issuance are properties of the resolved target. */
 export const StoryOperationSchema = z.discriminatedUnion('action', [

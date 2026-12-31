@@ -121,7 +121,7 @@ export const operatorContracts = {
     name: 'rename_flow',
     label: modelOperatorLabel('rename_flow'),
     description:
-      '按明确类型和 ID 重命名已有故事或旅程。先用 preview_flow_rename 查看影响，经用户确认后原样传回 rename 和 previewRevision。mode=title 只改标题；mode=id 迁移模型内引用，不更新外部消费者。',
+      '用 source: {kind: story, id} 指定要重命名的故事。先用 preview_flow_rename 查看影响，经用户确认后原样传回 rename 和 previewRevision。mode=title 只改标题；mode=id 迁移模型内引用，不更新外部消费者。',
     inputSchema: FlowRenameCommitSchema,
   },
   delete_entities: {

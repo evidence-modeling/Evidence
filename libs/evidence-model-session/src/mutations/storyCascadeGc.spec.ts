@@ -1,8 +1,7 @@
 import {
   createProcurementModel,
-  createPaymentStory,
   createPaymentSource,
-  storyExecutionIndex,
+  issueScene,
 } from '@evidence/model-core/testing';
 import {
   analyzeStoryDeleteImpact,
@@ -11,10 +10,46 @@ import {
 import {
   applyStoryCatalog,
   assertValidDomainModel,
-  migrateExecutionStories,
   authoredStories,
-  upsertStoryComposition,
+  queryPrograms,
+  storyCompositions,
 } from '@evidence/model-core';
+import type { Story } from '@evidence/schema';
+import { replayStory } from '../testing/replayStory.js';
+
+function paymentQuery(
+  payment: Story,
+  objectRef: string,
+  origin: 'authored' | 'ai_derived',
+): Story {
+  return {
+    type: 'story',
+    id: 'read.payment',
+    title: '付款记录',
+    origin,
+    contextRef: payment.contextRef,
+    prerequisites: [{ storyId: payment.id }],
+    inputs: {},
+    scenes: [
+      {
+        id: 'main',
+        title: '付款记录',
+        steps: [
+          {
+            kind: 'operation',
+            id: 'read',
+            operation: { action: 'read', cardinality: 'one' },
+            actorRef: issueScene(payment).steps[0]!.actorRef,
+            activity: '查看付款记录',
+            objectRef,
+            scope: 'authorized',
+            readKind: 'canonical_detail',
+          },
+        ],
+      },
+    ],
+  };
+}
 
 it('recycles only the evidence owned by local inline operations, not by called stories', () => {
   const model = createProcurementModel();
@@ -57,37 +92,12 @@ it('recycles only the evidence owned by local inline operations, not by called s
 
 it('previews dependent reads without mutating and requires consent for authored dependencies', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
-  model.stories = migrateExecutionStories(model, {
-    stories: [story],
-    readStories: [
-      {
-        id: 'read.payment',
-        type: 'read_story',
-        origin: 'authored',
-        title: '付款记录',
-        primaryContextRef: story.primaryContextRef,
-        prerequisites: [{ storyId: story.id }],
-        steps: [
-          {
-            id: 'read',
-            sequence: 1,
-            actorRef: story.steps[0]!.actorRef,
-            targetEntityRef: story.steps[1]!.workObjectRef,
-            readKind: 'canonical_detail',
-          },
-        ],
-      },
-    ],
-  });
-  upsertStoryComposition(model, {
-    type: 'journey',
-    id: 'payment-replay',
-    title: '重演付款',
-    rootStoryId: story.id,
-    roleBindings: [],
-    prerequisiteBindings: [],
-  });
+  const story = createPaymentSource();
+  model.stories.push(
+    story,
+    paymentQuery(story, issueScene(story).steps[1]!.objectRef, 'authored'),
+    replayStory(story, 'payment-replay'),
+  );
   const before = structuredClone(model);
   const impact = analyzeStoryDeleteImpact(model, story.id);
   expect(impact.hardBlockers).toContain('read.payment');
@@ -97,40 +107,33 @@ it('previews dependent reads without mutating and requires consent for authored 
   expect(() => deleteStoryWithCascadeMutator(model, story.id)).toThrow();
   expect(model).toEqual(before);
   deleteStoryWithCascadeMutator(model, story.id, { cascade: true });
-  expect(storyExecutionIndex(model).readStories).toEqual([]);
+  expect(queryPrograms(model)).toEqual([]);
   expect(authoredStories(model)).toEqual([]);
-  expect(model.entities.some((e) => e.id === story.primaryContextRef)).toBe(
-    false,
-  );
+  expect(model.entities.some((e) => e.id === story.contextRef)).toBe(false);
   assertValidDomainModel(model);
 });
 
-it('rebinds a generated assembly when only its alternative provider is recycled', () => {
+it('rebinds a generated composition when only its alternative provider is recycled', () => {
   const model = createProcurementModel();
-  const payment = createPaymentStory();
-  const alternate = { ...payment, id: 'alternate' };
-  model.stories = migrateExecutionStories(model, {
-    stories: [
-      payment,
-      alternate,
+  const payment = createPaymentSource();
+  const alternate = { ...createPaymentSource(), id: 'alternate' };
+  const scene = issueScene(payment);
+  const consumer: Story = {
+    ...payment,
+    id: 'consumer',
+    prerequisites: [{ storyId: payment.id, alias: alternate.id }],
+    scenes: [
       {
-        ...payment,
-        id: 'consumer',
-        prerequisites: [{ storyId: payment.id, alias: alternate.id }],
-        steps: [{ ...payment.steps[2]!, basedOn: [`${alternate.id}#request`] }],
+        ...scene,
+        steps: [{ ...scene.steps[2]!, basedOn: [`${alternate.id}#request`] }],
       },
     ],
-  });
-  upsertStoryComposition(model, {
-    type: 'journey',
-    id: 'replay',
-    title: '重演',
-    rootStoryId: 'consumer',
-    roleBindings: [],
-    prerequisiteBindings: [
-      { targetRef: alternate.id, providerStoryId: alternate.id },
-    ],
-  });
+  };
+  const replay = replayStory(consumer);
+  replay.composition!.prerequisiteBindings = [
+    { targetRef: alternate.id, providerStoryId: alternate.id },
+  ];
+  model.stories.push(payment, alternate, consumer, replay);
   const sources = authoredStories(model);
   const original = sources.find((s) => s.id === payment.id)!;
   original.scenes[0]!.title = '保留独立幕名';
@@ -149,14 +152,12 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
     status: 'NEEDS_REBIND',
     prerequisiteBindings: [],
   });
-  expect(storyExecutionIndex(model).businessStories).toMatchObject([
+  expect(storyCompositions(model)).toMatchObject([
     {
       id: 'replay',
-      assembly: {
-        rootStoryRef: 'consumer',
-        status: 'NEEDS_REBIND',
-        prerequisiteBindings: [],
-      },
+      rootStoryId: consumer.id,
+      status: 'NEEDS_REBIND',
+      prerequisiteBindings: [],
     },
   ]);
   assertValidDomainModel(model);
@@ -164,45 +165,26 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
 
 it('retains shared requests and requires consent for a dependent query regardless of origin', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
-  model.stories = migrateExecutionStories(model, {
-    stories: [
-      story,
-      {
-        ...story,
-        id: 'open',
-        steps: story.steps.slice(0, 2),
-      },
-    ],
-    readStories: [
-      {
-        id: 'read.payment',
-        type: 'read_story',
-        origin: 'ai_derived',
-        title: '付款记录',
-        primaryContextRef: story.primaryContextRef,
-        prerequisites: [{ storyId: story.id }],
-        steps: [
-          {
-            id: 'read',
-            sequence: 1,
-            actorRef: story.steps[0]!.actorRef,
-            targetEntityRef: story.steps[2]!.workObjectRef,
-            readKind: 'canonical_detail',
-          },
-        ],
-      },
-    ],
-  });
+  const story = createPaymentSource();
+  const scene = issueScene(story);
+  model.stories.push(
+    story,
+    {
+      ...story,
+      id: 'open',
+      scenes: [{ ...scene, steps: scene.steps.slice(0, 2) }],
+    },
+    paymentQuery(story, scene.steps[2]!.objectRef, 'ai_derived'),
+  );
   expect(analyzeStoryDeleteImpact(model, story.id).hardBlockers).toContain(
     'read.payment',
   );
   expect(() => deleteStoryWithCascadeMutator(model, story.id)).toThrow();
   deleteStoryWithCascadeMutator(model, story.id, { cascade: true });
-  expect(storyExecutionIndex(model).readStories).toEqual([]);
-  expect(
-    model.entities.some((e) => e.id === story.steps[1]!.workObjectRef),
-  ).toBe(true);
+  expect(queryPrograms(model)).toEqual([]);
+  expect(model.entities.some((e) => e.id === scene.steps[1]!.objectRef)).toBe(
+    true,
+  );
   expect(model.rules.map((r) => r.id)).not.toContain('rule.payment-completed');
   assertValidDomainModel(model);
 });

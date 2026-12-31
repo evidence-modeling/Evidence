@@ -1,6 +1,10 @@
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
+  applyStoryCatalog,
+  authoredStories,
+  issuanceFacts,
+  queryPrograms,
+} from '@evidence/model-core';
+import {
   createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
@@ -36,8 +40,7 @@ function paymentSession(simulated = false) {
   step.values.memo = '首款';
   applyStoryCatalog(document, [story]);
   const session = createModelSession({ document });
-  const request = () =>
-    storyExecutionIndex(session.getDocument()).issueStories[0]!.steps[1]!;
+  const request = () => issuanceFacts(session.getDocument())[0]!.steps[1]!;
   const replaceSample = (values: StoryStepAST['values']) => {
     const [source] = authoredStories(session.getDocument());
     const current = source.scenes[0]!.steps[1]!;
@@ -163,9 +166,7 @@ it('clears only the requested description and keeps explicit read records intact
     input: { storySources: { upsert: [payment] } },
   });
   expect(authoredStories(changed)).toEqual([story, query]);
-  expect(storyExecutionIndex(changed).readStories).toEqual(
-    storyExecutionIndex(document).readStories,
-  );
+  expect(queryPrograms(changed)).toEqual(queryPrograms(document));
   if (!transaction) throw new Error('Expected a description edit');
   expect(applyModelPatches(changed, transaction.inversePatches)).toEqual(
     document,
@@ -184,9 +185,7 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
     },
   });
   const edited = session.getDocument();
-  expect(storyExecutionIndex(edited).readStories).toEqual(
-    storyExecutionIndex(document).readStories,
-  );
+  expect(queryPrograms(edited)).toEqual(queryPrograms(document));
   expect(authoredStories(edited)).toContainEqual(query);
   const rename = {
     source: { kind: 'story', id: story.id },
@@ -205,7 +204,7 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
       scenes: [{ steps: [{ targetRef: 'procurement-payment#sign' }] }],
     },
   );
-  expect(storyExecutionIndex(renamed).readStories).toMatchObject([
+  expect(queryPrograms(renamed)).toMatchObject([
     {
       id: 'payment-read',
       prerequisites: [{ storyId: rename.newId }],
@@ -216,7 +215,7 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
     operator: 'delete_stories',
     input: { storyIds: ['payment-read'] },
   });
-  expect(storyExecutionIndex(session.getDocument()).readStories).toEqual([]);
+  expect(queryPrograms(session.getDocument())).toEqual([]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(renamed);
 });
@@ -240,8 +239,7 @@ it.each([false, true])(
                     source: {
                       kind: 'reference',
                       entityRef:
-                        storyExecutionIndex(original).issueStories[0]!.steps[0]!
-                          .workObjectRef,
+                        issuanceFacts(original)[0]!.steps[0]!.workObjectRef,
                       attribute: 'total_minor_units',
                     },
                   },
@@ -265,10 +263,7 @@ it.each([false, true])(
       throw new Error('Expected a payment request');
     expect(submitted.values).toEqual(request().values);
     expect(submitted.expect).toEqual(request().expect);
-    expect(
-      storyExecutionIndex(session.getDocument()).issueStories[0]!.steps[2]!
-        .values,
-    ).toEqual({
+    expect(issuanceFacts(session.getDocument())[0]!.steps[2]!.values).toEqual({
       paid_minor_units: 200,
     });
     expect(session.undo()).toBe(true);
@@ -365,9 +360,7 @@ it('allows explicitly clearing a sample when its inputs are optional', () => {
     operator: 'upsert_stories',
     input: { storySources: { upsert: [edited] } },
   });
-  expect(
-    storyExecutionIndex(next.document).issueStories[0]!.steps[2]!.values,
-  ).toEqual({});
+  expect(issuanceFacts(next.document)[0]!.steps[2]!.values).toEqual({});
 });
 
 it('rejects missing required or unknown sample fields without changing history', () => {

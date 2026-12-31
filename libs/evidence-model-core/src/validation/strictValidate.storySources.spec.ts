@@ -212,7 +212,7 @@ function fixture() {
 }
 
 describe('strict validation of story sources', () => {
-  it('links all three story types, including a fulfillment read of its earlier issuance', () => {
+  it('links referenced operations, including a read of an earlier issuance', () => {
     expect(strictValidateDomainModel(fixture()).issues).toEqual([]);
   });
 
@@ -423,7 +423,7 @@ describe('strict validation of story sources', () => {
     model.stories[2]!.scenes.reverse();
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
-        code: 'businessStory.invalid',
+        code: 'story.call',
         objectId: 'post-payment',
         path: 'stories[2].scenes[0].steps[0].bindings.receipt',
       }),
@@ -601,7 +601,7 @@ describe('strict validation of story sources', () => {
     details.entitlementRef = 'input.receipt';
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
-        code: 'domainStory.invalid',
+        code: 'story.resource',
         path: 'stories[1].scenes[0].steps[2].entitlementRef',
       }),
     );
@@ -638,7 +638,7 @@ describe('strict validation of story sources', () => {
     const model = fixture();
     const read = {
       ...queryPrograms(model)[0]!,
-      fulfillmentStoryRef: 'missing-owner',
+      issuanceRef: 'missing-owner',
     };
     expect(
       strictValidateDomainModel({ ...model, readStories: [read] }).issues,
@@ -853,7 +853,7 @@ describe('strict validation of story sources', () => {
     );
   });
 
-  it('reserves business story IDs across model sources', () => {
+  it('reserves story IDs across model sources', () => {
     const model = fixture();
     model.stories[2]!.id = 'accounting';
     expect(strictValidateDomainModel(model).issues).toContainEqual(

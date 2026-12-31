@@ -1,7 +1,7 @@
 import {
   equalJsonData,
-  type DomainJourneyAST,
-  type JourneyRoleBinding,
+  type CompositionPlan,
+  type CompositionRoleBinding,
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
@@ -10,11 +10,11 @@ import { issueFacts, type IssueFacts } from './issueFacts.js';
 type IssueIndex = ReadonlyMap<string, IssueFacts>;
 
 function mapRoleInputs(
-  bindings: JourneyRoleBinding[],
+  bindings: CompositionRoleBinding[],
   rootStoryId: string,
   stories: IssueIndex,
   direction: 'compile' | 'project',
-): JourneyRoleBinding[] {
+): CompositionRoleBinding[] {
   return bindings.map((binding) => {
     const provider = stories.get(binding.providerStoryId)?.inputs;
     const separator = binding.slotStepRef.indexOf('#');
@@ -92,7 +92,7 @@ function generatedPresentation(document: DomainModelDocument, source: Story) {
   );
 }
 
-export function journeyBindings(
+export function compositionBindings(
   composition: NonNullable<Story['composition']>,
   stories: IssueIndex,
 ) {
@@ -111,31 +111,33 @@ export function journeyBindings(
 /** Execution plans are built from the owning story. Only the owner can be edited. */
 export function storyCompositions(
   document: DomainModelDocument,
-): DomainJourneyAST[] {
-  const plans: DomainJourneyAST[] = [];
+): CompositionPlan[] {
+  const plans: CompositionPlan[] = [];
   let stories: IssueIndex | undefined;
   for (const story of document.stories) {
     if (!story.composition) continue;
     plans.push({
-      type: 'journey',
       id: story.id,
       title: story.title,
       ...(story.description !== undefined && {
         description: story.description,
       }),
       ...(story.tags && { tags: story.tags }),
-      ...journeyBindings(story.composition, (stories ??= issueFacts(document))),
+      ...compositionBindings(
+        story.composition,
+        (stories ??= issueFacts(document)),
+      ),
     });
   }
   // Rename previews also project Immer drafts, which structuredClone rejects.
   return plans.length
-    ? (JSON.parse(JSON.stringify(plans)) as DomainJourneyAST[])
+    ? (JSON.parse(JSON.stringify(plans)) as CompositionPlan[])
     : plans;
 }
 
 function ownerOf(
   document: DomainModelDocument,
-  plan: DomainJourneyAST,
+  plan: CompositionPlan,
   previous?: Story,
   facts?: IssueIndex,
 ): Story {
@@ -186,7 +188,7 @@ function ownerOf(
 
 export function upsertStoryComposition(
   document: DomainModelDocument,
-  plan: DomainJourneyAST,
+  plan: CompositionPlan,
 ) {
   const stories = document.stories;
   const i = stories.findIndex((story) => story.id === plan.id);
@@ -197,7 +199,7 @@ export function upsertStoryComposition(
 
 export function replaceStoryCompositions(
   document: DomainModelDocument,
-  plans: readonly DomainJourneyAST[],
+  plans: readonly CompositionPlan[],
 ) {
   const pending = new Map(plans.map((plan) => [plan.id, plan]));
   if (pending.size !== plans.length)

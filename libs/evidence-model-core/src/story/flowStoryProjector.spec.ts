@@ -23,7 +23,7 @@ import {
 } from './flowStoryProjector.js';
 import { applyStoryAnalysis } from './storyAnalysis.js';
 import { indexStoryReview } from './storyReview.js';
-import { replaceStoryCompositions } from './storySourceBusiness.js';
+import { replaceStoryCompositions } from './storyComposition.js';
 import { summarizeStoryReceipt } from './storyReceiptSummary.js';
 import { createStoryReceiptTrace } from './storyReceiptTrace.js';
 import type { FlowReadinessInput } from './flowProgress.js';
@@ -299,7 +299,6 @@ it('projects role names from each story and each journey alias', () => {
   model.stories = [story, alternate];
   replaceStoryCompositions(model, [
     {
-      type: 'journey',
       id: 'replay',
       title: '重演',
       rootStoryId: alternate.id,
@@ -1138,7 +1137,7 @@ it('groups interleaved calls by Journey instance without reordering playback', a
   expect(issues).toEqual([]);
   const index = createStoryIndex(model);
   const { flow: trace, projection } = index.read('journey-monthly-royalty');
-  expect(projection.journey).toBe(true);
+  expect(projection.composed).toBe(true);
   expect(projection.scenes.map(({ stepIndex }) => stepIndex)).toEqual(
     trace.steps.map(({ sequence }) => sequence),
   );

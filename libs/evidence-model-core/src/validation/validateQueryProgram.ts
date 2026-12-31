@@ -1,25 +1,25 @@
 import {
   isPartyRole,
   type DomainModelDocument,
-  type ReadStoryAST,
+  type QueryProgram,
 } from '@evidence/schema';
-import { createReadStoryResolver } from '../queries/readStorySources.js';
+import { createQueryResolver } from '../queries/querySources.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
 import { programPath } from './storyIssueLocation.js';
 
-export function validateReadStories(
+export function validateQueryPrograms(
   model: DomainModelDocument,
   ctx: IssueContext,
-  programs: readonly ReadStoryAST[],
+  programs: readonly QueryProgram[],
 ) {
   const entities = new Map(model.entities.map((e) => [e.id, e]));
-  const resolveReadStory = createReadStoryResolver(model);
+  const resolveQuery = createQueryResolver(model);
   for (const story of programs) {
     const issue = (path: (string | number)[], message: string) =>
       addIssue(
         ctx,
-        'readStory.invalid',
+        'story.query',
         programPath(model, story, path),
         message,
         story.id,
@@ -37,7 +37,7 @@ export function validateReadStories(
     }
     if (entities.get(story.primaryContextRef)?.category !== 'context')
       issue(['primaryContextRef'], 'Unknown read context.');
-    const { steps, prerequisiteIssues } = resolveReadStory(story);
+    const { steps, prerequisiteIssues } = resolveQuery(story);
     for (const { index, prefix, reason } of prerequisiteIssues) {
       if (reason === 'needsRebind') continue;
       const owner = model.stories.find(({ id }) => id === story.id);

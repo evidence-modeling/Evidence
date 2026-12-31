@@ -4,7 +4,7 @@ import {
   type Story,
 } from '@evidence/schema';
 import {
-  resolveJourney,
+  resolveComposition,
   resolveStory,
   type ResolvedStoryLineage,
 } from '../trace/storyResolver.js';
@@ -26,7 +26,7 @@ import {
   StoryProgramError,
   type Program,
 } from './executionProgram.js';
-import { isGeneratedStoryComposition } from './storySourceBusiness.js';
+import { isGeneratedStoryComposition } from './storyComposition.js';
 import { StorySourceProjectionError } from './storySourceProjectionError.js';
 import { resolveStep } from './storyOperations.js';
 export type { StoryExecutionRow } from './executionRow.js';
@@ -132,7 +132,7 @@ function planner(
       }
     }
     const lineage = call.composition
-      ? resolveJourney(model, key, map)
+      ? resolveComposition(model, key, map)
       : resolveStory(model, key, map);
     if (!edited) resolved.set(key, lineage);
     return lineage;

@@ -30,6 +30,9 @@
   "references": [
     {
       "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "../../libs/evidence-fulfillment/tsconfig.lib.json"
     }
   ]
 }

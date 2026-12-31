@@ -8,7 +8,7 @@ import {
 import { resolveStoryTraces } from '../trace/storyResolver.js';
 import type { FlowStepTrace } from '../trace/types.js';
 import { createStoryIndex, projectStoryFacts } from './flowStoryProjector.js';
-import type { BusinessStoryProjection } from './types.js';
+import type { StoryProjection } from './types.js';
 
 function quotePayment() {
   const model = createProcurementModel();
@@ -142,7 +142,7 @@ function quotePayment() {
 }
 
 function receiptField(
-  projection: BusinessStoryProjection,
+  projection: StoryProjection,
   stepId: string,
   name: string,
 ) {

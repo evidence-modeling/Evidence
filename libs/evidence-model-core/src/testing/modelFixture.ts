@@ -3,7 +3,7 @@ import {
   isEvidenceEntity,
   type AttributeAST,
   type DomainModelDocument,
-  type DomainStoryAST,
+  type IssuanceProgram,
   type EntityAST,
   type RelationshipAST,
   type RuleAST,
@@ -12,9 +12,8 @@ import {
   type Story,
   type StoryContent,
 } from '@evidence/schema';
-import { upsertStoryComposition } from '../story/storySourceBusiness.js';
-import { migrateExecutionStories } from '../story/migrateStories.js';
-export { storyExecutionIndex, storySources } from './legacyStoryFixture.js';
+import { upsertStoryComposition } from '../story/storyComposition.js';
+import { mapPathRefs } from '../story/issueFacts.js';
 
 type WithoutType<T> = T extends { type: string } ? Omit<T, 'type'> : never;
 
@@ -411,10 +410,9 @@ export function createProcurementModel(): DomainModelDocument {
   };
 }
 
-export function createPaymentStory(): DomainStoryAST {
+export function createPaymentStory(): IssuanceProgram {
   const asOf = '2026-01-01T00:00:00Z';
   return {
-    type: 'story',
     id: 'payment',
     title: '正常付款',
     kind: 'primary',
@@ -460,11 +458,57 @@ export function createPaymentStory(): DomainStoryAST {
   };
 }
 
+/** Build one authored scene from the issuance samples shared by replay tests. */
+export function fixtureIssuance({
+  primaryContextRef,
+  inputs,
+  steps,
+  ...header
+}: IssuanceProgram): Story {
+  const bindings = new Map(
+    inputs?.map(({ id, sourceId }) => [id, sourceId ?? id]),
+  );
+  const ref = (name: string) =>
+    bindings.has(name) ? 'input.' + bindings.get(name) : name;
+  return {
+    ...header,
+    type: 'story',
+    contextRef: primaryContextRef,
+    inputs: Object.fromEntries(
+      (inputs ?? []).map(({ id, sourceId, entityRef }) => [
+        sourceId ?? id,
+        entityRef,
+      ]),
+    ),
+    scenes: [
+      {
+        id: 'main',
+        title: header.title,
+        steps: steps.map(
+          ({
+            workObjectRef,
+            basedOn,
+            pathParameters,
+            sourcePosition: _position,
+            ...step
+          }) => ({
+            ...step,
+            kind: 'operation',
+            operation: { action: 'create' },
+            objectRef: workObjectRef,
+            basedOn: basedOn.map(ref),
+            ...(pathParameters && {
+              pathParameters: mapPathRefs(pathParameters, ref),
+            }),
+          }),
+        ),
+      },
+    ],
+  };
+}
+
 export function createPaymentSource(): Story {
-  return migrateExecutionStories(
-    { entities: [], relationships: [] },
-    { stories: [createPaymentStory()] },
-  )[0]!;
+  return fixtureIssuance(createPaymentStory());
 }
 
 type IssueSample = Extract<
@@ -521,7 +565,7 @@ export function createRehearsablePaymentModel(): DomainModelDocument {
       });
     step.values.id = id;
   }
-  model.stories = migrateExecutionStories(model, { stories: [story] });
+  model.stories = [fixtureIssuance(story)];
   return model;
 }
 
@@ -658,7 +702,7 @@ export function createFinanceReplayFixture(
     asOf: '2026-01-01T00:50:00Z',
     values: { expired_at: '2026-01-01T03:00:00Z' },
   };
-  const issues: DomainStoryAST[] = [payment];
+  const issues: IssuanceProgram[] = [payment];
   if (mode === 'installments') {
     const completion = model.rules.find(
       ({ id }) => id === 'rule.payment-completed',
@@ -666,7 +710,7 @@ export function createFinanceReplayFixture(
     completion.expression =
       'confirmations.filter(c, c.confirmed_at >= request.started_at && c.confirmed_at <= request.expired_at).map(c, c.paid_minor_units).sum() == request.requested_minor_units';
     payment.steps.push({ ...handoff, sequence: 4, basedOn: [confirmation.id] });
-    const branch: DomainStoryAST = {
+    const branch: IssuanceProgram = {
       ...payment,
       id: 'remainder',
       title: '部分回款和余款补收',
@@ -691,9 +735,7 @@ export function createFinanceReplayFixture(
         { ...handoff, sequence: 3, basedOn: ['remainder'] },
       ],
     };
-    model.stories = migrateExecutionStories(model, {
-      stories: [payment, branch],
-    });
+    model.stories = [payment, branch].map(fixtureIssuance);
     return {
       model,
       payment,
@@ -770,9 +812,8 @@ export function createFinanceReplayFixture(
       ],
     },
   );
-  model.stories = migrateExecutionStories(model, { stories: issues });
+  model.stories = issues.map(fixtureIssuance);
   upsertStoryComposition(model, {
-    type: 'journey',
     id: 'accounting',
     title: '核算全程',
     rootStoryId: 'caller',

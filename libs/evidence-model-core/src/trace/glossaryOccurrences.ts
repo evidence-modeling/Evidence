@@ -3,7 +3,7 @@ import {
   equalJsonData,
   type AttributeAST,
   type EntityAST,
-  type ReadStoryAST,
+  type QueryProgram,
 } from '@evidence/schema';
 import type { DiagnosticIndex } from '../diagnostics/diagnosticIndex.js';
 import {
@@ -46,7 +46,7 @@ export type GlossaryOccurrence = {
   ordinal?: number;
   entityLabel?: string;
   storyKind?: FlowScenarioTrace['kind'];
-  journey?: boolean;
+  composed?: boolean;
   preview?: boolean;
   read?: boolean;
   instanceLabel?: string;
@@ -131,7 +131,7 @@ type StoryEntityOccurrence = {
 
 export interface WorkspaceSearchRecords {
   readonly flows: readonly FlowScenarioTrace[];
-  readonly readStories: readonly ReadStoryAST[];
+  readonly queries: readonly QueryProgram[];
   occurrencesOf(flow: FlowScenarioTrace): readonly StoryEntityOccurrence[];
   storyTitle(id: string): string | undefined;
   entity(id: string): EntityAST | undefined;
@@ -145,7 +145,7 @@ export interface WorkspaceSearchRecords {
 export function createWorkspaceSearchRecords(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
-  readStories: readonly ReadStoryAST[] = queryPrograms(graph.document),
+  queries: readonly QueryProgram[] = queryPrograms(graph.document),
 ): WorkspaceSearchRecords {
   const terms = semanticTermsOf(graph);
   const occurrences = new Map<
@@ -170,7 +170,7 @@ export function createWorkspaceSearchRecords(
   let stories: GlossaryStoryIndex | undefined;
   return {
     flows,
-    readStories,
+    queries,
     occurrencesOf,
     storyTitle,
     entity: terms.entity,
@@ -194,7 +194,7 @@ export function createWorkspaceSearchRecords(
       return (stories ??= buildGlossaryOccurrences(
         graph,
         flows,
-        readStories,
+        queries,
         terms,
         occurrencesOf,
         storyTitle,
@@ -206,15 +206,15 @@ export function createWorkspaceSearchRecords(
 export function indexGlossaryOccurrences(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
-  readStories: readonly ReadStoryAST[] = [],
+  queries: readonly QueryProgram[] = [],
 ): GlossaryStoryIndex {
-  return createWorkspaceSearchRecords(graph, flows, readStories).stories;
+  return createWorkspaceSearchRecords(graph, flows, queries).stories;
 }
 
 function buildGlossaryOccurrences(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
-  readStories: readonly ReadStoryAST[],
+  queries: readonly QueryProgram[],
   terms: ReturnType<typeof semanticTermsOf>,
   occurrencesOf: WorkspaceSearchRecords['occurrencesOf'],
   storyTitle: WorkspaceSearchRecords['storyTitle'],
@@ -263,16 +263,16 @@ function buildGlossaryOccurrences(
       if (!entity) continue;
       const preview = flow.source === 'structural';
       const original =
-        !flow.journey && !preview
+        !flow.composed && !preview
           ? JSON.stringify([step.storyId, step.stepId])
           : undefined;
       const story = {
-        ...storyStepLocation(snapshot, flow.flowId, step, flow.journey),
+        ...storyStepLocation(snapshot, flow.flowId, step),
         sourceKind: preview ? ('structural' as const) : step.origin,
         storyKind: flow.kind,
         flowTitle: flow.flowTitle,
         preview,
-        journey: !!flow.journey,
+        composed: !!flow.composed,
         evidenceKind: preview
           ? ('structural-preview' as const)
           : ('authored-example' as const),
@@ -280,7 +280,7 @@ function buildGlossaryOccurrences(
         entityLabel: step.entityLabel,
         instanceLabel: step.instanceLabel ?? step.prerequisiteAlias,
         prerequisiteAlias: step.prerequisiteAlias,
-        actTitle: flow.journey ? storyTitle(step.storyId) : undefined,
+        actTitle: flow.composed ? storyTitle(step.storyId) : undefined,
       };
       const receiptCaptions = lowerTerms([
         flow.flowId,
@@ -387,17 +387,17 @@ function buildGlossaryOccurrences(
       }
     }
   }
-  const plans = readStories.length ? selectStoryPlans(graph.document) : [];
+  const plans = queries.length ? selectStoryPlans(graph.document) : [];
   const readsBySource = new Map<
     string,
-    { story: ReadStoryAST; step: ReadStoryAST['steps'][number] }
+    { story: QueryProgram; step: QueryProgram['steps'][number] }
   >();
-  for (const story of readStories)
+  for (const story of queries)
     for (const step of story.steps)
       readsBySource.set(canonicalStepRef(story.id, step.id), { story, step });
   function addRead(
-    readStory: ReadStoryAST,
-    step: ReadStoryAST['steps'][number],
+    query: QueryProgram,
+    step: QueryProgram['steps'][number],
     flowId: string,
     flowTitle: string,
     ordinal: number,
@@ -408,7 +408,7 @@ function buildGlossaryOccurrences(
     if (!entity) return;
     const occurrence: GlossaryOccurrence = {
       ...storyStepLocation(snapshot, flowId, {
-        storyId: readStory.id,
+        storyId: query.id,
         stepId: step.id,
         ref,
         alias,
@@ -426,9 +426,9 @@ function buildGlossaryOccurrences(
       `第 ${ordinal} 步 ${entity.label}`,
       flowId,
       flowTitle,
-      readStory.id,
-      readStory.title,
-      readStory.description,
+      query.id,
+      query.title,
+      query.description,
       step.halRel,
       step.sourceStepRef,
       ...entityTerms(terms.entity(step.actorRef)),

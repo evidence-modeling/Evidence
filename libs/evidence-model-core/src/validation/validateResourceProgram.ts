@@ -4,7 +4,7 @@ import {
   isRuleClockBinding,
   isStoryNavigationRead,
   isStoryValueOfType,
-  type AggregateStory,
+  type ResourceProgram,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
@@ -174,11 +174,11 @@ export function resourceSampleIssue(
   return undefined;
 }
 
-export function validateDomainStories(
+export function validateResourcePrograms(
   { entities, rooted, derivations, clockRules }: DomainValidationGraph,
   ctx: IssueContext,
   model: DomainModelDocument,
-  programs: readonly AggregateStory[],
+  programs: readonly ResourceProgram[],
   scopes: ReadonlyMap<string, InlineScope>,
 ) {
   const domainIds = new Set<string>();
@@ -186,7 +186,7 @@ export function validateDomainStories(
     const issue = (at: (number | string)[], message: string) =>
       addIssue(
         ctx,
-        'domainStory.invalid',
+        'story.resource',
         programPath(model, story, at),
         message,
         story.id,
@@ -391,7 +391,7 @@ export function validateDomainStories(
       )
         addIssue(
           ctx,
-          'domainStory.invalid',
+          'story.resource',
           ['stories', i, 'composition', 'prerequisites', j],
           'Expected a distinct domain story ID.',
           story.id,

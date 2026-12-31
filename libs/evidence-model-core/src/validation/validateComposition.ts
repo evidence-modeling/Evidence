@@ -1,15 +1,15 @@
-import type { DomainModelDocument, DomainStoryAST } from '@evidence/schema';
+import type { DomainModelDocument, IssuanceProgram } from '@evidence/schema';
 import {
-  expandJourney,
-  JourneyLineageError,
-} from '../queries/journeyLineage.js';
+  expandComposition,
+  CompositionLineageError,
+} from '../queries/compositionLineage.js';
 import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
 import { validateStoryInstanceValues } from './validateStory.js';
-import { storyCompositions } from '../story/storySourceBusiness.js';
+import { storyCompositions } from '../story/storyComposition.js';
 
-export function validateJourneys(
+export function validateCompositions(
   document: DomainModelDocument,
-  facts: readonly DomainStoryAST[],
+  facts: readonly IssuanceProgram[],
   outgoing: ModelIndex['outgoing'],
   ctx: IssueContext,
 ): void {
@@ -17,15 +17,15 @@ export function validateJourneys(
     document.entities.map((entity) => [entity.id, entity]),
   );
   const positions = new Map(document.stories.map((s, i) => [s.id, i]));
-  for (const journey of storyCompositions(document)) {
-    const index = positions.get(journey.id)!;
+  for (const composition of storyCompositions(document)) {
+    const index = positions.get(composition.id)!;
     if (
-      journey.status === 'NEEDS_REBIND' &&
-      facts.some((s) => s.id === journey.rootStoryId)
+      composition.status === 'NEEDS_REBIND' &&
+      facts.some((s) => s.id === composition.rootStoryId)
     )
       continue;
     try {
-      const { steps } = expandJourney(document, journey);
+      const { steps } = expandComposition(document, composition);
       validateStoryInstanceValues(
         steps,
         document,
@@ -37,14 +37,14 @@ export function validateJourneys(
             code,
             ['stories', index, 'composition', 'rootStoryRef', ...path],
             message,
-            journey.id,
+            composition.id,
           ),
       );
     } catch (error) {
-      if (!(error instanceof JourneyLineageError)) throw error;
+      if (!(error instanceof CompositionLineageError)) throw error;
       addIssue(
         ctx,
-        'journey.binding',
+        'story.composition',
         [
           'stories',
           index,
@@ -54,7 +54,7 @@ export function validateJourneys(
           ),
         ],
         error.message,
-        journey.id,
+        composition.id,
       );
     }
   }

@@ -9,12 +9,10 @@ import {
 import {
   StoryStepASTSchema,
   type StoryStepAST,
-  type DomainStoryAST,
-  type ReadStoryAST,
-  type ReadStoryStep,
+  type IssuanceProgram,
+  type Story,
 } from '@evidence/schema';
-import { migrateExecutionStories } from '../story/migrateStories.js';
-import { issueScene } from '../testing/modelFixture.js';
+import { fixtureIssuance, issueScene } from '../testing/modelFixture.js';
 import { dedupeIssues } from './errors.js';
 import { mapZodIssues } from './mapZodIssues.js';
 import { DomainModelDocumentSchema } from './strictValidate.js';
@@ -39,15 +37,14 @@ const step: StoryStepAST = {
     request_number: 'R-1',
   },
 };
-const parent: DomainStoryAST = {
-  type: 'story',
+const parent: IssuanceProgram = {
   id: 'payment',
   title: '付款',
   kind: 'primary',
   primaryContextRef: 'b42f9151-623d-5450-b4a0-8d9713d923bf',
   steps: [step, { ...step, id: 'finish', sequence: 2, basedOn: ['pay'] }],
 };
-const child: DomainStoryAST = {
+const child: IssuanceProgram = {
   ...parent,
   id: 'late',
   kind: 'breach_branch',
@@ -59,64 +56,65 @@ const child: DomainStoryAST = {
     },
   ],
 };
-function paymentFixture(
-  stories: DomainStoryAST[],
-  readStories?: ReadStoryAST[],
-) {
+function paymentFixture(stories: IssuanceProgram[]) {
   const model = loadFixtureModel();
-  model.stories = migrateExecutionStories(model, { stories, readStories });
+  model.stories = stories.map(fixtureIssuance);
   return model;
 }
-const validate = (...stories: DomainStoryAST[]) =>
+const validate = (...stories: IssuanceProgram[]) =>
   strictValidateDomainModel(paymentFixture(stories));
 
-describe('read story source references', () => {
-  const first: ReadStoryStep = {
+describe('read operation source references', () => {
+  const first = {
+    kind: 'operation' as const,
     id: 'first',
     sequence: 1,
     actorRef: step.actorRef,
-    readKind: 'canonical_detail',
-    targetEntityRef: step.workObjectRef,
+    operation: { action: 'read', cardinality: 'one' } as const,
+    activity: '查阅',
+    scope: 'authorized' as const,
+    readKind: 'canonical_detail' as const,
+    objectRef: step.workObjectRef,
   };
-  const second: ReadStoryStep = {
-    ...first,
-    id: 'second',
-    sequence: 2,
-    sourceStepRef: first.id,
-  };
-  const readStory: ReadStoryAST = {
-    type: 'read_story',
-    id: 'read.payment',
-    title: '查阅付款',
-    origin: 'authored',
-    primaryContextRef: parent.primaryContextRef,
-    steps: [first, second],
-  };
-  const check = (story: ReadStoryAST) =>
-    strictValidateDomainModel(
-      paymentFixture(
-        [
+  const second = { ...first, id: 'second', sequence: 2, targetRef: first.id };
+  const readStory = { steps: [first, second] };
+  function check({
+    steps,
+    prerequisites,
+  }: {
+    steps: Story['scenes'][number]['steps'];
+    prerequisites?: Story['prerequisites'];
+  }) {
+    const model = paymentFixture([
+      {
+        ...parent,
+        fixtures: [
           {
-            ...parent,
-            fixtures: [
-              {
-                id: 'seed',
-                workObjectRef: step.workObjectRef,
-                values: step.values,
-              },
-            ],
+            id: 'seed',
+            workObjectRef: step.workObjectRef,
+            values: step.values,
           },
         ],
-        [story],
-      ),
-    ).issues.filter(({ code }) => code === 'readStory.invalid');
+      },
+    ]);
+    model.stories.push({
+      type: 'story',
+      id: 'read.payment',
+      title: '查阅付款',
+      origin: 'authored',
+      contextRef: parent.primaryContextRef,
+      prerequisites,
+      inputs: {},
+      scenes: [{ id: 'main', title: '查阅付款', steps }],
+    });
+    return strictValidateDomainModel(model).issues.filter(
+      ({ code }) => code === 'story.query',
+    );
+  }
 
-  it('resolves by sequence and reports the authored array index of a forward reference', () => {
+  it('resolves local references in scene order and reports the forward reference at its authored index', () => {
     expect(check(readStory)).toEqual([]);
-    expect(check({ ...readStory, steps: [second, first] })).toEqual([]);
-    expect(
-      check({ ...readStory, steps: [{ ...first, sequence: 3 }, second] }),
-    ).toEqual([
+    expect(check({ steps: [second, first] })).toEqual([
       expect.objectContaining({
         path: 'stories[1].scenes[0].steps[0]',
         message: 'Unknown earlier source first.',
@@ -128,11 +126,11 @@ describe('read story source references', () => {
     const prerequisite = { storyId: parent.id, alias: 'setup', stepId: 'pay' };
     const prerequisites = [prerequisite];
     const steps = ['setup#seed', 'seed', 'setup#pay', 'pay'].map(
-      (sourceStepRef, index) => ({
+      (targetRef, index) => ({
         ...first,
         id: `read-${index}`,
         sequence: index + 1,
-        sourceStepRef,
+        targetRef,
       }),
     );
     expect(check({ ...readStory, prerequisites, steps })).toEqual([]);
@@ -141,8 +139,8 @@ describe('read story source references', () => {
         ...readStory,
         prerequisites,
         steps: [
-          { ...first, sourceStepRef: 'setup#finish' },
-          { ...second, sourceStepRef: 'payment#pay' },
+          { ...first, targetRef: 'setup#finish' },
+          { ...second, targetRef: 'payment#pay' },
         ],
       }),
     ).toEqual([
@@ -159,7 +157,7 @@ describe('read story source references', () => {
       check({
         ...readStory,
         prerequisites: [{ ...prerequisite, stepId: 'missing' }],
-        steps: [{ ...first, sourceStepRef: 'setup#seed' }],
+        steps: [{ ...first, targetRef: 'setup#seed' }],
       }),
     ).toEqual([
       expect.objectContaining({ path: 'stories[1].prerequisites[0]' }),
@@ -169,7 +167,7 @@ describe('read story source references', () => {
       check({
         ...readStory,
         prerequisites: [prerequisite, { ...prerequisite, alias: 'other' }],
-        steps: [{ ...first, sourceStepRef: 'pay' }],
+        steps: [{ ...first, targetRef: 'pay' }],
       }),
     ).toEqual([
       expect.objectContaining({
@@ -180,7 +178,7 @@ describe('read story source references', () => {
   });
 });
 
-describe('domain story validation', () => {
+describe('issuance validation', () => {
   it('reports the same graph errors as Zod and collects warnings only for valid syntax', () => {
     for (const invalidSyntax of [false, true])
       for (const invalidActor of [false, true])
@@ -327,7 +325,7 @@ describe('domain story validation', () => {
             objectId: parent.id,
             path: 'stories[0].scenes[0].steps[0].observations',
             message: expect.stringMatching(
-              /pay.*downstream tests.*remove observations.*expect.*read stories/,
+              /pay.*downstream tests.*remove observations.*expect.*read operations/,
             ),
           },
         ],
@@ -368,9 +366,9 @@ describe('domain story validation', () => {
       path: 'stories[1].scenes[0].steps[0].objectRef',
       message: expect.stringContaining('fulfillment_confirmation'),
     });
-    model.stories = migrateExecutionStories(model, {
-      stories: [{ ...parent, steps: [step] }, handOff],
-    });
+    model.stories = [{ ...parent, steps: [step] }, handOff].map(
+      fixtureIssuance,
+    );
     expect(strictValidateDomainModel(model).issues).toContainEqual(issue);
 
     model.relationships.push({
@@ -406,35 +404,42 @@ describe('domain story validation', () => {
     });
     expect(strictValidateDomainModel(model).issues).toEqual([]);
 
-    // Ordinary evidence is still allowed as an input and in read stories.
+    // Ordinary evidence is still allowed as an input and in read operations.
     model.relationships.pop();
-    model.stories = migrateExecutionStories(model, {
-      stories: [
-        {
-          ...parent,
-          inputs: [{ id: 'receipt', entityRef: evidenceRef }],
-          steps: [{ ...step, basedOn: ['receipt'] }],
-        },
-      ],
-      readStories: [
-        {
-          type: 'read_story',
-          id: 'read-receipt',
-          origin: 'authored',
-          title: '查阅回执',
-          primaryContextRef: parent.primaryContextRef,
-          steps: [
-            {
-              id: 'receipt',
-              sequence: 1,
-              actorRef: step.actorRef,
-              readKind: 'top_level_collection',
-              targetEntityRef: evidenceRef,
-            },
-          ],
-        },
-      ],
-    });
+    model.stories = [
+      fixtureIssuance({
+        ...parent,
+        inputs: [{ id: 'receipt', entityRef: evidenceRef }],
+        steps: [{ ...step, basedOn: ['receipt'] }],
+      }),
+      {
+        type: 'story',
+        id: 'read-receipt',
+        origin: 'authored',
+        title: '查阅回执',
+        contextRef: parent.primaryContextRef,
+        inputs: {},
+        scenes: [
+          {
+            id: 'main',
+            title: '查阅回执',
+            steps: [
+              {
+                kind: 'operation',
+                id: 'receipt',
+                sequence: 1,
+                actorRef: step.actorRef,
+                activity: '查阅',
+                scope: 'authorized',
+                operation: { action: 'read', cardinality: 'many' },
+                readKind: 'top_level_collection',
+                objectRef: evidenceRef,
+              },
+            ],
+          },
+        ],
+      },
+    ];
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 
@@ -478,10 +483,10 @@ describe('domain story validation', () => {
         },
       ],
     };
-    const check = (first: DomainStoryAST, second: DomainStoryAST = branch) =>
+    const check = (first: IssuanceProgram, second: IssuanceProgram = branch) =>
       strictValidateDomainModel({
         ...model,
-        stories: migrateExecutionStories(model, { stories: [first, second] }),
+        stories: [first, second].map(fixtureIssuance),
       });
     expect(check(withFixture).issues).toEqual([]);
     expect(
@@ -559,9 +564,9 @@ describe('domain story validation', () => {
       workObjectRef: product.id,
       values: { product_code: 'A', change: '-9223372036854775808' },
     };
-    model.stories = migrateExecutionStories(model, {
-      stories: [{ ...parent, steps: [sample], fixtures: [fixture] }],
-    });
+    model.stories = [{ ...parent, steps: [sample], fixtures: [fixture] }].map(
+      fixtureIssuance,
+    );
     expect(strictValidateDomainModel(model).issues).toEqual([]);
 
     const source = model.stories[0]!;
@@ -745,12 +750,10 @@ describe('breach branch constraints', () => {
           e.sourceRef === confirmation.id && e.targetRef === step.workObjectRef,
       )!;
       edge.flowKind = flowKind;
-      model.stories = migrateExecutionStories(model, {
-        stories: [
-          { ...parent, steps: [{ ...step, workObjectRef: confirmation.id }] },
-          child,
-        ],
-      });
+      model.stories = [
+        { ...parent, steps: [{ ...step, workObjectRef: confirmation.id }] },
+        child,
+      ].map(fixtureIssuance);
       expect(strictValidateDomainModel(model).issues).toContainEqual(
         expect.objectContaining({
           code: 'relationship.breachFlow.invalid',
@@ -760,14 +763,14 @@ describe('breach branch constraints', () => {
     },
   );
 
-  it('checks the inclusive fork clock against the first step in sequence order', () => {
+  it('checks the inclusive fork clock against the first operation in scene order', () => {
     const check = (asOf: string) =>
       validate(parent, {
         ...child,
         forkedFrom: { ...child.forkedFrom!, asOf },
         steps: [
-          { ...step, id: 'later', sequence: 3, asOf: '2026-03-31T12:00:00Z' },
           step,
+          { ...step, id: 'later', sequence: 3, asOf: '2026-03-31T12:00:00Z' },
         ],
       });
     expect(check(step.asOf!).issues).toEqual([]);

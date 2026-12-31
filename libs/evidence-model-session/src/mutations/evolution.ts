@@ -70,11 +70,11 @@ export function spawnVariation(
         )
       ))
   )
-    fail('operator.rejected', '只可登记实际使用第二例子的新旅程。');
+    fail('operator.rejected', '新建的组合故事必须引用第二例子。');
   if (kind.data === 'roleify_and_invert_dependency' && !provides)
     fail(
       'operator.rejected',
-      '第二个履约方式须绑定到新旅程的一个实际接收环节。',
+      '请将第二个履约方式绑定到新组合故事中的实际接收环节。',
     );
 
   const tag = `variation:${sourceStoryId}`;
@@ -83,7 +83,7 @@ export function spawnVariation(
       flow?.tags?.some((value) => value.startsWith('variation:')),
     )
   )
-    fail('operator.rejected', '同一新故事或旅程只能通过一个变化申请登记。');
+    fail('operator.rejected', '同一条新故事只能通过一个变化申请登记。');
   story.tags = [...(story.tags ?? []), tag];
   if (owner) owner.tags = [...(owner.tags ?? []), tag];
   return { createdIds: [storyId] };

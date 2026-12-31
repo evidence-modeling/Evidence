@@ -1,97 +1,54 @@
-import {
-  createEmptyDomainModel,
-  type EntityAST,
-  type ReadStoryAST,
-  type StorySet,
-} from '@evidence/schema';
+import { createEmptyDomainModel } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
-import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
 import {
   createFinanceReplayFixture,
-  createPaymentStory,
   createPaymentSource,
   createProcurementModel,
+  issueScene,
 } from '../testing/modelFixture.js';
 import {
   storyCompositions,
   upsertStoryComposition,
-} from './storySourceBusiness.js';
-import {
-  applyStorySources,
-  migrateExecutionStories,
-} from './migrateStories.js';
-import {
-  storyExecutionIndex,
-  storySources,
-} from '../testing/legacyStoryFixture.js';
-import { migrateStorySet } from './storyCatalog.js';
+} from './storyComposition.js';
+import { applyStoryCatalog, authoredStories } from './storyCatalog.js';
+import { issuanceFacts, queryPrograms } from './operationFacts.js';
+import { storyExecutionPlan } from './executionPlan.js';
 
 describe('story source compilation', () => {
   it('keeps mixed issue/query order without making queries into issued facts', () => {
-    const model = createEmptyDomainModel();
-    const relationships = model.relationships;
-    const authored = structuredClone(xiqiao);
-    const nodes = new Map<string, EntityAST>();
-    for (const story of [
-      ...authored.domainStories,
-      ...authored.fulfillmentStories,
-    ]) {
-      for (const step of story.steps) {
-        const id = 'entityRef' in step ? step.entityRef : step.evidenceRef;
-        nodes.set(id, {
-          id,
-          key: id,
-          name: id,
-          label: id,
-          type: 'entity',
-          contextRef: story.contextRef,
-          ...('entityRef' in step
-            ? ({ category: 'participant', kind: 'thing' } as const)
-            : ({ category: 'evidence', kind: 'other_evidence' } as const)),
-        });
-      }
-    }
-    model.entities = [...nodes.values()];
-    const subscribe = authored.fulfillmentStories.find((story) =>
-      story.steps.some(({ operation }) => operation === 'read'),
-    )!;
-    const readIndex = subscribe.steps.findIndex(
-      ({ operation }) => operation === 'read',
-    );
-    subscribe.steps.splice(1, 0, subscribe.steps.splice(readIndex, 1)[0]!);
-    applyStorySources(model, authored);
-    const { issueStories, readStories } = storyExecutionIndex(model);
-    const facts = issueStories.find(({ id }) => id === subscribe.id)!;
-    const reads = readStories.find(
-      ({ fulfillmentStoryRef }) => fulfillmentStoryRef === subscribe.id,
-    )!;
-    expect(facts.steps.map(({ id }) => id)).toEqual(
-      subscribe.steps
-        .filter(({ operation }) => operation === 'issue')
-        .map(({ id }) => id),
-    );
-    expect(
-      reads.steps.map(({ id, sourcePosition }) => [id, sourcePosition]),
-    ).toEqual(
-      subscribe.steps.flatMap(({ id, operation }, index) =>
-        operation === 'issue' ? [] : [[id, index + 1]],
-      ),
-    );
-    expect(storySources(model)).toEqual(authored);
-    expect(model.relationships).toBe(relationships);
-
-    const editable = storySources(model);
-    editable.fulfillmentStories[0]!.title = '修改草稿，不改已编译模型';
-    expect(storySources(model)).toEqual(authored);
+    const model = createProcurementModel();
+    const payment = createPaymentSource();
+    const sign = issueScene(payment).steps[0]!;
+    payment.scenes[0]!.steps.splice(1, 0, {
+      kind: 'operation',
+      id: 'inspect',
+      actorRef: sign.actorRef,
+      objectRef: sign.objectRef,
+      targetRef: sign.id,
+      activity: '查阅',
+      scope: 'authorized',
+      operation: { action: 'read', cardinality: 'one' },
+    });
+    applyStoryCatalog(model, [payment]);
+    expect(issuanceFacts(model)[0]?.steps.map((s) => s.id)).toEqual([
+      'sign',
+      'request',
+      'confirm',
+    ]);
+    expect(queryPrograms(model)).toMatchObject([
+      {
+        issuanceRef: payment.id,
+        steps: [{ id: 'inspect', sourcePosition: 2 }],
+      },
+    ]);
+    expect(authoredStories(model)).toEqual([payment]);
   });
 
   it('keeps role substitution and fact-only programmatic stories intact', () => {
     const { model } = createFinanceReplayFixture('shared');
-    const source = storySources(model);
-    const assembly = source.businessStories.find(
-      ({ id }) => id === 'accounting',
-    )!.assembly;
+    const source = authoredStories(model);
+    const assembly = source.find(({ id }) => id === 'accounting')!.composition;
     expect(assembly).toMatchObject({
       rootStoryRef: 'caller',
       roleBindings: [
@@ -103,201 +60,200 @@ describe('story source compilation', () => {
       ],
     });
     const replacement = { ...model, stories: [] };
-    applyStorySources(replacement, source);
-    expect(storyExecutionIndex(replacement).issueStories).toStrictEqual(
-      storyExecutionIndex(model).issueStories,
-    );
-    expect(storySources(replacement)).toStrictEqual(source);
+    applyStoryCatalog(replacement, source);
+    expect(issuanceFacts(replacement)).toStrictEqual(issuanceFacts(model));
+    expect(authoredStories(replacement)).toStrictEqual(source);
   });
 
   it('keeps a colliding input and local fact distinct when saving and editing', () => {
     const model = createProcurementModel();
     model.stories.push(createPaymentSource());
-    const authored = storySources(model);
-    const payment = authored.fulfillmentStories[0]!;
-    const [sign, request] = payment.steps;
-    if (sign?.operation !== 'issue' || request?.operation !== 'issue')
-      throw new Error('Expected payment facts');
-    payment.inputs.sign = sign.evidenceRef;
+    const authored = authoredStories(model);
+    const payment = authored[0]!;
+    const [sign, request] = issueScene(payment).steps;
+    if (!sign || !request) throw Error('Expected payment facts');
+    payment.inputs.sign = sign.objectRef;
     request.basedOn = ['sign', 'input.sign'];
     request.pathParameters = {
       contract: { stepRef: 'input.sign', jsonpath: '$.id' },
     };
-    model.stories = migrateStorySet(authored);
-    const compiled = storyExecutionIndex(model).issueStories[0]!;
+    model.stories = structuredClone(authored);
+    const compiled = issuanceFacts(model)[0]!;
     const slot = compiled.inputs?.[0];
     expect(slot).toMatchObject({
       sourceId: 'sign',
-      entityRef: sign.evidenceRef,
+      entityRef: sign.objectRef,
     });
     expect(slot?.id).not.toBe('sign');
     expect(compiled.steps[1]?.basedOn).toEqual(['sign', slot?.id]);
     expect(compiled.steps[1]?.pathParameters?.contract?.stepRef).toBe(slot?.id);
-    expect(storySources(model)).toEqual(authored);
+    expect(authoredStories(model)).toEqual(authored);
 
     sign.id = 'signed-contract';
     request.basedOn = ['signed-contract', 'input.sign'];
-    model.stories = migrateStorySet(authored);
-    expect(storyExecutionIndex(model).issueStories[0]?.inputs).toEqual([
-      { id: 'sign', entityRef: sign.evidenceRef },
+    model.stories = structuredClone(authored);
+    expect(issuanceFacts(model)[0]?.inputs).toEqual([
+      { id: 'sign', entityRef: sign.objectRef },
     ]);
-    expect(storySources(model)).toEqual(authored);
+    expect(authoredStories(model)).toEqual(authored);
   });
 
   it('round-trips source binding keys when the provider slot must have a distinct execution ID', () => {
     const { model } = createFinanceReplayFixture('shared');
-    const authored = storySources(model);
-    const assembly = authored.businessStories[0]!.assembly!;
+    const authored = authoredStories(model);
+    const assembly = authored.find((s) => s.composition)!.composition!;
     const binding = assembly.roleBindings![0]!;
-    const provider = authored.fulfillmentStories.find(
-      ({ id }) => id === binding.providerStoryId,
-    )!;
-    const issued = provider.steps.find((step) => step.operation === 'issue')!;
-    provider.inputs[issued.id] = issued.evidenceRef;
+    const provider = authored.find(({ id }) => id === binding.providerStoryId)!;
+    const issued = issueScene(provider).steps[0]!;
+    provider.inputs[issued.id] = issued.objectRef;
     binding.inputBindings = { [issued.id]: 'earlier' };
 
-    model.stories = migrateStorySet(authored);
-    const slot = storyExecutionIndex(model).issueStories.find(
-      ({ id }) => id === provider.id,
-    )?.inputs?.[0];
+    model.stories = structuredClone(authored);
+    const slot = issuanceFacts(model).find(({ id }) => id === provider.id)
+      ?.inputs?.[0];
     expect(slot?.sourceId).toBe(issued.id);
     const [plan] = storyCompositions(model);
     expect(plan?.roleBindings[0]?.inputBindings).toEqual({
       [slot!.id]: 'earlier',
     });
-    expect(storySources(model)).toEqual(authored);
+    expect(authoredStories(model)).toEqual(authored);
   });
 
   it('keeps breach anchors and compensation facts through projection', () => {
     const { model } = createFinanceReplayFixture('installments');
-    const branch = storyExecutionIndex(model).issueStories.find(
+    const branch = issuanceFacts(model).find(
       ({ kind }) => kind === 'breach_branch',
     )!;
-    const source = storySources(model);
-    const authored = source.fulfillmentStories.find(
-      ({ id }) => id === branch.id,
-    )!;
+    const source = authoredStories(model);
+    const authored = source.find(({ id }) => id === branch.id)!;
     expect(authored.forkedFrom).toEqual(branch.forkedFrom);
-    expect(authored.steps.map((step) => [step.id, step.operation])).toEqual(
-      branch.steps.map(({ id }) => [id, 'issue']),
+    expect(issueScene(authored).steps.map((step) => step.id)).toEqual(
+      branch.steps.map((step) => step.id),
     );
-    const replacement = createEmptyDomainModel();
-    applyStorySources(replacement, source);
-    expect(replacement.stories).toStrictEqual(model.stories);
+    const replacement = { ...model, stories: [] };
+    applyStoryCatalog(replacement, source);
+    expect(replacement.stories).toEqual(model.stories);
   });
 
-  it('does not add synthetic facts or mutate authorization for a standalone read', () => {
+  it('retains explicit read permissions without producing synthetic issuances', () => {
     const model = createProcurementModel();
-    const payment = createPaymentStory();
-    const [sign, request] = payment.steps;
-    const read: ReadStoryAST = {
-      type: 'read_story',
-      id: 'read.contract',
-      title: 'Read the contract',
-      origin: 'ai_derived',
-      primaryContextRef: payment.primaryContextRef,
-      prerequisites: [{ storyId: payment.id }],
-      steps: [
-        {
-          id: 'get-contract',
-          sequence: 1,
-          actorRef: sign!.actorRef,
-          deniedActorRefs: [request!.actorRef],
-          readKind: 'canonical_detail',
-          targetEntityRef: sign!.workObjectRef,
-          sourceStepRef: `${payment.id}#${sign!.id}`,
-          expect: { '$.quantity': 2 },
-        },
-      ],
-    };
-    model.stories = migrateExecutionStories(model, {
-      stories: [payment],
-      readStories: [read],
-    });
-    const source = storySources(model);
-    expect(
-      source.fulfillmentStories.find(({ id }) => id === read.id),
-    ).toMatchObject({
-      origin: 'ai_derived',
-      steps: [
-        {
-          operation: 'read',
-          scope: 'authorized',
-          deniedActorRefs: [request!.actorRef],
-        },
-      ],
-    });
-    model.stories = migrateStorySet(source);
-    expect(storyExecutionIndex(model).issueStories).toStrictEqual([payment]);
-    expect(storyExecutionIndex(model).readStories).toStrictEqual([read]);
+    const payment = createPaymentSource();
+    const [sign, request] = issueScene(payment).steps;
+    model.stories = [
+      payment,
+      {
+        type: 'story',
+        id: 'read.contract',
+        title: 'Read the contract',
+        origin: 'ai_derived',
+        contextRef: payment.contextRef,
+        inputs: {},
+        prerequisites: [{ storyId: payment.id }],
+        scenes: [
+          {
+            id: 'main',
+            title: 'Read',
+            steps: [
+              {
+                kind: 'operation',
+                operation: { action: 'read', cardinality: 'one' },
+                id: 'get-contract',
+                activity: '查阅',
+                scope: 'authorized',
+                actorRef: sign!.actorRef,
+                deniedActorRefs: [request!.actorRef],
+                objectRef: sign!.objectRef,
+                targetRef: 'payment#sign',
+                expect: { '$.quantity': 2 },
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(issuanceFacts(model).map((s) => s.id)).toEqual([payment.id]);
+    expect(queryPrograms(model)).toMatchObject([
+      {
+        origin: 'ai_derived',
+        steps: [
+          {
+            sourceStepRef: 'payment#sign',
+            deniedActorRefs: [request!.actorRef],
+            expect: { '$.quantity': 2 },
+          },
+        ],
+      },
+    ]);
   });
 
-  it('indexes legacy domain queries under their aggregate without dropping permission assertions', () => {
+  it('indexes resource queries under their aggregate without dropping permission assertions', () => {
     const model = createCatalogModel();
     const { context, publisher, chapter, ops, admin } = catalogIds;
-    const read: ReadStoryAST = {
-      type: 'read_story',
+    model.stories.push({
+      type: 'story',
       id: 'read.chapters',
       title: 'Read chapters',
       origin: 'authored',
-      primaryContextRef: context,
-      steps: [
+      contextRef: context,
+      inputs: {},
+      scenes: [
         {
-          id: 'chapters',
-          sequence: 1,
-          actorRef: ops,
-          deniedActorRefs: [admin],
-          readKind: 'contextual_collection',
-          targetEntityRef: chapter,
-          queryParams: { limit: 5 },
-        },
-      ],
-    };
-    model.stories.push(
-      ...migrateExecutionStories(model, { readStories: [read] }),
-    );
-    const source = storySources(model);
-    const chapters = source.domainStories.find(
-      ({ id }) => id === 'read.chapters',
-    );
-    expect(chapters).toMatchObject({
-      rootEntityRef: publisher,
-      origin: 'authored',
-      steps: [
-        {
-          operation: 'list',
-          entityRef: chapter,
-          deniedActorRefs: [admin],
-          queryParams: { limit: 5 },
+          id: 'main',
+          title: 'Read',
+          steps: [
+            {
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'many' },
+              id: 'chapters',
+              activity: '查阅',
+              scope: 'authorized',
+              actorRef: ops,
+              deniedActorRefs: [admin],
+              readKind: 'contextual_collection',
+              objectRef: chapter,
+              queryParams: { limit: 5 },
+            },
+          ],
         },
       ],
     });
-    const aggregate = storyExecutionIndex(model).domainStories;
-    model.stories = migrateStorySet(source);
-    expect(storyExecutionIndex(model).domainStories).toStrictEqual(aggregate);
-    expect(storyExecutionIndex(model).readStories).toStrictEqual([
-      { ...read, rootEntityRef: publisher },
+    expect(queryPrograms(model)).toMatchObject([
+      {
+        rootEntityRef: publisher,
+        origin: 'authored',
+        steps: [
+          {
+            targetEntityRef: chapter,
+            deniedActorRefs: [admin],
+            queryParams: { limit: 5 },
+          },
+        ],
+      },
     ]);
   });
 
   it('preserves authored scenes independently of the execution assembly header', () => {
     const { model } = createFinanceReplayFixture('shared');
-    const source = storySources(model);
-    const business = source.businessStories[0]!;
+    const source = authoredStories(model);
+    const business = source.find((s) => s.composition)!;
     business.provenance = 'record';
     business.scenes.unshift({
-      kind: 'narrative',
       id: 'opening',
-      sectionId: 'opening',
       title: 'Opening',
-      text: 'The parties review the account.',
+      steps: [
+        {
+          kind: 'narrative',
+          id: 'opening',
+          text: 'The parties review the account.',
+        },
+      ],
     });
-    model.stories = migrateStorySet(source);
+    model.stories = structuredClone(source);
     upsertStoryComposition(model, {
       ...storyCompositions(model)[0]!,
       title: 'Updated execution title',
     });
-    expect(storySources(model).businessStories[0]).toEqual({
+    expect(authoredStories(model).find((s) => s.composition)).toEqual({
       ...business,
       title: 'Updated execution title',
     });
@@ -306,7 +262,6 @@ describe('story source compilation', () => {
   it('projects a lost assembly provider as a diagnostic instead of inventing a narrative', () => {
     const model = createEmptyDomainModel();
     upsertStoryComposition(model, {
-      type: 'journey',
       id: 'assembly',
       title: 'Unresolved journey',
       rootStoryId: 'unknown',
@@ -322,21 +277,23 @@ describe('story source compilation', () => {
         ],
       },
     ]);
-    expect(() => storySources(model)).toThrow(/Unknown story: unknown/);
+    expect(
+      storyExecutionPlan(model, 'assembly')?.diagnostics[0]?.message,
+    ).toContain('unknown');
   });
 
-  it('does not replace any execution data on invalid cross-scene binding', () => {
-    const model = createEmptyDomainModel();
+  it('does not replace authored sources on an invalid reference', () => {
+    const model = createProcurementModel();
     model.stories.push(createPaymentSource());
     const before = model.stories;
-    const invalid: StorySet = { ...xiqiao, domainStories: [] };
-    expect(() => applyStorySources(model, invalid)).toThrow(
-      /unknown domain story/i,
-    );
+    const invalid = authoredStories(model);
+    invalid[0]!.scenes[0]!.steps.push({
+      kind: 'reference',
+      id: 'missing',
+      storyRef: 'absent',
+      bindings: {},
+    });
+    expect(() => applyStoryCatalog(model, invalid)).toThrow(/absent/);
     expect(model.stories).toBe(before);
-    expect(() => applyStorySources(model, xiqiao)).toThrow(
-      /Cannot replace authored/,
-    );
-    expect(model).not.toHaveProperty('businessStories');
   });
 });

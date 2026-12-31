@@ -19,9 +19,9 @@ export type EntityPlacementCode =
 /** Machine-readable identifiers for every static FM finding. */
 export type ValidationCode =
   | EntityPlacementCode
-  | 'readStory.invalid'
-  | 'domainStory.invalid'
-  | 'businessStory.invalid'
+  | 'story.query'
+  | 'story.resource'
+  | 'story.call'
   | 'story.permissionConflict'
   | 'entity.domainHierarchy.unrooted'
   | 'document.shape'
@@ -89,8 +89,7 @@ export type ValidationCode =
   | 'relationship.signs.endpoints'
   | 'relationship.signs.crossContext'
   | 'relationship.signing.nonTerminal'
-  | 'journey.shape'
-  | 'journey.binding'
+  | 'story.composition'
   | 'story.shape'
   | 'story.fork'
   | 'story.reference'

@@ -143,9 +143,7 @@ export function createEditorProjection<Port extends EditorPort>(
       if (
         checkpoint.storyFormat !== 2 ||
         !isDomainModelDocumentShape(checkpoint.beforeDocument) ||
-        !isDomainModelDocumentShape(checkpoint.afterDocument) ||
-        checkpoint.beforeDocument.manifest.storyFormat !== 2 ||
-        checkpoint.afterDocument.manifest.storyFormat !== 2
+        !isDomainModelDocumentShape(checkpoint.afterDocument)
       )
         throw new Error('检查点的故事格式不兼容。');
     }

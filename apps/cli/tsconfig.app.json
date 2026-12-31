@@ -38,9 +38,6 @@
     },
     {
       "path": "../../libs/evidence-acceptance/tsconfig.lib.json"
-    },
-    {
-      "path": "../../libs/evidence-fulfillment/tsconfig.lib.json"
     }
   ]
 }

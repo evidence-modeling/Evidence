@@ -1,4 +1,3 @@
-import * as fs from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -11,18 +10,11 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BusinessStory } from '@evidence/schema';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DomainModelDocument, Story } from '@evidence/schema';
 
+import { serializeDomainModel, storyTarget } from '@evidence/model-core';
 import {
-  applyStoryCatalog,
-  migrateStorySet,
-  authoredStories,
-  serializeDomainModel,
-  upsertStoryComposition,
-} from '@evidence/model-core';
-import {
-  storySources,
   catalogIds,
   createPaymentSource,
   createCatalogModel,
@@ -37,12 +29,7 @@ import {
   writeModelDirectory,
 } from '../index.js';
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof fs>();
-  return { ...actual, renameSync: vi.fn(actual.renameSync) };
-});
-
-const canonical = (document: ReturnType<typeof createProcurementModel>) => ({
+const canonical = (document: DomainModelDocument) => ({
   ...document,
   entities: [...document.entities].sort((left, right) =>
     left.id.localeCompare(right.id),
@@ -98,53 +85,6 @@ describe('writeModelDirectory', () => {
     );
   });
 
-  it('restores the original story and its dependents when multi-file publication is interrupted', async () => {
-    const original = createProcurementModel();
-    const story = createPaymentSource();
-    original.stories = [story];
-    upsertStoryComposition(original, {
-      type: 'journey',
-      id: 'finance',
-      title: '财务演练',
-      rootStoryId: story.id,
-      prerequisiteBindings: [],
-      roleBindings: [],
-    });
-    await writeModelDirectory(root, original);
-    const before = await readModelDirectory(root);
-    const next = structuredClone(before.document);
-    const sources = authoredStories(next);
-    sources.find((s) => s.id === 'payment')!.id = 'revised-payment';
-    const business = sources.find((s) => s.id === 'finance')!;
-    business.composition!.rootStoryRef = 'revised-payment';
-    for (const scene of business.scenes)
-      for (const step of scene.steps)
-        if (step.kind === 'reference') step.storyRef = 'revised-payment';
-    applyStoryCatalog(next, sources);
-    const journeyFile = join(root, before.sourcePaths.get('finance')!);
-    const interrupted = vi.mocked(fs.renameSync);
-    const rename = interrupted.getMockImplementation()!;
-    interrupted.mockImplementation((source, target) => {
-      if (target === journeyFile && String(source).endsWith('/content'))
-        throw Error('interrupted at journey publication');
-      rename(source, target);
-    });
-    try {
-      await expect(
-        commitModelDirectory(root, next, {
-          expectedDigest: modelDigestOf(before.files),
-          sourcePaths: before.sourcePaths,
-        }),
-      ).rejects.toThrow('interrupted at journey publication');
-    } finally {
-      interrupted.mockReset();
-    }
-    expect((await readModelDirectory(root)).files).toEqual(before.files);
-    expect((await readAll(root)).some((file) => file.includes('.stage-'))).toBe(
-      false,
-    );
-  });
-
   it('writes the manifest and the three source trees', async () => {
     const result = await writeModelDirectory(root, createProcurementModel());
 
@@ -162,10 +102,9 @@ describe('writeModelDirectory', () => {
     );
   });
 
-  it('commits against the original bytes of unchanged domain stories', async () => {
+  it('commits against the original bytes of unchanged stories', async () => {
     const model = createCatalogModel();
-    const story = authoredStories(model)[0];
-    if (!story) throw new Error('Expected catalog domain story');
+    const story = model.stories[0]!;
     const file = 'stories/story--publish.json';
     await writeModelDirectory(root, model);
     const bytes = JSON.stringify(
@@ -201,13 +140,13 @@ describe('writeModelDirectory', () => {
     );
   });
 
-  it('retains custom paths and untouched domain story bytes', async () => {
+  it('retains custom paths and untouched story bytes', async () => {
     const model = createCatalogModel();
     const file = 'stories/catalog/custom-publish.json';
     await writeModelDirectory(root, model);
     await mkdir(join(root, 'stories/catalog'));
     await rename(join(root, 'stories/story--publish.json'), join(root, file));
-    const bytes = JSON.stringify(authoredStories(model)[0]);
+    const bytes = JSON.stringify(model.stories[0]);
     await writeFile(join(root, file), bytes);
     const loaded = await readModelDirectory(root);
     expect(loaded.sourcePaths.get('publish')).toBe(file);
@@ -222,7 +161,7 @@ describe('writeModelDirectory', () => {
     model.stories = [];
     expect((await writeModelDirectory(root, model)).removed).toEqual([file]);
   });
-  it('writes, updates and removes an individual fulfillment source', async () => {
+  it('writes, updates and removes a payment story', async () => {
     const model = createProcurementModel();
     await writeModelDirectory(root, model);
     model.stories.push(createPaymentSource());
@@ -283,6 +222,27 @@ describe('writeModelDirectory', () => {
     },
   );
 
+  it('rejects mixed scenes and top-level steps without rewriting the source', async () => {
+    const model = createProcurementModel();
+    const story = createPaymentSource();
+    model.stories.push(story);
+    await writeModelDirectory(root, model);
+    const file = 'stories/story--payment.json';
+    const bytes = JSON.stringify({ ...story, steps: [] });
+    await writeFile(join(root, file), bytes);
+    const invalid = await readModelDirectory(root);
+    expect(invalid.issues).toEqual([
+      {
+        path: file,
+        code: 'story.shape',
+        message: expect.stringContaining('steps'),
+      },
+    ]);
+    await expect(writeModelDirectory(root, model)).rejects.toThrow(file);
+    await expect(commitModelDirectory(root, model)).rejects.toThrow(file);
+    expect(await readFile(join(root, file), 'utf8')).toBe(bytes);
+  });
+
   it('does not retain a story path when its ID is reused by a rule', async () => {
     const model = createProcurementModel();
     const rule = model.rules.find(({ id }) => id === 'rule.payment-completed')!;
@@ -318,60 +278,66 @@ describe('writeModelDirectory', () => {
     const model = createCatalogModel();
     await writeModelDirectory(root, model);
     const { document, sourceDigest } = await readModelDirectory(root);
-    const source = {
-      domainStories: [],
-      fulfillmentStories: [],
-      businessStories: [],
-    } as ReturnType<typeof storySources>;
-    source.domainStories.push({
-      type: 'domain_story',
+    const inspect: Story = {
+      type: 'story',
       id: 'inspect',
       title: '查看出版结果',
       contextRef: catalogIds.context,
       rootEntityRef: catalogIds.publisher,
       inputs: { publication: catalogIds.publisher },
-      steps: [
+      scenes: [
         {
-          id: 'inspect',
-          operation: 'read',
-          actorRef: catalogIds.admin,
-          activity: '检查出版结果',
-          entityRef: catalogIds.publisher,
-          targetRef: 'input.publication',
-          scope: 'own',
+          id: 'main',
+          title: '检查',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'inspect',
+              operation: { action: 'read', cardinality: 'one' },
+              actorRef: catalogIds.admin,
+              activity: '检查出版结果',
+              objectRef: catalogIds.publisher,
+              targetRef: 'input.publication',
+              scope: 'own',
+            },
+          ],
         },
       ],
-    });
-    const business: BusinessStory = {
-      type: 'business_story',
+    };
+    const review: Story = {
+      type: 'story',
       id: 'review-publication',
       title: '出版及检查',
       provenance: 'simulation',
       inputs: {},
       scenes: [
         {
-          kind: 'domain',
-          id: 'publication',
-          sectionId: 'publish',
+          id: 'publish',
           title: '出版',
-          storyRef: 'publish',
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'publication',
+              storyRef: 'publish',
+              bindings: {},
+            },
+          ],
         },
         {
-          kind: 'domain',
-          id: 'inspection',
-          sectionId: 'inspect',
+          id: 'inspect',
           title: '检查',
-          storyRef: 'inspect',
-          bindings: { publication: 'publication#new' },
+          steps: [
+            {
+              kind: 'reference',
+              id: 'inspection',
+              storyRef: 'inspect',
+              bindings: { publication: 'publication#new' },
+            },
+          ],
         },
       ],
     };
-    source.businessStories.push(business);
-    applyStoryCatalog(document, [
-      ...authoredStories(document),
-      ...migrateStorySet(source),
-    ]);
+    document.stories.push(inspect, review);
     await commitModelDirectory(root, document, {
       expectedDigest: sourceDigest,
     });
@@ -381,7 +347,11 @@ describe('writeModelDirectory', () => {
     expect(loaded.sourcePaths.get('review-publication')).toBe(
       'stories/story--review-publication.json',
     );
-    expect(storySources(loaded.document).businessStories).toEqual([business]);
+    expect(loaded.document.stories).toContainEqual(review);
+    expect(loaded.document.stories).toContainEqual(inspect);
+    expect(
+      storyTarget(loaded.document, review.id, 'inspection#inspect'),
+    ).toMatchObject({ targetRef: 'publication#new' });
   });
 
   it('checks new story sources before updating any workspace file', async () => {

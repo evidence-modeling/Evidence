@@ -33,22 +33,14 @@ export {
   sliceDocumentByContext,
   summarizeDomainModel,
 } from './model/contextSlice.js';
-export {
-  applyStorySources,
-  migrateExecutionStories,
-} from './story/migrateStories.js';
 export { StorySourceProjectionError } from './story/storySourceProjectionError.js';
-export {
-  applyStoryCatalog,
-  authoredStories,
-  migrateStorySet,
-} from './story/storyCatalog.js';
+export { applyStoryCatalog, authoredStories } from './story/storyCatalog.js';
 export {
   isGeneratedStoryComposition,
   storyCompositions,
   replaceStoryCompositions,
   upsertStoryComposition,
-} from './story/storySourceBusiness.js';
+} from './story/storyComposition.js';
 export {
   selectStoryPlans,
   type StoryPlanSelection,
@@ -122,14 +114,12 @@ export {
 } from './keyData/keyDataLedger.js';
 
 export {
-  LEGACY_MODEL_STORY_TREES,
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
   MODEL_STORY_SOURCE_TREES,
   RETIRED_MODEL_STORY_TREES,
   modelSourcePaths,
-  parseLegacyModelSourceFiles,
   parseModelSourceFiles,
   parseSourceDocument,
   serializeDomainModel,
@@ -145,7 +135,7 @@ export {
   resolveStorySteps,
   resolveStoryFixtures,
   resolveStory,
-  resolveJourney,
+  resolveComposition,
   computeStepHash,
   storyReferenceOrigin,
   storyReplaySource,
@@ -175,10 +165,10 @@ export type {
   FlowStepTrace,
 } from './trace/types.js';
 export {
-  previewJourneyStep,
-  type JourneyRulePreview,
-  type JourneyStepPreview,
-} from './trace/journeyPreview.js';
+  previewCompositionStep,
+  type CompositionRulePreview,
+  type CompositionStepPreview,
+} from './trace/compositionPreview.js';
 export {
   formatBusinessQuantity,
   formatBusinessTimestamp,
@@ -218,11 +208,11 @@ export {
 } from './story/storyProjectionDiff.js';
 export {
   executeStoryRowsSync,
-  type BusinessStoryInstance,
-  type BusinessStoryRejection,
-  type BusinessStoryStepContext,
-  type BusinessStoryStepResult,
-  type BusinessStorySyncHandler,
+  type StoryExecutionInstance,
+  type StoryRejection,
+  type StoryOperationContext,
+  type StoryOperationResult,
+  type StoryOperationHandler,
 } from './story/executeStoryRows.js';
 export { storyRoleLabel } from './story/storyRoleLabel.js';
 export {
@@ -246,7 +236,7 @@ export {
 } from './story/flowProgress.js';
 export { describeStoryExpectation } from './story/storyExpectation.js';
 export type {
-  BusinessStoryProjection,
+  StoryProjection,
   StoryActSummary,
   CausalPrerequisite,
   DocumentCardField,
@@ -417,7 +407,7 @@ export {
   indexStoryFlowSteps,
   indexStorySteps,
   matchesStoryLocation,
-  readStoryRoute,
+  queryRoute,
   storyEntityOccurrences,
   storyLocationKey,
   storyStepLocation,
@@ -433,7 +423,7 @@ export {
 } from './projection/variationComparison.js';
 
 // Domain queries
-export { createReadStoryResolver } from './queries/readStorySources.js';
+export { createQueryResolver } from './queries/querySources.js';
 export {
   domainHierarchy,
   indexAggregateOwnerParties,
@@ -481,9 +471,9 @@ export {
 } from './queries/storyWorkObject.js';
 
 export {
-  resolveJourneyLineage,
-  JourneyLineageError,
-} from './queries/journeyLineage.js';
+  resolveCompositionLineage,
+  CompositionLineageError,
+} from './queries/compositionLineage.js';
 
 // Static validation
 export {

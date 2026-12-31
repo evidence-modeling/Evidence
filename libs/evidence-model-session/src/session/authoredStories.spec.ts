@@ -602,9 +602,11 @@ it('refuses stale format snapshots and history without changing the live documen
     'agent',
   );
   expect(transaction?.storyFormat).toBe(2);
-  const legacy = structuredClone(before);
-  delete legacy.manifest.storyFormat;
-  expect(() => session.reloadDocument(legacy)).toThrow(/storyFormat/);
+  const { storyFormat: _format, ...manifest } = before.manifest;
+  expect(() =>
+    // @ts-expect-error External snapshots may omit the required story format.
+    session.reloadDocument({ ...before, manifest }),
+  ).toThrow(/storyFormat/);
   expect(() =>
     applyModelPatches(before, [
       { op: 'remove', path: '/manifest/storyFormat' },

@@ -58,7 +58,6 @@ export type StoryReferenceIssue = {
 type RuleBindingFailure = NonNullable<RuleExecutionOutcome['bindingError']>;
 export interface StoryBindingDiagnostic {
   readonly flowId: string;
-  readonly journeyId?: string;
   readonly location: StoryEvidenceLocation;
   readonly routeId?: string;
   readonly issues: readonly StoryReferenceIssue[];
@@ -176,7 +175,6 @@ export function indexStoryBindings(
   graph: DomainGraph,
   flow: {
     flowId: string;
-    journey?: true;
     steps: readonly ResolvedStoryStep[];
     fixtures: readonly ResolvedStoryFixture[];
     inputEntities?: ReadonlyMap<string, string>;
@@ -334,7 +332,6 @@ export function indexStoryBindings(
           });
       return {
         flowId: flow.flowId,
-        ...(flow.journey && { journeyId: flow.flowId }),
         location: storyEvidenceLocation(step),
         ...(route && { routeId: route.id }),
         issues,

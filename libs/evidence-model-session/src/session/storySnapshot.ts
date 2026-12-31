@@ -74,14 +74,9 @@ export function assertStorySnapshot(
     if (!isDomainModelDocumentShape(model))
       throw new ModelMutationError(
         'transaction.invalidSource',
-        '模型文档必须使用 stories 原稿，不能包含旧故事容器。',
+        '模型文档须指定 storyFormat: 2，并将所有故事原稿保存在 stories 数组中。',
       );
     StoryCatalogSchema.parse(model.stories);
   }
-  if (model.manifest.storyFormat !== 2)
-    throw new ModelMutationError(
-      'transaction.invalidSource',
-      '故事格式不兼容。请先将模型迁移到 storyFormat 2。',
-    );
   withCatalogErrors(() => assertAuthoredStoryLinks(model));
 }

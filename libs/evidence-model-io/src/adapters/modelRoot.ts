@@ -24,10 +24,9 @@ export class ModelSourceChangedError extends Error {}
 
 const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
 const storyTrees: readonly string[] = Object.values(MODEL_STORY_SOURCE_TREES);
-const retiredStoryTrees: readonly string[] = RETIRED_MODEL_STORY_TREES;
 export const MODEL_INPUT_TREES: readonly string[] = [
   ...sourceTrees,
-  ...retiredStoryTrees,
+  ...RETIRED_MODEL_STORY_TREES,
 ];
 
 export const isIgnoredModelPathSegment = (name: string): boolean =>
@@ -52,12 +51,7 @@ export function isStorySourcePath(relative: string): boolean {
   return isTreeJsonPath(relative, storyTrees);
 }
 
-/** Only the migration journal may retire or restore these sources. */
-export function isLegacyStorySourcePath(relative: string): boolean {
-  return isTreeJsonPath(relative, retiredStoryTrees);
-}
-
-/** Retired JSON affects reads and fingerprints, never ordinary model writes. */
+/** Retired JSON affects reads and fingerprints, never model writes. */
 export function isModelInputPath(relative: string): boolean {
   return (
     relative === MODEL_MANIFEST_PATH ||
@@ -105,9 +99,8 @@ const collectSourcePaths = async (
         ? entry.name
         : `${relativeDirectory}/${entry.name}`;
 
-    const sourceTree = !relativeDirectory && sourceTrees.includes(relative);
-    const retiredTree =
-      !relativeDirectory && retiredStoryTrees.includes(relative);
+    const inputTree =
+      !relativeDirectory && MODEL_INPUT_TREES.includes(relative);
     const sourceFile = isModelInputPath(relative);
     if (
       entry.name.includes('\\') &&
@@ -118,7 +111,7 @@ const collectSourcePaths = async (
       throw new Error(
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} contains a literal backslash`,
       );
-    if ((sourceTree || retiredTree) && !entry.isDirectory())
+    if (inputTree && !entry.isDirectory())
       throw new Error(
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} is not a directory`,
       );
@@ -131,7 +124,7 @@ const collectSourcePaths = async (
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} is not a regular file`,
       );
     if (entry.isDirectory()) {
-      if (relativeDirectory || sourceTree || retiredTree)
+      if (relativeDirectory || inputTree)
         await collectSourcePaths(root, relative, files);
       continue;
     }

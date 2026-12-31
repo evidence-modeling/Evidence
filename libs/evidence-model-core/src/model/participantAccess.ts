@@ -10,7 +10,7 @@ import type {
   EntityAST,
 } from '@evidence/schema';
 import { isPartyRole } from '@evidence/schema';
-import type { BusinessStoryInstance } from '../story/executeStoryRows.js';
+import type { StoryExecutionInstance } from '../story/executeStoryRows.js';
 
 export const participantWrites = [
   'create',
@@ -138,7 +138,7 @@ export function accessConditionIssue(
 
 function accessValue(
   entity: ParticipantEntityAST,
-  instance: BusinessStoryInstance,
+  instance: StoryExecutionInstance,
 ) {
   const values: Record<string, unknown> = { id: instance.id };
   for (const field of entity.attributes ?? []) {
@@ -166,8 +166,8 @@ export function decideParticipantRead(
     scope: 'public' | 'own' | 'authorized';
     actor?: string;
     owner?: string;
-    target: BusinessStoryInstance;
-    entitlement?: BusinessStoryInstance;
+    target: StoryExecutionInstance;
+    entitlement?: StoryExecutionInstance;
     asOf?: string;
   },
   resolve: (id: string) => EntityAST | undefined,

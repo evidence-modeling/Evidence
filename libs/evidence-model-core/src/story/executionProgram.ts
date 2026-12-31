@@ -12,7 +12,7 @@ import {
   type ResolvedStoryStep,
 } from '../trace/storyResolver.js';
 import { storyStepInstanceId } from '../trace/storyStepInstanceId.js';
-import type { BusinessStoryInstance } from './executeStoryRows.js';
+import type { StoryExecutionInstance } from './executeStoryRows.js';
 import type { IssueFacts } from './issueFacts.js';
 import {
   executionRow,
@@ -40,7 +40,7 @@ interface ProgramFixture extends ResolvedStoryFixture {
 }
 
 export interface Program {
-  inputs: Record<string, BusinessStoryInstance & { parentId?: string }>;
+  inputs: Record<string, StoryExecutionInstance & { parentId?: string }>;
   declarations: Record<string, string>;
   rows: readonly OperationRow[];
   issues: ReadonlyMap<string, PlannedIssue>;
@@ -60,7 +60,7 @@ export function materializeStoryProgram(
   const issues = new Map<string, PlannedIssue>();
   const simulatedSeeds = new Set<string>();
   const fixtures: ProgramFixture[] = [];
-  const inputs: Record<string, BusinessStoryInstance & { parentId?: string }> =
+  const inputs: Record<string, StoryExecutionInstance & { parentId?: string }> =
     {};
   const entities = index.nodes;
   const remedyTargets = new Map<string, Set<string>>();

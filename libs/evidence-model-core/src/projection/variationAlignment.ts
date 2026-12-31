@@ -1,5 +1,5 @@
 import type { DomainModelDocument } from '@evidence/schema';
-import type { BusinessStoryProjection, StoryScene } from '../story/types.js';
+import type { StoryProjection, StoryScene } from '../story/types.js';
 import type { FlowScenarioTrace } from '../trace/types.js';
 
 export interface VariationAlignmentRow {
@@ -10,8 +10,8 @@ export interface VariationAlignmentRow {
 
 /** A maximum-weight common subsequence preserves the actual order of each example. */
 export function alignStoryVariations(
-  base: BusinessStoryProjection,
-  variant: BusinessStoryProjection,
+  base: StoryProjection,
+  variant: StoryProjection,
 ): VariationAlignmentRow[] {
   const left = base.scenes;
   const right = variant.scenes;
@@ -110,13 +110,13 @@ export function variationExamples(
     sources.get(baseFlowId)?.composition?.rootStoryRef ?? baseFlowId;
   if (base?.source !== 'authored' || !sources.has(baseStoryId)) return [];
   const tag = `variation:${baseStoryId}`;
-  const journeyUses = (flow: FlowScenarioTrace, storyId: string) =>
+  const compositionUses = (flow: FlowScenarioTrace, storyId: string) =>
     flow.steps.some((step) => step.storyId === storyId);
-  const journeys = flows.filter(
+  const compositions = flows.filter(
     (flow) =>
-      flow.journey &&
+      flow.composed &&
       flow.flowId !== baseFlowId &&
-      (journeyUses(flow, baseStoryId) ||
+      (compositionUses(flow, baseStoryId) ||
         sources.get(flow.flowId)?.composition?.rootStoryRef === baseStoryId),
   );
   const canCompare = (flow: FlowScenarioTrace) => {
@@ -129,7 +129,7 @@ export function variationExamples(
       return false;
     return (
       sources.get(flow.flowId)?.tags?.includes(tag) ||
-      journeys.includes(flow) ||
+      compositions.includes(flow) ||
       (!flow.fragment &&
         flow.primaryContextRef === base.primaryContextRef &&
         base.steps.some(({ entityId }) =>

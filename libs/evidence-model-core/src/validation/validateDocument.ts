@@ -1,9 +1,9 @@
 import {
-  AggregateStorySchema,
-  DomainStoryASTSchema,
+  ResourceProgramSchema,
+  IssuanceProgramSchema,
   type DomainModelDocument,
   isContextEntity,
-  ReadStorySchema,
+  QueryProgramSchema,
 } from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
 import {
@@ -25,12 +25,12 @@ import {
 } from './modelIndex.js';
 import { validateRelationships } from './validateRelationship.js';
 import { validateDerivedAttributes, validateRules } from './validateRule.js';
-import { validateJourneys } from './validateJourney.js';
-import { validateReadStories } from './validateReadStory.js';
+import { validateCompositions } from './validateComposition.js';
+import { validateQueryPrograms } from './validateQueryProgram.js';
 import {
   validateDomainGraph,
-  validateDomainStories,
-} from './validateDomainStory.js';
+  validateResourcePrograms,
+} from './validateResourceProgram.js';
 import { validateStoryReview } from './validateStoryReview.js';
 import {
   validateBreachFlow,
@@ -179,9 +179,7 @@ export function refineDomainModel(
     if (error instanceof StorySourceProjectionError) {
       addIssue(
         ctx,
-        error.path.includes('bindings')
-          ? 'businessStory.invalid'
-          : 'story.reference',
+        error.path.includes('bindings') ? 'story.call' : 'story.reference',
         error.path,
         error.message,
         error.ownerId,
@@ -198,8 +196,8 @@ export function refineDomainModel(
   validateDerivedAttributes(index, ctx);
   const plans = selectStoryPlans(document);
   const scopes = inlineScopes(plans);
-  validateDomainStories(domainGraph, ctx, document, resources, scopes);
-  validateReadStories(document, ctx, queries);
+  validateResourcePrograms(domainGraph, ctx, document, resources, scopes);
+  validateQueryPrograms(document, ctx, queries);
   validateStories(
     document,
     facts,
@@ -211,13 +209,13 @@ export function refineDomainModel(
     ctx,
     warnings,
   );
-  validateJourneys(document, facts, index.outgoing, ctx);
+  validateCompositions(document, facts, index.outgoing, ctx);
   // Operation algorithms enforce extra invariants such as unique issuance
   // sequence numbers and valid storytelling anchors.
   for (const [programs, schema, code] of [
-    [facts, DomainStoryASTSchema, 'story.shape'],
-    [resources, AggregateStorySchema, 'domainStory.invalid'],
-    [queries, ReadStorySchema, 'readStory.invalid'],
+    [facts, IssuanceProgramSchema, 'story.shape'],
+    [resources, ResourceProgramSchema, 'story.resource'],
+    [queries, QueryProgramSchema, 'story.query'],
   ] as const) {
     for (const program of programs) {
       const parsed = schema.safeParse(program);

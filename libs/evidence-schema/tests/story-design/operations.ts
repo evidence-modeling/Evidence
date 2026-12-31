@@ -1,4 +1,4 @@
-type StepRef = `${string}/${string}#${string}`; // business story / scene # step
+type StepRef = `${string}/${string}#${string}`; // root story / reference # operation
 
 type Access = { deniedActorRefs?: readonly string[] } & (
   | {

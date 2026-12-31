@@ -12,8 +12,8 @@ import {
   isRuleClockBinding,
   type RuleAST,
   type RoleEntityAST,
-  type DomainStoryAST,
-  type ReadStoryAST,
+  type IssuanceProgram,
+  type QueryProgram,
   isTimestampText,
   isStoryValueOfType,
   type StoryFixtureAST,
@@ -48,7 +48,7 @@ import type {
 import {
   resourceSampleIssue,
   type DomainValidationGraph,
-} from './validateDomainStory.js';
+} from './validateResourceProgram.js';
 import {
   addIssue,
   type InlineScope,
@@ -235,9 +235,9 @@ function validateRemedyCause(
 }
 
 function validateFork(
-  story: Pick<ReadStoryAST, 'kind' | 'primaryContextRef' | 'forkedFrom'>,
+  story: Pick<QueryProgram, 'kind' | 'primaryContextRef' | 'forkedFrom'>,
   firstAsOf: string | undefined,
-  stories: ReadonlyMap<string, DomainStoryAST>,
+  stories: ReadonlyMap<string, IssuanceProgram>,
   entities: ReadonlyMap<string, EntityAST>,
   rules: ReadonlyMap<string, RuleAST>,
   remedySources: ReadonlySet<string>,
@@ -476,8 +476,7 @@ function validateReferenceSamples(
                 name,
                 value,
               );
-              if (message)
-                report('domainStory.invalid', ['values', name], message);
+              if (message) report('story.resource', ['values', name], message);
             }
           } else if (row.action.action === 'create') {
             validateSample(
@@ -502,8 +501,8 @@ function validateReferenceSamples(
 
 export function validateStories(
   document: DomainModelDocument,
-  facts: readonly DomainStoryAST[],
-  reads: readonly ReadStoryAST[],
+  facts: readonly IssuanceProgram[],
+  reads: readonly QueryProgram[],
   plans: readonly StoryExecutionPlan[],
   scopes: ReadonlyMap<string, InlineScope>,
   graph: DomainValidationGraph,
@@ -550,7 +549,7 @@ export function validateStories(
   }
   const dependencyGraph = buildStoryDependencyGraph(facts);
   let channelParties: Map<string, RoleEntityAST[]> | undefined;
-  const queriesByOwner = Map.groupBy(reads, (read) => read.fulfillmentStoryRef);
+  const queriesByOwner = Map.groupBy(reads, (read) => read.issuanceRef);
   for (const story of facts) {
     // An inline story can have more than one issuing context. Replay this
     // context's own operations, never a sibling group's copy of the same ID.
@@ -955,10 +954,7 @@ export function validateStories(
     warnings,
   );
   for (const story of reads) {
-    if (
-      story.fulfillmentStoryRef !== undefined ||
-      story.rootEntityRef !== undefined
-    )
+    if (story.issuanceRef !== undefined || story.rootEntityRef !== undefined)
       continue;
     const report: Report = (code, path, message) =>
       addIssue(

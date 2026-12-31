@@ -1233,7 +1233,7 @@ describe('model growth', () => {
   });
 });
 
-it('publishes a variation and its journey together without overwriting an existing story', () => {
+it('publishes a variation and its composition together without overwriting an existing story', () => {
   const model = sign();
   const ref = (key: string) => resolveEntityInDraft(model, key).id;
   const step = {

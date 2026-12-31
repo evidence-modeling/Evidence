@@ -4,8 +4,6 @@ const targetSchema = z.object({
   kind: z.enum([
     'relationship',
     'story',
-    'journey',
-    'flow',
     'entity',
     'context',
     'rule',

@@ -1,5 +1,5 @@
 import type { StoryContent } from '@evidence/schema';
-import { upsertStoryComposition } from '../story/storySourceBusiness.js';
+import { upsertStoryComposition } from '../story/storyComposition.js';
 import { storyStepLocation } from './storyLocations.js';
 import {
   createFinanceReplayFixture,
@@ -227,7 +227,6 @@ it('locates the authored role slot separately from the delegated return', () => 
       { modelId: model.manifest.id, modelDigest: flow.traceDigest },
       flow.flowId,
       returned,
-      flow.journey,
     ),
   ).toMatchObject({
     flowId: 'accounting',
@@ -513,7 +512,6 @@ it('marks only explicit journeys with a reachable breach as exceptions and incom
   );
   for (const rootStoryId of ['payment', 'remedy'])
     upsertStoryComposition(model, {
-      type: 'journey',
       id: `case-${rootStoryId}`,
       title: rootStoryId,
       rootStoryId,

@@ -59,7 +59,6 @@ export type MutationErrorCode =
   | 'relationship.flowKind'
   | 'relationship.self'
   | 'story.notFound'
-  | 'journey.notFound'
   | 'rule.notFound'
   | 'rule.duplicate'
   | 'rule.referenced'

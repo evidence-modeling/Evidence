@@ -12,7 +12,7 @@ import { issueScene } from '../testing/modelFixture.js';
 import {
   replaceStoryCompositions,
   storyCompositions,
-} from '../story/storySourceBusiness.js';
+} from '../story/storyComposition.js';
 import {
   ScopeSelectionError,
   completenessGaps,
@@ -94,7 +94,6 @@ describe('selectScope', () => {
     };
     document.stories.push(root);
     const rehearsal = {
-      type: 'journey' as const,
       id: 'rehearsal',
       title: '重新询价',
       rootStoryId: root.id,

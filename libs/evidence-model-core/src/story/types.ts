@@ -285,14 +285,14 @@ type StoryDisputeProof = DisputePlayback['evidenceChain'][number] & {
   readonly displayClaim?: string;
 };
 
-export interface BusinessStoryProjection {
+export interface StoryProjection {
   readonly storytelling?: Storytelling;
   readonly assumptions?: readonly Assumption[];
   readonly variations?: readonly { id: string; title: string }[];
   readonly disputes?: readonly (DisputePlayback & {
     proof: StoryDisputeProof[];
   })[];
-  readonly journey?: true;
+  readonly composed?: true;
   readonly acts?: readonly StoryActSummary[];
   readonly source: 'structural' | 'authored';
   /** At least one occurrence shown in this story is a simulation. */

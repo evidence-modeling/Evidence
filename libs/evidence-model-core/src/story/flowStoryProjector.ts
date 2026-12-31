@@ -47,7 +47,7 @@ import { describeConfirmationRole } from './storyExpectation.js';
 import { indexStorySteps, uniqueMatch } from '../trace/storyLocations.js';
 import { collectStepSupportingContext } from './storyNarrationContext.js';
 import type {
-  BusinessStoryProjection,
+  StoryProjection,
   DomainActivity,
   StoryFulfillmentRequest,
   NextStepExpectation,
@@ -59,7 +59,7 @@ import type {
 
 export interface StoryProjectionResult {
   flow: FlowScenarioTrace;
-  projection: BusinessStoryProjection;
+  projection: StoryProjection;
 }
 
 export interface StoryIndex {
@@ -139,8 +139,8 @@ export function projectModelStories(
   const primary =
     flows.find(({ flowId }) => flowId === preferredFlowId) ??
     flows.find(
-      ({ kind, forkedFrom, journey }) =>
-        kind === 'primary' && !forkedFrom && !journey,
+      ({ kind, forkedFrom, composed }) =>
+        kind === 'primary' && !forkedFrom && !composed,
     ) ??
     flows[0];
   const project = storyProjector(graph);
@@ -394,7 +394,7 @@ function actNarrative(
   };
 }
 
-function projectJourneyActs(
+function projectCompositionActs(
   ordered: readonly FlowStepTrace[],
   scenes: ReadonlyMap<number, StoryScene>,
   downstream: ReadonlyMap<FlowStepTrace, FlowStepTrace[]>,
@@ -447,7 +447,7 @@ export const projectStoryFacts = (
   includeInherited = false,
   /** Live observations may link only to sources selected by this execution. */
   canReference?: (step: FlowStepTrace, ref: string) => boolean,
-): BusinessStoryProjection =>
+): StoryProjection =>
   projectStoryFactsWithGraph(
     trace,
     model && createDomainGraph(model),
@@ -473,7 +473,7 @@ function projectStoryFactsWithGraph(
   prefixProgress = trace.prefixProgress,
   includeInherited = false,
   canReference?: (step: FlowStepTrace, ref: string) => boolean,
-): BusinessStoryProjection {
+): StoryProjection {
   const source = trace.source ?? 'authored';
   const gapSlots = trace.gapSlots ?? [];
   const gapSlotsBySequence = gapSlots.length
@@ -534,7 +534,7 @@ function projectStoryFactsWithGraph(
   }
 
   const local = ordered.filter(
-    ({ origin }) => includeInherited || trace.journey || origin === 'local',
+    ({ origin }) => includeInherited || trace.composed || origin === 'local',
   );
   const localIndexes = new Map(
     local.map((step, index) => [step.sequence, index + 1]),
@@ -891,14 +891,14 @@ function projectStoryFactsWithGraph(
       return scene;
     })
     .filter(
-      ({ origin }) => includeInherited || trace.journey || origin === 'local',
+      ({ origin }) => includeInherited || trace.composed || origin === 'local',
     );
-  const acts = trace.journey
-    ? projectJourneyActs(ordered, priorScenes, downstream, sources)
+  const acts = trace.composed
+    ? projectCompositionActs(ordered, priorScenes, downstream, sources)
     : undefined;
   return {
-    ...(trace.journey && { journey: trace.journey, acts }),
-    ...(!trace.journey &&
+    ...(trace.composed && { composed: trace.composed, acts }),
+    ...(!trace.composed &&
       source === 'authored' && {
         storytelling: sources?.find((story) => story.id === trace.flowId)
           ?.storytelling,
@@ -918,7 +918,7 @@ function projectStoryFactsWithGraph(
       ? {
           receiptTrace: {
             prerequisiteScenes: [...priorScenes.values()].filter(
-              ({ origin }) => !trace.journey && origin !== 'local',
+              ({ origin }) => !trace.composed && origin !== 'local',
             ),
             fixtures,
           },

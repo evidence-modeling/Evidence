@@ -150,7 +150,7 @@ export function validateDelivery(
         const site = call && storyStepPath(business, call.path[0]!);
         addIssue(
           ctx,
-          'businessStory.invalid',
+          'story.call',
           site
             ? [
                 'stories',

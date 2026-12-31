@@ -1,38 +1,32 @@
 import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
-  type DomainStory,
-  type FulfillmentStory,
+  type ResolvedOperationStep,
 } from '@evidence/schema';
 import type { StoryExecutionRow } from './executionPlan.js';
 
-type SystemStep =
-  | DomainStory['steps'][number]
-  | FulfillmentStory['steps'][number];
-
-export interface BusinessStoryInstance {
+export interface StoryExecutionInstance {
   readonly type: string;
   readonly id: string;
   readonly data?: Readonly<Record<string, unknown>>;
 }
 
 /** A handler's observed failure, not a value copied from the step expectation. */
-export interface BusinessStoryRejection {
+export interface StoryRejection {
   readonly kind: 'rejection';
   readonly status: number;
   readonly data?: Readonly<Record<string, unknown>>;
 }
 
-export type StoryInstances = Readonly<Record<string, BusinessStoryInstance>>;
+export type StoryInstances = Readonly<Record<string, StoryExecutionInstance>>;
 
-export interface BusinessStoryStepContext {
+export interface StoryOperationContext {
   scene: {
     id: string;
     storyRef: string;
     sectionId: string;
     title: string;
     bindings: Record<string, string>;
-    kind: 'domain' | 'fulfillment';
     story: {
       id: string;
       title: string;
@@ -41,44 +35,40 @@ export interface BusinessStoryStepContext {
       provenance?: 'record' | 'simulation';
     };
   };
-  step: SystemStep;
+  step: ResolvedOperationStep;
   inputs: StoryInstances;
-  target?: BusinessStoryInstance;
-  parent?: BusinessStoryInstance;
-  entitlement?: BusinessStoryInstance;
-  basedOn?: readonly BusinessStoryInstance[];
+  target?: StoryExecutionInstance;
+  parent?: StoryExecutionInstance;
+  entitlement?: StoryExecutionInstance;
+  basedOn?: readonly StoryExecutionInstance[];
   uses?: StoryInstances;
   pathParameters?: Readonly<
-    Record<string, { instance: BusinessStoryInstance; jsonpath: string }>
+    Record<string, { instance: StoryExecutionInstance; jsonpath: string }>
   >;
 }
 
 type StepResult =
-  | BusinessStoryInstance
-  | readonly BusinessStoryInstance[]
-  | BusinessStoryRejection
+  | StoryExecutionInstance
+  | readonly StoryExecutionInstance[]
+  | StoryRejection
   | void;
 
-export type BusinessStorySyncHandler = (
-  context: BusinessStoryStepContext,
+export type StoryOperationHandler = (
+  context: StoryOperationContext,
 ) => StepResult;
 
-export type BusinessStoryHandler = (
-  context: BusinessStoryStepContext,
-) => StepResult | PromiseLike<StepResult>;
-
-export interface BusinessStoryStepResult {
+export interface StoryOperationResult {
   sceneId: string;
   stepId: string;
   result: StepResult;
 }
 
-export interface Cell {
-  value: BusinessStoryInstance;
+interface Cell {
+  value: StoryExecutionInstance;
   parent?: Cell;
   deleted?: true;
 }
-export type Cells = Map<string, Cell>;
+type Cells = Map<string, Cell>;
 
 function isDeleted(cell: Cell): boolean {
   for (
@@ -95,7 +85,7 @@ function requireInstance(
   value: unknown,
   type: string,
   location: string,
-): asserts value is BusinessStoryInstance {
+): asserts value is StoryExecutionInstance {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -112,7 +102,7 @@ function requireInstance(
   }
 }
 
-export class Instances {
+class Instances {
   private readonly byType = new Map<string, Cells>();
 
   remember(
@@ -171,7 +161,7 @@ export class Instances {
   }
 }
 
-export function requireCell(
+function requireCell(
   cell: Cell | undefined,
   ref: string,
   location: string,
@@ -191,39 +181,20 @@ export function requireCell(
   return cell;
 }
 
-export type Steps<Result> = Generator<
-  BusinessStoryStepContext,
-  Result,
-  StepResult
->;
-
-export interface OperationScope {
-  scene: BusinessStoryStepContext['scene'];
+interface OperationScope {
+  scene: StoryOperationContext['scene'];
   inputs: Cells;
   instances: Instances;
   lookup: (ref: string) => Cell | undefined;
-  results?: BusinessStoryStepResult[];
 }
 
-type OperationRefs = Partial<
-  Pick<
-    StoryExecutionRow,
-    | 'targetRef'
-    | 'parentRef'
-    | 'entitlementRef'
-    | 'basedOn'
-    | 'uses'
-    | 'pathParameters'
-  >
->;
-
-/** Both local legacy steps and resolved rows share the same live instance cells. */
-export function* operation(
-  { scene, inputs, instances, lookup, results }: OperationScope,
-  step: SystemStep,
+function operation(
+  { scene, inputs, instances, lookup }: OperationScope,
+  step: ResolvedOperationStep,
   location: string,
-  refs: OperationRefs,
-): Steps<Cell | undefined> {
+  refs: StoryExecutionRow,
+  handler: StoryOperationHandler,
+): Cell | undefined {
   const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
   const resolve = (ref: string, expected?: string) =>
     requireCell(lookup(ref), ref, location, expected);
@@ -232,11 +203,11 @@ export function* operation(
     ? resolve(refs.targetRef, navigates ? undefined : type)
     : undefined;
   const parent = refs.parentRef ? resolve(refs.parentRef) : undefined;
-  const liveInputs: Record<string, BusinessStoryInstance> = {};
+  const liveInputs: Record<string, StoryExecutionInstance> = {};
   for (const [name, cell] of inputs) {
     if (!isDeleted(cell)) liveInputs[name] = cell.value;
   }
-  const context: BusinessStoryStepContext = { scene, step, inputs: liveInputs };
+  const context: StoryOperationContext = { scene, step, inputs: liveInputs };
   if (target) context.target = target.value;
   if (parent) context.parent = parent.value;
   if (refs.entitlementRef)
@@ -262,7 +233,7 @@ export function* operation(
   }
 
   const expectedRejection = expectedStoryRejectionStatus(step);
-  const result = yield context;
+  const result = handler(context);
   const rejection =
     result &&
     typeof result === 'object' &&
@@ -309,7 +280,6 @@ export function* operation(
       target,
     );
   }
-  results?.push({ sceneId: scene.id, stepId: step.id, result });
   return output;
 }
 
@@ -318,7 +288,7 @@ export function executeStoryRowsSync(
   rows: readonly StoryExecutionRow[],
   declarations: Readonly<Record<string, string>>,
   inputs: StoryInstances,
-  handler: BusinessStorySyncHandler,
+  handler: StoryOperationHandler,
   omit?: ReadonlySet<string>,
 ): void {
   if (!rows.length) return;
@@ -352,7 +322,6 @@ export function executeStoryRowsSync(
         lookup,
         scene: {
           id: sceneId,
-          kind: 'entityRef' in step ? 'domain' : 'fulfillment',
           storyRef: storyId,
           sectionId,
           title,
@@ -367,16 +336,7 @@ export function executeStoryRowsSync(
         },
       };
     }
-    const output = runSync(operation(scope, step, ref, row), handler);
+    const output = operation(scope, step, ref, row, handler);
     if (output) outputs.set(ref, output);
   }
-}
-
-export function runSync<Result>(
-  steps: Steps<Result>,
-  handler: BusinessStorySyncHandler,
-): Result {
-  let next = steps.next();
-  while (!next.done) next = steps.next(handler(next.value));
-  return next.value;
 }

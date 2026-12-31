@@ -6,8 +6,8 @@ import {
   issueScene,
 } from '../testing/modelFixture.js';
 import { createWorkspaceSearchRecords } from '../trace/glossaryOccurrences.js';
-import { readStoryRoute } from '../trace/storyLocations.js';
-import { createReadStoryResolver } from './readStorySources.js';
+import { queryRoute } from '../trace/storyLocations.js';
+import { createQueryResolver } from './querySources.js';
 
 it('indexes repeated reads by actual call and rejects a route attached to a sibling instance', () => {
   const model = createRehearsablePaymentModel();
@@ -63,13 +63,11 @@ it('indexes repeated reads by actual call and rejects a route attached to a sibl
     instanceId: 'repeat/balance#lookup',
     routeId: 'detail',
   };
-  expect(readStoryRoute(binding, routes)).toBe(routes.get('detail'));
+  expect(queryRoute(binding, routes)).toBe(routes.get('detail'));
   expect(
-    readStoryRoute({ ...binding, ref: 'deposit#lookup' }, routes),
+    queryRoute({ ...binding, ref: 'deposit#lookup' }, routes),
   ).toBeUndefined();
-  expect(
-    readStoryRoute({ ...binding, stepId: 'other' }, routes),
-  ).toBeUndefined();
+  expect(queryRoute({ ...binding, stepId: 'other' }, routes)).toBeUndefined();
 });
 
 it('binds the selected call output and entitlement separately, never a sibling shortcut', () => {
@@ -115,7 +113,7 @@ it('binds the selected call output and entitlement separately, never a sibling s
     ],
   });
   const resolve = () =>
-    createReadStoryResolver(model)(queryPrograms(model)[0]!).steps[0]!;
+    createQueryResolver(model)(queryPrograms(model)[0]!).steps[0]!;
   expect(resolve()).toMatchObject({
     source: { kind: 'prerequisite', entityRef: sign!.objectRef },
     entitlement: { kind: 'prerequisite', entityRef: request!.objectRef },
@@ -151,7 +149,7 @@ it('does not let a rejected local write expose an identically named prerequisite
     ],
   });
   const resolve = () =>
-    createReadStoryResolver(model)(queryPrograms(model)[0]!).steps[0]!;
+    createQueryResolver(model)(queryPrograms(model)[0]!).steps[0]!;
   expect(resolve().source).toBeUndefined();
   query.targetRef = 'prior#sign';
   expect(resolve().source).toEqual({

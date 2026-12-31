@@ -2,11 +2,12 @@ import { expect, it } from 'vitest';
 import {
   applyStoryCatalog,
   authoredStories,
-  upsertStoryComposition,
+  issuanceFacts,
+  queryPrograms,
+  resourcePrograms,
+  storyCompositions,
 } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
-  storySources,
   createCatalogModel,
   createProcurementModel,
   createRehearsablePaymentModel,
@@ -24,6 +25,7 @@ import {
 } from '@evidence/schema';
 import { MODEL_OPERATORS } from '../operators/registry.js';
 import { OperatorPlan } from '../operators/plan.js';
+import { replayStory } from '../testing/replayStory.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 import { applyModelPatches } from './jsonPatches.js';
 
@@ -49,25 +51,18 @@ function plan(s: ModelSession, ...commands: PlannedCommand[]): ChangePlan {
   };
 }
 
-it.each(['businessStories', 'domainStories', 'fulfillmentStories'] as const)(
-  'rejects %s as authored sources and deletion targets, even for the host',
-  (partition) => {
+it.each(['business_story', 'domain_story', 'fulfillment_story'] as const)(
+  'rejects %s as an authored source and deletion target, even for the host',
+  (type) => {
     const document =
-      partition === 'domainStories'
+      type === 'domain_story'
         ? createCatalogModel()
         : createRehearsablePaymentModel();
-    if (partition === 'businessStories')
-      upsertStoryComposition(document, {
-        type: 'journey',
-        id: 'replay',
-        title: '付款重演',
-        rootStoryId: 'payment',
-        roleBindings: [],
-        prerequisiteBindings: [],
-      });
+    if (type === 'business_story')
+      document.stories.push(replayStory(document.stories[0]));
     const s = createModelSession({ document });
-    const [original] = storySources(document)[partition];
-    const source = { ...original, title: '不应保存' };
+    // An otherwise valid story must not admit a retired discriminator.
+    const source = { ...document.stories.at(-1)!, type, title: '不应保存' };
     for (const storySources of [
       { upsert: [source] },
       { remove: [{ type: source.type, id: source.id }] },
@@ -92,7 +87,7 @@ it.each(['businessStories', 'domainStories', 'fulfillmentStories'] as const)(
     const request = plan(s, {
       origin: ui,
       stepOrigins: { [source.id]: cli },
-      // @ts-expect-error Portable authoring must reject compiler partitions too.
+      // @ts-expect-error Portable authoring accepts only type: story.
       command: { op: 'author_sources', sources: [source] },
     });
     expect(s.applyPlan(request, scope)).toMatchObject({
@@ -106,25 +101,15 @@ it.each(['businessStories', 'domainStories', 'fulfillmentStories'] as const)(
 
 it('rejects retired story commands even with host authority', () => {
   const before = createRehearsablePaymentModel();
-  const [story] = storyExecutionIndex(before).issueStories;
-  const journey = {
-    type: 'journey' as const,
-    id: 'replay',
-    title: '付款重演',
-    rootStoryId: story.id,
-    roleBindings: [],
-    prerequisiteBindings: [],
-  };
-  upsertStoryComposition(before, journey);
+  const replay = replayStory(before.stories[0]);
+  before.stories.push(replay);
+  const [story] = issuanceFacts(before);
   const s = createModelSession({ document: before });
   for (const command of [
     { op: 'story', story },
-    { op: 'journey', journey },
-    {
-      op: 'domain_story',
-      story: storyExecutionIndex(createCatalogModel()).domainStories[0],
-    },
-    { op: 'remove', kind: 'journey', ref: journey.id },
+    { op: 'journey', journey: storyCompositions(before)[0] },
+    { op: 'domain_story', story: resourcePrograms(createCatalogModel())[0] },
+    { op: 'remove', kind: 'journey', ref: replay.id },
     { op: 'describe_flow', type: 'story', id: story.id, description: '修订' },
     { op: 'edit_story', storyId: story.id, steps: { remove: ['confirm'] } },
   ]) {
@@ -149,12 +134,7 @@ it('rejects retired fields instead of ignoring them beside a valid story edit', 
   const storySources = { upsert: [{ ...source, title: '不应保存' }] };
   for (const legacy of [
     {
-      stories: [
-        {
-          kind: 'fulfillment',
-          story: storyExecutionIndex(before).issueStories[0],
-        },
-      ],
+      stories: [{ kind: 'fulfillment', story: issuanceFacts(before)[0] }],
     },
     { journeys: [] },
     { descriptions: [{ type: 'story', id: source.id, description: '修订' }] },
@@ -288,18 +268,11 @@ it.each(['invalid', 'missing'] as const)(
   },
 );
 
-it('attributes broken scenes and their assembly to the removal, not a later edit', () => {
+it('attributes broken scenes and their composition to the removal, not a later edit', () => {
   const document = createRehearsablePaymentModel();
-  upsertStoryComposition(document, {
-    type: 'journey',
-    id: 'replay',
-    title: '付款重演',
-    rootStoryId: 'payment',
-    roleBindings: [],
-    prerequisiteBindings: [],
-  });
+  const [payment] = document.stories;
+  document.stories.push(replayStory(payment));
   const s = createModelSession({ document });
-  const payment = authoredStories(document).find((s) => s.id === 'payment')!;
   const request = plan(
     s,
     { origin: cli, command: { op: 'remove', kind: 'story', ref: 'payment' } },
@@ -368,12 +341,10 @@ it('edits and removes a query-only source without changing its provider or issue
   });
   expect(s.applyPlan(update, host).status).toBe('applied');
   expect(authoredStories(s.getDocument())).toEqual([source, edited]);
-  expect(storyExecutionIndex(s.getDocument()).readStories).toEqual([
-    { ...storyExecutionIndex(before).readStories[0], title: edited.title },
+  expect(queryPrograms(s.getDocument())).toEqual([
+    { ...queryPrograms(before)[0], title: edited.title },
   ]);
-  expect(storyExecutionIndex(s.getDocument()).issueStories).toEqual(
-    storyExecutionIndex(before).issueStories,
-  );
+  expect(issuanceFacts(s.getDocument())).toEqual(issuanceFacts(before));
   const remove = plan(s, {
     origin: cli,
     command: { op: 'remove', kind: 'story', ref: query.id },
@@ -811,7 +782,7 @@ it('rejects the first over-budget instruction before executing any command', () 
   expect(s.canUndo()).toBe(false);
 });
 
-it('stages a domain source without changing fulfillment stories', () => {
+it('stages a resource edit without changing issuance facts', () => {
   const document = createCatalogModel();
   applyStoryCatalog(document, authoredStories(document));
   const [story] = authoredStories(document);
@@ -830,12 +801,10 @@ it('stages a domain source without changing fulfillment stories', () => {
   expect(authoredStories(s.getDocument())).toEqual([
     { ...story, title: '出版章节' },
   ]);
-  expect(storyExecutionIndex(s.getDocument()).domainStories).toEqual([
-    { ...storyExecutionIndex(document).domainStories[0], title: '出版章节' },
+  expect(resourcePrograms(s.getDocument())).toEqual([
+    { ...resourcePrograms(document)[0], title: '出版章节' },
   ]);
-  expect(storyExecutionIndex(s.getDocument()).issueStories).toEqual(
-    storyExecutionIndex(document).issueStories,
-  );
+  expect(issuanceFacts(s.getDocument())).toEqual(issuanceFacts(document));
 });
 
 it('keeps explicit flow recycling distinct from EML removal', () => {
@@ -899,8 +868,7 @@ it('rejects invalid fulfillment assignments as located diagnostics, not partiall
       command: {
         op: 'assign_fulfillment_context',
         contextRef: before.stories[0].contextRef!,
-        requestRef:
-          storyExecutionIndex(before).issueStories[0].steps[0].workObjectRef,
+        requestRef: issuanceFacts(before)[0].steps[0].workObjectRef,
       },
     },
   );

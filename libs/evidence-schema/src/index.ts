@@ -59,15 +59,15 @@ export {
 } from './primitives/jsonPointer.js';
 
 // L1 Model AST
-export * from './model/readStory.js';
+export * from './model/queryProgram.js';
 export {
-  AggregateStorySchema,
-  DomainStoryStepSchema,
+  ResourceProgramSchema,
+  ResourceOperationSchema,
   DomainOperationSchema,
-  type AggregateStory,
-  type DomainStoryStep,
+  type ResourceProgram,
+  type ResourceOperation,
   type DomainOperation,
-} from './model/domainStory.js';
+} from './model/resourceProgram.js';
 export {
   DomainModelDocumentSyntaxSchema,
   DomainModelManifestSchema,
@@ -188,21 +188,11 @@ export * from './model/story.js';
 export * from './model/operation.js';
 export * from './model/unifiedStory.js';
 export {
-  BusinessStorySchema,
-  DomainStorySchema,
-  FulfillmentStorySchema,
-  StorySetSchema,
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
   storyDependencyOutputs,
   operationLinkScope,
-  assertStoryExecutionLinks,
-  storyExecutionLinkIssues,
-  type BusinessStory,
-  type DomainStory,
-  type FulfillmentStory,
-  type StorySet,
-} from './model/storySources.js';
+} from './model/operationLinks.js';
 export * from './model/storyReview.js';
-export * from './model/journey.js';
+export * from './model/composition.js';
 export * from './model/capability.js';

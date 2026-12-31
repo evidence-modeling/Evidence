@@ -11,7 +11,7 @@ export const FM_RULE_LANGUAGE = 'CEL' as const;
 export const DomainModelManifestSchema = z
   .object({
     type: z.literal('fm_model'),
-    storyFormat: z.literal(2).optional(),
+    storyFormat: z.literal(2),
     id: DomainIdSchema,
     name: z.string().min(1),
     ruleLanguage: z.literal(FM_RULE_LANGUAGE),
@@ -72,6 +72,8 @@ export function isDomainModelDocumentShape(
   return (
     typeof candidate.manifest === 'object' &&
     candidate.manifest !== null &&
+    'storyFormat' in candidate.manifest &&
+    candidate.manifest.storyFormat === 2 &&
     Array.isArray(candidate.entities) &&
     Array.isArray(candidate.relationships) &&
     Array.isArray(candidate.rules) &&
