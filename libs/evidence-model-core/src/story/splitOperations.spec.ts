@@ -238,6 +238,64 @@ describe('splitting inline operations', () => {
     expect(finish!.inputs).toEqual({ publish: publisher });
   });
 
+  it('reports the authored call location when splitting fails before flattening', () => {
+    const editor = {
+      ...story({ ...publish, targetRef: 'input.book' }),
+      id: 'editor',
+      inputs: { book: publisher },
+    };
+    const source = story(draft, {
+      kind: 'reference',
+      id: 'edit',
+      storyRef: editor.id,
+      bindings: { book: 'missing' },
+    });
+    expect(() =>
+      splitOperations([editor, source], entities, relationships),
+    ).toThrow(
+      expect.objectContaining({
+        ownerId: 'book',
+        path: ['stories', 1, 'scenes', 0, 'steps', 1, 'bindings', 'book'],
+      }),
+    );
+  });
+
+  it('does not accept a symbolic target as a linked model operation', () => {
+    const source = story(note, {
+      ...draft,
+      objectRef: 'absent',
+      contextRef: context,
+    });
+    const nodes = new Map(entities.map((node) => [node.id, node]));
+    expect(() =>
+      splitOperations([source], entities, relationships, nodes),
+    ).toThrow(
+      expect.objectContaining({
+        ownerId: 'book',
+        path: ['stories', 0, 'scenes', 0, 'steps', 1, 'objectRef'],
+      }),
+    );
+  });
+
+  it('points a forbidden update of issued evidence at its original operation', () => {
+    const model = createProcurementModel();
+    const contract = model.entities.find(
+      ({ category, kind }) => category === 'evidence' && kind === 'contract',
+    )!;
+    const source = story(note, { ...publish, objectRef: contract.id });
+    expect(() =>
+      splitOperations([source], model.entities, model.relationships),
+    ).toThrow(
+      expect.objectContaining({
+        ownerId: 'book',
+        path: ['stories', 0, 'scenes', 0, 'steps', 1, 'operation'],
+        message: expect.stringMatching(
+          /book#publish: Cannot update .*evidence/,
+        ),
+      }),
+    );
+  });
+
   it('rejects incompatible context and aggregate claims', () => {
     for (const step of [
       { ...draft, contextRef: 'other' },

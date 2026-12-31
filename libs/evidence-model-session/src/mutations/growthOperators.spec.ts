@@ -1245,15 +1245,18 @@ it('publishes a variation and its journey together without overwriting an existi
     activity: '签署',
     actorRef: ref('role.client'),
     targetActorRef: ref('role.vendor'),
-    workObjectRef: ref('evidence.agreement'),
+    kind: 'operation' as const,
+    operation: { action: 'create' as const },
+    objectRef: ref('evidence.agreement'),
   };
   const source = {
     type: 'story' as const,
     kind: 'primary' as const,
     id: 'sale',
     title: '订阅',
-    primaryContextRef: ref('context.software'),
-    steps: [step],
+    contextRef: ref('context.software'),
+    inputs: {},
+    scenes: [{ id: 'main', title: '订阅', steps: [step] }],
   };
   const session = createModelSession({
     document: { ...model, stories: [source] },
@@ -1323,11 +1326,11 @@ it('publishes a variation and its journey together without overwriting an existi
     title: '先报价',
     tags: ['variation:sale'],
   });
-  expect(document.businessStories).toContainEqual(
+  expect(document.stories).toContainEqual(
     expect.objectContaining({
       id: 'offer-route',
       tags: ['variation:sale'],
-      assembly: expect.objectContaining({ rootStoryRef: 'offer' }),
+      composition: expect.objectContaining({ rootStoryRef: 'offer' }),
     }),
   );
   expect(() => session.dispatch(command)).toThrow(

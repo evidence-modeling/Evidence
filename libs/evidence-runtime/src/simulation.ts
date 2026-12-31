@@ -1,7 +1,7 @@
 import {
   projectModelStories,
   storyExecutionPlan,
-  storySources,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import { rehearsePlan } from '@evidence/fulfillment';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -14,7 +14,7 @@ export function verifyStory(
   flowId: string,
   through?: string,
   omit?: string[],
-  set = storySources(document),
+  set = storyExecutionIndex(document).sources,
   plan = storyExecutionPlan(document, flowId, set),
 ) {
   if (!plan?.authored) throw Error('FLOW_NOT_FOUND');

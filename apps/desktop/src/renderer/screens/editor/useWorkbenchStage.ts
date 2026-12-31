@@ -4,17 +4,20 @@ import { isContextEntity } from '@evidence/schema';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorPlayback } from './useEditorPlayback';
+import type { SourceStories } from './useSourceStories';
 
 export function useWorkbenchStage({
   surfaces,
   state,
   storyHandle,
   playback,
+  sources,
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   storyHandle: string | undefined;
   playback: EditorPlayback;
+  sources: SourceStories;
 }) {
   const { selectedFlowId, tool } = surfaces;
   const { story } = playback;
@@ -54,10 +57,9 @@ export function useWorkbenchStage({
     revision: state.persistenceRevision,
     document: state.document,
   };
-  const domainStories = (state.document.domainStories ?? []).filter(
+  const domainStories = sources.domainStories.filter(
     (item) =>
-      item.contextRef === domain?.contextRef &&
-      !state.document.storyCatalog?.generated.includes(item.id),
+      item.contextRef === domain?.contextRef && !sources.generated.has(item.id),
   );
   const lifecycle =
     domainStories.find((item) => item.id === domain?.domainStoryId) ??
@@ -85,6 +87,7 @@ export function useWorkbenchStage({
     comparison,
     comparisonSource,
     domainStories,
+    allDomainStories: sources.domainStories,
     lifecycle,
     activeStory,
   };

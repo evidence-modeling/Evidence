@@ -3,10 +3,13 @@ import {
   deleteStoryWithCascadeMutator,
   type StoryDeleteOptions,
 } from './storyCascadeGc.js';
-import { assertValidDomainModel } from '@evidence/model-core';
-import { readCatalog, saveCatalog } from './authoredCatalog.js';
 import {
-  DomainStoryASTSchema,
+  assertValidDomainModel,
+  storyExecutionIndex,
+} from '@evidence/model-core';
+import { saveCatalog } from './authoredCatalog.js';
+import {
+  type Story,
   type DomainModelDocument,
   type DomainStoryAST,
   type StoryForkAnchor,
@@ -16,7 +19,9 @@ export function requireStory(
   model: DomainModelDocument,
   id: string,
 ): DomainStoryAST {
-  const story = model.stories.find((item) => item.id === id);
+  const story = storyExecutionIndex(model).issueStories.find(
+    (item) => item.id === id,
+  );
   if (!story)
     fail('story.notFound', `Unknown story '${id}'`, [], {
       kind: 'story',
@@ -25,31 +30,16 @@ export function requireStory(
   return story;
 }
 
-export function createStory(
-  draft: DomainModelDocument,
-  input: DomainStoryAST,
-): void {
-  const parsed = DomainStoryASTSchema.parse(input);
+export function createStory(draft: DomainModelDocument, input: Story): void {
   const candidate = { ...draft };
-  if (draft.storyCatalog) {
-    // Import just the new host input, never the existing compiled stories.
-    const additions = readCatalog({
-      ...draft,
-      storyCatalog: undefined,
-      stories: [parsed],
-      readStories: [],
-      domainStories: [],
-      businessStories: [],
-    });
-    saveCatalog(candidate, [...readCatalog(draft), ...additions]);
-  } else candidate.stories = [...draft.stories, parsed];
+  saveCatalog(candidate, [...draft.stories, input]);
   assertValidDomainModel(candidate);
-  Object.assign(draft, candidate);
+  draft.stories = candidate.stories;
 }
 
 export function forkStory(
   draft: DomainModelDocument,
-  input: Omit<DomainStoryAST, 'type' | 'kind' | 'forkedFrom'> & {
+  input: Omit<Story, 'type' | 'kind' | 'forkedFrom'> & {
     forkedFrom: StoryForkAnchor;
   },
 ): void {

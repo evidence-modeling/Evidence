@@ -4,7 +4,8 @@ import {
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
@@ -18,19 +19,15 @@ const defaultRule = '无另约且未更早验收时，交付后 60 天推定验�
 
 function fixture() {
   const document = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   story.id = 'services';
   story.title = '服务交付和验收';
-  const [sign, delivery, acceptance] = story.steps;
+  const [sign, delivery, acceptance] = issueScene(story).steps;
   if (!sign || !delivery || !acceptance)
     throw new Error('missing procurement story');
   document.stories.push(story);
-  const request = document.entities.find(
-    (e) => e.id === delivery.workObjectRef,
-  );
-  const receipt = document.entities.find(
-    (e) => e.id === acceptance.workObjectRef,
-  );
+  const request = document.entities.find((e) => e.id === delivery.objectRef);
+  const receipt = document.entities.find((e) => e.id === acceptance.objectRef);
   if (!request?.attributes || !receipt)
     throw new Error('missing procurement documents');
   Object.assign(request, {
@@ -182,9 +179,7 @@ it.each([
 
 it('distinguishes a later submission for inspection from a second delivery', () => {
   const { document, story, delivery, acceptance, dispute } = fixture();
-  const request = document.entities.find(
-    (e) => e.id === delivery.workObjectRef,
-  );
+  const request = document.entities.find((e) => e.id === delivery.objectRef);
   if (!request) throw new Error('missing request');
   const inspection = {
     ...structuredClone(request),
@@ -198,11 +193,11 @@ it('distinguishes a later submission for inspection from a second delivery', () 
     ...structuredClone(delivery),
     id: 'submit',
     sequence: 3,
-    workObjectRef: inspection.id,
+    objectRef: inspection.id,
     asOf: '2026-01-02T11:00:00+08:00',
     basedOn: [delivery.id],
   };
-  story.steps.splice(2, 0, submitted);
+  issueScene(story).steps.splice(2, 0, submitted);
   acceptance.basedOn = [submitted.id];
   acceptance.sequence = 4;
   dispute.evidenceChain.splice(1, 0, {
@@ -339,13 +334,22 @@ it('respects an actual earlier acceptance instead of enforcing the default date'
 
 it('accepts a signing and delivery prerequisite resolved across stories', () => {
   const { document, story, acceptance, delivery, dispute, terms } = fixture();
-  story.steps.pop();
+  issueScene(story).steps.pop();
   const linked = {
     ...story,
     id: 'inspection',
     prerequisites: [{ storyId: story.id, stepId: delivery.id }],
-    steps: [
-      { ...acceptance, sequence: 1, basedOn: [story.id + '#' + delivery.id] },
+    scenes: [
+      {
+        ...issueScene(story),
+        steps: [
+          {
+            ...acceptance,
+            sequence: 1,
+            basedOn: [story.id + '#' + delivery.id],
+          },
+        ],
+      },
     ],
   };
   document.stories.push(linked);
@@ -406,7 +410,7 @@ const invalid: Record<string, (example: Example) => void> = {
       id: 'second-delivery',
       sequence: 3,
     };
-    story.steps.splice(2, 0, other);
+    issueScene(story).steps.splice(2, 0, other);
     acceptance.sequence = 4;
     acceptance.basedOn = [other.id];
   },
@@ -455,7 +459,7 @@ const invalid: Record<string, (example: Example) => void> = {
       asOf: day59,
       narration: '买方已经提前验收。',
     };
-    story.steps.splice(2, 0, earlier);
+    issueScene(story).steps.splice(2, 0, earlier);
     acceptance.sequence = 4;
   },
   'a denial of early acceptance used to justify an early date': ({

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { initializeWorkspace, writeModelDirectory } from '@evidence/model-io';
@@ -18,7 +18,7 @@ it('checks current assumptions without blocking local exports or relying on save
   );
   try {
     const model = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     model.stories = [story];
     model.assumptions = (['high', 'medium', 'low'] as const).map((impact) => ({
       id: `assumption.${impact}`,
@@ -36,7 +36,9 @@ it('checks current assumptions without blocking local exports or relying on save
           businessEffect: 'Changes the responsible party.',
         },
       ],
-      targetRefs: [{ storyId: story.id, stepId: story.steps[0]!.id }],
+      targetRefs: [
+        { storyId: story.id, stepId: story.scenes[0]!.steps[0]!.id },
+      ],
     }));
     const workspace = await initializeWorkspace(root, model);
     const run = async (...args: string[]) => {

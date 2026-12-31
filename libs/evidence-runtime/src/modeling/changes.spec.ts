@@ -1,72 +1,77 @@
 import { expect, it } from 'vitest';
-import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
+import {
+  catalogIds,
+  createCatalogModel,
+  createPaymentSource,
+  createProcurementModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import {
   applyStoryCatalog,
-  applyStorySources,
+  migrateStorySet,
+  storyExecutionIndex,
   authoredStories,
-  storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
   createEmptyDomainModel,
-  type DomainStoryAST,
+  type Story,
   type StorySet,
 } from '@evidence/schema';
 import { differences } from './changes.js';
 import { References } from './inspect.js';
 
-const workStory = (id: string, ...steps: string[]): DomainStoryAST => ({
-  type: 'story',
-  id,
-  title: id,
-  kind: 'primary',
-  primaryContextRef: 'context',
-  steps: steps.map((id, index) => ({
+function workStory(id: string, ...steps: string[]): Story {
+  const source = createPaymentSource();
+  const sample = issueScene(source).steps[0]!;
+  return {
+    ...source,
     id,
-    sequence: index + 1,
-    actorRef: 'buyer',
-    workObjectRef: 'contract',
-    activity: '签约',
-    basedOn: [],
-    values: {},
-  })),
-});
+    title: id,
+    scenes: [
+      {
+        id: 'main',
+        title: id,
+        steps: steps.map((id, index) => ({
+          ...sample,
+          id,
+          sequence: index + 1,
+        })),
+      },
+    ],
+  };
+}
 
 it.each(['record', 'simulation'] as const)(
   'protects %s narratives and the underlying evidence from silent edits',
   (provenance) => {
-    const before = createEmptyDomainModel();
+    const before = createProcurementModel();
     const proof = workStory('purchase', 'signed');
     before.stories.push(proof);
-    before.businessStories = [
-      {
-        id: 'order',
-        type: 'business_story',
-        title: '订单',
-        inputs: {},
-        provenance,
-        scenes: [
-          {
-            id: 'intro',
-            sectionId: 'intro',
-            title: '决定',
-            kind: 'narrative',
-            text: '考虑中。',
-          },
-          {
-            id: 'buy',
-            sectionId: 'buy',
-            title: '订阅',
-            kind: 'fulfillment',
-            storyRef: proof.id,
-            bindings: {},
-          },
-        ],
-      },
-    ];
+    before.stories.push({
+      id: 'order',
+      type: 'story',
+      title: '订单',
+      inputs: {},
+      provenance,
+      scenes: [
+        {
+          id: 'intro',
+          title: '决定',
+          steps: [{ id: 'intro', kind: 'narrative', text: '考虑中。' }],
+        },
+        {
+          id: 'buy',
+          title: '订阅',
+          steps: [
+            { id: 'buy', kind: 'reference', storyRef: proof.id, bindings: {} },
+          ],
+        },
+      ],
+    });
     const after = structuredClone(before);
-    after.stories[0]!.steps[0]!.activity = '代签';
-    after.businessStories![0]!.scenes[0]!.title = '同意';
+    issueScene(after.stories[0]!).steps[0]!.activity = '代签';
+    after.stories[1]!.scenes[0]!.title = '同意';
     const result = differences(before, after, [], new References());
     expect(result.storyChanges).toEqual({
       stories: 2,
@@ -78,9 +83,9 @@ it.each(['record', 'simulation'] as const)(
   },
 );
 
-it('does not require reapproval of an unchanged confirmed step when adopting the catalog', () => {
+it('does not require reapproval of an unchanged confirmed step when renaming the story', () => {
   const before = createCatalogModel();
-  const story = before.domainStories![0]!;
+  const story = before.stories[0]!;
   before.assumptions = [
     {
       type: 'assumption',
@@ -94,7 +99,9 @@ it('does not require reapproval of an unchanged confirmed step when adopting the
       alternatives: [
         { id: 'ops', label: '运营登记', businessEffect: '运营负责登记。' },
       ],
-      targetRefs: [{ storyId: story.id, stepId: story.steps[0]!.id }],
+      targetRefs: [
+        { storyId: story.id, stepId: story.scenes[0]!.steps[0]!.id },
+      ],
     },
   ];
   const after = structuredClone(before);
@@ -182,7 +189,7 @@ it('keeps approval on the original operation through nested calls from a recorde
   const result = differences(
     before,
     model(catalogIds.ops),
-    before.storyCatalog!.generated,
+    storyExecutionIndex(before).generated,
     new References(),
   );
   expect(result.impact.map((row) => row.summary)).toEqual([
@@ -196,7 +203,7 @@ it('keeps approval on the original operation through nested calls from a recorde
 });
 
 it('counts a composed story, replaced operations and removed stories', () => {
-  const initial = createEmptyDomainModel({ name: '合同' });
+  const initial = createProcurementModel();
   const amended = workStory('amended', 'sign', 'confirm', 'archive');
   const removed = workStory('removed', 'sign', 'archive');
   const unchanged = workStory('unchanged', 'sign');
@@ -206,17 +213,7 @@ it('counts a composed story, replaced operations and removed stories', () => {
   };
   const after = {
     ...initial,
-    stories: [
-      {
-        ...amended,
-        steps: [
-          amended.steps[0]!,
-          { ...amended.steps[1]!, id: 'resubmit' },
-          amended.steps[2]!,
-        ],
-      },
-      unchanged,
-    ],
+    stories: [workStory('amended', 'sign', 'resubmit', 'archive'), unchanged],
   };
   upsertStoryComposition(after, {
     type: 'journey',
@@ -236,16 +233,25 @@ it('counts a composed story, replaced operations and removed stories', () => {
 
 function modelWith(sources: StorySet) {
   const model = createEmptyDomainModel();
-  applyStorySources(model, sources);
+  const catalog = createCatalogModel();
+  const procurement = createProcurementModel();
+  model.entities.push(...catalog.entities, ...procurement.entities);
+  model.relationships.push(
+    ...catalog.relationships,
+    ...procurement.relationships,
+  );
+  model.stories = migrateStorySet(sources);
   return model;
 }
 
 it('counts queries by source, not by their shared execution index', () => {
+  const contract = createPaymentSource();
+  const sign = issueScene(contract).steps[0]!;
   const list = {
     id: 'list',
     operation: 'list',
     scope: 'own',
-    actorRef: 'buyer',
+    actorRef: sign.actorRef,
     activity: '查看列表',
   } as const;
   const before = modelWith({
@@ -255,11 +261,11 @@ it('counts queries by source, not by their shared execution index', () => {
         type: 'domain_story',
         id: 'catalog',
         title: '浏览商品',
-        contextRef: 'shop',
+        contextRef: catalogIds.context,
         origin: 'ai_derived',
         inputs: {},
-        rootEntityRef: 'product',
-        steps: [{ ...list, entityRef: 'product' }],
+        rootEntityRef: catalogIds.publisher,
+        steps: [{ ...list, entityRef: catalogIds.publisher }],
       },
     ],
     fulfillmentStories: [
@@ -267,22 +273,17 @@ it('counts queries by source, not by their shared execution index', () => {
         type: 'fulfillment_story',
         id: 'contracts',
         title: '查看合同',
-        contextRef: 'sales',
+        contextRef: contract.contextRef!,
         inputs: {},
-        steps: [{ ...list, evidenceRef: 'contract' }],
+        steps: [{ ...list, evidenceRef: sign.objectRef }],
       },
     ],
   });
-  const sources = storySources(before);
-  sources.domainStories[0]!.steps[0]!.activity = '查看在售商品';
-  sources.fulfillmentStories[0]!.steps.unshift({
-    id: 'sign',
-    operation: 'issue',
-    evidenceRef: 'contract',
-    actorRef: 'buyer',
-    activity: '签约',
-  });
-  const mixed = modelWith(sources);
+  const mixed = structuredClone(before);
+  const domainQuery = mixed.stories[0]!.scenes[0]!.steps[0]!;
+  if (domainQuery.kind !== 'operation') throw Error('Missing query');
+  domainQuery.activity = '查看在售商品';
+  mixed.stories[1]!.scenes[0]!.steps.unshift({ ...sign, activity: '签约' });
   const counts = {
     stories: 2,
     operations: 2,
@@ -293,26 +294,32 @@ it('counts queries by source, not by their shared execution index', () => {
   expect(differences(mixed, before, [], new References()).storyChanges).toEqual(
     counts,
   );
-  const queryEdit = storySources(mixed);
-  queryEdit.fulfillmentStories[0]!.steps[1]!.activity = '查看我的合同';
+  const queryEdit = structuredClone(mixed);
+  const read = queryEdit.stories[1]!.scenes[0]!.steps[1]!;
+  if (read.kind !== 'operation') throw Error('Missing query');
+  read.activity = '查看我的合同';
   expect(
-    differences(mixed, modelWith(queryEdit), [], new References()).storyChanges,
+    differences(mixed, queryEdit, [], new References()).storyChanges,
   ).toEqual({ ...counts, stories: 1, operations: 1 });
-  const reordered = storySources(mixed);
-  reordered.fulfillmentStories[0]!.steps.reverse();
-  const after = modelWith(reordered);
+  const after = structuredClone(mixed);
+  after.stories[1]!.scenes[0]!.steps.reverse();
   expect(differences(mixed, after, [], new References()).storyChanges).toEqual({
     ...counts,
     stories: 1,
   });
-  const renamed = storySources(after);
-  renamed.fulfillmentStories[0]!.title = '签约与查询';
+  const renamed = structuredClone(after);
+  renamed.stories[1]!.title = '签约与查询';
   expect(
-    differences(after, modelWith(renamed), [], new References()).storyChanges,
+    differences(after, renamed, [], new References()).storyChanges,
   ).toEqual({ ...counts, stories: 1, operations: 0 });
   // A mixed story has only one source title, even if the query index changes.
-  after.readStories.find((s) => s.fulfillmentStoryRef)!.title = '查询索引';
+  const query = storyExecutionIndex(after).readStories.find(
+    (s) => s.fulfillmentStoryRef,
+  )!;
+  expect(query.title).toBe('查看合同');
+  expect(Object.isFrozen(query)).toBe(true);
   expect(
-    differences(modelWith(reordered), after, [], new References()).storyChanges,
+    differences(structuredClone(after), after, [], new References())
+      .storyChanges,
   ).toBeUndefined();
 });

@@ -8,6 +8,7 @@ import {
   expectedStoryRejectionStatus,
 } from '@evidence/schema';
 import { storyCompositions } from '../story/storySourceBusiness.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
 import { storyCastBindingIssue } from './storyCast.js';
 import {
@@ -53,7 +54,8 @@ export function expandJourney(
   document: DomainModelDocument,
   journey: DomainJourneyAST,
 ) {
-  const stories = new Map(document.stories.map((story) => [story.id, story]));
+  const { issueStories, domainStories } = storyExecutionIndex(document);
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
@@ -428,7 +430,7 @@ export function expandJourney(
         `unreachable slot '${ref}'`,
       );
   const domainPrerequisites = journey.prerequisites?.map((id, i) => {
-    const story = document.domainStories?.find((story) => story.id === id);
+    const story = domainStories.find((story) => story.id === id);
     if (!story)
       throw new JourneyLineageError(
         ['prerequisites', i],

@@ -33,6 +33,7 @@ import {
   type EvidenceApiSnapshot,
 } from '@evidence/api/delivery';
 import { createAcceptanceModel } from '@evidence/api/testing';
+import { storyExecutionIndex } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
@@ -999,7 +1000,8 @@ it.each(['nonterminal', 'violation-only', 'completion-and-deadline'] as const)(
   'reads the authored asynchronous payment result with %s decisions in both readers',
   (scenario) => {
     const document = createAcceptanceModel();
-    const { primaryContextRef: contextRef, steps } = document.stories[0]!;
+    const { primaryContextRef: contextRef, steps } =
+      storyExecutionIndex(document).issueStories[0]!;
     const requestRef = steps[1]!.workObjectRef;
     const confirmationRef = steps[2]!.workObjectRef;
     const request = document.entities.find(({ id }) => id === requestRef);

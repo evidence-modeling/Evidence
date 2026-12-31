@@ -6,6 +6,7 @@ import { parse } from 'yaml';
 import { createInMemoryMcpClient } from '../harness/inMemoryMcpClient.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { caseChecks, type CaseChecks } from './caseChecks.js';
+import { sourceCreate } from './sourceSteps.js';
 import { firstDraftFindings } from './firstDraftQuality.js';
 import { gradeSensors } from './sensorAssertions.js';
 
@@ -225,7 +226,7 @@ Assume(issued,{impact:"medium",category:"evidence_sufficiency",summary:"如何�
         kind,
         label: kind === 'party' ? '微信' : '计费',
         name: 'Unnecessary Role',
-        contextRef: story!.primaryContextRef!,
+        contextRef: story!.contextRef!,
       });
       expect(issues(surplus)).toEqual(['firstDraftPartyRoles']);
     }
@@ -249,14 +250,15 @@ Assume(issued,{impact:"medium",category:"evidence_sufficiency",summary:"如何�
     expect(issues(withAlternative)).toEqual(['firstDraftPaymentMethod']);
 
     const fixed = structuredClone(draft);
-    const billStep = fixed.stories[0]!.steps.find(({ id }) => id === 'bill')!;
-    const bill = fixed.entities.find(
-      ({ id }) => id === billStep.workObjectRef,
-    )!;
+    const billStep = sourceCreate(fixed.stories[0]!, 'bill')!;
+    const bill = fixed.entities.find(({ id }) => id === billStep.objectRef)!;
     const total = bill.attributes!.find(({ name }) => name === 'total')!;
     fixed.rules = fixed.rules.filter(({ id }) => id !== total.derivedByRuleRef);
     delete total.derivedByRuleRef;
-    billStep.values.total = { currency: 'CNY', minorUnits: 11000 };
+    billStep.values = {
+      ...billStep.values,
+      total: { currency: 'CNY', minorUnits: 11000 },
+    };
     expect(evaluateScenario(fixed, story!.id).at(-1)).toMatchObject({
       status: 201,
       values: { total: { currency: 'CNY', minorUnits: 11000 } },

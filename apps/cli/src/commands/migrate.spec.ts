@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseSuite, resolveFlow } from '@evidence/acceptance';
-import { storySources } from '@evidence/model-core';
+import { storyExecutionIndex, storySources } from '@evidence/model-core';
 import {
   initializeWorkspace,
   migrateModelDirectory,
@@ -207,9 +207,11 @@ it('preserves the GET shape of archived collections and nested singleton samples
     writeFileSync(file, JSON.stringify(value));
     return file;
   };
-  const { sourceOrder: _paymentOrder, ...payment } = document.stories[0]!;
+  const { sourceOrder: _paymentOrder, ...payment } =
+    storyExecutionIndex(document).issueStories[0]!;
   write('stories', payment);
-  const { sourceOrder: _queryOrder, ...query } = document.readStories[0]!;
+  const { sourceOrder: _queryOrder, ...query } =
+    storyExecutionIndex(document).readStories[0]!;
   const file = write('read-stories', {
     ...query,
     steps: payment.steps.map((s, i) => ({
@@ -226,7 +228,8 @@ it('preserves the GET shape of archived collections and nested singleton samples
   expect(output.pop()).toContain('authorization:');
   expect(await run('--json'), output.join('\n')).toBe(0);
   const migrated = await readModelDirectory(model);
-  const [all, requests, receipt] = migrated.document.readStories[0]!.steps;
+  const [all, requests, receipt] = storyExecutionIndex(migrated.document)
+    .readStories[0]!.steps;
   expect(all).not.toHaveProperty('sourceStepRef');
   expect(requests).toMatchObject({
     readKind: 'contextual_collection',

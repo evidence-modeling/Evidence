@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createCatalogModel, catalogIds } from '@evidence/model-core/testing';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { migrateStorySet, storySources } from '@evidence/model-core';
 import {
   compileAcceptancePlan,
   projectAcceptanceTests,
@@ -15,8 +15,12 @@ import { renderCompiledAcceptancePlan } from '../renderers/suiteRenderer.js';
 
 it('runs the authored foreign catalog actor and its forbidden-field check with authentication off', async () => {
   const model = createCatalogModel();
-  const story = model.domainStories![0]!;
-  for (const step of story.steps) step.actorSlot = 'foreign';
+  const story = model.stories[0]!;
+  const scene = story.scenes[0]!;
+  for (const step of scene.steps) {
+    if (step.kind !== 'operation') throw Error('Missing catalog operation');
+    step.actorSlot = 'foreign';
+  }
   const { delivery: policy, acceptance } = workspaceConfigSchema.parse({
     delivery: { auth: { scheme: 'none' } },
   });
@@ -36,7 +40,7 @@ it('runs the authored foreign catalog actor and its forbidden-field check with a
   expect(
     authored.steps.filter(({ stepKind }) => stepKind === 'domain_write'),
   ).toEqual(
-    story.steps.map(({ id }) =>
+    scene.steps.map(({ id }) =>
       expect.objectContaining({
         occurrenceId: `${story.id}#${id}`,
         actorSlot: 'foreign',
@@ -77,7 +81,7 @@ it('runs the authored foreign catalog actor and its forbidden-field check with a
   try {
     const steps = session.snapshot().steps;
     expect(steps.map(({ ref }) => ref)).toEqual(
-      expect.arrayContaining(story.steps.map(({ id }) => `${story.id}#${id}`)),
+      expect.arrayContaining(scene.steps.map(({ id }) => `${story.id}#${id}`)),
     );
     for (const { ref } of steps) {
       const { receipt } = await session.invoke({ stepRef: ref });
@@ -96,8 +100,10 @@ it('runs the authored foreign catalog actor and its forbidden-field check with a
 it('runs a filtered list with the created publisher and its bound chapter identity', async () => {
   const model = createCatalogModel();
   const { chapter, admin, context } = catalogIds;
-  const story = model.domainStories![0]!;
-  const add = story.steps[1]!;
+  const story = model.stories[0]!;
+  const scene = story.scenes[0]!;
+  const add = scene.steps[1]!;
+  if (!('values' in add)) throw Error('Missing chapter');
   model.entities
     .find(({ id }) => id === chapter)!
     .attributes!.push({
@@ -108,18 +114,20 @@ it('runs a filtered list with the created publisher and its bound chapter identi
       required: true,
     });
   add.uses = { publisher_id: 'new' };
-  story.steps.splice(
+  scene.steps.splice(
     2,
     0,
     { ...add, id: 'second', values: { title: 'Questions & answers' } },
     {
       id: 'search',
-      operation: 'list',
-      entityRef: chapter,
-      actingRoleRef: admin,
-      parentStepRef: 'new',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'many' },
+      activity: 'search',
+      objectRef: chapter,
+      actorRef: admin,
+      scope: 'authorized',
+      parentRef: 'new',
       queryParams: { title: 'Questions & answers' },
-      values: {},
       expect: { count: 1 },
     },
   );
@@ -161,9 +169,11 @@ it.each([10, 9])(
     model.entities.push(...catalog.entities);
     model.rules.push(...catalog.rules);
     model.relationships.push(...catalog.relationships);
-    model.domainStories = catalog.domainStories;
+    model.stories = [
+      model.stories.find(({ id }) => id === 'payment')!,
+      ...catalog.stories,
+    ];
     model.manifest.entryContextRefs.push(context);
-    model.readStories = [];
     const sources = storySources(model);
     const payment = sources.fulfillmentStories[0]!;
     const [sign, request, confirm] = payment.steps;
@@ -259,7 +269,7 @@ it.each([10, 9])(
         },
       ],
     });
-    applyStorySources(model, sources);
+    model.stories = migrateStorySet(sources);
     const delivery = buildDelivery(model);
     const suite = projectAcceptanceTests(
       model,
@@ -308,7 +318,8 @@ it.each(['singleton', 'collection'])(
     const model = createCatalogModel();
     if (shape === 'singleton')
       model.relationships[0]!.sourceCardinality = { min: 0, max: 1 };
-    const story = model.domainStories![0]!;
+    const story = model.stories[0]!;
+    const scene = story.scenes[0]!;
     const entity = model.entities.find(({ id }) => id === catalogIds.chapter)!;
     entity.attributes!.push({
       name: 'heading',
@@ -331,28 +342,36 @@ it.each(['singleton', 'collection'])(
       resultType: 'string',
     });
     const chapter = {
-      entityRef: catalogIds.chapter,
-      actingRoleRef: catalogIds.admin,
-      targetStepRef: 'add',
+      kind: 'operation' as const,
+      objectRef: catalogIds.chapter,
+      actorRef: catalogIds.admin,
+      targetRef: 'add',
     };
-    story.steps.splice(
+    scene.steps.splice(
       2,
       0,
       {
         ...chapter,
         id: 'revise',
-        operation: 'replace',
+        operation: { action: 'update', mode: 'full' },
+        activity: 'revise',
         values: { title: 'Revised' },
       },
       {
         ...chapter,
         id: 'read',
-        operation: 'read',
-        values: {},
+        operation: { action: 'read', cardinality: 'one' },
+        activity: 'read',
+        scope: 'authorized',
         expect: { '$.heading': 'Chapter: Revised' },
       },
-      { ...chapter, id: 'remove', operation: 'delete', values: {} },
-      { ...story.steps[1]!, id: 'restore' },
+      {
+        ...chapter,
+        id: 'remove',
+        operation: { action: 'delete' },
+        activity: 'remove',
+      },
+      { ...scene.steps[1]!, id: 'restore' },
     );
     const delivery = buildDelivery(model);
     const suite = projectAcceptanceTests(

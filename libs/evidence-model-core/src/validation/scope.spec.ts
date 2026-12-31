@@ -8,6 +8,7 @@ import {
 } from '@evidence/schema';
 
 import { readModelRoot } from '../../tests/support/modelRoot.js';
+import { issueScene } from '../testing/modelFixture.js';
 import {
   replaceStoryCompositions,
   storyCompositions,
@@ -112,7 +113,7 @@ describe('selectScope', () => {
         ],
       },
     ]);
-    const scoped = selectScope(document, [channel.primaryContextRef]);
+    const scoped = selectScope(document, [channel.contextRef!]);
     expect(storyCompositions(scoped)).toEqual([rehearsal]);
   });
   it('keeps a story only where the target actor is in scope', async () => {
@@ -126,13 +127,14 @@ describe('selectScope', () => {
       ({ id }) => id === 'procurement-signing-ctx-sourcing',
     )!;
     const contract = document.stories.find(({ id }) => id === 'happy-path')!;
-    const scope = [channel.primaryContextRef];
+    const scope = [channel.contextRef!];
     const ids = (refs: string[]) =>
       selectScope(document, refs).stories.map(({ id }) => id);
     expect(ids(scope)).toContain(channel.id);
-    channel.steps[0]!.targetActorRef = contract.steps[0]!.actorRef;
+    issueScene(channel).steps[0]!.targetActorRef =
+      issueScene(contract).steps[0]!.actorRef;
     expect(ids(scope)).not.toContain(channel.id);
-    expect(ids([...scope, contract.primaryContextRef])).toContain(channel.id);
+    expect(ids([...scope, contract.contextRef!])).toContain(channel.id);
   });
   it('keeps the selected Contract Context and what it really needs', async () => {
     const { document } = await load('valid-traceable-subscription');

@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -703,7 +704,7 @@ it('adopts monthly settlement through a new obligation and proof-linked steps on
         currentChoice: review.choice,
       }),
     );
-    const flow = document.stories.find(
+    const flow = storyExecutionIndex(document).issueStories.find(
       ({ title }) => title === 'At the deadline',
     )!;
     const request = document.entities.find(
@@ -750,7 +751,7 @@ it('allows a clock-only sample change that proves the corrected clock-based dead
       await turn.finish('completed', new AbortController().signal),
     ).toMatchObject({ status: 'committed' });
     const { document } = await readWorkspaceSnapshot(root);
-    const flow = document.stories.find(
+    const flow = storyExecutionIndex(document).issueStories.find(
       ({ title }) => title === 'At the deadline',
     )!;
     expect(flow.steps.at(-1)).toMatchObject({

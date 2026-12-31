@@ -185,65 +185,75 @@ export const selectScope = (
     }
   }
 
-  const eligible = new Set(
-    model.stories
-      .filter(
-        (story) =>
-          story.steps.every(
-            (step) =>
-              members.has(step.actorRef) &&
-              members.has(step.workObjectRef) &&
-              (!step.targetActorRef || members.has(step.targetActorRef)),
-          ) &&
-          (story.inputs ?? []).every(({ entityRef }) =>
-            members.has(entityRef),
-          ) &&
-          (!story.forkedFrom?.triggerRuleRef ||
-            members.has(story.forkedFrom.triggerRuleRef)),
+  // Keep an authored story intact: a mixed scene may depend on both an
+  // issuance and a query, and a repeated call must retain its template.
+  const eligible = new Set<string>();
+  const inScope = (ref?: string) => ref === undefined || members.has(ref);
+  for (const story of model.stories) {
+    if (
+      inScope(story.contextRef) &&
+      inScope(story.rootEntityRef) &&
+      inScope(story.forkedFrom?.triggerRuleRef) &&
+      Object.values(story.inputs).every(inScope) &&
+      story.fixtures?.every(({ workObjectRef }) => inScope(workObjectRef)) !==
+        false &&
+      story.cast?.every(({ roleRef }) => inScope(roleRef)) !== false &&
+      story.scenes.every(({ steps }) =>
+        steps.every((step) => {
+          if (step.kind === 'narrative') return true;
+          if (step.kind === 'reference')
+            return (
+              step.overrides?.cast?.every(({ roleRef }) => inScope(roleRef)) !==
+              false
+            );
+          return (
+            inScope(step.objectRef) &&
+            inScope(step.actorRef) &&
+            inScope(step.contextRef) &&
+            inScope(step.rootEntityRef) &&
+            (!('targetActorRef' in step) || inScope(step.targetActorRef)) &&
+            step.deniedActorRefs?.every(inScope) !== false
+          );
+        }),
       )
-      .map((story) => story.id),
-  );
-  // A scoped story must retain its entire source lineage.
+    )
+      eligible.add(story.id);
+  }
+  const retained = (id: string) => eligible.has(id);
+  const retainedTarget = (ref: string) =>
+    !ref.includes('#') || retained(ref.split('#')[0]!);
   let count: number;
   do {
     count = eligible.size;
-    for (const story of model.stories)
+    for (const story of model.stories) {
+      if (!retained(story.id)) continue;
+      const journey = story.composition;
       if (
-        (story.forkedFrom && !eligible.has(story.forkedFrom.storyId)) ||
-        story.prerequisites?.some(({ storyId }) => !eligible.has(storyId))
+        (story.forkedFrom && !retained(story.forkedFrom.storyId)) ||
+        story.prerequisites?.some(({ storyId }) => !retained(storyId)) ||
+        story.scenes.some(({ steps }) =>
+          steps.some(
+            (step) => step.kind === 'reference' && !retained(step.storyRef),
+          ),
+        ) ||
+        (journey &&
+          (!retained(journey.rootStoryRef) ||
+            journey.prerequisites?.some((id) => !retained(id)) ||
+            journey.prerequisiteBindings?.some(
+              ({ providerStoryId, targetRef }) =>
+                (providerStoryId && !retained(providerStoryId)) ||
+                !retainedTarget(targetRef),
+            ) ||
+            journey.roleBindings?.some(
+              ({ providerStoryId, slotStepRef }) =>
+                !retained(providerStoryId) || !retainedTarget(slotStepRef),
+            )))
       )
         eligible.delete(story.id);
+    }
   } while (count !== eligible.size);
   return {
-    readStories: model.readStories.filter(
-      (s) =>
-        members.has(s.primaryContextRef) &&
-        s.steps.every(
-          (step) =>
-            members.has(step.targetEntityRef) &&
-            members.has(step.actorRef) &&
-            step.deniedActorRefs?.every((id) => members.has(id)) !== false,
-        ) &&
-        s.prerequisites?.every((p) => eligible.has(p.storyId)) !== false,
-    ),
-    stories: model.stories.filter((story) => eligible.has(story.id)),
-    businessStories: model.businessStories?.filter(
-      ({ assembly: journey }) =>
-        !!journey &&
-        eligible.has(journey.rootStoryRef) &&
-        (journey.prerequisiteBindings ?? []).every(
-          ({ targetRef, providerStoryId }) =>
-            (!providerStoryId || eligible.has(providerStoryId)) &&
-            (!targetRef.includes('#') ||
-              eligible.has(targetRef.split('#')[0]!)),
-        ) &&
-        (journey.roleBindings ?? []).every(
-          ({ slotStepRef, providerStoryId }) =>
-            eligible.has(providerStoryId) &&
-            (!slotStepRef.includes('#') ||
-              eligible.has(slotStepRef.split('#')[0]!)),
-        ),
-    ),
+    stories: model.stories.filter((story) => retained(story.id)),
     manifest: { ...model.manifest, entryContextRefs: [...scopeRefs] },
     entities: model.entities.filter((entity) => members.has(entity.id)),
     relationships: relations,

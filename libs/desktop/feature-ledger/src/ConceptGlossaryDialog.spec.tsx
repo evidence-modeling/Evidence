@@ -7,7 +7,6 @@ import {
 } from '@testing-library/react';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import {
-  applyStorySources,
   createDomainGraph,
   createWorkspaceSearchRecords,
   indexGlossaryRoutes,
@@ -68,34 +67,41 @@ describe('业务概念词典', () => {
   it('opens the exact permission source for a read among domain mutations', () => {
     const model = createCatalogModel();
     const { context, publisher, admin } = catalogIds;
-    const storySet = storySources(model);
-    storySet.domainStories.push({
-      type: 'domain_story',
+    model.stories.push({
+      type: 'story',
       id: 'publisher-access',
       title: '出版方登记',
       contextRef: context,
       rootEntityRef: publisher,
       inputs: {},
-      steps: [
+      scenes: [
         {
-          operation: 'create',
-          id: 'register',
-          activity: '登记',
-          actorRef: admin,
-          entityRef: publisher,
-        },
-        {
-          operation: 'read',
-          id: 'inspect',
-          activity: '复核登记结果',
-          actorRef: admin,
-          entityRef: publisher,
-          targetRef: 'register',
-          scope: 'authorized',
+          id: 'main',
+          title: '出版方登记',
+          steps: [
+            {
+              kind: 'operation',
+              operation: { action: 'create' },
+              id: 'register',
+              activity: '登记',
+              actorRef: admin,
+              objectRef: publisher,
+            },
+            {
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              id: 'inspect',
+              activity: '复核登记结果',
+              actorRef: admin,
+              objectRef: publisher,
+              targetRef: 'register',
+              scope: 'authorized',
+            },
+          ],
         },
       ],
     });
-    applyStorySources(model, storySet);
+    const storySet = storySources(model);
     const locate = vi.fn();
     render(
       <ConceptGlossaryDialog

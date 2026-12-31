@@ -37,7 +37,7 @@ import {
   assertOpenApiContract,
 } from '@evidence/api';
 import { excerptOpenApiOperation, pointerTarget } from '@evidence/api/delivery';
-import { authoredStories, digestOf } from '@evidence/model-core';
+import { digestOf } from '@evidence/model-core';
 import {
   acceptanceObligationId,
   compileAcceptancePlan,
@@ -151,12 +151,8 @@ describe(
     it('runs a selected fork on a fresh service using only its own prefix captures', async () => {
       let { document } = await readModelDirectory(model);
       const parent = document.stories.find((story) => story.id === 'payment')!;
-      const [agreement, request, confirmation] = parent.steps;
-      const source = authoredStories(document).find((s) => s.id === parent.id)!;
-      const receipt = source.scenes[0]!.steps.find(
-        (s) => s.id === confirmation!.id,
-      )!;
-      if (receipt.kind !== 'operation') throw Error('Missing payment receipt');
+      const [agreement, request, receipt] = parent.scenes[0]!.steps;
+      if (receipt?.kind !== 'operation') throw Error('Missing payment receipt');
       document = createModelSession({ document }).dispatch({
         operator: 'upsert_stories',
         input: {
@@ -167,7 +163,7 @@ describe(
                 kind: 'breach_branch',
                 id: 'payment-review',
                 title: '复核付款',
-                contextRef: parent.primaryContextRef,
+                contextRef: parent.contextRef,
                 inputs: {},
                 forkedFrom: { storyId: parent.id, stepId: request!.id },
                 scenes: [
@@ -351,7 +347,8 @@ describe(
 
 it('runs HAL exports against a monolith, a split gateway, and scoped HTTP dependency stubs', async () => {
   const { document } = await readModelDirectory(model);
-  const [story] = document.stories;
+  const story = document.stories.find(({ id }) => id === 'payment')!;
+  const scene = story.scenes[0]!;
   const request = document.entities.find(
     ({ id }) => id === 'aff208af-3f58-5cc1-8fa6-56c6ab47c338',
   );
@@ -366,15 +363,20 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
     ({ category, kind }) => category === 'context' && kind === 'pre_contract',
   )!;
   const negotiation = {
-    ...story!,
+    ...story,
     id: 'negotiation',
-    primaryContextRef: channel.id,
-    steps: [] as NonNullable<typeof story>['steps'],
+    contextRef: channel.id,
+    scenes: [{ ...scene, steps: [] as typeof scene.steps }],
   };
   document.stories.push(negotiation);
-  story!.prerequisites = [{ storyId: negotiation.id }];
-  story!.steps[0]!.basedOn = ['negotiation#offered'];
-  story!.steps[0]!.actorRef = '986bcdc0-f51d-533f-9459-786c2c857b0b';
+  story.prerequisites = [{ storyId: negotiation.id }];
+  const signed = scene.steps[0]!;
+  if (signed.kind !== 'operation' || signed.operation.action !== 'create')
+    throw Error('Missing agreement');
+  Object.assign(signed, {
+    basedOn: ['negotiation#offered'],
+    actorRef: '986bcdc0-f51d-533f-9459-786c2c857b0b',
+  });
   for (const [id, workObjectRef, actorRef, parent] of [
     [
       'opened',
@@ -389,9 +391,11 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
       'opened',
     ],
   ] as const) {
-    negotiation.steps.push({
+    negotiation.scenes[0]!.steps.push({
       id,
-      workObjectRef,
+      kind: 'operation',
+      operation: { action: 'create' },
+      objectRef: workObjectRef,
       actorRef,
       basedOn: parent ? [parent] : [],
       sequence: parent ? 2 : 1,
@@ -547,7 +551,7 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
       // The real procurement service cannot see the built-in sourcing stub's ledger.
       seededAgreement: {
         id: 'agreement-001',
-        signed_at: story!.steps[0]!.asOf!,
+        signed_at: signed.asOf!,
       },
     },
   );

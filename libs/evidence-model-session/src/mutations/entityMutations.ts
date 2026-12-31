@@ -1,5 +1,9 @@
 import { uniqueId } from './uniqueId.js';
-import { participantAccessRefs } from '@evidence/model-core';
+import {
+  participantAccessRefs,
+  storyExecutionIndex,
+  type StoryExecutionIndex,
+} from '@evidence/model-core';
 import {
   EntityKeySchema,
   isAttributeSourceReference,
@@ -64,16 +68,14 @@ export function renameEntityMutator(
   const entity = requireEntity(draft, entityId);
   if (key !== undefined && key !== entity.key) {
     assertEntityKeyAvailable(draft, key, entityId);
-    const hasCaptures = (draft.storyCatalog?.sources ?? draft.stories).some(
+    const hasCaptures = draft.stories.some(
       (story) =>
         story.fixtures?.some((fixture) => fixture.pathParameters) ||
-        ('scenes' in story
-          ? story.scenes.some((scene) =>
-              scene.steps.some(
-                (step) => 'pathParameters' in step && step.pathParameters,
-              ),
-            )
-          : story.steps.some((step) => step.pathParameters)),
+        story.scenes.some((scene) =>
+          scene.steps.some(
+            (step) => 'pathParameters' in step && step.pathParameters,
+          ),
+        ),
     );
     const before = hasCaptures ? buildRouteAddresses(draft) : undefined;
     entity.key = key;
@@ -221,6 +223,10 @@ export interface EntityReference {
 export const entityReferences = (
   document: DomainModelDocument,
   entityId: string,
+  execution: Pick<
+    StoryExecutionIndex,
+    'issueStories' | 'readStories' | 'domainStories' | 'businessStories'
+  > = storyExecutionIndex(document),
 ): EntityReference[] => {
   const references: EntityReference[] = [];
   if (document.manifest.entryContextRefs.includes(entityId))
@@ -328,7 +334,9 @@ export const entityReferences = (
       });
     }
   }
-  for (const read of document.readStories)
+  const { issueStories, readStories, businessStories, domainStories } =
+    execution;
+  for (const read of readStories)
     if (
       read.primaryContextRef === entityId ||
       read.rootEntityRef === entityId ||
@@ -361,7 +369,7 @@ export const entityReferences = (
       steps.some(
         (ref) =>
           ref &&
-          document.stories
+          issueStories
             .find((s) => s.id === ref.storyId)
             ?.steps.some(
               (s) => s.id === ref.stepId && s.workObjectRef === entityId,
@@ -374,14 +382,14 @@ export const entityReferences = (
         removable: false,
       });
   }
-  for (const story of document.businessStories ?? [])
+  for (const story of businessStories)
     if (Object.values(story.inputs).includes(entityId))
       references.push({
         id: story.id,
         description: `story '${story.id}' inputs`,
         removable: false,
       });
-  for (const story of document.domainStories ?? [])
+  for (const story of domainStories)
     if (
       story.contextRef === entityId ||
       story.rootEntityRef === entityId ||
@@ -417,7 +425,7 @@ export const entityReferences = (
       });
     }
   }
-  for (const story of document.stories) {
+  for (const story of issueStories) {
     if (
       story.primaryContextRef === entityId ||
       story.inputs?.some((input) => input.entityRef === entityId)
@@ -463,7 +471,11 @@ export const deleteEntitiesMutator = (
   for (const id of ids) requireEntity(draft, id);
   const survivors = draft.entities.filter((entity) => !ids.has(entity.id));
   const retained = { ...draft, entities: survivors };
-  const references = [...ids].flatMap((id) => entityReferences(retained, id));
+  // Resolve operations before removing their targets from the entity list.
+  const execution = storyExecutionIndex(draft);
+  const references = [...ids].flatMap((id) =>
+    entityReferences(retained, id, execution),
+  );
   const remaining = options.cascade
     ? references.filter((reference) => !reference.removable)
     : references;

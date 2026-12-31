@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { assertValidDomainModel } from '@evidence/model-core';
+import {
+  assertValidDomainModel,
+  migrateExecutionStories,
+} from '@evidence/model-core';
 import type { RuleAST } from '@evidence/schema';
 import {
   createCapabilityModel,
@@ -427,7 +430,10 @@ it('isolates forks, processes deadline and receipt events, and exports replayabl
   expect(draft.steps).toHaveLength(3);
   expect(draft.steps[2]?.basedOn).toEqual(['fact-2']);
   expect(independent.exportStoryDraft('继续履约').kind).toBe('primary');
-  assertValidDomainModel({ ...document, stories: [draft] });
+  assertValidDomainModel({
+    ...document,
+    stories: migrateExecutionStories(document, { stories: [draft] }),
+  });
 });
 
 it.each([1, 3, 7])(

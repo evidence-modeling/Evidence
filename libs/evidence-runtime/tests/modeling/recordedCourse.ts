@@ -46,18 +46,27 @@ Channel(pre,"${channel.label}",{kind:"${channel.kind}",issuer:issuer,subjectMatt
     id: 'course-record',
     kind: 'primary',
     title,
-    primaryContextRef: ref(channel ? '课程询报价' : '销售'),
-    steps: [
+    contextRef: ref(channel ? '课程询报价' : '销售'),
+    inputs: {},
+    scenes: [
       {
-        id: 'original',
-        sequence: 1,
-        actorRef: ref(channel ? '发起方' : '买方'),
-        ...(!channel && { targetActorRef: ref('卖方') }),
-        activity: channel ? '首次发出' : '首次签约',
-        workObjectRef: ref(channel?.label ?? '购课协议'),
-        asOf: '2026-08-01T09:00:00+08:00',
-        basedOn: [],
-        values: channel ? { expired_at: '2026-08-02T09:00:00+08:00' } : {},
+        id: 'main',
+        title,
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'create' },
+            id: 'original',
+            sequence: 1,
+            actorRef: ref(channel ? '发起方' : '买方'),
+            ...(!channel && { targetActorRef: ref('卖方') }),
+            activity: channel ? '首次发出' : '首次签约',
+            objectRef: ref(channel?.label ?? '购课协议'),
+            asOf: '2026-08-01T09:00:00+08:00',
+            basedOn: [],
+            values: channel ? { expired_at: '2026-08-02T09:00:00+08:00' } : {},
+          },
+        ],
       },
     ],
   });

@@ -1,5 +1,7 @@
 import {
   DomainModelDocumentSyntaxSchema,
+  equalJsonData,
+  isDomainModelDocumentShape,
   type DomainModelDocument,
 } from '@evidence/schema';
 import {
@@ -26,10 +28,16 @@ export function strictValidateDomainModel(input: unknown): ValidationResult {
       ),
     };
   }
+  // Keep the original document's execution cache when parsing did not supply
+  // defaults or normalize values. Never write parsed values back to the caller.
+  const document =
+    isDomainModelDocumentShape(input) && equalJsonData(input, syntax.data)
+      ? input
+      : syntax.data;
   const errors: Parameters<typeof mapZodIssues>[0][number][] = [];
   const notices: typeof errors = [];
   refineDomainModel(
-    syntax.data,
+    document,
     { addIssue: (issue) => errors.push(issue) },
     { addIssue: (issue) => notices.push(issue) },
   );

@@ -31,6 +31,7 @@ import {
 import {
   createDomainGraph,
   resolveStorySteps,
+  storyExecutionIndex,
   createDiagnosticIndex,
 } from '@evidence/model-core';
 import {
@@ -38,6 +39,7 @@ import {
   type ModelSelection,
 } from '@evidence/model-session';
 import { createDesktopFixture } from '@evidence/desktop-testing';
+import { issueScene } from '@evidence/model-core/testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { CanvasViewport } from './CanvasViewport';
 import { canvasActionsFor } from './canvasSuggestions';
@@ -385,7 +387,7 @@ describe('CanvasViewport', () => {
     );
     expect(preview()).toBeNull();
 
-    const story = model.stories[0]!;
+    const story = storyExecutionIndex(model).issueStories[0]!;
     const flowHighlight = computeFlowHighlight({
       graph: modelGraph,
       layout: modelLayout,
@@ -487,7 +489,7 @@ describe('CanvasViewport', () => {
   });
   it('uses the same step gesture for both lenses and preserves spatial pointers', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const graph = createDomainGraph(doc);
     const onSelectFlowStep = vi.fn();
     const onSelectNode = vi.fn();
@@ -575,7 +577,7 @@ describe('CanvasViewport', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const graph = createDomainGraph(doc);
     const layout = computeFulfillmentLayout(graph);
     const flow = computeFlowHighlight({
@@ -739,7 +741,7 @@ describe('CanvasViewport', () => {
 
   it('links whole-story cards and paths while preserving the manual viewport', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flow = computeFlowHighlight({
       graph,
       layout,
@@ -848,7 +850,7 @@ describe('CanvasViewport', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(330);
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const base = computeFlowHighlight({
       graph,
       layout,
@@ -1012,7 +1014,7 @@ describe('CanvasViewport', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
     const follow = vi.spyOn(interaction, 'computeCameraFollow');
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flow = computeFlowHighlight({
       graph,
       layout,
@@ -1056,7 +1058,7 @@ describe('CanvasViewport', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flow = computeFlowHighlight({
       graph,
       layout,
@@ -1136,22 +1138,28 @@ describe('CanvasViewport', () => {
     (activeFlowStep, color, dash) => {
       const doc = createDesktopStoryFixture();
       const main = doc.stories[0]!;
-      const branch = {
+      const scene = issueScene(main);
+      doc.stories.push({
         ...main,
         id: 'retry',
-        kind: 'breach_branch' as const,
+        kind: 'breach_branch',
         forkedFrom: { storyId: main.id, stepId: 'step-3' },
-        steps: [
+        scenes: [
           {
-            ...main.steps[1]!,
-            id: 'retry-request',
-            sequence: 1,
-            activity: '重新交付',
-            basedOn: [],
+            ...scene,
+            steps: [
+              {
+                ...scene.steps[1]!,
+                id: 'retry-request',
+                sequence: 1,
+                activity: '重新交付',
+                basedOn: [],
+              },
+            ],
           },
         ],
-      };
-      doc.stories.push(branch);
+      });
+      const branch = storyExecutionIndex(doc).issueStories[1]!;
       const flowHighlight = computeFlowHighlight({
         graph,
         layout,
@@ -1188,7 +1196,9 @@ describe('CanvasViewport', () => {
 
   it('expands the correct contract when a folded range badge is activated', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
+    const resolvedSteps = resolveStorySteps(doc, story.id);
+    doc.stories = [];
     doc.entities.push({
       type: 'entity',
       category: 'context',
@@ -1225,7 +1235,7 @@ describe('CanvasViewport', () => {
       layout,
       projection,
       story,
-      resolvedSteps: resolveStorySteps(doc, story.id),
+      resolvedSteps,
     });
     const onFoldContext = vi.fn(),
       onSelectFlowStep = vi.fn();

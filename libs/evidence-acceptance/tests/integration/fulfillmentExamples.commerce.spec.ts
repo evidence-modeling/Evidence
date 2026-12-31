@@ -45,7 +45,7 @@ it('signs the same renovation contract from a revised design, a standalone packa
   const parent = document.stories.find(
     ({ id }) => id === 'custom-design-custom-design-bidding',
   )!;
-  const authoredBrief = parent.steps[0]!;
+  const authoredBrief = parent.scenes[0]!.steps[0]!;
   const candidate = { ...document };
   const catalog = authoredStories(document);
   const source = catalog.find((s) => s.id === parent.id)!;
@@ -384,7 +384,7 @@ it('runs all renovation stories against the published HTTP contracts', async () 
       if (
         !document.stories
           .find(({ id }) => id === flow.id)
-          ?.steps.some(({ id }) => id === stepId)
+          ?.scenes.some(({ steps }) => steps.some(({ id }) => id === stepId))
       )
         continue;
       expect(result?.rules).toContainEqual(

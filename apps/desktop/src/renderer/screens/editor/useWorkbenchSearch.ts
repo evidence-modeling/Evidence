@@ -85,13 +85,14 @@ export function useWorkbenchSearch({
         diagnostics: findingsByStep,
         inbox,
         contexts: contextLabels,
-        supporting: state.document.domainStories?.filter(
+        supporting: sources.domainStories.filter(
           ({ contextRef }) => contextKinds.get(contextRef) === 'domain',
         ),
         supportingServices,
       }),
     [
       sources.set,
+      sources.domainStories,
       sources.generated,
       engineering,
       searchRecords,

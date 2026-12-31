@@ -11,12 +11,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  storyExecutionIndex,
   applyStoryCatalog,
   authoredStories,
-  storyCatalog,
-  storySources,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   parseRequest,
   parseResult,
@@ -205,7 +207,7 @@ describe('story command dispatch', () => {
       throw Error('Expected a payment reference');
     reference.overrides = { label: '预付款' };
     applyStoryCatalog(document, catalog);
-    const helper = document.storyCatalog!.generated[0]!;
+    const helper = storyExecutionIndex(document).generated[0]!;
     await writeModelDirectory(model, document);
     const rows = JSON.parse(await story('list', '--json'));
     expect(rows.map(({ id }: { id: string }) => id).sort()).toEqual([
@@ -320,20 +322,19 @@ describe('story command dispatch', () => {
 
   it('matches desktop RPC on an omitted receipt, timeout and breach in the selected bound call', async () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const [sign, request, confirm] = payment.steps;
-    if (
-      sign?.operation !== 'issue' ||
-      request?.operation !== 'issue' ||
-      confirm?.operation !== 'issue'
-    )
-      throw Error('Expected three issues');
-    delete sign.values!.id;
-    delete request.values!.id;
-    set.fulfillmentStories.push({ ...payment, id: 'agreement', steps: [sign] });
-    payment.inputs = { contract: sign.evidenceRef };
-    payment.steps = [
+    const payment = model.stories[0]!;
+    const scene = issueScene(payment);
+    const [sign, request, confirm] = scene.steps;
+    if (!sign || !request || !confirm) throw Error('Expected three issues');
+    delete sign.values.id;
+    delete request.values.id;
+    const agreement = {
+      ...payment,
+      id: 'agreement',
+      scenes: [{ ...scene, steps: [sign] }],
+    };
+    payment.inputs = { contract: sign.objectRef };
+    scene.steps = [
       { ...request, basedOn: ['input.contract'], sequence: 1 },
       { ...confirm, sequence: 2 },
     ];
@@ -343,14 +344,15 @@ describe('story command dispatch', () => {
       kind: 'breach',
       label: '第二笔付款逾期',
       description: '仅对约定数量为三的合同判断违约。',
-      contextRef: payment.contextRef,
-      trigger: { event: 'on_deadline', subjectRef: request.evidenceRef },
-      bindings: { agreement: { ref: sign.evidenceRef } },
+      contextRef: payment.contextRef!,
+      trigger: { event: 'on_deadline', subjectRef: request.objectRef },
+      bindings: { agreement: { ref: sign.objectRef } },
       expression: 'agreement.quantity == 3',
       resultType: 'bool',
     });
     applyStoryCatalog(model, [
-      ...storyCatalog(set),
+      payment,
+      agreement,
       {
         type: 'story',
         id: 'purchase',
@@ -450,7 +452,7 @@ describe('story command dispatch', () => {
       };
       const stepRef = 'second.pay#request';
       const { triggers } = await compare('pair', stepRef);
-      const timeout = `${request.evidenceRef}:missing_confirmation`;
+      const timeout = `${request.objectRef}:missing_confirmation`;
       expect(triggers).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: 'missing_evidence', stepRef }),
@@ -476,7 +478,7 @@ describe('story command dispatch', () => {
       const late = await compare(
         'pair',
         stepRef,
-        `${request.evidenceRef}:late_confirmation`,
+        `${request.objectRef}:late_confirmation`,
       );
       expect(late.evaluation.structuralBreach).toMatchObject({
         kind: 'late_confirmation',

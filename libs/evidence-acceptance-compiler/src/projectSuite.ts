@@ -5,8 +5,8 @@ import {
   createDomainGraph,
   digestOf,
   storyCompositions,
+  storyExecutionIndex,
   storyExecutionPlans,
-  storySources,
 } from '@evidence/model-core';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
 import {
@@ -215,11 +215,16 @@ export function projectAcceptanceTests(
         readRoutes.get(route.entityRef) ?? route,
       ]),
   );
-  const set = storySources(model);
+  const {
+    sources: set,
+    issueStories,
+    readStories,
+    domainStories,
+  } = storyExecutionIndex(model);
   const compositions = storyCompositions(model);
   const plans = storyExecutionPlans(model, set);
   const byId = new Map(plans.map((plan) => [plan.storyId, plan]));
-  const queries = model.readStories.filter(({ id }) => {
+  const queries = readStories.filter(({ id }) => {
     const plan = byId.get(id);
     return (
       plan?.authored &&
@@ -281,7 +286,7 @@ export function projectAcceptanceTests(
       compilerFail(storyId, 'unknown story');
   }
   const tags = new Map(
-    [...model.stories, ...compositions].map((story) => [story.id, story.tags]),
+    [...issueStories, ...compositions].map((story) => [story.id, story.tags]),
   );
   const graph = createDomainGraph(model);
   const validatePrefixStep = isolatePrefixes
@@ -299,7 +304,7 @@ export function projectAcceptanceTests(
     }
     return schemas.get(entityKey) === undefined ? undefined : entityKey;
   };
-  const domains = (model.domainStories ?? [])
+  const domains = domainStories
     .filter(
       ({ id }) =>
         selectedRoute(id) === 'aggregate' ||
@@ -410,6 +415,7 @@ export function projectAcceptanceTests(
         {
           model,
           set,
+          domainStories,
           routes,
           readRoutes,
           queries: bindings,
@@ -459,7 +465,7 @@ export function projectAcceptanceTests(
     ...compiled.map(({ readiness }) => readiness),
     ...businessReadiness,
   ];
-  const storyGraph = buildStoryDependencyGraph(model.stories);
+  const storyGraph = buildStoryDependencyGraph(issueStories);
   const dependenciesOf: FlowDependencies = (flow) => {
     if (flow.origin === 'authored') {
       const read = queries.find((s) => s.id === flow.id);
@@ -557,7 +563,8 @@ export function projectAcceptanceTests(
         !s.prerequisites?.some((p) => incomplete.has(p.storyId) && !p.stepId),
     );
     const reads = compileReadStories(
-      { ...model, readStories: readyReads },
+      model,
+      readyReads,
       routes,
       flows,
       responseSchemaOf,

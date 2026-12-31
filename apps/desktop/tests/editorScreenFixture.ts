@@ -5,6 +5,8 @@ import {
 } from '@evidence/desktop-testing/desktopApi';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
+import type { Story } from '@evidence/schema';
 export { commandPatch } from '@evidence/desktop-testing/desktopApi';
 
 export function deferred<T>() {
@@ -25,29 +27,57 @@ export const readyProject = (document = createDesktopFixture()) =>
     },
   });
 
+export function copyProcurementStory(
+  primary: Story,
+  id: string,
+  title: string,
+) {
+  const story = structuredClone(primary);
+  story.id = id;
+  story.title = title;
+  const scene = issueScene(story);
+  scene.title = title;
+  for (const step of scene.steps)
+    step.basedOn = step.basedOn.map((ref) =>
+      ref.replace(`${primary.id}#`, `${id}#`),
+    );
+  return story;
+}
+
 export const createReadyChainStoryFixture = () => {
   const document = createDesktopStoryFixture();
   const story = document.stories[0]!;
-  const [contract, request] = story.steps;
+  const [contract, request] = issueScene(story).steps;
   request!.values.expired_at = '2026-11-12T08:00:00Z';
   request!.pathParameters = {
     contractId: { stepRef: `${story.id}#${contract!.id}`, jsonpath: '$.id' },
   };
-  document.readStories.push({
-    type: 'read_story',
+  document.stories.push({
+    type: 'story',
     id: 'read.contract',
     title: '查阅采购合同',
     origin: 'authored',
-    primaryContextRef: story.primaryContextRef,
+    contextRef: story.contextRef,
+    inputs: {},
     prerequisites: [{ storyId: story.id }],
-    steps: [
+    scenes: [
       {
-        id: 'detail',
-        sequence: 1,
-        actorRef: contract!.actorRef,
-        targetEntityRef: contract!.workObjectRef,
-        sourceStepRef: `${story.id}#${contract!.id}`,
-        readKind: 'canonical_detail',
+        id: 'main',
+        title: '查阅采购合同',
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            id: 'detail',
+            activity: 'detail',
+            scope: 'authorized',
+            sequence: 1,
+            actorRef: contract!.actorRef,
+            objectRef: contract!.objectRef,
+            targetRef: `${story.id}#${contract!.id}`,
+            readKind: 'canonical_detail',
+          },
+        ],
       },
     ],
   });

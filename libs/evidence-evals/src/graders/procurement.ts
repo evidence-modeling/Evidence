@@ -1,5 +1,6 @@
 import {
   createDomainGraph,
+  storyExecutionIndex,
   resolveStory,
   type DomainGraph,
   type ResolvedStoryStep as Step,
@@ -92,7 +93,7 @@ export function batchDeliveryFindings(
 ): ReplayFinding[] {
   const graph = createDomainGraph(document);
   try {
-    for (const story of document.stories) {
+    for (const story of storyExecutionIndex(document).issueStories) {
       const main = resolveStory(document, story.id);
       const { steps } = main;
       for (const order of steps) {

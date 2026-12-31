@@ -2,10 +2,11 @@ import { expect, it } from 'vitest';
 import { StoryCatalogSchema, type EntityAST } from '@evidence/schema';
 import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
 import { createFinanceReplayFixture } from '../testing/modelFixture.js';
-import { storySources } from './storySources.js';
+import { storyExecutionIndex, storySources } from './storySources.js';
 import { storyExecutionPlans } from './executionPlan.js';
 import { createStoryIndex } from './flowStoryProjector.js';
 import { diffDomainModels } from '../diff/modelDiff.js';
+import { compiledDocument } from '../model/compiledDocument.js';
 import {
   parseModelSourceFiles,
   serializeDomainModel,
@@ -14,7 +15,7 @@ import {
   applyStoryCatalog,
   authoredStories,
   compileStoryCatalog,
-  storyCatalog,
+  migrateStorySet,
 } from './storyCatalog.js';
 import { createCatalogModel, catalogIds } from '../testing/aggregateFixture.js';
 
@@ -27,7 +28,11 @@ it('does not recover originals from execution indexes or alias caller-owned JSON
   first.expect = sample;
   applyStoryCatalog(model, [payment]);
   sample.invoice.quantity = 9;
-  model.stories[0]!.title = 'shadow';
+  const index = storyExecutionIndex(model);
+  expect(() => {
+    index.issueStories[0]!.title = 'shadow';
+  }).toThrow(TypeError);
+  expect(storyExecutionIndex(model)).toBe(index);
   const copy = authoredStories(model)[0]!.scenes[0]!.steps[0]!;
   if (copy.kind !== 'operation') throw Error('Missing operation');
   (copy.expect!.invoice as { quantity: number }).quantity = 3;
@@ -50,11 +55,23 @@ it('does not recover originals from execution indexes or alias caller-owned JSON
   });
 });
 
+it('invalidates cached execution on nested edits and ownership changes without replacing the document', () => {
+  const model = createCatalogModel();
+  const before = storyExecutionIndex(model);
+  const step = model.stories[0]!.scenes[0]!.steps[0]!;
+  if (step.kind !== 'operation' || !('values' in step))
+    throw Error('Missing create');
+  step.values!.status = 'pending';
+  const next = storyExecutionIndex(model);
+  expect(next.domainStories[0]!.steps[0]!.values.status).toBe('pending');
+  expect(before.domainStories[0]!.steps[0]!.values.status).toBe('draft');
+  expect(storyExecutionIndex(model)).toBe(next);
+  model.relationships.splice(0, 1);
+  expect(() => storyExecutionIndex(model)).toThrow(/aggregate/);
+});
 it('keeps payment instances local without serializing generated overrides as new definitions', () => {
   const { model } = createFinanceReplayFixture('shared');
-  const payment = storyCatalog(storySources(model)).find(
-    (s) => s.id === 'payment',
-  )!;
+  const payment = model.stories.find((s) => s.id === 'payment')!;
   const pay = payment.scenes[0]!.steps[0]!;
   const sources = StoryCatalogSchema.parse([
     {
@@ -87,10 +104,20 @@ it('keeps payment instances local without serializing generated overrides as new
   const instances = calls.map(
     (scene) =>
       scene.kind === 'fulfillment' &&
-      model.stories.find((s) => s.id === scene.storyRef)?.steps[0]?.values
-        .quantity,
+      storyExecutionIndex(model).issueStories.find(
+        (s) => s.id === scene.storyRef,
+      )?.steps[0]?.values.quantity,
   );
   expect(instances).toEqual([1, 2]);
+  const snapshot = compiledDocument(model);
+  expect(snapshot.stories).toStrictEqual([payment, sources[0]]);
+  expect(Object.keys(snapshot).sort()).toEqual([
+    'entities',
+    'model',
+    'relationships',
+    'rules',
+    'stories',
+  ]);
   const plans = storyExecutionPlans(model);
   expect(plans.filter((p) => p.authored).map((p) => p.storyId)).toEqual([
     'split',
@@ -117,7 +144,7 @@ it('keeps payment instances local without serializing generated overrides as new
   expect(
     authoredStories(document).sort((a, b) => a.id.localeCompare(b.id)),
   ).toStrictEqual([...sources].sort((a, b) => a.id.localeCompare(b.id)));
-  expect(document.storyCatalog?.sources.map((s) => s.id).sort()).toEqual([
+  expect(document.stories.map((s) => s.id).sort()).toEqual([
     'payment',
     'split',
   ]);
@@ -164,8 +191,9 @@ it('keeps authored prose and inline operations together when editing a projected
   ]);
   applyStoryCatalog(model, stories);
   expect(authoredStories(model)).toStrictEqual(stories);
-  expect(model.domainStories?.[0]?.steps[0]?.operation).toBe('create');
-  expect(model.businessStories?.[0]?.scenes[0]).toMatchObject({
+  const index = storyExecutionIndex(model);
+  expect(index.domainStories[0]?.steps[0]?.operation).toBe('create');
+  expect(index.businessStories[0]?.scenes[0]).toMatchObject({
     kind: 'narrative',
     text: '先登记出版社。',
   });
@@ -175,8 +203,7 @@ it('retains cross-story links, scene order, receipt roles and isolated branch an
   for (const mode of ['shared', 'installments'] as const) {
     const { model } = createFinanceReplayFixture(mode);
     const source = storySources(model);
-    const stories = storyCatalog(source);
-    expect(compileStoryCatalog(stories, model)).toStrictEqual(source);
+    expect(compileStoryCatalog(model.stories, model)).toStrictEqual(source);
   }
 });
 
@@ -194,11 +221,12 @@ it('preserves query cardinality, authorization, receipt dependencies and resourc
         contextRef: story.contextRef,
         ...(resource
           ? { category: 'participant', kind: 'thing' }
-          : { category: 'evidence', kind: 'confirmation' }),
-      } as EntityAST);
+          : { category: 'evidence', kind: 'other_evidence' }),
+        label: id,
+      });
     }
   }
-  const stories = storyCatalog(xiqiao);
+  const stories = migrateStorySet(xiqiao);
   const model = { entities: [...nodes.values()], relationships: [] };
   expect(compileStoryCatalog(stories, model)).toEqual(xiqiao);
   const grant = stories.find((s) => s.id === 'grant')!;
@@ -209,7 +237,7 @@ it('preserves query cardinality, authorization, receipt dependencies and resourc
 });
 
 it('rejects duplicate source identities even if old partitions differed', () => {
-  const [first, second] = storyCatalog(xiqiao);
+  const [first, second] = migrateStorySet(xiqiao);
   expect(() =>
     StoryCatalogSchema.parse([first, { ...second, id: first!.id }]),
   ).toThrow(/Duplicate story/);

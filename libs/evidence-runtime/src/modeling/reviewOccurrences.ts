@@ -1,8 +1,4 @@
-import {
-  authoredStories,
-  createStoryIndex,
-  type StoryIndex,
-} from '@evidence/model-core';
+import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
 import {
   canonicalStepRef,
   equalJsonData,
@@ -41,7 +37,6 @@ export function equalExcept(
 
 const storiesAndDisputeStatus = {
   stories: true,
-  storyCatalog: true,
   disputes: true,
 } as const;
 const scenesOnly = { scenes: true } as const;
@@ -73,12 +68,8 @@ export function validateReviewComments(
   )
     return 'review.comments_outside_scope';
   let covered = 0;
-  const originals = before.storyCatalog?.sources ?? authoredStories(before);
-  const edited = after.storyCatalog?.sources ?? authoredStories(after);
-  if (originals.length !== edited.length)
-    return 'review.comments_outside_scope';
-  const scoped = originals.every((story, index) => {
-    const next = edited[index]!;
+  const scoped = before.stories.every((story, index) => {
+    const next = after.stories[index]!;
     if (story === next) return true;
     if (
       !equalExcept(story, next, scenesOnly) ||

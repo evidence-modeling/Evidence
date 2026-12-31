@@ -112,17 +112,26 @@ describe('loadModelFromDocument', () => {
       id: 'signing',
       title: '签约',
       kind: 'primary',
-      primaryContextRef: 'b42f9151-623d-5450-b4a0-8d9713d923bf',
-      steps: [
+      contextRef: 'b42f9151-623d-5450-b4a0-8d9713d923bf',
+      inputs: {},
+      scenes: [
         {
-          id: 'signed',
-          sequence: 1,
-          actorRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634',
-          workObjectRef: '25cc1ca8-aa76-5b05-9b4f-cc85b10747f4',
-          activity: '签署',
-          asOf: '2026-01-01T00:00:00Z',
-          basedOn: [],
-          values: {},
+          id: 'main',
+          title: '签约',
+          steps: [
+            {
+              id: 'signed',
+              sequence: 1,
+              actorRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634',
+              kind: 'operation',
+              operation: { action: 'create' },
+              objectRef: '25cc1ca8-aa76-5b05-9b4f-cc85b10747f4',
+              activity: '签署',
+              asOf: '2026-01-01T00:00:00Z',
+              basedOn: [],
+              values: {},
+            },
+          ],
         },
       ],
     });

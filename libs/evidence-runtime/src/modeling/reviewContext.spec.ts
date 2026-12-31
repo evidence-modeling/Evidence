@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  storyExecutionIndex,
   applyStoryCatalog,
   authoredStories,
   createDomainGraph,
@@ -19,7 +20,10 @@ import {
   evaluateWhatIfTrigger,
   rehearseStory,
 } from '@evidence/fulfillment';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
@@ -55,7 +59,7 @@ afterEach(async () => {
 function reviewFixture() {
   const document = createRehearsablePaymentModel();
   const [story] = document.stories;
-  const [sign, request] = story!.steps;
+  const [sign, request] = issueScene(story!).steps;
   const target = { storyId: story!.id, stepId: sign!.id };
   const item: Assumption = {
     type: 'assumption',
@@ -382,12 +386,8 @@ it('provides the selected assumption and its rule to Pi, then strips the submitt
 
 it('passes the validated choice to host settlement alongside a real scoped rule edit', async () => {
   const { document, story, sign } = reviewFixture();
-  const context = document.entities.find(
-    ({ id }) => id === story.primaryContextRef,
-  )!;
-  const contract = document.entities.find(
-    ({ id }) => id === sign.workObjectRef,
-  )!;
+  const context = document.entities.find(({ id }) => id === story.contextRef)!;
+  const contract = document.entities.find(({ id }) => id === sign.objectRef)!;
   const { workbench, editor, events } = await openReview(({ port }) => ({
     async run({ signal }) {
       const state = ModelingGetStateResponseSchema.parse(
@@ -530,7 +530,7 @@ it('keeps a protected scoped edit pending while showing its hypothetical busines
         revision,
         target: {
           kind: 'field',
-          entityId: reviewFixture().sign.workObjectRef,
+          entityId: reviewFixture().sign.objectRef,
           fieldName: 'quantity',
         },
       },
@@ -589,7 +589,7 @@ it.each(['read', 'reject', 'approve'] as const)(
   'EX09/10 %s: only an approved exception revision changes the saved request',
   async (decision) => {
     const document = createRehearsablePaymentModel();
-    const request = document.stories[0]!.steps[1]!.workObjectRef;
+    const request = issueScene(document.stories[0]!).steps[1]!.objectRef;
     const id = `dead_end_request:${request}`;
     const before = deriveBusinessQuestions(createDomainGraph(document));
     const amount = before.find((item) => item.question.includes('金额不足'))!;
@@ -775,9 +775,9 @@ it('limits the selected comparison to sample changes without suggesting abstract
   variant.id = 'variant';
   variant.title = '三件货品的付款演练';
   variant.provenance = 'simulation';
-  variant.steps[0]!.values.quantity = 3;
-  variant.steps[1]!.values.requested_minor_units = 300;
-  variant.steps[2]!.values.paid_minor_units = 300;
+  issueScene(variant).steps[0]!.values.quantity = 3;
+  issueScene(variant).steps[1]!.values.requested_minor_units = 300;
+  issueScene(variant).steps[2]!.values.paid_minor_units = 300;
   document.stories.push(variant);
 
   const { context, evolution } = resolveReviewContext(
@@ -832,17 +832,17 @@ it('limits the selected comparison to sample changes without suggesting abstract
 function repeatedJourney() {
   const document = createRehearsablePaymentModel();
   const [story] = document.stories;
-  const [sign, request] = story!.steps;
+  const [sign, request] = issueScene(story!).steps;
   const provider = {
     ...story!,
     id: 'provider',
     title: '采购签署模板',
-    steps: [sign!],
+    scenes: [{ ...issueScene(story!), steps: [sign!] }],
   };
-  story!.steps = story!.steps
-    .slice(1)
+  issueScene(story!).steps = issueScene(story!)
+    .steps.slice(1)
     .map((step, index) => ({ ...step, sequence: index + 1 }));
-  story!.steps[0]!.basedOn = ['left#sign'];
+  issueScene(story!).steps[0]!.basedOn = ['left#sign'];
   story!.prerequisites = [
     { storyId: provider.id, alias: 'left' },
     { storyId: provider.id, alias: 'right' },
@@ -914,8 +914,8 @@ it('validates field ownership and exact occurrences for comments on a repeated j
       'R',
       true,
     );
-  expect(() => field(request.workObjectRef)).toThrow('review.target_stale');
-  expect(field(sign.workObjectRef).context.review).toMatchObject({
+  expect(() => field(request.objectRef)).toThrow('review.target_stale');
+  expect(field(sign.objectRef).context.review).toMatchObject({
     field: { name: 'asOf', value: sign.asOf },
   });
 });
@@ -1166,17 +1166,22 @@ it('grounds the selected payment comparison in both receipts, not unrelated samp
     id: 'existing-example',
     title: '既有第二例',
     tags: ['variation:payment'],
-    steps: story.steps.map((step) =>
-      step.id === 'confirm'
-        ? {
-            ...step,
-            provenance: 'simulation',
-            values: { ...step.values, paid_minor_units: 100 },
-          }
-        : step.id === 'request'
-          ? { ...step, values: { ...step.values, id: 'another-request' } }
-          : step,
-    ),
+    scenes: [
+      {
+        ...issueScene(story),
+        steps: issueScene(story).steps.map((step) =>
+          step.id === 'confirm'
+            ? {
+                ...step,
+                provenance: 'simulation',
+                values: { ...step.values, paid_minor_units: 100 },
+              }
+            : step.id === 'request'
+              ? { ...step, values: { ...step.values, id: 'another-request' } }
+              : step,
+        ),
+      },
+    ],
   });
   const { context } = resolveReviewContext(
     '.',
@@ -1240,9 +1245,9 @@ it('grounds the selected payment comparison in both receipts, not unrelated samp
 
 it('shows only the receipt connected to each selected request occurrence', () => {
   const { document, story, request, sign } = reviewFixture();
-  const receipt = story.steps[2]!;
+  const receipt = issueScene(story).steps[2]!;
   const receiptEntity = document.entities.find(
-    ({ id }) => id === receipt.workObjectRef,
+    ({ id }) => id === receipt.objectRef,
   )!;
   const completion = document.rules.find(({ kind }) => kind === 'completion');
   if (!completion?.trigger)
@@ -1278,21 +1283,26 @@ it('shows only the receipt connected to each selected request occurrence', () =>
     id: 'transfer-example',
     title: '转账付款',
     tags: ['variation:payment'],
-    steps: [
-      sign,
-      request,
+    scenes: [
       {
-        ...request,
-        id: 'other-request',
-        sequence: 3,
-        values: { ...request.values, id: 'another-request' },
-      },
-      {
-        ...receipt,
-        id: 'transfer',
-        sequence: 4,
-        workObjectRef: alternateId,
-        provenance: 'simulation',
+        ...issueScene(story),
+        steps: [
+          sign,
+          request,
+          {
+            ...request,
+            id: 'other-request',
+            sequence: 3,
+            values: { ...request.values, id: 'another-request' },
+          },
+          {
+            ...receipt,
+            id: 'transfer',
+            sequence: 4,
+            objectRef: alternateId,
+            provenance: 'simulation',
+          },
+        ],
       },
     ],
   });
@@ -1428,7 +1438,7 @@ it.each(['base', 'variant'] as const)(
   'does not register a variation while its %s cannot replay',
   async (unplayable) => {
     const { document, story } = reviewFixture();
-    if (unplayable === 'base') delete story.steps[2]!.asOf;
+    if (unplayable === 'base') delete issueScene(story).steps[2]!.asOf;
     const { workbench, editor, events } = await openReview(
       reviewSubmission().prompt,
       false,
@@ -1508,9 +1518,9 @@ it('applies a versioned batch to the named sample and commentary only, with one 
     { flowId: 'payment' },
   );
   const initial = editor.snapshot();
-  expect(initial.document.readStories).toEqual([]);
+  expect(storyExecutionIndex(initial.document).readStories).toEqual([]);
   const [story] = initial.document.stories;
-  const [sign] = story!.steps;
+  const [sign] = issueScene(story!).steps;
   const time = '2025-12-31T23:59:00Z';
   const narration = '确认协议后，卖方向买方提出付款申请。';
   const action: ModelingWorkbenchAction = {
@@ -1572,10 +1582,10 @@ ChangeStep(Step(flow, "sign"), {asOf:${JSON.stringify(time)}})`;
   expect(editor.snapshot().document).toEqual(initial.document);
 
   const context = initial.document.entities.find(
-    ({ id }) => id === story!.primaryContextRef,
+    ({ id }) => id === story!.contextRef,
   )!;
   const contract = initial.document.entities.find(
-    ({ id }) => id === sign!.workObjectRef,
+    ({ id }) => id === sign!.objectRef,
   )!;
   submission.setProgram(
     `${good}\nconst context = FindContext(${JSON.stringify(context.label)})\nconst contract = FindEvidence(context, ${JSON.stringify(contract.label)})\nChangeRule(FindRule(context, "协议总金额派生"), contract.quantity)`,
@@ -1625,11 +1635,9 @@ it.each(['edit_derivation', 'set_derived', 'restore_derivation'] as const)(
   async (engineering) => {
     const { document, story, sign } = reviewFixture();
     const context = document.entities.find(
-      ({ id }) => id === story.primaryContextRef,
+      ({ id }) => id === story.contextRef,
     )!;
-    const contract = document.entities.find(
-      ({ id }) => id === sign.workObjectRef,
-    )!;
+    const contract = document.entities.find(({ id }) => id === sign.objectRef)!;
     const existing = engineering === 'edit_derivation';
     const fieldName = existing ? 'total_minor_units' : 'quantity_check';
     if (!existing) {
@@ -1703,8 +1711,8 @@ const contract = FindEvidence(context, ${JSON.stringify(contract.label)})`;
       expression: expect.stringMatching(/\.quantity$/),
     });
     expect(saved.checkpoints).toHaveLength(1);
-    expect(saved.document.stories[0]?.steps.slice(1)).toEqual(
-      before.document.stories[0]?.steps.slice(1),
+    expect(saved.document.stories[0]?.scenes[0]?.steps.slice(1)).toEqual(
+      before.document.stories[0]?.scenes[0]?.steps.slice(1),
     );
   },
 );
@@ -1763,7 +1771,7 @@ it('answers an engineering draft in read-only mode without granting a field edit
         revision: before.revision,
         target: {
           kind: 'field',
-          entityId: sign.workObjectRef,
+          entityId: sign.objectRef,
           fieldName: 'quantity',
           engineering: 'set_derived',
         },
@@ -1827,7 +1835,7 @@ it('does not silently replace a field proof that the user already accepted', asy
         revision: baseline.revision,
         target: {
           kind: 'field',
-          entityId: sign.workObjectRef,
+          entityId: sign.objectRef,
           fieldName: 'asOf',
         },
       },
@@ -1902,7 +1910,8 @@ it('creates a pending challenge only for the exact selected field using saved pr
   const baseline = editor.snapshot();
   const claim = '核对采购数量';
   const source = baseline.document.entities.find(
-    ({ id }) => id === baseline.document.stories[0]!.steps[0]!.workObjectRef,
+    ({ id }) =>
+      id === issueScene(baseline.document.stories[0]!).steps[0]!.objectRef,
   )!;
   const action: ModelingWorkbenchAction = {
     kind: 'prompt',
@@ -1953,7 +1962,7 @@ it('creates a pending challenge only for the exact selected field using saved pr
 it('retargets only the selected gap after new grounded proof and reopens it for review, not acceptance', async () => {
   const { document, sign } = reviewFixture();
   document.entities
-    .find(({ id }) => id === sign.workObjectRef)!
+    .find(({ id }) => id === sign.objectRef)!
     .attributes!.push({
       name: 'bank_confirmation',
       label: '银行确认编号',
@@ -2305,7 +2314,7 @@ it('requires exact field evidence and accepts an exact verified simulation citat
       revision: editor.state().revision,
       target: {
         kind: 'field',
-        entityId: sign.workObjectRef,
+        entityId: sign.objectRef,
         fieldName: 'quantity',
       },
     },

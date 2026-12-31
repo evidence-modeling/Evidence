@@ -31,6 +31,7 @@ import {
   storyDocumentReferences,
 } from './storyDocument.js';
 import { projectStoryBusinessChanges } from './storyBusinessChanges.js';
+import { storyExecutionIndex } from './storySources.js';
 import type {
   BusinessStoryProjection,
   StoryBusinessChange,
@@ -54,8 +55,8 @@ export function resolveModelStoryTraces(
   graph: DomainGraph,
 ): FlowScenarioTrace[] {
   const flows = resolveStoryTraces(graph.document, undefined, graph);
-  const helpers = graph.document.storyCatalog?.generated;
-  if (!helpers?.length)
+  const helpers = storyExecutionIndex(graph.document).generated;
+  if (!helpers.length)
     return [...flows, ...resolveStructuralStoryTraces(graph)];
   const generated = new Set(helpers);
   return [
@@ -223,7 +224,8 @@ export function analyzeStoryFlows(
     graph,
     findings,
     readiness,
-    model.stories.length > 0 && findings.strictlyValid,
+    storyExecutionIndex(model).issueStories.length > 0 &&
+      findings.strictlyValid,
   );
   return flows.map((flow) => {
     const { prefixProgress, gapSlots, steps } = review(flow);

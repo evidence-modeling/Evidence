@@ -3,8 +3,7 @@ import {
   createDomainGraph,
   previewJourneyStep,
   projectModelStories,
-  storyCatalog,
-  storySources,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
   catalogIds,
@@ -54,7 +53,7 @@ it('replays the selected journey, preserving its authored business clock and fac
 
 it('simulates the selected invocation without promoting its private override to a root', () => {
   const model = createRehearsablePaymentModel();
-  const [payment] = storyCatalog(storySources(model));
+  const [payment] = model.stories;
   applyStoryCatalog(model, [
     payment!,
     {
@@ -86,7 +85,7 @@ it('simulates the selected invocation without promoting its private override to 
       ],
     },
   ]);
-  const helper = model.storyCatalog!.generated[0]!;
+  const helper = storyExecutionIndex(model).generated[0]!;
   expect(() =>
     simulateSourceStory(root, model, helper, `${helper}#request`),
   ).toThrow('FLOW_NOT_FOUND');
@@ -145,8 +144,8 @@ it('replays a confirmation with its bound resource created after the request, wi
   const catalog = createCatalogModel();
   model.entities.push(...catalog.entities);
   model.relationships.push(...catalog.relationships);
-  const [publish] = storyCatalog(storySources(catalog));
-  const [payment] = storyCatalog(storySources(model));
+  const [publish] = catalog.stories;
+  const [payment] = model.stories;
   const [sign, request, confirm] = payment!.scenes[0]!.steps;
   if (confirm?.kind !== 'operation') throw Error('Expected a confirmation');
   model.relationships.push({
@@ -204,10 +203,7 @@ it('replays a confirmation with its bound resource created after the request, wi
 
 it('matches full projections for authored, journey and structural step details', async () => {
   const { document } = await readWorkspaceSnapshot(root);
-  for (const model of [
-    document,
-    { ...document, stories: [], businessStories: [] },
-  ]) {
+  for (const model of [document, { ...document, stories: [] }]) {
     const { flows } = projectModelStories(model, { allFlows: true });
     expect(
       flows.some((flow) =>

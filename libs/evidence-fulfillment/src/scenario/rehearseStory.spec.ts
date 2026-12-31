@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { migrateStorySet, storySources } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
+  issueScene,
 } from '@evidence/model-core/testing';
 import type {
   BusinessStory,
@@ -224,7 +225,7 @@ const createFixture = () => {
     parentId: first.id,
     data: { title: 'Intro' },
   };
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   return { model, first, second, intro };
 };
 
@@ -247,7 +248,7 @@ describe('offline rehearsal', () => {
         bindings: {},
       })),
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const options = { storyId: 'editions', useActorSlots: true };
     const observed: unknown[] = [];
     const trial = rehearseStory(model, {
@@ -330,7 +331,7 @@ describe('offline rehearsal', () => {
 
   it('separates unresolved graph samples and clocks from wrong observed values', () => {
     const model = createRehearsablePaymentModel();
-    const sign = model.stories[0]!.steps[0]!;
+    const sign = issueScene(model.stories[0]!).steps[0]!;
     const run = () => rehearseStory(model, { storyId: 'payment' });
     sign.values.total_minor_units = 999;
     expect(run()).toMatchObject({ status: 'failed', passed: false });
@@ -380,7 +381,7 @@ describe('offline rehearsal', () => {
         },
       ],
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: 'assembled-payment' });
     expect(run).toMatchObject({
       passed: false,
@@ -406,7 +407,7 @@ describe('offline rehearsal', () => {
       gaps: [expect.stringContaining('预期不一致')],
     });
     lookup.expect.id = 'contract-17';
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     expect(
       rehearseStory(model, { storyId: 'assembled-payment' }).results.at(-1),
     ).toMatchObject({
@@ -537,7 +538,7 @@ describe('offline rehearsal', () => {
       ],
     };
     set.fulfillmentStories.push(branch);
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: branch.id });
     expect(run.gaps).toEqual([]);
     expect(run.results.slice(-3)).toMatchObject([
@@ -572,7 +573,7 @@ describe('offline rehearsal', () => {
         },
       ],
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     expect(rehearseStory(model, { storyId: 'lookup' })).toMatchObject({
       passed: false,
       gaps: [{ code: 'input_missing' }],
@@ -608,7 +609,7 @@ describe('offline rehearsal', () => {
         },
       ],
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: 'contract-review' });
     expect(run.gaps).toEqual([]);
     expect(run.results).toMatchObject([
@@ -652,7 +653,7 @@ describe('offline rehearsal', () => {
         },
       ],
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: 'publisher-review' });
     expect(run.gaps).toEqual([]);
     expect(run.results).toMatchObject([
@@ -678,7 +679,7 @@ describe('offline rehearsal', () => {
       evidenceRef: signed.evidenceRef,
       expect: { id: 'contract-17' },
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: payment.id });
     expect(run.gaps).toEqual([]);
     expect(run.results.at(-1)).toMatchObject({
@@ -732,7 +733,7 @@ describe('offline rehearsal', () => {
       expect: { '$.status': 403, '$.code': 'role.forbidden' },
     };
     browse.steps.unshift(denied);
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const options = {
       storyId: browse.id,
       actors: { [admin]: 'bob' },
@@ -746,7 +747,7 @@ describe('offline rehearsal', () => {
     });
     expect(run.results[1]?.result).toMatchObject({ id: first.id });
     denied.expect['$.code'] = 'resource.missing';
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     expect(rehearseStory(model, options)).toMatchObject({
       passed: false,
       results: [],
@@ -880,7 +881,7 @@ describe('offline rehearsal', () => {
         sectionId: 'review',
       },
     ];
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const options = {
       storyId: both.id,
       inputs: { first, second },
@@ -912,7 +913,7 @@ describe('offline rehearsal', () => {
       scope: 'public',
       expect: { recognized_minor_units: 200 },
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: remedy.id });
     expect(run.gaps).toEqual([]);
     expect(run.results.at(-1)).toMatchObject({
@@ -943,8 +944,7 @@ describe('offline rehearsal', () => {
       type: 'fulfillment_story',
       id: 'accounting-list',
       title: '检查核算结果',
-      contextRef: model.stories.find(({ id }) => id === 'finance')!
-        .primaryContextRef,
+      contextRef: finance.contextRef,
       inputs: {},
       steps: [
         {
@@ -967,7 +967,7 @@ describe('offline rehearsal', () => {
       storyRef: inspection.id,
       bindings: {},
     });
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: accounting.id });
     expect(run.gaps).toEqual([]);
     const selected = rehearseStory(model, {
@@ -998,7 +998,7 @@ describe('offline rehearsal', () => {
     if (read.operation !== 'read') throw new Error('Expected a read step');
     read.readKind = 'canonical_detail';
     read.halRel = 'other-publisher';
-    applyStorySources(model, set);
+    model.stories = migrateStorySet(set);
     expect(
       rehearseStory(model, { storyId: browse.id, inputs: { item: first } }),
     ).toMatchObject({

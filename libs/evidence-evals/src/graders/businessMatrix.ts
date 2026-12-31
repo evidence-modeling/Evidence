@@ -1,5 +1,5 @@
 import { instance, replayBusiness } from './replayBusiness.js';
-import { createDomainGraph, storySources } from '@evidence/model-core';
+import { createDomainGraph, storyExecutionIndex } from '@evidence/model-core';
 import {
   isContractEntity,
   isFulfillmentRequest,
@@ -67,7 +67,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
   const replays = replayBusiness(document);
   const failures = simulationIssues(document, replays);
   const graph = createDomainGraph(document);
-  const sources = storySources(document);
+  const { sources, issueStories } = storyExecutionIndex(document);
   const domains = sources.domainStories.flatMap((s) => s.steps);
   const issues = sources.fulfillmentStories.flatMap((s) =>
     s.steps.filter((step) => step.operation === 'issue'),
@@ -189,7 +189,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
             a.status === 'ai_assumed' &&
             a.alternatives.length &&
             a.targetRefs.some((t) =>
-              document.stories.some(
+              issueStories.some(
                 (s) =>
                   s.id === t.storyId &&
                   s.steps.some(

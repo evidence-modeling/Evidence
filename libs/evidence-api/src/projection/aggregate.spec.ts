@@ -38,19 +38,22 @@ it('publishes only authored lifecycle operations and publishes strict schemas', 
   );
   expect(effectiveRoutes.filter((r) => r.domainWrite)).toHaveLength(3);
   expect(uncoveredCapabilities.filter((r) => r.domainWrite)).toHaveLength(5);
-  const story = model.domainStories![0]!;
-  story.steps.splice(
+  const { steps } = model.stories[0]!.scenes[0]!;
+  const release = steps[2]!;
+  if (!('values' in release)) throw new Error('Missing release');
+  steps.splice(
     2,
     1,
     {
       id: 'delete',
-      operation: 'delete',
-      entityRef: catalogIds.chapter,
-      targetStepRef: 'add',
-      actingRoleRef: catalogIds.admin,
-      values: {},
+      kind: 'operation',
+      operation: { action: 'delete' },
+      activity: 'delete',
+      objectRef: catalogIds.chapter,
+      targetRef: 'add',
+      actorRef: catalogIds.admin,
     },
-    { ...story.steps[2]!, values: { status: 'draft' } },
+    { ...release, values: { status: 'draft' } },
   );
   const delivery = buildDelivery(model);
   expect(delivery.affordances).toEqual(

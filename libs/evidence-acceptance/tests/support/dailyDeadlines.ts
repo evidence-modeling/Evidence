@@ -13,16 +13,23 @@ export function modelDailyDeadlines(model: DomainModelDocument) {
       continue;
     deadline.derivedByRuleRef = `rule.${entity.key}-deadline`;
     // After derivation the deadline is a response expectation, not an input.
-    for (const { steps } of model.stories)
-      for (const step of steps) {
-        if (step.workObjectRef !== entity.id || !(deadline.name in step.values))
-          continue;
-        step.expect = {
-          ...step.expect,
-          ['$.' + deadline.name]: step.values[deadline.name],
-        };
-        delete step.values[deadline.name];
-      }
+    for (const { scenes } of model.stories)
+      for (const { steps } of scenes)
+        for (const step of steps) {
+          if (
+            step.kind !== 'operation' ||
+            step.objectRef !== entity.id ||
+            !('values' in step) ||
+            !step.values ||
+            !(deadline.name in step.values)
+          )
+            continue;
+          step.expect = {
+            ...step.expect,
+            ['$.' + deadline.name]: step.values[deadline.name],
+          };
+          delete step.values[deadline.name];
+        }
     model.rules.push({
       type: 'rule',
       kind: 'derivation',

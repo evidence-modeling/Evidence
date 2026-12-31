@@ -239,24 +239,20 @@ it('filters by flow and case type, counts repeated invocations, and exposes comp
 it('finds domain lifecycle cases by Chinese title without exposing a generated flow ID as the name', async () => {
   const analysis = acceptanceFixture();
   const document = createCatalogModel();
-  document.businessStories = [
-    {
-      type: 'business_story',
-      id: 'announce',
-      title: '告知读者',
-      provenance: 'record',
-      inputs: {},
-      scenes: [
-        {
-          kind: 'narrative',
-          id: 'announce',
-          sectionId: 'initial',
-          title: '通知',
-          text: '告知读者。',
-        },
-      ],
-    },
-  ];
+  document.stories.push({
+    type: 'story',
+    id: 'announce',
+    title: '告知读者',
+    provenance: 'record',
+    inputs: {},
+    scenes: [
+      {
+        id: 'initial',
+        title: '通知',
+        steps: [{ kind: 'narrative', id: 'announce', text: '告知读者。' }],
+      },
+    ],
+  });
   function Preview() {
     const [storyId, onSelectStory] = useState<string | null>(null);
     return (

@@ -1,7 +1,8 @@
 import { loadModelFromDocument } from '@evidence/api';
 import { buildFmCheckReport, modelCheckOf } from '@evidence/model-core';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -48,7 +49,7 @@ describe('loadModelSources', () => {
 describe('modelSourcesFromDocument', () => {
   it('shares the digest of an in-memory model with the FM check and API index', async () => {
     const model = createProcurementModel();
-    model.stories.push(createPaymentStory());
+    model.stories.push(createPaymentSource());
     const sources = modelSourcesFromDocument(model);
     const { report } = buildFmCheckReport({ model });
     const { index } = loadModelFromDocument(model, { checkReport: report });
@@ -248,8 +249,8 @@ describe('runNativeSensors', () => {
 
   it('preserves authored story and step IDs and the invalid field in the agent report', async () => {
     const document = createProcurementModel();
-    const story = createPaymentStory();
-    story.steps[0].values.quantity = 'unknown';
+    const story = createPaymentSource();
+    issueScene(story).steps[0]!.values.quantity = 'unknown';
     document.stories.push(story);
     const { report } = await runNativeSensors({ modelRoot: golden, document });
     expect(report.issues).toContainEqual(

@@ -10,11 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyStoryCatalog,
   authoredStories,
-  storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import type { ModelDirectorySnapshot } from './diskAdapter.js';
@@ -74,7 +73,7 @@ describe('model publication journal', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'evidence-model-transaction-'));
     const original = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     original.stories = [story];
     upsertStoryComposition(original, {
       type: 'journey',
@@ -119,9 +118,7 @@ describe('model publication journal', () => {
           ? before.document.manifest.name
           : next.manifest.name,
       );
-      expect(await readFile(journeyFile, 'utf8')).toContain(
-        before.document.stories[0]!.id,
-      );
+      expect(await readFile(journeyFile, 'utf8')).toContain('"payment"');
       await expect(readModelDirectory(root)).rejects.toBeInstanceOf(
         ModelTransactionUnknownError,
       );
@@ -142,14 +139,11 @@ describe('model publication journal', () => {
 
   it('restores removed and newly added files when all replacements ran without a commit marker', async () => {
     await interrupt(root, 'unmarked');
-    const oldStoryFile = join(
-      root,
-      before.sourcePaths.get(before.document.stories[0]!.id)!,
-    );
+    const oldStoryFile = join(root, before.sourcePaths.get('payment')!);
     await expect(readFile(oldStoryFile)).rejects.toMatchObject({
       code: 'ENOENT',
     });
-    expect(await readFile(journeyFile, 'utf8')).toContain(next.stories[0]!.id);
+    expect(await readFile(journeyFile, 'utf8')).toContain('"revised-payment"');
     await expect(recoverModelTransaction(root)).resolves.toEqual({
       operationId,
       committed: false,
@@ -165,7 +159,7 @@ describe('model publication journal', () => {
     });
     const after = await readModelDirectory(root);
     expect(after.document.manifest).toEqual(next.manifest);
-    expect(storySources(after.document)).toEqual(storySources(next));
+    expect(after.document.stories).toEqual(next.stories);
     expect(after.sourceDigest).toBe(expected);
     expect(after.issues).toEqual([]);
   });
@@ -217,9 +211,7 @@ describe('model publication journal', () => {
       ModelTransactionUnknownError,
     );
     expect(fs.lstatSync(journeyFile).isSymbolicLink()).toBe(true);
-    expect(await readFile(external, 'utf8')).toContain(
-      before.document.stories[0]!.id,
-    );
+    expect(await readFile(external, 'utf8')).toContain('"payment"');
   });
 
   it('rethrows an ordinary failure after rolling back the earlier replacement', async () => {

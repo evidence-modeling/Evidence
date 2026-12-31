@@ -2,7 +2,10 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildDelivery, deliveryStatusFile, openApiFile } from '@evidence/api';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import { initializeWorkspace } from '@evidence/model-io';
 import { parseRequest, state, type Method } from '@evidence/protocol';
 import { digestBytes } from '@evidence/schema';
@@ -35,7 +38,9 @@ it('compares offline values and rule outcomes against the selected model snapsho
       diff: { hasBreakingChanges: false },
     });
 
-    current.stories[0]!.steps[0]!.expect = { '$["total_minor_units"]': 200 };
+    issueScene(current.stories[0]!).steps[0]!.expect = {
+      '$["total_minor_units"]': 200,
+    };
     const failure = await reviewStoryChanges(directory, current, baseline);
     expect(failure.readiness).toMatchObject({
       before: {

@@ -340,7 +340,7 @@ it('reopens the same accepted dispute on either path when the proof timestamp ch
     eml,
     `ChangeStep(Step(FindStory("正常付款"),"confirm"),{asOf:"${asOf}"})`,
   );
-  expect(candidate.document.stories[0].steps).toContainEqual(
+  expect(candidate.document.stories[0].scenes[0]!.steps).toContainEqual(
     expect.objectContaining({ id: target.stepId, asOf }),
   );
   expect(candidate.document.disputes).toEqual([dispute]);

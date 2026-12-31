@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import {
   lstat,
   mkdtemp,
@@ -121,7 +122,7 @@ it('writes API and acceptance outputs from the same persisted revision, blocks b
   ).toHaveProperty('HALLinks');
   const lastContract = await readFile(aggregate);
   const draft = structuredClone(document);
-  const story = draft.stories[0]!;
+  const story = storyExecutionIndex(draft).issueStories[0]!;
   const subjectRef = story.steps[0]!.workObjectRef;
   draft.rules.push({
     type: 'rule',

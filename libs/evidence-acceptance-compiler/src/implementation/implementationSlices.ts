@@ -12,7 +12,6 @@ import {
   modelSourcePaths,
   receiptCalculation,
   semanticQueryOf,
-  authoredStories,
   type SemanticMatch,
 } from '@evidence/model-core';
 import {
@@ -495,7 +494,7 @@ export function buildImplementationContext({
     }
   }
 
-  const stories = authoredStories(model);
+  const { stories } = model;
   const items = [...model.entities, ...model.rules, ...stories];
   const paths =
     sourcePaths && items.every(({ id }) => sourcePaths.has(id))

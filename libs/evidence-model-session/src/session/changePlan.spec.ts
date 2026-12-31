@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   applyStoryCatalog,
   authoredStories,
+  storyExecutionIndex,
   storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
@@ -105,7 +106,7 @@ it.each(['businessStories', 'domainStories', 'fulfillmentStories'] as const)(
 
 it('rejects retired story commands even with host authority', () => {
   const before = createRehearsablePaymentModel();
-  const [story] = before.stories;
+  const [story] = storyExecutionIndex(before).issueStories;
   const journey = {
     type: 'journey' as const,
     id: 'replay',
@@ -119,7 +120,10 @@ it('rejects retired story commands even with host authority', () => {
   for (const command of [
     { op: 'story', story },
     { op: 'journey', journey },
-    { op: 'domain_story', story: createCatalogModel().domainStories![0] },
+    {
+      op: 'domain_story',
+      story: storyExecutionIndex(createCatalogModel()).domainStories[0],
+    },
     { op: 'remove', kind: 'journey', ref: journey.id },
     { op: 'describe_flow', type: 'story', id: story.id, description: '修订' },
     { op: 'edit_story', storyId: story.id, steps: { remove: ['confirm'] } },
@@ -144,7 +148,14 @@ it('rejects retired fields instead of ignoring them beside a valid story edit', 
   const [source] = authoredStories(before);
   const storySources = { upsert: [{ ...source, title: '不应保存' }] };
   for (const legacy of [
-    { stories: [{ kind: 'fulfillment', story: before.stories[0] }] },
+    {
+      stories: [
+        {
+          kind: 'fulfillment',
+          story: storyExecutionIndex(before).issueStories[0],
+        },
+      ],
+    },
     { journeys: [] },
     { descriptions: [{ type: 'story', id: source.id, description: '修订' }] },
   ]) {
@@ -224,43 +235,58 @@ it('keeps host records unmarked and refuses to create or relabel one in an autho
   expect(s.getDocument().stories[0].provenance).toBeUndefined();
 });
 
-it('locates an invalid issue after a read by its source-qualified step, not the query or final edit', () => {
-  const s = session();
-  const [source] = authoredStories(s.getDocument());
-  const { steps } = source.scenes[0];
-  const [sign, request] = steps;
-  if (
-    sign.kind !== 'operation' ||
-    request.kind !== 'operation' ||
-    !('values' in request)
-  )
-    throw Error('Expected payment request');
-  request.values = { ...request.values, requested_minor_units: 'invalid' };
-  steps.splice(1, 0, {
-    kind: 'operation',
-    id: 'lookup',
-    operation: { action: 'read', cardinality: 'one' },
-    actorRef: sign.actorRef,
-    activity: '核对合同',
-    objectRef: sign.objectRef,
-    targetRef: sign.id,
-    scope: 'own',
-  });
-  const result = s.preparePlan(
-    plan(s, {
-      origin: ui,
-      stepOrigins: { 'payment#request': cli, 'payment#lookup': operator },
-      command: { op: 'author_sources', sources: [source] },
-    }),
-    scope,
-  );
-  expect(result).toMatchObject({
-    status: 'invalid',
-    diagnostics: expect.arrayContaining([
-      expect.objectContaining({ code: 'story.value', origin: cli }),
-    ]),
-  });
-});
+it.each(['invalid', 'missing'] as const)(
+  'locates an %s payment input after a read by its source-qualified step, not the query or final edit',
+  (problem) => {
+    const s = session();
+    const [source] = authoredStories(s.getDocument());
+    const { steps } = source.scenes[0];
+    const [sign, request] = steps;
+    if (
+      sign.kind !== 'operation' ||
+      request.kind !== 'operation' ||
+      !('values' in request) ||
+      !request.values
+    )
+      throw Error('Expected payment request');
+    if (problem === 'invalid') request.values.requested_minor_units = 'invalid';
+    else delete request.values.expired_at;
+    steps.splice(1, 0, {
+      kind: 'operation',
+      id: 'lookup',
+      operation: { action: 'read', cardinality: 'one' },
+      actorRef: sign.actorRef,
+      activity: '核对合同',
+      objectRef: sign.objectRef,
+      targetRef: sign.id,
+      scope: 'own',
+    });
+    const result = s.preparePlan(
+      plan(s, {
+        origin: ui,
+        stepOrigins: { 'payment#request': cli, 'payment#lookup': operator },
+        command: { op: 'author_sources', sources: [source] },
+      }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      status: 'invalid',
+      diagnostics: [
+        problem === 'invalid'
+          ? { code: 'story.value', origin: cli }
+          : {
+              code: 'story.input.required',
+              origin: cli,
+              storyInput: {
+                storyId: source.id,
+                stepId: request.id,
+                field: { name: 'expired_at' },
+              },
+            },
+      ],
+    });
+  },
+);
 
 it('attributes broken scenes and their assembly to the removal, not a later edit', () => {
   const document = createRehearsablePaymentModel();
@@ -342,10 +368,12 @@ it('edits and removes a query-only source without changing its provider or issue
   });
   expect(s.applyPlan(update, host).status).toBe('applied');
   expect(authoredStories(s.getDocument())).toEqual([source, edited]);
-  expect(s.getDocument().readStories).toEqual([
-    { ...before.readStories[0], title: edited.title },
+  expect(storyExecutionIndex(s.getDocument()).readStories).toEqual([
+    { ...storyExecutionIndex(before).readStories[0], title: edited.title },
   ]);
-  expect(s.getDocument().stories).toEqual(before.stories);
+  expect(storyExecutionIndex(s.getDocument()).issueStories).toEqual(
+    storyExecutionIndex(before).issueStories,
+  );
   const remove = plan(s, {
     origin: cli,
     command: { op: 'remove', kind: 'story', ref: query.id },
@@ -454,7 +482,9 @@ it('round-trips a mixed-origin plan and commits the candidate as one undoable ed
   expect(s.getCheckpoints()[0].changes).toEqual(result.changes);
   const saved = s.getDocument().stories[0];
   expect(saved).toMatchObject({ title: '新付款', description: '复核实收' });
-  expect(saved.steps[2].values).toEqual({ paid_minor_units: 315 });
+  expect(saved.scenes[0].steps[2]).toMatchObject({
+    values: { paid_minor_units: 315 },
+  });
   expect(s.undo()).toBe(true);
   expect(s.getDocument()).toBe(before);
   expect(s.canUndo()).toBe(false);
@@ -581,7 +611,13 @@ it('rolls back a valid prefix when the next source refers to a missing step', ()
   );
   expect(result).toMatchObject({
     status: 'invalid',
-    diagnostics: [{ origin: operator, code: 'plan.shape' }],
+    diagnostics: [
+      {
+        origin: operator,
+        code: 'operator.rejected',
+        message: expect.stringContaining('request'),
+      },
+    ],
   });
   expect(s.getDocument()).toBe(before);
   expect(s.canUndo()).toBe(false);
@@ -794,10 +830,12 @@ it('stages a domain source without changing fulfillment stories', () => {
   expect(authoredStories(s.getDocument())).toEqual([
     { ...story, title: '出版章节' },
   ]);
-  expect(s.getDocument().domainStories).toEqual([
-    { ...document.domainStories![0], title: '出版章节' },
+  expect(storyExecutionIndex(s.getDocument()).domainStories).toEqual([
+    { ...storyExecutionIndex(document).domainStories[0], title: '出版章节' },
   ]);
-  expect(s.getDocument().stories).toEqual(document.stories);
+  expect(storyExecutionIndex(s.getDocument()).issueStories).toEqual(
+    storyExecutionIndex(document).issueStories,
+  );
 });
 
 it('keeps explicit flow recycling distinct from EML removal', () => {
@@ -860,8 +898,9 @@ it('rejects invalid fulfillment assignments as located diagnostics, not partiall
       origin: operator,
       command: {
         op: 'assign_fulfillment_context',
-        contextRef: before.stories[0].primaryContextRef,
-        requestRef: before.stories[0].steps[0].workObjectRef,
+        contextRef: before.stories[0].contextRef!,
+        requestRef:
+          storyExecutionIndex(before).issueStories[0].steps[0].workObjectRef,
       },
     },
   );

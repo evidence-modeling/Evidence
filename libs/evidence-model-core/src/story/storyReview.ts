@@ -3,7 +3,7 @@ import {
   type Assumption,
   type DisputePlayback,
   type DomainModelDocument,
-  type StorySet,
+  type DomainStoryAST,
   type StoryStepAST,
   type StoryProvenance,
 } from '@evidence/schema';
@@ -16,7 +16,7 @@ import {
 } from '../trace/storyResolver.js';
 import type { FlowStepTrace } from '../trace/types.js';
 import { storyTarget } from './executionPlan.js';
-import { storySources } from './storySources.js';
+import { storyExecutionIndex } from './storySources.js';
 
 export function pendingAssumptionsOf(model: DomainModelDocument) {
   return (model.assumptions ?? [])
@@ -28,7 +28,7 @@ export function pendingAssumptionsOf(model: DomainModelDocument) {
       storyIds: [
         ...new Set([
           ...targetRefs.map(({ storyId }) => storyId),
-          ...(model.storyCatalog?.sources ?? model.stories)
+          ...model.stories
             .filter(({ assumptionRefs }) => assumptionRefs?.includes(id))
             .map(({ id }) => id),
         ]),
@@ -50,7 +50,7 @@ export interface StoryReviewIndex {
   ):
     | {
         ref: string;
-        story: DomainModelDocument['stories'][number];
+        story: DomainStoryAST;
         step: StoryStepAST;
         lineageId: string;
         lineageRef: string;
@@ -73,16 +73,13 @@ export function indexStoryReview(
   model: DomainModelDocument,
   graph = createDomainGraph(model),
 ): StoryReviewIndex {
-  let sources: StorySet | undefined;
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
+  const { issueStories, businessStories, sources } = storyExecutionIndex(model);
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
   const targets = new Map<string, ReturnType<typeof storyTarget>>();
   const target = (storyId: string, stepId: string) => {
     const key = `${storyId}#${stepId}`;
     if (!targets.has(key))
-      targets.set(
-        key,
-        storyTarget(model, storyId, stepId, (sources ??= storySources(model))),
-      );
+      targets.set(key, storyTarget(model, storyId, stepId, sources));
     return targets.get(key);
   };
   const fact = (storyId: string, stepId: string) => {
@@ -117,7 +114,7 @@ export function indexStoryReview(
   const byStory = new Map<string, Assumption[]>();
   for (const assumption of model.assumptions ?? []) {
     const ids = new Set(assumption.targetRefs.map(({ storyId }) => storyId));
-    for (const story of model.storyCatalog?.sources ?? model.stories)
+    for (const story of model.stories)
       if (story.assumptionRefs?.includes(assumption.id)) ids.add(story.id);
     for (const id of ids) {
       const records = byStory.get(id) ?? [];
@@ -155,7 +152,7 @@ export function indexStoryReview(
                 }) ||
                 (id === storyId &&
                   ref.startsWith(link.stepId + '#') &&
-                  sources?.businessStories.some(
+                  sources.businessStories.some(
                     (s) =>
                       s.id === id &&
                       s.scenes.some((scene) => scene.id === link.stepId),
@@ -211,7 +208,7 @@ export function indexStoryReview(
       step.provenance ||
       stories.get(storyId)?.provenance ||
       (lineageId !== storyId &&
-        model.businessStories?.some(
+        businessStories.some(
           (s) => s.id === storyId && s.provenance === 'simulation',
         ))
     )

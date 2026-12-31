@@ -5,6 +5,7 @@ import {
   type ParticipantAccess,
 } from '@evidence/schema';
 import { expandWriteRoles } from '../model/participantAccess.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 
 /** The only legacy boundary. Convert before validation and never emit the obsolete field.
  * A played role cannot become global, even if the player is invalid for this root.
@@ -18,6 +19,7 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
     )
   )
     return;
+  const { domainStories, readStories } = storyExecutionIndex(document);
   const legacyOnly = !document.entities.some(
     (entity) => entity.category === 'participant' && 'access' in entity,
   );
@@ -62,7 +64,7 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
         );
       }
     }
-    for (const story of document.domainStories ?? [])
+    for (const story of domainStories)
       for (const step of story.steps)
         if (
           step.entityRef === entity.id &&
@@ -71,7 +73,7 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
           !expectedStoryRejectionStatus(step)
         )
           query(step.operation, step.actingRoleRef, step.scope);
-    for (const story of document.readStories)
+    for (const story of readStories)
       for (const step of story.steps)
         if (
           step.targetEntityRef === entity.id &&

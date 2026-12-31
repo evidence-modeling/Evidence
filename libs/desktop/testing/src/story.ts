@@ -96,7 +96,8 @@ export const createDesktopStoryFixture = ({ withFixture = false } = {}) => {
     type: 'story',
     id: flow.flowId,
     kind: 'primary',
-    primaryContextRef: flow.primaryContextRef!,
+    contextRef: flow.primaryContextRef!,
+    inputs: {},
     title: flow.flowTitle,
     ...(withFixture &&
       inventory && {
@@ -108,17 +109,25 @@ export const createDesktopStoryFixture = ({ withFixture = false } = {}) => {
           },
         ],
       }),
-    steps: flow.steps.map((step) => ({
-      id: step.stepId,
-      sequence: step.sequence,
-      activity: step.activity,
-      actorRef: step.actorRef,
-      targetActorRef: step.targetActorRef,
-      workObjectRef: step.entityId,
-      asOf: step.asOf,
-      values: { ...step.values },
-      basedOn: [...step.basedOn],
-    })),
+    scenes: [
+      {
+        id: 'main',
+        title: flow.flowTitle,
+        steps: flow.steps.map((step) => ({
+          kind: 'operation',
+          operation: { action: 'create' },
+          id: step.stepId,
+          sequence: step.sequence,
+          activity: step.activity,
+          actorRef: step.actorRef,
+          targetActorRef: step.targetActorRef,
+          objectRef: step.entityId,
+          asOf: step.asOf,
+          values: { ...step.values },
+          basedOn: [...step.basedOn],
+        })),
+      },
+    ],
   });
   return document;
 };

@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import type { StoryReviewRequest } from '@evidence/model-session/story-review';
 import type { StoryReviewFocus } from '@evidence/desktop-contracts/agentIpc';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -37,15 +38,15 @@ import { StepEngineeringXRay } from './StepEngineeringXRay';
 const modelWithHandoff = () => {
   const model = createDesktopStoryFixture();
   const story = model.stories[0]!;
-  const request = story.steps[1]!;
+  const request = issueScene(story).steps[1]!;
   request.values.expired_at = '2026-11-11T18:00:00+08:00';
   const { document } = createModelSession({ document: model }).dispatch({
     operator: 'grow_fulfillment',
     input: {
-      contractContextRef: story.primaryContextRef!,
+      contractContextRef: story.contextRef!,
       breachOutcomes: [
         {
-          requestRef: request.workObjectRef,
+          requestRef: request.objectRef,
           condition: '未按期交付',
           breachRule: deliveryTimeoutRule,
           forkSource: {
@@ -476,8 +477,9 @@ describe('StoryDrawer', () => {
   it('D4 labels simulated proof inline and keeps the accepted dispute readable', async () => {
     const model = createDesktopStoryFixture();
     const story = model.stories[0]!;
-    story.steps[0]!.provenance = 'simulation';
-    const step = story.steps[1]!;
+    const { steps } = issueScene(story);
+    steps[0]!.provenance = 'simulation';
+    const step = steps[1]!;
     model.disputes = [
       {
         type: 'dispute_playback',
@@ -839,12 +841,10 @@ describe('StoryDrawer', () => {
 
   it('puts the result first and discloses its evaluated rule, inputs and source receipt', async () => {
     const model = createDesktopStoryFixture();
-    const [signed, request] = model.stories[0]!.steps;
-    const contract = model.entities.find(
-      ({ id }) => id === signed!.workObjectRef,
-    )!;
+    const [signed, request] = issueScene(model.stories[0]!).steps;
+    const contract = model.entities.find(({ id }) => id === signed!.objectRef)!;
     const receiptEntity = model.entities.find(
-      ({ id }) => id === request!.workObjectRef,
+      ({ id }) => id === request!.objectRef,
     );
     assert(receiptEntity?.category === 'evidence');
     const measure = {
@@ -1036,10 +1036,8 @@ describe('StoryDrawer', () => {
   it('starts discussion without a deterministic trigger', async () => {
     // An empty request is a structural walkthrough, not an authored example.
     const model = createDesktopStoryFixture();
-    const request = model.stories[0]!.steps[1]!;
-    const entity = model.entities.find(
-      ({ id }) => id === request.workObjectRef,
-    )!;
+    const request = issueScene(model.stories[0]!).steps[1]!;
+    const entity = model.entities.find(({ id }) => id === request.objectRef)!;
     entity.attributes = [
       ...entity.attributes!.filter(({ timeRole }) => timeRole !== 'deadline'),
       {

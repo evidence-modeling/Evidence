@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { createDomainGraph } from '@evidence/model-core';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -15,10 +16,10 @@ import { modelHealthFindings, repairIntent } from './modelHealthFindings';
 
 it('translates route, rule and sample blockers into actionable business findings', () => {
   const document = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   document.stories.push(story);
   const graph = createDomainGraph(document);
-  const [, step] = story.steps;
+  const [, step] = issueScene(story).steps;
   const preview = liveDeliveryPreview();
   const upstream = candidateRoute(
     reviewRoute('entry', 'read', { path: '/purchase' }),
@@ -52,7 +53,7 @@ it('translates route, rule and sample blockers into actionable business findings
     storyId: story.id,
     stepId: step!.id,
     stepSequence: 2,
-    entityId: step!.workObjectRef,
+    entityId: step!.objectRef,
   };
   const args = {
     graph,
@@ -140,12 +141,12 @@ it('translates route, rule and sample blockers into actionable business findings
       }),
       expect.objectContaining({
         gapKind: 'missing_causal_dependency',
-        entityId: step!.workObjectRef,
+        entityId: step!.objectRef,
         story: expect.objectContaining({ flowId: story.id, stepId: step!.id }),
       }),
       expect.objectContaining({
         gapKind: 'unresolvable_derivation',
-        entityId: step!.workObjectRef,
+        entityId: step!.objectRef,
         story: expect.objectContaining({ flowId: story.id, stepId: step!.id }),
       }),
     ]),

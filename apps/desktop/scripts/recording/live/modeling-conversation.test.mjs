@@ -9,17 +9,19 @@ import {
 } from './modeling-conversation.mjs';
 
 test('quantity approval fails closed for a second changed field, wrong step, or claimed authorization', () => {
+  const original = [
+    { id: 'signed', sequence: 1, values: { id: 'agreement' } },
+    {
+      id: 'requested',
+      sequence: 2,
+      values: { quantity: 10, unit_price: 50 },
+    },
+  ];
   const story = {
-    steps: [
-      { id: 'signed', sequence: 1, values: { id: 'agreement' } },
-      {
-        id: 'requested',
-        sequence: 2,
-        values: { quantity: 10, unit_price: 50 },
-      },
-    ],
+    title: '采购付款',
+    scenes: [{ id: 'main', title: '采购付款', steps: original }],
   };
-  const steps = structuredClone(story.steps);
+  const steps = structuredClone(original);
   steps[1].values.quantity = 12;
   const proposal = {
     diff: [
@@ -27,7 +29,7 @@ test('quantity approval fails closed for a second changed field, wrong step, or 
         kind: 'updated',
         field: 'steps',
         ref: { kind: 'story' },
-        before: story.steps,
+        before: original,
         after: steps,
       },
     ],

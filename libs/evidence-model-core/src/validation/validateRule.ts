@@ -132,12 +132,7 @@ export const validateRules = (
       const target =
         sources && storyTarget(document, storyId, atStepId, sources);
       if (sources && !target) {
-        const matches = (story: { id: string }) => story.id === storyId;
-        const known = document.storyCatalog
-          ? document.storyCatalog.sources.some(matches)
-          : document.stories.some(matches) ||
-            document.domainStories?.some(matches) ||
-            document.businessStories?.some(matches);
+        const known = document.stories.some((story) => story.id === storyId);
         addIssue(
           ctx,
           'rule.counterexample.unresolved',

@@ -416,32 +416,40 @@ it('merges projected fields, readiness and titles into one selectable authored o
 it('allows draft read story search and exposes only uniquely bound GET destinations', () => {
   const doc = createDesktopFixture();
   const {
-    flowId,
+    primaryContextRef,
     steps: [step],
   } = storyFlow();
   const id = 'read-signing';
   const stepId = 'lookup';
   const route = reviewRoute('signature-route', 'read', { path: '/Signatures' });
   const ref = canonicalStepRef(id, stepId);
-  doc.readStories = [
-    {
-      type: 'read_story',
-      id,
-      title: '查阅签署',
-      origin: 'authored',
-      primaryContextRef:
-        doc.stories.find(({ id }) => id === flowId)?.primaryContextRef ?? '',
-      steps: [
-        {
-          id: stepId,
-          sequence: 1,
-          actorRef: step!.actorRef,
-          readKind: 'canonical_detail',
-          targetEntityRef: step!.entityId,
-        },
-      ],
-    },
-  ];
+  doc.stories.push({
+    type: 'story',
+    id,
+    title: '查阅签署',
+    inputs: {},
+    origin: 'authored',
+    contextRef: primaryContextRef,
+    scenes: [
+      {
+        id: 'main',
+        title: '查阅签署',
+        steps: [
+          {
+            kind: 'operation',
+            id: stepId,
+            activity: stepId,
+            sequence: 1,
+            actorRef: step!.actorRef,
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'authorized',
+            readKind: 'canonical_detail',
+            objectRef: step!.entityId,
+          },
+        ],
+      },
+    ],
+  });
   const records = createWorkspaceSearchRecords(createDomainGraph(doc), []);
   const binding = {
     ref,

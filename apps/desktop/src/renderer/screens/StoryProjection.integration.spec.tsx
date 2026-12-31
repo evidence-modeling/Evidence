@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
 import { previewDelivery } from '@evidence/runtime';
 import { upsertStoryComposition } from '@evidence/model-core';
 import {
@@ -14,25 +15,27 @@ import { EditorScreen } from './EditorScreen';
 it('executes the chosen root instead of another presentation of the same operation', async () => {
   const doc = createDesktopStoryFixture();
   const root = doc.stories[0]!;
-  doc.businessStories = [
-    {
-      type: 'business_story',
-      id: 'notes',
-      title: '采购记录',
-      inputs: {},
-      provenance: 'record',
-      scenes: [
-        {
-          kind: 'fulfillment',
-          id: 'purchase',
-          sectionId: 'purchase',
-          title: '采购下单',
-          storyRef: root.id,
-          bindings: {},
-        },
-      ],
-    },
-  ];
+  doc.stories.push({
+    type: 'story',
+    id: 'notes',
+    title: '采购记录',
+    inputs: {},
+    provenance: 'record',
+    scenes: [
+      {
+        id: 'purchase',
+        title: '采购下单',
+        steps: [
+          {
+            kind: 'reference',
+            id: 'purchase',
+            storyRef: root.id,
+            bindings: {},
+          },
+        ],
+      },
+    ],
+  });
   upsertStoryComposition(doc, {
     type: 'journey',
     id: 'checkout',
@@ -81,7 +84,7 @@ it('executes the chosen root instead of another presentation of the same operati
 
 it('distinguishes HTTP coverage from compilation and keeps the selected source across lenses', async () => {
   const doc = createReadyChainStoryFixture();
-  delete doc.stories[0]!.steps[1]!.values.expired_at;
+  delete issueScene(doc.stories[0]!).steps[1]!.values.expired_at;
   const api = readyProject(doc);
   vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
     async (input) => ({

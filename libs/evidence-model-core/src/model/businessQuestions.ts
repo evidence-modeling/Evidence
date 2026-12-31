@@ -7,6 +7,10 @@ import {
   ownerContextOf,
 } from '@evidence/schema';
 import { indexStoryReview } from '../story/storyReview.js';
+import {
+  storyExecutionIndex,
+  type StoryExecutionIndex,
+} from '../story/storySources.js';
 import type { DomainGraph } from './graph.js';
 import { inspectModelHealth } from './modelHealth.js';
 import type { RequestException } from './requestExceptions.js';
@@ -79,7 +83,10 @@ export interface BusinessQuestion {
 }
 
 /** Review owns the same decision only while it is pending, not every field on a step. */
-function pendingReview(graph: DomainGraph) {
+function pendingReview(
+  graph: DomainGraph,
+  { issueStories }: StoryExecutionIndex,
+) {
   const { document } = graph;
   const review = indexStoryReview(document, graph);
   const disputed = new Set<string>();
@@ -115,7 +122,7 @@ function pendingReview(graph: DomainGraph) {
             ? step
               ? [step]
               : []
-            : (document.stories.find(({ id }) => id === storyId)?.steps ?? []);
+            : (issueStories.find(({ id }) => id === storyId)?.steps ?? []);
           if (!steps.length) return false;
           if (ruleIds?.length)
             return !!exception.ruleId && ruleIds.includes(exception.ruleId);
@@ -142,7 +149,8 @@ function pendingReview(graph: DomainGraph) {
 export function deriveBusinessQuestions(
   graph: DomainGraph,
 ): BusinessQuestion[] {
-  const inReview = pendingReview(graph);
+  const execution = storyExecutionIndex(graph.document);
+  const inReview = pendingReview(graph, execution);
   const questions: BusinessQuestion[] = [];
   for (const {
     id,
@@ -176,7 +184,7 @@ export function deriveBusinessQuestions(
     const context = contextRef ? graph.getEntity(contextRef) : undefined;
     const steps: BusinessQuestionStep[] = [];
     const facts = [];
-    for (const story of graph.document.stories) {
+    for (const story of execution.issueStories) {
       for (const step of story.steps) {
         if (!refs.includes(step.workObjectRef)) continue;
         const stepRef = canonicalStepRef(story.id, step.id);

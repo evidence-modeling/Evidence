@@ -7,6 +7,7 @@ import {
   StoryReadKindSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
+  storyStepError,
 } from './story.js';
 import {
   storyActorSlot,
@@ -40,13 +41,16 @@ const targetRef = StoryStepRefSchema;
 const parentRef = targetRef.optional();
 const [create, read, update, remove] = StoryOperationSchema.options;
 export const OperationStepSchema = z.union([
-  z.strictObject({
-    ...common,
-    operation: create,
-    ...write,
-    parentRef,
-    ...storyIssueFields,
-  }),
+  z.strictObject(
+    {
+      ...common,
+      operation: create,
+      ...write,
+      parentRef,
+      ...storyIssueFields,
+    },
+    { error: storyStepError },
+  ),
   z.strictObject({
     ...common,
     operation: read,

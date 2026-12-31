@@ -66,7 +66,7 @@ if (process.argv[2] === 'topology') {
       ...fixture,
       entities: [],
       relationships: [],
-      domainStories: [],
+      stories: [],
       rules: [],
     };
     for (let i = 0; i < contexts; i++) {
@@ -125,15 +125,16 @@ if (process.argv[2] === 'topology') {
   for (const size of [32, 96]) {
     const model = createCatalogModel();
     model.rules = [];
-    const [story] = model.domainStories;
-    const [create, add, publish] = story.steps;
-    story.steps = [
+    const [story] = model.stories;
+    const [scene] = story.scenes;
+    const [create, add, publish] = scene.steps;
+    scene.steps = [
       ...Array.from({ length: size - 2 }, (_, index) => ({
         ...create,
         id: `new-${index}`,
       })),
-      { ...add, parentStepRef: 'new-0' },
-      { ...publish, targetStepRef: 'new-0' },
+      { ...add, parentRef: 'new-0' },
+      { ...publish, targetRef: 'new-0' },
     ];
     const delivery = buildDelivery(model, undefined, () => false);
     const { elapsedMs, result } = await measure(
@@ -176,10 +177,12 @@ if (process.argv[2] === 'topology') {
       throw new Error(`Invalid story size: ${size}`);
     const model = createAcceptanceModel();
     const [story] = model.stories;
-    const [sign] = story.steps;
-    // Replace the complete story, including the old read sources tied to its steps.
-    model.readStories = [];
-    story.steps = Array.from({ length: size }, (_, index) => ({
+    const [scene] = story.scenes;
+    const [sign] = scene.steps;
+    // Replace the complete story, including any reads tied to its steps.
+    model.stories = [story];
+    story.scenes = [scene];
+    scene.steps = Array.from({ length: size }, (_, index) => ({
       ...sign,
       id: `sign-${index + 1}`,
       sequence: index + 1,

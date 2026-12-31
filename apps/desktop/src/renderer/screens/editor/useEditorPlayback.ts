@@ -19,6 +19,7 @@ import { storyRoleOf } from '@evidence/desktop-ui-kit';
 import { createActor, type ActorRefFrom, type SnapshotFrom } from 'xstate';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
+import type { SourceStories } from './useSourceStories';
 import {
   editorStoryNavigationMachine,
   exactStoryStep,
@@ -38,6 +39,7 @@ function includesScope(flow: FlowScenarioTrace, scope: string | null) {
 export const useEditorPlayback = (
   state: EditorSessionState,
   surfaces: EditorSurfaces,
+  { issueStories, set: { businessStories } }: SourceStories,
   contextKinds: ReadonlyMap<string, ContextKind>,
   terminalWorkObjectRefs: ReadonlySet<string>,
   analysis: StoryPlaybackOptions['analysis'],
@@ -365,7 +367,7 @@ export const useEditorPlayback = (
   const providersBySlot = useMemo(() => {
     const slots = new Map<string, EntityStoryRef[]>();
     const flowsById = new Map(localFlows.map((flow) => [flow.flowId, flow]));
-    for (const { assembly } of state.document.businessStories ?? []) {
+    for (const { assembly } of businessStories) {
       if (!assembly) continue;
       for (const binding of assembly.roleBindings ?? []) {
         const key = canonicalStepRef(
@@ -388,7 +390,7 @@ export const useEditorPlayback = (
       }
     }
     return slots;
-  }, [localFlows, state.document.businessStories]);
+  }, [localFlows, businessStories]);
   const selectFork = useCallback(
     (fork: FlowForkChip) => {
       if (cursor && currentActor()?.getSnapshot().context.cursor === cursor)
@@ -449,9 +451,7 @@ export const useEditorPlayback = (
     : -1;
   const activeActAlias = story.activeAct?.alias;
   const navigationFlows = useMemo(() => {
-    const byId = new Map(
-      state.document.stories.map((story) => [story.id, story]),
-    );
+    const byId = new Map(issueStories.map((story) => [story.id, story]));
     return localFlows.map(({ flowId, flowTitle, journey, source, steps }) => {
       const authored = byId.get(flowId);
       return {
@@ -469,12 +469,7 @@ export const useEditorPlayback = (
           ),
       };
     });
-  }, [
-    localFlows,
-    state.document.stories,
-    contextKinds,
-    terminalWorkObjectRefs,
-  ]);
+  }, [localFlows, issueStories, contextKinds, terminalWorkObjectRefs]);
   const controls: FlowPlaybackControls = {
     cameraMode: cameraFollowMode,
     activeActLabel:

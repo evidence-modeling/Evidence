@@ -4,7 +4,7 @@ import {
   EVIDENCE_KIND_LABELS,
   EVIDENCE_TIME_ATTRIBUTES,
   type EntityAST,
-  type DomainStoryAST,
+  type Story,
   type RelationshipAST,
 } from '@evidence/schema';
 import { createDomainGraph } from './graph.js';
@@ -94,7 +94,7 @@ const time = (timeRole: 'start' | 'occurrence' | 'deadline') => ({
 const scan = (
   entities: EntityAST[] = [],
   relationships: RelationshipAST[] = [],
-  stories: DomainStoryAST[] = [],
+  stories: Story[] = [],
 ) =>
   inspectModelHealth(
     createDomainGraph({
@@ -253,23 +253,32 @@ describe('履约建模法 health advisories', () => {
       'context.contract',
     );
     const first = [request, result];
-    const stories: DomainStoryAST[] = [
+    const stories: Story[] = [
       {
         type: 'story',
         id: 'delivery',
         title: '交付',
         kind: 'primary',
-        primaryContextRef: request.contextRef!,
-        steps: [
+        contextRef: request.contextRef!,
+        inputs: {},
+        scenes: [
           {
-            id: 'start',
-            sequence: 1,
-            actorRef: 'ad5393f6-2fd7-5e92-a918-b24b938e4023',
-            activity: '发起',
-            workObjectRef: request.id,
-            asOf: '2026-01-01T00:00:00Z',
-            basedOn: [],
-            values: {},
+            id: 'main',
+            title: '交付',
+            steps: [
+              {
+                kind: 'operation',
+                operation: { action: 'create' },
+                id: 'start',
+                sequence: 1,
+                actorRef: 'ad5393f6-2fd7-5e92-a918-b24b938e4023',
+                activity: '发起',
+                objectRef: request.id,
+                asOf: '2026-01-01T00:00:00Z',
+                basedOn: [],
+                values: {},
+              },
+            ],
           },
         ],
       },

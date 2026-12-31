@@ -9,7 +9,12 @@ import {
   indexStoryRoutes,
   selectStepRoute,
 } from '@evidence/fulfillment';
-import { resolveStoryFixtures, resolveStorySteps } from '@evidence/model-core';
+import {
+  resolveStoryFixtures,
+  resolveStorySteps,
+  storyExecutionIndex,
+  type StoryExecutionIndex,
+} from '@evidence/model-core';
 import { readCatalog, saveCatalog } from './authoredCatalog.js';
 
 type Captures = NonNullable<StoryStepAST['pathParameters']>;
@@ -35,8 +40,11 @@ function parameterChanges(before: RouteAddress, after: RouteAddress) {
 
 // A local inline operation has its own execution group. A call instance, on
 // the other hand, inherits its captures and must never be edited separately.
-function captureOwners(draft: DomainModelDocument, sources: Story[]) {
-  const presentations = new Map(draft.businessStories?.map((s) => [s.id, s]));
+function captureOwners(
+  businessStories: StoryExecutionIndex['businessStories'],
+  sources: Story[],
+) {
+  const presentations = new Map(businessStories.map((s) => [s.id, s]));
   const owners = new Map<string, Map<string, { pathParameters?: Captures }>>();
   for (const story of sources) {
     const business = presentations.get(story.id);
@@ -112,23 +120,17 @@ export function migrateStoryPathParameters(
     }
   }
   // The resolver clones and canonicalizes the lineage. Only write back to authored sources.
-  const model = {
-    ...draft,
-    stories: isDraft(draft.stories) ? current(draft.stories) : draft.stories,
-  };
-  const sources = draft.storyCatalog && readCatalog(draft);
-  const owners = sources && captureOwners(draft, sources);
-  const bySource = sources && new Map(sources.map((s) => [s.id, s]));
-  for (const story of draft.stories) {
-    const owner = bySource ? bySource.get(story.id) : story;
+  const model = isDraft(draft) ? current(draft) : draft;
+  const { issueStories, businessStories } = storyExecutionIndex(model);
+  const sources = readCatalog(model);
+  const owners = captureOwners(businessStories, sources);
+  const bySource = new Map(sources.map((s) => [s.id, s]));
+  for (const story of issueStories) {
+    const owner = bySource.get(story.id);
     const fixtures = new Map(
       owner?.fixtures?.filter((f) => f.pathParameters).map((f) => [f.id, f]),
     );
-    const steps = owners
-      ? owners.get(story.id)
-      : new Map(
-          story.steps.filter((s) => s.pathParameters).map((s) => [s.id, s]),
-        );
+    const steps = owners.get(story.id);
     if (!fixtures.size && !steps?.size) continue;
     const preceding = new Map<string, string>();
     for (const fixture of resolveStoryFixtures(model, story.id)) {
@@ -147,5 +149,5 @@ export function migrateStoryPathParameters(
       preceding.set(step.ref, step.workObjectRef);
     }
   }
-  if (changed && sources) saveCatalog(draft, sources);
+  if (changed) saveCatalog(draft, sources);
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   createFinanceReplayFixture,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '../testing/modelFixture.js';
 import { sliceDocumentByContext } from './contextSlice.js';
@@ -10,8 +11,9 @@ describe('sliceDocumentByContext', () => {
   it('scopes every top-level collection and keeps whole stories relevant to the context', () => {
     const model = createProcurementModel();
     const [procurement, catalogue] = model.manifest.entryContextRefs;
-    const payment = createPaymentStory();
-    const [sign] = payment.steps;
+    const payment = createPaymentSource();
+    const scene = issueScene(payment);
+    const [sign, request] = scene.steps;
     const product = model.entities.find(({ key }) => key === 'thing.product')!;
     const buyerAgent = model.entities.find(
       ({ key }) => key === 'party.buyer-agent',
@@ -20,30 +22,42 @@ describe('sliceDocumentByContext', () => {
       ...sign,
       actorRef: buyerAgent.id,
       targetActorRef: undefined,
-      workObjectRef: product.id,
+      objectRef: product.id,
     };
     const crossing = {
       ...payment,
       id: 'crossing',
-      primaryContextRef: catalogue,
-      steps: [catalogueStep, payment.steps[1]],
+      contextRef: catalogue,
+      scenes: [
+        { ...scene, steps: [catalogueStep] },
+        { id: 'request', title: '申请', steps: [request] },
+      ],
     };
     model.stories = [
       payment,
       {
         ...payment,
         id: 'catalogue',
-        primaryContextRef: catalogue,
-        steps: [catalogueStep],
+        contextRef: catalogue,
+        scenes: [{ ...scene, steps: [catalogueStep] }],
       },
       crossing,
       {
         ...payment,
         id: 'target-only',
-        primaryContextRef: catalogue,
-        steps: [{ ...catalogueStep, targetActorRef: sign.actorRef }],
+        contextRef: catalogue,
+        scenes: [
+          {
+            ...scene,
+            steps: [{ ...catalogueStep, targetActorRef: sign.actorRef }],
+          },
+        ],
       },
-      { ...payment, id: 'primary-only', steps: [catalogueStep] },
+      {
+        ...payment,
+        id: 'primary-only',
+        scenes: [{ ...scene, steps: [catalogueStep] }],
+      },
     ];
     model.relationships.push({
       ...model.relationships[0],
@@ -63,7 +77,6 @@ describe('sliceDocumentByContext', () => {
       relationships: slice.relationships.map(({ id }) => id),
       rules: slice.rules.map(({ id }) => id),
       stories: slice.stories.map(({ id }) => id),
-      readStories: slice.readStories.map(({ id }) => id),
     } satisfies {
       [Key in keyof typeof slice as (typeof slice)[Key] extends unknown[]
         ? Key
@@ -87,10 +100,59 @@ describe('sliceDocumentByContext', () => {
       ],
       rules: ['rule.payment-completed', 'rule.contract-total'],
       stories: ['payment', 'crossing', 'target-only', 'primary-only'],
-      readStories: [],
     });
     expect(slice.stories[1]).toEqual(crossing);
     expect(slice.manifest).toBe(model.manifest);
+  });
+
+  it('retains the authored caller and its occurrence overrides, not private execution instances', () => {
+    const model = createProcurementModel();
+    const payment = createPaymentSource();
+    model.stories = [
+      {
+        type: 'story',
+        id: 'installments',
+        title: '分期付款',
+        inputs: {},
+        scenes: [
+          {
+            id: 'deposit',
+            title: '预付款',
+            steps: [
+              { kind: 'narrative', id: 'terms', text: '先支付定金。' },
+              {
+                kind: 'reference',
+                id: 'first',
+                storyRef: payment.id,
+                bindings: {},
+                overrides: {
+                  steps: { request: { values: { requested_minor_units: 50 } } },
+                },
+              },
+            ],
+          },
+        ],
+      },
+      payment,
+      {
+        type: 'story',
+        id: 'unrelated',
+        title: '未分配',
+        inputs: {},
+        scenes: [
+          {
+            id: 'other',
+            title: '未分配',
+            steps: [{ kind: 'narrative', id: 'other', text: '未分配。' }],
+          },
+        ],
+      },
+    ];
+    const slice = sliceDocumentByContext(model, {
+      contextRef: payment.contextRef,
+    });
+    expect(slice.stories).toEqual([model.stories[0], payment]);
+    expect(slice.stories[0]).toBe(model.stories[0]);
   });
 
   it('lets callers omit rules and stories independently, even without a context', () => {
@@ -99,8 +161,6 @@ describe('sliceDocumentByContext', () => {
     expect(sliceDocumentByContext(model, { includeStories: false })).toEqual({
       ...model,
       stories: [],
-      readStories: [],
-      businessStories: [],
     });
     expect(sliceDocumentByContext(model, { includeRules: false })).toEqual({
       ...model,
@@ -123,26 +183,25 @@ describe('sliceDocumentByContext', () => {
     const other = model.entities.find(
       ({ key }) => key === 'party.buyer-agent',
     )!.id;
-    const payment = createPaymentStory();
     for (let matches = 0; matches < 16; matches++) {
-      const story = {
-        ...payment,
-        primaryContextRef: matches & 1 ? localContext : otherContext,
-        steps: [
-          {
-            ...payment.steps[0],
-            actorRef: other,
-            workObjectRef: other,
-            targetActorRef: undefined,
-          },
-          {
-            ...payment.steps[1],
-            actorRef: matches & 2 ? local : other,
-            workObjectRef: matches & 4 ? local : other,
-            targetActorRef: matches & 8 ? local : undefined,
-          },
-        ],
-      };
+      const story = createPaymentSource();
+      story.contextRef = matches & 1 ? localContext : otherContext;
+      const scene = issueScene(story);
+      const [sign, request] = scene.steps;
+      scene.steps = [
+        {
+          ...sign,
+          actorRef: other,
+          objectRef: other,
+          targetActorRef: undefined,
+        },
+        {
+          ...request,
+          actorRef: matches & 2 ? local : other,
+          objectRef: matches & 4 ? local : other,
+          targetActorRef: matches & 8 ? local : undefined,
+        },
+      ];
       model.stories = [story];
       const slice = sliceDocumentByContext(model, { contextRef: localContext });
       expect(slice.stories, `matching references: ${matches}`).toEqual(

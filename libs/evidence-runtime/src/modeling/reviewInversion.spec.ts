@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { storyCompositions, storySources } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  storyCompositions,
+  storySources,
+} from '@evidence/model-core';
 import { isRecord } from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,
@@ -297,7 +301,7 @@ it('publishes a new cross-contract receipt on the existing socket only after one
   const journey = storyCompositions(saved).find(
     ({ title }) => title === journeyTitle,
   );
-  const proofStory = saved.stories.find(
+  const proofStory = storyExecutionIndex(saved).issueStories.find(
     ({ id }) => id === journey?.roleBindings[0]?.providerStoryId,
   );
   expect(journey).toMatchObject({
@@ -410,7 +414,9 @@ it('reuses the actual provider when the selected comparison row aligns the two r
   expect(editor.snapshot().revision).toBe(before.revision + 1);
   expect(editor.snapshot().checkpoints).toHaveLength(1);
   const { document } = await readWorkspaceSnapshot(root);
-  expect(document.businessStories).toEqual(before.document.businessStories);
+  expect(storyExecutionIndex(document).businessStories).toEqual(
+    storyExecutionIndex(before.document).businessStories,
+  );
   expect(document.relationships).toEqual(
     before.document.relationships.filter(({ id }) => id !== directReceiptRef),
   );

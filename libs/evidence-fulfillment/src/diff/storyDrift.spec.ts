@@ -1,6 +1,7 @@
 import type { AttributeAST, EvidenceEntityAST } from '@evidence/schema';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { diffDomainModels } from '@evidence/model-core';
@@ -9,12 +10,12 @@ import { detectStoryDrift } from './storyDrift.js';
 
 function setup() {
   const before = createProcurementModel();
-  before.stories = [createPaymentStory()];
+  before.stories = [createPaymentSource()];
   const after = structuredClone(before);
   const story = after.stories[0];
-  const sign = story.steps[0];
+  const sign = issueScene(story).steps[0];
   const contract = after.entities.find(
-    (entity) => entity.id === sign.workObjectRef,
+    (entity) => entity.id === sign.objectRef,
   )!;
   return { before, after, story, sign, contract };
 }
@@ -78,9 +79,9 @@ describe('detectStoryDrift', () => {
   it('reports only new diagnostics even when historical issues move or share a reason', () => {
     const { before, after, story, sign } = setup();
     for (const doc of [before, after])
-      doc.stories[0].steps[0].values.old = false;
-    story.steps.reverse();
-    after.stories.unshift({ ...createPaymentStory(), id: 'another' });
+      issueScene(doc.stories[0]).steps[0].values.old = false;
+    issueScene(story).steps.reverse();
+    after.stories.unshift({ ...createPaymentSource(), id: 'another' });
     expect(detectStoryDrift(before, after)).toEqual([]);
     sign.values.new_field = 0;
     const items = detectStoryDrift(before, after);
@@ -159,16 +160,22 @@ describe('detectStoryDrift', () => {
           { id: 'register', workObjectRef: product.id, values: {} },
         ];
         model.stories.push({
-          ...createPaymentStory(),
+          ...createPaymentSource(),
+          contextRef: channelId,
           id: 'branch',
           kind: 'breach_branch',
           forkedFrom: { storyId: story.id, stepId: sign.id },
-          steps: [
-            { ...sign, id: 'offer', workObjectRef: entry.id, values: {} },
+          scenes: [
+            {
+              ...issueScene(story),
+              steps: [
+                { ...sign, id: 'offer', objectRef: entry.id, values: {} },
+              ],
+            },
           ],
         });
       }
-      const step = after.stories[1].steps[0];
+      const step = issueScene(after.stories[1]).steps[0];
       const check = () => detectStoryDrift(before, after);
       expect(check()).toMatchObject([
         {
@@ -191,7 +198,7 @@ describe('detectStoryDrift', () => {
 
   it('checks story expectations against the changed derivation and ignores a consistent edit', () => {
     const { before, after, sign } = setup();
-    before.stories[0].steps[0].expect = sign.expect = {
+    issueScene(before.stories[0]).steps[0].expect = sign.expect = {
       '$.total_minor_units': 200,
     };
     after.rules.find((rule) => rule.kind === 'derivation')!.expression =
@@ -213,7 +220,7 @@ describe('detectStoryDrift', () => {
       const { before, after } = setup();
       if (dependency !== 'basedOn') {
         for (const model of [before, after]) {
-          const confirm = model.stories[0].steps[2];
+          const confirm = issueScene(model.stories[0]).steps[2];
           if (dependency === 'pathParameters') confirm.basedOn = [];
           confirm.pathParameters = {
             requestId: { stepRef: 'payment#request', jsonpath: '$.id' },

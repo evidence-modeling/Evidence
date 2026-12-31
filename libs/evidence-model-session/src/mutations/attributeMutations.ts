@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import {
   type AttributeAST,
   type DomainModelDocument,
@@ -87,7 +88,7 @@ const requireUnreferencedSource = (
       )
         readers.push(`${entity.id}#${operation.name}`);
   }
-  for (const story of model.stories) {
+  for (const story of storyExecutionIndex(model).issueStories) {
     for (const fixture of story.fixtures ?? [])
       if (
         fixture.workObjectRef === entityRef &&

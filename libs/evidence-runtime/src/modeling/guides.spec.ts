@@ -1,6 +1,7 @@
 import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
+  storyExecutionIndex,
   authoredStories,
   buildKeyDataLedger,
   createDomainGraph,
@@ -192,10 +193,12 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
       )
       .map((edge) => edge.targetRef);
   };
-  const reader = document.readStories[0]!.steps[0]!.actorRef;
-  const buyer = document.stories[0]!.steps[0]!.actorRef;
+  const reader =
+    storyExecutionIndex(document).readStories[0]!.steps[0]!.actorRef;
+  const buyer =
+    storyExecutionIndex(document).issueStories[0]!.steps[0]!.actorRef;
   expect(rolesOf('小林')).toEqual(expect.arrayContaining([reader, buyer]));
-  const grant = document.domainStories![0]!.steps[0]!;
+  const grant = storyExecutionIndex(document).domainStories[0]!.steps[0]!;
   expect([reader, buyer]).not.toContain(grant.actingRoleRef);
   expect(document.entities.find((e) => e.id === grant.entityRef)).toMatchObject(
     {
@@ -365,7 +368,8 @@ it('recalculates the shipped order example when only its quantity changes', () =
   if (!program) throw Error('Missing order example.');
   const document = prepareExample(program);
   const story = document.stories[0]!;
-  const sign = story.steps[0]!;
+  const sign = story.scenes[0]!.steps[0]!;
+  if (!('values' in sign)) throw Error('Missing order sample');
   const refs = new References();
   const ref = { kind: 'story' as const, id: refs.issue('story', story.id).id };
   const step = {
@@ -472,7 +476,10 @@ it('TR01/03/07 traces a simulated invoice to the order and keeps the inferred te
     gaps: [],
   });
   const amended = structuredClone(document);
-  amended.stories[0]!.steps[0]!.values.quantity = 4;
+  const sample = amended.stories[0]!.scenes[0]!.steps[0]!;
+  if (!('values' in sample) || !sample.values)
+    throw Error('Missing order sample');
+  sample.values.quantity = 4;
   const [, nextBill, originalPayment] = resolveStoryTraces(amended)[0]!.steps;
   expect(nextBill!.values.due).toMatchObject({ minorUnits: 6000 });
   expect(originalPayment!.values.paid).toMatchObject({ minorUnits: 4500 });
@@ -523,7 +530,7 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
   expect(
     createModelSession({ document }).validate().warnings ?? [],
   ).not.toContainEqual(
-    expect.objectContaining({ path: 'stories[0].steps[0].values' }),
+    expect.objectContaining({ path: 'stories[0].scenes[0].steps[0].values' }),
   );
   expect(story.provenance).toBe('simulation');
   expect(document.assumptions).toMatchObject([

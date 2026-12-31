@@ -33,6 +33,7 @@
     }
   },
   "dependencies": {
+    "@evidence/model-core": "workspace:*",
     "@evidence/model-session": "workspace:*",
     "react": "^19.2.8",
     "tslib": "^2.3.0"

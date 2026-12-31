@@ -22,7 +22,6 @@ function fixture() {
     entities: [],
     relationships: [],
     rules: [],
-    readStories: [],
   };
   const row = {
     testCase: { description: 'A01 fixture' },

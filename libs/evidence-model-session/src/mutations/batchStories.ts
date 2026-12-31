@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import { z } from 'zod';
 import {
   AssumptionSchema,
@@ -8,11 +9,7 @@ import {
 } from '@evidence/schema';
 import { EntityRefSchema } from '@evidence/model-core/host-inputs';
 import { entityIdOf } from './resolveRef.js';
-import {
-  needsCatalogDeletion,
-  readCatalog,
-  saveCatalog,
-} from './authoredCatalog.js';
+import { needsCatalogDeletion, saveCatalog } from './authoredCatalog.js';
 import { fail } from './guards.js';
 import { deleteStory } from './storyMutations.js';
 
@@ -57,9 +54,9 @@ export function editStorySources(
   portable = false,
 ) {
   const { upsert = [], remove = [] } = EditStorySourcesInputSchema.parse(input);
-  const stories = new Map(readCatalog(draft).map((story) => [story.id, story]));
+  const stories = new Map(draft.stories.map((story) => [story.id, story]));
   const edits = new Set<string>();
-  const generated = new Set(draft.storyCatalog?.generated);
+  const generated = new Set(storyExecutionIndex(draft).generated);
   for (const { id } of [...remove, ...upsert]) {
     if (edits.has(id))
       fail('operator.rejected', `同一批次不能多次修改故事「${id}」。`);
@@ -95,19 +92,16 @@ export function deleteStories(
     ...options
   }: z.output<typeof DeleteStoriesInputSchema>,
 ) {
+  const { readStories } = storyExecutionIndex(draft);
   const direct = new Set<string>();
   const cascade = new Set<string>();
   for (const id of storyIds) {
     if (
       needsCatalogDeletion(draft, id) ||
-      draft.readStories.some((s) => s.id === id && !s.fulfillmentStoryRef)
+      readStories.some((s) => s.id === id && !s.fulfillmentStoryRef)
     )
       direct.add(id);
-    else if (
-      draft.stories.some((s) => s.id === id) ||
-      draft.domainStories?.some((s) => s.id === id)
-    )
-      cascade.add(id);
+    else if (draft.stories.some((s) => s.id === id)) cascade.add(id);
     else
       fail('story.notFound', `Unknown story '${id}'`, [], {
         kind: 'story',

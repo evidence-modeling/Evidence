@@ -12,6 +12,7 @@ import {
 import {
   createDomainGraph,
   aggregateTree,
+  storyExecutionIndex,
   storyStepInstanceId,
   projectRehearsalFacts,
   type DomainGraph,
@@ -31,6 +32,7 @@ import {
   expectedStoryRejectionStatus,
   ruleRejectionContract,
   type DomainModelDocument,
+  type DomainStoryAST,
   type Delivery,
   type ParticipantAccess,
   type RuleAST,
@@ -135,7 +137,7 @@ export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
 
 /** Commands get their own calls. Reads illustrate successful resource facts across all entrances. */
 function examplesOf(
-  stories: DomainModelDocument['stories'],
+  stories: readonly DomainStoryAST[],
   flows: readonly BoundStoryFlow[],
   graph: DomainGraph,
 ) {
@@ -250,7 +252,8 @@ export const buildDeliveryRoutes = (
 ): DeliveryRoute[] => {
   const forest = aggregateTree(document, undefined, graph.domainHierarchyOf);
   const aggregateExamples = new Map<string, DeliveryExample[]>();
-  for (const story of document.domainStories ?? []) {
+  const { domainStories, issueStories } = storyExecutionIndex(document);
+  for (const story of domainStories) {
     let examples: ReturnType<typeof rehearseAggregate>;
     try {
       examples = rehearseAggregate(document, story);
@@ -511,7 +514,7 @@ export const buildDeliveryRoutes = (
     },
   );
   const examplesFor = examplesOf(
-    document.stories,
+    issueStories,
     bindStoryFlowsToRoutes(document, routes),
     graph,
   );

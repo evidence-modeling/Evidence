@@ -97,7 +97,6 @@
           bindings: { self: { ref: *order } }
           expression: self.quantity >= 12
       stories: []
-      readStories: []
     checks:
       directSave: true
       firstDraftQuality:

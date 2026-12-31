@@ -9,6 +9,7 @@ import {
   projectRehearsalFacts,
   resolveJourney,
   resolveStory,
+  storyExecutionIndex,
   type DomainGraph,
 } from '@evidence/model-core';
 import {
@@ -116,11 +117,13 @@ function receiptIndex(
   }
   if (flow.type === 'business_story') {
     // Scene replay and graph expansion have different occurrence identities.
-    const model = graph.document;
+    const { businessStories, readStories } = storyExecutionIndex(
+      graph.document,
+    );
     if (
       !flow.assembly ||
-      model.businessStories?.some(({ id }) => id === flow.id) ||
-      model.readStories.some(
+      businessStories.some(({ id }) => id === flow.id) ||
+      readStories.some(
         (read) => read.fulfillmentStoryRef === flow.assembly?.rootStoryRef,
       )
     ) {
@@ -336,12 +339,13 @@ export function reviewRehearsals(
   ]);
   const impactedIds = new Set(impactedFlows.map(({ id }) => id));
   const result: RehearsalFlowChange[] = [];
+  const beforeGenerated = storyExecutionIndex(baseline).generated;
+  const afterGenerated = storyExecutionIndex(current).generated;
   let graphs: { before: DomainGraph; after: DomainGraph } | undefined;
   for (const id of ids) {
     const left = beforeFlows.get(id);
     const right = afterFlows.get(id);
-    if ((right ? current : baseline).storyCatalog?.generated.includes(id))
-      continue;
+    if ((right ? afterGenerated : beforeGenerated).includes(id)) continue;
     const before = beforeReports.get(id);
     const after = afterReports.get(id);
     const failures = failureChanges(

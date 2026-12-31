@@ -6,7 +6,11 @@ import {
   storySources,
 } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
-import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
+import {
+  catalogIds,
+  createCatalogModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import type { Story, StoryContent } from '@evidence/schema';
 import { storyCorrection } from './storyCorrection';
 
@@ -23,7 +27,7 @@ function story(id: string, steps: StoryContent[]): Story {
 
 function fixture() {
   const document = createDesktopStoryFixture();
-  for (const [i, step] of document.stories[0]!.steps.entries()) {
+  for (const [i, step] of issueScene(document.stories[0]!).steps.entries()) {
     step.asOf = `2026-11-10T0${i + 6}:00:00Z`;
   }
   const [original] = authoredStories(document);
@@ -225,6 +229,7 @@ it('protects recorded content even when a simulated caller proposes a correction
   ).document;
   expect(authoredStories(after)).toContainEqual(recorded);
   expect(
-    after.businessStories?.find(({ id }) => id === caller.id)?.scenes[0],
+    storySources(after).businessStories.find(({ id }) => id === caller.id)
+      ?.scenes[0],
   ).toMatchObject({ text: '次日签约' });
 });

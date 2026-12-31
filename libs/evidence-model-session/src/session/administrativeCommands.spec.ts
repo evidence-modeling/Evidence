@@ -1,11 +1,11 @@
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import {
-  applyStoryCatalog,
   authoredStories,
+  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
@@ -16,8 +16,7 @@ import { createModelSession } from './createModelSession.js';
 
 function paymentModel() {
   const document = createRehearsablePaymentModel();
-  applyStoryCatalog(document, authoredStories(document));
-  return { document, story: document.stories[0] };
+  return { document, story: storyExecutionIndex(document).issueStories[0] };
 }
 
 function paymentDispute(storyId: string): DisputePlayback {
@@ -194,7 +193,8 @@ it('only accepts a dispute when an explicit review can corroborate its saved pro
     diagnostics: [{ code: 'operator.rejected' }],
   });
   expect(
-    session.getDocument().stories[0].steps[2].values.paid_minor_units,
+    storyExecutionIndex(session.getDocument()).issueStories[0].steps[2].values
+      .paid_minor_units,
   ).toBe(200);
   expect(apply(session, review).status).toBe('applied');
   expect(session.getDocument().disputes).toEqual([dispute]);
@@ -246,7 +246,7 @@ it('rejects a stale rename preview on a fresh plan and migrates accepted evidenc
 
 it('rejects a term rename with stale wording even though the entity key still resolves', () => {
   const document = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   document.stories.push(story);
   const contract = document.entities.find(
     ({ key }) => key === 'contract.procurement',
@@ -262,7 +262,6 @@ it('rejects a term rename with stale wording even though the entity key still re
     roleBindings: [],
     prerequisiteBindings: [],
   });
-  applyStoryCatalog(document, authoredStories(document));
   const session = createModelSession({ document });
   const command = {
     op: 'rename_ubiquitous_term',
@@ -272,7 +271,9 @@ it('rejects a term rename with stale wording even though the entity key still re
   } as const;
   expect(apply(session, command).status).toBe('applied');
   expect(session.getDocument().stories[0]?.title).toBe('签署采购协议');
-  expect(session.getDocument().businessStories).toMatchObject([
+  expect(
+    storyExecutionIndex(session.getDocument()).businessStories,
+  ).toMatchObject([
     {
       title: '重演采购协议',
       description: '复核采购协议',

@@ -1,8 +1,10 @@
 import { storyCompositions } from '../story/storySourceBusiness.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import {
   equalJsonData,
   type DomainModelDocument,
+  type DomainStoryAST,
   type StoryFixtureAST,
   type StoryProvenance,
   type StoryStepAST,
@@ -291,20 +293,34 @@ function expand(
 export const resolveStory = (model: DomainModelDocument, storyId: string) =>
   expandStory(model, storyId);
 
-const expandStory = (
+function issueStoriesById(model: DomainModelDocument) {
+  const { issueStories } = storyExecutionIndex(model);
+  return new Map(issueStories.map((story) => [story.id, story]));
+}
+
+function expandStory(
   model: DomainModelDocument,
-  storyId: string,
+  story: string | DomainStoryAST,
   fixturesOnly = false,
-) =>
-  expand(
-    storyLineage(
-      new Map(model.stories.map((story) => [story.id, story])),
-      storyId,
-    ),
+) {
+  const stories = issueStoriesById(model);
+  const storyId = typeof story === 'string' ? story : story.id;
+  // The canvas can preview local fixtures before this story joins the graph.
+  if (typeof story !== 'string' && !stories.has(storyId)) {
+    const {
+      forkedFrom: _fork,
+      prerequisites: _prerequisites,
+      ...local
+    } = story;
+    stories.set(storyId, local);
+  }
+  return expand(
+    storyLineage(stories, storyId),
     new Map(model.entities.map((entity) => [entity.id, entity])),
     model.rules,
     fixturesOnly,
   );
+}
 export const resolveJourney = (model: DomainModelDocument, journeyId: string) =>
   expand(
     resolveJourneyLineage(model, journeyId),
@@ -317,8 +333,8 @@ export const resolveStorySteps = (
 ) => resolveStory(model, storyId).steps;
 export const resolveStoryFixtures = (
   model: DomainModelDocument,
-  storyId: string,
-) => expandStory(model, storyId, true).fixtures;
+  story: string | DomainStoryAST,
+) => expandStory(model, story, true).fixtures;
 
 const unique = (values: (string | undefined)[]): string[] =>
   [
@@ -392,7 +408,7 @@ export function resolveStoryTraces(
   report?: Pick<FmCheckReport, 'gaps'>,
   domainGraph = createDomainGraph(model),
 ): FlowScenarioTrace[] {
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
+  const stories = issueStoriesById(model);
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   const stepGaps = indexAuthoredTraceGaps(domainGraph, report);
   const ordered = [...stories.values()].sort((a, b) =>

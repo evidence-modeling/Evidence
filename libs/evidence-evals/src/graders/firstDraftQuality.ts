@@ -1,6 +1,11 @@
+import { probePrefix } from './sourceSteps.js';
 import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
-import { createDomainGraph, type DomainGraph } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  storyExecutionIndex,
+  type DomainGraph,
+} from '@evidence/model-core';
 import {
   isContextEntity,
   isContractEntity,
@@ -217,17 +222,11 @@ function repairPriceReplays(
       )
         continue;
       // Vary a submitted parts fee, not the derived result or later payment.
-      const steps = story.steps.slice(0, lastBill.position + 1);
-      steps[position] = {
-        ...step,
-        values: { ...step.values, [name]: cny(4700) },
-      };
-      const changed = replay({
-        ...draft,
-        stories: draft.stories.map((other) =>
-          other === story ? { ...story, steps } : other,
-        ),
-      });
+      const changed = replay(
+        probePrefix(draft, story.id, lastBill.stepId, step.id, {
+          values: { ...step.values, [name]: cny(4700) },
+        }),
+      );
       if (
         bills.some(
           (bill) =>
@@ -252,8 +251,12 @@ function ordinaryRepairFindings(
   draft: DomainModelDocument,
 ): DraftCheck[] {
   const graph = createDomainGraph(draft);
-  const previousStories = new Set(before.stories.map(({ id }) => id));
-  const newStories = draft.stories.filter(({ id }) => !previousStories.has(id));
+  const previousStories = new Set(
+    storyExecutionIndex(before).issueStories.map(({ id }) => id),
+  );
+  const newStories = storyExecutionIndex(draft).issueStories.filter(
+    ({ id }) => !previousStories.has(id),
+  );
   const [story] = newStories;
   const mainline = newStories.length === 1 && story?.kind === 'primary';
   const contract =
@@ -327,7 +330,9 @@ function ordinaryRepairFindings(
       checkId: 'firstDraftRepairPrice',
       path: 'finalDocument',
       findings:
-        story && repairPriceReplays(draft, story, graph)
+        story &&
+        draft.stories.some((source) => source.id === story.id) &&
+        repairPriceReplays(draft, story, graph)
           ? []
           : [
               {

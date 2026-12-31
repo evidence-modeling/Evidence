@@ -306,10 +306,16 @@ it('accepts an additive deposit contract and blocks new required caller fields',
     valueType: 'string',
     required: true,
   });
-  for (const step of model.stories
-    .flatMap((s) => s.steps)
-    .filter((s) => s.workObjectRef === confirmation.id))
-    step.values.reference = 'now required';
+  for (const story of model.stories)
+    for (const scene of story.scenes)
+      for (const step of scene.steps)
+        if (
+          step.kind === 'operation' &&
+          step.objectRef === confirmation.id &&
+          'values' in step &&
+          step.values
+        )
+          step.values.reference = 'now required';
   const broken = path.join(root, 'breaking');
   mkdirSync(broken);
   await initializeWorkspace(broken, model);

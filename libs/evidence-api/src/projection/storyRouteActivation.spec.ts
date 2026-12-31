@@ -2,7 +2,11 @@ import { expect, it } from 'vitest';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDeliveryRoutes } from './routes.js';
 import { resolveEffectiveRoutes } from './storyRouteActivation.js';
-import { createCatalogModel, catalogIds } from '@evidence/model-core/testing';
+import {
+  createCatalogModel,
+  catalogIds,
+  issueScene,
+} from '@evidence/model-core/testing';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 
 it('keeps both caller identities on a route shared by two calls to the same story', () => {
@@ -153,7 +157,7 @@ it('only publishes actions of living stories and never suggests dormant resource
   expect(
     original.effectiveRoutes.every((r) => r.activatedByStories?.length),
   ).toBe(true);
-  model.readStories = [];
+  model.stories = model.stories.filter(({ id }) => id === 'payment');
   const writes = resolveEffectiveRoutes(model, candidates);
   expect(
     writes.effectiveRoutes
@@ -161,8 +165,9 @@ it('only publishes actions of living stories and never suggests dormant resource
       .map((r) => r.id)
       .sort(),
   ).toEqual(
-    model.stories[0]!.steps.slice(0, 2)
-      .map((s) => `route.read.${s.workObjectRef}`)
+    issueScene(model.stories[0]!)
+      .steps.slice(0, 2)
+      .map((s) => `route.read.${s.objectRef}`)
       .sort(),
   );
   expect(
@@ -198,29 +203,31 @@ it('does not activate missing, broader or denial-only access, even on an otherwi
   const model = createCatalogModel({
     publisher: [{ operation: 'read', scope: 'own', roleRefs: [admin] }],
   });
-  const story = model.domainStories![0]!;
+  const scene = model.stories[0]!.scenes[0]!;
   const read = {
+    kind: 'operation' as const,
     id: 'detail',
-    operation: 'read' as const,
-    actingRoleRef: admin,
-    entityRef: publisher,
-    targetStepRef: 'new',
-    values: {},
+    activity: 'detail',
+    operation: { action: 'read', cardinality: 'one' } as const,
+    actorRef: admin,
+    objectRef: publisher,
+    targetRef: 'new',
+    scope: 'authorized' as const,
   };
   const candidates = buildDeliveryRoutes(model);
   for (const step of [
     { ...read, scope: 'public' as const },
-    { ...read, scope: 'authorized' as const },
-    { ...read, scope: 'own' as const, actingRoleRef: ops },
+    read,
+    { ...read, scope: 'own' as const, actorRef: ops },
     { ...read, expect: { '$.status': 403 } },
     {
       ...read,
-      operation: 'list' as const,
-      targetStepRef: undefined,
+      operation: { action: 'read', cardinality: 'many' } as const,
+      targetRef: undefined,
       scope: 'public' as const,
     },
   ]) {
-    story.steps = [story.steps[0]!, step];
+    scene.steps = [scene.steps[0]!, step];
     const result = resolveEffectiveRoutes(model, candidates);
     expect(result.effectiveRoutes.map((r) => r.id)).toEqual([
       `route.create.${publisher}`,
@@ -237,33 +244,42 @@ it('does not activate missing, broader or denial-only access, even on an otherwi
 it('blocks conflicting grants and leaves explicit query sources intact', () => {
   const model = createAcceptanceModel();
   const candidates = buildDeliveryRoutes(model);
-  const base = model.readStories[0]!;
-  const step = base.steps.find((s) => s.sourceStepRef === 'payment#confirmed')!;
+  const base = model.stories.find((s) => s.id === 'read.payment')!;
+  const scene = base.scenes[0]!;
+  const step = scene.steps.find(
+    (s) => 'targetRef' in s && s.targetRef === 'payment#confirmed',
+  )!;
+  if (!('scope' in step)) throw Error('Missing query');
   const one = {
     ...base,
     id: 'read.one',
     origin: 'authored' as const,
-    steps: [{ ...step, sequence: 1 }],
+    scenes: [{ ...scene, steps: [{ ...step, sequence: 1 }] }],
   };
-  model.readStories = [one];
+  model.stories = [model.stories[0]!, one];
   const first = resolveEffectiveRoutes(model, candidates);
   const route = first.effectiveRoutes.find(
-    (r) => r.id === `route.read.${step.targetEntityRef}`,
+    (r) => r.id === `route.read.${step.objectRef}`,
   )!;
   expect(route.allowedPartyRoleRefs).toEqual([step.actorRef]);
   const other = candidates
     .find((r) => r.id === route.id)!
     .allowedPartyRoleRefs.find((id) => id !== step.actorRef)!;
   expect(other).toBeTruthy();
-  model.readStories.push({
+  model.stories.push({
     ...one,
     id: 'read.two',
-    steps: [
+    scenes: [
       {
-        ...step,
-        sequence: 1,
-        actorRef: other,
-        deniedActorRefs: [step.actorRef],
+        ...scene,
+        steps: [
+          {
+            ...step,
+            sequence: 1,
+            actorRef: other,
+            deniedActorRefs: [step.actorRef],
+          },
+        ],
       },
     ],
   });
@@ -272,7 +288,7 @@ it('blocks conflicting grants and leaves explicit query sources intact', () => {
   expect(result.diagnostics).toContainEqual(
     expect.objectContaining({ code: 'API_READ_ROLE_CONFLICT' }),
   );
-  expect(model.readStories).toEqual([
+  expect(model.stories.slice(1)).toEqual([
     one,
     expect.objectContaining({ id: 'read.two' }),
   ]);
@@ -282,45 +298,56 @@ it('retains per-scene sources and author-only ETag reads without publishing unus
   const model = createCatalogModel({
     publisher: [{ operation: 'read', scope: 'public' }],
   });
-  const publish = model.domainStories![0]!;
+  const publish = model.stories[0]!;
   const { context, publisher, admin, ops } = catalogIds;
-  model.domainStories!.push({
-    type: 'domain_story',
-    id: 'browse',
-    title: '了解专栏',
-    contextRef: context,
-    rootEntityRef: publisher,
-    inputs: [{ id: 'column', entityRef: publisher }],
-    steps: [
-      {
-        id: 'intro',
-        actorSlot: 'primary',
-        operation: 'read',
-        actingRoleRef: ops,
-        entityRef: publisher,
-        targetStepRef: 'input.column',
-        scope: 'public',
-        values: {},
-      },
-    ],
-  });
-  model.businessStories = [
+  model.stories.push(
     {
-      type: 'business_story',
+      type: 'story',
+      id: 'browse',
+      title: '了解专栏',
+      contextRef: context,
+      rootEntityRef: publisher,
+      inputs: { column: publisher },
+      scenes: [
+        {
+          id: 'main',
+          title: '了解专栏',
+          steps: [
+            {
+              id: 'intro',
+              kind: 'operation',
+              activity: 'intro',
+              actorSlot: 'primary',
+              operation: { action: 'read', cardinality: 'one' },
+              actorRef: ops,
+              objectRef: publisher,
+              targetRef: 'input.column',
+              scope: 'public',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
       id: 'preview',
       title: '两次阅读',
       inputs: { first: publisher, second: publisher },
       provenance: 'simulation',
       scenes: ['first', 'second'].map((id) => ({
         id,
-        sectionId: id,
         title: id,
-        kind: 'domain' as const,
-        storyRef: 'browse',
-        bindings: { column: `input.${id}` },
+        steps: [
+          {
+            id,
+            kind: 'reference' as const,
+            storyRef: 'browse',
+            bindings: { column: `input.${id}` },
+          },
+        ],
       })),
     },
-  ];
+  );
   const { effectiveRoutes, diagnostics } = resolveEffectiveRoutes(
     model,
     buildDeliveryRoutes(model),

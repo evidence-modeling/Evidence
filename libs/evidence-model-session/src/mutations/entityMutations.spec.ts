@@ -1,6 +1,7 @@
 import {
   sharedSigningChannelModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
@@ -547,13 +548,10 @@ describe('structural entity edits', () => {
       kind: 'party',
     });
     document.stories.push({
-      type: 'story',
+      ...createPaymentSource(),
       id: 'service',
       title: '创建服务',
-      kind: 'primary',
-      primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
       fixtures: [{ id: 'create', workObjectRef: id, values: {} }],
-      steps: createPaymentStory().steps,
     });
     expect(strictValidateDomainModel(document).issues).toEqual([]);
     const before = structuredClone(document);
@@ -889,15 +887,17 @@ describe('renameEntityMutator', () => {
 
   it('retains the root contract capture after a business key rename', () => {
     const model = base();
-    const story = createPaymentStory();
-    const [signed, requested] = story.steps;
+    const story = createPaymentSource();
+    const [signed, requested] = issueScene(story).steps;
     const contract = { stepRef: signed!.id, jsonpath: '$.id' };
     requested!.pathParameters = { contractId: contract };
     model.stories.push(story);
     renameEntityMutator(model, {
-      entityId: signed!.workObjectRef,
+      entityId: signed!.objectRef,
       key: 'contract.membership',
     });
-    expect(requested!.pathParameters).toEqual({ contractId: contract });
+    expect(issueScene(model.stories[0]!).steps[1]!.pathParameters).toEqual({
+      contractId: contract,
+    });
   });
 });

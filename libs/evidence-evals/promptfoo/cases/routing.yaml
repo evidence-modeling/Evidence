@@ -185,7 +185,6 @@
       relationships: []
       rules: []
       stories: []
-      readStories: []
     selection:
       kind: entities
       primaryId: *paymentConfirmation

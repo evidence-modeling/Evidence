@@ -3,6 +3,7 @@ import {
   escapeJsonPointerSegment,
   type DomainModelDocument,
 } from '@evidence/schema';
+import { storyExecutionIndex } from '@evidence/model-core';
 import type { AcceptancePlanStep } from '../acceptancePlanSchema.js';
 import { interactionId } from './interactionContract.js';
 import type { Interaction } from './interactionSpec.js';
@@ -25,12 +26,11 @@ export function compileInteractions(
   model: DomainModelDocument,
   data: Omit<ImplementationSlice['data'], 'interactions'>,
 ): Interaction[] {
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
+  const { issueStories, readStories, domainStories } =
+    storyExecutionIndex(model);
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
   const otherStories = new Map(
-    [...model.readStories, ...(model.domainStories ?? [])].map((story) => [
-      story.id,
-      story.steps,
-    ]),
+    [...readStories, ...domainStories].map((story) => [story.id, story.steps]),
   );
   const operations = new Map(
     data.operations.map((route) => [route.routeId, route]),

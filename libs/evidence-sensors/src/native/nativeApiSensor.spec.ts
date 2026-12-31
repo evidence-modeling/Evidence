@@ -4,6 +4,7 @@ import { readModelRoot } from '@evidence/model-io';
 import { fileURLToPath } from 'node:url';
 import { checkNativeApiSensor } from './nativeApiSensor.js';
 import { runNativeSensors } from './nativeSensors.js';
+import { issueScene } from '@evidence/model-core/testing';
 import { finalizeSensorReport } from '@evidence/model-core';
 
 import { createAcceptanceModel } from '@evidence/api/testing';
@@ -33,56 +34,76 @@ const model = async (active = true) => {
       title: '付款',
       kind: 'primary',
       type: 'story',
-      primaryContextRef: route.contextRef,
-      steps: [
-        'contract.product-procurement',
-        'request.payment',
-        'confirmation.payment',
-      ].map((key, index) => {
-        const write = writes.find((r) => r.entityKey === key)!;
-        return {
-          id: `step-${index}`,
-          sequence: index + 1,
-          actorRef: write.allowedPartyRoleRefs[0]!,
-          workObjectRef: write.entityRef,
-          activity: write.summary,
-          basedOn: index ? [`step-${index - 1}`] : [],
-          asOf: '2026-01-01T00:00:00Z',
-          values: (
-            {
-              0: {
-                quantity: 1,
-                total_minor_units: 100,
-              },
-              1: {
-                expired_at: '2026-01-02T00:00:00Z',
-                requested_minor_units: 100,
-                request_number: 'A',
-              },
-              2: {
-                paid_minor_units: 100,
-                request_number: 'A',
-                payment_number: 'P',
-              },
-            } as Record<number, Record<string, unknown>>
-          )[index]!,
-        };
-      }),
+      contextRef: route.contextRef,
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '付款',
+          steps: [
+            'contract.product-procurement',
+            'request.payment',
+            'confirmation.payment',
+          ].map((key, index) => {
+            const write = writes.find((r) => r.entityKey === key)!;
+            return {
+              id: `step-${index}`,
+              sequence: index + 1,
+              actorRef: write.allowedPartyRoleRefs[0]!,
+              kind: 'operation' as const,
+              operation: { action: 'create' as const },
+              objectRef: write.entityRef,
+              activity: write.summary,
+              basedOn: index ? [`step-${index - 1}`] : [],
+              asOf: '2026-01-01T00:00:00Z',
+              values: (
+                {
+                  0: {
+                    quantity: 1,
+                    total_minor_units: 100,
+                  },
+                  1: {
+                    expired_at: '2026-01-02T00:00:00Z',
+                    requested_minor_units: 100,
+                    request_number: 'A',
+                  },
+                  2: {
+                    paid_minor_units: 100,
+                    request_number: 'A',
+                    payment_number: 'P',
+                  },
+                } as Record<number, Record<string, unknown>>
+              )[index]!,
+            };
+          }),
+        },
+      ],
     });
-    document.readStories.push({
+    document.stories.push({
       prerequisites: [{ storyId: 'payment' }],
-      type: 'read_story',
+      type: 'story',
+      inputs: {},
       origin: 'authored',
-      primaryContextRef: route.contextRef,
+      contextRef: route.contextRef,
       id: 'read.payment',
       title: '付款确认',
-      steps: [
+      scenes: [
         {
-          id: 'read',
-          sequence: 1,
-          actorRef: route.allowedPartyRoleRefs[0]!,
-          targetEntityRef: route.entityRef,
-          readKind: 'canonical_detail',
+          id: 'main',
+          title: '付款确认',
+          steps: [
+            {
+              id: 'read',
+              sequence: 1,
+              actorRef: route.allowedPartyRoleRefs[0]!,
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              activity: 'read',
+              scope: 'authorized',
+              objectRef: route.entityRef,
+              readKind: 'canonical_detail',
+            },
+          ],
         },
       ],
     });
@@ -132,7 +153,8 @@ describe('API sensor', () => {
       },
     });
     const currentDocument = structuredClone(baseDocument);
-    currentDocument.stories[0]!.steps[2]!.values['total_amount'] = 42;
+    issueScene(currentDocument.stories[0]!).steps[2]!.values['total_amount'] =
+      42;
     currentDocument.rules = currentDocument.rules.filter(
       (rule) => rule.id !== 'rule.total-amount',
     );
@@ -177,7 +199,7 @@ describe('API sensor', () => {
   it('keeps a stable baseline when reporting breaking changes', async () => {
     const before = await model();
     const { document: after } = createModelSession({
-      document: { ...before, readStories: [], stories: [] },
+      document: { ...before, stories: [] },
     }).dispatch({
       operator: 'delete_entities',
       input: {

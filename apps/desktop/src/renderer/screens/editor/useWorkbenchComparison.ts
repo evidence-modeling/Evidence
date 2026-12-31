@@ -151,7 +151,7 @@ export function useWorkbenchComparison({
     isContextEntity(state.graph.getEntity(lifecycleContext))
       ? lifecycleContext
       : selectedContext &&
-          state.document.domainStories?.some(
+          sources.domainStories.some(
             ({ contextRef }) => contextRef === selectedContext,
           )
         ? selectedContext

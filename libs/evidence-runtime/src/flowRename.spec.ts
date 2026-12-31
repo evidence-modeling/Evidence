@@ -9,6 +9,8 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
+  migrateExecutionStories,
+  storyExecutionIndex,
   replaceStoryCompositions,
   storyStepInstanceId,
   strictValidateDomainModel,
@@ -21,37 +23,39 @@ function fixture() {
   const base = createPaymentStory();
   const [sign, request, confirm] = base.steps;
   const title = '财务演练';
-  document.stories = [
-    { ...base, id: 'signing', steps: [sign!] },
-    {
-      ...base,
-      id: 'requests',
-      title,
-      prerequisites: [{ storyId: 'signing' }],
-      steps: [
-        {
-          ...request!,
-          basedOn: ['signing#sign'],
-          narration: '保留 requests#request 原文',
-        },
-      ],
-    },
-    {
-      ...base,
-      id: 'payments',
-      prerequisites: [{ storyId: 'requests' }],
-      steps: [{ ...confirm!, basedOn: ['requests#request', 'signing#sign'] }],
-    },
-    {
-      ...base,
-      id: 'after-deadline',
-      kind: 'breach_branch',
-      forkedFrom: { storyId: 'requests', stepId: 'request' },
-      steps: [
-        { ...confirm!, id: 'late-confirm', basedOn: ['requests#request'] },
-      ],
-    },
-  ];
+  document.stories = migrateExecutionStories(document, {
+    stories: [
+      { ...base, id: 'signing', steps: [sign!] },
+      {
+        ...base,
+        id: 'requests',
+        title,
+        prerequisites: [{ storyId: 'signing' }],
+        steps: [
+          {
+            ...request!,
+            basedOn: ['signing#sign'],
+            narration: '保留 requests#request 原文',
+          },
+        ],
+      },
+      {
+        ...base,
+        id: 'payments',
+        prerequisites: [{ storyId: 'requests' }],
+        steps: [{ ...confirm!, basedOn: ['requests#request', 'signing#sign'] }],
+      },
+      {
+        ...base,
+        id: 'after-deadline',
+        kind: 'breach_branch',
+        forkedFrom: { storyId: 'requests', stepId: 'request' },
+        steps: [
+          { ...confirm!, id: 'late-confirm', basedOn: ['requests#request'] },
+        ],
+      },
+    ],
+  });
   replaceStoryCompositions(document, [
     {
       type: 'journey',
@@ -92,15 +96,19 @@ function fixture() {
       },
     ],
   };
-  document.readStories = [
-    read,
-    {
-      ...read,
-      id: 'read-finance',
-      prerequisites: [{ storyId: 'finance' }],
-      steps: [{ ...read.steps[0]!, sourceStepRef: undefined }],
-    },
-  ];
+  document.stories.push(
+    ...migrateExecutionStories(document, {
+      readStories: [
+        read,
+        {
+          ...read,
+          id: 'read-finance',
+          prerequisites: [{ storyId: 'finance' }],
+          steps: [{ ...read.steps[0]!, sourceStepRef: undefined }],
+        },
+      ],
+    }),
+  );
   return document;
 }
 
@@ -134,7 +142,7 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
       });
       expect(editor.snapshot()).toEqual(initial);
       const sourcePath = (id: string) =>
-        `/storyCatalog/sources/${initial.document.storyCatalog!.sources.findIndex((s) => s.id === id)}`;
+        `/stories/${initial.document.stories.findIndex((s) => s.id === id)}`;
       expect(changes.map(({ path }) => path).sort()).toEqual(
         [
           `${sourcePath('requests')}/id`,
@@ -202,15 +210,21 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
       try {
         const { document: saved } = reopened.snapshot();
         expect(
-          saved.stories.find(({ id }) => id === 'finance-requests')?.steps[0]
-            ?.narration,
+          storyExecutionIndex(saved).issueStories.find(
+            ({ id }) => id === 'finance-requests',
+          )?.steps[0]?.narration,
         ).toBe('保留 requests#request 原文');
         expect(
-          saved.readStories.find(({ id }) => id === 'read-request')?.steps[0],
+          storyExecutionIndex(saved).readStories.find(
+            ({ id }) => id === 'read-request',
+          )?.steps[0],
         ).toMatchObject({
           sourceStepRef: 'finance-requests#request',
-          actorRef: document.readStories[0]!.steps[0]!.actorRef,
-          deniedActorRefs: document.readStories[0]!.steps[0]!.deniedActorRefs,
+          actorRef:
+            storyExecutionIndex(document).readStories[0]!.steps[0]!.actorRef,
+          deniedActorRefs:
+            storyExecutionIndex(document).readStories[0]!.steps[0]!
+              .deniedActorRefs,
         });
         expect(strictValidateDomainModel(saved).issues).toEqual([]);
       } finally {

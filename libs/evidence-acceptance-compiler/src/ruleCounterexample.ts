@@ -1,6 +1,6 @@
 import { problemAssertions } from './problemAssertions.js';
 import {
-  storySources,
+  storyExecutionIndex,
   storyTarget,
   type StoryExecutionPlan,
   type StoryExecutionRow,
@@ -37,7 +37,7 @@ export function ruleCases(
     const rejection = ruleRejectionContract(kind);
     if (!rejection || !counterexamples) return [];
     return counterexamples.map((example) => {
-      sources ??= storySources(model);
+      sources ??= storyExecutionIndex(model).sources;
       const target = storyTarget(
         model,
         example.storyId,

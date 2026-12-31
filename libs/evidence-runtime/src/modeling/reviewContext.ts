@@ -1,4 +1,5 @@
 import {
+  storyExecutionIndex,
   analyzeStoryFlows,
   createDomainGraph,
   createStoryIndex,
@@ -179,7 +180,8 @@ export function resolveReviewContext(
     }
     return rules;
   };
-  const story = (id: string) => document.stories.find((item) => item.id === id);
+  const story = (id: string) =>
+    storyExecutionIndex(document).issueStories.find((item) => item.id === id);
   const briefFlow = (item: FlowScenarioTrace) => ({
     id: item.flowId,
     title: short(item.flowTitle),

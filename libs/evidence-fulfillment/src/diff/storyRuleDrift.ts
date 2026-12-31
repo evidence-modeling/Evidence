@@ -1,6 +1,7 @@
 import {
   canonicalStepRef,
   type DomainModelDocument,
+  type DomainStoryAST,
   equalJsonData,
 } from '@evidence/schema';
 import {
@@ -9,7 +10,10 @@ import {
 } from '../scenario/scenarioStudio.js';
 
 /** Compare actual derivation results with authored expectations, including inherited inputs. */
-export function derivationDiagnostics(model: DomainModelDocument) {
+export function derivationDiagnostics(
+  model: DomainModelDocument,
+  issueStories: readonly DomainStoryAST[],
+) {
   const targets = new Map(
     model.rules.flatMap((rule) =>
       rule.kind === 'derivation' && rule.target
@@ -20,7 +24,7 @@ export function derivationDiagnostics(model: DomainModelDocument) {
   const entities = new Set(
     [...targets.values()].map((target) => target.entityRef),
   );
-  return model.stories.flatMap((story) => {
+  return issueStories.flatMap((story) => {
     if (!story.steps.some((step) => entities.has(step.workObjectRef)))
       return [];
     let evaluations: readonly ScenarioEvaluation[];

@@ -1,7 +1,6 @@
 import { FlowNavigatorRail } from '@evidence/desktop-feature-story';
 import type { SourceStories } from './useSourceStories';
 import type { EditorSurfaces } from './useEditorSurfaces';
-import type { EditorSessionState } from '../../state/useEditorSession';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { WorkbenchTriage } from './useWorkbenchTriage';
 import type { WorkbenchSearch } from './useWorkbenchSearch';
@@ -17,7 +16,6 @@ import type { WorkbenchStoryActions } from './useWorkbenchStoryActions';
 export function EditorNavigator({
   sources,
   surfaces,
-  state,
   annotations,
   triage,
   search,
@@ -32,7 +30,6 @@ export function EditorNavigator({
 }: {
   sources: SourceStories;
   surfaces: EditorSurfaces;
-  state: EditorSessionState;
   annotations: WorkbenchReading;
   triage: WorkbenchTriage;
   search: WorkbenchSearch;
@@ -84,11 +81,11 @@ export function EditorNavigator({
           flowProgress={debug.flowProgress}
           terminalWorkObjectRefs={triage.terminalWorkObjectRefs}
           coverage={hub.currentAnalysis?.storyFlows}
-          stories={state.document.stories}
+          stories={sources.issueStories}
           journeys={triage.journeys}
           contextLabels={triage.contextLabels}
           contextKinds={triage.contextKinds}
-          domainStories={state.document.domainStories}
+          domainStories={sources.domainStories}
           supportingServices={search.supportingServices}
           onOpenSupportingCredential={(serviceId, credentialId) =>
             search.setSupportSource({ serviceId, credentialId })

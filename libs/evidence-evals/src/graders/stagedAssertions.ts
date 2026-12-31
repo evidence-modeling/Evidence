@@ -5,6 +5,7 @@ import {
 } from '@evidence/api/delivery';
 import {
   createDomainGraph,
+  storyExecutionIndex,
   indexStoryReview,
   projectDisputeEvidenceChain,
   indexAggregateOwnerParties,
@@ -78,8 +79,9 @@ export function stagedIssues(
       if (!prior || !isDeepStrictEqual(prior, graph.getRule(id)))
         issues.push('sharedSubject: changed rule ' + id);
     }
-    for (const story of before.stories) {
-      const current = document.stories.find((s) => s.id === story.id);
+    const { issueStories } = storyExecutionIndex(document);
+    for (const story of storyExecutionIndex(before).issueStories) {
+      const current = issueStories.find((s) => s.id === story.id);
       for (const step of story.steps) {
         const saved = current?.steps.find((s) => s.id === step.id);
         for (const field of preserveFields) {
@@ -102,8 +104,8 @@ export function stagedIssues(
     }
     if (preserveClock) {
       const clock = (doc: DomainModelDocument) =>
-        doc.stories
-          .find((s) => s.id === preserveClock.storyId)
+        storyExecutionIndex(doc)
+          .issueStories.find((s) => s.id === preserveClock.storyId)
           ?.steps.find((t) => t.id === preserveClock.stepId)?.asOf;
       const old = clock(before),
         updated = clock(document);
@@ -157,7 +159,7 @@ export function stagedIssues(
           (journey) =>
             journey.rootStoryId === variationOf &&
             journey.roleBindings.some((binding) =>
-              document.stories.some(
+              storyExecutionIndex(document).issueStories.some(
                 (story) =>
                   story.id === binding.providerStoryId &&
                   story.tags?.includes(`variation:${variationOf}`) &&
@@ -210,7 +212,9 @@ export function stagedIssues(
     const context = byKey(contextKey);
     const root = byKey(rootKey);
     const writer = byKey(writerKey);
-    const story = document.domainStories?.find(({ id }) => id === storyId);
+    const story = storyExecutionIndex(document).domainStories.find(
+      ({ id }) => id === storyId,
+    );
     const tradingEvidence = (model: DomainModelDocument) =>
       model.entities.filter(
         (entity) =>
@@ -292,18 +296,21 @@ export function stagedIssues(
       checks.readDenial;
     const reader = ids.get(readerKey);
     const denied = ids.get(deniedKey);
-    const query = document.readStories.find(({ id }) => id === storyId);
+    const query = storyExecutionIndex(document).readStories.find(
+      ({ id }) => id === storyId,
+    );
     const step = query?.steps[0];
     if (
       !reader ||
       !denied ||
       !query ||
       query.origin !== 'authored' ||
+      query.fulfillmentStoryRef !== undefined ||
       query.steps.length !== 1 ||
       step?.readKind !== 'canonical_detail' ||
       !isDeepStrictEqual(before, {
         ...document,
-        readStories: document.readStories.filter((item) => item !== query),
+        stories: document.stories.filter((item) => item.id !== storyId),
       }) ||
       !resolveEffectiveRoutes(
         document,

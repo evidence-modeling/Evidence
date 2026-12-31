@@ -8,6 +8,7 @@ import {
 } from '@evidence/canvas-interaction';
 import {
   resolveStorySteps,
+  storyExecutionIndex,
   resolveJourney,
   type FlowScenarioTrace,
   type DomainGraph,
@@ -37,7 +38,8 @@ export function useFlowHighlight({
         ({ flowId, traceDigest }) =>
           flowId === local.flowId && traceDigest === local.traceDigest,
       ) ?? local;
-    const story = document.stories.find((s) => s.id === selectedFlowId);
+    const { issueStories, businessStories } = storyExecutionIndex(document);
+    const story = issueStories.find((s) => s.id === selectedFlowId);
     if (story)
       return {
         story,
@@ -46,10 +48,8 @@ export function useFlowHighlight({
         localOnly: true,
       };
     if (trace.journey) {
-      const journey = document.businessStories?.find(
-        ({ id }) => id === selectedFlowId,
-      );
-      const root = document.stories.find(
+      const journey = businessStories.find(({ id }) => id === selectedFlowId);
+      const root = issueStories.find(
         ({ id }) => id === journey?.assembly?.rootStoryRef,
       );
       if (journey && root)

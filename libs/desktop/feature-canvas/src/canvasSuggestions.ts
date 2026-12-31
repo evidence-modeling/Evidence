@@ -265,13 +265,7 @@ function scopedActionsFor(
     return spatial.slice(0, 2);
   }
   const model = graph.document;
-  if (
-    model.entities.length > 0 &&
-    !model.stories.length &&
-    !model.readStories.length &&
-    !model.domainStories?.length &&
-    !model.businessStories?.length
-  )
+  if (model.entities.length > 0 && !model.stories.length)
     return [
       {
         title: '根据当前骨架起草故事',

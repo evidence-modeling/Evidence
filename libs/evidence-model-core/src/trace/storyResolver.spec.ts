@@ -1,8 +1,11 @@
+import type { StoryContent } from '@evidence/schema';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import {
+  createPaymentSource,
   createPaymentStory,
   createProcurementModel,
   createRehearsablePaymentModel,
+  issueScene,
 } from '../testing/modelFixture.js';
 import { storyBusinessEvidenceErrors } from '../validation/storyBusinessEvidence.js';
 import {
@@ -13,16 +16,20 @@ import {
   resolveStory,
 } from './storyResolver.js';
 
+function paymentScenes(...steps: StoryContent[]) {
+  return [{ id: 'main', title: '付款', steps }];
+}
+
 it('TR09 traces equal amounts by causal order, refusing ties and future evidence', () => {
   const model = createRehearsablePaymentModel();
-  const story = model.stories[0]!;
-  const [signed, request] = story.steps;
+  const scene = issueScene(model.stories[0]!);
+  const [signed, request] = scene.steps;
   const due = model.entities
-    .find((entity) => entity.id === request!.workObjectRef)!
+    .find((entity) => entity.id === request!.objectRef)!
     .attributes!.find((field) => field.name === 'requested_minor_units')!;
   due.source = {
     kind: 'reference',
-    entityRef: signed!.workObjectRef,
+    entityRef: signed!.objectRef,
     attribute: 'total_minor_units',
   };
   delete request!.values[due.name];
@@ -32,7 +39,7 @@ it('TR09 traces equal amounts by causal order, refusing ties and future evidence
     id: 'another',
     values: { ...signed!.values, id: 'order-2' },
   };
-  story.steps = [signed!, another, request!];
+  scene.steps = [signed!, another, request!];
   request!.sequence = 3;
   request!.basedOn = [another.id];
   const invoice = () => resolveStoryTraces(model)[0]!.steps[2]!;
@@ -58,11 +65,12 @@ it('TR09 traces equal amounts by causal order, refusing ties and future evidence
 
 it('resolves prerequisite and fork visits with their source and keeps only one instance per alias', () => {
   const model = createProcurementModel();
-  const primary = createPaymentStory();
+  const primary = createPaymentSource();
+  const { steps } = issueScene(primary);
   const dependency = {
     ...primary,
     id: 'external',
-    steps: primary.steps.slice(0, 1),
+    scenes: paymentScenes(steps[0]!),
   };
   model.stories.push(primary, dependency);
   model.stories.push({
@@ -70,12 +78,14 @@ it('resolves prerequisite and fork visits with their source and keeps only one i
     kind: 'breach_branch',
     id: 'late',
     title: '逾期',
-    primaryContextRef: primary.primaryContextRef,
+    contextRef: primary.contextRef,
+    inputs: {},
     prerequisites: [{ storyId: dependency.id, alias: 'approval' }],
     forkedFrom: { storyId: primary.id, stepId: 'request' },
-    steps: [
-      { ...primary.steps[2]!, basedOn: ['payment#request', 'approval#sign'] },
-    ],
+    scenes: paymentScenes({
+      ...steps[2]!,
+      basedOn: ['payment#request', 'approval#sign'],
+    }),
   });
   const flow = resolveStoryTraces(model).find(
     ({ flowId }) => flowId === 'late',
@@ -92,21 +102,22 @@ it.each([false, true])(
   'returns independent fixture and step data with replay enabled: %s',
   (replay) => {
     const model = createProcurementModel();
-    const payment = createPaymentStory();
-    const step = payment.steps[0]!;
-    const request = payment.steps[1]!;
+    const payment = createPaymentSource();
+    const { steps } = issueScene(payment);
+    const step = steps[0]!;
+    const request = steps[1]!;
     const id = 'authored-agreement';
     const nested = { ids: [id] };
     step.values = { ...step.values, id };
     request.values = { ...request.values, nested, sameInput: nested };
     request.expect = { ...request.expect, nested };
     payment.fixtures = [
-      { id: 'seed', workObjectRef: step.workObjectRef, values: { nested } },
+      { id: 'seed', workObjectRef: step.objectRef, values: { nested } },
     ];
     model.stories.push(payment);
     if (replay)
       model.stories.push({
-        ...createPaymentStory(),
+        ...createPaymentSource(),
         id: 'consumer',
         prerequisites: [{ storyId: payment.id, alias: 'replayed' }],
       });
@@ -135,11 +146,12 @@ it.each([
   'keeps identity echoes within their own replay across %i batches of %i copies',
   (batches, copies) => {
     const model = createProcurementModel();
-    const payment = createPaymentStory();
-    payment.steps[0]!.values.id = 'original-agreement';
-    payment.steps[1]!.values.agreement_id = 'original-agreement';
+    const payment = createPaymentSource();
+    const samples = issueScene(payment).steps;
+    samples[0]!.values.id = 'original-agreement';
+    samples[1]!.values.agreement_id = 'original-agreement';
     const aggregate = {
-      ...createPaymentStory(),
+      ...createPaymentSource(),
       id: 'aggregate',
       prerequisites: Array.from({ length: copies }, (_, i) => ({
         storyId: payment.id,
@@ -150,7 +162,7 @@ it.each([
       payment,
       aggregate,
       {
-        ...createPaymentStory(),
+        ...createPaymentSource(),
         id: 'replay',
         prerequisites: Array.from({ length: batches }, (_, i) => ({
           storyId: aggregate.id,
@@ -175,14 +187,14 @@ it.each([
       }
     }
     expect(ids.size).toBe(batches * copies);
-    expect(payment.steps[0]!.values.id).toBe('original-agreement');
-    expect(payment.steps[1]!.values.agreement_id).toBe('original-agreement');
+    expect(samples[0]!.values.id).toBe('original-agreement');
+    expect(samples[1]!.values.agreement_id).toBe('original-agreement');
   },
 );
 
 it('pins the fingerprints of evidence steps', () => {
   const model = createProcurementModel();
-  model.stories.push(createPaymentStory());
+  model.stories.push(createPaymentSource());
   const [flow] = resolveStoryTraces(model);
   expect(flow.steps.map(({ stepHash }) => stepHash)).toEqual([
     'sha256:5abc6ca17b8503dd28772f84de355247d3460affd74f401aff015a4670e975bf',
@@ -205,7 +217,7 @@ it('includes inherited fixtures in the trace and its digest while numbering only
 
     contextRef: '2da449be-a588-5bae-a003-e992e75c00de',
   });
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   const fixture = {
     id: 'register',
     workObjectRef,
@@ -217,7 +229,8 @@ it('includes inherited fixtures in the trace and its digest while numbering only
     kind: 'breach_branch',
     id: 'branch',
     title: '分支',
-    primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
+    inputs: {},
+    contextRef: story.contextRef,
     forkedFrom: { storyId: story.id, stepId: 'sign' },
     fixtures: [
       { ...fixture, id: 'variant', dependsOn: ['payment#register'] },
@@ -227,7 +240,10 @@ it('includes inherited fixtures in the trace and its digest while numbering only
         pathParameters: { variantId: { stepRef: 'variant', jsonpath: '$.id' } },
       },
     ],
-    steps: [{ ...story.steps[1], basedOn: ['payment#sign', 'detail'] }],
+    scenes: paymentScenes({
+      ...issueScene(story).steps[1]!,
+      basedOn: ['payment#sign', 'detail'],
+    }),
   });
   expect(resolveStoryFixtures(model, 'branch')).toMatchObject([
     { ref: 'payment#register', origin: 'fork_prefix', dependsOn: [] },
@@ -277,9 +293,28 @@ it('includes inherited fixtures in the trace and its digest while numbering only
   expect(trace.fixtures[0].values).toEqual({});
 });
 
+it('resolves only local fixtures for a detached canvas story and prefers saved lineage once attached', () => {
+  const model = createProcurementModel();
+  const detached = createPaymentStory();
+  detached.prerequisites = [{ storyId: 'absent' }];
+  detached.fixtures = [
+    {
+      id: 'local',
+      workObjectRef: model.entities.find(({ key }) => key === 'thing.product')!
+        .id,
+      values: {},
+    },
+  ];
+  expect(resolveStoryFixtures(model, detached)).toMatchObject([
+    { ref: 'payment#local' },
+  ]);
+  model.stories.push(createPaymentSource());
+  expect(resolveStoryFixtures(model, detached)).toEqual([]);
+});
+
 it('rejects a Domain participant in an unvalidated story', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   model.entities.push({
     type: 'entity',
     id: '42987ca3-9222-558d-a18b-3ba1f14b7967',
@@ -293,41 +328,42 @@ it('rejects a Domain participant in an unvalidated story', () => {
   });
   model.stories.push({
     ...story,
-    steps: [
-      {
-        ...story.steps[0],
-        workObjectRef: '42987ca3-9222-558d-a18b-3ba1f14b7967',
-      },
-    ],
+    scenes: paymentScenes({
+      ...issueScene(story).steps[0]!,
+      objectRef: '42987ca3-9222-558d-a18b-3ba1f14b7967',
+    }),
   });
   expect(() => resolveStoryTraces(model)).toThrow(
-    "Unknown work object '42987ca3-9222-558d-a18b-3ba1f14b7967' at 'payment#sign'",
+    "payment#sign: '42987ca3-9222-558d-a18b-3ba1f14b7967' does not belong to context 'e0d0675e-06b3-5915-af89-0107287723fe'",
   );
 });
 
 it('expands nested forks through their exact anchor, including local ID reuse', () => {
   const model = createProcurementModel(),
-    parent = createPaymentStory();
+    parent = createPaymentSource();
+  const samples = issueScene(parent).steps;
   const narration = '买方按采购合同发起付款申请。';
-  parent.steps[1].narration = narration;
+  samples[1]!.narration = narration;
   model.stories.push(parent);
   model.stories.push({
     type: 'story',
     kind: 'breach_branch',
     id: 'child',
     title: '分期',
-    primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
+    inputs: {},
+    contextRef: parent.contextRef,
     forkedFrom: { storyId: parent.id, stepId: 'request' },
-    steps: [{ ...parent.steps[2], basedOn: ['payment#request'] }],
+    scenes: paymentScenes({ ...samples[2]!, basedOn: ['payment#request'] }),
   });
   model.stories.push({
     type: 'story',
     kind: 'breach_branch',
     id: 'grandchild',
     title: '复核',
-    primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
+    inputs: {},
+    contextRef: parent.contextRef,
     forkedFrom: { storyId: 'child', stepId: 'confirm' },
-    steps: [{ ...parent.steps[2], basedOn: ['child#confirm'] }],
+    scenes: paymentScenes({ ...samples[2]!, basedOn: ['child#confirm'] }),
   });
   const steps = resolveStorySteps(model, 'grandchild');
   expect(steps.map((s) => [s.ref, s.sequence, s.origin])).toEqual([
@@ -355,20 +391,18 @@ it('expands nested forks through their exact anchor, including local ID reuse', 
   expect(
     computeStepHash({
       ...step,
-      values: Object.fromEntries(
-        Object.entries(parent.steps[1]!.values).reverse(),
-      ),
+      values: Object.fromEntries(Object.entries(samples[1]!.values).reverse()),
     }),
   ).toBe(step.stepHash);
-  expect(parent.steps[1].basedOn).toEqual(['sign']);
+  expect(samples[1]!.basedOn).toEqual(['sign']);
 });
 
 it('carries HTTP assertions into inherited occurrences without changing their identity', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
-  const sign = story.steps[0]!;
+  const story = createPaymentSource();
+  const sign = issueScene(story).steps[0]!;
   model.stories.push(story, {
-    ...createPaymentStory(),
+    ...createPaymentSource(),
     id: 'replay',
     prerequisites: [{ storyId: story.id, alias: 'earlier' }],
   });
@@ -393,7 +427,8 @@ it('carries HTTP assertions into inherited occurrences without changing their id
 
 it('marks only explicit journeys with a reachable breach as exceptions and incomplete stories as fragments', () => {
   const model = createProcurementModel();
-  const primary = createPaymentStory();
+  const primary = createPaymentSource();
+  const { steps } = issueScene(primary);
   const slot = '0085166c-6073-5b8f-9d86-fbe31383b602';
   model.entities.push({
     type: 'entity',
@@ -403,7 +438,7 @@ it('marks only explicit journeys with a reachable breach as exceptions and incom
     id: slot,
     name: 'Receipt',
     label: '收据',
-    contextRef: primary.primaryContextRef,
+    contextRef: primary.contextRef!,
   });
   model.stories.push(
     primary,
@@ -412,18 +447,18 @@ it('marks only explicit journeys with a reachable breach as exceptions and incom
       id: 'late',
       kind: 'breach_branch',
       forkedFrom: { storyId: primary.id, stepId: 'request' },
-      steps: [{ ...primary.steps[2]!, basedOn: ['payment#request'] }],
+      scenes: paymentScenes({ ...steps[2]!, basedOn: ['payment#request'] }),
     },
     { ...primary, id: 'remedy', prerequisites: [{ storyId: 'late' }] },
     {
       ...primary,
       id: 'provider',
-      inputs: [{ id: 'input', entityRef: primary.steps[0]!.workObjectRef }],
+      inputs: { input: steps[0]!.objectRef },
     },
     {
       ...primary,
       id: 'caller',
-      steps: [{ ...primary.steps[0]!, workObjectRef: slot }],
+      scenes: paymentScenes({ ...steps[0]!, objectRef: slot }),
     },
     { ...primary, id: 'summary', prerequisites: [{ storyId: 'caller' }] },
   );

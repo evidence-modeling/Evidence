@@ -8,7 +8,8 @@ import {
 import { toJsonPatches } from './jsonPatches.js';
 import { runMutation } from '../testing/runMutation.js';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
@@ -73,7 +74,7 @@ describe('read-only RFC 6902 preview', () => {
 
   it('copies objects by value, without aliasing future writes or freezing caller input', () => {
     const before = base();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     const title = story.title;
     const withStory = applyModelPatches(before, [
       { op: 'add', path: '/stories/-', value: story },
@@ -101,18 +102,18 @@ describe('read-only RFC 6902 preview', () => {
 
   it('supports escaped pointer keys and preserves numeric object keys', () => {
     const before = base();
-    const story = createPaymentStory();
-    story.steps[0].values = { 'a/b~c': { '0': 'old' }, '': true };
+    const story = createPaymentSource();
+    issueScene(story).steps[0].values = { 'a/b~c': { '0': 'old' }, '': true };
     const after = applyModelPatches(before, [
       { op: 'add', path: '/stories/-', value: story },
       {
         op: 'replace',
-        path: '/stories/0/steps/0/values/a~1b~0c/0',
+        path: '/stories/0/scenes/0/steps/0/values/a~1b~0c/0',
         value: 'new',
       },
-      { op: 'test', path: '/stories/0/steps/0/values/', value: true },
+      { op: 'test', path: '/stories/0/scenes/0/steps/0/values/', value: true },
     ]);
-    expect(after.stories[0].steps[0].values).toEqual({
+    expect(issueScene(after.stories[0]).steps[0].values).toEqual({
       'a/b~c': { '0': 'new' },
       '': true,
     });

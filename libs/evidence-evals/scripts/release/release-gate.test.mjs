@@ -75,7 +75,6 @@ function fixture(spec, failing) {
     entities: [],
     relationships: [],
     rules: [],
-    readStories: [],
   };
   const vars = {
     request: 'request',

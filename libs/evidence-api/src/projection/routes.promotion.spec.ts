@@ -62,18 +62,27 @@ it('projects explicit roots, nested collections and singletons, and internal rea
     id: 'registration',
     title: 'Registration',
     kind: 'primary',
-    primaryContextRef: 'ac99d2a1-a0e9-5a55-a0e1-ee84206513e1',
+    inputs: {},
+    contextRef: 'ac99d2a1-a0e9-5a55-a0e1-ee84206513e1',
     fixtures: fixtures.map((fixture) => ({ ...fixture, values: {} })),
-    steps: [
+    scenes: [
       {
-        id: 'publish',
-        sequence: 1,
-        actorRef: 'b87f1b7f-ae7f-5789-a4b3-86e318c4b72b',
-        activity: 'Publish',
-        workObjectRef: '677e6d80-e43f-5f90-a616-f7cd63ddb3cb',
-        asOf: '2026-01-01T00:00:00Z',
-        basedOn: [],
-        values: {},
+        id: 'main',
+        title: 'Registration',
+        steps: [
+          {
+            id: 'publish',
+            sequence: 1,
+            actorRef: 'b87f1b7f-ae7f-5789-a4b3-86e318c4b72b',
+            activity: 'Publish',
+            kind: 'operation',
+            operation: { action: 'create' },
+            objectRef: '677e6d80-e43f-5f90-a616-f7cd63ddb3cb',
+            asOf: '2026-01-01T00:00:00Z',
+            basedOn: [],
+            values: {},
+          },
+        ],
       },
     ],
   });

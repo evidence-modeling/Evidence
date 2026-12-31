@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import { JsonPatchSchema, type JsonPatchOperation } from './jsonPatchSchema.js';
 import { assertStorySnapshot } from './storySnapshot.js';
 import {
@@ -9,7 +10,6 @@ import {
 } from 'immer';
 import jsonPatch from 'fast-json-patch';
 import {
-  DomainModelDocumentSyntaxSchema,
   escapeJsonPointerSegment,
   unescapeJsonPointerSegment,
   type DomainModelDocument,
@@ -101,22 +101,12 @@ const applyJsonPatchMutator = (
       next = jsonPatch.applyOperation(next, operation, true).newDocument;
     }
   }
-  DomainModelDocumentSyntaxSchema.parse(next);
   assertStorySnapshot(next);
-  const generated = original(draft)?.storyCatalog?.generated;
-  if (generated?.length) {
-    // A replay can retire helpers, but cannot silently promote them to originals.
-    const retired = new Set(generated);
-    for (const id of next.storyCatalog?.generated ?? []) retired.delete(id);
-    if (
-      retired.size &&
-      [
-        next.stories,
-        next.readStories,
-        next.domainStories,
-        next.businessStories,
-      ].some((items) => items?.some((s) => retired.has(s.id)))
-    )
+  // Replaying an edit may retire helpers, but cannot promote them to originals.
+  const generated = storyExecutionIndex(original(draft)!).generated;
+  if (generated.length) {
+    const reserved = new Set(generated);
+    if (next.stories.some((story) => reserved.has(story.id)))
       throw new Error('不能将生成的步骤组作为原故事回放。');
   }
   // Root add/replace/copy/move may replace the RFC document, even after earlier

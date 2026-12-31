@@ -43,7 +43,7 @@ export function changedSecondCall(
   const visit = visits(initial, false);
   if (!visit || !equalJsonData(visit, visits(final, true))) return false;
   const before = authoredStories(initial);
-  const after = authoredStories(final);
+  const after = final.stories;
   const call = (stories: typeof before) =>
     stories
       .find((s) => s.id === visit.root)

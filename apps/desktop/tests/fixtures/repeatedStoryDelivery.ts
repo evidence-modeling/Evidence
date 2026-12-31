@@ -6,16 +6,19 @@ import {
   reviewNegativeAcceptanceFlow,
 } from '@evidence/desktop-testing/liveDelivery';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
 
 export function repeatedStoryDelivery(
   alteration: 'none' | 'source' | 'author' | 'duplicate',
 ) {
   const document = createDesktopStoryFixture();
   const story = document.stories[0]!;
-  const [sign, request] = story.steps;
+  const scene = issueScene(story);
+  const [sign, request] = scene.steps;
   story.id = 'late';
   story.title = '重复交付请求';
-  story.steps = [
+  scene.title = story.title;
+  scene.steps = [
     { ...sign!, id: 'sign' },
     { ...request!, id: '1', basedOn: ['late#sign'], activity: '首次发起' },
     {
@@ -29,24 +32,24 @@ export function repeatedStoryDelivery(
   const binding = flowReviewPreview();
   const template = binding.storyFlows[0]!;
   const refund = binding.storyFlows[1]!.steps[3]!;
-  const steps = story.steps.map((step) => ({
+  const steps = scene.steps.map((step) => ({
     ...refund,
     ref: `late#${step.id}`,
     stepId: step.id,
-    sequence: step.sequence,
-    workObjectRef: step.workObjectRef,
+    sequence: step.sequence!,
+    workObjectRef: step.objectRef,
     routeId: step.id === 'sign' ? null : 'refund',
   }));
   const positive: LiveDeliveryPreview = {
     ...binding,
     reviewRoutes: binding.reviewRoutes.map((route) =>
       route.id === 'refund'
-        ? { ...route, entityRef: request!.workObjectRef }
+        ? { ...route, entityRef: request!.objectRef }
         : route,
     ),
     candidateRoutes: binding.candidateRoutes.map((route) =>
       route.id === 'refund'
-        ? { ...route, entityRef: request!.workObjectRef }
+        ? { ...route, entityRef: request!.objectRef }
         : route,
     ),
     storyFlows: [

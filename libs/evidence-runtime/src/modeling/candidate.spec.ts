@@ -11,6 +11,7 @@ import {
 } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import {
+  issueScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -21,7 +22,7 @@ import {
 import type {
   DomainJourneyAST,
   DomainModelDocument,
-  DomainStoryAST,
+  Story,
 } from '@evidence/schema';
 import { expect, it, onTestFinished } from 'vitest';
 import { createWorkspace, readWorkspaceSnapshot } from '../workspaces.js';
@@ -73,11 +74,8 @@ async function openPaymentWorkspace(document: DomainModelDocument) {
   };
 }
 
-function planFor(
-  stories: DomainStoryAST[],
-  journey?: DomainJourneyAST,
-): AuthoringPlan {
-  const model = { ...createRehearsablePaymentModel(), stories };
+function planFor(stories: Story[], journey?: DomainJourneyAST): AuthoringPlan {
+  const model = { ...createRehearsablePaymentModel(), stories: [...stories] };
   if (journey) upsertStoryComposition(model, journey);
   const sources = authoredStories(model);
   const commands: AuthoringPlan['commands'] = [
@@ -97,10 +95,13 @@ function planFor(
 it('keeps a new simulated rehearsal clock repairable but asks about an existing step', () => {
   const model = createRehearsablePaymentModel();
   const existing = model.stories.find(({ id }) => id === 'payment');
-  const first = existing?.steps[0];
+  const first = existing && issueScene(existing).steps[0];
   if (!existing || !first) throw Error('Missing payment story step');
   const step = { ...first, provenance: 'simulation' as const, asOf: undefined };
-  const next = { ...existing, steps: [step] };
+  const next = {
+    ...existing,
+    scenes: [{ ...issueScene(existing), steps: [step] }],
+  };
   const edited = { ...model, stories: [next] };
   const plan = planFor([next]);
   plan.commands[0].stepOrigins = {
@@ -162,7 +163,7 @@ function accountingFixture() {
   const { model, payment } = createFinanceReplayFixture('shared');
   const caller = model.stories.find(({ id }) => id === 'caller')!;
   const slot = model.entities.find(
-    ({ id }) => id === caller.steps[0]!.workObjectRef,
+    ({ id }) => id === issueScene(caller).steps[0]!.objectRef,
   )!;
   if (slot.category !== 'role')
     throw new Error('Expected the finance evidence role');
@@ -177,7 +178,7 @@ function accountingFixture() {
     name: 'Handoff review',
   });
   model.manifest.entryContextRefs.push(context);
-  slot.contextRef = caller.primaryContextRef = context;
+  slot.contextRef = caller.contextRef = context;
   model.relationships.push({
     type: 'relationship',
     id: 'relation.seller-plays-seller',
@@ -189,8 +190,9 @@ function accountingFixture() {
   });
   const before = structuredClone({
     ...model,
-    stories: model.stories.filter((story) => story !== caller),
-    businessStories: [],
+    stories: model.stories.filter(
+      (story) => story !== caller && !story.composition,
+    ),
   });
   return { before, model, caller, journey: storyCompositions(model)[0]! };
 }
@@ -207,13 +209,15 @@ it.each(['root', 'nested'])(
       const nested = { ...caller, id: 'nested-caller', title: '复核原件' };
       const finance = model.stories.find(({ id }) => id === 'finance')!;
       finance.prerequisites = [{ storyId: nested.id }];
-      finance.steps[0]!.basedOn = [`${nested.id}#${nested.steps[0]!.id}`];
+      issueScene(finance).steps[0]!.basedOn = [
+        `${nested.id}#${issueScene(nested).steps[0]!.id}`,
+      ];
       journey = {
         ...original,
         roleBindings: [
           ...original.roleBindings,
           {
-            slotStepRef: `${nested.id}#${nested.steps[0]!.id}`,
+            slotStepRef: `${nested.id}#${issueScene(nested).steps[0]!.id}`,
             providerStoryId: 'left',
             returnStepId: 'forward',
             inputBindings: {},
@@ -274,24 +278,29 @@ it.each([
   ({ prior, introduced }) => {
     const { before, model, caller, journey: original } = accountingFixture();
     const baseline = prior === 'bound' ? structuredClone(model) : before;
-    const first = caller.steps[0]!;
+    const first = issueScene(caller).steps[0]!;
     const secondId = 'second-slot';
-    caller.steps.push({ ...first, id: secondId, sequence: 2 });
+    issueScene(caller).steps.push({ ...first, id: secondId, sequence: 2 });
     if (prior === 'unbound') baseline.stories.push(structuredClone(caller));
 
     const payment = model.stories.find(({ id }) => id === 'payment')!;
-    const sign = payment.steps[0]!;
-    const wrapper: DomainStoryAST = {
+    const sign = issueScene(payment).steps[0]!;
+    const wrapper: Story = {
       ...payment,
       id: 'review',
       title: '复核委托',
       prerequisites: [{ storyId: caller.id }],
-      steps: [
+      scenes: [
         {
-          ...sign,
-          id: secondId,
-          asOf: first.asOf,
-          values: { ...sign.values, id: 'order-review' },
+          ...issueScene(payment),
+          steps: [
+            {
+              ...sign,
+              id: secondId,
+              asOf: first.asOf,
+              values: { ...sign.values, id: 'order-review' },
+            },
+          ],
         },
       ],
     };
@@ -441,7 +450,7 @@ it('requires success for designated replay IDs without blocking on other pre-exi
   const [basis] = before.stories;
   const draft = structuredClone(basis!);
   draft.id = 'old-unclocked';
-  delete draft.steps[2]!.asOf;
+  delete issueScene(draft).steps[2]!.asOf;
   before.stories.push(draft);
   const variant = { ...basis!, id: 'new-example', title: '第二例' };
   const after = { ...before, stories: [...before.stories, variant] };
@@ -478,14 +487,14 @@ it('requires success for designated replay IDs without blocking on other pre-exi
 // issuer without an explicit negative expectation is rejected before replay.
 function requirePositivePayment(model: DomainModelDocument) {
   const payment = model.stories.find(({ id }) => id === 'payment')!;
-  const subjectRef = payment.steps[2]!.workObjectRef;
+  const subjectRef = issueScene(payment).steps[2]!.objectRef;
   model.rules.push({
     type: 'rule',
     id: 'rule.payment-positive',
     kind: 'eligibility',
     label: '付款金额必须为正',
     description: '付款金额必须为正。',
-    contextRef: payment.primaryContextRef,
+    contextRef: payment.contextRef!,
     trigger: { event: 'before_emit', subjectRef },
     bindings: { confirmation: { ref: subjectRef } },
     expression: 'confirmation.paid_minor_units > 0',
@@ -518,11 +527,11 @@ it.each([
     title: '备选核算',
   };
   if (scenario === 'original replay failed before')
-    payment(before).steps[2]!.values.paid_minor_units = 0;
+    issueScene(payment(before)).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'original replay regressed')
-    payment(model).steps[2]!.values.paid_minor_units = 0;
+    issueScene(payment(model)).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new example failed')
-    variant.steps[2]!.values.paid_minor_units = 0;
+    issueScene(variant).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new journey failed') newJourney.status = 'NEEDS_REBIND';
   model.stories.push(variant);
   if (scenario === 'replacement journey only')
@@ -584,7 +593,7 @@ it('does not silently remove an existing authored rejection during inversion', (
   after.stories.push(additional);
   const before = structuredClone(after);
   const rejected = before.stories[1]!;
-  rejected.steps[2]!.values.paid_minor_units = 0;
+  issueScene(rejected).steps[2]!.values.paid_minor_units = 0;
   const plan = planFor([basis!, additional]);
   const required = { flowIds: new Set([basis!.id]) };
 
@@ -609,7 +618,7 @@ it('does not silently remove an existing authored rejection during inversion', (
 
 it('allows approval of an evidence rename while displaying the same actor rejection', async () => {
   const document = createRehearsablePaymentModel();
-  const steps = document.stories[0]!.steps;
+  const steps = issueScene(document.stories[0]!).steps;
   const confirm = steps[2]!;
   confirm.actorRef = steps[1]!.actorRef;
   confirm.expect = { '$.status': 403, '$.code': 'role.forbidden' };
@@ -649,14 +658,14 @@ it('allows approval of an evidence rename while displaying the same actor reject
     ]),
   });
   const saved = (await readWorkspaceSnapshot(root)).document;
-  expect(saved.stories[0]!.steps[2]).toEqual(confirm);
+  expect(issueScene(saved.stories[0]!).steps[2]).toEqual(confirm);
   expect(evaluateScenario(saved, saved.stories[0]!.id)[2]).toMatchObject({
     status: 403,
     gaps: ['HTTP 403。Role cannot emit 付款回执.'],
   });
-  expect(
-    saved.entities.find(({ id }) => id === confirm.workObjectRef)?.label,
-  ).toBe('付款回执');
+  expect(saved.entities.find(({ id }) => id === confirm.objectRef)?.label).toBe(
+    '付款回执',
+  );
 });
 
 it('reports a different unauthorized actor even when the rejection text is unchanged', () => {
@@ -671,13 +680,17 @@ it('reports a different unauthorized actor even when the rejection text is uncha
     key: 'role.auditor',
     name: 'Auditor',
     label: '审计员',
-    contextRef: payment.primaryContextRef,
+    contextRef: payment.contextRef!,
   });
-  payment.steps[2]!.actorRef = payment.steps[1]!.actorRef;
-  payment.steps[2]!.expect = { '$.status': 403, '$.code': 'role.forbidden' };
+  issueScene(payment).steps[2]!.actorRef =
+    issueScene(payment).steps[1]!.actorRef;
+  issueScene(payment).steps[2]!.expect = {
+    '$.status': 403,
+    '$.code': 'role.forbidden',
+  };
   const candidate = structuredClone(before);
   const story = candidate.stories[0]!;
-  story.steps[2]!.actorRef = auditor;
+  issueScene(story).steps[2]!.actorRef = auditor;
 
   expect(
     rehearseCandidate(before, candidate, planFor([story]), base, 'preview'),
@@ -703,9 +716,9 @@ it.each(['role.catalogue-item', 'seller'])(
   async (actor) => {
     const document = createRehearsablePaymentModel();
     const payment = document.stories[0]!;
-    payment.steps[2]!.actorRef =
+    issueScene(payment).steps[2]!.actorRef =
       actor === 'seller'
-        ? payment.steps[1]!.actorRef
+        ? issueScene(payment).steps[1]!.actorRef
         : document.entities.find(({ key }) => key === actor)!.id;
     const { execute, root } = await openPaymentWorkspace(document);
     const before = await readWorkspaceSnapshot(root);
@@ -729,8 +742,8 @@ it.each(['role.catalogue-item', 'seller'])(
 it('allows approval of a reorder without attributing an unchanged fixture gap to either signing step', async () => {
   const document = createRehearsablePaymentModel();
   const payment = document.stories[0]!;
-  const sign = payment.steps[0]!;
-  payment.steps = [
+  const sign = issueScene(payment).steps[0]!;
+  issueScene(payment).steps = [
     sign,
     {
       ...sign,
@@ -777,7 +790,7 @@ Reorder(s, [s.alternate, s.sign])`;
   });
   expect(await approve()).toMatchObject({ status: 'committed' });
   const saved = (await readWorkspaceSnapshot(root)).document;
-  expect(saved.stories[0]!.steps.map(({ id }) => id)).toEqual([
+  expect(issueScene(saved.stories[0]!).steps.map(({ id }) => id)).toEqual([
     'alternate',
     'sign',
   ]);
@@ -791,10 +804,10 @@ it.each([
   async ({ quantity, introduced }) => {
     const before = createRehearsablePaymentModel();
     const payment = before.stories[0]!;
-    const sign = payment.steps[0]!;
+    const sign = issueScene(payment).steps[0]!;
     const description = '数量不符合签约条件。';
     sign.expect = { '$.code': 'some-other-code' };
-    payment.steps = [sign];
+    issueScene(payment).steps = [sign];
     for (const excluded of [2, 3]) {
       before.rules.push({
         type: 'rule',
@@ -802,9 +815,9 @@ it.each([
         kind: 'eligibility',
         label: `排除数量 ${excluded}`,
         description,
-        contextRef: payment.primaryContextRef,
-        trigger: { event: 'before_emit', subjectRef: sign.workObjectRef },
-        bindings: { contract: { ref: sign.workObjectRef } },
+        contextRef: payment.contextRef!,
+        trigger: { event: 'before_emit', subjectRef: sign.objectRef },
+        bindings: { contract: { ref: sign.objectRef } },
         expression: `contract.quantity != ${excluded}`,
         resultType: 'bool',
       });

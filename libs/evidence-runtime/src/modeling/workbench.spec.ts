@@ -7,11 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  applyStorySources,
-  createStoryIndex,
-  storySources,
-} from '@evidence/model-core';
+import { createStoryIndex } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { createHarnessTelemetry } from '@evidence/agent';
@@ -2017,28 +2013,25 @@ it('isolates host tasks by owner, replays a real story and rejects expired sourc
 
 it('returns to the selected source scene and locates the actual missing-evidence block without saving', async () => {
   const model = createRehearsablePaymentModel();
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const [sign, request] = payment.steps;
+  const payment = model.stories[0]!;
+  const [sign, request] = payment.scenes[0]!.steps;
   const flowId = 'recorded';
-  set.businessStories.push({
-    type: 'business_story',
+  model.stories.push({
+    type: 'story',
     id: flowId,
     title: payment.title,
     provenance: 'record',
     inputs: {},
     scenes: [
       {
-        kind: 'fulfillment',
         id: 'sale',
-        sectionId: 'sale',
         title: payment.title,
-        storyRef: payment.id,
-        bindings: {},
+        steps: [
+          { kind: 'reference', id: 'sale', storyRef: payment.id, bindings: {} },
+        ],
       },
     ],
   });
-  applyStorySources(model, set);
   const root = await mkdtemp(join(tmpdir(), 'evidence-scenes-'));
   roots.add(root);
   await createWorkspace(root, model, { githubWorkflows: false });
@@ -2107,7 +2100,7 @@ it('returns to the selected source scene and locates the actual missing-evidence
     compiledCount: 3,
   });
   expect(await workspaceFingerprint(root)).toBe(before);
-  grant.contexts = [payment.contextRef];
+  grant.contexts = [payment.contextRef!];
   expect(
     await task.locate(output.base, source.ref, source.field),
   ).toBeUndefined();

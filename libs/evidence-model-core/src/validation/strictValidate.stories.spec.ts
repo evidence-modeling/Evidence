@@ -13,6 +13,8 @@ import {
   type ReadStoryAST,
   type ReadStoryStep,
 } from '@evidence/schema';
+import { migrateExecutionStories } from '../story/storySources.js';
+import { issueScene } from '../testing/modelFixture.js';
 import { dedupeIssues } from './errors.js';
 import { mapZodIssues } from './mapZodIssues.js';
 import { DomainModelDocumentSchema } from './strictValidate.js';
@@ -57,8 +59,16 @@ const child: DomainStoryAST = {
     },
   ],
 };
+function paymentFixture(
+  stories: DomainStoryAST[],
+  readStories?: ReadStoryAST[],
+) {
+  const model = loadFixtureModel();
+  model.stories = migrateExecutionStories(model, { stories, readStories });
+  return model;
+}
 const validate = (...stories: DomainStoryAST[]) =>
-  strictValidateDomainModel({ ...loadFixtureModel(), stories });
+  strictValidateDomainModel(paymentFixture(stories));
 
 describe('read story source references', () => {
   const first: ReadStoryStep = {
@@ -83,31 +93,32 @@ describe('read story source references', () => {
     steps: [first, second],
   };
   const check = (story: ReadStoryAST) =>
-    strictValidateDomainModel({
-      ...loadFixtureModel(),
-      stories: [
-        {
-          ...parent,
-          fixtures: [
-            {
-              id: 'seed',
-              workObjectRef: step.workObjectRef,
-              values: step.values,
-            },
-          ],
-        },
-      ],
-      readStories: [story],
-    }).issues.filter(({ code }) => code === 'readStory.invalid');
+    strictValidateDomainModel(
+      paymentFixture(
+        [
+          {
+            ...parent,
+            fixtures: [
+              {
+                id: 'seed',
+                workObjectRef: step.workObjectRef,
+                values: step.values,
+              },
+            ],
+          },
+        ],
+        [story],
+      ),
+    ).issues.filter(({ code }) => code === 'readStory.invalid');
 
-  it('resolves by sequence and reports the original array index of a forward reference', () => {
+  it('resolves by sequence and reports the authored array index of a forward reference', () => {
     expect(check(readStory)).toEqual([]);
     expect(check({ ...readStory, steps: [second, first] })).toEqual([]);
     expect(
       check({ ...readStory, steps: [{ ...first, sequence: 3 }, second] }),
     ).toEqual([
       expect.objectContaining({
-        path: 'readStories[0].steps[1]',
+        path: 'stories[1].scenes[0].steps[0]',
         message: 'Unknown earlier source first.',
       }),
     ]);
@@ -136,11 +147,11 @@ describe('read story source references', () => {
       }),
     ).toEqual([
       expect.objectContaining({
-        path: 'readStories[0].steps[0]',
+        path: 'stories[1].scenes[0].steps[0]',
         message: 'Unknown earlier source setup#finish.',
       }),
       expect.objectContaining({
-        path: 'readStories[0].steps[1]',
+        path: 'stories[1].scenes[0].steps[1]',
         message: 'Unknown earlier source payment#pay.',
       }),
     ]);
@@ -151,8 +162,8 @@ describe('read story source references', () => {
         steps: [{ ...first, sourceStepRef: 'setup#seed' }],
       }),
     ).toEqual([
-      expect.objectContaining({ path: 'readStories[0].prerequisites[0]' }),
-      expect.objectContaining({ path: 'readStories[0].steps[0]' }),
+      expect.objectContaining({ path: 'stories[1].prerequisites[0]' }),
+      expect.objectContaining({ path: 'stories[1].scenes[0].steps[0]' }),
     ]);
     expect(
       check({
@@ -162,7 +173,7 @@ describe('read story source references', () => {
       }),
     ).toEqual([
       expect.objectContaining({
-        path: 'readStories[0].steps[0]',
+        path: 'stories[1].scenes[0].steps[0]',
         message: 'Unknown earlier source pay.',
       }),
     ]);
@@ -171,26 +182,22 @@ describe('read story source references', () => {
 
 describe('domain story validation', () => {
   it('reports the same graph errors as Zod and collects warnings only for valid syntax', () => {
-    const model = loadFixtureModel();
     for (const invalidSyntax of [false, true])
       for (const invalidActor of [false, true])
         for (const missingClock of [false, true]) {
-          const input = {
-            ...model,
-            stories: [
-              {
-                ...parent,
-                title: invalidSyntax ? '' : parent.title,
-                steps: [
-                  {
-                    ...step,
-                    asOf: missingClock ? undefined : step.asOf,
-                    actorRef: invalidActor ? step.workObjectRef : step.actorRef,
-                  },
-                ],
-              },
-            ],
-          };
+          const input = paymentFixture([
+            {
+              ...parent,
+              title: invalidSyntax ? '' : parent.title,
+              steps: [
+                {
+                  ...step,
+                  asOf: missingClock ? undefined : step.asOf,
+                  actorRef: invalidActor ? step.workObjectRef : step.actorRef,
+                },
+              ],
+            },
+          ]);
           const parsed = DomainModelDocumentSchema.safeParse(input);
           const checked = strictValidateDomainModel(input);
           expect(checked.valid).toBe(!invalidSyntax && !invalidActor);
@@ -201,7 +208,7 @@ describe('domain story validation', () => {
           );
           expect(
             checked.warnings?.some(
-              ({ path }) => path === 'stories[0].steps[0].asOf',
+              ({ path }) => path === 'stories[0].scenes[0].steps[0].asOf',
             ) ?? false,
           ).toBe(!invalidSyntax && missingClock);
         }
@@ -318,7 +325,7 @@ describe('domain story validation', () => {
           {
             code: 'story.shape',
             objectId: parent.id,
-            path: 'stories[0].steps[0].observations',
+            path: 'stories[0].scenes[0].steps[0].observations',
             message: expect.stringMatching(
               /pay.*downstream tests.*remove observations.*expect.*read stories/,
             ),
@@ -358,10 +365,12 @@ describe('domain story validation', () => {
     const issue = expect.objectContaining({
       code: 'story.reference',
       objectId: handOff.id,
-      path: 'stories[1].steps[0].workObjectRef',
+      path: 'stories[1].scenes[0].steps[0].objectRef',
       message: expect.stringContaining('fulfillment_confirmation'),
     });
-    model.stories = [{ ...parent, steps: [step] }, handOff];
+    model.stories = migrateExecutionStories(model, {
+      stories: [{ ...parent, steps: [step] }, handOff],
+    });
     expect(strictValidateDomainModel(model).issues).toContainEqual(issue);
 
     model.relationships.push({
@@ -399,31 +408,33 @@ describe('domain story validation', () => {
 
     // Ordinary evidence is still allowed as an input and in read stories.
     model.relationships.pop();
-    model.stories = [
-      {
-        ...parent,
-        inputs: [{ id: 'receipt', entityRef: evidenceRef }],
-        steps: [{ ...step, basedOn: ['receipt'] }],
-      },
-    ];
-    model.readStories = [
-      {
-        type: 'read_story',
-        id: 'read-receipt',
-        origin: 'authored',
-        title: '查阅回执',
-        primaryContextRef: parent.primaryContextRef,
-        steps: [
-          {
-            id: 'receipt',
-            sequence: 1,
-            actorRef: step.actorRef,
-            readKind: 'top_level_collection',
-            targetEntityRef: evidenceRef,
-          },
-        ],
-      },
-    ];
+    model.stories = migrateExecutionStories(model, {
+      stories: [
+        {
+          ...parent,
+          inputs: [{ id: 'receipt', entityRef: evidenceRef }],
+          steps: [{ ...step, basedOn: ['receipt'] }],
+        },
+      ],
+      readStories: [
+        {
+          type: 'read_story',
+          id: 'read-receipt',
+          origin: 'authored',
+          title: '查阅回执',
+          primaryContextRef: parent.primaryContextRef,
+          steps: [
+            {
+              id: 'receipt',
+              sequence: 1,
+              actorRef: step.actorRef,
+              readKind: 'top_level_collection',
+              targetEntityRef: evidenceRef,
+            },
+          ],
+        },
+      ],
+    });
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 
@@ -468,7 +479,10 @@ describe('domain story validation', () => {
       ],
     };
     const check = (first: DomainStoryAST, second: DomainStoryAST = branch) =>
-      strictValidateDomainModel({ ...model, stories: [first, second] });
+      strictValidateDomainModel({
+        ...model,
+        stories: migrateExecutionStories(model, { stories: [first, second] }),
+      });
     expect(check(withFixture).issues).toEqual([]);
     expect(
       storyLineageFixtures(
@@ -545,12 +559,16 @@ describe('domain story validation', () => {
       workObjectRef: product.id,
       values: { product_code: 'A', change: '-9223372036854775808' },
     };
-    model.stories = [{ ...parent, steps: [sample], fixtures: [fixture] }];
+    model.stories = migrateExecutionStories(model, {
+      stories: [{ ...parent, steps: [sample], fixtures: [fixture] }],
+    });
     expect(strictValidateDomainModel(model).issues).toEqual([]);
 
-    sample.values.elapsed = '1 day';
-    sample.values.count = '18446744073709551616';
-    fixture.values.change = '-9223372036854775809';
+    const source = model.stories[0]!;
+    const { values } = issueScene(source).steps[0]!;
+    values.elapsed = '1 day';
+    values.count = '18446744073709551616';
+    source.fixtures![0]!.values.change = '-9223372036854775809';
     expect(strictValidateDomainModel(model).issues).toEqual([
       expect.objectContaining({
         code: 'story.value',
@@ -558,11 +576,11 @@ describe('domain story validation', () => {
       }),
       expect.objectContaining({
         code: 'story.value',
-        path: 'stories[0].steps[0].values.elapsed',
+        path: 'stories[0].scenes[0].steps[0].values.elapsed',
       }),
       expect.objectContaining({
         code: 'story.value',
-        path: 'stories[0].steps[0].values.count',
+        path: 'stories[0].scenes[0].steps[0].values.count',
       }),
     ]);
   });
@@ -577,16 +595,16 @@ describe('domain story validation', () => {
     expect(validate({ ...parent, steps: [draft] })).toMatchObject({
       valid: true,
       warnings: expect.arrayContaining([
-        expect.objectContaining({ path: 'stories[0].steps[0].asOf' }),
+        expect.objectContaining({ path: 'stories[0].scenes[0].steps[0].asOf' }),
         expect.objectContaining({
-          path: 'stories[0].steps[0].values.expired_at',
+          path: 'stories[0].scenes[0].steps[0].values.expired_at',
         }),
       ]),
     });
     const partial = { ...step, values: {} };
     const deadlineIssue = expect.objectContaining({
       code: 'story.input.required',
-      path: 'stories[0].steps[0].values.expired_at',
+      path: 'stories[0].scenes[0].steps[0].values.expired_at',
       message: "missing required input 'expired_at' (timestamp)",
     });
     const check = (sample: StoryStepAST) =>
@@ -620,7 +638,7 @@ describe('domain story validation', () => {
     ).toContainEqual(
       expect.objectContaining({
         code: 'story.value',
-        path: `stories[0].steps[0].values.${name}`,
+        path: `stories[0].scenes[0].steps[0].values.${name}`,
       }),
     );
   });
@@ -698,7 +716,7 @@ describe('breach branch constraints', () => {
     ).toContainEqual(
       expect.objectContaining({
         code: 'story.fork',
-        path: 'stories[1].primaryContextRef',
+        path: 'stories[1].contextRef',
       }),
     );
     for (const key of ['role.payment-proof', 'confirmation.payment']) {
@@ -727,10 +745,12 @@ describe('breach branch constraints', () => {
           e.sourceRef === confirmation.id && e.targetRef === step.workObjectRef,
       )!;
       edge.flowKind = flowKind;
-      model.stories = [
-        { ...parent, steps: [{ ...step, workObjectRef: confirmation.id }] },
-        child,
-      ];
+      model.stories = migrateExecutionStories(model, {
+        stories: [
+          { ...parent, steps: [{ ...step, workObjectRef: confirmation.id }] },
+          child,
+        ],
+      });
       expect(strictValidateDomainModel(model).issues).toContainEqual(
         expect.objectContaining({
           code: 'relationship.breachFlow.invalid',

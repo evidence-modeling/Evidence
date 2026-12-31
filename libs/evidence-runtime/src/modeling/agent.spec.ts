@@ -11,7 +11,10 @@ import {
   type PiModelingStreamEvent,
   type PiModelingTurn,
 } from '@evidence/agent';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -766,8 +769,8 @@ it.each(['W', 'R'] as const)(
       provenance: 'simulation' as const,
     };
     const sampleTime = '2026-01-01T08:30:00+08:00';
-    sample.steps[0]!.values.id = 'sample-contract';
-    sample.steps[2]!.asOf = sampleTime;
+    issueScene(sample).steps[0]!.values.id = 'sample-contract';
+    issueScene(sample).steps[2]!.asOf = sampleTime;
     model.stories.push(sample);
     model.assumptions = [
       {
@@ -2813,7 +2816,9 @@ it('stops an A/B diagnostic cycle even when the edit versions advance', async ()
 
 it('previews a replay regression but blocks both agent apply and its equivalent repair before approval', async () => {
   const document = createRehearsablePaymentModel();
-  document.stories[0]!.steps[0]!.expect = { '$.total_minor_units': 200 };
+  issueScene(document.stories[0]!).steps[0]!.expect = {
+    '$.total_minor_units': 200,
+  };
   const { root, host, responses, run } = await setup('W', document);
   const before = await workspaceFingerprint(root);
   const program = `const sample = Step(FindStory("正常付款"), "sign")
@@ -2892,7 +2897,7 @@ ChangeStep(sample, {values:{quantity:3}})`;
 
 it('warns on a simulated replay even when the answer has no citations', async () => {
   const model = createRehearsablePaymentModel();
-  model.stories[0]!.steps.at(-1)!.provenance = 'simulation';
+  issueScene(model.stories[0]!).steps.at(-1)!.provenance = 'simulation';
   const { host, responses, task } = await setup('R', model);
   const focus = await host.focus({
     flowId: 'payment',
@@ -3058,8 +3063,8 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
   const after = await readWorkspaceSnapshot(root);
   const story = after.document.stories.find(({ id }) => id === 'payment')!;
   const old = document.stories.find(({ id }) => id === 'payment')!;
-  expect(story.steps).toEqual(
-    old.steps.map((step) =>
+  expect(story.scenes[0]!.steps).toEqual(
+    issueScene(old).steps.map((step) =>
       step.id === 'requested'
         ? { ...step, values: { ...step.values, quantity: 12 } }
         : step,

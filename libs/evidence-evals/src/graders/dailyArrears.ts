@@ -2,6 +2,7 @@ import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 import { shift } from './businessClock.js';
 import {
   createDomainGraph,
+  storyExecutionIndex,
   resolveStory,
   extractRuleAttributeAccesses,
   type ResolvedStoryStep,
@@ -183,7 +184,7 @@ function reviewTerms(
         steps.some((s) => s.workObjectRef === edge.targetRef) &&
         dailyTerm(edge.notes ?? ''),
     ) ||
-    document.stories.some(
+    storyExecutionIndex(document).issueStories.some(
       (story) =>
         steps.some((s) => s.storyId === story.id) &&
         story.steps.some((step) =>
@@ -224,7 +225,7 @@ export function dailyArrearsFindings(
           !overdueDays.test(target))
       );
     }) ||
-    document.stories.some((s) =>
+    storyExecutionIndex(document).issueStories.some((s) =>
       s.steps.some((t) => Object.keys(t.values).some((k) => rate.test(k))),
     ) ||
     document.assumptions?.some(
@@ -237,7 +238,7 @@ export function dailyArrearsFindings(
   )
     issue('dailyArrears: automatic charge or fixed rate before review', 'fail');
   let tested = false;
-  for (const story of document.stories) {
+  for (const story of storyExecutionIndex(document).issueStories) {
     const main = resolveStory(document, story.id);
     const { steps } = main;
     for (const [index, step] of steps.entries()) {

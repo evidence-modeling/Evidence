@@ -1,4 +1,8 @@
-import { pendingAssumptionsOf, type SensorIssue } from '@evidence/model-core';
+import {
+  pendingAssumptionsOf,
+  storyExecutionIndex,
+  type SensorIssue,
+} from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 
 export function runNativeAssumptionGate(
@@ -7,8 +11,11 @@ export function runNativeAssumptionGate(
 ): SensorIssue[] {
   const source = 'audit_story_complexity';
   const code = 'ASSUMPTION_UNRESOLVED';
-  return pendingAssumptionsOf(model).flatMap(({ id, summary, storyIds }) => {
-    const story = model.stories.find(
+  const pending = pendingAssumptionsOf(model);
+  if (!pending.length) return [];
+  const { issueStories } = storyExecutionIndex(model);
+  return pending.flatMap(({ id, summary, storyIds }) => {
+    const story = issueStories.find(
       ({ id, primaryContextRef }) =>
         storyIds.includes(id) &&
         (!scopeRefs?.length || scopeRefs.includes(primaryContextRef)),

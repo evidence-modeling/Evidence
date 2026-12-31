@@ -1,6 +1,7 @@
 import { StoryStepRefSchema } from '@evidence/schema';
 import type { StoryCallFrame } from '../queries/storyLineage.js';
 import type { DomainGraph } from '../model/graph.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 import {
   matchesRuleBinding,
   type RuleExecutionOutcome,
@@ -228,7 +229,10 @@ export function indexStoryBindings(
     // Slots, bound inputs and shared seeds may disappear from expanded occurrences.
     // Try their authored names too, but only keep names accepted by the scoped resolver.
     const stories = new Map(
-      graph.document.stories.map((story) => [story.id, story]),
+      storyExecutionIndex(graph.document).issueStories.map((story) => [
+        story.id,
+        story,
+      ]),
     );
     for (const story of stories.values()) {
       for (const { id } of [

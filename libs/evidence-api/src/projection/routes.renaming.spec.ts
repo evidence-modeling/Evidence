@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   identities,
@@ -14,6 +15,13 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
     ({ key }) => key === 'party.author',
   )!;
   Object.assign(subscriber, {
+    access: [
+      {
+        operation: 'list',
+        scope: 'authorized',
+        roleRefs: [identities['role.promoter']!],
+      },
+    ],
     key: 'party.subscriber',
     name: 'Subscriber',
     label: '订阅者',
@@ -26,7 +34,9 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
     id: 'brief',
     sequence: 1,
     activity: '征询',
-    workObjectRef: identities['rfp.promotion']!,
+    kind: 'operation' as const,
+    operation: { action: 'create' as const },
+    objectRef: identities['rfp.promotion']!,
     asOf,
     actorRef,
     basedOn: ['register'],
@@ -38,7 +48,8 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
       type: 'story',
       id: 'main',
       kind: 'primary',
-      primaryContextRef: identities['a-channel']!,
+      contextRef: identities['a-channel']!,
+      inputs: {},
       title: '签约',
       fixtures: [
         {
@@ -53,41 +64,57 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
           pathParameters: { subscriberId: capture },
         },
       ],
-      steps: [brief],
+      scenes: [{ id: 'main', title: '签约', steps: [brief] }],
     },
     {
       type: 'story',
       id: 'retry',
       kind: 'primary',
-      primaryContextRef: identities['a-channel']!,
+      contextRef: identities['a-channel']!,
+      inputs: {},
       title: '再次征询',
       prerequisites: [{ storyId: 'main', stepId: brief.id }],
-      steps: [
+      scenes: [
         {
-          ...brief,
-          id: 'retry',
-          basedOn: ['main#brief'],
-          pathParameters: {
-            subscriberId: { ...capture, stepRef: 'main#register' },
-          },
+          id: 'main',
+          title: '再次征询',
+          steps: [
+            {
+              ...brief,
+              id: 'retry',
+              basedOn: ['main#brief'],
+              pathParameters: {
+                subscriberId: { ...capture, stepRef: 'main#register' },
+              },
+            },
+          ],
         },
       ],
     },
-  ];
-  document.readStories = [
     {
-      type: 'read_story',
+      type: 'story',
+      inputs: {},
       id: 'read.subscribers',
       title: '查阅订阅者',
       origin: 'authored',
-      primaryContextRef: identities.domain!,
-      steps: [
+      contextRef: identities.domain!,
+      scenes: [
         {
-          id: 'list',
-          sequence: 1,
-          readKind: 'top_level_collection',
-          targetEntityRef: subscriber.id,
-          actorRef,
+          id: 'main',
+          title: '查阅订阅者',
+          steps: [
+            {
+              id: 'list',
+              sequence: 1,
+              readKind: 'top_level_collection',
+              activity: 'list',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'many' },
+              scope: 'authorized',
+              objectRef: subscriber.id,
+              actorRef,
+            },
+          ],
         },
       ],
     },
@@ -129,8 +156,10 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
   ).toBe('ev:users');
   const [main, retry] = renamed.stories;
   expect(main!.fixtures![1]!.pathParameters).toEqual({ userId: capture });
-  expect(main!.steps[0]!.pathParameters).toEqual({ userId: capture });
-  expect(retry!.steps[0]!.pathParameters).toEqual({
+  expect(issueScene(main!).steps[0]!.pathParameters).toEqual({
+    userId: capture,
+  });
+  expect(issueScene(retry!).steps[0]!.pathParameters).toEqual({
     userId: { ...capture, stepRef: 'main#register' },
   });
   const flows = bindStoryFlowsToRoutes(renamed, routes);

@@ -8,7 +8,7 @@ import {
   resolveParticipantAccess,
   serializeDomainModel,
   storySources,
-  storyCatalog,
+  storyExecutionIndex,
   strictValidateDomainModel,
 } from '../index.js';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
@@ -148,8 +148,36 @@ it.each([
 
 it('checks list privileges in query indexes, keeps their entitlement, and allows a 403 without it', () => {
   const { model } = fixture();
-  const set = storySources(model);
-  set.domainStories.push({
+  model.stories.push({
+    type: 'story',
+    id: 'browse',
+    title: '浏览',
+    origin: 'authored',
+    contextRef: catalogIds.context,
+    rootEntityRef: publisher,
+    inputs: { parent: publisher, grant: publisher },
+    scenes: [
+      {
+        id: 'main',
+        title: '浏览',
+        steps: [
+          {
+            kind: 'operation',
+            id: 'list',
+            activity: '浏览',
+            operation: { action: 'read', cardinality: 'many' },
+            objectRef: chapter,
+            scope: 'authorized',
+            actorRef: ops,
+            entitlementRef: 'input.grant',
+            parentRef: 'input.parent',
+          },
+        ],
+      },
+    ],
+  });
+  const compiled = parseSourceDocument(model);
+  expect(storySources(compiled).domainStories).toContainEqual({
     type: 'domain_story',
     id: 'browse',
     title: '浏览',
@@ -163,29 +191,21 @@ it('checks list privileges in query indexes, keeps their entitlement, and allows
         activity: '浏览',
         operation: 'list',
         entityRef: chapter,
-        scope: 'authorized',
-        actorRef: ops,
         entitlementRef: 'input.grant',
         parentRef: 'input.parent',
+        actorRef: ops,
+        scope: 'authorized',
       },
     ],
   });
-  const { entities, relationships, manifest, rules } = model;
-  const compiled = parseSourceDocument({
-    entities,
-    relationships,
-    manifest,
-    rules,
-    stories: storyCatalog(set),
-  });
-  expect(storySources(compiled).domainStories).toContainEqual(
-    set.domainStories[1],
-  );
-  const indexed = compiled.readStories[0]!.steps[0]!;
-  expect(indexed.entitlementRef).toBe('input.grant');
-  delete indexed.entitlementRef;
-  expect(strictValidateDomainModel(compiled).issues).toContainEqual(
-    expect.objectContaining({ code: 'story.shape', path: '$.readStories' }),
+  const indexed = storyExecutionIndex(compiled).readStories[0]!;
+  expect(indexed.steps[0]!.entitlementRef).toBe('input.grant');
+  const forged = structuredClone(indexed);
+  delete forged.steps[0]!.entitlementRef;
+  expect(
+    strictValidateDomainModel({ ...compiled, readStories: [forged] }).issues,
+  ).toContainEqual(
+    expect.objectContaining({ code: 'document.shape', path: '$.readStories' }),
   );
   const sources = authoredStories(compiled);
   const list = sources.find((s) => s.id === 'browse')!.scenes[0]!.steps[0]!;
@@ -208,24 +228,30 @@ it('migrates public legacy queries without inferring permissions when loading ne
   delete root.access;
   delete child.access;
   const { manifest, entities, relationships, rules } = model;
-  const set = storySources(model);
-  set.domainStories = [
+  model.stories = [
     {
-      type: 'domain_story',
+      type: 'story',
       id: 'browse',
       title: '浏览',
       contextRef: catalogIds.context,
       rootEntityRef: publisher,
       inputs: { parent: publisher },
-      steps: [
+      scenes: [
         {
-          id: 'list',
-          activity: '浏览',
-          operation: 'list',
-          entityRef: chapter,
-          scope: 'public',
-          actorRef: ops,
-          parentRef: 'input.parent',
+          id: 'main',
+          title: '浏览',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'list',
+              activity: '浏览',
+              operation: { action: 'read', cardinality: 'many' },
+              objectRef: chapter,
+              scope: 'public',
+              actorRef: ops,
+              parentRef: 'input.parent',
+            },
+          ],
         },
       ],
     },
@@ -235,7 +261,7 @@ it('migrates public legacy queries without inferring permissions when loading ne
     entities,
     relationships,
     rules,
-    stories: storyCatalog(set),
+    stories: model.stories,
   };
   expect(() => parseSourceDocument(source)).toThrow(/access declaration/);
   Object.assign(root, { roleRefs: [admin, ops] });
@@ -256,7 +282,7 @@ it('migrates imported write roles once, separating global and root-owned operati
     entities,
     relationships,
     rules,
-    stories: storyCatalog(storySources(model)),
+    stories: model.stories,
   };
   const imported = parseSourceDocument(source);
   const parsed = parseModelSourceFiles(serializeDomainModel(model), {

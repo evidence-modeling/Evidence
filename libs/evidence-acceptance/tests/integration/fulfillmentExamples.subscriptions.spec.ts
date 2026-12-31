@@ -184,7 +184,9 @@ it.each([
     for (const change of [{ bill_id: 'wrong-bill' }, { [amount]: 3899 }]) {
       const sample = structuredClone(document);
       const payment = sample.stories.find((story) => story.id === provider)!;
-      Object.assign(payment.steps[0]!.values, change);
+      const step = payment.scenes[0]!.steps[0]!;
+      if (!('values' in step) || !step.values) throw Error('Missing payment');
+      Object.assign(step.values, change);
       expect(evaluateScenario(sample, id).slice(-3)).toMatchObject([
         {
           ref: 'subscribe-core#paid-1',

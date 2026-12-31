@@ -2,6 +2,7 @@ import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
   slugifyIdentifier,
+  tryResolveOperationSemantics,
   type ContextEntityAST,
   type EntityAST,
   type OperationStep,
@@ -17,6 +18,7 @@ import {
 } from '../queries/domainHierarchy.js';
 import { isStoryWorkObject } from '../queries/storyWorkObject.js';
 import { signingContextsOf } from '../validation/validateRelationship.js';
+import { StorySourceProjectionError } from './storySourceProjectionError.js';
 
 interface Owner {
   contextRef: string;
@@ -26,19 +28,41 @@ interface Owner {
 type ResolveOwner = (story: Story, step: OperationStep) => Owner;
 
 function operationOwners(
+  stories: readonly Story[],
   entities: readonly EntityAST[],
   relationships: readonly RelationshipAST[],
+  modelNodes?: ReadonlyMap<string, EntityAST>,
 ) {
-  const nodes = new Map(entities.map((node) => [node.id, node]));
+  const nodes = modelNodes ?? new Map(entities.map((node) => [node.id, node]));
   const aggregates = new Map<string, ReadonlyMap<string, RootedParticipant>>();
   let hierarchy: ((context: ContextEntityAST) => DomainHierarchy) | undefined;
   return (story: Story, step: OperationStep): Owner => {
     const node = nodes.get(step.objectRef);
     const location = `${story.id}#${step.id}: '${step.objectRef}'`;
+    const invalid = (message: string) =>
+      StorySourceProjectionError.atStep(
+        message,
+        stories,
+        story,
+        step,
+        'objectRef',
+      );
+    if (!node && modelNodes)
+      throw invalid(
+        `${story.id}#${step.id}: unknown target '${step.objectRef}'`,
+      );
     if (node && node.category !== 'participant' && !isStoryWorkObject(node))
-      throw new Error(`${location} is not an operation target`);
+      throw invalid(`${location} is not an operation target`);
+    if (node && !tryResolveOperationSemantics(node, step.operation))
+      throw StorySourceProjectionError.atStep(
+        `${story.id}#${step.id}: Cannot ${step.operation.action} a ${node.category} node`,
+        stories,
+        story,
+        step,
+        'operation',
+      );
     const contextRef = step.contextRef ?? story.contextRef ?? node?.contextRef;
-    if (!contextRef) throw new Error(`${location} has no context`);
+    if (!contextRef) throw invalid(`${location} has no context`);
     if (node && contextRef !== node.contextRef) {
       // A pre-contract channel can follow its signing link to the contract.
       const signedContract =
@@ -54,9 +78,7 @@ function operationOwners(
               contextRef,
         );
       if (!signedContract)
-        throw new Error(
-          `${location} does not belong to context '${contextRef}'`,
-        );
+        throw invalid(`${location} does not belong to context '${contextRef}'`);
     }
     const root =
       step.rootEntityRef ??
@@ -69,14 +91,14 @@ function operationOwners(
       return root ? { contextRef, rootEntityRef: root } : { contextRef };
     if (node.category !== 'participant') {
       if (root)
-        throw new Error(`${location} cannot belong to aggregate '${root}'`);
+        throw invalid(`${location} cannot belong to aggregate '${root}'`);
       return { contextRef };
     }
     const context = nodes.get(contextRef);
     // Standalone source designs can declare a root without the graph present.
     if (!context) return { contextRef, rootEntityRef: root ?? node.id };
     if (context.category !== 'context' || context.kind !== 'domain')
-      throw new Error(`${location} requires a domain context`);
+      throw invalid(`${location} requires a domain context`);
     let members = aggregates.get(contextRef);
     if (!members) {
       hierarchy ??= indexDomainHierarchies({ entities, relationships });
@@ -85,7 +107,7 @@ function operationOwners(
     }
     const inferred = members.get(node.id)?.rootRef;
     if (!inferred || (root && root !== inferred))
-      throw new Error(
+      throw invalid(
         `${location} has no unique path to ${root ? `aggregate '${root}'` : 'a domain root'}`,
       );
     return { contextRef, rootEntityRef: inferred };
@@ -171,6 +193,7 @@ interface Binding {
 
 function splitStory(
   story: Story,
+  stories: readonly Story[],
   catalog: ReadonlyMap<string, Story>,
   ownerOf: ResolveOwner,
   generated: Story[],
@@ -207,7 +230,12 @@ function splitStory(
   for (const [key, type] of Object.entries(story.inputs))
     instances.set(`input.${key}`, { type });
 
-  function resolve(ref: string, step: StoryContent) {
+  function resolve(
+    ref: string,
+    step: StoryContent,
+    field: string,
+    key?: string | number,
+  ) {
     const local =
       ref.startsWith(`${story.id}#`) && !calls.has(story.id)
         ? ref.slice(story.id.length + 1)
@@ -223,18 +251,28 @@ function splitStory(
       const type = target && outputType(catalog, target, name!);
       if (type) instances.set(binding, (instance = { type }));
     }
-    const location = `${story.id}#${step.id}: '${ref}'`;
+    function invalid(reason: string) {
+      const path: (string | number)[] = [field];
+      if (key !== undefined) path.push(key);
+      if (field === 'pathParameters') path.push('stepRef');
+      return StorySourceProjectionError.atStep(
+        `${story.id}#${step.id}: '${ref}' ${reason}`,
+        stories,
+        story,
+        step,
+        ...path,
+      );
+    }
     if (!instance)
-      throw new Error(
-        `${location} must reference an input or an earlier single-instance output`,
+      throw invalid(
+        'must reference an input or an earlier single-instance output',
       );
     for (
       let current: Instance | undefined = instance;
       current;
       current = current.parent
     ) {
-      if (current.deleted)
-        throw new Error(`${location} refers to a deleted instance`);
+      if (current.deleted) throw invalid('refers to a deleted instance');
     }
     return { binding, instance };
   }
@@ -248,7 +286,7 @@ function splitStory(
       const bindings = Object.fromEntries(
         Object.entries(step.bindings).map(([name, ref]) => [
           name,
-          resolve(ref, step).binding,
+          resolve(ref, step, 'bindings', name).binding,
         ]),
       );
       calls.set(step.id, catalog.get(step.storyRef)!);
@@ -273,11 +311,12 @@ function splitStory(
       inputs[key] = instance.type;
       return `input.${key}`;
     };
-    const transfer = (ref: string) => bind(resolve(ref, step));
+    const transfer = (ref: string, field: string, key?: string | number) =>
+      bind(resolve(ref, step, field, key));
     const operation = { ...step };
     let output: Instance = { type: step.objectRef };
     if ('targetRef' in operation && operation.targetRef) {
-      const target = resolve(operation.targetRef, step);
+      const target = resolve(operation.targetRef, step, 'targetRef');
       if (
         !isStoryNavigationRead({
           ...operation,
@@ -285,35 +324,44 @@ function splitStory(
         })
       ) {
         if (target.instance.type !== step.objectRef)
-          throw new Error(
+          throw StorySourceProjectionError.atStep(
             `${story.id}#${step.id}: '${operation.targetRef}' has type ${target.instance.type}; expected ${step.objectRef}`,
+            stories,
+            story,
+            step,
+            'targetRef',
           );
         output = target.instance;
       }
       operation.targetRef = bind(target);
     }
     if ('parentRef' in operation && operation.parentRef) {
-      const parent = resolve(operation.parentRef, step);
+      const parent = resolve(operation.parentRef, step, 'parentRef');
       if (operation.operation.action === 'create')
         output.parent = parent.instance;
       operation.parentRef = bind(parent);
     }
     if ('entitlementRef' in operation && operation.entitlementRef)
-      operation.entitlementRef = transfer(operation.entitlementRef);
+      operation.entitlementRef = transfer(
+        operation.entitlementRef,
+        'entitlementRef',
+      );
     if ('uses' in operation && operation.uses)
       operation.uses = Object.fromEntries(
         Object.entries(operation.uses).map(([key, ref]) => [
           key,
-          transfer(ref),
+          transfer(ref, 'uses', key),
         ]),
       );
     if ('basedOn' in operation && operation.basedOn)
-      operation.basedOn = operation.basedOn.map(transfer);
+      operation.basedOn = operation.basedOn.map((ref, index) =>
+        transfer(ref, 'basedOn', index),
+      );
     if ('pathParameters' in operation && operation.pathParameters)
       operation.pathParameters = Object.fromEntries(
         Object.entries(operation.pathParameters).map(([key, value]) => [
           key,
-          { ...value, stepRef: transfer(value.stepRef) },
+          { ...value, stepRef: transfer(value.stepRef, 'pathParameters', key) },
         ]),
       );
 
@@ -377,6 +425,7 @@ export function splitOperations(
   stories: readonly Story[],
   entities: readonly EntityAST[],
   relationships: readonly RelationshipAST[],
+  modelNodes?: ReadonlyMap<string, EntityAST>,
 ): Story[] {
   const catalog = new Map(stories.map((story) => [story.id, story]));
   const ids = new Set(catalog.keys());
@@ -385,16 +434,20 @@ export function splitOperations(
     for (const scene of story.scenes) {
       for (const step of scene.steps) {
         if (step.kind === 'reference' && !catalog.has(step.storyRef))
-          throw new Error(
+          throw StorySourceProjectionError.atStep(
             `${story.id}#${step.id}: Unknown story: ${step.storyRef}`,
+            stories,
+            story,
+            step,
+            'storyRef',
           );
       }
     }
   }
-  const ownerOf = operationOwners(entities, relationships);
+  const ownerOf = operationOwners(stories, entities, relationships, modelNodes);
   const generated: Story[] = [];
   const result = stories.map((story) =>
-    splitStory(story, catalog, ownerOf, generated, ids),
+    splitStory(story, stories, catalog, ownerOf, generated, ids),
   );
   result.push(...generated);
   return result;

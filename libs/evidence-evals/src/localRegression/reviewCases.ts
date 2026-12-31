@@ -3,6 +3,7 @@ import type {
   ModelingWorkbenchSelection,
 } from '@evidence/protocol/modeling';
 import type { DomainModelDocument } from '@evidence/schema';
+import { sourceCreate } from '../graders/sourceSteps.js';
 import { loadEvalDocument } from '../harness/evalFixtures.js';
 
 export const liveReviewCaseIds = [
@@ -78,9 +79,10 @@ export async function reviewCase(id: ReviewCaseId): Promise<ReviewCase> {
       selection,
       target: { kind: 'variation', variationKind: 'pre_contract' },
     };
-  const payStep = document.stories
-    .find(({ id }) => id === directOrder)!
-    .steps.find(({ id }) => id === 'pay')!;
+  const payStep = sourceCreate(
+    document.stories.find(({ id }) => id === directOrder)!,
+    'pay',
+  )!;
   payStep.provenance = 'simulation';
   const paySelection = { ...selection, stepRef: `${directOrder}#pay` };
   if (id === 'A20')
@@ -90,7 +92,7 @@ export async function reviewCase(id: ReviewCaseId): Promise<ReviewCase> {
       selection: paySelection,
       target: {
         kind: 'field',
-        entityId: payStep.workObjectRef,
+        entityId: payStep.objectRef,
         fieldName: 'paid_minor',
       },
     };
@@ -101,7 +103,7 @@ export async function reviewCase(id: ReviewCaseId): Promise<ReviewCase> {
       selection: paySelection,
       target: {
         kind: 'field',
-        entityId: payStep.workObjectRef,
+        entityId: payStep.objectRef,
         fieldName: 'paid_minor',
         challenge: true,
       },

@@ -11,7 +11,11 @@ import {
   AlertDialogTrigger,
   Button,
 } from '@evidence/desktop-ui-kit';
-import type { DomainGraph, DocumentCardField } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  type DomainGraph,
+  type DocumentCardField,
+} from '@evidence/model-core';
 import {
   isFulfillmentRequest,
   type AttributeAST,
@@ -53,7 +57,7 @@ export function FieldSourceEditor({
     !!lockRequestInput &&
     attribute.source?.kind !== 'fact' &&
     (!ruleRef || ruleRef === attribute.derivedByRuleRef) &&
-    !graph.document.stories.some(
+    !storyExecutionIndex(graph.document).issueStories.some(
       ({ forkedFrom }) => ruleRef && forkedFrom?.triggerRuleRef === ruleRef,
     );
   const stale =

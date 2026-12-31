@@ -340,7 +340,7 @@ it('keeps the previous publication and owner files when a workspace sync loses i
 
   const retired = await planWorkspaceDeliverables(
     workspace,
-    { ...successor, stories: [], readStories: [], domainStories: [] },
+    { ...successor, stories: [] },
     { openapi: false, tests: false, clearAcceptance: true },
   );
   const local = path.join(workspace.acceptance, 'owner-notes.md');

@@ -1,11 +1,13 @@
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
 
-import { applyStoryCatalog, authoredStories } from '../story/storyCatalog.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import {
   createCatalogModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
+  fixtureRuleOfKind,
 } from '../testing/modelFixture.js';
 import { diffDomainModels } from './modelDiff.js';
 
@@ -24,17 +26,14 @@ const entity = (document: DomainModelDocument, id: string): EntityAST => {
 
 describe('diffDomainModels', () => {
   it('compares a migrated payment by its source, independent of execution indexes', () => {
-    const fixture = clone();
-    fixture.stories.push(createPaymentStory());
-    const base = structuredClone(fixture);
-    applyStoryCatalog(base, authoredStories(fixture));
+    const base = clone();
+    base.stories.push(createPaymentSource());
     const target = structuredClone(base);
-    target.stories[0]!.title = '执行索引';
-    target.stories[0]!.steps[0]!.activity = '索引变更';
-    expect(diffDomainModels(fixture, target).stories).toMatchObject([
+    expect(storyExecutionIndex(target).issueStories[0]!.id).toBe('payment');
+    expect(diffDomainModels(base, target).stories).toMatchObject([
       { id: 'payment', changeType: 'unchanged', changedStepIds: [] },
     ]);
-    const step = target.storyCatalog!.sources[0]!.scenes[0]!.steps[1]!;
+    const step = target.stories[0]!.scenes[0]!.steps[1]!;
     if (step.kind !== 'operation') throw Error('Expected payment operation');
     step.activity = '重新发起';
     expect(diffDomainModels(base, target).stories).toMatchObject([
@@ -49,55 +48,52 @@ describe('diffDomainModels', () => {
 
   it('reviews a narrative correction and both sides of a mixed fulfillment file without shadowing the issue', () => {
     const base = clone();
-    const payment = createPaymentStory();
-    const signed = payment.steps[0]!;
-    base.stories.push(payment);
-    base.readStories.push({
-      type: 'read_story',
-      id: payment.id,
-      fulfillmentStoryRef: payment.id,
-      title: payment.title,
-      origin: 'authored',
-      primaryContextRef: payment.primaryContextRef,
-      steps: [
+    const payment = createPaymentSource();
+    const signed = issueScene(payment).steps[0]!;
+    payment.scenes[0]!.steps.push({
+      kind: 'operation',
+      id: 'check',
+      activity: '查询',
+      operation: { action: 'read', cardinality: 'one' },
+      sequence: 4,
+      actorRef: signed.actorRef,
+      objectRef: signed.objectRef,
+      targetRef: signed.id,
+      readKind: 'canonical_detail',
+      scope: 'own',
+    });
+    base.stories.push(payment, {
+      type: 'story',
+      id: 'visit',
+      title: '到访',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
         {
-          id: 'check',
-          sequence: 4,
-          actorRef: signed.actorRef,
-          targetEntityRef: signed.workObjectRef,
-          sourceStepRef: signed.id,
-          readKind: 'canonical_detail',
-          scope: 'own',
+          id: 'ask',
+          title: '问询',
+          steps: [{ kind: 'narrative', id: 'ask', text: '考虑购买。' }],
         },
       ],
     });
-    base.businessStories = [
-      {
-        type: 'business_story',
-        id: 'visit',
-        title: '到访',
-        inputs: {},
-        provenance: 'simulation',
-        scenes: [
-          {
-            id: 'ask',
-            sectionId: 'ask',
-            title: '问询',
-            kind: 'narrative',
-            text: '考虑购买。',
-          },
-        ],
-      },
-    ];
     const target = structuredClone(base);
-    target.stories[0]!.steps[0]!.activity = '重新签署';
-    target.readStories[0]!.steps[0]!.scope = 'authorized';
-    target.businessStories![0]!.scenes[0]!.title = '考虑';
+    const [sign, , , query] = target.stories[0]!.scenes[0]!.steps;
+    const ask = target.stories[1]!.scenes[0]!.steps[0]!;
+    if (
+      sign?.kind !== 'operation' ||
+      !query ||
+      !('scope' in query) ||
+      ask.kind !== 'narrative'
+    )
+      throw Error('Expected a mixed payment and a narrative');
+    sign.activity = '重新签署';
+    query.scope = 'authorized';
+    ask.text = '考虑';
     expect(diffDomainModels(base, target).stories).toMatchObject([
       {
         id: payment.id,
         changeType: 'modified',
-        fields: ['steps', 'queries'],
+        fields: ['scenes'],
         changedStepIds: ['sign', 'check'],
       },
       {
@@ -110,29 +106,31 @@ describe('diffDomainModels', () => {
   });
   it('counts story-only edits in patch review', () => {
     const base = clone();
-    base.stories.push(createPaymentStory());
+    base.stories.push(createPaymentSource());
     const target = structuredClone(base);
-    target.stories[0]!.steps[0]!.activity = '复核';
+    issueScene(target.stories[0]!).steps[0]!.activity = '复核';
     const { stories, summary } = diffDomainModels(base, target);
     expect(stories).toMatchObject([
-      { changeType: 'modified', fields: ['steps'], changedStepIds: ['sign'] },
+      { changeType: 'modified', fields: ['scenes'], changedStepIds: ['sign'] },
     ]);
     expect(summary.modifiedCount).toBe(1);
   });
 
   it('shows a new participant name in review without changing the payment steps', () => {
     const base = clone();
-    base.stories.push(createPaymentStory());
+    base.stories.push(createPaymentSource());
     const target = structuredClone(base);
     const story = target.stories[0]!;
-    story.cast = [{ roleRef: story.steps[0]!.actorRef, name: '小林' }];
+    story.cast = [
+      { roleRef: issueScene(story).steps[0]!.actorRef, name: '小林' },
+    ];
     expect(diffDomainModels(base, target).stories).toMatchObject([
       { changeType: 'modified', fields: ['cast'] },
     ]);
   });
   it('shows activity-only corrections without counting a payment step change', () => {
     const base = clone();
-    base.stories.push(createPaymentStory());
+    base.stories.push(createPaymentSource());
     const target = structuredClone(base);
     target.stories[0]!.storytelling = {
       activities: [
@@ -150,10 +148,10 @@ describe('diffDomainModels', () => {
   });
   it('returns target step identities for additions and order changes', () => {
     const base = clone();
-    base.stories.push(createPaymentStory());
-    const [sign, request, confirm] = base.stories[0]!.steps;
+    base.stories.push(createPaymentSource());
+    const [sign, request, confirm] = issueScene(base.stories[0]!).steps;
     const target = structuredClone(base);
-    const story = target.stories[0]!;
+    const story = issueScene(target.stories[0]!);
 
     story.steps = [request!, sign!, confirm!];
     expect(diffDomainModels(base, target).stories[0]?.changedStepIds).toEqual([
@@ -309,40 +307,39 @@ describe('diffDomainModels', () => {
     'compares %s in nested story values',
     (_case, variant, changed) => {
       const base = clone();
-      base.stories.push(createPaymentStory());
+      base.stories.push(createPaymentSource());
       const target = structuredClone(base);
-      base.stories[0]!.steps[0]!.values.example = { a: 1, b: [null, 'null'] };
-      target.stories[0]!.steps[0]!.values.example = variant;
+      issueScene(base.stories[0]!).steps[0]!.values.example = {
+        a: 1,
+        b: [null, 'null'],
+      };
+      issueScene(target.stories[0]!).steps[0]!.values.example = variant;
       for (const [before, after] of [
         [base, target],
         [target, base],
       ] as const) {
         const diff = diffDomainModels(before, after);
-        expect(diff.stories[0]?.fields).toEqual(changed ? ['steps'] : []);
+        expect(diff.stories[0]?.fields).toEqual(changed ? ['scenes'] : []);
         expect(diff.summary.modifiedCount).toBe(Number(changed));
       }
     },
   );
 
-  it.each(['primaryContextRef', 'prerequisites', 'inputs'] as const)(
+  it.each(['contextRef', 'prerequisites', 'inputs'] as const)(
     'surfaces a story %s edit in patch review',
     (field) => {
       const base = clone();
-      base.stories.push(createPaymentStory());
+      base.stories.push(createPaymentSource());
       const target = structuredClone(base);
       const story = target.stories[0]!;
       const attachment = target.entities.find(
-        ({ category, id }) =>
-          category === 'context' && id !== story.primaryContextRef,
+        ({ category, id }) => category === 'context' && id !== story.contextRef,
       )!;
-      if (field === 'primaryContextRef')
-        story.primaryContextRef = attachment.id;
+      if (field === 'contextRef') story.contextRef = attachment.id;
       if (field === 'prerequisites')
         story.prerequisites = [{ storyId: 'prior', stepId: 'produce' }];
       if (field === 'inputs')
-        story.inputs = [
-          { id: 'item', entityRef: story.steps[0]!.workObjectRef },
-        ];
+        story.inputs = { item: issueScene(story).steps[0]!.objectRef };
       const diff = diffDomainModels(base, target);
       expect(diff.summary.modifiedCount).toBe(1);
       expect(diff.stories[0]).toMatchObject({
@@ -356,9 +353,12 @@ describe('diffDomainModels', () => {
     'includes a %s in patch review when its behavior changes',
     (kind) => {
       const base = createCatalogModel();
-      const story = createPaymentStory();
+      const procurement = createProcurementModel();
+      base.entities.push(...procurement.entities);
+      base.relationships.push(...procurement.relationships);
+      const story = createPaymentSource();
       base.stories.push(story);
-      const domainStory = base.domainStories![0]!;
+      const domainStory = base.stories[0]!;
       const journey = {
         type: 'journey' as const,
         id: 'walkthrough',
@@ -370,9 +370,16 @@ describe('diffDomainModels', () => {
       };
       upsertStoryComposition(base, journey);
       const target = structuredClone(base);
-      if (kind === 'domain story')
-        target.domainStories![0]!.steps[0]!.values.status = 'updated';
-      else target.businessStories![0]!.assembly!.prerequisites = [];
+      if (kind === 'domain story') {
+        const step = target.stories[0]!.scenes[0]!.steps[0]!;
+        if (!('values' in step) || !step.values)
+          throw Error('Expected a write');
+        step.values.status = 'updated';
+      } else {
+        target.stories.find(
+          ({ id }) => id === journey.id,
+        )!.composition!.prerequisites = [];
+      }
       const diff = diffDomainModels(base, target);
       expect(diff.summary.modifiedCount).toBe(1);
       expect(
@@ -382,7 +389,7 @@ describe('diffDomainModels', () => {
         ),
       ).toMatchObject({
         changeType: 'modified',
-        fields: [kind === 'domain story' ? 'steps' : 'assembly'],
+        fields: [kind === 'domain story' ? 'scenes' : 'composition'],
       });
     },
   );
@@ -544,9 +551,15 @@ describe('diffDomainModels', () => {
     const target = clone();
     const request = entity(target, '186b3e07-8be8-5cea-ad93-f899c416d066');
 
+    const rule = {
+      ...fixtureRuleOfKind(target.rules[1], 'derivation'),
+      id: 'rule.request-amount',
+      target: { entityRef: request.id, attribute: 'requested_minor_units' },
+    };
+    target.rules.push(rule);
     request.attributes = (request.attributes ?? []).map((attribute) =>
       attribute.name === 'requested_minor_units'
-        ? { ...attribute, derivedByRuleRef: 'rule.contract-total' }
+        ? { ...attribute, derivedByRuleRef: rule.id }
         : attribute,
     );
 

@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import { randomUUID } from 'node:crypto';
 import {
   createEmptyDomainModel,
@@ -72,27 +73,38 @@ function appointment(transfer = false) {
       id: 'story-' + action,
       title: '预约变动',
       kind: 'primary',
-      primaryContextRef: contextRef,
-      steps: [
+      contextRef,
+      inputs: {},
+      scenes: [
         {
-          id: 'reserve',
-          sequence: 1,
-          actorRef,
-          activity: '预约',
-          workObjectRef: booking,
-          asOf: '2026-04-01T08:00:00-03:30',
-          values: { [field]: '2026-04-04T12:00:00-03:30' },
-          basedOn: [],
-        },
-        {
-          id: 'change',
-          sequence: 2,
-          actorRef,
-          activity: '发起',
-          workObjectRef: id,
-          asOf: '2026-04-02T12:00:00-03:30',
-          values: {},
-          basedOn: ['reserve'],
+          id: 'main',
+          title: '预约变动',
+          steps: [
+            {
+              kind: 'operation',
+              operation: { action: 'create' },
+              id: 'reserve',
+              sequence: 1,
+              actorRef,
+              activity: '预约',
+              objectRef: booking,
+              asOf: '2026-04-01T08:00:00-03:30',
+              values: { [field]: '2026-04-04T12:00:00-03:30' },
+              basedOn: [],
+            },
+            {
+              kind: 'operation',
+              operation: { action: 'create' },
+              id: 'change',
+              sequence: 2,
+              actorRef,
+              activity: '发起',
+              objectRef: id,
+              asOf: '2026-04-02T12:00:00-03:30',
+              values: {},
+              basedOn: ['reserve'],
+            },
+          ],
         },
       ],
     });
@@ -133,8 +145,8 @@ function sharedForm() {
       source: { kind: 'fact' },
     },
   ];
-  const [change, cancel] = model.stories.map((s) => s.steps[1]);
-  cancel.workObjectRef = form.id;
+  const [change, cancel] = model.stories.map((s) => issueScene(s).steps[1]);
+  cancel.objectRef = form.id;
   change.values.action = 'reschedule';
   cancel.values.action = 'cancel';
   return { model, form, change, cancel };
@@ -256,16 +268,12 @@ it('does not substitute an absence rule or a guard on the wrong request', () => 
 it('requires same-instance parents, a valid requester and a unique story', () => {
   const model = appointment();
   const story = model.stories[0];
-  const duplicate = {
-    ...story,
-    id: 'duplicate',
-    steps: structuredClone(story.steps),
-  };
+  const duplicate = { ...structuredClone(story), id: 'duplicate' };
   model.stories.push(duplicate);
   expect(issues(model).join(' ')).toContain('ambiguous candidates');
-  duplicate.steps[1].actorRef = randomUUID();
+  issueScene(duplicate).steps[1].actorRef = randomUUID();
   expect(issues(model)).toEqual([]);
-  story.steps[1].basedOn = [];
+  issueScene(story).steps[1].basedOn = [];
   expect(issues(model).join(' ')).toContain('invalid source replay');
   model.stories = [];
   expect(issues(model)).toHaveLength(2);
@@ -284,8 +292,9 @@ it('distinguishes an unrelated rejection from the target guard', () => {
 
 it('does not import future evidence or count paid changes as a free path', () => {
   const model = appointment();
-  model.stories[0].steps[0].asOf = '2026-04-03T11:30:00-03:30';
-  model.stories[0].steps[1].asOf = '2026-04-03T12:00:00-03:30';
+  const { steps } = issueScene(model.stories[0]);
+  steps[0].asOf = '2026-04-03T11:30:00-03:30';
+  steps[1].asOf = '2026-04-03T12:00:00-03:30';
   expect(issues(model).join(' ')).toContain('future prerequisite');
   model.entities[3].label = '付费改期';
   expect(issues(model).join(' ')).toContain('no matching request');

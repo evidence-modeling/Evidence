@@ -4,6 +4,7 @@ import { readModelRoot } from '../../tests/support/modelRoot.js';
 import { compileCelExpression } from '@evidence/cel';
 import { strictValidateDomainModel } from './strictValidate.js';
 import { resolveStoryTraces } from '../trace/storyResolver.js';
+import { issueScene } from '../testing/modelFixture.js';
 
 const modelRoot = fileURLToPath(
   new URL(
@@ -27,8 +28,9 @@ it('TR02 retains the specific formal quotation used at signing, not an equal-pri
   const negotiation = document.stories.find(
     ({ id }) => id === 'procurement-signing-ctx-sourcing',
   )!;
-  const offered = negotiation.steps[1]!;
-  negotiation.steps.push({ ...offered, id: 'also-offered', sequence: 3 });
+  const { steps } = issueScene(negotiation);
+  const offered = steps[1]!;
+  steps.push({ ...offered, id: 'also-offered', sequence: 3 });
   const flow = resolveStoryTraces(document).find(
     ({ flowId }) => flowId === 'procurement-signing',
   )!;
@@ -52,7 +54,8 @@ it('rejects a channel proposal issuer acting as its own contract acceptor', asyn
   const negotiation = document.stories.find(
     ({ id }) => id === signing.prerequisites?.[0]?.storyId,
   )!;
-  signing.steps[0]!.actorRef = negotiation.steps.at(-1)!.actorRef;
+  issueScene(signing).steps[0]!.actorRef =
+    issueScene(negotiation).steps.at(-1)!.actorRef;
   expect(strictValidateDomainModel(document).issues).toContainEqual(
     expect.objectContaining({
       code: 'story.reference',

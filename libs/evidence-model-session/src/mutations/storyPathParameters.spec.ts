@@ -1,18 +1,23 @@
 import { expect, it } from 'vitest';
 import { buildRouteAddresses, type RouteAddress } from '@evidence/fulfillment';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import { migrateStoryPathParameters } from './storyPathParameters.js';
 
 it('migrates only agreed, lossless captures when a draft step has several possible routes', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   model.stories.push(story);
-  const step = story.steps[1]!;
+  const step = issueScene(story).steps[1]!;
   const request = buildRouteAddresses(model).find(
     (route) => route.purpose === 'request',
   )!;
@@ -30,7 +35,7 @@ it('migrates only agreed, lossless captures when a draft step has several possib
         .join('/'),
   });
   const capture = (field: string) => ({
-    stepRef: story.steps[0]!.id,
+    stepRef: story.scenes[0]!.steps[0]!.id,
     jsonpath: `$.${field}`,
   });
   const original = {
@@ -69,5 +74,7 @@ it('migrates only agreed, lossless captures when a draft step has several possib
   const scene = authoredStories(model)[0]!.scenes[0]!;
   expect(scene.id).toBe('payment-details');
   expect(scene.steps[1]).toMatchObject({ pathParameters: expected });
-  expect(model.stories[0]!.steps[1]!.pathParameters).toEqual(expected);
+  expect(
+    storyExecutionIndex(model).issueStories[0]!.steps[1]!.pathParameters,
+  ).toEqual(expected);
 });

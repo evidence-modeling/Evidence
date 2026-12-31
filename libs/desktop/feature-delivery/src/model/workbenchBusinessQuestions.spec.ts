@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  createRehearsablePaymentModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import { createDomainGraph } from '@evidence/model-core';
 import { liveDeliveryPreview } from '@evidence/desktop-testing/liveDelivery';
 import { modelHealthFindings } from './modelHealthFindings';
@@ -63,7 +66,7 @@ it('keeps an unsigned trial as optional context, not a missing contract or discu
 it('EX12 keeps actual rehearsal inputs in preflight with their exact step and field, not in discussions', () => {
   const model = createRehearsablePaymentModel();
   const story = model.stories[0]!;
-  const step = story.steps[1]!;
+  const step = issueScene(story).steps[1]!;
   const fieldName = 'requested_minor_units';
   const original = step.values[fieldName];
   const questions = deriveWorkbenchBusinessQuestions(createDomainGraph(model));
@@ -96,7 +99,7 @@ it('EX12 keeps actual rehearsal inputs in preflight with their exact step and fi
       blocking: true,
       category: 'example',
       repair: 'example',
-      entityId: step.workObjectRef,
+      entityId: step.objectRef,
       story: expect.objectContaining({
         flowId: story.id,
         stepRef: `${story.id}#${step.id}`,

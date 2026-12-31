@@ -1,7 +1,8 @@
 import { parseModelSourceFiles } from '../adapters/modelSourceFiles.js';
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
+  issueScene,
 } from '../testing/modelFixture.js';
 import { previewJourneyStep } from './journeyPreview.js';
 import { resolveStoryTraces } from './storyResolver.js';
@@ -29,7 +30,7 @@ const preview = (flowId: string, entityId: string) => {
 describe('journey step preview', () => {
   it('does not choose the last seed for an ambiguous single binding', () => {
     const document = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     const product = document.entities.find(
       ({ key }) => key === 'thing.product',
     )!;
@@ -71,10 +72,11 @@ describe('journey step preview', () => {
 
   it('resolves an evidence-role binding only once its confirmation is visible', () => {
     const document = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     document.stories.push(story);
+    const confirmation = issueScene(story).steps[2]!;
     const receipt = document.entities.find(
-      ({ id }) => id === story.steps[2]!.workObjectRef,
+      ({ id }) => id === confirmation.objectRef,
     )!;
     const slot = {
       type: 'entity',
@@ -84,7 +86,7 @@ describe('journey step preview', () => {
       key: 'role.payment-receipt',
       name: 'Payment Receipt',
       label: '付款回执',
-      contextRef: story.primaryContextRef,
+      contextRef: story.contextRef!,
       attributes: receipt.attributes,
     } as const;
     document.entities.push(slot);

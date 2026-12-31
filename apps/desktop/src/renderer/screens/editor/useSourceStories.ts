@@ -2,8 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   storyExecutionPlan,
   storyExecutionRef,
-  storySources,
-  StorySourceProjectionError,
+  storyExecutionIndex,
   uniqueMatch,
   type FlowScenarioTrace,
   type StoryExecutionPlan,
@@ -220,12 +219,21 @@ export function useSourceStories(
     >,
   filter?: { flowId: string; revision: number; refs: ReadonlySet<string> },
 ) {
-  const { set, error } = useMemo(() => {
+  const { set, issueStories, domainStories, generated, error } = useMemo(() => {
     try {
-      return { set: storySources(state.document) };
-    } catch (cause) {
-      if (!(cause instanceof StorySourceProjectionError)) throw cause;
+      const index = storyExecutionIndex(state.document);
       return {
+        set: index.sources,
+        issueStories: index.issueStories,
+        domainStories: index.domainStories,
+        generated: new Set(index.generated),
+      };
+    } catch (cause) {
+      if (!(cause instanceof Error)) throw cause;
+      return {
+        issueStories: [],
+        domainStories: [],
+        generated: new Set<string>(),
         set: {
           businessStories: [],
           domainStories: [],
@@ -236,10 +244,6 @@ export function useSourceStories(
     }
   }, [state.document]);
   const byId = useMemo(() => indexStories(set), [set]);
-  const generated = useMemo(
-    () => new Set(state.document.storyCatalog?.generated),
-    [state.document.storyCatalog],
-  );
   const glossarySet = useMemo(() => {
     if (!generated.size) return set;
     return {
@@ -529,6 +533,8 @@ export function useSourceStories(
   }
   return {
     set,
+    issueStories,
+    domainStories,
     glossarySet,
     byId,
     generated,

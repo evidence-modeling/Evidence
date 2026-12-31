@@ -1,4 +1,8 @@
-import { storyLineageSteps, type SensorIssue } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  storyLineageSteps,
+  type SensorIssue,
+} from '@evidence/model-core';
 import type { DomainModelDocument, StoryStepAST } from '@evidence/schema';
 
 const signature = ({ workObjectRef, actorRef }: StoryStepAST) =>
@@ -9,8 +13,9 @@ const pairs = (steps: readonly StoryStepAST[]) =>
 export function runNativeStoryComplexity(
   model: DomainModelDocument,
 ): SensorIssue[] {
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
-  return model.stories.flatMap((story) => {
+  const { issueStories } = storyExecutionIndex(model);
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
+  return issueStories.flatMap((story) => {
     const issues: SensorIssue[] = [];
     const add = (
       code: string,

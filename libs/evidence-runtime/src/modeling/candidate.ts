@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import {
   AcceptanceCompileError,
   projectAcceptanceTests,
@@ -229,11 +230,11 @@ export function rehearseCandidate(
   let priorExamples: ReadonlyMap<string, string | undefined> | undefined;
   // A journey-only edit can leave an otherwise unchanged fragment uncovered.
   if (
-    before.businessStories?.some(
+    storyExecutionIndex(before).businessStories.some(
       ({ assembly }) => assembly && assembly.status !== 'NEEDS_REBIND',
     )
   ) {
-    for (const { id } of before.stories) {
+    for (const { id } of storyExecutionIndex(before).issueStories) {
       if (!examples.has(id) || examples.get(id)) continue;
       priorExamples ??= fragmentCoverage(priorSnapshot().index);
       const lost = priorExamples.get(id);
@@ -335,7 +336,9 @@ export function rehearseCandidate(
               : undefined;
       const story =
         missingKind && step
-          ? candidate.stories.find(({ id }) => id === step.storyId)
+          ? storyExecutionIndex(candidate).issueStories.find(
+              ({ id }) => id === step.storyId,
+            )
           : undefined;
       const authoredStep = story?.steps.find(({ id }) => id === step?.stepId);
       const missing =

@@ -7,7 +7,7 @@ import {
   type ReadStoryAST,
   type ReadStoryStep,
 } from '@evidence/schema';
-import { storySources } from '../story/storySources.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 
 type ReadStorySource =
   | { readonly kind: 'prerequisite'; readonly entityRef: string }
@@ -32,9 +32,14 @@ export function createReadStoryResolver(
   model: DomainModelDocument,
   systems?: ReadonlyMap<string, DomainStory | FulfillmentStory>,
 ) {
-  const issuers = new Map(model.stories.map((story) => [story.id, story]));
+  const {
+    issueStories,
+    businessStories,
+    sources: set,
+  } = storyExecutionIndex(model);
+  const issuers = new Map(issueStories.map((story) => [story.id, story]));
   const assemblies = new Map(
-    model.businessStories?.map((story) => [story.id, story.assembly]),
+    businessStories.map((story) => [story.id, story.assembly]),
   );
 
   return (
@@ -54,7 +59,6 @@ export function createReadStoryResolver(
     let inherited: ReadonlyMap<string, { type: string }> | undefined;
     if (prerequisites.length) {
       if (!systems) {
-        const set = storySources(model);
         systems = new Map<string, DomainStory | FulfillmentStory>(
           [...set.domainStories, ...set.fulfillmentStories].map((entry) => [
             entry.id,

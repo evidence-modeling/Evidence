@@ -10,7 +10,8 @@ import {
 } from '@evidence/model-core';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -347,9 +348,9 @@ describe('evidence growth', () => {
         slips: { ref: id, cardinality: 'many' },
       };
       rule.expression = `slips.exists(s, 'created_at' in s && s.created_at == s['created_at'] && s.created_at == {'created_at': s.created_at}.created_at)`;
-      const story = createPaymentStory();
-      const step = story.steps.at(-1)!;
-      step.workObjectRef = id;
+      const story = createPaymentSource();
+      const step = issueScene(story).steps.at(-1)!;
+      step.objectRef = id;
       step.values = {};
       model.stories.push(story);
       const session = createModelSession({
@@ -374,7 +375,7 @@ describe('evidence growth', () => {
         },
       });
       const promoted = session.getDocument();
-      expect(promoted.stories[0]!.steps.at(-1)).toMatchObject({
+      expect(promoted.stories[0]!.scenes[0]!.steps.at(-1)).toMatchObject({
         asOf: step.asOf,
         values: {},
       });
@@ -691,7 +692,7 @@ describe('evidence growth', () => {
 
 function paymentSession() {
   const model = createProcurementModel();
-  model.stories.push(createPaymentStory());
+  model.stories.push(createPaymentSource());
   return createModelSession({ document: model });
 }
 
@@ -755,7 +756,10 @@ it('evaluates the compensation branch with its confirmed clocks and undoes it in
     ...paymentAnchor,
     asOf: breachAsOf,
   });
-  expect(branch.steps[0]).toMatchObject({ asOf: breachAsOf, values });
+  expect(branch.scenes[0]!.steps[0]).toMatchObject({
+    asOf: breachAsOf,
+    values,
+  });
   expect(evaluateScenario(model, branch.id).at(-1)).toMatchObject({
     ref: `${branch.id}#step-1`,
     status: 201,
@@ -954,7 +958,7 @@ it('commits a terminal handoff and its playable branch together', () => {
   session.dispatch({
     operator: 'grow_fulfillment',
     input: {
-      contractContextRef: model.stories[0]!.primaryContextRef,
+      contractContextRef: model.stories[0]!.contextRef!,
       breachOutcomes: [
         {
           requestRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
@@ -986,13 +990,17 @@ it('commits a terminal handoff and its playable branch together', () => {
   expect(session.getDocument().stories[1]).toMatchObject({
     kind: 'breach_branch',
     forkedFrom: { ...paymentAnchor, asOf: breachAsOf },
-    steps: [
+    scenes: [
       {
-        workObjectRef: ref(session.getDocument(), 'evidence.handoff'),
-        basedOn: ['payment#request'],
-        asOf: breachAsOf,
-        values,
-        narration,
+        steps: [
+          {
+            objectRef: ref(session.getDocument(), 'evidence.handoff'),
+            basedOn: ['payment#request'],
+            asOf: breachAsOf,
+            values,
+            narration,
+          },
+        ],
       },
     ],
   });

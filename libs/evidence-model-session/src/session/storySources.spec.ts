@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import {
   authoredStories,
+  storyExecutionIndex,
   storyCompositions,
   storySources,
 } from '@evidence/model-core';
@@ -8,7 +9,7 @@ import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   catalogIds,
   createCatalogModel,
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -45,8 +46,8 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
     createdIds: [business.id],
   });
   expect(authoredStories(document)).toEqual([business]);
-  expect(document.stories).toEqual([]);
-  expect(document.readStories).toEqual([]);
+  expect(storyExecutionIndex(document).issueStories).toEqual([]);
+  expect(storyExecutionIndex(document).readStories).toEqual([]);
   expect(storyCompositions(document)).toEqual([]);
   expect(writer.undo()).toBe(true);
   expect(writer.getDocument()).toBe(before);
@@ -180,13 +181,6 @@ const editPublisher: Story = {
   ],
 };
 
-function paymentSource(): Story {
-  return authoredStories({
-    ...createProcurementModel(),
-    stories: [createPaymentStory()],
-  })[0]!;
-}
-
 it('stages callers and operations together and blocks broken scene references without changing history', () => {
   const document = createCatalogModel();
   const procurement = createProcurementModel();
@@ -197,7 +191,7 @@ it('stages callers and operations together and blocks broken scene references wi
     ...procurement.manifest.entryContextRefs,
   );
   const session = createModelSession({ document });
-  const payment = paymentSource();
+  const payment = createPaymentSource();
   const edit = {
     id: 'edit',
     kind: 'reference',
@@ -508,7 +502,7 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
   });
   expect(preview.changes).toEqual([
     {
-      path: `/storyCatalog/sources/${document.storyCatalog!.sources.findIndex((s) => s.id === business.id)}/id`,
+      path: `/stories/${document.stories.findIndex((s) => s.id === business.id)}/id`,
       before: business.id,
       after: 'payment-business',
     },
@@ -588,7 +582,7 @@ it('migrates qualified aggregate parents and targets without changing local step
 });
 
 it('tracks issue edits and migrates linked scenes when a mixed story is renamed', () => {
-  const source = paymentSource();
+  const source = createPaymentSource();
   const sign = source.scenes[0]!.steps[0]!;
   if (sign.kind !== 'operation') throw new Error('Expected signing operation');
   const signedRef = `${source.id}#${sign.id}`;

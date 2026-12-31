@@ -21,7 +21,10 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
   );
   expect(issues).toEqual([]);
   const directOrder = model.stories.find(({ id }) => id === 'direct-order')!;
-  const issueInvoice = directOrder.steps.find(({ id }) => id === 'issued')!;
+  const issueInvoice = directOrder.scenes
+    .flatMap(({ steps }) => steps)
+    .find(({ id }) => id === 'issued')!;
+  if (issueInvoice.kind !== 'operation') throw Error('Missing invoice');
   delete issueInvoice.asOf;
   const delivery = buildDelivery(model);
   const plan = buildAcceptancePlan(
@@ -146,7 +149,6 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
 it('explains missing business sources when only service discovery remains', () => {
   const model = createAcceptanceModel();
   model.stories = [];
-  model.readStories = [];
   const delivery = buildDelivery(model);
   const plan = buildAcceptancePlan(
     model,

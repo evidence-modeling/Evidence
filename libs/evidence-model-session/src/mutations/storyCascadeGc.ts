@@ -2,7 +2,7 @@ import { current, isDraft } from 'immer';
 import {
   assertValidDomainModel,
   isGeneratedStoryComposition,
-  storyCatalog,
+  storyExecutionIndex,
   storyCompositions,
   upsertStoryComposition,
 } from '@evidence/model-core';
@@ -69,15 +69,13 @@ function simulate(
   options: StoryDeleteOptions,
   validateModel: boolean,
 ) {
-  if (input.storyCatalog?.generated.includes(storyId))
+  const execution = storyExecutionIndex(input);
+  const { issueStories, readStories, domainStories, businessStories } =
+    execution;
+  if (execution.generated.includes(storyId))
     fail('operator.rejected', `「${storyId}」是生成的步骤组，请修改原故事。`);
   const draft = structuredClone(isDraft(input) ? current(input) : input);
-  const stories = [
-    ...draft.stories,
-    ...draft.readStories,
-    ...(draft.domainStories ?? []),
-  ];
-  if (!stories.some((s) => s.id === storyId))
+  if (!draft.stories.some((s) => s.id === storyId))
     fail('story.notFound', `Unknown story '${storyId}'`, [], {
       kind: 'story',
       reference: storyId,
@@ -96,11 +94,11 @@ function simulate(
   let size: number;
   do {
     size = removed.size + entities.size;
-    for (const s of draft.stories) if (dependsOn(s, removed)) include(s.id);
+    for (const s of issueStories) if (dependsOn(s, removed)) include(s.id);
     const live = new Set(
-      draft.stories.filter((s) => !removed.has(s.id)).flatMap(objects),
+      issueStories.filter((s) => !removed.has(s.id)).flatMap(objects),
     );
-    for (const s of draft.stories.filter((s) => removed.has(s.id)))
+    for (const s of issueStories.filter((s) => removed.has(s.id)))
       for (const id of objects(s)) {
         const entity = byId.get(id);
         if (!live.has(id) && entity?.category === 'evidence') entities.add(id);
@@ -137,14 +135,14 @@ function simulate(
           }
         }
     }
-    for (const s of draft.stories)
+    for (const s of issueStories)
       if (
         entities.has(s.primaryContextRef) ||
         objects(s).some((id) => entities.has(id)) ||
         s.inputs?.some((i) => entities.has(i.entityRef))
       )
         include(s.id);
-    for (const s of draft.readStories)
+    for (const s of readStories)
       if (
         s.prerequisites?.some((p) => removed.has(p.storyId)) ||
         entities.has(s.primaryContextRef) ||
@@ -152,7 +150,7 @@ function simulate(
       )
         include(s.id);
   } while (size !== removed.size + entities.size);
-  draft.stories = draft.stories.filter((s) => !removed.has(s.id));
+  const retained = issueStories.filter((s) => !removed.has(s.id));
   for (const context of draft.entities) {
     if (context.category !== 'context' || context.kind !== 'domain') continue;
     const local = new Set(
@@ -168,34 +166,32 @@ function simulate(
     if (
       !consumers.some((id) => entities.has(id)) ||
       consumers.some((id) => !entities.has(id)) ||
-      draft.stories.some((s) => objects(s).some((id) => local.has(id)))
+      retained.some((s) => objects(s).some((id) => local.has(id)))
     )
       continue;
     optionalRecycle.push(context.id);
     if (!options.recycleDomainRefs?.includes(context.id)) continue;
     entities.add(context.id);
     for (const id of local) entities.add(id);
-    for (const story of draft.domainStories ?? [])
+    for (const story of domainStories)
       if (story.contextRef === context.id) include(story.id, false);
   }
   const rebind: string[] = [];
   const protectedAssemblies: string[] = [];
   const lost = (ref: string) =>
     ref.includes('#') && removed.has(ref.split('#')[0]!);
-  for (const plan of storyCompositions(draft)) {
-    const source = draft.storyCatalog?.sources.find((s) => s.id === plan.id);
-    const composition = source?.composition;
+  for (const plan of storyCompositions(input)) {
+    const source = draft.stories.find((s) => s.id === plan.id)!;
+    const composition = source.composition!;
     const prerequisites = plan.prerequisites?.filter((id) => !removed.has(id));
-    const roleBindings = (
-      composition?.roleBindings ?? plan.roleBindings
-    ).filter(
+    const roleBindings = (composition.roleBindings ?? plan.roleBindings).filter(
       (b) =>
         !removed.has(b.providerStoryId) &&
         !lost(b.slotStepRef) &&
         !Object.values(b.inputBindings).some(lost),
     );
     const prerequisiteBindings = (
-      composition?.prerequisiteBindings ?? plan.prerequisiteBindings
+      composition.prerequisiteBindings ?? plan.prerequisiteBindings
     ).filter(
       (b) =>
         !(b.providerStoryId && removed.has(b.providerStoryId)) &&
@@ -210,51 +206,29 @@ function simulate(
     )
       continue;
     // Compare against the original systems before their scenes disappear.
-    const owner = draft.businessStories!.find(({ id }) => id === plan.id)!;
+    const owner = businessStories.find(({ id }) => id === plan.id)!;
     if (!isGeneratedStoryComposition(input, owner)) {
       protectedAssemblies.push(plan.id);
     } else if (lostRoot || options.deleteCompositions) {
       removed.add(plan.id);
     } else {
-      if (source && composition) {
-        composition.status = 'NEEDS_REBIND';
-        if (composition.roleBindings) composition.roleBindings = roleBindings;
-        if (composition.prerequisiteBindings)
-          composition.prerequisiteBindings = prerequisiteBindings;
-        if (prerequisites?.length !== plan.prerequisites?.length) {
-          composition.prerequisites = prerequisites;
-          // Only generated presentations own numbered prerequisite calls and inputs.
-          const presentation = { ...draft, businessStories: [] };
-          upsertStoryComposition(presentation, { ...plan, prerequisites });
-          const [generated] = storyCatalog({
-            businessStories: presentation.businessStories,
-            domainStories: [],
-            fulfillmentStories: [],
-          });
-          source.scenes = generated!.scenes;
-          source.inputs = generated!.inputs;
-        }
-      } else {
-        upsertStoryComposition(draft, {
-          ...plan,
-          prerequisites,
-          roleBindings,
-          prerequisiteBindings,
-          status: 'NEEDS_REBIND',
-        });
+      if (prerequisites?.length !== plan.prerequisites?.length) {
+        // Refresh only the generated presentation, not the authored bindings.
+        const presentation = { ...input, stories: [...input.stories] };
+        upsertStoryComposition(presentation, { ...plan, prerequisites });
+        const generated = presentation.stories.find((s) => s.id === plan.id)!;
+        source.scenes = generated.scenes;
+        source.inputs = generated.inputs;
+        composition.prerequisites = prerequisites;
       }
+      composition.status = 'NEEDS_REBIND';
+      if (composition.roleBindings) composition.roleBindings = roleBindings;
+      if (composition.prerequisiteBindings)
+        composition.prerequisiteBindings = prerequisiteBindings;
       rebind.push(plan.id);
     }
   }
-  if (draft.businessStories) {
-    draft.businessStories = draft.businessStories.filter(
-      (s) => !removed.has(s.id),
-    );
-    if (!draft.businessStories.length) delete draft.businessStories;
-  }
-  if (draft.domainStories)
-    draft.domainStories = draft.domainStories.filter((s) => !removed.has(s.id));
-  draft.readStories = draft.readStories.filter((s) => {
+  for (const s of readStories) {
     if (
       s.prerequisites?.some(
         (p) => removed.has(p.storyId) || rebind.includes(p.storyId),
@@ -262,8 +236,8 @@ function simulate(
       s.steps.some((step) => entities.has(step.targetEntityRef))
     )
       include(s.id);
-    return !removed.has(s.id);
-  });
+  }
+  draft.stories = draft.stories.filter((s) => !removed.has(s.id));
   for (const rule of draft.rules)
     if (rule.counterexamples)
       rule.counterexamples = rule.counterexamples.filter(
@@ -276,6 +250,13 @@ function simulate(
     ...draft,
     entities: draft.entities.filter((e) => !entities.has(e.id)),
   });
+  // Resolve before dropping entity targets and skip the deleted executions.
+  const survivingExecution = {
+    issueStories: retained.filter((s) => !removed.has(s.id)),
+    domainStories: domainStories.filter((s) => !removed.has(s.id)),
+    readStories: readStories.filter((s) => !removed.has(s.id)),
+    businessStories: businessStories.filter((s) => !removed.has(s.id)),
+  };
   const touched = new Set(
     draft.entities
       .filter((e) => entities.has(e.id) && 'contextRef' in e)
@@ -286,7 +267,7 @@ function simulate(
       role.category === 'role' &&
       touched.has(role.contextRef) &&
       !entities.has(role.id) &&
-      !entityReferences(survivors(), role.id).some(
+      !entityReferences(survivors(), role.id, survivingExecution).some(
         (r) =>
           !r.removable ||
           draft.relationships.some(
@@ -299,7 +280,9 @@ function simulate(
       )
     )
       entities.add(role.id);
-  const refs = [...entities].flatMap((id) => entityReferences(survivors(), id));
+  const refs = [...entities].flatMap((id) =>
+    entityReferences(survivors(), id, survivingExecution),
+  );
   const recycled = new Set([
     ...entities,
     ...refs.filter((r) => r.removable).map((r) => r.id),
@@ -334,7 +317,7 @@ function simulate(
       if (!a.targetRefs.length) recycled.add(a.id);
       return a.targetRefs.length > 0;
     });
-  for (const s of draft.storyCatalog?.sources ?? draft.stories)
+  for (const s of draft.stories)
     if (s.assumptionRefs)
       s.assumptionRefs = s.assumptionRefs.filter((id) => !recycled.has(id));
   if (draft.disputes)
@@ -354,11 +337,7 @@ function simulate(
     blockers.add(validationError);
   } else {
     try {
-      if (draft.storyCatalog)
-        saveCatalog(
-          draft,
-          draft.storyCatalog.sources.filter((s) => !removed.has(s.id)),
-        );
+      saveCatalog(draft, draft.stories);
       deleteEntitiesMutator(draft, [...entities], { cascade: true });
       if (validateModel) assertValidDomainModel(draft);
     } catch (error) {
@@ -433,9 +412,6 @@ export function deleteStoryWithCascadeMutator(
       'operator.rejected',
       `无法删除故事 ${id}，请核对依赖 ${impact.hardBlockers.join('、')}`,
     );
-  if (!draft.businessStories && model.businessStories)
-    delete model.businessStories;
-  if (!draft.domainStories && model.domainStories) delete model.domainStories;
   for (const key of Object.keys(draft) as (keyof DomainModelDocument)[])
     if (!equalJsonData(model[key], draft[key]))
       Object.assign(model, { [key]: draft[key] });

@@ -1,6 +1,7 @@
 import {
   type DomainGraph,
   type FlowScenarioTrace,
+  storyExecutionIndex,
   validateAttributeSource,
 } from '@evidence/model-core';
 import {
@@ -42,7 +43,7 @@ export function supportingStorySources(
   );
   const relationships = graph.relationships();
   const authoredValues = new Map(
-    graph.document.stories.flatMap((story) =>
+    storyExecutionIndex(graph.document).issueStories.flatMap((story) =>
       story.steps.map(
         (step) => [canonicalStepRef(story.id, step.id), step.values] as const,
       ),

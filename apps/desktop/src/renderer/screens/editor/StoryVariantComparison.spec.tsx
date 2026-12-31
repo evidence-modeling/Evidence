@@ -10,16 +10,15 @@ import { assert, expect, it, vi } from 'vitest';
 import { installDesktopApi } from '@evidence/desktop-testing/desktopApi';
 import {
   applyStoryCatalog,
-  applyStorySources,
   authoredStories,
   resolveStoryTraces,
-  storySources,
 } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
+  issueScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import type { DomainModelDocument, Story } from '@evidence/schema';
@@ -71,16 +70,27 @@ async function compare(
 
 it('compares resource inputs and observed data, keeping missing steps separate from missing fields', async () => {
   const document = createCatalogModel();
-  const set = storySources(document);
-  const publish = set.domainStories[0];
-  const first = publish.steps[0];
-  set.domainStories.push({
+  const publish = document.stories[0];
+  const first = publish.scenes[0].steps[0];
+  assert(first.kind === 'operation');
+  document.stories.push({
     ...publish,
     id: 'draft',
     title: '草稿',
-    steps: [{ ...first, operation: 'create', values: { status: 'reviewing' } }],
+    scenes: [
+      {
+        id: 'main',
+        title: '草稿',
+        steps: [
+          {
+            ...first,
+            operation: { action: 'create' },
+            values: { status: 'reviewing' },
+          },
+        ],
+      },
+    ],
   });
-  applyStorySources(document, set);
   const table = await compare(document, 'publish', 'draft');
   expect(
     table.getAllByRole('columnheader').map((th) => th.textContent),
@@ -163,28 +173,35 @@ it('matches a repeated call by path after an insertion and compares the second o
 it('keeps query prerequisites, list records and a missing filter when comparing query-only stories', async () => {
   const document = createCatalogModel();
   const { publisher, admin } = catalogIds;
-  const set = storySources(document);
-  const publish = set.domainStories[0];
+  const publish = document.stories[0];
   for (const id of ['all', 'filtered']) {
-    set.domainStories.push({
+    document.stories.push({
       ...publish,
       id,
       title: id,
       prerequisites: [{ storyId: publish.id, stepId: 'new' }],
-      steps: [
+      scenes: [
         {
-          id: 'browse',
-          operation: 'list',
-          actorRef: admin,
-          activity: '查看出版社',
-          entityRef: publisher,
-          scope: 'public',
-          ...(id === 'filtered' && { queryParams: { status: 'published' } }),
+          id: 'main',
+          title: id,
+          steps: [
+            {
+              kind: 'operation',
+              id: 'browse',
+              operation: { action: 'read', cardinality: 'many' },
+              actorRef: admin,
+              activity: '查看出版社',
+              objectRef: publisher,
+              scope: 'public',
+              ...(id === 'filtered' && {
+                queryParams: { status: 'published' },
+              }),
+            },
+          ],
         },
       ],
     });
   }
-  applyStorySources(document, set);
   const table = await compare(document, 'all', 'filtered');
   expect(table.getByRole('row', { name: /#new.*#new/ })).toBeVisible();
   expect(
@@ -200,27 +217,33 @@ it('keeps query prerequisites, list records and a missing filter when comparing 
 
 it('compares graph and mixed execution refs without turning a read into an issued receipt', async () => {
   const document = createRehearsablePaymentModel();
-  const set = storySources(document);
-  const payment = set.fulfillmentStories[0];
-  const signed = payment.steps[0];
-  set.fulfillmentStories.push({
+  const payment = document.stories[0];
+  const { steps } = issueScene(payment);
+  const signed = steps[0];
+  document.stories.push({
     ...payment,
     id: 'checked',
     title: '付款后查阅',
-    steps: [
-      ...payment.steps,
+    scenes: [
       {
-        id: 'lookup',
-        operation: 'read',
-        scope: 'public',
-        activity: '查阅合同',
-        targetRef: signed.id,
-        actorRef: signed.actorRef,
-        evidenceRef: signed.evidenceRef,
+        id: 'main',
+        title: '付款后查阅',
+        steps: [
+          ...steps,
+          {
+            kind: 'operation',
+            id: 'lookup',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'public',
+            activity: '查阅合同',
+            targetRef: signed.id,
+            actorRef: signed.actorRef,
+            objectRef: signed.objectRef,
+          },
+        ],
       },
     ],
   });
-  applyStorySources(document, set);
   const table = await compare(document, 'payment', 'checked');
   expect(
     table.getByRole('row', {
@@ -254,28 +277,34 @@ it('retains the graph comparison and identifies the actual nested return rather 
 
 it('shows the observed refusal, not an expected status on an unexecuted action', async () => {
   const document = createCatalogModel();
-  const set = storySources(document);
   const { admin, publisher } = catalogIds;
-  const publish = set.domainStories[0];
+  const publish = document.stories[0];
   const denied = {
+    kind: 'operation' as const,
     id: 'remove',
     activity: '尝试删除出版社',
-    operation: 'delete' as const,
+    operation: { action: 'delete' as const },
     actorRef: admin,
     actorSlot: 'foreign' as const,
-    entityRef: publisher,
+    objectRef: publisher,
     targetRef: 'new',
     expect: { '$.status': 403 },
   };
-  publish.steps = [publish.steps[0], denied];
-  set.domainStories.push({
+  const scene = publish.scenes[0];
+  scene.steps = [scene.steps[0], denied];
+  document.stories.push({
     ...publish,
     id: 'unbound',
     title: '未指定出版社',
     inputs: { item: publisher },
-    steps: [{ ...denied, targetRef: 'input.item' }],
+    scenes: [
+      {
+        id: 'main',
+        title: '未指定出版社',
+        steps: [{ ...denied, targetRef: 'input.item' }],
+      },
+    ],
   });
-  applyStorySources(document, set);
   const table = await compare(document, 'publish', 'unbound');
   expect(table.getByText('验证未完成')).toBeVisible();
   expect(
@@ -285,10 +314,9 @@ it('shows the observed refusal, not an expected status on an unexecuted action',
 
 it('keeps a failed verification distinct from a narrative branch and shows unexecuted steps', async () => {
   const document = createRehearsablePaymentModel();
-  document.stories[0].steps[0].values.total_minor_units = 999;
-  const set = storySources(document);
-  set.businessStories.push({
-    type: 'business_story',
+  issueScene(document.stories[0]).steps[0].values.total_minor_units = 999;
+  document.stories.push({
+    type: 'story',
     id: 'note',
     title: '商议延期',
     inputs: {},
@@ -296,14 +324,11 @@ it('keeps a failed verification distinct from a narrative branch and shows unexe
     scenes: [
       {
         id: 'delay',
-        sectionId: 'delay',
         title: '延期',
-        kind: 'narrative',
-        text: '双方另行商议。',
+        steps: [{ id: 'delay', kind: 'narrative', text: '双方另行商议。' }],
       },
     ],
   });
-  applyStorySources(document, set);
   const table = await compare(document, 'payment', 'note');
   expect(table.getByText('验证失败')).toBeVisible();
   expect(table.getByText('仅叙述')).toBeVisible();

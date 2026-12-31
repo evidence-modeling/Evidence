@@ -11,7 +11,11 @@ import {
   type ResolvedStoryStep,
 } from '../trace/storyResolver.js';
 import { isGeneratedStoryComposition } from './storySourceBusiness.js';
-import { storySources, StorySourceProjectionError } from './storySources.js';
+import {
+  storyExecutionIndex,
+  StorySourceProjectionError,
+  type StoryExecutionIndex,
+} from './storySources.js';
 import type {
   BusinessStoryInstance,
   BusinessStoryStepContext,
@@ -393,7 +397,11 @@ export function storyTarget(
   }
   return found;
 }
-function planner(model: DomainModelDocument, set: StorySet) {
+function planner(
+  model: DomainModelDocument,
+  set: StorySet,
+  index: StoryExecutionIndex,
+) {
   let snapshot: StoryExecutionPlan['snapshot'] | undefined;
   const ids = new Set<string>();
   const ambiguous = new Set<string>();
@@ -406,17 +414,17 @@ function planner(model: DomainModelDocument, set: StorySet) {
       if (ids.has(id)) ambiguous.add(id);
       ids.add(id);
     }
-  const generated = new Set(model.storyCatalog?.generated);
-  const queries = new Set(
-    model.readStories.filter((s) => !s.fulfillmentStoryRef).map((s) => s.id),
-  );
-  const mixed = new Set(
-    model.readStories.flatMap((s) => s.fulfillmentStoryRef ?? []),
-  );
-  const issuers = new Set(model.stories.map((s) => s.id));
+  const generated = new Set(index.generated);
+  const queries = new Set<string>();
+  const mixed = new Set<string>();
+  for (const { id, fulfillmentStoryRef } of index.readStories) {
+    if (fulfillmentStoryRef) mixed.add(fulfillmentStoryRef);
+    else queries.add(id);
+  }
+  const issuers = new Set(index.issueStories.map((s) => s.id));
   const needsMaterialization = (step: StoryStepAST) =>
     !!step.uses || expectedStoryRejectionStatus(step) !== undefined;
-  const inspectLineage = model.stories.some((s) =>
+  const inspectLineage = index.issueStories.some((s) =>
     s.steps.some(needsMaterialization),
   );
   function route(
@@ -430,7 +438,7 @@ function planner(model: DomainModelDocument, set: StorySet) {
         !assembly ||
         !isGeneratedStoryComposition(model, source) ||
         mixed.has(assembly.rootStoryRef) ||
-        model.domainStories?.some(
+        index.domainStories.some(
           (s) =>
             assembly.prerequisites?.includes(s.id) &&
             (s.prerequisites?.length ||
@@ -578,9 +586,11 @@ function planner(model: DomainModelDocument, set: StorySet) {
 
 export function storyExecutionPlans(
   model: DomainModelDocument,
-  set = storySources(model),
+  set?: StorySet,
 ): StoryExecutionPlan[] {
-  const compile = planner(model, set);
+  const index = storyExecutionIndex(model);
+  set ??= index.sources;
+  const compile = planner(model, set, index);
   return [
     ...set.businessStories,
     ...set.domainStories,
@@ -591,8 +601,10 @@ export function storyExecutionPlans(
 export function storyExecutionPlan(
   model: DomainModelDocument,
   storyId: string,
-  set = storySources(model),
+  set?: StorySet,
 ): StoryExecutionPlan | undefined {
+  const index = storyExecutionIndex(model);
+  set ??= index.sources;
   let source: Source | undefined;
   for (const group of [
     set.businessStories,
@@ -604,5 +616,5 @@ export function storyExecutionPlan(
         if (source) return;
         source = story;
       }
-  return source && planner(model, set)(source);
+  return source && planner(model, set, index)(source);
 }

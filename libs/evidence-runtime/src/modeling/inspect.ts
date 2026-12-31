@@ -12,6 +12,7 @@ import {
 import type { CompileHandle } from '@evidence/compiler';
 import { queryWorkspaceImplementation } from '@evidence/delivery-pipeline';
 import {
+  storyExecutionIndex,
   buildFmCheckReport,
   createStoryIndex,
   indexStoryReview,
@@ -171,7 +172,7 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
         value: r,
         parent: r.contextRef,
       });
-    for (const s of doc.stories) {
+    for (const s of storyExecutionIndex(doc).issueStories) {
       if (!sources.root(s.id)) continue;
       add({
         key: s.id,
@@ -462,8 +463,9 @@ export async function inspect(
     if (
       !flow ||
       (flow.journey &&
-        doc.businessStories?.find((s) => s.id === flow.flowId)?.assembly
-          ?.status === 'NEEDS_REBIND')
+        storyExecutionIndex(doc).businessStories.find(
+          (s) => s.id === flow.flowId,
+        )?.assembly?.status === 'NEEDS_REBIND')
     )
       return stale;
     const items = inspectSources(

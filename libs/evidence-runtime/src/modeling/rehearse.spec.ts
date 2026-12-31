@@ -1,12 +1,12 @@
 import {
   applyStoryCatalog,
-  applyStorySources,
-  storyCatalog,
-  storySources,
+  migrateStorySet,
+  storyExecutionIndex,
   strictValidateDomainModel,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
+  issueScene,
   catalogIds,
   createCatalogModel,
   createFinanceReplayFixture,
@@ -19,29 +19,35 @@ import { createSnapshotReplay, rehearse, replayFlowsFor } from './rehearse.js';
 
 it('checks generated instances only through the owner and binds each repeated read to its own request', async () => {
   const model = createRehearsablePaymentModel();
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const request = payment.steps[1]!;
-  set.fulfillmentStories.push({
-    type: 'fulfillment_story',
-    id: 'review',
-    title: '核对付款',
-    contextRef: payment.contextRef,
-    inputs: { bill: request.evidenceRef },
-    steps: [
-      {
-        id: 'lookup',
-        actorRef: request.actorRef,
-        evidenceRef: request.evidenceRef,
-        operation: 'read',
-        activity: '查阅付款申请',
-        scope: 'public',
-        targetRef: 'input.bill',
-      },
-    ],
-  });
+  const payment = model.stories[0]!;
+  const request = issueScene(payment).steps[1]!;
   applyStoryCatalog(model, [
-    ...storyCatalog(set),
+    payment,
+    {
+      type: 'story',
+      id: 'review',
+      title: '核对付款',
+      contextRef: payment.contextRef,
+      inputs: { bill: request.objectRef },
+      scenes: [
+        {
+          id: 'main',
+          title: '核对付款',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'lookup',
+              actorRef: request.actorRef,
+              objectRef: request.objectRef,
+              operation: { action: 'read', cardinality: 'one' },
+              activity: '查阅付款申请',
+              scope: 'public',
+              targetRef: 'input.bill',
+            },
+          ],
+        },
+      ],
+    },
     {
       type: 'story',
       id: 'pair',
@@ -76,7 +82,7 @@ it('checks generated instances only through the owner and binds each repeated re
       ],
     },
   ]);
-  const affected = new Set([...model.storyCatalog!.generated, 'review']);
+  const affected = new Set([...storyExecutionIndex(model).generated, 'review']);
   expect(replayFlowsFor(model, affected)).toEqual([
     { id: 'pair', kind: 'story', title: '两次付款' },
   ]);
@@ -87,7 +93,7 @@ it('checks generated instances only through the owner and binds each repeated re
   });
   const base = { revision: 0, digest: 'abc' };
   const snapshot = createSnapshotReplay(model, base);
-  for (const helper of model.storyCatalog!.generated)
+  for (const helper of storyExecutionIndex(model).generated)
     expect(snapshot.replay('story', helper)).toBeUndefined();
   const refs = new References();
   const ref = { ...refs.issue('story', 'pair'), kind: 'story' } as const;
@@ -128,33 +134,31 @@ function paymentWithCatalog() {
   model.rules.push(...catalog.rules);
   model.relationships.push(...catalog.relationships);
   model.manifest.entryContextRefs.push(catalogIds.context);
-  model.domainStories = catalog.domainStories;
+  model.stories.push(...catalog.stories);
   return model;
 }
 
 it('follows only the selected nested resource binding when replaying and inspecting repeated receipts', async () => {
   const model = paymentWithCatalog();
-  const set = storySources(model);
-  const publish = set.domainStories[0]!;
-  publish.steps = publish.steps.slice(0, 1);
-  const contract = set.fulfillmentStories[0]!;
-  const sign = contract.steps[0]!;
-  if (sign.operation !== 'issue') throw Error('Expected signature');
-  contract.inputs = { subject: catalogIds.publisher };
-  contract.steps = [
+  const [contract, publish] = model.stories;
+  publish!.scenes[0]!.steps.length = 1;
+  const sign = issueScene(contract!).steps[0]!;
+  contract!.inputs = { subject: catalogIds.publisher };
+  contract!.scenes[0]!.steps = [
     { ...sign, uses: { publisher: 'input.subject' } },
     {
+      kind: 'operation',
       id: 'lookup',
       actorRef: sign.actorRef,
       activity: '核对合同',
-      operation: 'read',
-      evidenceRef: sign.evidenceRef,
+      operation: { action: 'read', cardinality: 'one' },
+      objectRef: sign.objectRef,
       targetRef: sign.id,
       scope: 'public',
     },
   ];
   applyStoryCatalog(model, [
-    ...storyCatalog(set),
+    ...model.stories,
     {
       type: 'story',
       id: 'cycle',
@@ -278,18 +282,17 @@ it('replays an inherited issue from a mixed fork and keeps its original template
   model.relationships = model.relationships.filter(
     ({ targetRef }) => targetRef !== slot.id,
   );
-  const set = storySources(model);
-  const fork = set.fulfillmentStories.find(({ id }) => id === 'remainder')!;
-  fork.steps.push({
+  const fork = model.stories.find(({ id }) => id === 'remainder')!;
+  fork.scenes[0]!.steps.push({
+    kind: 'operation',
     id: 'review',
-    operation: 'read',
+    operation: { action: 'read', cardinality: 'one' },
     activity: '检查交接',
     actorRef: handoff.actorRef,
-    evidenceRef: handoff.workObjectRef,
+    objectRef: handoff.workObjectRef,
     targetRef: handoff.id,
     scope: 'public',
   });
-  applyStorySources(model, set);
   expect(strictValidateDomainModel(model).issues).toEqual([]);
   const base = { revision: 0, digest: 'mixed-fork' };
   const refs = new References();
@@ -382,7 +385,7 @@ it('keeps graph prerequisites in the journey and permits an exact prefix ending 
 
 it('surfaces missing instance data and does not count ordinary narrative as validation', () => {
   const model = createRehearsablePaymentModel();
-  const payment = model.stories[0]!;
+  const payment = storyExecutionIndex(model).issueStories[0]!;
   const sign = payment.steps[0]!;
   const set: StorySet = {
     domainStories: [],
@@ -442,7 +445,7 @@ it('surfaces missing instance data and does not count ordinary narrative as vali
       },
     ],
   };
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const refs = new References();
   const base = { revision: 0, digest: 'abc' };
   const contract = {
@@ -483,29 +486,29 @@ it('surfaces missing instance data and does not count ordinary narrative as vali
 
 it('marks results derived from a simulated step even in a recorded business story', () => {
   const model = createRehearsablePaymentModel();
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const signed = payment.steps[0]!;
-  if (signed.operation !== 'issue') throw new Error('Expected signing');
-  signed.provenance = 'simulation';
-  set.businessStories.push({
-    type: 'business_story',
+  const payment = model.stories[0]!;
+  issueScene(payment).steps[0]!.provenance = 'simulation';
+  model.stories.push({
+    type: 'story',
     id: 'recorded-payment',
     title: '付款记录',
     provenance: 'record',
     inputs: {},
     scenes: [
       {
-        kind: 'fulfillment',
         id: 'payment',
-        sectionId: 'payment',
         title: payment.title,
-        storyRef: payment.id,
-        bindings: {},
+        steps: [
+          {
+            kind: 'reference',
+            id: 'payment',
+            storyRef: payment.id,
+            bindings: {},
+          },
+        ],
       },
     ],
   });
-  applyStorySources(model, set);
   const refs = new References();
   const ref = {
     ...refs.issue('story', 'recorded-payment'),
@@ -528,38 +531,40 @@ it.each(['record', 'simulation'] as const)(
   'only supplies transport identity for an explicitly simulated business story (%s)',
   (provenance) => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const signed = payment.steps[0]!;
-    if (signed.operation !== 'issue' || !signed.targetActorRef)
-      throw Error('Missing recipient');
-    payment.steps.push({
+    const payment = model.stories[0]!;
+    const signed = issueScene(payment).steps[0]!;
+    if (!signed.targetActorRef) throw Error('Missing recipient');
+    payment.scenes[0]!.steps.push({
+      kind: 'operation',
       id: 'lookup',
-      operation: 'read',
+      operation: { action: 'read', cardinality: 'one' },
       scope: 'own',
       actorRef: signed.targetActorRef,
-      evidenceRef: signed.evidenceRef,
+      objectRef: signed.objectRef,
       targetRef: signed.id,
       activity: '查阅本人合同',
     });
-    set.businessStories.push({
-      type: 'business_story',
+    model.stories.push({
+      type: 'story',
       id: 'purchase',
       title: '采购',
       provenance,
       inputs: {},
       scenes: [
         {
-          kind: 'fulfillment',
           id: 'order',
-          sectionId: 'order',
           title: payment.title,
-          storyRef: payment.id,
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'order',
+              storyRef: payment.id,
+              bindings: {},
+            },
+          ],
         },
       ],
     });
-    applyStorySources(model, set);
     const refs = new References();
     const ref = { ...refs.issue('story', 'purchase'), kind: 'story' } as const;
     const result = rehearse(
@@ -593,24 +598,20 @@ it.each(['record', 'simulation'] as const)(
 
 it('marks a request read after a simulated confirmation changes its state', () => {
   const model = createRehearsablePaymentModel();
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const request = payment.steps[1]!;
-  const confirmation = payment.steps[2]!;
-  if (confirmation.operation !== 'issue')
-    throw new Error('Expected confirmation');
-  confirmation.provenance = 'simulation';
-  payment.steps.push({
+  const payment = model.stories[0]!;
+  const [, request, confirmation] = issueScene(payment).steps;
+  confirmation!.provenance = 'simulation';
+  payment.scenes[0]!.steps.push({
+    kind: 'operation',
     id: 'inspect-request',
-    operation: 'read',
+    operation: { action: 'read', cardinality: 'one' },
     scope: 'public',
-    actorRef: request.actorRef,
+    actorRef: request!.actorRef,
     activity: '查阅付款请求状态',
-    evidenceRef: request.evidenceRef,
-    targetRef: request.id,
+    objectRef: request!.objectRef,
+    targetRef: request!.id,
     expect: { requestState: 'completed' },
   });
-  applyStorySources(model, set);
   const refs = new References();
   const ref = { ...refs.issue('story', payment.id), kind: 'story' } as const;
   const base = { revision: 0, digest: 'abc' };

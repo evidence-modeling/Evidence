@@ -1,4 +1,3 @@
-import { authoredStories } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { operatorContracts } from '../contracts.js';
 import {
@@ -179,7 +178,7 @@ export function planVariation(
     { ...story, title, description },
     ...(composition ? [composition] : []),
   ];
-  const originals = model.storyCatalog?.sources ?? authoredStories(model);
+  const originals = model.stories;
   for (const { id } of additions)
     if (originals.some((s) => s.id === id))
       fail('id.duplicate', `故事 ${id} 已存在。`);

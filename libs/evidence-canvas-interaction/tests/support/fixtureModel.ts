@@ -307,7 +307,6 @@ export const createFixtureDocument = (): DomainModelDocument => ({
     },
   ],
   stories: [],
-  readStories: [],
   relationships: [
     relationship(
       'relation.buyer-plays-role',

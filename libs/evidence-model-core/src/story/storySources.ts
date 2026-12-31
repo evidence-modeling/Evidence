@@ -1,30 +1,32 @@
 import {
-  StorySetSchema,
+  assertStoryExecutionLinks,
+  type AggregateStory,
+  type BusinessStory,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
+  type DomainStoryAST,
   type ReadStoryAST,
+  type Story,
   type StorySet,
 } from '@evidence/schema';
-import {
-  indexDomainHierarchies,
-  rootedAggregateRefs,
-} from '../queries/domainHierarchy.js';
-import {
-  compileDomainStory,
-  projectAggregateStory,
-  projectStandaloneDomainQuery,
-} from './storySourceDomain.js';
-import {
-  compileFulfillmentStory,
-  projectFulfillmentStory,
-  projectStandaloneFulfillmentQuery,
-} from './storySourceFulfillment.js';
+import { compileDomainStory } from './storySourceDomain.js';
+import { compileFulfillmentStory } from './storySourceFulfillment.js';
 import { copyStories, lowerCatalog } from './lowerCatalog.js';
-import { isQuery, orderStories } from './storySourceQueries.js';
-import { StorySourceProjectionError } from './storySourceProjectionError.js';
+import { isQuery } from './storySourceQueries.js';
 
 export { StorySourceProjectionError } from './storySourceProjectionError.js';
+export {
+  applyStorySources,
+  migrateExecutionStories,
+} from './migrateStories.js';
+
+export interface StoryExecutionIndex {
+  readonly sources: StorySet;
+  readonly issueStories: DomainStoryAST[];
+  readonly domainStories: AggregateStory[];
+  readonly readStories: ReadStoryAST[];
+  readonly businessStories: BusinessStory[];
+  readonly generated: string[];
+}
 
 /** Preserve source order only when the execution partition would change it. */
 function partitionIsInterleaved<T>(
@@ -39,46 +41,37 @@ function partitionIsInterleaved<T>(
   return false;
 }
 
-/** Remove optional keys left undefined by Zod and by execution mappings. */
-function stripAbsent(value: unknown): void {
-  if (Array.isArray(value)) {
-    for (const item of value) stripAbsent(item);
-  } else if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    for (const key of Object.keys(record)) {
-      if (record[key] === undefined) delete record[key];
-      else stripAbsent(record[key]);
-    }
+/** The compiler owns this graph. Do not let a consumer poison a shared index. */
+function freezeIndex(value: unknown): void {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (record[key] === undefined) delete record[key];
+    else freezeIndex(record[key]);
   }
+  Object.freeze(record);
 }
 
-/**
- * Migration boundary for the retired classified source payload.
- * New model files enter through `applyStoryCatalog`; this adapter is retained
- * only for callers importing historical `business/domain/fulfillment` files.
- */
-export function applyStorySources(
+function generatedIds(stories: readonly Story[], compiled: StorySet) {
+  const ids = new Set(stories.map(({ id }) => id));
+  const generated: string[] = [];
+  for (const group of [
+    compiled.businessStories,
+    compiled.domainStories,
+    compiled.fulfillmentStories,
+  ])
+    for (const { id } of group) if (!ids.has(id)) generated.push(id);
+  return generated;
+}
+
+function buildIndex(
   document: DomainModelDocument,
-  set: StorySet,
-): void {
-  if (document.storyCatalog)
-    throw new Error('Cannot replace authored stories with execution indexes.');
-  compileExecutionIndexes(document, StorySetSchema.parse(set));
-}
-
-/** Validate only the retired classified payload at its explicit migration boundary. */
-export function legacyStorySourceIssues(set: StorySet) {
-  const result = StorySetSchema.safeParse(set);
-  return result.success ? [] : result.error.issues;
-}
-
-export function compileExecutionIndexes(
-  document: DomainModelDocument,
-  parsed: StorySet,
-): void {
-  const stories: DomainModelDocument['stories'] = [];
-  const domainStories: NonNullable<DomainModelDocument['domainStories']> = [];
-  const readStories: DomainModelDocument['readStories'] = [];
+  stories: Story[],
+): StoryExecutionIndex {
+  const parsed = lowerCatalog(copyStories(stories), document);
+  const issueStories: DomainStoryAST[] = [];
+  const domainStories: AggregateStory[] = [];
+  const readStories: ReadStoryAST[] = [];
   const orderDomains = partitionIsInterleaved(
     parsed.domainStories,
     (story) => story.origin !== undefined && story.steps.every(isQuery),
@@ -100,198 +93,92 @@ export function compileExecutionIndexes(
       source,
       orderFulfillment ? index + 1 : undefined,
     );
-    if (owner) stories.push(owner);
+    if (owner) issueStories.push(owner);
     if (read) readStories.push(read);
   }
-  const presentations = parsed.businessStories;
-  stripAbsent([stories, domainStories, readStories, presentations]);
-  document.stories = stories;
-  document.readStories = readStories;
-  if (domainStories.length) document.domainStories = domainStories;
-  else delete document.domainStories;
-  if (presentations.length) document.businessStories = presentations;
-  else delete document.businessStories;
+  const index = {
+    sources: parsed,
+    issueStories,
+    domainStories,
+    readStories,
+    businessStories: parsed.businessStories,
+    generated: generatedIds(stories, parsed),
+  };
+  freezeIndex(index);
+  return index;
 }
 
-type QueryPartitioner = (
-  read: ReadStoryAST,
-) => Map<string | undefined, ReadStoryAST['steps']>;
+interface CachedIndex {
+  index: StoryExecutionIndex;
+  signature?: string;
+}
+const cache = new WeakMap<DomainModelDocument, CachedIndex>();
 
-function partitionQueriesByAggregate(
+function deeplyFrozen(value: unknown): boolean {
+  return (
+    !value ||
+    typeof value !== 'object' ||
+    (Object.isFrozen(value) && Object.values(value).every(deeplyFrozen))
+  );
+}
+
+/** Immer snapshots can reuse by identity. Mutable drafts and plain JSON may
+ * change in place, including nested overrides and aggregate ownership. */
+function signature(document: DomainModelDocument) {
+  return document.stories.length
+    ? JSON.stringify([
+        document.stories,
+        document.entities,
+        document.relationships,
+      ])
+    : '';
+}
+
+function remember(
   document: DomainModelDocument,
-): QueryPartitioner {
-  const entities = new Map(
-    document.entities.map((entity) => [entity.id, entity]),
-  );
-  const hierarchyOf = indexDomainHierarchies(document);
-  const roots = new Map<string, string>();
-  for (const entity of document.entities) {
-    if (entity.category !== 'context' || entity.kind !== 'domain') continue;
-    for (const [id, { rootRef }] of rootedAggregateRefs(hierarchyOf(entity)))
-      roots.set(id, rootRef);
-  }
-  return (read: ReadStoryAST) => {
-    const groups = new Map<string | undefined, ReadStoryAST['steps']>();
-    for (const step of read.steps) {
-      const resource = entities.get(step.targetEntityRef);
-      const context =
-        resource?.category === 'participant'
-          ? entities.get(resource.contextRef)
-          : undefined;
-      const root =
-        context?.category === 'context' && context.kind === 'domain'
-          ? (roots.get(step.targetEntityRef) ?? step.targetEntityRef)
-          : undefined;
-      const steps = groups.get(root);
-      if (steps) steps.push(step);
-      else groups.set(root, [step]);
-    }
-    return groups;
-  };
-}
-
-/**
- * Compile the unified catalog into a transient execution index. The returned
- * partitions are never an authoring or persistence format.
- */
-export function storySources(document: DomainModelDocument): StorySet {
-  if (document.storyCatalog)
-    return lowerCatalog(copyStories(document.storyCatalog.sources), document);
-  return importExecutionIndexes(document);
-}
-
-/**
- * Migration-only fallback for pre-catalog documents and read-only compiled
- * records. New production writes must not use this reverse projection.
- */
-function importExecutionIndexes(document: DomainModelDocument): StorySet {
-  const queriesByOwner = new Map<
-    string,
-    { read: ReadStoryAST; index: number }
-  >();
-  const standalone: { read: ReadStoryAST; index: number }[] = [];
-  for (const [index, read] of document.readStories.entries()) {
-    if (read.fulfillmentStoryRef === undefined)
-      standalone.push({ read, index });
-    else {
-      if (queriesByOwner.has(read.fulfillmentStoryRef)) {
-        throw new StorySourceProjectionError(
-          `Multiple query indexes for fulfillment story '${read.fulfillmentStoryRef}'.`,
-          read.fulfillmentStoryRef,
-          ['readStories', index, 'fulfillmentStoryRef'],
-        );
-      }
-      queriesByOwner.set(read.fulfillmentStoryRef, { read, index });
-    }
-  }
-  const fulfillments = document.stories.map((owner) => {
-    const query = queriesByOwner.get(owner.id)?.read;
-    queriesByOwner.delete(owner.id);
-    return {
-      sourceOrder: owner.sourceOrder,
-      story: projectFulfillmentStory(owner, query),
-    };
+  index: StoryExecutionIndex,
+  key?: string,
+) {
+  const immutable =
+    Object.isFrozen(document) &&
+    deeplyFrozen(document.stories) &&
+    deeplyFrozen(document.entities) &&
+    deeplyFrozen(document.relationships);
+  cache.set(document, {
+    index,
+    signature: immutable ? undefined : (key ?? signature(document)),
   });
-  const orphan = queriesByOwner.entries().next().value;
-  if (orphan) {
-    const [ownerId, { index }] = orphan;
-    throw new StorySourceProjectionError(
-      `Missing issue index for fulfillment story '${ownerId}'.`,
-      ownerId,
-      ['readStories', index, 'fulfillmentStoryRef'],
-    );
+}
+
+/** A transient read-only view. No index or cache key is stored on the document. */
+export function storyExecutionIndex(
+  document: DomainModelDocument,
+): StoryExecutionIndex {
+  const previous = cache.get(document);
+  if (previous && previous.signature === undefined) return previous.index;
+  const key = previous && signature(document);
+  if (previous && key === previous.signature) {
+    // Editor snapshots can become immutable after initial validation.
+    if (Object.isFrozen(document)) remember(document, previous.index, key);
+    return previous.index;
   }
-  const domains = (document.domainStories ?? []).map((story, index) => ({
-    sourceOrder: story.sourceOrder,
-    story: projectAggregateStory(story, index),
-  }));
-  const usedIds = new Set(
-    [
-      ...document.stories,
-      ...(document.domainStories ?? []),
-      ...(document.businessStories ?? []),
-      ...standalone.map(({ read }) => read),
-    ].map(({ id }) => id),
-  );
-  let partition: QueryPartitioner | undefined;
-  for (const { read, index } of standalone) {
-    const { rootEntityRef } = read;
-    const append = (query: ReadStoryAST, root: string | undefined) => {
-      if (root === undefined)
-        fulfillments.push({
-          sourceOrder: query.sourceOrder,
-          story: projectStandaloneFulfillmentQuery(query),
-        });
-      else
-        domains.push({
-          sourceOrder: query.sourceOrder,
-          story: projectStandaloneDomainQuery(query, root),
-        });
-    };
-    if (
-      rootEntityRef !== undefined ||
-      read.implicitOrigin ||
-      read.steps.some(
-        (step) =>
-          step.sourcePosition !== undefined ||
-          step.sourceDefaults !== undefined ||
-          step.activity !== undefined ||
-          step.scope !== undefined,
-      )
-    ) {
-      append(read, rootEntityRef);
-      continue;
-    }
-    const groups = (partition ??= partitionQueriesByAggregate(document))(read);
-    if (groups.size < 2) {
-      append(read, groups.keys().next().value);
-      continue;
-    }
-    const localIds = new Set(read.steps.map(({ id }) => id));
-    let group = 0;
-    for (const [root, steps] of groups) {
-      const memberIds = new Set(steps.map(({ id }) => id));
-      const crossGroup = steps.find(
-        ({ sourceStepRef }) =>
-          sourceStepRef !== undefined &&
-          localIds.has(sourceStepRef) &&
-          !memberIds.has(sourceStepRef),
-      );
-      if (crossGroup) {
-        throw new StorySourceProjectionError(
-          `Query '${read.id}#${crossGroup.id}' refers to another system in the same read story; separate the systems before saving.`,
-          read.id,
-          [
-            'readStories',
-            index,
-            'steps',
-            read.steps.indexOf(crossGroup),
-            'sourceStepRef',
-          ],
-        );
-      }
-      let id = read.id;
-      if (group > 0) {
-        do id = `${read.id}-queries-${++group}`;
-        while (usedIds.has(id));
-        usedIds.add(id);
-      } else group++;
-      append({ ...read, id, steps }, root);
-    }
-  }
-  const systems: {
-    domainStories: DomainStory[];
-    fulfillmentStories: FulfillmentStory[];
-  } = {
-    domainStories: orderStories(domains),
-    fulfillmentStories: orderStories(fulfillments),
-  };
-  // The IR can be a session draft backed by proxies. Clone JSON data without
-  // exposing its mutable objects or passing the proxies to structuredClone.
-  return JSON.parse(
-    JSON.stringify({
-      ...systems,
-      businessStories: document.businessStories ?? [],
-    }),
-  ) as StorySet;
+  const index = buildIndex(document, document.stories);
+  remember(document, index, key);
+  return index;
+}
+
+/** Validate a replacement before publishing either the source or its index. */
+export function installStories(
+  document: DomainModelDocument,
+  stories: Story[],
+) {
+  const index = buildIndex(document, stories);
+  assertStoryExecutionLinks(index.sources);
+  document.stories = stories;
+  remember(document, index);
+}
+
+/** Independent copy for callers preparing an execution variant. */
+export function storySources(document: DomainModelDocument): StorySet {
+  return structuredClone(storyExecutionIndex(document).sources);
 }

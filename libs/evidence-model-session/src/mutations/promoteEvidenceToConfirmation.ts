@@ -93,17 +93,20 @@ export function promoteEvidenceToConfirmation(
           source.attribute = to;
       }
     }
-    for (const story of model.stories) {
-      for (const step of story.steps) {
-        if (
-          step.workObjectRef === evidence.id &&
-          Object.hasOwn(step.values, from)
-        ) {
-          const { [from]: sample, ...remaining } = step.values;
-          step.values = { ...remaining, [to]: sample };
+    for (const story of model.stories)
+      for (const scene of story.scenes)
+        for (const step of scene.steps) {
+          if (
+            step.kind === 'operation' &&
+            step.objectRef === evidence.id &&
+            'values' in step &&
+            step.values &&
+            Object.hasOwn(step.values, from)
+          ) {
+            const { [from]: sample, ...remaining } = step.values;
+            step.values = { ...remaining, [to]: sample };
+          }
         }
-      }
-    }
   }
   evidence.kind = 'fulfillment_confirmation';
 }

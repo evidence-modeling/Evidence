@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -21,23 +24,28 @@ import { openModelingWorkspace, type ModelingGrant } from './index.js';
 it('preserves simulated samples on disk and through source references, rule outputs and grounded answers', async () => {
   const document = createRehearsablePaymentModel();
   const [payment] = document.stories;
-  const [sign, request] = payment.steps;
+  const [sign, request] = issueScene(payment).steps;
   const recorded = {
     ...payment,
     id: 'purchase-replay',
     title: '采购回放',
-    steps: [
+    scenes: [
       {
-        ...sign,
-        id: 'recorded',
-        asOf: '2026-01-01T00:05:00Z',
-        values: { id: 'recorded-order', quantity: 2 },
+        ...issueScene(payment),
+        steps: [
+          {
+            ...sign,
+            id: 'recorded',
+            asOf: '2026-01-01T00:05:00Z',
+            values: { id: 'recorded-order', quantity: 2 },
+          },
+        ],
       },
     ],
   };
   document.stories.push(recorded);
   document.entities
-    .find(({ id }) => id === request.workObjectRef)!
+    .find(({ id }) => id === request.objectRef)!
     .attributes!.push({
       name: 'copied_quantity',
       label: '合同采购数量',
@@ -46,7 +54,7 @@ it('preserves simulated samples on disk and through source references, rule outp
       valueType: 'int',
       source: {
         kind: 'reference',
-        entityRef: sign.workObjectRef,
+        entityRef: sign.objectRef,
         attribute: 'quantity',
       },
     });
@@ -98,15 +106,21 @@ Create(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签�
     )!;
     expect(original).toMatchObject({
       provenance: 'simulation',
-      steps: [{ id: 'sign', narration: '买卖双方签署了一份示例采购合同。' }],
+      scenes: [
+        {
+          steps: [
+            { id: 'sign', narration: '买卖双方签署了一份示例采购合同。' },
+          ],
+        },
+      ],
     });
     expect(following).not.toHaveProperty('provenance');
-    expect(following.steps[0]).toEqual(recorded.steps[0]);
-    expect(following.steps[2]).toMatchObject({
+    expect(following.scenes[0].steps[0]).toEqual(recorded.scenes[0].steps[0]);
+    expect(following.scenes[0].steps[2]).toMatchObject({
       id: 'other',
       provenance: 'simulation',
     });
-    expect(following.steps[1]).not.toHaveProperty('provenance');
+    expect(following.scenes[0].steps[1]).not.toHaveProperty('provenance');
     const reader = new StoryReader(persisted);
     expect(
       reader.read(original.id).projection.scenes[0]?.narrative,
@@ -188,7 +202,7 @@ Create(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签�
     expect(nested.items).toContainEqual(quantity);
     const clocks = items.filter(({ field }) => field === 'asOf');
     const originalClock = clocks.find(
-      (item) => item.value === recorded.steps[0].asOf,
+      (item) => item.value === recorded.scenes[0].steps[0].asOf,
     );
     expect(originalClock).not.toHaveProperty('provenance');
     expect(clocks.filter((item) => item !== originalClock)).toMatchObject([

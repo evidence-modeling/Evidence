@@ -8,7 +8,6 @@ import { protectStoryRemovals } from './storyRemoval.js';
 it('preserves released operations until the exact diff is confirmed or deprecated', async () => {
   const model = createAcceptanceModel();
   const previous = buildDelivery(model).openapi;
-  model.readStories = [];
   model.stories = [];
   const next = buildDelivery(model).openapi;
   const policy = DEFAULT_WORKSPACE_CONFIG.delivery;

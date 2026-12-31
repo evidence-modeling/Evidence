@@ -8,7 +8,11 @@ import {
   computeFulfillmentLayout,
   isContextNodeType,
 } from '@evidence/canvas-interaction';
-import { createDomainGraph, resolveStorySteps } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  resolveStorySteps,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -121,7 +125,7 @@ describe('convertLayoutToReactFlow', () => {
 
   it('lets the flow own the highlight, edge layering and the two levels of dimming', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flowHighlight = computeFlowHighlight({
       graph,
       layout,
@@ -172,7 +176,7 @@ describe('convertLayoutToReactFlow', () => {
   });
   it('keeps the names of buyer and beneficiary separate when both play the same party type', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flowHighlight = computeFlowHighlight({
       graph,
       layout,
@@ -228,7 +232,7 @@ describe('convertLayoutToReactFlow', () => {
   });
   it('keeps current side roles lit and carries temporal progress independently of selection', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flow = computeFlowHighlight({
       graph,
       layout,

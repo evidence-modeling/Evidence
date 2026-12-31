@@ -8,8 +8,12 @@ import {
   type RelationshipAST,
   type RuleAST,
   type RuleKind,
+  type OperationStep,
+  type Story,
+  type StoryContent,
 } from '@evidence/schema';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
+import { migrateExecutionStories } from '../story/migrateStories.js';
 
 type WithoutType<T> = T extends { type: string } ? Omit<T, 'type'> : never;
 
@@ -455,12 +459,43 @@ export function createPaymentStory(): DomainStoryAST {
   };
 }
 
+export function createPaymentSource(): Story {
+  return migrateExecutionStories(
+    { entities: [], relationships: [] },
+    { stories: [createPaymentStory()] },
+  )[0]!;
+}
+
+type IssueSample = Extract<
+  OperationStep,
+  { operation: { action: 'create' } }
+> & {
+  values: Record<string, unknown>;
+  basedOn: string[];
+};
+
+/** Narrow a payment fixture without copying the editable scene or its steps. */
+export function issueScene(story: Story) {
+  const scene = story.scenes[0];
+  const isSample = (step: StoryContent): step is IssueSample =>
+    step.kind === 'operation' &&
+    step.operation.action === 'create' &&
+    'values' in step &&
+    step.values !== undefined &&
+    'basedOn' in step &&
+    step.basedOn !== undefined;
+  if (story.scenes.length !== 1 || !scene || !scene.steps.every(isSample))
+    throw new Error(
+      `Expected one issuance scene with explicit samples in ${story.id}`,
+    );
+  return scene as { id: string; title: string; steps: IssueSample[] };
+}
+
 /** A payment story with addressed IDs and both actors authorized for offline compilation. */
 export function createRehearsablePaymentModel(): DomainModelDocument {
   const model = createProcurementModel();
   const story = createPaymentStory();
   const [signed, requested] = story.steps;
-  model.stories = [story];
   model.relationships.push({
     type: 'relationship',
     kind: 'plays_role',
@@ -485,6 +520,7 @@ export function createRehearsablePaymentModel(): DomainModelDocument {
       });
     step.values.id = id;
   }
+  model.stories = migrateExecutionStories(model, { stories: [story] });
   return model;
 }
 
@@ -621,7 +657,7 @@ export function createFinanceReplayFixture(
     asOf: '2026-01-01T00:50:00Z',
     values: { expired_at: '2026-01-01T03:00:00Z' },
   };
-  model.stories.push(payment);
+  const issues: DomainStoryAST[] = [payment];
   if (mode === 'installments') {
     const completion = model.rules.find(
       ({ id }) => id === 'rule.payment-completed',
@@ -654,7 +690,9 @@ export function createFinanceReplayFixture(
         { ...handoff, sequence: 3, basedOn: ['remainder'] },
       ],
     };
-    model.stories.push(branch);
+    model.stories = migrateExecutionStories(model, {
+      stories: [payment, branch],
+    });
     return {
       model,
       payment,
@@ -677,7 +715,7 @@ export function createFinanceReplayFixture(
     ['left', 'confirm'],
     ['right', mode === 'independent' ? 'second' : 'confirm'],
   ] as const) {
-    model.stories.push({
+    issues.push({
       ...payment,
       id,
       title: id,
@@ -696,7 +734,7 @@ export function createFinanceReplayFixture(
     });
   }
   handoff.basedOn = ['left#forward', 'right#forward'];
-  model.stories.push(
+  issues.push(
     {
       ...payment,
       id: 'finance',
@@ -731,6 +769,7 @@ export function createFinanceReplayFixture(
       ],
     },
   );
+  model.stories = migrateExecutionStories(model, { stories: issues });
   upsertStoryComposition(model, {
     type: 'journey',
     id: 'accounting',

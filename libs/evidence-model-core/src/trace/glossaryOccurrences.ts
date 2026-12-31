@@ -22,6 +22,7 @@ import {
   semanticTermsOf,
 } from '../model/semanticResult.js';
 import { indexCounterexamples } from '../story/counterexampleIndex.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 import { digestOf } from '../validation/modelDigest.js';
 import { storyEntityOccurrences, storyStepLocation } from './storyLocations.js';
 import type { FlowScenarioTrace, StoryStepLocation } from './types.js';
@@ -142,7 +143,8 @@ export interface WorkspaceSearchRecords {
 export function createWorkspaceSearchRecords(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
-  readStories: readonly ReadStoryAST[] = graph.document.readStories,
+  readStories: readonly ReadStoryAST[] = storyExecutionIndex(graph.document)
+    .readStories,
 ): WorkspaceSearchRecords {
   const terms = semanticTermsOf(graph);
   const occurrences = new Map<
@@ -161,7 +163,10 @@ export function createWorkspaceSearchRecords(
   let titles: Map<string, string> | undefined;
   const storyTitle = (id: string) =>
     (titles ??= new Map(
-      graph.document.stories.map(({ id, title }) => [id, title]),
+      storyExecutionIndex(graph.document).issueStories.map(({ id, title }) => [
+        id,
+        title,
+      ]),
     )).get(id);
   let projection: GlossaryProjection | undefined;
   let stories: GlossaryStoryIndex | undefined;
@@ -226,7 +231,7 @@ function buildGlossaryOccurrences(
     modelDigest: digestOf(graph.document),
   };
   const declared = new Map(
-    graph.document.stories.map((story) => [
+    storyExecutionIndex(graph.document).issueStories.map((story) => [
       story.id,
       new Map(story.steps.map((step) => [step.id, step.values])),
     ]),

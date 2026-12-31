@@ -12,6 +12,7 @@ import {
   buildSensorReport,
   finalizeSensorReport,
   modelCheckOf,
+  storyExecutionIndex,
   type KeyDataAuditReport,
 } from '@evidence/model-core';
 import type { SensorOutcome } from '../sensorsEngine.js';
@@ -79,24 +80,23 @@ export const runNativeSensors = async (
     ...(keyData === undefined ? {} : { keyData }),
     ...(input.now === undefined ? {} : { now: input.now }),
   });
-  const issues = [
-    ...baseReport.issues,
-    ...runNativeNegativeCoverage(sources.model),
-    ...runNativeStoryComplexity(sources.model),
-    ...runNativeAssumptionGate(sources.model, scopeRefs),
-  ];
+  const issues = [...baseReport.issues];
 
   input.signal?.throwIfAborted();
   let report = baseReport;
   let storyRehearsals: typeof report.storyRehearsals;
   try {
+    const { issueStories, domainStories, readStories } = storyExecutionIndex(
+      sources.model,
+    );
+    issues.push(
+      ...runNativeNegativeCoverage(sources.model),
+      ...runNativeStoryComplexity(sources.model),
+      ...runNativeAssumptionGate(sources.model, scopeRefs),
+    );
     const { delivery, acceptance } = configForModelDirectory(input.modelRoot);
     let includeExample: Parameters<typeof buildDelivery>[2] = () => false;
-    if (
-      sources.model.stories.length ||
-      sources.model.domainStories?.length ||
-      sources.model.readStories.length
-    ) {
+    if (issueStories.length || domainStories.length || readStories.length) {
       const snapshot = buildDelivery(sources.model, delivery, () => false);
       const projection = projectAcceptanceTests(
         sources.model,

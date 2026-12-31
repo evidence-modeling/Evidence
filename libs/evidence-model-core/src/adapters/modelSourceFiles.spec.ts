@@ -6,7 +6,7 @@ import {
   MODEL_NON_SOURCE_TREES,
   applyStorySources,
   authoredStories,
-  storyCatalog,
+  storyExecutionIndex,
   modelSourcePaths,
   parseModelSourceFiles,
   parseSourceDocument,
@@ -15,7 +15,9 @@ import {
   stringifyModelJson,
 } from '../index.js';
 import {
+  createPaymentSource,
   createPaymentStory,
+  issueScene,
   createProcurementModel,
 } from '../testing/modelFixture.js';
 
@@ -35,7 +37,7 @@ const canonical = (document: ReturnType<typeof createProcurementModel>) => ({
 
 describe('bundled model sources', () => {
   const model = createProcurementModel();
-  model.stories.push(createPaymentStory());
+  model.stories.push(createPaymentSource());
   const { manifest, entities, relationships, rules } = model;
   const source = {
     manifest,
@@ -47,11 +49,13 @@ describe('bundled model sources', () => {
 
   it('compiles the payment story from source and refuses a second authority', () => {
     const loaded = parseSourceDocument(source);
-    expect(loaded.stories[0]?.steps).toEqual(model.stories[0]?.steps);
+    expect(loaded.stories).toEqual(source.stories);
+    expect(storyExecutionIndex(loaded).issueStories[0]?.id).toBe('payment');
     for (const key of [
       'businessStories',
       'domainStories',
       'fulfillmentStories',
+      'issueStories',
       'readStories',
       'storyLayout',
       'storyCatalog',
@@ -316,7 +320,7 @@ describe('parseModelSourceFiles', () => {
     const parsed = parseModelSourceFiles(files);
     expect(parsed.issues).toEqual([]);
     expect(storySources(parsed.document)).toEqual(sources);
-    expect(parsed.document.stories[0]).toMatchObject({
+    expect(storyExecutionIndex(parsed.document).issueStories[0]).toMatchObject({
       type: 'story',
       id: 'payment',
       steps: [
@@ -371,21 +375,22 @@ describe('parseModelSourceFiles', () => {
 
   it('locates an unresolved operation target at a custom source path even before validation', () => {
     const model = createProcurementModel();
-    model.stories.push(createPaymentStory());
+    model.stories.push(createPaymentSource());
     const files = serializeDomainModel(model);
     const file = files.at(-1)!;
     file.path = 'stories/nested/custom-payment.json';
-    const set = storySources(model);
-    const source = set.fulfillmentStories[0]!;
-    source.steps.push({
+    const source = model.stories[0]!;
+    const { actorRef } = issueScene(source).steps[0]!;
+    source.scenes[0]!.steps.push({
+      kind: 'operation',
       id: 'inspect',
-      actorRef: source.steps[0]!.actorRef,
+      actorRef,
       activity: 'Inspect unrelated evidence',
-      operation: 'list',
+      operation: { action: 'read', cardinality: 'many' },
       scope: 'own',
-      evidenceRef: '00000000-0000-4000-8000-000000000001',
+      objectRef: '00000000-0000-4000-8000-000000000001',
     });
-    file.content = JSON.stringify(storyCatalog(set)[0]);
+    file.content = JSON.stringify(source);
     for (const validate of [false, true])
       expect(parseModelSourceFiles(files, { validate }).issues).toContainEqual({
         path: file.path,

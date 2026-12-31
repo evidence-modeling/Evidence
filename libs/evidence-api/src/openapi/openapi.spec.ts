@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import { dereference } from '@scalar/openapi-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 import ts from 'typescript';
@@ -33,18 +34,26 @@ const addSample = (
     id: 'sample',
     title: '样例',
     kind: 'primary',
-    primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
-    steps: [
+    inputs: {},
+    scenes: [
       {
-        id,
-        sequence: 1,
-        actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
-        activity: '记录',
-        workObjectRef,
-        narration,
-        asOf: '2026-01-01T00:00:00Z',
-        basedOn: [],
-        values,
+        id: 'main',
+        title: '样例',
+        steps: [
+          {
+            id,
+            sequence: 1,
+            actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
+            activity: '记录',
+            kind: 'operation',
+            operation: { action: 'create' },
+            objectRef: workObjectRef,
+            narration,
+            asOf: '2026-01-01T00:00:00Z',
+            basedOn: [],
+            values,
+          },
+        ],
       },
     ],
   });
@@ -271,9 +280,9 @@ describe('OpenAPI consumer contract', () => {
 
   it('projects entity examples into request, response and component examples', async () => {
     const document = createAcceptanceModel();
-    const receipt = document.stories[0]!.steps[2]!;
+    const receipt = issueScene(document.stories[0]!).steps[2]!;
     receipt.narration = 'A complete business moment.';
-    const routeRef = `route.confirm.${receipt.workObjectRef}`;
+    const routeRef = `route.confirm.${receipt.objectRef}`;
 
     const snapshot = fixtureContract(document);
     const operation = operationFor(snapshot, routeRef);

@@ -1,5 +1,9 @@
-import { applyStorySources, storySources } from '@evidence/model-core';
-import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
+import { storyExecutionIndex } from '@evidence/model-core';
+import {
+  catalogIds,
+  createCatalogModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import type {
   DomainStoryStep,
   ReadStoryAST,
@@ -14,24 +18,23 @@ import { buildDeliveryRoutes } from './routes.js';
 function paymentReads() {
   const model = createAcceptanceModel();
   const payment = model.stories.find(({ id }) => id === 'payment')!;
-  const signed = payment.steps[0]!;
-  const requested = payment.steps[1]!;
+  const [signed, requested] = issueScene(payment).steps;
   const routes = buildDeliveryRoutes(model);
-  const detail = findCanonicalDetailRoute(routes, signed.workObjectRef)!;
+  const detail = findCanonicalDetailRoute(routes, signed!.objectRef)!;
   const ledger = routes.find(
-    ({ id }) => id === `route.ledger.${requested.workObjectRef}`,
+    ({ id }) => id === `route.ledger.${requested!.objectRef}`,
   )!;
   const first: ReadStoryStep = {
     id: 'agreement',
     sequence: 1,
-    actorRef: detail.allowedPartyRoleRefs[0] ?? signed.actorRef,
+    actorRef: detail.allowedPartyRoleRefs[0] ?? signed!.actorRef,
     readKind: 'canonical_detail',
     targetEntityRef: detail.entityRef,
   };
   const second: ReadStoryStep = {
     id: 'payments',
     sequence: 2,
-    actorRef: ledger.allowedPartyRoleRefs[0] ?? requested.actorRef,
+    actorRef: ledger.allowedPartyRoleRefs[0] ?? requested!.actorRef,
     readKind: 'contextual_collection',
     targetEntityRef: ledger.entityRef,
     sourceStepRef: first.id,
@@ -44,29 +47,37 @@ function paymentReads() {
     primaryContextRef: ledger.contextRef,
     steps: [first, second],
   };
-  model.readStories = [story];
+  model.stories = [payment];
   return { model, story, first, second, routes, detail, ledger, payment };
 }
 
 it('binds own-order reads to an earlier issue or a declared input, never a future issue', () => {
   const { model, payment, first, routes, detail } = paymentReads();
-  const signed = payment.steps[0]!;
-  payment.inputs = [{ id: 'existing', entityRef: signed.workObjectRef }];
-  const read = model.readStories[0]!;
-  read.id = payment.id;
-  read.fulfillmentStoryRef = payment.id;
-  read.steps = [{ ...first, sequence: 2, sourcePosition: 2 }];
-  for (const sourceStepRef of [
+  const signed = issueScene(payment).steps[0]!;
+  payment.inputs = { existing: signed.objectRef };
+  const query = {
+    id: first.id,
+    activity: first.id,
+    actorRef: first.actorRef,
+    kind: 'operation' as const,
+    operation: { action: 'read' as const, cardinality: 'one' as const },
+    objectRef: first.targetEntityRef,
+    scope: 'authorized' as const,
+    targetRef: 'input.existing',
+  };
+  const { steps } = payment.scenes[0]!;
+  steps.splice(1, 0, query);
+  for (const targetRef of [
     'input.existing',
     signed.id,
     `${payment.id}#${signed.id}`,
   ]) {
-    read.steps[0]!.sourceStepRef = sourceStepRef;
+    query.targetRef = targetRef;
     expect(
       bindReadStories(model, routes).bindings.get(`${payment.id}#${first.id}`),
     ).toBe(detail);
   }
-  signed.sourcePosition = 3;
+  steps.splice(0, 2, query, signed);
   expect(bindReadStories(model, routes).diagnostics).toContainEqual(
     expect.objectContaining({ code: 'API_READ_STORY_INVALID' }),
   );
@@ -88,7 +99,9 @@ it('uses sequence to bind a contextual read to the same route in either array or
     [second, first],
   ]) {
     story.steps = [...steps];
-    const { bindings, diagnostics } = bindReadStories(model, candidates);
+    const { bindings, diagnostics } = bindReadStories(model, candidates, [
+      story,
+    ]);
     expect(diagnostics).toEqual([]);
     expect([...bindings]).toEqual([
       [`${story.id}#${first.id}`, detail],
@@ -117,7 +130,7 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
       halRel: `ev:child-${ledger.path.split('/').at(-1)}`,
     };
     story.steps = [first, halRead, dependent];
-    const healthy = bindReadStories(model, routes);
+    const healthy = bindReadStories(model, routes, [story]);
     expect(healthy.diagnostics).toEqual([]);
     expect(healthy.bindings.get(`${story.id}#${halRead.id}`)).toEqual(detail);
     expect(healthy.bindings.get(`${story.id}#${dependent.id}`)).toEqual(ledger);
@@ -128,6 +141,28 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
       story.steps = [{ ...first, sequence: 3 }, halRead, dependent];
     if (failure === 'shadowed') {
       story.prerequisites = [{ storyId: payment.id, stepId: 'signed' }];
+      model.stories.push({
+        ...payment,
+        id: story.id,
+        prerequisites: story.prerequisites,
+        scenes: [
+          {
+            id: 'main',
+            title: story.title,
+            steps: [
+              {
+                kind: 'operation',
+                id: 'signed',
+                activity: 'signed',
+                operation: { action: 'read', cardinality: 'one' },
+                objectRef: first.targetEntityRef,
+                actorRef: first.actorRef,
+                scope: 'authorized',
+              },
+            ],
+          },
+        ],
+      });
       story.steps = [
         { ...first, id: 'signed' },
         { ...halRead, sourceStepRef: 'signed' },
@@ -148,7 +183,9 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
       );
     }
 
-    const { bindings, diagnostics } = bindReadStories(model, candidates);
+    const { bindings, diagnostics } = bindReadStories(model, candidates, [
+      story,
+    ]);
     for (const step of [halRead, dependent]) {
       const key = `${story.id}#${step.id}`;
       expect(bindings.has(key)).toBe(false);
@@ -163,18 +200,32 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
 );
 
 it('keeps qualified and bare sources inside an aliased prerequisite cutoff', () => {
-  const { model, story, second, routes, ledger, payment } = paymentReads();
-  story.prerequisites = [
-    { storyId: payment.id, alias: 'setup', stepId: 'signed' },
-  ];
+  const { model, second, routes, ledger, payment } = paymentReads();
+  const query = {
+    kind: 'operation' as const,
+    activity: '查看付款',
+    id: second.id,
+    actorRef: second.actorRef,
+    operation: { action: 'read', cardinality: 'many' } as const,
+    scope: 'authorized' as const,
+    objectRef: ledger.entityRef,
+    parentRef: 'setup#signed',
+  };
+  const story = {
+    ...payment,
+    id: 'read.payment',
+    prerequisites: [{ storyId: payment.id, alias: 'setup', stepId: 'signed' }],
+    scenes: [{ id: 'main', title: '查看付款', steps: [query] }],
+  };
+  model.stories.push(story);
   for (const sourceStepRef of ['setup#signed', 'signed']) {
-    story.steps = [{ ...second, sourceStepRef }];
+    query.parentRef = sourceStepRef;
     const { bindings, diagnostics } = bindReadStories(model, routes);
     expect(diagnostics).toEqual([]);
     expect(bindings.get(`${story.id}#${second.id}`)).toEqual(ledger);
   }
   for (const sourceStepRef of ['setup#requested', `${payment.id}#signed`]) {
-    story.steps = [{ ...second, sourceStepRef }];
+    query.parentRef = sourceStepRef;
     const { bindings, diagnostics } = bindReadStories(model, routes);
     expect(bindings.size).toBe(0);
     expect(diagnostics).toContainEqual(
@@ -182,7 +233,7 @@ it('keeps qualified and bare sources inside an aliased prerequisite cutoff', () 
     );
   }
   story.prerequisites[0]!.stepId = 'missing';
-  story.steps = [{ ...second, sourceStepRef: 'setup#signed' }];
+  query.parentRef = 'setup#signed';
   const { bindings, diagnostics } = bindReadStories(model, routes);
   expect(bindings.size).toBe(0);
   expect(diagnostics.map(({ code }) => code)).toEqual([
@@ -193,7 +244,7 @@ it('keeps qualified and bare sources inside an aliased prerequisite cutoff', () 
 
 it('selects domain detail, top-level and nested lists from explicit inputs and prior reads', () => {
   const model = createCatalogModel();
-  const story = model.domainStories![0]!;
+  const story = structuredClone(storyExecutionIndex(model).domainStories[0]!);
   const { ops, publisher, chapter } = catalogIds;
   story.inputs = [{ id: 'item', entityRef: publisher }];
   const browse: DomainStoryStep = {
@@ -238,7 +289,7 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
 
 it('binds refusals but does not allow business errors to bypass write authorization', () => {
   const model = createCatalogModel();
-  const story = model.domainStories![0]!;
+  const story = storyExecutionIndex(model).domainStories[0]!;
   const routes = buildDeliveryRoutes(model);
   const step = { ...story.steps[1]!, actingRoleRef: catalogIds.ops };
   const bind = (status: number) =>
@@ -253,27 +304,25 @@ it('binds refusals but does not allow business errors to bypass write authorizat
 
 it('uses the authored input name and issue position of a mixed fulfillment query index', () => {
   const { model, payment, first, detail, routes } = paymentReads();
-  model.readStories = [];
-  const set = storySources(model);
-  const source = set.fulfillmentStories.find(({ id }) => id === payment.id)!;
-  source.inputs = { signed: detail.entityRef };
+  payment.inputs = { signed: detail.entityRef };
   const query = {
     id: 'before',
     activity: 'Inspect agreement',
     actorRef: first.actorRef,
-    operation: 'read' as const,
-    evidenceRef: detail.entityRef,
+    kind: 'operation' as const,
+    operation: { action: 'read' as const, cardinality: 'one' as const },
+    objectRef: detail.entityRef,
     targetRef: 'input.signed',
     scope: 'authorized' as const,
   };
-  source.steps.unshift(query);
-  source.steps.push({ ...query, id: 'after', targetRef: 'signed' });
-  applyStorySources(model, set);
+  const { steps } = payment.scenes[0]!;
+  steps.unshift(query);
+  steps.push({ ...query, id: 'after', targetRef: 'signed' });
   const { diagnostics, bindings } = bindReadStories(model, routes);
   expect(diagnostics).toEqual([]);
   expect(bindings.get(`${payment.id}#before`)).toBe(detail);
   expect(bindings.get(`${payment.id}#after`)).toBe(detail);
-  model.readStories[0]!.steps[0]!.sourceStepRef = 'signed';
+  query.targetRef = 'signed';
   expect(
     bindReadStories(model, routes).bindings.has(`${payment.id}#before`),
   ).toBe(false);
@@ -290,44 +339,59 @@ it('does not turn a denied or mistyped query into a source for later reads', () 
       : route,
   );
   first.expect = { '$.status': 403 };
-  const { bindings } = bindReadStories(model, candidates);
+  const { bindings } = bindReadStories(model, candidates, [story]);
   expect(bindings.get(`${story.id}#${first.id}`)?.id).toBe(detail.id);
   expect(bindings.has(`${story.id}#${second.id}`)).toBe(false);
   delete first.expect;
   expect(
-    bindReadStories(model, routes).bindings.get(`${story.id}#${second.id}`),
+    bindReadStories(model, routes, [story]).bindings.get(
+      `${story.id}#${second.id}`,
+    ),
   ).toBe(ledger);
   story.inputs[0]!.entityRef = ledger.entityRef;
-  expect(bindReadStories(model, routes).bindings.size).toBe(0);
+  expect(bindReadStories(model, routes, [story]).bindings.size).toBe(0);
 });
 
 it('binds the asynchronous status resource and only its linked results', () => {
-  const { model, payment, story } = paymentReads();
-  const [, request, confirmation] = payment.steps;
-  const entity = model.entities.find(
-    ({ id }) => id === request!.workObjectRef,
-  )!;
+  const { model, payment } = paymentReads();
+  const [, request, confirmation] = issueScene(payment).steps;
+  const entity = model.entities.find(({ id }) => id === request!.objectRef)!;
   if (entity.category !== 'evidence' || entity.kind !== 'fulfillment_request')
     throw new Error('Expected a fulfillment request');
   entity.asyncAcceptance = true;
-  story.prerequisites = [{ storyId: payment.id }];
-  story.steps = [
-    {
-      id: 'poll',
-      sequence: 1,
-      actorRef: request!.actorRef,
-      readKind: 'async_poll_result',
-      targetEntityRef: entity.id,
-      sourceStepRef: `${payment.id}#${request!.id}`,
-      halRel: 'status',
-    },
-  ];
+  const story = {
+    ...payment,
+    id: 'read.payment',
+    prerequisites: [{ storyId: payment.id }],
+    scenes: [
+      {
+        id: 'main',
+        title: '轮询付款',
+        steps: [
+          {
+            kind: 'operation' as const,
+            activity: 'poll',
+            id: 'poll',
+            sequence: 1,
+            actorRef: request!.actorRef,
+            operation: { action: 'read', cardinality: 'one' } as const,
+            scope: 'authorized' as const,
+            readKind: 'async_poll_result' as const,
+            objectRef: entity.id,
+            targetRef: `${payment.id}#${request!.id}`,
+            halRel: 'status',
+          },
+        ],
+      },
+    ],
+  };
+  model.stories.push(story);
   const routes = buildDeliveryRoutes(model);
   const { bindings, results } = bindReadStories(model, routes);
   const status = bindings.get(`${story.id}#poll`)!;
   expect(status.id).toBe(`route.read.${entity.id}`);
   expect(results.get(status.id)?.map(({ id }) => id)).toEqual([
-    `route.read.${confirmation!.workObjectRef}`,
+    `route.read.${confirmation!.objectRef}`,
   ]);
   delete entity.asyncAcceptance;
   expect(bindReadStories(model, buildDeliveryRoutes(model)).bindings.size).toBe(

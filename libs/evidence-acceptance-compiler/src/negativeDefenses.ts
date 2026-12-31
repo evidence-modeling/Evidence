@@ -151,11 +151,7 @@ export function acceptanceReviewOf(
     Partial<Record<string, readonly RouteNegativeCase[]>>
   >;
 } {
-  if (
-    !document.stories.length &&
-    !document.domainStories?.length &&
-    !document.readStories.length
-  )
+  if (!document.stories.length)
     return { state: 'empty', flows: [], negativeDefenses: {} };
   const labels = new Map(document.entities.map(({ id, label }) => [id, label]));
   const byRoute = new Map<string, RouteNegativeCase[]>();

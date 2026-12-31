@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { compileStoryCatalog, storyCatalog } from '@evidence/model-core';
+import { compileStoryCatalog } from '@evidence/model-core';
+import { storyOperation } from '@evidence/schema';
 import {
   assertDefaultDelivery,
   openApi,
@@ -54,7 +55,12 @@ function purchase({ files, sources }, storyId) {
     entities: [...entities.values()],
     relationships,
   });
-  const instances = new Map(storyCatalog(projected).map((s) => [s.id, s]));
+  const instances = new Map(
+    [...projected.domainStories, ...projected.fulfillmentStories].map((s) => [
+      s.id,
+      s,
+    ]),
+  );
   const purchases = projected.businessStories.filter((s) =>
     storyId !== undefined
       ? s.id === storyId
@@ -62,8 +68,10 @@ function purchase({ files, sources }, storyId) {
         s.scenes.some((scene) =>
           instances
             .get(scene.storyRef)
-            ?.scenes[0].steps.some(
-              (step) => step.operation.action === 'read' && step.entitlementRef,
+            ?.steps.some(
+              (step) =>
+                storyOperation(step.operation).action === 'read' &&
+                step.entitlementRef,
             ),
         ),
   );
@@ -87,12 +95,13 @@ function purchase({ files, sources }, storyId) {
       ref.startsWith('input.')
         ? scene.bindings[ref.slice(6)]
         : `${scene.id}#${ref.replace(`${instance.id}#`, '')}`;
-    for (const step of instance.scenes[0].steps) {
+    for (const step of instance.steps) {
+      const objectRef = step.entityRef ?? step.evidenceRef;
       operations.push({
         ref: `${story.id}/${scene.id}#${step.id}`,
         key: `${scene.id}#${step.id}`,
-        step,
-        entity: entities.get(step.objectRef),
+        step: { ...step, objectRef, operation: storyOperation(step.operation) },
+        entity: entities.get(objectRef),
         basedOn: (step.basedOn ?? []).map(resolve),
         uses: Object.values(step.uses ?? {}).map(resolve),
         entitlement: step.entitlementRef && resolve(step.entitlementRef),

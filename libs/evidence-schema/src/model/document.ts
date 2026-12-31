@@ -1,12 +1,8 @@
-import { ReadStorySchema } from './readStory.js';
 import { z } from 'zod';
 import { DomainIdSchema } from '../primitives/identifiers.js';
 import { EntityIdSchema, EntityASTSchema } from './entity.js';
 import { RelationshipASTSchema } from './relationship.js';
-import { DomainStoryASTSchema } from './story.js';
-import { BusinessStorySchema } from './storySources.js';
 import { StoryCatalogSchema } from './unifiedStory.js';
-import { AggregateStorySchema } from './domainStory.js';
 import { AssumptionSchema, DisputePlaybackSchema } from './storyReview.js';
 import { RuleASTSchema } from './rule.js';
 
@@ -30,17 +26,7 @@ export const DomainModelDocumentSyntaxSchema = z
     entities: z.array(EntityASTSchema),
     relationships: z.array(RelationshipASTSchema),
     rules: z.array(RuleASTSchema),
-    stories: z.array(DomainStoryASTSchema),
-    readStories: z.array(ReadStorySchema),
-    businessStories: z.array(BusinessStorySchema).optional(),
-    // The complete authored program. Other story collections are compiled execution indexes.
-    storyCatalog: z
-      .strictObject({
-        sources: StoryCatalogSchema,
-        generated: z.array(DomainIdSchema),
-      })
-      .optional(),
-    domainStories: z.array(AggregateStorySchema).optional(),
+    stories: StoryCatalogSchema,
     assumptions: z.array(AssumptionSchema).optional(),
     disputes: z.array(DisputePlaybackSchema).optional(),
     readme: z.string().optional(),
@@ -70,7 +56,6 @@ export function createEmptyDomainModel(
     relationships: [],
     rules: [],
     stories: [],
-    readStories: [],
   };
 }
 
@@ -91,8 +76,16 @@ export function isDomainModelDocumentShape(
     Array.isArray(candidate.relationships) &&
     Array.isArray(candidate.rules) &&
     Array.isArray(candidate.stories) &&
-    Array.isArray(candidate.readStories) &&
-    !Object.hasOwn(candidate, 'journeys')
+    candidate.stories.every(
+      (story: unknown) =>
+        !!story &&
+        typeof story === 'object' &&
+        'scenes' in story &&
+        Array.isArray(story.scenes),
+    ) &&
+    Object.keys(candidate).every((key) =>
+      Object.hasOwn(DomainModelDocumentSyntaxSchema.shape, key),
+    )
   );
 }
 

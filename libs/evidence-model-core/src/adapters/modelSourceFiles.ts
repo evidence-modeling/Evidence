@@ -1,5 +1,7 @@
 import {
   DomainModelManifestSchema,
+  DomainModelDocumentSyntaxSchema,
+  assertStoryExecutionLinks,
   EntityIdSchema,
   EntityKeySchema,
   createEmptyDomainModel,
@@ -16,8 +18,13 @@ import {
 } from '@evidence/schema';
 import { ZodError } from 'zod';
 import { migrateParticipantAccess } from './migrateParticipantAccess.js';
-import { applyStorySources } from '../story/storySources.js';
-import { applyStoryCatalog, authoredStories } from '../story/storyCatalog.js';
+import {
+  applyStorySources,
+  storyExecutionIndex,
+  StorySourceProjectionError,
+} from '../story/storySources.js';
+import { applyStoryCatalog } from '../story/storyCatalog.js';
+import { copyStories } from '../story/lowerCatalog.js';
 import {
   DomainModelDocumentSchema,
   strictValidateDomainModel,
@@ -165,6 +172,7 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
   for (const key of [
     'storyLayout',
     'storyCatalog',
+    'issueStories',
     'businessStories',
     'domainStories',
     'fulfillmentStories',
@@ -180,14 +188,13 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
   )
     throw new Error('Expected entities, relationships and stories arrays');
   const source = {
-    ...createEmptyDomainModel(),
     manifest,
     entities,
     relationships,
     rules,
+    stories,
     ...model,
   };
-  applyStoryCatalog(source as DomainModelDocument, stories);
   if (entities.every(isRecord) && relationships.every(isRecord)) {
     if (
       entities.some(
@@ -199,10 +206,18 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
           ? { ...entity }
           : entity,
       );
-      migrateParticipantAccess(source as DomainModelDocument);
+      const legacy = {
+        ...source,
+        stories: DomainModelDocumentSyntaxSchema.shape.stories.parse(stories),
+      };
+      migrateParticipantAccess(legacy as DomainModelDocument);
     }
   }
-  return DomainModelDocumentSchema.parse(source);
+  const document = DomainModelDocumentSchema.parse(source);
+  // JsonObjectSchema checks opaque samples without cloning them.
+  document.stories = copyStories(document.stories);
+  assertStoryExecutionLinks(storyExecutionIndex(document).sources);
+  return document;
 }
 
 interface NamedItem {
@@ -317,12 +332,11 @@ export function serializeDomainModel(
   document: DomainModelDocument,
   options: SerializeOptions = {},
 ): ModelSourceFile[] {
-  const stories = document.storyCatalog?.sources ?? authoredStories(document);
   const collections = [
     document.entities,
     document.relationships,
     document.rules,
-    stories,
+    document.stories,
     document.assumptions ?? [],
     document.disputes ?? [],
   ];
@@ -616,14 +630,17 @@ function parseFiles(
           });
         }
       } else {
-        const owner = stories.find(
-          (s) =>
-            typeof s.id === 'string' &&
-            (error.message.startsWith(`${s.id}#`) ||
-              error.message.startsWith(`${s.id}:`)),
-        );
+        const ownerId =
+          error instanceof StorySourceProjectionError
+            ? error.ownerId
+            : stories.find(
+                (s) =>
+                  typeof s.id === 'string' &&
+                  (error.message.startsWith(`${s.id}#`) ||
+                    error.message.startsWith(`${s.id}:`)),
+              )?.id;
         issues.push({
-          path: (owner && seenIds.get(owner.id)) || MODEL_MANIFEST_PATH,
+          path: (ownerId && seenIds.get(ownerId)) || MODEL_MANIFEST_PATH,
           code: 'story.shape',
           message: error.message,
         });
@@ -670,14 +687,20 @@ function parseFiles(
     }
   }
 
-  migrateParticipantAccess(document);
+  try {
+    migrateParticipantAccess(document);
+  } catch (error) {
+    if (!(error instanceof StorySourceProjectionError)) throw error;
+    issues.push({
+      path: seenIds.get(error.ownerId) ?? MODEL_MANIFEST_PATH,
+      code: 'story.shape',
+      message: error.message,
+    });
+  }
   if (options.validate === true) {
     for (const issue of strictValidateDomainModel(document).issues) {
       const storyPath =
-        issue.objectId &&
-        /^(?:businessStories|domainStories|fulfillmentStories|stories|readStories|journeys)\[/.test(
-          issue.path,
-        )
+        issue.objectId && issue.path.startsWith('stories[')
           ? seenIds.get(issue.objectId)
           : undefined;
       issues.push({

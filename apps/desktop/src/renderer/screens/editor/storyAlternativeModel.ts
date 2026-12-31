@@ -1,5 +1,4 @@
 import {
-  authoredStories,
   storyExecutionPlan,
   storyExecutionRef,
   storyScenarioStep,
@@ -136,7 +135,7 @@ export function alternativeScope(
 }
 
 export function alternativeCatalog({ document, flows }: Model, flowId: string) {
-  const catalog = authoredStories(document);
+  const catalog = document.stories;
   const base = catalog.find((story) => story.id === flowId);
   if (!base) throw Error('当前故事已不存在，请重新选择。');
   const related = new Set(

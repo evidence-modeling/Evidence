@@ -1,13 +1,15 @@
 import { expect, it } from 'vitest';
 import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import type { Assumption, DomainJourneyAST } from '@evidence/schema';
 import {
   applyStoryCatalog,
   authoredStories,
+  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import { FlowRenameRequestSchema } from '../operators/inputSchemas.js';
@@ -37,17 +39,15 @@ function apply(session: ModelSession, ...commands: ChangeCommand[]) {
 
 function paymentWithQuery() {
   const document = createProcurementModel();
-  const payment = createPaymentStory();
-  document.stories.push(payment);
-  const [story] = authoredStories(document);
-  const contract = payment.steps[0]!;
+  const story = createPaymentSource();
+  const contract = issueScene(story).steps[0]!;
   story.scenes[0].steps.push({
     kind: 'operation',
     id: 'verify',
     operation: { action: 'read', cardinality: 'one' },
     actorRef: contract.actorRef,
     activity: '核对协议',
-    objectRef: contract.workObjectRef,
+    objectRef: contract.objectRef,
     scope: 'authorized',
     targetRef: contract.id,
   });
@@ -57,7 +57,7 @@ function paymentWithQuery() {
 
 it('edits a mixed query in its source and prevents independent creation, reassignment or rename', () => {
   const { document, session } = paymentWithQuery();
-  const read = document.readStories[0]!;
+  const read = storyExecutionIndex(document).readStories[0]!;
   expect(() =>
     FlowRenameRequestSchema.parse({
       source: { kind: 'read_story', id: read.id },
@@ -88,8 +88,10 @@ it('edits a mixed query in its source and prevents independent creation, reassig
   expect(result.status).toBe('applied');
   const saved = session.getDocument();
   expect(authoredStories(saved)).toEqual([edited]);
-  expect(saved.stories).toEqual([{ ...document.stories[0], description }]);
-  expect(saved.readStories).toEqual([
+  expect(storyExecutionIndex(saved).issueStories).toEqual([
+    { ...storyExecutionIndex(document).issueStories[0], description },
+  ]);
+  expect(storyExecutionIndex(saved).readStories).toEqual([
     { ...read, steps: [{ ...read.steps[0], activity }] },
   ]);
   expect(session.undo()).toBe(true);
@@ -110,8 +112,10 @@ it('keeps edits to the issue and query indexes together on owner rename', () => 
   });
   const saved = session.getDocument();
   expect(authoredStories(saved)).toEqual([{ ...story, id: rename.newId }]);
-  expect(saved.stories).toMatchObject([{ id: rename.newId }]);
-  expect(saved.readStories).toMatchObject([
+  expect(storyExecutionIndex(saved).issueStories).toMatchObject([
+    { id: rename.newId },
+  ]);
+  expect(storyExecutionIndex(saved).readStories).toMatchObject([
     { id: rename.newId, fulfillmentStoryRef: rename.newId },
   ]);
   expect(session.undo()).toBe(true);
@@ -122,8 +126,8 @@ it.each(['composition', 'story'] as const)(
   'validates new assumptions after deleting an unrelated %s',
   (kind) => {
     const document = createProcurementModel();
-    const story = createPaymentStory();
-    const retired = { ...createPaymentStory(), id: 'retired-payment' };
+    const story = createPaymentSource();
+    const retired = { ...createPaymentSource(), id: 'retired-payment' };
     document.stories.push(story, retired);
     const journey: DomainJourneyAST = {
       type: 'journey',
@@ -175,7 +179,7 @@ it.each(['composition', 'story'] as const)(
     expect(authoredStories(saved).map(({ id }) => id)).toEqual(
       kind === 'composition' ? [story.id, retired.id] : [story.id],
     );
-    expect(saved.businessStories ?? []).toEqual([]);
+    expect(storyExecutionIndex(saved).businessStories).toEqual([]);
     expect(saved.stories[0]!.assumptionRefs).toEqual([assumption.id]);
     expect(saved.assumptions).toEqual([assumption]);
   },

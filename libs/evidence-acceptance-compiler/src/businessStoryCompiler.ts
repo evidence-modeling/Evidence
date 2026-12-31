@@ -17,7 +17,11 @@ import {
   type BusinessStoryStepContext,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
-import type { DomainModelDocument, StorySet } from '@evidence/schema';
+import type {
+  AggregateStory,
+  DomainModelDocument,
+  StorySet,
+} from '@evidence/schema';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
 import { hasStrongDomainETag } from './domainStoryCompiler.js';
 import { bindCompiledExample } from './compiledExamples.js';
@@ -71,6 +75,7 @@ interface SceneCompilation {
   observeRules?: RuleObserver;
   model: DomainModelDocument;
   set: StorySet;
+  domainStories: readonly AggregateStory[];
   routes: readonly DeliveryRoute[];
   readRoutes: ReadonlyMap<string, DeliveryRoute>;
   queries: ReadonlyMap<string, DeliveryRoute>;
@@ -178,6 +183,7 @@ export function compileSceneFlow(
   {
     model,
     set,
+    domainStories,
     routes,
     readRoutes,
     queries,
@@ -321,7 +327,7 @@ export function compileSceneFlow(
   ) {
     const storyId = templates.get(scene.story.id) ?? scene.story.id;
     const domain =
-      'entityRef' in step && model.domainStories?.find((s) => s.id === storyId);
+      'entityRef' in step && domainStories.find((s) => s.id === storyId);
     const operation = domain && domain.steps.find((s) => s.id === step.id);
     if (domain && operation)
       return bindDomainOperation(model, routes, domain, operation);

@@ -6,6 +6,7 @@ import {
   isStoryValueOfType,
   storyDependencyOutputs,
   type DomainModelDocument,
+  type EntityAST,
 } from '@evidence/schema';
 import {
   indexAggregateOwnerParties,
@@ -20,6 +21,7 @@ import {
 } from '../model/participantAccess.js';
 import { isStoryInputResource } from './storyInputResource.js';
 import type { SourceIndex } from './validateStorySources.js';
+import type { StoryExecutionIndex } from '../story/storySources.js';
 
 interface DomainInstance {
   entityRef: string;
@@ -39,13 +41,18 @@ function isLive(instance: DomainInstance | undefined): boolean {
   return true;
 }
 
-export function validateDomainStories(
+interface DomainValidationGraph {
+  entities: ReadonlyMap<string, EntityAST>;
+  rooted: ReadonlyMap<string, RootedParticipant>;
+  derivations: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  clockRules: ReadonlyMap<string, string>;
+}
+
+export function validateDomainGraph(
   document: DomainModelDocument,
   ctx: IssueContext,
-  ids: Set<string>,
   hierarchyOf: ReturnType<typeof indexDomainHierarchies>,
-  sources: SourceIndex,
-) {
+): DomainValidationGraph {
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
@@ -149,20 +156,20 @@ export function validateDomainStories(
       }
     }
   }
+  return { entities, rooted, derivations, clockRules };
+}
+
+export function validateDomainStories(
+  { entities, rooted, derivations, clockRules }: DomainValidationGraph,
+  ctx: IssueContext,
+  sources: SourceIndex,
+  { domainStories, businessStories }: StoryExecutionIndex,
+) {
   const domainIds = new Set<string>();
-  for (const [i, story] of (document.domainStories ?? []).entries()) {
-    const path = ['domainStories', i];
+  for (const [i, story] of domainStories.entries()) {
+    const path = ['aggregateStories', i];
     const issue = (at: (number | string)[], message: string) =>
       addIssue(ctx, 'domainStory.invalid', [...path, ...at], message, story.id);
-    if (ids.has(story.id))
-      addIssue(
-        ctx,
-        'id.duplicate',
-        [...path, 'id'],
-        'Duplicate domain story ID.',
-        story.id,
-      );
-    ids.add(story.id);
     domainIds.add(story.id);
     const context = entities.get(story.contextRef);
     if (
@@ -358,7 +365,7 @@ export function validateDomainStories(
       }
     }
   }
-  for (const [i, story] of (document.businessStories ?? []).entries())
+  for (const [i, story] of businessStories.entries())
     for (const [j, id] of (story.assembly?.prerequisites ?? []).entries())
       if (
         !domainIds.has(id) ||

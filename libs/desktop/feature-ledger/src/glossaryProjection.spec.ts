@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  applyStorySources,
   createDomainGraph,
   createWorkspaceSearchRecords,
   parseModelSourceFiles,
@@ -20,7 +19,10 @@ import {
   type GlossaryProjection,
   type SemanticTerm as TermRef,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  createRehearsablePaymentModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import { canonicalStepRef, type ReadStoryAST } from '@evidence/schema';
 import Papa from 'papaparse';
 
@@ -82,24 +84,24 @@ const invoice = 'evidence.electronic-invoice';
 describe('procurement business glossary', () => {
   it('finds a mixed fulfillment query once and keeps its exact indexed location', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const sign = payment.steps[0]!;
-    payment.steps.splice(1, 0, {
-      operation: 'list',
+    const payment = model.stories[0]!;
+    const [sign, request] = issueScene(payment).steps;
+    payment.scenes[0]!.steps.splice(1, 0, {
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'many' },
       id: 'inspect',
       activity: '检索本批采购协议',
-      actorRef: sign.actorRef,
-      evidenceRef: sign.evidenceRef,
+      actorRef: sign!.actorRef,
+      objectRef: sign!.objectRef,
       scope: 'authorized',
     });
-    applyStorySources(model, set);
+    const set = storySources(model);
     const records = createWorkspaceSearchRecords(
       createDomainGraph(model),
       resolveStoryTraces(model),
     );
     const index = glossaryStorySources(records, set);
-    const target = { kind: 'object' as const, entityId: sign.evidenceRef };
+    const target = { kind: 'object' as const, entityId: sign!.objectRef };
     expect(
       searchGlossary(records.projection, '本批采购', index).map(
         (term) => term.ref,
@@ -116,7 +118,7 @@ describe('procurement business glossary', () => {
         query: { domain: false, operation: 'list' },
       },
     ]);
-    expect(index.byEntity.get(payment.steps[2]!.evidenceRef)).toContainEqual(
+    expect(index.byEntity.get(request!.objectRef)).toContainEqual(
       expect.objectContaining({ stepKey: 'payment#request', ordinal: 3 }),
     );
   });

@@ -1,7 +1,7 @@
 import {
   createReadStoryResolver,
   resolveParticipantAccess,
-  storySources,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
@@ -11,6 +11,7 @@ import {
   type AggregateStory,
   type DomainModelDocument,
   type DomainStoryStep,
+  type ReadStoryAST,
   type ReadStoryStep,
 } from '@evidence/schema';
 import type { DeliveryRoute } from './routes.js';
@@ -126,7 +127,7 @@ function domainReferences(
   type Instance = { entityRef: string; parent?: Instance; deleted?: true };
   const prior = new Map<string, Instance>();
   if (story.prerequisites?.length) {
-    const set = storySources(model);
+    const set = storyExecutionIndex(model).sources;
     const systems = new Map(
       [...set.domainStories, ...set.fulfillmentStories].map(
         (item) => [item.id, item] as const,
@@ -291,6 +292,7 @@ export function bindDomainOperation(
 export function bindReadStories(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
+  reads: readonly ReadStoryAST[] = storyExecutionIndex(model).readStories,
 ) {
   const diagnostics: Diagnostic[] = [];
   const bindings = new Map<string, DeliveryRoute>();
@@ -299,7 +301,7 @@ export function bindReadStories(
   const entities = new Map(model.entities.map((e) => [e.id, e]));
   const resolveReadStory = createReadStoryResolver(model);
   let graph: HypermediaGraph | undefined;
-  for (const story of model.readStories) {
+  for (const story of reads) {
     const { steps, prerequisiteIssues } = resolveReadStory(story);
     for (const { storyId, prefix, reason } of prerequisiteIssues)
       diagnostics.push(

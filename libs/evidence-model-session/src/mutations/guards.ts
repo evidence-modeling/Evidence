@@ -14,8 +14,7 @@ import {
 } from '@evidence/schema';
 import type { ToolFailureTarget } from '../toolRecovery.js';
 import {
-  applyStoryCatalog,
-  authoredStories,
+  storyExecutionIndex,
   entityPlacementIssues,
 } from '@evidence/model-core';
 
@@ -66,44 +65,23 @@ export function preserveComputedSample(
       if (!asserted) step.expect = { ...step.expect, [path]: sample };
     }
     step.values = remaining;
-    return true;
-  }
-  if (draft.storyCatalog) {
-    const stories = authoredStories(draft);
-    let changed = false;
-    for (const story of stories)
-      for (const scene of story.scenes)
-        for (const step of scene.steps) {
-          if (
-            step.kind !== 'operation' ||
-            step.objectRef !== entityId ||
-            !('values' in step)
-          )
-            continue;
-          if (
-            migrate(
-              step,
-              story.title,
-              story.provenance === 'simulation' ||
-                ('provenance' in step && step.provenance === 'simulation'),
-            )
-          )
-            changed = true;
-        }
-    if (changed) applyStoryCatalog(draft, stories);
-    return;
   }
   for (const story of draft.stories)
-    for (const step of story.steps)
-      if (step.workObjectRef === entityId)
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (
+          step.kind !== 'operation' ||
+          step.objectRef !== entityId ||
+          !('values' in step)
+        )
+          continue;
         migrate(
           step,
           story.title,
-          story.provenance === 'simulation' || step.provenance === 'simulation',
+          story.provenance === 'simulation' ||
+            ('provenance' in step && step.provenance === 'simulation'),
         );
-  for (const story of draft.domainStories ?? [])
-    for (const step of story.steps)
-      if (step.entityRef === entityId) migrate(step, story.title, false);
+      }
 }
 
 export const assertId = (id: string): void => {
@@ -112,20 +90,21 @@ export const assertId = (id: string): void => {
   }
 };
 
-export const modelIds = (document: DomainModelDocument): Set<string> =>
-  new Set(
-    [
-      document.entities,
-      document.relationships,
-      document.rules,
-      document.stories,
-      document.readStories,
-      document.domainStories ?? [],
-      document.businessStories ?? [],
-      document.assumptions ?? [],
-      document.disputes ?? [],
-    ].flatMap((items) => items.map(({ id }) => id)),
-  );
+export const modelIds = (document: DomainModelDocument): Set<string> => {
+  const ids = new Set<string>();
+  for (const items of [
+    document.entities,
+    document.relationships,
+    document.rules,
+    document.stories,
+    document.assumptions ?? [],
+    document.disputes ?? [],
+  ])
+    for (const { id } of items) ids.add(id);
+  if (document.stories.length)
+    for (const id of storyExecutionIndex(document).generated) ids.add(id);
+  return ids;
+};
 
 export const assertUniqueId = (
   document: DomainModelDocument,

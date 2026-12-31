@@ -11,7 +11,7 @@ import {
   type WhatIfTraceInput,
 } from '@evidence/fulfillment';
 import { isFulfillmentRequest } from '@evidence/schema';
-import { createDesktopFixture } from '@evidence/desktop-testing';
+import { issueScene } from '@evidence/model-core/testing';
 import {
   createDesktopStoryFixture,
   storyFlow,
@@ -24,7 +24,7 @@ const { steps } = baseFlow;
 describe('What-If capability', () => {
   it('offers deterministic cards on a request backed by a registered inventory', () => {
     const model = createDesktopStoryFixture({ withFixture: true });
-    const [contract, request] = model.stories[0]!.steps;
+    const [contract, request] = issueScene(model.stories[0]!).steps;
     contract!.basedOn = ['inventory'];
     request!.values.expired_at = '2026-11-12T08:00:00Z';
     const [flow] = resolveStoryTraces(model);
@@ -44,22 +44,20 @@ describe('What-If capability', () => {
   });
 
   it('offers the request and its concrete overdue trigger when only the receipt is bound', () => {
-    const model = createDesktopFixture();
-    const [contract, request, confirmation] = steps;
-    const current = {
-      ...request!,
-      values: { expired_at: '2026-11-12T08:00:00+08:00' },
-    };
-    const flow = { ...baseFlow, steps: [contract!, current, confirmation!] };
+    const model = createDesktopStoryFixture();
+    issueScene(model.stories[0]!).steps[1]!.values.expired_at =
+      '2026-11-12T08:00:00+08:00';
     model.entities.find(isFulfillmentRequest)!.fulfillmentAction =
       '验收交付成果';
     const rule = model.rules[0]!;
     rule.bindings = {
-      receipts: { ref: confirmation!.entityId, cardinality: 'many' },
+      receipts: { ref: steps[2]!.entityId, cardinality: 'many' },
     };
     rule.expression = 'receipts.exists(r, has(r.confirmed_at))';
     const graph = createDomainGraph(model);
-    expect(evaluateWhatIfCapability(graph, flow, contract!)).toEqual({
+    const flow = resolveStoryTraces(model)[0]!;
+    const current = flow.steps[1]!;
+    expect(evaluateWhatIfCapability(graph, flow, flow.steps[0]!)).toEqual({
       status: 'not_applicable',
     });
     expect(evaluateWhatIfCapability(graph, flow, current)).toMatchObject({
@@ -77,32 +75,33 @@ describe('What-If capability', () => {
   });
 
   it('offers two native request triggers without any CEL rules', () => {
-    const graph = createDomainGraph({ ...createDesktopFixture(), rules: [] });
-    const [contract, request, confirmation] = steps;
-    const current = {
-      ...request!,
-      values: { expired_at: '2026-11-12T08:00:00Z' },
-    };
-    const flow = { ...baseFlow, steps: [contract!, current, confirmation!] };
+    const model = createDesktopStoryFixture();
+    model.rules = [];
+    const original = createDomainGraph(structuredClone(model));
+    issueScene(model.stories[0]!).steps[1]!.values.expired_at =
+      '2026-11-12T08:00:00Z';
+    const graph = createDomainGraph(model);
+    const flow = resolveStoryTraces(model)[0]!;
+    const [contract, current, confirmation] = flow.steps;
     for (const other of [contract!, confirmation!]) {
       expect(evaluateWhatIfCapability(graph, flow, other)).toMatchObject({
         status: 'not_applicable',
       });
     }
-    expect(evaluateWhatIfCapability(graph, flow, current)).toMatchObject({
+    expect(evaluateWhatIfCapability(graph, flow, current!)).toMatchObject({
       status: 'eligible',
       triggers: [
         { category: 'missing_confirmation' },
         { category: 'late_confirmation' },
       ],
     });
-    expect(evaluateWhatIfCapability(graph, baseFlow, request!).status).toBe(
+    expect(evaluateWhatIfCapability(original, baseFlow, steps[1]!).status).toBe(
       'eligible',
     );
   });
 
   it('reads the local completion gap to decide whether to block', () => {
-    const model = createDesktopFixture();
+    const model = createDesktopStoryFixture();
     // No receipt exists in this trial. A collection can decide false on an
     // empty set; a single missing confirmation cannot supply a CEL binding.
     const rule = model.rules[0]!;
@@ -110,18 +109,17 @@ describe('What-If capability', () => {
       receipts: { ref: steps[2]!.entityId, cardinality: 'many' },
     };
     rule.expression = 'size(receipts) > 0';
+    issueScene(model.stories[0]!).steps[1]!.values.expired_at = steps[1]!.asOf;
     const graph = createDomainGraph(model);
-    const current = {
-      ...steps[1]!,
-      values: { expired_at: '2026-11-11T08:00:00Z' },
-    };
-    const capability = evaluateWhatIfCapability(graph, baseFlow, current);
+    const flow = resolveStoryTraces(model)[0]!;
+    const current = flow.steps[1]!;
+    const capability = evaluateWhatIfCapability(graph, flow, current);
     expect(capability.status).toBe('eligible');
     if (capability.status !== 'eligible')
       throw new Error('Expected a request trigger');
     const evaluation = evaluateWhatIfTrigger(
       graph,
-      baseFlow,
+      flow,
       current,
       capability.triggers[0]!,
     );
@@ -131,7 +129,7 @@ describe('What-If capability', () => {
   });
 
   it('does not count rules on the contract as request triggers', () => {
-    const model = createDesktopFixture();
+    const model = createDesktopStoryFixture();
     const request = model.entities.find(isFulfillmentRequest)!;
     request.attributes = request.attributes?.filter(
       (a) => a.timeRole !== 'deadline',

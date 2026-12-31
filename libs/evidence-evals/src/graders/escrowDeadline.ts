@@ -8,6 +8,7 @@ import {
 import type { FulfillmentRuntime } from '@evidence/fulfillment';
 import {
   createDomainGraph,
+  storyExecutionIndex,
   resolveStory,
   type DomainGraph,
 } from '@evidence/model-core';
@@ -27,7 +28,7 @@ import {
 } from '@evidence/schema';
 
 function refundBranches(graph: DomainGraph) {
-  return graph.document.stories.filter(
+  return storyExecutionIndex(graph.document).issueStories.filter(
     (s) =>
       s.kind === 'breach_branch' &&
       s.forkedFrom &&
@@ -157,7 +158,9 @@ export function escrowReceiptFindings(
   // Use the original branch point. A later signature request can also mention shipping.
   const requests = refundBranches(graph)
     .map(({ forkedFrom }) => {
-      const main = document.stories.find((s) => s.id === forkedFrom?.storyId);
+      const main = storyExecutionIndex(document).issueStories.find(
+        (s) => s.id === forkedFrom?.storyId,
+      );
       const step = main?.steps.find((s) => s.id === forkedFrom?.stepId);
       return graph.getEntity(step?.workObjectRef ?? '');
     })
@@ -494,8 +497,8 @@ export function escrowDeadlineFindings(
           reason: 'missing fork',
         } satisfies ReplayFinding,
       };
-    const source = document.stories
-      .find((s) => s.id === fork.storyId)
+    const source = storyExecutionIndex(document)
+      .issueStories.find((s) => s.id === fork.storyId)
       ?.steps.find((s) => s.id === fork.stepId);
     const where =
       'branch=' +

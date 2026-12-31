@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import {
   VariationKindSchema,
   type AuthoringCommand,
@@ -18,9 +19,10 @@ export function spawnVariation(
     compositionId,
   }: Extract<AuthoringCommand, { op: 'spawn_variation' }>,
 ) {
-  const source = before.stories.find(({ id }) => id === sourceStoryId);
-  const index = draft.stories.findIndex(({ id }) => id === storyId);
-  const story = draft.stories[index];
+  const previous = storyExecutionIndex(before);
+  const { issueStories, businessStories } = storyExecutionIndex(draft);
+  const source = previous.issueStories.find(({ id }) => id === sourceStoryId);
+  const story = issueStories.find(({ id }) => id === storyId);
   if (
     !source ||
     source.kind === 'breach_branch' ||
@@ -32,7 +34,7 @@ export function spawnVariation(
       'operator.rejected',
       '第二例子必须是一条新的可独立演练的故事，不能改写原例。',
     );
-  const stories = new Map(draft.stories.map((item) => [item.id, item]));
+  const stories = new Map(issueStories.map((item) => [item.id, item]));
   const dependencies = new Set([storyId]);
   for (const id of dependencies) {
     const item = stories.get(id);
@@ -55,9 +57,7 @@ export function spawnVariation(
       fail('operator.rejected', '签约前的第二例子需要独立的协商渠道。');
   }
 
-  const business = draft.businessStories?.find(
-    ({ id }) => id === compositionId,
-  );
+  const business = businessStories.find(({ id }) => id === compositionId);
   const assembly = business?.assembly;
   const provides = assembly?.roleBindings?.some(
     ({ providerStoryId }) => providerStoryId === storyId,
@@ -65,7 +65,7 @@ export function spawnVariation(
   if (
     compositionId !== undefined &&
     (!assembly ||
-      before.businessStories?.some(({ id }) => id === compositionId) ||
+      previous.businessStories.some(({ id }) => id === compositionId) ||
       !(
         assembly.rootStoryRef === storyId ||
         provides ||

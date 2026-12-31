@@ -5,7 +5,7 @@ import {
   type Story,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { applyStoryCatalog } from '@evidence/model-core';
+import { applyStoryCatalog, storyExecutionIndex } from '@evidence/model-core';
 import { createProcurementModel } from '@evidence/model-core/testing';
 import { compileSource, type CompileScope } from './index.js';
 
@@ -154,7 +154,7 @@ ChangeStep(Step(flow,"start"),{text:"买方确认两件。"})`,
     plan: { affectedFlows: expect.arrayContaining(stories.map((s) => s.id)) },
   });
   if (edit.status === 'ready')
-    for (const id of model.storyCatalog!.generated)
+    for (const id of storyExecutionIndex(model).generated)
       expect(edit.plan.affectedFlows).not.toContain(id);
 });
 

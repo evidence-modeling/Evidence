@@ -1,5 +1,6 @@
 import { evaluateRuleOnExample } from '@evidence/cel';
 import {
+  storyExecutionIndex,
   matchesRuleBinding,
   storyCapabilitySource,
   storyReplaySource,
@@ -282,7 +283,9 @@ export function inspectSourceFocus(
   refs: References,
 ): SourceFocus {
   if (!('stepId' in fact)) return;
-  const story = graph.document.stories.find(({ id }) => id === fact.storyId);
+  const story = storyExecutionIndex(graph.document).issueStories.find(
+    ({ id }) => id === fact.storyId,
+  );
   if (!story) return;
   const describe = (step: FlowStepTrace) => ({
     ref: refs.issue('step', occurrenceKey(flow, step.ref)),
@@ -352,7 +355,10 @@ export function inspectSources(
     refs.issue('source', occurrenceKey(flow, ref));
   const selected = focus && upstream ? sourceAncestry(facts, focus) : undefined;
   const stories = new Map(
-    graph.document.stories.map((story) => [story.id, story]),
+    storyExecutionIndex(graph.document).issueStories.map((story) => [
+      story.id,
+      story,
+    ]),
   );
   const flowRef = refs.issue(flow.journey ? 'journey' : 'story', flow.flowId);
   const items: Items<'sources'> = [];

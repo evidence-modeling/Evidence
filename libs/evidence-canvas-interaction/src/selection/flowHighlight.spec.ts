@@ -1,6 +1,8 @@
 import { assert, describe, expect, it } from 'vitest';
 import {
   createDomainGraph,
+  migrateExecutionStories,
+  storyLineageSteps,
   resolveStorySteps,
   resolveStoryTraces,
 } from '@evidence/model-core';
@@ -112,8 +114,20 @@ function story(
     steps,
     ...extra,
   };
-  doc.stories.push(flow);
   return flow;
+}
+
+// The trace predates moving payment processing into its own canvas context.
+function receiptTrace(doc: DomainModelDocument, flow: DomainStoryAST) {
+  return resolveStoryTraces({
+    ...doc,
+    entities: doc.entities.map((entity) =>
+      entity.category === 'evidence'
+        ? { ...entity, contextRef: flow.primaryContextRef }
+        : entity,
+    ),
+    stories: migrateExecutionStories(doc, { stories: [flow] }),
+  })[0]!;
 }
 function bankPlaceholderId(doc: DomainModelDocument) {
   const projection = collapseContextProjection({
@@ -144,7 +158,18 @@ function projectFlow(
     layout,
     projection,
     story: flow,
-    resolvedSteps: resolveStorySteps(doc, flow.id),
+    // Detached overlays can span multiple contexts or outlive a removed node.
+    resolvedSteps: flow.forkedFrom
+      ? resolveStorySteps(doc, flow.id)
+      : storyLineageSteps(new Map([[flow.id, flow]]), flow.id).map(
+          ({ step, ref, origin, storyId, resolveRef }) => ({
+            ...step,
+            ref,
+            origin,
+            storyId,
+            basedOn: step.basedOn.map(resolveRef),
+          }),
+        ),
   });
 }
 
@@ -156,10 +181,15 @@ function highlight(...args: Parameters<typeof projectFlow>) {
 
 it('follows an independently recorded payment across its check and earlier pricing evidence', () => {
   const doc = model();
-  story(doc, 'checked', ['request', 'unlinked', 'confirmation', 'bank.start']);
+  const flow = story(doc, 'checked', [
+    'request',
+    'unlinked',
+    'confirmation',
+    'bank.start',
+  ]);
   const graph = createDomainGraph(doc);
   const layout = computeFulfillmentLayout(graph);
-  const trace = resolveStoryTraces(doc)[0]!;
+  const trace = receiptTrace(doc, flow);
   const amount = { fieldName: 'amount', value: '¥199.00', fieldLabel: '金额' };
   const path = computeReceiptEvidencePath({
     graph,
@@ -196,7 +226,7 @@ it('follows an independently recorded payment across its check and earlier prici
 
 it('highlights the exact field lineage through reused cards and intermediate results', () => {
   const doc = model();
-  story(doc, 'lineage', [
+  const flow = story(doc, 'lineage', [
     'request',
     'unlinked',
     'confirmation',
@@ -206,7 +236,7 @@ it('highlights the exact field lineage through reused cards and intermediate res
   ]);
   const graph = createDomainGraph(doc);
   const layout = computeFulfillmentLayout(graph);
-  const base = resolveStoryTraces(doc)[0]!;
+  const base = receiptTrace(doc, flow);
   const [request, unrelated, confirmation, transfer, otherRequest, later] =
     base.steps;
   const requestedValue = {
@@ -349,6 +379,7 @@ describe('computeFlowHighlight', () => {
       kind: 'breach_branch',
       forkedFrom: { storyId: main.id, stepId: main.steps[0]!.id },
     });
+    doc.stories = migrateExecutionStories(doc, { stories: [main, branch] });
     const result = highlight(doc, branch);
     expect(result.preconditions).toEqual([
       { ref: 'main#house', label: '房屋', detail: '示例路 18 号' },
@@ -433,12 +464,13 @@ describe('computeFlowHighlight', () => {
 
   it('marks the authored fork anchor and merges shared and breach visits in sequence and direction', () => {
     const doc = model();
-    story(doc, 'main', ['request', 'confirmation']);
+    const main = story(doc, 'main', ['request', 'confirmation']);
     const branch = story(doc, 'late', ['request'], {
       kind: 'breach_branch',
       forkedFrom: { storyId: 'main', stepId: 's2' },
     });
     branch.steps[0]!.basedOn = ['main#s2'];
+    doc.stories = migrateExecutionStories(doc, { stories: [main, branch] });
     const result = highlight(doc, branch);
     expect(result.orderedSteps.map((b) => b.role)).toEqual([
       'shared',

@@ -1,6 +1,10 @@
 import { setImmediate } from 'node:timers/promises';
 import { simulationReadPolicy } from '@evidence/delivery-pipeline';
-import { analyzeStoryFlows, type StoryIndex } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  analyzeStoryFlows,
+  type StoryIndex,
+} from '@evidence/model-core';
 import { bindReadStories } from '@evidence/api/delivery';
 import { checkNativeApiSensor } from '@evidence/sensors';
 import {
@@ -128,7 +132,7 @@ export async function previewDelivery(
   );
 
   const { bindings } = bindReadStories(input.document, candidate.routes);
-  const readBindings = input.document.readStories.flatMap(
+  const readBindings = storyExecutionIndex(input.document).readStories.flatMap(
     ({ id: storyId, steps }) =>
       steps.flatMap(({ id: stepId }) => {
         const ref = canonicalStepRef(storyId, stepId);

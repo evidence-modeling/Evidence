@@ -456,18 +456,27 @@ it('saves a high-impact assumption directly and keeps it pending, including afte
     id: 'signed-purchase',
     kind: 'primary',
     title: '签署采购协议',
-    primaryContextRef: entityId(document, '采购合同'),
-    steps: [
+    contextRef: entityId(document, '采购合同'),
+    inputs: {},
+    scenes: [
       {
-        id: 'signed',
-        sequence: 1,
-        actorRef: entityId(document, '采购方'),
-        targetActorRef: entityId(document, '供应方'),
-        workObjectRef: entityId(document, '采购协议'),
-        activity: '签署',
-        asOf: '2026-03-31T10:00:00Z',
-        basedOn: [],
-        values: { quantity: 1, total_minor_units: 100 },
+        id: 'main',
+        title: '签署采购协议',
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'create' },
+            id: 'signed',
+            sequence: 1,
+            actorRef: entityId(document, '采购方'),
+            targetActorRef: entityId(document, '供应方'),
+            objectRef: entityId(document, '采购协议'),
+            activity: '签署',
+            asOf: '2026-03-31T10:00:00Z',
+            basedOn: [],
+            values: { quantity: 1, total_minor_units: 100 },
+          },
+        ],
       },
     ],
   });
@@ -627,8 +636,8 @@ it('requires approval to change a rule used by a confirmed decision and refuses 
     'opening guard',
   );
   const story = requireValue(
-    original.document.stories.find(({ steps }) =>
-      steps.some(({ id }) => id === 'opened'),
+    original.document.stories.find(({ scenes }) =>
+      scenes.some(({ steps }) => steps.some(({ id }) => id === 'opened')),
     ),
     'opening story',
   );

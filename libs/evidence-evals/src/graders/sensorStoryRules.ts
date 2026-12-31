@@ -1,3 +1,4 @@
+import { sourceCreate } from './sourceSteps.js';
 import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
@@ -6,6 +7,7 @@ import {
   projectDisputeEvidenceChain,
   resolveStoryTraces,
   storyCompositions,
+  storyExecutionIndex,
   type DomainGraph,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
@@ -95,9 +97,10 @@ export function storyIssues(
   const failures: string[] = [];
   if (checks.firstStory || checks.firstJourney) {
     const known = new Set(
-      [...beforeDocument.stories, ...storyCompositions(beforeDocument)].map(
-        ({ id }) => id,
-      ),
+      [
+        ...storyExecutionIndex(beforeDocument).issueStories,
+        ...storyCompositions(beforeDocument),
+      ].map(({ id }) => id),
     );
     const traces = resolveStoryTraces(finalDocument).filter(
       ({ flowId, fragment }) => !known.has(flowId) && !fragment,
@@ -304,7 +307,7 @@ export function gradeStoryReviewEvidence(
     )
       issues.push('variationOf: original story must remain unchanged');
     if (
-      !finalDocument.stories.some(
+      !storyExecutionIndex(finalDocument).issueStories.some(
         ({ id, tags }) =>
           !beforeDocument.stories.some((item) => item.id === id) &&
           tags?.includes(`variation:${checks.variationOf}`),
@@ -383,9 +386,8 @@ export function gradeStoryRevision(
         field &&
         value !== undefined
       ) {
-        const prior = allowed.stories
-          .find((s) => s.id === storyId)
-          ?.steps.find((s) => s.id === stepId);
+        const story = allowed.stories.find((s) => s.id === storyId);
+        const prior = story && sourceCreate(story, stepId);
         if (prior) {
           prior.narration = step.narration;
           if (assertion) {
@@ -393,7 +395,7 @@ export function gradeStoryRevision(
               ? '$.' + field
               : '$[' + JSON.stringify(field) + ']';
             prior.expect = { ...prior.expect, [path]: value };
-          } else prior.values[field] = value;
+          } else prior.values = { ...prior.values, [field]: value };
         }
       }
       const sample =

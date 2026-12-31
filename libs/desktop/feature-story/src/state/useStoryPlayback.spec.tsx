@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { createDesktopFixture } from '@evidence/desktop-testing';
+import { issueScene } from '@evidence/model-core/testing';
 import type {
   EvidenceStoryApi,
   StoryReadInput,
@@ -41,7 +42,7 @@ import {
 const setup = (enabled = true, initialFlows?: readonly FlowScenarioTrace[]) => {
   vi.useFakeTimers();
   const flow = initialFlows?.[0] ?? storyFlow();
-  let document = createDesktopFixture();
+  let document = createDesktopStoryFixture();
   let flows = initialFlows ?? [flow];
   const bodies = new Map<string, FlowScenarioTrace>();
   const api = installDesktopApi({
@@ -177,14 +178,21 @@ describe('story playback', () => {
     const { hook, tick } = setup();
     const document = createDesktopStoryFixture({ withFixture: true });
     const parent = document.stories[0]!;
+    const scene = issueScene(parent);
     document.stories.push({
       type: 'story',
       id: 'alternative',
       title: '另一种交付',
-      primaryContextRef: parent.primaryContextRef,
+      contextRef: parent.contextRef,
+      inputs: {},
       kind: 'breach_branch',
-      forkedFrom: { storyId: parent.id, stepId: parent.steps[0]!.id },
-      steps: parent.steps.slice(1).map((step) => ({ ...step, basedOn: [] })),
+      forkedFrom: { storyId: parent.id, stepId: scene.steps[0]!.id },
+      scenes: [
+        {
+          ...scene,
+          steps: scene.steps.slice(1).map((step) => ({ ...step, basedOn: [] })),
+        },
+      ],
     });
     hook.rerender({
       document,
@@ -505,7 +513,7 @@ describe('story playback', () => {
   it('scopes story-only discussion to the current request without substituting a missing story', async () => {
     const { hook, flow, tick } = setup();
     hook.rerender({
-      document: { ...createDesktopFixture(), rules: [] },
+      document: { ...createDesktopStoryFixture(), rules: [] },
       enabled: true,
     });
     await tick();
@@ -570,7 +578,7 @@ describe('story playback', () => {
   it('freezes dependent scenes and updates the focused native breach as triggers change', async () => {
     const { hook, read, flow, tick } = setup();
     hook.rerender({
-      document: { ...createDesktopFixture(), rules: [] },
+      document: { ...createDesktopStoryFixture(), rules: [] },
       enabled: true,
     });
     read.mockResolvedValue(

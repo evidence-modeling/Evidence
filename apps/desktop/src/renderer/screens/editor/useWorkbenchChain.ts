@@ -81,7 +81,7 @@ export function useWorkbenchChain({
           state.persistenceRevision,
           flowId,
           selection,
-          state.document.domainStories,
+          stage.allDomainStories,
         )
       : undefined;
   const openStepDebug = (

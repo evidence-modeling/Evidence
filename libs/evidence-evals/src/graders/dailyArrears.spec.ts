@@ -1,5 +1,6 @@
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
@@ -9,11 +10,11 @@ const days =
   'paid.confirmed_at <= bill.expired_at ? 0 : (paid.confirmed_at - bill.expired_at).getMilliseconds() / 86400000';
 function fixture(expression = days) {
   const doc = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   doc.stories.push(story);
-  const [, request, receipt] = story.steps;
+  const [, request, receipt] = issueScene(story).steps;
   if (!request || !receipt) throw new Error('Missing fixture');
-  const entity = doc.entities.find((e) => e.id === receipt.workObjectRef);
+  const entity = doc.entities.find((e) => e.id === receipt.objectRef);
   const completion = doc.rules[0];
   if (!entity?.attributes || completion?.kind !== 'completion')
     throw new Error('Missing payment');
@@ -36,7 +37,7 @@ function fixture(expression = days) {
     contextRef: completion.contextRef,
     bindings: {
       paid: { ref: entity.id },
-      bill: { ref: request.workObjectRef },
+      bill: { ref: request.objectRef },
     },
     target: { entityRef: entity.id, attribute: 'late_days' },
     expression,
@@ -67,11 +68,11 @@ const duration =
 function durationFixture(expression = duration) {
   const doc = fixture(expression);
   const rule = doc.rules.find((r) => r.id === 'rule.days');
-  const receipt = doc.stories[0]?.steps[2];
+  const receipt = issueScene(doc.stories[0]!).steps[2];
   if (!receipt?.asOf || rule?.kind !== 'derivation' || !rule.target)
     throw new Error('Missing derivation');
   const fields = doc.entities.find(
-    (e) => e.id === receipt.workObjectRef,
+    (e) => e.id === receipt.objectRef,
   )?.attributes;
   const field = fields?.find((a) => a.name === 'late_days');
   if (!field || !fields) throw new Error('Missing elapsed time');
@@ -96,9 +97,9 @@ function durationFixture(expression = duration) {
 function provisionalDraft() {
   const doc = durationFixture();
   const fee = doc.assumptions?.[0];
-  const receipt = doc.stories[0]?.steps[2];
+  const receipt = issueScene(doc.stories[0]!).steps[2];
   if (!fee || !receipt) throw new Error('Missing payment');
-  const entity = doc.entities.find((e) => e.id === receipt.workObjectRef);
+  const entity = doc.entities.find((e) => e.id === receipt.objectRef);
   if (!entity?.attributes) throw new Error('Missing confirmation');
   entity.attributes = entity.attributes.filter(
     (a) => a.name !== 'overdue_duration',
@@ -294,9 +295,9 @@ it.each([
 
 it('recognizes positive principal while rejecting zero principal', () => {
   const doc = fixture();
-  const bill = doc.stories[0]!.steps[1]!;
+  const bill = issueScene(doc.stories[0]!).steps[1]!;
   const amount = doc.entities
-    .find((e) => e.id === bill.workObjectRef)!
+    .find((e) => e.id === bill.objectRef)!
     .attributes!.find((a) => a.name === 'requested_minor_units')!;
   amount.name = 'principal';
   amount.label = '本金';
@@ -395,7 +396,7 @@ it('rejects charging before review even with a valid duration', () => {
 it('detects a closed principal even when no arrears rule was generated', () => {
   const { doc } = provisionalDraft();
   const completion = doc.rules[0];
-  const request = doc.stories[0]?.steps[1];
+  const request = issueScene(doc.stories[0]!).steps[1];
   if (completion?.kind !== 'completion' || !request)
     throw new Error('Missing payment');
   doc.rules.push({
@@ -403,10 +404,10 @@ it('detects a closed principal even when no arrears rule was generated', () => {
     kind: 'breach',
     id: 'late',
     bindings: {
-      bill: { ref: request.workObjectRef },
+      bill: { ref: request.objectRef },
       asOf: { type: 'timestamp' },
     },
-    trigger: { event: 'on_deadline', subjectRef: request.workObjectRef },
+    trigger: { event: 'on_deadline', subjectRef: request.objectRef },
     expression: 'asOf > bill.expired_at',
   });
   expect(dailyArrearsFindings(doc)).toContainEqual({
@@ -422,10 +423,10 @@ it('forks the open balance at the due date and observes settlement without a rat
 });
 it('moves the actual payment clock with the receipt and accepts a money balance', () => {
   const doc = fixture(days.replaceAll('paid.confirmed_at', 'paid.credited_at'));
-  const [, bill, receipt] = doc.stories[0]!.steps;
+  const [, bill, receipt] = issueScene(doc.stories[0]!).steps;
   const fields = (id: string) =>
     doc.entities.find((e) => e.id === id)!.attributes!;
-  fields(receipt!.workObjectRef).push({
+  fields(receipt!.objectRef).push({
     name: 'credited_at',
     valueType: 'timestamp',
     required: true,
@@ -434,7 +435,7 @@ it('moves the actual payment clock with the receipt and accepts a money balance'
     source: { kind: 'fact' },
   });
   receipt!.values.credited_at = receipt!.asOf!;
-  const amount = fields(bill!.workObjectRef).find(
+  const amount = fields(bill!.objectRef).find(
     (a) => a.name === 'requested_minor_units',
   )!;
   amount.valueType = 'money';

@@ -1,14 +1,14 @@
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
 import {
   applyStoryCatalog,
-  applyStorySources,
-  storySources,
+  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
   createRehearsablePaymentModel,
+  issueScene,
 } from '@evidence/model-core/testing';
 import { describe, expect, it } from 'vitest';
 import { reviewModelChanges } from './ChangeReviewModel';
@@ -71,7 +71,7 @@ describe('change review across model snapshots', () => {
     });
     expect(journey?.reason?.map(({ id }) => id)).toEqual([
       'rule.contract-total',
-      before.stories[0]!.steps[0]!.workObjectRef,
+      storyExecutionIndex(before).issueStories[0]!.steps[0]!.workObjectRef,
       'payment',
     ]);
   });
@@ -117,40 +117,48 @@ describe('change review across model snapshots', () => {
 
   it('keeps issued facts and reads together and propagates changes to linked scenes', () => {
     const before = createRehearsablePaymentModel();
-    const sources = storySources(before);
-    const payment = sources.fulfillmentStories[0]!;
-    const sign = payment.steps[0]!;
-    payment.steps.push({
+    const payment = before.stories[0]!;
+    const sign = issueScene(payment).steps[0]!;
+    payment.scenes[0]!.steps.push({
+      kind: 'operation',
       id: 'lookup',
-      operation: 'read',
+      operation: { action: 'read', cardinality: 'one' },
       activity: '核对签约',
-      evidenceRef: sign.evidenceRef,
+      objectRef: sign.objectRef,
       actorRef: sign.actorRef,
       scope: 'authorized',
       targetRef: sign.id,
       queryParams: { detail: false },
     });
-    sources.businessStories.push({
-      type: 'business_story',
+    before.stories.push({
+      type: 'story',
       id: 'purchase',
       title: '采购结算',
       provenance: 'simulation',
       inputs: {},
       scenes: [
         {
-          kind: 'fulfillment',
-          id: 'settle',
+          id: 'closing',
           title: '付款',
-          sectionId: 'closing',
-          storyRef: payment.id,
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'settle',
+              storyRef: payment.id,
+              bindings: {},
+            },
+          ],
         },
       ],
     });
-    applyStorySources(before, sources);
     const after = structuredClone(before);
-    after.stories[0]!.steps[0]!.values.quantity = 3;
-    after.readStories[0]!.steps[0]!.queryParams = { detail: true };
+    const steps = after.stories[0]!.scenes[0]!.steps;
+    const first = steps[0]!;
+    const last = steps.at(-1)!;
+    if (!('values' in first) || !('queryParams' in last))
+      throw new Error('Expected signing and lookup operations');
+    first.values!.quantity = 3;
+    last.queryParams = { detail: true };
     const impact = reviewModelChanges(before, after);
     expect(impact).toMatchObject([
       { kind: 'fulfillment_story', id: 'payment', change: 'modified' },

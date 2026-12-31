@@ -32,7 +32,6 @@ function row(caseId, index) {
     entities: [],
     relationships: [],
     rules: [],
-    readStories: [],
   };
   const invalid = index < 3;
   const output = '原文 ' + index + ' {{ request }}';

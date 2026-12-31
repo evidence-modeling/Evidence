@@ -6,7 +6,7 @@ import {
 } from '@evidence/api/delivery';
 import {
   applyStoryCatalog,
-  applyStorySources,
+  storyExecutionIndex,
   storySources,
 } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
@@ -14,7 +14,8 @@ import {
   catalogIds,
   createCatalogModel,
   createProcurementModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
 } from '@evidence/model-core/testing';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { StrictMode, useState } from 'react';
@@ -918,39 +919,34 @@ it('follows the second invocation of one system operation across Bruno and its r
   const document = createCatalogModel();
   const set = storySources(document);
   const publish = set.domainStories[0]!;
-  const scene = {
-    kind: 'domain' as const,
+  const call = {
+    kind: 'reference' as const,
     storyRef: publish.id,
-    sectionId: 'launch',
     bindings: {},
-    title: '发行',
   };
-  set.businessStories.push({
-    type: 'business_story',
+  document.stories.push({
+    type: 'story',
     id: 'launch',
     title: '连续发行',
     inputs: {},
     provenance: 'simulation',
     scenes: [
-      { ...scene, id: 'first' },
+      { id: 'launch', title: '发行', steps: [{ ...call, id: 'first' }] },
       {
         id: 'pause',
-        sectionId: 'pause',
-        kind: 'narrative',
         title: '等待',
-        text: '等待下一期。',
+        steps: [{ kind: 'narrative', id: 'pause', text: '等待下一期。' }],
       },
       {
-        id: 'preface',
-        sectionId: 'next',
-        kind: 'narrative',
+        id: 'next',
         title: '发行',
-        text: '开始第二期。',
+        steps: [
+          { kind: 'narrative', id: 'preface', text: '开始第二期。' },
+          { ...call, id: 'second' },
+        ],
       },
-      { ...scene, id: 'second', sectionId: 'next' },
     ],
   });
-  applyStorySources(document, set);
   const session = createModelSession({ document });
   const { effectiveRoutes } = resolveEffectiveRoutes(
     document,
@@ -1027,23 +1023,34 @@ it('follows the second invocation of one system operation across Bruno and its r
 
 it('previews query-only fulfillment story removal and commits only on confirmation', async () => {
   const model = createProcurementModel();
-  const source = createPaymentStory();
-  model.stories.push(source);
+  const source = createPaymentSource();
+  const { steps } = issueScene(source);
   const id = 'read.payment';
-  model.readStories.push({
-    type: 'read_story',
+  model.stories.push(source, {
+    type: 'story',
     id,
     title: '付款记录',
+    inputs: {},
     origin: 'authored',
-    primaryContextRef: source.primaryContextRef,
+    contextRef: source.contextRef,
     prerequisites: [{ storyId: source.id }],
-    steps: [
+    scenes: [
       {
-        id: 'read',
-        sequence: 1,
-        actorRef: source.steps[0]!.actorRef,
-        targetEntityRef: source.steps[1]!.workObjectRef,
-        readKind: 'canonical_detail',
+        id: 'main',
+        title: '付款记录',
+        steps: [
+          {
+            kind: 'operation',
+            id: 'read',
+            activity: 'read',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'authorized',
+            sequence: 1,
+            actorRef: steps[0]!.actorRef,
+            objectRef: steps[1]!.objectRef,
+            readKind: 'canonical_detail',
+          },
+        ],
       },
     ],
   });
@@ -1070,13 +1077,15 @@ it('previews query-only fulfillment story removal and commits only on confirmati
   remove();
   expect(await screen.findByText('下线接口 · 1')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
-  expect(session.getDocument().readStories).toHaveLength(1);
+  expect(storyExecutionIndex(session.getDocument()).readStories).toHaveLength(
+    1,
+  );
   remove();
   const confirm = await screen.findByRole('button', { name: '确认删除' });
   await act(async () => {
     fireEvent.click(confirm);
   });
-  expect(session.getDocument().readStories).toEqual([]);
+  expect(storyExecutionIndex(session.getDocument()).readStories).toEqual([]);
   expect(session.getDocument().stories).toEqual([source]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toEqual(model);
@@ -1084,7 +1093,8 @@ it('previews query-only fulfillment story removal and commits only on confirmati
 
 it('opens a story-scoped read with multiple locations and promotes it when restricting a role', () => {
   const document = createProcurementModel();
-  const source = createPaymentStory();
+  const source = createPaymentSource();
+  const { steps } = issueScene(source);
   document.stories.push(source);
   document.relationships.push({
     type: 'relationship',
@@ -1092,27 +1102,38 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
     kind: 'plays_role',
     sourceRef: document.entities.find((e) => e.key === 'party.seller-sales')!
       .id,
-    targetRef: source.steps[1]!.actorRef,
+    targetRef: steps[1]!.actorRef,
     label: '经办卖方角色',
   });
-  const signed = source.steps[0]!;
-  document.readStories.push({
-    type: 'read_story',
+  const signed = steps[0]!;
+  document.stories.push({
+    type: 'story',
     id: 'read.contract',
     title: '核对合同',
+    inputs: {},
     origin: 'ai_derived',
-    primaryContextRef: source.primaryContextRef,
+    contextRef: source.contextRef,
     prerequisites: [{ storyId: source.id }],
-    steps: source.steps.slice(0, 2).map(({ actorRef }, i) => ({
-      id: `detail-${i}`,
-      sequence: i + 1,
-      actorRef,
-      targetEntityRef: signed.workObjectRef,
-      sourceStepRef: `${source.id}#${signed.id}`,
-      readKind: 'canonical_detail',
-    })),
+    scenes: [
+      {
+        id: 'main',
+        title: '核对合同',
+        steps: steps.slice(0, 2).map(({ actorRef }, i) => ({
+          kind: 'operation',
+          id: `detail-${i}`,
+          activity: `detail-${i}`,
+          operation: { action: 'read', cardinality: 'one' },
+          scope: 'authorized',
+          sequence: i + 1,
+          actorRef,
+          objectRef: signed.objectRef,
+          targetRef: `${source.id}#${signed.id}`,
+          readKind: 'canonical_detail',
+        })),
+      },
+    ],
   });
-  const read = document.readStories[0]!;
+  const read = storyExecutionIndex(document).readStories[0]!;
   const detail = read.steps.find((s) => s.readKind === 'canonical_detail')!;
   const checks = read.steps.filter(
     (s) =>
@@ -1129,7 +1150,7 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
     storyId: read.id,
     stepId: step.id,
     routeId: route.id,
-    contextRef: source.primaryContextRef,
+    contextRef: source.contextRef!,
     allowedPartyRoleRefs: checks.map((c) => c.actorRef),
   }));
   const preview: LiveDeliveryPreview = {
@@ -1182,7 +1203,7 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
   const label = document.entities.find((e) => e.id === detail.actorRef)!.label;
   fireEvent.click(roles.getByRole('checkbox', { name: label }));
   const edited = session.getDocument();
-  const updated = edited.readStories[0]!;
+  const updated = storyExecutionIndex(edited).readStories[0]!;
   expect(updated.origin).toBe('authored');
   expect(
     updated.steps.find((s) => s.id === checks[1]!.id)?.deniedActorRefs,

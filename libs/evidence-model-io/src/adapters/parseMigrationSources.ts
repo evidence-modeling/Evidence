@@ -1,8 +1,11 @@
 import {
   createReadStoryResolver,
   LEGACY_MODEL_STORY_TREES,
+  migrateExecutionStories,
   parseLegacyModelSourceFiles,
   replaceStoryCompositions,
+  storyExecutionIndex,
+  StorySourceProjectionError,
   type ModelSourceFile,
   type ModelSourceParseResult,
 } from '@evidence/model-core';
@@ -12,6 +15,8 @@ import {
   ReadStorySchema,
   type DomainJourneyAST,
   type DomainModelDocument,
+  type DomainStoryAST,
+  type ReadStoryAST,
 } from '@evidence/schema';
 
 export type HistoricalRoutes = (model: DomainModelDocument) => readonly {
@@ -32,8 +37,10 @@ function migrateMemberReads(
 ) {
   const { document, issues, sourcePaths } = parsed;
   const resolve = createReadStoryResolver(document);
+  const { issueStories, readStories } = storyExecutionIndex(document);
+  const sources = new Map(document.stories.map((story) => [story.id, story]));
   let addresses: ReturnType<HistoricalRoutes> | undefined;
-  for (const story of document.readStories) {
+  for (const story of readStories) {
     const { steps } = resolve(story);
     for (const { index, source } of steps) {
       const step = story.steps[index]!;
@@ -50,9 +57,7 @@ function migrateMemberReads(
         (p) => (p.alias ?? p.storyId) === prefix,
       );
       if (!dependency || !id) continue;
-      const provider = document.stories.find(
-        (s) => s.id === dependency.storyId,
-      );
+      const provider = issueStories.find((s) => s.id === dependency.storyId);
       const sample = provider?.steps.find((s) => s.id === id);
       if (!provider || sample?.workObjectRef !== step.targetEntityRef) continue;
       const fail = () =>
@@ -85,10 +90,19 @@ function migrateMemberReads(
         continue;
       }
       const route = matches[0]!;
-      if (route.responseShape === 'item') step.readKind = 'contextual_detail';
-      else if (!nested) {
+      const operation = sources.get(story.id)!.scenes[0]!.steps[index]!;
+      if (operation.kind !== 'operation' || !('scope' in operation)) {
+        fail();
+        continue;
+      }
+      if (route.responseShape === 'item') {
+        operation.operation = { action: 'read', cardinality: 'one' };
+        operation.readKind = 'contextual_detail';
+        operation.targetRef = step.sourceStepRef;
+        delete operation.parentRef;
+      } else if (!nested) {
         // The entire provider is already a prerequisite; it is not the list parent.
-        delete step.sourceStepRef;
+        delete operation.parentRef;
       } else {
         const owners = new Set(
           Object.entries(route.parameterEntityRefs)
@@ -106,7 +120,7 @@ function migrateMemberReads(
           fail();
           continue;
         }
-        step.sourceStepRef = prefix + '#' + parents[0]!.id;
+        operation.parentRef = prefix + '#' + parents[0]!.id;
       }
     }
   }
@@ -140,6 +154,8 @@ export function parseMigrationSources(
   const { document, issues } = parsed;
   const sourcePaths = new Map(parsed.sourcePaths);
   const journeys: DomainJourneyAST[] = [];
+  const stories: DomainStoryAST[] = [];
+  const readStories: ReadStoryAST[] = [];
   for (const { file, tree } of historical) {
     const { path, content } = file;
     let raw: unknown;
@@ -193,13 +209,26 @@ export function parseMigrationSources(
     }
     sourcePaths.set(story.id, path);
     if (story.type === 'journey') journeys.push(story);
-    else if (story.type === 'read_story') document.readStories.push(story);
-    else document.stories.push(story);
+    else if (story.type === 'read_story') readStories.push(story);
+    else stories.push(story);
   }
-  // Resolve presentations only after all referenced stories and inputs exist.
-  replaceStoryCompositions(document, journeys);
   const result = { document, issues, sourcePaths };
-  if (!issues.length && document.readStories.length)
-    migrateMemberReads(result, routes);
+  if (issues.length) return result;
+  try {
+    document.stories = migrateExecutionStories(document, {
+      stories,
+      readStories,
+    });
+    // Resolve presentations only after all referenced stories and inputs exist.
+    replaceStoryCompositions(document, journeys);
+    if (readStories.length) migrateMemberReads(result, routes);
+  } catch (error) {
+    if (!(error instanceof StorySourceProjectionError)) throw error;
+    issues.push({
+      path: sourcePaths.get(error.ownerId) ?? error.ownerId,
+      code: 'story.shape',
+      message: error.message,
+    });
+  }
   return result;
 }

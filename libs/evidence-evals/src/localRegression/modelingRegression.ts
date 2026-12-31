@@ -303,10 +303,7 @@ async function createReplay(
         (report.storyRehearsals ?? []).map(({ storyId }) => storyId),
       );
       const titleOf = (id: string) =>
-        document.businessStories?.find((story) => story.id === id)?.title ??
-        document.domainStories?.find((story) => story.id === id)?.title ??
-        document.stories.find((story) => story.id === id)?.title ??
-        document.readStories.find((story) => story.id === id)?.title;
+        document.stories.find((story) => story.id === id)?.title;
       const titleToId = new Map<string, string>();
       for (const id of expected) {
         const title = titleOf(id);
@@ -395,25 +392,12 @@ function normalizeDocument(document: DomainModelDocument) {
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
   const normalized = replace(document);
-  // Compare compositions by ID without reordering standalone business stories.
-  normalized.businessStories?.sort((a, b) => {
-    if (!a.assembly) return b.assembly ? -1 : 0;
-    if (!b.assembly) return 1;
-    return a.id.localeCompare(b.id);
-  });
   return {
     ...normalized,
     entities,
     relationships,
-    readStories: document.readStories
-      .map((story) => replace(story))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-    rules: document.rules
-      .map((rule) => replace(rule))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-    stories: document.stories
-      .map((story) => replace(story))
-      .sort((a, b) => a.id.localeCompare(b.id)),
+    rules: normalized.rules.sort((a, b) => a.id.localeCompare(b.id)),
+    stories: normalized.stories.sort((a, b) => a.id.localeCompare(b.id)),
   };
 }
 

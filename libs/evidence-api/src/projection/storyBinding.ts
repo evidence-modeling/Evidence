@@ -4,6 +4,7 @@ import {
   resolveStory,
   resolveJourney,
   storyCompositions,
+  storyExecutionIndex,
   storyStepRole,
   storyReferenceIssues,
   type StoryReferenceIssue,
@@ -145,7 +146,8 @@ export function bindStoryFlowsToRoutes(
 ): BoundStoryFlow[] {
   const graph = createDomainGraph(model);
   const { commands } = indexStoryRoutes(model, routes);
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
+  const { issueStories } = storyExecutionIndex(model);
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
   const slotIds = new Set(
     model.entities.filter(isStoryEvidenceSlot).map(({ id }) => id),
   );
@@ -175,10 +177,12 @@ export function bindStoryFlowsToRoutes(
       if (journey) return; // Invalid draft journeys are reported by model validation.
       // The prefix is unknown. Show local authored steps and the broken anchor on each gap.
       lineageError = error instanceof Error ? error.message : String(error);
+      const source = model.stories.find(({ id }) => id === story.id);
+      if (!source) throw error;
       const local = {
         ...model,
         stories: [
-          { ...story, forkedFrom: undefined, prerequisites: undefined },
+          { ...source, forkedFrom: undefined, prerequisites: undefined },
         ],
       };
       ({ steps: resolved, fixtures: resolvedFixtures } = resolveStory(
@@ -280,7 +284,7 @@ export function bindStoryFlowsToRoutes(
       steps,
     });
   }
-  for (const { root, branches } of buildStoryFlowGroups(model.stories)) {
+  for (const { root, branches } of buildStoryFlowGroups(issueStories)) {
     bind(root, {
       rootStoryId: root.id,
       depth: 0,

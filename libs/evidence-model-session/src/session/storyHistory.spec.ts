@@ -1,7 +1,11 @@
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import type { Story, StoryStepAST } from '@evidence/schema';
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { previewFlowRename } from '../operators/renameFlow.js';
@@ -14,10 +18,7 @@ import { createModelSession } from './createModelSession.js';
 
 function paymentFixture() {
   const document = createProcurementModel();
-  const [story] = authoredStories({
-    ...document,
-    stories: [createPaymentStory()],
-  });
+  const story = createPaymentSource();
   return { document, story };
 }
 
@@ -38,7 +39,8 @@ function paymentSession(simulated = false) {
   step.values.memo = '首款';
   applyStoryCatalog(document, [story]);
   const session = createModelSession({ document });
-  const request = () => session.getDocument().stories[0]!.steps[1]!;
+  const request = () =>
+    storyExecutionIndex(session.getDocument()).issueStories[0]!.steps[1]!;
   const replaceSample = (values: StoryStepAST['values']) => {
     const [source] = authoredStories(session.getDocument());
     const current = source.scenes[0]!.steps[1]!;
@@ -93,7 +95,7 @@ it('retells work around a payment without changing the evidence or losing correc
     operator: 'upsert_stories',
     input: { storySources: { upsert: [revised] } },
   });
-  expect(corrected.stories[0]!.steps).toEqual(before.stories[0]!.steps);
+  expect(corrected.stories[0]!.scenes).toEqual(before.stories[0]!.scenes);
   expect(corrected.stories[0]!.storytelling).toEqual(revised.storytelling);
   for (const activities of [
     [{ ...after, afterStepId: 'unknown' }],
@@ -164,7 +166,9 @@ it('clears only the requested description and keeps explicit read records intact
     input: { storySources: { upsert: [payment] } },
   });
   expect(authoredStories(changed)).toEqual([story, query]);
-  expect(changed.readStories).toEqual(document.readStories);
+  expect(storyExecutionIndex(changed).readStories).toEqual(
+    storyExecutionIndex(document).readStories,
+  );
   if (!transaction) throw new Error('Expected a description edit');
   expect(applyModelPatches(changed, transaction.inversePatches)).toEqual(
     document,
@@ -183,7 +187,9 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
     },
   });
   const edited = session.getDocument();
-  expect(edited.readStories).toEqual(document.readStories);
+  expect(storyExecutionIndex(edited).readStories).toEqual(
+    storyExecutionIndex(document).readStories,
+  );
   expect(authoredStories(edited)).toContainEqual(query);
   const rename = {
     source: { kind: 'story', id: story.id },
@@ -202,7 +208,7 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
       scenes: [{ steps: [{ targetRef: 'procurement-payment#sign' }] }],
     },
   );
-  expect(renamed.readStories).toMatchObject([
+  expect(storyExecutionIndex(renamed).readStories).toMatchObject([
     {
       id: 'payment-read',
       prerequisites: [{ storyId: rename.newId }],
@@ -213,7 +219,7 @@ it('preserves explicit queries on rule edits and migrates dependencies on rename
     operator: 'delete_stories',
     input: { storyIds: ['payment-read'] },
   });
-  expect(session.getDocument().readStories).toEqual([]);
+  expect(storyExecutionIndex(session.getDocument()).readStories).toEqual([]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(renamed);
 });
@@ -236,7 +242,9 @@ it.each([false, true])(
                   patch: {
                     source: {
                       kind: 'reference',
-                      entityRef: original.stories[0]!.steps[0]!.workObjectRef,
+                      entityRef:
+                        storyExecutionIndex(original).issueStories[0]!.steps[0]!
+                          .workObjectRef,
                       attribute: 'total_minor_units',
                     },
                   },
@@ -260,7 +268,10 @@ it.each([false, true])(
       throw new Error('Expected a payment request');
     expect(submitted.values).toEqual(request().values);
     expect(submitted.expect).toEqual(request().expect);
-    expect(session.getDocument().stories[0]!.steps[2]!.values).toEqual({
+    expect(
+      storyExecutionIndex(session.getDocument()).issueStories[0]!.steps[2]!
+        .values,
+    ).toEqual({
       paid_minor_units: 200,
     });
     expect(session.undo()).toBe(true);
@@ -357,7 +368,9 @@ it('allows explicitly clearing a sample when its inputs are optional', () => {
     operator: 'upsert_stories',
     input: { storySources: { upsert: [edited] } },
   });
-  expect(next.document.stories[0]!.steps[2]!.values).toEqual({});
+  expect(
+    storyExecutionIndex(next.document).issueStories[0]!.steps[2]!.values,
+  ).toEqual({});
 });
 
 it('rejects missing required or unknown sample fields without changing history', () => {
@@ -480,5 +493,5 @@ it('rolls back broken dependencies and fork anchors and records edits in session
       },
     },
   });
-  expect(session.getDocument().stories[0].steps).toHaveLength(2);
+  expect(session.getDocument().stories[0].scenes[0].steps).toHaveLength(2);
 });

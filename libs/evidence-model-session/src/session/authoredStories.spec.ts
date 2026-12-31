@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { authoredStories } from '@evidence/model-core';
+import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
 import type {
   ChangePlan,
   PlannedCommand,
@@ -106,13 +106,19 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   expect(new Set(transaction?.createdIds)).toEqual(
     new Set(['caller', 'notice', 'register']),
   );
-  const generated = before.storyCatalog!.generated[0]!;
+  const generated = storyExecutionIndex(before).generated[0]!;
   expect(authoredStories(before)).toContainEqual(mixed);
   expect(analyzeStoryDeleteImpact(before, narrative.id).hardBlockers).toEqual(
     expect.arrayContaining([mixed.id, caller.id]),
   );
   expect(() =>
-    applyModelPatches(before, [{ op: 'remove', path: '/storyCatalog' }]),
+    applyModelPatches(before, [
+      {
+        op: 'replace',
+        path: '/stories',
+        value: [{ ...narrative, id: generated }],
+      },
+    ]),
   ).toThrow(/步骤组/);
   expect(authoredStories(before)).not.toContainEqual(
     expect.objectContaining({ id: generated }),
@@ -130,7 +136,8 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   const after = session.getDocument();
   expect(authoredStories(after)).toContainEqual(caller);
   expect(
-    after.businessStories?.find((s) => s.id === caller.id)?.scenes[0],
+    storyExecutionIndex(after).businessStories.find((s) => s.id === caller.id)
+      ?.scenes[0],
   ).toMatchObject({ kind: 'narrative', text: '确认收到加急通知。' });
   expect(session.getCheckpoints()[0]).toMatchObject({
     storyFormat: 2,
@@ -185,9 +192,7 @@ it('saves nested calls in one batch, recompiles callers from the edited original
     },
   });
   expect(authoredStories(pruned).map((s) => s.id)).toEqual(['publish']);
-  expect(pruned.storyCatalog?.sources.map((story) => story.id)).toEqual([
-    'publish',
-  ]);
+  expect(storyExecutionIndex(pruned).generated).toEqual([]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
   const { document: deleted } = session.dispatch({
@@ -199,7 +204,7 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   expect(session.getDocument()).toBe(before);
 });
 
-it('rejects isolated edits to a compiled leaf even without any private calls', () => {
+it('replays authored edits but rejects detached execution data or dropping originals', () => {
   const session = createModelSession({
     document: createRehearsablePaymentModel(),
   });
@@ -207,11 +212,15 @@ it('rejects isolated edits to a compiled leaf even without any private calls', (
     operator: 'upsert_stories',
     input: { storySources: { upsert: [narrative] } },
   });
+  const edited = applyModelPatches(document, [
+    { op: 'replace', path: '/stories/0/title', value: '付款修订' },
+  ]);
+  expect(storyExecutionIndex(edited).issueStories[0].title).toBe('付款修订');
   expect(() =>
     applyModelPatches(document, [
-      { op: 'replace', path: '/stories/0/title', value: 'shadow title' },
+      { op: 'add', path: '/readStories', value: [] },
     ]),
-  ).toThrow(/执行索引/);
+  ).toThrow(/readStories/);
   expect(authoredStories(document)).toContainEqual(narrative);
   const command = {
     operator: 'update_model_manifest' as const,
@@ -230,9 +239,9 @@ it('rejects isolated edits to a compiled leaf even without any private calls', (
   expect(() =>
     session.applyCommittedTransaction({
       ...transaction!,
-      patches: [{ op: 'remove', path: '/storyCatalog' }],
+      patches: [{ op: 'remove', path: '/stories' }],
     }),
-  ).toThrow(/丢弃故事原稿/);
+  ).toThrow(/stories/);
   expect(session.getDocument()).toBe(document);
 });
 
@@ -307,10 +316,9 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
     input: { storySources: { upsert: [changed] } },
   });
   expect(authoredStories(after)).toContainEqual(replay);
-  expect(after.stories.map((s) => s.steps[0]!.activity)).toEqual([
-    step.activity,
-    step.activity,
-  ]);
+  expect(
+    storyExecutionIndex(after).issueStories.map((s) => s.steps[0]!.activity),
+  ).toEqual([step.activity, step.activity]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
   const original = authoredStories(before).find((s) => s.id === story.id)!;
@@ -334,10 +342,9 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
   if (!external.transaction) throw new Error('Expected a story edit');
   session.applyCommittedTransaction(external.transaction);
   const patched = session.getDocument();
-  expect(patched.stories.map((s) => s.steps[0]!.activity)).toEqual([
-    '签约复核',
-    '签约复核',
-  ]);
+  expect(
+    storyExecutionIndex(patched).issueStories.map((s) => s.steps[0]!.activity),
+  ).toEqual(['签约复核', '签约复核']);
   expect(authoredStories(patched)).toEqual(
     expect.arrayContaining([original, replay]),
   );

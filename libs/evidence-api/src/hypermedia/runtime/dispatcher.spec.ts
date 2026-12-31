@@ -10,6 +10,7 @@ import {
   createCapabilityModel,
   createProcurementModel,
   createPaymentStory,
+  issueScene,
   createRehearsablePaymentModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -206,8 +207,9 @@ it('derives domain response values from the actual clock and trusted creation id
     expression: '"book:" + publisher.id',
   });
   const clock = '2026-02-01T00:00:00Z';
-  for (const step of document.domainStories![0]!.steps)
-    if (step.entityRef === publisher) step.asOf = clock;
+  for (const step of document.stories[0]!.scenes[0]!.steps)
+    if (step.kind === 'operation' && step.objectRef === publisher)
+      step.asOf = clock;
   const routes = buildDeliveryRoutes(document);
   const { handle } = createHttpDispatcher({
     document,
@@ -1226,11 +1228,12 @@ it.each([
   (flowKind, explicitRule) => {
     const original = createRehearsablePaymentModel();
     const story = original.stories[0]!;
-    const [sign, request, receipt] = story.steps;
+    const scene = issueScene(story);
+    const [sign, request, receipt] = scene.steps;
     const due = paymentInputs.expired_at as string;
     const afterDue = new Date(Date.parse(due) + 1).toISOString();
     const payment = original.entities.find(
-      ({ id }) => id === request!.workObjectRef,
+      ({ id }) => id === request!.objectRef,
     );
     if (payment?.category !== 'evidence')
       throw new Error('Missing payment request');
@@ -1282,16 +1285,21 @@ it.each([
         id: 'legacy-expiry',
         kind: 'breach_branch',
         forkedFrom: { storyId: story.id, stepId: request!.id },
-        steps: [
+        scenes: [
           {
-            ...request!,
-            id: 'legacy-step',
-            sequence: 1,
-            workObjectRef: record.id,
-            activity: '提交',
-            asOf: afterDue,
-            basedOn: [`${story.id}#${request!.id}`],
-            values: {},
+            ...scene,
+            steps: [
+              {
+                ...request!,
+                id: 'legacy-step',
+                sequence: 1,
+                objectRef: record.id,
+                activity: '提交',
+                asOf: afterDue,
+                basedOn: [`${story.id}#${request!.id}`],
+                values: {},
+              },
+            ],
           },
         ],
       });
@@ -1348,7 +1356,7 @@ it.each([
     for (const id of ['unpaid', 'paid']) {
       expect(
         runtime.dispatch({
-          entityRef: sign!.workObjectRef,
+          entityRef: sign!.objectRef,
           actingRoleRef: sign!.actorRef,
           callerInputs: { quantity: 2 },
           parentInstanceIds: [],
@@ -1367,7 +1375,7 @@ it.each([
     }
     expect(
       runtime.dispatch({
-        entityRef: receipt!.workObjectRef,
+        entityRef: receipt!.objectRef,
         actingRoleRef: receipt!.actorRef,
         callerInputs: { paid_minor_units: 200 },
         parentInstanceIds: ['paid-request'],

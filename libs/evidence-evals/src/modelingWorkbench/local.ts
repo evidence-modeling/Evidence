@@ -124,8 +124,7 @@ export async function localColumn(
         'C09',
         'blank_workspace',
         blank.document.entities.length === 0 &&
-          blank.document.stories.length === 0 &&
-          !blank.document.businessStories?.some((story) => story.assembly),
+          blank.document.stories.length === 0,
       );
       check('C09', 'legacy_request_rejected', await rejectedLegacyTool(client));
       check('C09', 'write_protocol_discovery', await discover(client, 'W'));

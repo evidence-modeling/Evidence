@@ -563,6 +563,9 @@ importers:
 
   libs/desktop/feature-agent:
     dependencies:
+      '@evidence/model-core':
+        specifier: workspace:*
+        version: link:../../evidence-model-core
       '@evidence/model-session':
         specifier: workspace:*
         version: link:../../evidence-model-session

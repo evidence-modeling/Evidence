@@ -1,14 +1,11 @@
-import {
-  type DomainModelDocument,
-  type StorySet,
-  isContextEntity,
-} from '@evidence/schema';
+import { type DomainModelDocument, isContextEntity } from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
-import { storyIndexMismatch } from '../story/storyCatalog.js';
 import {
-  storySources,
+  storyExecutionIndex,
+  type StoryExecutionIndex,
   StorySourceProjectionError,
 } from '../story/storySources.js';
+import { executionIssueContext } from './storyIssueLocation.js';
 import { validateEntities } from './validateEntity.js';
 import {
   addIssue,
@@ -20,13 +17,16 @@ import { validateRelationships } from './validateRelationship.js';
 import { validateDerivedAttributes, validateRules } from './validateRule.js';
 import { validateJourneys } from './validateJourney.js';
 import { validateReadStories } from './validateReadStory.js';
-import { validateDomainStories } from './validateDomainStory.js';
+import {
+  validateDomainGraph,
+  validateDomainStories,
+} from './validateDomainStory.js';
 import { validateStoryReview } from './validateStoryReview.js';
 import {
   validateBreachFlow,
   validateEvidenceGraph,
 } from './validateEvidenceGraph.js';
-import { validateStories } from './validateStory.js';
+import { validateStories, validateUnlinkedSamples } from './validateStory.js';
 import {
   indexSystemStorySources,
   validateStorySources,
@@ -157,45 +157,51 @@ export function refineDomainModel(
       );
     ids.add(story.id);
   }
-  let sources: StorySet | undefined;
+  const domainGraph = validateDomainGraph(document, ctx, hierarchyOf);
+  let execution: StoryExecutionIndex;
   try {
-    sources = storySources(document);
-    const mismatch = storyIndexMismatch(document, sources);
-    if (mismatch)
+    execution = storyExecutionIndex(document);
+  } catch (error) {
+    if (error instanceof StorySourceProjectionError) {
       addIssue(
         ctx,
-        'story.shape',
-        mismatch === 'generated' ? ['storyCatalog', mismatch] : [mismatch],
-        'Story execution index differs from the authored catalog.',
+        error.path.includes('bindings')
+          ? 'businessStory.invalid'
+          : 'story.reference',
+        error.path,
+        error.message,
+        error.ownerId,
       );
-  } catch (error) {
-    if (document.storyCatalog && error instanceof Error) {
-      addIssue(ctx, 'story.shape', ['storyCatalog', 'sources'], error.message);
-    } else {
-      if (!(error instanceof StorySourceProjectionError)) throw error;
-      const code =
-        error.path[0] === 'domainStories'
-          ? 'domainStory.invalid'
-          : 'readStory.invalid';
-      addIssue(ctx, code, error.path, error.message, error.ownerId);
-    }
+    } else if (error instanceof Error) {
+      addIssue(ctx, 'story.shape', ['stories'], error.message);
+    } else throw error;
+    validateUnlinkedSamples(document, index, ctx);
+    validateRules(document, index, ctx, undefined);
+    validateDerivedAttributes(index, ctx);
+    return;
   }
+  const { sources } = execution;
   validateRules(document, index, ctx, sources);
   validateDerivedAttributes(index, ctx);
-  if (!sources && document.storyCatalog) return;
   const systems = indexSystemStorySources(sources);
-  validateDomainStories(document, ctx, ids, hierarchyOf, systems);
-  validateReadStories(document, ctx, ids, systems);
-  validateStories(document, index.outgoing, ctx, warnings);
-  validateJourneys(document, index.outgoing, ctx);
+  const executionCtx = executionIssueContext(document, execution, ctx);
+  validateDomainStories(domainGraph, executionCtx, systems, execution);
+  validateReadStories(document, executionCtx, systems, execution);
+  validateStories(
+    document,
+    execution,
+    index.outgoing,
+    executionCtx,
+    warnings && executionIssueContext(document, execution, warnings),
+  );
+  validateJourneys(document, execution, index.outgoing, executionCtx);
   validateStorySources(
     document,
-    sources,
+    execution,
     systems,
     index,
     hierarchyOf,
-    ids,
-    ctx,
+    executionCtx,
   );
   validateStoryReview(document, index, ctx, ids, sources);
 }

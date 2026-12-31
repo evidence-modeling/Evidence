@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import {
   isContractContext,
   isContractEntity,
@@ -63,7 +64,10 @@ export function draftDependencyFindings({
   const created = new Map<string, number>(
     beforeDocument.entities.map(({ id }) => [id, 0]),
   );
-  const stories = new Set(beforeDocument.stories.map((s) => s.id));
+  const stories = new Set(
+    storyExecutionIndex(beforeDocument).issueStories.map((s) => s.id),
+  );
+  const { issueStories } = storyExecutionIndex(finalDocument);
   let revision = 0;
   for (const event of toolCalls) {
     const id = event.toolCallId;
@@ -109,14 +113,11 @@ export function draftDependencyFindings({
         return fail('inconsistent entity creation');
       created.set(entity.id, revision);
     }
-    for (const story of finalDocument.stories)
+    for (const story of issueStories)
       if (ids.has(story.id)) stories.add(story.id);
   }
   if (pending.size || !revision) return missing('incomplete draft writes');
-  if (
-    !finalDocument.stories.length ||
-    finalDocument.stories.some((s) => !stories.has(s.id))
-  )
+  if (!issueStories.length || issueStories.some((s) => !stories.has(s.id)))
     return missing('missing saved story');
   const entities = new Map(finalDocument.entities.map((e) => [e.id, e]));
   const requests = finalDocument.entities.filter(isFulfillmentRequest);

@@ -2,43 +2,39 @@ import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import {
-  applyStorySources,
-  resolveStoryTraces,
-  storySources,
-} from '@evidence/model-core';
+import { resolveStoryTraces } from '@evidence/model-core';
 import { createFinanceReplayFixture } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { useSourceStories } from './useSourceStories';
 
 it('uses one occurrence for reading, edits and replay across lenses and rejects a changed field on restore', () => {
   const document = createDesktopStoryFixture();
-  const set = storySources(document);
-  set.businessStories.push({
-    type: 'business_story',
+  document.stories.push({
+    type: 'story',
     id: 'twice',
     title: '分两次采购',
     provenance: 'simulation',
     inputs: {},
     scenes: [
       ...['first', 'again'].map((id) => ({
-        kind: 'fulfillment' as const,
         id,
-        sectionId: id,
         title: id,
-        storyRef: 'procurement',
-        bindings: {},
+        steps: [
+          {
+            kind: 'reference' as const,
+            id,
+            storyRef: 'procurement',
+            bindings: {},
+          },
+        ],
       })),
       {
-        kind: 'narrative',
         id: 'end',
-        sectionId: 'end',
         title: '结束',
-        text: '等待通知。',
+        steps: [{ kind: 'narrative', id: 'end', text: '等待通知。' }],
       },
     ],
   });
-  applyStorySources(document, set);
   const session = createModelSession({ document });
   const state = {
     document,
@@ -125,25 +121,27 @@ it('uses one occurrence for reading, edits and replay across lenses and rejects 
 
 it('prefers the authored root to automatic graph selection, but honors an explicit initial field link', () => {
   const document = createDesktopStoryFixture();
-  const set = storySources(document);
-  set.businessStories.push({
-    type: 'business_story',
+  document.stories.push({
+    type: 'story',
     id: 'purchase',
     title: '采购设备',
     inputs: {},
     provenance: 'simulation',
     scenes: [
       {
-        id: 'place',
-        sectionId: 'order',
+        id: 'order',
         title: '下单',
-        kind: 'fulfillment',
-        storyRef: 'procurement',
-        bindings: {},
+        steps: [
+          {
+            kind: 'reference',
+            id: 'place',
+            storyRef: 'procurement',
+            bindings: {},
+          },
+        ],
       },
     ],
   });
-  applyStorySources(document, set);
   const session = createModelSession({ document });
   const graph = session.getGraph();
   const state = {

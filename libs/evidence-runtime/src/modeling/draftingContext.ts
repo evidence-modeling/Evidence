@@ -1,5 +1,4 @@
 import {
-  authoredStories,
   businessPresets,
   participantAccessRefs,
   isDeniedBusinessMention,
@@ -286,7 +285,7 @@ export function collectDraftReuse(
       )
     );
   }
-  const stories = allowed ? [] : authoredStories(doc);
+  const stories = allowed ? [] : doc.stories;
   const story = (row: Story): Candidate => ({
     id: row.id,
     label: row.title,

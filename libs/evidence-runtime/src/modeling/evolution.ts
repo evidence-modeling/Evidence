@@ -1,5 +1,5 @@
 import {
-  authoredStories,
+  storyExecutionIndex,
   analyzeBusinessVariations,
   createStoryIndex,
   indexStorySteps,
@@ -197,12 +197,13 @@ export function resolveEvolutionContext(
     (flow) => flow.flowId === baseFlowId && flow.source === 'authored',
   );
   const storyId =
-    document.businessStories?.find(({ id }) => id === baseFlowId)?.assembly
-      ?.rootStoryRef ?? baseFlowId;
+    storyExecutionIndex(document).businessStories.find(
+      ({ id }) => id === baseFlowId,
+    )?.assembly?.rootStoryRef ?? baseFlowId;
   if (
     !base ||
     !storyId ||
-    !document.stories.some(
+    !storyExecutionIndex(document).issueStories.some(
       ({ id, kind }) => id === storyId && kind !== 'breach_branch',
     )
   )
@@ -441,8 +442,9 @@ function* usedConfirmations(
 ) {
   const { graph } = index;
   const assembly = flow.journey
-    ? graph.document.businessStories?.find(({ id }) => id === flow.flowId)
-        ?.assembly
+    ? storyExecutionIndex(graph.document).businessStories.find(
+        ({ id }) => id === flow.flowId,
+      )?.assembly
     : undefined;
   const bindings = new Map(
     assembly?.roleBindings?.map((binding) => [
@@ -730,8 +732,10 @@ export function validateEvolutionWrite(
     return 'review.evolution_scope';
 
   const link = links[0];
-  const priorBusiness = before.businessStories ?? [];
-  const nextBusiness = after.businessStories ?? [];
+  const original = storyExecutionIndex(before);
+  const candidate = storyExecutionIndex(after);
+  const priorBusiness = original.businessStories;
+  const nextBusiness = candidate.businessStories;
   const linkedOwner = link?.compositionId
     ? nextBusiness.find(({ id }) => id === link.compositionId)
     : undefined;
@@ -754,9 +758,9 @@ export function validateEvolutionWrite(
         ? nextBusiness.filter((s) => s !== linkedOwner)
         : nextBusiness,
     ) ||
-    !equalJsonData(before.domainStories, after.domainStories) ||
-    !equalJsonData(before.readStories, after.readStories) ||
-    !preservesRows(authoredStories(before), authoredStories(after)) ||
+    !equalJsonData(original.domainStories, candidate.domainStories) ||
+    !equalJsonData(original.readStories, candidate.readStories) ||
+    !preservesRows(before.stories, after.stories) ||
     !preservesEntities(before.entities, after.entities) ||
     !preservesRows(before.rules, after.rules) ||
     !preservesRows(before.assumptions ?? [], after.assumptions ?? []) ||
@@ -809,7 +813,7 @@ export function validateEvolutionWrite(
     if (
       !variant?.steps.length ||
       variant.fragment ||
-      !after.stories
+      !candidate.issueStories
         .find(({ id }) => id === link.storyId)
         ?.tags?.includes(tag) ||
       (link.compositionId && (!journey || !linkedOwner?.tags?.includes(tag)))
@@ -894,11 +898,13 @@ export function validateEvolutionWrite(
   );
   if (link) stories.add(link.storyId);
   if (linkedJourney) stories.add(linkedJourney.rootStoryRef);
-  const oldStories = new Set(before.stories.map(({ id }) => id));
+  const oldStories = new Set(original.issueStories.map(({ id }) => id));
   const oldAssumptions = new Set(before.assumptions?.map(({ id }) => id));
   const oldDisputes = new Set(before.disputes?.map(({ id }) => id));
   if (
-    after.stories.some(({ id }) => !oldStories.has(id) && !stories.has(id)) ||
+    candidate.issueStories.some(
+      ({ id }) => !oldStories.has(id) && !stories.has(id),
+    ) ||
     after.entities.some(
       (entity) =>
         !existingEntities.has(entity.id) &&

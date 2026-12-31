@@ -6,7 +6,7 @@ import {
   formatBusinessTimestamp,
   projectVariationComparison,
   storyExecutionPlan,
-  storySources,
+  storyExecutionIndex,
   uniqueMatch,
   type StoryExecutionRow,
   type VariationComparisonRow,
@@ -450,7 +450,7 @@ export function StoryVariantComparison({
   } = state;
   const flowId = base.id;
   const variantId = variant.id;
-  const sources = useMemo(() => storySources(document), [document]);
+  const sources = storyExecutionIndex(document).sources;
   const titles = useMemo(
     () =>
       new Map(

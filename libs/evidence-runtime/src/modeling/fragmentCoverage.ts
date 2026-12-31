@@ -1,8 +1,13 @@
-import type { FlowScenarioTrace, StoryIndex } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  type FlowScenarioTrace,
+  type StoryIndex,
+} from '@evidence/model-core';
 
 function* completeAuthoredJourneys(index: StoryIndex) {
   const available = new Set<string>();
-  for (const { id, assembly } of index.graph.document.businessStories ?? [])
+  for (const { id, assembly } of storyExecutionIndex(index.graph.document)
+    .businessStories)
     if (assembly && assembly.status !== 'NEEDS_REBIND') available.add(id);
   for (const flow of index.flows)
     if (
@@ -34,7 +39,7 @@ export function coveringAuthoredJourneys(
 ): string[] {
   const covering: string[] = [];
   if (!index) return covering;
-  const story = index.graph.document.stories.find(
+  const story = storyExecutionIndex(index.graph.document).issueStories.find(
     ({ id }) => id === fragmentId,
   );
   if (!story?.steps.length) return covering;
@@ -61,7 +66,10 @@ export function fragmentCoverage(
   if (!examples.size) return examples;
 
   const authored = new Map(
-    index.graph.document.stories.map((story) => [story.id, story.steps]),
+    storyExecutionIndex(index.graph.document).issueStories.map((story) => [
+      story.id,
+      story.steps,
+    ]),
   );
   for (const flow of completeAuthoredJourneys(index)) {
     if (journeyIds && !journeyIds.has(flow.flowId)) continue;

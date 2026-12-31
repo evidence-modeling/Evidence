@@ -1,13 +1,11 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import {
-  applyStorySources,
-  createDomainGraph,
-  resolveStoryTraces,
-  storySources,
-} from '@evidence/model-core';
-import { createFinanceReplayFixture } from '@evidence/model-core/testing';
+  createFinanceReplayFixture,
+  issueScene,
+} from '@evidence/model-core/testing';
 import type { DomainModelDocument } from '@evidence/schema';
 import { sourceTimeline } from './sourceTimeline';
 import { useSourceStories } from './useSourceStories';
@@ -38,43 +36,39 @@ function read(document: DomainModelDocument, id: string) {
 
 it('keeps receipt links and engineering fields in the repeated scene across non-issue steps', () => {
   const document = createDesktopStoryFixture();
-  const set = storySources(document);
-  const story = set.fulfillmentStories[0]!;
-  const first = story.steps[0]!;
-  story.steps.splice(1, 0, {
+  const story = document.stories[0]!;
+  const first = issueScene(story).steps[0]!;
+  story.scenes[0]!.steps.splice(1, 0, {
     id: 'check',
-    operation: 'read',
-    evidenceRef: first.evidenceRef,
+    kind: 'operation',
+    operation: { action: 'read', cardinality: 'one' },
+    objectRef: first.objectRef,
     activity: '查看协议',
     actorRef: first.actorRef,
     scope: 'public',
     targetRef: first.id,
   });
-  set.businessStories.push({
+  document.stories.push({
     id: 'order',
-    type: 'business_story',
+    type: 'story',
     title: '两次采购',
     provenance: 'simulation',
     inputs: {},
     scenes: [
       {
-        kind: 'narrative',
         id: 'intro',
-        sectionId: 'intro',
         title: '说明',
-        text: '分两批交付。',
+        steps: [{ kind: 'narrative', id: 'intro', text: '分两批交付。' }],
       },
       ...['first', 'repeat'].map((id) => ({
         id,
-        kind: 'fulfillment' as const,
-        sectionId: id,
         title: id,
-        storyRef: story.id,
-        bindings: {},
+        steps: [
+          { kind: 'reference' as const, id, storyRef: story.id, bindings: {} },
+        ],
       })),
     ],
   });
-  applyStorySources(document, set);
   const { state, sources } = read(document, 'order');
   const scenes = sourceTimeline(sources, state);
   expect(scenes.has('intro')).toBe(false);
@@ -118,7 +112,7 @@ it('uses only the concrete return of an assembled role slot, never the unbound s
 
 it('does not turn a rejected example into a receipt or a subsequent receipt source', () => {
   const document = createDesktopStoryFixture();
-  document.stories[0]!.steps[0]!.expect = { '$.status': 403 };
+  issueScene(document.stories[0]!).steps[0]!.expect = { '$.status': 403 };
   const { state, sources } = read(document, 'procurement');
   const scenes = sourceTimeline(sources, state);
   expect(scenes.has('procurement#step-1')).toBe(false);

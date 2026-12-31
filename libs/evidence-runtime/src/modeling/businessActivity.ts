@@ -1,4 +1,7 @@
-import { authoredStories, formatBusinessQuantity } from '@evidence/model-core';
+import {
+  formatBusinessQuantity,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import type {
   ModelingRef,
@@ -194,6 +197,7 @@ export function describeRead(
       const originField = (r: ModelingRef, field: string) =>
         `${title(r) ?? '原件'} · ${attribute(r, field)?.label ?? fieldTitle(field)}`;
       const items: Item[] = [];
+      const { issueStories } = storyExecutionIndex(doc);
       const locations = new Map<string, string>();
       const names = new Set<string>();
       for (const item of data.items) {
@@ -220,7 +224,7 @@ export function describeRead(
           const fact = occurrence(item.ref)?.fact;
           const story =
             fact && 'stepId' in fact
-              ? doc.stories.find((s) => s.id === fact.storyId)
+              ? issueStories.find((s) => s.id === fact.storyId)
               : undefined;
           const step =
             fact && 'stepId' in fact
@@ -430,8 +434,7 @@ export function describePlan(
   function name(key: string) {
     if (!hasStoryNames && !names.has(key)) {
       for (const doc of [before, after])
-        for (const story of authoredStories(doc))
-          names.set(story.id, story.title);
+        for (const story of doc.stories) names.set(story.id, story.title);
       hasStoryNames = true;
     }
     return names.get(key) ?? '关联对象';

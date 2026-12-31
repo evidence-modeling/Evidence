@@ -190,6 +190,18 @@ export const StoryPrerequisiteSchema = z.strictObject({
 });
 export type StoryPrerequisite = z.infer<typeof StoryPrerequisiteSchema>;
 
+export const storyStepError: z.core.$ZodErrorMap = (issue) => {
+  if (
+    issue.code !== 'unrecognized_keys' ||
+    !issue.keys.includes('observations')
+  )
+    return undefined;
+  const id = isRecord(issue.input) ? issue.input['id'] : undefined;
+  const step =
+    typeof id === 'string' ? `story step '${id}'` : 'this story step';
+  return `Unrecognized keys ${issue.keys.join(', ')} on ${step}. Move UI checks to downstream tests and remove observations. Use expect for HTTP results and role permissions or read stories for business access.`;
+};
+
 /** One Domain Storytelling sentence bound to formal evidence facts and HTTP assertions. */
 export const StoryStepASTSchema = z.strictObject(
   {
@@ -216,19 +228,7 @@ export const StoryStepASTSchema = z.strictObject(
     pathParameters: storyPathParameters.optional(),
     expect: JsonObjectSchema.optional(),
   },
-  {
-    error: (issue) => {
-      if (
-        issue.code !== 'unrecognized_keys' ||
-        !issue.keys.includes('observations')
-      )
-        return undefined;
-      const id = isRecord(issue.input) ? issue.input['id'] : undefined;
-      const step =
-        typeof id === 'string' ? `story step '${id}'` : 'this story step';
-      return `Unrecognized keys ${issue.keys.join(', ')} on ${step}. Move UI checks to downstream tests and remove observations. Use expect for HTTP results and role permissions or read stories for business access.`;
-    },
-  },
+  { error: storyStepError },
 );
 export type StoryStepAST = z.infer<typeof StoryStepASTSchema>;
 

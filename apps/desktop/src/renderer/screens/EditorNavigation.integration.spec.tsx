@@ -9,8 +9,13 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { EditorScreen } from './EditorScreen';
 import { loadStoryLensScenario } from '../../../tests/fixtures/storyLensCutover';
@@ -18,6 +23,7 @@ import { repeatedStoryDelivery } from '../../../tests/fixtures/repeatedStoryDeli
 import {
   chooseWorkbenchAction,
   closeWorkbenchDialog,
+  copyProcurementStory,
   createReadyChainStoryFixture,
   deferred,
   expandNavigatorGroup,
@@ -107,7 +113,7 @@ describe('EditorScreen stage navigation', () => {
     const stories = within(
       storyNavigation().getByRole('region', { name: '故事' }),
     );
-    const title = model.readStories[0]!.title;
+    const title = storyExecutionIndex(model).readStories[0]!.title;
     fireEvent.click(stories.getByRole('button', { name: title }));
     const panel = within(
       await screen.findByRole('region', { name: '故事时间线' }),
@@ -334,7 +340,7 @@ describe('EditorScreen stage navigation', () => {
     expect(simulate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         flowId: story.id,
-        stepRef: `${story.id}#${story.steps[1]!.id}`,
+        stepRef: `${story.id}#${issueScene(story).steps[1]!.id}`,
         triggerId: expect.stringMatching(/:missing_confirmation$/),
       }),
     );
@@ -974,11 +980,11 @@ describe('EditorScreen stage navigation', () => {
   it('N4 prioritizes assumptions and opens the remaining dispute in its own flow', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
-    const alternate = {
-      ...structuredClone(primary),
-      id: 'second-procurement',
-      title: '另一条采购履约流',
-    };
+    const alternate = copyProcurementStory(
+      primary,
+      'second-procurement',
+      '另一条采购履约流',
+    );
     model.stories.push(alternate);
     model.assumptions = [
       {
@@ -997,7 +1003,9 @@ describe('EditorScreen stage navigation', () => {
             businessEffect: '签署与生效分开。',
           },
         ],
-        targetRefs: [{ storyId: primary.id, stepId: primary.steps[0]!.id }],
+        targetRefs: [
+          { storyId: primary.id, stepId: issueScene(primary).steps[0]!.id },
+        ],
       },
     ];
     model.disputes = [
@@ -1009,7 +1017,10 @@ describe('EditorScreen stage navigation', () => {
         claim: '采购协议的签署时点待复核。',
         evidenceChain: [
           {
-            stepRef: { storyId: alternate.id, stepId: alternate.steps[0]!.id },
+            stepRef: {
+              storyId: alternate.id,
+              stepId: issueScene(alternate).steps[0]!.id,
+            },
             evidenceLabel: '采购协议',
             proofField: 'asOf',
             explanation: '核对签署时点。',
@@ -1154,11 +1165,11 @@ describe('EditorScreen stage navigation', () => {
   it('N1 keeps inbox scroll and focuses only the last requested item after a late projection', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
-    const alternate = {
-      ...structuredClone(primary),
-      id: 'zz-review',
-      title: '另一条待确认流程',
-    };
+    const alternate = copyProcurementStory(
+      primary,
+      'zz-review',
+      '另一条待确认流程',
+    );
     model.stories.push(alternate);
     model.assumptions = [
       { owner: primary, title: '付款口径' },
@@ -1173,8 +1184,16 @@ describe('EditorScreen stage navigation', () => {
       summary: title,
       currentChoice: '当前约定',
       rationale: '待确认的合同条件。',
-      alternatives: [],
-      targetRefs: [{ storyId: owner.id, stepId: owner.steps[0]!.id }],
+      alternatives: [
+        {
+          id: 'deposit',
+          label: '付定金后生效',
+          businessEffect: '签署与生效分开。',
+        },
+      ],
+      targetRefs: [
+        { storyId: owner.id, stepId: issueScene(owner).steps[0]!.id },
+      ],
     }));
     const api = readyProject(model);
     const pending = deferred<void>();
@@ -1245,10 +1264,8 @@ describe('EditorScreen stage navigation', () => {
   it('selects and reveals the money field on the requested source occurrence across lenses', async () => {
     const model = createDesktopStoryFixture();
     const story = model.stories[0]!;
-    const first = story.steps[0]!;
-    const contract = model.entities.find(
-      ({ id }) => id === first.workObjectRef,
-    )!;
+    const first = issueScene(story).steps[0]!;
+    const contract = model.entities.find(({ id }) => id === first.objectRef)!;
     contract.attributes!.push({
       name: 'paid',
       label: '付款金额',
@@ -1257,23 +1274,25 @@ describe('EditorScreen stage navigation', () => {
       required: true,
     });
     first.values.paid = { currency: 'CNY', minorUnits: 1280012 };
-    model.businessStories = [
-      {
-        id: 'repeat',
-        title: '两笔采购',
-        type: 'business_story',
-        provenance: 'simulation',
-        inputs: {},
-        scenes: ['first', 'again'].map((id) => ({
-          kind: 'fulfillment' as const,
-          id,
-          sectionId: 'both',
+    model.stories.push({
+      id: 'repeat',
+      title: '两笔采购',
+      type: 'story',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          id: 'both',
           title: '签约',
-          storyRef: story.id,
-          bindings: {},
-        })),
-      },
-    ];
+          steps: ['first', 'again'].map((id) => ({
+            kind: 'reference',
+            id,
+            storyRef: story.id,
+            bindings: {},
+          })),
+        },
+      ],
+    });
     const api = readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
@@ -1356,11 +1375,11 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() => expect(field).toHaveFocus());
     expect(currentStep()).toHaveAttribute(
       'data-story-step-key',
-      `${story.id}#${story.steps[1]!.id}`,
+      `${story.id}#${issueScene(story).steps[1]!.id}`,
     );
     expect(field.closest('tr')).toHaveTextContent('expired_at');
     expect(field.closest('tr')).toHaveTextContent(
-      String(story.steps[1]!.values.expired_at),
+      String(issueScene(story).steps[1]!.values.expired_at),
     );
     expect(api.calls.persistence).toHaveLength(0);
   });
@@ -1368,12 +1387,12 @@ describe('EditorScreen stage navigation', () => {
   it('shares field search with quick commands and restores the step when reopening a flow', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
-    const alternate = {
-      ...structuredClone(primary),
-      id: 'zz-alternate',
-      title: '另一个采购故事',
-    };
-    alternate.steps[1]!.values = {};
+    const alternate = copyProcurementStory(
+      primary,
+      'zz-alternate',
+      '另一个采购故事',
+    );
+    issueScene(alternate).steps[1]!.values = {};
     model.stories.push(alternate);
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
@@ -1740,11 +1759,9 @@ describe('EditorScreen stage navigation', () => {
   it('G1 switches graph range without leaving the step and locates a reused object by instance', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
-    model.stories.push({
-      ...structuredClone(primary),
-      id: 'second-procurement',
-      title: '第二条采购故事',
-    });
+    model.stories.push(
+      copyProcurementStory(primary, 'second-procurement', '第二条采购故事'),
+    );
     const api = readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
     await openCanvasFlowReview();
@@ -1915,13 +1932,11 @@ describe('EditorScreen stage navigation', () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
     const party = model.entities.find(
-      ({ id }) => id === primary.steps[0]!.targetActorRef,
+      ({ id }) => id === issueScene(primary).steps[0]!.targetActorRef,
     )!;
-    model.stories.push({
-      ...structuredClone(primary),
-      id: 'second-procurement',
-      title: '第二条采购故事',
-    });
+    model.stories.push(
+      copyProcurementStory(primary, 'second-procurement', '第二条采购故事'),
+    );
     const api = readyProject(model);
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);

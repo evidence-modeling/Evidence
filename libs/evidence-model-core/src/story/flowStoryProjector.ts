@@ -44,6 +44,7 @@ import {
   type StoryReviewIndex,
 } from './storyReview.js';
 import { describeConfirmationRole } from './storyExpectation.js';
+import { storyExecutionIndex } from './storySources.js';
 import { collectStepSupportingContext } from './storyNarrationContext.js';
 import type {
   BusinessStoryProjection,
@@ -159,6 +160,7 @@ export function projectModelStories(
 
 function storyProjector(graph: DomainGraph) {
   const model = graph.document;
+  const { issueStories } = storyExecutionIndex(model);
   let rulesByTrigger: Map<string | undefined, RuleAST[]> | undefined;
   let examplesAt: CounterexampleIndex | undefined;
   let review: StoryReviewIndex | undefined;
@@ -171,12 +173,13 @@ function storyProjector(graph: DomainGraph) {
     const projection = projectStoryFactsWithGraph(
       flow,
       graph,
+      issueStories,
       rulesByTrigger,
       examplesAt,
     );
     if (!model.assumptions?.length && !model.disputes?.length) {
       const storyIds = new Set(flow.steps.map(({ storyId }) => storyId));
-      const variations = model.stories
+      const variations = issueStories
         .filter((story) =>
           story.tags?.some(
             (tag) =>
@@ -402,11 +405,9 @@ function projectJourneyActs(
   ordered: readonly FlowStepTrace[],
   scenes: ReadonlyMap<number, StoryScene>,
   downstream: ReadonlyMap<FlowStepTrace, FlowStepTrace[]>,
-  graph: DomainGraph | undefined,
+  issueStories: readonly DomainStoryAST[] | undefined,
 ): StoryActSummary[] {
-  const stories = new Map(
-    graph?.document.stories.map((story) => [story.id, story]),
-  );
+  const stories = new Map(issueStories?.map((story) => [story.id, story]));
   return [...Map.groupBy(ordered, storyActKeyOf)].map(([actKey, steps]) => {
     const first = steps[0]!;
     const handoffTargets = new Set<string>();
@@ -457,6 +458,7 @@ export const projectStoryFacts = (
   projectStoryFactsWithGraph(
     trace,
     model && createDomainGraph(model),
+    model && storyExecutionIndex(model).issueStories,
     model && Map.groupBy(model.rules, (rule) => rule.trigger?.subjectRef),
     undefined,
     trace.prefixProgress ?? {
@@ -470,6 +472,7 @@ export const projectStoryFacts = (
 function projectStoryFactsWithGraph(
   trace: FlowScenarioTrace,
   graph: DomainGraph | undefined,
+  issueStories: readonly DomainStoryAST[] | undefined,
   rulesByTrigger:
     | ReadonlyMap<string | undefined, readonly RuleAST[]>
     | undefined,
@@ -508,7 +511,7 @@ function projectStoryFactsWithGraph(
     fork?.reason?.trim() ||
     (fork?.triggerRuleRef && graph?.getRule(fork.triggerRuleRef)?.label);
   const parentStory =
-    fork && graph?.document.stories.find(({ id }) => id === fork.storyId);
+    fork && issueStories?.find(({ id }) => id === fork.storyId);
   const forkOrdinal =
     parentStory &&
     [...parentStory.steps]
@@ -570,9 +573,7 @@ function projectStoryFactsWithGraph(
     if (!keys.length) return;
     summaries.set(alias ?? storyId, {
       storyId,
-      title:
-        graph?.document.stories.find(({ id }) => id === storyId)?.title ??
-        storyId,
+      title: issueStories?.find(({ id }) => id === storyId)?.title ?? storyId,
       ...(alias && { alias }),
       ...(last?.instanceLabel && { instanceLabel: last.instanceLabel }),
       receipts: [...new Set(keys.map(({ entityLabel }) => entityLabel))],
@@ -899,15 +900,14 @@ function projectStoryFactsWithGraph(
       ({ origin }) => includeInherited || trace.journey || origin === 'local',
     );
   const acts = trace.journey
-    ? projectJourneyActs(ordered, priorScenes, downstream, graph)
+    ? projectJourneyActs(ordered, priorScenes, downstream, issueStories)
     : undefined;
   return {
     ...(trace.journey && { journey: trace.journey, acts }),
     ...(!trace.journey &&
       source === 'authored' && {
-        storytelling: graph?.document.stories.find(
-          (story) => story.id === trace.flowId,
-        )?.storytelling,
+        storytelling: issueStories?.find((story) => story.id === trace.flowId)
+          ?.storytelling,
       }),
     source,
     ...(trace.provenance && { provenance: trace.provenance }),

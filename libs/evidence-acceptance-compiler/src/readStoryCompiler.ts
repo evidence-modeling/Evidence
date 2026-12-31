@@ -115,17 +115,18 @@ function prefixOf(
 }
 export function compileReadStories(
   model: DomainModelDocument,
+  readStories: readonly ReadStoryAST[],
   routes: readonly DeliveryRoute[],
   providers: readonly AcceptanceFlow[],
   schemaOf: (key: string) => string | undefined,
   negative: boolean,
 ) {
-  const { bindings, diagnostics } = bindReadStories(model, routes);
+  const { bindings, diagnostics } = bindReadStories(model, routes, readStories);
   if (diagnostics.length)
     return compilerFail(diagnostics[0]!.targetRef!, diagnostics[0]!.message);
   const byId = new Map(providers.map((flow) => [flow.id, flow]));
   const output: AcceptanceFlow[] = [];
-  for (const story of model.readStories) {
+  for (const story of readStories) {
     const { sources, ...prefix } = prefixOf(story, byId);
     const flow: AcceptanceFlow = {
       id: story.id,

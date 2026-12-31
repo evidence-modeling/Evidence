@@ -40,7 +40,10 @@ import {
   prettyCanonicalJson,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { pendingAssumptionsOf } from '@evidence/model-core';
+import {
+  pendingAssumptionsOf,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import {
   assertDeliveryProducts,
   renderDefaultWorkflows,
@@ -251,6 +254,8 @@ export async function planWorkspaceDeliverables(
   } = options;
   const { config, effectiveConfig } = inputs;
   const { agentsMd } = effectiveConfig.delivery;
+  const { issueStories, domainStories, readStories } =
+    storyExecutionIndex(document);
   const { openapi, tests, bruno, agents, github, products } =
     resolveExportProducts({
       ...effectiveConfig.delivery,
@@ -258,11 +263,7 @@ export async function planWorkspaceDeliverables(
       tests: options.tests,
       autoSyncWithoutStories:
         clearAcceptance &&
-        !(
-          document.stories.length ||
-          document.readStories.length ||
-          document.domainStories?.length
-        ),
+        !(issueStories.length || readStories.length || domainStories.length),
     });
   const published = openapi
     ? releaseBaseline(workspace, document.manifest.id, verify, options.removal)
@@ -390,26 +391,23 @@ export async function planWorkspaceDeliverables(
         (rendered?.publishedTargets.openapi &&
           rendered.publishedTargets.topology))
         ? {
-            workspaceIndex: renderWorkspaceIndex(
-              !!document.domainStories?.length,
-              {
-                openapi: true,
-                tests: true,
-                bruno: tests
-                  ? bruno
-                  : !!publishedInputDigests(
-                      workspace.root,
-                      document.manifest.id,
-                    )?.[
-                      `${WORKSPACE_RELATIVE_PATHS.acceptanceDir}/bruno-tool-binding.json`
-                    ],
-                documentation:
-                  !!rendered?.documentationFiles ||
-                  existingRelease?.documentation,
-                development:
-                  rendered && developmentNavigation(rendered.developmentFiles),
-              },
-            ),
+            workspaceIndex: renderWorkspaceIndex(domainStories.length > 0, {
+              openapi: true,
+              tests: true,
+              bruno: tests
+                ? bruno
+                : !!publishedInputDigests(
+                    workspace.root,
+                    document.manifest.id,
+                  )?.[
+                    `${WORKSPACE_RELATIVE_PATHS.acceptanceDir}/bruno-tool-binding.json`
+                  ],
+              documentation:
+                !!rendered?.documentationFiles ||
+                existingRelease?.documentation,
+              development:
+                rendered && developmentNavigation(rendered.developmentFiles),
+            }),
             agentEntryBlock: renderAgentsEntryBlock(),
           }
         : undefined,

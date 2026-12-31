@@ -17,6 +17,7 @@ import type { FixtureOptions } from '../harness/inMemoryMcpClient.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { judgeInput } from '../promptfoo/judgeAssert.js';
 import { gradeSensors, type CaseChecks } from './sensorAssertions.js';
+import { sourceCreate } from './sourceSteps.js';
 import { stagedIssues } from './stagedAssertions.js';
 
 vi.mock('promptfoo', () => ({ loadApiProvider: vi.fn() }));
@@ -270,17 +271,13 @@ it('SE02 verifies the original plan, amounts, renewal date and calculation even 
   const after = structuredClone(beforeDocument);
   const issues = () => stagedIssues(beforeDocument, after, { sharedSubject });
   expect(issues()).toEqual([]);
-  const terms = after.stories
-    .find((s) => s.id === 'auto-renewal-enrollment')
-    ?.steps.find((t) => t.id === 'terms');
-  const renewal = after.stories
-    .find((s) => s.id === 'renewal-core')
-    ?.steps.find((t) => t.id === 'renew');
-  const agreement = after.stories
-    .find((s) => s.id === 'membership-agreement')
-    ?.steps.find((t) => t.id === 'join');
+  const step = (storyId: string, id: string) =>
+    sourceCreate(after.stories.find((s) => s.id === storyId)!, id);
+  const terms = step('auto-renewal-enrollment', 'terms');
+  const renewal = step('renewal-core', 'renew');
+  const agreement = step('membership-agreement', 'join');
   const plan = after.entities.find((e) => e.key === sharedSubject.subjectKey);
-  if (!terms || !renewal || !agreement || !plan)
+  if (!terms?.values || !renewal || !agreement?.values || !plan)
     throw new Error('Missing subscription fixture');
   terms.values.renewal_request_window_hours = 48;
   expect(issues()).toEqual([]);

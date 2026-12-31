@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  storyExecutionIndex,
   indexStoryReview,
   projectDisputeEvidenceChain,
 } from '@evidence/model-core';
@@ -107,7 +108,9 @@ Dispute(fee,{title:"快递寄修费用核对",challengerRole:"客户",claim:"${c
 }
 
 function story(document: DomainModelDocument, title: string) {
-  const item = document.stories.find((candidate) => candidate.title === title);
+  const item = storyExecutionIndex(document).issueStories.find(
+    (candidate) => candidate.title === title,
+  );
   assert.isDefined(item, title);
   return item;
 }

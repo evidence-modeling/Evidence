@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
-  createPaymentStory,
+  issueScene,
+  createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { initializeWorkspace, workspacePaths } from '@evidence/model-io';
@@ -31,10 +32,10 @@ beforeEach(async () => {
   mkdirSync(project);
   stdout = [];
   stderr = [];
-  const story = createPaymentStory();
-  story.steps.length = 1;
-  story.steps[0]!.asOf = '2026-03-31T10:00:00Z';
-  story.steps[0]!.values = { quantity: 5 };
+  const story = createPaymentSource();
+  issueScene(story).steps.length = 1;
+  issueScene(story).steps[0]!.asOf = '2026-03-31T10:00:00Z';
+  issueScene(story).steps[0]!.values = { quantity: 5 };
   const model = createProcurementModel();
   model.stories = [story];
   await initializeWorkspace(project, model, {

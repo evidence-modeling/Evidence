@@ -2,9 +2,9 @@ import { evaluateRuleOnExample } from '@evidence/cel';
 import { evaluateScenario, rehearseStory } from '@evidence/fulfillment';
 import {
   createDomainGraph,
+  storyExecutionIndex,
   extractRuleAttributeAccesses,
   resolveStory,
-  storySources,
   strictValidateDomainModel,
   type DomainGraph,
   type ResolvedStoryStep as Step,
@@ -27,7 +27,7 @@ export function simulationIssues(
   const issues: string[] = [];
   if (!strictValidateDomainModel(document).valid)
     issues.push('Invalid stored model');
-  const sources = storySources(document);
+  const { sources } = storyExecutionIndex(document);
   if (!rehearsals.length) issues.push('No persisted rehearsal');
   for (const replay of rehearsals) {
     if (
@@ -53,7 +53,7 @@ export function simulationIssues(
 // multiple imports, and the same price on two orders is not an identity.
 export function savedFlows(document: DomainModelDocument) {
   const graph = createDomainGraph(document);
-  return document.stories.flatMap((story) => {
+  return storyExecutionIndex(document).issueStories.flatMap((story) => {
     const main = resolveStory(document, story.id);
     const replay = evaluateScenario(document, story.id);
     if (

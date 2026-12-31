@@ -304,7 +304,6 @@ export function executeCommands(
                 true,
               );
               removals = undefined;
-              locations.locateGenerated(draft, stepOrigins);
               observer?.onResult(result);
             } catch (error) {
               // Lowering errors carry a qualified operation before there is an IR index.

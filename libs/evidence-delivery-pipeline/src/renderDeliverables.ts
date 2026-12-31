@@ -4,7 +4,10 @@ import {
   type openWorkspace,
   type ResolvedWorkspaceConfig,
 } from '@evidence/model-io';
-import { pendingAssumptionsOf } from '@evidence/model-core';
+import {
+  pendingAssumptionsOf,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import { simulationReadPolicy } from './simulationReadPolicy.js';
 import {
@@ -423,7 +426,7 @@ export async function renderDeliverables(
       {
         modelId: delivery.modelId,
         modelDigest: delivery.digests.model,
-        hasDomainStories: !!model.domainStories?.length,
+        hasDomainStories: storyExecutionIndex(model).domainStories.length > 0,
         agents: options.effectiveConfig?.delivery.agentsMd ?? true,
         documentation: documentationFiles !== undefined,
       },

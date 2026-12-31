@@ -6,21 +6,23 @@ import {
 import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
 import { validateStoryInstanceValues } from './validateStory.js';
 import { storyCompositions } from '../story/storySourceBusiness.js';
+import type { StoryExecutionIndex } from '../story/storySources.js';
 
 export function validateJourneys(
   document: DomainModelDocument,
+  { businessStories, issueStories }: StoryExecutionIndex,
   outgoing: ModelIndex['outgoing'],
   ctx: IssueContext,
 ): void {
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
-  const positions = new Map(document.businessStories?.map((s, i) => [s.id, i]));
+  const positions = new Map(businessStories.map((s, i) => [s.id, i]));
   for (const journey of storyCompositions(document)) {
     const index = positions.get(journey.id)!;
     if (
       journey.status === 'NEEDS_REBIND' &&
-      document.stories.some((s) => s.id === journey.rootStoryId)
+      issueStories.some((s) => s.id === journey.rootStoryId)
     )
       continue;
     try {

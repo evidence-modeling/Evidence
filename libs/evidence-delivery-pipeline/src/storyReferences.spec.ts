@@ -1,25 +1,17 @@
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
-import { applyStorySources, storySources } from '@evidence/model-core';
-import type { StorySet } from '@evidence/schema';
+import { issueScene } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
 import { ref, xiqiaoModel } from '../tests/support/xiqiao.js';
 import { projectStoryReports } from './storyReferences.js';
 
 function payments() {
   const model = createAcceptanceModel();
-  const payment = storySources(model).fulfillmentStories.find(
-    (s) => s.id === 'payment',
-  )!;
-  const [signed, requested, confirmed] = payment.steps;
-  if (
-    signed?.operation !== 'issue' ||
-    requested?.operation !== 'issue' ||
-    confirmed?.operation !== 'issue'
-  )
-    throw new Error('Expected payment issues');
+  const payment = model.stories.find((s) => s.id === 'payment')!;
+  const scene = issueScene(payment);
+  const [signed, requested, confirmed] = scene.steps;
   const confirmation = model.entities.find(
-    (e) => e.id === confirmed.evidenceRef,
+    (e) => e.id === confirmed!.objectRef,
   )!;
   confirmation.attributes!.push({
     name: 'requested_quantity',
@@ -29,68 +21,73 @@ function payments() {
     required: true,
     source: {
       kind: 'reference',
-      entityRef: requested.evidenceRef,
+      entityRef: requested!.objectRef,
       attribute: 'quantity',
     },
   });
-  const set: StorySet = {
-    domainStories: [],
-    fulfillmentStories: [
-      ...[2, 7].map((quantity) => ({
-        ...payment,
-        id: `order-${quantity}`,
-        steps: [
-          { ...signed, values: {} },
-          { ...requested, values: { ...requested.values, quantity } },
-        ],
-      })),
+  const requestType = requested!.objectRef;
+  const confirm = {
+    ...payment,
+    id: 'confirm',
+    inputs: { request: requestType } as Record<string, string>,
+    scenes: [
       {
-        ...payment,
-        id: 'confirm',
-        inputs: { request: requested.evidenceRef },
+        ...scene,
         steps: [
           {
-            ...confirmed,
+            ...confirmed!,
             basedOn: ['input.request'],
             values: { note: 'second#requested' },
           },
         ],
       },
     ],
-    businessStories: [
-      {
-        type: 'business_story',
-        id: 'checkout',
-        title: '两次付款',
-        provenance: 'simulation',
-        inputs: {},
-        scenes: [
-          ...['first', 'second'].map((id, i) => ({
-            id,
-            storyRef: `order-${i ? 7 : 2}`,
-            bindings: {},
-            sectionId: id,
-            title: id,
-            kind: 'fulfillment' as const,
-          })),
-          ...['left', 'right'].map((id, i) => ({
-            id,
-            storyRef: 'confirm',
-            bindings: { request: i ? 'second#requested' : 'first#requested' },
-            sectionId: id,
-            title: id,
-            kind: 'fulfillment' as const,
-          })),
-        ],
-      },
-    ],
   };
-  return { model, set, requestType: requested.evidenceRef };
+  const checkout = {
+    type: 'story' as const,
+    id: 'checkout',
+    title: '两次付款',
+    provenance: 'simulation' as const,
+    inputs: {} as Record<string, string>,
+    scenes: ['first', 'second', 'left', 'right'].map((id, i) => ({
+      id,
+      title: id,
+      steps: [
+        {
+          id,
+          kind: 'reference' as const,
+          storyRef: i < 2 ? `order-${i ? 7 : 2}` : 'confirm',
+          bindings: (i < 2
+            ? {}
+            : {
+                request: i === 2 ? 'first#requested' : 'second#requested',
+              }) as Record<string, string>,
+        },
+      ],
+    })),
+  };
+  model.stories = [
+    checkout,
+    ...[2, 7].map((quantity) => ({
+      ...payment,
+      id: `order-${quantity}`,
+      scenes: [
+        {
+          ...scene,
+          steps: [
+            { ...signed!, values: {} },
+            { ...requested!, values: { ...requested!.values, quantity } },
+          ],
+        },
+      ],
+    })),
+    confirm,
+  ];
+  return { model, checkout, confirm, requestType };
 }
 
 it('keeps reference fields, operands, trails and API bindings in the executed invocation', () => {
-  const { model, set } = payments();
-  applyStorySources(model, set);
+  const { model } = payments();
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {
     targetFlow: 'checkout',
   }).stories[0]!;
@@ -135,13 +132,10 @@ it('keeps reference fields, operands, trails and API bindings in the executed in
 });
 
 it('never promotes an external input into a replay anchor or borrows the preceding receipt', () => {
-  const { model, set, requestType } = payments();
-  const business = set.businessStories[0]!;
+  const { model, checkout: business, requestType } = payments();
   business.inputs.external = requestType;
-  const last = business.scenes.at(-1)!;
-  if (last.kind !== 'fulfillment') throw new Error('Expected confirmation');
+  const last = business.scenes.at(-1)!.steps[0]!;
   last.bindings.request = 'input.external';
-  applyStorySources(model, set);
   const delivery = buildDelivery(model);
   const selection = { targetFlow: business.id };
   const missing = projectStoryReports(model, delivery, [], selection)
@@ -183,9 +177,8 @@ it('never promotes an external input into a replay anchor or borrows the precedi
 });
 
 it('keeps successful receipts but not the failing assertion or any subsequent call', () => {
-  const { model, set } = payments();
-  set.fulfillmentStories.at(-1)!.steps[0]!.expect = { total_amount: 999 };
-  applyStorySources(model, set);
+  const { model, confirm } = payments();
+  issueScene(confirm).steps[0]!.expect = { total_amount: 999 };
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {
     targetFlow: 'checkout',
   }).stories[0]!;
@@ -203,7 +196,7 @@ it('keeps successful receipts but not the failing assertion or any subsequent ca
 
 it('only attaches graph receipts through the last successfully observed issuance', () => {
   const model = createAcceptanceModel();
-  delete model.stories[0]!.steps[1]!.asOf;
+  delete issueScene(model.stories[0]!).steps[1]!.asOf;
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {
     targetFlow: 'payment',
   }).stories[0]!;
@@ -214,17 +207,15 @@ it('only attaches graph receipts through the last successfully observed issuance
 });
 
 it('rejects a confirmation with two equally near providers instead of choosing one', () => {
-  const { model, set, requestType } = payments();
-  const confirm = set.fulfillmentStories.at(-1)!;
+  const { model, checkout, confirm, requestType } = payments();
   confirm.inputs.also = requestType;
-  const step = confirm.steps[0]!;
-  if (step.operation !== 'issue') throw new Error('Expected confirmation');
+  const step = issueScene(confirm).steps[0]!;
   step.basedOn = ['input.request', 'input.also'];
-  for (const scene of set.businessStories[0]!.scenes)
-    if (scene.kind === 'fulfillment' && scene.storyRef === confirm.id)
-      scene.bindings.also =
-        scene.id === 'left' ? 'second#requested' : 'first#requested';
-  applyStorySources(model, set);
+  for (const { steps } of checkout.scenes)
+    for (const call of steps)
+      if (call.storyRef === confirm.id)
+        call.bindings.also =
+          call.id === 'left' ? 'second#requested' : 'first#requested';
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {
     targetFlow: 'checkout',
   }).stories[0]!;
@@ -236,19 +227,15 @@ it('rejects a confirmation with two equally near providers instead of choosing o
 
 it('cannot use another occurrence’s read grant to reach a later issuance', () => {
   const model = xiqiaoModel();
-  const set = storySources(model);
-  const business = set.businessStories.find(
-    (story) => story.id === 'subscribe-and-read',
-  )!;
+  const business = model.stories.find(({ id }) => id === 'subscribe-and-read')!;
   const browse = business.scenes[0]!;
   const purchase = business.scenes.find(({ id }) => id === 'purchase')!;
   business.scenes = [
     browse,
-    { ...browse, id: 'again', sectionId: 'again' },
+    { ...browse, id: 'again', steps: [{ ...browse.steps[0]!, id: 'again' }] },
     purchase,
   ];
   delete business.inputs.paid;
-  applyStorySources(model, set);
   const delivery = buildDelivery(model);
   for (const route of delivery.routes)
     if (route.operationUses)
@@ -285,16 +272,12 @@ it('cannot use another occurrence’s read grant to reach a later issuance', () 
 
 it('links the real grant and request across a resource write without issuing a resource receipt', () => {
   const model = xiqiaoModel();
-  const set = storySources(model);
-  const business = set.businessStories.find(
-    (story) => story.id === 'subscribe-and-read',
-  )!;
+  const business = model.stories.find(({ id }) => id === 'subscribe-and-read')!;
   business.scenes = business.scenes.filter(({ id }) =>
-    ['purchase', 'grant', 'confirm'].includes(id),
+    ['purchase', 'access'].includes(id),
   );
   delete business.inputs.paid;
   delete business.inputs.trial;
-  applyStorySources(model, set);
   const { replay } = projectStoryReports(
     model,
     buildDelivery(model),

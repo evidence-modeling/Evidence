@@ -7,7 +7,6 @@ import {
   storyExecutionPlan,
   type StoryExecutionPlan,
 } from './executionPlan.js';
-import { storySources } from './storySources.js';
 
 /** Project an occurrence, not its template. Resource bindings are executed by
  * the scene session; only evidence dependencies belong in the receipt trace. */
@@ -18,10 +17,8 @@ export function storyScenarioStep(
 ) {
   const plans = new Map<string, StoryExecutionPlan | undefined>();
   function plan(id: string) {
-    if (!plans.has(id)) {
-      sources ??= storySources(graph.document);
+    if (!plans.has(id))
       plans.set(id, storyExecutionPlan(graph.document, id, sources));
-    }
     return plans.get(id);
   }
   return (

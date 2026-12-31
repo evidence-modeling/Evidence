@@ -1287,27 +1287,29 @@ it('follows a named HAL result across contract-backed dependency stubs', async (
     });
   }
   const payment = model.stories[0]!;
+  const scene = payment.scenes[0]!;
   const upstream = {
     ...payment,
     id: 'payment-request',
-    steps: payment.steps.slice(0, 2),
+    scenes: [{ ...scene, steps: scene.steps.slice(0, 2) }],
   };
-  const steps: typeof payment.steps = [];
-  model.readStories = [];
+  const steps: typeof scene.steps = [];
   model.stories = [
     upstream,
     {
       ...payment,
-      primaryContextRef: ref('context.gateway'),
+      contextRef: ref('context.gateway'),
       prerequisites: [{ storyId: upstream.id }],
-      steps,
+      scenes: [{ ...scene, steps }],
     },
   ];
   steps.push(
     {
       id: 'processor-signed',
       sequence: 3,
-      workObjectRef: '23a5c81c-6ae7-5832-a638-1219f271fbd6',
+      kind: 'operation',
+      operation: { action: 'create' },
+      objectRef: '23a5c81c-6ae7-5832-a638-1219f271fbd6',
       actorRef: ref('role.payer'),
       activity: '签署处理合同',
       asOf: EXAMPLE_AS_OF,
@@ -1318,7 +1320,9 @@ it('follows a named HAL result across contract-backed dependency stubs', async (
     {
       id: 'processor-requested',
       sequence: 4,
-      workObjectRef: 'ed1199bb-9d5c-5e58-a186-84737014abc5',
+      kind: 'operation',
+      operation: { action: 'create' },
+      objectRef: 'ed1199bb-9d5c-5e58-a186-84737014abc5',
       actorRef: ref('role.payer'),
       activity: '发起处理',
       asOf: EXAMPLE_AS_OF,
@@ -1334,7 +1338,9 @@ it('follows a named HAL result across contract-backed dependency stubs', async (
     {
       id: 'processor-confirmed',
       sequence: 5,
-      workObjectRef: 'fa6ea9e9-8698-539d-a3c9-1a66c355a3f3',
+      kind: 'operation',
+      operation: { action: 'create' },
+      objectRef: 'fa6ea9e9-8698-539d-a3c9-1a66c355a3f3',
       actorRef: 'c6ae2ccd-a2e5-5341-af93-fbe1e4d272c6',
       activity: '确认处理',
       asOf: EXAMPLE_AS_OF,

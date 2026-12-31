@@ -6,6 +6,7 @@ import {
   type ResolvedStoryStep,
 } from '../trace/storyResolver.js';
 import { storyStepInstanceId } from '../trace/storyStepInstanceId.js';
+import { storyExecutionIndex } from './storySources.js';
 import type { BusinessStoryInstance } from './businessStoryPlan.js';
 import {
   isFulfillmentRequest,
@@ -61,6 +62,9 @@ export function materializeStoryProgram(
       templateIds,
       simulatedSeeds,
     };
+  const ownerOf = new Map(
+    storyExecutionIndex(model).issueStories.map((owner) => [owner.id, owner]),
+  );
   const fulfillmentById = new Map(
     sources.fulfillmentStories.map((story) => [story.id, story]),
   );
@@ -176,7 +180,6 @@ export function materializeStoryProgram(
     }
     for (const [name, type] of Object.entries(template.inputs))
       types.set(`input.${name}`, type);
-    const ownerOf = new Map(model.stories.map((owner) => [owner.id, owner]));
     for (const slot of ownerOf.get(rootId)?.inputs ?? [])
       refs.set(`${rootId}#${slot.id}`, `input.${slot.sourceId ?? slot.id}`);
     for (const step of lineage.steps) {
@@ -412,10 +415,7 @@ export function materializeStoryProgram(
         });
         continue;
       }
-      if (
-        provider.type === 'fulfillment_story' &&
-        model.stories.some(({ id }) => id === provider.id)
-      ) {
+      if (provider.type === 'fulfillment_story' && ownerOf.has(provider.id)) {
         const expanded = expand(
           provider,
           linked.id,
@@ -539,7 +539,7 @@ export function materializeStoryProgram(
       source.prerequisites?.length ||
       source.fixtures?.length)
   ) {
-    if (!model.stories.some(({ id }) => id === source.id))
+    if (!ownerOf.has(source.id))
       throw new StoryProgramError(
         'query_prerequisite_unavailable',
         `查询故事 '${source.id}' 缺少可离线解析的事实前提。`,

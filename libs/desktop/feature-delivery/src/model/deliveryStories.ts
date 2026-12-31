@@ -7,7 +7,7 @@ import type {
   LiveDeliveryPreview,
 } from '@evidence/desktop-contracts/delivery';
 
-import { storySources, uniqueMatch } from '@evidence/model-core';
+import { storyExecutionIndex, uniqueMatch } from '@evidence/model-core';
 import {
   canonicalStepRef,
   type BusinessStory,
@@ -27,7 +27,7 @@ interface SourceIndex {
   operations: WeakMap<DeliveryOccurrenceIndex, OperationFlows>;
 }
 
-function indexSources(set: StorySet, helpers?: readonly string[]): SourceIndex {
+function indexSources(set: StorySet, helpers: readonly string[]): SourceIndex {
   const byId = new Map<string, BusinessStory | SystemStory>();
   const generated = new Map<string, SystemStory>();
   const hidden = new Set(helpers);
@@ -50,10 +50,8 @@ export function deliverySources(document?: DomainModelDocument) {
   if (!document) return;
   let index = sources.get(document);
   if (!index) {
-    index = indexSources(
-      storySources(document),
-      document.storyCatalog?.generated,
-    );
+    const { sources: set, generated } = storyExecutionIndex(document);
+    index = indexSources(set, generated);
     sources.set(document, index);
   }
   return index;

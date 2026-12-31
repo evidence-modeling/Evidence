@@ -4,6 +4,7 @@ import {
   buildDeliveryRoutes,
 } from '@evidence/api/delivery';
 import { createAcceptanceModel } from '@evidence/api/testing';
+import { issueScene } from '@evidence/model-core/testing';
 import { createDomainGraph } from '@evidence/model-core';
 import { acceptancePlanSchema } from './acceptancePlanSchema.js';
 import { projectCompiledExample } from './compiledExamples.js';
@@ -14,8 +15,8 @@ import { compileStoryPrefix } from './storyReadiness.js';
 it('exports only the contiguous prefix, then advances past a waiting step when the frontier is filled', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const [signed, , frontier] = story.steps;
-  story.steps.push({
+  const [signed, , frontier] = issueScene(story).steps;
+  issueScene(story).steps.push({
     ...signed!,
     id: 'signed-again',
     sequence: 4,
@@ -60,7 +61,7 @@ it.each([
   (quantity, reason) => {
     const model = createAcceptanceModel();
     const story = model.stories[0]!;
-    story.steps[1]!.values.quantity = quantity;
+    issueScene(story).steps[1]!.values.quantity = quantity;
     const readiness = projectAcceptanceTests(
       model,
       undefined,
@@ -85,12 +86,12 @@ it.each([
 it('publishes safe JSON numbers and rejects exact CEL results that cannot be sent in the HTTP response', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const request = story.steps[1]!;
-  const confirmation = story.steps[2]!;
+  const request = issueScene(story).steps[1]!;
+  const confirmation = issueScene(story).steps[2]!;
   const rule = model.rules.find(({ id }) => id === 'rule.total-amount')!;
   const attributeName = rule.target!.attribute;
   const entity = model.entities.find(
-    ({ id }) => id === confirmation.workObjectRef,
+    ({ id }) => id === confirmation.objectRef,
   )!;
   entity.attributes!.find(({ name }) => name === attributeName)!.valueType =
     'int';
@@ -123,8 +124,8 @@ it('publishes safe JSON numbers and rejects exact CEL results that cannot be sen
 it('retains a waiting step’s own input gaps without attempting to publish it', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  delete story.steps[0]!.asOf;
-  delete story.steps[1]!.values.quantity;
+  delete issueScene(story).steps[0]!.asOf;
+  delete issueScene(story).steps[1]!.values.quantity;
   const result = projectAcceptanceTests(model, undefined, story.id, undefined, {
     isolatePrefixes: true,
   });
@@ -143,7 +144,7 @@ it('retains a waiting step’s own input gaps without attempting to publish it',
 it('prioritizes a causality gap over a missing rehearsal clock on the same step', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const step = story.steps[1]!;
+  const step = issueScene(story).steps[1]!;
   step.basedOn = ['not-a-prior-step'];
   delete step.asOf;
   const result = projectAcceptanceTests(model, undefined, story.id)
@@ -165,8 +166,8 @@ it('prioritizes a causality gap over a missing rehearsal clock on the same step'
 it('derives a modeling-ready prefix across consecutive missing rehearsal samples', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  delete story.steps[1]!.values.quantity;
-  delete story.steps[2]!.asOf;
+  delete issueScene(story).steps[1]!.values.quantity;
+  delete issueScene(story).steps[2]!.asOf;
   const result = projectAcceptanceTests(model, undefined, story.id, undefined, {
     isolatePrefixes: true,
   }).storyReadiness[0]!;
@@ -179,7 +180,7 @@ it('derives a modeling-ready prefix across consecutive missing rehearsal samples
   expect(
     result.steps.slice(1).map(({ ownGaps }) => ownGaps.map(({ kind }) => kind)),
   ).toEqual([['missing_required_input'], ['missing_as_of']]);
-  story.steps[2]!.basedOn = ['not-a-prior-step'];
+  issueScene(story).steps[2]!.basedOn = ['not-a-prior-step'];
   expect(
     projectAcceptanceTests(model, undefined, story.id, undefined, {
       isolatePrefixes: true,
@@ -194,15 +195,15 @@ it('derives a modeling-ready prefix across consecutive missing rehearsal samples
 it('identifies legal parameter sources and aliases on the acceptance frontier', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  model.readStories = [];
-  const [sign, request, confirmation] = story.steps;
+  model.stories = [story];
+  const [sign, request, confirmation] = issueScene(story).steps;
   model.stories.unshift({
     ...story,
     id: 'request-history',
-    steps: [sign!, request!],
+    scenes: [{ ...issueScene(story), steps: [sign!, request!] }],
   });
   story.prerequisites = [{ storyId: 'request-history', alias: 'original' }];
-  story.steps = [
+  issueScene(story).steps = [
     {
       ...confirmation!,
       basedOn: ['typo#requested'],
@@ -236,13 +237,13 @@ it('identifies legal parameter sources and aliases on the acceptance frontier', 
           allowedPathParameters: [
             {
               name: 'paymentRequestId',
-              entityRef: request!.workObjectRef,
+              entityRef: request!.objectRef,
               sources: [{ stepRef: 'original#requested', jsonpath: '$.id' }],
             },
           ],
           candidates: expect.arrayContaining([
             expect.objectContaining({
-              entityRef: request!.workObjectRef,
+              entityRef: request!.objectRef,
               occurrences: [
                 expect.objectContaining({
                   storyId: 'request-history',
@@ -267,7 +268,7 @@ it('identifies legal parameter sources and aliases on the acceptance frontier', 
       }),
     ]),
   );
-  const corrected = story.steps[0]!;
+  const corrected = issueScene(story).steps[0]!;
   corrected.basedOn = ['original#requested'];
   corrected.pathParameters = {
     paymentRequestId: { stepRef: 'original#requested', jsonpath: '$.id' },
@@ -289,15 +290,15 @@ it.each([1, 2, 3, 4])(
   (count) => {
     const model = createAcceptanceModel();
     const story = model.stories[0]!;
-    model.readStories = [];
-    const [sign, request, confirmation] = story.steps;
+    model.stories = [story];
+    const [sign, request, confirmation] = issueScene(story).steps;
     const requests = Array.from({ length: count }, (_, index) => ({
       ...request!,
       id: `request-${index + 1}`,
       sequence: index + 2,
       asOf: undefined,
     }));
-    story.steps = [
+    issueScene(story).steps = [
       sign!,
       ...requests,
       {
@@ -335,9 +336,9 @@ it.each([1, 2, 4, 7])(
   (frontier) => {
     const model = createAcceptanceModel();
     const story = model.stories[0]!;
-    model.readStories = [];
-    const sign = story.steps[0]!;
-    story.steps = Array.from({ length: 9 }, (_, index) => ({
+    model.stories = [story];
+    const sign = issueScene(story).steps[0]!;
+    issueScene(story).steps = Array.from({ length: 9 }, (_, index) => ({
       ...sign,
       id: `signed-${index}`,
       sequence: index + 1,
@@ -355,13 +356,13 @@ it.each([1, 2, 4, 7])(
 
     const includeExample = projectCompiledExample(result);
     const { steps } = result.flows[0]!;
-    for (const [index, step] of story.steps.entries()) {
+    for (const [index, step] of issueScene(story).steps.entries()) {
       const example = includeExample({
         flowId: story.id,
         occurrenceId: `${story.id}#${step.id}`,
         storyId: story.id,
         stepId: step.id,
-        storyKind: story.kind,
+        storyKind: story.kind!,
         label: step.id,
         expectedStatus: 201,
         value: { ...step.values, id: 'uncompiled', invented: 'foreign' },
@@ -385,10 +386,8 @@ it.each([false, true])(
   (compiledReceipt) => {
     const model = createAcceptanceModel();
     const [story] = model.stories;
-    const [, request, receipt] = story!.steps;
-    const entity = model.entities.find(
-      ({ id }) => id === request!.workObjectRef,
-    );
+    const [, request, receipt] = issueScene(story!).steps;
+    const entity = model.entities.find(({ id }) => id === request!.objectRef);
     if (entity?.category !== 'evidence') throw new Error('Missing request');
     entity.asyncAcceptance = true;
     if (!compiledReceipt) receipt!.expect = { '$["total_amount"]': -1 };
@@ -450,16 +449,30 @@ it('stops at the first failure when a draft depends on a later step', () => {
 it('keeps zero-prefix and partial stories from blocking independent ready stories', () => {
   const model = createAcceptanceModel();
   const ready = model.stories[0]!;
+  const scene = issueScene(ready);
   model.stories.push(
     {
       ...structuredClone(ready),
       id: 'partial',
-      steps: [ready.steps[0]!, { ...ready.steps[1]!, asOf: undefined }],
+      scenes: [
+        {
+          ...scene,
+          steps: [scene.steps[0]!, { ...scene.steps[1]!, asOf: undefined }],
+        },
+      ],
     },
     {
       ...structuredClone(ready),
       id: 'early',
-      steps: [{ ...ready.steps[0]!, asOf: undefined }, ...ready.steps.slice(1)],
+      scenes: [
+        {
+          ...scene,
+          steps: [
+            { ...scene.steps[0]!, asOf: undefined },
+            ...scene.steps.slice(1),
+          ],
+        },
+      ],
     },
   );
   const projection = projectAcceptanceTests(model);
@@ -476,8 +489,7 @@ it('keeps zero-prefix and partial stories from blocking independent ready storie
   expect(
     projection.flows
       .filter(
-        ({ origin, id }) =>
-          origin === 'authored' && !model.readStories.some((s) => s.id === id),
+        ({ origin, id }) => origin === 'authored' && id !== 'read.payment',
       )
       .map(({ id }) => id)
       .sort(),
@@ -487,7 +499,7 @@ it('keeps zero-prefix and partial stories from blocking independent ready storie
 it('compiles the full story before and after an assumption is confirmed', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const target = story.steps[1]!;
+  const target = issueScene(story).steps[1]!;
   const assumption: NonNullable<typeof model.assumptions>[number] = {
     type: 'assumption',
     id: 'assumption.quantity',
@@ -519,7 +531,7 @@ it('compiles the full story before and after an assumption is confirmed', () => 
 it('reports a wrong derived assertion as a rule failure with a complete example', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  story.steps[2]!.expect = { '$["total_amount"]': 440 };
+  issueScene(story).steps[2]!.expect = { '$["total_amount"]': 440 };
   const report = projectAcceptanceTests(model, undefined, story.id)
     .storyReadiness[0]!;
   expect(report.compiledPrefixLength).toBe(2);

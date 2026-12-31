@@ -1,9 +1,9 @@
 import {
   type DomainModelDocument,
-  type DomainStoryAST,
   type EntityAST,
   type RoleEntityAST,
   type RuleAST,
+  type Story,
   type StoryStepAST,
 } from '@evidence/schema';
 import { expect, it } from 'vitest';
@@ -12,6 +12,7 @@ import {
   stepFixture,
 } from '../../tests/support/storyProjectionFixtures.js';
 import { classifyBusinessVariations, createStoryIndex } from '../index.js';
+import { issueScene } from '../testing/modelFixture.js';
 
 const {
   entityId: requestId,
@@ -34,30 +35,44 @@ function entry(overrides: Partial<StoryStepAST> = {}): StoryStepAST {
   };
 }
 
+function example(
+  id: string,
+  steps: StoryStepAST[],
+  prerequisites?: Story['prerequisites'],
+): Story {
+  return {
+    type: 'story',
+    id,
+    title: '采购结算',
+    inputs: {},
+    kind: 'primary',
+    scenes: [
+      {
+        id: 'main',
+        title: '采购结算',
+        steps: steps.map(({ workObjectRef, ...step }) => ({
+          ...step,
+          kind: 'operation',
+          operation: { action: 'create' },
+          objectRef: workObjectRef,
+        })),
+      },
+    ],
+    prerequisites,
+  };
+}
+
 function examples(
   model: DomainModelDocument,
   baseline: StoryStepAST[],
   comparison: StoryStepAST[],
-  overrides: Partial<DomainStoryAST> = {},
+  overrides: Partial<Story> = {},
+  providers: Story[] = [],
 ) {
   model.stories = [
-    {
-      type: 'story',
-      id: 'baseline',
-      title: '采购结算',
-      kind: 'primary',
-      primaryContextRef: context!,
-      steps: baseline,
-    },
-    {
-      type: 'story',
-      id: 'comparison',
-      title: '采购结算',
-      kind: 'primary',
-      primaryContextRef: context!,
-      steps: comparison,
-      ...overrides,
-    },
+    example('baseline', baseline),
+    { ...example('comparison', comparison), ...overrides },
+    ...providers,
   ];
   const index = createStoryIndex(model);
   return classifyBusinessVariations({
@@ -160,7 +175,7 @@ it('keeps sample amount, clock, and party cast changes local while preserving si
     basis: 'simulated',
     recommendation: 'retain',
   });
-  delete model.stories[1]!.steps[0]!.provenance;
+  delete issueScene(model.stories[1]!).steps[0]!.provenance;
   const unmarked = createStoryIndex(model);
   expect(
     classifyBusinessVariations({
@@ -406,23 +421,11 @@ it('targets each decision of a downstream shared confirmation and rejects an amb
     decision('rule.baseline-delivery', baselineReceipt, additionalRequest),
     decision('rule.comparison-delivery', comparisonReceipt, additionalRequest),
   ];
-  model.stories = [
-    {
-      type: 'story',
-      id: 'shared',
-      title: '共同申请',
-      kind: 'primary',
-      primaryContextRef: context!,
-      steps: [
-        entry(),
-        entry({
-          id: 'delivery',
-          sequence: 2,
-          workObjectRef: additionalRequest,
-        }),
-      ],
-    },
-  ];
+  const shared = example('shared', [
+    entry(),
+    entry({ id: 'delivery', sequence: 2, workObjectRef: additionalRequest }),
+  ]);
+  shared.title = '共同申请';
   const path = (final: string, repeat = false): StoryStepAST[] => [
     ...(repeat ? [entry({ id: 'second-payment', sequence: 3 })] : []),
     entry({
@@ -438,26 +441,17 @@ it('targets each decision of a downstream shared confirmation and rejects an amb
       basedOn: repeat ? ['arrival', 'second-payment'] : ['arrival'],
     }),
   ];
-  const baseline: DomainStoryAST = {
-    type: 'story',
-    id: 'baseline',
-    title: '基准结算',
-    kind: 'primary',
-    primaryContextRef: context!,
-    prerequisites: [{ storyId: 'shared' }],
-    steps: path(baselineReceipt),
-  };
+  const prerequisites = [{ storyId: shared.id }];
+  const baseline = example('baseline', path(baselineReceipt), prerequisites);
+  baseline.title = '基准结算';
   const classify = (repeat: boolean) => {
-    model.stories = [
-      model.stories[0]!,
-      baseline,
-      {
-        ...baseline,
-        id: 'comparison',
-        title: '另例结算',
-        steps: path(comparisonReceipt, repeat),
-      },
-    ];
+    const comparison = example(
+      'comparison',
+      path(comparisonReceipt, repeat),
+      prerequisites,
+    );
+    comparison.title = '另例结算';
+    model.stories = [shared, baseline, comparison];
     const index = createStoryIndex(model);
     return classifyBusinessVariations({
       baseline: index.flows.find(({ flowId }) => flowId === 'baseline')!,
@@ -600,15 +594,19 @@ it('reuses explicit capability, context, and evidence roles without treating sim
     targetRef: targetRef!,
     label: '角色绑定',
   }));
-  const steps = (contract: string, confirmation: string) => [
-    entry({ id: 'agreement', workObjectRef: contract }),
-    entry({ id: 'receipt', sequence: 2, workObjectRef: confirmation }),
-  ];
   const findings = examples(
     model,
-    steps(firstContract, baselineReceipt),
-    steps(secondContract, comparisonReceipt),
-    { provenance: 'simulation' },
+    [
+      entry({ id: 'agreement', workObjectRef: firstContract }),
+      entry({ id: 'receipt', sequence: 2, workObjectRef: baselineReceipt }),
+    ],
+    [entry({ id: 'receipt', workObjectRef: comparisonReceipt })],
+    { provenance: 'simulation', prerequisites: [{ storyId: 'agreement' }] },
+    [
+      example('agreement', [
+        entry({ id: 'agreement', workObjectRef: secondContract }),
+      ]),
+    ],
   );
   expect(findings).toHaveLength(4);
   expect(findings).toEqual(
@@ -752,34 +750,44 @@ it.each([false, true])(
         ),
       );
     }
-    const upstream = [
+    const transport = example('transport', [
       entry({
         id: 'transport',
         actorRef: recipient,
         workObjectRef: externalRequest,
       }),
-      ...(consumerDecision
-        ? [
-            entry({
-              id: 'waiting',
-              sequence: 2,
-              workObjectRef: internalRequest,
-            }),
-          ]
-        : []),
-      entry({
-        id: 'delivered',
-        sequence: 3,
-        actorRef: obligor,
-        workObjectRef: comparisonReceipt,
-        basedOn: consumerDecision ? ['transport', 'waiting'] : ['transport'],
-      }),
-    ];
-    const comparison = [
-      ...upstream,
-      entry({ sequence: 4, basedOn: ['delivered'] }),
-    ];
-    const findings = examples(model, [entry()], comparison);
+    ]);
+    const waiting = example('waiting', [
+      entry({ id: 'waiting', workObjectRef: internalRequest }),
+    ]);
+    const delivery = example(
+      'delivery',
+      [
+        entry({
+          id: 'delivered',
+          actorRef: obligor,
+          workObjectRef: comparisonReceipt,
+          basedOn: consumerDecision
+            ? ['transport#transport', 'waiting#waiting']
+            : ['transport#transport'],
+        }),
+      ],
+      consumerDecision
+        ? [{ storyId: 'transport' }, { storyId: 'waiting' }]
+        : [{ storyId: 'transport' }],
+    );
+    const providers = consumerDecision
+      ? [transport, waiting, delivery]
+      : [transport, delivery];
+    const compare = (basedOn: string[]) =>
+      examples(
+        model,
+        [entry()],
+        [entry({ basedOn })],
+        { prerequisites: [{ storyId: 'delivery' }] },
+        providers,
+      );
+    const findings = compare(['delivery#delivered']);
     expect(findings).toContainEqual(
       expect.objectContaining({
         kind: 'contract',
@@ -805,8 +813,6 @@ it.each([false, true])(
 
     // Being in a different contract context in the selected journey is not by
     // itself a modeled handoff to the shared work object.
-    expect(
-      examples(model, [entry()], [...upstream, entry({ sequence: 4 })]),
-    ).toEqual([]);
+    expect(compare([])).toEqual([]);
   },
 );

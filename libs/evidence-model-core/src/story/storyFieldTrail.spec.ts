@@ -1,8 +1,9 @@
 import type { AttributeAST } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
+  issueScene,
 } from '../testing/modelFixture.js';
 import { resolveStoryTraces } from '../trace/storyResolver.js';
 import type { FlowStepTrace } from '../trace/types.js';
@@ -11,19 +12,16 @@ import type { BusinessStoryProjection } from './types.js';
 
 function quotePayment() {
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   model.stories = [story];
-  const [sign, request, confirm] = story.steps as [
-    (typeof story.steps)[number],
-    (typeof story.steps)[number],
-    (typeof story.steps)[number],
-  ];
-  const contract = model.entities.find(({ id }) => id === sign.workObjectRef)!;
-  const payment = model.entities.find(
-    ({ id }) => id === request.workObjectRef,
-  )!;
+  const { steps } = issueScene(story);
+  const sign = steps[0]!;
+  const request = steps[1]!;
+  const confirm = steps[2]!;
+  const contract = model.entities.find(({ id }) => id === sign.objectRef)!;
+  const payment = model.entities.find(({ id }) => id === request.objectRef)!;
   const confirmation = model.entities.find(
-    ({ id }) => id === confirm.workObjectRef,
+    ({ id }) => id === confirm.objectRef,
   )!;
   if (contract.category !== 'evidence' || payment.category !== 'evidence')
     throw new Error('Expected a contract and a payment request');
@@ -330,10 +328,11 @@ it('keeps derivation operand order, follows their sources, and omits technical a
     attribute.meaning = '单位为人民币分';
   }
   story.fixtures![0]!.values.offer_price = price.minorUnits;
-  story.steps[2]!.values.received = price.minorUnits;
-  story.steps[1]!.values.count = 1;
-  story.steps[1]!.values.internal_id = 'private-key';
-  story.steps[1]!.values.excluded = 52;
+  const { steps } = issueScene(story);
+  steps[2]!.values.received = price.minorUnits;
+  steps[1]!.values.count = 1;
+  steps[1]!.values.internal_id = 'private-key';
+  steps[1]!.values.excluded = 52;
   payment.attributes!.push(
     {
       name: 'count',

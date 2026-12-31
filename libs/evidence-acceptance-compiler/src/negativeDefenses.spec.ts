@@ -192,8 +192,6 @@ it('keeps draft contract readiness independent of story compilation and requires
   const draft = {
     ...document,
     stories: [],
-    domainStories: [],
-    businessStories: [],
   };
   expect(negativeDefensesOf(draft, routes, openapi)).toEqual({});
   expect(fuzzReadinessOf(openapi).ready).toBe(true);

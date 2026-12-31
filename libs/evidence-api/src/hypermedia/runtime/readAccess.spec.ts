@@ -202,32 +202,37 @@ it('rechecks the captured live entitlement before GET, HEAD, lists and condition
       condition,
     })),
   });
-  const story = document.domainStories![0]!;
-  story.inputs = [
-    { id: 'right', entityRef: publisher },
-    { id: 'article', entityRef: chapter },
-  ];
+  const story = document.stories[0]!;
+  story.inputs = { right: publisher, article: chapter };
   const query = {
-    actingRoleRef: admin,
-    entityRef: chapter,
+    kind: 'operation' as const,
+    actorRef: admin,
+    objectRef: chapter,
     scope: 'authorized' as const,
-    values: {},
     entitlementRef: 'input.right',
   };
-  story.steps = [
+  story.scenes[0]!.steps = [
     {
       ...query,
       id: 'detail',
-      operation: 'read',
-      targetStepRef: 'input.article',
+      activity: 'detail',
+      operation: { action: 'read', cardinality: 'one' },
+      targetRef: 'input.article',
     },
-    { ...query, id: 'list', operation: 'list', parentStepRef: 'input.right' },
+    {
+      ...query,
+      id: 'list',
+      activity: 'list',
+      operation: { action: 'read', cardinality: 'many' },
+      parentRef: 'input.right',
+    },
     {
       ...query,
       id: 'denied',
-      operation: 'read',
-      targetStepRef: 'input.article',
-      actingRoleRef: ops,
+      activity: 'denied',
+      operation: { action: 'read', cardinality: 'one' },
+      targetRef: 'input.article',
+      actorRef: ops,
       expect: { '$.status': 403 },
     },
   ];

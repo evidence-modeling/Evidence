@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDeliveryRoutes } from './routes.js';
@@ -6,15 +7,16 @@ import { bindStoryFlowsToRoutes } from './storyBinding.js';
 it('binds inherited calls, and a breached request capture to their commands', () => {
   let model = createAcceptanceModel();
   const primary = model.stories[0]!;
-  const [, requested, confirmed] = primary.steps;
+  const primaryScene = issueScene(primary);
+  const [, requested, confirmed] = primaryScene.steps;
   model = structuredClone(
     createModelSession({ document: model }).dispatch({
       operator: 'grow_fulfillment',
       input: {
-        contractContextRef: primary.primaryContextRef,
+        contractContextRef: primary.contextRef!,
         breachOutcomes: [
           {
-            requestRef: requested!.workObjectRef,
+            requestRef: requested!.objectRef,
             condition: '逾期',
             outcome: {
               kind: 'remedy_pair',
@@ -41,32 +43,37 @@ it('binds inherited calls, and a breached request capture to their commands', ()
     type: 'rule',
     id: 'rule.late-payment',
     kind: 'breach',
-    contextRef: primary.primaryContextRef,
+    contextRef: primary.contextRef!,
     label: '付款逾期',
     description: '付款已过截止时点。',
     resultType: 'bool',
     bindings: {},
     expression: 'true',
-    trigger: { event: 'on_deadline', subjectRef: requested!.workObjectRef },
+    trigger: { event: 'on_deadline', subjectRef: requested!.objectRef },
   });
   model.stories.unshift({
     ...primary,
     id: 'late',
     kind: 'breach_branch',
     forkedFrom: { storyId: primary.id, stepId: requested!.id },
-    steps: [
+    scenes: [
       {
-        ...requested!,
-        asOf: '2026-04-02T09:00:00Z',
-        values: { expired_at: '2026-04-02T10:00:00Z' },
-        workObjectRef: model.entities.find(({ key }) => key === 'penalty')!.id,
-        basedOn: [],
-        pathParameters: {
-          paymentRequestId: {
-            stepRef: 'payment#requested',
-            jsonpath: '$.id',
+        ...primaryScene,
+        steps: [
+          {
+            ...requested!,
+            asOf: '2026-04-02T09:00:00Z',
+            values: { expired_at: '2026-04-02T10:00:00Z' },
+            objectRef: model.entities.find(({ key }) => key === 'penalty')!.id,
+            basedOn: [],
+            pathParameters: {
+              paymentRequestId: {
+                stepRef: 'payment#requested',
+                jsonpath: '$.id',
+              },
+            },
           },
-        },
+        ],
       },
     ],
   });
@@ -109,10 +116,11 @@ it('binds inherited calls, and a breached request capture to their commands', ()
   });
   const crossContractDraft = {
     ...model,
+    entities: model.entities.map((node) =>
+      node.key === 'penalty' ? { ...node, contextRef: 'arbitration' } : node,
+    ),
     stories: model.stories.map((story) =>
-      story.id === 'late'
-        ? { ...story, primaryContextRef: 'arbitration' }
-        : story,
+      story.id === 'late' ? { ...story, contextRef: 'arbitration' } : story,
     ),
   };
   expect(bindStoryFlowsToRoutes(crossContractDraft, routes)[1]).toMatchObject({
@@ -126,7 +134,7 @@ it('binds inherited calls, and a breached request capture to their commands', ()
   }).dispatch({
     operator: 'upsert_entities',
     input: {
-      entities: [{ ref: requested!.workObjectRef, key: 'request.charge' }],
+      entities: [{ ref: requested!.objectRef, key: 'request.charge' }],
     },
   });
   const lateCall = bindStoryFlowsToRoutes(renamed, buildDeliveryRoutes(renamed))
@@ -149,30 +157,45 @@ it('binds inherited calls, and a breached request capture to their commands', ()
 it('selects the proposal from the signing dependency and binds each call to its local roles', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const signed = story.steps[0]!;
+  const scene = issueScene(story);
+  const signed = scene.steps[0]!;
   const inquiry = model.entities.find(({ kind }) => kind === 'rfp');
   if (inquiry?.category !== 'evidence' || !inquiry.responsibleRoleRef)
     throw new Error('Missing inquiry');
-  story.steps = [
-    {
-      ...signed,
-      sequence: 1,
-      id: 'inquiry',
-      workObjectRef: inquiry.id,
-      actorRef: inquiry.responsibleRoleRef,
-    },
-    {
-      ...signed,
-      sequence: 2,
-      id: 'offer',
-      basedOn: ['inquiry'],
-      workObjectRef: '0d26abae-2c9c-5122-a989-fc0c6f98f345',
-      actorRef: '7e73a427-cd5d-5a78-a3de-b2b6ca276977',
-    },
+  const channel = {
+    ...story,
+    id: 'channel',
+    contextRef: inquiry.contextRef,
+    scenes: [
+      {
+        ...scene,
+        steps: [
+          {
+            ...signed,
+            sequence: 1,
+            id: 'inquiry',
+            objectRef: inquiry.id,
+            actorRef: inquiry.responsibleRoleRef,
+          },
+          {
+            ...signed,
+            sequence: 2,
+            id: 'offer',
+            basedOn: ['inquiry'],
+            objectRef: '0d26abae-2c9c-5122-a989-fc0c6f98f345',
+            actorRef: '7e73a427-cd5d-5a78-a3de-b2b6ca276977',
+          },
+        ],
+      },
+    ],
+  };
+  model.stories.push(channel);
+  story.prerequisites = [{ storyId: channel.id }];
+  scene.steps = [
     {
       ...signed,
       sequence: 3,
-      basedOn: ['offer'],
+      basedOn: ['channel#offer'],
       actorRef: '2a8d52bd-3a76-5cfc-add2-03ddf66ada86',
     },
     { ...signed, sequence: 4, id: 'direct' },
@@ -187,7 +210,7 @@ it('selects the proposal from the signing dependency and binds each call to its 
     'route.sign.99473381-f84a-57cd-a9e8-8d41c8866698',
   ]);
 
-  const offer = story.steps[1]!;
+  const offer = channel.scenes[0]!.steps[1]!;
   const unplayed = {
     ...model,
     relationships: model.relationships.filter(
@@ -205,7 +228,7 @@ it('selects the proposal from the signing dependency and binds each call to its 
   });
 
   offer.actorRef = '49cf3b57-b5d5-5982-a5a6-dda759fc3da4';
-  story.steps[2]!.actorRef = signed.actorRef;
+  scene.steps[0]!.actorRef = signed.actorRef;
   expect(
     bindStoryFlowsToRoutes(model, buildDeliveryRoutes(model))[0]!.steps.slice(
       1,
@@ -228,9 +251,9 @@ it('selects the proposal from the signing dependency and binds each call to its 
 it('diagnoses a standalone supporting receipt in an unvalidated draft', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const confirmation = story.steps.at(-1)!;
+  const confirmation = issueScene(story).steps.at(-1)!;
   const original = model.entities.find(
-    ({ id }) => id === confirmation.workObjectRef,
+    ({ id }) => id === confirmation.objectRef,
   )!;
   if (original.category !== 'evidence') throw new Error('Expected evidence');
   const ref = '0151f678-7d58-54de-aa51-4765f84d66f8';
@@ -241,7 +264,7 @@ it('diagnoses a standalone supporting receipt in an unvalidated draft', () => {
     kind: 'other_evidence',
     label: '回执留存',
   });
-  confirmation.workObjectRef = ref;
+  confirmation.objectRef = ref;
   expect(
     bindStoryFlowsToRoutes(model, buildDeliveryRoutes(model))[0]!.steps.at(-1),
   ).toMatchObject({
@@ -256,7 +279,7 @@ it('diagnoses a standalone supporting receipt in an unvalidated draft', () => {
 it('keeps gaps for missing routes, ambiguous commands, unauthorized callers and broken draft lineage', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  story.steps[2]!.actorRef = '49cf3b57-b5d5-5982-a5a6-dda759fc3da4';
+  issueScene(story).steps[2]!.actorRef = '49cf3b57-b5d5-5982-a5a6-dda759fc3da4';
   const routes = buildDeliveryRoutes(model).filter(
     (route) => route.purpose !== 'request',
   );
@@ -267,6 +290,7 @@ it('keeps gaps for missing routes, ambiguous commands, unauthorized callers and 
   model.stories.push({
     ...story,
     id: '0151f678-7d58-54de-aa51-4765f84d66f8',
+    kind: 'breach_branch',
     forkedFrom: { storyId: 'absent', stepId: 'signed' },
   });
   const [main, draft] = bindStoryFlowsToRoutes(model, routes);

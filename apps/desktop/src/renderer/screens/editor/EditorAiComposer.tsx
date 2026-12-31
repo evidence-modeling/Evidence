@@ -27,7 +27,6 @@ import {
   cn,
   toast,
 } from '@evidence/desktop-ui-kit';
-import { authoredStories } from '@evidence/model-core';
 import { CanvasConversationDock } from '@evidence/desktop-feature-canvas';
 import type { StorySentenceFocus } from '@evidence/desktop-feature-story';
 import {
@@ -406,15 +405,10 @@ export const EditorAiComposer = ({
       context?.selection?.stepRef,
       reviewScopeKey(context),
     ]);
-  const needsCatalog =
-    !scope.sourceTitle &&
-    (!!scope.selection || !state.document.entities.length);
-  const stories = useMemo(
-    () => (needsCatalog ? authoredStories(state.document) : undefined),
-    [needsCatalog, state.document],
-  );
   const blankModel =
-    state.document.entities.length === 0 && stories?.length === 0;
+    !scope.sourceTitle &&
+    state.document.entities.length === 0 &&
+    state.document.stories.length === 0;
   const historyVisible =
     !chat.task || showHistory || (!chat.busy && !chat.messages.length);
   const archive = useMemo(
@@ -702,7 +696,7 @@ export const EditorAiComposer = ({
     if (entityId) return state.graph.getEntity(entityId)?.label;
     const flowId = scope.selection?.flowId;
     if (!flowId) return;
-    return stories?.find(({ id }) => id === flowId)?.title;
+    return state.document.stories.find(({ id }) => id === flowId)?.title;
   })();
   const shownFocusLabel = storyFocusCleared
     ? undefined

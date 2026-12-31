@@ -12,8 +12,15 @@ import {
   createDesktopStoryFixture,
   deliveryTimeoutRule,
 } from '@evidence/desktop-testing/story';
-import { upsertStoryComposition } from '@evidence/model-core';
-import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
+import {
+  storyExecutionIndex,
+  upsertStoryComposition,
+} from '@evidence/model-core';
+import {
+  catalogIds,
+  createCatalogModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   type DomainModelDocument,
@@ -33,6 +40,7 @@ import {
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import {
   chooseWorkbenchAction,
+  copyProcurementStory,
   createReadyChainStoryFixture,
   deferred,
   drillIntoCanvasFlow,
@@ -157,12 +165,8 @@ describe('Editor story timeline', () => {
   it('starts explicitly scoped sample completion from chain readiness while hiding the engineering gap in business', async () => {
     const model = createDesktopStoryFixture();
     const flow = model.stories[0]!;
-    const step = flow.steps[0]!;
+    const step = issueScene(flow).steps[0]!;
     delete step.asOf;
-    const receipt = model.entities.find(({ id }) => id === step.workObjectRef)!;
-    receipt.attributes = receipt.attributes?.filter(
-      ({ timeRole }) => !timeRole,
-    );
     const api = readyProject(model);
     const modeling = spyModelingRequests(api);
     withDeliveryAnalysis(api);
@@ -204,9 +208,19 @@ describe('Editor story timeline', () => {
       id: 'late-delivery',
       kind: 'breach_branch',
       title: '逾期交付',
-      primaryContextRef: primary.primaryContextRef,
-      forkedFrom: { storyId: primary.id, stepId: primary.steps[1]!.id },
-      steps: [{ ...primary.steps[2]!, sequence: 1 }],
+      contextRef: primary.contextRef,
+      inputs: {},
+      forkedFrom: {
+        storyId: primary.id,
+        stepId: issueScene(primary).steps[1]!.id,
+      },
+      scenes: [
+        {
+          id: 'main',
+          title: '逾期交付',
+          steps: [{ ...issueScene(primary).steps[2]!, sequence: 1 }],
+        },
+      ],
     });
     const api = readyProject(doc);
     const verify = vi.spyOn(api.story, 'verify');
@@ -342,7 +356,9 @@ describe('Editor story timeline', () => {
         { storyId: source.id, alias: 'sub1' },
         { storyId: source.id, alias: 'sub2' },
       ],
-      steps: [source.steps[0]!],
+      scenes: [
+        { id: 'main', title: '结算', steps: [issueScene(source).steps[0]!] },
+      ],
     };
     document.stories.push(root);
     upsertStoryComposition(document, {
@@ -355,16 +371,22 @@ describe('Editor story timeline', () => {
     });
     // The execution plan can have hidden prerequisites. This journey tells
     // both occurrences explicitly, using their distinct call-site aliases.
-    document.businessStories![0]!.scenes.unshift(
-      ...root.prerequisites.map(({ storyId, alias }) => ({
-        kind: 'fulfillment' as const,
-        id: alias,
-        sectionId: alias,
-        title: alias,
-        storyRef: storyId,
-        bindings: {},
-      })),
-    );
+    document.stories
+      .find(({ id }) => id === 'checkout')!
+      .scenes.unshift(
+        ...root.prerequisites.map(({ storyId, alias }) => ({
+          id: alias,
+          title: alias,
+          steps: [
+            {
+              kind: 'reference' as const,
+              id: alias,
+              storyRef: storyId,
+              bindings: {},
+            },
+          ],
+        })),
+      );
     const api = readyProject(document);
     const verify = vi.spyOn(api.story, 'verify');
     render(<EditorScreen rootPath="/models/procurement" />);
@@ -433,8 +455,17 @@ describe('Editor story timeline', () => {
       id: 'late',
       title: '逾期交付',
       kind: 'breach_branch' as const,
-      forkedFrom: { storyId: primary.id, stepId: primary.steps[1]!.id },
-      steps: [{ ...primary.steps[2]!, sequence: 1 }],
+      forkedFrom: {
+        storyId: primary.id,
+        stepId: issueScene(primary).steps[1]!.id,
+      },
+      scenes: [
+        {
+          id: 'main',
+          title: '逾期交付',
+          steps: [{ ...issueScene(primary).steps[2]!, sequence: 1 }],
+        },
+      ],
     };
     document.stories.push(branch);
     const api = readyProject(document);
@@ -443,12 +474,12 @@ describe('Editor story timeline', () => {
       async ({ flowId }): Promise<ChainSnapshot> => ({
         flowId,
         caseReceipts: {},
-        steps: document.stories
-          .find(({ id }) => id === flowId)!
+        steps: storyExecutionIndex(document)
+          .issueStories.find(({ id }) => id === flowId)!
           .steps.map((step) => ({
             ref: `${flowId}#${step.id}`,
             routeId: step.id,
-            contextRef: primary.primaryContextRef,
+            contextRef: primary.contextRef!,
             entityId: step.workObjectRef,
             roleRef: step.actorRef,
             allowedRoles: [],
@@ -489,12 +520,12 @@ describe('Editor story timeline', () => {
     fireEvent.click(navigatorStep(3));
     expectStep(3, /交付确认/);
     expect(await right.findByLabelText('请求 URL')).toHaveTextContent(
-      `/${primary.steps[2]!.id}`,
+      `/${issueScene(primary).steps[2]!.id}`,
     );
     fireEvent.click(timeline().getByRole('button', { name: /发起.*交付请求/ }));
     expectStep(2, /交付请求/);
     expect(right.getByLabelText('请求 URL')).toHaveTextContent(
-      `/${primary.steps[1]!.id}`,
+      `/${issueScene(primary).steps[1]!.id}`,
     );
   });
 
@@ -713,15 +744,14 @@ describe('Editor story timeline', () => {
   it('reads and navigates a different story while delivery is pending and after it fails', async () => {
     const document = createDesktopStoryFixture();
     const primary = document.stories[0]!;
-    const alternate = structuredClone(primary);
-    alternate.id = 'zz-other-procurement';
-    alternate.title = '另一条采购履约流';
-    alternate.steps[0]!.narration = '另一条采购流从签署采购协议开始。';
-    alternate.steps[1]!.narration = '另一条采购流现在发起交付请求。';
-    alternate.steps = alternate.steps.map((step) => ({
-      ...step,
-      basedOn: step.basedOn.map((ref) => ref.replace(primary.id, alternate.id)),
-    }));
+    const alternate = copyProcurementStory(
+      primary,
+      'zz-other-procurement',
+      '另一条采购履约流',
+    );
+    const scene = issueScene(alternate);
+    scene.steps[0]!.narration = '另一条采购流从签署采购协议开始。';
+    scene.steps[1]!.narration = '另一条采购流现在发起交付请求。';
     document.stories.push(alternate);
     const api = readyProject(document);
     const pending = deferred<LiveDeliveryResult>();
@@ -742,7 +772,7 @@ describe('Editor story timeline', () => {
       timeline().getByRole('group', { name: '流程分析' }),
     ).toHaveTextContent('HTTP 绑定未核对');
     expect(activeStep()).toHaveAccessibleName(
-      new RegExp(alternate.steps[0]!.narration!),
+      new RegExp(scene.steps[0]!.narration!),
     );
     fireEvent.click(navigatorStep(2));
     expectStep(2, /另一条采购流现在发起交付请求/);
@@ -751,7 +781,7 @@ describe('Editor story timeline', () => {
     expect(verify).toHaveBeenCalledWith(
       expect.objectContaining({
         flowId: alternate.id,
-        through: alternate.id + '#' + alternate.steps[1]!.id,
+        through: alternate.id + '#' + scene.steps[1]!.id,
       }),
     );
     await act(async () =>
@@ -766,7 +796,7 @@ describe('Editor story timeline', () => {
     showBusiness();
     expect(
       timeline().getByRole('article', { name: '本幕叙事' }),
-    ).toHaveTextContent(alternate.steps[1]!.narration!);
+    ).toHaveTextContent(scene.steps[1]!.narration!);
     fireEvent.click(navigation().getByRole('button', { name: primaryName }));
     expect(
       timeline().getByRole('heading', { name: primary.title }),
@@ -872,7 +902,9 @@ describe('Editor story timeline', () => {
 
   it('evaluates an overdue request without AI, scopes the regression to the trigger and opens the modeled branch', async () => {
     let document: DomainModelDocument = createDesktopStoryFixture();
-    const [, requestStep, confirmationStep] = document.stories[0]!.steps;
+    const [, requestStep, confirmationStep] = issueScene(
+      document.stories[0]!,
+    ).steps;
     confirmationStep.asOf = '2026-11-11T10:00:00Z';
     document = createModelSession({ document }).dispatch({
       operator: 'grow_fulfillment',
@@ -978,7 +1010,7 @@ describe('Editor story timeline', () => {
     const model = createReadyChainStoryFixture();
     const api = readyProject(model);
     const verify = vi.spyOn(api.story, 'verify');
-    const entityRef = model.stories[0]!.steps[0]!.workObjectRef;
+    const entityRef = issueScene(model.stories[0]!).steps[0]!.objectRef;
     const save = vi
       .spyOn(api.story, 'saveCounterexample')
       .mockResolvedValueOnce({
@@ -1284,17 +1316,17 @@ describe('Editor story timeline', () => {
     const model = createDesktopStoryFixture();
     const support = createCatalogModel();
     const story = model.stories[0]!;
-    const request = story.steps[1]!;
+    const request = issueScene(story).steps[1]!;
     model.entities.push(...support.entities);
     model.relationships.push(...support.relationships, {
       type: 'relationship',
       id: 'request-catalog',
       kind: 'references',
-      sourceRef: request.workObjectRef,
+      sourceRef: request.objectRef,
       targetRef: catalogIds.publisher,
       label: '引用出版方',
     });
-    model.domainStories = support.domainStories;
+    model.stories.push(...support.stories);
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyEngineeringCanvas();
@@ -1336,14 +1368,13 @@ describe('Editor story timeline', () => {
   it('compares authored stories in place and preserves the graph and story when returning', async () => {
     const model = createDesktopStoryFixture();
     const base = model.stories[0]!;
-    const alternative = structuredClone(base);
-    alternative.id = 'alternate-procurement';
-    alternative.title = '第二个采购例子';
+    const alternative = copyProcurementStory(
+      base,
+      'alternate-procurement',
+      '第二个采购例子',
+    );
     alternative.tags = [`variation:${base.id}`];
-    alternative.steps = alternative.steps.slice(0, 2).map((step) => ({
-      ...step,
-      basedOn: step.basedOn.map((ref) => ref.replace(base.id, alternative.id)),
-    }));
+    issueScene(alternative).steps.splice(2);
     model.stories.push(alternative);
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);

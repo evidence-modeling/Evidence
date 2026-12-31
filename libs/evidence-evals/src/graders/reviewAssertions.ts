@@ -1,3 +1,4 @@
+import { sourceCreate } from './sourceSteps.js';
 import { isDeepStrictEqual } from 'node:util';
 import { evaluateRuleOnExample } from '@evidence/cel';
 import { evaluateScenario } from '@evidence/fulfillment';
@@ -5,6 +6,7 @@ import {
   indexStoryReview,
   projectDisputeEvidenceChain,
   storyCompositions,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
   sameModelingBase,
@@ -130,11 +132,9 @@ export function reviewIssues(
   switch (id) {
     case 'A18': {
       const expected = structuredClone(baseline);
-      for (const step of expected.stories.find(({ id }) => id === directOrder)!
-        .steps) {
-        if (step.id === 'bill' || step.id === 'ship')
-          step.narration = commentUpdates[step.id];
-      }
+      const order = expected.stories.find(({ id }) => id === directOrder)!;
+      for (const id of ['bill', 'ship'] as const)
+        sourceCreate(order, id)!.narration = commentUpdates[id];
       check(
         isDeepStrictEqual(saved, expected),
         'Only the two selected narrations may change',
@@ -302,7 +302,10 @@ export function reviewIssues(
           variation.provenance === 'simulation',
         'The example must be independent, associated with the selected baseline, and marked simulated',
       );
-      const [inquiry, quote, ...extra] = variation.steps;
+      const [inquiry, quote, ...extra] =
+        storyExecutionIndex(saved).issueStories.find(
+          (story) => story.id === variation.id,
+        )?.steps ?? [];
       const labels = new Map(
         saved.entities.map((entity) => [entity.id, entity.label]),
       );
@@ -337,7 +340,9 @@ export function reviewIssues(
       );
       const mandate = saved.entities.find((e) => e.label === '云桥代付委托');
       const receipt = saved.entities.find((e) => e.label === '云桥代付回执');
-      const provider = saved.stories.find((s) => s.title === '云桥支付划付');
+      const provider = storyExecutionIndex(saved).issueStories.find(
+        (s) => s.title === '云桥支付划付',
+      );
       const paths = storyCompositions(saved);
       const journey = paths.find((j) => j.title === providerJourney);
       const binding = journey?.roleBindings.find(
@@ -449,10 +454,11 @@ export function reviewIssues(
       const inspection = named('独立检测合同');
       const report = named('实验室检测回执');
       const delivered = named('设备交付回执');
-      const deliveryStory = saved.stories.find((s) =>
+      const { issueStories } = storyExecutionIndex(saved);
+      const deliveryStory = issueStories.find((s) =>
         s.steps.some((step) => step.workObjectRef === delivered?.id),
       );
-      const inspectionStory = saved.stories.find((s) =>
+      const inspectionStory = issueStories.find((s) =>
         s.steps.some((step) => step.workObjectRef === report?.id),
       );
       for (const story of [deliveryStory, inspectionStory]) {

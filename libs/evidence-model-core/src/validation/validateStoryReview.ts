@@ -16,16 +16,15 @@ export function validateStoryReview(
   index: ModelIndex,
   ctx: IssueContext,
   ids: Set<string>,
-  sources: StorySet | undefined,
+  sources: StorySet,
 ): void {
-  const stories = document.storyCatalog?.sources ?? document.stories;
+  const { stories } = document;
   if (
     !document.assumptions?.length &&
     !document.disputes?.length &&
     !stories.some(({ assumptionRefs }) => assumptionRefs?.length)
   )
     return;
-  if (!sources) return; // A source projection error has already been reported.
   const roots = new Map(
     storyExecutionPlans(document, sources)
       .filter((plan) => plan.authored)
@@ -117,9 +116,7 @@ export function validateStoryReview(
       check(
         assumptions.has(id) && !seen.has(id),
         id,
-        document.storyCatalog
-          ? ['storyCatalog', 'sources', i, 'assumptionRefs', j]
-          : ['stories', i, 'assumptionRefs', j],
+        ['stories', i, 'assumptionRefs', j],
         story.id,
       );
       seen.add(id);

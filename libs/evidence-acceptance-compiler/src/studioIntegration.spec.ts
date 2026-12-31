@@ -4,7 +4,7 @@ import {
   type OperatorCommand,
 } from '@evidence/model-session';
 import { evaluateScenario } from '@evidence/fulfillment';
-import { authoredStories, resolveStoryTraces } from '@evidence/model-core';
+import { resolveStoryTraces } from '@evidence/model-core';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { projectAcceptanceTests } from './projectSuite.js';
 
@@ -12,8 +12,7 @@ describe('scenario studio to standard acceptance', () => {
   it('recompiles forked stories after a session edit and undo', () => {
     const model = createAcceptanceModel();
     const parent = model.stories[0]!;
-    const confirmed = authoredStories(model).find((s) => s.id === parent.id)!
-      .scenes[0]!.steps[2]!;
+    const confirmed = parent.scenes[0]!.steps[2]!;
     if (
       confirmed.kind !== 'operation' ||
       confirmed.operation.action !== 'create'
@@ -29,7 +28,7 @@ describe('scenario studio to standard acceptance', () => {
               kind: 'breach_branch',
               id: 'branch',
               title: '采购分支',
-              contextRef: parent.primaryContextRef,
+              contextRef: parent.contextRef,
               inputs: {},
               forkedFrom: { storyId: parent.id, stepId: 'requested' },
               scenes: [

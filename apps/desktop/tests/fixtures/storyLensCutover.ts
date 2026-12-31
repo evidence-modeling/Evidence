@@ -30,10 +30,11 @@ type StoryLensScenario = (typeof storyLensScenarios)[number];
 export function directOrderStep(document: DomainModelDocument, stepId: string) {
   const step = document.stories
     .find(({ id }) => id === directOrderId)
-    ?.steps.find(({ id }) => id === stepId);
-  if (!step)
+    ?.scenes.flatMap(({ steps }) => steps)
+    .find(({ id }) => id === stepId);
+  if (!step || !('values' in step) || !step.values)
     throw new Error(`Missing review fixture step ${directOrderId}#${stepId}`);
-  return step;
+  return step as typeof step & { values: NonNullable<typeof step.values> };
 }
 
 const paymentTarget = { storyId: directOrderId, stepId: 'pay' };

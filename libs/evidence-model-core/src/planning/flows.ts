@@ -12,6 +12,10 @@ import {
 } from '../changePlan.js';
 import { reject } from './diagnostics.js';
 import { authoredStories } from '../story/storyCatalog.js';
+import {
+  storyExecutionIndex,
+  StorySourceProjectionError,
+} from '../story/storySources.js';
 
 function callInputs(story: Story) {
   const names = new Set<string>();
@@ -59,6 +63,7 @@ interface SourceEdit {
 export class FlowDrafts {
   readonly sources: Map<string, Story>;
   private readonly reserved = new Set<string>();
+  private generated?: ReadonlySet<string>;
   private readonly removed = new Set<string>();
   private readonly edits = new Map<string, SourceEdit>();
   constructor(
@@ -100,13 +105,25 @@ export class FlowDrafts {
   }
   newSourceId(at: CommandOrigin, title: string) {
     this.uniqueTitle(at, title);
+    if (!this.generated) {
+      try {
+        this.generated = new Set(storyExecutionIndex(this.model).generated);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        reject(
+          at,
+          error instanceof StorySourceProjectionError
+            ? 'story.reference'
+            : 'story.shape',
+          error.message,
+        );
+      }
+    }
     const prefix = `story.${slugifyIdentifier(title).slice(0, 40).replace(/-$/u, '') || 'n'}`;
     let id = prefix;
     for (
       let suffix = 2;
-      this.sources.has(id) ||
-      this.reserved.has(id) ||
-      this.model.storyCatalog?.generated.includes(id);
+      this.sources.has(id) || this.reserved.has(id) || this.generated.has(id);
       suffix++
     )
       id = `${prefix}-${suffix}`;

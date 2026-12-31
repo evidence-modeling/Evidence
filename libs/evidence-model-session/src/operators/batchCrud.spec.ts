@@ -9,12 +9,14 @@ import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   applyStoryCatalog,
   authoredStories,
+  storyExecutionIndex,
   parseModelSourceFiles,
   serializeDomainModel,
   storyCompositions,
 } from '@evidence/model-core';
 import {
   createCatalogModel,
+  createPaymentSource,
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
@@ -25,10 +27,7 @@ import { planOperator } from './planOperator.js';
 
 function paymentFixture() {
   const document = createProcurementModel();
-  const [story] = authoredStories({
-    ...document,
-    stories: [createPaymentStory()],
-  });
+  const story = createPaymentSource();
   return { document, story };
 }
 
@@ -210,7 +209,9 @@ describe('batch model commands', () => {
       operator: 'upsert_stories',
       input: { storySources: { upsert: [narrated] } },
     });
-    expect(updated.stories[0]!.steps[0]!.expect).toEqual(sign.expect);
+    expect(
+      storyExecutionIndex(updated).issueStories[0]!.steps[0]!.expect,
+    ).toEqual(sign.expect);
     const replacement = { '$.quantity': 2 };
     const [changed] = authoredStories(updated);
     const step = changed.scenes[0]!.steps[0]!;
@@ -221,7 +222,7 @@ describe('batch model commands', () => {
       input: { storySources: { upsert: [changed] } },
     });
     if (!transaction) throw new Error('Expected a story edit');
-    expect(edited.stories[0]!.steps[0]!).toMatchObject({
+    expect(edited.stories[0]!.scenes[0]!.steps[0]!).toMatchObject({
       expect: replacement,
       narration: '买方签署采购协议。',
     });

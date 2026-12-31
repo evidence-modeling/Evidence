@@ -1,5 +1,5 @@
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -21,7 +21,7 @@ const writeTools = [
 ];
 function sample() {
   const finalDocument = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   finalDocument.stories = [story];
   const requests = finalDocument.entities.filter(isFulfillmentRequest);
   const confirmations = finalDocument.entities.filter(
@@ -139,6 +139,16 @@ it('rejects confirmations committed before their requests or missing a reference
   expect(s.findings()[0]?.reason).toContain('missing root contract');
 });
 
+it('does not count a saved narrative as a fulfillment rehearsal', () => {
+  const s = sample();
+  s.save('grow_contract', s.roots);
+  s.save('grow_fulfillment', [...s.requests, ...s.confirmations]);
+  s.finish();
+  s.finalDocument.stories[0]!.scenes[0]!.steps = [
+    { kind: 'narrative', id: 'payment', text: '付款已确认。' },
+  ];
+  expect(s.findings()[0]?.reason).toContain('missing saved story');
+});
 it('requires evidence of rejected writes and saved versions even when later edits succeed', () => {
   const s = sample();
   s.save('grow_contract', s.roots);

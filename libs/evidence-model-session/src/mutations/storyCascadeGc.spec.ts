@@ -9,28 +9,34 @@ import {
 import {
   applyStoryCatalog,
   assertValidDomainModel,
+  migrateExecutionStories,
   authoredStories,
+  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
 
 it('previews dependent reads without mutating and requires consent for authored dependencies', () => {
   const model = createProcurementModel();
   const story = createPaymentStory();
-  model.stories.push(story);
-  model.readStories.push({
-    id: 'read.payment',
-    type: 'read_story',
-    origin: 'authored',
-    title: '付款记录',
-    primaryContextRef: story.primaryContextRef,
-    prerequisites: [{ storyId: story.id }],
-    steps: [
+  model.stories = migrateExecutionStories(model, {
+    stories: [story],
+    readStories: [
       {
-        id: 'read',
-        sequence: 1,
-        actorRef: story.steps[0]!.actorRef,
-        targetEntityRef: story.steps[1]!.workObjectRef,
-        readKind: 'canonical_detail',
+        id: 'read.payment',
+        type: 'read_story',
+        origin: 'authored',
+        title: '付款记录',
+        primaryContextRef: story.primaryContextRef,
+        prerequisites: [{ storyId: story.id }],
+        steps: [
+          {
+            id: 'read',
+            sequence: 1,
+            actorRef: story.steps[0]!.actorRef,
+            targetEntityRef: story.steps[1]!.workObjectRef,
+            readKind: 'canonical_detail',
+          },
+        ],
       },
     ],
   });
@@ -42,7 +48,6 @@ it('previews dependent reads without mutating and requires consent for authored 
     roleBindings: [],
     prerequisiteBindings: [],
   });
-  applyStoryCatalog(model, authoredStories(model));
   const before = structuredClone(model);
   const impact = analyzeStoryDeleteImpact(model, story.id);
   expect(impact.hardBlockers).toContain('read.payment');
@@ -52,7 +57,7 @@ it('previews dependent reads without mutating and requires consent for authored 
   expect(() => deleteStoryWithCascadeMutator(model, story.id)).toThrow();
   expect(model).toEqual(before);
   deleteStoryWithCascadeMutator(model, story.id, { cascade: true });
-  expect(model.readStories).toEqual([]);
+  expect(storyExecutionIndex(model).readStories).toEqual([]);
   expect(authoredStories(model)).toEqual([]);
   expect(model.entities.some((e) => e.id === story.primaryContextRef)).toBe(
     false,
@@ -64,11 +69,17 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
   const model = createProcurementModel();
   const payment = createPaymentStory();
   const alternate = { ...payment, id: 'alternate' };
-  model.stories.push(payment, alternate, {
-    ...payment,
-    id: 'consumer',
-    prerequisites: [{ storyId: payment.id, alias: alternate.id }],
-    steps: [{ ...payment.steps[2]!, basedOn: [`${alternate.id}#request`] }],
+  model.stories = migrateExecutionStories(model, {
+    stories: [
+      payment,
+      alternate,
+      {
+        ...payment,
+        id: 'consumer',
+        prerequisites: [{ storyId: payment.id, alias: alternate.id }],
+        steps: [{ ...payment.steps[2]!, basedOn: [`${alternate.id}#request`] }],
+      },
+    ],
   });
   upsertStoryComposition(model, {
     type: 'journey',
@@ -98,7 +109,7 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
     status: 'NEEDS_REBIND',
     prerequisiteBindings: [],
   });
-  expect(model.businessStories).toMatchObject([
+  expect(storyExecutionIndex(model).businessStories).toMatchObject([
     {
       id: 'replay',
       assembly: {
@@ -114,25 +125,32 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
 it('retains shared requests and requires consent for a dependent query regardless of origin', () => {
   const model = createProcurementModel();
   const story = createPaymentStory();
-  model.stories.push(story, {
-    ...story,
-    id: 'open',
-    steps: story.steps.slice(0, 2),
-  });
-  model.readStories.push({
-    id: 'read.payment',
-    type: 'read_story',
-    origin: 'ai_derived',
-    title: '付款记录',
-    primaryContextRef: story.primaryContextRef,
-    prerequisites: [{ storyId: story.id }],
-    steps: [
+  model.stories = migrateExecutionStories(model, {
+    stories: [
+      story,
       {
-        id: 'read',
-        sequence: 1,
-        actorRef: story.steps[0]!.actorRef,
-        targetEntityRef: story.steps[2]!.workObjectRef,
-        readKind: 'canonical_detail',
+        ...story,
+        id: 'open',
+        steps: story.steps.slice(0, 2),
+      },
+    ],
+    readStories: [
+      {
+        id: 'read.payment',
+        type: 'read_story',
+        origin: 'ai_derived',
+        title: '付款记录',
+        primaryContextRef: story.primaryContextRef,
+        prerequisites: [{ storyId: story.id }],
+        steps: [
+          {
+            id: 'read',
+            sequence: 1,
+            actorRef: story.steps[0]!.actorRef,
+            targetEntityRef: story.steps[2]!.workObjectRef,
+            readKind: 'canonical_detail',
+          },
+        ],
       },
     ],
   });
@@ -141,7 +159,7 @@ it('retains shared requests and requires consent for a dependent query regardles
   );
   expect(() => deleteStoryWithCascadeMutator(model, story.id)).toThrow();
   deleteStoryWithCascadeMutator(model, story.id, { cascade: true });
-  expect(model.readStories).toEqual([]);
+  expect(storyExecutionIndex(model).readStories).toEqual([]);
   expect(
     model.entities.some((e) => e.id === story.steps[1]!.workObjectRef),
   ).toBe(true);

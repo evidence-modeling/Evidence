@@ -3,18 +3,17 @@ import { createReadStoryResolver } from '../queries/readStorySources.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
 import type { SourceIndex } from './validateStorySources.js';
+import type { StoryExecutionIndex } from '../story/storySources.js';
 
 export function validateReadStories(
   model: DomainModelDocument,
   ctx: IssueContext,
-  ids: Set<string>,
   systems: SourceIndex,
+  { readStories }: StoryExecutionIndex,
 ) {
   const entities = new Map(model.entities.map((e) => [e.id, e]));
   const resolveReadStory = createReadStoryResolver(model, systems);
-  const issuers = new Map(model.stories.map((story) => [story.id, story]));
-  const readIds = new Set<string>();
-  for (const [i, story] of model.readStories.entries()) {
+  for (const [i, story] of readStories.entries()) {
     const issue = (path: (string | number)[], message: string) =>
       addIssue(
         ctx,
@@ -22,23 +21,6 @@ export function validateReadStories(
         ['readStories', i, ...path],
         message,
         story.id,
-      );
-    const owner =
-      story.fulfillmentStoryRef && issuers.get(story.fulfillmentStoryRef);
-    const grouped = !!owner && owner.id === story.id;
-    if (readIds.has(story.id) || (ids.has(story.id) && !grouped))
-      issue(['id'], 'Duplicate story ID.');
-    readIds.add(story.id);
-    ids.add(story.id);
-    if (
-      story.fulfillmentStoryRef !== undefined &&
-      (!grouped ||
-        owner.primaryContextRef !== story.primaryContextRef ||
-        story.rootEntityRef !== undefined)
-    )
-      issue(
-        ['fulfillmentStoryRef'],
-        'Expected the same fulfillment story ID and context as the issue steps.',
       );
     const inputIds = new Set<string>();
     for (const [j, input] of (story.inputs ?? []).entries()) {
@@ -54,9 +36,18 @@ export function validateReadStories(
     if (entities.get(story.primaryContextRef)?.category !== 'context')
       issue(['primaryContextRef'], 'Unknown read context.');
     const { steps, prerequisiteIssues } = resolveReadStory(story);
-    for (const { index, prefix, reason } of prerequisiteIssues)
-      if (reason !== 'needsRebind')
-        issue(['prerequisites', index], `Invalid prerequisite ${prefix}.`);
+    for (const { index, prefix, reason } of prerequisiteIssues) {
+      if (reason === 'needsRebind') continue;
+      const owner = systems.get(story.id);
+      const isFork =
+        owner?.type === 'fulfillment_story' &&
+        owner.forkedFrom &&
+        index === (owner.prerequisites?.length ?? 0);
+      issue(
+        isFork ? ['forkedFrom'] : ['prerequisites', index],
+        `Invalid prerequisite ${prefix}.`,
+      );
+    }
     const seen = new Set<string>(),
       seq = new Set<number>();
     for (const { step, index, source } of steps) {

@@ -16,16 +16,16 @@ import { chooseOption } from '@evidence/desktop-testing/select';
 import { installDesktopApi } from '@evidence/desktop-testing/desktopApi';
 import {
   applyStoryCatalog,
-  applyStorySources,
   authoredStories,
   resolveStoryTraces,
   storyExecutionPlan,
-  storySources,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
   createCatalogModel,
   createFinanceReplayFixture,
   fixtureRuleOfKind,
+  issueScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -62,34 +62,30 @@ function reader(document: DomainModelDocument, id: string, stepRef: string) {
 
 it('bounds omissions by the selected occurrence and never offers a read or a later receipt', () => {
   const document = createDesktopStoryFixture();
-  const set = storySources(document);
-  const source = set.fulfillmentStories[0]!;
-  const first = source.steps[0]!;
-  source.steps.splice(1, 0, {
-    operation: 'read',
+  const source = document.stories[0]!;
+  const first = issueScene(source).steps[0]!;
+  source.scenes[0]!.steps.splice(1, 0, {
+    kind: 'operation',
+    operation: { action: 'read', cardinality: 'one' },
     id: 'check',
     scope: 'public',
     activity: '查看协议',
     targetRef: first.id,
     actorRef: first.actorRef,
-    evidenceRef: first.evidenceRef,
+    objectRef: first.objectRef,
   });
-  set.businessStories.push({
+  document.stories.push({
     id: 'twice',
-    type: 'business_story',
+    type: 'story',
     title: '两次采购',
     inputs: {},
     provenance: 'simulation',
     scenes: ['first', 'repeat'].map((id) => ({
       id,
       title: id,
-      sectionId: id,
-      kind: 'fulfillment',
-      storyRef: source.id,
-      bindings: {},
+      steps: [{ kind: 'reference', id, storyRef: source.id, bindings: {} }],
     })),
   });
-  applyStorySources(document, set);
   const { state, sources } = reader(document, 'twice', 'repeat#check');
   expect(
     alternativeScope(state, sources, 'repeat#check')?.choices.map(
@@ -100,23 +96,18 @@ it('bounds omissions by the selected occurrence and never offers a read or a lat
 
 it('selects the second request when exploring a confirmation of the second call', () => {
   const document = createDesktopStoryFixture();
-  const set = storySources(document);
-  set.businessStories.push({
+  document.stories.push({
     id: 'orders',
-    type: 'business_story',
+    type: 'story',
     title: '两组采购',
     inputs: {},
     provenance: 'simulation',
     scenes: ['a', 'b'].map((id) => ({
       id,
-      sectionId: id,
       title: id,
-      kind: 'fulfillment',
-      storyRef: 'procurement',
-      bindings: {},
+      steps: [{ kind: 'reference', id, storyRef: 'procurement', bindings: {} }],
     })),
   });
-  applyStorySources(document, set);
   const { state, sources } = reader(document, 'orders', 'b#step-3');
   const scope = alternativeScope(state, sources, 'b#step-3')!;
   expect(scope.requests[scope.selected]?.ref).toBe('b#step-2');
@@ -222,16 +213,17 @@ it('keeps the exact second prefix and binds only live, typed outputs from that o
 
 it('excludes a deleted parent, its child and rejected writes, but preserves live results after a rejected delete', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  const source = set.domainStories[0]!;
+  const source = model.stories[0]!.scenes[0]!;
   const create = source.steps[0]!;
+  if (create.kind !== 'operation') throw Error('Expected creation');
   const remove = {
     id: 'delete',
     activity: '删除',
-    operation: 'delete' as const,
+    kind: 'operation' as const,
+    operation: { action: 'delete' as const },
     targetRef: 'new',
     actorRef: create.actorRef,
-    entityRef: create.entityRef,
+    objectRef: create.objectRef,
   };
   source.steps.splice(
     2,
@@ -239,7 +231,6 @@ it('excludes a deleted parent, its child and rejected writes, but preserves live
     { ...remove, id: 'denied', expect: { '$.status': 403 } },
     remove,
   );
-  applyStorySources(model, set);
   const denied = branchAt(model, 'publish', 'publish#denied').context;
   expect(denied.outputs.map(({ ref }) => ref)).toEqual([
     'publish#new',
@@ -255,7 +246,7 @@ it('excludes a deleted parent, its child and rejected writes, but preserves live
 
 it('uses a modeled breach, checks its clock and does not duplicate the normal tail', async () => {
   const document = createDesktopStoryFixture();
-  const parent = document.stories[0]!;
+  const parent = storyExecutionIndex(document).issueStories[0]!;
   const asOf = '2026-11-12T09:00:00Z';
   const anchor = { storyId: parent.id, stepId: parent.steps[1]!.id, asOf };
   const model = createModelSession({ document }).dispatch({
@@ -282,7 +273,9 @@ it('uses a modeled breach, checks its clock and does not duplicate the normal ta
     },
   }).document;
   const { save } = branchAt(model, 'procurement', 'procurement#step-2');
-  const remedy = model.stories.find(({ kind }) => kind === 'breach_branch')!;
+  const remedy = storyExecutionIndex(model).issueStories.find(
+    ({ kind }) => kind === 'breach_branch',
+  )!;
   const fields = {
     ...draft,
     condition: '超时未交付',

@@ -1,4 +1,3 @@
-import { ReadStoryStepSchema } from './model/readStory.js';
 import { z } from 'zod';
 import {
   DomainModelDocumentSyntaxSchema,
@@ -27,11 +26,8 @@ import {
   RuleASTSchema,
 } from './model/rule.js';
 import {
-  DomainStoryASTSchema,
-  DomainStoryASTSyntaxSchema,
   StoryExpectationSchema,
   StoryFixtureASTSchema,
-  StoryStepASTSchema,
 } from './model/story.js';
 import {
   ATTRIBUTE_NAME_PATTERN,
@@ -45,6 +41,7 @@ import {
 } from './model/storyReview.js';
 import { JsonObjectSchema } from './primitives/json.js';
 import { StorySchema, StoryCatalogSchema } from './model/unifiedStory.js';
+import { storyIssueFields, storyStepOptions } from './model/storyPrimitives.js';
 
 const schemaBase = 'https://jayclock.dev/fm/';
 const filenameOf = (name: string) => `${name}.schema.json`;
@@ -282,17 +279,13 @@ const contractMetadata = () => {
     anyOf: [has('providerStoryId'), has('stepId'), has('instanceOverrides')],
   });
   metadata.add(DomainJourneyASTSchema.shape.tags, { uniqueItems: true });
-  metadata.add(DomainStoryASTSchema, {
-    ...whenKind('breach_branch', has('forkedFrom')),
-    else: forbids('forkedFrom'),
-  });
-  metadata.add(DomainStoryASTSchema.shape.tags, { uniqueItems: true });
-  metadata.add(DomainStoryASTSyntaxSchema.shape.assumptionRefs, {
+  metadata.add(StorySchema.shape.tags, { uniqueItems: true });
+  metadata.add(StorySchema.shape.assumptionRefs, {
     uniqueItems: true,
   });
   metadata.add(StoryFixtureASTSchema.shape.dependsOn, { uniqueItems: true });
-  metadata.add(StoryStepASTSchema.shape.basedOn, { uniqueItems: true });
-  metadata.add(ReadStoryStepSchema.shape.deniedActorRefs, {
+  metadata.add(storyIssueFields.basedOn, { uniqueItems: true });
+  metadata.add(storyStepOptions.deniedActorRefs, {
     uniqueItems: true,
   });
   metadata.add(StorySchema, {
@@ -314,10 +307,6 @@ const compiled = z.strictObject({
   relationships: model.relationships,
   rules: model.rules,
   stories: model.stories,
-  readStories: model.readStories,
-  domainStories: model.domainStories,
-  businessStories: model.businessStories,
-  storyCatalog: model.storyCatalog,
   assumptions: model.assumptions,
   disputes: model.disputes,
 });

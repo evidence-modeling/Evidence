@@ -1,14 +1,7 @@
 import { readFileSync } from 'node:fs';
-import {
-  applyStoryCatalog,
-  storyCatalog,
-  storySources,
-} from '@evidence/model-core';
-import type {
-  BusinessStory,
-  FulfillmentStory,
-  StorySet,
-} from '@evidence/schema';
+import { applyStoryCatalog } from '@evidence/model-core';
+import type { OperationStep, Story } from '@evidence/schema';
+import { sourceCreate } from './sourceSteps.js';
 import { expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { loadEvalDocument } from '../harness/evalFixtures.js';
@@ -144,35 +137,39 @@ it('requires the stored story, even when no executable activity was described', 
   }
 });
 
-function scene(
-  kind: 'domain' | 'fulfillment',
-  id: string,
-  bindings: Record<string, string> = {},
-) {
-  return { id, kind, sectionId: id, title: id, storyRef: id, bindings };
+function scene(id: string, bindings: Record<string, string> = {}) {
+  const call = { kind: 'reference' as const, id, storyRef: id, bindings };
+  return { id, title: id, steps: [call] };
+}
+
+function operationStory({
+  steps,
+  ...story
+}: Omit<Story, 'type' | 'scenes'> & { steps: OperationStep[] }): Story {
+  return {
+    ...story,
+    type: 'story',
+    scenes: [{ id: 'main', title: story.title, steps }],
+  };
 }
 
 async function sample(fixture: 'subscription' | 'agreement' = 'subscription') {
   const before = await loadEvalDocument({ fixture });
-  const original = storySources(before);
+  const original = before.stories;
   applyStoryCatalog(before, []);
   const document = structuredClone(before);
   const ref = (key: string) => document.entities.find((e) => e.key === key)!.id;
-  const business: BusinessStory = {
-    type: 'business_story',
+  const business: Story = {
+    type: 'story',
     id: 'experience',
     title: '演练',
     provenance: 'simulation',
     inputs: {},
     scenes: [],
   };
-  const sources: StorySet = {
-    businessStories: [business],
-    domainStories: [],
-    fulfillmentStories: [],
-  };
+  const sources: Story[] = [];
   function grade(id: Scenario) {
-    applyStoryCatalog(document, storyCatalog(sources));
+    applyStoryCatalog(document, [business, ...sources]);
     return storyBoundaryFindings(before, document, check(id).storyBoundary!);
   }
   return { before, original, document, ref, business, sources, grade };
@@ -183,28 +180,30 @@ it('rejects hidden negotiation, expiry and denied reads even if the story claims
   const entityRef = ref('thing.column');
   const read = {
     id: 'detail',
-    operation: 'read' as const,
+    kind: 'operation' as const,
+    operation: { action: 'read', cardinality: 'one' } as const,
     scope: 'public' as const,
-    entityRef,
+    objectRef: entityRef,
     targetRef: 'input.column',
     actorRef: ref('role.publisher'),
     activity: '随意的标题，报价也不是凭证',
   };
-  sources.domainStories.push({
-    type: 'domain_story',
-    title: '浏览',
-    id: 'browse',
-    rootEntityRef: ref('party.publisher'),
-    contextRef: ref('context.publishing'),
-    inputs: { column: entityRef },
-    steps: [read],
-  });
+  sources.push(
+    operationStory({
+      title: '浏览',
+      id: 'browse',
+      rootEntityRef: ref('party.publisher'),
+      contextRef: ref('context.publishing'),
+      inputs: { column: entityRef },
+      steps: [read],
+    }),
+  );
   business.inputs.column = entityRef;
-  business.scenes.push(scene('domain', 'browse', { column: 'input.column' }));
+  business.scenes.push(scene('browse', { column: 'input.column' }));
   expect(grade('publicDetail')).toEqual([]);
-  sources.domainStories[0]!.steps[0] = { ...read, expect: { '$.status': 403 } };
+  sources[0]!.scenes[0]!.steps[0] = { ...read, expect: { '$.status': 403 } };
   expect(grade('publicDetail')).toMatchObject([{ verdict: 'fail' }]);
-  sources.domainStories[0]!.steps[0] = read;
+  sources[0]!.scenes[0]!.steps[0] = read;
   const agreement = await loadEvalDocument({ fixture: 'agreement' });
   document.entities.push(
     ...agreement.entities.filter((e) => e.kind === 'proposal'),
@@ -238,39 +237,45 @@ it('keeps the no-purchase decision after the public list and detail, without a p
   if (!('narrative' in boundary)) throw new Error('Missing decision');
   const column = ref('thing.column');
   const query = {
-    entityRef: column,
+    objectRef: column,
     actorRef: ref('role.publisher'),
     scope: 'public' as const,
   };
   const detail = {
     ...query,
     id: 'detail',
-    operation: 'read' as const,
+    kind: 'operation' as const,
+    operation: { action: 'read', cardinality: 'one' } as const,
     activity: '详情',
     targetRef: 'input.column',
   };
-  sources.domainStories.push({
-    type: 'domain_story',
-    title: '选课',
-    id: 'catalog',
-    rootEntityRef: ref('party.publisher'),
-    contextRef: ref('context.publishing'),
-    inputs: { column },
-    steps: [
-      { ...query, operation: 'list', id: 'list', activity: '浏览' },
-      detail,
-    ],
-  });
+  sources.push(
+    operationStory({
+      title: '选课',
+      id: 'catalog',
+      rootEntityRef: ref('party.publisher'),
+      contextRef: ref('context.publishing'),
+      inputs: { column },
+      steps: [
+        {
+          ...query,
+          kind: 'operation',
+          operation: { action: 'read', cardinality: 'many' },
+          id: 'list',
+          activity: '浏览',
+        },
+        detail,
+      ],
+    }),
+  );
   business.inputs.column = column;
-  business.scenes.push(scene('domain', 'catalog', { column: 'input.column' }), {
-    kind: 'narrative',
+  business.scenes.push(scene('catalog', { column: 'input.column' }), {
     id: 'leave',
-    sectionId: 'leave',
     title: '离开',
-    text: boundary.narrative,
+    steps: [{ kind: 'narrative', id: 'leave', text: boundary.narrative }],
   });
   expect(grade('browseOnly')).toEqual([]);
-  sources.domainStories[0]!.steps[1] = { ...detail, scope: 'authorized' };
+  sources[0]!.scenes[0]!.steps[1] = { ...detail, scope: 'authorized' };
   expect(grade('browseOnly')).toMatchObject([{ verdict: 'fail' }]);
 });
 
@@ -303,27 +308,29 @@ it('checks the persisted update amount rather than the activity description', as
   publisher.rootRefs = [...(publisher.rootRefs ?? []), column];
   before.entities = structuredClone(document.entities);
   const values = { price_minor: 4900 };
-  sources.domainStories.push({
-    type: 'domain_story',
-    title: '调价',
-    id: 'pricing',
-    rootEntityRef: column,
-    contextRef,
-    inputs: { column },
-    steps: [
-      {
-        operation: 'update',
-        id: 'set',
-        entityRef: column,
-        actorRef: ref('role.publisher'),
-        activity: '将价格调到 49 元',
-        targetRef: 'input.column',
-        values,
-      },
-    ],
-  });
+  sources.push(
+    operationStory({
+      title: '调价',
+      id: 'pricing',
+      rootEntityRef: column,
+      contextRef,
+      inputs: { column },
+      steps: [
+        {
+          kind: 'operation',
+          operation: { action: 'update', mode: 'partial' },
+          id: 'set',
+          objectRef: column,
+          actorRef: ref('role.publisher'),
+          activity: '将价格调到 49 元',
+          targetRef: 'input.column',
+          values,
+        },
+      ],
+    }),
+  );
   business.inputs.column = column;
-  business.scenes.push(scene('domain', 'pricing', { column: 'input.column' }));
+  business.scenes.push(scene('pricing', { column: 'input.column' }));
   expect(grade('reprice')).toEqual([]);
   values.price_minor = 49;
   expect(grade('reprice')).toMatchObject([{ verdict: 'fail' }]);
@@ -342,77 +349,79 @@ it('requires the decision between trial and subscription, bound to the column ac
   const boundary = check('trialPurchase').storyBoundary!;
   if (!('narrative' in boundary)) throw new Error('Missing decision');
   const inputs = { column, chapter };
-  sources.domainStories.push({
-    type: 'domain_story',
-    title: '试读',
-    id: 'trial',
-    rootEntityRef: ref('party.publisher'),
-    contextRef: ref('context.publishing'),
-    inputs,
-    steps: [
-      {
-        id: 'detail',
-        operation: 'read',
-        scope: 'public',
-        actorRef,
-        activity: '看介绍',
-        entityRef: column,
-        targetRef: 'input.column',
-      },
-      {
-        id: 'article',
-        operation: 'read',
-        scope: 'public',
-        actorRef,
-        activity: '试读',
-        entityRef: chapter,
-        targetRef: 'input.chapter',
-      },
-    ],
-  });
-  sources.fulfillmentStories.push({
-    type: 'fulfillment_story',
-    title: '订阅',
-    id: 'purchase',
-    inputs: { column },
-    contextRef: ref('context.content-subscription'),
-    steps: [
-      {
-        id: 'subscribe',
-        operation: 'issue',
-        actorRef: ref('role.subscriber'),
-        activity: '订阅',
-        evidenceRef: ref('contract.subscription'),
-        values: { price_minor: 3900 },
-        uses: { item: 'input.column' },
-      },
-    ],
-  });
+  sources.push(
+    operationStory({
+      title: '试读',
+      id: 'trial',
+      rootEntityRef: ref('party.publisher'),
+      contextRef: ref('context.publishing'),
+      inputs,
+      steps: [
+        {
+          id: 'detail',
+          kind: 'operation',
+          operation: { action: 'read', cardinality: 'one' },
+          scope: 'public',
+          actorRef,
+          activity: '看介绍',
+          objectRef: column,
+          targetRef: 'input.column',
+        },
+        {
+          id: 'article',
+          kind: 'operation',
+          operation: { action: 'read', cardinality: 'one' },
+          scope: 'public',
+          actorRef,
+          activity: '试读',
+          objectRef: chapter,
+          targetRef: 'input.chapter',
+        },
+      ],
+    }),
+  );
+  sources.push(
+    operationStory({
+      title: '订阅',
+      id: 'purchase',
+      inputs: { column },
+      contextRef: ref('context.content-subscription'),
+      steps: [
+        {
+          id: 'subscribe',
+          kind: 'operation',
+          operation: { action: 'create' },
+          actorRef: ref('role.subscriber'),
+          activity: '订阅',
+          objectRef: ref('contract.subscription'),
+          values: { price_minor: 3900 },
+          uses: { item: 'input.column' },
+        },
+      ],
+    }),
+  );
   business.inputs = { ...inputs, other: column };
-  const purchase = scene('fulfillment', 'purchase', { column: 'trial#detail' });
+  const purchase = scene('purchase', { column: 'trial#detail' });
   business.scenes.push(
-    scene('domain', 'trial', {
+    scene('trial', {
       column: 'input.column',
       chapter: 'input.chapter',
     }),
     {
       id: 'consider',
-      sectionId: 'consider',
       title: '考虑',
-      kind: 'narrative',
-      text: boundary.narrative,
+      steps: [{ kind: 'narrative', id: 'consider', text: boundary.narrative }],
     },
     purchase,
   );
   expect(grade('trialPurchase')).toEqual([]);
   // Reading the column preserves its identity, so the original input works too.
-  purchase.bindings.column = 'input.column';
+  purchase.steps[0]!.bindings.column = 'input.column';
   expect(grade('trialPurchase')).toEqual([]);
-  purchase.bindings.column = 'input.other';
+  purchase.steps[0]!.bindings.column = 'input.other';
   expect(grade('trialPurchase')).toMatchObject([{ verdict: 'fail' }]);
-  purchase.bindings.column = 'trial#detail';
-  const subscription = sources.fulfillmentStories[0]?.steps[0];
-  if (subscription?.operation !== 'issue') throw Error('Expected subscription');
+  purchase.steps[0]!.bindings.column = 'trial#detail';
+  const subscription = sourceCreate(sources[1]!, 'subscribe')!;
   subscription.values = { price_minor: 4900 };
   expect(grade('trialPurchase')).toMatchObject([{ verdict: 'fail' }]);
   subscription.values = { price_minor: 3900 };
@@ -480,9 +489,7 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
       passed: true,
     });
     const { document } = await host.snapshot();
-    const sources = storySources(document);
     const grade = () => {
-      applyStoryCatalog(document, storyCatalog(sources));
       return storyBoundaryFindings(
         before.document,
         document,
@@ -499,13 +506,15 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
     policy.condition = 'entitlement.account == actor';
     expect(grade()).toMatchObject([{ verdict: 'fail' }]);
     policy.condition = condition;
-    const business = sources.businessStories[0]!;
-    const confirm = business.scenes.at(-1)!;
-    if (confirm.kind !== 'fulfillment') throw Error('Expected confirmation');
-    const grantStory = document.domainStories?.[0];
-    const request = grantStory?.inputs?.[0];
-    const opening = business.scenes[1];
-    if (!grantStory || !request || opening?.kind !== 'domain')
+    const business = document.stories.find((s) => s.title === '小林订阅专栏')!;
+    const calls = business.scenes.flatMap((scene) => scene.steps);
+    const confirm = calls.find((s) => s.id === 'confirm');
+    if (confirm?.kind !== 'reference') throw Error('Expected confirmation');
+    const opening = calls.find((s) => s.id === 'grant');
+    if (opening?.kind !== 'reference') throw Error('Expected grant');
+    const grantStory = document.stories.find((s) => s.id === opening.storyRef);
+    const request = grantStory?.inputs.request;
+    if (!grantStory?.rootEntityRef || !request)
       throw Error('Expected grant with a request input');
     business.inputs.other = grantStory.rootEntityRef;
     confirm.bindings.access = 'input.other';
@@ -518,7 +527,7 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
       expect.stringMatching(/actual resource/),
     );
     confirm.bindings.access = 'grant#enabled';
-    business.inputs.another_request = request.entityRef;
+    business.inputs.another_request = request;
     // Keep the right entitlement, but process or certify a different request.
     opening.bindings.request = 'input.another_request';
     expect(grade()).toEqual([
@@ -538,11 +547,13 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
       },
     ]);
     confirm.bindings.request = 'purchase#requested';
-    const grant = document.stories.find((s) => s.id === confirm.storyRef)!
-      .steps[0]!;
+    const grant = sourceCreate(
+      document.stories.find((s) => s.id === confirm.storyRef)!,
+      'confirmed',
+    )!;
     document.relationships = document.relationships.filter(
       (edge) =>
-        edge.sourceRef !== grant.workObjectRef || edge.kind !== 'references',
+        edge.sourceRef !== grant.objectRef || edge.kind !== 'references',
     );
     expect(grade()).toContainEqual(
       expect.objectContaining({
@@ -558,26 +569,23 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
 async function quotationSample() {
   const { original, business, sources, document, grade } =
     await sample('agreement');
-  const negotiation = original.fulfillmentStories.find(
-    (s) => s.steps[0]?.id === 'inquire',
-  );
+  const negotiation = original.find((s) => sourceCreate(s, 'inquire'));
   if (!negotiation) throw Error('Expected negotiation');
-  const exchange = scene('fulfillment', negotiation.id);
-  sources.fulfillmentStories.push(negotiation);
+  const exchange = scene(negotiation.id);
+  sources.push(negotiation);
   business.scenes.push(exchange);
   return { negotiation, exchange, business, document, grade };
 }
 
 it('rejects a proposal that mentions this inquiry but answers a different one', async () => {
   const { negotiation, exchange, business, grade } = await quotationSample();
-  const [inquiry, quote] = negotiation.steps;
-  if (inquiry?.operation !== 'issue' || quote?.operation !== 'issue')
-    throw Error('Expected an inquiry and proposal');
-  negotiation.inputs.other = inquiry.evidenceRef;
-  business.inputs.other = inquiry.evidenceRef;
+  const inquiry = sourceCreate(negotiation, 'inquire')!;
+  const quote = sourceCreate(negotiation, 'quote')!;
+  negotiation.inputs.other = inquiry.objectRef;
+  business.inputs.other = inquiry.objectRef;
   quote.uses = { context: inquiry.id };
   quote.basedOn = ['input.other'];
-  exchange.bindings.other = 'input.other';
+  exchange.steps[0]!.bindings.other = 'input.other';
   expect(grade('quotation')).toContainEqual({
     verdict: 'fail',
     reason: 'quotation: expected the supplier to answer this inquiry',
@@ -587,9 +595,8 @@ it('rejects a proposal that mentions this inquiry but answers a different one', 
 it('requires a real response to the inquiry and a moving deadline relative to submission', async () => {
   const { document, grade, negotiation } = await quotationSample();
   expect(grade('quotation')).toEqual([]);
-  const [inquiry, quote] = negotiation.steps;
-  if (inquiry?.operation !== 'issue' || quote?.operation !== 'issue')
-    throw Error('Missing quote');
+  const inquiry = sourceCreate(negotiation, 'inquire')!;
+  const quote = sourceCreate(negotiation, 'quote')!;
   inquiry.values!.quantity = 11;
   expect(grade('quotation')).toMatchObject([{ verdict: 'fail' }]);
   inquiry.values!.quantity = 12;
@@ -612,8 +619,7 @@ it('requires a real response to the inquiry and a moving deadline relative to su
 it('distinguishes private lookup of the received offer from a new quotation or public detail', async () => {
   const { ref, sources, business, grade } = await sample('agreement');
   const offer = ref('proposal.quotation');
-  const lookup: FulfillmentStory = {
-    type: 'fulfillment_story',
+  const lookup = operationStory({
     id: 'lookup',
     title: '查看报价',
     contextRef: ref('context.procurement-negotiation'),
@@ -621,30 +627,30 @@ it('distinguishes private lookup of the received offer from a new quotation or p
     steps: [
       {
         id: 'lookup',
-        operation: 'read',
+        kind: 'operation',
+        operation: { action: 'read', cardinality: 'one' },
         scope: 'own',
         actorRef: ref('role.inquirer'),
-        evidenceRef: offer,
+        objectRef: offer,
         activity: '核对',
         targetRef: 'input.offer',
       },
     ],
-  };
-  sources.fulfillmentStories.push(lookup);
+  });
+  sources.push(lookup);
   business.inputs = { offer };
-  business.scenes.push(
-    scene('fulfillment', 'lookup', { offer: 'input.offer' }),
-  );
+  business.scenes.push(scene('lookup', { offer: 'input.offer' }));
   expect(grade('readOffer')).toEqual([]);
   expect(grade('publicDetail')).not.toEqual([]);
-  lookup.steps[0]!.actorRef = ref('role.buyer');
+  const step = lookup.scenes[0]!.steps[0]!;
+  if (step.kind !== 'operation') throw Error('Expected lookup');
+  step.actorRef = ref('role.buyer');
   expect(grade('readOffer')).not.toEqual([]);
 });
 it('distinguishes reading the existing contract from issuing one or reading another party’s order', async () => {
   const { ref, business, sources, grade } = await sample();
   const evidenceRef = ref('contract.subscription');
-  const order: FulfillmentStory = {
-    type: 'fulfillment_story',
+  const order = operationStory({
     title: '核对',
     id: 'lookup',
     contextRef: ref('context.content-subscription'),
@@ -652,27 +658,29 @@ it('distinguishes reading the existing contract from issuing one or reading anot
     steps: [
       {
         id: 'check',
-        operation: 'read',
+        kind: 'operation',
+        operation: { action: 'read', cardinality: 'one' },
         scope: 'own',
         activity: '核对',
-        evidenceRef,
+        objectRef: evidenceRef,
         actorRef: ref('role.subscriber'),
         targetRef: 'input.order',
       },
     ],
-  };
-  sources.fulfillmentStories.push(order);
+  });
+  sources.push(order);
   business.inputs.order = evidenceRef;
-  business.scenes.push(
-    scene('fulfillment', order.id, { order: 'input.order' }),
-  );
+  business.scenes.push(scene(order.id, { order: 'input.order' }));
   expect(grade('orderLookup')).toEqual([]);
-  order.steps[0]!.actorRef = ref('role.publisher');
+  const step = order.scenes[0]!.steps[0]!;
+  if (step.kind !== 'operation') throw Error('Expected lookup');
+  step.actorRef = ref('role.publisher');
   expect(grade('orderLookup')).toMatchObject([{ verdict: 'fail' }]);
-  order.steps[0] = {
-    operation: 'issue',
+  order.scenes[0]!.steps[0] = {
+    kind: 'operation',
+    operation: { action: 'create' },
     id: 'check',
-    evidenceRef,
+    objectRef: evidenceRef,
     actorRef: ref('role.subscriber'),
     activity: '核对',
   };

@@ -3,8 +3,7 @@ import {
   executeSystemStorySceneSync,
   simulationRefs,
   storyExecutionPlan,
-  storySources,
-  StorySourceProjectionError,
+  storyExecutionIndex,
   type StoryExecutionPlan,
   type BusinessStoryStepContext,
   type BusinessStoryStepResult,
@@ -96,9 +95,9 @@ export function rehearseStory(
 ): StoryRehearsal {
   const { storyId, kind } = options;
   try {
-    set ??= storySources(model);
+    set ??= storyExecutionIndex(model).sources;
   } catch (error) {
-    if (!(error instanceof StorySourceProjectionError)) throw error;
+    if (!(error instanceof Error)) throw error;
     const result = emptyRehearsal(storyId);
     result.gaps.push({ code: 'story_unavailable', message: error.message });
     return result;
@@ -427,7 +426,7 @@ function graphReplay(
     for (const prerequisite of story.assembly?.prerequisites ?? []) {
       const domain = set.domainStories.find(({ id }) => id === prerequisite);
       if (!domain) continue; // Fulfillment prerequisites are part of the resolved lineage below.
-      const aggregate = model.domainStories?.find(
+      const aggregate = storyExecutionIndex(model).domainStories.find(
         ({ id }) => id === prerequisite,
       );
       if (!aggregate)

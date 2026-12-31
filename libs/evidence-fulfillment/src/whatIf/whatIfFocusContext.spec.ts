@@ -6,7 +6,8 @@ import {
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -26,7 +27,7 @@ const focus = {
 
 function fixture() {
   const model = createProcurementModel();
-  model.stories.push(createPaymentStory());
+  model.stories.push(createPaymentSource());
   return model;
 }
 
@@ -47,9 +48,9 @@ describe('What-If focus context', () => {
         values: { product_code: 'SKU-1' },
       },
     ];
-    story.steps[0]!.basedOn.push('register');
+    issueScene(story).steps[0]!.basedOn.push('register');
     const receipt = model.entities.find(
-      ({ id }) => id === story.steps[2]!.workObjectRef,
+      ({ id }) => id === issueScene(story).steps[2]!.objectRef,
     )!;
     receipt.attributes!.find(
       ({ name }) => name === 'paid_minor_units',
@@ -151,7 +152,8 @@ describe('What-If focus context', () => {
               : [],
           structuralBreach: {
             kind: category,
-            deadline: document.stories[0]!.steps[1]!.values.expired_at,
+            deadline: issueScene(document.stories[0]!).steps[1]!.values
+              .expired_at,
             expectedItems: [
               { id: receipt.id, label: receipt.label, kind: 'confirmation' },
               { label: '银行回单', kind: 'proof' },
@@ -177,24 +179,30 @@ describe('What-If focus context', () => {
     (copies) => {
       const model = fixture();
       const payment = model.stories[0]!;
-      const receipt = payment.steps[2]!;
+      const scene = issueScene(payment);
+      const receipt = scene.steps[2]!;
       model.stories.push(
         {
           ...payment,
           id: 'production',
           prerequisites: [{ storyId: payment.id, alias: 'materials' }],
-          steps: [
+          scenes: [
             {
-              ...payment.steps[1]!,
-              id: 'consume',
-              sequence: 1,
-              basedOn: ['materials#confirm'],
-            },
-            {
-              ...receipt,
-              id: 'finish',
-              sequence: 2,
-              basedOn: ['consume', 'materials#confirm'],
+              ...scene,
+              steps: [
+                {
+                  ...scene.steps[1]!,
+                  id: 'consume',
+                  sequence: 1,
+                  basedOn: ['materials#confirm'],
+                },
+                {
+                  ...receipt,
+                  id: 'finish',
+                  sequence: 2,
+                  basedOn: ['consume', 'materials#confirm'],
+                },
+              ],
             },
           ],
         },
@@ -205,7 +213,14 @@ describe('What-If focus context', () => {
             storyId: 'production',
             alias: `batch-${index}`,
           })),
-          steps: [],
+          scenes: [
+            {
+              ...scene,
+              steps: [
+                { ...scene.steps[0]!, id: 'assemble', values: { quantity: 1 } },
+              ],
+            },
+          ],
         },
       );
       upsertStoryComposition(model, {
@@ -238,9 +253,7 @@ describe('What-If focus context', () => {
         });
         expect(context.verdict).toMatchObject({
           breached: true,
-          attempts: [
-            { entityRef: receipt.workObjectRef, ok: false, status: 422 },
-          ],
+          attempts: [{ entityRef: receipt.objectRef, ok: false, status: 422 }],
           ruleOutcomes: [{ kind: 'completion', result: false }],
         });
         expect(blockedRefs(context)).toEqual([
@@ -265,16 +278,16 @@ describe('What-If focus context', () => {
 
   it('passes the rejected confirmation and its failing rule to the agent', () => {
     const model = fixture();
-    const receipt = model.stories[0]!.steps[2]!;
+    const receipt = issueScene(model.stories[0]!).steps[2]!;
     model.entities
-      .find(({ id }) => id === receipt.workObjectRef)!
+      .find(({ id }) => id === receipt.objectRef)!
       .attributes!.find(({ name }) => name === 'paid_minor_units')!.required =
       false;
     model.rules.push({
       ...fixtureRuleOfKind(model.rules[0], 'completion'),
       id: 'rule.reject-late-confirmation',
       kind: 'precondition',
-      trigger: { event: 'before_emit', subjectRef: receipt.workObjectRef },
+      trigger: { event: 'before_emit', subjectRef: receipt.objectRef },
       bindings: {
         request: { ref: focus.entityId },
         asOf: { type: 'timestamp' },
@@ -287,7 +300,7 @@ describe('What-If focus context', () => {
     });
     expect(context.verdict?.attempts).toEqual([
       expect.objectContaining({
-        entityRef: receipt.workObjectRef,
+        entityRef: receipt.objectRef,
         ok: false,
         status: 409,
         code: 'guard.rejected',
@@ -370,7 +383,7 @@ describe('What-If focus context', () => {
           attribute: 'quantity',
         },
       });
-    model.stories[0]!.steps.find(
+    issueScene(model.stories[0]!).steps.find(
       ({ id }) => id === focus.stepId,
     )!.values.agreed_quantity = 3;
     const handoffRef = '713ff367-72b2-4db8-b4bc-1599d2cf42a1';

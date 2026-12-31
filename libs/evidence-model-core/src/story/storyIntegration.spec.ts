@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { readModelRoot } from '../../tests/support/modelRoot.js';
+import { issueScene } from '../testing/modelFixture.js';
 import {
   buildFmCheckReport,
   projectModelStories,
@@ -40,11 +41,12 @@ describe('M1 trace to M2 story integration', () => {
     }).projections;
     const withoutNarration = {
       ...document,
-      stories: document.stories.map((story) => ({
-        ...story,
-        steps: story.steps.map((step) => ({ ...step, narration: undefined })),
-      })),
+      stories: structuredClone(document.stories),
     };
+    for (const story of withoutNarration.stories)
+      for (const scene of story.scenes)
+        for (const step of scene.steps)
+          if ('narration' in step) delete step.narration;
     const baseline = projectModelStories(withoutNarration, {
       strict: true,
       allFlows: true,
@@ -127,7 +129,11 @@ describe('M1 trace to M2 story integration', () => {
           );
         }
       }
-      const step = model.stories[0]!.steps[0]!;
+      const first = flows[0]!.steps[0]!;
+      const story = model.stories.find(({ id }) => id === first.storyId)!;
+      const step = issueScene(story).steps.find(
+        ({ id }) => id === first.stepId,
+      )!;
       step.narration = '采购双方以本次业务凭证作为后续协作依据。';
       const related = resolveStoryTraces(model, report)[0]!;
       expect(

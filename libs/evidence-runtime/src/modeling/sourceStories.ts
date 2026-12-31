@@ -1,7 +1,6 @@
 import {
-  authoredStories,
   storyExecutionPlans,
-  storySources,
+  storyExecutionIndex,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
 import type {
@@ -42,7 +41,7 @@ export class SourceStories {
   private authoredById?: Map<string, Story>;
 
   constructor(private readonly doc: DomainModelDocument) {
-    this.set = storySources(doc);
+    this.set = storyExecutionIndex(doc).sources;
     this.plans = storyExecutionPlans(doc, this.set);
     for (const plan of this.plans)
       this.byId.set(
@@ -53,7 +52,7 @@ export class SourceStories {
 
   authored(id: string) {
     this.authoredById ??= new Map(
-      authoredStories(this.doc).map((story) => [story.id, story]),
+      this.doc.stories.map((story) => [story.id, story]),
     );
     return this.authoredById.get(id);
   }

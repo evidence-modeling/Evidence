@@ -3,6 +3,7 @@ import { current, produce } from 'immer';
 import {
   assertValidDomainModel,
   isGeneratedStoryComposition,
+  storyExecutionIndex,
   storyTarget,
   storyCompositions,
 } from '@evidence/model-core';
@@ -68,7 +69,9 @@ function implicitUsers(
 
 function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   const { id } = rename.source;
-  if (draft.storyCatalog?.generated.includes(id))
+  const { generated, readStories, businessStories, domainStories } =
+    storyExecutionIndex(draft);
+  if (generated.includes(id))
     throw new ModelMutationError(
       'flowRename.generatedSource',
       '请重命名原故事，而不是生成的步骤组。',
@@ -76,10 +79,10 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   const stories = readCatalog(draft);
   const index = stories.findIndex((s) => s.id === id);
   const source = stories[index];
-  const read = draft.readStories.find((s) => s.id === id);
-  const kind = draft.businessStories?.some((s) => s.id === id)
+  const read = readStories.find((s) => s.id === id);
+  const kind = businessStories.some((s) => s.id === id)
     ? 'journey'
-    : draft.domainStories?.some((s) => s.id === id)
+    : domainStories.some((s) => s.id === id)
       ? 'domain_story'
       : read && !read.fulfillmentStoryRef
         ? 'read_story'
@@ -115,7 +118,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       object[field] = after;
     });
   }
-  change(source, field, ['storyCatalog', 'sources', index], newValue);
+  change(source, field, ['stories', index], newValue);
 
   // Resolve all names against the original graph before applying any writes.
   function commitMigration() {
@@ -138,25 +141,15 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       first.title === source.title &&
       first.steps.every((s) => s.kind === 'operation')
     )
-      change(
-        first,
-        'title',
-        ['storyCatalog', 'sources', index, 'scenes', 0],
-        newValue,
-      );
-    for (const business of draft.businessStories ?? []) {
+      change(first, 'title', ['stories', index, 'scenes', 0], newValue);
+    for (const business of businessStories) {
       if (!isGeneratedStoryComposition(draft, business)) continue;
       const i = stories.findIndex((s) => s.id === business.id);
       for (const [j, scene] of stories[i]!.scenes.entries())
         if (
           scene.steps.some((s) => s.kind === 'reference' && s.storyRef === id)
         )
-          change(
-            scene,
-            'title',
-            ['storyCatalog', 'sources', i, 'scenes', j],
-            newValue,
-          );
+          change(scene, 'title', ['stories', i, 'scenes', j], newValue);
     }
     return commitMigration();
   }
@@ -167,13 +160,10 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     draft.relationships,
     draft.rules,
     draft.stories,
-    draft.domainStories,
-    draft.businessStories,
-    draft.readStories,
     draft.assumptions,
     draft.disputes,
   ].some((records) => records?.some((item) => item.id === newId));
-  if (occupied)
+  if (occupied || generated.includes(newId))
     throw new ModelMutationError(
       'flowRename.idTaken',
       `目标 ID「${newId}」已被模型中的对象使用。`,
@@ -205,7 +195,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
 
   const referenceUsers = implicitUsers(stories, id);
   for (const [i, story] of stories.entries()) {
-    const path = ['storyCatalog', 'sources', i];
+    const path = ['stories', i];
     for (const [j, edge] of (story.prerequisites ?? []).entries())
       direct(edge, 'storyId', [...path, 'prerequisites', j]);
     if (story.forkedFrom)
@@ -324,7 +314,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   for (const [i, business] of stories.entries()) {
     const assembly = business.composition;
     if (!assembly) continue;
-    const path = ['storyCatalog', 'sources', i, 'composition'];
+    const path = ['stories', i, 'composition'];
     if (kind === 'domain_story' && assembly.prerequisites) {
       for (const [j] of assembly.prerequisites.entries())
         direct(assembly.prerequisites, j, [...path, 'prerequisites']);

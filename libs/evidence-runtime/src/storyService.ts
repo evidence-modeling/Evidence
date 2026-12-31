@@ -3,7 +3,7 @@ import {
   previewJourneyStep,
   storyExecutionPlan,
   storyScenarioStep,
-  storySources,
+  storyExecutionIndex,
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import {
@@ -21,7 +21,7 @@ import {
   readWorkspaceConfig,
   resolveWorkspaceConfig,
 } from '@evidence/model-io';
-import type { DomainModelDocument, StorySet } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import { sceneSimulation, simulationOptions } from './sceneSimulation.js';
 
 /** Strict consumers (simulation, MCP) must not use draft delivery results. */
@@ -29,13 +29,7 @@ export function storyReadinessFor(
   rootPath: string,
   model: DomainModelDocument,
 ) {
-  if (
-    (!model.stories.length &&
-      !model.domainStories?.length &&
-      !model.readStories.length &&
-      !model.businessStories?.length) ||
-    !strictValidateDomainModel(model).valid
-  )
+  if (!model.stories.length || !strictValidateDomainModel(model).valid)
     return [];
   const config = resolveWorkspaceConfig(readWorkspaceConfig(rootPath));
   const delivery = buildDelivery(model, config.delivery, () => false);
@@ -120,11 +114,9 @@ export class StoryReader {
     const index = createStoryIndex(document);
     this.index = index;
     this.read = recent(12, (flowId: string) => index.read(flowId));
-    let set: StorySet | undefined;
-    const sources = () => (set ??= storySources(document));
-    this.sources = sources;
+    this.sources = storyExecutionIndex(document).sources;
     const planFor = recent(12, (flowId: string) =>
-      storyExecutionPlan(document, flowId, sources()),
+      storyExecutionPlan(document, flowId, this.sources),
     );
     this.plan = planFor;
     const project = storyScenarioStep(index.graph, index.flows);
@@ -160,7 +152,7 @@ export class StoryReader {
         const baseline = rehearsePlan(
           document,
           { ...options, through: row.ref },
-          sources(),
+          this.sources,
           plan,
         );
         return {
@@ -172,7 +164,7 @@ export class StoryReader {
       }
       const { observed, issued, scene } = sceneSimulation(
         document,
-        sources(),
+        this.sources,
         plan,
         options,
         row.ref,
@@ -251,7 +243,7 @@ export class StoryReader {
           ...simulationOptions(this.root, document, plan),
           omit: [trigger.stepRef],
         },
-        this.sources(),
+        this.sources,
         plan,
       );
       return { triggers, evaluation: { trigger, ...replay, ruleOutcomes: [] } };

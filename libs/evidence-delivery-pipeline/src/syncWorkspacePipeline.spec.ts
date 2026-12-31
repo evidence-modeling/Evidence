@@ -9,7 +9,8 @@ import { requireDefaultProduct } from '@evidence/acceptance-compiler/products';
 import {
   createCatalogModel,
   createProcurementModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
 } from '@evidence/model-core/testing';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
@@ -80,7 +81,7 @@ it('refuses to clear a complete foreign implementation tree during no-story auto
     document.manifest.id = 'local-model';
     const workspace = await initializeWorkspace(root, document);
     const foreign = createProcurementModel();
-    foreign.stories.push(createPaymentStory());
+    foreign.stories.push(createPaymentSource());
     const output = await planWorkspaceDeliverables(workspace, foreign, {
       tests: true,
     });
@@ -134,7 +135,7 @@ it('keeps the acceptance plan when only domain stories remain', async () => {
     } = await readAcceptanceSuite(workspace.acceptance);
     expect(
       flows.filter(({ origin }) => origin === 'authored').map(({ id }) => id),
-    ).toEqual(document.domainStories!.map(({ id }) => id));
+    ).toEqual(document.stories.map(({ id }) => id));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -144,7 +145,7 @@ it('preserves the prior OpenAPI and acceptance together when a branch has a stru
   const root = await mkdtemp(path.join(tmpdir(), 'evidence-branch-autosync-'));
   try {
     const document = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     document.stories = [story];
     const workspace = await initializeWorkspace(root, document);
     const inputs = readWorkspaceDeliverableInputs(workspace);
@@ -174,7 +175,7 @@ it('preserves the prior OpenAPI and acceptance together when a branch has a stru
     await rm(workspace.workflows, { recursive: true });
     const draft = structuredClone(document);
     const request = draft.entities.find(
-      ({ id }) => id === story.steps[1]!.workObjectRef,
+      ({ id }) => id === issueScene(story).steps[1]!.objectRef,
     )!;
     const broken = 'eae2308c-2701-4eba-9123-45cdc2f80fbe';
     draft.entities.push({

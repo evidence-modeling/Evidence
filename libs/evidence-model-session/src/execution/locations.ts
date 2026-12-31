@@ -1,4 +1,4 @@
-import { buildStoryDependencyGraph } from '@evidence/model-core';
+import { storyDependents } from '../session/storySnapshot.js';
 import type {
   CommandOrigin,
   PlanDiagnostic,
@@ -10,7 +10,9 @@ import {
   type Story,
 } from '@evidence/schema';
 
-const stepIndex = (path: string) => /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
+// Validation emits bracket paths; Zod reports dot paths for editable sources.
+const sourceStep =
+  /\.scenes(?:\.|\[)(\d+)\]?\.steps(?:\.|\[)(\d+)\]?(?:\.(.*))?$/u;
 
 /** Retain the origin of each final object and step, including delayed work. */
 export class CommandLocations {
@@ -21,12 +23,7 @@ export class CommandLocations {
   >();
   private readonly stepPositions = new Map<
     string,
-    {
-      source: (CommandOrigin | undefined)[];
-      sceneOffsets?: number[];
-      issues?: (CommandOrigin | undefined)[];
-      queries?: (CommandOrigin | undefined)[];
-    }
+    (CommandOrigin | undefined)[][]
   >();
   constructor(public at: CommandOrigin) {}
   locateSource(
@@ -39,59 +36,16 @@ export class CommandLocations {
       this.stepPositions.delete(story.id);
       return;
     }
-    // Authored steps, issued evidence and queries use separate index spaces.
-    const source: (CommandOrigin | undefined)[] = [];
-    const issues: (CommandOrigin | undefined)[] = [];
-    const queries: (CommandOrigin | undefined)[] = [];
-    const sceneOffsets: number[] = [];
-    for (const scene of story.scenes) {
-      sceneOffsets.push(source.length);
-      for (const step of scene.steps) {
-        const at =
-          typeof step.id === 'string'
-            ? origins[canonicalStepRef(story.id, step.id)]
-            : undefined;
-        source.push(at);
-        if (step.kind === 'operation')
-          (step.operation?.action === 'read' ? queries : issues).push(at);
-      }
-    }
-    this.stepPositions.set(story.id, { source, issues, queries, sceneOffsets });
-  }
-
-  private readonly inlineOwners = new Map<
-    string,
-    { id: string; title: string }
-  >();
-  locateGenerated(
-    document: DomainModelDocument,
-    origins?: Record<string, CommandOrigin>,
-  ) {
-    if (!document.storyCatalog?.generated.length) return;
-    const generated = new Set(document.storyCatalog.generated);
-    const originals = new Map(
-      document.storyCatalog.sources.map((s) => [s.id, s]),
+    this.stepPositions.set(
+      story.id,
+      story.scenes.map(({ steps }) =>
+        steps.map(({ id }) =>
+          typeof id === 'string'
+            ? origins[canonicalStepRef(story.id, id)]
+            : undefined,
+        ),
+      ),
     );
-    for (const { id, title, scenes } of document.businessStories ?? []) {
-      const at = this.positions.get(id);
-      const source = originals.get(id);
-      if (!at || !source) continue;
-      const steps = new Map(
-        source.scenes.flatMap((s) => s.steps).map((step) => [step.id, step]),
-      );
-      for (const scene of scenes) {
-        if (scene.kind === 'narrative' || !generated.has(scene.storyRef))
-          continue;
-        const step = steps.get(scene.id);
-        if (!step) continue;
-        if (step.kind === 'operation')
-          this.inlineOwners.set(scene.storyRef, { id, title });
-        this.positions.set(
-          scene.storyRef,
-          origins?.[canonicalStepRef(id, scene.id)] ?? at,
-        );
-      }
-    }
   }
 
   readonly record = (id: string) => {
@@ -111,42 +65,20 @@ export class CommandLocations {
     }
     if (!removed) return;
     for (const story of document.stories) removed.delete(story.id);
-    for (const business of document.businessStories ?? [])
-      if (business.assembly) removed.delete(business.id);
     if (!removed.size) return;
-    // The dependency graph includes missing nodes; Map iteration visits newly
-    // affected descendants too, without recursively walking long lineages.
-    const causes = removed;
-    const graph = buildStoryDependencyGraph(document.stories);
-    for (const [id, at] of causes)
-      if (graph.hasNode(id))
-        graph.forEachOutNeighbor(id, (child) => {
-          if (!causes.has(child)) causes.set(child, at);
-        });
-    for (const [id, at] of causes)
+    // Each newly reached dependent can in turn be a dependency. Map iteration
+    // includes appended entries without recursively walking long lineages.
+    const users = storyDependents(document);
+    for (const [id, at] of removed)
+      for (const child of users.get(id) ?? [])
+        if (!removed.has(child)) removed.set(child, at);
+    for (const [id, at] of removed)
       if (!this.positions.has(id)) this.positions.set(id, at);
     const inherit = (owner: string, field: string, ref: string | undefined) => {
       if (!ref || this.positions.has(owner)) return;
-      const at = causes.get(ref);
+      const at = removed.get(ref);
       if (at) (this.dependencies ??= new Map()).set(`${owner}:${field}`, at);
     };
-    for (const { id, assembly, scenes } of document.businessStories ?? []) {
-      for (const [i, scene] of scenes.entries())
-        if (scene.kind !== 'narrative')
-          inherit(id, `scenes[${i}]`, scene.storyRef);
-      if (!assembly) continue;
-      inherit(id, 'assembly.rootStoryRef', assembly.rootStoryRef);
-      for (const [i, ref] of (assembly.prerequisites ?? []).entries())
-        inherit(id, `assembly.prerequisites[${i}]`, ref);
-      for (const field of ['prerequisiteBindings', 'roleBindings'] as const)
-        for (const [i, binding] of (assembly[field] ?? []).entries())
-          inherit(id, `assembly.${field}[${i}]`, binding.providerStoryId);
-      const at = this.dependencies?.get(`${id}:assembly.rootStoryRef`);
-      if (at) causes.set(id, at);
-    }
-    for (const read of document.readStories)
-      for (const [i, edge] of (read.prerequisites ?? []).entries())
-        inherit(read.id, `prerequisites[${i}]`, edge.storyId);
     for (const item of document.assumptions ?? [])
       for (const [i, target] of item.targetRefs.entries())
         inherit(item.id, `targetRefs[${i}]`, target.storyId);
@@ -163,9 +95,7 @@ export class CommandLocations {
   private dependencies?: Map<string, CommandOrigin>;
   private dependency(objectId: string, path: string) {
     if (!this.dependencies) return;
-    const [, field, binding] = path.split('.', 3);
-    const key = field === 'assembly' ? `assembly.${binding}` : field;
-    return this.dependencies.get(`${objectId}:${key}`);
+    return this.dependencies.get(`${objectId}:${path.split('.', 2)[1]}`);
   }
 
   locateStoryInput(
@@ -173,25 +103,23 @@ export class CommandLocations {
     objectId: string | undefined,
     path: string,
   ) {
+    const location = sourceStep.exec(path);
+    if (!location?.[3]?.startsWith('values.')) return;
     const story = document.stories.find(({ id }) => id === objectId);
-    const index = stepIndex(path);
-    const step = index === undefined ? undefined : story?.steps[Number(index)];
-    const values = path.indexOf('.values.');
-    if (!story || !step || values < 0) return;
-    const name = path.slice(values + '.values.'.length);
-    const entity = document.entities.find(
-      ({ id }) => id === step.workObjectRef,
-    );
+    const step = story?.scenes[Number(location[1])]?.steps[Number(location[2])];
+    if (!story || step?.kind !== 'operation') return;
+    const name = location[3].slice('values.'.length);
+    const entity = document.entities.find(({ id }) => id === step.objectRef);
     const field = entity?.attributes?.find((input) => input.name === name);
     // Copy only the needed scalars before Immer revokes the draft.
-    const owner = this.inlineOwners.get(story.id) ?? story;
     this.storyInputs.set(path, {
-      storyId: owner.id,
+      storyId: story.id,
       stepId: step.id,
-      title: owner.title,
+      title: story.title,
       activity: step.activity,
       simulation:
-        step.provenance === 'simulation' || story.provenance === 'simulation',
+        ('provenance' in step && step.provenance === 'simulation') ||
+        story.provenance === 'simulation',
       field: field
         ? {
             name,
@@ -205,20 +133,12 @@ export class CommandLocations {
 
   origin(objectId: string | undefined, path: string) {
     if (!objectId) return this.at;
-    const scene = /\.scenes(?:\.|\[)(\d+)/u.exec(path)?.[1];
-    const nested = scene !== undefined && path.startsWith('upsert.');
-    const step = stepIndex(path) ?? (nested ? undefined : scene);
-    const positions = this.stepPositions.get(objectId);
-    const offset = nested ? (positions?.sceneOffsets?.[Number(scene)] ?? 0) : 0;
-    const indexed = path.startsWith('stories[')
-      ? positions?.issues
-      : path.startsWith('readStories[')
-        ? positions?.queries
-        : undefined;
-    const authored =
-      step === undefined
-        ? undefined
-        : (indexed ?? positions?.source)?.[offset + Number(step)];
+    const location = sourceStep.exec(path);
+    const authored = location
+      ? this.stepPositions.get(objectId)?.[Number(location[1])]?.[
+          Number(location[2])
+        ]
+      : undefined;
     return (
       authored ??
       this.positions.get(objectId) ??

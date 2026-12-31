@@ -1,12 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
-  authoredStories,
   createDomainGraph,
   decideParticipantRead,
   extractRuleAttributeAccesses,
   resolveStory,
-  storySources,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
@@ -136,10 +135,8 @@ export function draftExpectation(
   | undefined {
   if (['quotation', 'publishOffer', 'grantAccess'].includes(check.scenario))
     return;
-  const existing = new Set(authoredStories(before).map((s) => s.id));
-  const added = roots(
-    authoredStories(document).filter((s) => !existing.has(s.id)),
-  );
+  const existing = new Set(before.stories.map((s) => s.id));
+  const added = roots(document.stories.filter((s) => !existing.has(s.id)));
   if (added.length !== 1) return;
   const [story] = added;
   if (story.provenance !== 'simulation') return;
@@ -175,7 +172,7 @@ export function storyBoundaryFindings(
     findings.push({ verdict, reason: `${check.scenario}: ${reason}` });
   };
 
-  const saved = storySources(document);
+  const { sources: saved } = storyExecutionIndex(document);
   const additions = <T extends { id: string }>(original: T[], current: T[]) => {
     const prior = new Map(original.map((item) => [item.id, item]));
     const added = current.filter(({ id }) => !prior.has(id));
@@ -189,9 +186,7 @@ export function storyBoundaryFindings(
       report('existing model or story was changed');
     return added;
   };
-  const stories = roots(
-    additions(authoredStories(before), authoredStories(document)),
-  );
+  const stories = roots(additions(before.stories, document.stories));
   const entities = additions(before.entities, document.entities);
   const rules = additions(before.rules, document.rules);
   const edges = additions(before.relationships, document.relationships);

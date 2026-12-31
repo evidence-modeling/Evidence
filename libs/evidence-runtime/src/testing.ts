@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import { cpSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readModelDirectory } from '@evidence/model-io';
@@ -15,7 +16,9 @@ export async function copyPaymentGuardModel(model: string) {
     { recursive: true },
   );
   const { document, issues } = await readModelDirectory(model);
-  const story = document.stories.find(({ id }) => id === 'payment');
+  const story = storyExecutionIndex(document).issueStories.find(
+    ({ id }) => id === 'payment',
+  );
   const request = story?.steps.find(({ id }) => id === 'requested');
   if (issues.length || !story || !request)
     throw new Error('Missing payment request in test fixture');

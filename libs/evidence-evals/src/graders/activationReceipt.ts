@@ -1,6 +1,7 @@
 import { analyzeCelExpression } from '@evidence/cel';
 import {
   createDomainGraph,
+  storyExecutionIndex,
   resolveStory,
   type DomainGraph,
   type ResolvedStoryStep,
@@ -139,7 +140,7 @@ export function activationReceiptFindings(
   const graph = createDomainGraph(document);
   const findings: ReplayFinding[] = [];
   let found = false;
-  for (const story of document.stories) {
+  for (const story of storyExecutionIndex(document).issueStories) {
     if (story.kind !== 'primary') continue;
     try {
       const main = resolveStory(document, story.id);

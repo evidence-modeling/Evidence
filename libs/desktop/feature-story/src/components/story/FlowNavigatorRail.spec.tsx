@@ -15,6 +15,7 @@ import {
 import {
   createDomainGraph,
   createWorkspaceSearchRecords,
+  storyExecutionIndex,
   type FlowPrefixProgress,
 } from '@evidence/model-core';
 import { buildStorySearchIndex } from '../../model/storySearch';
@@ -31,7 +32,7 @@ function showFilters() {
 describe('FlowNavigatorRail', () => {
   it('shows branches at their resolved parent sequences and dispatches flow, preview and step selections', () => {
     const doc = createDesktopStoryFixture();
-    const main = doc.stories[0]!;
+    const main = storyExecutionIndex(doc).issueStories[0]!;
     const branch: DomainStoryAST = {
       ...main,
       id: 'late',
@@ -40,7 +41,6 @@ describe('FlowNavigatorRail', () => {
       forkedFrom: { storyId: main.id, stepId: 'step-2' },
       steps: [{ ...main.steps[2]!, activity: '赔付' }],
     };
-    doc.stories = [branch, main];
     const onSelectFlow = vi.fn(),
       onPreviewStep = vi.fn();
     const refundFlow = flowReviewPreview().storyFlows.find(
@@ -48,7 +48,7 @@ describe('FlowNavigatorRail', () => {
     )!;
     const props = {
       engineering: true,
-      stories: doc.stories,
+      stories: [branch, main],
       selectedStoryId: null,
       onSelectFlow,
       onPreviewStep,
@@ -135,7 +135,7 @@ describe('FlowNavigatorRail', () => {
       fulfillmentStories: [],
     } satisfies StorySet;
     const common = {
-      stories: document.stories,
+      stories: storyExecutionIndex(document).issueStories,
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
@@ -152,7 +152,9 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('keeps keyboard navigation and groups cross-contract branches under their own context', async () => {
-    const [main] = createDesktopStoryFixture().stories;
+    const [main] = storyExecutionIndex(
+      createDesktopStoryFixture(),
+    ).issueStories;
     const branch = (
       id: string,
       parent: DomainStoryAST,
@@ -293,7 +295,8 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('filters unready short stories by route coverage or frontier without leaking a ready parent', () => {
-    const main = createDesktopStoryFixture().stories[0]!;
+    const main = storyExecutionIndex(createDesktopStoryFixture())
+      .issueStories[0]!;
     const preContract = {
       ...main,
       id: 'pre',
@@ -458,7 +461,7 @@ describe('FlowNavigatorRail', () => {
     };
     const props = {
       sources: { set, open: vi.fn() },
-      stories: doc.stories,
+      stories: storyExecutionIndex(doc).issueStories,
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
@@ -512,7 +515,7 @@ describe('FlowNavigatorRail', () => {
 
   it('places the active steps directly after their story and locates by step key', () => {
     const doc = createDesktopStoryFixture();
-    const main = doc.stories[0]!;
+    const main = storyExecutionIndex(doc).issueStories[0]!;
     const sibling = { ...main, id: 'another', title: '后续业务故事' };
     const trace = storyFlow(main.id);
     const onLocate = vi.fn();
@@ -672,7 +675,8 @@ describe('FlowNavigatorRail', () => {
   });
 
   function sourceNavigationFixture() {
-    const graph = createDesktopStoryFixture().stories[0]!;
+    const graph = storyExecutionIndex(createDesktopStoryFixture())
+      .issueStories[0]!;
     const set: StorySet = {
       businessStories: [
         {
@@ -1092,7 +1096,7 @@ describe('FlowNavigatorRail', () => {
 
   it('reveals steps vertically without moving the rail inline for a long step label', () => {
     const doc = createDesktopStoryFixture();
-    const story = doc.stories[0]!;
+    const story = storyExecutionIndex(doc).issueStories[0]!;
     const flow = storyFlow(story.id);
     const label = 'receipt'.repeat(70);
     const trace = {

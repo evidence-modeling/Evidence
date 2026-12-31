@@ -57,10 +57,7 @@ const { commitModelDirectory, readModelDirectory } = await import(
   './diskAdapter.ts'
 );
 const before = await readModelDirectory(root);
-const retiredSource = path.join(
-  root,
-  before.sourcePaths.get(before.document.stories[0].id),
-);
+const retiredSource = path.join(root, before.sourcePaths.get('payment'));
 const next = JSON.parse(fs.readFileSync(path.join(root, '.next.json'), 'utf8'));
 await commitModelDirectory(root, next, {
   expectedDigest: before.sourceDigest,

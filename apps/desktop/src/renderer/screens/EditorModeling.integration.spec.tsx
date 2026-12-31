@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
 import { canonicalStepRef, createEmptyDomainModel } from '@evidence/schema';
 import {
   installDesktopApi,
@@ -19,6 +20,7 @@ import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 import {
   commandPatch,
+  copyProcurementStory,
   readyCanvas,
   readyEngineeringCanvas,
   readyProject,
@@ -106,11 +108,9 @@ describe('modeling conversation', () => {
   it('restores only the matching step’s EML after navigation and requires a fresh preview', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
-    model.stories.push({
-      ...structuredClone(primary),
-      id: 'alternate',
-      title: '另一条采购故事',
-    });
+    model.stories.push(
+      copyProcurementStory(primary, 'alternate', '另一条采购故事'),
+    );
     const api = readyProject(model);
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
@@ -163,7 +163,7 @@ describe('modeling conversation', () => {
       mode: 'W',
       selection: {
         flowId: primary.id,
-        stepRef: canonicalStepRef(primary.id, primary.steps[1]!.id),
+        stepRef: canonicalStepRef(primary.id, issueScene(primary).steps[1]!.id),
       },
       action: { kind: 'eml', intent: 'preview', program },
     });
@@ -239,7 +239,7 @@ describe('modeling conversation', () => {
           review: {
             target: {
               kind: 'entity',
-              id: model.stories[0]!.steps[1]!.workObjectRef,
+              id: issueScene(model.stories[0]!).steps[1]!.objectRef,
             },
           },
         },
@@ -412,7 +412,7 @@ describe('modeling conversation', () => {
       mode: 'R',
       selection: {
         flowId: story.id,
-        stepRef: canonicalStepRef(story.id, story.steps[1]!.id),
+        stepRef: canonicalStepRef(story.id, issueScene(story).steps[1]!.id),
       },
       action: {
         kind: 'prompt',

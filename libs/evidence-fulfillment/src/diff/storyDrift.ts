@@ -4,6 +4,7 @@ import {
   type DomainStoryAST,
 } from '@evidence/schema';
 import {
+  storyExecutionIndex,
   storyLineageFixtures,
   strictValidateDomainModel,
   storyIssueLocation,
@@ -29,7 +30,7 @@ export interface StoryDriftItem {
 }
 
 type Report = (
-  story: DomainStoryAST,
+  story: Pick<DomainStoryAST, 'id' | 'title'>,
   stepId: string | undefined,
   reason: StoryDriftReason,
   summary: string,
@@ -55,7 +56,7 @@ function storyDiagnostics(model: DomainModelDocument) {
       issue.message,
     ]);
     const reason: StoryDriftReason =
-      field === 'workObjectRef'
+      field === 'objectRef' || field === 'workObjectRef'
         ? 'dangling_work_object'
         : field.startsWith('pathParameters.')
           ? 'missing_anchor_parameter'
@@ -86,6 +87,7 @@ function storyDiagnostics(model: DomainModelDocument) {
 
 function scanRemovedReferences(
   model: DomainModelDocument,
+  issueStories: readonly DomainStoryAST[],
   diff: ModelDiff,
   report: Report,
 ) {
@@ -113,14 +115,14 @@ function scanRemovedReferences(
   }
   if (!removedReferences.size) return;
   const facts = new Map(
-    model.stories.flatMap((story) =>
+    issueStories.flatMap((story) =>
       [...story.steps, ...(story.fixtures ?? [])].map(
         (fact) =>
           [canonicalStepRef(story.id, fact.id), fact.workObjectRef] as const,
       ),
     ),
   );
-  for (const story of model.stories) {
+  for (const story of issueStories) {
     for (const step of story.steps) {
       const removed = removedReferences.get(step.workObjectRef);
       if (!removed) continue;
@@ -146,6 +148,7 @@ function scanRemovedReferences(
 
 function scanChangedAnchors(
   model: DomainModelDocument,
+  issueStories: readonly DomainStoryAST[],
   before: DomainModelDocument,
   report: Report,
 ) {
@@ -169,8 +172,8 @@ function scanChangedAnchors(
       )
       .map((route) => [route.entityRef, route]),
   );
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
-  for (const story of model.stories) {
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
+  for (const story of issueStories) {
     let fixtures: Map<string, string> | undefined;
     for (const step of story.steps) {
       const anchor = anchors.get(step.workObjectRef);
@@ -256,17 +259,35 @@ export function detectStoryDrift(
           ),
         )),
   );
-  const diagnostics = (model: DomainModelDocument) => [
-    ...storyDiagnostics(model),
-    ...(checkRules ? derivationDiagnostics(model) : []),
-  ];
-  const historical = new Set(diagnostics(before).map((issue) => issue.key));
-  for (const issue of diagnostics(after)) {
+  const diagnostics = (model: DomainModelDocument) => {
+    const issues = storyDiagnostics(model);
+    let issueStories: DomainStoryAST[];
+    try {
+      issueStories = storyExecutionIndex(model).issueStories;
+    } catch (error) {
+      // A dangling authored target has a source diagnostic but no executable lineage.
+      if (!(error instanceof Error) || !issues.length) throw error;
+      return { issues };
+    }
+    return {
+      issueStories,
+      issues: checkRules
+        ? [...issues, ...derivationDiagnostics(model, issueStories)]
+        : issues,
+    };
+  };
+  const historical = new Set(
+    diagnostics(before).issues.map((issue) => issue.key),
+  );
+  const { issues, issueStories } = diagnostics(after);
+  for (const issue of issues) {
     if (!historical.has(issue.key))
       report(issue.story, issue.stepId, issue.reason, issue.summary);
   }
-  scanChangedAnchors(after, before, report);
-  scanRemovedReferences(after, changes, report);
+  if (issueStories) {
+    scanChangedAnchors(after, issueStories, before, report);
+    scanRemovedReferences(after, issueStories, changes, report);
+  }
   return [...groups.values()]
     .map(({ item, summaries }) => ({
       ...item,

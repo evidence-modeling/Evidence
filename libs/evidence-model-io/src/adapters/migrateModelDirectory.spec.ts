@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
   serializeDomainModel,
   storyCompositions,
+  storyExecutionIndex,
   storySources,
 } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
@@ -152,7 +153,8 @@ it('keeps the legacy reader explicit, previews without writes and restores the b
 async function writeHistoricalSources() {
   await rm(join(root, legacyPayment));
   await rm(join(root, legacyReview));
-  const story = createRehearsablePaymentModel().stories[0]!;
+  const story = storyExecutionIndex(createRehearsablePaymentModel())
+    .issueStories[0]!;
   const sign = story.steps[0]!;
   const confirm = story.steps[2]!;
   const branch = {
@@ -238,14 +240,15 @@ it('converts independent step, query and journey files without changing IDs, bin
   expect(result).toMatchObject({ status: 'migrated', issues: [] });
   const { document, issues, files } = await readModelDirectory(root);
   expect(issues).toEqual([]);
-  expect(document.stories).toEqual(
+  const { issueStories, readStories } = storyExecutionIndex(document);
+  expect(issueStories).toEqual(
     expect.arrayContaining([
       expect.objectContaining(story),
       expect.objectContaining(branch),
       expect.objectContaining(receipt),
     ]),
   );
-  expect(document.readStories).toMatchObject([query]);
+  expect(readStories).toMatchObject([query]);
   expect(storyCompositions(document)).toEqual([
     { ...journey, roleBindings: [] },
   ]);
@@ -261,6 +264,43 @@ it('converts independent step, query and journey files without changing IDs, bin
     issues: [],
   });
   expect(await readModelRootBytes(root)).toEqual(before);
+});
+
+it('migrates a legacy member address into an authored detail read without retaining a list parent', async () => {
+  const { story, query } = await writeHistoricalSources();
+  const [step] = query.steps;
+  const file = 'read-stories/query.json';
+  await writeFile(
+    join(root, file),
+    JSON.stringify({
+      ...query,
+      prerequisites: [{ storyId: story.id }],
+      steps: [{ ...step, sourceStepRef: 'payment#sign' }],
+    }),
+  );
+  const result = await migrateModelDirectory(root, {
+    historicalRoutes: () => [
+      {
+        id: 'route.read-from-payment',
+        method: 'GET',
+        entityRef: step!.targetEntityRef,
+        contextRef: query.primaryContextRef,
+        path: '/payments/{id}/contract',
+        responseShape: 'item',
+        parameterEntityRefs: {},
+      },
+    ],
+  });
+  expect(result).toMatchObject({ status: 'migrated', issues: [] });
+  const { document } = await readModelDirectory(root);
+  const operation = document.stories.find(({ id }) => id === query.id)!
+    .scenes[0]!.steps[0]!;
+  expect(operation).toMatchObject({
+    operation: { action: 'read', cardinality: 'one' },
+    readKind: 'contextual_detail',
+    targetRef: 'payment#sign',
+  });
+  expect(operation).not.toHaveProperty('parentRef');
 });
 
 it.each([

@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { diffDomainModels } from '@evidence/model-core';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -60,11 +61,12 @@ it('shows native contract findings and model navigation', () => {
 
 it('locates the changed step without marking a reordered JSON object as an edit', () => {
   const base = createProcurementModel();
-  const story = createPaymentStory();
-  story.steps[0]!.values = { quantity: 2, reference: 'A' };
+  const story = createPaymentSource();
+  const { steps } = issueScene(story);
+  steps[0]!.values = { quantity: 2, reference: 'A' };
   base.stories.push(story);
   const target = structuredClone(base);
-  const targetStory = target.stories[0]!;
+  const targetStory = issueScene(target.stories[0]!);
   targetStory.steps[0]!.values = { reference: 'A', quantity: 2 };
   targetStory.steps[1]!.activity = '重开';
 
@@ -75,7 +77,7 @@ it('locates the changed step without marking a reordered JSON object as an edit'
       ...projected,
       storyId: story.id,
       title: story.title,
-      steps: story.steps.slice(0, 2).map((step, index) => ({
+      steps: steps.slice(0, 2).map((step, index) => ({
         ...projected.steps[index]!,
         storyId: story.id,
         stepId: step.id,

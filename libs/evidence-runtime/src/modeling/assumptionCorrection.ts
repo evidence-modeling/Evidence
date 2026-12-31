@@ -11,7 +11,6 @@ import {
   isRuleClockBinding,
   type Assumption,
   type DomainModelDocument as Document,
-  type DomainStoryAST,
   type RuleAST,
   type Story,
 } from '@evidence/schema';
@@ -165,7 +164,6 @@ function reviewable(story: Story) {
       .filter((step) => step.kind === 'operation')
       .map((step) => ({
         ...step,
-        workObjectRef: step.objectRef,
         targetActorRef:
           'targetActorRef' in step ? step.targetActorRef : undefined,
         basedOn: ('basedOn' in step && step.basedOn) || [],
@@ -177,7 +175,7 @@ function reviewable(story: Story) {
   return { ...story, steps };
 }
 
-type ReviewStory = DomainStoryAST | ReturnType<typeof reviewable>;
+type ReviewStory = ReturnType<typeof reviewable>;
 type ReviewStep = ReviewStory['steps'][number];
 
 function stepFacts(step: ReviewStep) {
@@ -209,13 +207,8 @@ export function matchesAssumptionCorrection(
   const stories = new Map<string, ReviewStory>();
   const afterStories = new Map<string, ReviewStory>();
   for (const { base, target } of model.stories) {
-    if (base?.type === 'story')
-      stories.set(base.id, 'scenes' in base ? reviewable(base) : base);
-    if (target?.type === 'story')
-      afterStories.set(
-        target.id,
-        'scenes' in target ? reviewable(target) : target,
-      );
+    if (base) stories.set(base.id, reviewable(base));
+    if (target) afterStories.set(target.id, reviewable(target));
   }
   const declaredRules = new Set<string>();
   for (const { storyId, stepId, entityIds, ruleIds } of assumption.targetRefs) {
@@ -229,7 +222,7 @@ export function matchesAssumptionCorrection(
     for (const id of ruleIds ?? []) declaredRules.add(id);
     for (const step of stories.get(storyId)?.steps ?? []) {
       if (stepId && step.id !== stepId) continue;
-      entities.add(step.workObjectRef);
+      entities.add(step.objectRef);
       if (assumption.category === 'rights_direction') {
         entities.add(step.actorRef);
         if (step.targetActorRef) entities.add(step.targetActorRef);
@@ -291,7 +284,7 @@ export function matchesAssumptionCorrection(
         anchors.add(step.id);
       }
       if (!targeted && !linkedAddition) continue;
-      includeNew(step.workObjectRef);
+      includeNew(step.objectRef);
       includeNew(step.actorRef);
       if (step.targetActorRef) includeNew(step.targetActorRef);
     }
@@ -554,36 +547,29 @@ export function matchesAssumptionCorrection(
   ) => {
     if (
       !prior ||
-      (!clockSubjects.has(step.workObjectRef) && prior.asOf !== step.asOf)
+      (!clockSubjects.has(step.objectRef) && prior.asOf !== step.asOf)
     )
       return false;
     const { values, asOf: _asOf, ...fact } = step;
     const { values: previous, asOf: _previousTime, ...oldFact } = prior;
     return (
       equalJsonData(oldFact, fact) &&
-      sampleFieldsMatch(step.workObjectRef, previous, values)
+      sampleFieldsMatch(step.objectRef, previous, values)
     );
   };
-  for (const { id, base, target, fields, changeType } of model.stories) {
+  for (const { id, fields, changeType } of model.stories) {
     if (changeType === 'unchanged') continue;
-    if ((base && base.type !== 'story') || (target && target.type !== 'story'))
-      return false;
     const old = stories.get(id);
     const updated = afterStories.get(id);
     // Correcting one decision cannot silently add, remove or rebind calls or prose.
-    if (updated && 'scenes' in updated) {
+    if (updated) {
       const remaining = (story: Story) =>
         story.scenes.flatMap(({ id, title, steps }) =>
           steps
             .filter((step) => step.kind !== 'operation')
             .map((step) => ({ sectionId: id, title, step })),
         );
-      if (
-        !equalJsonData(
-          old && 'scenes' in old ? remaining(old) : [],
-          remaining(updated),
-        )
-      )
+      if (!equalJsonData(old ? remaining(old) : [], remaining(updated)))
         return false;
     }
     const scope = scopes.get(id);
@@ -598,10 +584,7 @@ export function matchesAssumptionCorrection(
     }
     if (
       !scopes.has(id) &&
-      fields.some(
-        (field) =>
-          field !== 'steps' && field !== 'scenes' && field !== 'fixtures',
-      )
+      fields.some((field) => field !== 'scenes' && field !== 'fixtures')
     )
       return false;
     const previous = new Map<string, ReviewStep>();

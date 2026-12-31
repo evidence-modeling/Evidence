@@ -1,6 +1,7 @@
 import {
   createProcurementModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
 } from '@evidence/model-core/testing';
 import {
   problemCategories,
@@ -15,26 +16,36 @@ import { releaseFilesOf } from './releaseFiles.js';
 
 function publicationModel() {
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   model.stories.push(story);
   const product = model.entities.find((e) => e.key === 'thing.product');
   if (!product || product.category !== 'participant')
     throw new Error('Missing product');
   product.access = [{ operation: 'list', scope: 'public' }];
-  model.readStories.push({
-    type: 'read_story',
+  model.stories.push({
+    type: 'story',
+    inputs: {},
     id: 'read.catalog',
     title: '查阅商品',
     origin: 'authored',
-    primaryContextRef: product.contextRef,
-    steps: [
+    contextRef: product.contextRef,
+    scenes: [
       {
-        id: 'list',
-        sequence: 1,
-        actorRef: story.steps[0]!.actorRef,
-        targetEntityRef: product.id,
-        scope: 'public',
-        readKind: 'top_level_collection',
+        id: 'main',
+        title: '查阅商品',
+        steps: [
+          {
+            id: 'list',
+            sequence: 1,
+            actorRef: issueScene(story).steps[0]!.actorRef,
+            kind: 'operation',
+            activity: 'list',
+            operation: { action: 'read', cardinality: 'many' },
+            objectRef: product.id,
+            scope: 'public',
+            readKind: 'top_level_collection',
+          },
+        ],
       },
     ],
   });
@@ -124,20 +135,20 @@ it.each([
 
 it('keeps denied domain reads out of anonymous discovery in a public context', () => {
   const model = publicationModel();
-  const story = model.readStories.find((s) => s.id === 'read.catalog')!;
-  story.steps[0]!.scope = 'authorized';
-  const product = model.entities.find(
-    (e) => e.id === story.steps[0]!.targetEntityRef,
-  );
+  const story = model.stories.find((s) => s.id === 'read.catalog')!;
+  const query = story.scenes[0]!.steps[0]!;
+  if (!('scope' in query)) throw new Error('Missing catalog query');
+  query.scope = 'authorized';
+  const product = model.entities.find((e) => e.id === query.objectRef);
   if (product?.category !== 'participant') throw new Error('Missing product');
   product.access = [
     {
       operation: 'list',
       scope: 'authorized',
-      roleRefs: [story.steps[0]!.actorRef],
+      roleRefs: [query.actorRef],
     },
   ];
-  story.steps[0]!.deniedActorRefs = [model.stories[0]!.steps[1]!.actorRef];
+  query.deniedActorRefs = [issueScene(model.stories[0]!).steps[1]!.actorRef];
   const { delivery } = workspaceConfigSchema.parse({
     delivery: { auth: { publicReadContexts: ['domain'] } },
   });
@@ -146,7 +157,7 @@ it('keeps denied domain reads out of anonymous discovery in a public context', (
     r.activatedByStories?.includes(story.id),
   )!;
   expect(route.requiresAuth).toBe(true);
-  expect(route.allowedPartyRoleRefs).toEqual([story.steps[0]!.actorRef]);
+  expect(route.allowedPartyRoleRefs).toEqual([query.actorRef]);
   const anonymous = interactionProjection(bundle).roles.find(
     (r) => r.roleRef === 'anonymous',
   );

@@ -35,6 +35,9 @@ export {
 } from './model/contextSlice.js';
 export {
   applyStorySources,
+  migrateExecutionStories,
+  storyExecutionIndex,
+  type StoryExecutionIndex,
   storySources,
   StorySourceProjectionError,
 } from './story/storySources.js';
@@ -42,8 +45,7 @@ export {
   applyStoryCatalog,
   authoredStories,
   compileStoryCatalog,
-  storyCatalog,
-  storyIndexMismatch,
+  migrateStorySet,
 } from './story/storyCatalog.js';
 export {
   isGeneratedStoryComposition,

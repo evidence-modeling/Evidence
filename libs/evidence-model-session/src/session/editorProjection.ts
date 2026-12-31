@@ -6,7 +6,10 @@ import {
 } from '@evidence/model-core';
 import { freeze } from 'immer';
 import { assertStorySnapshot } from './storySnapshot.js';
-import type { DomainModelDocument } from '@evidence/schema';
+import {
+  isDomainModelDocumentShape,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import type { ModelSessionEvent } from './types.js';
 import {
   type ModelSession,
@@ -139,6 +142,8 @@ export function createEditorProjection<Port extends EditorPort>(
     for (const checkpoint of snapshot.checkpoints) {
       if (
         checkpoint.storyFormat !== 2 ||
+        !isDomainModelDocumentShape(checkpoint.beforeDocument) ||
+        !isDomainModelDocumentShape(checkpoint.afterDocument) ||
         checkpoint.beforeDocument.manifest.storyFormat !== 2 ||
         checkpoint.afterDocument.manifest.storyFormat !== 2
       )

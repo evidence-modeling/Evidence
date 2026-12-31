@@ -1,31 +1,25 @@
 import { expect, it } from 'vitest';
+import { strictValidateDomainModel } from '../index.js';
 import {
-  applyStorySources,
-  storySources,
-  strictValidateDomainModel,
-} from '../index.js';
-import { createRehearsablePaymentModel } from '../testing/modelFixture.js';
+  createRehearsablePaymentModel,
+  issueScene,
+} from '../testing/modelFixture.js';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
-import type { BusinessStory, StorySet } from '@evidence/schema';
+import type { OperationStep, Story } from '@evidence/schema';
 
 function fixture() {
   const model = createRehearsablePaymentModel();
   const catalog = createCatalogModel();
   model.entities.push(...catalog.entities);
   model.relationships.push(...catalog.relationships);
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const [sign, request, confirm] = payment.steps;
-  if (
-    sign?.operation !== 'issue' ||
-    request?.operation !== 'issue' ||
-    confirm?.operation !== 'issue'
-  )
-    throw Error('Expected payment sequence');
-  const receipt = model.entities.find((e) => e.id === confirm.evidenceRef);
+  const payment = model.stories[0]!;
+  const { steps } = issueScene(payment);
+  const [sign, request, confirm] = steps;
+  if (!sign || !request || !confirm) throw Error('Expected payment sequence');
+  const receipt = model.entities.find((e) => e.id === confirm.objectRef);
   if (receipt?.category !== 'evidence') throw Error('Missing receipt');
   const { publisher, context, ops } = catalogIds;
-  const requestRef = request.evidenceRef;
+  const requestRef = request.objectRef;
   receipt.delivery = {
     requestRef,
     resourceRef: publisher,
@@ -33,100 +27,102 @@ function fixture() {
     resultUse: 'right',
     sharedUses: ['beneficiary', 'contract'],
   };
-  payment.steps.pop();
+  steps.pop();
   payment.inputs = { beneficiary: publisher };
   sign.uses = { beneficiary: 'input.beneficiary' };
-  const certification: StorySet['fulfillmentStories'][number] = {
-    type: 'fulfillment_story',
+  const certification: Story = {
+    type: 'story',
     id: 'certify',
     title: '确认',
     contextRef: payment.contextRef,
     inputs: { request: requestRef, right: publisher },
-    steps: [
+    scenes: [
       {
-        ...confirm,
-        sequence: 1,
-        basedOn: ['input.request'],
-        uses: { right: 'input.right' },
+        id: 'main',
+        title: '确认',
+        steps: [
+          {
+            ...confirm,
+            sequence: 1,
+            basedOn: ['input.request'],
+            uses: { right: 'input.right' },
+          },
+        ],
       },
     ],
   };
-  set.fulfillmentStories.push(certification);
-  set.domainStories.push({
+  const activate: OperationStep = {
+    kind: 'operation',
+    id: 'activate',
+    operation: { action: 'create' },
+    activity: '开通',
+    objectRef: publisher,
+    actorRef: ops,
+    uses: {
+      order: 'input.order',
+      beneficiary: 'input.beneficiary',
+      contract: 'input.contract',
+    },
+    asOf: '2026-01-01T00:15:00Z',
+    values: { status: 'active' },
+  };
+  const grantSteps: OperationStep[] = [activate];
+  model.stories.push(certification, {
     id: 'grant',
-    type: 'domain_story',
+    type: 'story',
     title: '开通',
     contextRef: context,
     rootEntityRef: publisher,
     inputs: {
       order: requestRef,
       beneficiary: publisher,
-      contract: sign.evidenceRef,
+      contract: sign.objectRef,
     },
-    steps: [
-      {
-        id: 'activate',
-        operation: 'create',
-        activity: '开通',
-        entityRef: publisher,
-        actorRef: ops,
-        uses: {
-          order: 'input.order',
-          beneficiary: 'input.beneficiary',
-          contract: 'input.contract',
-        },
-        asOf: '2026-01-01T00:15:00Z',
-        values: { status: 'active' },
-      },
-    ],
+    scenes: [{ id: 'main', title: '开通', steps: grantSteps }],
   });
-  const scenes: BusinessStory['scenes'] = [];
+  const scenes: Story['scenes'] = [];
   for (const id of ['a', 'b']) {
-    scenes.push(
-      {
-        kind: 'fulfillment',
-        id,
-        sectionId: id,
-        title: id,
-        storyRef: payment.id,
-        bindings: { beneficiary: `input.${id}` },
-      },
-      {
-        kind: 'domain',
-        id: `grant-${id}`,
-        sectionId: id,
-        title: id,
-        storyRef: 'grant',
-        bindings: {
-          order: `${id}#request`,
-          beneficiary: `input.${id}`,
-          contract: `${id}#sign`,
+    scenes.push({
+      id,
+      title: id,
+      steps: [
+        {
+          kind: 'reference',
+          id,
+          storyRef: payment.id,
+          bindings: { beneficiary: `input.${id}` },
         },
-      },
-    );
+        {
+          kind: 'reference',
+          id: `grant-${id}`,
+          storyRef: 'grant',
+          bindings: {
+            order: `${id}#request`,
+            beneficiary: `input.${id}`,
+            contract: `${id}#sign`,
+          },
+        },
+      ],
+    });
   }
   const bindings = { request: 'a#request', right: 'grant-a#activate' };
   scenes.push({
     id: 'receipt',
-    sectionId: 'receipt',
-    kind: 'fulfillment',
     title: '确认',
-    storyRef: 'certify',
-    bindings,
+    steps: [
+      { id: 'receipt', kind: 'reference', storyRef: 'certify', bindings },
+    ],
   });
-  set.businessStories.push({
+  model.stories.push({
     id: 'deliver',
-    type: 'business_story',
+    type: 'story',
     title: '交付',
     provenance: 'simulation',
     inputs: { a: publisher, b: publisher },
     scenes,
   });
-  const check = () => {
-    applyStorySources(model, set);
-    return strictValidateDomainModel(model).issues;
-  };
-  return { check, set, bindings, receipt, model, scenes };
+  const check = () => strictValidateDomainModel(model).issues;
+  return { check, activate, grantSteps, bindings, receipt, model, scenes };
 }
 
 it('accepts repeated templates and rejects another occurrence of the same request or delivered type', () => {
@@ -158,8 +154,8 @@ it('accepts repeated templates and rejects another occurrence of the same reques
 
 it('checks declared shared facts on the causal chain, without equating the beneficiary to the buyer', () => {
   const { scenes, check } = fixture();
-  const scene = scenes[1]!;
-  if (scene.kind !== 'domain') throw Error('Missing grant');
+  const scene = scenes[0]!.steps[1]!;
+  if (scene.kind !== 'reference') throw Error('Missing grant');
   scene.bindings.beneficiary = 'input.b';
   expect(check()).toContainEqual(
     expect.objectContaining({
@@ -167,9 +163,8 @@ it('checks declared shared facts on the causal chain, without equating the benef
     }),
   );
   scene.bindings.beneficiary = 'input.a';
-  scene.sectionId = 'delayed';
-  const last = scenes.splice(1, 1)[0]!;
-  scenes.splice(3, 0, last);
+  scenes[0]!.steps.pop();
+  scenes.splice(2, 0, { id: 'delayed', title: '延后开通', steps: [scene] });
   scene.bindings.contract = 'b#sign';
   expect(check()).toContainEqual(
     expect.objectContaining({ message: expect.stringContaining('contract') }),
@@ -177,16 +172,13 @@ it('checks declared shared facts on the causal chain, without equating the benef
 });
 
 it('accepts an update but rejects stale outputs after writing through an earlier alias', () => {
-  const { check, set, bindings } = fixture();
-  const grant = set.domainStories[0]!;
-  const first = grant.steps[0]!;
-  if (first.operation !== 'create') throw Error('Expected grant');
+  const { check, grantSteps, activate, bindings } = fixture();
   const update = {
-    ...first,
-    operation: 'update' as const,
-    targetRef: first.id,
+    ...activate,
+    operation: { action: 'update', mode: 'partial' } as const,
+    targetRef: activate.id,
   };
-  grant.steps.push({ ...update, id: 'adjust' }, { ...update, id: 'renew' });
+  grantSteps.push({ ...update, id: 'adjust' }, { ...update, id: 'renew' });
   bindings.right = 'grant-a#adjust';
   expect(check()).toContainEqual(
     expect.objectContaining({
@@ -199,7 +191,7 @@ it('accepts an update but rejects stale outputs after writing through an earlier
 });
 
 it('requires the designated invariant, valid delivery endpoints and chronological writes', () => {
-  const { check, receipt, set, model } = fixture();
+  const { check, receipt, activate, model } = fixture();
   receipt.delivery!.invariantRefs = ['rule.match'];
   expect(check()).toContainEqual(
     expect.objectContaining({
@@ -219,7 +211,7 @@ it('requires the designated invariant, valid delivery endpoints and chronologica
     resultType: 'bool',
   });
   expect(check()).toEqual([]);
-  set.domainStories[0]!.steps[0]!.asOf = '2026-01-01T01:00:00Z';
+  activate.asOf = '2026-01-01T01:00:00Z';
   expect(check()).toContainEqual(
     expect.objectContaining({ message: expect.stringContaining('precede') }),
   );

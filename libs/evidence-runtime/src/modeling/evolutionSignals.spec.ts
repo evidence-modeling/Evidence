@@ -1,4 +1,7 @@
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   isFulfillmentConfirmation,
   type RoleEntityAST,
@@ -22,11 +25,9 @@ const comparisonTarget = {
 it('grounds all five role kinds in selected work without turning a simulated receipt into an obligation', () => {
   const model = createRehearsablePaymentModel();
   const [base] = model.stories;
-  const [signed, request, confirm] = base!.steps;
-  const contextRef = base!.primaryContextRef!;
-  const receipt = model.entities.find(
-    ({ id }) => id === confirm!.workObjectRef,
-  );
+  const [signed, request, confirm] = issueScene(base!).steps;
+  const contextRef = base!.contextRef!;
+  const receipt = model.entities.find(({ id }) => id === confirm!.objectRef);
   if (!isFulfillmentConfirmation(receipt))
     throw Error('Expected the payment receipt');
   const role = (
@@ -103,7 +104,7 @@ it('grounds all five role kinds in selected work without turning a simulated rec
       id: 'relation.second-request',
       label: '确认请求',
       sourceRef: alternativeId,
-      targetRef: request!.workObjectRef,
+      targetRef: request!.objectRef,
     },
     {
       type: 'relationship',
@@ -142,7 +143,7 @@ it('grounds all five role kinds in selected work without turning a simulated rec
     bindings: {},
     trigger: {
       event: 'on_emit',
-      requestRef: request!.workObjectRef,
+      requestRef: request!.objectRef,
       subjectRef: alternativeId,
     },
   } satisfies RuleAST;
@@ -164,7 +165,7 @@ it('grounds all five role kinds in selected work without turning a simulated rec
           ({ key }) => key === 'evidence.bank-slip',
         )!.id,
       },
-      bindings: { request: { ref: request!.workObjectRef } },
+      bindings: { request: { ref: request!.objectRef } },
     },
   );
   for (let i = 0; i < 12; i++) {
@@ -178,7 +179,7 @@ it('grounds all five role kinds in selected work without turning a simulated rec
       kind: 'references',
       id: `relation.unchanged-${i}`,
       label: '常用结算',
-      sourceRef: signed!.workObjectRef,
+      sourceRef: signed!.objectRef,
       targetRef: id,
     });
   }
@@ -187,16 +188,21 @@ it('grounds all five role kinds in selected work without turning a simulated rec
     id: 'second',
     title: '另一笔付款',
     provenance: 'simulation',
-    steps: [
-      signed!,
+    scenes: [
       {
-        ...request!,
-        actorRef: request!.targetActorRef!,
-        targetActorRef: request!.actorRef,
-        asOf: '2026-01-01T00:01:00Z',
-        values: { ...request!.values, requested_minor_units: 400 },
+        ...issueScene(base!),
+        steps: [
+          signed!,
+          {
+            ...request!,
+            actorRef: request!.targetActorRef!,
+            targetActorRef: request!.actorRef,
+            asOf: '2026-01-01T00:01:00Z',
+            values: { ...request!.values, requested_minor_units: 400 },
+          },
+          { ...confirm!, objectRef: alternativeId },
+        ],
       },
-      { ...confirm!, workObjectRef: alternativeId },
     ],
   });
 
@@ -217,7 +223,7 @@ it('grounds all five role kinds in selected work without turning a simulated rec
         fulfillment: {
           request: expect.objectContaining({
             stepRef: 'second#request',
-            entityId: request!.workObjectRef,
+            entityId: request!.objectRef,
           }),
           completionRuleId: completion.id,
         },
@@ -302,10 +308,8 @@ it('grounds all five role kinds in selected work without turning a simulated rec
 it('keeps the selected occurrence difference beyond the general cap without borrowing conflicting findings', () => {
   const model = createRehearsablePaymentModel();
   const [base] = model.stories;
-  const [signed, request, confirm] = base!.steps;
-  const receipt = model.entities.find(
-    ({ id }) => id === confirm!.workObjectRef,
-  )!;
+  const [signed, request, confirm] = issueScene(base!).steps;
+  const receipt = model.entities.find(({ id }) => id === confirm!.objectRef)!;
   const fields = Array.from({ length: 20 }, (_, i) => `noise_${i}`);
   receipt.attributes!.push(
     ...fields.map((name) => ({
@@ -320,15 +324,20 @@ it('keeps the selected occurrence difference beyond the general cap without borr
     ...base!,
     id: 'second',
     title: '更多货品',
-    steps: [
-      { ...signed!, values: { ...signed!.values, quantity: 3 } },
-      request!,
+    scenes: [
       {
-        ...confirm!,
-        values: {
-          ...confirm!.values,
-          ...Object.fromEntries(fields.map((name) => [name, 1])),
-        },
+        ...issueScene(base!),
+        steps: [
+          { ...signed!, values: { ...signed!.values, quantity: 3 } },
+          request!,
+          {
+            ...confirm!,
+            values: {
+              ...confirm!.values,
+              ...Object.fromEntries(fields.map((name) => [name, 1])),
+            },
+          },
+        ],
       },
     ],
   });
@@ -408,7 +417,7 @@ it('binds a focused receiving confirmation even before a comparison exists', () 
 it('compares the exact focused receipt even when both traces repeat the same work object', () => {
   const model = createRehearsablePaymentModel();
   const [base] = model.stories;
-  const [sign, request, confirmation] = base!.steps;
+  const [sign, request, confirmation] = issueScene(base!).steps;
   const requestEnd = { ...request!, id: 'request-end', sequence: 4 };
   const confirmationEnd = {
     ...confirmation!,
@@ -416,20 +425,31 @@ it('compares the exact focused receipt even when both traces repeat the same wor
     sequence: 5,
     basedOn: [requestEnd.id],
   };
-  base!.steps = [sign!, request!, confirmation!, requestEnd, confirmationEnd];
+  issueScene(base!).steps = [
+    sign!,
+    request!,
+    confirmation!,
+    requestEnd,
+    confirmationEnd,
+  ];
   model.stories.push({
     ...base!,
     id: 'second',
     title: '首款和尾款的另一例',
-    steps: [
-      sign!,
-      request!,
-      { ...confirmation!, values: { paid_minor_units: 175 } },
-      requestEnd,
+    scenes: [
       {
-        ...confirmationEnd,
-        asOf: '2026-01-01T00:45:00Z',
-        values: { paid_minor_units: 225 },
+        ...issueScene(base!),
+        steps: [
+          sign!,
+          request!,
+          { ...confirmation!, values: { paid_minor_units: 175 } },
+          requestEnd,
+          {
+            ...confirmationEnd,
+            asOf: '2026-01-01T00:45:00Z',
+            values: { paid_minor_units: 225 },
+          },
+        ],
       },
     ],
   });
@@ -486,12 +506,12 @@ it('compares the exact focused receipt even when both traces repeat the same wor
 it('shows the selected request’s actual receipt and does not list completion paths before a receipt exists', () => {
   const model = createRehearsablePaymentModel();
   const [base] = model.stories;
-  const [sign, request, receipt] = base!.steps;
+  const [sign, request, receipt] = issueScene(base!).steps;
   model.stories.push({
     ...base!,
     id: 'second',
     title: '付款尚未确认',
-    steps: [sign!, request!],
+    scenes: [{ ...issueScene(base!), steps: [sign!, request!] }],
   });
   const review = resolveEvolutionContext(
     model,
@@ -509,7 +529,7 @@ it('shows the selected request’s actual receipt and does not list completion p
         request: expect.objectContaining({ stepRef: 'payment#request' }),
         receipt: expect.objectContaining({
           stepRef: 'payment#confirm',
-          entityId: receipt!.workObjectRef,
+          entityId: receipt!.objectRef,
         }),
         completionRuleId: 'rule.payment-completed',
       },

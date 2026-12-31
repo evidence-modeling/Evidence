@@ -7,14 +7,12 @@ import type { DomainModelDocument } from '@evidence/schema';
 function readDiagnostics(document: DomainModelDocument, knownDenials = false) {
   if (
     !knownDenials &&
-    !document.readStories.some((story) =>
-      story.steps.some((step) => step.deniedActorRefs?.length),
-    ) &&
-    !document.domainStories?.some((story) =>
-      story.steps.some((step) => step.deniedActorRefs?.length),
-    ) &&
     !document.stories.some((story) =>
-      story.steps.some((step) => step.deniedActorRefs?.length),
+      story.scenes.some((scene) =>
+        scene.steps.some(
+          (step) => step.kind === 'operation' && step.deniedActorRefs?.length,
+        ),
+      ),
     )
   )
     return undefined;
@@ -28,13 +26,10 @@ export function newReadRoleConflict(
   after: DomainModelDocument,
 ) {
   if (
-    before.readStories === after.readStories &&
     before.entities === after.entities &&
     before.relationships === after.relationships &&
     before.rules === after.rules &&
-    before.stories === after.stories &&
-    before.domainStories === after.domainStories &&
-    before.businessStories === after.businessStories
+    before.stories === after.stories
   )
     return false;
 
@@ -42,12 +37,7 @@ export function newReadRoleConflict(
   const next = readDiagnostics(after);
   if (!next?.some((d) => d.code === conflict)) return false;
 
-  const previous = readDiagnostics(
-    before,
-    before.readStories === after.readStories &&
-      before.domainStories === after.domainStories &&
-      before.stories === after.stories,
-  );
+  const previous = readDiagnostics(before, before.stories === after.stories);
   if (!previous) return true;
   const existing = new Set<string | undefined>();
   for (const d of previous) if (d.code === conflict) existing.add(d.targetRef);

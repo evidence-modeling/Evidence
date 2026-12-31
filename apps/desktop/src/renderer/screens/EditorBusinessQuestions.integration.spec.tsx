@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
 import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
 import { AiConfigurationProvider } from '../state/AiConfiguration';
 import { previewDelivery } from '@evidence/runtime';
@@ -39,7 +40,7 @@ it('EX09 defers and records an unresolved business answer, then checks it in a s
     ({ id }) => id !== 'relation.confirmation-references-request',
   );
   const [story] = fixture.stories;
-  const request = story!.steps[1]!;
+  const request = issueScene(story!).steps[1]!;
   const api = readyProject(fixture);
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
@@ -98,8 +99,8 @@ it('EX09 defers and records an unresolved business answer, then checks it in a s
         revision: api.agentMock.liveModel()!.revision,
         target: {
           kind: 'gap',
-          id: `dead_end_request:${request.workObjectRef}`,
-          entityIds: [request.workObjectRef],
+          id: `dead_end_request:${request.objectRef}`,
+          entityIds: [request.objectRef],
         },
       },
     },
@@ -213,8 +214,8 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
       .spyOn(api.projects, 'decideModeling')
       .mockResolvedValue(true);
     const answer = '到期后仍需继续交付。';
-    const step = fixture.stories[0]!.steps[1]!;
-    const subjectRef = step.workObjectRef;
+    const step = issueScene(fixture.stories[0]!).steps[1]!;
+    const subjectRef = step.objectRef;
     fireEvent.change(dialog.getByRole('textbox', { name: /回答/ }), {
       target: { value: answer },
     });
@@ -326,7 +327,7 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
           id: 'rule.continue',
           label: outcome === 'partial' ? '已逾期' : '到期后继续交付',
           description: answer,
-          contextRef: fixture.stories[0]!.primaryContextRef,
+          contextRef: fixture.stories[0]!.contextRef!,
           resultType: 'bool',
           trigger: { event: 'on_deadline', subjectRef },
           bindings:
@@ -404,7 +405,7 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
 it('EX12 moves a real gap to preflight, retaining historical text without applying it', async () => {
   const fixture = createReadyChainStoryFixture();
   const story = fixture.stories[0]!;
-  const request = story.steps[1]!;
+  const request = issueScene(story).steps[1]!;
   delete request.values.expired_at;
   const previous = JSON.stringify([
     'step-gap',

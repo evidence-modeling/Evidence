@@ -1,13 +1,8 @@
 import type { KeyDataSourceKind } from '../keyData/keyDataSource.js';
-import { authoredStories } from '../story/storyCatalog.js';
 import {
   isRecord,
-  type AggregateStory,
-  type BusinessStory,
-  type ReadStoryAST,
   type AttributeAST,
   type DomainModelDocument,
-  type DomainStoryAST,
   type Story,
   type EntityAST,
   type RelationshipAST,
@@ -72,13 +67,6 @@ export interface RuleDiff {
   target?: RuleAST;
 }
 
-type StorySource =
-  | Story
-  | ReadStoryAST
-  | (DomainStoryAST & { queries?: ReadStoryAST['steps'] })
-  | BusinessStory
-  | AggregateStory;
-
 export interface StoryDiff {
   id: string;
   title: string;
@@ -86,8 +74,8 @@ export interface StoryDiff {
   fields: readonly string[];
   /** Changed steps that still exist in the target story. */
   changedStepIds: readonly string[];
-  base?: StorySource;
-  target?: StorySource;
+  base?: Story;
+  target?: Story;
 }
 
 /**
@@ -371,69 +359,34 @@ const ruleDiff = (
   ...sources(base, target),
 });
 
-function storiesOf(
-  document: DomainModelDocument,
-  authored: boolean,
-): StorySource[] {
-  if (document.storyCatalog) return document.storyCatalog.sources;
-  if (authored) return authoredStories(document);
-  // For two engine-only fixtures, fold the secondary read index into the
-  // issue row so the two never shadow each other.
-  const result: StorySource[] = [];
-  const queries = new Map<string, ReadStoryAST['steps']>();
-  for (const read of document.readStories) {
-    if (read.fulfillmentStoryRef)
-      queries.set(read.fulfillmentStoryRef, read.steps);
-    else result.push(read);
-  }
-  for (const story of document.stories) {
-    const steps = queries.get(story.id);
-    result.push(steps ? { ...story, queries: steps } : story);
-  }
-  result.push(...(document.domainStories ?? []));
-  result.push(...(document.businessStories ?? []));
-  return result;
-}
-
 function changedStorySteps(
-  before: StorySource | undefined,
-  after: StorySource | undefined,
+  before: Story | undefined,
+  after: Story | undefined,
   fields: readonly string[],
 ): readonly string[] {
-  if (!after) return [];
+  if (!after || (before && !fields.includes('scenes'))) return [];
+  const entries = (story: Story) =>
+    story.scenes.flatMap(({ id, steps }) =>
+      steps.map((step) => ({ step, sceneId: id })),
+    );
+  const next = entries(after);
+  if (!before) return next.map(({ step }) => step.id);
+  const prior = entries(before);
+  const previous = new Map(prior.map((entry) => [entry.step.id, entry]));
+  const targetIds = new Set(next.map(({ step }) => step.id));
+  // Compare the order of surviving steps independently of insertions and removals.
+  const survivingOrder = prior.filter(({ step }) => targetIds.has(step.id));
   const changed: string[] = [];
-  const entries = (story: StorySource, field: string) =>
-    field === 'scenes' && story.type === 'story' && 'scenes' in story
-      ? story.scenes.flatMap(({ id, steps }) =>
-          steps.map((step) => ({ ...step, sceneId: id })),
-        )
-      : (Reflect.get(story, field) as { id: string }[] | undefined);
-  for (const field of ['steps', 'scenes', 'queries'] as const) {
-    if (before?.type === after.type && !fields.includes(field)) continue;
-    const next = entries(after, field);
-    if (!next) continue;
-    const prior =
-      before?.type === after.type ? entries(before, field) : undefined;
-    if (!prior) {
-      for (const step of next) changed.push(step.id);
-      continue;
-    }
-    const previous = new Map(prior.map((step) => [step.id, step]));
-    const targetIds = new Set(next.map(({ id }) => id));
-    // Compare the order of surviving steps independently of insertions and removals.
-    const survivingOrder = prior.filter(({ id }) => targetIds.has(id));
-    let position = 0;
-    for (const step of next) {
-      const previousStep = previous.get(step.id);
-      if (!previousStep) {
-        changed.push(step.id);
-        continue;
-      }
-      const previousId = survivingOrder[position++]?.id;
-      if (previousId !== step.id || !sameModelValue(previousStep, step)) {
-        changed.push(step.id);
-      }
-    }
+  let position = 0;
+  for (const entry of next) {
+    const { id } = entry.step;
+    const original = previous.get(id);
+    if (
+      !original ||
+      survivingOrder[position++] !== original ||
+      !sameModelValue(original, entry)
+    )
+      changed.push(id);
   }
   return changed;
 }
@@ -537,23 +490,15 @@ export const diffDomainModels = (
     relationshipDiff,
   );
   const rules = compareById(base.rules, target.rules, ruleDiff);
-  // Import a fixture only when its counterpart already has authored sources.
-  const authored = !!(base.storyCatalog || target.storyCatalog);
   const stories = compareById(
-    storiesOf(base, authored),
-    storiesOf(target, authored),
+    base.stories,
+    target.stories,
     (id, before, after): StoryDiff => {
       const fields =
         before && after
-          ? before.type === after.type
-            ? changedFields(
-                before,
-                after,
-                [
-                  ...new Set([...Object.keys(before), ...Object.keys(after)]),
-                ].filter((key) => key !== 'sourceOrder'),
-              )
-            : ['type']
+          ? changedFields(before, after, [
+              ...new Set([...Object.keys(before), ...Object.keys(after)]),
+            ])
           : [];
       return {
         id,

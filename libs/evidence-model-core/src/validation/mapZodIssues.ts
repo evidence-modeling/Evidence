@@ -76,11 +76,7 @@ const structuralCode = (
       ? 'entity.unknownField'
       : 'relationship.shape';
   }
-  if (collection === 'stories' || collection === 'fulfillmentStories')
-    return 'story.shape';
-  if (collection === 'businessStories') return 'businessStory.invalid';
-  if (collection === 'domainStories') return 'domainStory.invalid';
-  if (collection === 'readStories') return 'readStory.invalid';
+  if (collection === 'stories') return 'story.shape';
   if (collection === 'rules') {
     if (field === 'resultType') return 'rule.resultType';
     if (field === 'trigger' && path.length === 3) {

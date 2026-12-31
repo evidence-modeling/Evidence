@@ -10,6 +10,7 @@ import { storyReplayPolicy } from '@evidence/api';
 import {
   applyStoryCatalog,
   authoredStories,
+  storyExecutionIndex,
   createDomainGraph,
   resolveStoryTraces,
 } from '@evidence/model-core';
@@ -183,7 +184,9 @@ it('keeps canonical evidence captures stable when the domain anchor and contract
     ['thing.household', 'householdId', 'briefId'],
   ] as const) {
     const renamed = rename(rootId, key);
-    const story = renamed.stories.find(({ id }) => id === channel.id)!;
+    const story = storyExecutionIndex(renamed).issueStories.find(
+      ({ id }) => id === channel.id,
+    )!;
     expect(story.steps[0]!.pathParameters).toEqual({ [parentParam]: house });
     expect(story.steps[1]!.pathParameters).toEqual({ [childParam]: briefId });
     const projected = projectAcceptanceTests(renamed).flows.find(
@@ -199,8 +202,9 @@ it('keeps canonical evidence captures stable when the domain anchor and contract
   }
   const renamed = rename(sign.objectRef, 'contract.remodel');
   expect(
-    renamed.stories.find(({ id }) => id === custom.id)!.steps[1]!
-      .pathParameters,
+    storyExecutionIndex(renamed).issueStories.find(
+      ({ id }) => id === custom.id,
+    )!.steps[1]!.pathParameters,
   ).toEqual({ contractId: { stepRef: sign.id, jsonpath: '$.id' } });
   const projected = projectAcceptanceTests(renamed).flows.find(
     ({ id }) => id === custom.id,

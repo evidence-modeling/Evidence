@@ -9,7 +9,7 @@ import {
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, assert, it, expect, vi } from 'vitest';
-import { authoredStories } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import * as modelIO from '@evidence/model-io';
 import { parameters } from '@evidence/protocol';
@@ -107,27 +107,28 @@ it('restores a named checkpoint as an undoable change without resetting the vers
 });
 it('rejects a new conflict between authored readers before adding history or queuing a save', async () => {
   const document = createAcceptanceModel();
-  const [base] = document.readStories;
-  const reader = base.steps.find((s) => s.readKind === 'canonical_detail');
+  const base = document.stories.find(({ id }) => id === 'read.payment')!;
+  const scene = base.scenes[0]!;
+  const reader = scene.steps.find(
+    (s) => 'readKind' in s && s.readKind === 'canonical_detail',
+  );
   assert.isDefined(reader);
+  if (reader.kind !== 'operation') throw Error('Missing canonical read');
   const other = {
-    ...reader,
     id: 'second',
-    actorRef: document.stories[0]!.steps[1]!.actorRef,
-    sequence: 2,
+    actorRef: storyExecutionIndex(document).issueStories[0]!.steps[1]!.actorRef,
   };
-  document.readStories = [
-    {
-      ...base,
-      id: 'read.first',
-      origin: 'authored',
-      steps: [{ ...reader, sequence: 1 }],
-    },
-  ];
+  const first = { ...reader, sequence: 1 };
+  const read = {
+    ...base,
+    id: 'read.first',
+    scenes: [{ ...scene, steps: [first] }],
+  };
+  document.stories = document.stories.map((story) =>
+    story === base ? read : story,
+  );
   const { editor, saved } = await setup(document);
   const before = editor.snapshot();
-  const read = authoredStories(document).find((s) => s.id === 'read.first')!;
-  const first = read.scenes[0]!.steps[0]!;
   const addReader = (deniedActorRefs: string[]) =>
     editor.edit({
       method: 'model.apply',
@@ -174,7 +175,7 @@ it('rejects a new conflict between authored readers before adding history or que
   await editor.flush();
   expect(saved).toEqual([before.revision + 1]);
   const reopened = await readWorkspaceSnapshot(editor.root);
-  expect(reopened.document.readStories).toContainEqual(
+  expect(storyExecutionIndex(reopened.document).readStories).toContainEqual(
     expect.objectContaining({
       id: 'read.first',
       steps: [

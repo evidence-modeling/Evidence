@@ -1,4 +1,5 @@
 import type { DomainModelDocument } from '@evidence/schema';
+import { storyExecutionIndex } from '../story/storySources.js';
 import type { BusinessStoryProjection, StoryScene } from '../story/types.js';
 import type { FlowScenarioTrace } from '../trace/types.js';
 
@@ -105,19 +106,19 @@ export function variationExamples(
   baseFlowId: string,
 ) {
   const base = flows.find(({ flowId }) => flowId === baseFlowId);
-  const compositions =
-    document.businessStories?.filter((s) => s.assembly) ?? [];
+  const { issueStories, businessStories } = storyExecutionIndex(document);
+  const compositions = businessStories.filter((s) => s.assembly);
   const baseStoryId =
     compositions.find(({ id }) => id === baseFlowId)?.assembly?.rootStoryRef ??
     baseFlowId;
   if (
     base?.source !== 'authored' ||
-    !document.stories.some(({ id }) => id === baseStoryId)
+    !issueStories.some(({ id }) => id === baseStoryId)
   )
     return [];
   const tag = `variation:${baseStoryId}`;
   const related = new Set<string>();
-  for (const flows of [document.stories, compositions])
+  for (const flows of [issueStories, compositions])
     for (const { id, tags } of flows) if (tags?.includes(tag)) related.add(id);
   const journeyUses = (flow: FlowScenarioTrace, storyId: string) =>
     flow.steps.some((step) => step.storyId === storyId);

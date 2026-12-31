@@ -2,28 +2,35 @@ import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { expect, it } from 'vitest';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
+import { issueScene } from '@evidence/model-core/testing';
 import { projectAcceptanceTests } from './projectSuite.js';
 
 it('trims and aliases the prefix and derives conditional and denied GET probes', () => {
   const model = createAcceptanceModel();
-  const story = model.readStories[0]!;
-  const step = story.steps.find(
+  const story = model.stories.find(({ id }) => id === 'read.payment')!;
+  const { steps } = issueScene(
+    model.stories.find(({ id }) => id === 'payment')!,
+  );
+  const scene = story.scenes[0]!;
+  const step = scene.steps.find(
     (s) =>
+      'readKind' in s &&
       s.readKind === 'canonical_detail' &&
-      s.targetEntityRef === model.stories[0]!.steps[0]!.workObjectRef,
+      s.objectRef === steps[0]!.objectRef,
   )!;
-  const denied = model.stories[0]!.steps.map((s) => s.actorRef).find(
-    (id) => id !== step.actorRef,
-  )!;
+  if (!('scope' in step)) throw Error('Missing agreement query');
+  const denied = steps
+    .map((s) => s.actorRef)
+    .find((id) => id !== step.actorRef)!;
   story.prerequisites = [
     { storyId: 'payment', stepId: 'signed', alias: 'order' },
   ];
-  story.steps = [
+  scene.steps = [
     {
       ...step,
       sequence: 1,
       id: 'check',
-      sourceStepRef: 'order#signed',
+      targetRef: 'order#signed',
       deniedActorRefs: [denied],
       expect: { '$.id': 'agreement-001' },
     },
@@ -31,7 +38,7 @@ it('trims and aliases the prefix and derives conditional and denied GET probes',
   const config = workspaceConfigSchema.parse({
     delivery: {
       cache: { etag: 'all-get' },
-      auth: { publicReadContexts: [story.primaryContextRef] },
+      auth: { publicReadContexts: [story.contextRef!] },
     },
     acceptance: { clockHeader: null },
   });

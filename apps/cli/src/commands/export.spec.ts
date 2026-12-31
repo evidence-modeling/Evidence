@@ -275,7 +275,6 @@ it('leaves previous output intact if acceptance compilation fails', async () => 
   const before = readFileSync(suite, 'utf8');
   const broken = (await readModelDirectory(source)).document;
   broken.stories = [];
-  broken.readStories = [];
   await writeModelDirectory(paths.model, broken);
   expect(await dispatch(['export'], context())).toBe(1);
   expect(readFileSync(suite, 'utf8')).toBe(before);
@@ -762,11 +761,15 @@ it('diffs an explicit list operation independently and detects stale exported by
   await initializeWorkspace(other, original);
   const withoutList = {
     ...original,
-    readStories: original.readStories.map((query) => ({
-      ...query,
-      steps: query.steps.filter(
-        (step) => step.readKind !== 'top_level_collection',
-      ),
+    stories: original.stories.map((story) => ({
+      ...story,
+      scenes: story.scenes.map((scene) => ({
+        ...scene,
+        steps: scene.steps.filter(
+          (step) =>
+            !('readKind' in step) || step.readKind !== 'top_level_collection',
+        ),
+      })),
     })),
   };
   await writeModelDirectory(paths.model, withoutList);
@@ -1074,7 +1077,15 @@ it('protects released agreement operations through deprecation and an acknowledg
   expect(reports).toContain(
     `[\`${agreementOperations.post.operationId}\`](../delivery/release/openapi.json#/paths/~1agreements/post)`,
   );
-  document.readStories = [];
+  document.stories = document.stories.filter(
+    (story) =>
+      !story.scenes.every((scene) =>
+        scene.steps.every(
+          (step) =>
+            step.kind === 'operation' && step.operation.action === 'read',
+        ),
+      ),
+  );
   await writeModelDirectory(paths.model, document);
   const errors: string[] = [];
   expect(

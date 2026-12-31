@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   createProcurementModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import {
@@ -13,8 +14,8 @@ import { activationReceiptFindings } from './activationReceipt.js';
 
 function sample() {
   const document = createProcurementModel();
-  const story = createPaymentStory();
-  const [sign, payment, receipt] = story.steps;
+  const story = createPaymentSource();
+  const [sign, payment, receipt] = issueScene(story).steps;
   const request = document.entities.find(isFulfillmentRequest);
   const confirmation = document.entities.find(isFulfillmentConfirmation);
   const edge = document.relationships[0];
@@ -69,15 +70,15 @@ function sample() {
   const step = {
     ...payment,
     id: 'activate',
-    workObjectRef: activation.id,
+    objectRef: activation.id,
     sequence: 4,
     basedOn: [sign.id, receipt.id],
     asOf: '2026-01-01T00:45:00Z',
   };
-  story.steps.push(step, {
+  issueScene(story).steps.push(step, {
     ...receipt,
     id: 'enabled',
-    workObjectRef: opened.id,
+    objectRef: opened.id,
     sequence: 5,
     basedOn: [step.id],
     asOf: '2026-01-01T00:50:00Z',
@@ -124,7 +125,7 @@ it.each(['true', '"proof" == "proof"'])(
 
 it('checks signed instances rather than just the contract type', () => {
   const { document, step, sign, story, receipt } = sample();
-  story.steps.unshift({ ...sign, id: 'second', sequence: 0 });
+  issueScene(story).steps.unshift({ ...sign, id: 'second', sequence: 0 });
   step.basedOn = ['second', receipt.id];
   expect(activationReceiptFindings(document)[0]?.reason).toContain(
     'one signed contract',

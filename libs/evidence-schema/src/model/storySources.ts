@@ -825,15 +825,33 @@ function validateLinks(set: StorySet, ctx: IssueSink) {
 export const StorySetSchema = legacyStorySet.superRefine(validateLinks);
 
 /** Check live outputs after lowering, without re-parsing execution records as source files. */
-export function assertStoryExecutionLinks(set: StorySet) {
-  for (const group of [set.domainStories, set.fulfillmentStories])
-    for (const story of group)
+function checkExecutionLinks(set: StorySet, sink: IssueSink) {
+  for (const collection of ['domainStories', 'fulfillmentStories'] as const)
+    for (const [index, story] of set[collection].entries())
       validateSteps(story, {
         addIssue({ path, message }) {
-          throw new Error(`${story.id}: ${path.join('.')}: ${message}`);
+          sink.addIssue({
+            code: 'custom',
+            path: [collection, index, ...path],
+            message,
+          });
         },
       });
-  validateLinks(set, {
+  validateLinks(set, sink);
+}
+
+export function storyExecutionLinkIssues(set: StorySet) {
+  const issues: { path: (string | number)[]; message: string }[] = [];
+  checkExecutionLinks(set, {
+    addIssue({ path, message }) {
+      issues.push({ path, message });
+    },
+  });
+  return issues;
+}
+
+export function assertStoryExecutionLinks(set: StorySet) {
+  checkExecutionLinks(set, {
     addIssue({ path: [collection, index, ...path], message }) {
       const owner = set[collection as keyof StorySet][Number(index)]!;
       throw new Error(`${owner.id}: ${path.join('.')}: ${message}`);

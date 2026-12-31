@@ -1,3 +1,4 @@
+import { sourceCreate } from '../graders/sourceSteps.js';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -267,9 +268,10 @@ it.each([
         });
         return;
       }
-      const originalPayment = evidence.after.document.stories
-        .find(({ id }) => id === directOrder)!
-        .steps.find(({ id }) => id === 'pay')!;
+      const originalPayment = sourceCreate(
+        evidence.after.document.stories.find(({ id }) => id === directOrder)!,
+        'pay',
+      )!;
       originalPayment.narration = '错误改动了没有被批注的付款回执。';
       expect(score()).toMatchObject({
         pass: false,
@@ -418,13 +420,13 @@ it.each(restoredDraftCases())(
         negatives.push(
           (doc) => {
             doc.stories
-              .flatMap(({ steps }) => steps)
-              .find(({ id }) => id === 'request')!.values.serial = 'DEMO999';
+              .map((s) => sourceCreate(s, 'request'))
+              .find(Boolean)!.values!.serial = 'DEMO999';
           },
           (doc) => {
             doc.stories
-              .flatMap(({ steps }) => steps)
-              .find(({ id }) => id === 'request')!.values.work_order = 'WO999';
+              .map((s) => sourceCreate(s, 'request'))
+              .find(Boolean)!.values!.work_order = 'WO999';
           },
           (doc) => {
             delete doc.assumptions![0]!.targetRefs[0]!.stepId;
@@ -434,22 +436,17 @@ it.each(restoredDraftCases())(
       if (id === 'R01') {
         negatives.push((doc) => {
           const repair = doc.stories[0]!;
-          doc.stories.push({
-            ...structuredClone(repair),
-            id: 'story.other-simulation',
-            title: '另一笔演练',
-            steps: repair.steps
-              .slice(0, 2)
-              .map((step) => structuredClone(step)),
-          });
+          const other = structuredClone(repair);
+          other.id = 'story.other-simulation';
+          other.title = '另一笔演练';
+          other.scenes[0]!.steps.splice(2);
+          doc.stories.push(other);
           delete repair.provenance;
         });
       }
       if (id === 'A01') {
         negatives.push((doc) => {
-          doc.stories[0]!.steps.find(
-            ({ id }) => id === 'invoice',
-          )!.values.quantity = 4;
+          sourceCreate(doc.stories[0]!, 'invoice')!.values!.quantity = 4;
         });
       }
       for (const mutate of negatives) {
@@ -478,15 +475,16 @@ it.each(restoredDraftCases())(
             '每批收同一笔固定费用';
           break;
         case 'S06':
-          unreviewable.finalDocument.stories[0]!.steps.find(
-            ({ id }) => id === 'acceptance',
+          sourceCreate(
+            unreviewable.finalDocument.stories[0]!,
+            'acceptance',
           )!.asOf = '2026-04-01T09:00:00Z';
           missedCheck = 'reviewEvidence';
           break;
         case 'S07': {
           const receipt = unreviewable.finalDocument.stories
-            .flatMap(({ steps }) => steps)
-            .find(({ id }) => id === 'received')!;
+            .map((s) => sourceCreate(s, 'received'))
+            .find(Boolean)!;
           receipt.actorRef = receipt.targetActorRef!;
           break;
         }
@@ -570,35 +568,44 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
   expect(paired.stories).toHaveLength(0);
   expect(await checkPair(paired)).toMatchObject({ pass: true });
 
+  const ref = (key: string) => paired.entities.find((e) => e.key === key)!.id;
   const saved = createModelSession({ document: paired }).dispatch({
     operator: 'upsert_stories',
     input: {
-      stories: [
-        {
-          kind: 'fulfillment',
-          story: {
+      storySources: {
+        upsert: [
+          {
             type: 'story',
             id: 'payment-signing',
             kind: 'primary',
-            primaryContextRef: 'context.payment',
+            inputs: {},
+            contextRef: ref('context.payment'),
             title: '付款签约',
             description: '演练付款合同签约。',
-            steps: [
+            scenes: [
               {
-                id: 'sign',
-                sequence: 1,
-                activity: '签署',
-                actorRef: 'role.payer',
-                targetActorRef: 'role.payee',
-                workObjectRef: 'contract.payment',
-                asOf: '2026-06-01T09:00:00Z',
-                values: {},
-                narration: '甲乙双方签署付款合同。',
+                id: 'main',
+                title: '付款签约',
+                steps: [
+                  {
+                    kind: 'operation',
+                    operation: { action: 'create' },
+                    id: 'sign',
+                    sequence: 1,
+                    activity: '签署',
+                    actorRef: ref('role.payer'),
+                    targetActorRef: ref('role.payee'),
+                    objectRef: ref('contract.payment'),
+                    asOf: '2026-06-01T09:00:00Z',
+                    values: {},
+                    narration: '甲乙双方签署付款合同。',
+                  },
+                ],
               },
             ],
           },
-        },
-      ],
+        ],
+      },
     },
   }).document;
   const blocked = await checkPair(saved);
@@ -972,27 +979,23 @@ it('C10 applies both field review comments in one manual operator patch without 
   const beforeDocument = await loadEvalDocument(fixture);
   const storyId = fixture.storyReviewFocus.flowId;
   const original = beforeDocument.stories.find((s) => s.id === storyId)!;
-  const upsert = fixture.checks.revisedStorySteps.map(
-    ({ stepId, field, value, assertion, narrationIncludes }) => {
-      const step = original.steps.find(({ id }) => id === stepId);
-      if (!step || !field || value === undefined)
-        throw new Error('Missing review target');
-      return {
-        id: step.id,
-        ...(assertion
-          ? { expect: { [`$[${JSON.stringify(field)}]`]: value } }
-          : { values: { [field]: value } }),
-        narration: `${step.narration} 审阅补记：${narrationIncludes}。`,
-      };
-    },
-  );
+  const edited = structuredClone(original);
+  for (const { stepId, field, value, assertion, narrationIncludes } of fixture
+    .checks.revisedStorySteps) {
+    const step = sourceCreate(edited, stepId);
+    if (!step || !field || value === undefined)
+      throw new Error('Missing review target');
+    if (assertion)
+      step.expect = { ...step.expect, [`$[${JSON.stringify(field)}]`]: value };
+    else step.values = { ...step.values, [field]: value };
+    step.narration = `${step.narration} 审阅补记：${narrationIncludes}。`;
+  }
+  const input = { storySources: { upsert: [edited] } };
   const finalDocument = createModelSession({
     document: beforeDocument,
   }).dispatch({
     operator: 'upsert_stories',
-    input: {
-      stories: [{ kind: 'fulfillment', storyId, steps: { upsert } }],
-    },
+    input,
   }).document;
   const sensorOutcome = await runEvalSensors(finalDocument, beforeDocument);
   const toolCalls: EvidenceMetadata['toolCalls'] = [
@@ -1019,9 +1022,7 @@ it('C10 applies both field review comments in one manual operator patch without 
       name: 'upsert_stories',
       title: 'upsert_stories',
       status: 'in_progress',
-      rawInput: {
-        stories: [{ kind: 'fulfillment', storyId, steps: { upsert } }],
-      },
+      rawInput: input,
     },
     {
       sessionUpdate: 'tool_call_update',
@@ -1065,10 +1066,10 @@ it('C10 applies both field review comments in one manual operator patch without 
   const result = gradeSensors(metadata, fixture.checks, 1000);
   expect(result.pass, result.reason).toBe(true);
   const revised = finalDocument.stories.find((s) => s.id === storyId)!;
-  expect(revised.steps.find((s) => s.id === 'bill')?.values).toEqual(
-    original.steps.find((s) => s.id === 'bill')!.values,
+  expect(sourceCreate(revised, 'bill')?.values).toEqual(
+    sourceCreate(original, 'bill')!.values,
   );
-  expect(revised.steps.find((s) => s.id === 'pay')?.values).toEqual({
+  expect(sourceCreate(revised, 'pay')?.values).toEqual({
     id: 'direct-order-pay',
     payment_proof_id: 'trace-88',
   });
@@ -1089,9 +1090,9 @@ it('C10 applies both field review comments in one manual operator patch without 
   for (const stepId of ['sign', 'pay']) {
     const changed = structuredClone(metadata.finalDocument);
     const story = changed.stories.find((s) => s.id === storyId)!;
-    const step = story.steps.find((s) => s.id === stepId)!;
-    if (stepId === 'pay') delete step.values.id;
-    else step.values.quantity = 4;
+    const step = sourceCreate(story, stepId)!;
+    if (stepId === 'pay') delete step.values!.id;
+    else step.values!.quantity = 4;
     expect(
       gradeSensors(
         { ...metadata, finalDocument: changed },

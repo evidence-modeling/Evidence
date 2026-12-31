@@ -1,5 +1,9 @@
 import {
   expectedStoryRejectionStatus,
+  AggregateStorySchema,
+  DomainStoryASTSchema,
+  ReadStorySchema,
+  storyExecutionLinkIssues,
   isContractContext,
   isPartyRole,
   isPreContractContext,
@@ -25,7 +29,7 @@ import {
 import { isStoryInputResource } from './storyInputResource.js';
 import { validateDelivery } from './validateDelivery.js';
 import { resolveParticipantAccess } from '../model/participantAccess.js';
-import { legacyStorySourceIssues } from '../story/storySources.js';
+import type { StoryExecutionIndex } from '../story/storySources.js';
 
 type SystemStory = StorySet['domainStories' | 'fulfillmentStories'][number];
 type SystemStep = SystemStory['steps'][number];
@@ -33,14 +37,10 @@ type Report = (path: Path, message: string, code?: ValidationCode) => void;
 
 export type SourceIndex = ReadonlyMap<string, SystemStory>;
 
-export function indexSystemStorySources(
-  sources: StorySet | undefined,
-): SourceIndex {
+export function indexSystemStorySources(sources: StorySet): SourceIndex {
   const byId = new Map<string, SystemStory>();
-  if (sources) {
-    for (const story of sources.domainStories) byId.set(story.id, story);
-    for (const story of sources.fulfillmentStories) byId.set(story.id, story);
-  }
+  for (const story of sources.domainStories) byId.set(story.id, story);
+  for (const story of sources.fulfillmentStories) byId.set(story.id, story);
   return byId;
 }
 
@@ -50,26 +50,47 @@ function stepEntity(step: SystemStep): string {
 
 export function validateStorySources(
   document: DomainModelDocument,
-  sources: StorySet | undefined,
+  execution: StoryExecutionIndex,
   systems: SourceIndex,
   index: ModelIndex,
   hierarchyOf: (context: ContextEntityAST) => DomainHierarchy,
-  ids: Set<string>,
   ctx: IssueContext,
 ): void {
-  const businessById = new Set<string>();
-  for (const [i, business] of (document.businessStories ?? []).entries()) {
+  const { sources, domainStories, businessStories, issueStories, readStories } =
+    execution;
+  // Syntax on the authored scenes alone cannot check execution-only invariants
+  // such as duplicate issuance sequence numbers and storytelling anchors.
+  for (const [group, stories, schema, code] of [
+    ['issueStories', issueStories, DomainStoryASTSchema, 'story.shape'],
+    [
+      'aggregateStories',
+      domainStories,
+      AggregateStorySchema,
+      'domainStory.invalid',
+    ],
+    ['readStories', readStories, ReadStorySchema, 'readStory.invalid'],
+  ] as const) {
+    for (const [i, story] of stories.entries()) {
+      const parsed = schema.safeParse(story);
+      if (parsed.success) continue;
+      for (const issue of parsed.error.issues) {
+        const path = issue.path.filter((part) => typeof part !== 'symbol');
+        if (issue.code === 'unrecognized_keys') {
+          for (const key of issue.keys)
+            addIssue(
+              ctx,
+              code,
+              [group, i, ...path, key],
+              issue.message,
+              story.id,
+            );
+        } else
+          addIssue(ctx, code, [group, i, ...path], issue.message, story.id);
+      }
+    }
+  }
+  for (const [i, business] of businessStories.entries()) {
     const path = ['businessStories', i];
-    if (businessById.has(business.id) || ids.has(business.id))
-      addIssue(
-        ctx,
-        'id.duplicate',
-        [...path, 'id'],
-        `Duplicate story ID '${business.id}'.`,
-        business.id,
-      );
-    businessById.add(business.id);
-    ids.add(business.id);
     for (const [name, ref] of Object.entries(business.inputs))
       if (!isStoryInputResource(entityOf(index, ref)))
         addIssue(
@@ -80,55 +101,31 @@ export function validateStorySources(
           business.id,
         );
   }
-  if (!sources) return;
-  const aggregateIds = new Set(
-    (document.domainStories ?? []).map(({ id }) => id),
-  );
-  // Unified catalog sources are validated by StoryCatalogSchema before they
-  // reach this projection. Only a pre-catalog document goes through the
-  // retired classified payload validator, at the migration boundary.
-  if (!document.storyCatalog) {
-    for (const issue of legacyStorySourceIssues(sources)) {
-      const [collection, position, ...fields] = issue.path;
-      if (typeof position !== 'number') continue;
-      const path = fields.filter(
-        (segment): segment is string | number => typeof segment !== 'symbol',
-      );
-      if (collection === 'businessStories') {
-        const id = sources[collection][position]?.id;
-        if (id !== undefined && businessById.has(id))
-          addIssue(
-            ctx,
-            'businessStory.invalid',
-            [collection, position, ...path],
-            issue.message,
-            id,
-          );
-      } else if (
-        collection === 'domainStories' ||
-        collection === 'fulfillmentStories'
-      ) {
-        const id = sources[collection][position]?.id;
-        // Issuance dependency diagnostics (including warnings for unresolved
-        // draft samples) are owned by the existing expanded-lineage validator.
-        if (
-          collection === 'fulfillmentStories' &&
-          path[0] === 'steps' &&
-          (path[2] === 'basedOn' || path[2] === 'pathParameters')
-        )
-          continue;
-        if (id !== undefined)
-          addIssue(
-            ctx,
-            collection === 'domainStories'
-              ? 'domainStory.invalid'
-              : 'story.shape',
-            [collection, position, ...path],
-            issue.message,
-            id,
-          );
-      }
-    }
+  const aggregateIds = new Set(domainStories.map(({ id }) => id));
+  for (const { path, message } of storyExecutionLinkIssues(sources)) {
+    const [collection, i, group, , field] = path;
+    if (
+      typeof i !== 'number' ||
+      (collection !== 'domainStories' &&
+        collection !== 'businessStories' &&
+        collection !== 'fulfillmentStories')
+    )
+      continue;
+    // The expanded lineage validator distinguishes unresolved draft samples
+    // (warnings) from references to future or rejected steps (errors).
+    if (
+      collection === 'fulfillmentStories' &&
+      group === 'steps' &&
+      (field === 'basedOn' || field === 'pathParameters')
+    )
+      continue;
+    const code =
+      collection === 'businessStories'
+        ? 'businessStory.invalid'
+        : collection === 'domainStories'
+          ? 'domainStory.invalid'
+          : 'story.shape';
+    addIssue(ctx, code, path, message, sources[collection][i]!.id);
   }
   validateDelivery(document, sources, index, ctx);
   const hasDenials =

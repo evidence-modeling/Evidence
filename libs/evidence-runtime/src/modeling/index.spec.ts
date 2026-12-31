@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startModelingHttp } from '@evidence/mcp/modeling';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core';
 import {
   createCatalogModel,
   createFinanceReplayFixture,
@@ -183,8 +183,9 @@ Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
   });
   const found = await inspect(next, { view: 'search', query: '小林选课' });
   if (found.view !== 'search') throw Error('Missing story');
-  const opening = (await readWorkspaceSnapshot(root)).document
-    .businessStories![0]!;
+  const opening = storyExecutionIndex(
+    (await readWorkspaceSnapshot(root)).document,
+  ).businessStories[0]!;
   const selected = (await next.focus({ flowId: opening.id }))!;
   expect(selected.ref).toEqual(found.items[0]!.ref);
   const narrative = await inspect(next, { view: 'sources', ref: selected.ref });
@@ -240,7 +241,7 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
   });
   if (result.status !== 'committed') throw Error(JSON.stringify(result));
   const { document } = await readWorkspaceSnapshot(root);
-  expect(document.businessStories).toMatchObject([
+  expect(storyExecutionIndex(document).businessStories).toMatchObject([
     {
       scenes: [
         { id: 'browse', kind: 'domain' },
@@ -248,8 +249,8 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
       ],
     },
   ]);
-  expect(document.stories).toEqual([]);
-  expect(document.readStories).toMatchObject([
+  expect(storyExecutionIndex(document).issueStories).toEqual([]);
+  expect(storyExecutionIndex(document).readStories).toMatchObject([
     { steps: [{ scope: 'public' }] },
   ]);
   expect(document.entities.some((e) => e.category === 'evidence')).toBe(false);
@@ -967,7 +968,7 @@ it.each(['execute', 'approval', 'undo'] as const)(
     vi.spyOn(io, 'commitModelDirectory').mockImplementationOnce(
       async (...args) => {
         const saved = await commit(...args);
-        grant.contexts = [story.primaryContextRef];
+        grant.contexts = [story.contextRef!];
         if (decision) repeated = host.decide(decision);
         return saved;
       },
@@ -1094,8 +1095,8 @@ const flow = ${simulated ? 'Story("购课演练",{context:sales,provenance:"simu
     const result = await executeGuarded(program);
     const title = simulated ? '购课演练' : '购课';
     const savedStep = async () =>
-      (await readWorkspaceSnapshot(root)).document.stories
-        .find((story) => story.title === title)!
+      storyExecutionIndex((await readWorkspaceSnapshot(root)).document)
+        .issueStories.find((story) => story.title === title)!
         .steps.find((item) => item.id === 'requested')!;
     if (provenance === 'derived deadline') {
       const saved =
@@ -1301,8 +1302,12 @@ Story("购课旅程",{rootStory:flow})`;
       { code: 'rehearsal.replay', passed: true },
     ]),
   });
-  const [story] = (await readWorkspaceSnapshot(root)).document.stories;
-  expect(story.steps[0]).toEqual(recorded.stories[0].steps[0]);
+  const [story] = storyExecutionIndex(
+    (await readWorkspaceSnapshot(root)).document,
+  ).issueStories;
+  expect(story.steps[0]).toEqual(
+    storyExecutionIndex(recorded).issueStories[0].steps[0],
+  );
   expect(story.steps[1].asOf).toBe('2026-08-10T09:00:00+08:00');
   expect(story).not.toHaveProperty('provenance');
   expect(story.steps[1]).not.toHaveProperty('provenance');
@@ -1420,7 +1425,10 @@ ChangeRule(FindRule(c,"Total amount"), order.unitPrice)`,
 it('keeps an ordinary saved change when an affected story already fails its own assertion', async () => {
   const { root, host } = await setup(true);
   const { document, sourceDigest } = await readWorkspaceSnapshot(root);
-  document.stories[0].steps[0].expect = { '$.id': 'other-agreement' };
+  const step = document.stories.find((story) => story.id === 'payment')!
+    .scenes[0]!.steps[0]!;
+  if (step.kind !== 'operation') throw Error('Missing agreement operation');
+  step.expect = { '$.id': 'other-agreement' };
   await saveWorkspace(root, document, sourceDigest);
   const { base } = await state(host);
   const args = request(
@@ -1544,25 +1552,27 @@ it('maps a graph root slot to the exact bound return and preserves original grap
 
 it('distinguishes repeated source scenes, standalone domain steps and stale or unauthorized handles', async () => {
   const doc = createCatalogModel();
-  const set = storySources(doc);
-  const story = set.domainStories[0]!;
+  const story = doc.stories[0]!;
   const flowId = 'publish-twice';
-  set.businessStories.push({
-    type: 'business_story',
+  doc.stories.push({
+    type: 'story',
     id: flowId,
     title: story.title,
     provenance: 'record',
     inputs: {},
-    scenes: ['first', 'second'].map((id) => ({
-      kind: 'domain',
-      sectionId: 'edition',
-      title: story.title,
-      storyRef: story.id,
-      bindings: {},
-      id,
-    })),
+    scenes: [
+      {
+        id: 'edition',
+        title: story.title,
+        steps: ['first', 'second'].map((id) => ({
+          kind: 'reference' as const,
+          storyRef: story.id,
+          bindings: {},
+          id,
+        })),
+      },
+    ],
   });
-  applyStorySources(doc, set);
   const { grant, host } = await setup(doc);
   grant.mode = 'R';
   const target = { flowId, stepRef: 'second#new' };
@@ -1634,7 +1644,7 @@ it('distinguishes repeated source scenes, standalone domain steps and stale or u
       changes: [{ kind: 'missing_evidence', ref: other.ref }],
     }),
   ).toMatchObject({ status: 'denied' });
-  grant.contexts = [story.contextRef];
+  grant.contexts = [story.contextRef!];
   expect(await host.focus(target)).toBeUndefined();
   expect(await host.locate(focus.ref, focus.base)).toBeUndefined();
 });

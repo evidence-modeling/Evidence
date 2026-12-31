@@ -100,7 +100,14 @@ export function validateEvidenceGraph(
           ({ flowKind }) => flowKind === 'breach_compensation',
         ) &&
         !document.stories.some((story) =>
-          story.steps.some((step) => step.workObjectRef === entity.id),
+          story.scenes.some(({ steps }) =>
+            steps.some(
+              (step) =>
+                step.kind === 'operation' &&
+                step.operation.action === 'create' &&
+                step.objectRef === entity.id,
+            ),
+          ),
         )
       )
         addIssue(

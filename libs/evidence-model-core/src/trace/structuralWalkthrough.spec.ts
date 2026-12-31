@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
 } from '../testing/modelFixture.js';
 import { projectModelStories } from '../story/flowStoryProjector.js';
@@ -79,7 +79,7 @@ it('reports a missing standard time attribute as a modeling gap, not a rehearsal
 
 it('prefers a saved story while continuing to project other uncovered contexts', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   model.stories = [story];
   const receipt = model.entities.find(
     ({ category }) => category === 'evidence',
@@ -99,9 +99,7 @@ it('prefers a saved story while continuing to project other uncovered contexts',
   const { flows, selected } = projectModelStories(model);
   expect(selected?.flow.flowId).toBe(story.id);
   expect(
-    flows.some(
-      ({ flowId }) => flowId === `structural:${story.primaryContextRef}`,
-    ),
+    flows.some(({ flowId }) => flowId === `structural:${story.contextRef}`),
   ).toBe(false);
   expect(flows.some(({ source }) => source === 'structural')).toBe(true);
 });

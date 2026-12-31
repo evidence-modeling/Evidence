@@ -3,7 +3,10 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
   DomainJourneyASTSchema,
-  DomainStoryASTSchema,
+  DomainModelDocumentSyntaxSchema,
+  createEmptyDomainModel,
+  isDomainModelDocumentShape,
+  StorySchema,
   EntityASTSchema,
   RelationshipASTSchema,
   RuleASTSchema,
@@ -36,9 +39,9 @@ const validateCompiledJourney = (candidate: {
   validateCompiled({
     model,
     ...collections,
-    businessStories: [
+    stories: [
       {
-        type: 'business_story',
+        type: 'story',
         id: 'checkout',
         title: 'Checkout',
         inputs: {},
@@ -46,14 +49,18 @@ const validateCompiledJourney = (candidate: {
         scenes: [
           {
             id: 'root',
-            sectionId: 'root',
             title: 'Checkout',
-            kind: 'fulfillment',
-            storyRef: candidate.rootStoryId,
-            bindings: {},
+            steps: [
+              {
+                kind: 'reference',
+                id: 'root',
+                storyRef: candidate.rootStoryId,
+                bindings: {},
+              },
+            ],
           },
         ],
-        assembly: {
+        composition: {
           rootStoryRef: candidate.rootStoryId,
           prerequisiteBindings: candidate.prerequisiteBindings,
         },
@@ -64,7 +71,9 @@ const step = {
   id: 'step',
   sequence: 1,
   actorRef: entity.id,
-  workObjectRef: entity.id,
+  kind: 'operation',
+  objectRef: entity.id,
+  operation: { action: 'create' },
   activity: '签署',
   asOf: '2026-01-15T09:30:00+08:00',
   values: { date: '2026-01-15', items: [1, { name: 'example' }] },
@@ -74,8 +83,32 @@ const story = {
   id: 'story.example',
   title: 'Example',
   kind: 'primary',
+  contextRef: entity.id,
+  inputs: {},
+  scenes: [{ id: 'main', title: 'Example', steps: [step] }],
+};
+
+const withStep = (override: object) => ({
+  ...story,
+  scenes: [{ ...story.scenes[0], steps: [{ ...step, ...override }] }],
+});
+const oldIssue = {
+  type: 'story',
+  id: story.id,
+  title: story.title,
+  kind: story.kind,
   primaryContextRef: entity.id,
-  steps: [step],
+  steps: [
+    {
+      id: step.id,
+      sequence: 1,
+      actorRef: entity.id,
+      workObjectRef: entity.id,
+      activity: step.activity,
+      values: {},
+      basedOn: [],
+    },
+  ],
 };
 
 describe('published FM JSON Schemas', () => {
@@ -105,14 +138,15 @@ describe('published FM JSON Schemas', () => {
       scenes: [{ id: 'main', title: '浏览', steps: [query] }],
     };
     expect(validate(source)).toBe(true);
-    expect(validate(story)).toBe(false);
+    expect(validate(oldIssue)).toBe(false);
     query.operation.cardinality = 'several';
     expect(validate(source)).toBe(false);
   });
   it('publishes only versioned sources and keeps the compiler indexes separate', () => {
     const validateSet = validatorFor('story-catalog');
     expect(validateSet(xiqiao)).toBe(false);
-    expect(validateSet([story])).toBe(false);
+    expect(validateSet([oldIssue])).toBe(false);
+    expect(validateSet([story])).toBe(true);
     const manifest = validatorFor('model');
     expect(manifest({ ...model, storyFormat: 2 })).toBe(true);
     expect(manifest({ ...model, storyFormat: undefined })).toBe(false);
@@ -122,22 +156,47 @@ describe('published FM JSON Schemas', () => {
         ...collections,
         businessStories: xiqiao.businessStories,
       }),
-    ).toBe(true);
+    ).toBe(false);
+    expect(validateCompiledStory(oldIssue)).toBe(false);
     expect(validateCompiledStory(xiqiao.fulfillmentStories[0])).toBe(false);
+  });
+
+  it('requires authored stories even on empty documents and rejects mixed snapshots', () => {
+    const empty = createEmptyDomainModel();
+    expect(DomainModelDocumentSyntaxSchema.parse(empty).stories).toEqual([]);
+    expect(isDomainModelDocumentShape(empty)).toBe(true);
+    expect(validateCompiled({ model, ...collections })).toBe(true);
+    for (const extra of [
+      { stories: undefined },
+      { stories: [oldIssue] },
+      { readStories: [] },
+      { domainStories: [] },
+      { businessStories: [] },
+      { storyCatalog: { sources: [], generated: [] } },
+    ]) {
+      const candidate = { ...empty, ...extra };
+      expect(isDomainModelDocumentShape(candidate)).toBe(false);
+      expect(DomainModelDocumentSyntaxSchema.safeParse(candidate).success).toBe(
+        false,
+      );
+      expect(validateCompiled({ model, ...collections, ...extra })).toBe(false);
+    }
   });
 
   it('retains explicit simulation labels without allowing a historical verification claim', () => {
     const validate = validateCompiledStory;
-    const markedStep = { ...step, basedOn: [], provenance: 'simulation' };
-    const marked = { ...story, provenance: 'simulation', steps: [markedStep] };
+    const marked = {
+      ...withStep({ basedOn: [], provenance: 'simulation' }),
+      provenance: 'simulation',
+    };
     expect(validate(marked)).toBe(true);
-    expect(DomainStoryASTSchema.parse(marked)).toEqual(marked);
+    expect(StorySchema.parse(marked)).toEqual(marked);
     for (const candidate of [
       { ...marked, provenance: 'verified' },
-      { ...marked, steps: [{ ...markedStep, provenance: 'verified' }] },
+      withStep({ provenance: 'verified' }),
     ]) {
       expect(validate(candidate)).toBe(false);
-      expect(DomainStoryASTSchema.safeParse(candidate).success).toBe(false);
+      expect(StorySchema.safeParse(candidate).success).toBe(false);
     }
   });
 
@@ -297,10 +356,6 @@ describe('published FM JSON Schemas', () => {
 
   it('preserves compiled step assertions as JSON objects and rejects obsolete step fields', () => {
     const validate = validateCompiledStory;
-    const withStep = (override: object) => ({
-      ...story,
-      steps: [{ ...step, ...override }],
-    });
     expect(validate(withStep({ expect: { '$.items[0]': 1 } }))).toBe(true);
     expect(validate(withStep({ expect: { items: 1 } }))).toBe(true);
     expect(validate(withStep({ expect: [] }))).toBe(false);
@@ -335,7 +390,7 @@ describe('published FM JSON Schemas', () => {
         ],
       };
       expect(validateStory(source)).toBe(valid);
-      expect(DomainStoryASTSchema.safeParse(source).success).toBe(valid);
+      expect(StorySchema.safeParse(source).success).toBe(valid);
     }
     expect(DomainJourneyASTSchema.parse(journey).prerequisiteBindings).toEqual(
       [],
@@ -355,10 +410,10 @@ describe('published FM JSON Schemas', () => {
 
   it('preserves lineage node and edge alternatives', () => {
     const validate = validatorFor('traceability');
-    const path = `${step.workObjectRef}#total`;
+    const path = `${step.objectRef}#total`;
     const node = {
       path,
-      entityRef: step.workObjectRef,
+      entityRef: step.objectRef,
       attribute: 'total',
       keyData: true,
       origin: 'derived',

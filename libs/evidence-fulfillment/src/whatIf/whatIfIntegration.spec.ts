@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import {
   createFinanceReplayFixture,
+  issueScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import { buildRouteAddresses } from '../delivery/routeAddressing.js';
@@ -17,19 +18,17 @@ import { readFixtureModel } from '../../tests/fixtureModels.js';
 describe('What-If evaluation on declared stories', () => {
   it('does not bypass custom scenes by replaying only their role-bound root', () => {
     const { model, requestRef } = createFinanceReplayFixture('shared');
-    const accounting = model.businessStories!.find(
-      ({ id }) => id === 'accounting',
-    )!;
+    const accounting = model.stories.find(({ id }) => id === 'accounting')!;
     const flow = resolveStoryTraces(model).find(
       ({ flowId }) => flowId === accounting.id,
     )!;
     const request = flow.steps.find(({ entityId }) => entityId === requestRef)!;
     accounting.scenes.push({
-      kind: 'narrative',
       id: 'review',
-      sectionId: 'review',
       title: '验收',
-      text: '按实际回款核对交接结果。',
+      steps: [
+        { kind: 'narrative', id: 'review', text: '按实际回款核对交接结果。' },
+      ],
     });
     const graph = createDomainGraph(model);
     expect(() => createWhatIfScenario(graph, flow, request)).toThrow(
@@ -43,13 +42,11 @@ describe('What-If evaluation on declared stories', () => {
     ['$.other_contract_id', false],
     ['$.id[*]', false],
   ])('shares the baseline path binding for %s', (jsonpath, valid) => {
-    const { model, payment, requestRef } =
-      createFinanceReplayFixture('installments');
-    const sign = payment.steps[0]!;
-    const request = payment.steps[1]!;
-    const contract = model.entities.find(
-      ({ id }) => id === sign.workObjectRef,
-    )!;
+    const { model, requestRef } = createFinanceReplayFixture('installments');
+    const payment = model.stories.find(({ id }) => id === 'payment')!;
+    const sign = issueScene(payment).steps[0]!;
+    const request = issueScene(payment).steps[1]!;
+    const contract = model.entities.find(({ id }) => id === sign.objectRef)!;
     contract.attributes!.push({
       name: 'other_contract_id',
       label: '另一合同编号',
@@ -99,10 +96,11 @@ describe('What-If evaluation on declared stories', () => {
   });
 
   it('replays a remedy through an intermediate receipt with the same fixture and request lineage', () => {
-    const { model, payment, financeRef, requestRef } =
+    const { model, financeRef, requestRef } =
       createFinanceReplayFixture('installments');
+    const payment = model.stories.find(({ id }) => id === 'payment')!;
     const product = model.entities.find(({ key }) => key === 'thing.product')!;
-    const sign = payment.steps[0]!;
+    const sign = issueScene(payment).steps[0]!;
     payment.fixtures = [
       {
         id: 'register',
@@ -121,7 +119,7 @@ describe('What-If evaluation on declared stories', () => {
       kind: 'breach',
       label: '付款逾期',
       description: '请求已超过约定的付款时限',
-      contextRef: payment.primaryContextRef,
+      contextRef: payment.contextRef!,
       trigger: { event: 'on_deadline', subjectRef: requestRef },
       bindings: { asOf: { type: 'timestamp' }, request: { ref: requestRef } },
       expression: 'asOf > request.expired_at',
@@ -137,12 +135,12 @@ describe('What-If evaluation on declared stories', () => {
       label: '逾期付款交接',
     });
     const story = model.stories.find(({ id }) => id === 'remainder')!;
-    const partial = story.steps[0]!;
-    const handoff = story.steps[2]!;
+    const partial = issueScene(story).steps[0]!;
+    const handoff = issueScene(story).steps[2]!;
     handoff.basedOn = [partial.id];
     handoff.asOf = '2026-01-01T02:00:00Z';
     handoff.sequence = 2;
-    story.steps = [partial, handoff];
+    issueScene(story).steps = [partial, handoff];
 
     const graph = createDomainGraph(model);
     const route = buildRouteAddresses(model, graph).find(
@@ -195,7 +193,7 @@ describe('What-If evaluation on declared stories', () => {
     });
 
     const [parameter] = Object.entries(route.parameterEntityRefs).find(
-      ([, entityRef]) => entityRef === sign.workObjectRef,
+      ([, entityRef]) => entityRef === sign.objectRef,
     )!;
     handoff.pathParameters = {
       [parameter]: { stepRef: 'payment#sign', jsonpath: '$.quantity' },

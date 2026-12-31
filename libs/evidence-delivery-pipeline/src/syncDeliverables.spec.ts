@@ -43,6 +43,7 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
+import { issueScene } from '@evidence/model-core/testing';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import {
@@ -302,8 +303,6 @@ it.each([
       {
         ...document,
         stories: [],
-        domainStories: [],
-        readStories: [],
       },
       { clearAcceptance: true, openapi: false, tests: false },
     );
@@ -721,14 +720,16 @@ it('checks revision currency before writing any artifacts', async () => {
 it('retains the acceptance plan when the first payment step and dependent read are unready', async () => {
   const { document } = await readFixture();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
-  const receipt = payment.steps.find(({ id }) => id === 'confirmed')!;
+  const receipt = issueScene(payment).steps.find(
+    ({ id }) => id === 'confirmed',
+  )!;
   const sources = authoredStories(document);
   sources.push({
     type: 'story',
     id: 'payment-inquiry',
     title: '核对付款确认',
     inputs: {},
-    contextRef: payment.primaryContextRef,
+    contextRef: payment.contextRef,
     prerequisites: [{ storyId: payment.id }],
     scenes: [
       {
@@ -742,7 +743,7 @@ it('retains the acceptance plan when the first payment step and dependent read a
             kind: 'operation',
             operation: { action: 'read', cardinality: 'one' },
             scope: 'authorized',
-            objectRef: receipt.workObjectRef,
+            objectRef: receipt.objectRef,
             targetRef: 'payment#confirmed',
           },
         ],
@@ -790,7 +791,8 @@ it.each([1, 2])(
   'publishes exactly the first %i ready steps in both OpenAPI and Bruno',
   async (frontier) => {
     const { document } = await readFixture();
-    const story = document.stories[0]!;
+    const story = document.stories.find(({ id }) => id === 'payment')!;
+    const { steps } = issueScene(story);
     const initial = await planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
@@ -807,13 +809,13 @@ it.each([1, 2])(
       .filter(([file]) => file !== 'delivery-status.json')
       .map(([, content]) => content)
       .join('\n');
-    expect(release).toContain(`"signed_at": "${story.steps[0]!.asOf}"`);
+    expect(release).toContain(`"signed_at": "${steps[0]!.asOf}"`);
     const acceptance = partial.acceptanceFiles!;
     const requests = Object.entries(acceptance)
       .filter(([path]) => path.startsWith('00-smoke/') && path.endsWith('.bru'))
       .map(([, content]) => content)
       .join('\n');
-    for (const [index, step] of story.steps.entries()) {
+    for (const [index, step] of steps.entries()) {
       const ref = `${story.id}#${step.id}`;
       expect(release.includes(ref), ref).toBe(index < frontier);
       expect(requests.includes(`name: ${ref}\n`), ref).toBe(index < frontier);
@@ -829,8 +831,9 @@ it.each([1, 2])(
 
 it('publishes all steps with pending assumptions without serializing the review ledger into OpenAPI or Bruno', async () => {
   const { document } = await readFixture();
-  const story = document.stories[0]!;
-  const [first, second] = story.steps;
+  const story = document.stories.find(({ id }) => id === 'payment')!;
+  const { steps } = issueScene(story);
+  const [first, second] = steps;
   const makeAssumption = (suffix: string, stepId: string): Assumption => ({
     type: 'assumption',
     id: `assumption.${suffix}`,
@@ -877,12 +880,12 @@ it('publishes all steps with pending assumptions without serializing the review 
       overrides: { bruno: true },
     });
   const deadline = document.entities
-    .find(({ id }) => id === second!.workObjectRef)!
+    .find(({ id }) => id === second!.objectRef)!
     .attributes!.find(({ timeRole }) => timeRole === 'deadline')!;
   deadline.keyData = true;
   delete deadline.source;
   const partial = await plan();
-  expect(partial.stats?.stepCount).toBeGreaterThanOrEqual(story.steps.length);
+  expect(partial.stats?.stepCount).toBeGreaterThanOrEqual(steps.length);
   const expectedPending = document.assumptions.map(
     ({ id, summary, impact }) => ({
       id,
@@ -1067,14 +1070,13 @@ it('blocks the whole workflow publication if an unmanaged workflow appears after
 
 it('publishes each authored root once even when it also supplies a prerequisite', async () => {
   const { document } = await readFixture();
-  const story = document.stories[0]!;
   const sources = authoredStories(document);
-  const original = sources.find((s) => s.id === story.id)!;
-  const first = original.scenes[0]!;
+  const story = sources.find((s) => s.id === 'payment')!;
+  const first = story.scenes[0]!;
   applyStoryCatalog(document, [
     ...sources,
     {
-      ...original,
+      ...story,
       id: 'follow-up',
       prerequisites: [{ storyId: story.id }],
       scenes: [{ ...first, steps: first.steps.slice(0, 1) }],
@@ -1095,14 +1097,14 @@ it('publishes each authored root once even when it also supplies a prerequisite'
 it('resolves an escaped story link to POST on a Path Item shared with GET', async () => {
   const document = createAcceptanceModel();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
-  const sign = payment.steps.find(({ id }) => id === 'signed')!;
+  const sign = issueScene(payment).steps.find(({ id }) => id === 'signed')!;
   const sources = authoredStories(document);
   sources.push({
     type: 'story',
     id: 'list-agreements',
     title: '列出已签协议',
     inputs: {},
-    contextRef: payment.primaryContextRef,
+    contextRef: payment.contextRef,
     prerequisites: [{ storyId: payment.id }],
     scenes: [
       {
@@ -1116,7 +1118,7 @@ it('resolves an escaped story link to POST on a Path Item shared with GET', asyn
             kind: 'operation',
             operation: { action: 'read', cardinality: 'many' },
             scope: 'authorized',
-            objectRef: sign.workObjectRef,
+            objectRef: sign.objectRef,
           },
         ],
       },

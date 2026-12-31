@@ -1,7 +1,7 @@
 import type { StoryReviewBaseline } from '@evidence/desktop-contracts/story';
 import {
   diffDomainModels,
-  storySources,
+  storyExecutionIndex,
   participantAccessRefs,
 } from '@evidence/model-core';
 import type { TurnCheckpoint } from '@evidence/model-session/view';
@@ -79,7 +79,7 @@ export type ReviewStory = BusinessStory | DomainStory | FulfillmentStory;
 export type ChangeImpactKind = 'object' | 'rule' | ReviewStory['type'];
 
 function indexSources(document: DomainModelDocument) {
-  const sources = storySources(document);
+  const { sources } = storyExecutionIndex(document);
   const index = new Map<string, ReviewStory>();
   for (const stories of [
     sources.businessStories,
@@ -378,17 +378,17 @@ export function reviewModelChanges(
     }
   }
   const results = [...direct.values(), ...impacted.values()];
-  if (
-    !baseline.storyCatalog?.generated.length &&
-    !current.storyCatalog?.generated.length
-  )
-    return results;
+  const beforeGenerated = storyExecutionIndex(baseline).generated;
+  const afterGenerated = storyExecutionIndex(current).generated;
+  if (!beforeGenerated.length && !afterGenerated.length) return results;
   // Walk through inline operations to reach their owners, but never list
   // compiler-generated steps as independently changed stories.
   const visible = (subject: ImpactSubject) => {
     if (subject.kind === 'object' || subject.kind === 'rule') return true;
-    const model = sources.after.has(subject.id) ? current : baseline;
-    return !model.storyCatalog?.generated.includes(subject.id);
+    const generated = sources.after.has(subject.id)
+      ? afterGenerated
+      : beforeGenerated;
+    return !generated.includes(subject.id);
   };
   return results.filter(visible).map((item) => {
     if (!item.reason) return item;

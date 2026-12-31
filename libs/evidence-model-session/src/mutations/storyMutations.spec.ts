@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
-  applyStoryCatalog,
   authoredStories,
   resolveStoryFixtures,
   resolveStorySteps,
@@ -15,20 +15,26 @@ import { createStory, forkStory, requireStory } from './storyMutations.js';
 
 it('forks a breach story with inherited fixtures and a shared causal prefix', () => {
   const model = createProcurementModel();
-  const primary = createPaymentStory();
+  const primary = createPaymentSource();
   const product = model.entities.find(({ key }) => key === 'thing.product')!;
   createStory(model, {
     ...primary,
     fixtures: [{ id: 'product', workObjectRef: product.id, values: {} }],
   });
-  applyStoryCatalog(model, authoredStories(model));
-  const confirmation = primary.steps[2]!;
+  const confirmation = issueScene(primary).steps[2]!;
   forkStory(model, {
     id: 'rejection',
     title: '拒绝确认',
-    primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
+    inputs: {},
+    contextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
     forkedFrom: { storyId: primary.id, stepId: 'request' },
-    steps: [{ ...confirmation, basedOn: ['payment#request'] }],
+    scenes: [
+      {
+        id: 'main',
+        title: '拒绝确认',
+        steps: [{ ...confirmation, basedOn: ['payment#request'] }],
+      },
+    ],
   });
 
   expect(

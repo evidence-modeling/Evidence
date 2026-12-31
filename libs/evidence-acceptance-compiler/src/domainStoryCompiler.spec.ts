@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
@@ -18,16 +22,18 @@ import {
 } from './domainStoryCompiler.js';
 it('binds a standalone collection to its sole GET, without a body, detail schema or aggregate validator', () => {
   const model = createCatalogModel();
-  const story = model.domainStories![0]!;
-  story.steps = [
+  const story = model.stories[0]!;
+  const scene = story.scenes[0]!;
+  scene.steps = [
     {
       id: 'browse',
-      operation: 'list',
-      entityRef: catalogIds.publisher,
-      actingRoleRef: catalogIds.ops,
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'many' },
+      activity: 'browse',
+      objectRef: catalogIds.publisher,
+      actorRef: catalogIds.ops,
       scope: 'public',
       queryParams: { status: 'a & b', limit: 5 },
-      values: {},
       expect: { count: 0 },
     },
   ];
@@ -55,9 +61,12 @@ it('binds a standalone collection to its sole GET, without a body, detail schema
 it('keeps the last strong version across a list, rejected writes and a denied detail', () => {
   const model = createCatalogModel();
   const { chapter, ops, admin } = catalogIds;
-  const story = model.domainStories![0]!;
-  const [create, add, publish] = story.steps;
-  story.steps = [
+  const story = model.stories[0]!;
+  const scene = story.scenes[0]!;
+  const [create, add, publish] = scene.steps;
+  if (!add || !('values' in add)) throw Error('Missing chapter');
+  if (publish?.kind !== 'operation') throw Error('Missing publication');
+  scene.steps = [
     create!,
     {
       ...publish!,
@@ -73,43 +82,55 @@ it('keeps the last strong version across a list, rejected writes and a denied de
     {
       ...add!,
       id: 'unauthorized',
-      actingRoleRef: ops,
+      actorRef: ops,
       expect: { '$.status': 403 },
     },
     add!,
     {
       id: 'check',
-      operation: 'read',
-      entityRef: chapter,
-      actingRoleRef: admin,
-      values: {},
-      targetStepRef: 'publish#add',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
+      activity: 'check',
+      objectRef: chapter,
+      actorRef: admin,
+      scope: 'authorized',
+      targetRef: 'publish#add',
       expect: { title: 'Intro' },
     },
     {
       id: 'list',
-      operation: 'list',
-      entityRef: chapter,
-      actingRoleRef: admin,
-      values: {},
-      parentStepRef: 'new',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'many' },
+      activity: 'list',
+      objectRef: chapter,
+      actorRef: admin,
+      scope: 'authorized',
+      parentRef: 'new',
       queryParams: { title: 'Intro' },
       deniedActorRefs: [ops],
       expect: { count: 1, '$.items[0].id': 'thing.chapter-2' },
     },
     {
       id: 'denied',
-      operation: 'read',
-      entityRef: chapter,
-      actingRoleRef: ops,
-      values: {},
-      targetStepRef: 'check',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
+      activity: 'denied',
+      objectRef: chapter,
+      actorRef: ops,
+      scope: 'authorized',
+      targetRef: 'check',
       expect: { '$.status': 403 },
     },
     publish!,
   ];
   const { routes, openapi } = buildDelivery(model);
-  const compile = () => compileDomainStory(model, story, routes, (key) => key);
+  const compile = () =>
+    compileDomainStory(
+      model,
+      storyExecutionIndex(model).domainStories[0]!,
+      routes,
+      (key) => key,
+    );
   const { steps } = compile().flow;
   for (const index of [1, 2, 3, 7]) {
     const rejected = steps[index]!;
@@ -145,14 +166,17 @@ it('keeps the last strong version across a list, rejected writes and a denied de
       .find((flow) => flow.derivation?.sourceStepRef === 'publish#release')
       ?.steps.at(-1)?.status,
   ).toBeGreaterThanOrEqual(400);
-  story.steps[2]!.values = { title: 'now valid' };
+  const bad = scene.steps[2]!;
+  if (!('values' in bad)) throw Error('Missing rejected chapter');
+  bad.values = { title: 'now valid' };
   expect(compile).toThrow('runtime accepted the operation, expected 422');
 });
 
 it('reuses an authenticated explicit detail for a matching write and keeps caller-bound instance IDs', () => {
   const model = createCatalogModel();
   const { publisher, chapter, admin } = catalogIds;
-  const story = model.domainStories![0]!;
+  const story = model.stories[0]!;
+  const scene = story.scenes[0]!;
   model.entities
     .find((entity) => entity.id === chapter)!
     .attributes!.push({
@@ -162,14 +186,18 @@ it('reuses an authenticated explicit detail for a matching write and keeps calle
       valueType: 'id',
       required: true,
     });
-  story.steps[1]!.uses = { publisher_id: 'new' };
-  story.steps.splice(2, 0, {
+  const addSource = scene.steps[1]!;
+  if (!('values' in addSource)) throw Error('Missing chapter');
+  addSource.uses = { publisher_id: 'new' };
+  scene.steps.splice(2, 0, {
     id: 'inspect',
-    operation: 'read',
-    entityRef: publisher,
-    actingRoleRef: admin,
-    values: {},
-    targetStepRef: 'new',
+    kind: 'operation',
+    operation: { action: 'read', cardinality: 'one' },
+    activity: 'inspect',
+    objectRef: publisher,
+    actorRef: admin,
+    scope: 'authorized',
+    targetRef: 'new',
   });
   const { routes, openapi } = buildDelivery(model);
   const suite = projectAcceptanceTests(model, routes, undefined, openapi);
@@ -192,15 +220,17 @@ it('does not use an anonymous detail or its validator for a protected write', ()
   const model = createCatalogModel({
     publisher: [{ operation: 'read', scope: 'public' }],
   });
-  const story = model.domainStories![0]!;
-  story.steps.splice(2, 0, {
+  const story = model.stories[0]!;
+  const scene = story.scenes[0]!;
+  scene.steps.splice(2, 0, {
     id: 'preview',
-    operation: 'read',
-    entityRef: catalogIds.publisher,
-    actingRoleRef: catalogIds.ops,
+    kind: 'operation',
+    operation: { action: 'read', cardinality: 'one' },
+    activity: 'preview',
+    objectRef: catalogIds.publisher,
+    actorRef: catalogIds.ops,
     scope: 'public',
-    targetStepRef: 'new',
-    values: {},
+    targetRef: 'new',
   });
   const { routes, openapi } = buildDelivery(model);
   const suite = projectAcceptanceTests(model, routes, undefined, openapi);
@@ -292,9 +322,9 @@ it.each([0, 1, 4])(
   'retains the first rejected prefix with %i unrelated roots',
   (count) => {
     const model = createCatalogModel();
-    const story = model.domainStories![0]!;
-    const [create, add, publish] = story.steps;
-    story.steps = [
+    const scene = model.stories[0]!.scenes[0]!;
+    const [create, add, publish] = scene.steps;
+    scene.steps = [
       ...Array.from({ length: count }, (_, i) => ({
         ...create!,
         id: `other-${i}`,
@@ -302,11 +332,13 @@ it.each([0, 1, 4])(
       create!,
       {
         id: 'inspect',
-        operation: 'read',
-        entityRef: catalogIds.publisher,
-        targetStepRef: 'new',
-        actingRoleRef: catalogIds.ops,
-        values: {},
+        kind: 'operation',
+        operation: { action: 'read', cardinality: 'one' },
+        activity: 'inspect',
+        objectRef: catalogIds.publisher,
+        actorRef: catalogIds.ops,
+        scope: 'authorized',
+        targetRef: 'new',
       },
       add!,
       publish!,
@@ -318,7 +350,7 @@ it.each([0, 1, 4])(
     );
     expect(
       guard?.steps.filter((s) => !s.ref.endsWith('-discover')),
-    ).toHaveLength(story.steps.length + 1);
+    ).toHaveLength(scene.steps.length + 1);
     expect(guard?.steps.at(-1)).toMatchObject({
       ifMatchFrom: 'publish#release',
       assertions: { '$.status': 409, '$.failedRuleRef': 'editable' },
@@ -494,11 +526,16 @@ it('projects computed aggregate examples and checks independent assertions again
     bindings: { publisher: { ref: publisher }, chapter: { ref: chapter } },
     expression: '{"heading": publisher.status + ":" + chapter.title}',
   });
-  const story = model.domainStories![0]!;
-  const add = story.steps[1]!;
+  const add = model.stories[0]!.scenes[0]!.steps[1]!;
+  if (!('values' in add) || !add.values) throw Error('Missing chapter');
   const { routes, openapi } = buildDelivery(model);
   const compile = () =>
-    compileDomainStory(model, story, routes, () => undefined);
+    compileDomainStory(
+      model,
+      storyExecutionIndex(model).domainStories[0]!,
+      routes,
+      () => undefined,
+    );
   const route = routes.find(
     ({ entityRef, purpose }) => entityRef === chapter && purpose === 'create',
   );
@@ -564,13 +601,18 @@ it('requires an authored clock for time-dependent writes, including rehearsal', 
     bindings: { now: { type: 'timestamp' } },
     expression: 'now',
   });
-  const story = model.domainStories![0]!;
-  const add = story.steps[1]!;
+  const add = model.stories[0]!.scenes[0]!.steps[1]!;
+  if (!('values' in add) || !add.values) throw Error('Missing chapter');
   const asOf = '2026-12-25T09:00:00Z';
   add.asOf = asOf;
   const { routes } = buildDelivery(model);
   const compile = () =>
-    compileDomainStory(model, story, routes, () => undefined);
+    compileDomainStory(
+      model,
+      storyExecutionIndex(model).domainStories[0]!,
+      routes,
+      () => undefined,
+    );
   expect(compile().flow.steps[1]).toMatchObject({
     asOf,
     assertions: { '$["computed_at"]': asOf },
@@ -591,14 +633,18 @@ it('sets immutable caller fields on create and probes their rejection on replace
     required: true,
     immutable: true,
   });
-  const story = model.domainStories![0]!;
-  story.steps[1]!.values.chapter_code = 'intro';
-  story.steps.push({
+  const scene = model.stories[0]!.scenes[0]!;
+  const add = scene.steps[1]!;
+  if (!('values' in add) || !add.values) throw Error('Missing chapter');
+  add.values.chapter_code = 'intro';
+  scene.steps.push({
     id: 'replace',
-    operation: 'replace',
-    entityRef: chapter,
-    targetStepRef: 'add',
-    actingRoleRef: admin,
+    kind: 'operation',
+    activity: 'replace',
+    operation: { action: 'update', mode: 'full' },
+    objectRef: chapter,
+    targetRef: 'add',
+    actorRef: admin,
     values: { title: 'Revised intro' },
   });
 
@@ -648,7 +694,7 @@ it('recalculates ID-dependent values across independent prerequisites sharing on
     expression: '"pub:" + publisher.id',
   });
   const { routes } = buildDelivery(model);
-  const story = model.domainStories![0]!;
+  const story = storyExecutionIndex(model).domainStories[0]!;
   const prerequisites = ['first', 'second'].map((id) =>
     compileDomainStory(model, { ...story, id }, routes, () => undefined),
   );
@@ -704,35 +750,37 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
       bindings: { chapter: { ref: chapter } },
       expression: '"book:" + chapter.id',
     });
-    const story = model.domainStories![0]!;
-    const [create, add] = story.steps;
-    story.steps = [
+    const scene = model.stories[0]!.scenes[0]!;
+    const [create, add] = scene.steps;
+    if (create?.kind !== 'operation') throw Error('Missing publisher');
+    scene.steps = [
       create!,
       add!,
       {
         id: 'inspect',
-        operation: 'read',
-        entityRef: chapter,
-        targetStepRef: 'add',
-        actingRoleRef: admin,
-        values: {},
+        kind: 'operation',
+        operation: { action: 'read', cardinality: 'one' },
+        activity: 'inspect',
+        objectRef: chapter,
+        actorRef: admin,
+        scope: 'authorized',
+        targetRef: 'add',
       },
       { ...create!, id: 'other' },
       {
         id: 'remove',
-        operation: 'delete',
-        entityRef: deleted === 'chapter' ? chapter : publisher,
-        targetStepRef: { root: 'new', chapter: 'add', unrelated: 'other' }[
-          deleted
-        ],
-        actingRoleRef: deleted === 'unrelated' ? create!.actingRoleRef : admin,
-        values: {},
+        kind: 'operation',
+        activity: 'remove',
+        operation: { action: 'delete' },
+        objectRef: deleted === 'chapter' ? chapter : publisher,
+        targetRef: { root: 'new', chapter: 'add', unrelated: 'other' }[deleted],
+        actorRef: deleted === 'unrelated' ? create.actorRef : admin,
       },
     ];
     const { routes } = buildDelivery(model);
     const prerequisite = compileDomainStory(
       model,
-      story,
+      storyExecutionIndex(model).domainStories[0]!,
       routes,
       () => undefined,
     );

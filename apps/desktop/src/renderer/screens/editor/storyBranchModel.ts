@@ -2,7 +2,7 @@ import {
   applyStoryCatalog,
   storyExecutionPlan,
   storyExecutionRef,
-  storySources,
+  storyExecutionIndex,
   storyTarget,
   strictValidateDomainModel,
   type StoryExecutionRow,
@@ -75,7 +75,7 @@ export function branchContext(
   others: Story[],
   line: SourceLine,
 ): BranchContext {
-  const set = storySources(document);
+  const { sources: set, generated } = storyExecutionIndex(document);
   const plan = storyExecutionPlan(document, base.id, set);
   const op = line.operation;
   let rows: StoryExecutionRow[] = [];
@@ -103,7 +103,7 @@ export function branchContext(
     (base.id === parent.id || plan?.source.type === 'business_story') &&
     !Object.keys(parent.inputs).length &&
     !base.composition &&
-    !document.storyCatalog?.generated.includes(parent.id) &&
+    !generated.includes(parent.id) &&
     isContractContext(graph.getEntity(parent.contextRef)) &&
     (isFulfillmentRequest(graph.getEntity(op.entityId)) ||
       document.relationships.some(

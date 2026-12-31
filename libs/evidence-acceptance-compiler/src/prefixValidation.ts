@@ -1,6 +1,7 @@
 import type { BoundStoryStep } from '@evidence/api/delivery';
 import {
   participantAccessRefs,
+  storyIssueLocation,
   type DomainGraph,
   type ValidationResult,
 } from '@evidence/model-core';
@@ -77,21 +78,20 @@ export function prefixValidation(
       }
     }
     return issues.filter(({ path, objectId, code }) => {
-      // Readiness reports resolved sample values separately, with field-level gaps.
-      if (
-        (code === 'story.value' ||
-          code === 'story.input.required' ||
-          code === 'story.observation.required') &&
-        /^stories\[\d+\]\.steps\[\d+\]\.values\./u.test(path)
-      )
-        return false;
-      const storyPath = /^stories\[(\d+)\](?:\.steps\[(\d+)\])?/u.exec(path);
-      if (storyPath) {
-        const story = model.stories[Number(storyPath[1])];
+      const location = storyIssueLocation(model, path);
+      if (location) {
+        // Readiness reports resolved sample values separately, with field-level gaps.
+        if (
+          (code === 'story.value' ||
+            code === 'story.input.required' ||
+            code === 'story.observation.required') &&
+          location.stepId &&
+          location.field.startsWith('values.')
+        )
+          return false;
         return (
-          story?.id === step.storyId &&
-          (storyPath[2] === undefined ||
-            story.steps[Number(storyPath[2])]?.id === step.stepId)
+          location.story.id === step.storyId &&
+          (location.stepId === undefined || location.stepId === step.stepId)
         );
       }
       return (

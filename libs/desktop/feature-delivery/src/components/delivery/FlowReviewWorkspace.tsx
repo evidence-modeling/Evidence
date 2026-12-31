@@ -1,5 +1,6 @@
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import { useMemo, useState } from 'react';
+import { storyExecutionIndex } from '@evidence/model-core';
 import { findAttribute, type DomainModelDocument } from '@evidence/schema';
 import type { DeliveryConceptLookup } from '../../model/conceptNavigation';
 import type {
@@ -286,7 +287,7 @@ export function FlowReviewWorkspace({
     onSelectRoute(id, undefined, focus);
   };
   const { limitations } = analysis.preview;
-  const generated = document?.storyCatalog?.generated;
+  const generated = document && storyExecutionIndex(document).generated;
   const flows = generated?.length
     ? tree.storyFlows.filter(({ storyId }) => !generated.includes(storyId))
     : tree.storyFlows;

@@ -12,7 +12,8 @@ import {
   catalogIds,
   createCapabilityModel,
   createCatalogModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
 } from '@evidence/model-core/testing';
 import {
   writeDirectoryAtomically,
@@ -239,7 +240,7 @@ it.for(['private', 'id', 'key', 'kind'] as const)(
       { domainSeeds: [], steps: [] },
     );
     onTestFinished(() => stubs.close());
-    const role = model.stories[0]!.steps[0]!.actorRef;
+    const role = issueScene(model.stories[0]!).steps[0]!.actorRef;
     const sign = (actor?: string) =>
       fetch(stubs.address(context.id, write.path, ''), {
         method: 'POST',
@@ -306,7 +307,7 @@ it('scopes optional replay keys to the caller and preserves the first successful
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-evidence-role': model.stories[0]!.steps[0]!.actorRef,
+          'x-evidence-role': issueScene(model.stories[0]!).steps[0]!.actorRef,
           'x-evidence-actor': actor,
           'x-evidence-asof': EXAMPLE_AS_OF,
           ...(key && { 'x-write-key': key }),
@@ -342,12 +343,14 @@ it('scopes optional replay keys to the caller and preserves the first successful
 
 it('keeps a supplied agreement snapshot private to its recorded owner', async () => {
   const model = createAcceptanceModel();
-  const agreement = model.readStories[0]!.steps[0]!;
+  const agreement = model.stories.find(({ id }) => id === 'read.payment')!
+    .scenes[0]!.steps[0]!;
+  if (agreement.kind !== 'operation' || !('scope' in agreement))
+    throw Error('Missing agreement query');
   agreement.scope = 'own';
   const delivery = buildDelivery(model);
   const route = delivery.routes.find(
-    (item) =>
-      item.method === 'GET' && item.entityRef === agreement.targetEntityRef,
+    (item) => item.method === 'GET' && item.entityRef === agreement.objectRef,
   )!;
   const stubs = await startContractStubs(
     {
@@ -447,7 +450,7 @@ it('uses a seeded aggregate as the authoritative source for versioned writes', a
 
 it('handles unscripted HTTP commands in causal order and rechecks guards, roles and closed requests', async () => {
   const document = createAcceptanceModel();
-  const [contract, request, receipt] = document.stories[0]!.steps;
+  const [contract, request, receipt] = issueScene(document.stories[0]!).steps;
   const contextRef = document.rules[0]!.contextRef;
   document.rules.push(
     {
@@ -459,8 +462,8 @@ it('handles unscripted HTTP commands in causal order and rechecks guards, roles 
       contextRef,
       trigger: {
         event: 'on_emit',
-        subjectRef: receipt!.workObjectRef,
-        requestRef: request!.workObjectRef,
+        subjectRef: receipt!.objectRef,
+        requestRef: request!.objectRef,
       },
       bindings: {},
       expression: 'true',
@@ -473,7 +476,7 @@ it('handles unscripted HTTP commands in causal order and rechecks guards, roles 
       label: '窗口',
       description: '订单窗口已关闭',
       contextRef,
-      trigger: { event: 'before_emit', subjectRef: request!.workObjectRef },
+      trigger: { event: 'before_emit', subjectRef: request!.objectRef },
       bindings: { now: { type: 'timestamp' } },
       expression: 'now < timestamp("2027-01-01T00:00:00Z")',
       resultType: 'bool',
@@ -485,8 +488,8 @@ it('handles unscripted HTTP commands in causal order and rechecks guards, roles 
       label: '数量上限',
       description: '单次最多十件',
       contextRef,
-      trigger: { event: 'on_emit', subjectRef: request!.workObjectRef },
-      bindings: { request: { ref: request!.workObjectRef } },
+      trigger: { event: 'on_emit', subjectRef: request!.objectRef },
+      bindings: { request: { ref: request!.objectRef } },
       expression: 'request.quantity <= 10',
       resultType: 'bool',
     },
@@ -777,12 +780,9 @@ it.for([2, 4])(
   'isolates capability fixtures across %i concurrent stubs and unmatched requests',
   async (count, { onTestFinished }) => {
     const model = createCapabilityModel();
-    model.stories = [
-      {
-        ...createPaymentStory(),
-        steps: createPaymentStory().steps.slice(0, 1),
-      },
-    ];
+    const payment = createPaymentSource();
+    issueScene(payment).steps.length = 1;
+    model.stories = [payment];
     const delivery = buildDelivery(model);
     const route = delivery.routes.find(({ purpose }) => purpose === 'sign')!;
     const { contextRef, path } = route;

@@ -6,6 +6,7 @@ import {
   MODEL_MANIFEST_PATH,
   parseModelSourceFiles,
   serializeDomainModel,
+  storyExecutionIndex,
   strictValidateDomainModel,
   type ModelSourceFile,
   type ModelSourceParseResult,
@@ -160,8 +161,8 @@ function parseRevision(
   // Don't diagnose missing dependents of files that could not be decoded.
   if (parsed.issues.length) return parsed;
   const { issues, warnings } = strictValidateDomainModel(parsed.document);
-  for (const story of parsed.document.businessStories ?? []) {
-    if (story.assembly?.status === 'NEEDS_REBIND')
+  for (const story of parsed.document.stories) {
+    if (story.composition?.status === 'NEEDS_REBIND')
       parsed.issues.push({
         path: parsed.sourcePaths.get(story.id) ?? story.id,
         code: 'story.rebind',
@@ -237,16 +238,18 @@ function compare(
   ] as const)
     if (!equalJsonData(before[key], after[key]))
       issues.push({ path: key, message: `Migration changed ${key}.` });
+  const originalIndex = storyExecutionIndex(before);
+  const migratedIndex = storyExecutionIndex(after);
   for (const key of [
     'businessStories',
     'domainStories',
-    'stories',
+    'issueStories',
     'readStories',
   ] as const) {
     const byId = new Map(
-      (before[key] ?? []).map((story) => [story.id, story] as const),
+      originalIndex[key].map((story) => [story.id, story] as const),
     );
-    for (const story of after[key] ?? []) {
+    for (const story of migratedIndex[key]) {
       const original = byId.get(story.id);
       if (
         !original ||
@@ -264,6 +267,19 @@ function compare(
     for (const id of byId.keys())
       issues.push({ path: `${key}.${id}`, message: 'Migration lost a story.' });
   }
+  if (issues.length) return issues;
+  // Lowering deliberately drops authored details such as explicit provenance.
+  const originals = new Map(before.stories.map((story) => [story.id, story]));
+  for (const story of after.stories) {
+    if (!equalJsonData(originals.get(story.id), story))
+      issues.push({
+        path: `stories.${story.id}`,
+        message: 'Migration changed story source.',
+      });
+    originals.delete(story.id);
+  }
+  for (const id of originals.keys())
+    issues.push({ path: `stories.${id}`, message: 'Migration lost a story.' });
   return issues;
 }
 

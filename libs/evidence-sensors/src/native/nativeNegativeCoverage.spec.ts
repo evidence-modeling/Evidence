@@ -1,5 +1,6 @@
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -11,9 +12,9 @@ it.each(['precondition', 'eligibility', 'invariant'] as const)(
   'reports a missing %s rejection as an informational finding',
   (kind) => {
     const model = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     model.stories.push(story);
-    const [, request] = story.steps;
+    const [, request] = issueScene(story).steps;
     const id = 'rule.example-guard';
     model.rules.push({
       ...fixtureRuleOfKind(model.rules[0], 'completion'),
@@ -22,7 +23,7 @@ it.each(['precondition', 'eligibility', 'invariant'] as const)(
       bindings: {},
       expression: 'false',
       trigger: {
-        subjectRef: request!.workObjectRef,
+        subjectRef: request!.objectRef,
         event: kind === 'invariant' ? 'on_emit' : 'before_emit',
       },
     });
@@ -30,7 +31,7 @@ it.each(['precondition', 'eligibility', 'invariant'] as const)(
       {
         severity: 'info',
         code: 'NEGATIVE_GUARD_UNCOVERED',
-        targetNodeId: request!.workObjectRef,
+        targetNodeId: request!.objectRef,
         title: `规则「${model.rules.at(-1)!.label}」缺少拒收反例`,
         message:
           '可在规则的 counterexamples 中引用一条正向步骤，验证触发该规则时的拒收结果。',

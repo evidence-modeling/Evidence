@@ -119,7 +119,6 @@ const document = (): DomainModelDocument => ({
     },
   ],
   stories: [],
-  readStories: [],
   relationships: [],
   rules: [
     {

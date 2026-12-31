@@ -3,6 +3,7 @@ import {
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
+  issueScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -21,24 +22,20 @@ const scope = { contexts: 'all', createContexts: false } as const;
 
 it('discovers a narrative draft only with full visibility and never reports it as verified', async () => {
   const model = createRehearsablePaymentModel();
-  model.businessStories = [
-    {
-      type: 'business_story',
-      id: 'consider',
-      title: '小林考虑购买',
-      provenance: 'simulation',
-      inputs: {},
-      scenes: [
-        {
-          id: 'think',
-          kind: 'narrative',
-          sectionId: 'think',
-          title: '决定',
-          text: '小林想再考虑一下。',
-        },
-      ],
-    },
-  ];
+  model.stories.push({
+    type: 'story',
+    id: 'consider',
+    title: '小林考虑购买',
+    provenance: 'simulation',
+    inputs: {},
+    scenes: [
+      {
+        id: 'think',
+        title: '决定',
+        steps: [{ id: 'think', kind: 'narrative', text: '小林想再考虑一下。' }],
+      },
+    ],
+  });
   const refs = new References();
   const query = { view: 'search', query: '小林考虑购买', limit: 10 } as const;
   const result = ModelingInspectResponseSchema.parse(
@@ -261,7 +258,8 @@ it.each(['slot', 'provider'] as const)(
     const template = model.stories.find(
       ({ id }) => id === (origin === 'slot' ? 'caller' : 'finance'),
     )!;
-    const marked = origin === 'slot' ? template.steps[0]! : template;
+    const marked =
+      origin === 'slot' ? issueScene(template).steps[0]! : template;
     marked.provenance = 'simulation';
     const refs = new References();
     const read = async (kind: 'story' | 'journey', id: string) =>
@@ -309,10 +307,10 @@ it.each(['slot', 'provider'] as const)(
 it('marks aggregate replay decisions that use another simulated payment', () => {
   const { model } = installmentFixture();
   const branch = model.stories.find(({ id }) => id === 'remainder')!;
-  branch.steps[0]!.provenance = 'simulation';
+  issueScene(branch).steps[0]!.provenance = 'simulation';
   // Both payments attach to the request, not to one another. The completion
   // decision binds both receipts even though the second is not marked.
-  branch.steps[1]!.basedOn = ['payment#request'];
+  issueScene(branch).steps[1]!.basedOn = ['payment#request'];
   expect(strictValidateDomainModel(model).issues).toEqual([]);
   const refs = new References();
   const result = ModelingRehearseResponseSchema.parse(
@@ -359,13 +357,17 @@ it('marks aggregate replay decisions that use another simulated payment', () => 
 it('keeps authored and overridden instances distinct through reordering and does not reassign a removed occurrence', async () => {
   const model = createRehearsablePaymentModel();
   const root = model.stories[0];
-  const first = root?.steps[0];
+  const first = root && issueScene(root).steps[0];
   if (!root || !first) throw Error('Missing payment story');
-  const provider = { ...root, id: 'provider', steps: [first] };
-  root.steps = root.steps
-    .slice(1)
+  const provider = {
+    ...root,
+    id: 'provider',
+    scenes: [{ ...issueScene(root), steps: [first] }],
+  };
+  issueScene(root).steps = issueScene(root)
+    .steps.slice(1)
     .map((step, i) => ({ ...step, sequence: i + 1 }));
-  const request = root.steps[0];
+  const request = issueScene(root).steps[0];
   if (!request) throw Error('Missing request');
   request.basedOn = ['left#sign'];
   root.prerequisites = [
@@ -539,10 +541,8 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   });
   expect(model).toEqual(original);
   // Both receipts are directly bound so omitting the second leaves the first in scope.
-  model.stories
-    .find(({ id }) => id === 'remainder')!
-    .steps.at(-1)!
-    .basedOn.push('partial');
+  const remainder = model.stories.find(({ id }) => id === 'remainder')!;
+  issueScene(remainder).steps.at(-1)!.basedOn.push('partial');
   const withDirectBinding = structuredClone(model);
   const omitted = ModelingRehearseResponseSchema.parse(
     rehearse(
@@ -571,7 +571,8 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   });
   expect(model).toEqual(withDirectBinding);
   expect(
-    original.stories.find(({ id }) => id === 'remainder')!.steps.at(-1)!
-      .basedOn,
+    issueScene(original.stories.find(({ id }) => id === 'remainder')!).steps.at(
+      -1,
+    )!.basedOn,
   ).toEqual(['remainder']);
 });

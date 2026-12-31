@@ -40,7 +40,6 @@ const modelWith = (entities: readonly EntityAST[]): DomainModelDocument => ({
   },
   entities: [...entities],
   stories: [],
-  readStories: [],
   relationships: [],
   rules: [],
 });

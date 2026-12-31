@@ -1,8 +1,10 @@
+import { probePrefix } from './sourceSteps.js';
 import { shift } from './businessClock.js';
 import type { ReplayFinding } from './replayPrefix.js';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
   createDomainGraph,
+  storyExecutionIndex,
   extractRuleAttributeAccesses,
   resolveStory,
   type DomainGraph,
@@ -46,15 +48,9 @@ function probe(
 
   // Replay only the prefix and the selected request. No later confirmation
   // (including a refund) can affect eligibility at the instant of application.
-  const prefix = story.steps.slice(0, story.steps.indexOf(step));
   const run = (asOf: string) =>
     evaluateScenario(
-      {
-        ...document,
-        stories: document.stories.map((s) =>
-          s === story ? { ...story, steps: [...prefix, { ...step, asOf }] } : s,
-        ),
-      },
+      probePrefix(document, story.id, step.id, step.id, { asOf }),
       story.id,
     );
   const ref = story.id + '#' + step.id;
@@ -151,8 +147,9 @@ export function freeChangeFindings(
   actions: Action[],
 ): ReplayFinding[] {
   const graph = createDomainGraph(document);
+  const { issueStories } = storyExecutionIndex(document);
   return actions.flatMap((action) => {
-    const candidates = document.stories.flatMap((story) =>
+    const candidates = issueStories.flatMap((story) =>
       story.steps.flatMap((step) => {
         const request = graph.getEntity(step.workObjectRef);
         if (!isFulfillmentRequest(request)) return [];

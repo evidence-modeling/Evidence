@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
 import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
 import {
@@ -9,7 +9,7 @@ import {
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
   createCapabilityModel,
-  createPaymentStory,
+  createPaymentSource,
   createProcurementModel,
   timestamp,
 } from '@evidence/model-core/testing';
@@ -772,11 +772,10 @@ describe('host graph plans', () => {
     'isolates migrated samples in a %s even after a later failure',
     (mode) => {
       const document = createProcurementModel();
-      document.stories.push(createPaymentStory());
-      applyStoryCatalog(document, authoredStories(document));
+      document.stories.push(createPaymentSource());
       const session = createModelSession({ document });
       const source = {
-        ...document.storyCatalog!.sources[0],
+        ...document.stories[0],
         title: '修订付款',
       };
       const story =
@@ -818,7 +817,8 @@ describe('host graph plans', () => {
       expect(edited.scenes[0].steps[1]).toMatchObject({
         expect: { '$.requested_minor_units': 200 },
       });
-      const saved = session.getDocument().stories[0].steps[1];
+      const saved = storyExecutionIndex(session.getDocument()).issueStories[0]
+        .steps[1];
       expect(saved.values).not.toHaveProperty('requested_minor_units');
       expect(saved.expect?.['$.requested_minor_units']).toBe(200);
       expect(request.values?.requested_minor_units).toBe(200);
@@ -829,7 +829,7 @@ describe('host graph plans', () => {
 
   it('preserves a sample as a replay assertion when a field becomes a reference', () => {
     const document = createProcurementModel();
-    document.stories.push(createPaymentStory());
+    document.stories.push(createPaymentSource());
     const session = createModelSession({ document });
     const attribute = 'requested_minor_units';
     expect(
@@ -847,9 +847,9 @@ describe('host graph plans', () => {
         },
       }).status,
     ).toBe('applied');
-    const request = session
-      .getDocument()
-      .stories[0].steps.find(({ id }) => id === 'request');
+    const request = storyExecutionIndex(
+      session.getDocument(),
+    ).issueStories[0].steps.find(({ id }) => id === 'request');
     expect(request?.values).not.toHaveProperty(attribute);
     expect(request?.expect?.['$.requested_minor_units']).toBe(200);
     expect(

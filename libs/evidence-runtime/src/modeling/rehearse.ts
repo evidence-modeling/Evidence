@@ -1,6 +1,5 @@
 import {
   evaluateGraphScenario,
-  evaluateScenario,
   rehearsePlan,
   type ScenarioEvaluation,
   type StoryRehearsal,
@@ -12,14 +11,11 @@ import {
   deriveStoryStepInputs,
   matchesRuleBinding,
   storyExecutionPlans,
-  storyStepInstanceId,
   storyStepObservations,
   strictValidateDomainModel,
   validateStoryStepValues,
   type DomainGraph,
-  type FlowScenarioTrace,
   type FlowStepTrace,
-  type ResolvedStoryFixture,
   type ResolvedStoryStep,
   type StoryIndex,
 } from '@evidence/model-core';
@@ -36,8 +32,6 @@ import {
   isStoryValueOfType,
   isTimestampText,
   type DomainModelDocument,
-  type StoryFixtureAST,
-  type StoryStepAST,
 } from '@evidence/schema';
 import type { StoryInputField } from '@evidence/model-core/change-plan';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
@@ -178,116 +172,6 @@ function collectionMember(
     }
   }
   return many;
-}
-
-function replayPrefix(
-  doc: DomainModelDocument,
-  flow: FlowScenarioTrace,
-  graph: DomainGraph,
-  seeds: readonly ResolvedStoryFixture[],
-  steps: readonly ResolvedStoryStep[],
-  omitted: ReadonlySet<string>,
-  options?: {
-    detached?: ReadonlyMap<string, ReadonlySet<string>>;
-    affected?: ReadonlySet<string>;
-    simulatedRefs?: ReadonlySet<string>;
-  },
-) {
-  // Reify the expanded case, so an overlay affects the selected occurrence, not
-  // the author or another call. Keep required dependency edges to missing facts.
-  const runId = flow.flowId;
-  const { detached, affected, simulatedRefs } = options ?? {};
-  const localIds = new Map<string, string>();
-  const localId = (ref: string) => {
-    let id = localIds.get(ref);
-    if (id === undefined) {
-      id = `fact-${localIds.size + 1}`;
-      localIds.set(ref, id);
-    }
-    return id;
-  };
-  const pathParameters = (
-    paths: StoryStepAST['pathParameters'],
-  ): StoryStepAST['pathParameters'] =>
-    paths &&
-    Object.fromEntries(
-      Object.entries(paths).map(([name, source]) => [
-        name,
-        { ...source, stepRef: localId(source.stepRef) },
-      ]),
-    );
-  const values = (source: ResolvedStoryStep | ResolvedStoryFixture) =>
-    !Object.hasOwn(source.values, 'id') &&
-    graph.attribute(source.workObjectRef, 'id') &&
-    !graph.isAutomaticExpiryRecord(source.workObjectRef)
-      ? { ...source.values, id: storyStepInstanceId(source.ref, source.values) }
-      : source.values;
-  const fixtures: StoryFixtureAST[] = seeds.flatMap((source) => {
-    if (omitted.has(source.ref)) return [];
-    return [
-      {
-        id: localId(source.ref),
-        workObjectRef: source.workObjectRef,
-        values: values(source),
-        dependsOn: source.dependsOn.map(localId),
-        pathParameters: pathParameters(source.pathParameters),
-      },
-    ];
-  });
-  const replaySteps = steps.flatMap((step): StoryStepAST[] =>
-    omitted.has(step.ref)
-      ? []
-      : [
-          {
-            id: localId(step.ref),
-            sequence: step.sequence,
-            actorRef: step.actorRef,
-            activity: step.activity,
-            workObjectRef: step.workObjectRef,
-            targetActorRef: step.targetActorRef,
-            asOf: step.asOf,
-            basedOn: step.basedOn
-              .filter((ref) => !detached?.get(step.ref)?.has(ref))
-              .map(localId),
-            pathParameters: pathParameters(step.pathParameters),
-            values: values(step),
-            expect: affected?.has(step.ref) ? undefined : step.expect,
-          },
-        ],
-  );
-  const authoredRefs = new Map(
-    [...localIds].map(([ref, id]) => [`${runId}#${id}`, ref]),
-  );
-  let replaySimulatedRefs: Set<string> | undefined;
-  if (simulatedRefs)
-    for (const [ref, original] of authoredRefs)
-      if (simulatedRefs.has(original))
-        (replaySimulatedRefs ??= new Set()).add(ref);
-  const results = evaluateScenario(
-    {
-      ...doc,
-      stories: [
-        {
-          type: 'story',
-          id: runId,
-          title: flow.flowTitle,
-          kind: 'primary',
-          primaryContextRef: flow.primaryContextRef!,
-          steps: replaySteps,
-          fixtures,
-        },
-      ],
-      businessStories: [],
-      readStories: [],
-      domainStories: [],
-      storyCatalog: undefined,
-    },
-    runId,
-    { includeGapDetails: true, simulatedRefs: replaySimulatedRefs },
-  );
-  return new Map(
-    results.map((result) => [authoredRefs.get(result.ref)!, result]),
-  );
 }
 
 function observationValue(output: StoryRehearsalResult['result']) {
@@ -859,36 +743,50 @@ function runRehearsal(
     !!simulatedRefs &&
     (rows.some(({ ref }) => simulatedRefs.has(ref)) ||
       selected.fixtures.some(({ provenance }) => provenance === 'simulation'));
-  const baseline =
-    original === lineage.steps
-      ? new Map(
-          evaluateGraphScenario(doc, plan, lineage, {
-            includeGapDetails: true,
-            simulatedRefs,
-          }).map((item) => [item.ref, item]),
-        )
-      : replayPrefix(
-          doc,
-          selected,
-          graph,
-          lineage.fixtures,
-          original,
-          new Set(),
-          {
-            simulatedRefs,
-          },
-        );
+  // Replay the resolved occurrences, not a synthetic story in a single context.
+  // Keep required edges to missing facts and detach only optional collection members.
+  const evaluate = (steps: ResolvedStoryStep[], fixtures = lineage.fixtures) =>
+    new Map(
+      evaluateGraphScenario(
+        doc,
+        plan,
+        { steps, fixtures },
+        {
+          includeGapDetails: true,
+          simulatedRefs,
+        },
+      ).map((item) => [item.ref, item]),
+    );
+  const baseline = evaluate(original);
   const steps = varied.size
     ? original.map((step) => varied.get(step.ref) ?? step)
     : original;
-  const outcomes =
-    varied.size || omitted.size
-      ? replayPrefix(doc, selected, graph, lineage.fixtures, steps, omitted, {
-          detached,
-          affected,
-          simulatedRefs,
-        })
-      : baseline;
+  let outcomes = baseline;
+  if (varied.size || omitted.size) {
+    const replay: ResolvedStoryStep[] = [];
+    for (const step of steps) {
+      if (omitted.has(step.ref)) continue;
+      const removed = detached.get(step.ref);
+      const ignoreExpect = affected.has(step.ref) && step.expect;
+      replay.push(
+        removed || ignoreExpect
+          ? {
+              ...step,
+              basedOn: removed
+                ? step.basedOn.filter((ref) => !removed.has(ref))
+                : step.basedOn,
+              expect: ignoreExpect ? undefined : step.expect,
+            }
+          : step,
+      );
+    }
+    outcomes = evaluate(
+      replay,
+      omitted.size
+        ? lineage.fixtures.filter(({ ref }) => !omitted.has(ref))
+        : lineage.fixtures,
+    );
+  }
   const diff: Diff = [];
   const gaps: RehearsalGap[] = [];
   const addDiff = (

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance';
 import { buildDelivery, buildDeliveryRoutes } from '@evidence/api';
-import { authoredStories } from '@evidence/model-core';
+import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { runNativeSensors } from './nativeSensors.js';
@@ -405,7 +405,8 @@ function onboarding() {
 
 it('compiles quote, subscription and late-activation refund stories from basedOn alone', async () => {
   const document = onboarding();
-  for (const { steps } of document.stories) {
+  const { issueStories } = storyExecutionIndex(document);
+  for (const { steps } of issueStories) {
     expect(
       steps.every(({ pathParameters }) => pathParameters === undefined),
     ).toBe(true);
@@ -439,7 +440,7 @@ it('compiles quote, subscription and late-activation refund stories from basedOn
   const { schemas } = delivery.openapi.components;
   // Check the published item schemas for the evidence exercised by the stories.
   const exercised = new Set(
-    document.stories.flatMap(({ steps }) =>
+    issueStories.flatMap(({ steps }) =>
       steps.map(({ workObjectRef }) => workObjectRef),
     ),
   );

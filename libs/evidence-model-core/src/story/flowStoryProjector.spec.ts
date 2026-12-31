@@ -12,7 +12,8 @@ import {
 import { resolveStoryTraces } from '../trace/storyResolver.js';
 import {
   createProcurementModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
 } from '../testing/modelFixture.js';
 import {
   createStoryIndex,
@@ -94,9 +95,10 @@ it('traces only exact receipt dependencies in either direction through imported 
 
 it('offers rehearsal data independently of the modeling frontier', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   model.stories = [story];
-  const step = story.steps[0]!;
+  const { steps } = issueScene(story);
+  const step = steps[0]!;
   delete step.asOf;
   const readiness: FlowReadinessInput[] = [
     {
@@ -104,9 +106,9 @@ it('offers rehearsal data independently of the modeling frontier', () => {
       compiledPrefixLength: 0,
       frontierStepSequence: 1,
       frontierCategory: 'example',
-      modelingReadyPrefixLength: story.steps.length,
-      steps: story.steps.map(({ sequence }) => ({
-        stepSequence: sequence,
+      modelingReadyPrefixLength: steps.length,
+      steps: steps.map(({ sequence }) => ({
+        stepSequence: sequence!,
         status: sequence === 1 ? 'frontier' : 'waiting_upstream',
         ownGaps:
           sequence === 1
@@ -132,10 +134,10 @@ it('offers rehearsal data independently of the modeling frontier', () => {
       expect.objectContaining({
         documentCard: expect.objectContaining({ statusLabel: '待补示例单据' }),
       }),
-      ...story.steps.slice(1).map(() => expect.anything()),
+      ...steps.slice(1).map(() => expect.anything()),
     ],
   });
-  const receipt = model.entities.find(({ id }) => id === step.workObjectRef)!;
+  const receipt = model.entities.find(({ id }) => id === step.objectRef)!;
   receipt.attributes = receipt.attributes?.filter(({ timeRole }) => !timeRole);
   const projection = projectModelStories(model, { readiness }).selected
     ?.projection;
@@ -162,8 +164,9 @@ it('offers rehearsal data independently of the modeling frontier', () => {
 
 it('projects role names from each story and each journey alias', () => {
   const model = createProcurementModel();
-  const story = createPaymentStory();
-  const { actorRef, targetActorRef } = story.steps[0]!;
+  const story = createPaymentSource();
+  const { steps } = issueScene(story);
+  const { actorRef, targetActorRef } = steps[0]!;
   const buyer = model.entities.find(({ id }) => id === actorRef)!;
   const seller = model.entities.find(({ id }) => id === targetActorRef)!;
   buyer.label = '采购方';
@@ -191,7 +194,7 @@ it('projects role names from each story and each journey alias', () => {
         actor: '小林',
         activity: '归档',
         workObject: '付款回执',
-        afterStepId: story.steps.at(-1)!.id,
+        afterStepId: steps.at(-1)!.id,
       },
     ],
   };
@@ -263,7 +266,7 @@ it('projects role names from each story and each journey alias', () => {
 
 it('diffs receipt values, narration, provenance and step membership by trace identity', () => {
   const model = createProcurementModel();
-  model.stories = [createPaymentStory()];
+  model.stories = [createPaymentSource()];
   const before = projectModelStories(model).selected!.projection;
   const [first, second, third] = before.scenes;
   const field = third.documentCard.submittedFields[0];
@@ -1169,9 +1172,11 @@ it('explains a money result from the matching stage and includes only receipts w
   );
   const request = model.stories.find(
     ({ id }) => id === 'monthly-author-royalty',
-  )!.steps[0]!;
+  )!.scenes[0]!.steps[0]!;
+  if (request.kind !== 'operation' || !('values' in request))
+    throw new Error('Expected a royalty sample');
   request.values = { ...request.values, period_start: '2026-08-11T00:00:00Z' };
-  const entity = model.entities.find(({ id }) => id === request.workObjectRef)!;
+  const entity = model.entities.find(({ id }) => id === request.objectRef)!;
   if (!isFulfillmentRequest(entity))
     throw new Error('Expected royalty request');
   const payment = model.entities.find(

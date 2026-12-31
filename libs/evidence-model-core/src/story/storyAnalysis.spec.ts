@@ -170,8 +170,10 @@ it('keeps replay values scoped to the exact receipt and object instance, without
 
 it('ignores compiler readiness in a readably invalid draft', async () => {
   const model = await fixture('acceptance/procurement');
-  model.stories.find(({ id }) => id === 'payment')!.steps[0]!.actorRef =
-    '00000000-0000-4000-8000-000000000000';
+  const step = model.stories.find(({ id }) => id === 'payment')!.scenes[0]!
+    .steps[0]!;
+  if (step.kind !== 'operation') throw new Error('Expected a payment step');
+  step.actorRef = '00000000-0000-4000-8000-000000000000';
   const index = createStoryIndex(model);
   const { projection } = index.read('payment');
   expect(projection.scenes[0]?.documentCard.referenceCode).toBe(

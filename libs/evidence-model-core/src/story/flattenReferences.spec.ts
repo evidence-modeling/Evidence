@@ -381,9 +381,30 @@ describe('flattenReferences', () => {
       },
     ]);
     expect(() => flattenReferences([root, lookup])).toThrow(
-      /Cannot override values.*run#inspect/,
+      expect.objectContaining({
+        ownerId: 'root',
+        path: ['stories', 0, 'scenes', 0, 'steps', 0, 'overrides'],
+        message: expect.stringMatching(/Cannot override values.*run#inspect/),
+      }),
     );
   });
+  it('points nested binding failures at the declaring scene, not the expanding root', () => {
+    const nested = story('nested', [call('first', 'payment')]);
+    nested.scenes.push({
+      id: 'closing',
+      title: 'Closing',
+      steps: [call('last', 'payment'), call('archive', 'record')],
+    });
+    const root = story('root', [call('visit', 'nested')]);
+    expect(() => flattenReferences([root, payment, nested, record])).toThrow(
+      expect.objectContaining({
+        ownerId: 'nested',
+        path: ['stories', 2, 'scenes', 1, 'steps', 1, 'bindings', 'proof'],
+        message: 'archive: Missing binding: proof',
+      }),
+    );
+  });
+
   it('rejects missing inputs, type mismatches and invalid overrides before they disappear in expansion', () => {
     const root = story('root', [call('archive', 'record')], { other: 'other' });
     expect(() => flattenReferences([root, record])).toThrow(

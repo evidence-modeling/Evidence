@@ -1,6 +1,6 @@
-import type { StorySet } from '@evidence/schema';
+import type { Story, OperationStep } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
-import { applyStorySources, storySources } from '../story/storySources.js';
+import { storyExecutionIndex } from '../story/storySources.js';
 import {
   createRehearsablePaymentModel,
   fixtureEntity,
@@ -14,6 +14,13 @@ const owner = 'a386ab9a-a9f4-5c83-a2d0-a3f356f80002';
 const visitor = 'a386ab9a-a9f4-5c83-a2d0-a3f356f80003';
 const account = 'a386ab9a-a9f4-5c83-a2d0-a3f356f80004';
 const item = 'a386ab9a-a9f4-5c83-a2d0-a3f356f80005';
+
+function operations(story: Story) {
+  const steps = story.scenes[0]!.steps;
+  if (!steps.every((step): step is OperationStep => step.kind === 'operation'))
+    throw new Error('Expected an operation scene');
+  return steps;
+}
 
 function fixture() {
   const model = createRehearsablePaymentModel();
@@ -116,49 +123,57 @@ function fixture() {
       target: { entityRef: item, attribute: 'calculated' },
     }),
   );
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const receipt = payment.steps.find(({ id }) => id === 'confirm')!;
-  payment.steps.push({
+  const payment = model.stories[0]!;
+  const steps = operations(payment);
+  const receipt = steps.find(({ id }) => id === 'confirm')!;
+  steps.push({
+    kind: 'operation',
     id: 'read-receipt',
-    operation: 'read',
+    operation: { action: 'read', cardinality: 'one' },
     activity: '查看自己的付款凭证',
-    evidenceRef: receipt.evidenceRef,
+    objectRef: receipt.objectRef,
     actorRef: receipt.actorRef,
     scope: 'own',
     targetRef: receipt.id,
   });
-  const accounting: StorySet['domainStories'][number] = {
-    type: 'domain_story',
+  const accounting: Story = {
+    type: 'story',
     id: 'accounting',
     title: '登记已付款条目',
     contextRef: domain,
     rootEntityRef: account,
-    inputs: { account, receipt: receipt.evidenceRef },
-    steps: [
+    inputs: { account, receipt: receipt.objectRef },
+    scenes: [
       {
-        id: 'register',
-        operation: 'create',
-        activity: '登记条目',
-        entityRef: item,
-        actorRef: owner,
-        parentRef: 'input.account',
-        uses: { receipt: 'input.receipt' },
-      },
-      {
-        id: 'items',
-        operation: 'list',
-        activity: '列出账户下的条目',
-        entityRef: item,
-        actorRef: owner,
-        parentRef: 'input.account',
-        scope: 'authorized',
+        id: 'main',
+        title: '登记',
+        steps: [
+          {
+            kind: 'operation',
+            id: 'register',
+            operation: { action: 'create' },
+            activity: '登记条目',
+            objectRef: item,
+            actorRef: owner,
+            parentRef: 'input.account',
+            uses: { receipt: 'input.receipt' },
+          },
+          {
+            kind: 'operation',
+            id: 'items',
+            operation: { action: 'read', cardinality: 'many' },
+            activity: '列出账户下的条目',
+            objectRef: item,
+            actorRef: owner,
+            parentRef: 'input.account',
+            scope: 'authorized',
+          },
+        ],
       },
     ],
   };
-  set.domainStories.push(accounting);
-  set.businessStories.push({
-    type: 'business_story',
+  model.stories.push(accounting, {
+    type: 'story',
     id: 'post-payment',
     provenance: 'simulation',
     title: '付款和登记',
@@ -166,23 +181,33 @@ function fixture() {
     scenes: [
       {
         id: 'payment',
-        sectionId: 'payment',
-        kind: 'fulfillment',
         title: '付款',
-        storyRef: payment.id,
-        bindings: {},
+        steps: [
+          {
+            kind: 'reference',
+            id: 'payment',
+            storyRef: payment.id,
+            bindings: {},
+          },
+        ],
       },
       {
         id: 'register',
-        sectionId: 'register',
-        kind: 'domain',
         title: '登记',
-        storyRef: accounting.id,
-        bindings: { account: 'input.account', receipt: 'payment#read-receipt' },
+        steps: [
+          {
+            kind: 'reference',
+            id: 'register',
+            storyRef: accounting.id,
+            bindings: {
+              account: 'input.account',
+              receipt: 'payment#read-receipt',
+            },
+          },
+        ],
       },
     ],
   });
-  applyStorySources(model, set);
   return model;
 }
 
@@ -191,34 +216,92 @@ describe('strict validation of story sources', () => {
     expect(strictValidateDomainModel(fixture()).issues).toEqual([]);
   });
 
+  it('locates invalid samples on the overriding call rather than its template or a generated instance', () => {
+    const model = createRehearsablePaymentModel();
+    const template = model.stories[0]!;
+    model.stories.push({
+      type: 'story',
+      id: 'split',
+      title: '分次付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'payments',
+          title: '付款',
+          steps: ['deposit', 'balance'].map((id, i) => ({
+            kind: 'reference',
+            id,
+            storyRef: template.id,
+            bindings: {},
+            overrides: {
+              steps: { sign: { values: { quantity: i ? 'invalid' : 1 } } },
+            },
+          })),
+        },
+      ],
+    });
+    expect(strictValidateDomainModel(model).issues).toEqual([
+      expect.objectContaining({
+        code: 'story.value',
+        objectId: 'split',
+        path: 'stories[1].scenes[0].steps[1].overrides.steps.sign.values.quantity',
+      }),
+    ]);
+  });
+
+  it('pins inline denial errors to the original scene and step after prose', () => {
+    const model = createRehearsablePaymentModel();
+    const payment = model.stories[0]!;
+    const sign = operations(payment)[0]!;
+    sign.deniedActorRefs = [sign.objectRef];
+    payment.scenes = [
+      {
+        id: 'intro',
+        title: '开场',
+        steps: [{ kind: 'narrative', id: 'note', text: '约定付款。' }],
+      },
+      {
+        id: 'signing',
+        title: '签约',
+        steps: [{ kind: 'narrative', id: 'terms', text: '确认约定。' }, sign],
+      },
+    ];
+    expect(strictValidateDomainModel(model).issues).toContainEqual(
+      expect.objectContaining({
+        code: 'story.reference',
+        objectId: payment.id,
+        path: 'stories[0].scenes[1].steps[1].deniedActorRefs[0]',
+      }),
+    );
+  });
+
   it('rejects scene bindings to outputs of later scenes', () => {
     const model = fixture();
-    model.businessStories![0]!.scenes.reverse();
+    model.stories[2]!.scenes.reverse();
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'businessStory.invalid',
         objectId: 'post-payment',
-        path: 'businessStories[0].scenes[0].bindings.receipt',
+        path: 'stories[2].scenes[0].steps[0].bindings.receipt',
       }),
     );
   });
 
   it('checks domain collection parents, writers and derived fields against the graph', () => {
     const model = fixture();
-    const [write, list] = model.domainStories![0]!.steps;
-    write!.actingRoleRef = visitor;
-    write!.values.calculated = 2;
-    list!.parentStepRef = 'input.receipt';
+    const [write, list] = operations(model.stories[1]!);
+    Object.assign(write!, { actorRef: visitor, values: { calculated: 2 } });
+    Object.assign(list!, { parentRef: 'input.receipt' });
     expect(strictValidateDomainModel(model).issues).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: 'domainStories[0].steps[0].actingRoleRef',
+          path: 'stories[1].scenes[0].steps[0].actorRef',
         }),
         expect.objectContaining({
-          path: 'domainStories[0].steps[0].values.calculated',
+          path: 'stories[1].scenes[0].steps[0].values.calculated',
         }),
         expect.objectContaining({
-          path: 'domainStories[0].steps[1].parentStepRef',
+          path: 'stories[1].scenes[0].steps[1].parentRef',
         }),
       ]),
     );
@@ -226,15 +309,16 @@ describe('strict validation of story sources', () => {
 
   it('rejects conflicting permissions only for the same operation and scope', () => {
     const model = fixture();
-    const story = model.domainStories![0]!;
-    const list = story.steps[1]!;
+    const steps = operations(model.stories[1]!);
+    const list = steps[1]!;
+    if (!('scope' in list)) throw new Error('Expected a list');
     const denied = {
       ...list,
       id: 'visitor-items',
-      actingRoleRef: visitor,
+      actorRef: visitor,
       deniedActorRefs: [owner],
     };
-    story.steps.push(denied);
+    steps.push(denied);
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({ code: 'story.permissionConflict' }),
     );
@@ -248,28 +332,30 @@ describe('strict validation of story sources', () => {
       ({ key }) => key === 'role.catalogue-item',
     )!;
     const denied = [visitor, calculator.id];
-    for (const step of model.domainStories![0]!.steps)
+    for (const step of operations(model.stories[1]!))
       step.deniedActorRefs = denied;
-    model.readStories[0]!.steps[0]!.deniedActorRefs = denied;
-    model.stories[0]!.steps[2]!.deniedActorRefs = denied;
+    const steps = operations(model.stories[0]!);
+    steps[3]!.deniedActorRefs = denied;
+    steps[2]!.deniedActorRefs = denied;
     expect(
       strictValidateDomainModel(model)
         .issues.map(({ path }) => path)
         .sort(),
     ).toEqual([
-      'domainStories[0].steps[0].deniedActorRefs[1]',
-      'domainStories[0].steps[1].deniedActorRefs[1]',
-      'readStories[0].steps[0].deniedActorRefs[1]',
-      'stories[0].steps[2].deniedActorRefs[1]',
+      'stories[0].scenes[0].steps[2].deniedActorRefs[1]',
+      'stories[0].scenes[0].steps[3].deniedActorRefs[1]',
+      'stories[1].scenes[0].steps[0].deniedActorRefs[1]',
+      'stories[1].scenes[0].steps[1].deniedActorRefs[1]',
     ]);
   });
 
   it('allows a delegated callback only on its own confirmation, not on reads or requests', () => {
     const model = fixture();
     const payment = model.stories[0]!;
-    const confirmation = payment.steps[2]!;
+    const steps = operations(payment);
+    const confirmation = steps[2]!;
     const receipt = model.entities.find(
-      ({ id }) => id === confirmation.workObjectRef,
+      ({ id }) => id === confirmation.objectRef,
     );
     if (receipt?.category !== 'evidence') throw Error('Missing receipt');
     const gateway = 'a386ab9a-a9f4-5c83-a2d0-a3f356f80006';
@@ -281,7 +367,7 @@ describe('strict validation of story sources', () => {
         key: 'role.gateway',
         name: 'Payment gateway',
         label: '支付网关',
-        contextRef: payment.primaryContextRef,
+        contextRef: payment.contextRef!,
       }),
     );
     receipt.callbackRoleRefs = [gateway];
@@ -290,24 +376,25 @@ describe('strict validation of story sources', () => {
     delete confirmation.deniedActorRefs;
     confirmation.actorRef = gateway;
     expect(strictValidateDomainModel(model).issues).toEqual([]);
-    payment.steps[1]!.deniedActorRefs = [gateway];
-    model.readStories[0]!.steps[0]!.deniedActorRefs = [gateway];
+    steps[1]!.deniedActorRefs = [gateway];
+    steps[3]!.deniedActorRefs = [gateway];
     expect(
       strictValidateDomainModel(model)
         .issues.map(({ path }) => path)
         .sort(),
     ).toEqual([
-      'readStories[0].steps[0].deniedActorRefs[0]',
-      'stories[0].steps[1].deniedActorRefs[0]',
+      'stories[0].scenes[0].steps[1].deniedActorRefs[0]',
+      'stories[0].scenes[0].steps[3].deniedActorRefs[0]',
     ]);
   });
 
   it('requires a real caller even for an expected forbidden issuance', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const confirmation = payment.steps[2]!;
+    const steps = operations(payment);
+    const confirmation = steps[2]!;
     confirmation.expect = { '$.status': 403 };
-    confirmation.actorRef = payment.steps[1]!.actorRef;
+    confirmation.actorRef = steps[1]!.actorRef;
     expect(strictValidateDomainModel(model).issues).toEqual([]);
     confirmation.actorRef = model.entities.find(
       ({ key }) => key === 'role.catalogue-item',
@@ -315,7 +402,7 @@ describe('strict validation of story sources', () => {
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'story.reference',
-        path: 'stories[0].steps[2].actorRef',
+        path: 'stories[0].scenes[0].steps[2].actorRef',
       }),
     );
   });
@@ -323,58 +410,58 @@ describe('strict validation of story sources', () => {
   it('rejects issuance by a different party in the same fulfillment context', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const request = payment.steps.find(({ id }) => id === 'request')!;
-    request.actorRef = payment.steps.find(
-      ({ id }) => id === 'confirm',
-    )!.actorRef;
+    const steps = operations(payment);
+    const request = steps.find(({ id }) => id === 'request')!;
+    request.actorRef = steps.find(({ id }) => id === 'confirm')!.actorRef;
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'story.reference',
-        path: 'stories[0].steps[1].actorRef',
+        path: 'stories[0].scenes[0].steps[1].actorRef',
       }),
     );
   });
 
   it('requires an entitlement resource rather than the receipt used to grant it', () => {
     const model = fixture();
-    const story = model.domainStories![0]!;
-    const [written] = story.steps;
-    story.steps.push({
+    const steps = operations(model.stories[1]!);
+    const details: OperationStep = {
+      kind: 'operation',
       id: 'details',
-      operation: 'read',
+      operation: { action: 'read', cardinality: 'one' },
       activity: '凭账户权益查看条目',
-      entityRef: item,
-      targetStepRef: written!.id,
-      actingRoleRef: visitor,
+      objectRef: item,
+      targetRef: steps[0]!.id,
+      actorRef: visitor,
       scope: 'authorized',
       entitlementRef: 'input.account',
-      values: {},
-    });
+    };
+    steps.push(details);
     expect(strictValidateDomainModel(model).issues).toEqual([]);
-    story.steps[2]!.entitlementRef = 'input.receipt';
+    details.entitlementRef = 'input.receipt';
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'domainStory.invalid',
-        path: 'domainStories[0].steps[2].entitlementRef',
+        path: 'stories[1].scenes[0].steps[2].entitlementRef',
       }),
     );
   });
 
   it('rejects a fulfillment read that addresses a different type of evidence', () => {
     const model = fixture();
-    const read = model.readStories[0]!;
-    read.steps[0]!.sourceStepRef = 'request';
+    const read = operations(model.stories[0]!)[3]!;
+    if (!('targetRef' in read)) throw Error('Expected receipt target');
+    read.targetRef = 'request';
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
-        path: 'fulfillmentStories[0].steps[3].targetRef',
+        path: 'stories[0].scenes[0].steps[3].targetRef',
       }),
     );
   });
 
   it('accepts a domain query by an existing party role from a different context', () => {
     const model = fixture();
-    const actor = model.stories[0]!.steps[0]!.actorRef;
-    model.domainStories![0]!.steps[1]!.actingRoleRef = actor;
+    const actor = operations(model.stories[0]!)[0]!.actorRef;
+    operations(model.stories[1]!)[1]!.actorRef = actor;
     expect(strictValidateDomainModel(model).valid).toBe(false);
     const resource = model.entities.find((entity) => entity.id === item);
     if (resource?.category !== 'participant') throw Error('Missing resource');
@@ -386,12 +473,19 @@ describe('strict validation of story sources', () => {
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 
-  it('reports an orphan mixed query index without throwing during validation', () => {
+  it('rejects an injected orphan mixed query index without throwing during validation', () => {
     const model = fixture();
-    const read = model.readStories[0]!;
-    read.fulfillmentStoryRef = 'missing-owner';
-    expect(strictValidateDomainModel(model).issues).toContainEqual(
-      expect.objectContaining({ code: 'readStory.invalid', objectId: read.id }),
+    const read = {
+      ...storyExecutionIndex(model).readStories[0]!,
+      fulfillmentStoryRef: 'missing-owner',
+    };
+    expect(
+      strictValidateDomainModel({ ...model, readStories: [read] }).issues,
+    ).toContainEqual(
+      expect.objectContaining({
+        code: 'document.shape',
+        path: '$.readStories',
+      }),
     );
   });
 
@@ -462,14 +556,14 @@ describe('strict validation of story sources', () => {
   it('checks the rule and anchor of a query-only breach branch', () => {
     const model = fixture();
     const payment = model.stories[0]!;
-    const sign = payment.steps[0]!;
-    const inputs = [{ id: 'contract', entityRef: sign.workObjectRef }];
-    model.readStories.push({
-      type: 'read_story',
+    const sign = operations(payment)[0]!;
+    const inputs = { contract: sign.objectRef };
+    model.stories.push({
+      type: 'story',
       id: 'invalid-branch',
       title: '查询分叉',
       origin: 'authored',
-      primaryContextRef: payment.primaryContextRef,
+      contextRef: payment.contextRef,
       kind: 'breach_branch',
       forkedFrom: {
         storyId: payment.id,
@@ -477,14 +571,24 @@ describe('strict validation of story sources', () => {
         triggerRuleRef: 'rule.missing',
       },
       inputs,
-      steps: [
+      scenes: [
         {
-          id: 'inspect',
-          sequence: 1,
-          actorRef: sign.actorRef,
-          readKind: 'canonical_detail',
-          targetEntityRef: sign.workObjectRef,
-          sourceStepRef: 'input.contract',
+          id: 'main',
+          title: '查询分叉',
+          steps: [
+            {
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              id: 'inspect',
+              sequence: 1,
+              activity: '查阅合同',
+              actorRef: sign.actorRef,
+              readKind: 'canonical_detail',
+              scope: 'authorized',
+              objectRef: sign.objectRef,
+              targetRef: 'input.contract',
+            },
+          ],
         },
       ],
     });
@@ -493,11 +597,11 @@ describe('strict validation of story sources', () => {
       expect.arrayContaining([
         expect.objectContaining({
           code: 'story.fork',
-          path: 'readStories[1].forkedFrom.triggerRuleRef',
+          path: 'stories[3].forkedFrom.triggerRuleRef',
         }),
         expect.objectContaining({
           code: 'story.fork',
-          path: 'readStories[1].forkedFrom.stepId',
+          path: 'stories[3].forkedFrom.stepId',
         }),
       ]),
     );
@@ -505,95 +609,96 @@ describe('strict validation of story sources', () => {
 
   it('accepts an aggregate navigation output and keeps it alive after a rejected deletion', () => {
     const model = fixture();
-    const story = model.domainStories![0]!;
-    story.steps.push(
+    const steps = operations(model.stories[1]!);
+    const read = {
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
+      actorRef: owner,
+      objectRef: item,
+      scope: 'authorized',
+    } as const;
+    steps.push(
       {
+        ...read,
         id: 'navigate',
-        operation: 'read',
-        actingRoleRef: owner,
-        entityRef: item,
-        targetStepRef: 'input.account',
+        activity: '浏览账户条目',
+        targetRef: 'input.account',
         readKind: 'canonical_detail',
         halRel: 'ev:account-item',
-        values: {},
       },
       {
+        kind: 'operation',
         id: 'failed-delete',
-        operation: 'delete',
-        actingRoleRef: owner,
-        entityRef: item,
-        targetStepRef: 'navigate',
-        values: {},
+        activity: '删除条目',
+        operation: { action: 'delete' },
+        actorRef: owner,
+        objectRef: item,
+        targetRef: 'navigate',
         expect: { '$.status': 500 },
       },
       {
+        ...read,
         id: 'inspect',
-        operation: 'read',
-        actingRoleRef: owner,
-        entityRef: item,
-        targetStepRef: 'navigate',
-        values: {},
+        activity: '查阅条目',
+        targetRef: 'navigate',
       },
     );
     expect(strictValidateDomainModel(model).issues).toEqual([]);
-    story.steps[3]!.expect = undefined;
+    delete steps[3]!.expect;
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
-        path: 'domainStories[0].steps[4].targetStepRef',
+        path: 'stories[1].scenes[0].steps[4].targetRef',
       }),
     );
   });
 
   it('accepts cast members who only read and checks query clocks used for issuance', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const story = set.fulfillmentStories[0]!;
-    const sign = story.steps[0]!;
-    const request = story.steps[1]!;
-    if (request.operation !== 'issue')
-      throw new Error('Expected an issue step');
-    for (const step of story.steps)
-      if (step.operation === 'issue') delete step.targetActorRef;
+    const story = model.stories[0]!;
+    const steps = operations(story);
+    const sign = steps[0]!;
+    const request = steps[1]!;
+    if (!('basedOn' in request)) throw new Error('Expected a request basis');
+    for (const step of steps)
+      if ('targetActorRef' in step) delete step.targetActorRef;
     // The confirmation actor also signs; use the request actor only for the query
     // by moving the cast check to a mixed story that issues just the contract.
     const reader = request.actorRef;
     story.cast = [{ roleRef: reader, name: '查阅人' }];
     const query = {
-      operation: 'read',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
       id: 'inspect',
       activity: '读取合同',
-      evidenceRef: sign.evidenceRef,
+      objectRef: sign.objectRef,
       actorRef: reader,
       scope: 'authorized',
       targetRef: sign.id,
       asOf: sign.asOf,
     } as const;
-    const all = [...story.steps];
-    story.steps = [sign, query];
-    applyStorySources(model, set);
+    story.scenes[0]!.steps = [sign, query];
     expect(strictValidateDomainModel(model).issues).toEqual([]);
-    story.steps = [
+    story.scenes[0]!.steps = [
       sign,
       { ...query, asOf: '2026-01-01T03:00:00Z' },
-      ...all.slice(1),
+      ...steps.slice(1),
     ];
     request.basedOn = ['inspect'];
-    applyStorySources(model, set);
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'story.dependency',
-        path: 'stories[0].steps[1].basedOn[0]',
+        path: 'stories[0].scenes[0].steps[2].basedOn[0]',
       }),
     );
   });
 
   it('reserves business story IDs across model sources', () => {
     const model = fixture();
-    model.businessStories![0]!.id = 'accounting';
+    model.stories[2]!.id = 'accounting';
     expect(strictValidateDomainModel(model).issues).toContainEqual(
       expect.objectContaining({
         code: 'id.duplicate',
-        path: 'businessStories[0].id',
+        path: 'stories[2].id',
       }),
     );
   });

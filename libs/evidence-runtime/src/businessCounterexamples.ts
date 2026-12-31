@@ -7,7 +7,7 @@ import {
 } from '@evidence/fulfillment';
 import {
   storyExecutionPlan,
-  storySources,
+  storyExecutionIndex,
   whatIfRulesForStep,
 } from '@evidence/model-core';
 import { verifyStory } from './simulation.js';
@@ -54,7 +54,7 @@ function omissionTrial(
 ) {
   const { graph } = reader.index;
   const model = graph.document;
-  const set = storySources(model);
+  const set = storyExecutionIndex(model).sources;
   const plan = storyExecutionPlan(model, flowId, set);
   if (!plan?.authored) throw Error('FLOW_NOT_FOUND');
   const entities = new Map<string, string>();

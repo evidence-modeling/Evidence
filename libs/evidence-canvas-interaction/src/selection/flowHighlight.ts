@@ -369,19 +369,10 @@ export function computeFlowHighlight({
       (!localOnly || entity.contextRef === story.primaryContextRef)
     );
   });
-  // A caller can supply authored steps against a graph that predates the story.
-  const fixtureModel = graph.document.stories.some(({ id }) => id === story.id)
-    ? graph.document
-    : {
-        ...graph.document,
-        stories: [
-          { ...story, forkedFrom: undefined, prerequisites: undefined },
-        ],
-      };
   const fixtures =
     trace?.journey || trace?.source === 'structural'
       ? []
-      : resolveStoryFixtures(fixtureModel, story.id);
+      : resolveStoryFixtures(graph.document, story);
   const findRoute = routeFinder(graph, layout, projection);
   const steps = visibleSteps.map((step, index) => {
     const actorLabel =

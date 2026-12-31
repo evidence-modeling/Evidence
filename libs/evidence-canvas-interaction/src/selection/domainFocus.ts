@@ -1,6 +1,7 @@
 import {
   aggregateTree,
   createDomainGraph,
+  storyExecutionIndex,
   type DomainGraph,
 } from '@evidence/model-core';
 import { ownerContextOf } from '@evidence/schema';
@@ -29,7 +30,7 @@ export function businessCanvasGraph(graph: DomainGraph) {
         if ('entitlementTypeRef' in grant)
           visible.add(grant.entitlementTypeRef);
   }
-  for (const story of graph.document.stories)
+  for (const story of storyExecutionIndex(graph.document).issueStories)
     for (const fixture of story.fixtures ?? [])
       visible.add(fixture.workObjectRef);
   for (const rule of graph.rules())

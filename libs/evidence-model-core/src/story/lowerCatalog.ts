@@ -59,7 +59,7 @@ export function lowerCatalog(
 ): StorySet {
   const nodes = new Map(model.entities.map((node) => [node.id, node]));
   const prepared = flattenReferences(
-    splitOperations(stories, model.entities, model.relationships),
+    splitOperations(stories, model.entities, model.relationships, nodes),
   );
   const domainStories: unknown[] = [],
     fulfillmentStories: unknown[] = [],

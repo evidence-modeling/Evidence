@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import {
+  storyExecutionIndex,
   createStoryIndex,
   storyCompositions,
   variationExamples,
@@ -67,13 +68,13 @@ Variation(FindStory("正常付款"), second, {assembly:assembly})`,
     validateEvolutionWrite(before, preview.document, plan, approved),
   ).toBeUndefined();
   const withExtraScene = structuredClone(preview.document);
-  withExtraScene.businessStories![0]!.scenes.push({
-    id: 'extra',
-    sectionId: 'extra',
-    title: '未授权说明',
-    kind: 'narrative',
-    text: '附加另一项约定。',
-  });
+  withExtraScene.stories
+    .find((s) => s.composition)!
+    .scenes.push({
+      id: 'extra',
+      title: '未授权说明',
+      steps: [{ id: 'extra', kind: 'narrative', text: '附加另一项约定。' }],
+    });
   expect(validateEvolutionWrite(before, withExtraScene, plan, approved)).toBe(
     'review.evolution_scope',
   );
@@ -99,7 +100,7 @@ Variation(FindStory("正常付款"), second, {assembly:assembly})`,
     expect(new Map(saved.rules.map((rule) => [rule.id, rule]))).toEqual(
       new Map(before.rules.map((rule) => [rule.id, rule])),
     );
-    expect(variant.primaryContextRef).toBe(original.primaryContextRef);
+    expect(variant.contextRef).toBe(original.contextRef);
     expect(variant.tags).toEqual(['variation:payment']);
     const index = createStoryIndex(saved);
     expect(
@@ -233,7 +234,7 @@ Variation(FindStory("正常付款"),example,{kind:"pre_contract"})`;
     comparisonFlowId: variant.id,
   });
   expect(review.dimensions.comparison?.channel).toEqual([
-    { id: variant.primaryContextRef, title: '询价协商', kind: 'pre_contract' },
+    { id: variant.contextRef, title: '询价协商', kind: 'pre_contract' },
   ]);
   const replay = createSnapshotReplay(applied.document, session.version());
   expect(replay.replay('story', variant.id)).toMatchObject({
@@ -308,7 +309,7 @@ Variation(FindStory("正常付款"),second,{assembly:assembly})`;
   const applied = session.applyPlan(plan, scope);
   if (applied.status !== 'applied') throw Error(JSON.stringify(applied));
   const replay = createSnapshotReplay(applied.document, session.version());
-  for (const { id } of applied.document.stories)
+  for (const { id } of storyExecutionIndex(applied.document).issueStories)
     expect(replay.replay('story', id)).toMatchObject({ passed: true });
   expect(
     replay.replay('journey', storyCompositions(applied.document)[0].id),

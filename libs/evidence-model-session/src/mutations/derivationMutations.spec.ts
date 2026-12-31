@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import { runMutation, type MutationRecipe } from '../testing/runMutation.js';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +9,8 @@ import {
 import { ModelMutationError } from '../index.js';
 import {
   createCatalogModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
@@ -45,9 +47,9 @@ const bind =
 describe('bindDerivedRuleMutator', () => {
   it('keeps the existing example as an assertion when a rule starts computing the amount', () => {
     const document = base();
-    document.stories.push(createPaymentStory());
+    document.stories.push(createPaymentSource());
     const outcome = runMutation(document, bind());
-    const request = outcome.document.stories[0]!.steps[1]!;
+    const request = issueScene(outcome.document.stories[0]!).steps[1]!;
     expect(request.values).toEqual({ expired_at: '2026-01-01T01:00:00Z' });
     expect(request.expect).toEqual({ '$.requested_minor_units': 200 });
     expect(outcome.undo()).toEqual(document);
@@ -56,12 +58,12 @@ describe('bindDerivedRuleMutator', () => {
     'does not pin a simulated %s amount on promotion',
     (scope) => {
       const document = base();
-      const story = createPaymentStory();
-      const step = story.steps[1]!;
+      const story = createPaymentSource();
+      const step = issueScene(story).steps[1]!;
       (scope === 'story' ? story : step).provenance = 'simulation';
       document.stories.push(story);
       const outcome = runMutation(document, bind());
-      const request = outcome.document.stories[0]!.steps[1]!;
+      const request = issueScene(outcome.document.stories[0]!).steps[1]!;
       expect(request.values).toEqual({ expired_at: '2026-01-01T01:00:00Z' });
       expect(request.expect).toBeUndefined();
       expect(outcome.undo()).toEqual(document);
@@ -70,23 +72,25 @@ describe('bindDerivedRuleMutator', () => {
 
   it('keeps independent assertions even when a simulated input differs', () => {
     const document = base();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     story.provenance = 'simulation';
-    const step = story.steps[1]!;
+    const step = issueScene(story).steps[1]!;
     step.values.requested_minor_units = 150;
     step.expect = { '$.requested_minor_units': 200 };
     document.stories.push(story);
-    const result = runMutation(document, bind()).document.stories[0]!.steps[1]!;
+    const result = issueScene(
+      runMutation(document, bind()).document.stories[0]!,
+    ).steps[1]!;
     expect(result.expect).toEqual(step.expect);
     expect(result.values).not.toHaveProperty('requested_minor_units');
   });
 
   it('migrates domain write samples without duplicating an existing bracket-path assertion', () => {
     const document = createCatalogModel();
-    const [create, , update] = document.domainStories![0]!.steps;
-    const publisher = document.entities.find(
-      (e) => e.id === create!.entityRef,
-    )!;
+    const [create, , update] = document.stories[0]!.scenes[0]!.steps;
+    if (!create || !('values' in create) || !update || !('values' in update))
+      throw Error('Expected domain writes');
+    const publisher = document.entities.find((e) => e.id === create.objectRef)!;
     publisher.attributes!.push({
       name: 'released',
       label: '已出版',
@@ -94,9 +98,9 @@ describe('bindDerivedRuleMutator', () => {
       valueType: 'bool',
       required: true,
     });
-    create!.values.released = false;
-    update!.values.released = true;
-    update!.expect = { '$["released"]': true };
+    create.values!.released = false;
+    update.values!.released = true;
+    update.expect = { '$["released"]': true };
     const outcome = runMutation(document, (draft) =>
       bindDerivedRuleMutator(draft, {
         entityRef: publisher.id,
@@ -111,11 +115,11 @@ describe('bindDerivedRuleMutator', () => {
         },
       }),
     );
-    const steps = outcome.document.domainStories![0]!.steps;
+    const steps = storyExecutionIndex(outcome.document).domainStories[0]!.steps;
     expect(steps[0]!.values).toEqual({ status: 'draft' });
     expect(steps[0]!.expect).toEqual({ '$.released': false });
     expect(steps[2]!.values).toEqual({ status: 'published' });
-    expect(steps[2]!.expect).toEqual(update!.expect);
+    expect(steps[2]!.expect).toEqual(update.expect);
     expect(outcome.undo()).toEqual(document);
   });
   it('creates the rule and the attribute reference together', () => {

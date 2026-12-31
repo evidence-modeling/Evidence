@@ -1,12 +1,7 @@
+import { sourceCreate } from '../graders/sourceSteps.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import {
-  applyStoryCatalog,
-  applyStorySources,
-  authoredStories,
-  storyCatalog,
-  storySources,
-} from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { ModelingGetStateResponseSchema } from '@evidence/protocol/modeling';
 import type { WorkbenchPromptFactory } from '@evidence/runtime';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -196,20 +191,18 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
       businessIssues('NL09', { ...after.document, assumptions: [] }),
     ).toContainEqual(expect.stringMatching(/provisional/));
     const narrative = createEmptyDomainModel();
-    narrative.businessStories = [
+    narrative.stories = [
       {
-        type: 'business_story',
+        type: 'story',
         id: 'story',
         title: '模拟',
         provenance: 'simulation',
         inputs: {},
         scenes: [
           {
-            kind: 'narrative',
-            id: 'say',
-            sectionId: 'story',
+            id: 'story',
             title: '维修',
-            text: vars.request,
+            steps: [{ kind: 'narrative', id: 'say', text: vars.request }],
           },
         ],
       },
@@ -243,11 +236,12 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
 it('uses the order quantity and price rather than the narrative or another field', async () => {
   const doc = await loadEvalDocument({ fixture: 'agreement' });
   const direct = doc.stories.find((s) => s.id === 'direct-order')!;
-  doc.stories = [{ ...direct, steps: direct.steps.slice(0, 1) }];
-  const sign = doc.stories[0]!.steps[0]!;
-  sign.values.unit_price_minor = 10000;
+  doc.stories = [direct];
+  direct.scenes[0]!.steps.splice(1);
+  const sign = sourceCreate(direct, 'sign')!;
+  sign.values!.unit_price_minor = 10000;
   expect(priceBehavior('FM03', doc)).toBe(true);
-  sign.values.unit_price_minor = 1500;
+  sign.values!.unit_price_minor = 1500;
   sign.narration = '3 把椅子，每把 100 元';
   expect(priceBehavior('FM03', doc)).toBe(false);
   expect(batchDeliveryFindings(doc)).not.toEqual([]);
@@ -284,13 +278,16 @@ const story = Story("维护课程",{provenance:"simulation"})
 Call(story,flow,{id:"catalog"})`);
   expect(businessIssues('FM01', doc)).toEqual([]);
   expect(businessIssues('FM08', doc)).toEqual([]);
-  const sources = storySources(doc);
-  const update = sources.domainStories[0]!.steps.find(
-    (s) => s.id === 'changed',
-  )!;
-  if (update.operation !== 'update') throw Error('Expected an update');
+  const update = doc.stories
+    .flatMap((s) => s.scenes.flatMap((scene) => scene.steps))
+    .find((s) => s.id === 'changed');
+  if (
+    !update ||
+    !('targetRef' in update) ||
+    update.operation.action !== 'update'
+  )
+    throw Error('Expected an update');
   update.targetRef = 'other';
-  applyStoryCatalog(doc, storyCatalog(sources));
   expect(businessIssues('FM08', doc)).not.toEqual([]);
 });
 
@@ -314,21 +311,16 @@ const item = Resource("课程",{domain:d,access:[{operation:"list",scope:"public
 const flow = Story("浏览",{context:d,root:item,provenance:"simulation"})
 Read(flow,item,{cardinality:"many",id:"all",actor:visitor,activity:"浏览",scope:"public"})`);
   expect(businessIssues('FM27', doc)).toEqual([]);
-  const set = storySources(doc);
-  const list = set.domainStories[0]!;
-  list.origin = 'authored';
   // Exercise the standalone query index as well as the saved catalog above.
-  const query = createEmptyDomainModel(doc.manifest);
-  query.entities = doc.entities;
-  query.relationships = doc.relationships;
-  applyStorySources(query, set);
+  const query = structuredClone(doc);
+  const list = query.stories[0]!;
+  list.origin = 'authored';
   expect(replayBusiness(query)).toMatchObject([
     { route: 'query', results: [{ status: 200, result: [] }] },
   ]);
   expect(businessIssues('FM27', query)).toEqual([]);
   delete list.provenance;
-  applyStoryCatalog(doc, storyCatalog(set));
-  expect(businessIssues('FM27', doc)).toContainEqual(
+  expect(businessIssues('FM27', query)).toContainEqual(
     expect.stringMatching(/simulated/),
   );
 });
@@ -371,7 +363,8 @@ Call(b,sales,{id:"publish"})`);
       scenario: 'publishOffer',
     });
   expect(grade()).toEqual([]);
-  doc.stories[0]!.steps[0]!.asOf = '2026-07-02T11:00:00Z';
+  const offer = doc.stories.find((s) => s.title === '磋商')!;
+  sourceCreate(offer, 'offer')!.asOf = '2026-07-02T11:00:00Z';
   expect(grade()).not.toEqual([]);
 });
 it('tests a different signed amount against the actual offer guard rather than trusting a happy example', async () => {

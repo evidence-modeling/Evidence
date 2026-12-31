@@ -9,7 +9,12 @@ import {
   type TurnTrace,
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
-import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
+import {
+  createStoryIndex,
+  storyExecutionIndex,
+  type StoryExecutionIndex,
+  type StoryIndex,
+} from '@evidence/model-core';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import {
   MODELING_WORKBENCH_VERSION,
@@ -605,16 +610,20 @@ export async function openModelingWorkbench(
     const steps: { ref: ModelingRef; location: ModelingSourceLocation }[] = [];
     let storyIndex: StoryIndex | undefined;
     if (current.revision !== at.revision) return steps;
+    let next: StoryExecutionIndex | undefined;
+    let prior: StoryExecutionIndex | undefined;
     for (const location of Object.values(locations)) {
       if (location.kind !== 'flow') continue;
       const { flowId } = location;
-      const story = current.document.stories.find((item) => item.id === flowId);
+      next ??= storyExecutionIndex(current.document);
+      prior ??= storyExecutionIndex(previous);
+      const story = next.issueStories.find((item) => item.id === flowId);
       if (!story) {
         if (
-          !current.document.businessStories?.some(
+          !next.businessStories.some(
             ({ id, assembly }) => id === flowId && assembly,
           ) ||
-          previous.businessStories?.some(
+          prior.businessStories.some(
             ({ id, assembly }) => id === flowId && assembly,
           )
         )
@@ -641,7 +650,7 @@ export async function openModelingWorkbench(
         continue;
       }
       const old = new Map(
-        previous.stories
+        prior.issueStories
           .find((item) => item.id === flowId)
           ?.steps.map((step) => [step.id, step]),
       );

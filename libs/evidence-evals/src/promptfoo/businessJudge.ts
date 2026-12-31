@@ -1,4 +1,4 @@
-import { storySources } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { AssertionValueFunctionContext, GradingResult } from 'promptfoo';
 import { savedFlows } from '../graders/businessReplay.js';
@@ -28,7 +28,7 @@ function withoutNarration<T extends object>(record: T) {
 
 function persisted(document: DomainModelDocument) {
   const { domainStories, fulfillmentStories, businessStories } =
-    storySources(document);
+    storyExecutionIndex(document).sources;
   const evidence = {
     entities: document.entities.map(withoutNarration),
     relationships: document.relationships.map(withoutNarration),

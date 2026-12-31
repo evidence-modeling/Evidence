@@ -7,7 +7,10 @@ import {
   applyStoryAnalysis,
   createStoryIndex,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  createRehearsablePaymentModel,
+  issueScene,
+} from '@evidence/model-core/testing';
 import type { CapabilityOperationAST } from '@evidence/schema';
 import {
   buildAcceptancePlan,
@@ -19,13 +22,9 @@ import { projectAcceptanceTests } from './projectSuite.js';
 it('replays a capability pair and the actual request transition into one same-instance receipt', () => {
   const model = createRehearsablePaymentModel();
   const story = model.stories[0]!;
-  const [signed, requested, confirmed] = story.steps;
-  const request = model.entities.find(
-    ({ id }) => id === requested!.workObjectRef,
-  )!;
-  const receipt = model.entities.find(
-    ({ id }) => id === confirmed!.workObjectRef,
-  )!;
+  const [signed, requested, confirmed] = issueScene(story).steps;
+  const request = model.entities.find(({ id }) => id === requested!.objectRef)!;
+  const receipt = model.entities.find(({ id }) => id === confirmed!.objectRef)!;
   const roleRef = '41d11a29-34bc-430a-a5e9-19f83bbe7e1c';
   const operation: CapabilityOperationAST = {
     name: 'settle',
@@ -58,7 +57,7 @@ it('replays a capability pair and the actual request transition into one same-in
     errors: [],
     storyStateChanges: [
       {
-        entityRef: signed!.workObjectRef,
+        entityRef: signed!.objectRef,
         field: 'settlement_balance',
         instanceIdOutput: 'account',
         beforeOutput: 'prior',
@@ -67,7 +66,7 @@ it('replays a capability pair and the actual request transition into one same-in
     ],
   };
   model.entities
-    .find(({ id }) => id === signed!.workObjectRef)!
+    .find(({ id }) => id === signed!.objectRef)!
     .attributes!.push({
       name: 'settlement_balance',
       label: '结算余额',
@@ -83,7 +82,7 @@ it('replays a capability pair and the actual request transition into one same-in
     key: 'role.settlement',
     name: 'Settlement',
     label: '结算服务',
-    contextRef: story.primaryContextRef,
+    contextRef: story.contextRef!,
     capabilities: [operation],
   });
   model.relationships.push({
@@ -153,7 +152,7 @@ it('replays a capability pair and the actual request transition into one same-in
       },
     },
     {
-      entityRef: signed!.workObjectRef,
+      entityRef: signed!.objectRef,
       instanceId: 'account-17',
       field: 'settlement_balance',
       fieldLabel: '结算余额',

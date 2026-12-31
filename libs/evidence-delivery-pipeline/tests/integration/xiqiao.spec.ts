@@ -3,7 +3,6 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { buildDelivery, createHttpDispatcher } from '@evidence/api';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
-import { applyStorySources, storySources } from '@evidence/model-core';
 import {
   projectAcceptanceTests,
   buildAcceptancePlan,
@@ -240,18 +239,11 @@ it('protects the issued subscription from another reader and denies self-grants'
 
 it('can stop at trial without any trading operation, deadline or grant', async () => {
   const model = xiqiaoModel();
-  const set = storySources(model);
-  const business = set.businessStories.find(
-    ({ id }) => id === 'subscribe-and-read',
-  )!;
+  const business = model.stories.find(({ id }) => id === 'subscribe-and-read')!;
   business.id = 'preview';
   business.inputs = { column: column.type, trial: trial.type };
   business.scenes = business.scenes.filter(({ id }) => id === 'browse');
-  applyStorySources(model, {
-    businessStories: [business],
-    domainStories: set.domainStories.filter(({ id }) => id === 'browse'),
-    fulfillmentStories: [],
-  });
+  model.stories = [business, model.stories.find(({ id }) => id === 'browse')!];
   const { apiContract, projection } = await projectDeliverables(model, {
     openapi: true,
     tests: true,
@@ -293,7 +285,7 @@ it.each([
   async (scenario) => {
     const model = xiqiaoModel();
     const id = 'subscribe-and-read';
-    const story = model.businessStories!.find((s) => s.id === id)!;
+    const story = model.stories.find((s) => s.id === id)!;
     story.provenance = 'record';
     const delivery = buildDelivery(model);
     const suite = projectAcceptanceTests(
@@ -430,20 +422,15 @@ it.each([
 
 it('buys without a trial and binds the receipt and full read to the grant, never the payment', async () => {
   const model = xiqiaoModel();
-  const set = storySources(model);
-  const business = set.businessStories.find(
-    ({ id }) => id === 'subscribe-and-read',
-  )!;
+  const business = model.stories.find(({ id }) => id === 'subscribe-and-read')!;
   business.id = 'direct';
   delete business.inputs.trial;
   business.scenes = business.scenes.filter(
     ({ id }) => id !== 'browse' && id !== 'decide',
   );
-  set.businessStories = [business];
-  set.domainStories = set.domainStories.filter(
-    ({ id }) => id === 'grant' || id === 'reading',
+  model.stories = model.stories.filter(({ id }) =>
+    ['direct', 'grant', 'reading', 'purchase', 'confirm'].includes(id),
   );
-  applyStorySources(model, set);
   const options = {
     openapi: true,
     tests: true,
@@ -503,11 +490,12 @@ it('buys without a trial and binds the receipt and full read to the grant, never
   );
 
   // A receipt still exists, but the right belongs to a different reader.
-  const grant = business.scenes.find(({ id }) => id === 'grant')!;
-  if (grant.kind !== 'domain') throw new Error('Expected the access scene');
+  const grant = business.scenes
+    .flatMap((scene) => scene.steps)
+    .find(({ id }) => id === 'grant')!;
+  if (grant.kind !== 'reference') throw new Error('Expected the access scene');
   business.inputs.other = reader.type;
   grant.bindings.reader = 'input.other';
-  applyStorySources(model, set);
   await expect(
     projectDeliverables(model, {
       ...options,

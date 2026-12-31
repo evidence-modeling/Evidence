@@ -25,7 +25,6 @@ export const loadFixtureModel = (): DomainModelDocument => ({
   relationships: collection('relationships'),
   rules: collection('rules'),
   stories: [],
-  readStories: [],
 });
 
 export function cloneDocument(

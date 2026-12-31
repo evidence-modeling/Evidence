@@ -189,6 +189,7 @@ const EditorWorkspace = ({
   const playback = useEditorPlayback(
     state,
     surfaces,
+    sources,
     triage.contextKinds,
     triage.terminalWorkObjectRefs,
     !storyHandle
@@ -242,12 +243,8 @@ const EditorWorkspace = ({
   const modelingConnected =
     state.runtimeConnected && !checks.externalConflict && !state.reloadError;
   const onModelCommitted = useFirstDraftStory({
-    enabled:
-      project.draft === true &&
-      !snapshot.document.businessStories?.length &&
-      !snapshot.document.domainStories?.length &&
-      !snapshot.document.readStories.length &&
-      snapshot.document.stories.length === 0,
+    enabled: project.draft === true && snapshot.document.stories.length === 0,
+    issueStories: sources.issueStories,
     initialRevision: snapshot.revision,
     initialHandle: persistenceId,
     handle: state.persistenceId,
@@ -268,7 +265,13 @@ const EditorWorkspace = ({
         : sources.open(location.flowId, undefined, location.stepKey) ||
           sources.open(location.flowId),
   });
-  const stage = useWorkbenchStage({ surfaces, state, storyHandle, playback });
+  const stage = useWorkbenchStage({
+    surfaces,
+    state,
+    storyHandle,
+    playback,
+    sources,
+  });
   const debug = useWorkbenchChain({
     surfaces,
     state,
@@ -576,7 +579,6 @@ const EditorWorkspace = ({
         <EditorNavigator
           sources={sources}
           surfaces={surfaces}
-          state={state}
           annotations={annotations}
           triage={triage}
           search={search}

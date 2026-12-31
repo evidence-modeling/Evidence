@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { storyExecutionIndex } from '@evidence/model-core';
 import type {
   EditorClient,
   TurnCheckpoint,
@@ -13,18 +14,19 @@ export const checkpointFlowId = ({
     ...changes.modifiedStoryIds,
   ]);
   const affected = new Set(changes.affectedIds);
-  const affectedStory = afterDocument.stories.find(({ steps }) =>
+  const { issueStories, businessStories } = storyExecutionIndex(afterDocument);
+  const affectedStory = issueStories.find(({ steps }) =>
     steps.some(({ workObjectRef }) => affected.has(workObjectRef)),
   );
   return (
-    afterDocument.businessStories?.find(
+    businessStories.find(
       (s) => s.assembly && changes.addedStoryIds.includes(s.id),
     )?.id ??
     changes.addedStoryIds[0] ??
-    afterDocument.businessStories?.find(
+    businessStories.find(
       (s) => s.assembly && changes.modifiedStoryIds.includes(s.id),
     )?.id ??
-    afterDocument.businessStories?.find(
+    businessStories.find(
       ({ assembly }) => assembly && changedStories.has(assembly.rootStoryRef),
     )?.id ??
     changes.modifiedStoryIds[0] ??

@@ -6,6 +6,7 @@ import {
 import {
   isDomainParticipant,
   isStoryWorkObject,
+  storyExecutionIndex,
   participantAccessRefs,
 } from '@evidence/model-core';
 import { assertEntityPlacement, fail } from './guards.js';
@@ -66,7 +67,7 @@ export function assertEntityEdits(
     if (affected.has(edge.sourceRef) || affected.has(edge.targetRef))
       assertRelationshipValid(preview, edge);
   }
-  for (const story of preview.stories) {
+  for (const story of storyExecutionIndex(document).issueStories) {
     for (const fixture of story.fixtures ?? []) {
       const ref = fixture.workObjectRef;
       if (

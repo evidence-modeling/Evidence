@@ -2,6 +2,7 @@ import { current, isDraft } from 'immer';
 import {
   applyStoryCatalog,
   isGeneratedStoryComposition,
+  storyExecutionIndex,
   authoredStories,
 } from '@evidence/model-core';
 import { type DomainModelDocument, type Story } from '@evidence/schema';
@@ -24,11 +25,10 @@ export function needsCatalogDeletion(
   document: DomainModelDocument,
   id: string,
 ) {
-  if (document.businessStories?.some((s) => s.id === id)) return true;
-  const catalog = document.storyCatalog;
-  if (!catalog) return false;
-  if (catalog.generated.includes(id)) return true;
-  return catalog.sources.some((s) => {
+  const { businessStories, generated } = storyExecutionIndex(document);
+  if (businessStories.some((s) => s.id === id) || generated.includes(id))
+    return true;
+  return document.stories.some((s) => {
     if (
       !s.scenes.some((scene) =>
         scene.steps.some(
@@ -37,8 +37,7 @@ export function needsCatalogDeletion(
       )
     )
       return false;
-    const owner =
-      s.composition && document.businessStories?.find((b) => b.id === s.id);
+    const owner = s.composition && businessStories.find((b) => b.id === s.id);
     return !owner || !isGeneratedStoryComposition(document, owner);
   });
 }

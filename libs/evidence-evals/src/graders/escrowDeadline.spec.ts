@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   createProcurementModel,
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import {
@@ -23,14 +24,14 @@ function required<T>(item: T | undefined) {
 
 function sample() {
   const document = createProcurementModel();
-  const story = createPaymentStory();
-  const [, release, shipment] = story.steps;
+  const story = createPaymentSource();
+  const [, release, shipment] = issueScene(story).steps;
   if (!release || !shipment) throw new Error('incomplete payment fixture');
   const request = required(document.entities.find(isFulfillmentRequest));
   const confirmation = required(
     document.entities.find(isFulfillmentConfirmation),
   );
-  const contextRef = story.primaryContextRef;
+  const contextRef = required(story.contextRef);
   const gateway = randomUUID(),
     refund = randomUUID(),
     signature = randomUUID(),
@@ -164,10 +165,10 @@ function sample() {
   shipment.asOf = '2026-01-01T11:00:00+08:00';
   const later = '2026-01-05T18:00:00+08:00';
   const after = '2026-01-03T09:00:01+08:00';
-  story.steps.push(
+  issueScene(story).steps.push(
     {
       ...shipment,
-      workObjectRef: signing,
+      objectRef: signing,
       id: 'accept',
       sequence: 4,
       basedOn: ['sign', 'confirm'],
@@ -175,7 +176,7 @@ function sample() {
     },
     {
       ...release,
-      workObjectRef: signature,
+      objectRef: signature,
       id: 'signed',
       sequence: 5,
       basedOn: ['accept'],
@@ -194,15 +195,20 @@ function sample() {
       asOf: after,
       reason: '超期',
     },
-    steps: [
+    scenes: [
       {
-        ...release,
-        id: 'reverse',
-        workObjectRef: refund,
-        sequence: 1,
-        basedOn: ['payment#request', 'payment#sign'],
-        asOf: after,
-        values: { expired_at: later, requested_minor_units: 200 },
+        ...issueScene(story),
+        steps: [
+          {
+            ...release,
+            id: 'reverse',
+            objectRef: refund,
+            sequence: 1,
+            basedOn: ['payment#request', 'payment#sign'],
+            asOf: after,
+            values: { expired_at: later, requested_minor_units: 200 },
+          },
+        ],
       },
     ],
   });
@@ -353,7 +359,7 @@ it.each([
 });
 it('rejects missing receipt evidence', () => {
   const model = sample();
-  delete required(required(model.stories[0]).steps[1]).values.token;
+  delete required(issueScene(required(model.stories[0])).steps[1]).values.token;
   expect(escrowDeadlineIssues(model, 48).join(' ')).toContain(
     'missing valid receipt',
   );
@@ -365,12 +371,15 @@ it('does not let the signing request supply the breach', () => {
       model.rules.find((r) => r.id === 'late'),
       'breach',
     ).trigger,
-  ).subjectRef = required(required(model.stories[0]).steps[3]).workObjectRef;
+  ).subjectRef = required(
+    issueScene(required(model.stories[0])).steps[3],
+  ).objectRef;
   expect(escrowDeadlineIssues(model, 48).join(' ')).toContain('on_deadline');
 });
 it('does not count role rejection as a time guard', () => {
   const model = sample();
-  required(required(model.stories[1]).steps[0]).actorRef = randomUUID();
+  required(issueScene(required(model.stories[1])).steps[0]).actorRef =
+    randomUUID();
   expect(escrowDeadlineIssues(model, 48).join(' ')).toContain(
     'Role cannot emit',
   );
@@ -398,7 +407,7 @@ it('requires a dispatch decision before signing', () => {
 it('accepts a sample refunding at the deadline and rejects one millisecond early', () => {
   const model = sample();
   const branch = required(model.stories[1]);
-  const refund = required(branch.steps[0]);
+  const refund = required(issueScene(branch).steps[0]);
   const fork = required(branch.forkedFrom);
   fork.asOf = refund.asOf = '2026-01-03T09:00:00+08:00';
   expect(escrowDeadlineIssues(model, 48)).toEqual([]);

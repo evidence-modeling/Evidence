@@ -33,6 +33,7 @@
       }
     },
     "tags": {
+      "uniqueItems": true,
       "type": "array",
       "items": {
         "type": "string",
@@ -296,6 +297,7 @@
       "pattern": "\\S"
     },
     "assumptionRefs": {
+      "uniqueItems": true,
       "type": "array",
       "items": {
         "type": "string",
@@ -716,6 +718,7 @@
                           ]
                         },
                         "deniedActorRefs": {
+                          "uniqueItems": true,
                           "type": "array",
                           "items": {
                             "anyOf": [
@@ -818,6 +821,7 @@
                           "pattern": "^[a-z0-9][a-z0-9._-]*(?:#[a-z0-9][a-z0-9._-]*)?$"
                         },
                         "basedOn": {
+                          "uniqueItems": true,
                           "type": "array",
                           "items": {
                             "type": "string",
@@ -927,6 +931,7 @@
                           ]
                         },
                         "deniedActorRefs": {
+                          "uniqueItems": true,
                           "type": "array",
                           "items": {
                             "anyOf": [
@@ -1121,6 +1126,7 @@
                           ]
                         },
                         "deniedActorRefs": {
+                          "uniqueItems": true,
                           "type": "array",
                           "items": {
                             "anyOf": [
@@ -1286,6 +1292,7 @@
                           ]
                         },
                         "deniedActorRefs": {
+                          "uniqueItems": true,
                           "type": "array",
                           "items": {
                             "anyOf": [

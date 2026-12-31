@@ -530,7 +530,14 @@ function withUpdatedQuantity(steps) {
 }
 
 export function isQuantityProposal(proposal, story) {
-  const steps = withUpdatedQuantity(story?.steps);
+  const [scene] = story?.scenes ?? [];
+  if (
+    story?.scenes.length !== 1 ||
+    scene.id !== 'main' ||
+    scene.title !== story.title
+  )
+    return false;
+  const steps = withUpdatedQuantity(scene.steps);
   const [change] = proposal.diff;
   return (
     !!steps &&
@@ -539,7 +546,7 @@ export function isQuantityProposal(proposal, story) {
     change.kind === 'updated' &&
     change.ref.kind === 'story' &&
     change.field === 'steps' &&
-    same(change.before, story.steps) &&
+    same(change.before, scene.steps) &&
     same(change.after, steps)
   );
 }

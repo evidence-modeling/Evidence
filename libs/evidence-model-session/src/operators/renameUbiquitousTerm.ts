@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { isGeneratedStoryComposition } from '@evidence/model-core';
+import {
+  isGeneratedStoryComposition,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import {
   canonicalStepRef,
   DomainIdSchema,
@@ -63,8 +66,8 @@ export function renameUbiquitousTerm(
   const replace = (text: string) => text.replace(pattern, () => label);
   // Only generated presentations mirror the source title. Custom scene titles are authored prose.
   const automatic = new Set(
-    (draft.businessStories ?? [])
-      .filter((s) => isGeneratedStoryComposition(draft, s))
+    storyExecutionIndex(draft)
+      .businessStories.filter((s) => isGeneratedStoryComposition(draft, s))
       .map((s) => s.id),
   );
   function renameText(story: (typeof catalog)[number]) {

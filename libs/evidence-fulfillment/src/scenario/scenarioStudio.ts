@@ -3,7 +3,7 @@ import {
   storyEvidenceLocation,
   storyExecutionPlan,
   type StoryExecutionPlan,
-  storySources,
+  storyExecutionIndex,
 } from '@evidence/model-core';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import {
@@ -29,7 +29,7 @@ export function evaluateScenario(
     >;
   },
 ): readonly ScenarioEvaluation[] {
-  const set = storySources(model);
+  const set = storyExecutionIndex(model).sources;
   const plan = storyExecutionPlan(model, flowId, set);
   if (!plan || plan.narrativeOnly) return [];
   if (plan.route === 'graph')

@@ -6,7 +6,7 @@ import {
   type ObserveModelingStage,
 } from './workbenchTrace.js';
 import { compileSource } from '@evidence/compiler';
-import { storyExecutionRef } from '@evidence/model-core';
+import { storyExecutionIndex, storyExecutionRef } from '@evidence/model-core';
 import {
   ModelingMcpRequestError,
   type ModelingPort,
@@ -1351,8 +1351,10 @@ export async function openModelingWorkspace(
                         base,
                         data: {
                           view: 'impact',
-                          items: doc.stories
-                            .filter((story) => stories.has(story.id))
+                          items: storyExecutionIndex(doc)
+                            .issueStories.filter((story) =>
+                              stories.has(story.id),
+                            )
                             .map((story) => ({
                               ref: refs.issue('story', story.id),
                               summary: story.title,
@@ -1673,8 +1675,9 @@ export async function openModelingWorkspace(
             const { flow, fact } = occurrence;
             if (
               flow.journey &&
-              doc.businessStories?.find((s) => s.id === flow.flowId)?.assembly
-                ?.status === 'NEEDS_REBIND'
+              storyExecutionIndex(doc).businessStories.find(
+                (s) => s.id === flow.flowId,
+              )?.assembly?.status === 'NEEDS_REBIND'
             )
               return;
             if ('stepId' in fact)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { authoredStories } from '@evidence/model-core';
+import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
 import {
   createModelSession,
   primaryNodeIdOf,
@@ -8,6 +8,7 @@ import {
   type ModelSessionEvent,
 } from '../index.js';
 import {
+  createPaymentSource,
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
@@ -122,17 +123,16 @@ describe('operator dispatch', () => {
   it('dispatches story creation as a local transaction and supports undo and redo', () => {
     const subject = session();
     const before = subject.getDocument();
-    const [story] = authoredStories({
-      ...before,
-      stories: [createPaymentStory()],
-    });
+    const story = createPaymentSource();
     const { document, transaction } = subject.dispatch({
       operator: 'upsert_stories',
       input: { storySources: { upsert: [story] } },
     });
 
     expect(authoredStories(document)).toEqual([story]);
-    expect(document.stories).toEqual([createPaymentStory()]);
+    expect(storyExecutionIndex(document).issueStories).toEqual([
+      createPaymentStory(),
+    ]);
     expect(transaction).toMatchObject({
       operator: 'upsert_stories',
       source: 'ui',
@@ -305,10 +305,7 @@ describe('turn checkpoints', () => {
   it('extends the same checkpoint and undo entry as each batch arrives', () => {
     const subject = session();
     const before = subject.getDocument();
-    const [story] = authoredStories({
-      ...before,
-      stories: [createPaymentStory()],
-    });
+    const story = createPaymentSource();
     const turnId = 'streaming-draft';
     const listener = vi.fn();
     subject.subscribe(listener);
@@ -372,10 +369,7 @@ describe('turn checkpoints', () => {
   it('applies a whole turn once and records history restores as undoable changes', () => {
     const subject = session();
     const original = subject.getDocument();
-    const [firstStory] = authoredStories({
-      ...original,
-      stories: [createPaymentStory()],
-    });
+    const firstStory = createPaymentSource();
     const create = prepareCommittedTransaction(
       original,
       {

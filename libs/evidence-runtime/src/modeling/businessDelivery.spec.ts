@@ -12,7 +12,10 @@ import { compileSource } from '@evidence/compiler';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { projectDeliverables } from '@evidence/delivery-pipeline';
 import { createFulfillmentRuntime, rehearseStory } from '@evidence/fulfillment';
-import { strictValidateDomainModel } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  strictValidateDomainModel,
+} from '@evidence/model-core';
 import {
   readModelDirectory,
   resolveWorkspaceConfig,
@@ -58,7 +61,7 @@ async function deliver(
   document: DomainModelDocument,
   rejection?: 'short' | 'forbidden',
 ) {
-  const story = document.businessStories![0]!;
+  const story = storyExecutionIndex(document).businessStories[0]!;
   // The reference service has a trusted port for causal relationships not
   // present in an HTTP path. Obtain just those relationships from the authored
   // story, independently of the acceptance compiler, and discard all values.

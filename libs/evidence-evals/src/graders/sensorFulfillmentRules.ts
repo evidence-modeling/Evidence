@@ -1,4 +1,4 @@
-import { createDomainGraph } from '@evidence/model-core';
+import { createDomainGraph, storyExecutionIndex } from '@evidence/model-core';
 import {
   isContextEntity,
   isEvidenceEntity,
@@ -291,7 +291,7 @@ export function fulfillmentTopologyIssues(
     minPreContractRounds: preContractRounds,
     minQueriesWithDenial: () => {
       let count = 0;
-      for (const story of document.readStories) {
+      for (const story of storyExecutionIndex(document).readStories) {
         if (story.rootEntityRef) continue;
         for (const step of story.steps)
           if (step.deniedActorRefs?.length) count++;

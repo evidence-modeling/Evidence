@@ -1,3 +1,4 @@
+import { storyExecutionIndex } from '@evidence/model-core';
 import type {
   PlanDiagnostic,
   StoryInputField,
@@ -19,8 +20,8 @@ export function describeMissingStoryInput(
   const sample =
     step?.simulation === true &&
     (kind === 'clock' || field !== undefined) &&
-    !before.stories
-      .find(({ id }) => id === step.storyId)
+    !storyExecutionIndex(before)
+      .issueStories.find(({ id }) => id === step.storyId)
       ?.steps.some(({ id }) => id === step.stepId);
   const selector = field?.name.replace(/_([a-z])/g, (_, letter: string) =>
     letter.toUpperCase(),

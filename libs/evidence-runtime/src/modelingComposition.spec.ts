@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import { evaluateScenario, rehearseStory } from '@evidence/fulfillment';
 import {
+  storyExecutionIndex,
   replaceStoryCompositions,
   storyCompositions,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
+  issueScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -65,7 +67,7 @@ Change(FindStory("付款旅程"),{label:"新版旅程"})`,
   );
   expect(saved.stories.find(({ title }) => title === 'Payment')).toMatchObject({
     id: expect.not.stringMatching(/^story\.payment$/),
-    steps: [{ id: 'sign' }],
+    scenes: [{ steps: [{ id: 'sign' }] }],
   });
   expect(storyCompositions(saved)).toMatchObject([
     { id: 'story.payment', title: '新版旅程', rootStoryId: 'payment' },
@@ -77,7 +79,7 @@ Change(FindStory("付款旅程"),{label:"新版旅程"})`,
 it('S2: saves two instances of one authored story, reopens and resolves the original after a reorder', async () => {
   const document = createRehearsablePaymentModel();
   const [payment] = document.stories;
-  const [sign, request, confirm] = payment.steps;
+  const [sign, request, confirm] = issueScene(payment).steps;
   const extra = {
     ...sign,
     id: 'another-contract',
@@ -85,15 +87,15 @@ it('S2: saves two instances of one authored story, reopens and resolves the orig
     asOf: confirm.asOf,
     values: { id: 'another-contract-17', quantity: 1 },
   };
-  confirm.sequence++;
-  payment.steps.splice(2, 0, extra);
+  confirm.sequence = confirm.sequence! + 1;
+  issueScene(payment).steps.splice(2, 0, extra);
   const label = (id: string) =>
     JSON.stringify(document.entities.find((entity) => entity.id === id)!.label);
   const session = createModelSession({ document });
-  const setup = `const domain = FindContext(${label(payment.primaryContextRef)})
+  const setup = `const domain = FindContext(${label(payment.contextRef!)})
 const actor = FindRole(domain, ${label(sign.actorRef)})
 const target = FindRole(domain, ${label(sign.targetActorRef!)})
-const terms = FindEvidence(domain, ${label(sign.workObjectRef)})
+const terms = FindEvidence(domain, ${label(sign.objectRef)})
 const payment = FindStory(${JSON.stringify(payment.title)})
 Expose(payment, {confirm: payment.confirm})
 const root = Story("两次独立付款", {context: domain, provenance:"simulation"})
@@ -205,7 +207,7 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
     name: 'Handoff review',
   });
   model.manifest.entryContextRefs.push(context);
-  slot.contextRef = caller.primaryContextRef = context;
+  slot.contextRef = caller.contextRef = context;
   model.relationships.push({
     type: 'relationship',
     id: 'relation.seller-plays-seller',
@@ -235,11 +237,11 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
 
   const label = (ref: string) =>
     JSON.stringify(saved.entities.find(({ id }) => id === ref)!.label);
-  const forward = model.stories
-    .find(({ id }) => id === 'finance')!
+  const forward = storyExecutionIndex(model)
+    .issueStories.find(({ id }) => id === 'finance')!
     .steps.find(({ id }) => id === 'return')!;
   const request = payment.steps[1];
-  const consumer = caller.steps[0];
+  const consumer = issueScene(caller).steps[0];
   const delegated = createModelSession({ document: saved });
   const source = `const commerce = FindContext(${label(payment.primaryContextRef)})
 const receiving = FindContext(${label(context)})
@@ -301,9 +303,11 @@ it('replays an EML branch at the original request without modifying the normal p
     targetRef: request.actorRef,
     label: '扮演销售方',
   });
-  const branch = model.stories.find(({ id }) => id === 'remainder')!;
+  const branch = storyExecutionIndex(model).issueStories.find(
+    ({ id }) => id === 'remainder',
+  )!;
   const [partial, remainder, handoff] = branch.steps;
-  model.stories = [payment];
+  model.stories = model.stories.filter(({ id }) => id === payment.id);
   const session = createModelSession({ document: model });
   const label = (ref: string) =>
     JSON.stringify(model.entities.find(({ id }) => id === ref)!.label);
@@ -344,7 +348,9 @@ Story("同一原单补足", {rootStory:branch})`;
       ),
   ).toEqual([40, 160, 200]);
   expect(replay[2].evidence?.parentInstanceIds).toEqual(['payment-one']);
-  expect(saved.stories.find(({ id }) => id === payment.id)).toEqual(payment);
+  expect(saved.stories.find(({ id }) => id === payment.id)).toEqual(
+    model.stories[0],
+  );
   expect(evaluateScenario(saved, payment.id)[2].values.paid_minor_units).toBe(
     200,
   );

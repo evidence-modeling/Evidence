@@ -22,7 +22,8 @@ import {
 } from '@evidence/model-io';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
 import {
-  createPaymentStory,
+  issueScene,
+  createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { deliverWorkspace } from '@evidence/runtime';
@@ -33,12 +34,12 @@ vi.setConfig({ testTimeout: 60_000 });
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'evidence-test-'));
-  const story = createPaymentStory();
-  story.steps.length = 1;
+  const story = createPaymentSource();
+  issueScene(story).steps.length = 1;
   story.id = 'flow';
   story.tags = ['dod', 'payment'];
-  story.steps[0]!.asOf = '2026-03-31T10:00:00Z';
-  story.steps[0]!.values = { quantity: 5 };
+  issueScene(story).steps[0]!.asOf = '2026-03-31T10:00:00Z';
+  issueScene(story).steps[0]!.values = { quantity: 5 };
   const model = createProcurementModel();
   model.stories = [story];
   await initializeWorkspace(root, model, {
@@ -682,12 +683,12 @@ it('rejects inline plans and split baselines before probing or publishing; curre
   });
   const candidate = openWorkspace(candidateRoot);
   const model = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   story.id = 'flow';
   story.tags = ['dod', 'payment'];
-  story.steps.length = 1;
-  story.steps[0]!.asOf = '2026-03-31T10:00:00Z';
-  story.steps[0]!.values = { quantity: 5 };
+  issueScene(story).steps.length = 1;
+  issueScene(story).steps[0]!.asOf = '2026-03-31T10:00:00Z';
+  issueScene(story).steps[0]!.values = { quantity: 5 };
   model.stories = [story, { ...structuredClone(story), id: 'added' }];
   await writeModelDirectory(candidate.model, model);
   await deliverWorkspace(candidate.root, { openapi: false, tests: true });

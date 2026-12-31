@@ -4,6 +4,7 @@ import {
 } from '@evidence/schema';
 import {
   aggregateTree,
+  storyExecutionIndex,
   storyExecutionPlans,
   type StoryExecutionRow,
   resolveParticipantAccess,
@@ -25,7 +26,6 @@ type Dependency = Extract<
 /** Only actual operations, not every step of a referenced template (a prefix can stop early). */
 function sceneInstances(model: DomainModelDocument) {
   const instances = new Map<string, StoryExecutionRow[]>();
-  if (!model.businessStories?.length) return instances;
   for (const plan of storyExecutionPlans(model)) {
     if (!plan.authored || plan.source.type !== 'business_story') continue;
     for (const row of plan.rows) {
@@ -101,12 +101,15 @@ export function compileOperationUses(
   routes: readonly DeliveryRoute[],
 ) {
   const byId = new Map(routes.map((route) => [route.id, route]));
-  const instances = sceneInstances(model);
+  const { businessStories, readStories, domainStories } =
+    storyExecutionIndex(model);
+  const instances = businessStories.length ? sceneInstances(model) : undefined;
   const byRoute = new Map<string, OperationUse[]>();
   const active = new Set<string>();
   const { bindings, diagnostics, results, entitlementTypes } = bindReadStories(
     model,
     routes,
+    readStories,
   );
   const domains = new Set(
     model.entities
@@ -116,7 +119,7 @@ export function compileOperationUses(
   function add(route: DeliveryRoute, use: OperationUse) {
     active.add(route.entityRef);
     const entries = byRoute.get(route.id) ?? [];
-    const scenes = instances.get(use.storyId + '#' + use.stepId);
+    const scenes = instances?.get(use.storyId + '#' + use.stepId);
     if (scenes)
       for (const scene of scenes) entries.push(contextualize(use, scene));
     else entries.push(use);
@@ -173,7 +176,7 @@ export function compileOperationUses(
       ...(targetRef && { targetRef }),
     });
   }
-  for (const story of model.readStories) {
+  for (const story of readStories) {
     for (const step of story.steps) {
       const key = `${story.id}#${step.id}`;
       const route = bindings.get(key);
@@ -203,8 +206,8 @@ export function compileOperationUses(
           requireRead(result, use, 'async-result');
     }
   }
-  const forest = model.domainStories?.length ? aggregateTree(model) : undefined;
-  for (const story of model.domainStories ?? []) {
+  const forest = domainStories.length ? aggregateTree(model) : undefined;
+  for (const story of domainStories) {
     for (const step of story.steps) {
       active.add(step.entityRef);
       const binding = domainBinding(model, routes, story, step);

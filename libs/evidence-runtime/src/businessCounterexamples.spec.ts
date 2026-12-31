@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { assert, expect, it } from 'vitest';
 import { readModelDirectory } from '@evidence/model-io';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  applyStoryCatalog,
+  authoredStories,
+} from '@evidence/model-core';
 import { createFinanceReplayFixture } from '@evidence/model-core/testing';
 import {
   parseRequest,
@@ -205,7 +209,7 @@ it('keeps timeout inputs on the selected call, including an override hidden from
     expect(runBusinessCounterexamples(root, reader, saved.id)).toMatchObject([
       { verdict: 'matched' },
     ]);
-    const helper = document.storyCatalog!.generated[0]!;
+    const helper = storyExecutionIndex(document).generated[0]!;
     expect(() => reader.step(helper, `${helper}#step-2`)).toThrow(
       'STEP_NOT_FOUND',
     );

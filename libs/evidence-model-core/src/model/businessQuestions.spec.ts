@@ -8,7 +8,8 @@ import {
 import { DomainModelDocumentSchema } from '../validation/strictValidate.js';
 import { inspectModelHealth } from './modelHealth.js';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
   fixtureRuleOfKind,
@@ -36,8 +37,9 @@ describe('business questions', () => {
   it('keeps missing proof and possible counterparty obligations in model checks, not discussions', () => {
     const model = createRehearsablePaymentModel();
     const story = model.stories[0]!;
-    const request = story.steps[1]!.workObjectRef;
-    const confirmation = story.steps[2]!.workObjectRef;
+    const { steps } = issueScene(story);
+    const request = steps[1]!.objectRef;
+    const confirmation = steps[2]!.objectRef;
     const checks = () => inspectModelHealth(createDomainGraph(model)).issues;
     expect(checks()).toContainEqual(
       expect.objectContaining({
@@ -73,9 +75,9 @@ describe('business questions', () => {
 
   it('EX01/02/04 retires an expired deadline without hiding a separate insufficient payment', () => {
     const model = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     model.stories = [story];
-    const request = story.steps[1]!.workObjectRef;
+    const request = issueScene(story).steps[1]!.objectRef;
     const proof = model.entities.find(
       ({ key }) => key === 'evidence.bank-slip',
     )!;
@@ -164,7 +166,7 @@ describe('business questions', () => {
       relationship(
         'relation.refund-contract',
         refund.id,
-        model.stories[0]!.steps[0]!.workObjectRef,
+        issueScene(model.stories[0]!).steps[0]!.objectRef,
       ),
     );
     const delivery = fixtureRuleOfKind(model.rules[0], 'completion');
@@ -374,7 +376,7 @@ describe('business questions', () => {
       title: '另一笔付款',
     });
     expect(fingerprints()).toEqual(original);
-    model.stories[1]!.steps[1]!.values.requested_minor_units = 300;
+    issueScene(model.stories[1]!).steps[1]!.values.requested_minor_units = 300;
     const changed = questions();
     for (const { id, fingerprint } of original) {
       const next = changed.find((item) => item.id === id)!;
@@ -387,8 +389,8 @@ describe('business questions', () => {
   it('shares a decision across stories, scopes pending reviews to the right issue and reopens on relevant change', () => {
     const model = createRehearsablePaymentModel();
     const story = model.stories[0]!;
-    const step = story.steps[1]!;
-    const request = step.workObjectRef;
+    const step = issueScene(story).steps[1]!;
+    const request = step.objectRef;
     const id = `dead_end_request:${request}`;
     model.stories.push({ ...story, id: 'second' });
     const questions = () => deriveBusinessQuestions(createDomainGraph(model));

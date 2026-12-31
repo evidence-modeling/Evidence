@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { buildDelivery } from '@evidence/api';
 import {
-  applyStorySources,
+  migrateStorySet,
   storySources,
   strictValidateDomainModel,
 } from '@evidence/model-core';
@@ -415,7 +415,7 @@ const scene = (
 });
 
 function compileTrade(model: DomainModelDocument, set: StorySet) {
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const delivery = buildDelivery(model);
   return (id: string) => {
     const projection = projectAcceptanceTests(
@@ -517,7 +517,7 @@ it.each([
   ['报价方不能接受自己的报价', 'role.quoter', 'offer'],
 ])('商品采购：%s', (_, signer, basis) => {
   const { model, set } = purchaseModel(signer, basis);
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   expect(strictValidateDomainModel(model).issues).toContainEqual(
     expect.objectContaining({
       objectId: 'accept',

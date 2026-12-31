@@ -6,7 +6,9 @@ export function addOrderInquiry(
   view: 'signed-order' | 'orders-and-delivery',
 ) {
   const order = document.stories.find(({ id }) => id === 'direct-order')!;
-  const sign = order.steps.find(({ id }) => id === 'sign')!;
+  const operations = order.scenes.flatMap((scene) => scene.steps);
+  const sign = operations.find(({ id }) => id === 'sign')!;
+  if (sign.kind !== 'operation') throw Error('Missing sign operation');
   const steps: Story['scenes'][number]['steps'] = [
     {
       id: 'signed-order',
@@ -15,12 +17,13 @@ export function addOrderInquiry(
       activity: '核对签约订单',
       actorRef: sign.actorRef,
       scope: 'authorized',
-      objectRef: sign.workObjectRef,
+      objectRef: sign.objectRef,
       targetRef: 'direct-order#sign',
     },
   ];
   if (view === 'orders-and-delivery') {
-    const ship = order.steps.find(({ id }) => id === 'ship')!;
+    const ship = operations.find(({ id }) => id === 'ship')!;
+    if (ship.kind !== 'operation') throw Error('Missing ship operation');
     steps.push(
       {
         id: 'orders',
@@ -29,7 +32,7 @@ export function addOrderInquiry(
         activity: '列出采购订单',
         actorRef: sign.actorRef,
         scope: 'authorized',
-        objectRef: sign.workObjectRef,
+        objectRef: sign.objectRef,
       },
       {
         id: 'delivery',
@@ -38,7 +41,7 @@ export function addOrderInquiry(
         activity: '核对交付结果',
         actorRef: ship.actorRef,
         scope: 'authorized',
-        objectRef: ship.workObjectRef,
+        objectRef: ship.objectRef,
         targetRef: 'direct-order#ship',
       },
     );
@@ -48,7 +51,7 @@ export function addOrderInquiry(
     type: 'story',
     id: 'order-inquiry',
     title: '采购方核对订单',
-    contextRef: order.primaryContextRef,
+    contextRef: order.contextRef,
     inputs: {},
     prerequisites: [{ storyId: order.id }],
     scenes: [{ id: 'main', title: '采购方核对订单', steps }],

@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import { readModelRoot } from '@evidence/model-io';
 import type { DomainModelDocument } from '@evidence/schema';
 
@@ -39,28 +40,50 @@ describe('buildDeliveryContract', () => {
     (count) => {
       const model = createAcceptanceModel();
       const primary = model.stories[0]!;
-      const signed = primary.steps[0]!;
+      const signed = issueScene(primary).steps[0]!;
       model.stories.push(
-        ...Array.from({ length: count }, (_, i) => ({
-          ...primary,
-          id: `quote-${i}`,
-          steps: [
-            {
-              ...signed,
-              id: 'offer',
-              workObjectRef: '0d26abae-2c9c-5122-a989-fc0c6f98f345',
-              actorRef: '7e73a427-cd5d-5a78-a3de-b2b6ca276977',
-            },
-            {
-              ...signed,
-              id: 'accept',
-              sequence: 3,
-              actorRef: '2a8d52bd-3a76-5cfc-add2-03ddf66ada86',
-              basedOn: ['offer'],
-              values: { ...signed.values, id: `via-proposal-${i}` },
-            },
-          ],
-        })),
+        ...Array.from({ length: count }, (_, i) => [
+          {
+            ...primary,
+            id: `proposal-${i}`,
+            contextRef: 'cf6547c6-f88b-5758-ae52-96ef96eaccc6',
+            scenes: [
+              {
+                id: 'main',
+                title: '报价',
+                steps: [
+                  {
+                    ...signed,
+                    id: 'offer',
+                    objectRef: '0d26abae-2c9c-5122-a989-fc0c6f98f345',
+                    actorRef: '7e73a427-cd5d-5a78-a3de-b2b6ca276977',
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            ...primary,
+            id: `quote-${i}`,
+            prerequisites: [{ storyId: `proposal-${i}` }],
+            scenes: [
+              {
+                id: 'main',
+                title: '接受报价',
+                steps: [
+                  {
+                    ...signed,
+                    id: 'accept',
+                    sequence: 3,
+                    actorRef: '2a8d52bd-3a76-5cfc-add2-03ddf66ada86',
+                    basedOn: [`proposal-${i}#offer`],
+                    values: { ...signed.values, id: `via-proposal-${i}` },
+                  },
+                ],
+              },
+            ],
+          },
+        ]).flat(),
       );
       const routes = buildDeliveryRoutes(model);
       expect(
@@ -302,7 +325,6 @@ const openEndedModel = (): DomainModelDocument => ({
     },
   ],
   stories: [],
-  readStories: [],
   relationships: [],
   rules: [
     {

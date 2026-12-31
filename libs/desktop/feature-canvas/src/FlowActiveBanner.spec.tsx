@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { createDomainGraph, resolveStorySteps } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  resolveStorySteps,
+  storyExecutionIndex,
+} from '@evidence/model-core';
 import {
   computeFlowHighlight,
   computeFulfillmentLayout,
@@ -9,7 +13,7 @@ import {
 import { FlowActiveBanner } from './FlowActiveBanner';
 
 const document = createDesktopStoryFixture();
-const story = document.stories[0]!;
+const story = storyExecutionIndex(document).issueStories[0]!;
 const graph = createDomainGraph(document);
 const flow = computeFlowHighlight({
   graph,

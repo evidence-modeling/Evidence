@@ -1,6 +1,7 @@
+import { isCreate } from './sourceSteps.js';
 import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
-import { storyCompositions } from '@evidence/model-core';
+import { storyCompositions, storyExecutionIndex } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 
 /** A delegated payment provider may extend the graph. Every original record and path must survive. */
@@ -32,8 +33,8 @@ export function providerExtensionIssues(
   }
   const old = new Set(before.entities.map((e) => e.id));
   const anchor = before.entities.find((e) => e.key === anchorKey);
-  const posting = after.stories
-    .find((s) => s.id === root)
+  const posting = storyExecutionIndex(after)
+    .issueStories.find((s) => s.id === root)
     ?.steps.find((t) => t.workObjectRef === anchor?.id);
   if (!posting || anchor?.category !== 'evidence')
     return [...issues, 'variationOf: missing original posting'];
@@ -95,12 +96,15 @@ export function providerExtensionIssues(
       const story = copy.stories.find(
         (s) => s.id === provider.providerStoryId,
       )!;
-      for (const step of story.steps) {
-        for (const [field, value] of Object.entries(step.values)) {
-          if (wrongBill && field === 'bill_id')
-            step.values[field] = 'other-bill';
-          if (!wrongBill && value === 3900 && /minor/.test(field))
-            step.values[field] = 3899;
+      for (const scene of story.scenes) {
+        for (const step of scene.steps) {
+          if (!isCreate(step) || !step.values) continue;
+          for (const [field, value] of Object.entries(step.values)) {
+            if (wrongBill && field === 'bill_id')
+              step.values[field] = 'other-bill';
+            if (!wrongBill && value === 3900 && /minor/.test(field))
+              step.values[field] = 3899;
+          }
         }
       }
       const trial = evaluateScenario(copy, journey.id);

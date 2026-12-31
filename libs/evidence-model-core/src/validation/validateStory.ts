@@ -40,6 +40,7 @@ import {
   type OwnedStoryStep,
 } from '../queries/storyLineage.js';
 import type { ValidationCode } from './errors.js';
+import type { StoryExecutionIndex } from '../story/storySources.js';
 import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
 import { signingContextsOf } from './validateRelationship.js';
@@ -283,13 +284,71 @@ function validateFork(
     );
 }
 
+/** A dangling target must not hide independent invalid samples in the same draft. */
+export function validateUnlinkedSamples(
+  document: DomainModelDocument,
+  index: ModelIndex,
+  ctx: IssueContext,
+) {
+  const entities = new Map(
+    document.entities.map((entity) => [entity.id, entity]),
+  );
+  const graph = observationGraph(entities, index.outgoing);
+  for (const [i, story] of document.stories.entries()) {
+    if (
+      story.kind === 'breach_branch' &&
+      story.contextRef &&
+      !isContractContext(entities.get(story.contextRef))
+    )
+      addIssue(
+        ctx,
+        'story.fork',
+        ['stories', i, 'contextRef'],
+        'a breach branch requires a Contract Context',
+        story.id,
+      );
+    for (const [j, scene] of story.scenes.entries())
+      for (const [k, step] of scene.steps.entries()) {
+        if (step.kind !== 'operation' || !('values' in step) || !step.values)
+          continue;
+        const entity = entities.get(step.objectRef);
+        if (!isStoryWorkObject(entity)) continue;
+        const inputs = deriveStoryStepInputs(
+          entity,
+          document.rules,
+          graph.outgoing(entity.id),
+          entities,
+        );
+        const observations = storyStepObservations(
+          entity,
+          document.rules,
+          graph,
+        );
+        for (const { kind, name, message } of validateStoryStepValues(
+          inputs,
+          step.values,
+          observations,
+        ))
+          if (kind === 'invalid')
+            addIssue(
+              ctx,
+              'story.value',
+              ['stories', i, 'scenes', j, 'steps', k, 'values', name],
+              message,
+              story.id,
+            );
+      }
+  }
+}
+
 export function validateStories(
   document: DomainModelDocument,
+  { issueStories, readStories }: StoryExecutionIndex,
   outgoing: ModelIndex['outgoing'],
   ctx: IssueContext,
   warnings?: IssueContext,
 ): void {
-  const stories = new Map(document.stories.map((story) => [story.id, story]));
+  const stories = new Map(issueStories.map((story) => [story.id, story]));
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
@@ -327,10 +386,10 @@ export function validateStories(
     targets.set(edge.targetRef, links);
     remedyTargets.set(edge.sourceRef, targets);
   }
-  const dependencyGraph = buildStoryDependencyGraph(document.stories);
+  const dependencyGraph = buildStoryDependencyGraph(issueStories);
   let channelParties: Map<string, RoleEntityAST[]> | undefined;
   const queriesByOwner = new Map(
-    document.readStories.flatMap((read) =>
+    readStories.flatMap((read) =>
       read.fulfillmentStoryRef === undefined
         ? []
         : [
@@ -341,16 +400,22 @@ export function validateStories(
           ],
     ),
   );
-  for (const [position, story] of document.stories.entries()) {
+  for (const [position, story] of issueStories.entries()) {
     const report: Report = (code, path, message) =>
-      addIssue(ctx, code, ['stories', position, ...path], message, story.id);
+      addIssue(
+        ctx,
+        code,
+        ['issueStories', position, ...path],
+        message,
+        story.id,
+      );
     const warn: Report | undefined =
       warnings &&
       ((code, path, message) =>
         addIssue(
           warnings,
           code,
-          ['stories', position, ...path],
+          ['issueStories', position, ...path],
           message,
           story.id,
         ));
@@ -715,7 +780,7 @@ export function validateStories(
       }
     }
   }
-  for (const [position, story] of document.readStories.entries()) {
+  for (const [position, story] of readStories.entries()) {
     if (
       story.fulfillmentStoryRef !== undefined ||
       story.rootEntityRef !== undefined

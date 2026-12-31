@@ -6,7 +6,6 @@ import {
   within,
 } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { applyStorySources, storySources } from '@evidence/model-core';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { previewDelivery } from '@evidence/runtime';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
@@ -23,77 +22,88 @@ function project() {
   const catalog = createCatalogModel();
   doc.entities.push(...catalog.entities);
   doc.relationships.push(...catalog.relationships);
-  const set = storySources(doc);
-  set.domainStories.push({
-    type: 'domain_story',
-    id: 'check-catalog',
-    title: '检索出版方',
-    inputs: {},
-    contextRef: catalogIds.context,
-    rootEntityRef: catalogIds.publisher,
-    steps: [
-      {
-        id: 'publishers',
-        operation: 'list',
-        scope: 'public',
-        actorRef: catalogIds.admin,
-        entityRef: catalogIds.publisher,
-        activity: '查找出版方',
-      },
-    ],
-  });
-  set.businessStories.push(
+  doc.stories.push(
     {
-      type: 'business_story',
+      type: 'story',
+      id: 'check-catalog',
+      title: '检索出版方',
+      inputs: {},
+      contextRef: catalogIds.context,
+      rootEntityRef: catalogIds.publisher,
+      scenes: [
+        {
+          id: 'main',
+          title: '检索出版方',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'publishers',
+              operation: { action: 'read', cardinality: 'many' },
+              scope: 'public',
+              actorRef: catalogIds.admin,
+              objectRef: catalogIds.publisher,
+              activity: '查找出版方',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
       id: 'order',
       title: '采购图书',
       inputs: {},
       provenance: 'simulation',
       scenes: [
         {
-          kind: 'domain',
-          id: 'lookup',
-          sectionId: 'first',
+          id: 'first',
           title: '第一次订购',
-          storyRef: 'check-catalog',
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'lookup',
+              storyRef: 'check-catalog',
+              bindings: {},
+            },
+            {
+              kind: 'reference',
+              id: 'original',
+              storyRef: 'procurement',
+              bindings: {},
+            },
+          ],
         },
         {
-          kind: 'fulfillment',
-          id: 'original',
-          sectionId: 'first',
-          title: '第一次订购',
-          storyRef: 'procurement',
-          bindings: {},
-        },
-        {
-          kind: 'fulfillment',
-          id: 'again',
-          sectionId: 'repeat',
+          id: 'repeat',
           title: '追加订购',
-          storyRef: 'procurement',
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'again',
+              storyRef: 'procurement',
+              bindings: {},
+            },
+          ],
         },
       ],
     },
     {
-      type: 'business_story',
+      type: 'story',
       id: 'discussion',
       title: '先商量一下',
       inputs: {},
       provenance: 'record',
       scenes: [
         {
-          kind: 'narrative',
-          id: 'note',
-          sectionId: 'plan',
+          id: 'plan',
           title: '意向',
-          text: '我们还没有决定购买数量。',
+          steps: [
+            { kind: 'narrative', id: 'note', text: '我们还没有决定购买数量。' },
+          ],
         },
       ],
     },
   );
-  applyStorySources(doc, set);
   const api = readyProject(doc);
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath="/models/procurement" />);
@@ -481,54 +491,69 @@ describe('source story reading', () => {
         },
       ],
     });
-    const set = storySources(doc);
-    set.domainStories.push({
-      type: 'domain_story',
-      id: 'read',
-      title: '查看章节',
-      contextRef: context,
-      rootEntityRef: publisher,
-      inputs: { text: chapter, right: publisher },
-      steps: [
-        {
-          id: 'view',
-          operation: 'read',
-          entityRef: chapter,
-          actorRef: ops,
-          scope: 'authorized',
-          targetRef: 'input.text',
-          entitlementRef: 'input.right',
-          activity: '试读正文',
-          expect: { '$.status': 403 },
-        },
-      ],
-    });
-    set.businessStories.push({
-      type: 'business_story',
-      id: 'checkout',
-      title: '两次出版',
-      provenance: 'simulation',
-      inputs: {},
-      scenes: [
-        ...['first', 'repeat'].map((id) => ({
-          kind: 'domain' as const,
-          id,
-          sectionId: id,
-          title: id,
-          storyRef: 'publish',
-          bindings: {},
-        })),
-        {
-          kind: 'domain',
-          id: 'access',
-          sectionId: 'access',
-          title: '试读',
-          storyRef: 'read',
-          bindings: { text: 'repeat#add', right: 'repeat#new' },
-        },
-      ],
-    });
-    applyStorySources(doc, set);
+    doc.stories.push(
+      {
+        type: 'story',
+        id: 'read',
+        title: '查看章节',
+        contextRef: context,
+        rootEntityRef: publisher,
+        inputs: { text: chapter, right: publisher },
+        scenes: [
+          {
+            id: 'main',
+            title: '查看章节',
+            steps: [
+              {
+                kind: 'operation',
+                id: 'view',
+                operation: { action: 'read', cardinality: 'one' },
+                objectRef: chapter,
+                actorRef: ops,
+                scope: 'authorized',
+                targetRef: 'input.text',
+                entitlementRef: 'input.right',
+                activity: '试读正文',
+                expect: { '$.status': 403 },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'story',
+        id: 'checkout',
+        title: '两次出版',
+        provenance: 'simulation',
+        inputs: {},
+        scenes: [
+          ...['first', 'repeat'].map((id) => ({
+            id,
+            title: id,
+            steps: [
+              {
+                kind: 'reference' as const,
+                id,
+                storyRef: 'publish',
+                bindings: {},
+              },
+            ],
+          })),
+          {
+            id: 'access',
+            title: '试读',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'access',
+                storyRef: 'read',
+                bindings: { text: 'repeat#add', right: 'repeat#new' },
+              },
+            ],
+          },
+        ],
+      },
+    );
     readyProject(doc);
     render(<EditorScreen rootPath="/models/catalog" />);
     const reading = within(

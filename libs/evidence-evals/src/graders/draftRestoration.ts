@@ -1,7 +1,7 @@
 import {
-  authoredStories,
   createDomainGraph,
   resolveStoryTraces,
+  storyExecutionIndex,
   storyCompositions,
   type FlowScenarioTrace as Trace,
   type FlowStepTrace as Step,
@@ -27,8 +27,8 @@ import { reviewableTrace } from './sensorStoryRules.js';
 type Committed = Extract<ModelingExecuteResponse, { status: 'committed' }>;
 
 function addsStory(before: DomainModelDocument, after: DomainModelDocument) {
-  const existing = new Set(authoredStories(before).map((story) => story.id));
-  return authoredStories(after).some((story) => !existing.has(story.id));
+  const existing = new Set(before.stories.map((story) => story.id));
+  return after.stories.some((story) => !existing.has(story.id));
 }
 
 export function gradeDirectSave(
@@ -234,7 +234,10 @@ export function gradeDraftReview(
   const { failures, record } = evidence;
   const graph = createDomainGraph(document);
   const known = new Set(
-    [...before.stories, ...storyCompositions(before)].map(({ id }) => id),
+    [
+      ...storyExecutionIndex(before).issueStories,
+      ...storyCompositions(before),
+    ].map(({ id }) => id),
   );
   const traces = resolveStoryTraces(document).filter(
     (trace) =>

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
-  createPaymentStory,
+  createPaymentSource,
+  issueScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
@@ -330,9 +331,9 @@ it('C08 audits optional fees independently of whether older receipts contain the
 
 it('requires business data beyond projected timestamps for a panel review', () => {
   const finalDocument = createProcurementModel();
-  const story = createPaymentStory();
+  const story = createPaymentSource();
   finalDocument.stories.push(story);
-  for (const step of story.steps) {
+  for (const step of issueScene(story).steps) {
     step.narration = step.activity;
     step.values = {};
   }
@@ -349,7 +350,7 @@ it('requires business data beyond projected timestamps for a panel review', () =
       1,
     );
   expect(grade().reason).toContain('firstStory');
-  const sign = story.steps[0];
+  const sign = issueScene(story).steps[0];
   if (!sign) throw new Error('Missing signing step');
   sign.values = { quantity: 2 };
   expect(grade().pass).toBe(true);

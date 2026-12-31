@@ -1,4 +1,3 @@
-import { authoredStories } from '../story/storyCatalog.js';
 import { isAllowedRoleContext } from '../validation/validateEntity.js';
 import {
   isAllowedPlaysRoleEndpoints,
@@ -121,10 +120,7 @@ export class PlanBuilder {
   }
   private affectedFlows(writes: Set<string>) {
     if (!writes.size) return [];
-    const sources =
-      this.drafts?.sources.values() ??
-      this.model.storyCatalog?.sources ??
-      authoredStories(this.model);
+    const sources = this.drafts?.sources.values() ?? this.model.stories;
     const affected = new Set<string>();
     const callers = new Map<string, Set<string>>();
     const link = (provider: string, consumer: string) => {

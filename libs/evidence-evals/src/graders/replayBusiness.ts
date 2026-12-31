@@ -1,5 +1,5 @@
 import { rehearsePlan } from '@evidence/fulfillment';
-import { storyExecutionPlans, storySources } from '@evidence/model-core';
+import { storyExecutionIndex, storyExecutionPlans } from '@evidence/model-core';
 import { simulationOptions } from '@evidence/runtime';
 import type { DomainModelDocument } from '@evidence/schema';
 
@@ -20,7 +20,7 @@ interface Observation {
 
 /** Calls share a session with their caller, never with another root. */
 export function replayBusiness(document: DomainModelDocument) {
-  const sources = storySources(document);
+  const { sources } = storyExecutionIndex(document);
   const called = new Set(
     sources.businessStories.flatMap((story) =>
       story.scenes.flatMap((s) => (s.kind === 'narrative' ? [] : [s.storyRef])),

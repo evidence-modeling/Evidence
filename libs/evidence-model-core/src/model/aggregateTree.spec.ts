@@ -81,9 +81,16 @@ it('validates aggregate derivation scope, caller inputs and explicit clocks', ()
     resultType: 'timestamp',
     target: { entityRef: publisher, attribute: 'computed_at' },
   });
-  const [create, , release] = document.domainStories![0]!.steps;
+  const [create, , release] = document.stories[0]!.scenes[0]!.steps;
+  if (
+    create?.kind !== 'operation' ||
+    !('values' in create) ||
+    !create.values ||
+    release?.kind !== 'operation'
+  )
+    throw Error('Expected publication operations');
   const asOf = '2026-12-01T00:00:00Z';
-  create!.values.computed_at = asOf;
+  create.values.computed_at = asOf;
   expect(strictValidateDomainModel(document).issues).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -92,35 +99,37 @@ it('validates aggregate derivation scope, caller inputs and explicit clocks', ()
       }),
       expect.objectContaining({
         code: 'domainStory.invalid',
-        path: 'domainStories[0].steps[0].values.computed_at',
+        path: 'stories[0].scenes[0].steps[0].values.computed_at',
       }),
       expect.objectContaining({
         code: 'domainStory.invalid',
-        path: 'domainStories[0].steps[0].asOf',
+        path: 'stories[0].scenes[0].steps[0].asOf',
       }),
     ]),
   );
   delete document.rules[2]!.bindings.chapters;
-  delete create!.values.computed_at;
-  create!.asOf = asOf;
-  release!.asOf = asOf;
+  delete create.values.computed_at;
+  create.asOf = asOf;
+  release.asOf = asOf;
   expect(strictValidateDomainModel(document).issues).toEqual([]);
 });
 
 it('rejects an inaccessible child, the wrong parent and a role outside the aggregate', () => {
   const document = createCatalogModel();
-  const steps = document.domainStories![0]!.steps;
-  steps[1]!.parentStepRef = 'release';
-  steps[1]!.actingRoleRef = catalogIds.ops;
+  const child = document.stories[0]!.scenes[0]!.steps[1]!;
+  if (child.kind !== 'operation' || !('parentRef' in child))
+    throw Error('Expected a child creation');
+  child.parentRef = 'release';
+  child.actorRef = catalogIds.ops;
   expect(strictValidateDomainModel(document).issues).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         code: 'domainStory.invalid',
-        path: 'domainStories[0].steps[1].actingRoleRef',
+        path: 'stories[0].scenes[0].steps[1].actorRef',
       }),
       expect.objectContaining({
         code: 'domainStory.invalid',
-        path: 'domainStories[0].steps[1].parentStepRef',
+        path: 'stories[0].scenes[0].steps[1].parentRef',
       }),
     ]),
   );

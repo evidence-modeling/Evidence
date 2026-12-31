@@ -1,3 +1,4 @@
+import { issueScene } from '@evidence/model-core/testing';
 import { readPublishedContract } from '@evidence/api';
 import { digestOf } from '@evidence/model-core';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -55,10 +56,11 @@ it('resolves operation and schema references from published cards and runs a pla
   try {
     const model = createAcceptanceModel();
     const payment = model.stories[0]!;
+    const scene = issueScene(payment);
     model.stories.push({
       ...payment,
       id: 'sign-only',
-      steps: [payment.steps[0]!],
+      scenes: [{ ...scene, steps: [scene.steps[0]!] }],
     });
     const workspace = await initializeWorkspace(root, model);
     const { files, releaseFiles, implementationFiles } =
@@ -104,7 +106,7 @@ it('resolves operation and schema references from published cards and runs a pla
       },
       targetUrl: `http://127.0.0.1:${address.port}`,
       authProfiles: {
-        primary: { [payment.steps[0]!.actorRef]: { token: 'test-buyer' } },
+        primary: { [scene.steps[0]!.actorRef]: { token: 'test-buyer' } },
       },
       tiers: ['smoke'],
       filter: 'sign-only',

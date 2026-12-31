@@ -16,8 +16,7 @@ import type { BusinessStory } from '@evidence/schema';
 
 import {
   applyStoryCatalog,
-  storyCatalog,
-  applyStorySources,
+  migrateStorySet,
   authoredStories,
   serializeDomainModel,
   storySources,
@@ -25,7 +24,7 @@ import {
 } from '@evidence/model-core';
 import {
   catalogIds,
-  createPaymentStory,
+  createPaymentSource,
   createCatalogModel,
   createProcurementModel,
 } from '@evidence/model-core/testing';
@@ -101,7 +100,7 @@ describe('writeModelDirectory', () => {
 
   it('restores the original story and its dependents when multi-file publication is interrupted', async () => {
     const original = createProcurementModel();
-    const story = createPaymentStory();
+    const story = createPaymentSource();
     original.stories = [story];
     upsertStoryComposition(original, {
       type: 'journey',
@@ -204,7 +203,6 @@ describe('writeModelDirectory', () => {
 
   it('retains custom paths and untouched domain story bytes', async () => {
     const model = createCatalogModel();
-    const source = storySources(model);
     const file = 'stories/catalog/custom-publish.json';
     await writeModelDirectory(root, model);
     await mkdir(join(root, 'stories/catalog'));
@@ -213,23 +211,21 @@ describe('writeModelDirectory', () => {
     await writeFile(join(root, file), bytes);
     const loaded = await readModelDirectory(root);
     expect(loaded.sourcePaths.get('publish')).toBe(file);
-    expect(storySources(loaded.document)).toEqual(source);
+    expect(loaded.document.stories).toEqual(model.stories);
     expect((await writeModelDirectory(root, model)).unchanged).toContain(file);
     expect(await readFile(join(root, file), 'utf8')).toBe(bytes);
-    source.domainStories[0]!.title = '改版';
-    applyStorySources(model, source);
+    model.stories[0]!.title = '改版';
     expect((await commitModelDirectory(root, model)).written).toEqual([file]);
     await expect(
       writeModelDirectory(root, model, { expectedFiles: loaded.files }),
     ).rejects.toThrow(ModelSourceChangedError);
-    source.domainStories = [];
-    applyStorySources(model, source);
+    model.stories = [];
     expect((await writeModelDirectory(root, model)).removed).toEqual([file]);
   });
   it('writes, updates and removes an individual fulfillment source', async () => {
     const model = createProcurementModel();
     await writeModelDirectory(root, model);
-    model.stories.push(createPaymentStory());
+    model.stories.push(createPaymentSource());
     const file = 'stories/story--payment.json';
     expect((await writeModelDirectory(root, model)).written).toEqual([file]);
     model.stories[0]!.title = '申请付款';
@@ -291,29 +287,24 @@ describe('writeModelDirectory', () => {
     const model = createProcurementModel();
     const rule = model.rules.find(({ id }) => id === 'rule.payment-completed')!;
     model.rules = model.rules.filter(({ id }) => id !== rule.id);
-    const source = storySources(model);
-    source.businessStories.push({
-      type: 'business_story',
+    model.stories.push({
+      type: 'story',
       id: rule.id,
       title: 'Decision',
       provenance: 'record',
       inputs: {},
       scenes: [
         {
-          kind: 'narrative',
-          id: 'decide',
-          sectionId: 'decision',
+          id: 'decision',
           title: 'Decision',
-          text: 'Approved.',
+          steps: [{ kind: 'narrative', id: 'decide', text: 'Approved.' }],
         },
       ],
     });
-    applyStorySources(model, source);
     await writeModelDirectory(root, model);
     const before = await readModelDirectory(root);
     const oldPath = before.sourcePaths.get(rule.id)!;
-    source.businessStories = [];
-    applyStorySources(model, source);
+    model.stories = [];
     model.rules.push(rule);
     const committed = await commitModelDirectory(root, model);
     expect(committed.written).toEqual(['rules/rule--payment-completed.json']);
@@ -379,7 +370,7 @@ describe('writeModelDirectory', () => {
     source.businessStories.push(business);
     applyStoryCatalog(document, [
       ...authoredStories(document),
-      ...storyCatalog(source),
+      ...migrateStorySet(source),
     ]);
     await commitModelDirectory(root, document, {
       expectedDigest: sourceDigest,
@@ -398,7 +389,7 @@ describe('writeModelDirectory', () => {
     await writeModelDirectory(root, model);
     const before = await readModelDirectory(root);
     model.manifest.name = 'Do not publish';
-    model.stories = [{ ...createPaymentStory(), title: '' }];
+    model.stories = [{ ...createPaymentSource(), title: '' }];
     await expect(writeModelDirectory(root, model)).rejects.toThrow('title');
     await expect(commitModelDirectory(root, model)).rejects.toThrow('title');
     expect((await readModelDirectory(root)).files).toEqual(before.files);

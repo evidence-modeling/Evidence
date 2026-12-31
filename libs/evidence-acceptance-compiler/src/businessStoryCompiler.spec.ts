@@ -4,8 +4,8 @@ import { createAcceptanceModel } from '@evidence/api/testing';
 import { buildDelivery } from '@evidence/api';
 import {
   applyStoryCatalog,
-  applyStorySources,
-  storyCatalog,
+  migrateStorySet,
+  storyExecutionIndex,
   storySources,
 } from '@evidence/model-core';
 import {
@@ -91,13 +91,13 @@ it('selects a narrative without emitting an empty HTTP flow', () => {
       },
     ],
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   expect(projectAcceptanceTests(model, undefined, story.id).flows).toEqual([]);
 });
 
 it('executes inline writes and a public query only inside their authored flow', () => {
   const model = createCatalogModel();
-  const source = storyCatalog(storySources(model))[0]!;
+  const source = model.stories[0]!;
   source.origin = 'authored';
   source.scenes[0]!.steps.push({
     kind: 'operation',
@@ -129,7 +129,7 @@ it('executes inline writes and a public query only inside their authored flow', 
   expect(suite.storyReadiness.filter((r) => r.storyId !== source.id)).toEqual(
     [],
   );
-  const helper = model.readStories[0]!.id;
+  const helper = storyExecutionIndex(model).readStories[0]!.id;
   expect(() => projectAcceptanceTests(model, undefined, helper)).toThrow(
     /unknown story/,
   );
@@ -137,8 +137,7 @@ it('executes inline writes and a public query only inside their authored flow', 
 
 it('keeps an overridden payment inside its caller without publishing a second payment template', () => {
   const model = createAcceptanceModel();
-  model.readStories = [];
-  const payment = storyCatalog(storySources(model))[0]!;
+  const payment = model.stories.find(({ id }) => id === 'payment')!;
   applyStoryCatalog(model, [
     payment,
     {
@@ -196,7 +195,7 @@ it('checks the write inside a query prerequisite without publishing another root
     ],
   };
   set.domainStories.push(lookup);
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const rule = fixtureRuleOfKind(
     model.rules.find(({ id }) => id === 'has-content'),
     'invariant',
@@ -250,7 +249,7 @@ it('binds the first of two live roots by scene and checks its observed state', (
       },
     ],
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const { flows } = compile(model, story.id);
   expect(flows.map((flow) => flow.id)).toEqual([story.id]);
   const actual = flows[0]!.steps.filter((step) => !step.provenance?.purpose);
@@ -263,7 +262,7 @@ it('binds the first of two live roots by scene and checks its observed state', (
   );
   expect(check.assertions).toMatchObject({ '$["status"]': 'published' });
   set.domainStories.at(-1)!.steps[0]!.expect = { status: 'revoked' };
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   expect(() => projectAcceptanceTests(model, undefined, story.id)).toThrow(
     /lookup.*不一致/,
   );
@@ -271,7 +270,7 @@ it('binds the first of two live roots by scene and checks its observed state', (
 
 it('rewinds only the selected nested release and uses its own earlier aggregate version', () => {
   const model = createCatalogModel();
-  const [template] = storyCatalog(storySources(model));
+  const [template] = model.stories;
   const chapter = {
     type: 'story' as const,
     id: 'edition',
@@ -368,7 +367,7 @@ it('reports missing business fixtures and binds a supplied input to the HTTP pat
       { ...publish, storyRef: 'inspect', bindings: { book: 'input.current' } },
     ],
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const absent = compile(model, story.id);
   expect(absent.incompleteStories[0]?.steps[0]?.ownGaps[0]).toMatchObject({
     kind: 'missing_required_input',
@@ -421,7 +420,7 @@ it('uses the bound seed and its own strong validator for a rejection before the 
       { ...publish, storyRef: 'review', bindings: { book: 'input.edition' } },
     ],
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const rule = fixtureRuleOfKind(
     model.rules.find(({ id }) => id === 'has-content'),
     'invariant',
@@ -493,7 +492,7 @@ it('keeps a rejected domain mutation out of the subsequently observed state', ()
     },
   ];
   set.businessStories.push({ ...story, scenes: [publish] });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const { flows } = compile(model, story.id);
   const refusal = flows[0]!.steps.find((s) => s.status === 409)!;
   expect(refusal.assertions).toMatchObject({
@@ -555,7 +554,7 @@ it('authorizes against the observed grant, not the expected state or an unrelate
       },
     ],
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   expect(
     projectAcceptanceTests(model, undefined, story.id).flows[0]?.steps.at(-1)
       ?.status,
@@ -603,7 +602,7 @@ it('authorizes against the observed grant, not the expected state or an unrelate
     assertions: { '$.code': 'role.forbidden' },
   });
   set.domainStories[0]!.steps.pop();
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   expect(() =>
     projectAcceptanceTests(model, undefined, story.id, undefined, {
       authorizeEntitlement: () => true,
@@ -613,7 +612,7 @@ it('authorizes against the observed grant, not the expected state or an unrelate
 
 it('executes a mixed issuance and query once, in source order, preserving asynchronous result bindings', () => {
   const model = createAcceptanceModel();
-  model.readStories = [];
+  model.stories = model.stories.filter(({ id }) => id === 'payment');
   const set = storySources(model);
   const payment = set.fulfillmentStories[0]!;
   const request = payment.steps[1]!;
@@ -630,7 +629,7 @@ it('executes a mixed issuance and query once, in source order, preserving asynch
     evidenceRef: request.evidenceRef,
     expect: { quantity: 10 },
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const suite = compile(model);
   expect(
     suite.flows
@@ -653,7 +652,7 @@ it('executes a mixed issuance and query once, in source order, preserving asynch
   expect(steps[2]!.assertions).toMatchObject({ '$["quantity"]': 10 });
   expect(steps[1]!.asyncPoll?.results[0]?.afterStepRef).toBe(steps[3]!.ref);
   payment.steps[2]!.expect = { quantity: 20 };
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   expect(() => projectAcceptanceTests(model, undefined, payment.id)).toThrow(
     /check.*不一致/,
   );
@@ -661,12 +660,14 @@ it('executes a mixed issuance and query once, in source order, preserving asynch
 
 function boundPayment() {
   const model = createAcceptanceModel();
-  model.readStories = [];
   const catalog = createCatalogModel();
   model.entities.push(...catalog.entities);
   model.rules.push(...catalog.rules);
   model.relationships.push(...catalog.relationships);
-  model.domainStories = catalog.domainStories;
+  model.stories = [
+    model.stories.find(({ id }) => id === 'payment')!,
+    ...catalog.stories,
+  ];
   model.manifest.entryContextRefs.push(context);
   const set = storySources(model);
   const payment = set.fulfillmentStories[0]!;
@@ -709,7 +710,7 @@ it('runs a bound guard at the selected agreement, not at a later paid state', ()
     kind: 'precondition',
     label: '前一笔付款',
     description: '超过十件需要前一笔付款凭证',
-    contextRef: model.stories[0]!.primaryContextRef,
+    contextRef: payment.contextRef,
     trigger: { event: 'before_emit', subjectRef: request.evidenceRef },
     bindings: {
       request: { ref: request.evidenceRef },
@@ -720,7 +721,7 @@ it('runs a bound guard at the selected agreement, not at a later paid state', ()
     counterexamples: [example],
   });
   set.businessStories.push({ ...story, scenes: [publish, charge] });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const rejected = compile(model, story.id).flows.find(
     (flow) => flow.counterexample?.counterexampleId === 'unpaid',
   );
@@ -778,7 +779,7 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
       },
     ],
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const { flows } = compile(model, story.id);
   const steps = flows[0]!.steps.filter((item) => !item.provenance?.purpose);
   expect(steps[1]!.factBindings).toEqual({ book: steps[0]!.ref });
@@ -808,7 +809,7 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
     id: 'audit',
     bindings: { book: 'catalog#new' },
   });
-  applyStorySources(model, set);
+  model.stories = migrateStorySet(set);
   const example = {
     id: 'cannot-undo-payment',
     title: '已有收款凭证时不能否认付款',

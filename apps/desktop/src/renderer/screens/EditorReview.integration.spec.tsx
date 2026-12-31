@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, assert, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { issueScene } from '@evidence/model-core/testing';
 import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
 import { AiConfigurationProvider } from '../state/AiConfiguration';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
@@ -93,7 +94,7 @@ async function selectStep(sequence: number) {
 
 async function setup(model = createDesktopStoryFixture()) {
   const story = model.stories[0]!;
-  const step = story.steps[0]!;
+  const step = issueScene(story).steps[0]!;
   model.assumptions = [
     [firstId, firstName],
     [secondId, secondName],
@@ -306,7 +307,7 @@ it.each(['询问此字段', '发起争议质询'])(
   async (command) => {
     const model = createReadyChainStoryFixture();
     const story = model.stories[0]!;
-    const step = story.steps[0]!;
+    const step = issueScene(story).steps[0]!;
     const api = readyProject(model);
     const requests = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
@@ -345,7 +346,7 @@ it.each(['询问此字段', '发起争议质询'])(
           revision: api.agentMock.liveModel()!.revision,
           target: {
             kind: 'field',
-            entityId: step.workObjectRef,
+            entityId: step.objectRef,
             fieldName,
             ...(challenge && { challenge: true }),
           },
@@ -360,10 +361,8 @@ it.each(['W', 'R'] as const)(
   async (mode) => {
     const model = createReadyChainStoryFixture();
     const story = model.stories[0]!;
-    const request = story.steps[1]!;
-    const entity = model.entities.find(
-      ({ id }) => id === request.workObjectRef,
-    )!;
+    const request = issueScene(story).steps[1]!;
+    const entity = model.entities.find(({ id }) => id === request.objectRef)!;
     entity.attributes = [
       ...(entity.attributes ?? []),
       {
@@ -468,7 +467,7 @@ it('does not reuse a writable field task for a read-only challenge continuation'
   const emit = captureRuntimeEvents(api);
   const requests = spyModelingRequests(api);
   const story = model.stories[0]!;
-  const step = story.steps[0]!;
+  const step = issueScene(story).steps[0]!;
   const selection = {
     flowId: story.id,
     stepRef: canonicalStepRef(story.id, step.id),
@@ -491,7 +490,7 @@ it('does not reuse a writable field task for a read-only challenge continuation'
   );
   const field = {
     kind: 'field',
-    entityId: step.workObjectRef,
+    entityId: step.objectRef,
     fieldName: 'asOf',
   } as const;
   const open = (target: typeof field & { challenge?: true }) => {
@@ -529,7 +528,7 @@ it('does not reuse a writable field task for a read-only challenge continuation'
 function disputeFixture() {
   const model = createDesktopStoryFixture();
   const story = model.stories[0]!;
-  const stepRef = { storyId: story.id, stepId: story.steps[0]!.id };
+  const stepRef = { storyId: story.id, stepId: issueScene(story).steps[0]!.id };
   model.disputes = ['交付记录', '付款确认'].map((title, index) => ({
     type: 'dispute_playback',
     id: `dispute.${index}`,
@@ -670,7 +669,7 @@ it.each([false, true])(
   async (edited) => {
     const model = createReadyChainStoryFixture();
     const story = model.stories[0]!;
-    const step = story.steps[0]!;
+    const step = issueScene(story).steps[0]!;
     const { api, requests, card, composer, input, publish } =
       await setup(model);
     await selectReviewItem(firstName);

@@ -588,7 +588,8 @@ export function recordBreachOutcomeMutator(
     forkStory(draft, {
       id,
       title: evidence.label,
-      primaryContextRef: sourceStory.primaryContextRef,
+      contextRef: sourceStory.primaryContextRef,
+      inputs: {},
       forkedFrom: {
         storyId,
         stepId,
@@ -596,17 +597,26 @@ export function recordBreachOutcomeMutator(
         reason: condition,
         ...(breachRule && { triggerRuleRef: breachRule.id }),
       },
-      steps: [
+      scenes: [
         {
-          id: 'step-1',
-          sequence: 1,
-          actorRef: evidence.responsibleRoleRef ?? anchor.actorRef,
-          activity: outcome.kind === 'terminal_escalation' ? '提交' : '发起',
-          workObjectRef: evidence.id,
-          asOf: branchAsOf,
-          basedOn: [`${storyId}#${anchor.id}`],
-          values,
-          ...(narration === undefined ? {} : { narration }),
+          id: 'main',
+          title: evidence.label,
+          steps: [
+            {
+              kind: 'operation',
+              operation: { action: 'create' },
+              id: 'step-1',
+              sequence: 1,
+              actorRef: evidence.responsibleRoleRef ?? anchor.actorRef,
+              activity:
+                outcome.kind === 'terminal_escalation' ? '提交' : '发起',
+              objectRef: evidence.id,
+              asOf: branchAsOf,
+              basedOn: [`${storyId}#${anchor.id}`],
+              values,
+              ...(narration === undefined ? {} : { narration }),
+            },
+          ],
         },
       ],
     });

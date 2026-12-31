@@ -15,8 +15,8 @@ import {
   projectModelStories,
   type StoryExecutionPlan,
   type StoryExecutionRow,
+  storyExecutionIndex,
   storyExecutionPlans,
-  storySources,
   type FlowReadinessInput,
   type StoryScene,
 } from '@evidence/model-core';
@@ -103,9 +103,9 @@ export function projectStoryReports(
   selection?: { targetFlow?: string },
   execution?: StoryExecutionInputs,
 ): StoryReports {
-  const set = storySources(model);
+  const { sources } = storyExecutionIndex(model);
   const plans = new Map(
-    storyExecutionPlans(model, set)
+    storyExecutionPlans(model, sources)
       .filter(
         (p) =>
           p.authored &&
@@ -165,7 +165,7 @@ export function projectStoryReports(
         ...policy(plan),
         onStep: observed?.onStep,
       },
-      set,
+      sources,
       plan,
     );
     const facts = observed?.project(run) ?? projected.get(source.id);

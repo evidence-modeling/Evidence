@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { authoredStories, type FlowScenarioTrace } from '@evidence/model-core';
+import type { FlowScenarioTrace } from '@evidence/model-core';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
-import type { ContextKind } from '@evidence/schema';
+import type { ContextKind, DomainStoryAST } from '@evidence/schema';
 import { storyRoleOf } from '@evidence/desktop-ui-kit';
 
 type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
@@ -11,20 +11,14 @@ type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
 function committedStory(
   receipt: Commit,
   snapshot: EditorSnapshot,
+  issueStories: readonly DomainStoryAST[],
   flows: readonly FlowScenarioTrace[],
   contextKinds: ReadonlyMap<string, ContextKind>,
 ): StoryLocation | undefined {
   const checkpoint = snapshot.checkpoints.find(
     ({ turnId }) => turnId === receipt.checkpoint.id,
   );
-  if (
-    !checkpoint ||
-    checkpoint.beforeDocument.stories.length ||
-    checkpoint.beforeDocument.businessStories?.length ||
-    checkpoint.beforeDocument.domainStories?.length ||
-    checkpoint.beforeDocument.readStories.length
-  )
-    return;
+  if (!checkpoint || checkpoint.beforeDocument.stories.length) return;
   for (const role of ['journey', 'primary', 'pre_contract'] as const) {
     const kind = role === 'journey' ? 'journey' : 'story';
     const added = checkpoint.changes.addedStoryIds;
@@ -32,7 +26,7 @@ function committedStory(
       if (!added.includes(id)) return;
       if (
         kind === 'story' &&
-        !snapshot.document.stories.some(
+        !issueStories.some(
           (story) =>
             story.id === id &&
             storyRoleOf(story, contextKinds.get(story.primaryContextRef)) ===
@@ -102,7 +96,7 @@ function committedStory(
     }
     return { flowId, stepKey, source: 'draft_landing' };
   }
-  const authored = new Set(authoredStories(snapshot.document).map((s) => s.id));
+  const authored = new Set(snapshot.document.stories.map((s) => s.id));
   for (const location of [
     ...(receipt.steps ?? []).map((item) => item.location),
     ...Object.values(receipt.locations ?? {}),
@@ -131,6 +125,7 @@ export function useFirstDraftStory({
   connected,
   canOpenStory,
   snapshot,
+  issueStories,
   flows,
   contextKinds,
   locate,
@@ -142,6 +137,7 @@ export function useFirstDraftStory({
   connected: boolean;
   canOpenStory: boolean;
   snapshot: EditorSnapshot;
+  issueStories: readonly DomainStoryAST[];
   flows: readonly FlowScenarioTrace[];
   contextKinds: ReadonlyMap<string, ContextKind>;
   locate(location: StoryLocation): boolean;
@@ -180,7 +176,13 @@ export function useFirstDraftStory({
       snapshot.currentCheckpointId !== pending.checkpoint.id
     )
       return;
-    const location = committedStory(pending, snapshot, flows, contextKinds);
+    const location = committedStory(
+      pending,
+      snapshot,
+      issueStories,
+      flows,
+      contextKinds,
+    );
     if (location) locate(location);
   }, [
     canOpenStory,
@@ -189,6 +191,7 @@ export function useFirstDraftStory({
     flows,
     handle,
     initialHandle,
+    issueStories,
     locate,
     pending,
     snapshot,
