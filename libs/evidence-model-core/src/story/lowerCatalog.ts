@@ -1,8 +1,6 @@
 import {
   StoryCatalogSchema,
   assertStoryExecutionLinks,
-  resolveOperationSemantics,
-  type EntityAST,
   type DomainModelDocument,
   type DomainStory,
   type FulfillmentStory,
@@ -12,33 +10,13 @@ import {
   type StoryContent,
   type OperationStep,
 } from '@evidence/schema';
+import { resolveStep } from './storyOperations.js';
 import { splitOperations } from './splitOperations.js';
 import { flattenReferences } from './flattenReferences.js';
 
 /** JSON payloads inside steps may be opaque schema values or draft proxies. */
 export function copyStories(stories: readonly Story[]): Story[] {
   return JSON.parse(JSON.stringify(stories)) as Story[];
-}
-
-function resolveStep(
-  nodes: ReadonlyMap<string, EntityAST>,
-  step: OperationStep,
-  resource: boolean,
-) {
-  const { kind, objectRef, operation, contextRef, rootEntityRef, ...fields } =
-    step;
-  const node = nodes.get(objectRef);
-  if (!node) throw new Error(`${step.id}: unknown target '${objectRef}'`);
-  const method = resolveOperationSemantics(node, operation);
-  if (resource !== (node.category === 'participant'))
-    throw new Error(
-      `${step.id}: target '${objectRef}' does not belong to this operation group`,
-    );
-  return {
-    ...fields,
-    operation: method,
-    ...(resource ? { entityRef: objectRef } : { evidenceRef: objectRef }),
-  };
 }
 
 /** The partitions below are compiler inputs, not story types selected by the author. */

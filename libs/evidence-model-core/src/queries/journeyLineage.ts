@@ -1,14 +1,16 @@
 import {
   type DomainModelDocument,
   type DomainJourneyAST,
+  type EntityAST,
   type JourneyPrerequisiteBinding,
   type JourneyRoleBinding,
   type StoryPrerequisite,
   canonicalStepRef,
   expectedStoryRejectionStatus,
 } from '@evidence/schema';
-import { storyCompositions } from '../story/storySourceBusiness.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { issueFacts, type IssueFacts } from '../story/issueFacts.js';
+import { journeyBindings } from '../story/storySourceBusiness.js';
+import { leafOwner, operationOwners } from '../story/storyOperations.js';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
 import { storyCastBindingIssue } from './storyCast.js';
 import {
@@ -41,24 +43,39 @@ const after = (source: OwnedStoryStep, target: OwnedStoryStep) =>
 export function resolveJourneyLineage(
   document: DomainModelDocument,
   journeyId: string,
+  facts?: ReadonlyMap<string, IssueFacts>,
+  entities: ReadonlyMap<string, EntityAST> = new Map(
+    document.entities.map((entity) => [entity.id, entity]),
+  ),
 ) {
-  const journey = storyCompositions(document).find(
+  const composition = document.stories.find(
     ({ id }) => id === journeyId,
-  );
-  if (!journey)
+  )?.composition;
+  if (!composition)
     throw new JourneyLineageError([], `unknown journey '${journeyId}'`);
-  return expandJourney(document, journey);
+  const stories = facts ?? issueFacts(document, entities);
+  return expandJourney(
+    document,
+    journeyBindings(composition, stories),
+    stories,
+    entities,
+    true,
+  );
 }
 
 export function expandJourney(
   document: DomainModelDocument,
-  journey: DomainJourneyAST,
-) {
-  const { issueStories, domainStories } = storyExecutionIndex(document);
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
-  const entities = new Map(
+  journey: Pick<
+    DomainJourneyAST,
+    'rootStoryId' | 'prerequisites' | 'prerequisiteBindings' | 'roleBindings'
+  >,
+  facts?: ReadonlyMap<string, IssueFacts>,
+  entities: ReadonlyMap<string, EntityAST> = new Map(
     document.entities.map((entity) => [entity.id, entity]),
-  );
+  ),
+  requireRemedyEvidence = false,
+) {
+  const stories = facts ?? issueFacts(document, entities);
   const root = stories.get(journey.rootStoryId);
   if (!root)
     throw new JourneyLineageError(
@@ -230,6 +247,7 @@ export function expandJourney(
           storyId,
           undefined,
           resolvePrerequisite,
+          requireRemedyEvidence ? entities : undefined,
         );
       } catch (error) {
         if (error instanceof JourneyLineageError) throw error;
@@ -355,7 +373,12 @@ export function expandJourney(
       const inputFacts = new Map<string, ProvidedFact>();
       for (const input of provider.inputs ?? []) {
         const from = binding.inputBindings?.[input.id];
-        const resolved = from && fact.resolveRef(from);
+        const local = from?.startsWith('input.')
+          ? template.inputs?.find(
+              ({ sourceId, id }) => (sourceId ?? id) === from.slice(6),
+            )
+          : undefined;
+        const resolved = from && fact.resolveRef(local?.id ?? from);
         const source = resolved
           ? (inputs.get(resolved) ?? seen.get(qualify(resolved)))
           : undefined;
@@ -429,9 +452,25 @@ export function expandJourney(
         ['roleBindings', index, 'slotStepRef'],
         `unreachable slot '${ref}'`,
       );
+  const ownerOf = journey.prerequisites?.length
+    ? operationOwners(
+        document.stories,
+        document.entities,
+        document.relationships,
+        entities,
+      )
+    : undefined;
   const domainPrerequisites = journey.prerequisites?.map((id, i) => {
-    const story = domainStories.find((story) => story.id === id);
-    if (!story)
+    const story = document.stories.find((story) => story.id === id);
+    if (
+      !story ||
+      !leafOwner(story, ownerOf!)?.rootEntityRef ||
+      (story.origin !== undefined &&
+        story.scenes[0]!.steps.every(
+          (step) =>
+            step.kind === 'operation' && step.operation.action === 'read',
+        ))
+    )
       throw new JourneyLineageError(
         ['prerequisites', i],
         `unknown domain story '${id}'`,

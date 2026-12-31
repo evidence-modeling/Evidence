@@ -12,7 +12,11 @@ import {
   storyExecutionPlans,
   storyTarget,
 } from './executionPlan.js';
-import { applyStoryCatalog, authoredStories } from './storyCatalog.js';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  migrateStorySet,
+} from './storyCatalog.js';
 import { storySources } from './storySources.js';
 
 it('rejects a missing, forward or collection-valued binding instead of guessing the nearest matching type', () => {
@@ -67,18 +71,20 @@ it('rejects a missing, forward or collection-valued binding instead of guessing 
   });
   for (const ref of [undefined, 'end#new', 'start#list']) {
     if (ref) bindings.item = ref;
-    const plan = storyExecutionPlan(model, 'pair', set)!;
+    model.stories = migrateStorySet(set);
+    const plan = storyExecutionPlan(model, 'pair')!;
     expect(plan.diagnostics).toMatchObject([{ code: 'unresolved_binding' }]);
     expect(plan.rows).toEqual([]);
-    expect(storyTarget(model, 'pair', 'view#read', set)).toBeUndefined();
+    expect(storyTarget(model, 'pair', 'view#read')).toBeUndefined();
   }
   bindings.item = 'start#new';
-  expect(storyTarget(model, 'pair', 'view#read', set)).toMatchObject({
+  model.stories = migrateStorySet(set);
+  expect(storyTarget(model, 'pair', 'view#read')).toMatchObject({
     targetRef: 'start#new',
   });
-  expect(
-    storyTarget(model, 'pair', 'start#list', set)?.output?.cardinality,
-  ).toBe('many');
+  expect(storyTarget(model, 'pair', 'start#list')?.output?.cardinality).toBe(
+    'many',
+  );
 });
 
 function call(
@@ -178,7 +184,11 @@ it('keeps actual resource and evidence input paths across two nested calls, with
     basedOn: ['second.sign#sign'],
     dependencies: ['second.sign#sign'],
   });
-  expect(storyTarget(model, signed.storyId, 'sign')).toBeUndefined();
+  expect(signed.storyId).toBe('deliver');
+  expect(storyTarget(model, 'deliver', 'sign')).toMatchObject({
+    ref: 'sign#sign',
+  });
+  expect(storyTarget(model, 'pair', 'sign')).toBeUndefined();
 });
 
 it('selects graph visits inside their root, including shared and delegated facts', () => {
@@ -198,32 +208,17 @@ it('selects graph visits inside their root, including shared and delegated facts
 
 it('reports broken bindings and duplicate execution references without selecting the first occurrence', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  const scene = {
-    kind: 'domain' as const,
-    id: 'one',
-    sectionId: 'main',
-    title: 'main',
-    storyRef: 'publish',
-    bindings: {},
-  };
-  set.businessStories.push({
-    type: 'business_story',
-    id: 'pair',
-    title: 'pair',
-    provenance: 'simulation',
-    inputs: {},
-    scenes: [scene, { ...scene }],
-  });
-  expect(storyExecutionPlan(model, 'pair', set)?.diagnostics).toMatchObject([
+  const scene = call('one', 'publish');
+  model.stories.push(root('pair', [scene, { ...scene }]));
+  expect(storyExecutionPlan(model, 'pair')?.diagnostics).toMatchObject([
     { code: 'ambiguous_step' },
   ]);
-  expect(storyTarget(model, 'pair', 'one#new', set)).toBeUndefined();
+  expect(storyTarget(model, 'pair', 'one#new')).toBeUndefined();
   scene.storyRef = 'absent';
-  expect(storyExecutionPlan(model, 'pair', set)?.diagnostics).toMatchObject([
+  expect(storyExecutionPlan(model, 'pair')?.diagnostics).toMatchObject([
     { message: expect.stringContaining('absent') },
   ]);
-  expect(storyTarget(model, 'pair', 'one#new', set)).toBeUndefined();
+  expect(storyTarget(model, 'pair', 'one#new')).toBeUndefined();
 });
 
 it('validates quantitative references against the bound call, not the sibling with matching amounts', () => {
@@ -260,5 +255,91 @@ it('validates quantitative references against the bound call, not the sibling wi
   applyStoryCatalog(model, [contract, submit, pair]);
   expect(storyBusinessEvidenceErrors(model)).toEqual([
     expect.stringContaining('pair/charge#request'),
+  ]);
+});
+
+it('retains nested narrative locations, stops before invalid later calls and invalidates the shared revision', () => {
+  const model = createCatalogModel();
+  const intro = root('intro', [
+    { kind: 'narrative', id: 'text', text: 'Before' },
+  ]);
+  const order = root('order', [
+    { ...call('start', 'intro'), overrides: { narratives: { text: 'After' } } },
+    call('write', 'publish'),
+    call('later', 'absent'),
+  ]);
+  model.stories.push(intro, order);
+  const plan = storyExecutionPlan(model, 'order')!;
+  expect(plan.diagnostics).toMatchObject([
+    { storyId: 'order', message: expect.stringContaining('absent') },
+  ]);
+  expect(plan.program('write#new').rows.map((row) => row.ref)).toEqual([
+    'write#new',
+  ]);
+  expect(storyExecutionPlan(model, 'intro')!.narrativeOnly).toBe(true);
+  order.scenes[0]!.steps.pop();
+  const revised = storyExecutionPlan(model, 'order')!;
+  expect(revised.snapshot.modelDigest).not.toBe(plan.snapshot.modelDigest);
+  expect(revised.timeline[0]).toMatchObject({
+    storyId: 'intro',
+    stepId: 'text',
+    id: 'start.text',
+    path: ['start', 'text'],
+    text: 'After',
+  });
+  expect(revised.rows.map((row) => row.ref)).toEqual([
+    'write#new',
+    'write#add',
+    'write#release',
+  ]);
+  expect(storyExecutionPlan(model, 'intro')!.timeline[0]!.text).toBe('Before');
+  order.scenes[0]!.steps.push(call('again', 'order'));
+  expect(storyExecutionPlan(model, 'order')!.diagnostics).toMatchObject([
+    { code: 'reference_cycle', path: ['again'] },
+  ]);
+  order.composition = { rootStoryRef: 'publish', status: 'NEEDS_REBIND' };
+  expect(storyExecutionPlan(model, 'order')!.diagnostics).toMatchObject([
+    { code: 'unavailable_journey' },
+  ]);
+});
+
+it('requires the receipt bound in this nested call and rejects an ambiguous return from a wrapper', () => {
+  const model = createRehearsablePaymentModel();
+  const [sign, request] = model.stories[0]!.scenes[0]!.steps;
+  if (sign?.kind !== 'operation' || request?.kind !== 'operation')
+    throw Error('expected payment');
+  const contract = root('contract', [sign]);
+  const charge = {
+    ...root('charge', [{ ...request, basedOn: ['input.order'] }]),
+    inputs: { order: sign.objectRef },
+  };
+  const wrap = root('wrap', [
+    call('own', 'contract'),
+    call('pay', 'charge', { order: 'own#sign' }),
+  ]);
+  const pair = root('pair', [call('deposit', 'wrap'), call('balance', 'wrap')]);
+  model.stories = [contract, charge, wrap, pair];
+  expect(storyTarget(model, 'pair', 'balance.pay#request')).toMatchObject({
+    storyId: 'charge',
+    bindings: { order: 'balance.own#sign' },
+    basedOn: ['balance.own#sign'],
+  });
+  expect(storyTarget(model, 'pair', 'request')).toBeUndefined();
+  const consume = call('after', 'charge', { order: 'both#sign' });
+  const test = root('test', [call('both', 'pair'), consume]);
+  model.stories.push(test);
+  expect(storyExecutionPlan(model, 'test')!.diagnostics).toMatchObject([
+    { message: expect.stringContaining('Ambiguous'), storyId: 'test' },
+  ]);
+  consume.bindings.order = 'both#balance.own.sign';
+  expect(storyTarget(model, 'test', 'after#request')?.basedOn).toEqual([
+    'both.balance.own#sign',
+  ]);
+  const op = charge.scenes[0]!.steps[0]!;
+  if (op.kind !== 'operation' || !('basedOn' in op))
+    throw Error('missing request');
+  op.basedOn = ['deposit.own#sign'];
+  expect(storyExecutionPlan(model, 'pair')!.diagnostics).toMatchObject([
+    { code: 'unresolved_binding', path: ['deposit', 'pay'] },
   ]);
 });

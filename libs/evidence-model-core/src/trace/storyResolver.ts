@@ -1,5 +1,10 @@
-import { storyCompositions } from '../story/storySourceBusiness.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { journeyBindings } from '../story/storySourceBusiness.js';
+import {
+  issueFacts,
+  mapPathRefs,
+  type IssueFacts,
+} from '../story/issueFacts.js';
+import { operationOwners } from '../story/storyOperations.js';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import {
   equalJsonData,
@@ -22,7 +27,10 @@ import {
   buildStoryDependencyGraph,
   type StoryFactOrigin,
 } from '../queries/storyLineage.js';
-import { resolveJourneyLineage } from '../queries/journeyLineage.js';
+import {
+  expandJourney,
+  resolveJourneyLineage,
+} from '../queries/journeyLineage.js';
 import { createDomainGraph, type DomainGraph } from '../model/graph.js';
 import { projectRehearsalFacts } from './rehearsalFacts.js';
 import { storyStepInstanceId } from './storyStepInstanceId.js';
@@ -107,24 +115,11 @@ export function storyReplaySource(trace: FlowStepTrace | FlowFixtureTrace) {
   return 'stepId' in trace ? replaySteps.get(trace) : replayFixtures.get(trace);
 }
 
-function canonicalPathParameters(
-  resolveRef: (ref: string) => string,
-  pathParameters: StoryStepAST['pathParameters'],
-): StoryStepAST['pathParameters'] {
-  return (
-    pathParameters &&
-    Object.fromEntries(
-      Object.entries(pathParameters).map(([name, source]) => [
-        name,
-        { ...source, stepRef: resolveRef(source.stepRef) },
-      ]),
-    )
-  );
-}
-
+// Copy JSON values as we remap them; editor drafts can contain proxies that
+// structuredClone cannot copy. Each replay must own its nested sample data.
 function replaceReplayIds(
   value: unknown,
-  ids: ReadonlyMap<string, string> | undefined,
+  ids?: ReadonlyMap<string, string>,
 ): unknown {
   if (typeof value === 'string') return ids?.get(value) ?? value;
   if (Array.isArray(value))
@@ -163,14 +158,12 @@ function expand(
     const resolve = (ref: string) =>
       redirects.get(resolveRef(ref)) ?? resolveRef(ref);
     const seed = {
-      ...structuredClone(fixture),
+      ...fixture,
       ...owner,
+      values: replaceReplayIds(fixture.values) as StoryFixtureAST['values'],
       dependsOn: (fixture.dependsOn ?? []).map(resolve),
       ...(fixture.pathParameters && {
-        pathParameters: canonicalPathParameters(
-          resolve,
-          fixture.pathParameters,
-        ),
+        pathParameters: mapPathRefs(fixture.pathParameters, resolve),
       }),
     };
     const authoredId = seed.values.id;
@@ -229,23 +222,18 @@ function expand(
       const resolve = (ref: string) =>
         redirects.get(resolveRef(ref)) ?? resolveRef(ref);
       const dependencies = (step.basedOn ?? []).map(resolve);
-      const pathParameters =
-        step.pathParameters &&
-        canonicalPathParameters(resolve, step.pathParameters);
+      const pathParameters = mapPathRefs(step.pathParameters, resolve);
       dependenciesByRef.set(owner.ref, [
         ...dependencies,
         ...Object.values(pathParameters ?? {}).map(({ stepRef }) => stepRef),
       ]);
-      const copy = structuredClone(step);
       const values = rehearsal
-        ? structuredClone(
-            storyRehearsalValues(
-              { step, rehearsal },
-              entities.get(step.workObjectRef),
-              rules,
-            ),
+        ? storyRehearsalValues(
+            { step, rehearsal },
+            entities.get(step.workObjectRef),
+            rules,
           )
-        : (copy.values ?? {});
+        : step.values;
       if (owner.prerequisiteAlias && typeof values.id === 'string')
         replayIdByRef.set(owner.ref, [
           values.id,
@@ -260,8 +248,15 @@ function expand(
         ({ roleRef }) => roleRef === step.targetActorRef,
       )?.name;
       const result = {
-        ...copy,
+        ...step,
         ...owner,
+        ...(step.uses && { uses: { ...step.uses } }),
+        ...(step.deniedActorRefs && {
+          deniedActorRefs: [...step.deniedActorRefs],
+        }),
+        ...(step.sourceDefaults && {
+          sourceDefaults: [...step.sourceDefaults],
+        }),
         ...(actorInstanceName && { actorInstanceName }),
         ...(recipientInstanceName && { recipientInstanceName }),
         ...(rehearsal?.values && {
@@ -274,8 +269,8 @@ function expand(
         sequence: index + 1,
         values: replaceReplayIds(values, ids) as StoryStepAST['values'],
         basedOn: dependencies,
-        ...(copy.expect && {
-          expect: replaceReplayIds(copy.expect, ids) as StoryStepAST['expect'],
+        ...(step.expect && {
+          expect: replaceReplayIds(step.expect, ids) as StoryStepAST['expect'],
         }),
         ...(pathParameters && { pathParameters }),
       };
@@ -290,20 +285,20 @@ function expand(
   };
 }
 
-export const resolveStory = (model: DomainModelDocument, storyId: string) =>
-  expandStory(model, storyId);
-
-function issueStoriesById(model: DomainModelDocument) {
-  const { issueStories } = storyExecutionIndex(model);
-  return new Map(issueStories.map((story) => [story.id, story]));
-}
+export const resolveStory = (
+  model: DomainModelDocument,
+  storyId: string,
+  facts?: ReadonlyMap<string, IssueFacts>,
+) => expandStory(model, storyId, false, facts);
 
 function expandStory(
   model: DomainModelDocument,
   story: string | DomainStoryAST,
   fixturesOnly = false,
+  facts?: ReadonlyMap<string, IssueFacts>,
 ) {
-  const stories = issueStoriesById(model);
+  const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
+  let stories = facts ?? issueFacts(model, entities);
   const storyId = typeof story === 'string' ? story : story.id;
   // The canvas can preview local fixtures before this story joins the graph.
   if (typeof story !== 'string' && !stories.has(storyId)) {
@@ -312,21 +307,29 @@ function expandStory(
       prerequisites: _prerequisites,
       ...local
     } = story;
-    stories.set(storyId, local);
+    stories = new Map([[storyId, local]]);
   }
+  const lineage = storyLineage(
+    stories,
+    storyId,
+    undefined,
+    undefined,
+    fixturesOnly ? undefined : entities,
+  );
+  return expand(lineage, entities, model.rules, fixturesOnly);
+}
+export function resolveJourney(
+  model: DomainModelDocument,
+  journeyId: string,
+  facts?: ReadonlyMap<string, IssueFacts>,
+) {
+  const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   return expand(
-    storyLineage(stories, storyId),
-    new Map(model.entities.map((entity) => [entity.id, entity])),
+    resolveJourneyLineage(model, journeyId, facts, entities),
+    entities,
     model.rules,
-    fixturesOnly,
   );
 }
-export const resolveJourney = (model: DomainModelDocument, journeyId: string) =>
-  expand(
-    resolveJourneyLineage(model, journeyId),
-    new Map(model.entities.map((entity) => [entity.id, entity])),
-    model.rules,
-  );
 export const resolveStorySteps = (
   model: DomainModelDocument,
   storyId: string,
@@ -408,8 +411,20 @@ export function resolveStoryTraces(
   report?: Pick<FmCheckReport, 'gaps'>,
   domainGraph = createDomainGraph(model),
 ): FlowScenarioTrace[] {
-  const stories = issueStoriesById(model);
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
+  // Whole-model traces must surface invalid targets, not silently omit them
+  // as non-issuances. Resolving a single root does not validate unrelated drafts.
+  const ownerOf = operationOwners(
+    model.stories,
+    model.entities,
+    model.relationships,
+    entities,
+  );
+  for (const story of model.stories)
+    for (const scene of story.scenes)
+      for (const step of scene.steps)
+        if (step.kind === 'operation') ownerOf(story, step);
+  const stories = issueFacts(model, entities);
   const stepGaps = indexAuthoredTraceGaps(domainGraph, report);
   const ordered = [...stories.values()].sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
@@ -426,8 +441,9 @@ export function resolveStoryTraces(
       model.rules,
     ),
   }));
-  for (const journey of storyCompositions(model)) {
-    const story = stories.get(journey.rootStoryId);
+  for (const journey of model.stories) {
+    if (!journey.composition) continue;
+    const story = stories.get(journey.composition.rootStoryRef);
     if (!story) continue;
     try {
       entries.push({
@@ -436,7 +452,12 @@ export function resolveStoryTraces(
         title: journey.title,
         journey: true,
         resolved: expand(
-          resolveJourneyLineage(model, journey.id),
+          expandJourney(
+            model,
+            journeyBindings(journey.composition, stories),
+            stories,
+            entities,
+          ),
           entities,
           model.rules,
         ),
@@ -550,8 +571,8 @@ export function resolveStoryTraces(
         ) && { fragment: true }),
       kind: story.kind,
       primaryContextRef: story.primaryContextRef,
-      prerequisites: story.prerequisites,
-      forkedFrom: story.forkedFrom,
+      prerequisites: story.prerequisites?.map((edge) => ({ ...edge })),
+      forkedFrom: story.forkedFrom && { ...story.forkedFrom },
       involvedContextRefs: unique(steps.map((s) => s.contextRef)),
       involvedRoleRefs: unique(
         steps.flatMap((step) => [

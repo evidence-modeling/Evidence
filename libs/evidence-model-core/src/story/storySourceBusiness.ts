@@ -1,63 +1,45 @@
 import {
   equalJsonData,
-  type BusinessStory,
   type DomainJourneyAST,
   type JourneyRoleBinding,
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
-import { storyExecutionIndex } from './storySources.js';
+import { issueFacts, type IssueFacts } from './issueFacts.js';
 
-type InputSlotNames = ReadonlyMap<string, ReadonlyMap<string, string>>;
-
-function collidingInputNames(document: DomainModelDocument): InputSlotNames {
-  const byStory = new Map<string, Map<string, string>>();
-  if (!document.stories.some((s) => Object.keys(s.inputs).length))
-    return byStory;
-  for (const story of storyExecutionIndex(document).issueStories) {
-    for (const { id, sourceId } of story.inputs ?? []) {
-      if (sourceId === undefined) continue;
-      const names = byStory.get(story.id);
-      if (names) names.set(sourceId, id);
-      else byStory.set(story.id, new Map([[sourceId, id]]));
-    }
-  }
-  return byStory;
-}
+type IssueIndex = ReadonlyMap<string, IssueFacts>;
 
 function mapRoleInputs(
   bindings: JourneyRoleBinding[],
   rootStoryId: string,
-  byStory: InputSlotNames,
+  stories: IssueIndex,
   direction: 'compile' | 'project',
 ): JourneyRoleBinding[] {
-  if (!byStory.size) return bindings;
   return bindings.map((binding) => {
-    const keys = byStory.get(binding.providerStoryId);
+    const provider = stories.get(binding.providerStoryId)?.inputs;
     const separator = binding.slotStepRef.indexOf('#');
     const caller =
       separator === -1 ? rootStoryId : binding.slotStepRef.slice(0, separator);
-    const local = byStory.get(caller);
-    if (!keys && !local) return binding;
-    const providerNames =
-      direction === 'project' && keys
-        ? new Map([...keys].map(([name, id]) => [id, name]))
-        : keys;
-    const localNames =
-      direction === 'project' && local
-        ? new Map([...local].map(([name, id]) => [id, `input.${name}`]))
-        : local;
+    const local = stories.get(caller)?.inputs;
+    if (!provider?.length && !local?.length) return binding;
     return {
       ...binding,
       inputBindings: Object.fromEntries(
-        Object.entries(binding.inputBindings ?? {}).map(([key, ref]) => [
-          providerNames?.get(key) ?? key,
-          direction === 'compile'
-            ? ref.startsWith('input.')
-              ? (localNames?.get(ref.slice(6)) ?? ref)
-              : ref
-            : (localNames?.get(ref) ?? ref),
-        ]),
+        Object.entries(binding.inputBindings ?? {}).map(([key, ref]) => {
+          if (direction === 'compile') {
+            const slot = provider?.find((input) => input.sourceId === key);
+            const source = ref.startsWith('input.')
+              ? local?.find((input) => input.sourceId === ref.slice(6))
+              : undefined;
+            return [slot?.id ?? key, source?.id ?? ref];
+          }
+          const slot = provider?.find((input) => input.id === key);
+          const source = local?.find((input) => input.id === ref);
+          return [
+            slot?.sourceId ?? key,
+            source?.sourceId ? `input.${source.sourceId}` : ref,
+          ];
+        }),
       ),
     };
   });
@@ -94,7 +76,7 @@ function presentation(
 
 export function isGeneratedStoryComposition(
   document: DomainModelDocument,
-  business: BusinessStory,
+  business: Pick<Story, 'id'>,
 ): boolean {
   const source = document.stories.find((s) => s.id === business.id);
   return !!source && generatedPresentation(document, source);
@@ -110,16 +92,30 @@ function generatedPresentation(document: DomainModelDocument, source: Story) {
   );
 }
 
+export function journeyBindings(
+  composition: NonNullable<Story['composition']>,
+  stories: IssueIndex,
+) {
+  const { rootStoryRef, prerequisiteBindings, roleBindings, ...other } =
+    composition;
+  return {
+    rootStoryId: rootStoryRef,
+    ...other,
+    prerequisiteBindings: prerequisiteBindings ?? [],
+    roleBindings: roleBindings?.length
+      ? mapRoleInputs(roleBindings, rootStoryRef, stories, 'compile')
+      : [],
+  };
+}
+
 /** Execution plans are built from the owning story. Only the owner can be edited. */
 export function storyCompositions(
   document: DomainModelDocument,
 ): DomainJourneyAST[] {
   const plans: DomainJourneyAST[] = [];
-  let names: InputSlotNames | undefined;
+  let stories: IssueIndex | undefined;
   for (const story of document.stories) {
     if (!story.composition) continue;
-    const { rootStoryRef, prerequisiteBindings, roleBindings, ...other } =
-      story.composition;
     plans.push({
       type: 'journey',
       id: story.id,
@@ -128,17 +124,7 @@ export function storyCompositions(
         description: story.description,
       }),
       ...(story.tags && { tags: story.tags }),
-      rootStoryId: rootStoryRef,
-      ...other,
-      prerequisiteBindings: prerequisiteBindings ?? [],
-      roleBindings: roleBindings?.length
-        ? mapRoleInputs(
-            roleBindings,
-            rootStoryRef,
-            (names ??= collidingInputNames(document)),
-            'compile',
-          )
-        : [],
+      ...journeyBindings(story.composition, (stories ??= issueFacts(document))),
     });
   }
   // Rename previews also project Immer drafts, which structuredClone rejects.
@@ -151,6 +137,7 @@ function ownerOf(
   document: DomainModelDocument,
   plan: DomainJourneyAST,
   previous?: Story,
+  facts?: IssueIndex,
 ): Story {
   const {
     id,
@@ -185,7 +172,7 @@ function ownerOf(
         ? mapRoleInputs(
             roleBindings,
             rootStoryId,
-            collidingInputNames(document),
+            facts ?? issueFacts(document),
             'project',
           )
         : [],
@@ -216,13 +203,17 @@ export function replaceStoryCompositions(
   if (pending.size !== plans.length)
     throw new Error('Duplicate story composition ID');
   const stories: Story[] = [];
+  const facts = plans.some((plan) => plan.roleBindings?.length)
+    ? issueFacts(document)
+    : undefined;
   for (const previous of document.stories) {
     const plan = pending.get(previous.id);
     if (plan) {
       pending.delete(previous.id);
-      stories.push(ownerOf(document, plan, previous));
+      stories.push(ownerOf(document, plan, previous, facts));
     } else if (!previous.composition) stories.push(previous);
   }
-  for (const plan of pending.values()) stories.push(ownerOf(document, plan));
+  for (const plan of pending.values())
+    stories.push(ownerOf(document, plan, undefined, facts));
   document.stories = stories;
 }

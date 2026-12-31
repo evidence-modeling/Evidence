@@ -1,4 +1,3 @@
-import type { StorySet } from '@evidence/schema';
 import type { DomainGraph } from '../model/graph.js';
 import { computeStepHash } from '../trace/storyResolver.js';
 import type { FlowScenarioTrace, FlowStepTrace } from '../trace/types.js';
@@ -13,12 +12,10 @@ import {
 export function storyScenarioStep(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
-  sources?: StorySet,
 ) {
   const plans = new Map<string, StoryExecutionPlan | undefined>();
   function plan(id: string) {
-    if (!plans.has(id))
-      plans.set(id, storyExecutionPlan(graph.document, id, sources));
+    if (!plans.has(id)) plans.set(id, storyExecutionPlan(graph.document, id));
     return plans.get(id);
   }
   return (
@@ -27,8 +24,7 @@ export function storyScenarioStep(
     root = plan(flowId),
     observed?: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
   ) => {
-    if (!root?.authored || root.storyId !== flowId || root.diagnostics.length)
-      return;
+    if (!root || root.storyId !== flowId || root.diagnostics.length) return;
     if (root.route === 'graph') {
       const matches = flows.filter((flow) => flow.flowId === flowId);
       if (matches.length !== 1) return;

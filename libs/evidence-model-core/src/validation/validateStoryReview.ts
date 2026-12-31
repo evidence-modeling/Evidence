@@ -1,8 +1,4 @@
-import {
-  isEvidenceEntity,
-  type DomainModelDocument,
-  type StorySet,
-} from '@evidence/schema';
+import { isEvidenceEntity, type DomainModelDocument } from '@evidence/schema';
 import { storyExecutionPlans, storyTarget } from '../story/executionPlan.js';
 import {
   addIssue,
@@ -16,7 +12,6 @@ export function validateStoryReview(
   index: ModelIndex,
   ctx: IssueContext,
   ids: Set<string>,
-  sources: StorySet,
 ): void {
   const { stories } = document;
   if (
@@ -26,9 +21,7 @@ export function validateStoryReview(
   )
     return;
   const roots = new Map(
-    storyExecutionPlans(document, sources)
-      .filter((plan) => plan.authored)
-      .map((plan) => [plan.storyId, plan]),
+    storyExecutionPlans(document).map((plan) => [plan.storyId, plan]),
   );
   const check = (
     ok: boolean,
@@ -64,11 +57,11 @@ export function validateStoryReview(
     // Legacy assumptions may name a scene itself, including a narrative.
     if (
       kind === 'assumption' &&
-      plan.source.type === 'business_story' &&
-      plan.source.scenes.some((scene) => scene.id === stepId)
+      plan.composite &&
+      plan.timeline.some((scene) => scene.id === stepId)
     )
       return;
-    const target = storyTarget(document, storyId, stepId, sources);
+    const target = storyTarget(document, storyId, stepId);
     let valid = !!target;
     if (target && kind === 'proof') {
       // A lookup, rejected operation or unbound evidence role issues no proof.

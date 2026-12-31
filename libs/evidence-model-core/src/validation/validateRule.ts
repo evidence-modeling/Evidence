@@ -129,8 +129,7 @@ export const validateRules = (
     let callerInputs: Set<string> | undefined;
     for (const [index, example] of (rule.counterexamples ?? []).entries()) {
       const { storyId, atStepId, inputs } = example;
-      const target =
-        sources && storyTarget(document, storyId, atStepId, sources);
+      const target = sources && storyTarget(document, storyId, atStepId);
       if (sources && !target) {
         const known = document.stories.some((story) => story.id === storyId);
         addIssue(

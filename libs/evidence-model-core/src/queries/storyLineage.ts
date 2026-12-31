@@ -2,7 +2,6 @@ import { DirectedGraph } from 'graphology';
 import { hasCycle, topologicalSort, willCreateCycle } from 'graphology-dag';
 import {
   StoryTimeShiftPattern,
-  type DomainStoryAST,
   type StoryCastBinding,
   type StoryFixtureAST,
   type StoryInstanceOverrides,
@@ -23,6 +22,7 @@ import {
   type RuleAST,
 } from '@evidence/schema';
 
+import type { IssueFacts } from '../story/issueFacts.js';
 import { isTerminalHandoff } from './storyWorkObject.js';
 import {
   channelSubjectInputs,
@@ -389,11 +389,12 @@ export function storyRehearsalValues(
 
 /** A cross-contract remedy must consume an actual, reachable branch receipt. */
 export function missingRemedyEvidence(
-  owner: DomainStoryAST,
+  owner: IssueFacts,
   edge: StoryPrerequisite,
-  provider: DomainStoryAST,
+  provider: IssueFacts,
   entities: ReadonlyMap<string, EntityAST>,
   through = edge.stepId,
+  ownerThrough = Infinity,
 ): string | undefined {
   if (
     owner.kind !== 'primary' ||
@@ -411,7 +412,8 @@ export function missingRemedyEvidence(
     if (provider.id !== edge.storyId && edge.stepId && step.id === through)
       evidence.add(`${key}#${edge.stepId}`);
   }
-  for (const step of owner.steps)
+  for (const step of owner.steps) {
+    if (step.sequence > ownerThrough) continue;
     if (
       step.basedOn.some((ref) => evidence.has(ref)) ||
       Object.values(step.pathParameters ?? {}).some(({ stepRef }) =>
@@ -419,6 +421,7 @@ export function missingRemedyEvidence(
       )
     )
       return;
+  }
   return `cross-context remedy must cite evidence from breach branch '${key}' in basedOn or pathParameters`;
 }
 
@@ -464,7 +467,7 @@ export function findRehearsalClockConflict(
   return undefined;
 }
 
-function dependencies(story: DomainStoryAST): StoryPrerequisite[] {
+function dependencies(story: IssueFacts): StoryPrerequisite[] {
   return [
     ...(story.prerequisites ?? []),
     ...(story.forkedFrom ? [story.forkedFrom] : []),
@@ -472,7 +475,7 @@ function dependencies(story: DomainStoryAST): StoryPrerequisite[] {
 }
 
 /** Edges point from a required story to its dependent; unknown nodes remain visible. */
-export function buildStoryDependencyGraph(stories: Iterable<DomainStoryAST>) {
+export function buildStoryDependencyGraph(stories: Iterable<IssueFacts>) {
   const graph = new DirectedGraph({ allowSelfLoops: true });
   for (const story of stories) {
     graph.mergeNode(story.id);
@@ -483,7 +486,7 @@ export function buildStoryDependencyGraph(stories: Iterable<DomainStoryAST>) {
 }
 
 interface StoryInstance {
-  story: DomainStoryAST;
+  story: IssueFacts;
   scope: string;
   key: string;
   origin: StoryFactOrigin;
@@ -495,10 +498,11 @@ interface StoryInstance {
 
 /** An explicit alias creates an isolated replay of the entire dependency subtree. */
 export function storyLineage(
-  stories: ReadonlyMap<string, DomainStoryAST>,
+  stories: ReadonlyMap<string, IssueFacts>,
   storyId: string,
   dependencyGraph?: ReturnType<typeof buildStoryDependencyGraph>,
   overrideResolver?: OverrideResolver,
+  remedyEntities?: ReadonlyMap<string, EntityAST>,
 ): { steps: OwnedStoryStep[]; fixtures: OwnedStoryFixture[] } {
   // Discover the effective graph before expanding aliases. A replacement may
   // introduce a cycle or make an entire default subtree unreachable.
@@ -654,6 +658,21 @@ export function storyLineage(
       prerequisiteAlias,
       overrides,
     } = graph.getNodeAttributes(id);
+    // Check only the chosen providers and the part of this instance actually
+    // replayed. An unused default or a citation beyond the cutoff cannot count.
+    if (remedyEntities && story.kind === 'primary') {
+      for (const [index, edge] of resolved.get(story.id)!.entries()) {
+        const error = missingRemedyEvidence(
+          story,
+          story.prerequisites![index]!,
+          stories.get(edge.storyId)!,
+          remedyEntities,
+          edge.stepId,
+          throughSequence,
+        );
+        if (error) throw new Error(`${story.id}: ${error}`);
+      }
+    }
     const resolveRef = (ref: string) => {
       const canonical =
         redirects.get(story.id)?.get(ref) ?? canonicalStepRef(story.id, ref);
@@ -707,14 +726,14 @@ export function storyLineage(
 }
 
 export function storyLineageSteps(
-  stories: ReadonlyMap<string, DomainStoryAST>,
+  stories: ReadonlyMap<string, IssueFacts>,
   storyId: string,
 ): OwnedStoryStep[] {
   return storyLineage(stories, storyId).steps;
 }
 
 export function storyLineageFixtures(
-  stories: ReadonlyMap<string, DomainStoryAST>,
+  stories: ReadonlyMap<string, IssueFacts>,
   storyId: string,
 ): OwnedStoryFixture[] {
   return storyLineage(stories, storyId).fixtures;

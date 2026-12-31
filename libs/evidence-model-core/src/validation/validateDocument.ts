@@ -203,5 +203,5 @@ export function refineDomainModel(
     hierarchyOf,
     executionCtx,
   );
-  validateStoryReview(document, index, ctx, ids, sources);
+  validateStoryReview(document, index, ctx, ids);
 }

@@ -9,8 +9,7 @@ export function storyBusinessEvidenceErrors(
 ): string[] {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   return storyExecutionPlans(model).flatMap((plan) => {
-    if (!plan.authored || plan.narrativeOnly || plan.diagnostics.length)
-      return [];
+    if (plan.narrativeOnly || plan.diagnostics.length) return [];
     const facts = new Map<
       string,
       {
@@ -44,8 +43,7 @@ export function storyBusinessEvidenceErrors(
         !step.callStack?.length
       )
         return [];
-      const location =
-        plan.source.type === 'business_story' ? row.instanceId : ref;
+      const location = plan.composite ? row.instanceId : ref;
       const fields = entities.get(entityRef)?.attributes ?? [];
       const references = fields.filter(
         (field) =>

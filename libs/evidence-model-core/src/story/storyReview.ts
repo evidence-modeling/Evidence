@@ -79,7 +79,7 @@ export function indexStoryReview(
   const target = (storyId: string, stepId: string) => {
     const key = `${storyId}#${stepId}`;
     if (!targets.has(key))
-      targets.set(key, storyTarget(model, storyId, stepId, sources));
+      targets.set(key, storyTarget(model, storyId, stepId));
     return targets.get(key);
   };
   const fact = (storyId: string, stepId: string) => {
@@ -87,8 +87,7 @@ export function indexStoryReview(
     if (!occurrence) return;
     const story = stories.get(occurrence.storyId);
     if (!story) return;
-    // Graph steps already include call overrides. Scene calls have an execution
-    // leaf of their own, where local dependencies and derived fields resolve.
+    // The source supplies field definitions, not the sample for a particular call.
     const { ref, step } = occurrence;
     if ('workObjectRef' in step)
       return { ref, story, step, lineageId: storyId, lineageRef: ref };
@@ -98,7 +97,12 @@ export function indexStoryReview(
     return {
       ref,
       story,
-      step: issued,
+      step: occurrence.issue ?? {
+        ...issued,
+        values: step.values ?? {},
+        asOf: step.asOf,
+        activity: step.activity,
+      },
       lineageId: story.id,
       lineageRef: `${story.id}#${issued.id}`,
     };

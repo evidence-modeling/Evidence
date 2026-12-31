@@ -119,10 +119,7 @@ it('keeps payment instances local without serializing generated overrides as new
     'stories',
   ]);
   const plans = storyExecutionPlans(model);
-  expect(plans.filter((p) => p.authored).map((p) => p.storyId)).toEqual([
-    'split',
-    'payment',
-  ]);
+  expect(plans.map((p) => p.storyId)).toEqual(['split', 'payment']);
   expect(plans[0]?.occurrences.map((c) => c.sceneId)).toEqual([
     'deposit',
     'balance',
@@ -132,11 +129,19 @@ it('keeps payment instances local without serializing generated overrides as new
       .flows.filter((f) => f.source === 'authored')
       .map((f) => f.flowId),
   ).toEqual(['payment']);
-  expect(
-    plans[0]?.occurrences.map(
-      (c) => plans.find((p) => p.storyId === c.storyRef)?.authored,
-    ),
-  ).toEqual([false, false]);
+  const quantities = (document: typeof model) =>
+    storyExecutionPlans(document)
+      .find((p) => p.storyId === 'split')!
+      .rows.filter((row) => row.stepId === pay.id)
+      .map((row) => [
+        row.storyId,
+        row.ref,
+        'values' in row.step && row.step.values?.quantity,
+      ]);
+  expect(quantities(model)).toEqual([
+    ['payment', 'deposit#' + pay.id, 1],
+    ['payment', 'balance#' + pay.id, 2],
+  ]);
   const { document, issues } = parseModelSourceFiles(
     serializeDomainModel(model),
   );
@@ -152,6 +157,10 @@ it('keeps payment instances local without serializing generated overrides as new
   if (second.kind !== 'reference') throw Error('Missing second call');
   second.overrides = { steps: { [pay.id]: { values: { quantity: 3 } } } };
   applyStoryCatalog(document, sources);
+  expect(quantities(document)).toEqual([
+    ['payment', 'deposit#' + pay.id, 1],
+    ['payment', 'balance#' + pay.id, 3],
+  ]);
   expect(
     diffDomainModels(model, document).stories.filter(
       (s) => s.changeType !== 'unchanged',

@@ -1,392 +1,88 @@
 import {
   expectedStoryRejectionStatus,
   type DomainModelDocument,
-  type StorySet,
-  type StoryStepAST,
+  type Story,
 } from '@evidence/schema';
 import {
   resolveJourney,
   resolveStory,
   type ResolvedStoryLineage,
-  type ResolvedStoryStep,
 } from '../trace/storyResolver.js';
-import { isGeneratedStoryComposition } from './storySourceBusiness.js';
-import {
-  storyExecutionIndex,
-  StorySourceProjectionError,
-  type StoryExecutionIndex,
-} from './storySources.js';
-import type {
-  BusinessStoryInstance,
-  BusinessStoryStepContext,
-} from './businessStoryPlan.js';
-import type { PlannedIssue } from './executionProgram.js';
-
 import { digestOf } from '../validation/modelDigest.js';
+import { issueFacts, type IssueFacts } from './issueFacts.js';
+import {
+  operationCalls,
+  operationIndex,
+  type OperationCall,
+  type StoryTimelineEntry,
+} from './operationCalls.js';
+import {
+  executionRow,
+  type StoryExecutionRow,
+  type Operation,
+} from './executionRow.js';
 import {
   materializeStoryProgram,
   StoryProgramError,
+  type Program,
 } from './executionProgram.js';
+import { isGeneratedStoryComposition } from './storySourceBusiness.js';
+import { StorySourceProjectionError } from './storySourceProjectionError.js';
+import { resolveStep } from './storyOperations.js';
+export type { StoryExecutionRow } from './executionRow.js';
 
-type Source = StorySet[keyof StorySet][number];
-
-/** Schedule the materialized program lazily: a prefix must not require later bindings. */
-function* storyExecutionSteps(
-  source: Source,
-  set: StorySet,
-): Generator<{
-  sceneId: string;
+interface Diagnostic {
+  code: string;
+  message: string;
   storyId: string;
-  step: BusinessStoryStepContext['step'];
-  ref: string;
-  bindings: Record<string, string>;
-}> {
-  if (source.type !== 'business_story') {
-    for (const step of source.steps)
-      yield {
-        sceneId: source.id,
-        bindings: {},
-        storyId: source.id,
-        step,
-        ref: `${source.id}#${step.id}`,
-      };
-    return;
-  }
-  const systems = new Map<
-    string,
-    Exclude<Source, { type: 'business_story' }>
-  >();
-  for (const story of [...set.domainStories, ...set.fulfillmentStories]) {
-    if (systems.has(story.id))
-      throw new StoryProgramError(
-        'ambiguous_story',
-        `Duplicate story '${story.id}'`,
-      );
-    systems.set(story.id, story);
-  }
-  const outputs = new Map<string, string>();
-  for (const [name, type] of Object.entries(source.inputs))
-    outputs.set(`input.${name}`, type);
-  for (const scene of source.scenes) {
-    if (scene.kind === 'narrative') continue;
-    const target = systems.get(scene.storyRef);
-    if (
-      !target ||
-      (scene.kind === 'domain') !== (target.type === 'domain_story')
-    )
-      throw new Error(
-        `${source.id}/${scene.id}: unresolved reference '${scene.storyRef}'`,
-      );
-    for (const [name, type] of Object.entries(target.inputs)) {
-      const ref = scene.bindings[name];
-      if (!ref || outputs.get(ref) !== type)
-        throw new StoryProgramError(
-          'unresolved_binding',
-          `${source.id}/${scene.id}: '${name}' requires an earlier '${type}' output or input, got '${ref}'`,
-        );
-    }
-    for (const step of target.steps) {
-      const ref = `${scene.id}#${step.id}`;
-      if (
-        step.operation !== 'delete' &&
-        step.operation !== 'list' &&
-        expectedStoryRejectionStatus(step) === undefined
-      )
-        outputs.set(
-          ref,
-          'entityRef' in step ? step.entityRef : step.evidenceRef,
-        );
-      yield {
-        sceneId: scene.id,
-        bindings: scene.bindings,
-        storyId: target.id,
-        step,
-        ref,
-      };
-    }
-  }
+  path: readonly (string | number)[];
 }
-interface Program {
-  story: Source;
-  set: StorySet;
-  inputs: Record<string, BusinessStoryInstance & { parentId?: string }>;
-  issues: ReadonlyMap<string, PlannedIssue>;
-  templateIds: ReadonlyMap<string, string>;
-  simulatedSeeds: ReadonlySet<string>;
-  rows: readonly StoryExecutionRow[];
-}
-type Operation = BusinessStoryStepContext['step'];
-
-/** ref is local to the root; instanceId is unambiguous across roots, never a resource ID. */
-export interface StoryExecutionRow {
-  rootId: string;
-  path: readonly string[];
-  sceneId: string;
-  storyId: string;
-  stepId: string;
-  ref: string;
-  instanceId: string;
-  entityRef: string;
-  step: Operation | ResolvedStoryStep;
-  issue?: ResolvedStoryStep;
-  bindings: Record<string, string>;
-  dependencies: readonly string[];
-  uses: Readonly<Record<string, string>>;
-  basedOn: readonly string[];
-  targetRef?: string;
-  parentRef?: string;
-  entitlementRef?: string;
-  output?: { ref: string; type: string; cardinality: 'one' | 'many' };
-}
-
 export interface StoryExecutionPlan {
   storyId: string;
   title: string;
+  source: Story;
   readonly snapshot: { modelId: string; modelDigest: string };
-  readonly rows: readonly StoryExecutionRow[];
-  readonly diagnostics: readonly { code: string; message: string }[];
+  readonly composite: boolean;
+  readonly route: 'graph' | 'aggregate' | 'query' | 'scenes';
   readonly graph: ResolvedStoryLineage | undefined;
-  /** Static scene program, optionally restricted to a prefix before expanding later calls. */
-  program(source?: Source): Program;
-  source: Source;
-  /** A helper can run within a call but must not be published as a second scenario. */
-  authored: boolean;
-  route: 'graph' | 'aggregate' | 'query' | 'scenes';
-  narrativeOnly: boolean;
-  occurrences: readonly {
+  readonly rows: readonly StoryExecutionRow[];
+  readonly diagnostics: readonly Diagnostic[];
+  readonly narrativeOnly: boolean;
+  readonly timeline: readonly StoryTimelineEntry[];
+  readonly occurrences: readonly {
     sceneId: string;
     storyRef: string;
     bindings: Record<string, string>;
   }[];
+  program(through?: string): Program;
 }
 
-/** Translate a presentation occurrence only when the engine runs the expanded graph. */
+/** A projection alias names only the declared return, not every visit to the provider. */
 export function storyExecutionRef(
   plan: StoryExecutionPlan,
   ref: string,
 ): string {
-  if (plan.route !== 'graph' || plan.source.type !== 'business_story')
-    return ref;
-  const split = ref.indexOf('#');
-  if (split < 0) return ref;
-  const matches = plan.occurrences.filter(
-    (o) => o.sceneId === ref.slice(0, split),
-  );
-  if (matches.length !== 1) return ref;
-  const occurrence = matches[0]!;
-  const id = ref.slice(split + 1);
-  const owner = occurrence.storyRef;
-  const bindings = plan.source.assembly?.roleBindings?.filter(
-    ({ slotStepRef }) =>
-      slotStepRef === `${owner}#${id}` ||
-      (occurrence.sceneId === 'root' && slotStepRef === id),
-  );
-  if (bindings && bindings.length > 1) return ref;
-  const binding = bindings?.[0];
-  const resolved = binding
-    ? `${owner}/@${binding.alias ?? id}/${binding.providerStoryId}#${binding.returnStepId}`
-    : `${owner}#${id}`;
-  return plan.rows.some((row) => row.ref === resolved) ? resolved : ref;
+  if (plan.route !== 'graph' || !plan.source.composition) return ref;
+  const row = plan.rows.find((row) => row.alias === ref);
+  return row?.ref ?? ref;
 }
 
-function executionRow(
-  rootId: string,
-  sceneId: string,
-  storyId: string,
-  stepId: string,
-  ref: string,
-  step: StoryExecutionRow['step'],
-  bindings: Record<string, string>,
-): StoryExecutionRow {
-  const graph = 'workObjectRef' in step;
-  const entityRef = graph
-    ? step.workObjectRef
-    : 'entityRef' in step
-      ? step.entityRef
-      : step.evidenceRef;
-  const resolve = (key: string) => {
-    if (graph) return key;
-    if (key.startsWith('input.') && !key.includes('#'))
-      return bindings[key.slice(6)] ?? key;
-    if (key.startsWith(storyId + '#')) key = key.slice(storyId.length + 1);
-    return key.includes('#') ? key : sceneId + '#' + key;
-  };
-  const uses =
-    'uses' in step && step.uses
-      ? Object.fromEntries(
-          Object.entries(step.uses).map(([k, v]) => [k, resolve(v)]),
-        )
-      : {};
-  const basedOn =
-    'basedOn' in step && step.basedOn ? step.basedOn.map(resolve) : [];
-  const parentRef =
-    'parentRef' in step && step.parentRef ? resolve(step.parentRef) : undefined;
-  const targetRef =
-    'targetRef' in step && step.targetRef ? resolve(step.targetRef) : undefined;
-  const entitlementRef =
-    'entitlementRef' in step && step.entitlementRef
-      ? resolve(step.entitlementRef)
-      : undefined;
-  const dependencies = new Set([...basedOn, ...Object.values(uses)]);
-  if ('pathParameters' in step)
-    for (const { stepRef } of Object.values(step.pathParameters ?? {}))
-      dependencies.add(resolve(stepRef));
-  for (const dep of [parentRef, targetRef, entitlementRef])
-    if (dep) dependencies.add(dep);
-  return {
-    rootId,
-    sceneId,
-    storyId,
-    stepId,
-    ref,
-    instanceId: rootId + '/' + ref,
-    path: graph
-      ? ref.slice(0, ref.indexOf('#')).split('/')
-      : sceneId.split('.'),
-    entityRef,
-    step,
-    ...(graph && { issue: step }),
-    bindings,
-    dependencies: [...dependencies],
-    uses,
-    basedOn,
-    ...(targetRef && { targetRef }),
-    ...(parentRef && { parentRef }),
-    ...(entitlementRef && { entitlementRef }),
-    ...((graph || step.operation !== 'delete') &&
-      expectedStoryRejectionStatus(step) === undefined && {
-        output: {
-          ref,
-          type: entityRef,
-          cardinality: !graph && step.operation === 'list' ? 'many' : 'one',
-        },
-      }),
-  };
-}
-
-function schedule(
-  plan: StoryExecutionPlan,
-  set: StorySet,
-): readonly StoryExecutionRow[] {
-  const { source, storyId: rootId } = plan;
-  if (
-    source.type === 'business_story' &&
-    source.assembly?.status === 'NEEDS_REBIND'
-  )
-    throw new StoryProgramError(
-      'unavailable_journey',
-      '故事需要重新绑定后才能演练。',
-    );
-  const rows: StoryExecutionRow[] = [];
-  if (plan.graph) {
-    // Link only direct calls to their presentation aliases. Nested providers
-    // keep their complete graph paths, even when they share a template.
-    const aliases = new Map(
-      plan.occurrences.map((o) => [o.storyRef, o.sceneId]),
-    );
-    if (source.type === 'business_story') {
-      for (const id of source.assembly?.prerequisites ?? []) {
-        const domain = set.domainStories.find((s) => s.id === id);
-        if (!domain) continue;
-        for (const step of domain.steps)
-          rows.push(
-            executionRow(
-              rootId,
-              aliases.get(id) ?? id,
-              id,
-              step.id,
-              id + '#' + step.id,
-              step,
-              {},
-            ),
-          );
-      }
-    }
-    for (const step of plan.graph.steps) {
-      const path = step.ref.slice(0, step.ref.indexOf('#'));
-      rows.push(
-        executionRow(
-          rootId,
-          aliases.get(path) ?? path,
-          step.storyId,
-          step.id,
-          step.ref,
-          step,
-          {},
-        ),
-      );
-    }
-  } else return plan.program().rows;
-  return uniqueRows(rootId, rows);
-}
-
-function sceneProgram(
-  model: DomainModelDocument,
-  set: StorySet,
-  source: Source,
-) {
-  const program = materializeStoryProgram(model, set, source);
-  const rows: StoryExecutionRow[] = [];
-  const rootId = source.id;
-  const { story, templateIds, issues } = program;
-  for (const { sceneId, storyId, step, ref, bindings } of storyExecutionSteps(
-    story,
-    program.set,
-  )) {
-    const issue = issues.get(ref)?.step;
-    const row = executionRow(
-      rootId,
-      sceneId,
-      issue?.storyId ?? templateIds.get(storyId) ?? storyId,
-      issue?.id ?? step.id,
-      ref,
-      step,
-      bindings,
-    );
-    if (issue) row.issue = issue;
-    rows.push(row);
-  }
-  return { ...program, rows: uniqueRows(rootId, rows) };
-}
-
-function uniqueRows(rootId: string, rows: StoryExecutionRow[]) {
-  const seen = new Set<string>();
-  for (const { ref } of rows) {
-    if (seen.has(ref))
-      throw new StoryProgramError(
-        'ambiguous_step',
-        rootId + ': duplicate execution ref ' + ref,
-      );
-    seen.add(ref);
-  }
-  return rows;
-}
-
-/** Match within one root. A repeated local ID is not a request for the first call. */
 export function storyTarget(
   model: DomainModelDocument,
   storyId: string,
   stepId: string,
-  sources?: StorySet,
 ): StoryExecutionRow | undefined {
-  let plan: StoryExecutionPlan | undefined;
-  try {
-    plan = storyExecutionPlan(model, storyId, sources);
-  } catch (error) {
-    if (!(error instanceof StorySourceProjectionError)) throw error;
-    return;
-  }
-  if (!plan?.authored || plan.diagnostics.length) return;
+  const plan = storyExecutionPlan(model, storyId);
+  if (!plan || plan.diagnostics.length) return;
   let found: StoryExecutionRow | undefined;
   for (const row of plan.rows) {
     if (
       stepId !== row.ref &&
       stepId !== row.stepId &&
       stepId !== row.instanceId &&
+      stepId !== row.alias &&
       !(
-        (plan.source.type === 'business_story'
-          ? plan.source.assembly
-          : plan.source.prerequisites?.length) &&
+        (plan.source.composition || plan.source.prerequisites?.length) &&
         'entityRef' in row.step &&
         stepId === row.storyId + '#' + row.stepId
       )
@@ -397,224 +93,356 @@ export function storyTarget(
   }
   return found;
 }
+
 function planner(
   model: DomainModelDocument,
-  set: StorySet,
-  index: StoryExecutionIndex,
+  snapshot: StoryExecutionPlan['snapshot'],
 ) {
-  let snapshot: StoryExecutionPlan['snapshot'] | undefined;
-  const ids = new Set<string>();
-  const ambiguous = new Set<string>();
-  for (const group of [
-    set.businessStories,
-    set.domainStories,
-    set.fulfillmentStories,
-  ])
-    for (const { id } of group) {
-      if (ids.has(id)) ambiguous.add(id);
-      ids.add(id);
+  const index = operationIndex(model);
+  const plans = new Map<Story, StoryExecutionPlan>();
+  let issues: ReadonlyMap<string, IssueFacts> | undefined;
+  const facts = () => (issues ??= issueFacts(model, index.nodes));
+  const resolved = new Map<string, ResolvedStoryLineage>();
+  function lineageOf(call: OperationCall) {
+    const owner = call.source;
+    const key = call.composition?.id ?? owner.id;
+    const ops = call.leaf.scenes[0].steps;
+    const edited = ops !== owner.scenes[0]!.steps;
+    const prior = !edited && resolved.get(key);
+    if (prior) return prior;
+    let map = facts();
+    if (edited) {
+      const base = map.get(owner.id);
+      if (base) {
+        const changes = new Map(ops.map((op) => [op.id, op]));
+        const steps = base.steps.map((step) => {
+          const op = changes.get(step.id);
+          return op
+            ? {
+                ...step,
+                asOf: op.asOf,
+                activity: op.activity,
+                ...('narration' in op && { narration: op.narration }),
+                ...('values' in op && { values: op.values ?? {} }),
+              }
+            : step;
+        });
+        map = new Map(map).set(owner.id, {
+          ...base,
+          steps,
+          cast: call.leaf.cast,
+        });
+      }
     }
-  const generated = new Set(index.generated);
-  const queries = new Set<string>();
-  const mixed = new Set<string>();
-  for (const { id, fulfillmentStoryRef } of index.readStories) {
-    if (fulfillmentStoryRef) mixed.add(fulfillmentStoryRef);
-    else queries.add(id);
+    const lineage = call.composition
+      ? resolveJourney(model, key, map)
+      : resolveStory(model, key, map);
+    if (!edited) resolved.set(key, lineage);
+    return lineage;
   }
-  const issuers = new Set(index.issueStories.map((s) => s.id));
-  const needsMaterialization = (step: StoryStepAST) =>
-    !!step.uses || expectedStoryRejectionStatus(step) !== undefined;
-  const inspectLineage = index.issueStories.some((s) =>
-    s.steps.some(needsMaterialization),
-  );
-  function route(
-    source: Source,
-    lineage: () => ResolvedStoryLineage,
-  ): StoryExecutionPlan['route'] {
-    if (Object.keys(source.inputs).length) return 'scenes';
-    if (source.type === 'business_story') {
-      const assembly = source.assembly;
+  function create(source: Story): StoryExecutionPlan {
+    const diagnostics: Diagnostic[] = [];
+    let expansion:
+      | { calls: OperationCall[]; timeline: StoryTimelineEntry[] }
+      | undefined;
+    function expand() {
+      return (expansion ??= operationCalls(model, index, source));
+    }
+    let engine: StoryExecutionPlan['route'] | undefined;
+    let graph: ResolvedStoryLineage | undefined;
+    let program: Program | undefined;
+    let rows: readonly StoryExecutionRow[] | undefined;
+    let failure: Error | undefined;
+    const composition = source.composition;
+    function route(): StoryExecutionPlan['route'] {
+      if (Object.keys(source.inputs).length) return 'scenes';
+      const { calls } = expand();
+      if (composition) {
+        if (!isGeneratedStoryComposition(model, source)) return 'scenes';
+        for (const call of calls) {
+          if (call.composition) continue;
+          if (
+            !call.leaf.rootEntityRef ||
+            call.source.prerequisites?.length ||
+            call.leaf.scenes[0].steps.some(
+              (step) =>
+                ('entitlementRef' in step && step.entitlementRef) ||
+                ('uses' in step && step.uses),
+            ) ||
+            model.rules.some((rule) =>
+              rule.counterexamples?.some(
+                (example) =>
+                  example.storyId === source.id &&
+                  call.leaf.scenes[0].steps.some(
+                    (step) =>
+                      example.atStepId === step.id ||
+                      example.atStepId.endsWith('#' + step.id),
+                  ),
+              ),
+            )
+          )
+            return 'scenes';
+        }
+      } else if (!index.owner(source)) return 'scenes';
+      const target = composition
+        ? calls.find((c) => c.composition === source)
+        : calls[0];
+      if (!target) return 'scenes';
+      const ops = target.leaf.scenes[0].steps;
+      const resourceRoot =
+        target.leaf.rootEntityRef ?? index.owner(source)?.rootEntityRef;
+      if (ops.some((step) => 'entitlementRef' in step && step.entitlementRef))
+        return 'scenes';
       if (
-        !assembly ||
-        !isGeneratedStoryComposition(model, source) ||
-        mixed.has(assembly.rootStoryRef) ||
-        index.domainStories.some(
-          (s) =>
-            assembly.prerequisites?.includes(s.id) &&
-            (s.prerequisites?.length ||
-              s.inputs?.length ||
-              model.rules.some((rule) =>
-                rule.counterexamples?.some(
-                  (example) =>
-                    example.storyId === source.id &&
-                    s.steps.some(
-                      ({ id }) =>
-                        example.atStepId === id ||
-                        example.atStepId.endsWith(`#${id}`),
-                    ),
-                ),
-              ) ||
-              s.steps.some((step) => step.entitlementRef || step.uses)),
-        )
-      )
-        return 'scenes';
-    } else {
-      if (source.steps.some((s) => 'entitlementRef' in s && s.entitlementRef))
-        return 'scenes';
-      if (queries.has(source.id)) {
-        // A scoped trial needs the provider's live aggregate, not just the projected read.
-        return source.prerequisites?.length &&
+        (!resourceRoot || source.origin) &&
+        ops.every((step) => step.operation.action === 'read')
+      ) {
+        if (
+          source.prerequisites?.length &&
           model.rules.some((rule) =>
             rule.counterexamples?.some(
               (example) => example.storyId === source.id,
             ),
           )
-          ? 'scenes'
-          : 'query';
+        )
+          return 'scenes';
+        return 'query';
       }
-      if (source.type === 'domain_story')
+      if (resourceRoot)
         return source.prerequisites?.length ? 'scenes' : 'aggregate';
+      if (ops.some((step) => step.operation.action !== 'create'))
+        return 'scenes';
+      const lineage = lineageOf(target);
       if (
-        !issuers.has(source.id) ||
-        mixed.has(source.id) ||
-        source.steps.some(
-          (s) =>
-            s.operation !== 'issue' ||
-            s.uses ||
-            expectedStoryRejectionStatus(s) !== undefined,
+        lineage.steps.some(
+          (step) =>
+            step.uses || expectedStoryRejectionStatus(step) !== undefined,
         )
       )
         return 'scenes';
+      graph = lineage;
+      return 'graph';
     }
-    if (inspectLineage) {
-      try {
-        const resolved = lineage();
-        if (resolved.steps.some(needsMaterialization)) return 'scenes';
-      } catch {
-        // Let the materializer report the specific unresolved dependency with its call site.
-        return 'scenes';
+    function graphRows(lineage: ResolvedStoryLineage) {
+      const { calls } = expand();
+      const main = calls.find((c) => c.composition === source) ?? calls[0]!;
+      const result: StoryExecutionRow[] = [];
+      const seen = new Set(lineage.fixtures.map((f) => f.ref));
+      for (const call of calls) {
+        if (!call.leaf.rootEntityRef) continue;
+        for (const op of call.leaf.scenes[0].steps) {
+          const step = resolveStep(index.nodes, op, true) as Operation;
+          const ref = call.source.id + '#' + step.id;
+          result.push(
+            executionRow(source.id, call, step, call.bindings, undefined, ref),
+          );
+          seen.add(ref);
+        }
       }
-    }
-    return 'graph';
-  }
-  return (source: Source): StoryExecutionPlan => {
-    const occurrences =
-      source.type === 'business_story'
-        ? source.scenes.flatMap((scene) =>
-            scene.kind === 'narrative'
-              ? []
-              : [
-                  {
-                    sceneId: scene.id,
-                    storyRef: scene.storyRef,
-                    bindings: scene.bindings,
-                  },
-                ],
+      for (const step of lineage.steps) {
+        const path = step.ref.slice(0, step.ref.indexOf('#'));
+        const call =
+          path === main.source.id ? main : { ...main, reference: { id: path } };
+        const row = executionRow(source.id, call, step, {}, step, step.ref);
+        const frame = step.callStack?.[0];
+        if (
+          frame &&
+          frame.parentStoryId === main.source.id &&
+          step.callStack?.length === 1 &&
+          composition?.roleBindings?.some(
+            (binding) =>
+              (binding.slotStepRef === frame.slotStepId ||
+                binding.slotStepRef ===
+                  frame.parentStoryId + '#' + frame.slotStepId) &&
+              binding.providerStoryId === step.storyId &&
+              binding.returnStepId === step.id,
           )
-        : [{ sceneId: source.id, storyRef: source.id, bindings: {} }];
-    let resolved: ResolvedStoryLineage | undefined;
-    const lineage = () =>
-      (resolved ??=
-        source.type === 'business_story'
-          ? resolveJourney(model, source.id)
-          : resolveStory(model, source.id));
-    const engine = route(source, lineage);
-    let program: Program | undefined;
-    let rows: readonly StoryExecutionRow[] | undefined;
-    const diagnostics: { code: string; message: string }[] = [];
-    function compileRows() {
+        ) {
+          row.alias = main.reference.id + '#' + frame.slotStepId;
+        }
+        const entity = index.nodes.get(step.workObjectRef);
+        if (entity && 'contextRef' in entity)
+          row.contextRef = entity.contextRef;
+        if (seen.has(step.ref))
+          throw new StoryProgramError(
+            'ambiguous_step',
+            'Duplicate graph ref: ' + step.ref,
+            step.storyId,
+            row.path,
+          );
+        for (const key of row.dependencies)
+          if (!seen.has(key))
+            throw new StoryProgramError(
+              'unresolved_binding',
+              step.ref + ': missing earlier output ' + key,
+              step.storyId,
+              row.path,
+            );
+        seen.add(step.ref);
+        result.push(row);
+      }
+      return result;
+    }
+    function record(error: unknown) {
+      if (
+        !(error instanceof Error) ||
+        error instanceof TypeError ||
+        error instanceof RangeError
+      )
+        throw error;
+      if (failure) return;
+      failure = error;
+      const projection = error instanceof StorySourceProjectionError;
+      const scoped = error instanceof StoryProgramError;
+      const code = scoped
+        ? error.code
+        : projection && error.path.includes('bindings')
+          ? 'unresolved_binding'
+          : error.message.includes('cross-context remedy')
+            ? 'missing_evidence'
+            : 'unresolved_lineage';
+      diagnostics.push({
+        code,
+        message: error.message,
+        storyId:
+          (projection ? error.ownerId : scoped ? error.storyId : undefined) ??
+          source.id,
+        path: (projection || scoped ? error.path : undefined) ?? [
+          'stories',
+          model.stories.indexOf(source),
+        ],
+      });
+    }
+    function compile() {
       if (rows) return rows;
       try {
-        if (ambiguous.has(source.id))
-          throw new StoryProgramError(
-            'ambiguous_story',
-            'Duplicate story: ' + source.id,
-          );
-        return (rows = schedule(plan, set));
+        if (plan.route === 'graph') return (rows = graphRows(graph!));
+        if (!failure) return (rows = plan.program().rows);
       } catch (error) {
-        if (
-          !(error instanceof Error) ||
-          error instanceof TypeError ||
-          error instanceof RangeError
-        )
-          throw error;
-        diagnostics.push({
-          code:
-            error instanceof StoryProgramError
-              ? error.code
-              : 'unresolved_lineage',
-          message: error.message,
-        });
-        return (rows = []);
+        record(error);
       }
+      return (rows = []);
     }
     const plan: StoryExecutionPlan = {
-      get snapshot() {
-        return (snapshot ??= {
-          modelId: model.manifest.id,
-          modelDigest: digestOf(model),
-        });
-      },
-      get rows() {
-        return compileRows();
-      },
-      get diagnostics() {
-        compileRows();
-        return diagnostics;
-      },
-      get graph() {
-        return engine === 'graph' ? lineage() : undefined;
-      },
-      program(selected = source) {
-        if (selected !== source) return sceneProgram(model, set, selected);
-        return (program ??= sceneProgram(model, set, source));
-      },
+      source,
       storyId: source.id,
       title: source.title,
-      source,
-      authored: !generated.has(source.id),
-      route: engine,
-      narrativeOnly:
-        source.type === 'business_story' &&
-        !source.assembly &&
-        !occurrences.length,
-      occurrences,
+      snapshot,
+      get composite() {
+        try {
+          return !index.owner(source);
+        } catch (error) {
+          record(error);
+          return false;
+        }
+      },
+      get route() {
+        if (!engine) {
+          try {
+            engine = route();
+          } catch (error) {
+            record(error);
+            engine = 'scenes';
+          }
+        }
+        return engine;
+      },
+      get graph() {
+        return plan.route === 'graph' ? graph : undefined;
+      },
+      get rows() {
+        return compile();
+      },
+      get diagnostics() {
+        compile();
+        return diagnostics;
+      },
+      get narrativeOnly() {
+        return (
+          !compile().length && !diagnostics.length && !!plan.timeline.length
+        );
+      },
+      get timeline() {
+        try {
+          return expand().timeline;
+        } catch (error) {
+          record(error);
+          return [];
+        }
+      },
+      get occurrences() {
+        try {
+          return expand().calls.map(({ reference, source, bindings }) => ({
+            sceneId: reference.id,
+            storyRef: source.id,
+            bindings,
+          }));
+        } catch (error) {
+          record(error);
+          return [];
+        }
+      },
+      program(through) {
+        if (!through && program) return program;
+        if (!through && failure) throw failure;
+        const calls = through
+          ? operationCalls(model, index, source, through).calls
+          : expand().calls;
+        const built = materializeStoryProgram(
+          model,
+          index,
+          source,
+          calls,
+          facts,
+          lineageOf,
+          through,
+        );
+        if (!through) program = built;
+        return built;
+      },
     };
     return plan;
+  }
+  function plan(source: Story) {
+    let current = plans.get(source);
+    if (!current) {
+      current = create(source);
+      plans.set(source, current);
+    }
+    return current;
+  }
+  return {
+    snapshot,
+    all: () => model.stories.map(plan),
+    one(id: string) {
+      const story = index.stories.get(id);
+      return story && !index.duplicates.has(id) ? plan(story) : undefined;
+    },
   };
 }
 
+interface Plans {
+  snapshot: StoryExecutionPlan['snapshot'];
+  all(): StoryExecutionPlan[];
+  one(id: string): StoryExecutionPlan | undefined;
+}
+const cache = new WeakMap<DomainModelDocument, Plans>();
+function plansFor(model: DomainModelDocument) {
+  const previous = cache.get(model);
+  const modelDigest = digestOf(model);
+  if (previous?.snapshot.modelDigest === modelDigest) return previous;
+  const current = planner(model, { modelId: model.manifest.id, modelDigest });
+  cache.set(model, current);
+  return current;
+}
 export function storyExecutionPlans(
   model: DomainModelDocument,
-  set?: StorySet,
 ): StoryExecutionPlan[] {
-  const index = storyExecutionIndex(model);
-  set ??= index.sources;
-  const compile = planner(model, set, index);
-  return [
-    ...set.businessStories,
-    ...set.domainStories,
-    ...set.fulfillmentStories,
-  ].map(compile);
+  return plansFor(model).all();
 }
-
 export function storyExecutionPlan(
   model: DomainModelDocument,
   storyId: string,
-  set?: StorySet,
 ): StoryExecutionPlan | undefined {
-  const index = storyExecutionIndex(model);
-  set ??= index.sources;
-  let source: Source | undefined;
-  for (const group of [
-    set.businessStories,
-    set.domainStories,
-    set.fulfillmentStories,
-  ])
-    for (const story of group)
-      if (story.id === storyId) {
-        if (source) return;
-        source = story;
-      }
-  return source && planner(model, set, index)(source);
+  return plansFor(model).one(storyId);
 }

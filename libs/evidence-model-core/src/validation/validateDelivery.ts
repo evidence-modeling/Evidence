@@ -94,9 +94,9 @@ export function validateDelivery(
   }
   if (!declarations.size) return;
   const linked = new Set<string>();
-  for (const [i, plan] of storyExecutionPlans(document, sources).entries()) {
+  for (const [i, plan] of storyExecutionPlans(document).entries()) {
     const business = plan.source;
-    if (business.type !== 'business_story' || !plan.authored) continue;
+    if (!plan.composite) continue;
     const prior = new Map<string, DeliveryFact>();
     const versions = new Map<DeliveryFact, { current: DeliveryFact }>();
     for (const [name, type] of Object.entries(business.inputs))
@@ -104,6 +104,11 @@ export function validateDelivery(
     for (const row of plan.rows) {
       const { step, ref: id, entityRef: type } = row;
       linked.add(row.storyId);
+      const projected = sources.businessStories
+        .find((s) => s.id === business.id)
+        ?.scenes.find((scene) => scene.id === row.sceneId);
+      if (projected && projected.kind !== 'narrative')
+        linked.add(projected.storyRef);
       const operation = 'workObjectRef' in step ? 'issue' : step.operation;
       if (expectedStoryRejectionStatus(step) || operation === 'list') continue;
       const uses = new Map<string, DeliveryFact>();
@@ -143,7 +148,7 @@ export function validateDelivery(
       if (!delivery) continue;
       const message = deliveryIssue(delivery, fact);
       if (message) {
-        const j = business.scenes.findIndex(({ id }) => id === row.sceneId);
+        const j = plan.timeline.findIndex(({ id }) => id === row.sceneId);
         addIssue(
           ctx,
           'businessStory.invalid',

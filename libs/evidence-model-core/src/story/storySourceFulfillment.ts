@@ -5,6 +5,7 @@ import type {
   ReadStoryStep,
   StoryStepAST,
 } from '@evidence/schema';
+import { issueInputs, issueStep, mapPathRefs } from './issueFacts.js';
 import {
   compileInputs,
   compileQuery,
@@ -18,52 +19,6 @@ type IssueStep = Extract<
   FulfillmentStory['steps'][number],
   { operation: 'issue' }
 >;
-
-function mapPathRefs(
-  parameters: StoryStepAST['pathParameters'],
-  mapRef: (ref: string) => string,
-): StoryStepAST['pathParameters'] {
-  if (!parameters) return undefined;
-  return Object.fromEntries(
-    Object.entries(parameters).map(([name, binding]) => [
-      name,
-      { ...binding, stepRef: mapRef(binding.stepRef) },
-    ]),
-  );
-}
-
-function compileIssue(
-  step: IssueStep,
-  position: number,
-  storePosition: boolean,
-  inputIds: ReadonlyMap<string, string>,
-): StoryStepAST {
-  const {
-    operation: _operation,
-    evidenceRef,
-    basedOn,
-    values,
-    sequence,
-    pathParameters,
-    ...fields
-  } = step;
-  const mapRef = (ref: string) =>
-    ref.startsWith('input.') ? (inputIds.get(ref.slice(6)) ?? ref) : ref;
-  const sourceDefaults: NonNullable<StoryStepAST['sourceDefaults']> = [];
-  if (basedOn === undefined) sourceDefaults.push('basedOn');
-  if (values === undefined) sourceDefaults.push('values');
-  if (sequence === undefined) sourceDefaults.push('sequence');
-  return {
-    ...fields,
-    workObjectRef: evidenceRef,
-    basedOn: basedOn?.map(mapRef) ?? [],
-    values: values ?? {},
-    sequence: sequence ?? position,
-    ...(sourceDefaults.length > 0 && { sourceDefaults }),
-    ...(storePosition && { sourcePosition: position }),
-    pathParameters: mapPathRefs(pathParameters, mapRef),
-  };
-}
 
 export function compileFulfillmentStory(
   story: FulfillmentStory,
@@ -82,38 +37,22 @@ export function compileFulfillmentStory(
   } = story;
   const issued: StoryStepAST[] = [];
   const queries: ReadStoryStep[] = [];
-  const executionInputs = compileInputs(inputs);
-  const inputIds = new Map<string, string>();
   const startsWithIssue = steps[0]?.operation === 'issue';
   const mixed = steps.some(
     ({ operation }) => (operation === 'issue') !== startsWithIssue,
   );
-  if (executionInputs && (startsWithIssue || mixed)) {
-    const localIds = new Set(
-      [...steps, ...(metadata.fixtures ?? [])].map(({ id }) => id),
-    );
-    const reservedIds = new Set([
-      ...localIds,
-      ...executionInputs.map(({ id }) => id),
-    ]);
-    for (const input of executionInputs) {
-      const name = input.id;
-      if (localIds.has(name)) {
-        let id = `source-input.${name}`;
-        for (let suffix = 2; reservedIds.has(id); suffix++)
-          id = `source-input.${name}-${suffix}`;
-        reservedIds.add(id);
-        input.id = id;
-        input.sourceId = name;
-      }
-      inputIds.set(name, input.id);
-    }
-  }
+  const { inputs: executionInputs, inputIds } =
+    startsWithIssue || mixed
+      ? issueInputs(inputs, steps, metadata.fixtures)
+      : { inputs: compileInputs(inputs), inputIds: undefined };
   const storePosition = mixed || requiresStepPositions(steps);
   for (const [index, step] of steps.entries()) {
-    if (step.operation === 'issue')
-      issued.push(compileIssue(step, index + 1, storePosition, inputIds));
-    else queries.push(compileQuery(step, index + 1, storePosition));
+    if (step.operation === 'issue') {
+      const { operation: _operation, evidenceRef, ...fields } = step;
+      issued.push(
+        issueStep(fields, evidenceRef, index + 1, storePosition, inputIds),
+      );
+    } else queries.push(compileQuery(step, index + 1, storePosition));
   }
   const header = { id, title, primaryContextRef: contextRef };
   const owner: DomainStoryAST | undefined = issued.length

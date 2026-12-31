@@ -4,7 +4,9 @@ import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import { storyExecutionIndex } from '../story/storySources.js';
 import { issueScene } from '../testing/modelFixture.js';
 import {
+  resolveJourney,
   resolveJourneyLineage,
+  resolveStory,
   storyRehearsalValues,
   strictValidateDomainModel,
 } from '../index.js';
@@ -458,6 +460,43 @@ describe('journey lineage', () => {
     ).toBe(nested.ref);
   });
 
+  it('keeps bound inputs distinct from local outputs in each replay despite an unrelated dangling call', () => {
+    const document = model();
+    document.stories[3] = {
+      ...provider,
+      scenes: scenes(
+        step('request', 1, pay.id, ['input.request']),
+        step('source-input.request', 2, pay.id, ['request']),
+        step('receipt', 3, receipt.id, ['source-input.request']),
+      ),
+    };
+    document.stories.push({
+      type: 'story',
+      id: 'draft',
+      title: '草稿',
+      inputs: {},
+      scenes: scenes({
+        kind: 'reference',
+        id: 'later',
+        storyRef: 'missing',
+        bindings: {},
+      }),
+    });
+    const { steps } = resolveJourney(document, journey.id);
+    for (const slot of ['first', 'second']) {
+      const scope = `customer/@${slot}/provider`;
+      expect(
+        steps
+          .filter(({ ref }) => ref.startsWith(`${scope}#`))
+          .map(({ basedOn }) => basedOn),
+      ).toEqual([
+        ['customer#pay'],
+        [`${scope}#request`],
+        [`${scope}#source-input.request`],
+      ]);
+    }
+  });
+
   it('does not publish rejected issuances as a delegated return or a provider input', () => {
     for (const [story, id, message] of [
       [provider, 'receipt', /return must be available/],
@@ -623,6 +662,43 @@ describe('journeys through a breach', () => {
         path: 'stories[4].composition.prerequisiteBindings[0]',
         message: expect.stringContaining('cross-context remedy'),
       }),
+    );
+  });
+
+  it('requires evidence only from the chosen branch and within the executed remedy prefix', () => {
+    const document = breachModel();
+    const recovery: Story = {
+      ...provider,
+      id: 'recovery',
+      inputs: {},
+      prerequisites: [{ storyId: 'late' }],
+      scenes: scenes(step('start', 1, receipt.id)),
+    };
+    document.stories.push(recovery);
+    const assembly = checkoutOf(document).composition!;
+    assembly.rootStoryRef = recovery.id;
+    assembly.roleBindings = [];
+    expect(() => resolveJourney(document, journey.id)).toThrow(
+      /cross-context remedy/u,
+    );
+    assembly.prerequisiteBindings = [
+      { targetRef: 'late', providerStoryId: channel.id },
+    ];
+    expect(
+      resolveJourney(document, journey.id).steps.map(({ ref }) => ref),
+    ).toEqual(['late#quote', 'recovery#start']);
+    recovery.scenes[0]!.steps.push(step('cite', 2, receipt.id, ['late#claim']));
+    document.stories.push({
+      ...recovery,
+      id: 'truncated',
+      prerequisites: [{ storyId: recovery.id, stepId: 'start' }],
+      scenes: scenes(step('finish', 1, receipt.id)),
+    });
+    expect(resolveStory(document, recovery.id).steps.at(-1)?.basedOn).toEqual([
+      'late#claim',
+    ]);
+    expect(() => resolveStory(document, 'truncated')).toThrow(
+      /cross-context remedy/u,
     );
   });
 
