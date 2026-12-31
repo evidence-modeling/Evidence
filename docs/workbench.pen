@@ -149140,6 +149140,331 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "zussX",
+          "x": 7020,
+          "y": 4789,
+          "name": "04f.1 · 故事原稿 · 权限编辑与删除确认",
+          "width": 1020,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "gap": 20,
+          "padding": 28,
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "M59pIQ",
+              "name": "交付中心 · 修改故事",
+              "fill": "$ui:foreground",
+              "fontFamily": "Inter",
+              "fontSize": 20,
+              "fontWeight": "600",
+              "lineHeight": 1.5,
+              "content": "交付中心 · 修改故事"
+            },
+            {
+              "type": "frame",
+              "id": "MDG1n",
+              "name": "交付编辑状态",
+              "width": "fill_container",
+              "gap": 20,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "ZLmO6",
+                  "name": "查阅权限 · 编辑原故事",
+                  "width": 412,
+                  "stroke": "$ui:border",
+                  "strokeWidth": 1,
+                  "fill": "$ui:surface",
+                  "cornerRadius": "$ui:radius-card",
+                  "layout": "vertical",
+                  "gap": 14,
+                  "padding": 20,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "TQOsI",
+                      "name": "查阅权限 · 手写",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "查阅权限 · 手写"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "r23n5U",
+                      "name": "采购方",
+                      "gap": 9,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "fBIZt",
+                          "name": "选择",
+                          "width": 16,
+                          "height": 16,
+                          "stroke": "$ui:border-strong",
+                          "fill": "$ui:primary",
+                          "cornerRadius": 4,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sy9Mq",
+                              "name": "✓",
+                              "fill": "$ui:primary-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "lineHeight": 1,
+                              "content": "✓"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "I1GhR",
+                          "name": "采购方",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "采购方"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ZunCO",
+                      "name": "供应方",
+                      "gap": 9,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "LbRvS",
+                          "name": "选择",
+                          "width": 16,
+                          "height": 16,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 4,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "text",
+                          "id": "WGd3V",
+                          "name": "供应方",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "供应方"
+                        },
+                        {
+                          "type": "text",
+                          "id": "gbepk",
+                          "name": "拒绝 · 403",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "拒绝 · 403"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "VurRX",
+                      "name": "至少保留一名读者。移除角色会生成 403 验收用例。",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "至少保留一名读者。移除角色会生成 403 验收用例。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "x41Npr",
+                      "name": "修改会保存到原故事，其他步骤和绑定保持不变。",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "修改会保存到原故事，其他步骤和绑定保持不变。"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "p4Plk",
+                  "name": "删除影响分析",
+                  "width": "fill_container",
+                  "stroke": "$ui:border",
+                  "strokeWidth": 1,
+                  "fill": "$ui:surface",
+                  "cornerRadius": "$ui:radius-card",
+                  "layout": "vertical",
+                  "gap": 14,
+                  "padding": 20,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "BzqjC",
+                      "name": "删除故事影响分析 · 确认付款",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "删除故事影响分析 · 确认付款"
+                    },
+                    {
+                      "type": "text",
+                      "id": "G9SdP",
+                      "name": "确认后将一起更新模型与草稿。已发布的接口仍需单独审查下线。",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "确认后将一起更新模型与草稿。已发布的接口仍需单独审查下线。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "VALMe",
+                      "name": "解除绑定，等待重绑 · 1",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "解除绑定，等待重绑 · 1"
+                    },
+                    {
+                      "type": "text",
+                      "id": "O2qweH",
+                      "name": "采购方核对订单与付款申请",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "采购方核对订单与付款申请"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "B8vC1U",
+                      "name": "同时删除待重绑的故事",
+                      "gap": 9,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mKlDj",
+                          "name": "选择",
+                          "width": 16,
+                          "height": 16,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 4,
+                          "justifyContent": "center",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ERaFB",
+                          "name": "同时删除待重绑的故事",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "同时删除待重绑的故事"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XQemJ",
+                      "name": "操作",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "wd4Vu",
+                          "name": "取消",
+                          "stroke": "$ui:border",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 6,
+                          "padding": [
+                            7,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "i843Zd",
+                              "name": "取消",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "取消"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Nn6PH",
+                          "name": "确认删除",
+                          "stroke": "$ui:border",
+                          "fill": "$ui:destructive",
+                          "cornerRadius": 6,
+                          "padding": [
+                            7,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "QRcLx",
+                              "name": "确认删除",
+                              "fill": "$ui:primary-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "确认删除"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ]
     },
