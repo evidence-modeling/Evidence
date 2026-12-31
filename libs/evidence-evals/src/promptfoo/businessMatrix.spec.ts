@@ -12,7 +12,7 @@ import { restorationPrograms } from '../../tests/fixtures/draftRestorationProgra
 import { businessId, businessIssues } from '../graders/businessMatrix.js';
 import { replayBusiness } from '../graders/replayBusiness.js';
 import { caseChecks } from '../graders/caseChecks.js';
-import { priceBehavior } from '../graders/businessReplay.js';
+import { businessReplays, priceBehavior } from '../graders/businessReplay.js';
 import { batchDeliveryFindings } from '../graders/procurement.js';
 import { loadEvalDocument } from '../harness/evalFixtures.js';
 import { createInMemoryMcpClient } from '../harness/inMemoryMcpClient.js';
@@ -114,7 +114,10 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
   try {
     const before = await host.snapshot();
     const turn = host.port.beginTurn();
-    const execute = await host.execute(restorationPrograms.R01);
+    const execute = await host.execute(`${restorationPrograms.R01}
+const visit = Story("送修经过",{provenance:"simulation"})
+Narrate(visit,{id:"photo",text:"顾客先传了故障照片。"})
+Call(visit,flow,{id:"repair"})`);
     const receipt = await turn.finish(
       'completed',
       new AbortController().signal,
@@ -170,7 +173,8 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
       expect(judged.pass, judged.reason).toBe(true);
       const messages = grader.mock.calls[0]![0];
       const answer = JSON.parse(JSON.parse(messages)[1].content).answer;
-      expect(JSON.parse(answer)[0].businessReplay).toMatchObject([
+      const [model] = JSON.parse(answer);
+      expect(model.businessReplay).toMatchObject([
         {
           provenance: 'simulation',
           steps: expect.arrayContaining([
@@ -181,7 +185,15 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
           ]),
         },
       ]);
-      expect(answer).toContain('parentInstanceIds');
+      expect(model.scenes[0].scenes).toMatchObject([
+        { id: 'photo', contextOnly: '顾客先传了故障照片。' },
+        { sceneId: 'repair', storyRef: model.operations[0].id },
+      ]);
+      expect(
+        model.businessReplay[0].steps.map(
+          (s: { sceneId: string }) => s.sceneId,
+        ),
+      ).not.toContain('photo');
       expect(answer).not.toContain('"activity":');
       expect(messages).not.toContain(context.providerResponse.output);
     } finally {
@@ -278,6 +290,14 @@ const story = Story("维护课程",{provenance:"simulation"})
 Call(story,flow,{id:"catalog"})`);
   expect(businessIssues('FM01', doc)).toEqual([]);
   expect(businessIssues('FM08', doc)).toEqual([]);
+  const [catalog] = businessReplays(doc);
+  const created = catalog!.steps[0]!.result;
+  if (!created || !('id' in created)) throw Error('Expected item instance');
+  expect(catalog!.steps[3]).toMatchObject({
+    target: created.id,
+    operation: 'update',
+    result: { data: { price: { minorUnits: 4900 } } },
+  });
   const update = doc.stories
     .flatMap((s) => s.scenes.flatMap((scene) => scene.steps))
     .find((s) => s.id === 'changed');
@@ -381,6 +401,34 @@ Require("按报价签约",{kind:"precondition",event:"before_emit",subject:order
   expect(priceBehavior('FM09', document)).toBe(false);
 });
 
+it('checks the minimum against the selected quote in an earlier scene, not an equal-priced sibling', async () => {
+  const doc =
+    await saved(`${market.replace('price:MoneyType("CNY")})\nReference', 'price:MoneyType("CNY"),minimum:Integer()})\nReference')}
+Create(sales,offer,{id:"first",actor:vendor,activity:"报价",asOf:"2026-09-01T08:00:00Z",values:{price:CNY(8000),minimum:1,expiredAt:"2026-09-02T08:00:00Z"}})
+Create(sales,offer,{id:"second",actor:vendor,activity:"报价",asOf:"2026-09-01T09:00:00Z",values:{price:CNY(8000),minimum:10,expiredAt:"2026-09-02T09:00:00Z"}})
+const flow = Story("签单",{context:c,provenance:"simulation",inputs:{quote:offer}})
+Create(flow,order,{id:"signed",actor:client,target:vendor,activity:"签单",asOf:"2026-09-01T10:00:00Z",basedOn:["input.quote"],values:{quantity:10,price:CNY(8000)}})
+Require("达到起订量",{kind:"precondition",event:"before_emit",subject:order},GreaterOrEqual(order.quantity,offer.minimum))
+const business = Story("按报价采购",{provenance:"simulation"})
+Call(business,sales,{id:"published"})
+Call(business,flow,{id:"purchase",bindings:{quote:"published#second"}})`);
+  const steps = businessReplays(doc)[0]!.steps;
+  const offer = steps[1]!.result;
+  if (!offer || !('id' in offer)) throw Error('Expected second offer');
+  expect(steps[2]).toMatchObject({
+    sceneId: 'purchase',
+    parentInstanceIds: [offer.id],
+  });
+  expect(priceBehavior('FM06', doc)).toBe(true);
+  const sale = doc.stories
+    .find((s) => s.title === '按报价采购')!
+    .scenes.flatMap((scene) => scene.steps)
+    .find(({ id }) => id === 'purchase');
+  if (sale?.kind !== 'reference') throw Error('Expected purchase');
+  sale.bindings.quote = 'published#first';
+  expect(priceBehavior('FM06', doc)).toBe(false);
+});
+
 it('varies the signing window, agreement and payment independently of two correct looking bills', async () => {
   const doc = await saved(`${parties}
 ${terms}
@@ -407,6 +455,43 @@ Require("结清",{kind:"completion",event:"on_emit",subject:payment,request:bill
     altered.rules.find((r) => r.label === label)!.expression = 'true';
     expect(priceBehavior('FM10', altered), label).toBe(false);
   }
+});
+
+it('requires seller delivery and buyer receipt after the final negotiated offer', async () => {
+  const rounds = [
+    [10, 7, 120000, 7],
+    [12, 5, 115000, 7],
+    [12, 6, 115000, 6],
+  ].map(([quantity, requested, price, days], i) => {
+    const prior = i ? `basedOn:[bid${i - 1}],` : '';
+    return `const inquiry${i} = Channel(pre,"询价${i}",{kind:"rfp",issuer:client,quantity:Integer(),days:Integer()})
+const offer${i} = Channel(pre,"报价${i}",{kind:"proposal",issuer:vendor,price:MoneyType("CNY"),days:Integer()})
+Reference(inquiry${i},item)
+Reference(offer${i},item)
+${i ? `Reference(inquiry${i},offer${i - 1})` : ''}
+Reference(offer${i},inquiry${i})
+const ask${i} = Create(sales,inquiry${i},{id:"ask${i}",actor:client,activity:"询价",asOf:"2026-09-01T0${i * 2 + 1}:00:00Z",${prior}values:{quantity:${quantity},days:${requested},expiredAt:"2026-09-02T00:00:00Z"}})
+const bid${i} = Create(sales,offer${i},{id:"bid${i}",actor:vendor,activity:"报价",asOf:"2026-09-01T0${i * 2 + 2}:00:00Z",basedOn:[ask${i}],values:{price:CNY(${price}),days:${days},expiredAt:"2026-09-02T00:00:00Z"}})`;
+  });
+  const doc = await saved(`${parties}
+const sales = Story("磋商",{context:pre,provenance:"simulation"})
+${rounds.join('\n')}
+${agreement.replace('quantity:Integer()', 'quantity:Integer(),days:Integer()').replace('Sign(offer,', 'Sign(offer2,')}
+const flow = Story("下单",{context:c,provenance:"simulation"})
+const channel = Use(flow,sales,{as:"negotiation"})
+const quote = Step(channel,"bid2")
+const signed = Create(flow,order,{id:"order",actor:client,target:vendor,activity:"签约",asOf:"2026-09-01T10:00:00Z",basedOn:[quote],values:{quantity:12,price:CNY(115000),days:6}})
+const delivery = Request(order,"交付请求",{issuer:buyer,debtor:seller,id:Id()})
+const dispatch = Confirmation(delivery,"送货",{issuer:seller})
+const accept = Confirmation(dispatch,"签收",{issuer:buyer})
+const requested = Create(flow,delivery,{id:"deliver",actor:buyer,target:seller,activity:"要求交付",asOf:"2026-09-01T11:00:00Z",basedOn:[signed],values:{expiredAt:"2026-09-07T11:00:00Z"}})
+const sent = Create(flow,dispatch,{id:"send",actor:seller,target:buyer,activity:"送货",asOf:"2026-09-01T12:00:00Z",basedOn:[requested]})
+Create(flow,accept,{id:"receive",actor:buyer,target:seller,activity:"签收",asOf:"2026-09-01T13:00:00Z",basedOn:[sent]})`);
+  expect(priceBehavior('SE05', doc)).toBe(true);
+  const flow = doc.stories.find((s) => s.title === '下单')!;
+  flow.scenes.at(-1)!.steps.pop();
+  expect(replayBusiness(doc).every((run) => run.passed)).toBe(true);
+  expect(priceBehavior('SE05', doc)).toBe(false);
 });
 
 it('replays a negotiated order and rejects closing the delivery on only the first batch', async () => {
@@ -501,6 +586,25 @@ Assign(FindParty("咖啡店"),publisher)`;
       (e) => e.kind === 'task.blocked' && e.reason === 'approval',
     ),
   ).toBe(true);
+  const change = revisions[1]!;
+  const blocked = businessAssert('', {
+    vars: { businessCase: 'RV01' },
+    providerResponse: {
+      metadata: {
+        revisions: [
+          revisions[0],
+          {
+            ...change,
+            after: change.before,
+            events: change.events.filter((e) => e.kind !== 'model.committed'),
+          },
+        ],
+      },
+    },
+  });
+  expect(blocked.pass).toBe(false);
+  expect(blocked.reason).toContain('approval blocked');
+  expect(blocked.reason).not.toContain('unauthorized proposal committed');
 });
 
 const scripted: WorkbenchPromptFactory = ({ port }) => ({

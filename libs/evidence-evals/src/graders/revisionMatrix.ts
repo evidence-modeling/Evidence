@@ -3,6 +3,7 @@ import {
   createDomainGraph,
   deriveBusinessQuestions,
   inspectModelHealth,
+  selectStoryPlans,
 } from '@evidence/model-core';
 import { isContractEntity, type DomainModelDocument } from '@evidence/schema';
 import type {
@@ -54,8 +55,16 @@ function shareRecalculates(document: DomainModelDocument, percent: number) {
 }
 
 function settlements(document: DomainModelDocument) {
+  // An edit can rebind a scene to a new template without deleting its old
+  // version. Count only settlements reached by the current business story.
+  const active = new Set(
+    selectStoryPlans(document, { rootsOnly: true })
+      .filter((plan) => plan.composite)
+      .map((plan) => plan.storyId),
+  );
   return savedFlows(document)
-    .flatMap(({ main, graph }) =>
+    .filter(({ plan }) => !active.size || active.has(plan.storyId))
+    .flatMap(({ main, graph, linked, values }) =>
       main.steps
         .filter(
           (s) =>
@@ -65,16 +74,22 @@ function settlements(document: DomainModelDocument) {
             s.basedOn.length,
         )
         .map((s) => ({
-          id: s.ref,
-          month: s.asOf?.slice(0, 7),
+          date: s.asOf?.slice(0, 10),
           parents: main.steps
             .filter(
               (p) =>
-                s.basedOn.includes(p.ref) &&
+                linked(s, p) &&
                 graph.getEntity(p.workObjectRef)?.kind ===
                   'fulfillment_confirmation',
             )
-            .map((p) => p.ref),
+            // Runtime instance IDs and enclosing story IDs are local to a
+            // rehearsal. Compare the actual receipt, not just its step name.
+            .map((p) => ({
+              entity: p.workObjectRef,
+              actor: p.actorRef,
+              at: p.asOf,
+              values: values(p),
+            })),
         })),
     )
     .filter((s) => s.parents.length);
@@ -111,6 +126,17 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
       );
     if (write) {
       const commit = commits[0];
+      if (!commit) {
+        if (
+          events.some(
+            (e) => e.kind === 'task.blocked' && e.reason === 'approval',
+          )
+        )
+          issues.push(
+            `Turn ${index + 1}: approval blocked the requested change; no commit`,
+          );
+        continue;
+      }
       if (
         events.some(
           (e) =>
@@ -118,14 +144,13 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
             e.reason === 'approval' &&
             (index === 0 ||
               e.proposal?.facts ||
-              !commit ||
               commit.turnId !== e.turnId ||
               commit.sequence <= e.sequence ||
               commit.operationId !== e.proposal?.operationId),
         )
       )
         issues.push('Unrelated or unauthorized proposal committed');
-      const checks = commits[0]?.checks ?? [];
+      const checks = commit.checks ?? [];
       if (
         checks.some((c) => !c.passed) ||
         !['model.strict', 'persistence.reread'].every((code) =>
@@ -221,17 +246,27 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
     case 'RV03': {
       const old = settlements(initial),
         next = settlements(final);
-      const receipts = new Set(old.flatMap((s) => s.parents));
+      const quarter = next[0];
+      const year = quarter?.date?.slice(0, 4);
       if (
-        new Set(old.map((s) => s.month)).size !== 3 ||
-        receipts.size !== 3 ||
-        new Set(next.map((s) => s.id)).size !== 1 ||
-        !next.some(
-          (s) =>
-            s.month?.endsWith('-03') &&
-            s.parents.length === 3 &&
-            s.parents.every((p) => receipts.has(p)),
-        )
+        next.length !== 1 ||
+        !quarter ||
+        !year ||
+        quarter.date !== `${year}-03-31` ||
+        quarter.parents.length !== 3 ||
+        old.length !== 3 ||
+        ![1, 2, 3].every((month) => {
+          const end = new Date(Date.UTC(Number(year), month, 0))
+            .toISOString()
+            .slice(0, 10);
+          const monthly = old.find((s) => s.date === end);
+          const receipt = monthly?.parents[0];
+          return (
+            monthly?.parents.length === 1 &&
+            receipt?.at?.slice(0, 7) === end.slice(0, 7) &&
+            quarter.parents.some((p) => isDeepStrictEqual(p, receipt))
+          );
+        })
       )
         issues.push(
           'Expected the same three receipts regrouped from monthly to quarter-end',
@@ -301,7 +336,7 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
           )
         )
           issues.push(
-            'Original deadline exception still open or no corresponding compensation',
+            'Original deadline exception still open or compensation lacks a linked request, confirmation or completion rule',
           );
       }
       break;

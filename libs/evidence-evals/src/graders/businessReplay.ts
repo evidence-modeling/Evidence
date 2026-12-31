@@ -10,7 +10,11 @@ import {
   type DomainGraph,
   type ResolvedStoryStep as Step,
 } from '@evidence/model-core';
-import { isTimestampText, type DomainModelDocument } from '@evidence/schema';
+import {
+  isContractEntity,
+  isTimestampText,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import {
   hasAmount,
   minorUnits,
@@ -260,8 +264,11 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
           amount(order, 9500)
         )
           return true;
+        if (id !== 'SE05') continue;
+        const contract = graph.getEntity(order.workObjectRef);
+        if (!isContractEntity(contract) || !contract.roleRefs) continue;
+        const [buyer, seller] = contract.roleRefs;
         if (
-          id === 'SE05' &&
           units(chain[0]!, 10) &&
           amount(chain[1]!, 120000) &&
           days(chain[1]!, 7) &&
@@ -277,7 +284,18 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
           amount(order, 115000) &&
           days(order, 6) &&
           bills.some(
-            (b) => linked(b, order) && confirmations.some((c) => linked(c, b)),
+            (request) =>
+              request.actorRef === buyer &&
+              linked(request, order) &&
+              confirmations.some(
+                (delivery) =>
+                  delivery.actorRef === seller &&
+                  linked(delivery, request) &&
+                  confirmations.some(
+                    (receipt) =>
+                      receipt.actorRef === buyer && linked(receipt, delivery),
+                  ),
+              ),
           )
         )
           return true;
