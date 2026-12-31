@@ -239,6 +239,7 @@ export async function rebuildMarkdown(
       const data = value as Parameters<typeof renderStoryReports>[0];
       if (
         data.kind !== 'StoryReports' ||
+        !Array.isArray(data.stories) ||
         data.source.modelId !== modelId ||
         data.source.modelDigest !== modelDigest
       )

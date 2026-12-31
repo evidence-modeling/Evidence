@@ -53,12 +53,7 @@ Common causes:
 
 ### 5. An example story report is out of date
 
-From the workspace root, use the project’s CLI to refresh business and system story reports separately. To synchronize the full publication and acceptance plan, run `evidence export` instead.
-
-```sh
-evidence story --export
-evidence story --system --export
-```
+Reproduce a pinned example with its own CLI. For a current-format or [migrated copy](../guide/examples#sample-migration), run `evidence story --export` at the workspace root to refresh the Markdown report alone. To synchronize `.evidence/stories/story.md`, `.evidence/stories/stories.json`, the contract and acceptance plan, run `evidence export` followed by `evidence export --verify` with matching options. Neither command tests a running service.
 
 ### 6. Model saves cleanly, but the API stage gate remains closed
 

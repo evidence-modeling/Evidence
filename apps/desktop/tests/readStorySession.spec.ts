@@ -27,21 +27,28 @@ it('maintains an explicit query index in one undo step and respects an authored 
       storySources: {
         upsert: [
           {
-            type: 'fulfillment_story',
+            type: 'story',
             id: 'payment-read',
             title: '核对付款',
             contextRef: story.primaryContextRef,
             inputs: {},
             prerequisites: [{ storyId: story.id }],
-            steps: [
+            scenes: [
               {
-                id: 'read',
-                operation: 'read',
-                targetRef: `${story.id}#${step.id}`,
-                activity: '核对协议',
-                evidenceRef: step.workObjectRef,
-                actorRef: step.actorRef,
-                scope: 'authorized',
+                id: 'main',
+                title: '核对付款',
+                steps: [
+                  {
+                    kind: 'operation',
+                    id: 'read',
+                    operation: { action: 'read', cardinality: 'one' },
+                    targetRef: `${story.id}#${step.id}`,
+                    activity: '核对协议',
+                    objectRef: step.workObjectRef,
+                    actorRef: step.actorRef,
+                    scope: 'authorized',
+                  },
+                ],
               },
             ],
           },

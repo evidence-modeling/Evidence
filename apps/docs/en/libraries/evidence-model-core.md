@@ -19,14 +19,19 @@ covers:
 
 `@evidence/model-core` is the read-only domain kernel. It reads a model snapshot in memory, with no Node built-ins or DOM dependencies. Browsers, Electron renderers, and Node tools all use the same API. It owns graph queries and `strictValidateDomainModel`.
 
-| Responsibility           | Entry points                                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Graph and structure      | `createDomainGraph`, `relationshipCapabilities`, `responsibleRoleOptions`, `capabilityBindingsOf`, `compiledDocument`, `diffDomainModels`                       |
-| Static gates and lineage | `buildFmCheckReport`, `completenessFindings`, `analyzeTraceability`, `buildKeyDataLedger`, `inspectModelHealth`                                                 |
-| Diagnostics              | `SensorReport`, `SensorIssue`, `DiagnosticIndex`, `buildSensorReport`, `createDiagnosticIndex`, `indexSensorIssues`                                             |
-| Static story projection  | `resolveStoryTraces`, `resolveStorySteps`, `resolveStoryFixtures`, `projectModelStories`, `projectStoryFacts`, `whatIfRulesForStep`, `collectBlockedStorySteps` |
-| Rule and step primitives | `executeRule`, `matchesRuleBinding`, `resolveRuleBindings`, `deriveValues`, `storyStepInstanceId`                                                               |
-| In-memory file codec     | `parseModelSourceFiles`, `serializeDomainModel`, `modelSourcePaths`                                                                                             |
+| Responsibility             | Entry points                                                                                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Graph and structure        | `createDomainGraph`, `relationshipCapabilities`, `responsibleRoleOptions`, `capabilityBindingsOf`, `compiledDocument`, `diffDomainModels`                       |
+| Static gates and lineage   | `buildFmCheckReport`, `completenessFindings`, `analyzeTraceability`, `buildKeyDataLedger`, `inspectModelHealth`                                                 |
+| Diagnostics                | `SensorReport`, `SensorIssue`, `DiagnosticIndex`, `buildSensorReport`, `createDiagnosticIndex`, `indexSensorIssues`                                             |
+| Authored stories and plans | `authoredStories`, `compileStoryCatalog`, `applyStoryCatalog`, `storyExecutionPlans`                                                                            |
+| Static story projection    | `resolveStoryTraces`, `resolveStorySteps`, `resolveStoryFixtures`, `projectModelStories`, `projectStoryFacts`, `whatIfRulesForStep`, `collectBlockedStorySteps` |
+| Rule and step primitives   | `executeRule`, `matchesRuleBinding`, `resolveRuleBindings`, `deriveValues`, `storyStepInstanceId`                                                               |
+| In-memory file codec       | `parseSourceDocument`, `parseModelSourceFiles`, `serializeDomainModel`, `modelSourcePaths`                                                                      |
+
+Use `parseSourceDocument` for a single source object with `manifest.storyFormat: 2` and a `stories` array of [Story](../reference/dsl-schema) objects. After loading, use `authoredStories(document)` to retrieve the original scenes, nested calls and overrides. The in-memory document’s `stories` is an execution index alongside `businessStories`, `domainStories` and `readStories`. `storyLayout` preserves authored structure. Additional indexes and layout fields are invalid in the source object.
+
+`compileStoryCatalog(stories, model)` resolves objects and references into execution groups. `applyStoryCatalog(document, stories)` replaces the entire catalog in a document; route editor writes through the [model session](./evidence-model-session). Generated groups can execute inside a call but are not separately editable or publishable stories.
 
 `createDiagnosticIndex` groups and ranks findings by explicit model references. `indexSensorIssues` also supports lookup by API operation. Running native sensors is a separate Node responsibility (`evidence-sensors`), as is reading or writing workspace files (`evidence-model-io`). Neither is needed to inspect an in-memory snapshot.
 

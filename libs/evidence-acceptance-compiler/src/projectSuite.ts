@@ -363,7 +363,7 @@ export function projectAcceptanceTests(
                     {
                       code: 'story.reference',
                       path: '',
-                      message: '流程依赖的前置领域故事需要先通过模型校验。',
+                      message: '流程依赖的前置故事需要先通过模型校验。',
                     },
                   ]
                 : []

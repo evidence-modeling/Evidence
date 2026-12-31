@@ -180,11 +180,7 @@ export function FlowActiveBanner({
     for (const entry of navigation?.flows ?? []) {
       if (!`${entry.title} ${entry.flowId}`.toLowerCase().includes(search))
         continue;
-      const group = entry.journey
-        ? 'journeys'
-        : entry.source === 'structural'
-          ? 'structural'
-          : 'stories';
+      const group = entry.source === 'structural' ? 'structural' : 'stories';
       const flows = groups.get(group) ?? [];
       flows.push(entry);
       groups.set(group, flows);
@@ -298,57 +294,51 @@ export function FlowActiveBanner({
                 onChange={(event) => setQuery(event.target.value)}
               />
               <div className="mt-1 max-h-64 divide-y divide-border overflow-auto">
-                {(['journeys', 'stories', 'structural'] as const).map(
-                  (group) => {
-                    const flows = groups.get(group);
-                    return (
-                      flows && (
-                        <section
-                          key={group}
-                          aria-label={FLOW_SECTION_LABELS[group]}
-                          className="py-1"
-                        >
-                          <h3 className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                            {FLOW_SECTION_LABELS[group]}
-                          </h3>
-                          {flows.map(({ flowId, title, badge, actCount }) => (
-                            <Button
-                              key={flowId}
-                              size="xs"
-                              variant="ghost"
-                              className="w-full min-w-0 justify-start text-start aria-current:bg-accent"
-                              aria-current={
-                                flow.storyId === flowId || undefined
-                              }
-                              title={title}
-                              onClick={() => {
-                                navigation.selectFlow(flowId);
-                                setQuery('');
-                                setSwitcherOpen(false);
-                              }}
-                            >
-                              <span className="min-w-0 flex-1 truncate">
-                                {title}
+                {(['stories', 'structural'] as const).map((group) => {
+                  const flows = groups.get(group);
+                  return (
+                    flows && (
+                      <section
+                        key={group}
+                        aria-label={FLOW_SECTION_LABELS[group]}
+                        className="py-1"
+                      >
+                        <h3 className="px-2 py-1 text-xs font-semibold text-muted-foreground">
+                          {FLOW_SECTION_LABELS[group]}
+                        </h3>
+                        {flows.map(({ flowId, title, badge, actCount }) => (
+                          <Button
+                            key={flowId}
+                            size="xs"
+                            variant="ghost"
+                            className="w-full min-w-0 justify-start text-start aria-current:bg-accent"
+                            aria-current={flow.storyId === flowId || undefined}
+                            title={title}
+                            onClick={() => {
+                              navigation.selectFlow(flowId);
+                              setQuery('');
+                              setSwitcherOpen(false);
+                            }}
+                          >
+                            <span className="min-w-0 flex-1 truncate">
+                              {title}
+                            </span>
+                            {actCount !== undefined && (
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {actCount} 幕
                               </span>
-                              {actCount !== undefined && (
-                                <span className="shrink-0 tabular-nums text-muted-foreground">
-                                  {actCount} 幕
-                                </span>
-                              )}
-                              {badge && (
-                                <Badge
-                                  variant={STORY_ROLE_BADGES[badge].variant}
-                                >
-                                  {STORY_ROLE_BADGES[badge].label}
-                                </Badge>
-                              )}
-                            </Button>
-                          ))}
-                        </section>
-                      )
-                    );
-                  },
-                )}
+                            )}
+                            {badge && (
+                              <Badge variant={STORY_ROLE_BADGES[badge].variant}>
+                                {STORY_ROLE_BADGES[badge].label}
+                              </Badge>
+                            )}
+                          </Button>
+                        ))}
+                      </section>
+                    )
+                  );
+                })}
                 {groups.size === 0 && (
                   <p
                     role="status"

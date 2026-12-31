@@ -19,11 +19,13 @@ import type { WorkbenchChecks } from './useWorkbenchChecks';
 import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { ReviewPromptRequest } from './reviewRouting';
+import type { SourceStories } from './useSourceStories';
 
 type QuestionIdentity = Pick<WorkbenchBusinessQuestion, 'id' | 'fingerprint'>;
 
 export function useWorkbenchDiscussions({
   surfaces,
+  sources,
   state,
   refreshProjection,
   modeling,
@@ -35,6 +37,7 @@ export function useWorkbenchDiscussions({
   health,
 }: {
   surfaces: EditorSurfaces;
+  sources: SourceStories;
   state: EditorSessionState;
   refreshProjection: () => Promise<void>;
   modeling: EditorModeling;
@@ -291,7 +294,16 @@ export function useWorkbenchDiscussions({
     followUpBusinessQuestion,
     openBusinessQuestion: (identity: QuestionIdentity, answerId?: string) => {
       const item = currentQuestion(identity);
-      return !!item && discussions.start(item, answerId);
+      if (!item || !discussions.start(item, answerId)) return false;
+      // Focus the reviewed request before the dialog can authorize a turn.
+      // Approval still requires the same selection and persisted revision.
+      const location = questionLocation(item, true);
+      if (
+        location &&
+        !sources.open(location.flowId, undefined, location.stepKey)
+      )
+        playback.locate(location);
+      return true;
     },
     recordBusinessAnswer: (identity: QuestionIdentity, text: string) => {
       const item = currentQuestion(identity);

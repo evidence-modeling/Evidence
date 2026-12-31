@@ -39,17 +39,18 @@ Use the procurement model to inspect the published expectations. For the full ap
 
 ### Step 1: Verify the Publication
 
-Run the installed CLI from the procurement model’s workspace root.
+To reproduce the original publication, use the pinned CLI on that revision. These commands use the current CLI. If the procurement model uses an older format, start with `evidence migrate --dry-run` in a [working copy](./examples#sample-migration), resolve blockers and migrate first. From the current-format workspace root, run:
 
 ```sh
 evidence check
+evidence story verify direct-order
 evidence export --verify
 evidence inspect-plan --flow direct-order --summary
 evidence context 'direct-order#sign' --flow direct-order --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-Follow `.evidence/INDEX.md` to the published contract. For offline browsing, run `evidence export --docs` and open `.evidence/delivery/docs/index.html`. If you are migrating an older checkout, [rebuild the publication](../reference/workspace-layout#migrate-an-existing-workspace) before checking it.
+`story verify` checks the direct-order example in the model. `export --verify` checks the publication. Neither contacts the test service. Follow `.evidence/INDEX.md` to the contract. For offline browsing, run `evidence export --docs` and open `.evidence/delivery/docs/index.html`. See [workspace migration](../reference/workspace-layout#migrate-an-existing-workspace) to rebuild older outputs.
 
 ### Step 2: Read the Two Signing Cases
 
@@ -67,7 +68,7 @@ evidence test --target "$TEST_URL" --auth-profiles "$AUTH_PROFILES" --rule input
 
 The attempt to supply `total_amount_minor` must return `422` and problem type `https://evidence.local/problems/input.forbiddenField`. If the service returns `201`, give the implementer the failing occurrence, the operation’s `contract.forbiddenFields`, and the `forbidden-field-accepted` entry in `.evidence/delivery/implementation/triage.json`. The shared `protocol.json` describes checking roles before validating fields. The [Bruno handoff](../how-to/ai-coding-workflow) shows how to replay a mapped request prefix and follow its negative case.
 
-In the desktop Engineering Lens (`Shift+D`), select the matching story step and open its chain debugger. Use the test backend and run the prerequisites, then select the negative case to inspect the response.
+In **故事导航**, choose the direct-order story and press `Shift+D`. Open **查看依据** on the signing card to check expectations. Open the chain debugger, confirm it targets the test backend, run the prerequisites and select the negative case to inspect the actual response.
 
 ### Step 4: Replay the Full Plan and Verify Export Integrity
 

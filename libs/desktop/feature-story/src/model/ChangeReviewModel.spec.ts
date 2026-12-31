@@ -1,10 +1,15 @@
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
 import {
+  applyStoryCatalog,
   applyStorySources,
   storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  catalogIds,
+  createCatalogModel,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import { describe, expect, it } from 'vitest';
 import { reviewModelChanges } from './ChangeReviewModel';
 import { reviewRehearsals } from './ChangeReviewRehearsal';
@@ -68,6 +73,45 @@ describe('change review across model snapshots', () => {
       'rule.contract-total',
       before.stories[0]!.steps[0]!.workObjectRef,
       'payment',
+    ]);
+  });
+
+  it('attributes changes in inline operations only to the authored story', () => {
+    const revision = (activity: string) => {
+      const model = createCatalogModel();
+      applyStoryCatalog(model, [
+        {
+          type: 'story',
+          id: 'publish',
+          title: '登记出版单位',
+          inputs: {},
+          scenes: [
+            {
+              id: 'registration',
+              title: '登记',
+              steps: [
+                { kind: 'narrative', id: 'note', text: '准备资料' },
+                {
+                  kind: 'operation',
+                  id: 'add',
+                  actorRef: catalogIds.ops,
+                  activity,
+                  objectRef: catalogIds.publisher,
+                  operation: { action: 'create' },
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      return model;
+    };
+    const before = revision('添加出版社');
+    const after = revision('登记出版社');
+    const impact = reviewModelChanges(before, after);
+    expect(impact).toMatchObject([{ id: 'publish', change: 'modified' }]);
+    expect(reviewRehearsals(before, after, impact, undefined)).toMatchObject([
+      { id: 'publish' },
     ]);
   });
 

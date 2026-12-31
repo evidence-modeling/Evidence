@@ -4,9 +4,12 @@ import {
   openApiOperationPointer,
   type OperationUse,
 } from '@evidence/api/delivery';
-import { rehearseStory, type StoryRehearsal } from '@evidence/fulfillment';
+import { rehearsePlan, type StoryRehearsal } from '@evidence/fulfillment';
 import {
+  authoredStories,
+  occurrenceScene,
   projectModelStories,
+  type StoryExecutionPlan,
   storyExecutionPlans,
   storySources,
   type FlowReadinessInput,
@@ -15,15 +18,17 @@ import {
 import {
   canonicalStepRef,
   compactCanonicalJson,
-  type BusinessStory,
+  storyOperation,
+  type Story,
+  type StoryOperation,
   type DomainModelDocument,
   type DomainStory,
   type FulfillmentStory,
 } from '@evidence/schema';
+import { storyReplayPolicy } from './simulationReadPolicy.js';
 import { renderStoryReport } from './storyReporter.js';
 
 type SystemStory = DomainStory | FulfillmentStory;
-type Source = BusinessStory | SystemStory;
 type Step = SystemStory['steps'][number];
 
 export interface StoryOperationBinding {
@@ -39,7 +44,7 @@ interface StepDetail {
   storyId: string;
   sourceStepId: string;
   sourceRef?: string;
-  operation: Step['operation'];
+  operation: StoryOperation;
   activity: string;
   narration?: string;
   actorLabel: string;
@@ -48,6 +53,9 @@ interface StepDetail {
 }
 
 interface Replay extends Omit<StoryRehearsal, 'steps'> {
+  contextLabel?: string;
+  /** Flatten nested references only for reading; the source scenes stay intact. */
+  timeline?: { id: string; sectionId: string; title: string; text?: string }[];
   steps: (Partial<StepDetail> & {
     sceneId: string;
     stepId: string;
@@ -60,26 +68,13 @@ interface Replay extends Omit<StoryRehearsal, 'steps'> {
 interface StoryReports {
   kind: 'StoryReports';
   source: { modelId: string; modelDigest: string };
-  businessStories: (BusinessStory & {
-    draft: boolean;
-    replay?: Replay;
-    readiness?: FlowReadinessInput;
-  })[];
-  systemStories: ((
-    | Omit<DomainStory, 'steps'>
-    | Omit<FulfillmentStory, 'steps'>
-  ) & {
-    contextLabel: string;
-    steps: (Step & StepDetail & { bindings: StoryOperationBinding[] })[];
-    replay: Replay;
-    readiness?: FlowReadinessInput;
-  })[];
+  stories: StoryReport[];
 }
-
-export type StoryReport = (
-  | StoryReports['businessStories']
-  | StoryReports['systemStories']
-)[number];
+export type StoryReport = Story & {
+  draft: boolean;
+  replay: Replay;
+  readiness?: FlowReadinessInput;
+};
 
 function operationBindings(delivery: DeliveryBundle) {
   const rels = operationRelsOf(delivery);
@@ -104,7 +99,7 @@ export function projectStoryReports(
   model: DomainModelDocument,
   delivery: DeliveryBundle,
   readiness: readonly FlowReadinessInput[] = [],
-  selection?: { targetFlow?: string; detailedReplay?: boolean },
+  selection?: { targetFlow?: string },
   execution?: StoryExecutionInputs,
 ): StoryReports {
   const set = storySources(model);
@@ -112,29 +107,16 @@ export function projectStoryReports(
   const byId = new Map<string, SystemStory>(systems.map((s) => [s.id, s]));
   const plans = new Map(
     storyExecutionPlans(model, set)
-      .filter((p) => p.authored)
+      .filter(
+        (p) =>
+          p.authored &&
+          (selection?.targetFlow === undefined ||
+            p.storyId === selection.targetFlow),
+      )
       .map((p) => [p.storyId, p]),
   );
-  const selected = (story: Source) =>
-    plans.has(story.id) &&
-    (selection?.targetFlow === undefined || selection.targetFlow === story.id);
-  const business = set.businessStories.filter(selected);
-  const engineering = systems.filter(selected);
-  const bindings =
-    engineering.length || (selection?.detailedReplay && business.length)
-      ? operationBindings(delivery)
-      : undefined;
-  const readRoles = new Map<string, readonly string[]>();
-  for (const route of delivery.routes) {
-    if (route.method !== 'GET') continue;
-    for (const use of route.operationUses ?? []) {
-      if (use.origin === 'explicit')
-        readRoles.set(
-          canonicalStepRef(use.storyId, use.stepId),
-          route.allowedPartyRoleRefs,
-        );
-    }
-  }
+  const bindings = operationBindings(delivery);
+  const policy = storyReplayPolicy(() => delivery);
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   const label = (id: string) => entities.get(id)?.label ?? id;
   const describe = (storyId: string, step: Step) => {
@@ -142,7 +124,7 @@ export function projectStoryReports(
     return {
       storyId,
       sourceStepId: step.id,
-      operation: step.operation,
+      operation: storyOperation(step.operation),
       activity: step.activity,
       ...(step.operation === 'issue' &&
         step.narration && { narration: step.narration }),
@@ -152,57 +134,45 @@ export function projectStoryReports(
     };
   };
   const acceptance = new Map(readiness.map((r) => [r.storyId, r]));
-  const graphStories = new Set(
-    [...business, ...engineering].filter(
-      (s) => plans.get(s.id)?.route === 'graph',
-    ),
+  const issuances = new Set(model.stories.map((story) => story.id));
+  const projected = new Map<string, Map<string, StoryScene>>();
+  const hasReceipts = Array.from(plans.values()).some(
+    (plan) =>
+      plan.route === 'graph' ||
+      plan.occurrences.some((call) => issuances.has(call.storyRef)),
   );
-  const projections = new Map(
-    graphStories.size
-      ? projectModelStories(model, {
-          readiness,
-          targetFlowId: selection?.targetFlow,
-          allFlows: true,
-        }).projections.map((projection) => [projection.flowId, projection])
-      : [],
-  );
-  const replay = (source: Source) => {
-    const graph = graphStories.has(source);
-    const facts = new Map<string, StoryScene>();
-    if (graph) {
-      const projection = projections.get(source.id);
-      for (const scene of projection?.receiptTrace?.prerequisiteScenes ?? [])
+  if (hasReceipts) {
+    const { projections } = projectModelStories(model, {
+      readiness,
+      allFlows: true,
+    });
+    for (const projection of projections) {
+      const facts = new Map<string, StoryScene>();
+      for (const scene of projection.receiptTrace?.prerequisiteScenes ?? [])
         if (scene.stepRef) facts.set(scene.stepRef, scene);
-      for (const scene of projection?.scenes ?? [])
+      for (const scene of projection.scenes)
         if (scene.stepRef) facts.set(scene.stepRef, scene);
+      projected.set(projection.flowId, facts);
     }
+  }
+  const replay = (plan: StoryExecutionPlan): Replay => {
+    const { source } = plan;
+    const graph = plan.route === 'graph';
+    const issued = new Set<string>();
     // A provider or fork prefix can author a different step from the scene template.
     const observed = new Map<string, StepDetail>();
-    let templates: ReadonlyMap<string, string>;
-    const run = rehearseStory(
+    const run = rehearsePlan(
       model,
       {
         storyId: source.id,
         inputs: execution?.storyInputs?.[source.id],
         authorizeEntitlement: execution?.authorizeEntitlement,
-        onPrepared: graph
-          ? undefined
-          : (_, ids) => {
-              templates = ids;
-            },
-        canRead: graph
-          ? undefined
-          : ({ scene, step }) => {
-              const id = templates.get(scene.story.id) ?? scene.story.id;
-              const roles = readRoles.get(canonicalStepRef(id, step.id));
-              return (
-                !!roles && (!roles.length || roles.includes(step.actorRef))
-              );
-            },
-        useActorSlots: !graph,
+        ...policy(plan),
         onStep: graph
           ? undefined
           : ({ scene, step }, _result, { issue, storyId }) => {
+              if (step.operation === 'issue' && _result && 'id' in _result)
+                issued.add(canonicalStepRef(scene.id, step.id));
               const detail: StepDetail = describe(
                 issue?.step.storyId ?? storyId,
                 step,
@@ -215,17 +185,81 @@ export function projectStoryReports(
             },
       },
       set,
+      plan,
     );
     const scenes = new Map(
       source.type === 'business_story'
         ? source.scenes.map((scene) => [scene.id, scene])
         : [],
     );
+    // Materialized calls use the receipt facts for their own lineage. Remap
+    // links and ordinals inside that call, even when two calls share a template.
+    const facts = graph
+      ? projected.get(source.id)
+      : new Map<string, StoryScene>();
+    if (!graph && facts && source.type === 'business_story') {
+      const root = source.assembly?.rootStoryRef;
+      const bound =
+        root && plan.occurrences.find((o) => o.storyRef === root)?.sceneId;
+      const groups = new Map<
+        string,
+        Map<string, { ref: string; sequence: number; scene: StoryScene }>
+      >();
+      for (const [i, { sceneId, stepId }] of run.steps.entries()) {
+        const ref = canonicalStepRef(sceneId, stepId);
+        const op = observed.get(ref);
+        if (op?.operation.action !== 'create' || !issued.has(ref)) continue;
+        const call = scenes.get(sceneId);
+        if (
+          !call ||
+          call.kind !== 'fulfillment' ||
+          Object.keys(call.bindings).length
+        )
+          continue;
+        const projection = projected.get(
+          sceneId === bound ? source.id : call.storyRef,
+        );
+        const original =
+          op.sourceRef ?? canonicalStepRef(op.storyId, op.sourceStepId);
+        const scene = projection?.get(original);
+        if (
+          !scene ||
+          scene.storyId !== op.storyId ||
+          scene.stepId !== op.sourceStepId
+        )
+          continue;
+        const group = groups.get(sceneId) ?? new Map();
+        group.set(original, { ref, sequence: i + 1, scene });
+        groups.set(sceneId, group);
+      }
+      for (const group of groups.values()) {
+        const indices = new Map(
+          Array.from(group.values(), (v) => [v.scene.stepIndex, v]),
+        );
+        for (const op of group.values())
+          facts.set(op.ref, occurrenceScene(op.scene, op, indices, group));
+      }
+    }
     return {
       ...run,
+      ...(source.type === 'business_story'
+        ? {
+            timeline: source.scenes.map((scene) => ({
+              id:
+                scene.kind === 'narrative' || !graph
+                  ? scene.id
+                  : scene.kind === 'domain'
+                    ? scene.storyRef
+                    : source.id,
+              sectionId: scene.sectionId,
+              title: scene.title,
+              ...(scene.kind === 'narrative' && { text: scene.text }),
+            })),
+          }
+        : { contextLabel: label(source.contextRef) }),
       steps: run.steps.map(({ sceneId, stepId }) => {
         const ref = canonicalStepRef(sceneId, stepId);
-        const receipt = facts.get(ref);
+        const receipt = facts?.get(ref);
         const scene = scenes.get(sceneId);
         const storyId =
           receipt?.storyId ??
@@ -238,9 +272,9 @@ export function projectStoryReports(
           if (step) detail = describe(storyId, step);
         }
         let links: StoryOperationBinding[] | undefined;
-        if (selection?.detailedReplay && detail) {
+        if (detail) {
           links =
-            bindings!.get(
+            bindings.get(
               canonicalStepRef(detail.storyId, detail.sourceStepId),
             ) ?? [];
           // A template lists all uses; an invocation must not borrow a sibling's binding.
@@ -267,28 +301,17 @@ export function projectStoryReports(
   return {
     kind: 'StoryReports' as const,
     source: { modelId: delivery.modelId, modelDigest: delivery.digests.model },
-    businessStories: business.map((story) => {
-      const draft = plans.get(story.id)!.narrativeOnly;
-      return {
-        ...story,
-        draft,
-        ...(draft && !selection?.detailedReplay
-          ? {}
-          : { replay: replay(story) }),
-        readiness: acceptance.get(story.id),
-      };
-    }),
-    systemStories: engineering.map((story) => ({
-      ...story,
-      contextLabel: label(story.contextRef),
-      steps: story.steps.map((step) => ({
-        ...describe(story.id, step),
-        ...step,
-        bindings: bindings!.get(canonicalStepRef(story.id, step.id)) ?? [],
-      })),
-      replay: replay(story),
-      readiness: acceptance.get(story.id),
-    })),
+    stories: authoredStories(model)
+      .filter((story) => plans.has(story.id))
+      .map((story) => {
+        const plan = plans.get(story.id)!;
+        return {
+          ...story,
+          draft: plan.narrativeOnly,
+          replay: replay(plan),
+          readiness: acceptance.get(story.id),
+        };
+      }),
   };
 }
 
@@ -311,20 +334,6 @@ export function publishStoryReports(
   };
 }
 
-export function renderStoryReports({
-  businessStories,
-  systemStories,
-}: StoryReports) {
-  return {
-    'story.md':
-      renderStoryReport(businessStories, {
-        markdown: true,
-        publication: 'business',
-      }) + '\n',
-    'system.md':
-      renderStoryReport(systemStories, {
-        markdown: true,
-        publication: 'system',
-      }) + '\n',
-  };
+export function renderStoryReports({ stories }: StoryReports) {
+  return { 'story.md': renderStoryReport(stories, { markdown: true }) + '\n' };
 }

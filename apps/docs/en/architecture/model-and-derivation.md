@@ -64,7 +64,7 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 </div>
 
 1. **Source material and confirmation**
-   - The modeling agent drafts business and system stories from contracts or blueprints. It asks the user for missing facts and records pending assumptions separately from confirmed facts. Guides convey methods, not write or approval authority.
+   - The modeling agent drafts stories from contracts or blueprints, grouping prose, operations and calls to other stories into scenes. It asks the user for missing facts and records pending assumptions separately from confirmed facts. Guides convey methods, not write or approval authority.
 2. **Read-only graph and guarded mutators**
    - Core's `createDomainGraph` indexes entities, `FulfillmentPair`s, and relationships; private mutators in `evidence-model-session` run against Immer drafts with business guards (rejecting self-references, dangling derivation target removals, or invalid `plays_role` directions).
 3. **Unified Operators & `ModelSession` (`evidence-model-session`)**
@@ -76,6 +76,8 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 Evidence Modeling Language (EML) describes one edit, not a second model source file. `@evidence/language` parses text into an AST with source ranges or returns diagnostics. It does not depend on the domain model. `@evidence/compiler` resolves references against a read-only snapshot and uses `@evidence/model-core` and `@evidence/schema` to produce an ordered change plan. Compilation errors return diagnostics without editing the model. Both libraries carry `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
 
 `@evidence/model-core/change-plan` defines the plan types. `dispatch` plans manual commands. EML and direct callers can build plans through `@evidence/model-core/planning`. `ModelSession` checks the baseline and permissions, executes the whole plan on an isolated draft, maintains derived stories and review state, then validates the final model. A failed step never commits a partial change. The session does not depend on the compiler.
+
+In EML, `Story` starts a story. `Narrate`, `Create`, `Read`, `Update`, `Delete` and `Call` populate the scenes. The target determines whether creation means a new resource or issuing evidence. Execution projections retain each occurrence. Edit the source for shared changes and use `overrides` for one call. See [modeling tools](../reference/mcp-tools).
 
 The desktop editor can adopt manual changes before its queue saves them asynchronously. Workbench previews never write to disk. On submission the host checks actual impact and approvals, saves under the writer lease and verifies the outcome before adopting the candidate. Pi calls the runtime port directly, and `@evidence/mcp/modeling` exposes the same contract externally. External tools cannot grant themselves permissions or approve proposals.
 
@@ -111,8 +113,8 @@ pnpm nx test evidence-cel
 
 pnpm nx build cli
 pnpm evidence check --workspace ./my-workspace --json
-pnpm evidence story --workspace ./my-workspace
-pnpm evidence story --system --workspace ./my-workspace
+pnpm evidence story list --workspace ./my-workspace --json
+pnpm evidence story verify --workspace ./my-workspace
 ```
 
 > Related: [The Three Independent Gates](/en/concepts/three-gates) · [Server-Side CEL & Capabilities](/en/how-to/cel-derivation)

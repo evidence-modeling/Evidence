@@ -101,7 +101,8 @@ void updateModelName(process.cwd(), 'Commodity Order v2');
 ### 3.3 工作区配置与查询操作
 
 - **共享配置（`.evidence/config.json`）**：`DEFAULT_WORKSPACE_CONFIG`、`WORKSPACE_ACCEPTANCE_LIMITS`（`timeoutMs`: `500..120000`、`concurrency`: `1..32`）、`parseWorkspaceConfig`、`readWorkspaceConfig`、`resolveWorkspaceConfig`、`writeWorkspaceConfig`；类型含 `WorkspaceConfig`、`ResolvedWorkspaceConfig`、`WorkspaceDeliveryConfig`、`WorkspaceAcceptanceConfig`。
-- **查询操作**作为领域或履约系统故事中的 `read` 或 `list` 步骤保存，随 `domain-stories/` 和 `fulfillment-stories/` 读取、写入和监听。旧的 `read-stories/` 不参与源文件同步；其中的源 JSON 会触发诊断。见[磁盘适配器](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-io/src/adapters/diskAdapter.ts)。
+- **故事源**：读取、写入和监听使用 `.evidence/model/stories/story--<slug>.json`，`model.json` 必须声明 `storyFormat: 2`。单项与集合查询都是 `read` 操作，通过 `cardinality` 区分，不另存查询源文件。
+- **迁移**：`migrateModelDirectory(modelDir, { dryRun: true })` 预览转换，`modelDir` 指向 `.evidence/model/`。宿主负责取得写租约。实际迁移可传 `regenerate` 回调重新生成交付物，失败时尝试回退模型。`{ rollback: true }` 按备份和完整模型摘要恢复旧源，不恢复交付物。一般工作区用 [CLI 迁移](../reference/workspace-layout#迁移已有工作区)，由 CLI 管理租约和重新发布。
 
 ### 3.4 受管工作流同步
 

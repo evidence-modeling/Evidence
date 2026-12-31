@@ -16,24 +16,24 @@ covers:
 
 1. 安装并启动桌面端。[安装与环境准备](./installation)
 2. 在首页展开「业务模板」，在「商品询价采购」卡片中点「用模板新建项目」，选择保存位置并创建项目。已有项目时，点击「打开本地项目」（`Cmd/Ctrl+O`），选择包含 `.evidence/` 的目录。
-3. 业务视角只列业务故事。选中一句话，点「查看依据」核对谁申请付款、谁确认付款。按 `Shift+D` 切到工程视角，查看独立的领域或履约系统故事，核对哪一步签发或读取回执。[逐句核对与回放](../how-to/story-and-whatif)
+3. 从「故事导航」选一条故事。点「验证流程」查看模型模拟执行了几步。选中付款操作卡，点「查看依据」核对谁申请、谁确认，以及截至该步的结果。按 `Shift+D` 在同一步核对接口和字段。例子写错时点「这里不对」；要试另一种走法，点「还有其他情况」。[逐步验证与纠正](../how-to/story-and-whatif)
 4. 按 `Cmd/Ctrl+E` 打开交付中心，查看模型检查结果与投影后的 OpenAPI 操作。[建立自己的模型](./first-model)
 
 ## 检查并导出已有工作区
 
-打开终端，进入包含 `.evidence/model/` 的工作区根目录，例如刚保存的项目，再运行已安装的 CLI。
+打开终端，进入包含 `.evidence/model/` 的工作区根目录，例如刚保存的项目。若使用旧版案例，先按[迁移说明](./examples#sample-migration)处理工作副本。
 
 ```sh
 evidence --version
 evidence check
-evidence story
-evidence story --system
+evidence story list
+evidence story verify
 evidence export
 evidence export --verify
 ```
 
 - `check` 检查模型结构与规则。
-- `story` 只列业务故事。`story --system` 查看系统故事和操作绑定。两者都可用 `--flow <id>` 选中对应类别的故事。
+- `story list` 查看所有故事。用 `story show <id>` 查看一条故事，用 `story verify <id>` 离线验证；省略验证命令的 ID 就检查全部故事。没有故事、仅有叙述或有故事未通过时，验证命令返回非零退出码。它不会请求服务。
 - `export` 写入发布契约和验收计划。`export --verify` 逐字节核对已发布文件。
 
 从 `.evidence/INDEX.md` 查看产物索引。接口契约在 `.evidence/delivery/release/openapi.json`，HTTP 验收计划在 `.evidence/acceptance/evidence-acceptance.json`。用 `evidence inspect-plan --summary` 查看流程、步骤和检查数量。标准导出不含 Scalar 或 Bruno；如需这些工具，见[导出选项](../reference/cli#export)。

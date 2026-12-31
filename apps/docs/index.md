@@ -34,7 +34,7 @@ features:
     details: 金额、期限与跨期引用核算由服务端 CEL 规则或领域/第三方能力输出求值；导出 OpenAPI 时自动剥离入参并用 HTTP 422 负向用例验证。
     link: /how-to/cel-derivation
   - title: 故事回放与 What-If 异常推演
-    details: 逐句核对业务故事的依据，切到工程视角查看领域和履约系统故事的操作绑定。离线回放示例，推演缺少凭证或超时的影响。
+    details: 从故事导航选择故事，验证整条流程或查看某一步的依据。比较缺少凭证、超时等情况，再对运行中的服务单独验收。
     link: /how-to/story-and-whatif
   - title: OpenAPI 3.1 与切片化黑盒验收
     details: 导出 HAL OpenAPI 3.1、能力卡、实现任务和验收计划。用 oasdiff 查兼容性，用 HTTP 验收测试部署上的服务。
@@ -71,8 +71,8 @@ import DemoFilm from './.vitepress/theme/DemoFilm.vue'
 ```sh
 evidence --version
 evidence check
-evidence story
-evidence story --system
+evidence story list
+evidence story verify
 evidence export
 evidence export --verify
 ```

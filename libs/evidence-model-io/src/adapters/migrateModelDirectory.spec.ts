@@ -10,7 +10,11 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { serializeDomainModel, storySources } from '@evidence/model-core';
+import {
+  serializeDomainModel,
+  storyCompositions,
+  storySources,
+} from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   commitModelDirectory,
@@ -143,6 +147,165 @@ it('keeps the legacy reader explicit, previews without writes and restores the b
   expect(await readFile(join(root, 'generated/keep.json'), 'utf8')).toBe(
     'unmanaged',
   );
+});
+
+async function writeHistoricalSources() {
+  await rm(join(root, legacyPayment));
+  await rm(join(root, legacyReview));
+  const story = createRehearsablePaymentModel().stories[0]!;
+  const sign = story.steps[0]!;
+  const confirm = story.steps[2]!;
+  const branch = {
+    ...story,
+    id: 'late',
+    kind: 'breach_branch',
+    forkedFrom: { storyId: story.id, stepId: 'request', reason: '付款超时' },
+    steps: [
+      {
+        ...confirm,
+        id: 'late-confirm',
+        sequence: 1,
+        basedOn: ['payment#request'],
+      },
+    ],
+  };
+  const receipt = {
+    ...story,
+    id: 'receipt',
+    prerequisites: [{ storyId: story.id, alias: 'first' }],
+    steps: [{ ...confirm, sequence: 1, basedOn: ['first#request'] }],
+  };
+  const journey = {
+    type: 'journey',
+    id: 'review',
+    title: '付款记录',
+    rootStoryId: receipt.id,
+    prerequisiteBindings: [
+      {
+        targetRef: 'first',
+        providerStoryId: story.id,
+        stepId: 'request',
+        instanceOverrides: { label: '第一次付款' },
+      },
+    ],
+  };
+  const query = {
+    type: 'read_story',
+    id: 'read.payments',
+    title: '查阅付款',
+    origin: 'ai_derived',
+    primaryContextRef: story.primaryContextRef,
+    prerequisites: [{ storyId: journey.id }],
+    steps: [
+      {
+        id: 'get-1',
+        sequence: 1,
+        actorRef: sign.actorRef,
+        readKind: 'contextual_collection',
+        targetEntityRef: sign.workObjectRef,
+      },
+    ],
+  };
+  for (const [file, source] of Object.entries({
+    // The existing filename is the *journey's* canonical destination.
+    [review]: story,
+    'stories/branch.json': branch,
+    'stories/custom/receipt.json': receipt,
+    'read-stories/query.json': query,
+    'journeys/payment.json': journey,
+  })) {
+    const path = join(root, file);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, `  ${JSON.stringify(source)}\r\n`);
+  }
+  return { story, branch, receipt, query, journey };
+}
+
+it('converts independent step, query and journey files without changing IDs, bindings or existing path owners', async () => {
+  const { story, branch, receipt, query, journey } =
+    await writeHistoricalSources();
+  const before = await readModelRootBytes(root);
+  expect((await readModelDirectory(root)).issues).toContainEqual(
+    expect.objectContaining({ code: 'story.format' }),
+  );
+  const preview = await migrateModelDirectory(root, { dryRun: true });
+  expect(preview).toMatchObject({ status: 'preview', issues: [] });
+  expect(preview.stories.sort()).toEqual(
+    [story.id, branch.id, receipt.id, query.id, journey.id].sort(),
+  );
+  expect(await readModelRootBytes(root)).toEqual(before);
+  const result = await migrateModelDirectory(root);
+  expect(result).toMatchObject({ status: 'migrated', issues: [] });
+  const { document, issues, files } = await readModelDirectory(root);
+  expect(issues).toEqual([]);
+  expect(document.stories).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining(story),
+      expect.objectContaining(branch),
+      expect.objectContaining(receipt),
+    ]),
+  );
+  expect(document.readStories).toMatchObject([query]);
+  expect(storyCompositions(document)).toEqual([
+    { ...journey, roleBindings: [] },
+  ]);
+  expect(
+    files.some(({ path }) => /^(read-stories|journeys)\//.test(path)),
+  ).toBe(false);
+  expect(JSON.parse(await readFile(join(root, review), 'utf8'))).toMatchObject({
+    id: story.id,
+    scenes: [{ steps: story.steps.map(({ id }) => ({ id })) }],
+  });
+  expect(await migrateModelDirectory(root, { rollback: true })).toMatchObject({
+    status: 'rolled_back',
+    issues: [],
+  });
+  expect(await readModelRootBytes(root)).toEqual(before);
+});
+
+it.each([
+  ['read-stories/query.json', { sourceOrder: 1 }],
+  ['read-stories/query.json', { id: 'review' }],
+  ['journeys/payment.json', { rootStoryId: 'unknown' }],
+  ['journeys/payment.json', { status: 'NEEDS_REBIND' }],
+] as const)(
+  'rejects invalid historical source %s: %j',
+  async (file, change) => {
+    const { journey, query } = await writeHistoricalSources();
+    const original = file === 'journeys/payment.json' ? journey : query;
+    await writeFile(
+      join(root, file),
+      JSON.stringify({ ...original, ...change }),
+    );
+    const before = await readModelRootBytes(root);
+    const result = await migrateModelDirectory(root);
+    expect(result.status).toBe('blocked');
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({ path: file }),
+    );
+    expect(result.backup).toBeUndefined();
+    expect(await readModelRootBytes(root)).toEqual(before);
+  },
+);
+
+it('does not infer a format from unversioned scenes or a misfiled journey', async () => {
+  const { journey } = await writeHistoricalSources();
+  const catalog = serializeDomainModel(createRehearsablePaymentModel());
+  const source = catalog.find(({ path }) => path === payment)!;
+  await writeFile(join(root, review), source.content);
+  const misplaced = 'stories/misplaced.json';
+  await writeFile(
+    join(root, misplaced),
+    JSON.stringify({ ...journey, id: 'other' }),
+  );
+  const before = await readModelRootBytes(root);
+  const result = await migrateModelDirectory(root);
+  expect(result.status).toBe('blocked');
+  for (const path of [review, misplaced])
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({ path, code: 'story.shape' }),
+    );
+  expect(await readModelRootBytes(root)).toEqual(before);
 });
 
 it('rolls back a failed delivery and allows retry without replacing the immutable backup', async () => {

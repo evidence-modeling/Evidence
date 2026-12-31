@@ -44,7 +44,7 @@ it('EX09 defers and records an unresolved business answer, then checks it in a s
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
   await openProcurementReview();
-  await screen.findByRole('navigation', { name: '业务故事' });
+  await screen.findByRole('navigation', { name: '故事导航' });
   fireEvent.click(screen.getByRole('button', { name: '完整清单' }));
   const questionText = '「交付请求」超过约定期限仍未履行时，双方如何处理？';
   const row = async () => {
@@ -438,7 +438,7 @@ it('EX12 moves a real gap to preflight, retaining historical text without applyi
   render(<EditorScreen rootPath={workspace} />);
   await openProcurementReview();
   const navigation = within(
-    await screen.findByRole('navigation', { name: '业务故事' }),
+    await screen.findByRole('navigation', { name: '故事导航' }),
   );
   expect(navigation.queryByRole('treeitem', { name: /采购履约流/ })).toBeNull();
   fireEvent.click(await navigation.findByRole('button', { name: '完整清单' }));

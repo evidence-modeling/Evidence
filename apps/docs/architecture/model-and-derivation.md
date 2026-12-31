@@ -64,7 +64,7 @@ import { withBase } from 'vitepress'
 </div>
 
 1. **直读材料与人工确认**
-   - 建模 Agent 根据协议或蓝图起草业务故事和系统故事。缺失的事实须向用户核实；待确认的假设与已确认的事实分开记录。建模指南提供方法，不授予写入或审批权限。
+   - 建模 Agent 根据协议或蓝图起草故事，按幕组织叙述、操作和对其他故事的引用。缺失的事实须向用户核实；待确认的假设与已确认的事实分开记录。建模指南提供方法，不授予写入或审批权限。
 2. **只读图谱与受控变更**
    - 内核的 `createDomainGraph` 构建实体索引、履约对（`FulfillmentPair`）与关系拓扑；`evidence-model-session` 的私有变更函数在 Immer 草稿上执行原地变更并校验业务守卫（例如禁止自引用关系、禁止删除仍被派生规则引用的目标属性、`plays_role` 方向检验）。
 3. **统一算子契约与 `ModelSession`（`evidence-model-session`）**
@@ -76,6 +76,8 @@ import { withBase } from 'vitepress'
 EML（Evidence Modeling Language）表达一次编辑，不是第二份模型源文件。`@evidence/language` 只做解析，返回带源码范围的 AST 或诊断，不依赖领域模型。`@evidence/compiler` 结合只读快照解析引用，复用 `@evidence/model-core` 和 `@evidence/schema` 产出有序变更计划；编译失败只返回诊断，不改模型。两库都标记为 `type:lib`、`layer:domain`、`platform:universal`、`scope:model`。
 
 `@evidence/model-core/change-plan` 定义变更计划。手工算子由 `dispatch` 规划，EML 和直接建模可通过 `@evidence/model-core/planning` 生成计划。`ModelSession` 核对基线和权限，在隔离草稿中执行整份计划，维护派生故事和审阅状态，再校验最终模型。任一步失败都不会提交部分结果。会话不依赖编译器。
+
+EML 用 `Story` 建立故事，`Narrate`、`Create`、`Read`、`Update`、`Delete` 和 `Call` 写入各幕。编译后由目标对象决定创建资源还是签发凭证。执行投影保留每次调用的身份；修订共享内容时编辑原故事，只改某次调用时用 `overrides`。详见[建模工具](../reference/mcp-tools)。
 
 桌面编辑器可先采纳手工变更，再由队列异步保存。工作台预览不写盘，提交时由宿主核对实际影响和审批，在写租约内保存并核实结果后才采纳候选模型。Pi 直接调用运行时端口，`@evidence/mcp/modeling` 对外提供同一契约。外部工具不能自行授予权限或批准提案。
 
@@ -112,8 +114,8 @@ pnpm nx test evidence-cel
 # 用已有模型运行静态门禁与离线故事推演
 pnpm nx build cli
 pnpm evidence check --workspace ./my-workspace --json
-pnpm evidence story --workspace ./my-workspace
-pnpm evidence story --system --workspace ./my-workspace
+pnpm evidence story list --workspace ./my-workspace --json
+pnpm evidence story verify --workspace ./my-workspace
 ```
 
 > 参考关联：[三道独立关卡](/concepts/three-gates) · [锁定 CEL 派生与能力输出](/how-to/cel-derivation)

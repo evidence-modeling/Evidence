@@ -1,6 +1,9 @@
 export type { RemovalDecision } from '@evidence/api';
 export { scaffoldWorkspace } from './scaffoldWorkspace.js';
-export { simulationReadPolicy } from './simulationReadPolicy.js';
+export {
+  simulationReadPolicy,
+  storyReplayPolicy,
+} from './simulationReadPolicy.js';
 export { rebuildMarkdown } from './publishedMarkdown.js';
 export { readDevelopmentSummary, startWorkspaceMock } from './development.js';
 export {

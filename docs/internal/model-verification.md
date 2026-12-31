@@ -1,25 +1,45 @@
 # 模型性能与不变量验证
 
-最近一次全仓验证覆盖 31 个 Nx 项目，2,973 项测试通过。TypeScript、lint、Knip、文档检查和 13 个样例的交付产物逐字节校验通过。栏目订阅与多渠道零售另通过 310 条严格 HTTP 存根验收流，覆盖 4,690 个步骤，全部执行。
+## 当前故事格式的核对方法
+
+在工作区副本中核对，不要对锁定版本的原案例重写发布物。旧模型先运行 `evidence migrate --dry-run --json`。核对 `files`、`stories`、`rules`、`cases` 和 `references`；遇到 `blocked`，按 `issues` 修复后重新预览。只有 `preview` 才需要运行 `evidence migrate`。`current` 表示已是当前格式。需要恢复时，`evidence migrate --rollback` 会先核对备份和迁移后模型摘要，不覆盖后续编辑，也不恢复旧发布物。
+
+迁移后核对 `.evidence/model/model.json` 中的 `storyFormat: 2` 和 `stories/story--<slug>.json` 中的故事 ID、幕顺序、步骤 ID、输入绑定与重复调用。规则反例仍应指向原步骤，假设和争议仍应指向原故事或原步骤。以实际列表中的 ID 设置 `STORY_ID`，不要从文件名推断。
+
+```sh
+evidence check
+evidence story list --json
+evidence story show "$STORY_ID" --json
+evidence story verify "$STORY_ID"
+evidence export --verify
+```
+
+`show` 返回数组，`scenes[].steps[]` 是原稿；`replay.steps[].ref` 标识一次执行，可用于 `evidence story simulate "$STORY_ID" --step "$STEP_REF" --json`。纯叙述不会产生请求，也不能作为验证通过的证据。发布目录 `.evidence/stories/` 的 `stories.json` 在 `stories` 数组中保存报告数据，供 `story.md` 使用。导出核验只检查发布物；服务验收另用测试身份执行 `evidence test --target "$TEST_URL"`。
+
+## 历史验证基线
+
+下列测试数、样例、文件数和性能数据均属于各次记录所用的版本。旧记录里的故事分类、旅程和报告数量不是当前存储或发布约定。
+
+当时的全仓验证覆盖 31 个 Nx 项目，2,973 项测试通过。TypeScript、lint、Knip、文档检查和 13 个样例的交付产物逐字节校验通过。栏目订阅与多渠道零售另通过 310 条严格 HTTP 存根验收流，覆盖 4,690 个步骤，全部执行。
 
 CLI 用 Node.js 22.23.5 打包。七个归档的 SHA-256 均通过，macOS arm64 从本地回环注册表安装的 CLI 通过导出、逐字节核对、契约差异和真实 HTTP 冒烟检查。
 
 ## 复测性能
 
-在仓库根目录构建运行产物。基准从当前目录读取样例和 `dist`，因此同一脚本可以从基线检出目录运行。
+在仓库根目录构建运行产物。当前基准按脚本位置读取各库的 `dist` 和 `libs/evidence-model-core/tests/fixtures/` 中的夹具。比较两个版本时分别构建并运行各自的脚本，先核对输入与输出是否可比。当前默认夹具与下表的历史案例不同。
 
 ```sh
 pnpm exec nx run-many -t build -p evidence-api evidence-acceptance-compiler evidence-delivery-pipeline
-node tools/benchmark-model.mjs
-node tools/benchmark-model.mjs topology
-node tools/benchmark-model.mjs story-prefix
-node tools/benchmark-model.mjs business-negative 128 512 1024 2048 4096
-node tools/benchmark-model.mjs domain-hierarchy
-node tools/benchmark-model.mjs domain-negative
-node tools/benchmark-model.mjs deliverables
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs topology
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs story-prefix
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs business-negative 128 512 1024 2048 4096
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs domain-hierarchy
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs domain-negative
+node libs/evidence-model-core/benchmarks/benchmark-model.mjs deliverables
 ```
 
-基线为 `f9f598f46`。以下为 Apple M6、Node.js v26.13.0 的单进程中位数。
+历史基线为 `f9f598f46`。以下为 Apple M6、Node.js v26.13.0 的单进程中位数。
 样例基准先预热 4 次，再测量 12 次。它分别测量模型读取、校验、FM 检查、API
 构建和验收编译。各样例的五项输出在修改前后得到相同的 SHA-256。
 
@@ -392,9 +412,9 @@ Bruno 请求和索引通过相同的有序流列表生成。每层的编号由�
 不改变引用解析、值校验、依赖检查和错误顺序。语法出错时仍由原有 Zod 路径产生错误，
 也不会附加故事警告。测试组合了错误语法、角色错误和缺失演练时钟，并比对两种入口的错误结果。
 
-只含领域故事的工作区提供了发布门控的反例。旧自动保存忽略领域故事，草稿 CEL 校验也把 `previous` 和合法的聚合子集合判为未知。
-现在领域故事计入发布和验收判断，草稿校验认识领域写入变量以及按实际聚合关系命名的子集合。
-测试验证了只含领域故事的工作区可发布验收套件，未声明变量和未建模的聚合成员仍会阻断草稿。
+只包含资源操作的故事曾暴露发布门控问题。旧自动保存忽略这类故事，草稿 CEL 校验也把 `previous` 和合法的聚合子集合判为未知。
+修复后，资源操作计入发布和验收判断，草稿校验认识领域写入变量以及按实际聚合关系命名的子集合。
+测试验证了只包含这类故事的工作区可发布验收套件，未声明变量和未建模的聚合成员仍会阻断草稿。
 
 ## 模型校验的关系索引
 
@@ -622,7 +642,7 @@ Bruno CLI 4.4.0 在安全模式下分别执行新旧集合中的六条真实 HTT
 
 What-If 的公开上游步列表原先只复制数组，元素仍由试算和调用者共用。把公开步骤的时间改到 2099 年会令试算拒绝运行，公开夹具的值也可以覆盖原始故事输入。两项回归测试在旧实现上失败。现在返回的步骤和夹具均为分离副本，编辑它们不会改变试算的依赖判断或原始输入。
 
-补丁审查原先漏报规则触发器、反例、备注，属性的 `immutable`，以及业务故事的主上下文、前置依赖和输入。领域故事和旅程的变更也没有进入故事差异。现在三类故事参与同一身份比较，各类对象的字段集合均由 TypeScript 对照对应 AST 类型检查是否齐全。对象键顺序不影响规范 JSON 比较，数组仍按位置比较。测试用同一组基数成员的逆序声明复现了旧实现的假阳性，并逐项覆盖原来漏报的字段与故事类型。
+补丁审查原先漏报规则触发器、反例、备注，属性的 `immutable`，以及业务故事的主上下文、前置依赖和输入。领域故事和旅程的变更也没有进入故事差异。该版本将当时的三类故事纳入同一身份比较，各类对象的字段集合均由 TypeScript 对照对应 AST 类型检查是否齐全。对象键顺序不影响规范 JSON 比较，数组仍按位置比较。测试用同一组基数成员的逆序声明复现了旧实现的假阳性，并逐项覆盖原来漏报的字段与故事类型。
 
 属性差异按名称建立索引，并为每个模型只计算一次关键数据账本。索引保留同名时的首条属性，对不同名称仍沿用旧的排序。比较单个对象两侧的属性，从重复搜索改为建立索引和排序后逐项读取。
 

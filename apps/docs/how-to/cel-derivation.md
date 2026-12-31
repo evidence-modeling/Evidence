@@ -41,7 +41,7 @@ covers:
 
 ## 第二步：编写并绑定 CEL 派生规则
 
-在 `commodity-rfp` 的词典里搜索「订单总价」，核对商品订单合同的 `total_amount_minor`、订购数量和每件单价。「问 AI」会准备一个只读问题，发送前可以编辑。若自己的模型仍缺少规则，回到工程视角的字段审阅，发起建模请求并核对变更。
+在 `commodity-rfp` 的词典里搜索「订单总价」，核对商品订单合同的 `total_amount_minor`、订购数量和每件单价。「问 AI」会准备一个只读问题，发送前可以编辑。若自己的模型仍缺少规则，选中相应步骤，在工程视角选「编辑模型」，说明规则并核对变更。
 
 > 「将订单总价绑定到 `quantity * unit_price_minor` 的 CEL 派生规则，并移除与之冲突的输入来源。」
 
@@ -53,7 +53,7 @@ covers:
 
 ### 故事里只填输入，不填计算结果
 
-例如，订单的 `quantity` 是整数，`unitPrice` 和 `total` 都是人民币金额。用 EML 声明 `Derive(order.total, Multiply(order.unitPrice, order.quantity))`，在 `Perform` 中只写 `values: {quantity: 3, unitPrice: CNY(1500)}`。回放算出 4500 分。把数量改成 4 后，回放和验收会改用 6000 分。不要把 `total` 写进 `values`，也不用让 AI 另算一次。
+例如，订单的 `quantity` 是整数，`unitPrice` 和 `total` 都是人民币金额。用 EML 声明 `Derive(order.total, Multiply(order.unitPrice, order.quantity))`，在 `Create` 中只写 `values: {quantity: 3, unitPrice: CNY(1500)}`。回放算出 4500 分。把数量改成 4 后，回放和验收会改用 6000 分。不要把 `total` 写进 `values`，也不用让 AI 另算一次。
 
 - 整数和金额都支持同类型的加减。`Multiply` 可将整数或金额乘以整数。`Divide` 的除数必须是非零整数，整数商向零截断，金额商必须精确到分。若分摊后有余款，应先明确分配规则。
 - `expect` 只用来核对独立预期，例如已核实的历史账单。原输入改为派生字段或上游引用时，标有 `provenance: "simulation"` 的故事或步骤会移除旧输入，不把它固定成预期。未标注的旧样本会保留为断言，已有显式断言不会被覆盖。

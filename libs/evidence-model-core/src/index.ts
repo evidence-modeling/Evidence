@@ -192,6 +192,7 @@ export {
   receiptCalculation,
   receiptFieldValue,
 } from './story/storyDocument.js';
+export { occurrenceScene } from './story/occurrenceScene.js';
 export {
   computeStoryProjectionDiff,
   storyProjectionStepKey,

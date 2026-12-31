@@ -6,7 +6,7 @@ import {
   canonicalStepRef,
   compactCanonicalJson,
   groupDefinedBy,
-  storyOperation,
+  type StoryOperation,
 } from '@evidence/schema';
 import type { StoryReport, StoryOperationBinding } from './storyReferences.js';
 
@@ -15,10 +15,7 @@ const release = posix.relative(storiesDir, releaseDir);
 const actions = {
   create: '创建',
   read: '查看',
-  list: '浏览',
-  issue: '签发',
   update: '修改',
-  replace: '替换',
   delete: '删除',
 };
 function sentence(
@@ -27,15 +24,20 @@ function sentence(
     actorLabel?: string;
     entityLabel?: string;
     activity?: string;
-    operation?: keyof typeof actions;
+    operation?: StoryOperation;
   },
   ref: string,
 ) {
   if (!step.operation) return ref;
+  const { operation } = step;
   const verb =
-    step.activity === step.sourceStepId
-      ? actions[step.operation]
-      : step.activity;
+    step.activity !== step.sourceStepId
+      ? step.activity
+      : operation.action === 'read' && operation.cardinality === 'many'
+        ? '浏览'
+        : operation.action === 'update' && operation.mode === 'full'
+          ? '替换'
+          : actions[operation.action];
   return `${step.actorLabel}${verb}《${step.entityLabel}》`;
 }
 const inline = (value: string) =>
@@ -55,13 +57,10 @@ const markdownText = (value: string) =>
 export function renderStoryReport(
   reports: readonly StoryReport[],
   {
-    publication,
     markdown,
     compact,
     color,
   }: {
-    /** Only the two published Markdown files have separate headings. */
-    publication?: 'business' | 'system';
     markdown: boolean;
     compact?: boolean;
     color?: boolean;
@@ -76,12 +75,7 @@ export function renderStoryReport(
       : color
         ? `\u001b[${level === 2 ? '36' : '1'}m${value}\u001b[0m`
         : value;
-  const title =
-    publication === 'system'
-      ? '系统故事'
-      : publication === 'business'
-        ? '业务故事'
-        : '故事';
+  const title = '故事';
   const lines = [heading(1, title), ''];
   if (!reports.length) lines.push(`当前模型中尚无${title}。`);
   const paragraph = (value: string) => {
@@ -120,30 +114,20 @@ export function renderStoryReport(
   }
   for (const story of reports) {
     const { replay, readiness } = story;
-    const business = story.type === 'business_story';
-    const category =
-      business || !publication
-        ? ''
-        : story.type === 'domain_story'
-          ? '领域故事 · '
-          : '履约故事 · ';
+    const { timeline, contextLabel } = replay;
     const simulation =
-      replay?.provenance === 'simulation' ||
+      replay.provenance === 'simulation' ||
       ('provenance' in story && story.provenance === 'simulation');
     if (markdown) lines.push(`<a id="story-${story.id}"></a>`, '');
     lines.push(
-      heading(
-        2,
-        `${category}${text(story.title)}${simulation ? ' · 含模拟样例' : ''}`,
-      ),
+      heading(2, `${text(story.title)}${simulation ? ' · 含模拟样例' : ''}`),
       '',
       code(story.id),
       '',
     );
     if (!compact && story.description) paragraph(story.description);
-    if (business && story.draft)
-      lines.push('叙事草稿 · 暂无可回放的操作。', '');
-    if (replay && !(business && story.draft)) {
+    if (story.draft) lines.push('叙事草稿 · 暂无可回放的操作。', '');
+    else {
       const states = {
         passed: '通过',
         failed: '未通过',
@@ -164,32 +148,21 @@ export function renderStoryReport(
         );
       lines.push('');
     }
-    if (!business) {
-      lines.push(`上下文：${text(story.contextLabel)}`, '');
-      if (story.type === 'fulfillment_story' && story.forkedFrom) {
-        const { storyId, stepId } = story.forkedFrom;
-        lines.push(`分支起点：${code(canonicalStepRef(storyId, stepId))}`, '');
-      }
-      for (const [i, step] of story.steps.entries()) {
-        lines.push(
-          heading(3, `${i + 1}. ${text(sentence(step, step.id))}`),
-          '',
-          `${code(canonicalStepRef(story.id, step.id))} · ${publication ? step.operation : storyOperation(step.operation).action}`,
-        );
-        renderBindings(step.bindings);
-        lines.push('');
-      }
+    if (contextLabel) lines.push(`上下文：${text(contextLabel)}`, '');
+    if (story.forkedFrom) {
+      const { storyId, stepId } = story.forkedFrom;
+      lines.push(`分支起点：${code(canonicalStepRef(storyId, stepId))}`, '');
     }
-    const steps = replay?.steps ?? [];
+    const steps = replay.steps;
     const occurrences = groupDefinedBy(steps, (step) => step.sceneId);
     // Materialized query prerequisites precede their source invocation. Keep them
     // with that invocation rather than appending them after the final act.
-    if (business) {
-      const sceneIds = new Set(story.scenes.map(({ id }) => id));
-      if (story.assembly) {
-        sceneIds.add(story.id);
-        for (const id of story.assembly.prerequisites ?? []) sceneIds.add(id);
-      }
+    if (timeline) {
+      const sceneIds = new Set(
+        timeline
+          .filter((item) => item.text === undefined)
+          .map((item) => item.id),
+      );
       let pending: typeof steps = [];
       for (const [id, group] of occurrences) {
         if (!sceneIds.has(id)) {
@@ -203,7 +176,7 @@ export function renderStoryReport(
       if (pending.length) occurrences.set(story.id, pending);
     }
     const results = new Map(
-      replay?.results.map((item) => [
+      replay.results.map((item) => [
         canonicalStepRef(item.sceneId, item.stepId),
         item,
       ]),
@@ -222,9 +195,11 @@ export function renderStoryReport(
             ? ` ← ${code(step.sourceRef)}`
             : '';
         lines.push(
-          heading(4, `${++ordinal}. ${text(headline)}`),
+          heading(timeline ? 4 : 3, `${++ordinal}. ${text(headline)}`),
           '',
-          code(ref) + origin,
+          code(ref) +
+            origin +
+            (step.operation ? ' · ' + step.operation.action : ''),
         );
         if (receipt) {
           const { actor, recipient, workObject } = receipt.activity;
@@ -280,27 +255,22 @@ export function renderStoryReport(
             }
           }
         }
-        if (business && step.bindings) renderBindings(step.bindings);
+        if (step.bindings) renderBindings(step.bindings);
         lines.push('');
       }
     };
-    if (business) {
+    if (timeline) {
       let sectionId: string | undefined;
       let act = 0;
-      for (const scene of story.scenes) {
+      for (const scene of timeline) {
         if (sectionId !== scene.sectionId) {
           sectionId = scene.sectionId;
           lines.push(heading(3, `第 ${++act} 幕 · ${text(scene.title)}`), '');
         }
-        if (scene.kind === 'narrative') paragraph(scene.text);
-        else {
-          renderSteps(scene.id);
-          // Graph replay uses the assembly ID for the root and the template ID for prerequisites.
-          if (story.assembly)
-            renderSteps(scene.kind === 'domain' ? scene.storyRef : story.id);
-        }
+        if (scene.text !== undefined) paragraph(scene.text);
+        else renderSteps(scene.id);
       }
-    } else if (steps.length) lines.push(heading(3, '回放实例'), '');
+    }
     for (const id of occurrences.keys()) renderSteps(id);
   }
   return lines.join('\n').trimEnd();

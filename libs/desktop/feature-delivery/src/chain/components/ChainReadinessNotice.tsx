@@ -42,7 +42,7 @@ export function ChainReadinessNotice({
   if (kind === 'structural_only') {
     content = (
       <>
-        <p>当前处于自动推导流程阶段，尚无绑定验收的业务故事。</p>
+        <p>当前显示自动推导流程，尚未绑定可验收的故事。</p>
         {hasStories ? (
           <p>可在顶部「联调业务流」选择已有故事。</p>
         ) : (

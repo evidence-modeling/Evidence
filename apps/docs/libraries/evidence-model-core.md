@@ -19,14 +19,19 @@ covers:
 
 `@evidence/model-core` 在内存中读取模型快照，不依赖 Node 内置模块或 DOM，可供浏览器、Electron 渲染进程和 Node 工具使用。领域图查询与 `strictValidateDomainModel` 均从此包导入。
 
-| 职责           | 入口                                                                                                                                                            |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 图谱与结构差异 | `createDomainGraph`、`relationshipCapabilities`、`responsibleRoleOptions`、`capabilityBindingsOf`、`compiledDocument`、`diffDomainModels`                       |
-| 静态门禁与血缘 | `buildFmCheckReport`、`completenessFindings`、`analyzeTraceability`、`buildKeyDataLedger`、`inspectModelHealth`                                                 |
-| 通用诊断       | `SensorReport`、`SensorIssue`、`DiagnosticIndex`、`buildSensorReport`、`createDiagnosticIndex`、`indexSensorIssues`                                             |
-| 静态故事投影   | `resolveStoryTraces`、`resolveStorySteps`、`resolveStoryFixtures`、`projectModelStories`、`projectStoryFacts`、`whatIfRulesForStep`、`collectBlockedStorySteps` |
-| 规则与步骤原语 | `executeRule`、`matchesRuleBinding`、`resolveRuleBindings`、`deriveValues`、`storyStepInstanceId`                                                               |
-| 内存文件编解码 | `parseModelSourceFiles`、`serializeDomainModel`、`modelSourcePaths`                                                                                             |
+| 职责             | 入口                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 图谱与结构差异   | `createDomainGraph`、`relationshipCapabilities`、`responsibleRoleOptions`、`capabilityBindingsOf`、`compiledDocument`、`diffDomainModels`                       |
+| 静态门禁与血缘   | `buildFmCheckReport`、`completenessFindings`、`analyzeTraceability`、`buildKeyDataLedger`、`inspectModelHealth`                                                 |
+| 通用诊断         | `SensorReport`、`SensorIssue`、`DiagnosticIndex`、`buildSensorReport`、`createDiagnosticIndex`、`indexSensorIssues`                                             |
+| 故事源与执行计划 | `authoredStories`、`compileStoryCatalog`、`applyStoryCatalog`、`storyExecutionPlans`                                                                            |
+| 静态故事投影     | `resolveStoryTraces`、`resolveStorySteps`、`resolveStoryFixtures`、`projectModelStories`、`projectStoryFacts`、`whatIfRulesForStep`、`collectBlockedStorySteps` |
+| 规则与步骤原语   | `executeRule`、`matchesRuleBinding`、`resolveRuleBindings`、`deriveValues`、`storyStepInstanceId`                                                               |
+| 内存文件编解码   | `parseSourceDocument`、`parseModelSourceFiles`、`serializeDomainModel`、`modelSourcePaths`                                                                      |
+
+从单个源对象加载时，用 `parseSourceDocument`。其 `manifest.storyFormat` 为 `2`，`stories` 是 [Story](../reference/dsl-schema) 数组。加载后用 `authoredStories(document)` 取回原故事，包括分幕、嵌套引用和调用覆盖。不要把内存文档的 `stories` 当成源数组；它和 `businessStories`、`domainStories`、`readStories` 都是执行索引，`storyLayout` 用于还原原稿。源对象不接受这些额外的索引或布局字段。
+
+`compileStoryCatalog(stories, model)` 按模型解析对象和引用，生成执行分组。`applyStoryCatalog(document, stories)` 会替换文档中的整组故事；编辑器的写操作请交给[模型会话](./evidence-model-session)。生成的步骤组可以参与执行，但不能当作另一条故事编辑或发布。
 
 `createDiagnosticIndex` 按显式模型引用分组并排序诊断，`indexSensorIssues` 也支持按 API 操作查找。运行原生传感器由 Node 库 `evidence-sensors` 负责，磁盘读写与工作区发现由 `evidence-model-io` 负责。检查内存快照不需要引入这两个包。
 

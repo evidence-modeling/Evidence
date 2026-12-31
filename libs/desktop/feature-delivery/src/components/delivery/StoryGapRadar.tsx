@@ -79,16 +79,15 @@ export function StoryGapRadar({
   const document = session?.getDocument();
   const tree = useMemo(() => buildFlowReviewTree(analysis), [analysis]);
   const occurrences = indexDeliveryOccurrences(analysis);
-  const { groups, names, visible, filter, select, selection } =
-    useStoryGapBrowser({
-      analysis,
-      document,
-      occurrences,
-      mode,
-      view,
-      stale,
-      onView,
-    });
+  const { names, visible, filter, select, selection } = useStoryGapBrowser({
+    analysis,
+    document,
+    occurrences,
+    mode,
+    view,
+    stale,
+    onView,
+  });
   const target = resolveStoryGapContractTarget({
     document,
     mode,
@@ -188,7 +187,7 @@ export function StoryGapRadar({
             onGenerate={onGenerate}
           />
           <StoryGapStoryManagement
-            groups={groups}
+            names={names}
             storyId={view.storyId}
             analysis={analysis}
             document={document}

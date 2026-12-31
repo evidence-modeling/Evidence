@@ -19,7 +19,7 @@ covers:
 `@evidence/schema` 定义桌面端、CLI 和服务端共用的 FM 语法、AST 类型与值约束。`@evidence/model-core` 在解析文档后检查跨对象引用和关系。
 
 - **运行环境**：零 Node / DOM 依赖，可在浏览器、Electron 渲染进程与 Node 服务端直接导入；包边界禁止依赖任何上层库（`onlyDependOnLibsWithTags: []`）。
-- **源码与契约**：[`libs/evidence-schema`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema) · 随包发布 12 份正式 JSON Schema（`libs/evidence-schema/schemas/*.schema.json`）。
+- **源码与契约**：[`libs/evidence-schema`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema) · 随包发布 10 份正式 JSON Schema（`libs/evidence-schema/schemas/*.schema.json`）。
 
 交付契约的维护者从 `@evidence/schema` 导入 `generateContractSchema(kind, schema)`，从运行时定义生成固定文件名 `<kind>.schema.json` 的 JSON Schema。`readContract(schema, input, code)` 校验 JSON 数据与结构，`contractSchemaArtifacts(...schemas)` 按 Schema 的 `$id` 生成文件名和内容。
 
@@ -108,7 +108,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 
 | 主题                         | 推荐写法（Do）                                                                                                                                                                   | 避免写法（Don't）                                                                              | 对应约束 / 错误码                                                   |
 | :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| **`id` 与 `key` 分工**       | 用小写 UUID 作为 `id` 及所有 `contextRef` / `sourceRef` / `targetRef` 引用；用符合 `DOMAIN_ID_PATTERN` 的唯一业务键 `key` 派生路由与文件名，改名时同步迁移关联引用               | 把 `key` 填进引用字段，或直接手工修改 `key` 导致故事路径参数失联                               | `id.invalid`、`key.duplicate`                                       |
+| **`id` 与 `key` 分工**       | 实体 `id` 和指向实体的引用用小写 UUID。业务键 `key` 全模型唯一，用于派生路由与文件名。故事、关系和规则 ID 用 `DomainIdSchema`。                                                  | 把 `key` 填入 `objectRef`，把实体 UUID 当作操作的实例 `targetRef`，或改键时遗漏故事路径参数    | `id.invalid`、`key.duplicate`                                       |
 | **凭证扮演 `role.evidence`** | 仅允许**时刻型**凭证（`contract`、`fulfillment_confirmation`、`other_evidence`）通过 `plays_role` 扮演跨上下文的 `role.evidence`                                                 | 让时段型凭证（`rfp`、`proposal`、`fulfillment_request`）扮演 `role.evidence`                   | `relationship.playsRole.momentOnly`                                 |
 | **规范时间属性 `timeRole`**  | 严格使用规范命名（时段：`started_at` / `expired_at`；时刻：`signed_at` / `confirmed_at` / `created_at`），并同时声明 `valueType: "timestamp"`、`required: true`、`keyData: true` | 给带 `timeRole` 的属性自造名称（如 `order_time`），或漏设 `timestamp` / `required` / `keyData` | `attribute.time.nonCanonicalName`、`attribute.time.notKeyTimestamp` |
 | **属性来源互斥**             | 同一属性要么通过 `source` 声明直接来源（或 `capability-output`），要么通过 `derivedByRuleRef` 指向 `derivation` 规则做计算/类型转换                                              | 在同一属性上同时声明 `source` 与 `derivedByRuleRef`，或用直接来源跨类型拷贝                    | `attribute.source`、`attribute.capabilitySource.conflict`           |
@@ -122,6 +122,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 ### 3.1 文档构造与两段式校验
 
 - **构造与形态守卫**：`DomainModelManifestSchema`、`createEmptyDomainModel`、`isDomainModelDocumentShape`、`isDomainModelManifest`。
+- **故事源**：`createEmptyDomainModel` 默认设置 `storyFormat: 2`，工作区清单必须声明该值。`StorySchema` 校验一条故事，`StoryCatalogSchema` 校验数组和 ID 唯一性。`StoryContentSchema` 区分叙述、操作和引用。`OperationStepSchema` 按 `StoryOperationSchema` 校验四种动作；`resolveOperationSemantics` 按目标类型解析执行语义。示例见 [DSL 参考](../reference/dsl-schema)。
 - **全量校验**：`DomainModelDocumentSyntaxSchema`（语法 `.strict()` 校验）、`DomainModelDocumentSchema`（语法 + 语义 `superRefine`）、`strictValidateDomainModel`、`assertValidDomainModel`、`DomainModelValidationError`。
 - **细粒度预检（供编辑器与算子复用）**：`entityPlacementIssues`、`isAllowedRoleContext`、`validateAttributeSource`、`isAllowedPlaysRoleEndpoints`、`isAllowedReferenceEndpoints`、`isAllowedSignsEndpoints`、`referenceConstraintIssues`、`signingContextsOf`、`ruleTriggerIssues`。
 
@@ -150,7 +151,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 
 旧工作区如果保存过资料原文或摘录，请先备份，再从 `.evidence/model/model.json` 移除 `sourceDocument`、从实体 JSON 移除 `sourceSnippet`。严格校验会拒绝这些已移除的字段。业务字段的取值来源和派生规则不受影响。
 
-- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `business-story.schema.json`、`domain-story.schema.json`、`fulfillment-story.schema.json`、`story-set.schema.json`。运行时投影所用的故事结构包含在 `compiled-model.schema.json` 中，不作为工作区源契约。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
+- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `story.schema.json`、`story-catalog.schema.json`。运行时投影所用的故事结构包含在 `compiled-model.schema.json` 中，不作为工作区源契约。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
 
 ## 4. 高频 `ValidationCode` 排查表
 

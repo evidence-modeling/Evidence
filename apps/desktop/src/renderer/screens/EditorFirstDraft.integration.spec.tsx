@@ -409,7 +409,7 @@ describe('first saved draft story', () => {
       primaryContextRef: contextRef,
       steps: [{ ...main.steps[0]!, workObjectRef, activity: '报价' }],
     };
-    const start = await send('编排询价和履约故事');
+    const start = await send('起草从询价到履约的故事');
     const stepRef = `${main.id}#${main.steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     commit.changes.unshift({ kind: 'story', id: 'a-quotation' });
@@ -429,7 +429,7 @@ describe('first saved draft story', () => {
 
   it('lands after an earlier entity-only save in the draft', async () => {
     const { api, main, root, journey, save, send, record } = await openDraft();
-    const start = await send('保存库存并组合采购与结算旅程');
+    const start = await send('保存库存并编排采购与结算的故事');
     const earlier = receipt(start, main, 'unused');
     const { document } = api.agentMock.liveModel()!;
     act(() => {

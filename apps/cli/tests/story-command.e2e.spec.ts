@@ -120,8 +120,12 @@ describe('built evidence story binary', () => {
     expect(result.code, result.stderr).toBe(0);
     expect(result.stderr).toBe('');
     const projections = stories(result.stdout);
-    expect(projections.map(({ id }) => id)).toEqual(['checkout', 'payment']);
-    const [checkout] = projections;
+    expect(projections.map(({ id }) => id)).toEqual(
+      authoredStories((await readModelDirectory(model())).document).map(
+        ({ id }) => id,
+      ),
+    );
+    const checkout = projections.find((s) => s.id === 'checkout');
     expect(checkout?.type).toBe('story');
     const scenes = checkout!.replay.steps.map((step) => step.receipt!);
     expect(scenes[0]?.narrative).toMatchObject({
@@ -147,12 +151,12 @@ describe('built evidence story binary', () => {
             {
               label: 'quantity',
               value: '10',
-              source: { receiptRef: 'payment#requested' },
+              source: { receiptRef: 'root#requested' },
             },
             {
               label: 'unit_price',
               value: '50',
-              source: { receiptRef: 'payment#requested' },
+              source: { receiptRef: 'root#requested' },
             },
           ],
         },

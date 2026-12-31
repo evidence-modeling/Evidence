@@ -4,7 +4,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  LEGACY_MODEL_STORY_TREES,
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
@@ -55,7 +54,7 @@ export function isStorySourcePath(relative: string): boolean {
 
 /** Only the migration journal may retire or restore these sources. */
 export function isLegacyStorySourcePath(relative: string): boolean {
-  return isTreeJsonPath(relative, LEGACY_MODEL_STORY_TREES);
+  return isTreeJsonPath(relative, retiredStoryTrees);
 }
 
 /** Retired JSON affects reads and fingerprints, never ordinary model writes. */

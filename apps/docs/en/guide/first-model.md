@@ -32,13 +32,13 @@ Create a blank project to draft from your own material. To follow along without 
 
 > A buyer orders three items at ¥15 each. The system calculates the total. After payment, the buyer requests delivery. The supplier must deliver all items within 72 hours of that request and provide a dispatch note. Invoicing requires both payment and delivery receipts.
 
-Ask below the story: “Which records prove payment and delivery? When does the deadline start?” Questions do not edit the story. To request a change, describe the agreed terms and check the wording and scope before confirming. Protected changes still need separate approval. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).
+Enter the text in a blank project and choose **生成第一版故事**. Once you have a story, use **先讨论** for a read-only question: “Which records prove payment and delivery? When does the deadline start?” For a manual correction, choose **这里不对** on the card, preview and authorize that save. For an AI edit, select **提出修改** separately and send the intended scope. Protected changes still need approval. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).
 
 ## Step 2: Verify the derivation and the example
 
 1. Select the delivery request. Ask which event starts the 72-hour window and which receipt proves timely completion. Open the sources and compare them with the agreed terms.
 2. In the Business Glossary (`Cmd/Ctrl+1`), look up `total_amount_minor`. It must come from the CEL rule `quantity * unit_price_minor`, with no conflicting caller input. A quoted order must use the agreed quotation terms. See [Server-Side CEL & Capability Outputs](../how-to/cel-derivation).
-3. Replay the saved business or standalone system story and check which steps ran. A saved direct-order example with these inputs totals 4,500 minor units; if no example exists or playback reports gaps, do not claim replay passed. Check Delivery Center (`Cmd/Ctrl+E`) separately for publication blockers, projected routes and examples.
+3. Select the direct-order example in **故事导航** and choose **验证流程**. Three items should total 4,500 minor units. Check the step result under **查看依据**. Try **还有其他情况 → 凭证缺失** to see whether invoicing can proceed without proof of payment. Missing examples and incomplete runs are not passes. Check Delivery Center (`Cmd/Ctrl+E`) separately for publication blockers, routes and examples.
 
 ## Step 3: Export Contracts and Hand Off to Implementers
 

@@ -1328,7 +1328,7 @@ describe('Editor story timeline', () => {
     expect(
       zoom.getByRole('heading', { name: '商品采购 · 聚合生命周期' }),
     ).toBeVisible();
-    fireEvent.click(zoom.getByRole('button', { name: /返回全景履约故事/ }));
+    fireEvent.click(zoom.getByRole('button', { name: /返回故事全景/ }));
     await screen.findByRole('region', { name: '故事时间线' });
     expectStep(2, /发起.*交付请求/);
   });
@@ -1397,7 +1397,7 @@ describe('Editor story timeline', () => {
     expect(screen.getByRole('complementary', { name: '伴随四色图' })).toBe(
       graph,
     );
-    fireEvent.click(screen.getByRole('button', { name: '返回全景履约故事' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回故事全景' }));
     expect(
       await screen.findByRole('heading', { name: base.title }),
     ).toBeVisible();

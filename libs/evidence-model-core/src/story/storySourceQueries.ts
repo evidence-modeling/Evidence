@@ -101,6 +101,7 @@ export function projectQuery(step: ReadStoryStep, position: number) {
     sequence,
   };
   switch (readKind) {
+    case 'contextual_detail':
     case 'canonical_detail':
     case 'async_poll_result':
       return {

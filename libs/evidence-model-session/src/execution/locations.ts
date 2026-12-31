@@ -6,10 +6,7 @@ import type {
 } from '@evidence/model-core/change-plan';
 import {
   canonicalStepRef,
-  type BusinessStory,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
   type Story,
 } from '@evidence/schema';
 
@@ -48,7 +45,7 @@ export class CommandLocations {
   }
 
   locateSource(
-    story: Story | BusinessStory | DomainStory | FulfillmentStory,
+    story: Story,
     origin: CommandOrigin,
     origins?: Record<string, CommandOrigin>,
   ) {
@@ -57,45 +54,24 @@ export class CommandLocations {
       this.stepPositions.delete(story.id);
       return;
     }
-    if (story.type === 'story') {
-      const source: (CommandOrigin | undefined)[] = [];
-      const issues: (CommandOrigin | undefined)[] = [];
-      const queries: (CommandOrigin | undefined)[] = [];
-      const sceneOffsets: number[] = [];
-      for (const scene of story.scenes) {
-        sceneOffsets.push(source.length);
-        for (const step of scene.steps) {
-          const at =
-            typeof step.id === 'string'
-              ? origins[canonicalStepRef(story.id, step.id)]
-              : undefined;
-          source.push(at);
-          if (step.kind === 'operation')
-            (step.operation?.action === 'read' ? queries : issues).push(at);
-        }
+    // Authored steps, issued evidence and queries use separate index spaces.
+    const source: (CommandOrigin | undefined)[] = [];
+    const issues: (CommandOrigin | undefined)[] = [];
+    const queries: (CommandOrigin | undefined)[] = [];
+    const sceneOffsets: number[] = [];
+    for (const scene of story.scenes) {
+      sceneOffsets.push(source.length);
+      for (const step of scene.steps) {
+        const at =
+          typeof step.id === 'string'
+            ? origins[canonicalStepRef(story.id, step.id)]
+            : undefined;
+        source.push(at);
+        if (step.kind === 'operation')
+          (step.operation?.action === 'read' ? queries : issues).push(at);
       }
-      this.stepPositions.set(story.id, {
-        source,
-        issues,
-        queries,
-        sceneOffsets,
-      });
-      return;
     }
-    const items = story.type === 'business_story' ? story.scenes : story.steps;
-    const source = items.map(({ id }) =>
-      typeof id === 'string'
-        ? origins[canonicalStepRef(story.id, id)]
-        : undefined,
-    );
-    // Mixed sources have three index spaces: authored operations, issues and reads.
-    if (story.type === 'fulfillment_story') {
-      const issues: (CommandOrigin | undefined)[] = [];
-      const queries: (CommandOrigin | undefined)[] = [];
-      for (const [index, step] of story.steps.entries())
-        (step.operation === 'issue' ? issues : queries).push(source[index]);
-      this.stepPositions.set(story.id, { source, issues, queries });
-    } else this.stepPositions.set(story.id, { source });
+    this.stepPositions.set(story.id, { source, issues, queries, sceneOffsets });
   }
 
   private readonly inlineOwners = new Map<

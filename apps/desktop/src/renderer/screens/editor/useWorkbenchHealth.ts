@@ -10,10 +10,12 @@ import type { EditorModeling } from './useEditorModeling';
 import type { WorkbenchDelivery } from './useWorkbenchDelivery';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
+import type { SourceStories } from './useSourceStories';
 
 const running = { kind: 'running' } as const;
 
 export function useWorkbenchHealth({
+  sources,
   surfaces,
   state,
   modeling,
@@ -21,6 +23,7 @@ export function useWorkbenchHealth({
   playback,
   checks,
 }: {
+  sources: SourceStories;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   modeling: EditorModeling;
@@ -64,10 +67,11 @@ export function useWorkbenchHealth({
     state.document.manifest.id,
   );
   const generateScenario = (storyId: string | null) => {
-    const story = state.document.stories.find(({ id }) => id === storyId);
+    const story =
+      storyId && !sources.generated.has(storyId) && sources.byId.get(storyId);
     const prompt = story
-      ? `请以所选验收场景「${story.title}」（故事 ID ${story.id}）为依据，核对异常处置和负向边界。业务违约请续写完整补偿流程；纯技术拒收由验收层派生，规则门槛反例请引用故事步骤，不要写进领域故事。`
-      : '请根据当前模型的核心合同与履约对，核对端到端主流程所需的当事人、请求、确认与因果步骤。为已确认的业务流程提交完整故事，说明唯一标识、标题、类型、主合同上下文与步骤，使其可投影为 HTTP / Bruno 验收用例。';
+      ? `请根据故事「${story.title}」（故事 ID ${story.id}）核对异常处置和负向边界。业务违约请续写完整补偿流程；纯技术拒收由验收层派生，规则门槛反例请引用故事步骤，不要把反例写成故事步骤。`
+      : '请根据当前模型的核心合同与履约对，核对端到端主流程所需的当事人、请求、确认与因果步骤。为已确认的业务流程起草故事，按发生顺序分幕，写清每一步的操作、凭证和验收条件，以便生成 HTTP / Bruno 验收用例。';
     closeDelivery();
     showReview();
     void modeling.dispatchIntent({

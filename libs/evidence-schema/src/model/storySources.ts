@@ -111,6 +111,7 @@ const readStep = {
   targetRef: StoryStepRefSchema.optional(),
   readKind: StoryReadKindSchema.extract([
     'canonical_detail',
+    'contextual_detail',
     'async_poll_result',
   ]).optional(),
   entitlementRef: inputRef.optional(),
@@ -638,7 +639,20 @@ function walkSteps(
       ))
         resolve(stepRef, ['pathParameters', name, 'stepRef']);
     }
-    if (step.operation === 'read' && !step.targetRef && !step.readKind)
+    if (
+      step.operation === 'read' &&
+      step.readKind === 'contextual_detail' &&
+      step.halRel
+    )
+      fail(
+        ['halRel'],
+        'Contextual detail uses an explicit target, not a navigation link',
+      );
+    if (
+      step.operation === 'read' &&
+      !step.targetRef &&
+      (!step.readKind || step.readKind === 'contextual_detail')
+    )
       fail(['targetRef'], 'A read must name its target instance');
     if ('entitlementRef' in step && step.entitlementRef) {
       if (step.scope !== 'authorized')

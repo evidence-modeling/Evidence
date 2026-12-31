@@ -534,23 +534,20 @@ export function EntityNodeShell({
             }}
           >
             <p className="mb-1 text-xs font-semibold">在关联故事中走查</p>
-            {storyRefs.map(
-              ({ flowId, sequence, stepNumber, title, journey }) => (
-                <Button
-                  key={`${flowId}:${sequence}`}
-                  size="xs"
-                  variant="ghost"
-                  className="w-full justify-start"
-                  onClick={() => {
-                    setJumpOpen(false);
-                    onNavigateStory?.(flowId, sequence, entity.label);
-                  }}
-                >
-                  {FLOW_SECTION_LABELS[journey ? 'journeys' : 'stories']} ·{' '}
-                  {title} · 第 {stepNumber} 步
-                </Button>
-              ),
-            )}
+            {storyRefs.map(({ flowId, sequence, stepNumber, title }) => (
+              <Button
+                key={`${flowId}:${sequence}`}
+                size="xs"
+                variant="ghost"
+                className="w-full justify-start"
+                onClick={() => {
+                  setJumpOpen(false);
+                  onNavigateStory?.(flowId, sequence, entity.label);
+                }}
+              >
+                {FLOW_SECTION_LABELS.stories} · {title} · 第 {stepNumber} 步
+              </Button>
+            ))}
             <Button
               size="xs"
               variant="ghost"
@@ -707,19 +704,16 @@ export function EntityNodeShell({
           <ContextMenuSub>
             <ContextMenuSubTrigger>在关联故事中走查 ▸</ContextMenuSubTrigger>
             <ContextMenuSubContent>
-              {storyRefs.map(
-                ({ flowId, sequence, stepNumber, title, journey }) => (
-                  <ContextMenuItem
-                    key={`${flowId}:${sequence}`}
-                    onSelect={() =>
-                      onNavigateStory?.(flowId, sequence, entity.label)
-                    }
-                  >
-                    {FLOW_SECTION_LABELS[journey ? 'journeys' : 'stories']} ·{' '}
-                    {title} · 第 {stepNumber} 步
-                  </ContextMenuItem>
-                ),
-              )}
+              {storyRefs.map(({ flowId, sequence, stepNumber, title }) => (
+                <ContextMenuItem
+                  key={`${flowId}:${sequence}`}
+                  onSelect={() =>
+                    onNavigateStory?.(flowId, sequence, entity.label)
+                  }
+                >
+                  {FLOW_SECTION_LABELS.stories} · {title} · 第 {stepNumber} 步
+                </ContextMenuItem>
+              ))}
             </ContextMenuSubContent>
           </ContextMenuSub>
         )}

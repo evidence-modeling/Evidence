@@ -6,12 +6,7 @@ import {
   renderStoryReport,
   simulationReadPolicy,
 } from '@evidence/delivery-pipeline';
-import { authoredStories } from '@evidence/model-core';
-import {
-  compactCanonicalJson,
-  prettyCanonicalJson,
-  storyOperation,
-} from '@evidence/schema';
+import { compactCanonicalJson, prettyCanonicalJson } from '@evidence/schema';
 import { withWorkspaceLease } from './lease.js';
 import { readCommandModel } from './queries.js';
 
@@ -40,39 +35,20 @@ export function renderStories(
       model,
       execution,
     );
-    const reports = projectStoryReports(
+    const { stories } = projectStoryReports(
       model,
       delivery,
       readiness,
-      { targetFlow, detailedReplay: true },
+      { targetFlow },
       execution,
     );
-    const stories = [...reports.businessStories, ...reports.systemStories];
     if (targetFlow !== undefined && !stories.length) return undefined;
     const passed =
-      stories.length > 0 && stories.every(({ replay }) => replay?.passed);
+      stories.length > 0 && stories.every(({ replay }) => replay.passed);
     let content: string;
     if (format === 'json') {
-      const sources = new Map(
-        authoredStories(model).map((story) => [story.id, story]),
-      );
-      const rows = stories.map((report) => {
-        const { replay, readiness } = report;
-        return {
-          ...sources.get(report.id)!,
-          draft: 'draft' in report && report.draft,
-          readiness,
-          replay: replay && {
-            ...replay,
-            steps: replay.steps.map(({ operation, ...step }) => ({
-              ...step,
-              ...(operation && { operation: storyOperation(operation) }),
-            })),
-          },
-        };
-      });
       content = (compact ? compactCanonicalJson : prettyCanonicalJson)(
-        rows,
+        stories,
       ).trimEnd();
     } else {
       content = renderStoryReport(stories, {

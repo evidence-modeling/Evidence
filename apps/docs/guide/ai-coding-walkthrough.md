@@ -39,17 +39,18 @@ covers:
 
 ### 第一步：核对发布产物
 
-在采购模型的工作区根目录运行已安装的 CLI。
+复现原发布时，在原提交上使用案例指定的 CLI。以下命令使用当前 CLI；若采购模型还是旧格式，请先在[工作副本](./examples#sample-migration)中运行 `evidence migrate --dry-run`，解决阻断项后再迁移。进入当前格式的工作区根目录：
 
 ```sh
 evidence check
+evidence story verify direct-order
 evidence export --verify
 evidence inspect-plan --flow direct-order --summary
 evidence context 'direct-order#sign' --flow direct-order --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-从 `.evidence/INDEX.md` 打开发布契约。需要离线浏览时，运行 `evidence export --docs` 并打开 `.evidence/delivery/docs/index.html`。若使用旧工作区，请先按[迁移说明](../reference/workspace-layout#迁移已有工作区)重建发布产物。
+`story verify` 只在模型中验证直签示例，`export --verify` 核对发布物，都不请求测试服务。从 `.evidence/INDEX.md` 打开发布契约。需要离线浏览时，运行 `evidence export --docs` 并打开 `.evidence/delivery/docs/index.html`。重建旧发布物见[迁移说明](../reference/workspace-layout#迁移已有工作区)。
 
 ### 第二步：查阅两条签约用例
 
@@ -67,7 +68,7 @@ evidence test --target "$TEST_URL" --auth-profiles "$AUTH_PROFILES" --rule input
 
 提交 `total_amount_minor` 必须返回 `422` 和问题类型 `https://evidence.local/problems/input.forbiddenField`。如果服务端返回 `201`，把失败调用、操作的 `contract.forbiddenFields` 和 `.evidence/delivery/implementation/triage.json` 中的 `forbidden-field-accepted` 交给实现人员。共用的 `protocol.json` 说明先检查角色，再校验字段。可按 [Bruno 交接说明](../how-to/ai-coding-workflow) 回放已映射的前置链和反例。
 
-桌面端按 `Shift+D` 打开工程视角，选中对应故事步骤并打开链式联调。使用测试后端回放前置，再选中反例查看响应。
+在桌面端「故事导航」选择直签示例，按 `Shift+D`，从签约卡片的「查看依据」核对预期。打开链式联调，确认目标是测试后端，再运行前置步骤，选择反例查看实际响应。
 
 ### 第四步：回放完整计划并核验产物
 

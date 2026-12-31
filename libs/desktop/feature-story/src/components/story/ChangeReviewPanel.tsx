@@ -60,10 +60,8 @@ interface ChangeReviewProps extends ChangeReviewSources {
 const impactGroups = {
   object: '对象',
   rule: '规则',
-  business_story: FLOW_SECTION_LABELS.journeys,
-  domain_story: FLOW_SECTION_LABELS.domains,
-  fulfillment_story: FLOW_SECTION_LABELS.stories,
-} satisfies Record<ChangeImpact['kind'], string>;
+  story: FLOW_SECTION_LABELS.stories,
+};
 const changeLabels = {
   added: '新增',
   removed: '删除',
@@ -103,7 +101,11 @@ function ImpactList({ impact }: { impact: readonly ChangeImpact[] }) {
   return (
     <div className="grid gap-1.5">
       {Object.entries(impactGroups).map(([kind, label]) => {
-        const items = impact.filter((entry) => entry.kind === kind);
+        const items = impact.filter((entry) =>
+          kind === 'story'
+            ? entry.kind !== 'object' && entry.kind !== 'rule'
+            : entry.kind === kind,
+        );
         if (!items.length) return null;
         return (
           <details
@@ -242,7 +244,7 @@ function RehearsalReports({
           className="rounded-md border border-border px-2.5 py-1.5"
         >
           <summary className="cursor-pointer text-foreground wrap-anywhere">
-            {report.kind && `${impactGroups[report.kind]} · `}
+            {report.kind && `${impactGroups.story} · `}
             {report.title}
             {!!report.fields.length && (
               <span className="ml-2 text-muted-foreground">

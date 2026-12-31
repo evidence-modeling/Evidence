@@ -55,7 +55,9 @@ export function useWorkbenchStage({
     document: state.document,
   };
   const domainStories = (state.document.domainStories ?? []).filter(
-    (item) => item.contextRef === domain?.contextRef,
+    (item) =>
+      item.contextRef === domain?.contextRef &&
+      !state.document.storyLayout?.generated.includes(item.id),
   );
   const lifecycle =
     domainStories.find((item) => item.id === domain?.domainStoryId) ??
@@ -71,7 +73,7 @@ export function useWorkbenchStage({
     )
       return;
     surfaces.selectDomainStory();
-    setAnnouncement('原领域故事已删除，已返回所属边界。');
+    setAnnouncement('原故事已删除，已返回所属边界。');
   }, [domain, domainStories, surfaces]);
 
   return {

@@ -1,10 +1,7 @@
 import {
   equalJsonData,
   type Assumption,
-  type BusinessStory,
   type Story,
-  type DomainStory,
-  type FulfillmentStory,
   type AttributeAST,
   type ParticipantAccess,
   type Delivery,
@@ -172,10 +169,7 @@ export type AuthoringCommand =
   | { op: 'change_delivery'; ref: string; delivery: Delivery | null }
   | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
   | { op: 'story'; story: DomainStoryAST }
-  | {
-      op: 'author_sources';
-      sources: (Story | BusinessStory | DomainStory | FulfillmentStory)[];
-    }
+  | { op: 'author_sources'; sources: Story[] }
   | { op: 'journey'; journey: DomainJourneyAST }
   | {
       op: 'spawn_variation';

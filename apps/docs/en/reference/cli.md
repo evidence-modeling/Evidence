@@ -16,7 +16,7 @@ covers:
 
 After [installing the CLI from npm](../guide/installation), run `evidence --help` and `evidence --version`. To use a built CLI from the Evidence source root, substitute `pnpm evidence` and pass `--workspace` explicitly.
 
-Examples use an installed CLI. Run each command from the workspace root or pass `--workspace` with the directory that contains `.evidence/`. Use `evidence inspect --json` to find context IDs and `evidence story` for business stories or `evidence story --system` for system stories. Commands using procurement or membership IDs assume the corresponding model from the [example index](../guide/examples).
+Examples use an installed CLI. Run each command from the workspace root or pass `--workspace` with the directory that contains `.evidence/`. Use `evidence inspect --json` to find context IDs and `evidence story list --json` for story IDs. Commands using procurement or membership IDs assume the corresponding model from the [example index](../guide/examples).
 
 ## Global Options
 
@@ -29,31 +29,32 @@ Examples use an installed CLI. Run each command from the workspace root or pass 
 
 ## Command Summary
 
-| Command                | Key Options                                                                          | Purpose                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `init`                 | `--name <name>`, `--no-github`                                                       | Initialize `.evidence/` in an existing directory (fails if already initialized).           |
-| `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                                    | Run in-memory static model consistency and scoped responsibility checks.                   |
-| `story`                | `--system`, `--flow <id>`, `--format markdown\|json\|text`, `--export`, `--compact`  | Inspect business or system stories, operation bindings and offline replay results.         |
-| `test`                 | See [`test`](#test)                                                                  | Execute the published acceptance plan against `--target`.                                  |
-| `verify <stage>`       | See [`verify`](#verify)                                                              | Run formal verification and write applicable reports.                                      |
-| `export`               | See [`export`](#export)                                                              | Generate or byte-verify the published contract, cards, HTTP plan and selected outputs.     |
-| `inspect-plan`         | `--flow <id>` (repeatable), `--summary`, `--input -`                                 | [Resolve a published plan](#inspect-plan) and print JSON.                                  |
-| `handoff`              | `<sliceKey> --out <new-directory>`                                                   | [Hand off one capability](../how-to/ai-coding-workflow) from a published Bruno collection. |
-| `mock`                 | `--flow <id>`, `--port <number>`                                                     | [Replay one published flow](#mock) on the loopback interface.                              |
-| `render`               | See [`render`](#render)                                                              | Rebuild Markdown offline from publication JSON or a single report JSON file.               |
-| `context <capability>` | See [`context`](#context)                                                            | Query one capability against the saved model.                                              |
-| `impact`               | `--baseline-workspace <dir>`                                                         | Compare implementation and regression scope across saved models.                           |
-| `diff <base> <target>` | `--format markdown\|json`                                                            | Compare two workspaces or OpenAPI specs using pinned `oasdiff`.                            |
-| `compile`              | `--compact`                                                                          | Check and write `.evidence/derived/model.json`.                                            |
-| `inspect`              | `--json` / `--digest`                                                                | Print model name and entity, relationship, and rule counts.                                |
-| `lineage`              | `--compact`                                                                          | Write `.evidence/derived/lineage.json` attribute provenance report.                        |
-| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                        | Apply a single operator or a JSON batch and print receipts.                                |
-| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                        | Record decisions about pending assumptions.                                                |
-| `story simulate`       | `--flow <id>` `--step <ref>`, optional `--system`, `--trigger <id>`, `--json`        | List available hypotheses or simulate one for this step occurrence.                        |
-| `agent`                | `exec --prompt <text>`, optional `--edit`, `--flow`, `--step`, `--json`              | Run a short modeling task, read-only by default.                                           |
-| `workbench`            | `ask`, `preview`, `apply`, `replay`, `what-if`, `verify`                             | Use the modeling workbench from the terminal.                                              |
-| `mcp`                  | `--stdio`, with `--workspace <dir>` (optional `--edit`, `--flow <id>`) or `--bridge` | Serve an independent workspace or connect read-only to an authorized desktop session.      |
-| `app-server`           | `--stdio`                                                                            | Serve paired desktop JSON-RPC over local pipes.                                            |
+| Command                | Key Options                                                                                  | Purpose                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `init`                 | `--name <name>`, `--no-github`                                                               | Initialize `.evidence/` in an existing directory (fails if already initialized).           |
+| `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                                            | Run in-memory static model consistency and scoped responsibility checks.                   |
+| `migrate`              | `--dry-run` or `--rollback`, optional `--json`                                               | [Preview, migrate or roll back story sources](#migrate).                                   |
+| `story`                | `list`, `show <id>`, `verify [id]`; `--format markdown\|json\|text`, `--compact`, `--export` | [List, inspect or verify stories offline](#story).                                         |
+| `test`                 | See [`test`](#test)                                                                          | Execute the published acceptance plan against `--target`.                                  |
+| `verify <stage>`       | See [`verify`](#verify)                                                                      | Run formal verification and write applicable reports.                                      |
+| `export`               | See [`export`](#export)                                                                      | Generate or byte-verify the published contract, cards, HTTP plan and selected outputs.     |
+| `inspect-plan`         | `--flow <id>` (repeatable), `--summary`, `--input -`                                         | [Resolve a published plan](#inspect-plan) and print JSON.                                  |
+| `handoff`              | `<sliceKey> --out <new-directory>`                                                           | [Hand off one capability](../how-to/ai-coding-workflow) from a published Bruno collection. |
+| `mock`                 | `--flow <id>`, `--port <number>`                                                             | [Replay one published flow](#mock) on the loopback interface.                              |
+| `render`               | See [`render`](#render)                                                                      | Rebuild Markdown offline from publication JSON or a single report JSON file.               |
+| `context <capability>` | See [`context`](#context)                                                                    | Query one capability against the saved model.                                              |
+| `impact`               | `--baseline-workspace <dir>`                                                                 | Compare implementation and regression scope across saved models.                           |
+| `diff <base> <target>` | `--format markdown\|json`                                                                    | Compare two workspaces or OpenAPI specs using pinned `oasdiff`.                            |
+| `compile`              | `--compact`                                                                                  | Check and write `.evidence/derived/model.json`.                                            |
+| `inspect`              | `--json` / `--digest`                                                                        | Print model name and entity, relationship, and rule counts.                                |
+| `lineage`              | `--compact`                                                                                  | Write `.evidence/derived/lineage.json` attribute provenance report.                        |
+| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                                | Apply a single operator or a JSON batch and print receipts.                                |
+| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                                | Record decisions about pending assumptions.                                                |
+| `story simulate`       | `<id> --step <ref>`, optional `--trigger <id>`, `--json`                                     | List available hypotheses or simulate one for this step occurrence.                        |
+| `agent`                | `exec --prompt <text>`, optional `--edit`, `--flow`, `--step`, `--json`                      | Run a short modeling task, read-only by default.                                           |
+| `workbench`            | `ask`, `preview`, `apply`, `replay`, `what-if`, `verify`                                     | Use the modeling workbench from the terminal.                                              |
+| `mcp`                  | `--stdio`, with `--workspace <dir>` (optional `--edit`, `--flow <id>`) or `--bridge`         | Serve an independent workspace or connect read-only to an authorized desktop session.      |
+| `app-server`           | `--stdio`                                                                                    | Serve paired desktop JSON-RPC over local pipes.                                            |
 
 ## Editing a saved workspace
 
@@ -78,7 +79,7 @@ Use `persistedRevision` to confirm a save. Batch steps can use `model.undo`, `mo
 
 ## Short modeling tasks {#modeling-workbench}
 
-Run `evidence agent exec --workspace . --prompt "Which receipt proves payment?"` or `evidence workbench ask` with the same options. The default is read-only; use `--edit` explicitly for a write task. `evidence agent` accepts prompts interactively in a terminal; it does not resume an old inference session. Use `--flow <id>` and optionally `--step <ref>` to target a saved business or system story or one step occurrence. Provider charges may apply.
+Run `evidence agent exec --workspace . --prompt "Which receipt proves payment?"` or `evidence workbench ask` with the same options. The default is read-only; use `--edit` explicitly for a write task. `evidence agent` accepts prompts interactively in a terminal; it does not resume an old inference session. Use `--flow <id>` and optionally `--step <ref>` to target a saved story or one step occurrence. Provider charges may apply.
 
 Set `EVIDENCE_PI_AGENT_DIR` to the absolute Pi configuration directory and `EVIDENCE_PI_HARNESS_CONFIG` to a JSON object with `providerId`, `modelId`, and optionally `apiKey` and `thinkingLevel`. Keep credentials out of source control. The following actions do not require Pi credentials:
 
@@ -87,7 +88,7 @@ Set `EVIDENCE_PI_AGENT_DIR` to the absolute Pi configuration directory and `EVID
 | Preview EML    | `evidence workbench preview --workspace . --input change.eml` checks the draft without saving.                                                   |
 | Apply EML      | `evidence workbench apply --workspace . --input change.eml` requests a commit. Use a real interactive terminal to review a high-impact proposal. |
 | Replay         | `evidence workbench replay --workspace . --flow <id>` runs a saved example. Add `--step <ref>` to replay through that occurrence, inclusive.     |
-| What-If        | `evidence workbench what-if --workspace . --flow <id> --omit <ref>` temporarily omits an `issue` occurrence in scope without changing the model. |
+| What-If        | `evidence workbench what-if --workspace . --flow <id> --omit <ref>` temporarily omits an evidence issuance in scope without changing the model.  |
 | Verify a write | `evidence workbench verify --workspace . --operation <uuid>` queries the original receipt. Do not resubmit an unknown write.                     |
 
 If a draft uses `Represent` without evidence of the authority to act, the interactive terminal (without `--json`) shows the three parties and the context, then asks you to confirm that fact. Answer `y` only if the source supports it. The terminal separately asks whether to approve the specific change; the first confirmation does not save it. After a denial or rejection, a new submission requires fresh confirmation.
@@ -98,7 +99,7 @@ If `task.blocked` reports `code: "context_overflow"`, narrow the selection or re
 
 ## App-server protocol
 
-`app-server` is the paired Desktop–CLI channel, not the public MCP endpoint. It uses Content-Length framed JSON-RPC and the 5.0 handshake. Use the CLI bundled with the desktop build; do not mix versions.
+`app-server` is the paired Desktop–CLI channel, not the public MCP endpoint. It uses Content-Length framed JSON-RPC. The handshake requires protocol 6.0 and a matching `buildId`. Use the CLI bundled with that desktop build; matching the protocol version alone is insufficient.
 
 ---
 
@@ -114,40 +115,57 @@ evidence check --scope "$CONTEXT_ID"
 
 ---
 
-## `story`
+## `migrate`
 
-List stories first. Set `BUSINESS_ID` and `SYSTEM_ID` to the respective IDs returned by the first two commands. `--flow` matches an exact ID within the selected category.
+Stop other workspace writers and make a separate backup. From the workspace root, preview the conversion and review `files`, `stories`, `rules`, `cases`, `references` and `issues` with the model owner before running the second command.
 
 ```sh
-evidence story --format json
-evidence story --system --format json
-evidence story --flow "$BUSINESS_ID" --format json --compact
-evidence story --system --flow "$SYSTEM_ID" --format json
+evidence migrate --dry-run --json
+evidence migrate
+evidence check
+evidence export --verify
 ```
 
-- The default lists business stories only. Use `--system` for domain and fulfillment system stories and their operation bindings, including `read` and `list` queries. System stories are available even without a business story.
-- `--format` accepts `markdown` (default), `text` or `json`. Use `--compact` for single-line JSON. Each array entry has `id`, `title` and `type`. Read `scenes` for a business story and `steps` for system operations.
-- For executable examples, check `replay.passed`, `replay.steps`, `replay.results` and `replay.gaps`. Narration alone has no operations to replay. Printing a story does not count as a pass.
-- `evidence story --export` writes `.evidence/stories/story.*`; `evidence story --system --export` writes `.evidence/stories/system.*`. Use `evidence export` to synchronize the published contract and acceptance plan.
+`--dry-run` writes nothing. `preview` means the conversion is ready; `current` means the model is already current. `migrated` means the CLI switched to `storyFormat: 2` and regenerated delivery. `blocked` exits `1`; resolve the reported issues rather than changing the marker by hand.
+
+`evidence migrate --rollback` restores the model from the migration backup and reports `rolled_back` on success. It cannot be combined with `--dry-run` and does not restore old deliverables. See [workspace migration](./workspace-layout#migrate-an-existing-workspace) for supported inputs, backup location and rollback guards.
+
+---
+
+## `story`
+
+List stories, then set `STORY_ID` to a complete returned `id`. You can use `--flow <id>` instead of a positional ID, never both. `list` takes no ID.
+
+```sh
+evidence story list --json
+evidence story show "$STORY_ID" --format json --compact
+evidence story verify "$STORY_ID" --json
+evidence story verify --json
+```
+
+- `evidence story` with no arguments lists all authored stories, excluding generated execution helpers. `show` selects an exact ID. `--format` accepts `markdown` (default), `text` or `json`. Use `--json` for JSON and add `--compact` for one line.
+- JSON reports are arrays even for a single story. `scenes[].steps[]` preserves authored content and calls. `replay.steps[]` expands occurrences. Check `replay.passed`, `results` and `gaps`, and inspect `readiness` separately. Printing a report does not count as a pass.
+- `verify` checks offline replay only, without HTTP. Omit the ID to check all stories. It exits `1` for an empty selection or any replay that did not pass. A prose-only draft has `replay.status: "narrative_only"` and cannot pass.
+- `story --export` writes just the selected report to `.evidence/stories/story.md`, `story.txt` or `story.json` by format. Publish with `evidence export`: the only managed story outputs are `story.md` and `stories.json`, an object with a `stories` array.
 
 ### `story simulate`
 
-Copy an occurrence reference verbatim from the business story’s `replay.steps[].ref` into `STEP_REF`. Do not substitute a display number or the local ID of a reused step. List the available `triggers`, set `TRIGGER_ID` to one of their IDs, then run the second command and inspect `evaluation`.
+Copy an occurrence reference verbatim from the story’s `replay.steps[].ref` into `STEP_REF`. Do not substitute a display number or the local ID of a reused step. List the available `triggers`, set `TRIGGER_ID` to one of their IDs, then run the second command and inspect `evaluation`.
 
 ```sh
-evidence story simulate --flow "$BUSINESS_ID" --step "$STEP_REF" --json
-evidence story simulate --flow "$BUSINESS_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
+evidence story simulate "$STORY_ID" --step "$STEP_REF" --json
+evidence story simulate "$STORY_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
 ```
 
-For a standalone system story, add `--system` to both commands and use the system story’s own ID and step reference. If an `issue` step offers `missing_evidence`, select it to see what depends on that record. Simulation neither writes to the model nor sends HTTP requests. Use [`test`](#test) to run the published acceptance plan.
+If an issuance step offers `missing_evidence`, select it to see what depends on that record. Simulation neither writes to the model nor sends HTTP requests. Use [`test`](#test) to run the published acceptance plan.
 
 ---
 
 ### Queries and removal review
 
-In `evidence story --system --format json`, inspect `steps[].bindings[]`. Use `operationId`, `method` and `path` to identify the operation, `use` to check its role, scope and source, and `pointer` to locate it in OpenAPI. One path may have several distinct uses. Do not take just the first one, merge permissions or infer a route when there is no binding.
+In `evidence story show <id> --json`, inspect `replay.steps[].bindings[]`. Use `operationId`, `method` and `path` to identify the operation, `use` to check its role, scope and source, and `pointer` to locate it in OpenAPI. One path may have several distinct uses. Do not take just the first one, merge permissions or infer a route when there is no binding.
 
-Declare `read` or `list` in a domain or fulfillment story. A create step never adds a collection query. See [query steps](./dsl-schema#query-steps-in-either-system-story).
+Set `action: "read"` in the step’s `operation`, with `cardinality: "one"` for an item or `"many"` for a collection. A create step never adds a collection query. See [query steps](./dsl-schema#query-steps-in-either-system-story).
 
 If `API_CONTRACT_STORY_REMOVED` blocks export, run `evidence diff --review-removals` in the workspace. Review each method and path, then use `evidence export --confirm-removal <digest>` to retire them or `evidence export --deprecate-removed <ISO-date>` to retain deprecated operations with `Deprecation` and `Sunset` headers. HAL omits those actions.
 
@@ -234,7 +252,7 @@ evidence render --workspace <dir> --report <stage>
 
 Use the directory containing `.evidence/`. To rebuild in an empty directory, copy `.evidence/markdown.json` and all JSON inputs it lists from the same export, preserving their relative paths. The manifest records the export scope and input digests. Full, `--tests` and `--openapi` exports each supply the inputs for their own scope.
 
-By default the command rebuilds the publication’s Markdown, including the index and managed navigation blocks. Business and system story reports come from `.evidence/stories/stories.json`. Task and interaction guides use the plan, cards and shared contracts. When selected, Bruno handoff notes use the HTTP plan and mapping. With the same version, language and configuration, output matches the export byte for byte. If an input is missing, has the wrong digest or references another publication, restore the reported path from the same export. Checks run before writes. Text outside managed blocks is preserved.
+By default the command rebuilds the publication’s Markdown, including the index and managed navigation blocks. The `stories` array in `.evidence/stories/stories.json` supplies `story.md`. Task and interaction guides use the plan, cards and shared contracts. When selected, Bruno handoff notes use the HTTP plan and mapping. With the same version, language and configuration, output matches the export byte for byte. If an input is missing, has the wrong digest or references another publication, restore the reported path from the same export. Checks run before writes. Text outside managed blocks is preserved.
 
 `--report` rebuilds a single report. Use the existing filename without its extension as the stage. For example, `evidence render --workspace . --report dod` writes `dod.md` from the redacted `.evidence/reports/dod.json` saved by that run. It sends no requests and produces no new verdict.
 

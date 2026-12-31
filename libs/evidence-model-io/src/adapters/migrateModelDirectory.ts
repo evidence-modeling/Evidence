@@ -4,7 +4,6 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   MODEL_MANIFEST_PATH,
-  parseLegacyModelSourceFiles,
   parseModelSourceFiles,
   serializeDomainModel,
   strictValidateDomainModel,
@@ -26,8 +25,13 @@ import {
 } from './modelRoot.js';
 import { publishModelTransaction } from './modelTransaction.js';
 import { syncDirectory } from './modelTransactionGate.js';
+import {
+  parseMigrationSources,
+  type HistoricalRoutes,
+} from './parseMigrationSources.js';
 
 export interface ModelMigrationOptions {
+  historicalRoutes?: HistoricalRoutes;
   dryRun?: boolean;
   rollback?: boolean;
   regenerate?: () => Promise<void>;
@@ -44,20 +48,22 @@ export interface ModelMigrationReport {
   backup?: string;
 }
 
-// Only the manifest and retired sources change. Bind their original bytes to
-// *both* complete revisions so a rollback cannot discard unrelated later edits.
+// The earliest story documents share their path with the new catalog. Bind
+// their original bytes to both revisions even when rewritten in place.
+function isMigrationPath(file: string) {
+  return (
+    file === MODEL_MANIFEST_PATH ||
+    isLegacyStorySourcePath(file) ||
+    isStorySourcePath(file)
+  );
+}
 const backupSchema = z.strictObject({
   version: z.literal(1),
   before: z.string(),
   after: z.string(),
   files: z.array(
     z.strictObject({
-      path: z
-        .string()
-        .refine(
-          (file) =>
-            file === MODEL_MANIFEST_PATH || isLegacyStorySourcePath(file),
-        ),
+      path: z.string().refine(isMigrationPath),
       content: z.string(),
     }),
   ),
@@ -78,9 +84,14 @@ function revision(files: ModelSourceFile[]): Revision {
   };
 }
 
-function parseRevision(files: ModelSourceFile[], legacy: boolean) {
-  const parse = legacy ? parseLegacyModelSourceFiles : parseModelSourceFiles;
-  const parsed = parse(files);
+function parseRevision(
+  files: ModelSourceFile[],
+  legacy: boolean,
+  historicalRoutes?: HistoricalRoutes,
+) {
+  const parsed = legacy
+    ? parseMigrationSources(files, historicalRoutes)
+    : parseModelSourceFiles(files);
   // Don't diagnose missing dependents of files that could not be decoded.
   if (parsed.issues.length) return parsed;
   const { issues, warnings } = strictValidateDomainModel(parsed.document);
@@ -198,6 +209,7 @@ async function publish(
   to: Revision,
   changed: string[],
   rollback: boolean,
+  historicalRoutes?: HistoricalRoutes,
 ) {
   const contents = new Map(
     to.files.map(({ path, content }) => [path, content]),
@@ -212,7 +224,7 @@ async function publish(
     verifyMigration(bytes) {
       const issues = compare(
         source,
-        parseRevision(decodeModelRootFiles(bytes), rollback),
+        parseRevision(decodeModelRootFiles(bytes), rollback, historicalRoutes),
       );
       if (issues.length)
         throw new Error(
@@ -226,7 +238,12 @@ async function publish(
  * owns the workspace lease. Preview never creates a backup, journal or lock. */
 export async function migrateModelDirectory(
   modelDir: string,
-  { dryRun = false, rollback = false, regenerate }: ModelMigrationOptions = {},
+  {
+    dryRun = false,
+    rollback = false,
+    regenerate,
+    historicalRoutes,
+  }: ModelMigrationOptions = {},
 ): Promise<ModelMigrationReport> {
   const report: ModelMigrationReport = {
     status: 'blocked',
@@ -254,7 +271,7 @@ export async function migrateModelDirectory(
     const manifest = files.find(({ path }) => path === MODEL_MANIFEST_PATH);
     const versioned =
       manifest && JSON.parse(manifest.content)?.storyFormat !== undefined;
-    const parsed = parseRevision(files, !versioned);
+    const parsed = parseRevision(files, !versioned, historicalRoutes);
     if (parsed.issues.length) {
       report.issues = parsed.issues;
       return report;
@@ -268,12 +285,7 @@ export async function migrateModelDirectory(
       throw new Error('Rollback requires a migrated model.');
 
     const current = revision(files);
-    const unchanged = files.filter(
-      ({ path }) =>
-        path !== MODEL_MANIFEST_PATH &&
-        !isLegacyStorySourcePath(path) &&
-        !isStorySourcePath(path),
-    );
+    const unchanged = files.filter(({ path }) => !isMigrationPath(path));
     location = backupPath;
     const existing = readRegularFile(backupPath);
     const backup =
@@ -289,18 +301,20 @@ export async function migrateModelDirectory(
     location = MODEL_MANIFEST_PATH;
     const replacements = rollback
       ? backup!.files
-      : serializeDomainModel(parsed.document).filter(
-          ({ path }) => path === MODEL_MANIFEST_PATH || isStorySourcePath(path),
-        );
+      : serializeDomainModel(parsed.document, {
+          // Reserve even noncanonical historical filenames for their own ID.
+          sourcePaths: new Map(
+            [...parsed.sourcePaths].filter(([, file]) =>
+              isStorySourcePath(file),
+            ),
+          ),
+        }).filter(({ path }) => isMigrationPath(path));
     const next = revision(
       [...unchanged, ...replacements].sort((a, b) =>
         a.path.localeCompare(b.path),
       ),
     );
-    const originals = files.filter(
-      ({ path }) =>
-        path === MODEL_MANIFEST_PATH || isLegacyStorySourcePath(path),
-    );
+    const originals = files.filter(({ path }) => isMigrationPath(path));
     if (
       backup &&
       (next.digest !== (rollback ? backup.before : backup.after) ||
@@ -324,7 +338,7 @@ export async function migrateModelDirectory(
     // before allowing any write (including backup creation).
     report.issues = compare(
       parsed.document,
-      parseRevision(next.files, rollback),
+      parseRevision(next.files, rollback, historicalRoutes),
     );
     if (report.issues.length) return report;
     if (dryRun) {
@@ -353,7 +367,15 @@ export async function migrateModelDirectory(
       report.backup = backupPath;
     }
     location = MODEL_MANIFEST_PATH;
-    await publish(root, parsed.document, current, next, report.files, rollback);
+    await publish(
+      root,
+      parsed.document,
+      current,
+      next,
+      report.files,
+      rollback,
+      historicalRoutes,
+    );
     if (!rollback && regenerate) {
       // Delivery reads through the ordinary strict reader, so the first journal
       // must be idle. A reverse transaction also guards against concurrent edits.
@@ -364,7 +386,15 @@ export async function migrateModelDirectory(
           path: 'delivery',
           message: error instanceof Error ? error.message : String(error),
         });
-        await publish(root, parsed.document, next, current, report.files, true);
+        await publish(
+          root,
+          parsed.document,
+          next,
+          current,
+          report.files,
+          true,
+          historicalRoutes,
+        );
         return report;
       }
     }

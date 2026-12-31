@@ -174,7 +174,7 @@ it('replays published stories using the same input instances and grant policy as
     authorizeEntitlement,
   });
   const reports = JSON.parse(storyFiles!['stories.json']);
-  expect(reports.businessStories).toContainEqual(
+  expect(reports.stories).toContainEqual(
     expect.objectContaining({
       id: 'subscribe-and-read',
       replay: expect.objectContaining({ passed: true, gaps: [] }),

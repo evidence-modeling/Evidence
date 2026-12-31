@@ -39,7 +39,7 @@ Fulfillment Modeling treats business records as **immutable and non-discardable 
 That philosophy shapes the entire workbench:
 
 - In engineering view, inspect the operations that issue or query evidence. Issuing evidence does not automatically expose a query or allow `PATCH /status` to rewrite history.
-- Choose an available **What-If breach hypothesis** on a fulfillment request to inspect affected steps. Recording an agreed remedy requires a separately authorized edit.
+- Choose **验证流程** to verify the story. On a fulfillment request, select **还有其他情况 → 超时与违约** to inspect affected steps. Recording an agreed remedy requires a separately authorized edit.
 
 ## Why Deterministic Auto-Layout?
 
@@ -51,11 +51,11 @@ Manual diagramming breaks down as soon as a model grows or an AI assistant adds 
    - Cross-context links render as dashed lines, and only `plays_role` relationships carry arrows so structural role bindings never look like temporal transitions.
 2. **Human Effort Focuses on High-Leverage Decisions**:
    - Humans never waste time nudging box coordinates; manual intervention is focused on toggling the **Engineering Lens (`Shift+D`)** to inspect evolution stability tiers (core skeleton / domain policy / volatile edge), locate unisolated cross-contract links, and cycle cardinalities, auditing field provenance, and reviewing specific proposed AI changes.
-   - Open **Delivery Center (`Cmd/Ctrl+E`)** and inspect Bruno acceptance by story. Use the scene and step to match published routes to positive and negative examples.
+   - Open **Delivery Center (`Cmd/Ctrl+E`)** and inspect acceptance by story. Match each occurrence to published routes and positive and negative examples.
 
 ## Selection and explicit permission
 
-- **Anchor a task to a record.** Choose a story or receipt before asking in **AI 指令** (AI Instructions) at the bottom of the editor. Follow verified sources in the conversation; a missing source remains an open question.
+- **Anchor a task to a record.** Choose a story or receipt before asking below the story. Follow verified sources in the conversation; a missing source remains an open question.
 - **Separate discussion from editing.** In read-only mode the write tool is absent. In edit mode Pi sends a bounded EML program, not raw JSON file edits. The runtime validates permissions and the model revision before it commits.
 - **Approve the specific change.** A high-impact proposal pauses for the trusted host to record a decision. A chat message does not approve it. Inspect the saved receipt or undo the eligible checkpoint; keep replay and delivery results separate. See [Agent Harness](../architecture/agent-harness).
 

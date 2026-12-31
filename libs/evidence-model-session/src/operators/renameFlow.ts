@@ -111,14 +111,14 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   )
     throw new ModelMutationError(
       'flowRename.sourceNotFound',
-      `没有找到类型为 ${kind}、ID 为「${id}」的来源。请核对类型和 ID。`,
+      `找不到${requestedKind === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
       [],
       { kind: 'flow', reference: id, path: ['rename', 'source', 'id'] },
     );
   if (source.type === 'read_story' && source.fulfillmentStoryRef)
     throw new ModelMutationError(
       'flowRename.generatedSource',
-      '这是履约故事中的查阅步骤，请重命名所属履约故事。',
+      '查阅步骤不能单独重命名，请重命名所属故事。',
     );
   const newValue = rename.mode === 'id' ? rename.newId : rename.newTitle;
   const field = rename.mode === 'id' ? 'id' : 'title';

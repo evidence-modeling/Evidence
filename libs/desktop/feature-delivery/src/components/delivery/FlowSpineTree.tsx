@@ -574,7 +574,7 @@ export function FlowSpineTree({
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <h2 className="text-sm font-semibold">
           {result.story?.journey
-            ? '业务故事 API 步骤'
+            ? '故事 API 步骤'
             : result.story
               ? '业务流骨架'
               : `${FLOW_SECTION_LABELS.structural} · API 骨架`}

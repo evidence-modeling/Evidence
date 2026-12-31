@@ -86,9 +86,7 @@ it.each(['full', 'openapi', 'tests', 'all'])(
     );
     const selected = [
       '.evidence/INDEX.md',
-      ...(scope === 'tests'
-        ? []
-        : ['.evidence/stories/story.md', '.evidence/stories/system.md']),
+      ...(scope === 'tests' ? [] : ['.evidence/stories/story.md']),
       ...(scope === 'openapi'
         ? []
         : [
@@ -347,7 +345,6 @@ it('verifies selected files one by one without repairing them or requesting HTTP
       '.evidence/delivery/docs/scalar.js',
       '.evidence/delivery/docs/scalar.LICENSE.txt',
       '.evidence/stories/story.md',
-      '.evidence/stories/system.md',
       '.evidence/acceptance/evidence-acceptance.json',
       '.evidence/acceptance/evidence-output-digests.json',
       '.evidence/acceptance/README.md',
@@ -1071,9 +1068,7 @@ it('protects released agreement operations through deprecation and an acknowledg
   expect(await run('export')).toBe(0);
   const published = path.join(paths.release, 'openapi.json');
   const previous = readFileSync(published, 'utf8');
-  const reports = ['story.md', 'system.md']
-    .map((file) => readFileSync(path.join(paths.stories, file), 'utf8'))
-    .join('\n');
+  const reports = readFileSync(path.join(paths.stories, 'story.md'), 'utf8');
   const agreementOperations = JSON.parse(previous).paths['/agreements'];
   expect(agreementOperations.get.operationId).toBe('listContractAgreement');
   expect(reports).toContain(

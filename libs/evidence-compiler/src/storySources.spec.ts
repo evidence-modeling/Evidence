@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import {
   createEmptyDomainModel,
   digestCanonicalJson,
-  type BusinessStory,
   type Story,
   type DomainModelDocument,
 } from '@evidence/schema';
@@ -35,10 +34,7 @@ function authored(
     ({ command }) => command.op === 'author_sources',
   )?.command;
   if (command?.op !== 'author_sources') throw Error('No authored stories');
-  if (
-    !command.sources.every((source): source is Story => source.type === 'story')
-  )
-    throw Error('Expected only authored stories');
+  expect(command.sources.every((source) => source.type === 'story')).toBe(true);
   return command.sources;
 }
 
@@ -527,26 +523,22 @@ Create(flow,transfer,{id:"callback",actor:gateway,activity:"回调"})`);
 });
 
 it('uses an authorized handle to disambiguate same-titled stories without widening scope', () => {
-  const story: BusinessStory = {
-    type: 'business_story',
+  const story: Story = {
+    type: 'story',
     id: 'business.a',
     title: '选购',
     provenance: 'simulation',
     inputs: {},
     scenes: [
       {
-        kind: 'narrative',
         id: 'choose',
-        sectionId: 'choose',
         title: '选择',
-        text: '选择专栏。',
+        steps: [{ kind: 'narrative', id: 'choose', text: '选择专栏。' }],
       },
     ],
   };
-  const model = {
-    ...empty,
-    businessStories: [story, { ...story, id: 'business.b' }],
-  };
+  const model = createEmptyDomainModel();
+  applyStoryCatalog(model, [story, { ...story, id: 'business.b' }]);
   const scope: CompileScope = {
     ...full,
     subject: 'reader',

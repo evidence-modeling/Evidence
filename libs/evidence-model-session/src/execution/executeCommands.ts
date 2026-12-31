@@ -62,7 +62,7 @@ function checkFulfillmentProvenance(
   if (provenance !== (existing ? existing.provenance : 'simulation'))
     fail(
       'transaction.invalidSource',
-      '新建履约故事必须标注模拟出处，不能变更已有故事的出处。',
+      '新建故事必须标注模拟出处，不能变更已有故事的出处。',
     );
 }
 
@@ -93,6 +93,9 @@ function bindAuthoredStory(
   if (!Array.isArray(source.scenes)) fail('input.required', '缺少故事的幕。');
   const story = {
     ...source,
+    inputs: Object.fromEntries(
+      Object.entries(source.inputs).map(([key, ref]) => [key, id(ref)]),
+    ),
     ...owners(source),
     ...cast(source.cast),
     ...(Array.isArray(source.fixtures) && {
@@ -339,67 +342,12 @@ export function executeCommands(
                   ? stepOrigins[source.id]
                   : origin;
               locations.at = sourceOrigin;
-              const inputs = Object.fromEntries(
-                Object.entries(source.inputs).map(([key, ref]) => [
-                  key,
-                  ctx.id(ref),
-                ]),
-              );
-              if (source.type === 'story')
-                return bindAuthoredStory(
-                  { ...source, inputs },
-                  ctx,
-                  sourceOrigin,
-                  stepOrigins,
+              if (source.type !== 'story')
+                fail(
+                  'input.required',
+                  '请提交包含 scenes 的故事（type: story）。',
                 );
-              if (source.type === 'business_story') {
-                if (
-                  !Array.isArray(source.scenes) ||
-                  !source.scenes.every(isRecord)
-                )
-                  fail('input.required', '缺少业务故事的幕。');
-                locations.locateSource(source, sourceOrigin, stepOrigins);
-                return { ...source, inputs };
-              }
-              if (!Array.isArray(source.steps))
-                fail('input.required', '缺少系统故事步骤。');
-              // Only bind entity slots. A narrative, sample value or scene alias can equal a new entity key.
-              const steps = source.steps.map((step) => {
-                if (!isRecord(step))
-                  fail('input.required', '缺少系统故事步骤。');
-                locations.at =
-                  (typeof step.id === 'string' &&
-                    stepOrigins?.[canonicalStepRef(source.id, step.id)]) ||
-                  sourceOrigin;
-                return {
-                  ...step,
-                  actorRef: ctx.id(step.actorRef),
-                  ...('entityRef' in step && {
-                    entityRef: ctx.id(step.entityRef),
-                  }),
-                  ...('evidenceRef' in step && {
-                    evidenceRef: ctx.id(step.evidenceRef),
-                  }),
-                  ...('targetActorRef' in step &&
-                    step.targetActorRef !== undefined && {
-                      targetActorRef: ctx.id(step.targetActorRef),
-                    }),
-                  ...(Array.isArray(step.deniedActorRefs) && {
-                    deniedActorRefs: step.deniedActorRefs.map(ctx.id),
-                  }),
-                };
-              });
-              locations.at = sourceOrigin;
-              locations.locateSource(source, sourceOrigin, stepOrigins);
-              return {
-                ...source,
-                inputs,
-                steps,
-                contextRef: ctx.id(source.contextRef),
-                ...(source.type === 'domain_story' && {
-                  rootEntityRef: ctx.id(source.rootEntityRef),
-                }),
-              };
+              return bindAuthoredStory(source, ctx, sourceOrigin, stepOrigins);
             });
             try {
               const result = editStorySources(

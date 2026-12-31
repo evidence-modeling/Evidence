@@ -27,12 +27,31 @@ covers:
 
 ```ts
 import { createModelSession } from '@evidence/model-session';
-import { createPaymentStory, createProcurementModel } from '@evidence/model-core/testing';
+import { createEmptyDomainModel } from '@evidence/schema';
 
-const session = createModelSession({ document: createProcurementModel() });
+const session = createModelSession({ document: createEmptyDomainModel() });
 session.dispatch({
   operator: 'upsert_stories',
-  input: { stories: [{ kind: 'fulfillment', story: createPaymentStory() }] },
+  input: {
+    storySources: {
+      upsert: [
+        {
+          type: 'story',
+          id: 'story.outing',
+          title: '安排出行',
+          provenance: 'simulation',
+          inputs: {},
+          scenes: [
+            {
+              id: 'plan',
+              title: '商定日期',
+              steps: [{ kind: 'narrative', id: 'talk', text: '两人约好周五出发。' }],
+            },
+          ],
+        },
+      ],
+    },
+  },
 });
 session.undo();
 ```
@@ -41,9 +60,9 @@ session.undo();
 
 在下游凭证或领域 `thing` 的 `tracesTo` 中填写上游 `targetRef`，可附 `label` 和适用的 `cardinality`。在当事方角色的 `playedBy` 中填写域内参与方，在上下文角色上填写另一上下文的合同，在凭证角色上填写跨上下文时点凭证或本地上下文角色。底层关系算子用于精确修边。`trace_evidence` 以 `anchorEvidenceRef` 定位现有凭证，原子提交支撑凭证、边界角色、引用、派生规则和字段来源。派生规则由目标字段触发，结果类型默认沿用目标字段类型。
 
-实体引用接受业务键或 UUID。一个批次生成一个包含正向和逆向补丁的事务。单条实体或关系编辑使用只包含一项的数组。
+编辑实体或关系时，实体引用接受业务键或 UUID。一个批次生成一个包含正向和逆向补丁的事务。单条实体或关系编辑使用只包含一项的数组。
 
-用 `upsert_stories` 的 `steps.upsert` 修改履约故事时，`values` 按顶层字段合并。只传 `{ payment_proof_id: 'trace-88' }` 会保留原有 `id`，传 `{}` 会保留全部样本值。对象和数组字段整体更新。用 `removeValues: ['memo']` 显式删除字段，可同时修改其他字段。需要整体替换时单独传 `replaceValues`，传 `replaceValues: {}` 可清空样本。删除和替换仍须满足模型的必填约束。提交完整 `story` 仍会整体替换该故事。
+`upsert_stories` 的 `storySources.upsert` 按 ID 保存完整的 `type: "story"` 对象，不合并局部字段。故事里的实体引用用 UUID。删除用 `storySources.remove: [{ type: "story", id: "story.outing" }]`。同一批次可以同时更新被引用故事和调用方，每个 ID 只提交一次。共享修改写入被引用的原故事，仅对当前调用生效的变更写入引用步骤的 `overrides`。不能编辑派生步骤组。跨故事格式迁移后，请重新打开会话，不要重用旧事务或撤销记录。
 
 服务和测试也使用 `session.dispatch(command)`。返回值中，`document` 是当前快照，`result` 是算子的业务回执，`transaction` 保存实际变更的对象 ID 和正反补丁。没有变更时 `transaction` 为 `null`，不会新增撤销记录。不要用 `result.createdIds` 推断整批变更的影响范围。
 

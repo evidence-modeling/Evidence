@@ -1048,7 +1048,7 @@ it('blocks the whole workflow publication if an unmanaged workflow appears after
   ]);
 });
 
-it('does not turn static prerequisites into business stories', async () => {
+it('publishes each authored root once even when it also supplies a prerequisite', async () => {
   const { document } = await readFixture();
   const story = document.stories[0]!;
   document.stories.push({
@@ -1061,9 +1061,12 @@ it('does not turn static prerequisites into business stories', async () => {
     openapi: true,
     tests: false,
   });
-  expect(storyFiles?.['story.md']).toContain('当前模型中尚无业务故事');
-  expect(storyFiles?.['story.md']).not.toContain('follow-up');
-  expect(storyFiles?.['system.md']).toContain('id="story-follow-up"');
+  expect(storyFiles?.['story.md']?.match(/id="story-follow-up"/g)).toHaveLength(
+    1,
+  );
+  expect(
+    storyFiles?.['story.md']?.split(`id="story-${story.id}"`),
+  ).toHaveLength(2);
 });
 
 it('resolves an escaped story link to POST on a Path Item shared with GET', async () => {
@@ -1110,7 +1113,7 @@ it('resolves an escaped story link to POST on a Path Item shared with GET', asyn
   expect(pointerTarget(snapshot.openapi, pointer)).toBe(item.post);
 });
 
-it('publishes business instances and system operation links without modifying source files', async () => {
+it('publishes story instances and operation links together without modifying source files', async () => {
   const example = workspacePaths(
     path.resolve(
       import.meta.dirname,
@@ -1131,9 +1134,12 @@ it('publishes business instances and system operation links without modifying so
   await commitWorkspaceDeliverables(workspace, plan);
   expect(await readFile(source, 'utf8')).toBe(original);
   const story = path.join(workspace.stories, 'story.md');
-  const system = path.join(workspace.stories, 'system.md');
+  const json = path.join(workspace.stories, 'stories.json');
   const markdown = await readFile(story, 'utf8');
-  const report = await readFile(system, 'utf8');
+  const reports = JSON.parse(await readFile(json, 'utf8'));
+  expect(reports.stories.map((s: { id: string }) => s.id)).toEqual(
+    authoredStories(document).map((s) => s.id),
+  );
   expect(markdown).toContain('第 1 幕 · 出版方建档、编排章节并发布专栏');
   expect(markdown).toContain('第 2 幕 · 订阅、确认到账与开通');
   expect(markdown).toContain('订阅收入与月度稿酬结算');
@@ -1142,19 +1148,18 @@ it('publishes business instances and system operation links without modifying so
     'subscribe-core/@payment-proof-slot/third-party-pay#transfer',
   );
   expect(markdown).toContain('sub2#subscribe-1');
-  expect(markdown).not.toContain('openapi.json');
-  expect(report).toContain('`signContractSubscription`');
-  expect(report).toContain('`ev:sign-subscription`');
-  expect(report).toContain('journey-subscribe-third-party/root#subscribe-1');
-  expect(report).toContain('领域故事');
-  expect(report).toContain('履约故事');
+  expect(markdown).toContain('openapi.json');
+  expect(markdown).toContain('`signContractSubscription`');
+  expect(markdown).toContain('`ev:sign-subscription`');
+  expect(markdown).toContain('journey-subscribe-third-party/root#subscribe-1');
+  expect(markdown).not.toMatch(/领域故事 · |履约故事 · /u);
   await writeFile(path.join(workspace.stories, 'story.json'), 'separate');
   await writeFile(story, 'stale');
-  await rm(system);
+  await rm(json);
   expect(verifyWorkspaceDeliverables(workspace, plan)).toEqual(
     expect.arrayContaining([
       { kind: 'modified', path: '.evidence/stories/story.md' },
-      { kind: 'missing', path: '.evidence/stories/system.md' },
+      { kind: 'missing', path: '.evidence/stories/stories.json' },
     ]),
   );
   await commitWorkspaceDeliverables(workspace, plan);

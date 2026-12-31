@@ -5,7 +5,47 @@ import {
 } from '@evidence/model-io';
 import path from 'node:path';
 import type { StoryExecutionInputs } from '@evidence/acceptance-compiler';
-import { equalJsonData } from '@evidence/schema';
+import { canonicalStepRef, equalJsonData } from '@evidence/schema';
+import type { DeliveryBundle } from '@evidence/api';
+import type { StoryExecutionPlan } from '@evidence/model-core';
+import type { StoryRehearsalOptions } from '@evidence/fulfillment';
+
+/** Resolve route grants at the first actual query, never for narrative or receipt-only prefixes. */
+export function storyReplayPolicy(delivery: () => DeliveryBundle) {
+  let grants: Map<string, readonly string[]> | undefined;
+  return (
+    plan: StoryExecutionPlan,
+  ): Pick<
+    StoryRehearsalOptions,
+    'canRead' | 'onPrepared' | 'useActorSlots'
+  > => {
+    if (plan.route === 'graph') return {};
+    let templates: ReadonlyMap<string, string>;
+    return {
+      useActorSlots: true,
+      onPrepared(_, ids) {
+        templates = ids;
+      },
+      canRead({ scene, step }) {
+        if (!grants) {
+          grants = new Map();
+          for (const route of delivery().routes) {
+            if (route.method !== 'GET') continue;
+            for (const use of route.operationUses ?? [])
+              if (use.origin === 'explicit')
+                grants.set(
+                  canonicalStepRef(use.storyId, use.stepId),
+                  route.allowedPartyRoleRefs,
+                );
+          }
+        }
+        const id = templates.get(scene.story.id) ?? scene.story.id;
+        const roles = grants.get(canonicalStepRef(id, step.id));
+        return !!roles && (!roles.length || roles.includes(step.actorRef));
+      },
+    };
+  };
+}
 
 /** Local host input, never discovered in a project, accepted over RPC or used for HTTP access. */
 export function simulationReadPolicy(

@@ -5,7 +5,6 @@ import type { DomainModelDocument } from '@evidence/schema';
 import {
   deliveryOperations,
   deliverySources,
-  storyLabels,
 } from '../../model/deliveryStories';
 import {
   contractRows,
@@ -17,11 +16,6 @@ import {
   type ContractRow,
   type DeliveryOpenTarget,
 } from '../../model/contractBrowser';
-
-export interface StoryGapStoryGroup {
-  name: string;
-  items: readonly { id: string; title: string }[];
-}
 
 export interface StoryGapBrowserSelection {
   current?: ContractRow;
@@ -51,10 +45,15 @@ export function useStoryGapBrowser({
 }) {
   const sources = deliverySources(document);
   const operations = deliveryOperations(occurrences, document);
-  const instances = useMemo(
-    () => contractRows(analysis, 'stories', occurrences, operations),
-    [analysis, occurrences, operations],
-  );
+  const instances = useMemo(() => {
+    const rows = contractRows(analysis, 'stories', occurrences, operations);
+    return sources?.generated.size
+      ? rows.filter(
+          ({ target }) =>
+            !target.storyId || !sources.generated.has(target.storyId),
+        )
+      : rows;
+  }, [analysis, occurrences, operations, sources]);
   const rows = useMemo(
     () =>
       mode === 'stories'
@@ -62,15 +61,13 @@ export function useStoryGapBrowser({
         : contractRows(analysis, mode, occurrences, operations),
     [analysis, mode, occurrences, operations, instances],
   );
-  const groups =
-    sources?.groups ??
-    Object.values(storyLabels).map((name) => ({ name, items: [] }));
   const names = new Map<string, string>();
-  for (const { items } of groups)
-    for (const item of items) names.set(item.id, item.title);
-  if (!sources)
+  if (sources) {
+    for (const [id, story] of sources.byId) names.set(id, story.title);
+  } else {
     for (const { storyId, title } of analysis.storyFlows)
       names.set(storyId, title);
+  }
   const visible = visibleContractRows(rows, view, occurrences, names);
 
   const selected = view.selection;
@@ -172,5 +169,5 @@ export function useStoryGapBrowser({
     invalid,
     ambiguous,
   };
-  return { groups, names, visible, filter, select, selection };
+  return { names, visible, filter, select, selection };
 }

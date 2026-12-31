@@ -254,7 +254,6 @@ it('refuses every missing staged resource before touching the previous delivery'
       ['releaseFiles', 'delivery-status.json'],
       ['storyFiles', 'stories.json'],
       ['storyFiles', 'story.md'],
-      ['storyFiles', 'system.md'],
       ['documentationFiles', 'index.html'],
       ['documentationFiles', 'reference.js'],
       ['documentationFiles', 'scalar.js'],

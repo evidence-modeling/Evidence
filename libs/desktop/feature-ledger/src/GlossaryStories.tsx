@@ -27,13 +27,9 @@ export function occurrenceTitle(occurrence: StoryOccurrence): string {
   return [
     occurrence.preview
       ? FLOW_SECTION_LABELS.structural
-      : occurrence.journey
-        ? FLOW_SECTION_LABELS.journeys
-        : occurrence.read && !query
-          ? undefined
-          : query?.domain
-            ? FLOW_SECTION_LABELS.domains
-            : FLOW_SECTION_LABELS.stories,
+      : occurrence.read && !query && !occurrence.journey
+        ? undefined
+        : FLOW_SECTION_LABELS.stories,
     occurrence.flowTitle,
     occurrence.actTitle,
     occurrence.instanceLabel,

@@ -18,7 +18,7 @@ export function ChainContextBar({
     <div className="flex min-w-24 flex-1">
       <SelectField
         aria-label="联调业务流"
-        placeholder="选择验收故事"
+        placeholder="选择要验收的故事"
         value={flowId ?? ''}
         className="h-control-md min-w-0 flex-1 border-border shadow-xs"
         onValueChange={chooseFlow}

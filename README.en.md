@@ -63,7 +63,7 @@ Frontend design-to-code tools such as **Pencil** bridge visual design and pixel-
 flowchart LR
   A[Business Agreements / Needs] --> B[AI Modeling & Schema Protocol]
   B --> C[React Flow Map & Chat Review]
-  C -->|Review business and system stories| D[Static Checks & Story Replay]
+  C -->|Review story steps and evidence| D[Static Checks & Story Replay]
   C -->|Comment or restore checkpoint| B
   D --> E["Publish OpenAPI 3.1, tasks and the HTTP acceptance plan"]
   E --> F[Implement client and service from cards and interactions]
@@ -81,8 +81,8 @@ flowchart LR
 
 - **Review and revise in the story**. Draft a flow from notes, clauses or a blueprint. Send the original step comments as a batch and trace the proof for individual fields and disputes. Review pending decisions and business questions, then compare two examples side by side before deciding what to reuse. [Modeling guide](https://evidence-modeling.github.io/Evidence/en/how-to/ingestion-and-progressive-modeling)
 - **AI-Native Workbench & Typed Operators**: Use built-in Pi with cloud models or keyless local OpenAI-compatible endpoints such as Ollama. External tools such as Cursor and Claude Desktop can connect through the desktop MCP bridge. All writes execute as atomic reviewable patches. [AI & MCP Setup](https://evidence-modeling.github.io/Evidence/en/how-to/ai-and-mcp)
-- **Story Replay & What-If Breach Simulation**: Check the sources behind each sentence of a business story. Press `Shift+D` for engineering view to inspect domain resource operations, fulfillment evidence issuance and queries, and the routes bound to those steps. Replay examples offline and see which steps depend on a missing record or a missed deadline. [Stories & What-If](https://evidence-modeling.github.io/Evidence/en/how-to/story-and-whatif)
-- **Parties, Entitlements & Capabilities**: One party can play different roles across contexts. A reader can buy a subscription, but the entitlement is a domain resource. Calculating its expiry does not activate it. Even denial lists require possible callers, not calculators. [Roles & System Stories](https://evidence-modeling.github.io/Evidence/en/reference/dsl-schema)
+- **Story verification and What-If simulation**: Combine narration, operations and calls to other stories in one timeline. Select **验证流程** to replay it offline. Press `Shift+D` to inspect the role, data sources and API for the same step. Use **还有其他情况** to explore what happens when evidence is missing or a deadline passes. [Stories & What-If](https://evidence-modeling.github.io/Evidence/en/how-to/story-and-whatif)
+- **Parties, Entitlements & Capabilities**: One party can play different roles across contexts. A reader can buy a subscription, but the entitlement is a domain resource. Calculating its expiry does not activate it. Even denial lists require possible callers, not calculators. [Roles & Story Operations](https://evidence-modeling.github.io/Evidence/en/reference/dsl-schema)
 - **CEL Derivation & Capability Outputs**: Give stories the original inputs and required observations. Change the quantity or price and replay recalculates the total with CEL, without asking AI to supply it again. Use `reference` for upstream fields and `capability-output` for external results. Exported APIs exclude both derived and capability outputs from requests; acceptance covers HTTP `422` / `409`, capability errors and rule `counterexamples`. [CEL & Capability Outputs](https://evidence-modeling.github.io/Evidence/en/how-to/cel-derivation)
 - **Client and service delivery**. Start at `.evidence/INDEX.md` to pick up tasks and follow the capability card and interaction guide. Run `evidence inspect-plan --summary` for counts and `evidence test` for service acceptance. The standard export includes HAL OpenAPI 3.1. Use `evidence export --docs` for offline Scalar, `--bruno` for request replay, or `--all` for both. Repeat the same options for verification. Desktop saves and `evidence export --watch` sync the publication. [Workspace layout and migration](https://evidence-modeling.github.io/Evidence/en/reference/workspace-layout)
 - **Opt-In OTLP / Langfuse Observability & Promptfoo Evals**: Disabled by default; inspect `invoke_agent evidence-pi` turns and `execute_tool` spans, attribute implicit human review feedback, and import candidate traces into Promptfoo suites. [Observability](https://evidence-modeling.github.io/Evidence/en/how-to/observability)
@@ -103,9 +103,9 @@ pnpm desktop
 ```
 
 1. From the home screen, expand **业务模板** (Business Templates) and create a project from the **Procurement** template or use **Open Local Project** (`Cmd/Ctrl+O`) to open a folder containing `.evidence/`.
-2. Press `Cmd/Ctrl+3` to open **Business Flows**, select a story and play its simulation.
-3. Read a step’s inputs, computed fields and supporting evidence. Open the Delivery Center to review the projected contract and acceptance plan.
-4. Paste your business text on the home screen. **整理成业务故事** sends it to your configured AI; **带入工作台** opens it in the workbench without sending it. After the first save, read the business story by scene and select **查看依据** (Show sources) to check a sentence. Review pending decisions in context, choose an alternative or describe what actually happens. You can restore a checkpoint before saving the draft to a local project.
+2. Choose a story in **故事导航** (Story navigation). Select **验证流程** (Verify flow) to see executed steps and gaps. This simulates the model without calling your service.
+3. Select **查看依据** (Show evidence) on an operation card to check inputs, calculations and receipts through that step. To correct a mistake, select **这里不对** (Report an error), preview the impact and confirm before saving. Open the Delivery Center to review the projected contract and acceptance plan.
+4. Paste your business text on the home screen. **整理成业务故事** sends it to your configured AI; **带入工作台** opens it in the workbench without sending it. After the first save, read the story scene by scene. Review pending decisions in context, choose an alternative or describe what actually happens. You can restore a checkpoint before saving the draft to a local project.
 5. To record an earlier event, select the original document and tell the assistant which story to update, which dates are known, and which times it may simulate. After saving, open that story to check the new steps and replay result.
 
 | Assistant                   | How to Connect                                                                                                                                   |
@@ -121,13 +121,15 @@ Install the CLI and run these commands from a workspace containing `.evidence/mo
 npm install -g @evidence-modeling/cli@next
 evidence --version
 evidence check
-evidence story
-evidence story --system
+evidence story list
+evidence story verify
 evidence export
 evidence export --verify
 ```
 
-After editing the model, regenerate deliverables with `evidence export` and review them with `git diff`. `evidence story` lists only business stories. Add `--system` to inspect both kinds of system story and their operation bindings. A full export publishes `stories.json`, `story.md` (business) and `system.md` (engineering) under `.evidence/stories/`, with input digests and scope in `.evidence/markdown.json`. Run `evidence render` from the workspace to regenerate Markdown from the published JSON. To regenerate one redacted report, run `evidence render --report <stage>`.
+For an older workspace, close the editor and run `evidence migrate --dry-run` in a copy first. Review the blockers and references, then run `evidence migrate` before the checks above. [Migration and rollback](apps/cli/README.md#migrate-an-older-model)
+
+The current `.evidence/model/model.json` declares `storyFormat: 2`. Each story lives in `.evidence/model/stories/story--<slug>.json`. Copy an ID from the list and run `evidence story show <id> --json` to inspect scenes and offline replay results. `evidence story verify <id>` checks just that story; omit the ID to check all stories. After edits, run `evidence export` and review `git diff`. A full export writes `story.md` and `stories.json` (a `stories` array) under `.evidence/stories/`, with scope and input digests in `.evidence/markdown.json`. Run `evidence render` to rebuild Markdown from the published JSON, or `evidence render --report <stage>` to regenerate a single redacted report.
 
 If `export --verify` reports a missing published `openapi.json`, run a full export from the original model. The CLI restores the contract only if it can reproduce the recorded digest. If the model has changed, restore the previous contract from version control before reviewing changes.
 

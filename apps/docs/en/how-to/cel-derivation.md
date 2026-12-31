@@ -41,7 +41,7 @@ Key attributes awaiting a provider, capability output, or derivation rule do not
 
 ## Step 2: Bind a CEL Derivation Rule
 
-In `commodity-rfp`, search the glossary for `total_amount_minor` on the Commodity Order. **Ask AI** prepares an editable, read-only question. If your model still needs a rule, return to field review in the engineering view to request and review the change.
+In `commodity-rfp`, search the glossary for `total_amount_minor` on the Commodity Order. **Ask AI** prepares an editable, read-only question. If your model still needs a rule, select that step, choose **编辑模型** in engineering view, then specify the rule and review the change.
 
 > _"Bind `total_amount_minor` to a CEL derivation rule computing `quantity * unit_price_minor` and remove conflicting external input sources."_
 
@@ -53,7 +53,7 @@ Read the procurement model’s rule to check the binding, expression and target.
 
 ### Supply inputs, not calculated results
 
-Suppose `quantity` is an integer and `unitPrice` and `total` are CNY amounts. Declare `Derive(order.total, Multiply(order.unitPrice, order.quantity))` in EML and supply only `values: {quantity: 3, unitPrice: CNY(1500)}` in `Perform`. Replay computes 4500 cents. Change the quantity to 4 and both replay and acceptance use 6000 cents. Do not put `total` in `values` or ask AI to calculate it separately.
+Suppose `quantity` is an integer and `unitPrice` and `total` are CNY amounts. Declare `Derive(order.total, Multiply(order.unitPrice, order.quantity))` in EML and supply only `values: {quantity: 3, unitPrice: CNY(1500)}` in `Create`. Replay computes 4500 cents. Change the quantity to 4 and both replay and acceptance use 6000 cents. Do not put `total` in `values` or ask AI to calculate it separately.
 
 - Add or subtract two integers or two amounts of the same type. `Multiply` scales an integer or amount by an integer. `Divide` requires a nonzero integer divisor. Integer division truncates toward zero; money division must yield whole cents. Agree on a remainder policy before splitting an uneven amount.
 - Reserve `expect` for independent checks such as a verified historical invoice. When an input becomes derived or references an upstream field, a story or step marked `provenance: "simulation"` drops the old input without turning it into an assertion. Unmarked samples become assertions. Explicit assertions are never overwritten.

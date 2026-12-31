@@ -12,7 +12,24 @@ nxTargets:
 
 Use the desktop’s built-in templates or open a model from one of the repositories below. Follow the repository’s README for application acceptance tests.
 
-For a published example, use **Code → Download ZIP** or clone its repository. In the desktop app, open the folder containing `.evidence/`. Open `v1` and `v2` separately in the order evolution repository. Use the repository’s pinned CLI to reproduce that revision. To try the compact format with the current CLI, [re-export in a working copy](../reference/workspace-layout#migrate-an-existing-workspace) first. Do not mix new plans with cards or mappings from the original publication.
+## Open an older example in the current version {#sample-migration}
+
+Download a ZIP or clone the example repository. To reproduce a publication, keep its commit, published paths and pinned CLI. For the current desktop app, prepare a separate working copy and stop other writers. Run the **current CLI** in the directory containing `.evidence/`. Handle `v1` and `v2` separately in the order evolution repository.
+
+```sh
+evidence migrate --dry-run
+```
+
+Preview writes nothing. Check files, stories, rule counterexamples and references, including older `stories/` files with top-level `steps`, `read-stories/` and `journeys/`. Stop on blockers and review the reported sources. Do not edit the manifest to bypass mixed formats, ambiguous references or `stories/` files with `scenes` but no format marker. Once the preview permits migration, run:
+
+```sh
+evidence migrate
+evidence check
+evidence story list
+evidence export --verify
+```
+
+Migration backs up model sources and regenerates the publication. Check `storyFormat: 2` in `.evidence/model/model.json` and the sources at `.evidence/model/stories/story--<slug>.json`, then open the working copy in the desktop app. Do not mix new plans with older cards or mappings. To undo migration, keep the backup and run `evidence migrate --rollback` before changing the migrated model. This restores model sources, not the original publication. Check the [workspace migration instructions](../reference/workspace-layout#migrate-an-existing-workspace) and regenerate matching outputs with the original toolchain.
 
 ## Patterns by example {#patterns-by-example}
 
@@ -84,7 +101,7 @@ For order evolution and freight acceptance, use Node.js 22.22.2 or newer in the 
 
 ## Procurement with TypeScript, HTTP and MSW
 
-This offline replay uses the published procurement model. Open that model’s workspace root and use an installed CLI. Merge the following options into `.evidence/config.json` to generate all three development targets. For HTTP alone, set `"development": {"mock": ["http"]}`. For the full application, follow its repository instructions. [Procurement README](https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557#readme)
+This offline replay uses the published procurement model. Use the current CLI at the root of a current-format or migrated working copy. Merge the following options into `.evidence/config.json` to generate all three development targets. For HTTP alone, set `"development": {"mock": ["http"]}`. For the full application, follow its repository instructions. [Procurement README](https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557#readme)
 
 ```json
 {
@@ -205,5 +222,5 @@ To switch to the real service, stop the mock or interception, remove development
    evidence story --flow purchase-and-activate
    ```
    Steps 1–2 surface both contextual roles and the shared underlying party (`个人会员（订阅用户）`, `续费订户（订阅用户）`), while steps 7 and 12 annotate `自动代扣确认（扮演：充值确认）`, resolve first-period and renewal recharge requests independently, and display `capability-output` fields from the payment channel and entitlement calculator.
-4. **Explore `freight-dispatch`** — open it in the desktop workbench, play `on-time-settlement` to step 8, and compare `late-settlement` alongside local What-If breach hypotheses.
-5. **`outpatient-dispensing`** — Follow `insured-pickup` from the hospital to the pharmacy and the insurance agency. Check why a ¥120 purchase with ¥80 in fund coverage still needs a ¥40 payment receipt before dispensing.
+4. **Explore `freight-dispatch`** — choose `on-time-settlement` in **故事导航**, open **查看依据** at step 8, then use **还有其他情况** to simulate a delay and compare `late-settlement`.
+5. **`outpatient-dispensing`** — Select **验证流程** and follow `insured-pickup` from the hospital to the pharmacy and the insurance agency. Check why a ¥120 purchase with ¥80 in fund coverage still needs a ¥40 payment receipt before dispensing.

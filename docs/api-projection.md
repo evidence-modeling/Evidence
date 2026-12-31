@@ -14,7 +14,7 @@ derived flows with `--tier derived_negative`. The optional Bruno collection
 places derived requests under `30-derived-neg/` (Derived negative).
 
 `evidence export` writes `.evidence/INDEX.md`, a map to the model, story
-reports, OpenAPI release, and acceptance artifacts. It also creates or
+report, OpenAPI release, and acceptance artifacts. It also creates or
 updates the Evidence sentinel block in root `AGENTS.md`, and does the same
 for `CLAUDE.md` only if that file already exists. Text outside the block is
 left untouched. Set `delivery.agentsMd: false` in `.evidence/config.json`
@@ -41,7 +41,8 @@ Verify the service on an authorized test deployment with isolated data.
 
 Keep the publication JSON at its original relative paths. The scope and input
 digests in `.evidence/markdown.json` identify what `evidence render --workspace <dir>`
-can rebuild offline. Both story reports come from `.evidence/stories/stories.json`.
+can rebuild offline. It renders `.evidence/stories/story.md` from the `stories`
+array in `.evidence/stories/stories.json`.
 Use `evidence render --workspace <dir> --report <stage>` for a saved report.
 
 For incremental changes, compare `data.slices[].semanticDigest` by `sliceKey`
@@ -163,8 +164,8 @@ through `ev:child-<segment>`.
 
 The child endpoint's `references` cardinality determines singleton versus
 collection, whichever direction the relationship points. Missing or contradictory
-cardinalities imply a collection. A business story consumes these resources
-through reads. A participant can play several business roles without granting
+cardinalities imply a collection. A story can read or mutate these resources
+within the granted scope. A participant can play several business roles without granting
 those roles permission to edit the participant.
 
 #### Fixture reads and protocol checks
@@ -189,15 +190,15 @@ and collection routes separately.
 #### Publishing aggregate writes
 
 Declare the aggregate in `context.domain.rootRefs` and connect children to
-parents with `references`. Grant writes using `participant.roleRefs` from that
-same domain. An explicit root and a unique parent chain are required. A role
-played by a Party root, or by the single local Party that a Thing root
-references with a required 1..1 edge, is limited to its own aggregate and
-descendants. A role without a player is global on the participants
-that grant it. Map each role to a trusted subject in the backend. The primary
-and foreign profiles for an owner role must identify different subjects.
+parents with `references`. Grant writes through the participant’s `access`
+entries. Each entry names an operation, a scope (`own` or `global` for writes)
+and `roleRefs` from the domain. An explicit root and a unique parent chain are
+required. For `own`, check the caller against the aggregate owner, including
+when writing a descendant. A `global` grant allows that operation on any
+instance of the granting resource. Map each role to a trusted subject in the
+backend. The primary and foreign profiles for an owner role must identify different subjects.
 
-Each lifecycle in `model/domain-stories/` publishes its operations and the
+A story that writes an aggregate activates those operations and the
 aggregate reads needed for discovery and version checks. The API root exposes
 `ev:create-<root>`. A parent item can expose `ev:create-<child>` and an item
 can offer `ev:update-<entity>`, `ev:replace-<entity>` and `ev:delete-<entity>`.
@@ -354,7 +355,7 @@ Use `start` to return to the root and `collection` to reach a published list.
 Issued evidence is immutable. Its contract exposes no PATCH operation.
 
 `exposeApiRoot` defaults to true. The root advertises published operations only.
-A top-level POST does not imply a collection GET. Declare `list` explicitly.
+A top-level POST does not imply a collection GET. Declare a `read` operation with `cardinality: "many"`.
 Collection responses always include `_embedded["ev:<collection>"]`, an empty
 array when the page has no items. Use `search` for the query template and follow
 the returned page links directly.
@@ -557,13 +558,14 @@ These paths are relative to `.evidence/`.
   `failedRuleRef`. For `transient_error`, inspect the status and any capability
   `retryable` flag before retrying.
 
-`model/business-stories/*.json` contains the authored scenes. Adjacent scenes
-with the same `sectionId` form one section in `stories/story.md`. Each invocation
-keeps its own scene ID, even when it reuses the same system story. Narrative
-scenes add no HTTP calls. For composed flows, `assembly.rootStoryRef` and the
-prerequisite and role bindings select the concrete steps. `stories/system.md`
-shows domain and fulfillment operations, their actual operation IDs and HAL
-relations. Both reports are generated and checked with the OpenAPI release.
+Each `model/stories/story--<slug>.json` contains one `type: "story"` source.
+Its `scenes[].steps[]` can mix `narrative`, `operation` and `reference`.
+Each reference has its own ID, `storyRef` and input `bindings`, even if the
+same story is called twice. Overrides apply to that call, not the original.
+For composed flows, `composition.rootStoryRef` and the prerequisite and role
+bindings select concrete steps. `stories/story.md` presents the story and its
+operation bindings together. `stories/stories.json` holds the corresponding
+`stories` array. Both files are generated and checked with the OpenAPI release.
 
 ## Published contract and business topology
 
@@ -588,14 +590,18 @@ stubs use the same OpenAPI projection and the current model.
 
 ## Story-driven publication
 
-The model determines candidate addresses. Domain and fulfillment steps activate
-operations. Each route records the source story, scene, step, role and scope in
-`operationUses`. A narrative scene is never an API grant. A required detail read
+The model determines candidate addresses. Story operations activate routes.
+Each route records the source story, scene, step, role and scope in
+`operationUses`. A narrative step is never an API grant. A required detail read
 can obtain a strong ETag, follow a HAL handoff, verify a fixture, or poll a
 request and retrieve its result. These dependencies do not create story files.
 
-Declare `read` and `list` in domain or fulfillment stories. Use `targetRef` for
-an item and `parentRef` for a nested collection. The server checks ownership
+Author `operation.action` as `create`, `read`, `update` or `delete`. Creating
+evidence issues a receipt, while creating a resource starts an instance.
+Evidence can be created or read but not updated or deleted. Resource updates
+use `mode: "partial"` or `"full"` for a patch or replacement. For reads,
+`cardinality: "one"` selects an item and `"many"` a collection. Use `targetRef`
+for an item and `parentRef` for a nested collection. The server checks ownership
 and entitlement against the actual caller and target, not query parameters. A
 protected representation cannot inherit the public view's access or caching.
 Conflicting permissions for the same scope block publication.

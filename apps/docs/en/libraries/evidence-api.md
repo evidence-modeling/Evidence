@@ -66,6 +66,7 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 
 - **Loading & Validation**: `loadModel(modelDirectory, checkReport?)` (detects concurrent disk edits via `SOURCE_CHANGED`), `loadModelFromDocument(document, options?)`, `digestBytes`, `assertOpenApiContract`, `reviewExamplesOf`, `diagnosticToJson`, `hasErrors`, `hasContractErrors`.
 - **Projection & Contracts**: `buildProjection({ index, policy })`, `buildDelivery(document, policy?)`, `buildDeliveryRoutes`, `resolveEffectiveRoutes`, `allowedCallerRoleRefs`, `bindStoryFlowsToRoutes`, `bindReadStories`, `canonicalJson`.
+- **Story bindings**: `bindStoryFlowsToRoutes` and `bindReadStories` consume derived execution and query indexes. Sources declare only `create`, `read`, `update` or `delete`. Resolve issuance from `objectRef`, item versus collection from `cardinality` and patch versus replacement from `mode`. Check each occurrence’s role and scope in `operationUses`; a path does not imply authorization.
 
 ### 3.2 Topology, sync and release
 

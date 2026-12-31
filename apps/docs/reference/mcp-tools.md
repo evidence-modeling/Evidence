@@ -75,6 +75,17 @@ covers:
 
 EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据文件。预检不会保存或批准；核对差异后，以新操作号发起 `apply`。不要把底层算子名或旧 JSON 载荷塞进 EML。
 
+编写故事先读 `read_guide({"path":"eml/scenes"})`。用 `Story` 开始，`Narrate` 保留叙述，`Call` 引用另一故事。`Create` 根据对象创建资源或签发凭证，`Read` 用 `cardinality: "one"`（默认）或 `"many"`，`Update` 用 `mode: "partial"`（默认）或 `"full"`，`Delete` 删除资源。凭证不能更新或删除。EML 可以省略默认值，[故事 JSON](./dsl-schema) 中的 `operation` 要显式保存这些参数。
+
+例如以下 `program` 只记录原话，可以预览或保存，但没有可验证的操作：
+
+```text
+const story = Story("讨论出行安排", {provenance:"simulation"})
+Narrate(story, {id:"talk", text:"两人商量了出行日期，尚未决定是否参加。"})
+```
+
+为同一幕连续填写相同的 `sectionId` 和 `title`。续编先用 `inspect` 读取当前故事和步骤 ID，用 `FindStory`、`Step` 定位，修改已有操作用 `ChangeStep`。`Call` 的 `bindings` 绑定输入，`Use` 用于前置或委托装配。不要把工具返回的 `ref`、源步骤 ID 或回放中的调用实例引用互相替换。
+
 需要登记假设或争议时，从 `read_guide` 读取 `eml/review`，使用 `Assume` 或 `Dispute` 描述有业务依据的待审项。把记录写入模型不等于确认假设或接受争议结论；不能用 EML 设为已批准，也不能伪造来源值。
 
 `inspect` 的 `sources` 结果中，`valueType` 可选。类型为 `timestamp` 时可按原时区展示时间；查证时仍使用原始 `value`。不要仅凭字符串形状把编号当作时间。
@@ -92,6 +103,6 @@ EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据�
 | `stale` / `denied`         | `stale` 要重新读取当前状态；`denied` 要停止，不得换工具绕过权限。                                                                                                 |
 | `unknown` 或提交后连接中断 | 保留原操作号，不重发写入。用 `inspect` 的 `operation` 查询 `{ "kind": "operation", "id": "原操作 UUID" }`，在同一授权主体下查证。结果仍不明时不能断言成功或失败。 |
 
-`committed` 回执可包含 `storyChanges`。`businessStories`、`domainStories`、`fulfillmentStories` 分别统计本次新增、修改或删除的业务故事、领域系统故事和履约系统故事。`operations` 统计两类系统故事中变更的操作，包括查询。业务故事的幕、重复调用和派生投影不另计。这些数值不是项目总数或验收通过数。重开工作区或授权受限时，回执可能不带这组统计；不要按零处理，也不要从 `changes` 中推算。严格拒绝陌生字段的客户端需同步更新回执定义。
+`committed` 回执可包含 `storyChanges`。`stories` 统计本次新增、修改或删除的原故事，`operations` 统计变更的操作步骤（含查询）。叙述、引用、重复调用和派生投影不另计为操作。这些数值不是项目总数或验收通过数。重开工作区或授权受限时，回执可能不带这组统计；不要按零处理，也不要从 `changes` 中推算。严格校验回执的客户端需同步更新字段。
 
 传输或参数失败不等于业务回执。连接失败时核对 MCP 初始化和凭据；工具不可用时核对 `tools/list` 和连接权限。优先从 `structuredContent` 读取业务结果，不从聊天文字推断是否提交。

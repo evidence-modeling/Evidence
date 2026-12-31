@@ -34,7 +34,7 @@ import { createPaymentStory, createProcurementModel } from '@evidence/model-core
 
 const model = createProcurementModel();
 const story = createPaymentStory();
-model.stories.push(story);
+model.stories.push(story); // 仅组装内存测试用的执行索引，不写故事源。
 const routes = buildRouteAddresses(model);
 const steps = evaluateScenario(model, story.id);
 ```

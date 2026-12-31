@@ -16,7 +16,6 @@ import {
   deliveryOperations,
   deliverySources,
   operationRoutes,
-  storyLabels,
   type DeliveryOperation,
 } from './deliveryStories';
 import {
@@ -519,13 +518,7 @@ export function acceptanceCasesOf(
       return {
         id,
         title: source?.title ?? flow?.title ?? id,
-        group: source
-          ? storyLabels[source.type]
-          : flow?.journey
-            ? '业务故事'
-            : flow
-              ? '履约故事'
-              : '其他流程',
+        group: source || flow ? '故事' : '其他流程',
       };
     }),
     receiptsBySource,

@@ -55,6 +55,7 @@ export const StoryLocalBindingsSchema = z.record(
 export const StoryQueryScopeSchema = z.enum(['public', 'own', 'authorized']);
 export const StoryReadKindSchema = z.enum([
   'canonical_detail',
+  'contextual_detail',
   'contextual_collection',
   'top_level_collection',
   'async_poll_result',

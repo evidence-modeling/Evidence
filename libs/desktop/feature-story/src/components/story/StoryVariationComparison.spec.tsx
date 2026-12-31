@@ -591,7 +591,7 @@ it('disables comparison actions during loading and failure, then retries without
       comparisonStepRef: props.flows[1]!.steps[0]!.ref,
     },
   );
-  fireEvent.click(region().getByRole('button', { name: '返回全景履约故事' }));
+  fireEvent.click(region().getByRole('button', { name: '返回故事全景' }));
   expect(props.onBack).toHaveBeenCalledTimes(1);
 
   view.rerender(
@@ -962,13 +962,13 @@ it('keeps comparison navigation available but disables modeling from a breach br
     { wrapper: storyQueryTestProvider() },
   );
   await region().findByRole('combobox', { name: '聚焦步骤' });
-  expect(region().getByText(/请从原履约故事发起/)).toBeVisible();
+  expect(region().getByText(/请从原故事发起/)).toBeVisible();
   for (const name of ['补写第二例', '讨论这一步', '起草方案']) {
     const button = region().getByRole('button', { name });
     expect(button).toBeDisabled();
     fireEvent.click(button);
   }
   expect(props.onDraft).not.toHaveBeenCalled();
-  fireEvent.click(region().getByRole('button', { name: '返回全景履约故事' }));
+  fireEvent.click(region().getByRole('button', { name: '返回故事全景' }));
   expect(props.onBack).toHaveBeenCalledOnce();
 });

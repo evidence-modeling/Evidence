@@ -297,12 +297,11 @@ it('reviews repeated journey calls by act and updates evidence without changing 
     switcher
       .getAllByRole('group')
       .map((group) => group.getAttribute('aria-label')),
-  ).toEqual(['业务故事', '履约故事']);
+  ).toEqual(['故事']);
   fireEvent.click(
-    within(switcher.getByRole('group', { name: '业务故事' })).getByRole(
-      'button',
-      { name: /业务故事.*采购与退款/ },
-    ),
+    within(switcher.getByRole('group', { name: '故事' })).getByRole('button', {
+      name: /故事.*采购与退款/,
+    }),
   );
   const steps = within(
     spine.getByRole('list', { name: '采购与退款的 API 步骤' }),

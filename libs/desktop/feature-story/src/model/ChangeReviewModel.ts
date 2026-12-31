@@ -118,12 +118,12 @@ export interface ChangeImpact extends ImpactSubject {
 const storyFieldLabels: Record<string, string> = {
   queries: '读操作',
   steps: '步骤',
-  scenes: '场景',
+  scenes: '分幕',
   assembly: '故事编排',
-  rootStoryId: '履约故事',
+  rootStoryId: '主故事',
   title: '标题',
   description: '说明',
-  type: '故事类型',
+  type: '类型',
 };
 const nodeKey = (type: NodeType, id: string) => `${type}:${id}`;
 
@@ -377,5 +377,24 @@ export function reviewModelChanges(
       }
     }
   }
-  return [...direct.values(), ...impacted.values()];
+  const results = [...direct.values(), ...impacted.values()];
+  if (
+    !baseline.storyLayout?.generated.length &&
+    !current.storyLayout?.generated.length
+  )
+    return results;
+  // Walk through inline operations to reach their owners, but never list
+  // compiler-generated steps as independently changed stories.
+  const visible = (subject: ImpactSubject) => {
+    if (subject.kind === 'object' || subject.kind === 'rule') return true;
+    const model = sources.after.has(subject.id) ? current : baseline;
+    return !model.storyLayout?.generated.includes(subject.id);
+  };
+  return results.filter(visible).map((item) => {
+    if (!item.reason) return item;
+    const reason = item.reason.filter(visible);
+    if (reason.length) return { ...item, reason };
+    const { reason: _reason, ...change } = item;
+    return { ...change, change: 'modified', details: ['步骤'] };
+  });
 }

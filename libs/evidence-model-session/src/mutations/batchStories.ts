@@ -1,17 +1,14 @@
 import { z } from 'zod';
-import { storyCatalog, upsertStoryComposition } from '@evidence/model-core';
+import { upsertStoryComposition } from '@evidence/model-core';
 import {
   AggregateStorySchema,
   AssumptionSchema,
-  BusinessStorySchema,
   DisputePlaybackSchema,
   DomainIdSchema,
   DomainJourneyASTSchema,
   DomainStoryASTSchema,
   DomainStoryASTSyntaxSchema,
-  DomainStorySchema,
   DomainStoryStepSchema,
-  FulfillmentStorySchema,
   JourneyPrerequisiteBindingSchema,
   ReadStorySchema,
   ReadStoryStepSchema,
@@ -183,25 +180,11 @@ const JourneyDraftSchema = DomainJourneyASTSchema.extend({
     .default([]),
 });
 
-const StorySourceSchema = z.discriminatedUnion('type', [
-  StorySchema,
-  BusinessStorySchema,
-  DomainStorySchema,
-  FulfillmentStorySchema,
-]);
 const EditStorySourcesInputSchema = z
   .strictObject({
-    upsert: StorySourceSchema.array().optional(),
+    upsert: StorySchema.array().optional(),
     remove: z
-      .strictObject({
-        type: z.enum([
-          'story',
-          'business_story',
-          'domain_story',
-          'fulfillment_story',
-        ]),
-        id: DomainIdSchema,
-      })
+      .strictObject({ type: z.literal('story'), id: DomainIdSchema })
       .array()
       .optional(),
   })
@@ -371,16 +354,6 @@ function stageById<T extends { id: string }>(
   createdIds.push(next.id);
 }
 
-/** Compiler-only partitions are adapted at the boundary, never used as the editable baseline. */
-function authoredSource(source: z.output<typeof StorySourceSchema>) {
-  if (source.type === 'story') return source;
-  return storyCatalog({
-    businessStories: source.type === 'business_story' ? [source] : [],
-    domainStories: source.type === 'domain_story' ? [source] : [],
-    fulfillmentStories: source.type === 'fulfillment_story' ? [source] : [],
-  })[0]!;
-}
-
 /** Compile once after all edits so a target and its callers can change together. */
 export function editStorySources(
   draft: DomainModelDocument,
@@ -391,21 +364,12 @@ export function editStorySources(
   const stories = new Map(readCatalog(draft).map((story) => [story.id, story]));
   const edits = new Set<string>();
   const generated = new Set(draft.storyLayout?.generated);
-  for (const { id, type } of [...remove, ...upsert]) {
+  for (const { id } of [...remove, ...upsert]) {
     if (edits.has(id))
       fail('operator.rejected', `同一批次不能多次修改故事「${id}」。`);
     edits.add(id);
     if (generated.has(id))
       fail('operator.rejected', `「${id}」是生成的步骤组，请修改原故事。`);
-    if (type !== 'story' && stories.has(id)) {
-      const kind = draft.businessStories?.some((s) => s.id === id)
-        ? 'business_story'
-        : draft.domainStories?.some((s) => s.id === id) ||
-            draft.readStories.some((s) => s.id === id && s.rootEntityRef)
-          ? 'domain_story'
-          : 'fulfillment_story';
-      if (type !== kind) fail('story.notFound', `找不到 ${type}「${id}」。`);
-    }
   }
   for (const { id } of remove)
     if (!stories.delete(id)) fail('story.notFound', `找不到故事「${id}」。`);
@@ -414,20 +378,14 @@ export function editStorySources(
     const previous = stories.get(source.id);
     if (
       portable &&
-      source.type !== 'domain_story' &&
       source.provenance !== (previous ? previous.provenance : 'simulation')
     )
       fail(
         'transaction.invalidSource',
         '不能用模拟建模指令创建或转换真实记录。',
       );
-    if (
-      source.type !== 'story' &&
-      draft.storyLayout?.sources.some((s) => s.id === source.id)
-    )
-      fail('operator.rejected', `请提交「${source.id}」的完整原故事。`);
     if (!previous) createdIds.push(source.id);
-    stories.set(source.id, authoredSource(source));
+    stories.set(source.id, source);
   }
   saveCatalog(draft, [...stories.values()]);
   return { createdIds };
@@ -509,7 +467,7 @@ export function stageStoryChanges(
       if (!current)
         fail(
           'story.notFound',
-          `找不到故事「${source.id}」的查询步骤。请在领域故事或履约故事中新增查询。`,
+          `找不到故事「${source.id}」的查询步骤。请在原故事中新增查询。`,
           [],
           { kind: 'story', reference: source.id },
         );
@@ -586,7 +544,7 @@ export function stageStoryChanges(
       )
         fail(
           'operator.rejected',
-          `找不到 ${type} ${id}，请核对目标类型和 ID。`,
+          `找不到${type === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
         );
       const stories = readCatalog(draft);
       const story = stories.find((s) => s.id === id);
@@ -604,7 +562,10 @@ export function stageStoryChanges(
     }[type];
     const current = items?.find((item) => item.id === id);
     if (!current || (current.type === 'business_story' && !current.assembly))
-      fail('operator.rejected', `找不到 ${type} ${id}，请核对目标类型和 ID。`);
+      fail(
+        'operator.rejected',
+        `找不到${type === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
+      );
     const owner =
       current.type === 'read_story' && current.fulfillmentStoryRef
         ? requireStory(draft, current.fulfillmentStoryRef)

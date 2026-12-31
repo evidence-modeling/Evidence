@@ -137,7 +137,7 @@ export function EditorDelivery({
                 closeDeliveryForAction();
                 void modeling.dispatchIntent({
                   focus: { kind: 'entities', nodeIds: [entityId] },
-                  prompt: `请为「${capability}」补充可执行的故事。读取操作归入对应的领域或履约故事，复用已有前置步骤，核对业务分幕和验收条件。`,
+                  prompt: `请为「${capability}」补充可执行的故事。把读取操作写成相应幕中的步骤，复用已有前置步骤，核对操作顺序和验收条件。`,
                   sketch: false,
                 });
               }

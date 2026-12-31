@@ -170,7 +170,7 @@ export const fmCheckIssues = (report: FmCheckIssuesInput): SensorIssue[] => {
     issues.push(
       issue('check_fm', 'warn', 'FM_SCOPE_GAP', message, {
         suggestion:
-          '补齐责任闭环后再交给下游。HTTP 验收使用领域故事导出的原生验收计划。',
+          '补齐责任闭环后再交给下游。HTTP 验收使用故事导出的原生验收计划。',
       }),
     );
   }

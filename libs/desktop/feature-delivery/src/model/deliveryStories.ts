@@ -6,7 +6,7 @@ import type {
   DeliveryReviewRoute,
   LiveDeliveryPreview,
 } from '@evidence/desktop-contracts/delivery';
-import { FLOW_SECTION_LABELS } from '@evidence/desktop-ui-kit';
+
 import { storySources, uniqueMatch } from '@evidence/model-core';
 import {
   canonicalStepRef,
@@ -21,28 +21,26 @@ type SystemStory = DomainStory | FulfillmentStory;
 type Scene = BusinessStory['scenes'][number];
 type Use = NonNullable<DeliveryReviewRoute['operationUses']>[number];
 
-export const storyLabels = {
-  business_story: FLOW_SECTION_LABELS.journeys,
-  domain_story: FLOW_SECTION_LABELS.domains,
-  fulfillment_story: FLOW_SECTION_LABELS.stories,
-} as const;
-
 interface SourceIndex {
-  groups: { name: string; items: (SystemStory | BusinessStory)[] }[];
   byId: Map<string, BusinessStory | SystemStory>;
+  generated: Map<string, SystemStory>;
   operations: WeakMap<DeliveryOccurrenceIndex, OperationFlows>;
 }
 
-function indexSources(set: StorySet): SourceIndex {
-  const groups = [
-    { name: storyLabels.business_story, items: set.businessStories },
-    { name: storyLabels.domain_story, items: set.domainStories },
-    { name: storyLabels.fulfillment_story, items: set.fulfillmentStories },
-  ];
+function indexSources(set: StorySet, helpers?: readonly string[]): SourceIndex {
   const byId = new Map<string, BusinessStory | SystemStory>();
-  for (const { items } of groups)
-    for (const story of items) byId.set(story.id, story);
-  return { groups, byId, operations: new WeakMap() };
+  const generated = new Map<string, SystemStory>();
+  const hidden = new Set(helpers);
+  for (const story of set.businessStories) byId.set(story.id, story);
+  // Inline operations are selectable through the owning story, not as stories
+  // that can be reviewed or deleted independently.
+  for (const items of [set.domainStories, set.fulfillmentStories]) {
+    for (const story of items) {
+      if (hidden.has(story.id)) generated.set(story.id, story);
+      else byId.set(story.id, story);
+    }
+  }
+  return { byId, generated, operations: new WeakMap() };
 }
 
 const sources = new WeakMap<DomainModelDocument, SourceIndex>();
@@ -52,7 +50,10 @@ export function deliverySources(document?: DomainModelDocument) {
   if (!document) return;
   let index = sources.get(document);
   if (!index) {
-    index = indexSources(storySources(document));
+    index = indexSources(
+      storySources(document),
+      document.storyLayout?.generated,
+    );
     sources.set(document, index);
   }
   return index;
@@ -72,6 +73,8 @@ export interface DeliveryOperation {
   scene?: Scene;
   sceneNumber?: number;
   system: SystemStory;
+  sourceTitle: string;
+  sourceRef: string;
   step: SystemStory['steps'][number];
   route?: DeliveryReviewRoute;
 }
@@ -187,6 +190,7 @@ export function deliveryOperations(
       scene?: Scene,
       sceneNumber?: number,
     ) => {
+      const inline = sources.generated.has(system.id);
       for (const step of system.steps) {
         const instanceRef = scene
           ? `${id}/${canonicalStepRef(scene.id, step.id)}`
@@ -202,6 +206,9 @@ export function deliveryOperations(
           ref,
           sequence: steps.size + 1,
           system,
+          sourceTitle: inline ? source.title : system.title,
+          sourceRef:
+            !scene || inline ? ref : canonicalStepRef(system.id, step.id),
           step,
           ...(scene && { scene, sceneNumber }),
           ...(route && { route }),
@@ -217,7 +224,9 @@ export function deliveryOperations(
           number++;
         }
         if (scene.kind === 'narrative') continue;
-        const system = sources.byId.get(scene.storyRef);
+        const system =
+          sources.byId.get(scene.storyRef) ??
+          sources.generated.get(scene.storyRef);
         if (system && system.type !== 'business_story')
           append(system, scene, number);
       }

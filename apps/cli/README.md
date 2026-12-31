@@ -18,7 +18,41 @@ optional npm dependencies, reinstall with `--include=optional`. To supply your
 own binary, including on other platforms, set `EVIDENCE_OASDIFF_BIN` to an oasdiff
 1.46.0 executable; the CLI does not look for oasdiff on `PATH`.
 
-From a directory containing `.evidence/model/`, run `evidence check`, `evidence story`, `evidence story --system` and `evidence export`. The desktop app can save a project from a built-in template. The [example index](https://evidence-modeling.github.io/Evidence/en/guide/examples) links to public models and the full application repositories.
+From a directory containing `.evidence/model/`, run `evidence check`, `evidence story list`, `evidence story verify` and `evidence export`. The desktop app can save a project from a built-in template. The [example index](https://evidence-modeling.github.io/Evidence/en/guide/examples) links to public models and the full application repositories.
+
+## Migrate an older model
+
+Current workspaces use `storyFormat: 2` in `.evidence/model/model.json` and one
+`.evidence/model/stories/story--<slug>.json` per authored story. Use the story’s
+`id`, not its filename, to select it. Opening, checking or exporting an older
+model does not migrate it. Keep a copy and close other writers first.
+
+```sh
+evidence migrate --dry-run --json
+```
+
+Review `status`, `issues`, changed files, stories, rules, counterexamples and
+review references. Preview does not write. The importer checks unversioned
+models with separate story directories and older archives with top-level
+steps, read stories or journeys. Mixed formats, unmarked scene files and
+ambiguous bindings can block migration. Resolve blockers in the original
+format and repeat the preview; do not just set the manifest version.
+
+For `preview`, migrate the copy and review the regenerated artifacts. `current`
+means no migration is needed. A `blocked` report exits with status 1.
+
+```sh
+evidence migrate
+evidence check
+evidence export --verify
+```
+
+Keep the reported backup (`.evidence/model/.model.backup-stories-v1.json`)
+private. `evidence migrate --rollback` restores the prior model sources only
+if the backup matches the migrated revision. It
+refuses to overwrite later model edits. Restore the matching publication
+separately or regenerate it with the original toolchain. `--rollback` and
+`--dry-run` are mutually exclusive.
 
 ## Edit a project
 
@@ -26,14 +60,19 @@ Use an empty directory for `evidence init --name "My model" --no-github`.
 For a project with existing stories, close its editor and save this example as `ops.json` in a disposable copy.
 
 ```json
-[{ "operator": "update_model_manifest", "input": { "name": "Purchase orders" } }]
+[
+  {
+    "operator": "update_model_manifest",
+    "input": { "name": "Purchase orders" }
+  }
+]
 ```
 
 ```sh
 digest=$(evidence inspect --digest)
 evidence model apply --input ops.json --if-digest "$digest" --json
 evidence check
-evidence story
+evidence story list
 evidence export
 evidence export --verify --strict
 ```
@@ -45,16 +84,37 @@ sync before closing the window and verifying again.
 
 ## Inspect stories offline
 
-Run `evidence story --format json` for business stories, or `evidence story --system --format json` for domain and fulfillment system stories with operation bindings. Add `--flow <id>` to select one story in that category. Read `scenes` for the business account, `steps` for system operations and `replay` for execution results and gaps. Plain narration has nothing to replay.
-
-Copy the story ID and one exact `replay.steps[].ref` into `STORY_ID` and `STEP_REF`. List available triggers, then set `TRIGGER_ID` to one of their IDs. For a standalone system story add `--system` to both commands.
+`evidence story` and `evidence story list` report authored stories. Run the
+first command, then set `STORY_ID` to an exact ID from the list:
 
 ```sh
-evidence story simulate --flow "$STORY_ID" --step "$STEP_REF" --json
-evidence story simulate --flow "$STORY_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
+evidence story list --json
+evidence story show "$STORY_ID" --json
+evidence story verify "$STORY_ID"
 ```
 
-Use `missing_evidence` when offered for an `issue` step to see which operations depend on that record. This does not edit the model or test a running backend.
+The JSON result is an array, even for one story. Each `type: "story"` has
+`scenes[].steps[]` containing `narrative`, `operation` or `reference` entries.
+Operations use `create`, `read`, `update` or `delete`. Creating evidence issues
+a receipt. For reads, `operation.cardinality` selects `one` or `many`;
+`operation.mode` selects a `partial` or `full` update. A narrative-only draft
+returns `narrative_only`, not a pass. `replay` shows execution results and gaps.
+`evidence story verify` without an ID checks all stories. Verification returns
+1 if there are no stories or any selected replay did not pass. Use `--flow <id>`
+instead of a positional ID, never both.
+
+For a What-If, copy the exact `replay.steps[].ref` into `STEP_REF`. This
+distinguishes repeated calls to the same story. List available triggers, then
+set `TRIGGER_ID` to one of the returned IDs:
+
+```sh
+evidence story simulate "$STORY_ID" --step "$STEP_REF" --json
+evidence story simulate "$STORY_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
+```
+
+Use `missing_evidence` when offered for a receipt creation to see which
+operations depend on that record. These checks do not edit the model or send
+HTTP requests. Use `evidence test --target "$TEST_URL"` for service acceptance.
 
 ## Read the publication
 
@@ -121,8 +181,10 @@ evidence render --workspace <dir> --report <stage>
 
 Use the directory containing `.evidence/`. Copy `.evidence/markdown.json` and
 all JSON inputs it records from one export, preserving relative paths. The
-manifest identifies the export scope and input digests. Business (`story.md`) and system (`system.md`) story
-reports use `.evidence/stories/stories.json`. Rebuilding updates managed Markdown
+manifest identifies the export scope and input digests. The single story report
+`.evidence/stories/story.md` comes from `.evidence/stories/stories.json`. The
+publication stores its array under `stories`, whereas `evidence story list --json`
+returns an array directly. Rebuilding updates managed Markdown
 and navigation blocks, preserving surrounding text. If an input is missing or
 mismatched, restore it from the same publication before retrying.
 
@@ -196,7 +258,7 @@ Use `workbench apply --input change.eml` to request a commit. Review high-impact
 proposals in a real interactive terminal. For a `Represent` draft with missing
 evidence of the authority to act, confirm that fact only if the source supports
 it, then separately approve the edit. `workbench replay --flow <id>` runs a
-saved example; `workbench what-if --flow <id> --omit <ref>` temporarily omits an `issue` occurrence.
+saved example; `workbench what-if --flow <id> --omit <ref>` temporarily omits a receipt creation.
 These commands do not need a model provider. Use `--json` for a versioned event
 stream without interactive approval, and check `task.finished`, not intermediate
 output. If a submission has an unknown result, query the original UUID with
@@ -213,8 +275,8 @@ the entire input array.
 
 ## Local services
 
-- `evidence mcp --stdio --workspace .` serves an independent workspace read-only by default. Use `--flow <id>` to select a saved business or system story, or add `--edit` for a trusted write client after closing the project's other writers. `evidence mcp --stdio --bridge` uses desktop registration credentials for a read-only connection. After standard MCP initialization, check `tools/list` and `get_state`, then call `read_guide` with `{}` for the bundled index or `{"path": "eml/language"}` for a guide. See [MCP configuration](https://evidence-modeling.github.io/Evidence/en/how-to/ai-and-mcp#connect-mcp-clients).
-- `evidence app-server --stdio` is the paired Desktop–CLI JSON-RPC channel, not the public MCP interface. It uses Content-Length framing and a 5.0 handshake. Use the CLI shipped with the desktop build rather than mixing versions. See the [CLI reference](https://evidence-modeling.github.io/Evidence/en/reference/cli#modeling-workbench) for task commands and flags.
+- `evidence mcp --stdio --workspace .` serves an independent workspace read-only by default. Use `--flow <id>` to select a saved story, or add `--edit` for a trusted write client after closing the project's other writers. `evidence mcp --stdio --bridge` uses desktop registration credentials for a read-only connection. After standard MCP initialization, check `tools/list` and `get_state`, then call `read_guide` with `{}` for the bundled index or `{"path": "eml/language"}` for a guide. See [MCP configuration](https://evidence-modeling.github.io/Evidence/en/how-to/ai-and-mcp#connect-mcp-clients).
+- `evidence app-server --stdio` is the paired Desktop–CLI JSON-RPC channel, not the public MCP interface. It uses Content-Length framing and a 6.0 handshake. Use the CLI shipped with the desktop build rather than mixing versions. See the [CLI reference](https://evidence-modeling.github.io/Evidence/en/reference/cli#modeling-workbench) for task commands and flags.
 
 See the [Evidence documentation](https://evidence-modeling.github.io/Evidence/) and
 [issue tracker](https://github.com/evidence-modeling/Evidence/issues).

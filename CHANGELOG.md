@@ -9,7 +9,10 @@ Released desktop installers, SHA-256 checksums, and tag release notes are publis
 
 ### Breaking changes
 
-- Evidence now runs Pi as its only built-in modeling assistant. External ACP assistants, the ACP registry, and `evidence acp --stdio` have been removed. Select a model in AI Model Service for workbench chats, use `evidence agent` for terminal chats, or [connect an external MCP client](apps/docs/en/how-to/ai-and-mcp.md) to use Evidence tools outside the workbench. App-server clients must [upgrade to protocol 4.0](apps/docs/en/reference/cli.md#app-server-protocol), stop calling `agent.configure`, and read the simplified agent state.
+- Upgrade the desktop, CLI and CI together. Run `evidence migrate --dry-run` on an existing workspace before `evidence migrate`. Review blockers first: the editor does not open unversioned story files. The new manifest requires `storyFormat: 2`. A single `.evidence/model/stories/` tree holds narrative, operation and reference steps. `evidence migrate --rollback` restores the backup only while the migrated sources are unchanged. See [workspace migration](apps/docs/en/reference/workspace-layout.md).
+- EML uses `Story`, `Narrate`, `Call` and `Create`, `Read`, `Update`, `Delete`. A receipt is issued by creating evidence. Use `evidence story verify` for model simulation, not as a substitute for service acceptance. In the editor, check the selected step’s basis or verify the entire story without leaving the timeline.
+
+- Evidence now runs Pi as its only built-in modeling assistant. External ACP assistants, the ACP registry, and `evidence acp --stdio` have been removed. Select a model in AI Model Service for workbench chats, use `evidence agent` for terminal chats, or [connect an external MCP client](apps/docs/en/how-to/ai-and-mcp.md) to use Evidence tools outside the workbench. App-server clients must [upgrade to protocol 6.0](apps/docs/en/reference/cli.md#app-server-protocol), stop calling `agent.configure`, and read the simplified agent state.
 
 - Published HTTP plans replace `data.exampleValues` with `data.examples` and explicit step references. [Update readers](apps/docs/en/libraries/evidence-acceptance.md) to locate each call by flow and occurrence. Run a full `evidence export` and `evidence export --verify` even if development outputs are disabled.
 
@@ -18,7 +21,7 @@ Released desktop installers, SHA-256 checksums, and tag release notes are publis
 
 - Attribute `source.kind` now accepts `fact`, `reference`, and `capability-output`. Migrate saved models before opening them with this version. For MCP `bind_key_data_source`, use the same values in `decision.source`. Traceability reports now use `sourceKind: "reference"` for direct references. See the [attribute source migration](#attribute-source-migration).
 - Collection reads now return strict `*Summary` records. Fetch `_links.self` for omitted details. Regenerate clients to pick up field titles, numeric bounds derived from CEL and literal numeric defaults. JavaScript safe-integer limits no longer appear as business constraints.
-- `evidence export` and `--openapi` now publish and verify `stories/story.md` and `stories/journeys.md`. Move hand-edited reports out of those paths before regenerating. Direct journey links replace folded prerequisite summaries.
+- Export now publishes one report, `.evidence/stories/story.md`, with step-level operation links. JSON consumers should read `stories[]` in `.evidence/stories/stories.json` and use the scoped `replay.steps[].ref`. Drop `--system` and retire references to `system.md` and `journeys.md`.
 - Arazzo export has been removed. Run `evidence export` to replace old acceptance trees. Use the native suite for execution and Bruno for interactive HTTP checks, including embedded summary validation.
 
 - Regenerate API clients and acceptance suites with `evidence export`. OpenAPI 3.1 now uses standard tags and JSON Schema keywords throughout. Integer inputs must be JSON numbers in the safe integer range. Byte strings declare `contentEncoding: base64`, and money objects accept only `minorUnits` and `currency`.
@@ -34,13 +37,12 @@ Released desktop installers, SHA-256 checksums, and tag release notes are publis
 
 - Choose [TypeScript declarations, local HTTP replay or MSW handlers](apps/docs/en/guide/examples.md#procurement-with-typescript-http-and-msw) under `delivery.development`. Start a published flow with `evidence mock --flow <id>`. Service acceptance rejects responses marked `X-Evidence-Mock: 1`.
 
-- Rebuild delivery Markdown offline from published JSON using `evidence render --workspace <dir>`. `.evidence/markdown.json` records scope and input digests, and `.evidence/stories/stories.json` carries story and journey results. Add `--report <stage>` to render a saved, redacted report without rerunning verification.
+- Rebuild delivery Markdown offline from published JSON using `evidence render --workspace <dir>`. `.evidence/markdown.json` records scope and input digests, and `.evidence/stories/stories.json` carries story results and bindings. Add `--report <stage>` to render a saved, redacted report without rerunning verification.
 
 - Business fixtures now issue preflight GETs. The native runner and Bruno check missing resources, disabled methods, authentication and conditional reads. Ensure the target has the fixture data before running acceptance.
-- Model aggregate lifecycles in `domain-stories/`, select nested write routes and reference them from journeys. Each aggregate uses a shared strong ETag, owner roles and transactional CEL checks. The [publishing example](examples/column-subscription/README.md) exercises publication through subscription.
-- Open a domain from its canvas title to inspect the aggregate tree and debug writes. MCP supports `get_aggregate_tree`, `list_domain_stories`, `upsert_domain_story` and `delete_domain_story`.
+- Model aggregate lifecycles in story steps and inspect the aggregate tree from the canvas. Each aggregate uses a shared strong ETag, owner roles and transactional CEL checks.
 
-- `delivery/release/interaction-map.json` lists role capabilities, entry relations, state-specific HAL links, Mermaid diagrams and categories for all 19 problem codes. Story and journey reports link each bound step to its OpenAPI operation and show its business relations.
+- `delivery/release/interaction-map.json` lists role capabilities, entry relations, state-specific HAL links, Mermaid diagrams and categories for all 19 problem codes. Story reports link each bound step to its OpenAPI operation and show its business relations.
 
 - **Cross-contract role-playing (`plays_role`) in Story & Canvas**: Project both party roles (`Party -> role.party`) and evidence roles (`Evidence -> role.evidence`, `viaRole`) into `flowStoryProjector`, desktop story drawer, canvas callouts, and CLI `story` output, with causal-direction edge highlighting (`party_link`, `roleify_link`).
 - **Desktop AI Modeling Workbench**: Draft models from source text using built-in Pi (remote providers or keyless local OpenAI-compatible endpoints such as Ollama), with turn-level Keep (`Cmd/Ctrl+Enter`) and Revert (`Cmd/Ctrl+Backspace`) review.

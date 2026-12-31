@@ -4,9 +4,14 @@ import {
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  applyStorySources,
+  storySources,
+} from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
+  catalogIds,
   createCatalogModel,
   createProcurementModel,
   createPaymentStory,
@@ -810,9 +815,7 @@ describe('DeliverySheet', () => {
 it('shows story provenance and offers generation only for gaps', () => {
   const gap = candidateRoute(reviewRoute('detail', 'read'), false);
   show(controller({ analysis: { ...analysis, uncoveredCapabilities: [gap] } }));
-  expect(screen.getByText('业务故事')).toBeVisible();
-  expect(screen.getByText('领域故事')).toBeVisible();
-  expect(screen.getByText('履约故事')).toBeVisible();
+  expect(screen.getByText('故事管理')).toBeVisible();
   expect(screen.getByText('缺口雷达')).toBeVisible();
   expect(screen.getByRole('button', { name: 'POST /agreement' })).toBeVisible();
   expect(screen.queryByRole('checkbox')).toBeNull();
@@ -865,6 +868,50 @@ it('expands all delivery blockers and dispatches preflight actions', () => {
     preflight.getByRole('button', { name: '预填全部阻断的修复请求' }),
   );
   expect(onRepairBlockers).toHaveBeenCalledOnce();
+});
+
+it('manages an inline operation only through its authored story', () => {
+  const document = createCatalogModel();
+  applyStoryCatalog(document, [
+    {
+      type: 'story',
+      id: 'publish',
+      title: '登记出版单位',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '登记',
+          steps: [
+            { kind: 'narrative', id: 'note', text: '准备资料' },
+            {
+              kind: 'operation',
+              id: 'add',
+              actorRef: catalogIds.ops,
+              activity: '添加出版社',
+              objectRef: catalogIds.publisher,
+              operation: { action: 'create' },
+              values: { status: 'draft' },
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  const session = editorClientForTest(createModelSession({ document }));
+  show(controller({ session }));
+  expect(
+    screen.getByRole('button', { name: '删除故事 登记出版单位' }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: '删除故事 添加出版社' }),
+  ).toBeNull();
+  switchContractMode('按故事');
+  const row = screen.getByRole('button', { name: /登记出版单位.*添加出版社/ });
+  fireEvent.click(row);
+  expect(screen.getByRole('region', { name: '契约来源' })).toHaveTextContent(
+    '故事 · 登记出版单位 · 添加出版社',
+  );
 });
 
 it('follows the second invocation of one system operation across Bruno and its route', async () => {
@@ -967,6 +1014,9 @@ it('follows the second invocation of one system operation across Bruno and its r
   fireEvent.click(cases.getByRole('button', { name: '查看接口契约' }));
   expect(trace().getByText(/调用实例 ·/)).toHaveTextContent(stepRef);
   fireEvent.click(screen.getByRole('button', { name: '删除故事 连续发行' }));
+  expect(
+    screen.getByRole('dialog', { name: '删除故事 · 连续发行' }),
+  ).toHaveAccessibleDescription(/保留它引用的其他故事/);
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
   });

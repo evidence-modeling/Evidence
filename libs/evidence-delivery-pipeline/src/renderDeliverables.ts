@@ -80,6 +80,7 @@ const registeredStoryReports = bindDefaultProduct(
   'story.reports',
   'pipeline.renderStoryReports',
   publishStoryReports,
+  '2',
 );
 const renderRegisteredDocumentation = bindDefaultProduct(
   'export',

@@ -22,7 +22,7 @@ import type {
 } from '../../model/contractBrowser';
 import { StoryGapCallFields } from './StoryGapCallFields';
 import { ReadStoryRoles } from './ReadStoryRoles';
-import { operationInstanceRef, storyLabels } from '../../model/deliveryStories';
+import { operationInstanceRef } from '../../model/deliveryStories';
 
 type StoryGapOperation = LiveDeliveryPreview['openapi']['paths'][string]['get'];
 
@@ -168,16 +168,15 @@ export function StoryGapContractSource({
             </h3>
           )}
           <p>
-            {storyLabels[authored.system.type]} · {authored.system.title} ·{' '}
-            {authored.step.activity}
+            故事 · {authored.sourceTitle} · {authored.step.activity}
           </p>
           <p>
             系统操作 ·{' '}
             <code>
-              {authored.step.operation} {authored.system.id}#{authored.step.id}
+              {authored.step.operation} {authored.sourceRef}
             </code>
           </p>
-          {authored.scene && (
+          {authored.scene && authored.sourceRef !== authored.ref && (
             <p>
               调用实例 · <code>{authored.ref}</code>
             </p>

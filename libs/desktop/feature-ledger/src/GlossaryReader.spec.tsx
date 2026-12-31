@@ -389,20 +389,20 @@ describe('GlossaryReader', () => {
     ).toBeVisible();
     const story = screen
       .getByRole('heading', {
-        name: '履约故事 · 重复签约 · 补充订单 · 第 2 步',
+        name: '故事 · 重复签约 · 补充订单 · 第 2 步',
       })
       .closest('li')!;
     expect(within(story).getByText('当前来源')).toBeVisible();
     expect(within(story).getByText('false')).toBeVisible();
     const first = screen
       .getByRole('heading', {
-        name: '履约故事 · 重复签约 · 首份订单 · 第 1 步',
+        name: '故事 · 重复签约 · 首份订单 · 第 1 步',
       })
       .closest('li')!;
     expect(within(first).getByText('0')).toBeVisible();
     expect(screen.getByText('""')).toBeVisible();
     expect(
-      screen.getByRole('heading', { name: /业务故事 · 采购履约 · 签约幕/ }),
+      screen.getByRole('heading', { name: /故事 · 采购履约 · 签约幕/ }),
     ).toBeVisible();
     expect(
       screen.getByRole('button', { name: /查看权限 · 查询订单.*读操作/ }),

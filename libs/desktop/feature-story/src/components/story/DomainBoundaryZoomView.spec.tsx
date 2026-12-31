@@ -37,7 +37,7 @@ const source = {
   flowId: 'quote-business',
   stepRef: 'quote-business#sign',
   fieldName: 'amount',
-  label: '业务故事 · 报价金额',
+  label: '故事 · 报价金额',
 };
 
 it('shows only the selected story and uses stable story and step references', async () => {
@@ -67,9 +67,12 @@ it('shows only the selected story and uses stable story and step references', as
   );
   expect(screen.getByText('4500')).toBeVisible();
   expect(screen.queryByText('15000')).toBeNull();
-  fireEvent.keyDown(screen.getByRole('combobox', { name: '领域故事' }), {
-    key: 'ArrowDown',
-  });
+  fireEvent.keyDown(
+    screen.getByRole('combobox', { name: '选择边界内的故事' }),
+    {
+      key: 'ArrowDown',
+    },
+  );
   fireEvent.click(await screen.findByRole('option', { name: '经报价签约' }));
   expect(props.onSelectStory).toHaveBeenCalledExactlyOnceWith(quote);
   view.rerender(
@@ -116,7 +119,7 @@ it('shows only the selected story and uses stable story and step references', as
     <DomainBoundaryZoomView {...props} stories={[]} sources={[source]} />,
   );
   await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull());
-  expect(screen.getByText('尚未编写领域故事。')).toBeVisible();
+  expect(screen.getByText('此边界下还没有故事。')).toBeVisible();
   expect(screen.getByText('弹性边界独立性契约')).toBeVisible();
   expect(screen.getByRole('button', { name: source.label })).toBeVisible();
 });

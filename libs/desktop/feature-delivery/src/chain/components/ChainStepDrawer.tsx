@@ -349,7 +349,7 @@ export function ChainStepDrawer({
     progress && `已编译 ${progress.compiledCount} / ${progress.totalCount} 步`;
   const status =
     readinessKind === 'structural_only'
-      ? '自动推导流程 · 尚无验收故事'
+      ? '自动推导流程 · 尚未选择故事'
       : readinessKind === 'uncompiled_story'
         ? (prefixLabel ?? '尚无可执行验收前缀')
         : readinessKind === 'beyond_frontier' && atOrBeyondFrontier

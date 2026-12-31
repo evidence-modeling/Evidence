@@ -28,7 +28,7 @@ compiles stories, route checks, and coverage in memory. It is browser-safe at
 the root, though tagged `platform:node` because it consumes `evidence-api/delivery`.
 The Node library `evidence-acceptance` publishes HTTP plans, optionally renders Bruno,
 runs HTTP acceptance, and compares contracts. `evidence-delivery-pipeline`
-composes OpenAPI, story reports and acceptance output, coordinates revision guards,
+composes OpenAPI, the story report and acceptance output, coordinates revision guards,
 and publishes artifacts and workflows via model I/O. Runtime calls the pipeline for terminal commands and desktop sessions.
 It holds the watch lease through the last pending publication. Acceptance resolves
 comparison inputs and returns a diff or model diagnostics. The CLI formats these
@@ -42,11 +42,37 @@ Runtime editor session; Runtime owns workspace writes and delivery publication.
 
 ## Published workspace files
 
-Under `.evidence/model/`, the model adapter stores authored sources in
-`business-stories/`, `domain-stories/` and `fulfillment-stories/`. The delivery
-pipeline publishes resolved steps and operation references in
-`.evidence/stories/stories.json`. That JSON supplies the business report
-`story.md` and the engineering report `system.md` alongside the OpenAPI release.
+The model manifest `.evidence/model/model.json` declares `storyFormat: 2`.
+The adapter stores each authored `Story` as
+`.evidence/model/stories/story--<slug>.json` with `type: "story"` and an
+ordered `scenes` array. Each scene has a title, an ID and `steps`. Narrative,
+operation and reference steps can share a scene. A reference calls another
+story with explicit input bindings. Use its occurrence to distinguish repeated
+calls and the source story and step IDs to edit the original.
+
+The delivery pipeline publishes `.evidence/stories/stories.json` with one
+`stories` array and renders `.evidence/stories/story.md` from it. These files
+are generated, not model inputs. `evidence story list --json` instead returns
+an array directly. `evidence story verify` checks the saved stories offline;
+`evidence test --target "$TEST_URL"` checks the running service.
+
+### Migrating story sources
+
+Close other writers. On a copy of the workspace run `evidence migrate --dry-run`
+before opening the model. The importer checks unversioned `business-stories/`,
+`domain-stories/` and `fulfillment-stories/` sources, as well as older archives
+with step-based `stories/`, `read-stories/` or `journeys/`. A mixed layout,
+unversioned scene files or unresolved bindings can block migration. Never
+rename files or set the format marker as a substitute for conversion.
+
+Review file changes, story IDs, rules, cases and references. When the preview
+is clear, `evidence migrate` backs up the old sources, switches the model and
+regenerates delivery. Run `evidence check` and `evidence export --verify`.
+`evidence migrate --rollback` restores the previous model, not its publication,
+and refuses to overwrite subsequent model edits. Keep the matching original
+artifacts or regenerate them with the matching CLI.
+
+### Reading a publication
 
 Start at `.evidence/INDEX.md`. `.evidence/delivery/release/` contains the
 self-contained `openapi.json`, `topology.json`, `interaction-map.json` and
@@ -234,7 +260,7 @@ actual proposal.
 
 Standard MCP initialization identifies the MCP transport and server software;
 clients use `tools/list` to discover the modeling tool schemas. The App Server
-handshake (`5.0`) and workbench event envelope (`1`) are separate, as are EML
+handshake (`6.0`) and workbench event envelope (`1`) are separate, as are EML
 and the bundled guide content version. The saved model does not depend on EML
 drafts, guide content or chat history.
 `modeling.history` returns user and assistant text for display, not tool traces
@@ -254,7 +280,7 @@ below omit `libs/evidence-`.
 | Logical module | Decision owner                                                                                                                                                                                                                                                                                                                                                                                                                                         | Handoff and review evidence                                                                                                                                                                                                                                                                                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Modeling       | [model-core](../libs/evidence-model-core/src) owns the model graph, rule facts, validation, and traceability. [schema](../libs/evidence-schema/src) owns data contracts, and [cel](../libs/evidence-cel/src) owns expressions.                                                                                                                                                                                                                         | **Static:** ESLint bars core imports from fulfillment and model-session. **Review:** Modeling produces model facts for consumers.                                                                                                                                                                                                                                              |
-| Story          | [model-core story](../libs/evidence-model-core/src/story) and [trace](../libs/evidence-model-core/src/trace) own stories, journeys, step provenance, and business changes. Core owns [domain queries](../libs/evidence-model-core/src/queries) and [semantic validation](../libs/evidence-model-core/src/validation).                                                                                                                                  | **Review:** Put new cross-story analysis in core and HTTP readiness in the acceptance compiler.                                                                                                                                                                                                                                                                                |
+| Story          | [model-core story](../libs/evidence-model-core/src/story) and [trace](../libs/evidence-model-core/src/trace) own stories, call expansion, step provenance, and business changes. Core owns [domain queries](../libs/evidence-model-core/src/queries) and [semantic validation](../libs/evidence-model-core/src/validation).                                                                                                                            | **Review:** Put new cross-story analysis in core and HTTP readiness in the acceptance compiler.                                                                                                                                                                                                                                                                                |
 | Authoring      | [model-core](../libs/evidence-model-core/src/planning/index.ts) owns shared typed planning. [model-session](../libs/evidence-model-session/src/session/createModelSession.ts) owns operator adaptation, candidate execution and history. [Runtime](../libs/evidence-runtime/src/modeling/index.ts) owns workbench authorization, preflight and publication.                                                                                            | [Change-plan tests](../libs/evidence-model-session/src/session/changePlan.spec.ts) cover atomicity, authorization and undo; [Workbench tests](../libs/evidence-runtime/src/modeling/workbench.spec.ts) cover the live editor and publication.                                                                                                                                  |
 | Simulation     | [fulfillment](../libs/evidence-fulfillment/src) owns fulfillment execution, state, and What-If.                                                                                                                                                                                                                                                                                                                                                        | **Static:** ESLint bars fulfillment imports from model-session. **Review:** Simulation consumes model facts and reports simulation results. HTTP acceptance has its own evidence.                                                                                                                                                                                              |
 | Delivery       | [api](../libs/evidence-api/src) owns routes and contract projection. [delivery-pipeline](../libs/evidence-delivery-pipeline/src) owns artifact plans, content, and guarded publication.                                                                                                                                                                                                                                                                | **Review:** Write through [model-io](../libs/evidence-model-io/src) and obtain the revision and publication authorization from Workspace. Select [export products](../libs/evidence-acceptance-compiler/src/products/index.ts) and build the [implementation plan](../libs/evidence-acceptance-compiler/src/implementation/index.ts) through their dedicated compiler entries. |
@@ -344,7 +370,7 @@ changed, missing or untracked schemas. Each affected project runs the shared gen
 
 ## Story-first desktop workbench
 
-`apps/desktop/src/renderer/screens/editor` coordinates the flow navigator,
+`apps/desktop/src/renderer/screens/editor` coordinates the story navigator,
 central story stage, and companion graph. The stage shows the selected story,
 a support domain's aggregate lifecycle, or two aligned examples. The navigator
 and companion graph have independent widths and collapse controls. The business view starts with the graph closed. With the graph open at 1440 px, the
@@ -359,11 +385,14 @@ graph frames new objects and links together after an AI turn. Pan or zoom to pau
 following. **本轮新增** or **本轮修改** locates the changes without resuming automatic
 movement. **重新跟随** resumes it.
 
-The navigator owns the cross-story pending
-review inbox, and the central story links directly to its next pending card.
+**故事导航** keeps a single story list and the cross-story review inbox in both
+lenses. On a saved story, **验证流程** runs the whole model simulation. The
+operation card’s **查看依据** verifies through that occurrence. **这里不对**
+previews a correction before saving; **还有其他情况** opens simulations,
+comparisons and branch authoring. Narration offers the latter two actions only.
 The business header keeps project and save status visible. Search and the overflow menu provide access to the graph, engineering view, delivery and settings.
 
-`Shift+D` adds **工程契约 X 光** to each step and contract badges to the graph.
+`Shift+D` adds **工程契约 X 光** to each operation card and contract badges to the graph.
 Expand the step and then a field to see exposure, roles, field provenance, source
 locks and CEL rules. **联调此步** opens the **链式联调** drawer at that step. The
 drawer contains **正向联调** and **负向用例**, not a second contract view. The graph

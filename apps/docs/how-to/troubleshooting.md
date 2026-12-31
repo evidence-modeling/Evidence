@@ -53,12 +53,7 @@ pnpm nx build cli
 
 ### 5. 案例中的故事报告已过期
 
-在工作区根目录用项目指定的 CLI 分别刷新业务故事和系统故事报告。要同步发布物和验收计划，请改用 `evidence export`。
-
-```sh
-evidence story --export
-evidence story --system --export
-```
+复现锁定的案例时使用该仓库指定的 CLI。当前格式或[已迁移的工作副本](../guide/examples#sample-migration)可在工作区根目录运行 `evidence story --export`，只刷新 Markdown 报告。要同步 `.evidence/stories/story.md`、`.evidence/stories/stories.json`、契约和验收计划，运行 `evidence export`，再用相同选项执行 `evidence export --verify`。这两步都不验收运行中的服务。
 
 ### 6. 画布可以保存模型，但无法通过 API 阶段门禁
 

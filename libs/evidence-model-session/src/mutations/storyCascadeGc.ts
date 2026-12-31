@@ -313,7 +313,7 @@ function simulate(
     });
   let validationError: string | undefined;
   if (protectedAssemblies.length) {
-    validationError = `请先修改业务故事的装配：${protectedAssemblies.join('、')}`;
+    validationError = `请先修改故事的装配：${protectedAssemblies.join('、')}`;
     blockers.add(validationError);
   } else {
     try {

@@ -34,7 +34,7 @@ import { createPaymentStory, createProcurementModel } from '@evidence/model-core
 
 const model = createProcurementModel();
 const story = createPaymentStory();
-model.stories.push(story);
+model.stories.push(story); // In-memory execution fixture only, not a source edit.
 const routes = buildRouteAddresses(model);
 const steps = evaluateScenario(model, story.id);
 ```

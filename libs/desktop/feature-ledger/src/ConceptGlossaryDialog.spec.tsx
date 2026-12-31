@@ -111,7 +111,7 @@ describe('业务概念词典', () => {
     );
     fireEvent.click(
       screen.getByRole('button', {
-        name: /查看权限 · 领域故事 · 出版方登记 · 第 2 步.*读操作.*复核登记结果/,
+        name: /查看权限 · 故事 · 出版方登记 · 第 2 步.*读操作.*复核登记结果/,
       }),
     );
     expect(locate).toHaveBeenCalledExactlyOnceWith(

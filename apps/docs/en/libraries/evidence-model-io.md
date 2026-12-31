@@ -101,7 +101,8 @@ All symbols below are exported from the root entrypoint `@evidence/model-io`:
 ### 3.3 Workspace Config and Query Operations
 
 - **Shared Settings (`.evidence/config.json`)**: `DEFAULT_WORKSPACE_CONFIG`, `WORKSPACE_ACCEPTANCE_LIMITS` (`timeoutMs`: `500..120000`, `concurrency`: `1..32`), `parseWorkspaceConfig`, `readWorkspaceConfig`, `resolveWorkspaceConfig`, `writeWorkspaceConfig`, and types `WorkspaceConfig`, `ResolvedWorkspaceConfig`, `WorkspaceDeliveryConfig`, `WorkspaceAcceptanceConfig`.
-- **Queries** are saved as `read` or `list` steps in domain or fulfillment system stories. The loader, writer, and watcher use `domain-stories/` and `fulfillment-stories/`. JSON in the retired `read-stories/` directory is diagnosed, not synchronized as source. See the [disk adapter](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-io/src/adapters/diskAdapter.ts).
+- **Story sources**: Readers, writers and watchers use `.evidence/model/stories/story--<slug>.json`; `model.json` requires `storyFormat: 2`. Item and collection queries are `read` operations distinguished by `cardinality`, not standalone query files.
+- **Migration**: `migrateModelDirectory(modelDir, { dryRun: true })` previews conversion of `.evidence/model/`. The publishing host owns the writer lease. Supply a `regenerate` callback to rebuild delivery after conversion; failure triggers an attempt to reverse the model change. `{ rollback: true }` checks the backup and full model digest to restore old sources, not deliverables. Prefer [CLI migration](../reference/workspace-layout#migrate-an-existing-workspace) for workspace locking and republication.
 
 ### 3.4 Managed GitHub Workflows
 

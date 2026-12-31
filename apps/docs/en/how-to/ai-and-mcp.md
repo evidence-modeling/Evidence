@@ -33,7 +33,7 @@ covers:
      - **Model ID**: exact pulled local model ID
    - Local endpoints may leave the API key blank.
 4. Click **Test Connection** to exercise the draft configuration with a live streaming tool call. Save keys and endpoints separately with **保存密钥** and **保存端点**. **保存默认模型** saves only the model and thinking level. Configured does not mean tested. Closing Settings does not undo saved keys, endpoints or completed sign-ins.
-5. Select a story or step and ask a question below it. To revise the story, describe what actually happens and confirm the scope of this change.
+5. Select a story or step and ask in **先讨论** or **仅讨论** for read-only help. For AI edits, choose **提出修改** or **编辑模型** and check the scope before sending. Authorizing a manual card correction leaves AI permissions unchanged.
 
 ::: info Credential & Config Storage
 Pi configuration lives under `pi-agent/` in the Electron `userData` directory. The app encrypts API keys and subscription credentials with Electron `safeStorage`. Without an OS keyring, credentials stay in memory only until the app exits.
@@ -50,7 +50,7 @@ Pi configuration lives under `pi-agent/` in the Electron `userData` directory. T
 2. Use the generated registration. Cursor connects to the loopback `/modeling` endpoint over Streamable HTTP with a bearer token. Claude Desktop runs the packaged `mcp --stdio --bridge`, which tracks the remote HTTP session. For a custom stdio client using the bridge, set `EVIDENCE_MCP_HTTP_URL` and `EVIDENCE_MCP_BEARER_TOKEN` from the current registration and pass no `--workspace`, `--flow` or `--edit`. Keep credentials and client configurations private. After restarting Desktop, register again to get the current endpoint and token.
 3. Focus the desired editor before connecting. Reload MCP, inspect `tools/list` and call `get_state` with `{}` to confirm the model, mode and selection. A desktop connection is read-only and bound to the editor chosen at connection time. Closing that editor revokes access, and sessions can expire. To switch projects or reopen an expired session, reconnect from the desired editor without reusing prior references. If there is no selection, use `inspect` to find the story or record. To edit or approve a proposal, use the [Canvas AI Conversation](./ingestion-and-progressive-modeling).
 
-For a standalone client, run `evidence mcp --stdio --workspace .` at the workspace root. It opens read-only by default and does not inherit desktop selection or approvals. Use `--flow <id>` to select a saved business or system story. For a trusted write client, close the project’s other writers first, then explicitly add `--edit`. The writable connection has no approval UI; for a change that needs consent, review and submit it through a trusted desktop or terminal host instead of resending it over MCP.
+For a standalone client, run `evidence mcp --stdio --workspace .` at the workspace root. It opens read-only by default and does not inherit desktop selection or approvals. Use `--flow <id>` to select a saved story. For a trusted write client, close the project’s other writers first, then explicitly add `--edit`. The writable connection has no approval UI; for a change that needs consent, review and submit it through a trusted desktop or terminal host instead of resending it over MCP.
 
 ## Use the modeling tools {#use-modeling-tools}
 

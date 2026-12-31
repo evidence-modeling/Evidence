@@ -199,7 +199,7 @@ function matchesQuery(
   const values = [
     storyTitle,
     operation?.scene?.title,
-    operation?.system.title,
+    operation?.sourceTitle,
     operation?.step.operation,
     operation?.step.activity,
     operation?.ref,

@@ -29,7 +29,7 @@ import {
   type AcceptanceCaseSelection,
 } from '../../model/acceptanceCases';
 import type { AcceptanceReceipts } from '../../model/acceptanceReceipts';
-import { deliverySources, storyLabels } from '../../model/deliveryStories';
+import { deliverySources } from '../../model/deliveryStories';
 import type { DeliveryOpenTarget } from '../../model/contractBrowser';
 import { NegativeCaseEvidence } from './RouteNegativeChecks';
 
@@ -461,8 +461,7 @@ export function DeliveryAcceptancePreview({
                         >
                           {operation?.scene && (
                             <span className="text-muted-foreground">
-                              {storyLabels[operation.system.type]} ·{' '}
-                              {operation.system.title} ·{' '}
+                              故事 · {operation.sourceTitle} ·{' '}
                               {operation.step.operation}
                             </span>
                           )}
@@ -591,18 +590,17 @@ export function DeliveryAcceptancePreview({
                           </div>
                           {state.expanded && operation && (
                             <p className="wrap-anywhere">
-                              {storyLabels[operation.system.type]} ·{' '}
-                              {operation.system.title} ·{' '}
+                              故事 · {operation.sourceTitle} ·{' '}
                               <code>
-                                {operation.step.operation} {operation.system.id}
-                                #{operation.step.id}
+                                {operation.step.operation} {operation.sourceRef}
                               </code>
-                              {operation.scene && (
-                                <>
-                                  {' '}
-                                  · 实例 <code>{operation.ref}</code>
-                                </>
-                              )}
+                              {operation.scene &&
+                                operation.sourceRef !== operation.ref && (
+                                  <>
+                                    {' '}
+                                    · 实例 <code>{operation.ref}</code>
+                                  </>
+                                )}
                               {operation.route && (
                                 <>
                                   {' '}
@@ -654,7 +652,7 @@ export function DeliveryAcceptancePreview({
               <div className="flex flex-wrap items-start gap-2 text-muted-foreground">
                 <p>
                   {narrative
-                    ? '当前业务故事只有叙述，没有需要验收的系统操作。'
+                    ? '当前故事只有叙述，没有需要验收的系统操作。'
                     : '没有符合筛选条件的验收用例。'}
                 </p>
                 {(state.filter !== 'all' ||

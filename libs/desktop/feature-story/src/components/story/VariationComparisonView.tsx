@@ -561,8 +561,8 @@ export function VariationComparisonView({
             ref={back}
             size="icon-xs"
             variant="ghost"
-            aria-label="返回全景履约故事"
-            title="返回全景履约故事"
+            aria-label="返回故事全景"
+            title="返回故事全景"
             onClick={onBack}
           >
             <X aria-hidden="true" />
@@ -816,7 +816,7 @@ export function VariationComparisonView({
       >
         {evolutionUnavailable && (
           <p className="w-full text-xs text-muted-foreground">
-            违约分支不能作为新例或抽象的主例，请从原履约故事发起。
+            违约分支不能作为主例。请从原故事发起对照或抽象。
           </p>
         )}
         <Button

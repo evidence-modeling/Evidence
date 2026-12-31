@@ -1,6 +1,6 @@
 ---
 title: DSL & JSON Schemas
-description: JSON Schema reference for the FM manifest, entities, relationships, rules, and three story source types.
+description: JSON schemas, identifiers and operation semantics for the FM manifest, entities, relationships, rules and authored stories.
 docType: reference
 nxProjects:
   - evidence-schema
@@ -20,10 +20,8 @@ Evidence captures business agreements in a language-independent JSON AST (`ruleL
 - [`entity.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/entity.schema.json)
 - [`relationship.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/relationship.schema.json)
 - [`rule.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/rule.schema.json)
-- [`business-story.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/business-story.schema.json)
-- [`domain-story.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/domain-story.schema.json)
-- [`fulfillment-story.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/fulfillment-story.schema.json)
-- [`story-set.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/story-set.schema.json) (collection of the three types, not a separate workspace source file)
+- [`story.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/story.schema.json)
+- [`story-catalog.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/story-catalog.schema.json) (an array of stories, not another source file)
 - [`workspace-config.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-contracts/schemas/workspace-config.schema.json)
 - [`compiled-model.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/compiled-model.schema.json) (compiled document snapshot emitted by `evidence compile`)
 - [`traceability.schema.json`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/traceability.schema.json) (attribute lineage graph emitted by `evidence lineage`)
@@ -35,6 +33,7 @@ Declares the model ID, name, rule language, and required verification entry cont
 ```json
 {
   "type": "fm_model",
+  "storyFormat": 2,
   "id": "commodity-rfp",
   "name": "商品询价与订单签约",
   "ruleLanguage": "CEL",
@@ -110,43 +109,87 @@ Acceptance replays the prefix and checks that the named rule rejects the write. 
 | `precondition` | 409         | `guard.rejected`      |
 | `invariant`    | 409         | `invariant.violated`  |
 
-## 5. Business Stories (`business-stories/business-story--<slug>.json`)
+## 5. Stories (`stories/story--<slug>.json`) {#\_5-business-stories-business-stories-business-story-slug-json}
 
-A `business_story` declares `id`, `title`, `inputs` (a map from input names to entity references), `provenance: "simulation" | "record"`, and ordered `scenes`. Provenance does not certify the facts or establish that acceptance passed.
+The workspace manifest requires `storyFormat: 2`. Each source file holds one `type: "story"` object with `id`, `title`, `inputs` (input names to entity references, or `{}`) and `scenes`. Optional `provenance` is `simulation` or `record`; neither certifies the facts or a passing test. For an older workspace, [preview migration](./workspace-layout#migrate-an-existing-workspace) rather than adding the marker by hand.
 
-- Each scene has its own `id`, `sectionId`, and `title`. A scene with `kind: "narrative"` just adds `text`. A `"domain"` or `"fulfillment"` scene names a system story of the matching type in `storyRef`. Its `bindings` map supplies each input using `input.<name>` or `scene-instance-id#step-id`. Bind only earlier, type-matched single-instance outputs, not lists.
-- Optional `assembly` configures the current replay. `rootStoryRef` names the entry point; `prerequisites` may list distinct domain story IDs in execution order. `prerequisiteBindings` substitute prerequisites, and `roleBindings` resolve fulfillment delegation. `status` can be `NEEDS_REBIND`.
+Example: `.evidence/model/stories/story--choose-event.json`. Substitute the UUIDs of your domain context, event aggregate root and visitor role. The event resource must grant public `list` access.
+
+```json
+{
+  "type": "story",
+  "id": "story.choose-event",
+  "title": "Choose an event",
+  "provenance": "simulation",
+  "inputs": {},
+  "contextRef": "c4ba2d7b-cf05-58b9-95e4-d24365c36c34",
+  "rootEntityRef": "ec0c4357-1083-445f-808f-028e19f63603",
+  "scenes": [
+    {
+      "id": "browse",
+      "title": "Browse events",
+      "steps": [
+        {
+          "kind": "operation",
+          "id": "open",
+          "actorRef": "90195af2-63e5-4b79-b157-a23c011bf268",
+          "activity": "List public events",
+          "objectRef": "ec0c4357-1083-445f-808f-028e19f63603",
+          "operation": { "action": "read", "cardinality": "many" },
+          "scope": "public"
+        },
+        { "kind": "narrative", "id": "think", "text": "Lin waits for a friend to decide before signing up." }
+      ]
+    }
+  ]
+}
+```
+
+- A story `id` follows `DomainIdSchema`: start with a lowercase letter and separate lowercase alphanumeric segments with dots or hyphens. Use the full ID, not a filename or title. Link model entities by lowercase UUID, not business key.
+- Include at least one scene, each with a unique `id`, `title` and nonempty `steps`. Scene and step IDs match `^[a-z0-9][a-z0-9._-]*$`. Step IDs are unique across the story and cannot start with `input.`. Preserve them when moving or editing a step so counterexamples and reviews still point to it.
+- Mix `narrative` (prose in `text`), `operation` (an action on an object) and `reference` (a call to another story) in the same scene. Prose issues no evidence and sends no request. Call another story for reuse, e.g. `{ "kind": "reference", "id": "outing", "storyRef": "story.choose-event", "bindings": {} }`. References must be acyclic.
+- `bindings` supplies each input of the called story from `input.item` or an earlier call such as `publish#created` (call step ID and called step ID). Bind only type-matched single instances, not lists. Use `overrides` for one occurrence; edit the referenced story to change all uses.
+- Optional `composition` configures replay. `rootStoryRef` names the entry point; `prerequisites` can list distinct prerequisite story IDs in execution order. `prerequisiteBindings` substitute prerequisites and `roleBindings` resolve delegation. Resolve `NEEDS_REBIND` before proceeding.
 - In `prerequisiteBindings`, set `targetRef` to the root prerequisite key (`alias` if present, otherwise `storyId`) or `storyId#key` for a nested story. Specify at least one of `providerStoryId` to switch providers, `stepId` to set the cutoff, and `instanceOverrides` to configure the rehearsal. Replacements preserve the reference prefix. Duplicate targets and changes to `forkedFrom` are invalid.
 - Each `roleBindings` entry sets `slotStepRef`, `providerStoryId`, `returnStepId`, and an `inputBindings` map from provider inputs to preceding facts. The returned evidence must play the slot's role via `plays_role`. An optional `alias` isolates repeated calls. Bind every reachable slot and omit slots beyond a fork cutoff.
 
-Use `evidence story --flow <id>` for a business story and its replay. Use `evidence story --system --flow <id>` for a system story and its operation bindings. Unbound fragments do not export standalone acceptance flows. `scenes` describe the business account; `assembly` configures replay. Narrative order is not an execution dependency.
+Use `evidence story show <id> --json` for the story and replay. Narrative order alone creates no execution dependency. Unbound fragments do not export standalone acceptance flows.
 
-## 6. Domain System Stories (`domain-stories/domain-story--<slug>.json`)
+## 6. Operations and domain resources {#\_6-domain-system-stories-domain-stories-domain-story-slug-json}
 
-A `domain_story` declares `id`, `title`, `inputs`, `contextRef`, `rootEntityRef`, and ordered `steps`. The root must appear in the domain's `rootRefs`; each child has one path to the root through same-domain `references`. Keep transaction prices on fulfillment evidence and describe external services with capabilities.
+A `kind: "operation"` step requires `id`, `actorRef`, `activity`, `objectRef` and `operation`. The `operation` object has four possible `action` values. The target and parameters determine execution semantics; never put `issue`, `list`, `replace` or an HTTP method in `action`.
 
-- Every step has `id`, `actorRef`, `activity`, `entityRef`, and `operation`. `actorSlot` defaults to `primary`; `foreign` identifies another subject. `asOf` can supply a UTC timestamp. `values` contains only caller-writable fields; `expect` maps response JSONPaths to expected values.
-- Use `create` for a root or child; a child names its parent instance in `parentRef`. `update`, `replace`, and `delete` use `targetRef` to name a live instance. References can point to `input.<name>` or an earlier single-instance step. `delete` does not take `values`. `immutable: true` on a participant attribute excludes it from request bodies; evidence attributes cannot use that flag. See below for `read` and `list`.
+| `operation`                                  | Meaning                                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `{ "action": "create" }`                     | Create a resource or issue evidence. For a child, supply its parent instance in `parentRef`. |
+| `{ "action": "read", "cardinality": "one" }` | Read one item. Use `many` for a collection.                                                  |
+| `{ "action": "update", "mode": "partial" }`  | Patch a resource. Use `full` to replace it. Both require `targetRef`.                        |
+| `{ "action": "delete" }`                     | Delete the resource at `targetRef`. Do not send `values`.                                    |
+
+- Set `contextRef` and `rootEntityRef` on the story or operation as needed. Each domain resource must have a unique path via same-domain `references` to a root in the context's `rootRefs`. Keep transaction prices on evidence and describe external services with capabilities.
+- `targetRef` names `input.<name>` or an earlier live single-instance step. `actorSlot` defaults to `primary`; `foreign` identifies another subject. Use `asOf` for business time, `expect` for response JSONPath assertions and `values` for samples. `immutable: true` on a participant attribute excludes it from request bodies; evidence attributes cannot use that flag.
 - Grant each operation in the participant's `access` array. For example, `{ operation: "update", scope: "own", roleRefs: [editor UUID] }` grants neither creation nor reads. Writes (`create`, `update`, `replace`, `delete`) name local party roles in `roleRefs`. `own` limits writes to the player's aggregate; `global` requires a role without a player. Omitted operations are not granted.
 - Import converts legacy participant `roleRefs` into the four write permissions, preserving ownership and identifiable existing query scopes. Supply explicit policies for entitlement conditions that cannot be inferred from an old callback. Do not mix the two forms. Contract `roleRefs` are unchanged.
 - A `precondition` with `trigger.event: "before_write"` compares `previous` and `next` (`previous` is null on create, `next` is null on delete). An `invariant` with `trigger.event: "on_write"` checks the candidate tree before commit. Both use the participant UUID as `trigger.subjectRef`. Bind `column` to the column UUID to require `column.status == 'published' ? size(column.chapters) >= 1 : true`. The current acceptance compiler captures generated IDs and the latest strong aggregate `ETag` for subsequent writes.
 
-## 7. Fulfillment System Stories (`fulfillment-stories/fulfillment-story--<slug>.json`)
+## 7. Evidence issuance and branching {#\_7-fulfillment-system-stories-fulfillment-stories-fulfillment-story-slug-json}
 
-A `fulfillment_story` declares `id`, `title`, `inputs`, `contextRef`, and ordered `steps`. `operation: "issue"` uses `actorRef` for the acting role and `evidenceRef` for the concrete record or local `role.evidence` slot; `targetActorRef` can identify the receiving role. A slot is not a substitute for a real issuance. Declare issuance grounds in `basedOn`. Use `values`, `asOf`, and `expect` for sample facts, business time, and expected results. Fulfillment systems issue and query records; they do not rewrite or delete historical evidence.
+To issue evidence use `operation: { action: "create" }`. `actorRef` names the acting role and `objectRef` the record or local `role.evidence` slot. A slot requires an actual provider. `targetActorRef` can identify the receiving role. Declare issuance grounds in `basedOn`. Evidence can be issued and queried but never updated or deleted.
 
-If a receipt promises delivery of a resource, declare `delivery` on its `fulfillment_confirmation`, for example `{ requestRef: request UUID, resourceRef: membership UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`. Pass concrete instances via business scene `bindings`. The resource creation, update or replacement binds `uses.order` to the request. The receipt cites that same request in `basedOn` and the write result in `uses.right`. Optional `sharedUses` checks named facts or grounds such as the payment against the request's causal chain. `invariantRefs` can name `on_write` invariants on the resource or `on_emit` invariants on the receipt. Ordinary payment callbacks need no delivery declaration, and subsequent reads need no new receipt.
+If a receipt promises delivery of a resource, declare `delivery` on its `fulfillment_confirmation`, for example `{ requestRef: request UUID, resourceRef: membership UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`. Pass concrete instances via `bindings` when calling another story. The resource creation, update or replacement binds `uses.order` to the request. The receipt cites that same request in `basedOn` and the write result in `uses.right`. Optional `sharedUses` checks named facts or grounds such as the payment against the request's causal chain. `invariantRefs` can name `on_write` invariants on the resource or `on_emit` invariants on the receipt. Ordinary payment callbacks need no delivery declaration, and subsequent reads need no new receipt.
 
 In offline orchestration, a step that expects rejection (for example, `expect: { "$.status": 403 }`) can continue only after an actual matching rejection. A rejection cannot produce a bindable instance, delete an existing resource, or supply evidence for a role. Use `counterexamples` for HTTP rule rejection tests.
 
 - `prerequisites` contains `{ storyId, stepId?, alias? }`. A step anchor limits replay to a prefix; an alias isolates each repeated instance. Use `storyId#stepId` or `alias#stepId` for preceding evidence. A delegation provider declares required evidence in `inputs` and uses `input.<name>` in `basedOn` or `pathParameters.stepRef`. Use `fixtures` to seed existing domain participants for replay. Role settings such as `cast` remain available.
 - `kind: "breach_branch"` must fork within the same contract. Anchor `forkedFrom.stepId` to a fulfillment request or evidence with an outgoing `breach_compensation` or `escalation` reference, not a role slot. Optional `forkedFrom.asOf` must fall between the parent anchor and the first branch step, inclusively, including after clock shifts.
 - A fork cuts off that instance at the anchor. Use separate aliases to rehearse both normal completion and breach. For cross-contract recovery, use a `primary` story and cite reachable evidence from each upstream breach branch in a local `basedOn` or `pathParameters.stepRef`.
-- The first cross-role record starts this fulfillment flow only. Compose scenes in a business story to describe activities such as previewing, deciding to buy, and issuing evidence together. Do not invent evidence to stand in for narration. Use the [migration guide](./workspace-layout#migrate-an-existing-workspace) to hand off any UI test requirements from retired `observations` and obtain approval before editing model sources.
+- The first cross-role record starts this fulfillment flow only. Mix prose and operations in a scene to describe activities such as previewing, deciding to buy, and issuing evidence together. Do not invent evidence to stand in for narration. Use the [migration guide](./workspace-layout#migrate-an-existing-workspace) to hand off any UI test requirements from retired `observations` and obtain approval before editing model sources.
 
-### Query Steps in Either System Story
+### Query steps {#query-steps-in-either-system-story}
 
-Standalone queries are `domain_story` or `fulfillment_story` sources. `read` fetches one item, defaults to `readKind: "canonical_detail"`, and normally uses `targetRef`. It can omit `targetRef` if it explicitly sets `readKind` to `canonical_detail` or `async_poll_result`. `list` fetches a collection and defaults to `contextual_collection` with a `parentRef` or `top_level_collection` without one. A list is not a single-instance output.
+For a single item at a nested address, use `contextual_detail` and supply `targetRef` for the existing item. Do not combine this with a HAL link. Delivery requires exactly one matching nested item route.
+
+A standalone query is still a story operation. A `read` action requires `cardinality`. For `one`, the default `readKind` is `canonical_detail`. Normally supply `targetRef`; it can be omitted with an explicit `canonical_detail` or `async_poll_result`. For `many`, the default is `contextual_collection` with a `parentRef` or `top_level_collection` without one. A list is not a single-instance output.
 
 Both `actorRef` and `deniedActorRefs` must identify possible callers. Domain reads and writes and evidence queries require `role.party`. Issuing a fulfillment confirmation also permits a local `role.third_party` listed in that confirmation's `callbackRoleRefs`. Delegating a callback does not transfer responsibility. Calculators, evidence slots and context slots cannot act as callers.
 
@@ -154,9 +197,9 @@ Grant `read` and `list` separately in the domain resource's `access`. Omit roles
 
 The modeling assistant can use EML `Change(resource, {access: [...]})` to replace the full grant list. Inspect the current list first and retain every operation still needed. Use `Change(receipt, {delivery: {request: order, resource: right, requestUse: "order", resultUse: "right"}})` with verified references to the existing receipt, request and resource. Use `access: false` or `delivery: false` only to remove the entire declaration. Preview and approve the change, then replay affected stories.
 
-`scope` is required: `public`, `own`, or `authorized`. `deniedActorRefs` cannot deny the acting role, contain duplicates, or apply to public queries. `entitlementRef` on `read` or `list` is only for `authorized` scope and names the domain resource input that records the entitlement, not a role or payment receipt. `queryParams` and `halRel` describe call parameters and link relations; they do not grant access. Standalone queries can mark their origin as `authored` or `ai_derived`; neither value establishes authorization or publication. See [queries and removal](./cli#queries-and-removal-review) and the [API boundary](../concepts/model-to-api-binding).
+`scope` is required: `public`, `own`, or `authorized`. `deniedActorRefs` cannot deny the acting role, contain duplicates, or apply to public queries. `entitlementRef` on a query is only for `authorized` scope and names the domain resource input that records the entitlement, not a role or payment receipt. `queryParams` and `halRel` describe call parameters and link relations; they do not grant access. Standalone queries can mark their origin as `authored` or `ai_derived`; neither value establishes authorization or publication. See [queries and removal](./cli#queries-and-removal-review) and the [API boundary](../concepts/model-to-api-binding).
 
-[`storySources.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) defines the exact fields. The [Xiqiao Classroom sample](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/tests/story-design/xiqiao.ts) illustrates composition and system boundaries. The earlier [publishing lifecycle example](https://github.com/evidence-modeling/example-column-subscription/blob/main/.evidence/model/domain-stories/domain-story--column-lifecycle.json) is still useful for its business rules; use this reference for the source shape.
+See [`unifiedStory.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/unifiedStory.ts) for the source contract. Story partitions, query indexes and expanded calls in the compiled model are derived for execution, not additional source files.
 
 ## Related Reading
 

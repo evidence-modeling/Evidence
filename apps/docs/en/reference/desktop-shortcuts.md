@@ -23,20 +23,20 @@ Use `Cmd/Ctrl+I` to focus the original text or `Cmd/Ctrl+N` to open New Project.
 
 ## Global & View Switching
 
-| Shortcut                    | Action                                 | Notes                                                                                                                 |
-| --------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `Cmd/Ctrl+O`                | Open local project                     | Select a local workspace folder containing `.evidence/` from the start screen.                                        |
-| `Cmd/Ctrl+1`                | Glossary                               | Open or close the Business Glossary. Use List to filter objects and export CSV.                                       |
-| `Cmd/Ctrl+B` / `Cmd/Ctrl+3` | Toggle flow navigation                 | Show or hide the flow tree on the left.                                                                               |
-| `Shift+D`                   | Toggle business and engineering lenses | Read business stories and sentence sources, or inspect system stories and operation bindings.                         |
-| `Cmd/Ctrl+E`                | Toggle the delivery center             | Review preflight checks, the OpenAPI contract, session changes, and Bruno acceptance.                                 |
-| `Cmd/Ctrl+I` / `Cmd/Ctrl+\` | Toggle the companion graph             | Show or hide the graph on the right without leaving the central story.                                                |
-| `Cmd/Ctrl+,`                | Open settings                          | Configure shared delivery and acceptance in a workspace. On the dashboard, configure AI models and local preferences. |
-| `Cmd/Ctrl+K`                | Command palette                        | Find a flow, step or field directly, or run the search command to focus the left rail.                                |
-| `←` / `→`                   | Previous or next step                  | Use in the story reading area. Trees and tab groups use their own arrow navigation.                                   |
-| `Cmd/Ctrl+Enter`            | Run through the selected step          | Focus the positive run panel outside text fields and tabs. This sends requests to the selected environment.           |
+| Shortcut                    | Action                                | Notes                                                                                                                 |
+| --------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Cmd/Ctrl+O`                | Open local project                    | Select a local workspace folder containing `.evidence/` from the start screen.                                        |
+| `Cmd/Ctrl+1`                | Glossary                              | Open or close the Business Glossary. Use List to filter objects and export CSV.                                       |
+| `Cmd/Ctrl+B` / `Cmd/Ctrl+3` | Toggle story navigation               | Show or hide **故事导航** on the left.                                                                                |
+| `Shift+D`                   | Toggle business and engineering views | Read the same story with its supporting facts or inspect the operation bindings.                                      |
+| `Cmd/Ctrl+E`                | Toggle the delivery center            | Review preflight checks, the OpenAPI contract, session changes, and Bruno acceptance.                                 |
+| `Cmd/Ctrl+I` / `Cmd/Ctrl+\` | Toggle the companion graph            | Show or hide the graph on the right without leaving the central story.                                                |
+| `Cmd/Ctrl+,`                | Open settings                         | Configure shared delivery and acceptance in a workspace. On the dashboard, configure AI models and local preferences. |
+| `Cmd/Ctrl+K`                | Command palette                       | Find a flow, step or field directly, or run the search command to focus the left rail.                                |
+| `←` / `→`                   | Previous or next step                 | Use in the story reading area. Trees and tab groups use their own arrow navigation.                                   |
+| `Cmd/Ctrl+Enter`            | Run through the selected step         | Focus the positive run panel outside text fields and tabs. This sends requests to the selected environment.           |
 
-In engineering view, choose **筛选故事** next to search to filter by story type or readiness. Delete the last search character or press `Esc` to clear the query while keeping the filters. **清除筛选** also resets those filters. Selecting a destination in a temporary pane moves focus to the story; canceling returns it to the opener.
+In engineering view, choose **筛选故事** next to search to filter for breach branches or stories that are not ready. Delete the last search character or press `Esc` to clear the query while keeping the filters. **清除筛选** also resets those filters. Selecting a destination in a temporary pane moves focus to the story; canceling returns it to the opener.
 
 Delivery and acceptance save together. Local preferences and the default model save separately. Closing checks all remaining drafts and does not roll back saved keys, endpoints or completed sign-ins.
 
@@ -66,4 +66,4 @@ At the bottom of the editor, focus **业务场景** (Business Scenario) or selec
 
 In the dashboard text area, `Cmd/Ctrl+Enter` invokes the current primary button. **整理成业务故事** sends the text; **带入工作台** does not. Submission is disabled while configuration loads.
 
-Business view defaults to read-only discussion. Explicitly choose to generate a first story or propose changes. Open replay and what-if actions from the story. For manual EML, use `Shift+D` to enter engineering view. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).
+Business view defaults to read-only discussion. Explicitly choose to generate a first story or propose changes. Choose **验证流程** for offline replay. On a step card, use **查看依据** to inspect sources, **这里不对** to flag a mistake, or **还有其他情况** to explore alternatives. For manual EML, use `Shift+D` to enter engineering view. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).

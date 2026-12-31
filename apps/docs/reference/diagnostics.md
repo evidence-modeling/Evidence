@@ -63,14 +63,16 @@ covers:
 | `relationship.references.crossContext`         | 跨上下文 `references` 违反边界规则（如边界角色未归属同上下文，或 `proposal -> rfp` 跨上下文） | 凭证引用其他上下文的 `role.domain`                            | 将边界角色建在凭证所在上下文内，或通过合法跨合同契约连接                                                                        |
 | `relationship.cardinality`                     | 在 `plays_role` 或指向边界角色的 `references` 上声明了基数                                    | `evidence --references--> role.domain` 带 `sourceCardinality` | 移除边界角色引用与 `plays_role` 上的基数配置                                                                                    |
 
-## 4. CEL 规则与履约系统故事（`evidence-model-core`）
+## 4. CEL 规则与故事（`evidence-model-core`） {#\_4-cel-规则与履约系统故事-evidence-model-core}
 
-| 错误码                                                 | 触发原因                                                                     | 最小错误示例（Don't）                                     | 最小正确示例（Do）                                                          |
-| :----------------------------------------------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| `rule.derivation.mismatch` / `rule.derivation.context` | 派生规则 `target` 与目标属性的 `derivedByRuleRef` 不双向一致，或跨上下文越界 | 规则 `target` 指向 `total`，但属性未写 `derivedByRuleRef` | 保持 `rule.target` 与属性 `derivedByRuleRef` 双向匹配，且规则与目标同上下文 |
-| `rule.trigger.required` / `rule.trigger.invalidEvent`  | `completion` / `breach` 等规则缺少合法 `trigger` 或事件类型不匹配            | `completion` 规则省略 `trigger`                           | 声明合法 `trigger`（如 `on_emit` / `on_deadline`）并指向有效对象            |
-| `story.fork`                                           | `breach_branch` 缺少有效 `forkedFrom: { storyId, stepId }`                   | `kind: "breach_branch"` 但未指定 `forkedFrom`             | 补充指向主流程某一步的 `forkedFrom`                                         |
-| `story.reference`                                      | 步骤引用了不存在的实体、前置步骤或跨分支步骤                                 | 在子分支直接写父分支的本地 `stepId`                       | 同分支直接写 `stepId`；引用父分支步骤须写 `storyId#stepId`                  |
+| 错误码                                                 | 触发原因                                                                     | 最小错误示例（Don't）                                     | 最小正确示例（Do）                                                                               |
+| :----------------------------------------------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |
+| `story.format` / `story.source.retired`                | 故事存储格式不兼容或新旧源混用                                               | 在旧源旁直接新增一份含 `scenes` 的文件                    | 保留原件，按[迁移说明](./workspace-layout#迁移已有工作区)运行 `evidence migrate --dry-run`       |
+| `story.shape` / `story.source.type`                    | 源文件内容或类型与故事契约不符                                               | 将列表操作写为 `action: "list"`                           | 在 `type: "story"` 的操作中填 `operation: { action: "read", cardinality: "many" }`，另填 `scope` |
+| `rule.derivation.mismatch` / `rule.derivation.context` | 派生规则 `target` 与目标属性的 `derivedByRuleRef` 不双向一致，或跨上下文越界 | 规则 `target` 指向 `total`，但属性未写 `derivedByRuleRef` | 保持 `rule.target` 与属性 `derivedByRuleRef` 双向匹配，且规则与目标同上下文                      |
+| `rule.trigger.required` / `rule.trigger.invalidEvent`  | `completion` / `breach` 等规则缺少合法 `trigger` 或事件类型不匹配            | `completion` 规则省略 `trigger`                           | 声明合法 `trigger`（如 `on_emit` / `on_deadline`）并指向有效对象                                 |
+| `story.fork`                                           | `breach_branch` 缺少有效 `forkedFrom: { storyId, stepId }`                   | `kind: "breach_branch"` 但未指定 `forkedFrom`             | 补充指向主流程某一步的 `forkedFrom`                                                              |
+| `story.reference`                                      | 步骤引用了不存在的实体、前置步骤或跨分支步骤                                 | 在子分支直接写父分支的本地 `stepId`                       | 同分支直接写 `stepId`；引用父分支步骤须写 `storyId#stepId`                                       |
 
 ## 5. 阶段门禁与追溯阻断项（`evidence-model-core`）
 

@@ -28,16 +28,18 @@ Evidence 支持将建模产物和自动化门禁直接托管进业务仓库的 G
 
 使用[已安装的 CLI](../guide/installation)导出业务工作区（路径为 `$MODEL_DIR`）。从 Evidence 源码运行时，把 `evidence` 换成 `pnpm evidence`。
 
+旧工作区先在工作副本中[预览并完成迁移](../guide/examples#sample-migration)。需要独立的离线检查时，在工作区运行 `evidence story verify <id>`；验证全部故事可省略 ID。仅有叙述、未执行完或未通过都不能作为成功结果。`story list` 和 `story show` 只供查阅，不按验证结果返回退出码。模型模拟不发送 HTTP 请求。
+
 ```sh
 evidence export --workspace "$MODEL_DIR"
 ```
 
-将以下文件随模型改动一并审阅并提交到业务仓库。
+在业务仓库中审阅并提交模型及以下产物。
 
 - `.evidence/model/` 存放领域模型源文件。
 - `.evidence/delivery/` 存放自包含 OpenAPI、业务拓扑和实现卡。`--docs` 另生成离线 Scalar 文档。
 - `.evidence/acceptance/` 存放紧凑 HTTP 验收计划。`--bruno` 另生成 Bruno 映射和集合。要让 CI 核验这两类可选产物，按需启用[共享设置](../reference/workspace-layout#共享设置)中的 `delivery.docs` 或 `delivery.bruno`。
-- `.evidence/stories/` 中，`story.md` 按幕列出业务故事，`system.md` 列出系统故事及操作绑定。用 `stories.json` 的 `businessStories` 和 `systemStories` 分别核对两份报告。
+- `evidence export` 在 `.evidence/stories/` 发布 `story.md` 和 `stories.json`。按故事核对幕、操作与引用，对应 JSON 的 `{"stories":[...]}`。不要把 `story show <id> --format json` 的输出数组当作发布文件。
 - `.evidence/markdown.json` 记录导出范围和输入摘要。保留 `.evidence/stories/stories.json` 和同次发布的其他 JSON 以便[离线重建](../reference/cli#render)。
 - `.github/workflows/evidence-*.yml` 存放完整导出默认生成的三个 GitHub Actions 工作流。GitHub 根据提交后的工作流事件调度。只刷新 YAML 时用 `evidence export --workspace "$MODEL_DIR" --github-only`，加 `--verify` 可只读校验。
 

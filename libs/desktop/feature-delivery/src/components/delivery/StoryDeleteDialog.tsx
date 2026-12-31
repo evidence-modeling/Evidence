@@ -60,8 +60,8 @@ export function StoryDeleteDialog({
     return (
       <WorkbenchDialog
         size="lg"
-        title={`删除业务故事 · ${business.title}`}
-        description="仅删除本故事的分幕与绑定，保留引用的领域故事和履约故事。"
+        title={`删除故事 · ${business.title}`}
+        description="将删除这个故事及其分幕和绑定，保留它引用的其他故事。"
         busy={false}
         onClose={onClose}
       >
@@ -84,7 +84,7 @@ export function StoryDeleteDialog({
                   operator: 'upsert_stories',
                   input: {
                     storySources: {
-                      remove: [{ type: business.type, id: storyId }],
+                      remove: [{ type: 'story', id: storyId }],
                     },
                   },
                 });
@@ -185,7 +185,7 @@ export function StoryDeleteDialog({
                 setConfirmed(false);
               }}
             />
-            同时删除待重绑的业务故事
+            同时删除待重绑的故事
           </label>
         )}
         {impact.optionalRecycle.map((id) => (
@@ -201,7 +201,7 @@ export function StoryDeleteDialog({
                 setConfirmed(false);
               }}
             />
-            一并回收独立支撑域「{label(id)}」及其领域故事
+            一并回收独立支撑域「{label(id)}」及其下的故事
           </label>
         ))}
         {!!impact.hardBlockers.length && !impact.validationError && (

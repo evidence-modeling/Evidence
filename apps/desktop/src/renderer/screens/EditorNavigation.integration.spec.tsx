@@ -292,7 +292,7 @@ describe('EditorScreen stage navigation', () => {
       fireEvent.keyDown(search, { key: 'Escape' });
       await waitFor(() => expect(trigger).toHaveFocus());
       fireEvent.click(
-        within(view).getByRole('button', { name: /返回全景履约故事/ }),
+        within(view).getByRole('button', { name: /返回故事全景/ }),
       );
       await waitFor(() => expect(trigger).toHaveFocus());
     },
@@ -805,7 +805,7 @@ describe('EditorScreen stage navigation', () => {
         name: '已付货款',
       }),
     ).toBeVisible();
-    const name = /^查看契约 · 履约故事 · 经询价报价签约/;
+    const name = /^查看契约 · 故事 · 经询价报价签约/;
     const nested = await within(await findGlossary()).findByRole('button', {
       name,
     });

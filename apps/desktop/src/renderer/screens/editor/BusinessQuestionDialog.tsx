@@ -46,7 +46,7 @@ export function BusinessQuestionDialog({
     if (!onFollowUp(answer, mode)) {
       setError(
         mode === 'W'
-          ? '未能发起修订。请检查本地记录和 AI 任务。若正在复述其他步骤，请先定位依据再重试。'
+          ? '未能发起修订。请检查本地记录和 AI 任务，定位到这条请求后重试。'
           : '未能发起核对。请处理当前 AI 任务后重试。',
       );
       return;

@@ -27,12 +27,31 @@ This page documents the typed library and manual editing entry points. Operator 
 
 ```ts
 import { createModelSession } from '@evidence/model-session';
-import { createPaymentStory, createProcurementModel } from '@evidence/model-core/testing';
+import { createEmptyDomainModel } from '@evidence/schema';
 
-const session = createModelSession({ document: createProcurementModel() });
+const session = createModelSession({ document: createEmptyDomainModel() });
 session.dispatch({
   operator: 'upsert_stories',
-  input: { stories: [{ kind: 'fulfillment', story: createPaymentStory() }] },
+  input: {
+    storySources: {
+      upsert: [
+        {
+          type: 'story',
+          id: 'story.outing',
+          title: 'Plan an outing',
+          provenance: 'simulation',
+          inputs: {},
+          scenes: [
+            {
+              id: 'plan',
+              title: 'Pick a date',
+              steps: [{ kind: 'narrative', id: 'talk', text: 'They agreed to go on Friday.' }],
+            },
+          ],
+        },
+      ],
+    },
+  },
 });
 session.undo();
 ```
@@ -41,9 +60,9 @@ Use `grow_domain`, `grow_contract`, and `grow_fulfillment` for domain aggregates
 
 Use `tracesTo` on a downstream record or domain `thing` to name the upstream `targetRef`, with an optional `label` and applicable `cardinality`. Set `playedBy` on a Party Role to a domain party, on a Context Role to a contract in another context, and on an Evidence Role to a moment record in another context or a local Context Role. Use the relationship operators to edit individual edges. `trace_evidence` identifies the existing record with `anchorEvidenceRef` and commits supporting records, boundary roles, references, derivation rules, and field sources atomically. A derivation is triggered by its target field and defaults to that field’s value type.
 
-Entity references accept the key or UUID. A batch generates one transaction with forward and inverse patches. Editing a single entity or relationship uses a one-item array.
+Entity and relationship edits accept entity references by key or UUID. A batch generates one transaction with forward and inverse patches. Editing a single entity or relationship uses a one-item array.
 
-When editing a fulfillment story with `upsert_stories`, `steps.upsert` merges `values` by top-level field. Sending only `{ payment_proof_id: 'trace-88' }` preserves the existing `id`. An empty `values` object preserves all sample values. Supply complete values for object and array fields. Use `removeValues: ['memo']` to delete a field while updating other fields. To replace all sample values, send `replaceValues` alone. Use `replaceValues: {}` to clear them. Required inputs still apply. Submitting a full `story` still replaces the whole story.
+In `upsert_stories`, `storySources.upsert` saves complete `type: "story"` objects by ID, not partial field merges. Story sources reference entities by UUID. To delete, use `storySources.remove: [{ type: "story", id: "story.outing" }]`. Update a referenced story and its callers in one batch, submitting each ID only once. Edit the referenced source for shared changes or use `overrides` on a reference step for just that call. Generated groups cannot be edited. After a story format migration, reopen the session rather than reusing transactions or undo checkpoints.
 
 Services and tests use `session.dispatch(command)` too. It returns the current `document`, the operator-specific `result`, and a `transaction` with the actual changed IDs and forward and inverse patches. A no-op returns `transaction: null` without adding an undo entry. Do not infer the full impact of a batch from `result.createdIds`.
 

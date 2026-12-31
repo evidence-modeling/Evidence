@@ -1047,6 +1047,7 @@
                           "type": "string",
                           "enum": [
                             "canonical_detail",
+                            "contextual_detail",
                             "contextual_collection",
                             "top_level_collection",
                             "async_poll_result"

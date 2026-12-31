@@ -27,7 +27,7 @@ Treating "the domain" as one catch-all bucket mixes commercial obligations with 
 | **Change Drivers & Elasticity** | Shifts with business models, signing channels, counterparties, or SLA terms.                      | Evolves with technical/domain sophistication; acts as a **variation point** behind business contracts.   |
 | **Representation in Evidence**  | **`pre_contract`** (negotiation) and **`contract`** contexts.                                     | **`domain`** contexts and boundary roles isolating internal/external capabilities.                       |
 
-A **domain context** owns its resource writes, state changes, and permissions. A **fulfillment context** issues and reads evidence under an agreement. The business story connects the two without taking over either system's writes. In Xiqiao Classroom, fulfillment records the payment and requests delivery. The access domain uses that request and payment to grant the correct reader access to the column. Fulfillment then issues a receipt based on the actual grant. Neither payment nor the receipt substitutes for the domain's authorization decision. See [story responsibilities and composition](./domain-storytelling-and-fm).
+A **domain context** owns its resource writes, state changes, and permissions. A **fulfillment context** issues and reads evidence under an agreement. One story connects the two without taking over either system's writes. In Xiqiao Classroom, fulfillment records the payment and requests delivery. The access domain uses that request and payment to grant the correct reader access to the column. Fulfillment then issues a receipt based on the actual grant. Neither payment nor the receipt substitutes for the domain's authorization decision. See [steps and instance bindings](./domain-storytelling-and-fm).
 
 Current projection supports reads and domain lifecycle routes for domain resources. A channel entry with one mandatory `1..1` domain participant reference can nest under its detail URI; a multi-subject entry stays top-level. A channel can also consume domain capabilities through `role.domain`.
 
@@ -43,7 +43,7 @@ Two axioms follow directly:
 2. **Business evidence is immutable and non-discardable**: Just as accounting corrections require issuing an offsetting entry and a corrected voucher rather than erasing a posted ledger entry, **business evidence supports Create and Read (CR) only—never in-place Update or Delete (UD)**.
 
 ::: warning Why Fulfillment Evidence Uses CR Instead of CRUD
-A fulfillment system story can specify issuing, reading one, or listing evidence, but not updating or deleting records. Correct errors or handle breaches by issuing new evidence instead of rewriting history. This constraint neither prohibits legitimate updates to domain resources nor means every evidence type must expose a read endpoint. See the [interface activation rules](./model-to-api-binding).
+A story can issue evidence with `create` or read one or more records with `read`, but cannot update or delete those records. Correct errors or handle breaches by issuing new evidence instead of rewriting history. This constraint neither prohibits legitimate updates to domain resources nor means every evidence type must expose a read endpoint. See the [interface activation rules](./model-to-api-binding).
 :::
 
 ---
@@ -122,11 +122,11 @@ Core business agreements (subscriptions, orders) often depend on supporting paym
 
 Instead, invert the dependency: declare a `role.evidence` slot inside the core contract and let upstream moment confirmations fulfill it via `Evidence --plays_role--> role.evidence`.
 
-### Fulfillment Stories & Canvas Boundaries for `plays_role`
+### `plays_role` in stories and on the canvas {#fulfillment-stories-canvas-boundaries-for-plays-role}
 
 Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone business actions. The current fulfillment workflow represents them as follows:
 
-- **No fabricated steps**: An actual issuance step names a concrete record in `evidenceRef` (e.g., `自动代扣确认`). A local `role.evidence` slot binds the returned evidence; it is not an issuance action.
+- **No fabricated steps**: An issuance operation (`create`) names a concrete record in `objectRef` (e.g., `自动代扣确认`). A local `role.evidence` slot binds the returned evidence; it is not an issuance action.
 - **Full party projection on every step**: Both initiator and recipient surface their contextual role alongside their underlying party (e.g., `个人会员（订阅用户） → 会员服务商（视频服务商）`), highlighting both `party_link` edges on the canvas.
 - **Causal expectation & multi-period closure**: In `video-vip-membership`, step 5 (`充值申请`) expects `充值确认` (fulfilled by `自动代扣确认`) with its exact deadline; steps 7 and 12 annotate `扮演：充值确认` and link back via `viaRole` to close first-period and renewal requests independently—highlighting each period's exact `roleify_link` edge without cross-cycle bleed.
 
@@ -141,7 +141,7 @@ In day-to-day practice, Domain Storytelling and Fulfillment Modeling work as a s
 1. **Choose a starting point**: Work through vague scenarios, incomplete information, or open branches with a read-only story draft.
 2. **Build the skeleton before saving a story**: For a clear agreement or blueprint, stage the known contracts, roles, subject matter, evidence, fulfillment pairs and remedies for the modeler to verify. Leave unknown result records and rules for clarification. Save a story once you have facts for a specific instance.
 3. **Clarify one record at a time**: In a read-only task, verify negotiation links, request/confirmation pairs, contract contexts, roles and subject matter. Use an editing task to record confirmed changes, then check Delivery Preflight (`Cmd/Ctrl+E`).
-4. **Close the Loop with Playback & What-If**: Replay stories, probe failure branches to uncover breach pairs and CEL rules, then review projected routes flow by flow in the Delivery Center ([walkthrough: Draft from Text, Blueprints & Progressive Modeling](../how-to/ingestion-and-progressive-modeling)).
+4. **Close the Loop with Playback & What-If**: Use **验证流程** to verify the example and **还有其他情况** on a step to explore alternatives and identify breach pairs and CEL rules, then review projected routes flow by flow in the Delivery Center ([walkthrough: Draft from Text, Blueprints & Progressive Modeling](../how-to/ingestion-and-progressive-modeling)).
 
 ### Path B: Contract-Driven 7-Step Deductive Method (When Clear Written Contracts Exist)
 
@@ -151,7 +151,7 @@ In day-to-day practice, Domain Storytelling and Fulfillment Modeling work as a s
 4. **Trace evidence & lock key-data provenance**: Connect supporting documents. Use `fact` for facts established by the evidence itself, `reference` for upstream fields, and `capability-output` for boundary operations. Define calculations and completion criteria with CEL `derivation` and `completion` rules.
 5. **Extract participants & domain boundaries**: Move shared `Party` and `Thing` entities into `domain` contexts.
 6. **Introduce roles to isolate variation points**: Bind all five `Role` kinds, using `role.evidence` + `plays_role` to invert cross-contract dependencies where providers may vary.
-7. **Use stories to verify fulfillment**: Trace the first cross-role evidence through confirmation or remedy. Check that missing evidence, unauthorized requests, and facts from the wrong cycle are rejected. Fulfillment stories in `.evidence/model/fulfillment-stories/` can declare `fixtures` for existing domain resources needed in a replay. Use the exported acceptance plan to check HTTP behavior. See [Design Contract and Current Tools](./domain-storytelling-and-fm#design-contract-and-current-tools) for commands and scope.
+7. **Use stories to verify fulfillment**: Trace the first cross-role evidence through confirmation or remedy. Check that missing evidence, unauthorized requests, and facts from the wrong cycle are rejected. Stories can declare `fixtures` for existing domain resources needed in a replay. Use the exported acceptance plan to check HTTP behavior. See [Design Contract and Current Tools](./domain-storytelling-and-fm#design-contract-and-current-tools) for commands and scope.
 
 ### Path C: Inductive Fallback (When No Written Contract Exists Yet)
 

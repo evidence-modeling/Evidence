@@ -626,7 +626,7 @@ export async function checkDirectOrder(editor, context, temp) {
     );
     await price.scrollIntoViewIfNeeded();
     await snapshot(page, 'comparison-' + width);
-    await comparison.getByRole('button', { name: '返回全景履约故事' }).click();
+    await comparison.getByRole('button', { name: '返回故事全景' }).click();
     await review.getByRole('heading', { level: 1, name: '直接签约' }).waitFor();
   }
   for (const width of [1279, 1280, 1359, 1360, 1121, 920, 820, 768, 390, 320]) {

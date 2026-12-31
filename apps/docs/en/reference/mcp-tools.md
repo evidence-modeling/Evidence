@@ -75,6 +75,17 @@ Before writing, read `eml/language` and any relevant entries with `read_guide`. 
 
 EML is a bounded language for one edit, not JavaScript or a model source file. A preview neither saves nor approves. Inspect the diff, then use a new operation ID for `apply`. An EML program cannot wrap a lower-level operator name or a legacy JSON payload.
 
+For stories, start with `read_guide({"path":"eml/scenes"})`. Use `Story` to begin, `Narrate` for prose and `Call` to reuse a story. `Create` creates a resource or issues evidence depending on its object. `Read` takes `cardinality: "one"` (default) or `"many"`. `Update` takes `mode: "partial"` (default) or `"full"`. `Delete` removes a resource. Evidence cannot be updated or deleted. EML allows defaults; [story JSON](./dsl-schema) requires those parameters explicitly in `operation`.
+
+This `program` records only what was said. It can be previewed or saved, but contains no operation to verify:
+
+```text
+const story = Story("Discuss travel plans", {provenance:"simulation"})
+Narrate(story, {id:"talk", text:"They discussed dates but have not decided whether to go."})
+```
+
+Group consecutive steps with the same `sectionId` and `title`. To edit, use `inspect` to check the current story and step IDs, then locate them with `FindStory` and `Step`. Use `ChangeStep` for an existing operation, `Call` with `bindings` for inputs and `Use` for prerequisites or delegation. A tool `ref`, a source step ID and a replay occurrence reference are not interchangeable.
+
 To record an assumption or dispute, read `eml/review` and use `Assume` or `Dispute` to describe an item supported by business evidence. Saving a review item does not confirm the assumption or settle the dispute. EML cannot preapprove it or invent a source value.
 
 In `inspect` results for `sources`, `valueType` is optional. For `timestamp` values, you can display the time with its recorded offset. Keep the original `value` for verification. Don't infer that an ID is a timestamp from its shape.
@@ -92,6 +103,6 @@ When a source includes `declaration`, `declaration.title` names the modeled obje
 | `stale` / `denied`                       | Reread current state after `stale`. Stop on `denied`; do not switch tools to bypass the grant.                                                                                                                                                                          |
 | `unknown` or disconnect after submission | Keep the original operation ID and do not resubmit the write. Use `inspect` with `view: "operation"` and `{ "kind": "operation", "id": "original operation UUID" }` in `ref` under the same authorization identity. If still unknown, do not report success or failure. |
 
-A `committed` receipt may include `storyChanges`. `businessStories`, `domainStories` and `fulfillmentStories` count business, domain system and fulfillment system stories added, changed or removed by the operation. `operations` counts changes to system story operations, including queries. Scenes, repeated uses and projections do not add to this count. These are not project totals or acceptance results. Reopening the workspace or narrowing the grant can leave the summary unavailable. Do not treat missing counts as zero or infer them from `changes`. Clients that reject unknown fields need an updated receipt schema.
+A `committed` receipt may include `storyChanges`. `stories` counts authored stories added, changed or removed; `operations` counts changed operation steps, including queries. Narration, references, repeated calls and derived projections do not add operations. These are not project totals or acceptance results. Reopening the workspace or narrowing the grant can leave the summary unavailable. Do not treat missing counts as zero or infer them from `changes`. Update clients with strict receipt schemas.
 
 Transport and parameter errors are not business receipts. On a connection error, check MCP initialization and credentials. If a tool is unavailable, check `tools/list` and the connection's grant. Prefer `structuredContent` for a tool's business result; don't infer a commit from chat text.

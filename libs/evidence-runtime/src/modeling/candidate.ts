@@ -376,12 +376,7 @@ export function rehearseCandidate(
           ({ command }) =>
             command.op === 'author_sources' &&
             command.sources.some(
-              (source) =>
-                source.id === id &&
-                (source.type === 'story'
-                  ? source.provenance !== 'record'
-                  : source.type !== 'business_story' ||
-                    source.provenance === 'simulation'),
+              (source) => source.id === id && source.provenance !== 'record',
             ),
         ) &&
         (code === 'no_steps' ||

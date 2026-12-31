@@ -34,7 +34,7 @@ features:
     details: Evaluate totals, deadlines, and cross-period references via CEL rules or capability outputs; strip derived fields from request inputs and verify HTTP 422 rejections.
     link: /en/how-to/cel-derivation
   - title: Story Replay & What-If Simulation
-    details: Check each sentence of a business story against its sources. Inspect domain and fulfillment system operations in engineering view. Replay examples offline and simulate missing evidence or delays.
+    details: Verify a story in the model or trace the sources of one step. Explore missing evidence and delays, then test the running service separately.
     link: /en/how-to/story-and-whatif
   - title: OpenAPI 3.1 & Slice-Driven HTTP Acceptance
     details: Export extension-free HAL-only OpenAPI 3.1 (ready for typegen & mocks), .evidence/INDEX.md slice cards, and black-box HTTP acceptance paired with oasdiff and in-place Engineering Lens debugging.
@@ -71,8 +71,8 @@ Install the CLI and run these commands from a workspace containing `.evidence/mo
 ```sh
 evidence --version
 evidence check
-evidence story
-evidence story --system
+evidence story list
+evidence story verify
 evidence export
 evidence export --verify
 ```

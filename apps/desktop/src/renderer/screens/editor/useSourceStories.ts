@@ -240,6 +240,16 @@ export function useSourceStories(
     () => new Set(state.document.storyLayout?.generated),
     [state.document.storyLayout],
   );
+  const glossarySet = useMemo(() => {
+    if (!generated.size) return set;
+    return {
+      businessStories: set.businessStories,
+      domainStories: set.domainStories.filter(({ id }) => !generated.has(id)),
+      fulfillmentStories: set.fulfillmentStories.filter(
+        ({ id }) => !generated.has(id),
+      ),
+    };
+  }, [set, generated]);
   // Inline operations still need their compiled targets when expanding calls.
   // Only the authored roots can own a cursor.
   const root = useMemo(
@@ -524,6 +534,8 @@ export function useSourceStories(
   }
   return {
     set,
+    glossarySet,
+    byId,
     generated,
     plan,
     graphBacked: plan?.route === 'graph',

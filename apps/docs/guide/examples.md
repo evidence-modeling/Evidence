@@ -12,7 +12,24 @@ nxTargets:
 
 可以从桌面内置模板开始建模，也可以打开下表中的业务模型。运行应用验收时，请按各案例仓库的 README 操作。
 
-在示例仓库选择 **Code → Download ZIP** 或克隆仓库，再在桌面端打开包含 `.evidence/` 的目录。订单演进的 `v1` 和 `v2` 在同一仓库，可以分别打开。 复现锁定的案例请使用该仓库指定的 CLI。要在当前 CLI 中试用紧凑计划，请先在工作副本中[重新导出](../reference/workspace-layout#迁移已有工作区)，不要把新计划与原发布的卡片或映射混用。
+## 在当前版本打开旧案例 {#sample-migration}
+
+从案例仓库下载 ZIP 或克隆仓库。复现发布结果时，保留原提交、原报告路径和仓库指定的 CLI。要在当前桌面端使用旧案例，另取一个工作副本，关掉其他写入进程。在包含 `.evidence/` 的目录用**当前 CLI** 预览；订单演进的 `v1`、`v2` 要分别处理。
+
+```sh
+evidence migrate --dry-run
+```
+
+预览不写文件。核对文件、故事、规则反例和引用，尤其是旧版 `stories/` 中顶层用 `steps` 的故事，以及 `read-stories/`、`journeys/`。遇到阻断项就停下，按报告检查来源。格式混用、引用有歧义或 `stories/` 中已有 `scenes` 却缺少版本标记时，不要手动改清单绕过检查。确认可迁移后再运行：
+
+```sh
+evidence migrate
+evidence check
+evidence story list
+evidence export --verify
+```
+
+迁移会备份模型源文件并重新生成发布物。检查 `.evidence/model/model.json` 的 `storyFormat: 2` 和 `.evidence/model/stories/story--<slug>.json`，再用桌面端打开工作副本。不要把新计划与原发布的卡片或映射混用。若要撤回，保留备份，趁迁移后的模型仍未改变时运行 `evidence migrate --rollback`。它恢复模型源文件，不恢复原发布物；按[工作区迁移说明](../reference/workspace-layout#迁移已有工作区)核对版本，用原工具重新生成匹配的发布物。
 
 ## 按案例反查模式 {#patterns-by-example}
 
@@ -84,7 +101,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 
 ## 采购签约与场景回放
 
-这个离线回放使用公开的采购模型。在模型工作区根目录用已安装的 CLI 执行命令。将以下选项合并到 `.evidence/config.json` 可生成三类开发产物。仅使用 HTTP 时可设 `"development": {"mock": ["http"]}`。完整应用的运行方式见案例仓库。[采购应用 README](https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557#readme)
+这个离线回放使用公开的采购模型。在已迁移或使用当前格式的工作副本根目录用当前 CLI 执行命令。将以下选项合并到 `.evidence/config.json` 可生成三类开发产物。仅使用 HTTP 时可设 `"development": {"mock": ["http"]}`。完整应用的运行方式见案例仓库。[采购应用 README](https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557#readme)
 
 ```json
 {
@@ -205,5 +222,5 @@ try {
    evidence story --flow purchase-and-activate
    ```
    在输出的第 1、2 步可以看到 `个人会员（订阅用户）` 与 `续费订户（订阅用户）`；第 7、12 步可以看到 `自动代扣确认（扮演：充值确认）` 同时闭合对应期次的《充值申请》，并展示来自支付通道与会员权益计算器的 `capability-output` 字段来源；在桌面画布中也会高亮对应的 `party_link` 与 `roleify_link`。
-4. **第 4 站：`freight-dispatch`** — 在桌面端播放 `on-time-settlement` 至第 8 步，对比 `late-settlement` 分支与本地 What-If 异常推演。
-5. **第 5 站：`outpatient-dispensing`** — 播放 `insured-pickup`，从药店发药回执倒查医院流转凭证与医保结算回执。核对 120 元药费中，为什么基金承担 80 元后仍需一张 40 元的个人支付回执。
+4. **第 4 站：`freight-dispatch`** — 从「故事导航」选 `on-time-settlement`，在第 8 步点「查看依据」，从「还有其他情况」推演超时，并与 `late-settlement` 比较。
+5. **第 5 站：`outpatient-dispensing`** — 在 `insured-pickup` 点「验证流程」，从药店发药回执倒查医院流转凭证与医保结算回执。核对 120 元药费中，为什么基金承担 80 元后仍需一张 40 元的个人支付回执。

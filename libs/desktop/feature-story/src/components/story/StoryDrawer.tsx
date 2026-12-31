@@ -313,9 +313,7 @@ export const StoryDrawer = ({
       <span className="truncate">
         {projection?.source === 'structural'
           ? FLOW_SECTION_LABELS.structural
-          : projection?.journey || storyBadge === 'journey'
-            ? FLOW_SECTION_LABELS.journeys
-            : FLOW_SECTION_LABELS.stories}
+          : FLOW_SECTION_LABELS.stories}
       </span>
       {(act?.contextLabel ?? projection?.primaryContextLabel) && (
         <>

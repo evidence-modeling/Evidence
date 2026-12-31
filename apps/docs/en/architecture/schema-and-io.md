@@ -16,7 +16,7 @@ covers:
 
 # Module 1: Schema Contracts & Workspace IO
 
-This module forms the foundational `layer:schema` and `layer:io` boundary of Evidence, defining the canonical `DomainModelDocument` AST and deterministic disk persistence for `.evidence/` workspaces.
+At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax and deterministic persistence for `.evidence/` workspaces. The loaded `DomainModelDocument` includes execution indexes and cannot be saved verbatim as source.
 
 - **Source Packages**: [`libs/evidence-schema`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema), [`libs/evidence-model-io`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-model-io)
 - **Runtime Boundary**: `evidence-schema` is `platform:universal` (zero Node or DOM dependencies); `evidence-model-io` is `platform:node`, isolating filesystem discovery, symlink checks, and atomic writes.
@@ -25,11 +25,11 @@ This module forms the foundational `layer:schema` and `layer:io` boundary of Evi
 
 ## 1. Input & Output Contract
 
-| Boundary       | Details                                                                                                                                                                                |
-| :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Inputs**     | Workspace `.evidence/model/` (manifest, entities, relationships, rules, [three story source types](../reference/workspace-layout), and other model files) and `.evidence/config.json`. |
-| **Outputs**    | Syntax- and semantics-validated `DomainModelDocument` (`ruleLanguage: "CEL"`), structured path-level FM diagnostics, and deterministic path-sorted `SHA-256` model digests.            |
-| **Invariants** | `evidence-schema` cannot import any upper ring (`onlyDependOnLibsWithTags: []`); `evidence-model-io` blocks symlinks escaping the workspace root.                                      |
+| Boundary       | Details                                                                                                                                                                        |
+| :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inputs**     | Workspace `.evidence/model/` (manifest, entities, relationships, rules, [authored stories](../reference/workspace-layout), and other model files) and `.evidence/config.json`. |
+| **Outputs**    | Syntax- and semantics-validated `DomainModelDocument` (`ruleLanguage: "CEL"`), structured path-level FM diagnostics, and deterministic path-sorted `SHA-256` model digests.    |
+| **Invariants** | `evidence-schema` cannot import any upper ring (`onlyDependOnLibsWithTags: []`); `evidence-model-io` blocks symlinks escaping the workspace root.                              |
 
 ---
 
@@ -42,8 +42,8 @@ This module forms the foundational `layer:schema` and `layer:io` boundary of Evi
    - `VALUE_TYPE_NAMES` lists FM types. `@evidence/delivery-contracts` maps them to `HTTP_VALUE_SCHEMAS`.
    - Canonical JSON uses `prettyCanonicalJson` and `compactCanonicalJson`. Import `JsonPatchSchema` (RFC 6902) from `@evidence/model-session/contracts`.
 2. **L1 Model AST (`model/`)**
-   - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, and `entryContextRefs`.
-   - `EntityASTSchema`, `RelationshipASTSchema`, and `RuleASTSchema` define entities, relationships, and rules. [`BusinessStorySchema`, `DomainStorySchema`, and `FulfillmentStorySchema`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) define story sources. Primary and breach branches are fulfillment system stories.
+   - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, and `entryContextRefs`. Workspace sources also require `storyFormat: 2`. Older formats need [explicit migration](../reference/workspace-layout#migrate-an-existing-workspace).
+   - `EntityASTSchema`, `RelationshipASTSchema` and `RuleASTSchema` define entities, relationships and rules. [`StorySchema`](../reference/dsl-schema) defines one authored story; `StoryCatalogSchema` checks the array. Business composition, domain, fulfillment and query indexes are execution projections, not separate sources.
 3. **Queries and two-stage validation (`@evidence/model-core`)**
    - `DomainModelDocumentSyntaxSchema` from `@evidence/schema` rejects unknown keys (`.strict()`);
    - `strictValidateDomainModel` enforces cross-object invariants—validating reference targets, `timeRole` requirements (`timestamp`, `required`, `keyData`), mutual exclusion of `source` vs `derivedByRuleRef`, and `breach_branch` `forkedFrom` links.

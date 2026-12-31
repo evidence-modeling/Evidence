@@ -26,13 +26,11 @@ my-business-project/
 │   ├── markdown.json                   # Markdown 重建范围与输入摘要
 │   ├── config.json                     # 工作区配置
 │   ├── model/                          # 领域模型唯一真相源（Git 必提交）
-│   │   ├── model.json                  # 清单、entryContextRefs 与来源文本
+│   │   ├── model.json                  # 清单、storyFormat: 2 与 entryContextRefs
 │   │   ├── entities/*.json             # 上下文、参与方、角色与业务凭证
 │   │   ├── relationships/*.json        # references 与 plays_role 关系
 │   │   ├── rules/*.json                # CEL 派生、前置、完成与违约规则
-│   │   ├── business-stories/business-story--<slug>.json       # 幕、实例绑定与演练装配
-│   │   ├── domain-stories/domain-story--<slug>.json           # 领域聚合的读写步骤
-│   │   └── fulfillment-stories/fulfillment-story--<slug>.json # 凭证签发、查阅与违约分支
+│   │   └── stories/story--<slug>.json  # 一条故事的幕、叙述、操作和引用
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json、topology.json、interaction-map.json、delivery-status.json
 │   │   ├── docs/                       # 按需：index.html 与本地 Scalar 资源
@@ -46,7 +44,7 @@ my-business-project/
 │   │   ├── evidence-output-digests.json # 受管验收产物摘要
 │   │   ├── bruno-tool-binding.json      # 按需：Bruno 步骤与覆盖映射
 │   │   └── bruno.json / *.bru           # 按需：Bruno 集合和生成的 README.md
-│   ├── stories/                        # stories.json 及据此重建的 story.md、system.md
+│   ├── stories/                        # stories.json 及据此重建的 story.md
 │   ├── derived/                        # compile / lineage 生成的快照与溯源图
 │   ├── reports/                        # verify 与 test --write-reports 写出的运行报告
 │   └── cache/                          # 本地缓存与内置会话日志（应由 .gitignore 忽略）
@@ -56,14 +54,17 @@ my-business-project/
     └── evidence-contract-fuzz.yml      # 受管 OpenAPI 契约模糊测试工作流
 ```
 
-故事源只存于上述三类目录；目录树展示了工具生成的标准文件名。`.evidence/model/stories/`、`.evidence/model/read-stories/` 和 `.evidence/model/journeys/` 不再是源目录，其中的旧 JSON 会报诊断，不会自动迁移。不要与 `.evidence/stories/` 混淆：后者只存放生成的报告，不是模型源。
+`.evidence/model/stories/` 是唯一的故事源目录。每份 [Story](./dsl-schema) 有独立的 `id`，文件名中的 `<slug>` 不是引用标识。`.evidence/stories/` 存放生成的报告，不能作为故事源导入。
 
 ## 迁移已有工作区
 
 1. 停止 `export --watch`，关闭桌面工作区。备份模型、配置、发布目录、工作流、手写绑定和历史报告，记录实际运行的 CLI 和桌面端版本。凭据保留在安全存储中。
-2. 按 [DSL 参考](./dsl-schema)与模型维护者迁移故事源：保留履约分支、参与角色、签发依据、查阅权限和装配绑定。确认新文件承接原意后，再将旧源文件移出模型目录。在工作区根运行 `evidence check`。按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试。遇到 `WORKFLOW_NOT_MANAGED`、本地修改或归属不明的文件时，先保留原件并解决冲突。仅清理归属可核验且未被修改的受管文件。
-3. 旧格式不再读取，也不自动转换。为需要保留的离线文档或 Bruno 集合启用下列共享设置。从当前版本和基线各自的模型重新运行 `evidence export` 和 `evidence export --verify`，一次重建计划、清单、能力卡与所选工具产物。不要拼接不同发布的文件。审阅差异，按[读取说明](../libraries/evidence-acceptance)用 `evidence inspect-plan --summary` 核对数量，再按流程核对样例与检查。可用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建 Markdown。
-4. 在获授权的隔离环境运行 [HTTP 验收](../how-to/ci-gates)，核对执行数和结论。中途失败时停止写入，保留诊断并修复当前消费者或模型，再重新导出和验收。
+2. 在工作区根运行 `evidence migrate --dry-run --json`。普通打开、保存和导出都不会自动升级。无 `storyFormat` 标记的旧工作区可能包含 `business-stories/`、`domain-stories/`、`fulfillment-stories/`，更早的归档可能包含顶层为 `steps` 的 `stories/`、`read-stories/` 或 `journeys/`。先以预览报告确认能否导入。新旧混放、无版本标记的 `scenes` 源、引用歧义或绑定不完整时先解决阻塞。不要只移动文件或补版本号。旧 `observations` 中的页面测试要求需单独交接。
+3. 与维护者核对受影响的文件、故事和步骤 ID、规则反例、假设和争议引用，确认角色、签发依据、分支、查阅权限及重复调用的绑定不变。获准后运行 `evidence migrate`。CLI 备份原清单和旧故事源，按事务切换源文件并重新生成交付物。遇到 `WORKFLOW_NOT_MANAGED`、本地修改或归属不明的文件时，先保留原件并解决冲突。若交付失败，CLI 会尝试回退模型；先检查报告和实际文件再继续。
+4. 运行 `evidence check` 和 `evidence story verify`，分别核对静态检查和离线回放。按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试。按需启用下列离线文档或 Bruno 配置。从当前版本和基线各自的模型运行 `evidence export` 和 `evidence export --verify`。不要拼接不同发布的文件。按[读取说明](../libraries/evidence-acceptance)用 `evidence inspect-plan --summary` 核对数量，再按流程核对样例与检查。可用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建 Markdown。
+5. 在获授权的隔离环境运行 [HTTP 验收](../how-to/ci-gates)，核对执行数和结论。中途失败时停止写入，保留诊断并修复当前消费者或模型，再重新导出和验收。
+
+**回退模型**：保留 `.evidence/model/.model.backup-stories-v1.json`。只有备份完整且整个模型仍与迁移后的摘要一致，才可用 `evidence migrate --rollback` 恢复原清单和故事源。即使只改了其他模型文件也会阻止回退，不要强行覆盖。另存后续改动，从独立备份恢复需要的版本。回退不恢复旧交付物、配置或历史报告；旧格式需用匹配的工具打开。
 
 ## 共享设置
 
@@ -88,7 +89,7 @@ my-business-project/
 
 `timeoutMs` 必须为 500–120000 的整数，`concurrency` 必须为 1–32 的整数。`allowPending` 仅作用于 `dod` 门禁。成功响应使用固定媒体类型 `application/hal+json`，操作方法和输入 Schema 由 OpenAPI 3.1 声明。
 
-发布目录中的 `openapi.json` 是自包含文档，所有引用均指向文件内部。`topology.json` 记录业务上下文、异步缝隙与变化点，`interaction-map.json` 列出角色、入口关系、状态迁移和错误分类。从 `stories/story.md` 按幕阅读业务故事，在 `stories/system.md` 核对系统故事的操作绑定。
+发布目录中的 `openapi.json` 是自包含文档，所有引用均指向文件内部。`topology.json` 记录业务上下文、异步缝隙与变化点，`interaction-map.json` 列出角色、入口关系、状态迁移和错误分类。从 `stories/story.md` 按幕阅读故事，或在 `stories/stories.json` 的 `stories[].replay.steps[].bindings[]` 核对每次调用的接口绑定。
 
 默认不生成离线文档或 Bruno 集合。将 `delivery.docs` 设为 `true` 后，保留同目录资源并打开 `.evidence/delivery/docs/index.html` 即可离线浏览 Scalar。将 `delivery.bruno` 设为 `true` 后，可按 `acceptance/README.md` 回放请求。两者都不是 `evidence test` 的前提。
 
@@ -126,14 +127,14 @@ CLI 显式参数优先于共享设置。配置中的未知字段会导致校验�
 
 ## Git 提交与忽略边界
 
-| 路径                                           | 职责与提交建议                                                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `.evidence/config.json`                        | 桌面端、CLI 与 CI 共同读取的交付和验收设置，随模型提交。                                               |
-| `.evidence/model/`                             | 业务真相源，每次模型修改后随 PR 一并提交与评审。                                                       |
-| `.evidence/delivery/`、`.evidence/acceptance/` | 发布契约、能力卡、验收计划与已启用的可选产物。提交前用 `export --verify` 核验。                        |
-| `.github/workflows/evidence-*.yml`             | `export` 托管的 CI 工作流，置于业务仓库根目录（跳过可传 `--no-github`）。                              |
-| `.evidence/stories/`                           | `export` 生成 `stories.json`、`story.md` 与 `system.md`。随发布契约提交，使用 `export --verify` 校验。 |
-| `.evidence/cache/`、`.evidence/reports/`       | 运行时本地会话与单次测试报告，建议保留在 `.gitignore` 中。                                             |
+| 路径                                           | 职责与提交建议                                                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `.evidence/config.json`                        | 桌面端、CLI 与 CI 共同读取的交付和验收设置，随模型提交。                                  |
+| `.evidence/model/`                             | 业务真相源，每次模型修改后随 PR 一并提交与评审。                                          |
+| `.evidence/delivery/`、`.evidence/acceptance/` | 发布契约、能力卡、验收计划与已启用的可选产物。提交前用 `export --verify` 核验。           |
+| `.github/workflows/evidence-*.yml`             | `export` 托管的 CI 工作流，置于业务仓库根目录（跳过可传 `--no-github`）。                 |
+| `.evidence/stories/`                           | `export` 生成 `stories.json` 和 `story.md`。随发布契约提交，使用 `export --verify` 校验。 |
+| `.evidence/cache/`、`.evidence/reports/`       | 运行时本地会话与单次测试报告，建议保留在 `.gitignore` 中。                                |
 
 ## 持久化与冲突检测
 

@@ -92,7 +92,7 @@ const stories: BusinessStoryProjection[] = [
 ];
 
 const story: StoryReport = {
-  type: 'business_story',
+  type: 'story',
   id: 'checkout',
   title: '采购结算',
   inputs: {},
@@ -100,16 +100,16 @@ const story: StoryReport = {
   draft: false,
   scenes: [
     {
-      kind: 'fulfillment',
-      id: 'pay',
+      id: 'payment',
       title: '付款',
-      sectionId: 'payment',
-      storyRef: 'payment',
-      bindings: {},
+      steps: [
+        { kind: 'reference', id: 'pay', storyRef: 'payment', bindings: {} },
+      ],
     },
   ],
   replay: {
     storyId: 'checkout',
+    timeline: [{ id: 'pay', title: '付款', sectionId: 'payment' }],
     status: 'passed',
     observation: 'simulation',
     passed: true,

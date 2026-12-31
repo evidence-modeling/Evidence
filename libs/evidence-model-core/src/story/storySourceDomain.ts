@@ -151,6 +151,7 @@ function projectDomainStep(
         };
       }
       const readKind =
+        step.readKind === 'contextual_detail' ||
         step.readKind === 'async_poll_result' ||
         step.readKind === 'canonical_detail'
           ? step.readKind

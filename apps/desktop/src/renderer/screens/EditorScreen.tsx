@@ -296,6 +296,7 @@ const EditorWorkspace = ({
     checks,
   });
   const health = useWorkbenchHealth({
+    sources,
     surfaces,
     state,
     modeling,
@@ -305,6 +306,7 @@ const EditorWorkspace = ({
   });
   const inquiries = useWorkbenchDiscussions({
     surfaces,
+    sources,
     state,
     refreshProjection: session.refreshProjection,
     modeling,
@@ -931,7 +933,7 @@ const EditorWorkspace = ({
         repairs={repairs}
       />{' '}
       <EditorGlossary
-        storySet={sources.set}
+        storySet={sources.glossarySet}
         projection={projection}
         surfaces={surfaces}
         state={state}

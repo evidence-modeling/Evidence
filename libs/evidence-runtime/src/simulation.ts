@@ -2,17 +2,41 @@ import {
   createDomainGraph,
   projectModelStories,
   storyExecutionPlan,
+  type StoryExecutionPlan,
   storySources,
 } from '@evidence/model-core';
 import {
   buildDeterministicWhatIfTriggers,
   evaluateWhatIfTrigger,
   rehearsePlan,
-  rehearseStory,
 } from '@evidence/fulfillment';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import { storyReadinessFor } from './storyService.js';
-import { simulationReadPolicy } from '@evidence/delivery-pipeline';
+import {
+  simulationReadPolicy,
+  storyReplayPolicy,
+} from '@evidence/delivery-pipeline';
+import { buildDelivery } from '@evidence/api';
+import {
+  readWorkspaceConfig,
+  resolveWorkspaceConfig,
+} from '@evidence/model-io';
+
+function simulationOptions(
+  root: string,
+  model: DomainModelDocument,
+  plan: StoryExecutionPlan,
+) {
+  const policy = storyReplayPolicy(() => {
+    const { delivery } = resolveWorkspaceConfig(readWorkspaceConfig(root));
+    return buildDelivery(model, delivery, () => false);
+  });
+  return {
+    storyId: plan.storyId,
+    authorizeEntitlement: simulationReadPolicy(root),
+    ...policy(plan),
+  };
+}
 
 export function verifyStory(
   root: string,
@@ -27,14 +51,9 @@ export function verifyStory(
   return rehearsePlan(
     document,
     {
-      storyId: flowId,
+      ...simulationOptions(root, document, plan),
       through,
       omit,
-      authorizeEntitlement: simulationReadPolicy(root),
-      useActorSlots:
-        plan.route === 'scenes' &&
-        plan.source.type === 'business_story' &&
-        plan.source.provenance === 'simulation',
     },
     set,
     plan,
@@ -108,16 +127,10 @@ export function simulateStory(
       },
     };
   }
-  const story = plan.source;
   const trigger = { id: 'missing_evidence', label: '缺少这份凭证', stepRef };
   const triggers: (typeof trigger)[] = [];
-  const options = {
-    storyId: flowId,
-    authorizeEntitlement: simulationReadPolicy(root),
-    useActorSlots:
-      story.type === 'business_story' && story.provenance === 'simulation',
-  };
-  const baseline = rehearseStory(
+  const options = simulationOptions(root, model, plan);
+  const baseline = rehearsePlan(
     model,
     {
       ...options,
@@ -133,6 +146,7 @@ export function simulateStory(
       },
     },
     set,
+    plan,
   );
   if (
     !baseline.steps.some(
@@ -143,6 +157,11 @@ export function simulateStory(
   if (!triggerId) return { triggers };
   if (triggerId !== trigger.id || !triggers.length)
     throw Error('TRIGGER_NOT_FOUND');
-  const replay = rehearseStory(model, { ...options, omit: [stepRef] }, set);
+  const replay = rehearsePlan(
+    model,
+    { ...options, omit: [stepRef] },
+    set,
+    plan,
+  );
   return { triggers, evaluation: { trigger, ...replay } };
 }

@@ -26,13 +26,11 @@ my-business-project/
 │   ├── markdown.json                   # Markdown rebuild scope and input digests
 │   ├── config.json                     # Workspace configuration
 │   ├── model/                          # Authoritative model sources (commit to Git)
-│   │   ├── model.json                  # Manifest, entryContextRefs, and source clauses
+│   │   ├── model.json                  # Manifest, storyFormat: 2 and entryContextRefs
 │   │   ├── entities/*.json             # Contexts, participants, roles, and evidence
 │   │   ├── relationships/*.json        # `references` and `plays_role` links
 │   │   ├── rules/*.json                # CEL derivation, invariant, completion & breach rules
-│   │   ├── business-stories/business-story--<slug>.json       # Scenes, instance bindings, replay assembly
-│   │   ├── domain-stories/domain-story--<slug>.json           # Domain aggregate queries and writes
-│   │   └── fulfillment-stories/fulfillment-story--<slug>.json # Evidence issuance, queries and breach branches
+│   │   └── stories/story--<slug>.json  # One story with scenes, prose, operations and calls
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json, topology.json, interaction-map.json, delivery-status.json
 │   │   ├── docs/                       # Optional: index.html and local Scalar assets
@@ -46,7 +44,7 @@ my-business-project/
 │   │   ├── evidence-output-digests.json # Managed acceptance output digests
 │   │   ├── bruno-tool-binding.json     # Optional: Bruno step and coverage mapping
 │   │   └── bruno.json / *.bru          # Optional: Bruno collection and generated README.md
-│   ├── stories/                        # stories.json feeds story.md and system.md
+│   ├── stories/                        # stories.json feeds story.md
 │   ├── derived/                        # Snapshots & lineage from `compile` / `lineage`
 │   ├── reports/                        # Run reports from verify and test --write-reports
 │   └── cache/                          # Local cache & built-in session logs (gitignored)
@@ -56,14 +54,17 @@ my-business-project/
     └── evidence-contract-fuzz.yml      # Managed OpenAPI contract fuzz workflow
 ```
 
-Only the three directories above hold story sources; the file name patterns are what the tooling generates. Legacy JSON in `.evidence/model/stories/`, `.evidence/model/read-stories/`, or `.evidence/model/journeys/` is diagnosed, not migrated automatically. The separate `.evidence/stories/` directory holds generated reports, not model sources.
+`.evidence/model/stories/` is the only story source tree. Each [Story](./dsl-schema) has its own `id`; the filename slug is not an identifier for references. `.evidence/stories/` contains generated reports, not importable sources.
 
 ## Migrate an existing workspace
 
 1. Stop `export --watch` and close the desktop workspace. Back up the model, configuration, publication, workflows, handwritten bindings and historical reports. Record the running CLI and desktop versions. Keep credentials in secure storage.
-2. Work with the model owner to migrate story sources using the [DSL reference](./dsl-schema). Preserve breach branches, acting roles, issuance grounds, query permissions, and assembly bindings. Once the new files capture those semantics, move the retired files out of the model tree and run `evidence check` at the workspace root. Update consumers, templates and tests together against the [current delivery contracts](./stability-and-versioning). On `WORKFLOW_NOT_MANAGED`, local edits or unclear ownership, preserve the originals and resolve conflicts first. Clean up only unchanged managed files with verifiable ownership.
-3. Old formats are neither read nor converted. Enable the shared settings below for offline docs or Bruno if you need them. Run `evidence export` and `evidence export --verify` from each revision’s own model, including any published baseline. Rebuild plans, manifests, cards and selected tool outputs together. Do not mix publications. Review the changes, check counts with `evidence inspect-plan --summary`, then [inspect examples and checks by flow](../libraries/evidence-acceptance). Use [`render`](./cli#render) to rebuild Markdown in a copy containing only JSON from this publication.
-4. Run [HTTP acceptance](../how-to/ci-gates) in an authorized, isolated environment and check execution counts and verdicts. If interrupted, stop writes and retain diagnostics. Correct the current consumer or model, then export and verify again.
+2. Run `evidence migrate --dry-run --json` at the workspace root. Opening, saving and exporting never upgrade a workspace. Unversioned inputs may contain `business-stories/`, `domain-stories/` and `fulfillment-stories/`; earlier archives may have `stories/` with top-level `steps`, `read-stories/` or `journeys/`. Check the preview for import support. Resolve blockers such as mixed formats, unmarked `scenes` sources, ambiguous references or incomplete bindings. Do not just move files or add the marker. Hand off UI test requirements from retired `observations` separately.
+3. With the owner, review affected files, story and step IDs, rule counterexamples, assumption and dispute references. Check roles, issuance grounds, branches, query rights and bindings for repeated calls. Once approved, run `evidence migrate`. The CLI backs up the old manifest and story sources, switches sources transactionally and regenerates delivery. On `WORKFLOW_NOT_MANAGED`, local edits or unclear ownership, preserve originals and resolve conflicts first. If delivery fails, the CLI attempts to reverse the model change; inspect the report and files before proceeding.
+4. Run `evidence check` for static validation and `evidence story verify` for offline replay. Update consumers, templates and tests against the [current contracts](./stability-and-versioning). Select offline docs or Bruno below if needed. Run `evidence export` and `evidence export --verify` from each revision’s own model, including any published baseline. Never mix publications. Check counts with `evidence inspect-plan --summary`, then [inspect examples and checks by flow](../libraries/evidence-acceptance). Use [`render`](./cli#render) to rebuild Markdown in a copy containing only JSON from this publication.
+5. Run [HTTP acceptance](../how-to/ci-gates) in an authorized, isolated environment and check execution counts and verdicts. If interrupted, stop writes and retain diagnostics. Correct the current consumer or model, then export and verify again.
+
+**Model rollback:** Keep `.evidence/model/.model.backup-stories-v1.json`. `evidence migrate --rollback` restores the original manifest and story sources only if the backup is intact and the entire model still matches the post-migration digest. Even unrelated model edits block rollback. Do not overwrite them; save those changes separately and recover the desired revision from an independent backup. Rollback does not restore earlier deliverables, configuration or historical reports. Open the old format with matching tools.
 
 ## Shared settings
 
@@ -88,7 +89,7 @@ With a workspace open in the desktop app, press `Cmd/Ctrl+,` and choose **项目
 
 `timeoutMs` accepts integers from 500 to 120000 and `concurrency` accepts integers from 1 to 32. `allowPending` applies only to the `dod` gate. Successful representations use `application/hal+json`; OpenAPI 3.1 declares operation methods and input schemas.
 
-The release contains a self-contained `openapi.json` with document-local references. `topology.json` identifies business context links, async seams and variation points. `interaction-map.json` lists roles, entry relations, transitions and problem categories. Read business scenes in `stories/story.md` and check system story operation bindings in `stories/system.md`.
+The release contains a self-contained `openapi.json` with document-local references. `topology.json` identifies business context links, async seams and variation points. `interaction-map.json` lists roles, entry relations, transitions and problem categories. Read the scenes in `stories/story.md` or inspect `stories[].replay.steps[].bindings[]` in `stories/stories.json` for each occurrence’s API bindings.
 
 Offline docs and Bruno are off by default. Set `delivery.docs` to `true` to browse Scalar in `.evidence/delivery/docs/index.html` with its sibling assets intact. Set `delivery.bruno` to `true` to replay requests using `acceptance/README.md`. `evidence test` requires neither.
 
@@ -126,14 +127,14 @@ Desktop saves and `export --watch` follow these selections without starting a se
 
 ## What to Commit vs. Ignore
 
-| Path                                           | Role & Git Policy                                                                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `.evidence/config.json`                        | Delivery and acceptance settings shared by the desktop, CLI, and CI. Commit with the model.                                    |
-| `.evidence/model/`                             | Single source of truth. Always review and commit with business changes.                                                        |
-| `.evidence/delivery/`, `.evidence/acceptance/` | Contract, cards, acceptance plan and selected optional outputs. Check them with `export --verify` before committing.           |
-| `.github/workflows/evidence-*.yml`             | Managed CI workflows placed at the business repo root (skip with `--no-github`).                                               |
-| `.evidence/stories/`                           | Commit `stories.json`, `story.md` and `system.md` with the release. Regenerate with `export` and check with `export --verify`. |
-| `.evidence/cache/`, `.evidence/reports/`       | Local sessions and run artifacts; keep gitignored.                                                                             |
+| Path                                           | Role & Git Policy                                                                                                    |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `.evidence/config.json`                        | Delivery and acceptance settings shared by the desktop, CLI, and CI. Commit with the model.                          |
+| `.evidence/model/`                             | Single source of truth. Always review and commit with business changes.                                              |
+| `.evidence/delivery/`, `.evidence/acceptance/` | Contract, cards, acceptance plan and selected optional outputs. Check them with `export --verify` before committing. |
+| `.github/workflows/evidence-*.yml`             | Managed CI workflows placed at the business repo root (skip with `--no-github`).                                     |
+| `.evidence/stories/`                           | Commit `stories.json` and `story.md` with the release. Regenerate with `export` and check with `export --verify`.    |
+| `.evidence/cache/`, `.evidence/reports/`       | Local sessions and run artifacts; keep gitignored.                                                                   |
 
 ## Persistence & External Conflict Detection
 

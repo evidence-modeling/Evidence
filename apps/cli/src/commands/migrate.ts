@@ -1,3 +1,4 @@
+import { buildRouteAddresses } from '@evidence/fulfillment';
 import { migrateModelDirectory } from '@evidence/model-io';
 import { planAndDeliver, withWorkspaceLease } from '@evidence/runtime';
 import type { CommandContext, CommandOptions } from '../context.js';
@@ -17,10 +18,14 @@ export async function migrateCommand(
     throw Error('--dry-run and --rollback are mutually exclusive');
   const { root, model } = getWorkspace(context, options);
   const report = dryRun
-    ? await migrateModelDirectory(model, { dryRun: true })
+    ? await migrateModelDirectory(model, {
+        dryRun: true,
+        historicalRoutes: buildRouteAddresses,
+      })
     : await withWorkspaceLease([root], () =>
         migrateModelDirectory(model, {
           rollback: rollback === true,
+          historicalRoutes: buildRouteAddresses,
           async regenerate() {
             // Hold the same lease across the switch and publication.
             await planAndDeliver(root, {}, () => true);

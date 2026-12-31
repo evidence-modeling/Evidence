@@ -2,8 +2,6 @@ import { Console } from 'node:console';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { cac, type CAC, type Command } from 'cac';
-import { workbenchCommand } from './commands/workbench.js';
-import { inspectPlanCommand } from './commands/inspectPlan.js';
 import {
   stringOption,
   type CommandContext,
@@ -95,7 +93,11 @@ function createCli(context: CommandContext): CAC {
       'Emit versioned progress as JSON Lines; never approve interactively',
     )
     .action(async (action: string, options: CommandOptions) =>
-      workbenchCommand(action, options, context),
+      (await import('./commands/workbench.js')).workbenchCommand(
+        action,
+        options,
+        context,
+      ),
     );
   cli
     .command('mcp', 'Serve modeling tools on a workspace or authorized bridge')
@@ -167,7 +169,12 @@ function createCli(context: CommandContext): CAC {
     .option('--input <file>', 'Read the plan from a file or - for stdin')
     .option('--flow <id>', 'Select an exact flow ID (repeatable)', { type: [] })
     .option('--summary', 'Only print flow, step and obligation counts')
-    .action((options: CommandOptions) => inspectPlanCommand(options, context));
+    .action(async (options: CommandOptions) =>
+      (await import('./commands/inspectPlan.js')).inspectPlanCommand(
+        options,
+        context,
+      ),
+    );
   cli
     .command(
       'context <capability>',

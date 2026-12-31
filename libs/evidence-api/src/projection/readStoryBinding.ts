@@ -52,7 +52,9 @@ function selectQuery(
   graph: HypermediaGraph | undefined,
 ) {
   const poll = kind === 'async_poll_result';
-  const detail = kind === 'canonical_detail' || poll;
+  const contextual = kind === 'contextual_detail';
+  if (contextual && (!source || rel)) return undefined;
+  const detail = contextual || kind === 'canonical_detail' || poll;
   if (source && !rel && detail && source.entityRef !== entityRef)
     return undefined;
   if (
@@ -76,7 +78,9 @@ function selectQuery(
       // Only an explicit link can select a noncanonical singleton entrance.
       if (
         route.responseShape !== 'item' ||
-        ((!rel || poll) && !isCanonicalDetailRoute(route))
+        (contextual
+          ? !route.id.startsWith('route.read-from-')
+          : (!rel || poll) && !isCanonicalDetailRoute(route))
       )
         return false;
     } else if (

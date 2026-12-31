@@ -93,7 +93,7 @@
       "id": "story.reports",
       "implementation": {
         "id": "pipeline.renderStoryReports",
-        "version": "1"
+        "version": "2"
       },
       "inputs": [
         {
@@ -115,10 +115,6 @@
         },
         {
           "path": ".evidence/stories/story.md",
-          "when": "always"
-        },
-        {
-          "path": ".evidence/stories/system.md",
           "when": "always"
         }
       ],

@@ -58,7 +58,7 @@ describe('FlowActiveBanner', () => {
       <>
         <FlowActiveBanner {...props} />
         <input aria-label="备注" />
-        <div role="tree" aria-label="履约故事列表" />
+        <div role="tree" aria-label="故事列表" />
         <div role="separator" aria-label="调整业务流面板宽度" />
       </>,
     );
@@ -110,6 +110,7 @@ it('offers history shortcuts, breadcrumbs and a searchable journey switcher', ()
           breadcrumbs: [{ title: '询价', onSelect: crumb }],
           flows: [
             { flowId: 'payment', title: '付款', badge: 'fragment' },
+            { flowId: 'preview', title: '流程预览', source: 'structural' },
             {
               flowId: 'checkout',
               title: '采购验收',
@@ -136,7 +137,7 @@ it('offers history shortcuts, breadcrumbs and a searchable journey switcher', ()
     switcher
       .getAllByRole('region')
       .map((group) => group.getAttribute('aria-label')),
-  ).toEqual(['业务故事', '履约故事']);
+  ).toEqual(['故事', '自动推导流程']);
   expect(
     switcher.getByRole('button', { name: /采购验收.*2 幕/ }),
   ).toHaveAttribute('aria-current', 'true');
@@ -148,8 +149,8 @@ it('offers history shortcuts, breadcrumbs and a searchable journey switcher', ()
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索业务流' }), {
     target: { value: 'checkout' },
   });
-  expect(screen.queryByRole('button', { name: '付款' })).toBeNull();
-  expect(switcher.queryByRole('region', { name: '履约故事' })).toBeNull();
+  expect(switcher.queryByRole('button', { name: /付款/ })).toBeNull();
+  expect(switcher.queryByRole('region', { name: '自动推导流程' })).toBeNull();
   fireEvent.click(switcher.getByRole('button', { name: /采购验收.*2 幕/ }));
   expect(selectFlow).toHaveBeenCalledWith('checkout');
 });

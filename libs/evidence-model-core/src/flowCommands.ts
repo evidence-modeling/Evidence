@@ -1,9 +1,6 @@
 import type {
   AggregateStory,
-  BusinessStory,
-  DomainStory,
   DomainStoryAST,
-  FulfillmentStory,
   ReadStoryAST,
   Story,
   StoryStepAST,
@@ -28,11 +25,8 @@ type StepEdit = Pick<StoryStepAST, 'id'> &
 export type FlowCommand =
   | {
       op: 'edit_story_sources';
-      upsert?: (Story | BusinessStory | DomainStory | FulfillmentStory)[];
-      remove?: {
-        type: 'story' | 'business_story' | 'domain_story' | 'fulfillment_story';
-        id: string;
-      }[];
+      upsert?: Story[];
+      remove?: { type: 'story'; id: string }[];
     }
   | { op: 'domain_story'; story: AggregateStory }
   | { op: 'read_story'; story: ReadStoryAST }

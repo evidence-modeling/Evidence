@@ -145,12 +145,7 @@ export class FlowDrafts {
   }
   resolve(at: CommandOrigin, kind: FlowKind, id: string) {
     const entry = this.entries(kind).get(id);
-    if (!entry)
-      reject(
-        at,
-        'reference.invalid',
-        '找不到此模型中的履约故事或业务故事装配。',
-      );
+    if (!entry) reject(at, 'reference.invalid', '找不到此模型中的故事。');
     this.reads.add(id);
     return entry;
   }
@@ -206,7 +201,7 @@ export class FlowDrafts {
   rename(at: CommandOrigin, kind: FlowKind, id: string, title: string) {
     const entries = this.entries(kind);
     const entry = entries.get(id);
-    if (!entry) reject(at, 'flow.notFound', '找不到此履约故事或业务故事装配。');
+    if (!entry) reject(at, 'flow.notFound', '找不到此故事。');
     if (entry.title === title) return;
     for (const other of entries.values()) {
       if (other.id !== id && other.title === title)
@@ -245,11 +240,7 @@ export class FlowDrafts {
       reject(at, 'change.conflict', '不能修改已移除、已编辑或自动生成的故事。');
     const other = kind === 'story' ? 'journey' : 'story';
     if (this.entries(other).has(id) || this.reserved.get(id) === other)
-      reject(
-        at,
-        'change.conflict',
-        `履约故事和业务故事装配不能共用标识「${id}」。`,
-      );
+      reject(at, 'change.conflict', `两个故事不能共用标识「${id}」。`);
   }
   saveStory(at: CommandOrigin, story: DomainStoryAST, step?: string) {
     this.assertWritable(at, 'story', story.id);

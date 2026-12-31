@@ -665,8 +665,7 @@ export function validateStories(
             if (
               (query.sourcePosition ?? query.sequence) >=
                 (step.sourcePosition ?? step.sequence) ||
-              (query.readKind !== 'canonical_detail' &&
-                query.readKind !== 'async_poll_result') ||
+              query.readKind.endsWith('_collection') ||
               expectedStoryRejectionStatus(query) !== undefined ||
               !isEarlier(query, step)
             )

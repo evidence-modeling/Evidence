@@ -1186,9 +1186,7 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
   }
   await edit(signing(), true);
   await savedVersion.waitFor();
-  await thread
-    .getByText('变更 1 个履约故事 · 1 个操作', { exact: true })
-    .waitFor();
+  await thread.getByText('变更 1 个故事 · 1 个操作', { exact: true }).waitFor();
   const savedModel = await snapshot(workspace);
   assert.equal(savedModel.sources.size, 1);
   const [signingSource] = savedModel.sources.values();

@@ -10,6 +10,8 @@ For verified story steps and applicability, use the online handbook to [browse p
 
 Open your own workspace or create a project from a built-in desktop template. For a published model, choose **Code → Download ZIP** from the relevant repository below or clone it directly. Open the folder containing `.evidence/` in the desktop app. Order evolution includes two workspaces, `v1` and `v2`, in a single repository.
 
+To reproduce an example, use the CLI version and publication specified by its repository. To open an older model in the current desktop app, run `evidence migrate --dry-run` with the current CLI in a workspace copy first. Review blockers and references, then run `evidence migrate` and `evidence export --verify` after a successful preview. Keep the original example unchanged. [Migration and rollback](../apps/cli/README.md#migrate-an-older-model)
+
 ## Frontend integration
 
 Before deployment, follow the [procurement walkthrough](../apps/docs/en/guide/examples.md#procurement-with-typescript-http-and-msw) to select TypeScript types, local HTTP replay or MSW. Try signing and forbidden input in separate sessions. Switch to the real test service for acceptance.

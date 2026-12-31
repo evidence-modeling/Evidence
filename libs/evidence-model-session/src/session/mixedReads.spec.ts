@@ -63,7 +63,7 @@ it('edits a mixed query in its source and prevents independent creation, reassig
       mode: 'title',
       newTitle: '只修改查询',
     }),
-  ).toThrow(/所属履约故事/);
+  ).toThrow(/所属故事/);
   for (const invalid of [
     { ...read, id: 'another-read' },
     { ...read, fulfillmentStoryRef: 'another-story' },

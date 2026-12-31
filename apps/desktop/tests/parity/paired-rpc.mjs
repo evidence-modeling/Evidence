@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -12,16 +12,25 @@ import {
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { join } from 'node:path';
+import { applyStoryAnalysis } from '@evidence/model-core';
+import { VERSION } from '@evidence/protocol';
+import { createRuntimeRpcClient } from '@evidence/runtime/rpc';
+import { canonicalStepRef } from '@evidence/schema';
 import { snapshot } from '../../scripts/recording/runtime/sources.mjs';
-import { copyFixture } from '../../scripts/recording/runtime/workspace.mjs';
+import {
+  copyFixture,
+  root,
+} from '../../scripts/recording/runtime/workspace.mjs';
+
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+  cwd: root,
   encoding: 'utf8',
 }).trim();
-const run = resolve('dist/desktop-parity', sha, randomUUID());
+const run = join(root, 'dist/desktop-parity', sha, randomUUID());
 mkdirSync(run, { recursive: true });
 console.log(run);
-const cli = resolve('apps/cli/dist/cli.js');
+const cli = join(root, 'apps/cli/dist/cli.js');
 function hashes(root) {
   return Object.fromEntries(
     readdirSync(root, { withFileTypes: true, recursive: true })
@@ -40,27 +49,25 @@ let temporary;
 let server;
 let closed;
 try {
-  const [
-    { VERSION },
-    { createRuntimeRpcClient },
-    { applyStoryAnalysis },
-    { storyOperation },
-  ] = await Promise.all([
-    import(import.meta.resolve('@evidence/protocol')),
-    import(import.meta.resolve('@evidence/runtime/rpc')),
-    import(import.meta.resolve('@evidence/model-core')),
-    import(import.meta.resolve('@evidence/schema')),
-  ]);
   temporary = realpathSync(mkdtempSync(join(tmpdir(), 'evidence-parity-')));
   const env = { ...process.env, HOME: temporary, USERPROFILE: temporary };
-  const native = (root, ...args) =>
-    execFileSync(process.execPath, [cli, ...args], {
-      cwd: root,
+  const runCli = (cwd, args, expectedStatus = 0) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd,
       env,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       timeout: 90000,
-    }).trim();
+    });
+    if (result.error) throw result.error;
+    assert.equal(
+      result.status,
+      expectedStatus,
+      `${args.join(' ')}: ${result.signal ?? result.status} ${result.stderr}`,
+    );
+    return result.stdout.trim();
+  };
+  const native = (cwd, ...args) => runCli(cwd, args);
   server = spawn(process.execPath, [cli, 'app-server', '--stdio'], {
     cwd: temporary,
     env,
@@ -106,9 +113,25 @@ try {
     const stories = json('story', '--format', 'json');
     const { sources } = await snapshot(b);
     assert.equal(stories.length, sources.size);
-    for (const { draft, replay, readiness, ...source } of stories) {
+    const verifyStatus = stories.every(({ replay }) => replay.passed) ? 0 : 1;
+    const verified = JSON.parse(
+      runCli(a, ['story', 'verify', '--json'], verifyStatus),
+    );
+    assert.deepEqual(verified, stories);
+    for (const { draft, replay, readiness, ...source } of verified) {
       assert.equal(source.type, 'story');
       assert.deepEqual(source, sources.get(source.id));
+      sources.delete(source.id);
+      assert.equal(replay.storyId, source.id);
+      assert.equal(replay.observation, 'simulation');
+      // Only the report adds labels, timeline, receipts and operation bindings.
+      const { contextLabel, timeline, steps, ...rehearsal } = replay;
+      const occurrences = steps.map(({ sceneId, stepId, ref }) => {
+        assert.equal(ref, canonicalStepRef(sceneId, stepId));
+        return { sceneId, stepId };
+      });
+      const result = await data('story.verify', { flowId: source.id });
+      assert.deepEqual(result, { ...rehearsal, steps: occurrences });
     }
     const expected =
       name === 'column-subscription'
@@ -117,6 +140,11 @@ try {
             replay.steps.some(({ receipt }) => receipt?.stepRef),
           );
     assert(expected, `Missing replay with receipts for ${name}`);
+    if (name === 'procurement') {
+      const payment = stories.find(({ id }) => id === 'payment');
+      assert.equal(payment.replay.status, 'passed');
+      assert.equal(payment.replay.passed, true);
+    }
     const { id: flowId } = expected;
     const story = await data('story.read', { flowId });
     assert.deepEqual(Object.keys(story).sort(), ['flow', 'projection']);
@@ -176,42 +204,7 @@ try {
     const published = JSON.parse(
       readFileSync(join(b, '.evidence/stories/stories.json'), 'utf8'),
     );
-    // Published reports group projections by execution role and keep route
-    // bindings on the source operation, not on each replay occurrence.
-    const reports = [...published.businessStories, ...published.systemStories];
-    assert.deepEqual(
-      reports.map(({ id }) => id),
-      stories.map(({ id }) => id),
-    );
-    const bindings = new Map();
-    for (const report of published.systemStories) {
-      for (const step of report.steps)
-        bindings.set(`${report.id}#${step.id}`, step.bindings);
-    }
-    for (const [index, report] of reports.entries()) {
-      const { title, draft, replay, readiness } = stories[index];
-      assert.equal(title, report.title);
-      assert.equal(draft, report.draft ?? false);
-      assert.deepEqual(readiness, report.readiness);
-      if (draft) {
-        assert.equal(report.replay, undefined);
-        assert.equal(replay.status, 'narrative_only');
-        assert.equal(replay.passed, false);
-        continue;
-      }
-      assert.deepEqual(replay, {
-        ...report.replay,
-        steps: report.replay.steps.map((step) =>
-          step.operation
-            ? {
-                ...step,
-                operation: storyOperation(step.operation),
-                bindings: bindings.get(`${step.storyId}#${step.sourceStepId}`),
-              }
-            : step,
-        ),
-      });
-    }
+    assert.deepEqual(published.stories, stories);
     assert.deepEqual(
       await data('delivery.diff'),
       json('diff', '--review-removals', '--format', 'json'),
@@ -231,7 +224,13 @@ try {
       true,
     );
     await call('workspace.close', { sessionId: swapped.sessionId });
-    proof.checks.push({ name, sourceDigest, flows: stories.length, tree });
+    proof.checks.push({
+      name,
+      sourceDigest,
+      flows: stories.length,
+      verifyStatus,
+      tree,
+    });
     console.log(name, stories.length, Object.keys(tree).length);
   }
   await call('shutdown');

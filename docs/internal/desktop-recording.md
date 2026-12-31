@@ -16,7 +16,9 @@
 
 ## 可单独验证的剧本
 
-将下列名称传给 `pnpm demo:verify --scene`。`purchase-probe` 和 `http-acceptance` 在临时目录中用内部模型生成交付物。专栏和货运剧本需要显式设置 `EVIDENCE_DEMO_WORKSPACE`，指向已核验发布物的案例根目录。货运另需设置两个本机回环地址 `EVIDENCE_DEMO_UPSTREAM_URL` 和 `EVIDENCE_DEMO_SETTLEMENT_URL`。缺少输入时命令报告未执行并以非零状态退出。
+将下列名称传给 `pnpm demo:verify --scene`。`purchase-probe` 和 `http-acceptance` 在临时目录中用内部模型生成交付物。专栏、货运和企业剧本需要显式设置 `EVIDENCE_DEMO_WORKSPACE`，指向已核验发布物的案例根目录。货运另需设置两个本机回环地址 `EVIDENCE_DEMO_UPSTREAM_URL` 和 `EVIDENCE_DEMO_SETTLEMENT_URL`。缺少输入时命令报告未执行并以非零状态退出。
+
+重录旧案例前，先在独立副本中执行 `evidence migrate --dry-run`，核对变更和阻塞项。需要迁移且预览通过时，执行 `evidence migrate`，再用同版 CLI 执行 `evidence export --verify`。按故事 ID 和实际调用位置核对镜头，不把旧录屏里的分组当作当前入口。工作台从「故事导航」选故事，「验证流程」只做模型模拟；验收镜头另核对 HTTP 请求和回执。
 
 | 参考示例 | 剧本                                                                                                                                             | 检查范围                                                             |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |

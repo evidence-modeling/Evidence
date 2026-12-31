@@ -10,6 +10,8 @@
 
 在桌面端打开自己的工作区，或用内置模板新建项目。查看公开模型时，到下表的案例仓库选择 **Code → Download ZIP**，也可以克隆仓库，再打开包含 `.evidence/` 的目录。订单演进的 `v1` 和 `v2` 是同一仓库中的两个工作区。
 
+复现案例时，沿用该仓库说明中锁定的 CLI 版本和发布物。若要在新版桌面端打开旧模型，请先在工作区副本里用新版 CLI 运行 `evidence migrate --dry-run`，核对阻塞项和引用。预览通过后再运行 `evidence migrate` 和 `evidence export --verify`。不要直接改写原案例。[迁移与回滚](../apps/cli/README.md#migrate-an-older-model)
+
 ## 前端接入
 
 后端部署前，按[采购签约与场景回放](../apps/docs/guide/examples.md#采购签约与场景回放)选择 TypeScript 类型、本地 HTTP 服务或 MSW。在独立会话中分别回放签约和禁填字段拒绝，验收时切回真实测试服务。

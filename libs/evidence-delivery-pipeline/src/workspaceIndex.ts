@@ -90,7 +90,7 @@ function workspaceIndex(
               ? [`- Offline API reference: \`${documentationDir}/index.html\``]
               : []),
             `- Business topology: \`${indexPaths.topologyFile}\``,
-            `- Business and system story reports: \`${storiesDir}/story.md\` and \`${storiesDir}/system.md\``,
+            `- Story report with operation bindings: \`${storiesDir}/story.md\``,
           ]
         : []),
       ...(tests
@@ -127,13 +127,13 @@ ${hasDomainStories ? `Domain lifecycles are defined in \`${modelDir}/stories/\`.
 | --- | --- | --- |
 | OpenAPI entry or business async seams and variation points | \`${indexPaths.openapiEntryFile}\` or \`${indexPaths.topologyFile}\` | Unrelated Path Items and schemas |
 ${documentation ? `| Browse the published API offline | \`${documentationDir}/index.html\` | Running a server |\n` : ''}| Role entry points, state-dependent HAL actions and problem categories | \`${indexPaths.releaseDir}/interaction-map.json\` | Inferring permissions from examples |
-| System stories, operation IDs and business scenarios | \`${storiesDir}/system.md\` → \`${storiesDir}/story.md\` | Unrelated stories and acceptance flows |
+| Story steps and their operations | \`${storiesDir}/story.md\` | Unrelated stories and acceptance flows |
 | Assign work by role or batch | [Tasks](delivery/implementation/tasks.md) (\`${implementationDir}/tasks.md\`) and \`${implementationDir}/plan.json\` | Unrelated batches |
 | Implement a client | \`${implementationDir}/tasks.md\` → \`${implementationDir}/interactions.md\` → the linked capability card | Inferring display requirements from HTTP examples |
 | Client requests, service rules or acceptance obligations | \`${implementationDir}/manifest.json\` → one \`slices/<sliceKey>.json\` | All capability cards at once |
 | Scope incremental implementation changes (C ∪ D) | Compare \`slices[].semanticDigest\` and follow reverse \`dependsOn\` in both versions; use \`evidence diff\` for API compatibility | Full replay on every edit |
 | Trace a failed assertion | \`${implementationDir}/triage.json\` → \`evidence context <operationId> --audience testing\` | Guessing protocol error codes |
-${bruno ? `| Replay a Bruno collection | \`${indexPaths.acceptanceDir}/README.md\` and \`${indexPaths.acceptanceDir}/bruno-tool-binding.json\` | Treating replay as formal acceptance |\n` : ''}| Inspect model rules or domain stories | \`${modelDir}/\` and \`${storiesDir}/\` (published story reports) | \`${cacheDir}/\` |
+${bruno ? `| Replay a Bruno collection | \`${indexPaths.acceptanceDir}/README.md\` and \`${indexPaths.acceptanceDir}/bruno-tool-binding.json\` | Treating replay as formal acceptance |\n` : ''}| Inspect rules or story definitions | \`${modelDir}/\` and \`${storiesDir}/\` (published story reports) | \`${cacheDir}/\` |
 
 Run \`evidence render\` to restore Markdown from the published JSON and \`${evidenceDir}/markdown.json\`. Maintain display requirements and UI tests in the client project.
 

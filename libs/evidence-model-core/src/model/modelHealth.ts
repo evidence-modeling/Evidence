@@ -38,7 +38,7 @@ const RULES = {
   missing_story_step: [
     'fulfillment',
     'notice',
-    '凭证尚未出现在领域故事中',
+    '凭证尚未出现在故事中',
     '哪一步业务活动会产生这份凭证？',
   ],
   dead_end_request: [

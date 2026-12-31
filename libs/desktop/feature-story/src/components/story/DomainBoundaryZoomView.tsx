@@ -165,8 +165,8 @@ export function DomainBoundaryZoomView({
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 pb-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="xs" variant="ghost" onClick={onBack}>
-            <ArrowLeft aria-hidden="true" className="size-3.5" />{' '}
-            返回全景履约故事{parentTitle && ` · ${parentTitle}`}
+            <ArrowLeft aria-hidden="true" className="size-3.5" /> 返回故事全景
+            {parentTitle && ` · ${parentTitle}`}
           </Button>
           <span className="text-xs text-muted-foreground">/ {title}</span>
           <div className="ml-auto flex gap-1">
@@ -275,7 +275,9 @@ export function DomainBoundaryZoomView({
             <StorySourceList sources={sources} onOpenSource={onOpenSource} />
           </section>
         )}
-        {!story && <p className="text-muted-foreground">尚未编写领域故事。</p>}
+        {!story && (
+          <p className="text-muted-foreground">此边界下还没有故事。</p>
+        )}
         {story && (
           <section className="space-y-2">
             {stories.length > 1 ? (
@@ -286,7 +288,10 @@ export function DomainBoundaryZoomView({
                   if (next && next.id !== story.id) onSelectStory(next);
                 }}
               >
-                <SelectTrigger aria-label="领域故事" className="max-w-full">
+                <SelectTrigger
+                  aria-label="选择边界内的故事"
+                  className="max-w-full"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseSuite, resolveFlow } from '@evidence/acceptance';
 import { storySources } from '@evidence/model-core';
 import { initializeWorkspace, readModelDirectory } from '@evidence/model-io';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -28,15 +29,18 @@ function run(...args: string[]) {
   });
 }
 
-beforeEach(async () => {
-  output.length = errors.length = 0;
-  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'evidence-migrate-')));
-  const { document } = await readModelDirectory(
+const fixture = () =>
+  readModelDirectory(
     path.resolve(
       import.meta.dirname,
       '../../../../libs/evidence-model-core/tests/fixtures/acceptance/procurement/.evidence/model',
     ),
   );
+
+beforeEach(async () => {
+  output.length = errors.length = 0;
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'evidence-migrate-')));
+  const { document } = await fixture();
   document.assumptions = [
     {
       type: 'assumption',
@@ -133,6 +137,55 @@ it('previews without writing, publishes from the new model once and restores the
   expect(readFileSync(manifest)).toEqual(originalManifest);
   expect(existsSync(destination)).toBe(false);
   expect(errors).toEqual([]);
+});
+
+it('preserves the GET shape of archived collections and nested singleton samples', async () => {
+  const { document } = await fixture();
+  const model = path.dirname(manifest);
+  rmSync(source);
+  const write = (dir: string, value: unknown) => {
+    mkdirSync(path.join(model, dir), { recursive: true });
+    const file = path.join(model, dir, 'old.json');
+    writeFileSync(file, JSON.stringify(value));
+    return file;
+  };
+  const { sourceOrder: _paymentOrder, ...payment } = document.stories[0]!;
+  write('stories', payment);
+  const { sourceOrder: _queryOrder, ...query } = document.readStories[0]!;
+  const file = write('read-stories', {
+    ...query,
+    steps: payment.steps.map((s, i) => ({
+      id: 'get-' + i,
+      sequence: i + 1,
+      actorRef: s.actorRef,
+      readKind: i ? 'contextual_collection' : 'top_level_collection',
+      targetEntityRef: s.workObjectRef,
+      sourceStepRef: 'payment#' + s.id,
+    })),
+  });
+  const original = readFileSync(file);
+  expect(await run('--json'), output.join('\n')).toBe(0);
+  const migrated = await readModelDirectory(model);
+  const [all, requests, receipt] = migrated.document.readStories[0]!.steps;
+  expect(all).not.toHaveProperty('sourceStepRef');
+  expect(requests).toMatchObject({
+    readKind: 'contextual_collection',
+    sourceStepRef: 'payment#signed',
+  });
+  expect(receipt).toMatchObject({
+    readKind: 'contextual_detail',
+    sourceStepRef: 'payment#confirmed',
+  });
+  const plan = parseSuite(
+    readFileSync(
+      path.join(root, '.evidence/acceptance/evidence-acceptance.json'),
+      'utf8',
+    ),
+  );
+  const flow = resolveFlow(plan, query.id);
+  expect(flow.steps.at(-1)!.route.id).toMatch(/^route\.read-from-/);
+  expect(await run('--rollback')).toBe(0);
+  expect(readFileSync(file)).toEqual(original);
 });
 
 it('restores the original model if regeneration is blocked by workspace edits', async () => {

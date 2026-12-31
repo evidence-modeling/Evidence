@@ -16,7 +16,7 @@ covers:
 
 # 模块一：Schema 契约与工作区 IO
 
-本模块位于全架构最底层的 `layer:schema` 与 `layer:io` 边界，负责**唯一真相源（`DomainModelDocument`）的语法/语义定义**与**工作区磁盘文件（`.evidence/`）的确定性读写**。
+本模块在 `layer:schema` 定义模型源的语法契约，在 `layer:io` 读写 `.evidence/` 工作区。加载后的 `DomainModelDocument` 包含执行索引，不能直接当作源文件保存。
 
 - **源码位置**：[`libs/evidence-schema`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema)、[`libs/evidence-model-io`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-model-io)
 - **运行时边界**：`evidence-schema` 为 `platform:universal`（零 Node/DOM 依赖，浏览器与 Node 共用）；`evidence-model-io` 为 `platform:node`，独占磁盘 I/O 与路径防越界守卫。
@@ -27,7 +27,7 @@ covers:
 
 | 维度       | 说明                                                                                                                                             |
 | :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **输入**   | 工作区 `.evidence/model/` 中的清单、实体、关系、规则、[三类故事源](../reference/workspace-layout)等文件，以及 `.evidence/config.json`。          |
+| **输入**   | 工作区 `.evidence/model/` 中的清单、实体、关系、规则、[故事源](../reference/workspace-layout)等文件，以及 `.evidence/config.json`。              |
 | **输出**   | 经过 Zod 语法与跨对象语义校验的 `DomainModelDocument`（`ruleLanguage: "CEL"`）、路径级诊断列表、以及排序后 bytes 计算得到的 `SHA-256` 模型摘要。 |
 | **不变量** | 底层 Schema 层绝对不反向依赖域计算、API 投影或验收执行（`onlyDependOnLibsWithTags: []`）；所有受管路径禁止通过符号链接逃逸工作区根目录。         |
 
@@ -42,8 +42,8 @@ covers:
    - `VALUE_TYPE_NAMES` 列出 FM 值类型，`@evidence/delivery-contracts` 通过 `HTTP_VALUE_SCHEMAS` 定义对应的 HTTP 表示。
    - `prettyCanonicalJson` 和 `compactCanonicalJson` 提供规范化序列化。JSON Patch 请求由 `@evidence/model-session/contracts` 的 `JsonPatchSchema`（RFC 6902）校验。
 2. **L1 模型 AST（`model/`）**
-   - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"` 与 `entryContextRefs`。
-   - 实体、关系和规则分别由 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 定义。故事源由 [`BusinessStorySchema`、`DomainStorySchema` 和 `FulfillmentStorySchema`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) 定义；主流程和违约分支属于履约系统故事。
+   - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"` 与 `entryContextRefs`。 工作区源文件还要求 `storyFormat: 2`。旧格式须[显式迁移](../reference/workspace-layout#迁移已有工作区)。
+   - 实体、关系和规则分别由 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 定义。[`StorySchema`](../reference/dsl-schema) 定义单条故事，`StoryCatalogSchema` 校验故事数组。业务编排、领域操作、履约和查阅索引是执行投影，不是并列的源文件。
 3. **领域查询与两段校验（`@evidence/model-core`）**
    - `@evidence/schema` 的 `DomainModelDocumentSyntaxSchema` 先完成结构合法性（`.strict()` 拒绝未知字段）；
    - `strictValidateDomainModel` 再执行跨对象语义校验（例如引用目标是否存在、`timeRole` 属性是否满足 `timestamp + required + keyData`、`source` 与 `derivedByRuleRef` 互斥、跨分支 `forkedFrom` 是否合法），产出稳定的诊断错误码供工具与 UI 消费。

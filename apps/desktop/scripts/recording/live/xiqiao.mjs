@@ -210,9 +210,7 @@ function checkGrant({ operations, decision, intro, trial }, grant) {
 // Keep this outside the working copy; a model cannot supply its own access policy.
 export async function authorizeClassroom(workspace, disk, file) {
   const reports = await readReports(workspace);
-  const story = reports.businessStories.find(
-    (s) => s.title === '小林购买并阅读专栏',
-  );
+  const story = reports.stories.find((s) => s.title === '小林购买并阅读专栏');
   assert(
     story?.provenance === 'simulation' &&
       story.replay.provenance === 'simulation',
@@ -220,7 +218,7 @@ export async function authorizeClassroom(workspace, disk, file) {
   assert.equal(reports.source.modelId, disk.files.get('model.json').value.id);
   const trace = purchase(disk, story.id);
   assert.equal(story.title, trace.story.title);
-  assert.deepEqual(story.scenes, trace.scenes);
+  assert.deepEqual(story.scenes, trace.story.scenes);
   const results = new Map(
     story.replay.results.map(({ sceneId, stepId, result, provenance }) => {
       assert.equal(provenance, 'simulation');
@@ -289,7 +287,7 @@ async function readReports(workspace) {
 
 export async function checkXiqiaoDelivery(workspace, disk) {
   const { story, operations } = xiqiao(disk);
-  const published = (await readReports(workspace)).businessStories.find(
+  const published = (await readReports(workspace)).stories.find(
     (s) => s.id === story.id,
   );
   assert(

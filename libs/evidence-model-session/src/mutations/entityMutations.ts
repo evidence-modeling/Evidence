@@ -336,7 +336,7 @@ export const entityReferences = (
     )
       references.push({
         id: read.id,
-        description: `read story '${read.id}'`,
+        description: `story '${read.fulfillmentStoryRef ?? read.id}'`,
         removable: false,
       });
   for (const assumption of document.assumptions ?? [])
@@ -372,7 +372,7 @@ export const entityReferences = (
     if (Object.values(story.inputs).includes(entityId))
       references.push({
         id: story.id,
-        description: `business story '${story.id}' inputs`,
+        description: `story '${story.id}' inputs`,
         removable: false,
       });
   for (const story of document.domainStories ?? [])
@@ -389,7 +389,7 @@ export const entityReferences = (
     )
       references.push({
         id: story.id,
-        description: `domain story '${story.id}'`,
+        description: `story '${story.id}'`,
         removable: false,
       });
   for (const rule of document.rules) {
