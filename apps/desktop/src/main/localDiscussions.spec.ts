@@ -3,6 +3,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -67,6 +68,87 @@ it('resumes an interrupted migration without duplicating answers; exports old fo
     undefined,
     '另一份口述',
   ]);
+});
+
+it('restores legacy history from a rollback export and merges it back without duplicating or losing v2 clues', () => {
+  const legacyKey = `evidence.businessDiscussions.v1:${JSON.stringify([origin, model])}`;
+  const host = localDiscussions(directory);
+  const upgraded = host.process(origin, model, {
+    kind: 'read',
+    legacy: JSON.stringify(old),
+  });
+  const retained = host.process(origin, model, {
+    kind: 'retain',
+    base: upgraded.snapshot.revision,
+    clue: intakeClue('月底提成总是对不上'),
+  }).snapshot;
+  const clue = retained.clues[0];
+  if (!clue) throw Error('missing v2-only clue');
+  const answered = host.process(origin, model, {
+    kind: 'record',
+    base: retained.revision,
+    entry: {
+      id: clue.id,
+      fingerprint: clue.fingerprint,
+      decision: 'answered',
+      text: '要查结算单',
+      meaning: 'investigate',
+    },
+  }).snapshot;
+  const exported = host.process(origin, model, { kind: 'export' });
+  const { archive, snapshot } = exported;
+  if (!archive) throw Error('missing rollback archive');
+  expect(archive.legacyKey).toBe(legacyKey);
+  const rollbackBytes = JSON.stringify(archive.rollback);
+  const recoveredHistory: unknown = JSON.parse(rollbackBytes);
+  expect(recoveredHistory).toEqual(old);
+  const sidecar = path.join(directory, 'v2-discussions-backup.json');
+  writeFileSync(sidecar, JSON.stringify(snapshot), 'utf8');
+  const discussionsDir = path.join(directory, 'discussions');
+  const storeFile = readdirSync(discussionsDir).find((name) =>
+    name.endsWith('.json'),
+  );
+  if (!storeFile) throw Error('missing live discussion store');
+  const liveFile = path.join(discussionsDir, storeFile);
+  unlinkSync(liveFile);
+
+  const fresh = localDiscussions(path.join(directory, 'v1-only-profile'));
+  expect(
+    fresh.process(origin, model, { kind: 'read', legacy: rollbackBytes })
+      .snapshot,
+  ).toMatchObject({ decisions: old, clues: [] });
+  const rolledBackEdit = {
+    id: 'new-gap',
+    fingerprint: 'active',
+    decision: 'later',
+  };
+  const legacyAfterRollback = JSON.stringify([
+    ...archive.rollback,
+    rolledBackEdit,
+  ]);
+  writeFileSync(liveFile, readFileSync(sidecar));
+  const reinstalled = localDiscussions(directory);
+  expect(reinstalled.process(origin, model, { kind: 'read' }).snapshot).toEqual(
+    answered,
+  );
+  const resumed = reinstalled.process(origin, model, {
+    kind: 'read',
+    legacy: legacyAfterRollback,
+  });
+  expect(resumed).toMatchObject({
+    migrated: true,
+    snapshot: {
+      clues: answered.clues,
+      selected: clue.id,
+      decisions: [...answered.decisions, rolledBackEdit],
+    },
+  });
+  expect(
+    reinstalled.process(origin, model, {
+      kind: 'read',
+      legacy: legacyAfterRollback,
+    }),
+  ).toEqual(resumed);
 });
 
 it('refuses malformed history, preserves it, and does not overwrite an existing destination', () => {

@@ -11,10 +11,15 @@ import { createStoryIndex } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { createHarnessTelemetry } from '@evidence/agent';
-import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
+import {
+  createEmptyDomainModel,
+  digestCanonicalJson,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import { parseRequest, parseResult, type Method } from '@evidence/protocol';
 import {
   MODELING_WORKBENCH_VERSION,
+  ModelingBaseSchema,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -187,6 +192,145 @@ const flow = Story("签约",{context:sales,provenance:"simulation"})
 const signed = Create(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
 Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;
+
+it('persists the repair-return intake as a simulated first story with the stated exclusions', async () => {
+  const { root, document } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const turnId = randomUUID();
+  const operationId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const source =
+    '客户送修两件器材，维修方在交接后 48 小时内返还已修器材。维修方不退备用机；缺件不签收。请用这个模拟样本生成第一版故事。';
+  const intakeContext = '保留原文的否定和例外；演练标记 simulation。';
+  let providerInput: { question: unknown; materials: unknown } | undefined;
+  let proposal: unknown;
+  let beforePublication: DomainModelDocument | undefined;
+  const program = `const domain = Context("器材维修", {kind:"domain"})
+const context = Context("维修返还", {kind:"contract"})
+const customer = Role(context,"送修方",{kind:"party"})
+const shop = Role(context,"维修方",{kind:"party"})
+Assign(Party("演练客户",{domain:domain}),customer)
+Assign(Party("演练维修店",{domain:domain}),shop)
+const agreement = Contract(context,"器材维修协议",{buyer:customer,seller:shop,subject:Product("维修服务",{domain:domain}),id:{type:Id(),label:"维修协议编号"}})
+const request = Request(agreement,"送修交接单",{issuer:customer,debtor:shop,id:{type:Id(),label:"交接单号"},units:{type:Integer(),label:"送修件数"}})
+Deadline(request,{after:request.startedAt,within:Hours(48)})
+const returned = Confirmation(request,"维修返还单",{issuer:shop,returnedUnits:{type:Integer(),label:"返还件数"}})
+const signoff = Confirmation(returned,"客户签收单",{issuer:customer})
+const flow = Story("维修返还",{context:context,provenance:"simulation"})
+const signed = Create(flow,agreement,{id:"signed",actor:customer,target:shop,activity:"签约",asOf:"2026-08-10T09:00:00+08:00"})
+const handed = Create(flow,request,{id:"handed",actor:customer,target:shop,activity:"送修",asOf:"2026-08-10T09:10:00+08:00",values:{units:2},basedOn:[signed]})
+const receipt = Create(flow,returned,{id:"returned",actor:shop,target:customer,activity:"返还",narration:"维修方不退备用机；缺件不签收。",asOf:"2026-08-11T10:00:00+08:00",values:{returnedUnits:2},basedOn:[handed]})
+Create(flow,signoff,{id:"accepted",actor:customer,target:shop,activity:"签收",asOf:"2026-08-11T10:15:00+08:00",basedOn:[receipt]})
+const short = Counterexample(receipt,{id:"short-return",title:"缺件不签收",inputs:{returnedUnits:1}})
+Require("齐件才能返还结单",{kind:"precondition",event:"before_emit",subject:returned,counterexamples:[short]},Equal(returned.returnedUnits,request.units))`;
+  const workbench = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: 'desktop',
+      subject: 'owner',
+      mode: 'W',
+      contexts: 'all',
+      createContexts: true,
+      approver: 'owner',
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+    prompt({ port }) {
+      const agent = createModelingTask({
+        port,
+        taskId,
+        pi: {
+          async run({ input, call, signal }) {
+            providerInput = {
+              question: input.question,
+              materials: input.materials,
+            };
+            const state = input.state;
+            if (!state || typeof state !== 'object' || !('base' in state))
+              throw Error('missing modeling base');
+            proposal = await call(
+              'execute',
+              {
+                operationId,
+                program,
+                base: ModelingBaseSchema.parse(state.base),
+                description: '起草维修返还模拟故事',
+                intent: 'apply',
+              },
+              operationId,
+              signal,
+            );
+            beforePublication = (await readWorkspaceSnapshot(root)).document;
+            return {
+              stopReason: 'end_turn',
+              text: JSON.stringify({
+                answer: '首稿保留备用机与缺件例外。',
+                citations: [],
+                unresolved: [],
+              }),
+            };
+          },
+          dispose: async () => undefined,
+        },
+      });
+      return {
+        async run(input) {
+          const result = await agent.run(input);
+          if (result.status !== 'completed') throw Error(result.status);
+          return { status: 'completed', answer: result.answer.answer };
+        },
+      };
+    },
+  });
+  cleanups.push(() => workbench.close());
+  await workbench.run(turnId, { kind: 'prompt', text: source, intakeContext });
+  expect(providerInput, JSON.stringify(events)).toEqual({
+    question: source,
+    materials: [intakeContext],
+  });
+  expect(proposal, JSON.stringify(proposal)).toMatchObject({
+    status: 'previewed',
+    committed: false,
+  });
+  expect(beforePublication).toEqual(document);
+  const { document: saved } = await readWorkspaceSnapshot(root);
+  expect(saved.stories).toMatchObject([
+    { title: '维修返还', provenance: 'simulation' },
+  ]);
+  expect(saved.stories[0]?.scenes.flatMap(({ steps }) => steps)).toContainEqual(
+    expect.objectContaining({ narration: '维修方不退备用机；缺件不签收。' }),
+  );
+  expect(
+    saved.rules.find(({ label }) => label === '齐件才能返还结单'),
+  ).toMatchObject({
+    kind: 'precondition',
+    trigger: { event: 'before_emit' },
+    counterexamples: [
+      {
+        title: '缺件不签收',
+        atStepId: 'returned',
+        inputs: { returned_units: 1 },
+      },
+    ],
+  });
+  expect(events.filter(({ kind }) => kind === 'model.committed')).toMatchObject(
+    [
+      {
+        turnId,
+        operationId,
+        base: { revision: 1, digest: digestCanonicalJson(saved) },
+      },
+    ],
+  );
+  expect(events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    status: 'completed',
+    saved: true,
+  });
+});
 
 it('reports structured workspace uncertainty without inventing a write receipt for a read', async () => {
   const { root } = await workspace();

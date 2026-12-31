@@ -940,6 +940,7 @@ const EditorWorkspace = ({
               {sources.empty ||
               (surfaces.stageView.kind === 'story' &&
                 state.document.stories.length === 0 &&
+                state.flows.length === 0 &&
                 !sourceFilter) ? (
                 <section
                   aria-label="业务故事"

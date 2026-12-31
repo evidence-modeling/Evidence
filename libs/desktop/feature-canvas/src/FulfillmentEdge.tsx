@@ -214,7 +214,8 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       }
     }
   }
-  const pathClickable = interactive && step !== undefined;
+  const clickableStep = interactive ? step : undefined;
+  const pathClickable = clickableStep !== undefined;
   const actionable = selectable || pathClickable;
   const quick = selectable ? onQuickMutate : undefined;
   const editableCardinality =
@@ -230,7 +231,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       : null;
   const select = () => onSelectEdge(edge.relationshipId);
   const activate = () => {
-    if (pathClickable) onSelectFlowStep(step);
+    if (clickableStep !== undefined) onSelectFlowStep(clickableStep);
     if (selectable) select();
   };
   const cycle = (end: 'source' | 'target') =>

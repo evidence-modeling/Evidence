@@ -428,6 +428,7 @@ export function StoryScriptView({
         if (scene !== currentScene && selectStep(scene.stepIndex) === false)
           return false;
         if (field) sceneTracing(scene, true).selectReceiptField(field);
+        return true;
       },
       expandStep,
     });
