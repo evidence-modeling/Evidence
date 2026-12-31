@@ -51,7 +51,7 @@ export function resolveEffectiveRoutes(
       continue;
     }
     const sources = [
-      ...new Set(grants.map((use) => use.businessStoryId ?? use.storyId)),
+      ...new Set(grants.map((use) => use.rootStoryId ?? use.storyId)),
     ].sort();
     provenanceByRouteId.set(route.id, sources);
     const reading = route.method === 'GET';

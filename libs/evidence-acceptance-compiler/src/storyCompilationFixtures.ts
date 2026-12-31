@@ -21,7 +21,7 @@ type FixtureOrigins = ReadonlyMap<
 >;
 
 export function compileStorySeeds(
-  story: Pick<BoundStoryFlow, 'fixtures' | 'journey' | 'storyId'>,
+  story: Pick<BoundStoryFlow, 'fixtures' | 'composed' | 'storyId'>,
   runtime: Pick<FulfillmentRuntime, 'seedDomainFact'>,
   seedRoutes: ReadonlyMap<string, DeliveryRoute>,
   {
@@ -105,7 +105,7 @@ export function compileStorySeeds(
         storyId: source.storyId,
         stepRef: source.id,
         sourceKind: source.origin,
-        journeyId: story.journey ? story.storyId : undefined,
+        rootStoryId: story.composed ? story.storyId : undefined,
         prerequisiteAlias: source.prerequisiteAlias,
         callStack: source.callStack,
         purpose: 'preflight',

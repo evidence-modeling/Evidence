@@ -670,7 +670,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema0"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema13"
             },
             "sceneId": {
@@ -745,7 +745,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema0"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema13"
             },
             "sceneId": {
@@ -817,7 +817,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema0"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema13"
             },
             "sceneId": {

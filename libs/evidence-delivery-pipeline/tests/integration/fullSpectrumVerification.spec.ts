@@ -26,7 +26,7 @@ describe('full-spectrum model lifecycle acceptance', () => {
     expect(reparsed.issues).toEqual([]);
     expect(reparsed.document).toEqual(model);
     const flows = resolveStoryTraces(model);
-    expect(flows.map((f) => f.flowId)).toEqual([
+    expect(flows.map((f) => f.flowId).sort()).toEqual([
       'defect-escalation',
       'defect-escalation-ctx-main-procurement',
       'escrow-release',
@@ -165,7 +165,7 @@ describe('full-spectrum model lifecycle acceptance', () => {
     );
   });
 
-  it('exports a deterministic OpenAPI contract before and after laying out the journey', async () => {
+  it('exports a deterministic OpenAPI contract before and after computing the fulfillment layout', async () => {
     const model = fullSpectrumModel();
     const options = { openapi: true, tests: false };
     const before = await renderDeliverables(model, options);

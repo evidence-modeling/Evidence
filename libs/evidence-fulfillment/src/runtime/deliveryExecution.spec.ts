@@ -1,14 +1,13 @@
 import { expect, it } from 'vitest';
-import { migrateStorySet } from '@evidence/model-core';
 import {
-  storySources,
   catalogIds,
   createCapabilityModel,
   createCatalogModel,
   createPaymentStory,
   createRehearsablePaymentModel,
+  issueScene,
 } from '@evidence/model-core/testing';
-import type { BusinessStory, DomainModelDocument } from '@evidence/schema';
+import type { Story, DomainModelDocument } from '@evidence/schema';
 import {
   createAggregateRuntime,
   createFulfillmentRuntime,
@@ -208,8 +207,9 @@ it('consumes computed output only through a committed resource write and never c
   });
   expect(runtime.get(b.order.instanceId)?.requestState).toBe('open');
   const draft = runtime.exportStoryDraft('核对已完成交付');
-  const last = draft.steps.at(-1)!;
-  expect(last.basedOn).toEqual([draft.steps[1]!.id]);
+  const { steps } = issueScene(draft);
+  const last = steps.at(-1)!;
+  expect(last.basedOn).toEqual([steps[1]!.id]);
   expect(last.uses).toEqual({
     right: draft.fixtures!.find((fact) => fact.values.id === valid.id)!.id,
   });
@@ -221,31 +221,36 @@ it('consumes computed output only through a committed resource write and never c
 
 it('replays repeated scenes against the exact current output and keeps rejected writes unbound', () => {
   const model = deliveryModel(createRehearsablePaymentModel());
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const receipt = payment.steps.pop()!;
-  if (receipt.operation !== 'issue') throw Error('Expected receipt');
-  set.fulfillmentStories.push({
-    type: 'fulfillment_story',
+  const payment = model.stories[0]!;
+  const receipt = issueScene(payment).steps.pop()!;
+  model.stories.push({
+    type: 'story',
     id: 'finish',
     title: '确认',
     contextRef: payment.contextRef,
     inputs: { order: request!.workObjectRef, right: publisher },
-    steps: [
+    scenes: [
       {
-        ...receipt,
-        sequence: 1,
-        basedOn: ['input.order'],
-        uses: { right: 'input.right' },
+        id: 'main',
+        title: '确认',
+        steps: [
+          {
+            ...receipt,
+            sequence: 1,
+            basedOn: ['input.order'],
+            uses: { right: 'input.right' },
+          },
+        ],
       },
     ],
   });
   const activate = {
     id: 'activate',
-    entityRef: publisher,
+    objectRef: publisher,
     actorRef: ops,
     activity: '开通',
-    operation: 'create' as const,
+    kind: 'operation' as const,
+    operation: { action: 'create' } as const,
     asOf: writeTime,
     uses: { order: 'input.order', contract: 'input.contract' },
     values: { status: 'active' },
@@ -253,64 +258,53 @@ it('replays repeated scenes against the exact current output and keeps rejected 
   const renew = {
     ...activate,
     id: 'renew',
-    operation: 'update' as const,
+    operation: { action: 'update', mode: 'partial' } as const,
     targetRef: 'activate',
   };
-  set.domainStories.push({
-    type: 'domain_story',
+  model.stories.push({
+    type: 'story',
     id: 'grant',
     title: '开通',
     contextRef: context,
     rootEntityRef: publisher,
     inputs: { order: request!.workObjectRef, contract: sign!.workObjectRef },
-    steps: [activate, renew],
+    scenes: [{ id: 'main', title: '开通', steps: [activate, renew] }],
   });
-  const scenes: BusinessStory['scenes'] = [];
-  for (const id of ['a', 'b'])
-    scenes.push(
-      {
-        id,
-        kind: 'fulfillment',
-        title: id,
-        storyRef: payment.id,
-        sectionId: id,
-        bindings: {},
-      },
+  const scenes = ['a', 'b'].map((id): Story['scenes'][number] => ({
+    id,
+    title: id,
+    steps: [
+      { kind: 'reference', id, storyRef: payment.id, bindings: {} },
       {
         id: `grant-${id}`,
-        kind: 'domain',
-        title: id,
+        kind: 'reference',
         storyRef: 'grant',
-        sectionId: id,
         bindings: { order: `${id}#request`, contract: `${id}#sign` },
       },
-    );
+    ],
+  }));
   const bindings = { order: 'a#request', right: 'grant-a#renew' };
-  scenes.push({
+  const complete = {
+    kind: 'reference' as const,
     id: 'complete',
-    kind: 'fulfillment',
     storyRef: 'finish',
-    title: '回执',
-    sectionId: 'finish',
     bindings,
-  });
-  set.businessStories.push({
-    type: 'business_story',
+  };
+  scenes.push({ id: 'finish', title: '回执', steps: [complete] });
+  model.stories.push({
+    type: 'story',
     id: 'deliver',
     title: '交付',
     provenance: 'record',
     inputs: {},
     scenes,
   });
-  const run = () => {
-    model.stories = migrateStorySet(set);
-    return rehearseStory(model, { storyId: 'deliver' });
-  };
+  const run = () => rehearseStory(model, { storyId: 'deliver' });
   const success = run();
   expect(success.gaps).toEqual([]);
   expect(success.results.at(-1)).toMatchObject({
     sceneId: 'complete',
-    result: { type: receipt.evidenceRef },
+    result: { type: receipt.objectRef },
   });
   // Inline operations carry canonical occurrence refs rather than local inputs.
   const delivery = model.stories.find(({ id }) => id === 'deliver')!;
@@ -320,7 +314,7 @@ it('replays repeated scenes against the exact current output and keeps rejected 
     activity: receipt.activity,
     actorRef: receipt.actorRef,
     targetActorRef: receipt.targetActorRef,
-    objectRef: receipt.evidenceRef,
+    objectRef: receipt.objectRef,
     operation: { action: 'create' as const },
     asOf: receipt.asOf,
     values: receipt.values,
@@ -333,6 +327,7 @@ it('replays repeated scenes against the exact current output and keeps rejected 
   expect(rehearseStory(model, { storyId: delivery.id }).gaps).toMatchObject([
     { code: 'input.invalid', sceneId: 'complete' },
   ]);
+  delivery.scenes.at(-1)!.steps = [complete];
   for (const ref of ['grant-b#renew', 'grant-a#activate']) {
     bindings.right = ref;
     expect(run().gaps).toMatchObject([

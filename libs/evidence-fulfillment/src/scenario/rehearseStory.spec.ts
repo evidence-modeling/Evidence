@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { migrateStorySet } from '@evidence/model-core';
 import {
-  storySources,
   catalogIds,
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
   issueScene,
 } from '@evidence/model-core/testing';
-import type {
-  BusinessStory,
-  DomainStory,
-  FulfillmentStory,
-  StorySet,
-} from '@evidence/schema';
+import type { Story } from '@evidence/schema';
 import { rehearseStory } from './rehearseStory.js';
 import { evaluateScenario } from './scenarioStudio.js';
 
@@ -58,156 +51,176 @@ const createFixture = () => {
       "next.status != 'reviewed' || approval.reason == previous.status",
     resultType: 'bool',
   });
-  const browse: DomainStory = {
-    type: 'domain_story',
+  const browse: Story = {
+    type: 'story',
     id: 'browse',
     title: '查看出版社',
     contextRef: context,
     rootEntityRef: publisher,
     inputs: { item: publisher },
-    steps: [
+    scenes: [
       {
-        id: 'read',
-        actorRef: admin,
-        activity,
-        operation: 'read',
-        scope: 'public',
-        entityRef: publisher,
-        targetRef: 'input.item',
-        expect: { status: 'draft' },
-      },
-      {
-        id: 'chapters',
-        actorRef: admin,
-        activity,
-        operation: 'list',
-        scope: 'public',
-        entityRef: chapter,
-        parentRef: 'read',
-        queryParams: { title: 'Intro' },
-      },
-    ],
-  };
-  const approve: FulfillmentStory = {
-    type: 'fulfillment_story',
-    id: 'approve',
-    title: '发放许可',
-    contextRef: context,
-    inputs: { target: publisher },
-    steps: [
-      {
-        id: 'issue',
-        actorRef: admin,
-        activity,
-        operation: 'issue',
-        evidenceRef: permit,
-        uses: { publisher: 'input.target' },
-        values: { reason: 'draft' },
-      },
-      {
-        id: 'read',
-        actorRef: admin,
-        activity,
-        operation: 'read',
-        scope: 'own',
-        evidenceRef: permit,
-        targetRef: 'issue',
-        expect: { reason: 'draft' },
-      },
-      {
-        id: 'list',
-        actorRef: admin,
-        activity,
-        operation: 'list',
-        scope: 'own',
-        evidenceRef: permit,
-        parentRef: 'input.target',
-      },
-    ],
-  };
-  const review: DomainStory = {
-    ...browse,
-    id: 'review',
-    title: '进入审阅',
-    inputs: { item: publisher, permit },
-    steps: [
-      {
-        id: 'review',
-        actorRef: admin,
-        activity,
-        operation: 'update',
-        entityRef: publisher,
-        targetRef: 'input.item',
-        uses: { approval: 'input.permit' },
-        values: { status: 'reviewed' },
-      },
-      {
-        id: 'read',
-        actorRef: admin,
-        activity,
-        operation: 'read',
-        scope: 'public',
-        entityRef: publisher,
-        targetRef: 'review',
-        expect: { status: 'reviewed' },
-      },
-    ],
-  };
-  const set: StorySet = {
-    domainStories: [browse, review],
-    fulfillmentStories: [approve],
-    businessStories: [
-      {
-        type: 'business_story',
-        id: 'both',
-        title: '分别批准',
-        provenance: 'simulation',
-        inputs: { first: publisher, second: publisher },
-        scenes: ['first', 'second'].flatMap((key): BusinessStory['scenes'] => [
+        id: 'main',
+        title: '查看出版社',
+        steps: [
           {
-            kind: 'domain' as const,
-            id: `${key}-browse`,
-            sectionId: key,
-            title: key,
-            storyRef: 'browse',
-            bindings: { item: `input.${key}` },
+            id: 'read',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'public',
+            objectRef: publisher,
+            targetRef: 'input.item',
+            expect: { status: 'draft' },
           },
           {
-            kind: 'fulfillment' as const,
-            id: `${key}-approve`,
-            sectionId: key,
-            title: key,
-            storyRef: 'approve',
-            bindings: { target: `${key}-browse#read` },
-          },
-          {
-            kind: 'domain' as const,
-            id: `${key}-review`,
-            sectionId: key,
-            title: key,
-            storyRef: 'review',
-            bindings: { item: `input.${key}`, permit: `${key}-approve#read` },
-          },
-        ]),
-      },
-      {
-        type: 'business_story',
-        id: 'narrative',
-        title: '仅叙述',
-        provenance: 'record',
-        inputs: {},
-        scenes: [
-          {
-            kind: 'narrative',
-            id: 'opening',
-            sectionId: 'opening',
-            title: '开篇',
-            text: '这是普通叙述。',
+            id: 'chapters',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'many' },
+            scope: 'public',
+            objectRef: chapter,
+            parentRef: 'read',
+            queryParams: { title: 'Intro' },
           },
         ],
       },
     ],
   };
+  const approve: Story = {
+    type: 'story',
+    id: 'approve',
+    title: '发放许可',
+    contextRef: context,
+    inputs: { target: publisher },
+    scenes: [
+      {
+        id: 'main',
+        title: '发放许可',
+        steps: [
+          {
+            id: 'issue',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'create' },
+            objectRef: permit,
+            uses: { publisher: 'input.target' },
+            values: { reason: 'draft' },
+          },
+          {
+            id: 'read',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'own',
+            objectRef: permit,
+            targetRef: 'issue',
+            expect: { reason: 'draft' },
+          },
+          {
+            id: 'list',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'many' },
+            scope: 'own',
+            objectRef: permit,
+            parentRef: 'input.target',
+          },
+        ],
+      },
+    ],
+  };
+  const review: Story = {
+    ...browse,
+    id: 'review',
+    title: '进入审阅',
+    inputs: { item: publisher, permit },
+    scenes: [
+      {
+        id: 'main',
+        title: '进入审阅',
+        steps: [
+          {
+            id: 'review',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'update', mode: 'partial' },
+            objectRef: publisher,
+            targetRef: 'input.item',
+            uses: { approval: 'input.permit' },
+            values: { status: 'reviewed' },
+          },
+          {
+            id: 'read',
+            actorRef: admin,
+            activity,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'public',
+            objectRef: publisher,
+            targetRef: 'review',
+            expect: { status: 'reviewed' },
+          },
+        ],
+      },
+    ],
+  };
+  model.stories = [
+    browse,
+    review,
+    approve,
+    {
+      type: 'story',
+      id: 'both',
+      title: '分别批准',
+      provenance: 'simulation',
+      inputs: { first: publisher, second: publisher },
+      scenes: ['first', 'second'].map((key): Story['scenes'][number] => ({
+        id: key,
+        title: key,
+        steps: [
+          {
+            kind: 'reference',
+            id: `${key}-browse`,
+            storyRef: 'browse',
+            bindings: { item: `input.${key}` },
+          },
+          {
+            kind: 'reference',
+            id: `${key}-approve`,
+            storyRef: 'approve',
+            bindings: { target: `${key}-browse#read` },
+          },
+          {
+            kind: 'reference',
+            id: `${key}-review`,
+            storyRef: 'review',
+            bindings: { item: `input.${key}`, permit: `${key}-approve#read` },
+          },
+        ],
+      })),
+    },
+    {
+      type: 'story',
+      id: 'narrative',
+      title: '仅叙述',
+      provenance: 'record',
+      inputs: {},
+      scenes: [
+        {
+          id: 'opening',
+          title: '开篇',
+          steps: [{ kind: 'narrative', id: 'opening', text: '这是普通叙述。' }],
+        },
+      ],
+    },
+  ];
   const first = {
     id: 'publisher-first',
     type: publisher,
@@ -226,30 +239,26 @@ const createFixture = () => {
     parentId: first.id,
     data: { title: 'Intro' },
   };
-  model.stories = migrateStorySet(set);
   return { model, first, second, intro };
 };
 
 describe('offline rehearsal', () => {
   it('previews nested writes at exact earlier versions without consuming live IDs or committing a trial', () => {
     const model = createCatalogModel();
-    const set = storySources(model);
-    set.businessStories.push({
-      type: 'business_story',
+    model.stories.push({
+      type: 'story',
       id: 'editions',
       title: '分别出版',
       inputs: {},
       provenance: 'record',
       scenes: ['first', 'second'].map((id) => ({
         id,
-        kind: 'domain' as const,
-        sectionId: id,
         title: id,
-        storyRef: 'publish',
-        bindings: {},
+        steps: [
+          { kind: 'reference' as const, id, storyRef: 'publish', bindings: {} },
+        ],
       })),
     });
-    model.stories = migrateStorySet(set);
     const options = { storyId: 'editions', useActorSlots: true };
     const observed: unknown[] = [];
     const trial = rehearseStory(model, {
@@ -343,40 +352,43 @@ describe('offline rehearsal', () => {
 
   it('checks queries in the assembled root and propagates template simulation provenance', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const signed = payment.steps[0]!;
+    const payment = model.stories[0]!;
+    const signed = issueScene(payment).steps[0]!;
     payment.provenance = 'simulation';
     const lookup = {
       id: 'assembled-lookup',
       activity,
-      operation: 'read' as const,
+      kind: 'operation' as const,
+      operation: { action: 'read', cardinality: 'one' } as const,
       actorRef: signed.actorRef,
       scope: 'public' as const,
       targetRef: signed.id,
-      evidenceRef: signed.evidenceRef,
+      objectRef: signed.objectRef,
       expect: { id: 'not-the-contract' },
     };
-    payment.steps.push(lookup);
-    set.businessStories.push({
-      type: 'business_story',
+    payment.scenes[0]!.steps.push(lookup);
+    model.stories.push({
+      type: 'story',
       id: 'assembled-payment',
       title: '装配付款',
       provenance: 'record',
       inputs: {},
-      assembly: { rootStoryRef: payment.id },
+      composition: { rootStoryRef: payment.id },
       scenes: [
         {
-          kind: 'fulfillment',
           id: 'root',
-          sectionId: 'root',
           title: payment.title,
-          storyRef: payment.id,
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'root',
+              storyRef: payment.id,
+              bindings: {},
+            },
+          ],
         },
       ],
     });
-    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: 'assembled-payment' });
     expect(run).toMatchObject({
       passed: false,
@@ -402,7 +414,6 @@ describe('offline rehearsal', () => {
       gaps: [expect.stringContaining('预期不一致')],
     });
     lookup.expect.id = 'contract-17';
-    model.stories = migrateStorySet(set);
     expect(
       rehearseStory(model, { storyId: 'assembled-payment' }).results.at(-1),
     ).toMatchObject({
@@ -414,18 +425,12 @@ describe('offline rehearsal', () => {
 
   it('applies a fork trigger only to its first remedy, then uses the later request’s own breach rule', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const [sign, request] = payment.steps;
-    if (
-      !sign ||
-      sign.operation !== 'issue' ||
-      !request ||
-      request.operation !== 'issue'
-    )
-      throw new Error('Expected payment issue steps');
+    const payment = model.stories[0]!;
+    const scene = issueScene(payment);
+    const [sign, request] = scene.steps;
+    if (!sign || !request) throw new Error('Expected payment issue steps');
     const requested = model.entities.find(
-      ({ id }) => id === request.evidenceRef,
+      ({ id }) => id === request.objectRef,
     )!;
     if (requested.category !== 'evidence')
       throw new Error('Expected a modeled payment request');
@@ -456,7 +461,7 @@ describe('offline rehearsal', () => {
         type: 'rule',
         id: `rule.${label}-timeout`,
         kind: 'breach',
-        contextRef: payment.contextRef,
+        contextRef: payment.contextRef!,
         trigger: { event: 'on_deadline', subjectRef: requested.id },
         bindings: { request: { ref: requested.id } },
         expression: `request.id == '${requestId}'`,
@@ -465,7 +470,7 @@ describe('offline rehearsal', () => {
         resultType: 'bool',
       });
     }
-    payment.steps = [
+    scene.steps = [
       sign,
       request,
       {
@@ -483,7 +488,7 @@ describe('offline rehearsal', () => {
       },
     ];
     const when = '2026-01-01T02:00:00Z';
-    const branch: FulfillmentStory = {
+    const branch: Story = {
       ...payment,
       id: 'remedy-branch',
       title: '分别补偿',
@@ -493,47 +498,53 @@ describe('offline rehearsal', () => {
         stepId: 'request-again',
         triggerRuleRef: 'rule.first-timeout',
       },
-      steps: [
+      scenes: [
         {
-          ...request,
-          id: 'remedy-first',
-          evidenceRef: firstRemedy,
-          asOf: when,
-          sequence: 1,
-          values: {
-            ...request.values,
-            id: 'remedy-17',
-            expired_at: '2026-01-01T03:00:00Z',
-          },
-          basedOn: [`${payment.id}#request`],
-        },
-        {
-          ...request,
-          id: 'remedy-second',
-          evidenceRef: secondRemedy,
-          asOf: when,
-          sequence: 2,
-          values: {
-            ...request.values,
-            id: 'remedy-18',
-            expired_at: '2026-01-01T03:00:00Z',
-          },
-          basedOn: [`${payment.id}#request-again`],
-        },
-        {
-          id: 'check-remedy',
-          operation: 'read',
-          activity,
-          actorRef: request.actorRef,
-          scope: 'public',
-          evidenceRef: secondRemedy,
-          targetRef: 'remedy-second',
-          expect: { id: 'remedy-18' },
+          id: 'main',
+          title: '分别补偿',
+          steps: [
+            {
+              ...request,
+              id: 'remedy-first',
+              objectRef: firstRemedy,
+              asOf: when,
+              sequence: 1,
+              values: {
+                ...request.values,
+                id: 'remedy-17',
+                expired_at: '2026-01-01T03:00:00Z',
+              },
+              basedOn: [`${payment.id}#request`],
+            },
+            {
+              ...request,
+              id: 'remedy-second',
+              objectRef: secondRemedy,
+              asOf: when,
+              sequence: 2,
+              values: {
+                ...request.values,
+                id: 'remedy-18',
+                expired_at: '2026-01-01T03:00:00Z',
+              },
+              basedOn: [`${payment.id}#request-again`],
+            },
+            {
+              id: 'check-remedy',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              activity,
+              actorRef: request.actorRef,
+              scope: 'public',
+              objectRef: secondRemedy,
+              targetRef: 'remedy-second',
+              expect: { id: 'remedy-18' },
+            },
+          ],
         },
       ],
     };
-    set.fulfillmentStories.push(branch);
-    model.stories = migrateStorySet(set);
+    model.stories.push(branch);
     const run = rehearseStory(model, { storyId: branch.id });
     expect(run.gaps).toEqual([]);
     expect(run.results.slice(-3)).toMatchObject([
@@ -545,30 +556,35 @@ describe('offline rehearsal', () => {
 
   it('asks for an existing contract instead of resolving a query-only primary story as an issuance', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const contract = payment.steps[0]!;
-    set.fulfillmentStories.push({
-      type: 'fulfillment_story',
+    const payment = model.stories[0]!;
+    const contract = issueScene(payment).steps[0]!;
+    model.stories.push({
+      type: 'story',
       kind: 'primary',
       provenance: 'simulation',
       id: 'lookup',
       contextRef: payment.contextRef,
       title: '查看原订单',
-      inputs: { order: contract.evidenceRef },
-      steps: [
+      inputs: { order: contract.objectRef },
+      scenes: [
         {
-          id: 'read',
-          operation: 'read',
-          actorRef: contract.actorRef,
-          activity,
-          scope: 'own',
-          evidenceRef: contract.evidenceRef,
-          targetRef: 'input.order',
+          id: 'main',
+          title: '查看原订单',
+          steps: [
+            {
+              id: 'read',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              actorRef: contract.actorRef,
+              activity,
+              scope: 'own',
+              objectRef: contract.objectRef,
+              targetRef: 'input.order',
+            },
+          ],
         },
       ],
     });
-    model.stories = migrateStorySet(set);
     expect(rehearseStory(model, { storyId: 'lookup' })).toMatchObject({
       passed: false,
       gaps: [{ code: 'input_missing' }],
@@ -577,13 +593,11 @@ describe('offline rehearsal', () => {
 
   it('runs only the declared fulfillment prerequisite prefix before a query-only story', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const contract = payment.steps[0]!;
-    if (contract.operation !== 'issue') throw new Error('Expected signing');
+    const payment = model.stories[0]!;
+    const contract = issueScene(payment).steps[0]!;
     contract.provenance = 'simulation';
-    set.fulfillmentStories.push({
-      type: 'fulfillment_story',
+    model.stories.push({
+      type: 'story',
       id: 'contract-review',
       title: '合同核查',
       contextRef: payment.contextRef,
@@ -591,20 +605,26 @@ describe('offline rehearsal', () => {
       prerequisites: [
         { storyId: payment.id, stepId: contract.id, alias: 'selected-payment' },
       ],
-      steps: [
+      scenes: [
         {
-          id: 'lookup',
-          operation: 'read',
-          activity,
-          actorRef: contract.actorRef,
-          scope: 'public',
-          evidenceRef: contract.evidenceRef,
-          targetRef: `selected-payment#${contract.id}`,
-          expect: { id: 'contract-17' },
+          id: 'main',
+          title: '合同核查',
+          steps: [
+            {
+              id: 'lookup',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              activity,
+              actorRef: contract.actorRef,
+              scope: 'public',
+              objectRef: contract.objectRef,
+              targetRef: `selected-payment#${contract.id}`,
+              expect: { id: 'contract-17' },
+            },
+          ],
         },
       ],
     });
-    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: 'contract-review' });
     expect(run.gaps).toEqual([]);
     expect(run.results).toMatchObject([
@@ -625,30 +645,35 @@ describe('offline rehearsal', () => {
     const model = createCatalogModel({
       publisher: [{ operation: 'read', scope: 'public' }],
     });
-    const set = storySources(model);
-    const publish = set.domainStories[0]!;
-    set.domainStories.push({
-      type: 'domain_story',
+    const publish = model.stories[0]!;
+    model.stories.push({
+      type: 'story',
       id: 'publisher-review',
       title: '出版社核查',
       contextRef: context,
       rootEntityRef: publisher,
       inputs: {},
       prerequisites: [{ storyId: publish.id, stepId: 'new' }],
-      steps: [
+      scenes: [
         {
-          id: 'lookup',
-          operation: 'read',
-          activity,
-          actorRef: admin,
-          entityRef: publisher,
-          scope: 'public',
-          targetRef: `${publish.id}#new`,
-          expect: { status: 'draft' },
+          id: 'main',
+          title: '出版社核查',
+          steps: [
+            {
+              id: 'lookup',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              activity,
+              actorRef: admin,
+              objectRef: publisher,
+              scope: 'public',
+              targetRef: `${publish.id}#new`,
+              expect: { status: 'draft' },
+            },
+          ],
         },
       ],
     });
-    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: 'publisher-review' });
     expect(run.gaps).toEqual([]);
     expect(run.results).toMatchObject([
@@ -661,20 +686,19 @@ describe('offline rehearsal', () => {
   });
   it('reuses recorded IDs without submitting generated fields when a query follows ordinary issuance', () => {
     const model = createRehearsablePaymentModel();
-    const set = storySources(model);
-    const payment = set.fulfillmentStories[0]!;
-    const signed = payment.steps[0]!;
-    payment.steps.push({
+    const payment = model.stories[0]!;
+    const signed = issueScene(payment).steps[0]!;
+    payment.scenes[0]!.steps.push({
       id: 'lookup',
       activity,
-      operation: 'read',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
       actorRef: signed.actorRef,
       scope: 'public',
       targetRef: signed.id,
-      evidenceRef: signed.evidenceRef,
+      objectRef: signed.objectRef,
       expect: { id: 'contract-17' },
     });
-    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: payment.id });
     expect(run.gaps).toEqual([]);
     expect(run.results.at(-1)).toMatchObject({
@@ -716,19 +740,18 @@ describe('offline rehearsal', () => {
 
   it('checks the actual rejection before continuing and leaves the rejected resource alive', () => {
     const { model, first } = createFixture();
-    const set = storySources(model);
-    const browse = set.domainStories[0]!;
+    const browse = model.stories[0]!;
     const denied = {
       id: 'try-delete',
       activity,
       actorRef: admin,
-      operation: 'delete' as const,
-      entityRef: publisher,
+      kind: 'operation' as const,
+      operation: { action: 'delete' } as const,
+      objectRef: publisher,
       targetRef: 'input.item',
       expect: { '$.status': 403, '$.code': 'role.forbidden' },
     };
-    browse.steps.unshift(denied);
-    model.stories = migrateStorySet(set);
+    browse.scenes[0]!.steps.unshift(denied);
     const options = {
       storyId: browse.id,
       actors: { [admin]: 'bob' },
@@ -742,7 +765,6 @@ describe('offline rehearsal', () => {
     });
     expect(run.results[1]?.result).toMatchObject({ id: first.id });
     denied.expect['$.code'] = 'resource.missing';
-    model.stories = migrateStorySet(set);
     expect(rehearseStory(model, options)).toMatchObject({
       passed: false,
       results: [],
@@ -858,25 +880,17 @@ describe('offline rehearsal', () => {
 
   it('executes an independent scene after omission, then blocks the exact consumer binding', () => {
     const { model, first, second } = createFixture();
-    const set = storySources(model);
-    const approve = set.fulfillmentStories[0]!;
-    approve.steps = approve.steps.slice(0, 1);
-    const both = set.businessStories[0]!;
-    const approval = both.scenes[1]!;
-    const independent = both.scenes[3]!;
-    const review = both.scenes[2]!;
-    if (review.kind !== 'domain') throw Error('Expected review');
+    const approve = model.stories.find(({ id }) => id === 'approve')!;
+    approve.scenes[0]!.steps.length = 1;
+    const both = model.stories.find(({ id }) => id === 'both')!;
+    const [firstScene, secondScene] = both.scenes;
+    const approval = firstScene!.steps[1]!;
+    const independent = secondScene!.steps[0]!;
+    const review = firstScene!.steps.pop()!;
+    if (review.kind !== 'reference') throw Error('Expected review');
     review.bindings.permit = `${approval.id}#issue`;
-    both.scenes = [
-      both.scenes[0]!,
-      approval,
-      independent,
-      {
-        ...review,
-        sectionId: 'review',
-      },
-    ];
-    model.stories = migrateStorySet(set);
+    secondScene!.steps.length = 1;
+    both.scenes.push({ id: 'review', title: 'first', steps: [review] });
     const options = {
       storyId: both.id,
       inputs: { first, second },
@@ -896,19 +910,18 @@ describe('offline rehearsal', () => {
 
   it('rehearses a fork’s inherited request before its authored suffix and later read', () => {
     const { model, handoff } = createFinanceReplayFixture('installments');
-    const set = storySources(model);
-    const remedy = set.fulfillmentStories.find(({ id }) => id === 'remainder')!;
-    remedy.steps.push({
+    const remedy = model.stories.find(({ id }) => id === 'remainder')!;
+    remedy.scenes[0]!.steps.push({
       id: 'inspect-handoff',
       actorRef: handoff.actorRef,
       activity,
-      operation: 'read',
-      evidenceRef: handoff.workObjectRef,
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
+      objectRef: handoff.workObjectRef,
       targetRef: handoff.id,
       scope: 'public',
       expect: { recognized_minor_units: 200 },
     });
-    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: remedy.id });
     expect(run.gaps).toEqual([]);
     expect(run.results.at(-1)).toMatchObject({
@@ -925,44 +938,51 @@ describe('offline rehearsal', () => {
 
   it('resolves and runs a role-bound assembly before additional explicit scenes', () => {
     const { model, handoff } = createFinanceReplayFixture('shared');
-    const set = storySources(model);
-    const accounting = set.businessStories.find(
-      ({ id }) => id === 'accounting',
+    const accounting = model.stories.find(({ id }) => id === 'accounting')!;
+    const finance = model.stories.find(({ id }) => id === 'finance')!;
+    const recognize = issueScene(finance).steps.find(
+      ({ id }) => id === handoff.id,
     )!;
-    const finance = set.fulfillmentStories.find(({ id }) => id === 'finance')!;
-    const recognize = finance.steps.find(({ id }) => id === handoff.id)!;
-    if (recognize.operation !== 'issue')
-      throw new Error('Expected handoff issuance');
     recognize.basedOn = [];
     recognize.uses = { left: 'left#forward', right: 'right#forward' };
-    const inspection: FulfillmentStory = {
-      type: 'fulfillment_story',
+    const inspection: Story = {
+      type: 'story',
       id: 'accounting-list',
       title: '检查核算结果',
       contextRef: finance.contextRef,
       inputs: {},
-      steps: [
+      scenes: [
         {
-          id: 'list',
-          operation: 'list',
-          scope: 'public',
-          actorRef: handoff.actorRef,
-          activity,
-          evidenceRef: handoff.workObjectRef,
-          expect: { count: 1 },
+          id: 'main',
+          title: '检查核算结果',
+          steps: [
+            {
+              id: 'list',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'many' },
+              scope: 'public',
+              actorRef: handoff.actorRef,
+              activity,
+              objectRef: handoff.workObjectRef,
+              expect: { count: 1 },
+            },
+          ],
         },
       ],
     };
-    set.fulfillmentStories.push(inspection);
+    model.stories.push(inspection);
     accounting.scenes.push({
-      kind: 'fulfillment',
       id: 'inspect',
-      sectionId: 'inspect',
-      title: '检查核算结果',
-      storyRef: inspection.id,
-      bindings: {},
+      title: inspection.title,
+      steps: [
+        {
+          kind: 'reference',
+          id: 'inspect',
+          storyRef: inspection.id,
+          bindings: {},
+        },
+      ],
     });
-    model.stories = migrateStorySet(set);
     const run = rehearseStory(model, { storyId: accounting.id });
     expect(run.gaps).toEqual([]);
     const selected = rehearseStory(model, {
@@ -987,13 +1007,11 @@ describe('offline rehearsal', () => {
 
   it('does not mistake a navigation carrier for the queried resource even when types match', () => {
     const { model, first } = createFixture();
-    const set = storySources(model);
-    const browse = set.domainStories.find(({ id }) => id === 'browse')!;
-    const read = browse.steps[0]!;
-    if (read.operation !== 'read') throw new Error('Expected a read step');
+    const browse = model.stories.find(({ id }) => id === 'browse')!;
+    const read = browse.scenes[0]!.steps[0]!;
+    if (!('scope' in read)) throw new Error('Expected a read step');
     read.readKind = 'canonical_detail';
     read.halRel = 'other-publisher';
-    model.stories = migrateStorySet(set);
     expect(
       rehearseStory(model, { storyId: browse.id, inputs: { item: first } }),
     ).toMatchObject({
@@ -1032,32 +1050,34 @@ describe('offline rehearsal', () => {
 
   it('does not turn a supplied invalid field or an expected rejection into a missing sample', () => {
     const model = createCatalogModel();
-    const set = storySources(model);
-    const publish = set.domainStories[0]!;
-    const create = publish.steps[0]!;
-    if (create.operation !== 'create') throw Error('Expected a creation');
-    publish.steps = [create];
-    set.businessStories.push({
-      type: 'business_story',
+    const publish = model.stories[0]!;
+    const scene = publish.scenes[0]!;
+    const create = scene.steps[0]!;
+    if (!('values' in create) || create.operation.action !== 'create')
+      throw Error('Expected a creation');
+    scene.steps = [create];
+    model.stories.push({
+      type: 'story',
       id: 'draft',
       title: '出版草稿',
       provenance: 'simulation',
       inputs: {},
       scenes: [
         {
-          kind: 'domain',
           id: 'publish',
-          sectionId: 'publish',
           title: '出版',
-          storyRef: publish.id,
-          bindings: {},
+          steps: [
+            {
+              kind: 'reference',
+              id: 'publish',
+              storyRef: publish.id,
+              bindings: {},
+            },
+          ],
         },
       ],
     });
-    const run = () => {
-      model.stories = migrateStorySet(set);
-      return rehearseStory(model, { storyId: 'draft' });
-    };
+    const run = () => rehearseStory(model, { storyId: 'draft' });
     create.values = { status: 42 };
     expect(run()).toMatchObject({
       status: 'failed',

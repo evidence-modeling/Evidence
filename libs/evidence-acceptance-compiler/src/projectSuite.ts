@@ -12,7 +12,7 @@ import {
   compactCanonicalJson,
   canonicalStepRef,
   type DomainModelDocument,
-  type DomainStoryAST,
+  type IssuanceProgram,
   type Story,
 } from '@evidence/schema';
 import {
@@ -34,15 +34,15 @@ import {
   type FulfillmentRuntime,
 } from '@evidence/fulfillment';
 import {
-  compileDomainStory,
+  compileResourceProgram,
   followDomainActions,
-  prependDomainStories,
-} from './domainStoryCompiler.js';
+  prependResourcePrograms,
+} from './resourceCompiler.js';
 import {
   compileSceneFlow,
   type StoryExecutionInputs,
-} from './businessStoryCompiler.js';
-import { compileReadStories } from './readStoryCompiler.js';
+} from './sceneCompiler.js';
+import { compileQueryPrograms } from './queryCompiler.js';
 import { deriveDomainNegativeFlows } from './deriveDomainNegativeFlows.js';
 import { networkCoverageOf } from './networkCoverage.js';
 import { createHypermediaNavigation } from './hypermediaRequirements.js';
@@ -66,22 +66,27 @@ import type { StoryReadinessReport } from './storyReadiness.js';
 
 type FlowDependencies = (flow: AcceptanceFlow) => readonly string[];
 
-// Bare keys belong to the root of each journey, which changes across a fork.
-function journeyBindingKeys(journey: NonNullable<Story['composition']>) {
+// Bare keys belong to the root of each composition, which changes across a fork.
+function compositionBindingKeys(
+  composition: NonNullable<Story['composition']>,
+) {
   return [
-    ...(journey.roleBindings ?? []).map((binding) =>
+    ...(composition.roleBindings ?? []).map((binding) =>
       compactCanonicalJson({
         ...binding,
         slotStepRef: canonicalStepRef(
-          journey.rootStoryRef,
+          composition.rootStoryRef,
           binding.slotStepRef,
         ),
       }),
     ),
-    ...(journey.prerequisiteBindings ?? []).map((binding) =>
+    ...(composition.prerequisiteBindings ?? []).map((binding) =>
       compactCanonicalJson({
         ...binding,
-        targetRef: canonicalStepRef(journey.rootStoryRef, binding.targetRef),
+        targetRef: canonicalStepRef(
+          composition.rootStoryRef,
+          binding.targetRef,
+        ),
       }),
     ),
   ];
@@ -343,7 +348,13 @@ export function projectAcceptanceTests(
       );
     })
     .map((story) =>
-      compileDomainStory(model, story, routes, responseSchemaOf, observeRules),
+      compileResourceProgram(
+        model,
+        story,
+        routes,
+        responseSchemaOf,
+        observeRules,
+      ),
     );
   const domainById = new Map(domains.map((entry) => [entry.story.id, entry]));
   let draftContract: DeliveryContract | undefined;
@@ -464,14 +475,14 @@ export function projectAcceptanceTests(
   for (const flow of flows) {
     const parent = flow.parentFlowId;
     if (!parent || executable.has(parent)) continue;
-    const journey = byId.get(flow.id)?.source.composition;
-    if (!journey) continue;
-    const bindings = new Set(journeyBindingKeys(journey));
+    const composition = byId.get(flow.id)?.source.composition;
+    if (!composition) continue;
+    const bindings = new Set(compositionBindingKeys(composition));
     const parentJourney = plans.find(
       ({ source }) =>
         source.composition?.rootStoryRef === parent &&
         executable.has(source.id) &&
-        journeyBindingKeys(source.composition).every((binding) =>
+        compositionBindingKeys(source.composition).every((binding) =>
           bindings.has(binding),
         ),
     );
@@ -565,7 +576,7 @@ export function projectAcceptanceTests(
   for (const flow of business) {
     const prerequisites = byId.get(flow.id)?.source.composition?.prerequisites;
     if (prerequisites?.length)
-      prependDomainStories(
+      prependResourcePrograms(
         model,
         flow,
         prerequisites.map((id) => domainById.get(id)!),
@@ -587,7 +598,7 @@ export function projectAcceptanceTests(
           (p) => incomplete.has(p.storyId) && !p.stepId,
         ),
     );
-    const reads = compileReadStories(
+    const reads = compileQueryPrograms(
       model,
       readyReads,
       routes,
@@ -680,7 +691,7 @@ export function projectAcceptanceTests(
 
 export function evaluateStoryReadiness(
   model: DomainModelDocument,
-  story: DomainStoryAST,
+  story: IssuanceProgram,
   routes: readonly DeliveryRoute[],
   contract: DeliveryContract,
 ) {

@@ -140,7 +140,6 @@ export function compileStoryPrefix(
 ) {
   const bindings = indexStoryBindings(graph, {
     flowId: story.storyId,
-    journey: story.journey,
     fixtures: story.fixtures,
     steps: story.steps.map(({ source }) => source),
     inputEntities: story.inputEntities,

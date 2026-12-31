@@ -5,15 +5,17 @@ import {
   createWhatIfScenario,
   evaluateScenario,
   evaluateWhatIfTrigger,
+  sceneSimulation,
 } from '@evidence/fulfillment';
 import { storyReplayPolicy } from '@evidence/api';
 import {
   applyStoryCatalog,
   authoredStories,
   createDomainGraph,
+  issuanceFacts,
   resolveStoryTraces,
+  storyExecutionPlan,
 } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   compileAcceptancePlan,
@@ -55,19 +57,33 @@ it.each([
     for (const flow of resolveStoryTraces(document).filter(({ flowId }) =>
       executable.has(flowId),
     )) {
+      const plan = storyExecutionPlan(document, flow.flowId)!;
       for (const step of flow.steps.filter(
         (s) => s.entityKind === 'fulfillment_request',
       )) {
+        const trace =
+          plan.route === 'graph'
+            ? { ...flow, plan }
+            : {
+                ...flow,
+                plan,
+                scene: sceneSimulation(
+                  document,
+                  plan,
+                  { storyId: plan.storyId, ...readPolicy(plan) },
+                  step.ref,
+                ).scene,
+              };
         expect(
-          createWhatIfScenario(graph, flow, step).apply().requestState,
+          createWhatIfScenario(graph, trace, step).apply().requestState,
         ).toBe('open');
         for (const trigger of buildDeterministicWhatIfTriggers(
           graph,
-          flow,
+          trace,
           step,
         ))
           expect(
-            evaluateWhatIfTrigger(graph, flow, step, trigger).breached,
+            evaluateWhatIfTrigger(graph, trace, step, trigger).breached,
           ).toBe(true);
       }
     }
@@ -184,9 +200,7 @@ it('keeps canonical evidence captures stable when the domain anchor and contract
     ['thing.household', 'householdId', 'briefId'],
   ] as const) {
     const renamed = rename(rootId, key);
-    const story = storyExecutionIndex(renamed).issueStories.find(
-      ({ id }) => id === channel.id,
-    )!;
+    const story = issuanceFacts(renamed).find(({ id }) => id === channel.id)!;
     expect(story.steps[0]!.pathParameters).toEqual({ [parentParam]: house });
     expect(story.steps[1]!.pathParameters).toEqual({ [childParam]: briefId });
     const projected = projectAcceptanceTests(renamed).flows.find(
@@ -202,9 +216,8 @@ it('keeps canonical evidence captures stable when the domain anchor and contract
   }
   const renamed = rename(sign.objectRef, 'contract.remodel');
   expect(
-    storyExecutionIndex(renamed).issueStories.find(
-      ({ id }) => id === custom.id,
-    )!.steps[1]!.pathParameters,
+    issuanceFacts(renamed).find(({ id }) => id === custom.id)!.steps[1]!
+      .pathParameters,
   ).toEqual({ contractId: { stepRef: sign.id, jsonpath: '$.id' } });
   const projected = projectAcceptanceTests(renamed).flows.find(
     ({ id }) => id === custom.id,

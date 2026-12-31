@@ -7,9 +7,9 @@
  */
 export {
   bindPlanOperations,
-  bindReadStories,
+  bindQueryPrograms,
   bindDomainOperation,
-} from './projection/readStoryBinding.js';
+} from './projection/queryBinding.js';
 export {
   operationUseSchema,
   type OperationUse,

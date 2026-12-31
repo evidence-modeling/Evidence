@@ -58,7 +58,7 @@ export interface AcceptanceStepOrigin {
   readonly storyId: string;
   readonly stepRef: string;
   readonly sourceKind?: StoryFactOrigin;
-  readonly journeyId?: string;
+  readonly rootStoryId?: string;
   readonly prerequisiteAlias?: string;
   readonly callStack?: readonly StoryCallFrame[];
   readonly purpose?: 'preflight' | 'discovery' | 'follow-up' | 'negative';

@@ -2,11 +2,10 @@ import { expect, it } from 'vitest';
 import {
   createCatalogModel,
   catalogIds,
-  storySources,
+  issueScene,
 } from '@evidence/model-core/testing';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
-import { migrateStorySet } from '@evidence/model-core';
 import {
   compileAcceptancePlan,
   projectAcceptanceTests,
@@ -178,17 +177,12 @@ it.each([10, 9])(
       ...catalog.stories,
     ];
     model.manifest.entryContextRefs.push(context);
-    const sources = storySources(model);
-    const payment = sources.fulfillmentStories[0]!;
-    const [sign, request, confirm] = payment.steps;
-    if (request?.operation !== 'issue')
-      throw new Error('Missing payment request');
-    request.values = { ...request.values, quantity };
+    const payment = model.stories[0]!;
+    const [sign, request, confirm] = issueScene(payment).steps;
+    request!.values.quantity = quantity;
     const paid = quantity === 10;
-    if (sign?.operation !== 'issue' || confirm?.operation !== 'issue')
-      throw new Error('Expected a signed agreement and a payment receipt.');
     payment.inputs = { book: publisher };
-    sign.uses = { book: 'input.book' };
+    sign!.uses = { book: 'input.book' };
     model.rules.push({
       type: 'rule',
       id: 'paid-in-full',
@@ -197,83 +191,100 @@ it.each([10, 9])(
       label: '核对到账金额',
       description: '核对回执后才可登记收款',
       trigger: { event: 'before_write', subjectRef: publisher },
-      bindings: { receipt: { ref: confirm.evidenceRef } },
+      bindings: { receipt: { ref: confirm!.objectRef } },
       expression: "next.status != 'paid' || receipt.total_amount == 500",
       resultType: 'bool',
     });
-    sources.domainStories[0]!.steps.length = 1;
-    sources.domainStories.push({
-      type: 'domain_story',
+    catalog.stories[0]!.scenes[0]!.steps.length = 1;
+    model.stories.push({
+      type: 'story',
       id: 'verify-payment',
       title: '核对到账',
       contextRef: context,
       rootEntityRef: publisher,
-      inputs: { book: publisher, proof: confirm.evidenceRef },
-      steps: [
+      inputs: { book: publisher, proof: confirm!.objectRef },
+      scenes: [
         {
-          id: 'verify',
-          operation: 'update',
-          activity: '登记收款',
-          entityRef: publisher,
-          actorRef: admin,
-          asOf: EXAMPLE_AS_OF,
-          targetRef: 'input.book',
-          uses: { receipt: 'input.proof' },
-          values: { status: 'paid' },
-          ...(!paid && {
-            expect: { '$.status': 409, '$.failedRuleRef': 'paid-in-full' },
-          }),
-        },
-        {
-          id: 'check',
-          operation: 'read',
-          activity: '复核收款状态',
-          entityRef: publisher,
-          actorRef: admin,
-          asOf: EXAMPLE_AS_OF,
-          targetRef: 'input.book',
-          scope: 'authorized',
-          expect: { status: paid ? 'paid' : 'draft' },
+          id: 'main',
+          title: '核对到账',
+          steps: [
+            {
+              id: 'verify',
+              kind: 'operation',
+              operation: { action: 'update', mode: 'partial' },
+              activity: '登记收款',
+              objectRef: publisher,
+              actorRef: admin,
+              asOf: EXAMPLE_AS_OF,
+              targetRef: 'input.book',
+              uses: { receipt: 'input.proof' },
+              values: { status: 'paid' },
+              ...(!paid && {
+                expect: { '$.status': 409, '$.failedRuleRef': 'paid-in-full' },
+              }),
+            },
+            {
+              id: 'check',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              activity: '复核收款状态',
+              objectRef: publisher,
+              actorRef: admin,
+              asOf: EXAMPLE_AS_OF,
+              targetRef: 'input.book',
+              scope: 'authorized',
+              expect: { status: paid ? 'paid' : 'draft' },
+            },
+          ],
         },
       ],
     });
     const id = 'book-payment';
-    const publish = {
-      id: 'catalog',
-      sectionId: 'launch',
-      kind: 'domain' as const,
-      storyRef: 'publish',
-      title: '登记出版方',
-      bindings: {},
-    };
-    sources.businessStories.push({
-      type: 'business_story',
+    model.stories.push({
+      type: 'story',
       id,
       title: '出版方收款',
       inputs: {},
       provenance: 'record',
       scenes: [
-        publish,
         {
-          ...publish,
-          kind: 'fulfillment',
-          id: 'charge',
-          sectionId: 'pay',
-          title: '付款',
-          storyRef: payment.id,
-          bindings: { book: 'catalog#new' },
+          id: 'launch',
+          title: '登记出版方',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'catalog',
+              storyRef: 'publish',
+              bindings: {},
+            },
+          ],
         },
         {
-          ...publish,
-          id: 'paid',
-          sectionId: 'verify',
+          id: 'pay',
+          title: '付款',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'charge',
+              storyRef: payment.id,
+              bindings: { book: 'catalog#new' },
+            },
+          ],
+        },
+        {
+          id: 'verify',
           title: '核对到账',
-          storyRef: 'verify-payment',
-          bindings: { book: 'catalog#new', proof: 'charge#confirmed' },
+          steps: [
+            {
+              kind: 'reference',
+              id: 'paid',
+              storyRef: 'verify-payment',
+              bindings: { book: 'catalog#new', proof: 'charge#confirmed' },
+            },
+          ],
         },
       ],
     });
-    model.stories = migrateStorySet(sources);
     const delivery = buildDelivery(model);
     const suite = projectAcceptanceTests(
       model,

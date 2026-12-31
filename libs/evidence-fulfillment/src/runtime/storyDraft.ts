@@ -1,8 +1,4 @@
-import {
-  DomainStoryASTSchema,
-  isContractContext,
-  type DomainStoryAST,
-} from '@evidence/schema';
+import { isContractContext, StorySchema, type Story } from '@evidence/schema';
 import {
   deriveStoryStepInputs,
   storyStepObservations,
@@ -25,37 +21,19 @@ export function storyDraft(
   seeds: readonly DomainFactInstance[],
   history: readonly DispatchRecord[],
   title: string,
-): DomainStoryAST {
+): Story {
   let number = 1;
   while (
     graph.document.stories.some((story) => story.id === `session-${number}`)
   )
     number++;
-  const contexts = history.flatMap(({ command, result }) => {
-    const entity = graph.getEntity(command.entityRef);
-    return result.ok &&
-      entity?.category === 'evidence' &&
-      entity.contextRef &&
-      isContractContext(graph.getEntity(entity.contextRef))
-      ? [entity.contextRef]
-      : [];
-  });
-  const primaryContextRef = contexts[0];
-  if (!primaryContextRef)
-    throw new Error('故事需要至少一条合同上下文中的已履约事实。');
-  const story: DomainStoryAST = {
-    type: 'story',
-    id: `session-${number}`,
-    title,
-    kind: 'primary',
-    primaryContextRef,
-    fixtures: [],
-    steps: [],
-  };
+  let contextRef: string | undefined;
+  const fixtures: NonNullable<Story['fixtures']> = [];
+  const steps: Story['scenes'][number]['steps'] = [];
   const refs = new Map<string, string>();
   for (const [index, seed] of seeds.entries()) {
     const id = `seed-${index + 1}`;
-    story.fixtures!.push({
+    fixtures.push({
       id,
       workObjectRef: seed.entityRef,
       dependsOn: seed.parentRefs.map((parent) => refs.get(parent)!),
@@ -66,6 +44,12 @@ export function storyDraft(
   for (const [index, { command, result, asOf }] of history.entries()) {
     const entity = graph.getEntity(command.entityRef);
     if (!result.ok || entity?.category !== 'evidence') continue;
+    if (
+      !contextRef &&
+      entity.contextRef &&
+      isContractContext(graph.getEntity(entity.contextRef))
+    )
+      contextRef = entity.contextRef;
     const id = `fact-${index + 1}`;
     const dependencies = (command.basedOn ?? command.parentInstanceIds)
       .map((parent) => refs.get(parent))
@@ -82,9 +66,15 @@ export function storyDraft(
         ...storyStepObservations(entity, graph.rules(), graph),
       ].map(({ name }) => name),
     );
-    const common = {
+    if (!actorRef)
+      throw new Error(
+        'An evidence step needs an acting role to export a story.',
+      );
+    steps.push({
+      kind: 'operation',
+      operation: { action: 'create' },
       id,
-      workObjectRef: entity.id,
+      objectRef: entity.id,
       asOf,
       actorRef,
       values: structuredClone(
@@ -94,16 +84,8 @@ export function storyDraft(
           ),
         ),
       ),
-    };
-    if (!actorRef)
-      throw new Error(
-        'An evidence step needs an acting role to export a story.',
-      );
-    story.steps.push({
-      ...common,
-      actorRef,
       activity: '提交',
-      sequence: story.steps.length + 1,
+      sequence: steps.length + 1,
       basedOn: dependencies,
       ...(command.uses && {
         uses: Object.fromEntries(
@@ -120,5 +102,16 @@ export function storyDraft(
     });
     refs.set(result.instance.instanceId, id);
   }
-  return DomainStoryASTSchema.parse(story);
+  if (!contextRef)
+    throw new Error('故事需要至少一条合同上下文中的已履约事实。');
+  return StorySchema.parse({
+    type: 'story',
+    id: `session-${number}`,
+    title,
+    kind: 'primary',
+    contextRef,
+    inputs: {},
+    fixtures,
+    scenes: [{ id: 'main', title, steps }],
+  });
 }

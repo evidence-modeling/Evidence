@@ -1,9 +1,5 @@
 import type { RuleExecutionOutcome } from '@evidence/model-core';
-import type {
-  DomainStoryAST,
-  RuleAST,
-  RuleRejectionContract,
-} from '@evidence/schema';
+import type { RuleAST, RuleRejectionContract, Story } from '@evidence/schema';
 import type {
   ProblemCode,
   ProblemResponse,
@@ -186,5 +182,5 @@ export interface FulfillmentRuntime {
     ruleRef: string,
   ): RuleExecutionOutcome | undefined;
   fork(): FulfillmentRuntime;
-  exportStoryDraft(title: string): DomainStoryAST;
+  exportStoryDraft(title: string): Story;
 }

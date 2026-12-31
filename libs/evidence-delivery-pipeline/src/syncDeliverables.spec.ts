@@ -1255,14 +1255,14 @@ it('publishes story instances and operation links together without modifying sou
   const reports: { stories: StoryReport[] } = JSON.parse(
     await readFile(json, 'utf8'),
   );
-  const journey = reports.stories.find(
+  const composition = reports.stories.find(
     ({ id }) => id === 'journey-subscribe-third-party',
   )!;
   const lifecycle = reports.stories.find(
     ({ id }) => id === 'column-lifecycle',
   )!;
   expect(lifecycle.replay.status).toBe('passed');
-  for (const report of [lifecycle, journey]) {
+  for (const report of [lifecycle, composition]) {
     const verify = report.replay.steps.find(
       (step) => step.ref === 'column-lifecycle#verify',
     )!;
@@ -1270,11 +1270,11 @@ it('publishes story instances and operation links together without modifying sou
       `${report.id}/column-lifecycle#verify`,
     ]);
   }
-  const transfer = journey.replay.steps.find(
+  const transfer = composition.replay.steps.find(
     ({ alias }) => alias === 'root#payment-proof-slot',
   )!;
   const ref = 'subscribe-core/@payment-proof-slot/third-party-pay#transfer';
-  const instanceId = `${journey.id}/${ref}`;
+  const instanceId = `${composition.id}/${ref}`;
   expect(transfer).toMatchObject({
     ref,
     instanceId,

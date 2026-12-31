@@ -1,11 +1,11 @@
-import { applyStorySources } from '@evidence/model-core';
 import { timestamp } from '@evidence/model-core/testing';
 import {
   createEmptyDomainModel,
   type AttributeAST,
   type EntityAST,
   type ParticipantAccess,
-  type StorySet,
+  type OperationStep,
+  type Story,
 } from '@evidence/schema';
 import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
 
@@ -54,47 +54,27 @@ const interval = [
 ];
 const confirmed = timestamp('occurrence', 'confirmed_at', '确认时间');
 
+function isCreation(
+  step: OperationStep,
+): step is Extract<OperationStep, { operation: { action: 'create' } }> {
+  return step.operation.action === 'create';
+}
+
 /** Bind the design's symbolic resource names, keeping story, scene and step identities. */
-function linkedSources(): StorySet {
-  const set = structuredClone(xiqiao);
-  for (const story of [
-    ...set.businessStories,
-    ...set.domainStories,
-    ...set.fulfillmentStories,
-  ]) {
-    for (const [name, type] of Object.entries(story.inputs))
-      story.inputs[name] = ref(type);
-  }
-  const domainRole = (role: string) => {
-    if (role === 'platform') return ref('admin');
-    if (role === 'reader') return ref('buyer');
-    return ref(role);
-  };
-  for (const story of set.domainStories) {
-    story.contextRef = ref(story.contextRef);
-    story.rootEntityRef = ref(story.rootEntityRef);
-    for (const step of story.steps) {
-      step.entityRef = ref(step.entityRef);
-      step.actorRef = domainRole(step.actorRef);
-      if (step.deniedActorRefs)
-        step.deniedActorRefs = step.deniedActorRefs.map(domainRole);
-      if (step.operation === 'create' && step.id === 'grant') {
-        step.values = { status: 'active' };
-        step.asOf = '2026-08-10T09:05:00Z';
-      }
-    }
-  }
+function linkedSources(): Story[] {
+  const stories = structuredClone(xiqiao);
   // A request and its confirmation cannot have the same responsible party.
   // The buyer pays, the platform confirms receipt; the buyer requests access.
-  const purchase = set.fulfillmentStories.find(({ id }) => id === 'purchase')!;
-  const paid = purchase.steps.find(({ id }) => id === 'paid')!;
-  if (paid.operation !== 'issue')
+  const purchase = stories.find(({ id }) => id === 'purchase')!;
+  const steps = purchase.scenes[0]!.steps;
+  const paid = steps.find(({ id }) => id === 'paid');
+  if (paid?.kind !== 'operation' || !isCreation(paid))
     throw new Error('Expected payment confirmation');
-  purchase.steps.splice(purchase.steps.indexOf(paid), 0, {
+  steps.splice(steps.indexOf(paid), 0, {
     ...paid,
     id: 'pay',
     actorRef: 'reader',
-    evidenceRef: 'transfer',
+    objectRef: 'transfer',
     activity: '小林按账单付款。',
   });
   paid.basedOn = ['pay'];
@@ -106,27 +86,50 @@ function linkedSources(): StorySet {
     request: 4,
     receipt: 6,
   };
-  for (const story of set.fulfillmentStories) {
-    story.contextRef = ref('checkout');
-    for (const step of story.steps) {
-      step.evidenceRef = ref(step.evidenceRef);
-      step.actorRef = ref(
-        step.actorRef === 'reader' || step.id === 'request'
-          ? 'buyer'
-          : 'seller',
-      );
-      if (step.operation !== 'issue') continue;
-      step.asOf = `2026-08-10T09:0${minutes[step.id]}:00Z`;
-      if (step.id === 'request') {
-        step.activity = '小林凭订阅和实收确认申请开通。';
-        step.basedOn = ['subscribe', 'paid'];
-      }
-      if (step.id === 'bill' || step.id === 'request') {
-        step.values = { ...step.values, expired_at: '2026-08-10T09:30:00Z' };
+  const domainRole = (role: string) => {
+    if (role === 'platform') return ref('admin');
+    if (role === 'reader') return ref('buyer');
+    return ref(role);
+  };
+  for (const story of stories) {
+    for (const [name, type] of Object.entries(story.inputs))
+      story.inputs[name] = ref(type);
+    const checkout = story.contextRef === 'subscription';
+    if (story.contextRef)
+      story.contextRef = ref(checkout ? 'checkout' : story.contextRef);
+    if (story.rootEntityRef) story.rootEntityRef = ref(story.rootEntityRef);
+    for (const scene of story.scenes) {
+      for (const step of scene.steps) {
+        if (step.kind !== 'operation') continue;
+        step.objectRef = ref(step.objectRef);
+        if (!checkout) {
+          step.actorRef = domainRole(step.actorRef);
+          if (step.deniedActorRefs)
+            step.deniedActorRefs = step.deniedActorRefs.map(domainRole);
+          if (isCreation(step) && step.id === 'grant') {
+            step.values = { status: 'active' };
+            step.asOf = '2026-08-10T09:05:00Z';
+          }
+          continue;
+        }
+        step.actorRef = ref(
+          step.actorRef === 'reader' || step.id === 'request'
+            ? 'buyer'
+            : 'seller',
+        );
+        if (!isCreation(step)) continue;
+        step.asOf = `2026-08-10T09:0${minutes[step.id]}:00Z`;
+        if (step.id === 'request') {
+          step.activity = '小林凭订阅和实收确认申请开通。';
+          step.basedOn = ['subscribe', 'paid'];
+        }
+        if (step.id === 'bill' || step.id === 'request') {
+          step.values = { ...step.values, expired_at: '2026-08-10T09:30:00Z' };
+        }
       }
     }
   }
-  return set;
+  return stories;
 }
 
 export function xiqiaoModel() {
@@ -332,6 +335,6 @@ export function xiqiaoModel() {
       targetRef: ref(target),
     });
   }
-  applyStorySources(model, linkedSources());
+  model.stories = linkedSources();
   return model;
 }

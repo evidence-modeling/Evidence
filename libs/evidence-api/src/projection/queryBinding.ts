@@ -1,5 +1,5 @@
 import {
-  createReadStoryResolver,
+  createQueryResolver,
   resolveParticipantAccess,
   operationDependencies,
   selectStoryPlans,
@@ -9,11 +9,11 @@ import {
   expectedStoryRejectionStatus,
   isPartyRole,
   isStoryNavigationRead,
-  type AggregateStory,
+  type ResourceProgram,
   type DomainModelDocument,
-  type DomainStoryStep,
-  type ReadStoryAST,
-  type ReadStoryStep,
+  type ResourceOperation,
+  type QueryProgram,
+  type QueryOperation,
 } from '@evidence/schema';
 import type { DeliveryRoute } from './routes.js';
 import { createStoryFlowBinder } from './storyBinding.js';
@@ -23,7 +23,7 @@ import { errorDiagnostic, type Diagnostic } from '../diagnostics.js';
 
 // A negative authorization example must still locate the operation under test.
 // A business failure (e.g. conflict or invalid data) needs an authorized caller.
-function expectsDenial(step: Pick<ReadStoryStep, 'expect' | 'actorSlot'>) {
+function expectsDenial(step: Pick<QueryOperation, 'expect' | 'actorSlot'>) {
   const status = expectedStoryRejectionStatus(step);
   return (
     status === 401 ||
@@ -49,7 +49,7 @@ function selectQuery(
   routes: readonly DeliveryRoute[],
   contextRef: string,
   entityRef: string,
-  kind: ReadStoryStep['readKind'],
+  kind: QueryOperation['readKind'],
   source: { entityRef: string; id?: string } | undefined,
   rel: string | undefined,
   graph: HypermediaGraph | undefined,
@@ -131,8 +131,8 @@ function liveInstance(value?: Instance) {
 /** Resolve references in authored order, not the optional display sequence. */
 function domainReferences(
   model: DomainModelDocument,
-  story: AggregateStory,
-  step: DomainStoryStep,
+  story: ResourceProgram,
+  step: ResourceOperation,
 ) {
   const prior = new Map<string, Instance>();
   if (story.prerequisites?.length) {
@@ -186,8 +186,11 @@ function domainReferences(
 function domainBinding(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
-  story: Pick<AggregateStory, 'contextRef' | 'rootEntityRef' | 'prerequisites'>,
-  step: DomainStoryStep,
+  story: Pick<
+    ResourceProgram,
+    'contextRef' | 'rootEntityRef' | 'prerequisites'
+  >,
+  step: ResourceOperation,
   lookup: (ref?: string) => Instance | undefined,
   navigation: () => HypermediaGraph,
   sourceRoute?: DeliveryRoute,
@@ -293,8 +296,8 @@ function domainBinding(
 export function bindDomainOperation(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
-  story: AggregateStory,
-  step: DomainStoryStep,
+  story: ResourceProgram,
+  step: ResourceOperation,
 ): DeliveryRoute | undefined {
   return domainBinding(
     model,
@@ -315,7 +318,7 @@ function queryBinder(
   let graph: HypermediaGraph | undefined;
   return (
     contextRef: string,
-    step: Omit<ReadStoryStep, 'sequence'>,
+    step: Omit<QueryOperation, 'sequence'>,
     carrier: { entityRef: string; id?: string } | undefined,
     rightType: string | undefined,
   ) => {
@@ -445,7 +448,7 @@ export function createPlanBinder(
         if (!route) continue;
       } else if ('entityRef' in step) {
         if (contextRef && rootEntityRef) {
-          const operation: DomainStoryStep = {
+          const operation: ResourceOperation = {
             ...step,
             actingRoleRef: actorRef,
             parentStepRef: row.parentRef,
@@ -540,10 +543,10 @@ export function bindPlanOperations(
   return createPlanBinder(model, routes)(plan);
 }
 
-export function bindReadStories(
+export function bindQueryPrograms(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
-  reads?: readonly ReadStoryAST[],
+  reads?: readonly QueryProgram[],
 ) {
   const diagnostics: Diagnostic[] = [];
   const bindings = new Map<string, DeliveryRoute>();
@@ -574,9 +577,9 @@ export function bindReadStories(
     return { bindings, diagnostics, results, entitlementTypes };
   }
   const query = queryBinder(model, routes, results);
-  const resolveReadStory = createReadStoryResolver(model);
+  const resolveQuery = createQueryResolver(model);
   for (const story of reads) {
-    const { steps, prerequisiteIssues } = resolveReadStory(story);
+    const { steps, prerequisiteIssues } = resolveQuery(story);
     for (const { storyId, prefix, reason } of prerequisiteIssues)
       diagnostics.push(
         errorDiagnostic(

@@ -83,7 +83,7 @@ export function evaluateGraphScenario(
   options?: ScenarioOptions,
 ): readonly ScenarioEvaluation[] {
   const flowId = plan.storyId;
-  const journey = !!plan.source.composition;
+  const composed = !!plan.source.composition;
   const firstUndated = resolved.findIndex((step) => !step.asOf);
   const steps = firstUndated < 0 ? resolved : resolved.slice(0, firstUndated);
   if (!steps.length) return [];
@@ -98,7 +98,7 @@ export function evaluateGraphScenario(
   );
   const bindings = indexStoryBindings(graph, {
     flowId,
-    ...(journey && { journey: true }),
+    ...(composed && { composed: true }),
     fixtures,
     steps,
   });

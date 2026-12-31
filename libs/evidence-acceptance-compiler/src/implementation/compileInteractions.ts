@@ -79,7 +79,7 @@ export function compileInteractions(
       storyId,
       stepRef,
       sourceKind,
-      journeyId,
+      rootStoryId,
       prerequisiteAlias,
       callStack,
     } = provenance;
@@ -95,7 +95,7 @@ export function compileInteractions(
       route.routeId,
       actingRoleRef,
       sourceKind ?? null,
-      journeyId ?? null,
+      rootStoryId ?? null,
       prerequisiteAlias ?? null,
       callStack?.map(({ parentStoryId, slotStepId, roleEntityRef }) => [
         parentStoryId,

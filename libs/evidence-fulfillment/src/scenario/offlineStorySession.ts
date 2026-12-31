@@ -1,8 +1,8 @@
 import {
   createDomainGraph,
-  type BusinessStoryInstance,
-  type BusinessStoryRejection,
-  type BusinessStoryStepContext,
+  type StoryExecutionInstance,
+  type StoryRejection,
+  type StoryOperationContext,
   type RuleExecutionOutcome,
   type RuleFact,
 } from '@evidence/model-core';
@@ -39,7 +39,7 @@ import { exampleInputs } from './storyReplay.js';
 import type { OfflineIssue } from './offlineLineage.js';
 
 type Values = Readonly<Record<string, unknown>>;
-type Step = BusinessStoryStepContext['step'];
+type Step = StoryOperationContext['step'];
 export interface OfflineStepEffects {
   readDenial?: 'policy' | 'simulation' | 'ownership';
   actor?: string;
@@ -54,7 +54,7 @@ export interface OfflineStepEffects {
   clockTransitions?: readonly RequestTransition[];
   dispatchedTransitions?: readonly RequestTransition[];
 }
-export interface RehearsalSeed extends BusinessStoryInstance {
+export interface RehearsalSeed extends StoryExecutionInstance {
   /** Direct parent for a nested domain resource. */
   parentId?: string;
   /** Existing owner identity, not a role ID. */
@@ -73,17 +73,17 @@ export interface RehearsalSeed extends BusinessStoryInstance {
 export interface OfflineStoryOptions {
   collectDomainRules?: boolean;
   /** Use the projected operation's caller set when rehearsing HTTP acceptance. */
-  canRead?: (context: BusinessStoryStepContext) => boolean;
+  canRead?: (context: StoryOperationContext) => boolean;
   /** A trusted principal resolver takes precedence over all story and slot inputs. */
   actorForStep?: (
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     roleRef: string,
   ) => string | undefined;
   /** Acceptance adapters share transport slots across roles unless a real party was bound. */
   useActorSlots?: boolean;
   /** Observe the predecessor's available actions before dispatch mutates its state. */
   beforeIssue?: (
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     command: DispatchCommand,
     runtime: FulfillmentRuntime,
     delivery: DeliverySource,
@@ -91,7 +91,7 @@ export interface OfflineStoryOptions {
   /** Trial a resource write on the live prefix, or on an isolated replay through
    * an earlier scene#step (null selects only seeds). Never commit the trial. */
   beforeDomainWrite?: (
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     preview: (inputs?: Values, through?: string | null) => AggregateResult,
   ) => void;
   inputs?: Readonly<Record<string, RehearsalSeed>>;
@@ -106,9 +106,9 @@ export interface OfflineStoryOptions {
     simulation?: { modelId: string; storyId: string };
     actorRef: string;
     actor: string;
-    target: BusinessStoryInstance;
-    entitlement: BusinessStoryInstance;
-    inputs: Readonly<Record<string, BusinessStoryInstance>>;
+    target: StoryExecutionInstance;
+    entitlement: StoryExecutionInstance;
+    inputs: Readonly<Record<string, StoryExecutionInstance>>;
   }) => boolean;
 }
 
@@ -163,7 +163,7 @@ const instance = (
   type: string,
   id: string,
   data: Values,
-): BusinessStoryInstance => ({ type, id, data });
+): StoryExecutionInstance => ({ type, id, data });
 const evidenceInstance = (fact: EvidenceFactInstance) =>
   instance(
     fact.entityRef,
@@ -230,7 +230,7 @@ export function createOfflineStorySession(
   // specific write occurrence named by the scene, not a refreshed older alias.
   const currentWrite = new Map<string, string>();
   const readOrigin = new Map<string, string>();
-  function origin({ scene }: BusinessStoryStepContext, ref: string) {
+  function origin({ scene }: StoryOperationContext, ref: string) {
     const local = ref.startsWith(`${scene.story.id}#`)
       ? ref.slice(scene.story.id.length + 1)
       : ref;
@@ -240,7 +240,7 @@ export function createOfflineStorySession(
         : canonicalStepRef(scene.id, local);
     return key && (readOrigin.get(key) ?? key);
   }
-  const available = new Map<string, BusinessStoryInstance>();
+  const available = new Map<string, StoryExecutionInstance>();
   const inProgress = new Set<string>();
   const lineageActors = new Map<string, Set<string>>();
   for (const [key, { step }] of sceneIssues) {
@@ -256,7 +256,7 @@ export function createOfflineStorySession(
       lineageActors.set(actorKey, candidates);
     }
   }
-  function actorOf(context: BusinessStoryStepContext, roleRef: string) {
+  function actorOf(context: StoryOperationContext, roleRef: string) {
     const { scene, inputs } = context;
     if (options.actorForStep)
       return options.actorForStep(context, roleRef) ?? '';
@@ -291,7 +291,7 @@ export function createOfflineStorySession(
     return options.useActorSlots ? 'primary' : undefined;
   }
 
-  function get(ref: BusinessStoryInstance): BusinessStoryInstance {
+  function get(ref: StoryExecutionInstance): StoryExecutionInstance {
     const address = addresses.get(ref.id);
     if (address) {
       const value = aggregate.inspect(ref.type, address);
@@ -306,7 +306,7 @@ export function createOfflineStorySession(
     return fail('instance_missing', `找不到 '${ref.type}' 实例 '${ref.id}'。`);
   }
 
-  function publishDomain(ref: BusinessStoryInstance): void {
+  function publishDomain(ref: StoryExecutionInstance): void {
     const current = get(ref);
     const address = addresses.get(ref.id);
     if (!address) return; // A participant already stored as a domain fact, or immutable evidence.
@@ -333,7 +333,7 @@ export function createOfflineStorySession(
     );
   }
 
-  function load(id: string): BusinessStoryInstance {
+  function load(id: string): StoryExecutionInstance {
     const loaded = available.get(id);
     if (loaded) return loaded;
     const seed = seeds.get(id);
@@ -410,8 +410,8 @@ export function createOfflineStorySession(
   }
 
   function permitted(
-    context: BusinessStoryStepContext,
-    value: BusinessStoryInstance,
+    context: StoryOperationContext,
+    value: StoryExecutionInstance,
     actor: string,
   ) {
     const { step, entitlement, inputs } = context;
@@ -460,7 +460,7 @@ export function createOfflineStorySession(
   }
 
   function query(
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     type: string,
     asOf: string,
     effects: OfflineStepEffects,
@@ -539,7 +539,7 @@ export function createOfflineStorySession(
     const businessTime = Date.parse(asOf);
     if (entity?.category === 'evidence')
       effects.clockTransitions = fulfillment.advanceClock(asOf);
-    const matches = (value: BusinessStoryInstance) =>
+    const matches = (value: StoryExecutionInstance) =>
       filters.every(([name, expected]) =>
         equalJsonData(name === 'id' ? value.id : value.data?.[name], expected),
       );
@@ -549,7 +549,7 @@ export function createOfflineStorySession(
           'instance_missing',
           `步骤 '${step.id}' 未绑定要查询的实例。`,
         );
-      let value: BusinessStoryInstance;
+      let value: StoryExecutionInstance;
       if (entity.category === 'participant') {
         const address = addresses.get(target.id);
         if (!address) return forbidden();
@@ -625,7 +625,7 @@ export function createOfflineStorySession(
     step: Step,
     type: string,
     asOf: string,
-    uses?: Readonly<Record<string, BusinessStoryInstance>>,
+    uses?: Readonly<Record<string, StoryExecutionInstance>>,
   ) {
     const operation =
       'scope' in step || step.operation === 'issue'
@@ -683,7 +683,7 @@ export function createOfflineStorySession(
       field?: string;
     },
     effects?: OfflineStepEffects,
-  ): BusinessStoryRejection {
+  ): StoryRejection {
     const { code, status, message, failedRuleRef, field } = failure;
     const data = {
       code,
@@ -728,7 +728,7 @@ export function createOfflineStorySession(
   }
 
   function issue(
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     asOf: string,
     effects: OfflineStepEffects,
     source?: OfflineIssue,
@@ -892,11 +892,11 @@ export function createOfflineStorySession(
   }
 
   const history = options.beforeDomainWrite
-    ? new Map<string, BusinessStoryStepContext>()
+    ? new Map<string, StoryOperationContext>()
     : undefined;
 
   function writeResource(
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     asOf: string,
     effects: OfflineStepEffects,
     override?: Values,
@@ -979,10 +979,7 @@ export function createOfflineStorySession(
     return { values, applied };
   }
 
-  function handle(
-    context: BusinessStoryStepContext,
-    effects: OfflineStepEffects,
-  ) {
+  function handle(context: StoryOperationContext, effects: OfflineStepEffects) {
     const { scene, step } = context;
     const source = sceneIssues.get(`${scene.id}#${step.id}`);
     const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
@@ -993,8 +990,8 @@ export function createOfflineStorySession(
     if (!isTimestampText(asOf))
       return fail('clock_invalid', '演练时点必须包含秒和时区。');
     let result:
-      | BusinessStoryInstance
-      | readonly BusinessStoryInstance[]
+      | StoryExecutionInstance
+      | readonly StoryExecutionInstance[]
       | undefined;
     if (step.operation === 'read' || step.operation === 'list') {
       const observed = query(context, type, asOf, effects);
@@ -1060,7 +1057,7 @@ export function createOfflineStorySession(
     fulfillment,
     inputInstances,
     writeResource,
-    handle(context: BusinessStoryStepContext, effects: OfflineStepEffects) {
+    handle(context: StoryOperationContext, effects: OfflineStepEffects) {
       const result = handle(context, effects);
       history?.set(`${context.scene.id}#${context.step.id}`, context);
       return result;

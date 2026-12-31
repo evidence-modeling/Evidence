@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  createDomainGraph,
-  resolveStoryTraces,
-  upsertStoryComposition,
-} from '@evidence/model-core';
+import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import {
   createPaymentSource,
   issueScene,
@@ -223,13 +219,27 @@ describe('What-If focus context', () => {
           ],
         },
       );
-      upsertStoryComposition(model, {
-        type: 'journey',
+      model.stories.push({
+        type: 'story',
         id: 'supply-chain',
         title: '原料与生产',
-        rootStoryId: 'assembly',
-        prerequisiteBindings: [],
-        roleBindings: [],
+        provenance: 'simulation',
+        inputs: {},
+        composition: { rootStoryRef: 'assembly' },
+        scenes: [
+          {
+            id: 'root',
+            title: payment.title,
+            steps: [
+              {
+                kind: 'reference',
+                id: 'root',
+                storyRef: 'assembly',
+                bindings: {},
+              },
+            ],
+          },
+        ],
       });
       const flow = resolveStoryTraces(model).find(
         ({ flowId }) => flowId === 'supply-chain',

@@ -538,7 +538,7 @@
                       "sourceKind": {
                         "$ref": "#/$defs/__schema41"
                       },
-                      "journeyId": {
+                      "rootStoryId": {
                         "$ref": "#/$defs/__schema42"
                       },
                       "prerequisiteAlias": {
@@ -1128,7 +1128,7 @@
                   "sourceKind": {
                     "$ref": "#/$defs/__schema41"
                   },
-                  "journeyId": {
+                  "rootStoryId": {
                     "$ref": "#/$defs/__schema42"
                   },
                   "prerequisiteAlias": {
@@ -2204,7 +2204,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema22"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema24"
             },
             "sceneId": {
@@ -2279,7 +2279,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema22"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema24"
             },
             "sceneId": {
@@ -2351,7 +2351,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema22"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema24"
             },
             "sceneId": {

@@ -1383,7 +1383,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema17"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema26"
             },
             "sceneId": {
@@ -1458,7 +1458,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema17"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema26"
             },
             "sceneId": {
@@ -1530,7 +1530,7 @@
             "stepId": {
               "$ref": "#/$defs/__schema17"
             },
-            "businessStoryId": {
+            "rootStoryId": {
               "$ref": "#/$defs/__schema26"
             },
             "sceneId": {

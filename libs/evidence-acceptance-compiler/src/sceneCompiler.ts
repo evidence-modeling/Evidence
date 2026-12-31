@@ -14,13 +14,13 @@ import {
 } from '@evidence/fulfillment';
 import {
   aggregateTree,
-  type BusinessStoryInstance,
-  type BusinessStoryStepContext,
+  type StoryExecutionInstance,
+  type StoryOperationContext,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
-import { hasStrongDomainETag } from './domainStoryCompiler.js';
+import { hasStrongDomainETag } from './resourceCompiler.js';
 import { bindCompiledExample } from './compiledExamples.js';
 import { requirementsOf } from './hypermediaRequirements.js';
 import { derivedNegativeContract } from './negativeContracts.js';
@@ -138,7 +138,7 @@ function observedAssertions(
   ref: string,
   route: DeliveryRoute,
   result: Parameters<Observer>[1],
-  expected: BusinessStoryStepContext['step']['expect'],
+  expected: StoryOperationContext['step']['expect'],
 ) {
   const assertions: Record<string, unknown> = {};
   if (result && 'kind' in result) {
@@ -234,7 +234,7 @@ export function compileSceneFlow(
   let discovery:
     | { discovered?: AcceptanceStep['navigation']; hasReader: boolean }
     | undefined;
-  function rowOf({ scene, step }: BusinessStoryStepContext) {
+  function rowOf({ scene, step }: StoryOperationContext) {
     const ref = `${scene.id}#${step.id}`;
     return (
       byExecutionRef.get(ref) ??
@@ -302,7 +302,7 @@ export function compileSceneFlow(
     for (const id of byId.keys()) add(id);
     flow.domainSeeds = [...lineage.seeds.values()];
   };
-  function operationOf(context: BusinessStoryStepContext) {
+  function operationOf(context: StoryOperationContext) {
     return bindings.get(rowOf(context).ref);
   }
   const beforeIssue: StoryRehearsalOptions['beforeIssue'] = (
@@ -338,7 +338,7 @@ export function compileSceneFlow(
       kind: 'story',
       storyId: row.storyId,
       stepRef: row.stepId,
-      ...(business && { journeyId: source.id }),
+      ...(business && { rootStoryId: source.id }),
     };
     discovery = navigation.discoverAction(
       {
@@ -403,7 +403,7 @@ export function compileSceneFlow(
       !discovery.discovered
     )
       return compilerFail(ref, `No ready HAL action for ${route.id}`);
-    const producer = ({ id }: BusinessStoryInstance) =>
+    const producer = ({ id }: StoryExecutionInstance) =>
       byInstance.get(id) ?? compilerFail(ref, `Unbound instance '${id}'`);
     const dependencies = new Set<string>();
     for (const item of [
@@ -467,7 +467,7 @@ export function compileSceneFlow(
         callStack: author?.callStack,
         prerequisiteAlias: author?.prerequisiteAlias,
       }),
-      ...(business && { journeyId: source.id }),
+      ...(business && { rootStoryId: source.id }),
     };
     const suffix = query
       ? new URLSearchParams(

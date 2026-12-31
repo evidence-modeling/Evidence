@@ -17,9 +17,9 @@ import {
   validateAcceptancePlan,
 } from './acceptancePlan.js';
 import {
-  compileDomainStory,
-  prependDomainStories,
-} from './domainStoryCompiler.js';
+  compileResourceProgram,
+  prependResourcePrograms,
+} from './resourceCompiler.js';
 it('binds a standalone collection to its sole GET, without a body, detail schema or aggregate validator', () => {
   const model = createCatalogModel();
   const story = model.stories[0]!;
@@ -125,7 +125,7 @@ it('keeps the last strong version across a list, rejected writes and a denied de
   ];
   const { routes, openapi } = buildDelivery(model);
   const compile = () =>
-    compileDomainStory(
+    compileResourceProgram(
       model,
       resourcePrograms(model)[0]!,
       routes,
@@ -530,7 +530,7 @@ it('projects computed aggregate examples and checks independent assertions again
   if (!('values' in add) || !add.values) throw Error('Missing chapter');
   const { routes, openapi } = buildDelivery(model);
   const compile = () =>
-    compileDomainStory(
+    compileResourceProgram(
       model,
       resourcePrograms(model)[0]!,
       routes,
@@ -607,7 +607,7 @@ it('requires an authored clock for time-dependent writes, including rehearsal', 
   add.asOf = asOf;
   const { routes } = buildDelivery(model);
   const compile = () =>
-    compileDomainStory(
+    compileResourceProgram(
       model,
       resourcePrograms(model)[0]!,
       routes,
@@ -696,14 +696,14 @@ it('recalculates ID-dependent values across independent prerequisites sharing on
   const { routes } = buildDelivery(model);
   const story = resourcePrograms(model)[0]!;
   const prerequisites = ['first', 'second'].map((id) =>
-    compileDomainStory(model, { ...story, id }, routes, () => undefined),
+    compileResourceProgram(model, { ...story, id }, routes, () => undefined),
   );
   const flow: (typeof prerequisites)[number]['flow'] = {
     ...prerequisites[0]!.flow,
     id: 'combined',
     steps: [],
   };
-  prependDomainStories(model, flow, prerequisites, new Map());
+  prependResourcePrograms(model, flow, prerequisites, new Map());
   const [first, second] = flow.steps.filter(
     ({ route, generatedId }) => route.entityRef === publisher && generatedId,
   );
@@ -778,7 +778,7 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
       },
     ];
     const { routes } = buildDelivery(model);
-    const prerequisite = compileDomainStory(
+    const prerequisite = compileResourceProgram(
       model,
       resourcePrograms(model)[0]!,
       routes,
@@ -807,7 +807,7 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
       steps: [read],
       domainSeeds: [seed],
     };
-    prependDomainStories(model, flow, [prerequisite], new Map());
+    prependResourcePrograms(model, flow, [prerequisite], new Map());
     if (deleted === 'unrelated') {
       expect(read.navigation.path).toBe(read.route.path);
       expect(read.dependencies).toEqual(['publish#add']);

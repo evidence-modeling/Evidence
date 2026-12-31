@@ -74,6 +74,7 @@ export {
   type WhatIfTriggerEvaluation,
   type WhatIfTriggerCategory,
 } from './whatIf/whatIfTriggers.js';
+export { sceneSimulation } from './whatIf/sceneSimulation.js';
 export { evaluateStructuralWhatIf } from './whatIf/structuralWhatIf.js';
 export {
   createWhatIfScenario,

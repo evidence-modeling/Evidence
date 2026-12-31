@@ -23,7 +23,7 @@ export type {
   StoryStepReadiness,
   StepAcceptanceStatus,
 } from './storyReadiness.js';
-export type { StoryExecutionInputs } from './businessStoryCompiler.js';
+export type { StoryExecutionInputs } from './sceneCompiler.js';
 export { projectCompiledExample } from './compiledExamples.js';
 export { AcceptanceCompileError } from './storyCompilationDiagnostics.js';
 export { AcceptancePlanError } from './acceptancePlanError.js';

@@ -245,7 +245,7 @@ function implementationLookups(context: ImplementationContext) {
     } of data.cases) {
       add(storySlices, flowId, key);
       add(storySlices, provenance.storyId, key);
-      if (provenance.journeyId) add(storySlices, provenance.journeyId, key);
+      if (provenance.rootStoryId) add(storySlices, provenance.rootStoryId, key);
     }
   }
   return {

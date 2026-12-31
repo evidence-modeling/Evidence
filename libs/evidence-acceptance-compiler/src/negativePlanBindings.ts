@@ -37,7 +37,7 @@ export function matchesNegativeExecution(
   // Aggregate discovery and journey prerequisite commands are added after the
   // negative branches are compiled. Match the original executable prefix.
   let start = 0;
-  if (source.provenance.journeyId !== undefined) {
+  if (source.provenance.rootStoryId !== undefined) {
     while (
       sourceFlow.steps[start]?.provenance.kind === 'aggregate' &&
       sourceFlow.dependsOnFlows.includes(

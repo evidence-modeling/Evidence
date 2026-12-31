@@ -38,7 +38,7 @@ const provenance = z.strictObject({
   sourceKind: z
     .enum(['local', 'prerequisite', 'fork_prefix', 'delegated'])
     .optional(),
-  journeyId: name.optional(),
+  rootStoryId: name.optional(),
   prerequisiteAlias: name.optional(),
   callStack: z.array(callFrame).optional(),
   purpose: z
@@ -164,7 +164,6 @@ const evidenceEdge = z.strictObject({
 });
 const bindingDiagnostic = z.strictObject({
   flowId: name,
-  journeyId: name.optional(),
   location: evidenceLocation,
   routeId: name.optional(),
   issues: z.array(

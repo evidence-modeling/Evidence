@@ -74,7 +74,6 @@ export function createStoryDiagnostics(
     const source = story.steps.find((step) => step.ref === ref)!.source;
     return indexStoryBindings(graph, {
       flowId: story.storyId,
-      journey: story.journey,
       fixtures: story.fixtures,
       steps: story.steps.map(({ source }) => source),
     }).diagnose(source, { route, instances: emitted, ...options });

@@ -13,7 +13,7 @@ import { grantsAccess } from './routeHelpers.js';
 import { weaveHypermedia } from '../hypermedia/weaver.js';
 import type { HypermediaGraph } from '../hypermedia/format.js';
 import type { OperationUse } from '../schemas/apiProjectionSchema.js';
-import { createPlanBinder } from './readStoryBinding.js';
+import { createPlanBinder } from './queryBinding.js';
 import type { DeliveryRoute } from './routes.js';
 import type { BoundStoryStep } from './storyBinding.js';
 
@@ -99,7 +99,7 @@ export function compileOperationUses(
         errorDiagnostic(
           'API_READ_DEPENDENCY_INVALID',
           `缺少已授权的必要读取 ${dependency}`,
-          source.businessStoryId ?? source.storyId,
+          source.rootStoryId ?? source.storyId,
           source.instanceId,
         ),
       );
@@ -112,8 +112,8 @@ export function compileOperationUses(
       instanceId: source.instanceId,
       storyId: source.storyId,
       stepId: source.stepId,
-      ...(source.businessStoryId && {
-        businessStoryId: source.businessStoryId,
+      ...(source.rootStoryId && {
+        rootStoryId: source.rootStoryId,
         sceneId: source.sceneId,
       }),
       actorRef: source.actorRef,
@@ -169,7 +169,7 @@ export function compileOperationUses(
         stepId,
         actorRef,
         instanceId,
-        ...(contextual && { businessStoryId: plan.storyId, sceneId }),
+        ...(contextual && { rootStoryId: plan.storyId, sceneId }),
         ...('entityRef' in step
           ? { system: 'domain', operation: step.operation }
           : {

@@ -60,9 +60,7 @@ it('publishes only Xiqiao actions and necessary reads with their business scene 
       route
         .operationUses!.map((use) => {
           const step = use.instanceId;
-          expect(step).toBe(
-            `${use.businessStoryId}/${use.sceneId}#${use.stepId}`,
-          );
+          expect(step).toBe(`${use.rootStoryId}/${use.sceneId}#${use.stepId}`);
           return use.origin === 'explicit' ? step : `${step}:${use.dependency}`;
         })
         .sort(),

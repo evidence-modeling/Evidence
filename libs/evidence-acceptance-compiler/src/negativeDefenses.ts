@@ -11,7 +11,7 @@ import {
 } from '@evidence/delivery-contracts';
 import type { DomainModelDocument } from '@evidence/schema';
 import { projectAcceptanceTests } from './projectSuite.js';
-import type { StoryExecutionInputs } from './businessStoryCompiler.js';
+import type { StoryExecutionInputs } from './sceneCompiler.js';
 import { acceptanceOccurrenceOf } from './acceptancePlan.js';
 import type { AcceptanceOccurrence } from './acceptancePlanSchema.js';
 import { fieldProblem, problemBody } from '@evidence/api/delivery';

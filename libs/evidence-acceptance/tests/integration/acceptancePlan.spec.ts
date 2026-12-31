@@ -11,8 +11,7 @@ import { beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { buildDelivery, HAL_MEDIA_TYPE } from '@evidence/api';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { writeDirectoryAtomically } from '@evidence/model-io';
-import { digestOf } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
+import { digestOf, queryPrograms } from '@evidence/model-core';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import {
   acceptanceObligationPrefix,
@@ -297,7 +296,7 @@ it('checks compiled readiness against the expanded occurrence and authored step'
 
 it('validates a read-scoped plan without readiness for omitted business flows', () => {
   const { document, snapshot, deliveryPolicy, projection } = fixture;
-  const storyId = storyExecutionIndex(document).readStories[0]!.id;
+  const storyId = queryPrograms(document)[0]!.id;
   const scoped = projectAcceptanceTests(
     document,
     snapshot.routes,

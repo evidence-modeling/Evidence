@@ -1,18 +1,12 @@
 import { expect, it } from 'vitest';
 import { buildDelivery } from '@evidence/api';
-import {
-  migrateStorySet,
-  strictValidateDomainModel,
-} from '@evidence/model-core';
-import { storySources } from '@evidence/model-core/testing';
+import { strictValidateDomainModel } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
   createEmptyDomainModel,
-  type BusinessStory,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
-  type StorySet,
+  type OperationStep,
+  type Story,
 } from '@evidence/schema';
 import {
   buildAcceptancePlan,
@@ -266,130 +260,161 @@ function tradeModel(trade: 'purchase' | 'rental') {
     evidence: string,
     asOf: string,
     details: Pick<
-      Extract<FulfillmentStory['steps'][number], { operation: 'issue' }>,
+      Extract<OperationStep, { operation: { action: 'create' } }>,
       'values' | 'uses' | 'basedOn'
     >,
   ) => ({
-    operation: 'issue' as const,
+    kind: 'operation' as const,
+    operation: { action: 'create' } as const,
     id,
     activity,
     actorRef: ref(role),
-    evidenceRef: ref(evidence),
+    objectRef: ref(evidence),
     asOf,
     ...details,
   });
   const inventory = {
-    type: 'domain_story' as const,
+    type: 'story' as const,
     contextRef: ref('context.inventory'),
     rootEntityRef: ref(subject),
   };
-  const asset = { actorRef: ref('role.manager'), entityRef: ref(subject) };
-  const register: DomainStory = {
+  const asset = { actorRef: ref('role.manager'), objectRef: ref(subject) };
+  const register: Story = {
     ...inventory,
     id: 'register',
     title: purchase ? '商品上架' : '设备入库',
     inputs: {},
-    steps: [
+    scenes: [
       {
-        ...asset,
-        operation: 'create',
-        id: 'item',
-        activity: '登记',
-        values: { status: 'available' },
+        id: 'main',
+        title: purchase ? '商品上架' : '设备入库',
+        steps: [
+          {
+            ...asset,
+            kind: 'operation',
+            operation: { action: 'create' },
+            id: 'item',
+            activity: '登记',
+            values: { status: 'available' },
+          },
+        ],
       },
     ],
   };
   const contract = {
-    type: 'fulfillment_story' as const,
+    type: 'story' as const,
     contextRef: ref(context),
   };
-  const direct: FulfillmentStory = {
+  const direct: Story = {
     ...contract,
     id: 'direct',
     title: '直接签约',
     inputs: { item: ref(subject) },
-    steps: [
-      issue('sign', '签署合同', 'role.customer', agreement, start, {
-        uses: { item: 'input.item' },
-        values: purchase ? { quantity: 4, unit_price_minor: 1500 } : {},
-      }),
+    scenes: [
+      {
+        id: 'main',
+        title: '直接签约',
+        steps: [
+          issue('sign', '签署合同', 'role.customer', agreement, start, {
+            uses: { item: 'input.item' },
+            values: purchase ? { quantity: 4, unit_price_minor: 1500 } : {},
+          }),
+        ],
+      },
     ],
   };
-  const demand: FulfillmentStory = {
+  const demand: Story = {
     ...contract,
     id: 'demand',
     title: `要求${action}`,
     inputs: { agreement: ref(agreement) },
-    steps: [
-      issue('request', `要求${action}`, claimant, request, start, {
-        basedOn: ['input.agreement'],
-        values: { expired_at: due },
-      }),
+    scenes: [
+      {
+        id: 'main',
+        title: `要求${action}`,
+        steps: [
+          issue('request', `要求${action}`, claimant, request, start, {
+            basedOn: ['input.agreement'],
+            values: { expired_at: due },
+          }),
+        ],
+      },
     ],
   };
   const inspect = {
-    operation: 'read' as const,
+    kind: 'operation' as const,
+    operation: { action: 'read', cardinality: 'one' } as const,
     id: 'inspect',
     activity: '核实履约状态',
     actorRef: ref(claimant),
     scope: 'authorized' as const,
-    evidenceRef: ref(request),
+    objectRef: ref(request),
     targetRef: 'input.obligation',
   };
-  const fulfill: FulfillmentStory = {
+  const fulfill: Story = {
     ...contract,
     id: 'fulfill',
     title: `按期${action}`,
     inputs: { obligation: ref(request) },
-    steps: [
-      issue('confirm', action, debtor, confirmation, due, {
-        basedOn: ['input.obligation'],
-      }),
-      { ...inspect, asOf: due, expect: { requestState: 'completed' } },
+    scenes: [
+      {
+        id: 'main',
+        title: `按期${action}`,
+        steps: [
+          issue('confirm', action, debtor, confirmation, due, {
+            basedOn: ['input.obligation'],
+          }),
+          { ...inspect, asOf: due, expect: { requestState: 'completed' } },
+        ],
+      },
     ],
   };
-  const remedy: FulfillmentStory = {
+  const remedy: Story = {
     ...contract,
     id: 'remedy',
     title: '追索逾期补偿',
     inputs: { obligation: ref(request) },
-    steps: [
-      { ...inspect, asOf: due, expect: { requestState: 'open' } },
+    scenes: [
       {
-        ...inspect,
-        id: 'overdue',
-        asOf: late,
-        expect: { requestState: 'breached' },
-      },
-      issue('claim', '追索补偿', claimant, 'request.penalty', late, {
-        basedOn: ['input.obligation'],
-        values: { expired_at: settlement, amount_minor: 3000 },
-      }),
-      issue(
-        'settle',
-        purchase ? '支付补偿' : '归还设备并支付补偿',
-        debtor,
-        'confirmation.penalty',
-        settlement,
-        { basedOn: ['claim'], values: { paid_minor: 3000 } },
-      ),
-      {
-        ...inspect,
-        id: 'receipt',
-        activity: '核实补偿结清',
-        evidenceRef: ref('request.penalty'),
-        targetRef: 'claim',
-        asOf: settlement,
-        expect: { requestState: 'completed' },
+        id: 'main',
+        title: '追索逾期补偿',
+        steps: [
+          { ...inspect, asOf: due, expect: { requestState: 'open' } },
+          {
+            ...inspect,
+            id: 'overdue',
+            asOf: late,
+            expect: { requestState: 'breached' },
+          },
+          issue('claim', '追索补偿', claimant, 'request.penalty', late, {
+            basedOn: ['input.obligation'],
+            values: { expired_at: settlement, amount_minor: 3000 },
+          }),
+          issue(
+            'settle',
+            purchase ? '支付补偿' : '归还设备并支付补偿',
+            debtor,
+            'confirmation.penalty',
+            settlement,
+            { basedOn: ['claim'], values: { paid_minor: 3000 } },
+          ),
+          {
+            ...inspect,
+            id: 'receipt',
+            activity: '核实补偿结清',
+            objectRef: ref('request.penalty'),
+            targetRef: 'claim',
+            asOf: settlement,
+            expect: { requestState: 'completed' },
+          },
+        ],
       },
     ],
   };
-  const set = storySources(model);
-  set.domainStories.push(register);
-  set.fulfillmentStories.push(direct, demand, fulfill, remedy);
+  model.stories.push(register);
+  model.stories.push(direct, demand, fulfill, remedy);
   return {
     model,
-    set,
     inventory,
     asset,
     ref,
@@ -403,19 +428,15 @@ function tradeModel(trade: 'purchase' | 'rental') {
 }
 
 const scene = (
-  story: DomainStory | FulfillmentStory,
+  story: Story,
   bindings: Record<string, string> = {},
-): BusinessStory['scenes'][number] => ({
-  kind: story.type === 'domain_story' ? 'domain' : 'fulfillment',
+): Story['scenes'][number] => ({
   id: story.id,
-  sectionId: story.id,
   title: story.title,
-  storyRef: story.id,
-  bindings,
+  steps: [{ kind: 'reference', id: story.id, storyRef: story.id, bindings }],
 });
 
-function compileTrade(model: DomainModelDocument, set: StorySet) {
-  model.stories = migrateStorySet(set);
+function compileTrade(model: DomainModelDocument) {
   const delivery = buildDelivery(model);
   return (id: string) => {
     const projection = projectAcceptanceTests(
@@ -434,54 +455,67 @@ function compileTrade(model: DomainModelDocument, set: StorySet) {
 }
 
 function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
-  const { model, set, ref, issue, register, direct, demand, fulfill, remedy } =
+  const { model, ref, issue, register, direct, demand, fulfill, remedy } =
     tradeModel('purchase');
-  const sourcing: FulfillmentStory = {
-    type: 'fulfillment_story',
+  const sourcing = {
+    type: 'story',
     contextRef: ref('context.sourcing'),
     id: 'sourcing',
     title: '询价报价',
     inputs: { item: ref('thing.product') },
-    steps: [
-      issue('ask', '询价', 'role.inquirer', 'rfp.inquiry', start, {
-        uses: { item: 'input.item' },
-        values: { expired_at: due, quantity: 1 },
-      }),
-      issue('initial', '单件报价', 'role.quoter', 'proposal.quote', start, {
-        basedOn: ['ask'],
-        values: { expired_at: due, unit_price_minor: 1500 },
-      }),
-      issue('revise', '追加询价', 'role.inquirer', 'rfp.revised', start, {
-        basedOn: ['initial'],
-        values: { expired_at: due, quantity: 4 },
-      }),
-      issue('offer', '批量报价', 'role.quoter', 'proposal.revised', start, {
-        basedOn: ['revise'],
-        values: { expired_at: due, unit_price_minor: 1200 },
-      }),
+    scenes: [
+      {
+        id: 'main',
+        title: '询价报价',
+        steps: [
+          issue('ask', '询价', 'role.inquirer', 'rfp.inquiry', start, {
+            uses: { item: 'input.item' },
+            values: { expired_at: due, quantity: 1 },
+          }),
+          issue('initial', '单件报价', 'role.quoter', 'proposal.quote', start, {
+            basedOn: ['ask'],
+            values: { expired_at: due, unit_price_minor: 1500 },
+          }),
+          issue('revise', '追加询价', 'role.inquirer', 'rfp.revised', start, {
+            basedOn: ['initial'],
+            values: { expired_at: due, quantity: 4 },
+          }),
+          issue('offer', '批量报价', 'role.quoter', 'proposal.revised', start, {
+            basedOn: ['revise'],
+            values: { expired_at: due, unit_price_minor: 1200 },
+          }),
+        ],
+      },
     ],
-  };
-  const accept: FulfillmentStory = {
-    type: 'fulfillment_story',
+  } satisfies Story;
+  const accept: Story = {
+    type: 'story',
     contextRef: ref('context.purchase'),
     id: 'accept',
     title: '接受报价',
     inputs: {
-      quote: sourcing.steps.find(({ id }) => id === basis)!.evidenceRef,
+      quote: sourcing.scenes[0]!.steps.find(({ id }) => id === basis)!
+        .objectRef,
     },
-    steps: [
-      issue('sign', '按报价签署', signer, 'contract.purchase', start, {
-        basedOn: ['input.quote'],
-        values: { quantity: 4, unit_price_minor: 1200 },
-      }),
+    scenes: [
+      {
+        id: 'main',
+        title: '接受报价',
+        steps: [
+          issue('sign', '按报价签署', signer, 'contract.purchase', start, {
+            basedOn: ['input.quote'],
+            values: { quantity: 4, unit_price_minor: 1200 },
+          }),
+        ],
+      },
     ],
   };
-  set.fulfillmentStories.push(sourcing, accept);
+  model.stories.push(sourcing, accept);
   const item = { item: 'register#item' };
   const obligation = { obligation: 'demand#request' };
-  set.businessStories.push(
+  model.stories.push(
     {
-      type: 'business_story',
+      type: 'story',
       id: 'quoted-order',
       title: '询价后签约并按期交货',
       provenance: 'simulation',
@@ -495,7 +529,7 @@ function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
       ],
     },
     {
-      type: 'business_story',
+      type: 'story',
       id: 'direct-order',
       title: '直接采购后供货方违约赔付',
       provenance: 'simulation',
@@ -508,7 +542,7 @@ function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
       ],
     },
   );
-  return { model, set, ref };
+  return { model, ref };
 }
 
 it.each([
@@ -516,8 +550,7 @@ it.each([
   ['追加询价后不能按首轮报价签约', 'role.inquirer', 'initial'],
   ['报价方不能接受自己的报价', 'role.quoter', 'offer'],
 ])('商品采购：%s', (_, signer, basis) => {
-  const { model, set } = purchaseModel(signer, basis);
-  model.stories = migrateStorySet(set);
+  const { model } = purchaseModel(signer, basis);
   expect(strictValidateDomainModel(model).issues).toContainEqual(
     expect.objectContaining({
       objectId: 'accept',
@@ -528,8 +561,8 @@ it.each([
 });
 
 it('商品采购：接受有效报价和直接签约走不同入口，履约与违约追索都绑定本单', () => {
-  const { model, set, ref } = purchaseModel();
-  const compile = compileTrade(model, set);
+  const { model, ref } = purchaseModel();
+  const compile = compileTrade(model);
   const quoted = compile('quoted-order');
   const [product, inquiry, initial, revised, quote, signed, delivery] =
     quoted.filter(({ route }) => route.method === 'POST');
@@ -584,7 +617,6 @@ it('商品采购：接受有效报价和直接签约走不同入口，履约与�
 it('设备租赁：占用后不可再出租，按时归还或逾期归还并补偿后重新可租', () => {
   const {
     model,
-    set,
     ref,
     register,
     direct,
@@ -594,76 +626,93 @@ it('设备租赁：占用后不可再出租，按时归还或逾期归还并补�
     inventory,
     asset,
   } = tradeModel('rental');
-  const rent: DomainStory = {
+  const rent: Story = {
     ...inventory,
     id: 'rent',
     title: '交付设备',
-    inputs: { item: asset.entityRef, lease: ref('contract.rental') },
-    steps: [
+    inputs: { item: asset.objectRef, lease: ref('contract.rental') },
+    scenes: [
       {
-        ...asset,
-        id: 'out',
-        operation: 'update',
-        activity: '出租',
-        targetRef: 'input.item',
-        uses: { lease: 'input.lease' },
-        values: { status: 'rented' },
-      },
-      {
-        ...asset,
-        id: 'again',
-        operation: 'update',
-        activity: '拒绝重复出租',
-        targetRef: 'input.item',
-        values: { status: 'rented' },
-        expect: { '$.status': 409, '$.failedRuleRef': 'rule.available' },
-      },
-      {
-        ...asset,
-        id: 'check',
-        operation: 'read',
-        activity: '核实占用',
-        targetRef: 'input.item',
-        scope: 'authorized',
-        expect: { status: 'rented' },
+        id: 'main',
+        title: '交付设备',
+        steps: [
+          {
+            ...asset,
+            id: 'out',
+            kind: 'operation',
+            operation: { action: 'update', mode: 'partial' },
+            activity: '出租',
+            targetRef: 'input.item',
+            uses: { lease: 'input.lease' },
+            values: { status: 'rented' },
+          },
+          {
+            ...asset,
+            id: 'again',
+            kind: 'operation',
+            operation: { action: 'update', mode: 'partial' },
+            activity: '拒绝重复出租',
+            targetRef: 'input.item',
+            values: { status: 'rented' },
+            expect: { '$.status': 409, '$.failedRuleRef': 'rule.available' },
+          },
+          {
+            ...asset,
+            id: 'check',
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            activity: '核实占用',
+            targetRef: 'input.item',
+            scope: 'authorized',
+            expect: { status: 'rented' },
+          },
+        ],
       },
     ],
   };
-  set.domainStories.push(rent);
+  model.stories.push(rent);
   for (const close of [fulfill, remedy]) {
     const overdue = close === remedy;
-    const release: DomainStory = {
+    const release: Story = {
       ...inventory,
       id: `release-${close.id}`,
       title: '设备重新可租',
       inputs: {
-        item: asset.entityRef,
+        item: asset.objectRef,
         proof: ref(overdue ? 'confirmation.penalty' : 'confirmation.return'),
       },
-      steps: [
+      scenes: [
         {
-          ...asset,
-          id: 'release',
-          operation: 'update',
-          activity: '凭归还确认入库',
-          targetRef: 'input.item',
-          uses: { proof: 'input.proof' },
-          values: { status: 'available' },
-        },
-        {
-          ...asset,
-          id: 'check',
-          operation: 'read',
-          activity: '核实可租',
-          targetRef: 'input.item',
-          scope: 'authorized',
-          expect: { status: 'available' },
+          id: 'main',
+          title: '设备重新可租',
+          steps: [
+            {
+              ...asset,
+              id: 'release',
+              kind: 'operation',
+              operation: { action: 'update', mode: 'partial' },
+              activity: '凭归还确认入库',
+              targetRef: 'input.item',
+              uses: { proof: 'input.proof' },
+              values: { status: 'available' },
+            },
+            {
+              ...asset,
+              id: 'check',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              activity: '核实可租',
+              targetRef: 'input.item',
+              scope: 'authorized',
+              expect: { status: 'available' },
+            },
+          ],
         },
       ],
     };
-    set.domainStories.push(release);
-    set.businessStories.push({
-      type: 'business_story',
+    model.stories.push(release);
+    model.stories.push({
+      type: 'story',
       id: overdue ? 'late-return' : 'on-time',
       title: overdue ? '逾期补偿后归还' : '按期归还',
       provenance: 'simulation',
@@ -681,7 +730,7 @@ it('设备租赁：占用后不可再出租，按时归还或逾期归还并补�
       ],
     });
   }
-  const compile = compileTrade(model, set);
+  const compile = compileTrade(model);
   for (const id of ['on-time', 'late-return']) {
     const steps = compile(id);
     const writes = steps.filter(({ route }) => route.method === 'POST');

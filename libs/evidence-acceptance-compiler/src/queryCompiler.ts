@@ -135,7 +135,7 @@ function prefixOf(
   }
   return { steps, domainSeeds: [...seeds.values()], sources };
 }
-export function compileReadStories(
+export function compileQueryPrograms(
   model: DomainModelDocument,
   plans: readonly StoryExecutionPlan[],
   routes: readonly DeliveryRoute[],

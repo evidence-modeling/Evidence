@@ -6,10 +6,7 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import { applyStoryCatalog } from '@evidence/model-core';
-import {
-  storyExecutionIndex,
-  createProcurementModel,
-} from '@evidence/model-core/testing';
+import { createProcurementModel } from '@evidence/model-core/testing';
 import { compileSource, type CompileScope } from './index.js';
 
 const empty = createEmptyDomainModel();
@@ -157,8 +154,7 @@ ChangeStep(Step(flow,"start"),{text:"买方确认两件。"})`,
     plan: { affectedFlows: expect.arrayContaining(stories.map((s) => s.id)) },
   });
   if (edit.status === 'ready')
-    for (const id of storyExecutionIndex(model).generated)
-      expect(edit.plan.affectedFlows).not.toContain(id);
+    expect(edit.plan.affectedFlows).toHaveLength(stories.length);
 });
 
 it('keeps a resource and its dependent evidence in one authored scene', () => {

@@ -273,7 +273,7 @@ it('keeps reused aggregate IDs, fixture sources and delegated calls specific to 
     expect(fact(preflight)).toEqual({
       origin: expect.objectContaining({
         kind: 'fixture',
-        journeyId: journey.id,
+        rootStoryId: journey.id,
       }),
       value: journey.domainSeeds[0]!.values,
     });
@@ -281,7 +281,7 @@ it('keeps reused aggregate IDs, fixture sources and delegated calls specific to 
       (step) => step.provenance.sourceKind === 'delegated' && step.generatedId,
     )!;
     expect(fact(delegated).origin.callStack?.length).toBeGreaterThan(0);
-    expect(fact(delegated).origin.journeyId).toBe(journey.id);
+    expect(fact(delegated).origin.rootStoryId).toBe(journey.id);
     expect(fact(delegated).value.id).toBe(delegated.generatedId);
     const advertised = delivery.routes
       .find((route) => route.id === delegated.route.id)!

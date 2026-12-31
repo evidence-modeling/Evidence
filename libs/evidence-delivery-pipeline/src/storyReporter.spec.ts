@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import type { BusinessStoryProjection } from '@evidence/model-core';
+import type { StoryProjection } from '@evidence/model-core';
 import { renderStoryReport } from './storyReporter.js';
 import type { StoryReport } from './storyReferences.js';
 
-const stories: BusinessStoryProjection[] = [
+const stories: StoryProjection[] = [
   {
     source: 'authored',
     prefixProgress: { compiledCount: 2, totalCount: 2 },

@@ -92,7 +92,7 @@ const use = {
   instanceId: nonempty.optional(),
   storyId: nonempty,
   stepId: nonempty,
-  businessStoryId: nonempty.optional(),
+  rootStoryId: nonempty.optional(),
   sceneId: nonempty.optional(),
   actorRef: nonempty,
   actorSlot: z.enum(['primary', 'foreign']).optional(),

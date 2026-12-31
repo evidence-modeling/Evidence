@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance';
 import { buildDelivery, buildDeliveryRoutes } from '@evidence/api';
 import { authoredStories } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
+import { issuanceFacts } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { runNativeSensors } from './nativeSensors.js';
@@ -406,7 +406,7 @@ function onboarding() {
 
 it('compiles quote, subscription and late-activation refund stories from basedOn alone', async () => {
   const document = onboarding();
-  const { issueStories } = storyExecutionIndex(document);
+  const issueStories = issuanceFacts(document);
   for (const { steps } of issueStories) {
     expect(
       steps.every(({ pathParameters }) => pathParameters === undefined),

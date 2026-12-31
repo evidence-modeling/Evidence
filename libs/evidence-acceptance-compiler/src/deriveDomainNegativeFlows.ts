@@ -24,7 +24,7 @@ import {
   type FixedDerivedNegativeRule,
 } from './negativeContracts.js';
 import type { AcceptanceFlow, AcceptanceStep } from './types.js';
-import type { CompiledDomainStory } from './domainStoryCompiler.js';
+import type { CompiledResourceProgram } from './resourceCompiler.js';
 
 type DomainNegativeRule =
   | FixedDerivedNegativeRule
@@ -61,7 +61,7 @@ function rejectionStep(
  * counterexamples that the actual domain rules reject. */
 export function deriveDomainNegativeFlows(
   model: DomainModelDocument,
-  compiled: CompiledDomainStory[],
+  compiled: CompiledResourceProgram[],
   auth: boolean,
   ownershipRejectionStatus: OwnershipRejectionStatus,
   includeDerived = true,

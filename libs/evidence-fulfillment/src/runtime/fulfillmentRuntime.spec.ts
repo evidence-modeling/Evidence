@@ -1,14 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import {
-  assertValidDomainModel,
-  migrateExecutionStories,
-} from '@evidence/model-core';
+import { assertValidDomainModel } from '@evidence/model-core';
 import type { RuleAST } from '@evidence/schema';
 import {
   createCapabilityModel,
   createPaymentStory,
   createProcurementModel,
   fixtureRuleOfKind,
+  issueScene,
 } from '@evidence/model-core/testing';
 import type { CapabilityProvider } from './types.js';
 import { createFulfillmentRuntime } from './fulfillmentRuntime.js';
@@ -427,12 +425,13 @@ it('isolates forks, processes deadline and receipt events, and exports replayabl
   ).toBe(true);
   const draft = runtime.exportStoryDraft('测试');
   expect(draft.kind).toBe('primary');
-  expect(draft.steps).toHaveLength(3);
-  expect(draft.steps[2]?.basedOn).toEqual(['fact-2']);
+  const { steps } = issueScene(draft);
+  expect(steps).toHaveLength(3);
+  expect(steps[2]?.basedOn).toEqual(['fact-2']);
   expect(independent.exportStoryDraft('继续履约').kind).toBe('primary');
   assertValidDomainModel({
     ...document,
-    stories: migrateExecutionStories(document, { stories: [draft] }),
+    stories: [draft],
   });
 });
 

@@ -9,7 +9,7 @@ import type {
 import {
   storyPlanTarget,
   storyStepInstanceId,
-  type BusinessStoryStepContext,
+  type StoryOperationContext,
   type StoryExecutionPlan,
   type StoryExecutionRow,
 } from '@evidence/model-core';
@@ -31,7 +31,7 @@ export function sceneCounterexamples(
   roots: ReadonlyMap<string, string>,
   parents: ReadonlyMap<string, string>,
   routeOf: (
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
   ) => AcceptanceStep['route'] | undefined,
 ) {
   const byRef = new Map(plan.rows.map((row) => [row.ref, row]));
@@ -175,7 +175,7 @@ export function sceneCounterexamples(
     },
     probe(
       ref: string,
-      context: BusinessStoryStepContext,
+      context: StoryOperationContext,
       command: DispatchCommand,
       runtime: FulfillmentRuntime,
       delivery: DeliverySource,

@@ -1,7 +1,7 @@
 import {
   canonicalStepRef,
   type DomainModelDocument,
-  type DomainStoryAST,
+  type IssuanceProgram,
 } from '@evidence/schema';
 import {
   issuanceFacts,
@@ -31,7 +31,7 @@ export interface StoryDriftItem {
 }
 
 type Report = (
-  story: Pick<DomainStoryAST, 'id' | 'title'>,
+  story: Pick<IssuanceProgram, 'id' | 'title'>,
   stepId: string | undefined,
   reason: StoryDriftReason,
   summary: string,
@@ -139,7 +139,7 @@ function scanRemovedReferences(
 
 function scanChangedAnchors(
   model: DomainModelDocument,
-  issueStories: readonly DomainStoryAST[],
+  issueStories: readonly IssuanceProgram[],
   before: DomainModelDocument,
   report: Report,
 ) {
@@ -252,7 +252,7 @@ export function detectStoryDrift(
   );
   const diagnostics = (model: DomainModelDocument) => {
     const issues = storyDiagnostics(model);
-    let issueStories: DomainStoryAST[];
+    let issueStories: IssuanceProgram[];
     try {
       issueStories = issuanceFacts(model);
     } catch (error) {

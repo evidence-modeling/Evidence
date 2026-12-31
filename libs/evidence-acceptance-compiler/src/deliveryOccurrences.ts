@@ -6,7 +6,7 @@ import type {
 } from '@evidence/api/delivery';
 import {
   indexStoryFlowSteps,
-  readStoryRoute,
+  queryRoute,
   storyStepLocation,
   storyLocationKey,
   uniqueMatch,
@@ -205,7 +205,7 @@ function buildIndex(input: DeliveryOccurrenceInput) {
   ): DeliveryStoryCall => ({
     flow,
     step,
-    location: storyStepLocation(snapshot, flow.storyId, step, flow.journey),
+    location: storyStepLocation(snapshot, flow.storyId, step),
   });
   let calls: DeliveryStoryCall[] | undefined;
   let callsByRoute: ReadonlyMap<string, DeliveryStoryCall[]> | undefined;
@@ -264,7 +264,7 @@ function buildIndex(input: DeliveryOccurrenceInput) {
     readCalls() {
       return [...readBindings.values()].flatMap((matches) => {
         const binding = uniqueMatch(matches);
-        const route = binding && readStoryRoute(binding, routes);
+        const route = binding && queryRoute(binding, routes);
         if (!binding || !route) return [];
         const { storyId, stepId, ref } = binding;
         return [
@@ -509,8 +509,8 @@ export function resolveDeliveryOccurrence(
         provenance.sourceKind !== step.origin ||
         (step.occurrenceId !== undefined &&
           step.occurrenceId !== `${storyId}/${step.ref}`) ||
-        provenance.journeyId !==
-          (flow?.journey || step.occurrenceId ? storyId : undefined) ||
+        provenance.rootStoryId !==
+          (flow?.composed || step.occurrenceId ? storyId : undefined) ||
         provenance.prerequisiteAlias !== step.prerequisiteAlias ||
         !equalJsonData(provenance.callStack, step.callStack)
       : provenance.kind !== 'aggregate' ||

@@ -11,9 +11,9 @@ import {
 import {
   equalJsonData,
   expectedStoryRejectionStatus,
-  type AggregateStory,
+  type ResourceProgram,
   type DomainModelDocument,
-  type DomainStoryStep,
+  type ResourceOperation,
 } from '@evidence/schema';
 import { fieldFor } from '../delivery/fieldOrigin.js';
 import { StoryExecutionGap } from './offlineStorySession.js';
@@ -41,7 +41,7 @@ type Collection = {
 };
 
 export interface AggregateRehearsalEvent {
-  step: DomainStoryStep;
+  step: ResourceOperation;
   command?: AggregateCommand;
   result:
     | Extract<AggregateResult, { ok: true }>
@@ -64,9 +64,9 @@ export interface AggregateRehearsalEvent {
 /** Resolve references once for OpenAPI examples, HTTP compilation and negative replay. */
 export function rehearseAggregate(
   model: DomainModelDocument,
-  story: AggregateStory,
+  story: ResourceProgram,
   creationIds?: ReadonlyMap<string, string>,
-  canRead?: (step: DomainStoryStep) => boolean,
+  canRead?: (step: ResourceOperation) => boolean,
   observeRules?: (
     storyId: string,
     ref: string,

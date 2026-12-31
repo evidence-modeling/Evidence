@@ -1789,9 +1789,6 @@
               "flowId": {
                 "$ref": "#/$defs/__schema0"
               },
-              "journeyId": {
-                "$ref": "#/$defs/__schema0"
-              },
               "location": {
                 "$ref": "#/$defs/__schema21"
               },
@@ -2186,7 +2183,7 @@
             "delegated"
           ]
         },
-        "journeyId": {
+        "rootStoryId": {
           "$ref": "#/$defs/__schema0"
         },
         "prerequisiteAlias": {

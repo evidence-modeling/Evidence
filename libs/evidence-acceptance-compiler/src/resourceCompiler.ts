@@ -7,7 +7,7 @@ import {
 import {
   canonicalStepRef,
   equalJsonData,
-  type AggregateStory,
+  type ResourceProgram,
   type DomainModelDocument,
 } from '@evidence/schema';
 import {
@@ -125,9 +125,9 @@ export function hasStrongDomainETag(
   );
 }
 
-export function compileDomainStory(
+export function compileResourceProgram(
   model: DomainModelDocument,
-  story: AggregateStory,
+  story: ResourceProgram,
   routes: readonly DeliveryRoute[],
   schemaOf: (key: string) => string | undefined,
   observeRules?: RuleObserver,
@@ -142,7 +142,7 @@ export function compileDomainStory(
         ),
     ]),
   );
-  const canRead = (step: AggregateStory['steps'][number]) => {
+  const canRead = (step: ResourceProgram['steps'][number]) => {
     const route = selected.get(step.id)!;
     return (
       !route.allowedPartyRoleRefs.length ||
@@ -269,19 +269,19 @@ export function compileDomainStory(
   };
   return { story, flow, trace, canRead };
 }
-export interface CompiledDomainStory {
-  story: AggregateStory;
+export interface CompiledResourceProgram {
+  story: ResourceProgram;
   flow: AcceptanceFlow;
   trace: AggregateRehearsalEvent[];
-  canRead: (step: AggregateStory['steps'][number]) => boolean;
+  canRead: (step: ResourceProgram['steps'][number]) => boolean;
 }
 
 /** In a journey the created IDs replace matching fixture identities. Keep the
  * original concrete URI so a scoped business run can use its own seed data. */
-export function prependDomainStories(
+export function prependResourcePrograms(
   model: DomainModelDocument,
   flow: AcceptanceFlow,
-  prerequisites: CompiledDomainStory[],
+  prerequisites: CompiledResourceProgram[],
   examples: Map<string, CompiledExample>,
 ) {
   const prefix = prerequisites.flatMap(({ flow }) =>

@@ -1,10 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import {
-  catalogIds,
-  createCatalogModel,
-  storySources,
-} from '@evidence/model-core/testing';
-import { migrateStorySet } from '@evidence/model-core';
+import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { createAggregateRuntime, rehearseStory } from '../index.js';
 
 const { publisher, chapter, admin, ops, context } = catalogIds;
@@ -155,49 +150,68 @@ it('does not promote a writer to a reader, infer ownership from role, or conflat
 
 it('filters each replayed row, denies missing trusted context and keeps host grants simulation-only', () => {
   const model = membershipModel();
-  const set = storySources(model);
   const inputs = { book: publisher, access: publisher, text: chapter };
   const common = {
     actorRef: ops,
     activity: '阅读',
-    entityRef: chapter,
+    kind: 'operation',
+    objectRef: chapter,
     scope: 'authorized',
     entitlementRef: 'input.access',
   } as const;
-  set.domainStories.push({
-    type: 'domain_story',
+  model.stories.push({
+    type: 'story',
     id: 'browse',
     title: '阅读',
     contextRef: context,
     rootEntityRef: publisher,
     inputs,
-    steps: [
-      { ...common, id: 'list', operation: 'list', parentRef: 'input.book' },
-      { ...common, id: 'read', operation: 'read', targetRef: 'input.text' },
+    scenes: [
+      {
+        id: 'main',
+        title: '阅读',
+        steps: [
+          {
+            ...common,
+            id: 'list',
+            operation: { action: 'read', cardinality: 'many' },
+            parentRef: 'input.book',
+          },
+          {
+            ...common,
+            id: 'read',
+            operation: { action: 'read', cardinality: 'one' },
+            targetRef: 'input.text',
+          },
+        ],
+      },
     ],
   });
-  set.businessStories.push({
-    type: 'business_story',
+  model.stories.push({
+    type: 'story',
     id: 'review',
     title: '试阅',
     provenance: 'simulation',
     inputs,
     scenes: [
       {
-        kind: 'domain',
-        title: '阅读',
         id: 'view',
-        sectionId: 'view',
-        storyRef: 'browse',
-        bindings: {
-          book: 'input.book',
-          access: 'input.access',
-          text: 'input.text',
-        },
+        title: '阅读',
+        steps: [
+          {
+            kind: 'reference',
+            id: 'view',
+            storyRef: 'browse',
+            bindings: {
+              book: 'input.book',
+              access: 'input.access',
+              text: 'input.text',
+            },
+          },
+        ],
       },
     ],
   });
-  model.stories = migrateStorySet(set);
   const options = {
     storyId: 'browse',
     asOf,

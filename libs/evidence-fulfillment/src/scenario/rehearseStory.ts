@@ -3,8 +3,8 @@ import {
   simulationRefs,
   storyExecutionPlan,
   type StoryExecutionPlan,
-  type BusinessStoryStepContext,
-  type BusinessStoryStepResult,
+  type StoryOperationContext,
+  type StoryOperationResult,
 } from '@evidence/model-core';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import type { FulfillmentRuntime } from '../runtime/types.js';
@@ -32,8 +32,8 @@ export interface StoryRehearsalOptions extends OfflineStoryOptions {
   onGraphStep?: (run: ReturnType<typeof evaluateGraphScenario>[number]) => void;
   /** Observe the fully materialized orchestration step during acceptance compilation. */
   onStep?: (
-    context: BusinessStoryStepContext,
-    result: BusinessStoryStepResult['result'],
+    context: StoryOperationContext,
+    result: StoryOperationResult['result'],
     observation: {
       storyId: string;
       issue?: OfflineIssue;
@@ -48,7 +48,7 @@ export interface StoryRehearsalGap {
   sceneId?: string;
   stepId?: string;
 }
-export interface StoryRehearsalResult extends BusinessStoryStepResult {
+export interface StoryRehearsalResult extends StoryOperationResult {
   provenance?: 'simulation';
 }
 export interface StoryRehearsal {
@@ -98,7 +98,7 @@ export function rehearsePlan(
   options: StoryRehearsalOptions & { simulatedRefs?: ReadonlySet<string> },
   execution: StoryExecutionPlan | undefined,
   observe?: (
-    context: BusinessStoryStepContext,
+    context: StoryOperationContext,
     effects: OfflineStepEffects,
     issue?: OfflineIssue,
   ) => void,
@@ -129,7 +129,7 @@ export function rehearsePlan(
     return result;
   }
   let graphLocations: Map<string, StoryRehearsal['steps'][number]> | undefined;
-  const cursor: { context?: BusinessStoryStepContext } = {};
+  const cursor: { context?: StoryOperationContext } = {};
   let executing = false;
   try {
     const graph = execution.route === 'graph';
@@ -199,12 +199,12 @@ export function rehearsePlan(
     if (simulatedStory) result.provenance = 'simulation';
     session.loadSeeds();
     options.onPrepared?.(available.options.inputs, session.fulfillment);
-    const handle = (context: BusinessStoryStepContext) => {
+    const handle = (context: StoryOperationContext) => {
       cursor.context = context;
       const effects: OfflineStepEffects = {};
       const ref = `${context.scene.id}#${context.step.id}`;
       const issue = available.issues.get(ref);
-      let value: BusinessStoryStepResult['result'];
+      let value: StoryOperationResult['result'];
       try {
         value = session.handle(context, effects);
       } finally {
@@ -347,7 +347,7 @@ function graphReplay(
   const { through } = options;
   if (story.composition?.status === 'NEEDS_REBIND')
     throw new StoryExecutionGap(
-      'unavailable_journey',
+      'unavailable_composition',
       '故事需要重新绑定后才能演练。',
     );
   if (story.composition?.prerequisites?.length) {

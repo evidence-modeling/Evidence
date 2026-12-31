@@ -160,7 +160,7 @@ function projectStoryInternal(
       storyId: test.storyId,
       stepRef: test.id,
       sourceKind: test.origin,
-      journeyId: story.journey ? story.storyId : undefined,
+      rootStoryId: story.composed ? story.storyId : undefined,
       prerequisiteAlias: test.prerequisiteAlias,
       callStack: test.callStack,
     };

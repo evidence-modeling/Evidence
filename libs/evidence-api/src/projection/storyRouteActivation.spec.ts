@@ -46,7 +46,7 @@ it('keeps both caller identities on a route shared by two calls to the same stor
   expect(
     route?.operationUses
       ?.filter((use) => use.origin === 'explicit')
-      .map((use) => [use.businessStoryId, use.sceneId, use.storyId]),
+      .map((use) => [use.rootStoryId, use.sceneId, use.storyId]),
   ).toEqual([
     ['twice', 'first', source!.id],
     ['twice', 'second', source!.id],
@@ -132,7 +132,7 @@ it('keeps nested local, canonical and input-based HTTP targets in the selected i
   expect(diagnostics).toEqual([]);
   const actual = effectiveRoutes
     .flatMap((r) => r.operationUses ?? [])
-    .filter((u) => u.businessStoryId === 'twice');
+    .filter((u) => u.rootStoryId === 'twice');
   for (const call of ['first', 'second']) {
     const targetRef = `twice/${call}.write#new`;
     expect(actual.filter((u) => u.sceneId === `${call}.show`)).toMatchObject([

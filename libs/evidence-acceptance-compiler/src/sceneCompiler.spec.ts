@@ -1,18 +1,18 @@
 import { expect, it } from 'vitest';
-import type { StoryExecutionInputs } from './businessStoryCompiler.js';
+import type { StoryExecutionInputs } from './sceneCompiler.js';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { buildDelivery } from '@evidence/api';
-import { applyStoryCatalog, migrateStorySet } from '@evidence/model-core';
+import { applyStoryCatalog } from '@evidence/model-core';
 import {
-  storySources,
   catalogIds,
   createCatalogModel,
   fixtureRuleOfKind,
+  issueScene,
 } from '@evidence/model-core/testing';
 import type {
-  BusinessStory,
   DomainModelDocument,
-  DomainStory,
+  Story,
+  StoryContent,
 } from '@evidence/schema';
 import {
   buildAcceptancePlan,
@@ -22,42 +22,51 @@ import { projectAcceptanceTests } from './projectSuite.js';
 import { acceptanceReviewOf } from './negativeDefenses.js';
 
 const { publisher, admin, ops, context } = catalogIds;
-const story: BusinessStory = {
-  type: 'business_story',
+const story: Omit<Story, 'scenes'> = {
+  type: 'story',
   id: 'release-order',
   title: '发行与订阅',
   inputs: {},
   provenance: 'record',
-  scenes: [],
 };
 const publish = {
   id: 'catalog',
-  kind: 'domain' as const,
-  sectionId: 'launch',
+  kind: 'reference' as const,
   storyRef: 'publish',
-  title: '发行',
   bindings: {},
 };
-const inspect: DomainStory = {
-  type: 'domain_story',
+const launch = (...steps: StoryContent[]) => ({
+  id: 'launch',
+  title: '发行',
+  steps,
+});
+const inspect = {
+  type: 'story',
   id: 'inspect',
   title: '查阅发行状态',
   contextRef: context,
   rootEntityRef: publisher,
   inputs: { book: publisher },
-  steps: [
+  scenes: [
     {
-      operation: 'read',
-      id: 'lookup',
-      activity: '查看',
-      actorRef: admin,
-      scope: 'authorized',
-      entityRef: publisher,
-      targetRef: 'input.book',
-      expect: { status: 'published' },
+      id: 'main',
+      title: '查阅发行状态',
+      steps: [
+        {
+          kind: 'operation',
+          operation: { action: 'read', cardinality: 'one' },
+          id: 'lookup',
+          activity: '查看',
+          actorRef: admin,
+          scope: 'authorized',
+          objectRef: publisher,
+          targetRef: 'input.book',
+          expect: { status: 'published' },
+        },
+      ],
     },
   ],
-};
+} satisfies Story;
 function compile(model: DomainModelDocument, id?: string) {
   const delivery = buildDelivery(model);
   const suite = projectAcceptanceTests(
@@ -74,20 +83,22 @@ function compile(model: DomainModelDocument, id?: string) {
 
 it('selects a narrative without emitting an empty HTTP flow', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  set.businessStories.push({
+  model.stories.push({
     ...story,
     scenes: [
       {
-        id: 'opening',
-        sectionId: 'launch',
-        kind: 'narrative',
+        id: 'launch',
         title: '背景',
-        text: '开始发行。',
+        steps: [
+          {
+            id: 'opening',
+            kind: 'narrative',
+            text: '开始发行。',
+          },
+        ],
       },
     ],
   });
-  model.stories = migrateStorySet(set);
   expect(projectAcceptanceTests(model, undefined, story.id).flows).toEqual([]);
 });
 
@@ -177,20 +188,24 @@ it('keeps an overridden payment inside its caller without publishing a second pa
 
 it('checks the write inside a query prerequisite without publishing another root or replaying the query in its rejection', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
   const lookup = {
     ...inspect,
     inputs: {},
     prerequisites: [{ storyId: 'publish', stepId: 'release' }],
-    steps: [
+    scenes: [
       {
-        ...inspect.steps[0]!,
-        targetRef: 'publish#release',
+        id: 'main',
+        title: inspect.title,
+        steps: [
+          {
+            ...inspect.scenes[0]!.steps[0]!,
+            targetRef: 'publish#release',
+          },
+        ],
       },
     ],
   };
-  set.domainStories.push(lookup);
-  model.stories = migrateStorySet(set);
+  model.stories.push(lookup);
   const rule = fixtureRuleOfKind(
     model.rules.find(({ id }) => id === 'has-content'),
     'invariant',
@@ -229,22 +244,23 @@ it('checks the write inside a query prerequisite without publishing another root
 
 it('binds the first of two live roots by scene and checks its observed state', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  set.domainStories.push(structuredClone(inspect));
-  set.businessStories.push({
+  const inspection = structuredClone(inspect);
+  model.stories.push(inspection);
+  model.stories.push({
     ...story,
     scenes: [
-      publish,
-      { ...publish, id: 'another' },
-      {
-        ...publish,
-        id: 'check',
-        storyRef: 'inspect',
-        bindings: { book: 'catalog#new' },
-      },
+      launch(
+        publish,
+        { ...publish, id: 'another' },
+        {
+          ...publish,
+          id: 'check',
+          storyRef: 'inspect',
+          bindings: { book: 'catalog#new' },
+        },
+      ),
     ],
   });
-  model.stories = migrateStorySet(set);
   const { flows } = compile(model, story.id);
   expect(flows.map((flow) => flow.id)).toEqual([story.id]);
   const actual = flows[0]!.steps.filter((step) => !step.provenance?.purpose);
@@ -256,8 +272,7 @@ it('binds the first of two live roots by scene and checks its observed state', (
     Object.keys(released!.captures),
   );
   expect(check.assertions).toMatchObject({ '$["status"]': 'published' });
-  set.domainStories.at(-1)!.steps[0]!.expect = { status: 'revoked' };
-  model.stories = migrateStorySet(set);
+  inspection.scenes[0]!.steps[0]!.expect = { status: 'revoked' };
   expect(() => projectAcceptanceTests(model, undefined, story.id)).toThrow(
     /lookup.*不一致/,
   );
@@ -388,16 +403,18 @@ it('rewinds only the selected nested release and uses its own earlier aggregate 
 
 it('reports missing business fixtures and binds a supplied input to the HTTP path', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  set.domainStories.push(structuredClone(inspect));
-  set.businessStories.push({
+  model.stories.push(structuredClone(inspect));
+  model.stories.push({
     ...story,
     inputs: { current: publisher },
     scenes: [
-      { ...publish, storyRef: 'inspect', bindings: { book: 'input.current' } },
+      launch({
+        ...publish,
+        storyRef: 'inspect',
+        bindings: { book: 'input.current' },
+      }),
     ],
   });
-  model.stories = migrateStorySet(set);
   const absent = compile(model, story.id);
   expect(absent.incompleteStories[0]?.steps[0]?.ownGaps[0]).toMatchObject({
     kind: 'missing_required_input',
@@ -427,30 +444,39 @@ it('reports missing business fixtures and binds a supplied input to the HTTP pat
 
 it('uses the bound seed and its own strong validator for a rejection before the first write', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  set.domainStories.push({
+  model.stories.push({
     ...inspect,
     id: 'review',
-    steps: [
+    scenes: [
       {
-        id: 'mark',
-        operation: 'update',
-        actorRef: admin,
-        activity: '修改出版状态',
-        entityRef: publisher,
-        targetRef: 'input.book',
-        values: { status: 'review' },
+        id: 'main',
+        title: inspect.title,
+        steps: [
+          {
+            id: 'mark',
+            kind: 'operation',
+            operation: { action: 'update', mode: 'partial' },
+            actorRef: admin,
+            activity: '修改出版状态',
+            objectRef: publisher,
+            targetRef: 'input.book',
+            values: { status: 'review' },
+          },
+        ],
       },
     ],
   });
-  set.businessStories.push({
+  model.stories.push({
     ...story,
     inputs: { edition: publisher },
     scenes: [
-      { ...publish, storyRef: 'review', bindings: { book: 'input.edition' } },
+      launch({
+        ...publish,
+        storyRef: 'review',
+        bindings: { book: 'input.edition' },
+      }),
     ],
   });
-  model.stories = migrateStorySet(set);
   const rule = fixtureRuleOfKind(
     model.rules.find(({ id }) => id === 'has-content'),
     'invariant',
@@ -501,36 +527,40 @@ it('uses the bound seed and its own strong validator for a rejection before the 
 
 it('locates an absent simulated field after a successful scene without shipping a partial flow', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  set.domainStories.push({
+  model.stories.push({
     ...inspect,
     id: 'add-chapter',
     inputs: { book: publisher },
-    steps: [
+    scenes: [
       {
-        operation: 'create',
-        id: 'chapter',
-        activity: '添加章节',
-        actorRef: admin,
-        entityRef: catalogIds.chapter,
-        parentRef: 'input.book',
+        id: 'main',
+        title: inspect.title,
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'create' },
+            id: 'chapter',
+            activity: '添加章节',
+            actorRef: admin,
+            objectRef: catalogIds.chapter,
+            parentRef: 'input.book',
+          },
+        ],
       },
     ],
   });
-  set.businessStories.push({
+  model.stories.push({
     ...story,
     provenance: 'simulation',
     scenes: [
-      publish,
-      {
+      launch(publish, {
         ...publish,
         id: 'append',
         storyRef: 'add-chapter',
         bindings: { book: 'catalog#new' },
-      },
+      }),
     ],
   });
-  model.stories = migrateStorySet(set);
   const suite = compile(model);
   expect(suite.flows.some((flow) => flow.id === story.id)).toBe(false);
   const report = suite.incompleteStories.find(
@@ -555,28 +585,28 @@ it('locates an absent simulated field after a successful scene without shipping 
 
 it('keeps a rejected domain mutation out of the subsequently observed state', () => {
   const model = createCatalogModel();
-  const set = storySources(model);
-  const issue = set.domainStories[0]!;
+  const issue = model.stories[0]!.scenes[0]!;
   const [create, , update] = issue.steps;
+  if (update?.kind !== 'operation') throw Error('Expected a catalog update');
   issue.steps = [
     create!,
     {
-      ...update!,
+      ...update,
       expect: { '$.status': 409, '$.failedRuleRef': 'has-content' },
     },
     {
-      operation: 'read',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
       id: 'verify',
       actorRef: ops,
       activity: '仍未发布',
       scope: 'authorized',
       targetRef: 'new',
-      entityRef: publisher,
+      objectRef: publisher,
       expect: { status: 'draft' },
     },
   ];
-  set.businessStories.push({ ...story, scenes: [publish] });
-  model.stories = migrateStorySet(set);
+  model.stories.push({ ...story, scenes: [launch(publish)] });
   const { flows } = compile(model, story.id);
   const refusal = flows[0]!.steps.find((s) => s.status === 409)!;
   expect(refusal.assertions).toMatchObject({
@@ -602,32 +632,37 @@ it('authorizes against the observed grant, not the expected state or an unrelate
       },
     ],
   });
-  const set = storySources(model);
   const { chapter } = catalogIds;
-  set.domainStories.push({
+  model.stories.push({
     ...inspect,
     id: 'preview',
     inputs: { article: chapter, right: publisher },
-    steps: [
+    scenes: [
       {
-        operation: 'read',
-        id: 'full',
-        actorRef: admin,
-        activity: '凭授权阅读',
-        targetRef: 'input.article',
-        entitlementRef: 'input.right',
-        entityRef: chapter,
-        scope: 'authorized',
-        expect: { title: 'Intro' },
-        deniedActorRefs: [ops],
+        id: 'main',
+        title: inspect.title,
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            id: 'full',
+            actorRef: admin,
+            activity: '凭授权阅读',
+            targetRef: 'input.article',
+            entitlementRef: 'input.right',
+            objectRef: chapter,
+            scope: 'authorized',
+            expect: { title: 'Intro' },
+            deniedActorRefs: [ops],
+          },
+        ],
       },
     ],
   });
-  set.businessStories.push({
+  model.stories.push({
     ...story,
     scenes: [
-      publish,
-      {
+      launch(publish, {
         ...publish,
         storyRef: 'preview',
         id: 'read',
@@ -635,10 +670,9 @@ it('authorizes against the observed grant, not the expected state or an unrelate
           article: 'catalog#add',
           right: 'catalog#new',
         },
-      },
+      }),
     ],
   });
-  model.stories = migrateStorySet(set);
   expect(
     projectAcceptanceTests(model, undefined, story.id).flows[0]?.steps.at(-1)
       ?.status,
@@ -685,8 +719,7 @@ it('authorizes against the observed grant, not the expected state or an unrelate
     status: 403,
     assertions: { '$.code': 'role.forbidden' },
   });
-  set.domainStories[0]!.steps.pop();
-  model.stories = migrateStorySet(set);
+  model.stories[0]!.scenes[0]!.steps.pop();
   expect(() =>
     projectAcceptanceTests(model, undefined, story.id, undefined, {
       authorizeEntitlement: () => true,
@@ -697,23 +730,23 @@ it('authorizes against the observed grant, not the expected state or an unrelate
 it('executes a mixed issuance and query once, in source order, preserving asynchronous result bindings', () => {
   const model = createAcceptanceModel();
   model.stories = model.stories.filter(({ id }) => id === 'payment');
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
-  const request = payment.steps[1]!;
-  const entity = model.entities.find((e) => e.id === request.evidenceRef);
+  const payment = model.stories[0]!;
+  const request = issueScene(payment).steps[1]!;
+  const entity = model.entities.find((e) => e.id === request.objectRef);
   if (entity?.category !== 'evidence') throw new Error('Expected request');
   entity.asyncAcceptance = true;
-  payment.steps.splice(2, 0, {
-    operation: 'read',
+  const check = {
+    kind: 'operation' as const,
+    operation: { action: 'read', cardinality: 'one' } as const,
     id: 'check',
     actorRef: request.actorRef,
     activity: '查询支付',
-    scope: 'authorized',
+    scope: 'authorized' as const,
     targetRef: request.id,
-    evidenceRef: request.evidenceRef,
+    objectRef: request.objectRef,
     expect: { quantity: 10 },
-  });
-  model.stories = migrateStorySet(set);
+  };
+  payment.scenes[0]!.steps.splice(2, 0, check);
   const suite = compile(model);
   expect(
     suite.flows
@@ -735,8 +768,7 @@ it('executes a mixed issuance and query once, in source order, preserving asynch
   expect(steps[2]!.dependencies).toContain(steps[1]!.ref);
   expect(steps[2]!.assertions).toMatchObject({ '$["quantity"]': 10 });
   expect(steps[1]!.asyncPoll?.results[0]?.afterStepRef).toBe(steps[3]!.ref);
-  payment.steps[2]!.expect = { quantity: 20 };
-  model.stories = migrateStorySet(set);
+  check.expect.quantity = 20;
   expect(() => projectAcceptanceTests(model, undefined, payment.id)).toThrow(
     /check.*不一致/,
   );
@@ -753,28 +785,26 @@ function boundPayment() {
     ...catalog.stories,
   ];
   model.manifest.entryContextRefs.push(context);
-  const set = storySources(model);
-  const payment = set.fulfillmentStories[0]!;
+  const payment = model.stories[0]!;
   payment.inputs = { book: publisher };
-  const signed = payment.steps[0]!;
-  if (signed.operation !== 'issue') throw new Error('Expected issue');
+  const signed = issueScene(payment).steps[0]!;
   signed.uses = { book: 'input.book' };
-  set.domainStories[0]!.steps.length = 1;
+  catalog.stories[0]!.scenes[0]!.steps.length = 1;
   const charge = {
     ...publish,
-    kind: 'fulfillment' as const,
     storyRef: payment.id,
     id: 'charge',
     bindings: { book: 'catalog#new' },
   };
-  return { model, set, payment, charge };
+  return { model, payment, charge };
 }
 
 it('runs a bound guard at the selected agreement, not at a later paid state', () => {
-  const { model, set, payment, charge } = boundPayment();
-  const [signed, request, receipt] = payment.steps;
-  if (request?.operation !== 'issue') throw Error('Expected request');
-  payment.steps.push({
+  const { model, payment, charge } = boundPayment();
+  const { steps } = issueScene(payment);
+  const [signed, request, receipt] = steps;
+  if (!request) throw Error('Expected request');
+  steps.push({
     ...request,
     id: 'next-order',
     sequence: 4,
@@ -794,18 +824,17 @@ it('runs a bound guard at the selected agreement, not at a later paid state', ()
     kind: 'precondition',
     label: '前一笔付款',
     description: '超过十件需要前一笔付款凭证',
-    contextRef: payment.contextRef,
-    trigger: { event: 'before_emit', subjectRef: request.evidenceRef },
+    contextRef: payment.contextRef!,
+    trigger: { event: 'before_emit', subjectRef: request.objectRef },
     bindings: {
-      request: { ref: request.evidenceRef },
-      receipts: { ref: receipt!.evidenceRef, cardinality: 'many' },
+      request: { ref: request.objectRef },
+      receipts: { ref: receipt!.objectRef, cardinality: 'many' },
     },
     expression: 'request.quantity <= 10 || size(receipts) > 0',
     resultType: 'bool',
     counterexamples: [example],
   });
-  set.businessStories.push({ ...story, scenes: [publish, charge] });
-  model.stories = migrateStorySet(set);
+  model.stories.push({ ...story, scenes: [launch(publish, charge)] });
   const rejected = compile(model, story.id).flows.find(
     (flow) => flow.counterexample?.counterexampleId === 'unpaid',
   );
@@ -831,39 +860,43 @@ it('runs a bound guard at the selected agreement, not at a later paid state', ()
 });
 
 it('shares the issued evidence and the exact aggregate across system boundaries', () => {
-  const { model, set, payment, charge } = boundPayment();
-  const confirmation = payment.steps[2]!;
-  set.domainStories.push({
+  const { model, payment, charge } = boundPayment();
+  const confirmation = issueScene(payment).steps[2]!;
+  model.stories.push({
     ...inspect,
     id: 'verify-payment',
-    inputs: { book: publisher, receipt: confirmation.evidenceRef },
-    steps: [
+    inputs: { book: publisher, receipt: confirmation.objectRef },
+    scenes: [
       {
-        operation: 'update',
-        id: 'verify',
-        entityRef: publisher,
-        actorRef: admin,
-        targetRef: 'input.book',
-        uses: { payment: 'input.receipt' },
-        activity: '收款后标记',
-        values: { status: 'paid' },
+        id: 'main',
+        title: inspect.title,
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'update', mode: 'partial' },
+            id: 'verify',
+            objectRef: publisher,
+            actorRef: admin,
+            targetRef: 'input.book',
+            uses: { payment: 'input.receipt' },
+            activity: '收款后标记',
+            values: { status: 'paid' },
+          },
+        ],
       },
     ],
   });
-  set.businessStories.push({
+  model.stories.push({
     ...story,
     scenes: [
-      publish,
-      charge,
-      {
+      launch(publish, charge, {
         ...publish,
         storyRef: 'verify-payment',
         id: 'paid',
         bindings: { book: 'catalog#new', receipt: 'charge#confirmed' },
-      },
+      }),
     ],
   });
-  model.stories = migrateStorySet(set);
   const { flows } = compile(model, story.id);
   const steps = flows[0]!.steps.filter((item) => !item.provenance?.purpose);
   expect(steps[1]!.factBindings).toEqual({ book: steps[0]!.ref });
@@ -872,28 +905,35 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
   expect(steps.at(-1)!.assertions).toMatchObject({ '$["status"]': 'paid' });
   // Insert a newer write to the same instance after the receipt. A trial at
   // the receipt must use the old aggregate, but still see the actual payment.
-  set.domainStories.push({
+  model.stories.push({
     ...inspect,
     id: 'audit',
-    steps: [
+    scenes: [
       {
-        operation: 'update',
-        id: 'check',
-        entityRef: publisher,
-        actorRef: admin,
-        targetRef: 'input.book',
-        activity: '核对订单',
-        values: { status: 'audited' },
+        id: 'main',
+        title: inspect.title,
+        steps: [
+          {
+            kind: 'operation',
+            operation: { action: 'update', mode: 'partial' },
+            id: 'check',
+            objectRef: publisher,
+            actorRef: admin,
+            targetRef: 'input.book',
+            activity: '核对订单',
+            values: { status: 'audited' },
+          },
+        ],
       },
     ],
   });
-  set.businessStories[0]!.scenes.splice(2, 0, {
+  const order = model.stories.find(({ id }) => id === story.id)!;
+  order.scenes[0]!.steps.splice(2, 0, {
     ...publish,
     storyRef: 'audit',
     id: 'audit',
     bindings: { book: 'catalog#new' },
   });
-  model.stories = migrateStorySet(set);
   const example = {
     id: 'cannot-undo-payment',
     title: '已有收款凭证时不能否认付款',
@@ -910,7 +950,7 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
     description: '已有收款凭证时不能否认付款',
     contextRef: context,
     trigger: { event: 'before_write', subjectRef: publisher },
-    bindings: { payment: { ref: confirmation.evidenceRef } },
+    bindings: { payment: { ref: confirmation.objectRef } },
     expression:
       "next.status != 'denied' || payment == null || previous.status != 'draft'",
     resultType: 'bool',

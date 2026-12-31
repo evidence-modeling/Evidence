@@ -63,7 +63,7 @@ export interface BoundStoryFlow {
   rootStoryId: string;
   template?: true;
   inputEntities?: ReadonlyMap<string, string>;
-  journey?: true;
+  composed?: true;
   exception?: true;
   depth: number;
   crossContextFromParent: boolean;
@@ -299,7 +299,7 @@ export function createStoryFlowBinder(
     return {
       storyId: source.id,
       title: source.title,
-      ...(source.composition && { journey: true }),
+      ...(source.composition && { composed: true }),
       ...(plan.graph?.exception && { exception: true }),
       ...((inputs.size || steps.some((step) => step.slot)) && {
         template: true,
