@@ -431,7 +431,7 @@ it('merges projected fields, readiness and titles into one selectable authored o
   }
 });
 
-it('allows draft read story search and exposes only uniquely bound GET destinations', () => {
+it('finds draft read operations and exposes only uniquely bound GET destinations', () => {
   const doc = createDesktopFixture();
   const {
     primaryContextRef,

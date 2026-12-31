@@ -1,7 +1,7 @@
 import type { Point, Size } from '../geometry.js';
 import type { CanvasNodeType } from '../layout/nodeDescriptors.js';
 
-/** Geometry of a journey before flattening. Children and routes are owner-local. */
+/** Layout geometry before flattening. Children and routes are owner-local. */
 export interface LayoutTreeNode extends Partial<Point>, Size {
   id: string;
   /** Absent on the synthetic layout root. */

@@ -53,7 +53,7 @@ const rootOf = (): LayoutTreeNode => ({
   ],
 });
 
-describe('journey tree extraction', () => {
+describe('layout tree extraction', () => {
   it('preserves local boxes, offsets world geometry and removes duplicate route points', () => {
     const result = layoutTreeToGraph(rootOf(), graph);
     expect(
@@ -82,7 +82,7 @@ describe('journey tree extraction', () => {
     const root = rootOf();
     delete root.children![0]!.edges![0]!.points;
     expect(() => layoutTreeToGraph(root, graph)).toThrow(
-      'Journey route is missing',
+      'Layout route is missing',
     );
   });
 });

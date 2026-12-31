@@ -70,7 +70,7 @@ export interface LiveDeliveryPreview {
   issues: readonly SensorIssue[];
   domainContexts: readonly DeliveryDomainContextMeta[];
   contractFlows: readonly DeliveryContractFlowMeta[];
-  /** Only flows authored in the model's business stories. */
+  /** Only flows authored in the model's stories. */
   storyFlows: readonly DeliveryStoryFlow[];
   storyReadiness: readonly StoryReadinessReport[];
   storyAnalysis?: readonly StoryFlowAnalysis[];

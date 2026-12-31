@@ -51,15 +51,15 @@ function withReader(
   return next;
 }
 
-export function ReadStoryRoles({
+export function QueryRoles({
   session,
-  story,
+  query,
   routeId,
   bindings,
   disabled,
 }: {
   session: EditorClient;
-  story: QueryProgram;
+  query: QueryProgram;
   routeId: string;
   bindings: readonly ReadRouteBinding[];
   disabled: boolean;
@@ -67,10 +67,10 @@ export function ReadStoryRoles({
   const [error, setError] = useState('');
   const model = session.getDocument();
   const matched = bindings.filter(
-    (row) => row.routeId === routeId && row.storyId === story.id,
+    (row) => row.routeId === routeId && row.storyId === query.id,
   );
-  const checks = story.steps.filter((step) =>
-    matched.some((row) => row.ref === story.id + '#' + step.id),
+  const checks = query.steps.filter((step) =>
+    matched.some((row) => row.ref === query.id + '#' + step.id),
   );
   const route = matched[0];
   if (!checks.length || !route) return null;
@@ -91,7 +91,7 @@ export function ReadStoryRoles({
     if (disabled || model !== session.getDocument()) return;
     try {
       const source = authoredStories(model).find(
-        (s) => s.id === (story.issuanceRef ?? story.id),
+        (s) => s.id === (query.issuanceRef ?? query.id),
       );
       if (!source) throw Error('请在原故事中调整查阅权限。');
       const updated = withReader(source, ids, actor, allow);
@@ -116,14 +116,14 @@ export function ReadStoryRoles({
       disabled={disabled}
     >
       <legend className="px-1 font-medium">
-        查阅权限 · {story.origin === 'ai_derived' ? 'AI 生成' : '手写'}
+        查阅权限 · {query.origin === 'ai_derived' ? 'AI 生成' : '手写'}
       </legend>
       {roles.map(({ id, label }) => {
         const checked = allowed.has(id);
         const referenced = checks.some(
           (s) =>
             s.actorRef === id &&
-            story.steps.some((other) => other.sourceStepRef === s.id),
+            query.steps.some((other) => other.sourceStepRef === s.id),
         );
         const repeated = checks.filter((s) => s.actorRef === id).length > 1;
         return (

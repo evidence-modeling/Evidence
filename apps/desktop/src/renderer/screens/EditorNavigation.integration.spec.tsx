@@ -94,7 +94,7 @@ describe('EditorScreen stage navigation', () => {
     Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
   });
 
-  it('opens permissions only for the chosen read story without changing roles', async () => {
+  it('opens permissions only for the selected query without changing roles', async () => {
     const model = createReadyChainStoryFixture();
     const api = readyProject(model);
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(

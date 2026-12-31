@@ -14,7 +14,7 @@ import {
 } from './domainToLayoutTree.js';
 import type { LayoutTreeNode } from './layoutTree.js';
 
-/** Flatten the journey tree while retaining local boxes for nested rendering. */
+/** Flatten the layout tree while retaining local boxes for nested rendering. */
 export const layoutTreeToGraph = (
   root: LayoutTreeNode,
   graph: DomainGraph,
@@ -36,7 +36,7 @@ export const layoutTreeToGraph = (
     const worldBox = { ...box, x: parent.x + box.x, y: parent.y + box.y };
     for (const edge of node.edges ?? []) {
       if (!edge.points || edge.points.length < 2)
-        throw new Error(`Journey route is missing: ${edge.id}`);
+        throw new Error(`Layout route is missing: ${edge.id}`);
       const points: Point[] = [];
       for (const point of edge.points) {
         const world = { x: point.x + worldBox.x, y: point.y + worldBox.y };
@@ -72,7 +72,7 @@ export const layoutTreeToGraph = (
         });
       } else {
         throw new Error(
-          `Journey node type does not match its entity: ${node.id}`,
+          `Layout node type does not match its entity: ${node.id}`,
         );
       }
     }

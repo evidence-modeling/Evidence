@@ -636,7 +636,7 @@ describe('procurement business glossary', () => {
         reason: 'basedOn',
       },
     ]);
-    const readStory: QueryProgram = {
+    const queryProgram: QueryProgram = {
       id: 'inspect-order',
       title: '查阅订单',
       origin: 'authored',
@@ -673,7 +673,7 @@ describe('procurement business glossary', () => {
     const index = indexGlossaryOccurrences(
       graph,
       [...flows, replay],
-      [readStory],
+      [queryProgram],
     );
     const quantity = termKey(field(order, 'quantity'));
     expect(index.definitionCounts.get(quantity)).toBe(2);
@@ -740,8 +740,8 @@ describe('procurement business glossary', () => {
           reason: 'basedOn',
         }),
         expect.objectContaining({
-          flowId: readStory.id,
-          stepKey: canonicalStepRef(readStory.id, 'lookup'),
+          flowId: queryProgram.id,
+          stepKey: canonicalStepRef(queryProgram.id, 'lookup'),
           read: true,
         }),
       ]),

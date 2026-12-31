@@ -21,7 +21,7 @@ import type {
   DeliveryOpenTarget,
 } from '../../model/contractBrowser';
 import { StoryGapCallFields } from './StoryGapCallFields';
-import { ReadStoryRoles } from './ReadStoryRoles';
+import { QueryRoles } from './QueryRoles';
 import { operationInstanceRef } from '../../model/deliveryStories';
 
 type StoryGapOperation = LiveDeliveryPreview['openapi']['paths'][string]['get'];
@@ -119,11 +119,11 @@ export function StoryGapContractSource({
   const authored = instance?.operation;
   const activeStory =
     instance?.target.storyId ?? source?.sourceFlowId ?? storyId;
-  const readStory =
+  const queryProgram =
     !authored?.scene &&
     document &&
     queryPrograms(document).find(
-      (story) => !story.issuanceRef && story.id === authored?.system.id,
+      (query) => !query.issuanceRef && query.id === authored?.system.id,
     );
   const compiled = activeStory
     ? uniqueMatch(occurrences.compiled.get(activeStory))
@@ -366,11 +366,11 @@ export function StoryGapContractSource({
               </ul>
             </details>
           )}
-          {session && readStory && route.method === 'GET' && (
-            <ReadStoryRoles
-              key={`${readStory.id}:${route.id}`}
+          {session && queryProgram && route.method === 'GET' && (
+            <QueryRoles
+              key={`${queryProgram.id}:${route.id}`}
               session={session}
-              story={readStory}
+              query={queryProgram}
               routeId={route.id}
               bindings={analysis.readBindings ?? []}
               disabled={disabled}
