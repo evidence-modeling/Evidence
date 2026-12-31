@@ -1,10 +1,9 @@
 import {
-  buildStoryFlowGroups,
+  buildForkTreeGroups,
   createDomainGraph,
-  resolveStory,
-  resolveJourney,
-  storyCompositions,
-  storyExecutionIndex,
+  selectStoryPlans,
+  type StoryExecutionPlan,
+  type StoryExecutionRow,
   storyStepRole,
   storyReferenceIssues,
   type StoryReferenceIssue,
@@ -19,9 +18,8 @@ import {
 import { indexStoryRoutes, selectStepRoute } from '@evidence/fulfillment';
 import {
   isPartyRole,
-  type DomainJourneyAST,
+  tryResolveOperationSemantics,
   type DomainModelDocument,
-  type DomainStoryAST,
   type StoryForkAnchor,
   type StoryKind,
   type StoryPrerequisite,
@@ -35,6 +33,8 @@ export interface BoundStoryStep {
   /** The author of this step, including when another story inherits it. */
   storyId: string;
   ref: string;
+  /** HTTP identity when the acceptance flow qualifies the plan-local ref. */
+  occurrenceId?: string;
   activity: string;
   actorRef: string;
   actorLabel: string;
@@ -130,6 +130,7 @@ function bindStep(
       : `'${step.actorRef}'`;
     return {
       route: null,
+      candidateRoute: route,
       bindingError:
         isPartyRole(actor) && graph.partiesOfRole(actor.id).length === 0
           ? `role ${role} has no playing Party for ${route.id}; bind a domain party via playedBy / plays_role`
@@ -139,80 +140,63 @@ function bindStep(
   return { route };
 }
 
-/** In canvas tree order, retaining gaps so a draft can be reviewed while it is being edited. */
-export function bindStoryFlowsToRoutes(
+function resolvedIssue(
+  row: StoryExecutionRow,
+  sequence: number,
+): ResolvedStoryStep {
+  const { step, issue } = row;
+  if ('workObjectRef' in step) return step;
+  if (step.operation !== 'issue') throw new Error(`Not an issue: ${row.ref}`);
+  // The lineage owns authored samples. Only the plan knows this call's endpoints.
+  return {
+    ...(issue ?? step),
+    storyId: row.storyId,
+    id: row.stepId,
+    ref: row.ref,
+    sequence: issue?.sequence ?? step.sequence ?? sequence,
+    workObjectRef: row.entityRef,
+    origin: issue?.origin ?? 'local',
+    values: issue?.values ?? step.values ?? {},
+    basedOn: [...row.basedOn],
+    pathParameters: row.pathParameters,
+    uses: row.uses,
+  };
+}
+
+export function createStoryFlowBinder(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
-): BoundStoryFlow[] {
+) {
   const graph = createDomainGraph(model);
   const { commands } = indexStoryRoutes(model, routes);
-  const { issueStories } = storyExecutionIndex(model);
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
+  const stories = new Map(model.stories.map((story) => [story.id, story]));
   const slotIds = new Set(
     model.entities.filter(isStoryEvidenceSlot).map(({ id }) => id),
   );
-  const flows: BoundStoryFlow[] = [];
-  function bind(
-    story: DomainStoryAST,
-    lineage: Pick<
-      BoundStoryFlow,
-      'rootStoryId' | 'depth' | 'crossContextFromParent' | 'forkSequence'
-    >,
-    journey?: DomainJourneyAST,
-  ) {
-    let resolved: ResolvedStoryStep[];
-    let resolvedFixtures: ResolvedStoryFixture[];
-    let lineageError: string | undefined;
-    let exception: true | undefined;
-    try {
-      if (journey?.status === 'NEEDS_REBIND') return;
-      ({
-        steps: resolved,
-        fixtures: resolvedFixtures,
-        exception,
-      } = journey
-        ? resolveJourney(model, journey.id)
-        : resolveStory(model, story.id, stories));
-    } catch (error) {
-      if (journey) return; // Invalid draft journeys are reported by model validation.
-      // The prefix is unknown. Show local authored steps and the broken anchor on each gap.
-      lineageError = error instanceof Error ? error.message : String(error);
-      const source = model.stories.find(({ id }) => id === story.id);
-      if (!source) throw error;
-      const local = {
-        ...model,
-        stories: [
-          { ...source, forkedFrom: undefined, prerequisites: undefined },
-        ],
-      };
-      ({ steps: resolved, fixtures: resolvedFixtures } = resolveStory(
-        local,
-        story.id,
-      ));
-    }
-    const preceding = new Map(
-      resolvedFixtures.map(({ ref, workObjectRef }) => [ref, workObjectRef]),
-    );
+  return (
+    plan: StoryExecutionPlan,
+    review = false,
+  ): BoundStoryFlow | undefined => {
+    const { source, rows } = plan;
+    const rootId = source.composition?.rootStoryRef ?? source.id;
+    const root = stories.get(rootId);
+    const kind = root?.kind ?? 'primary';
+    const problem = plan.diagnostics[0];
+    if (problem && !review) return;
+    const draftLineage = problem && plan.graph;
+    const fixtures =
+      plan.graph?.fixtures ?? (problem ? [] : plan.program().fixtures);
+    const inputs = new Map<string, string>();
+    for (const [name, type] of Object.entries(source.inputs))
+      inputs.set('input.' + name, type);
+    const preceding = new Map(inputs);
     const precedingParents = new Map<string, readonly string[]>();
-    const inputEntities = new Map<string, string>();
-    let template = false;
-    if (!journey) {
-      for (const { storyId, ref, workObjectRef } of resolved) {
-        const ownerInputs = stories.get(storyId)?.inputs ?? [];
-        const prefix = ref.slice(0, ref.indexOf('#'));
-        for (const { id, entityRef } of ownerInputs) {
-          inputEntities.set(`${prefix}#${id}`, entityRef);
-          preceding.set(`${prefix}#${id}`, entityRef);
-        }
-        if (ownerInputs.length || slotIds.has(workObjectRef)) template = true;
-      }
+    for (const fixture of fixtures) {
+      preceding.set(fixture.ref, fixture.workObjectRef);
+      precedingParents.set(fixture.ref, fixture.dependsOn);
     }
-    // Legacy stories may contain a former hand-off step for an automatic expiry.
-    // The clock affects request state without adding an HTTP command to that story.
-    const commandsOnly = resolved.filter(
-      ({ workObjectRef }) => !graph.isAutomaticExpiryRecord(workObjectRef),
-    );
-    const steps = commandsOnly.map((source): BoundStoryStep => {
+    const steps: BoundStoryStep[] = [];
+    function bindIssue(issue: ResolvedStoryStep, occurrenceId?: string) {
       const {
         sequence,
         id,
@@ -223,31 +207,34 @@ export function bindStoryFlowsToRoutes(
         workObjectRef,
         origin,
         prerequisiteAlias,
-      } = source;
+      } = issue;
+      if (graph.isAutomaticExpiryRecord(workObjectRef)) return;
       const slot = slotIds.has(workObjectRef);
-      const binding = lineageError
-        ? { route: null, bindingError: lineageError }
-        : slot
-          ? { route: null }
-          : bindStep(
-              graph,
-              source,
-              commands.get(workObjectRef) ?? [],
-              preceding,
-              precedingParents,
-            );
+      const binding =
+        problem && !draftLineage
+          ? { route: null, bindingError: problem.message }
+          : slot
+            ? { route: null }
+            : bindStep(
+                graph,
+                issue,
+                commands.get(workObjectRef) ?? [],
+                preceding,
+                precedingParents,
+              );
       preceding.set(ref, workObjectRef);
       precedingParents.set(ref, [
-        ...source.basedOn,
-        ...Object.values(source.pathParameters ?? {}).map(
+        ...issue.basedOn,
+        ...Object.values(issue.pathParameters ?? {}).map(
           ({ stepRef }) => stepRef,
         ),
       ]);
-      return {
+      steps.push({
         sequence,
         stepId: id,
         storyId,
         ref,
+        ...(occurrenceId && { occurrenceId }),
         activity,
         actorRef,
         actorLabel: graph.getEntity(actorRef)?.label ?? actorRef,
@@ -255,53 +242,136 @@ export function bindStoryFlowsToRoutes(
         workObjectLabel: graph.getEntity(workObjectRef)?.label ?? workObjectRef,
         origin,
         prerequisiteAlias,
-        ...(source.callStack && { callStack: source.callStack }),
+        ...(issue.callStack && { callStack: issue.callStack }),
         ...(slot && { slot: true }),
-        role: storyStepRole(story.kind, source),
+        role: storyStepRole(kind, issue),
         expectedStatus:
           binding.route?.responses.find(
             ({ status }) => status >= 200 && status < 300,
           )?.status ?? 200,
         ...binding,
-        source,
-      };
-    });
-    flows.push({
-      storyId: journey?.id ?? story.id,
-      title: journey?.title ?? story.title,
-      ...(journey && { journey: true }),
-      ...(exception && { exception }),
-      ...(template && { template: true, inputEntities }),
-      kind: story.kind,
-      primaryContextRef: story.primaryContextRef,
-      prerequisiteRefs: story.prerequisites ?? [],
-      forkedFrom: story.forkedFrom,
-      rootStoryId: lineage.rootStoryId,
-      depth: lineage.depth,
-      crossContextFromParent: lineage.crossContextFromParent,
-      forkSequence: lineage.forkSequence,
-      fixtures: resolvedFixtures,
-      steps,
-    });
-  }
-  for (const { root, branches } of buildStoryFlowGroups(issueStories)) {
-    bind(root, {
-      rootStoryId: root.id,
+        source: issue,
+      });
+    }
+    if (draftLineage) {
+      // A broken dependency leaves the earlier commands reviewable.
+      for (const issue of draftLineage.steps) bindIssue(issue);
+    } else if (problem) {
+      if (source.composition) return;
+      // Broken lineage is visible in the editor, never an execution or grant.
+      for (const scene of source.scenes) {
+        for (const step of scene.steps) {
+          if (step.kind !== 'operation' || step.operation.action !== 'create')
+            continue;
+          const entity = graph.getEntity(step.objectRef);
+          if (
+            !entity ||
+            tryResolveOperationSemantics(entity, step.operation) !== 'issue'
+          )
+            continue;
+          bindIssue({
+            ...step,
+            storyId: source.id,
+            ref: `${source.id}#${step.id}`,
+            origin: 'local',
+            workObjectRef: step.objectRef,
+            sequence: step.sequence ?? steps.length + 1,
+            values: 'values' in step ? (step.values ?? {}) : {},
+            basedOn: 'basedOn' in step ? (step.basedOn ?? []) : [],
+          });
+        }
+      }
+    } else {
+      for (const row of rows) {
+        if ('workObjectRef' in row.step || row.step.operation === 'issue') {
+          bindIssue(
+            resolvedIssue(row, steps.length + 1),
+            plan.composite && !plan.graph ? row.instanceId : undefined,
+          );
+        } else if (row.output?.cardinality === 'one') {
+          preceding.set(row.ref, row.entityRef);
+          precedingParents.set(row.ref, row.dependencies);
+        }
+      }
+    }
+    if (!steps.length) return;
+    const entity = graph.getEntity(steps[0]!.workObjectRef);
+    return {
+      storyId: source.id,
+      title: source.title,
+      ...(source.composition && { journey: true }),
+      ...(plan.graph?.exception && { exception: true }),
+      ...((inputs.size || steps.some((step) => step.slot)) && {
+        template: true,
+        inputEntities: inputs,
+      }),
+      kind,
+      primaryContextRef:
+        root?.contextRef ??
+        (entity && 'contextRef' in entity
+          ? entity.contextRef
+          : rows[0]!.contextRef!),
+      prerequisiteRefs: root?.prerequisites ?? [],
+      forkedFrom: root?.forkedFrom,
+      rootStoryId: rootId,
       depth: 0,
       crossContextFromParent: false,
-    });
-    for (const branch of branches) bind(branch.story, branch);
+      fixtures,
+      steps,
+    };
+  };
+}
+
+/** Review keeps draft gaps and canvas fork order; grants use execution roots only. */
+export function bindStoryFlowsToRoutes(
+  model: DomainModelDocument,
+  routes: readonly DeliveryRoute[],
+): BoundStoryFlow[] {
+  const bind = createStoryFlowBinder(model, routes);
+  const flows = new Map<string, BoundStoryFlow>();
+  for (const plan of selectStoryPlans(model)) {
+    const flow = bind(plan, true);
+    if (
+      flow &&
+      (plan.composite ||
+        flow.steps.some((step) => step.storyId === plan.storyId))
+    )
+      flows.set(plan.storyId, flow);
   }
-  for (const journey of storyCompositions(model)) {
-    const root = stories.get(journey.rootStoryId);
-    if (root)
-      bind(
-        root,
-        { rootStoryId: root.id, depth: 0, crossContextFromParent: false },
-        journey,
-      );
+  const ordinals = new Map<string, number>();
+  for (const { storyId, steps } of flows.values()) {
+    let position = 0;
+    for (const step of steps)
+      if (step.origin === 'local' && step.storyId === storyId)
+        ordinals.set(`${storyId}#${step.stepId}`, ++position);
   }
-  return flows;
+  const ordinal = (story: DomainModelDocument['stories'][number]) => {
+    const anchor = story.forkedFrom!;
+    return ordinals.get(`${anchor.storyId}#${anchor.stepId}`);
+  };
+  const result: BoundStoryFlow[] = [];
+  for (const { root, descendants } of buildForkTreeGroups(model.stories, {
+    order: 'breadth-first',
+    compareSiblings: (a, b) =>
+      (ordinal(a) ?? Infinity) - (ordinal(b) ?? Infinity),
+  })) {
+    const flow = flows.get(root.id);
+    if (flow) result.push(flow);
+    for (const { story, depth } of descendants) {
+      const branch = flows.get(story.id);
+      if (!branch) continue;
+      const parent = flows.get(story.forkedFrom!.storyId);
+      result.push({
+        ...branch,
+        rootStoryId: root.id,
+        depth,
+        forkSequence: ordinal(story),
+        crossContextFromParent:
+          branch.primaryContextRef !== parent?.primaryContextRef,
+      });
+    }
+  }
+  return result;
 }
 
 export interface RouteStoryRef {

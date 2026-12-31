@@ -4,86 +4,23 @@ import {
 } from '@evidence/schema';
 import {
   aggregateTree,
-  storyExecutionIndex,
-  storyExecutionPlans,
-  type StoryExecutionRow,
+  type AggregateNode,
+  selectStoryPlans,
   resolveParticipantAccess,
 } from '@evidence/model-core';
-import { errorDiagnostic } from '../diagnostics.js';
+import { errorDiagnostic, type Diagnostic } from '../diagnostics.js';
 import { grantsAccess } from './routeHelpers.js';
 import { weaveHypermedia } from '../hypermedia/weaver.js';
 import type { HypermediaGraph } from '../hypermedia/format.js';
 import type { OperationUse } from '../schemas/apiProjectionSchema.js';
-import { domainBinding, bindReadStories } from './readStoryBinding.js';
+import { createPlanBinder } from './readStoryBinding.js';
 import type { DeliveryRoute } from './routes.js';
-import { bindStoryFlowsToRoutes, type BoundStoryStep } from './storyBinding.js';
+import type { BoundStoryStep } from './storyBinding.js';
 
 type Dependency = Extract<
   OperationUse,
   { origin: 'required_dependency' }
 >['dependency'];
-
-/** Only actual operations, not every step of a referenced template (a prefix can stop early). */
-function sceneInstances(model: DomainModelDocument) {
-  const projected = new Map(
-    storyExecutionIndex(model).businessStories.map((s) => [
-      s.id,
-      new Map(
-        s.scenes.flatMap((scene) =>
-          scene.kind === 'narrative'
-            ? []
-            : [[scene.id, scene.storyRef] as const],
-        ),
-      ),
-    ]),
-  );
-  const instances = new Map<string, StoryExecutionRow[]>();
-  for (const plan of storyExecutionPlans(model)) {
-    if (!plan.composite) continue;
-    for (const row of plan.rows) {
-      const template = projected.get(plan.storyId)?.get(row.sceneId);
-      const key =
-        (template &&
-        !row.issue?.callStack &&
-        (!row.issue || row.issue.origin === 'local')
-          ? template
-          : row.storyId) +
-        '#' +
-        row.stepId;
-      const group = instances.get(key);
-      if (group) group.push(row);
-      else instances.set(key, [row]);
-    }
-  }
-  return instances;
-}
-
-function contextualize(
-  use: OperationUse,
-  row: StoryExecutionRow,
-): OperationUse {
-  const { rootId: businessStoryId, sceneId } = row;
-  function target(key: string) {
-    if (use.origin === 'explicit' || use.dependency === 'strong-etag')
-      return row.targetRef ?? row.parentRef;
-    if (!key.includes('#')) return sceneId + '#' + key;
-    if (key.startsWith(row.storyId + '#'))
-      return sceneId + key.slice(row.storyId.length);
-    return key;
-  }
-  const targetRef = use.targetRef && target(use.targetRef);
-  return {
-    ...use,
-    storyId: row.storyId,
-    businessStoryId,
-    sceneId,
-    ...(targetRef && { targetRef: businessStoryId + '/' + targetRef }),
-    ...(row.entitlementRef &&
-      use.entitlementRef && {
-        entitlementRef: businessStoryId + '/' + row.entitlementRef,
-      }),
-  };
-}
 
 function dependencies({ source }: BoundStoryStep) {
   return [
@@ -116,22 +53,16 @@ function resultOf(
   return undefined;
 }
 
-/** Bind once per source operation. Repeated scene invocations retain separate provenance. */
+/** A source sample is not an invocation. Only selected roots contribute permissions. */
 export function compileOperationUses(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
 ) {
   const byId = new Map(routes.map((route) => [route.id, route]));
-  const { businessStories, readStories, domainStories } =
-    storyExecutionIndex(model);
-  const instances = businessStories.length ? sceneInstances(model) : undefined;
+  const bind = createPlanBinder(model, routes);
   const byRoute = new Map<string, OperationUse[]>();
   const active = new Set<string>();
-  const { bindings, diagnostics, results, entitlementTypes } = bindReadStories(
-    model,
-    routes,
-    readStories,
-  );
+  const diagnostics: Diagnostic[] = [];
   const domains = new Set(
     model.entities
       .filter((e) => e.category === 'context' && e.kind === 'domain')
@@ -140,16 +71,13 @@ export function compileOperationUses(
   function add(route: DeliveryRoute, use: OperationUse) {
     active.add(route.entityRef);
     const entries = byRoute.get(route.id) ?? [];
-    const scenes = instances?.get(use.storyId + '#' + use.stepId);
-    if (scenes)
-      for (const scene of scenes) entries.push(contextualize(use, scene));
-    else entries.push(use);
+    entries.push(use);
     byRoute.set(route.id, entries);
   }
   const dependenciesSeen = new Set<string>();
   function requireRead(
     route: DeliveryRoute | undefined,
-    source: Pick<OperationUse, 'storyId' | 'stepId' | 'actorRef'>,
+    source: OperationUse,
     dependency: Dependency,
     targetRef?: string,
   ) {
@@ -171,19 +99,25 @@ export function compileOperationUses(
         errorDiagnostic(
           'API_READ_DEPENDENCY_INVALID',
           `缺少已授权的必要读取 ${dependency}`,
-          source.storyId,
-          source.stepId,
+          source.businessStoryId ?? source.storyId,
+          source.instanceId,
         ),
       );
       return;
     }
-    const key = `${source.storyId}#${source.stepId}:${source.actorRef}:${route.id}:${dependency}:${targetRef ?? ''}`;
+    const key = `${source.instanceId}:${source.actorRef}:${route.id}:${dependency}:${targetRef ?? ''}`;
     if (dependenciesSeen.has(key)) return;
     dependenciesSeen.add(key);
     add(route, {
+      instanceId: source.instanceId,
       storyId: source.storyId,
       stepId: source.stepId,
+      ...(source.businessStoryId && {
+        businessStoryId: source.businessStoryId,
+        sceneId: source.sceneId,
+      }),
       actorRef: source.actorRef,
+      ...(source.actorSlot && { actorSlot: source.actorSlot }),
       origin: 'required_dependency',
       system: domains.has(route.contextRef) ? 'domain' : 'fulfillment',
       operation: 'read',
@@ -197,139 +131,118 @@ export function compileOperationUses(
       ...(targetRef && { targetRef }),
     });
   }
-  for (const story of readStories) {
-    for (const step of story.steps) {
-      const key = `${story.id}#${step.id}`;
-      const route = bindings.get(key);
-      const entitlementTypeRef = entitlementTypes.get(key);
+  let forest: Map<string, AggregateNode> | undefined;
+  let graph: HypermediaGraph | undefined;
+  const navigation = () => (graph ??= weaveHypermedia(model, routes, routes));
+  const commands = [];
+  for (const plan of selectStoryPlans(model, { rootsOnly: true })) {
+    const bound = bind(plan);
+    diagnostics.push(...bound.diagnostics);
+    const uses = new Map<
+      string,
+      { use: OperationUse; inputs: Record<string, string> }
+    >();
+    for (const row of plan.rows) {
+      const {
+        storyId,
+        stepId,
+        sceneId,
+        instanceId,
+        entityRef,
+        actorRef,
+        step,
+      } = row;
+      active.add(entityRef);
+      const route = bound.bindings.get(row.ref);
       if (!route) continue;
+      const operation = 'workObjectRef' in step ? 'issue' : step.operation;
+      const contextual =
+        plan.composite || storyId !== plan.storyId || sceneId !== storyId;
+      const target = row.targetRef ?? row.parentRef;
+      const entitlementTypeRef = bound.entitlementTypes.get(row.ref);
+      const expectedStatus = expectedStoryRejectionStatus(step);
+      const deniedActorRefs =
+        row.issue?.deniedActorRefs ?? step.deniedActorRefs;
       const use: OperationUse = {
         origin: 'explicit',
-        system: domains.has(route.contextRef) ? 'domain' : 'fulfillment',
-        operation: step.readKind.endsWith('_collection') ? 'list' : 'read',
-        storyId: story.fulfillmentStoryRef ?? story.id,
-        stepId: step.id,
-        actorRef: step.actorRef,
-        scope: step.scope ?? 'authorized',
-        ...(step.actorSlot && { actorSlot: step.actorSlot }),
-        ...(step.sourceStepRef && { targetRef: step.sourceStepRef }),
-        ...(entitlementTypeRef && { entitlementTypeRef }),
-        ...(step.queryParams && { queryParams: step.queryParams }),
-        ...(step.entitlementRef && { entitlementRef: step.entitlementRef }),
-        ...(step.deniedActorRefs && { deniedActorRefs: step.deniedActorRefs }),
-        ...(step.expect && {
-          expectedStatus: expectedStoryRejectionStatus(step),
+        storyId,
+        stepId,
+        actorRef,
+        instanceId,
+        ...(contextual && { businessStoryId: plan.storyId, sceneId }),
+        ...('entityRef' in step
+          ? { system: 'domain', operation: step.operation }
+          : {
+              system: 'fulfillment',
+              operation: 'workObjectRef' in step ? 'issue' : step.operation,
+            }),
+        scope:
+          'scope' in step
+            ? step.scope
+            : route.method === 'GET'
+              ? 'authorized'
+              : 'actor',
+        ...('actorSlot' in step &&
+          step.actorSlot && { actorSlot: step.actorSlot }),
+        ...(target && { targetRef: `${plan.storyId}/${target}` }),
+        ...(row.entitlementRef && {
+          entitlementRef: `${plan.storyId}/${row.entitlementRef}`,
         }),
+        ...(entitlementTypeRef && { entitlementTypeRef }),
+        ...('queryParams' in step &&
+          step.queryParams && { queryParams: step.queryParams }),
+        ...(deniedActorRefs && { deniedActorRefs }),
+        ...(expectedStatus && { expectedStatus }),
       };
       add(route, use);
-      if (step.readKind === 'async_poll_result' && grantsAccess(use))
-        for (const result of results.get(route.id) ?? [])
-          requireRead(result, use, 'async-result');
-    }
-  }
-  const forest = domainStories.length ? aggregateTree(model) : undefined;
-  for (const story of domainStories) {
-    for (const step of story.steps) {
-      active.add(step.entityRef);
-      const binding = domainBinding(model, routes, story, step);
-      if (!binding) {
-        diagnostics.push(
-          errorDiagnostic(
-            'API_DOMAIN_OPERATION_INVALID',
-            `领域操作 ${story.id}#${step.id} 未匹配唯一且授权的接口`,
-            story.id,
-            step.id,
-          ),
-        );
-        continue;
-      }
-      const { route, entitlementTypeRef } = binding;
-      const targetRef = step.targetStepRef ?? step.parentStepRef;
-      const use: OperationUse = {
-        origin: 'explicit',
-        system: 'domain',
-        operation: step.operation,
-        storyId: story.id,
-        stepId: step.id,
-        actorRef: step.actingRoleRef,
-        scope: route.method === 'GET' ? (step.scope ?? 'authorized') : 'actor',
-        ...(entitlementTypeRef && { entitlementTypeRef }),
-        ...(step.actorSlot && { actorSlot: step.actorSlot }),
-        ...(targetRef && { targetRef }),
-        ...(step.queryParams && { queryParams: step.queryParams }),
-        ...(step.entitlementRef && { entitlementRef: step.entitlementRef }),
-        ...(step.deniedActorRefs && { deniedActorRefs: step.deniedActorRefs }),
-        ...(step.expect && {
-          expectedStatus: expectedStoryRejectionStatus(step),
-        }),
-      };
-      add(route, use);
-      if (route.domainWrite?.requiresIfMatch && grantsAccess(use)) {
+      if (!grantsAccess(use)) continue;
+      if (operation === 'issue')
+        uses.set(row.ref, { use, inputs: row.bindings });
+      if (
+        !expectedStatus &&
+        'readKind' in step &&
+        step.readKind === 'async_poll_result'
+      )
+        for (const result of bound.results.get(route.id) ?? [])
+          requireRead(result, use, 'async-result', use.targetRef);
+      if (route.domainWrite?.requiresIfMatch) {
+        forest ??= aggregateTree(model);
         const resource =
-          step.operation === 'create'
-            ? forest?.get(step.entityRef)?.parentRef
-            : step.entityRef;
-        const node = resource && forest?.get(resource);
+          operation === 'create' ? forest.get(entityRef)?.parentRef : entityRef;
+        const node = resource && forest.get(resource);
         const grant =
-          node && resolveParticipantAccess(node.entity, 'read', use.actorRef);
-        // A write can reuse an earlier version. It must not invent a GET,
-        // nor replace a conditional read by a weaker owner check.
+          node && resolveParticipantAccess(node.entity, 'read', actorRef);
+        // A conditional read must not be broadened into a version lookup.
         if (!grant || ('condition' in grant && grant.condition)) continue;
         requireRead(
           byId.get(`route.read.${resource}`),
           use,
           'strong-etag',
-          targetRef,
+          use.targetRef,
         );
       }
     }
+    if (bound.flow && uses.size) commands.push({ flow: bound.flow, uses });
   }
-  const flows = bindStoryFlowsToRoutes(model, routes);
-  const seen = new Set<string>();
-  let graph: HypermediaGraph | undefined;
-  const navigation = () => (graph ??= weaveHypermedia(model, routes, routes));
-  for (const flow of flows) {
+  // Explicit read policies take precedence, regardless of declaration order.
+  for (const { flow, uses } of commands) {
     const facts = new Map(flow.steps.map((step) => [step.ref, step]));
     const fixtures = new Map(
       flow.fixtures.map((fixture) => [fixture.ref, fixture]),
     );
     for (const step of flow.steps) {
-      const { source, storyId, stepId, actorRef } = step;
-      const status = expectedStoryRejectionStatus(source);
-      const route =
-        step.route ??
-        (status === 403 && !step.referenceIssues
-          ? step.candidateRoute
-          : undefined);
-      active.add(step.workObjectRef);
-      if (!route) continue;
-      const key = `${storyId}#${stepId}:${route.id}:${actorRef}`;
-      const use: OperationUse = {
-        origin: 'explicit',
-        system: 'fulfillment',
-        operation: 'issue',
-        scope: 'actor',
-        storyId,
-        stepId,
-        actorRef,
-        ...(source.deniedActorRefs && {
-          deniedActorRefs: source.deniedActorRefs,
-        }),
-        ...(status && { expectedStatus: status }),
-      };
-      if (!seen.has(key)) {
-        seen.add(key);
-        add(route, use);
-      }
-      if (!grantsAccess(use)) continue;
-      if (route.breachBranch) {
+      const { route, actorRef } = step;
+      const command = uses.get(step.ref);
+      if (!route || !command) continue;
+      const { use, inputs } = command;
+      if (route.breachBranch && !use.expectedStatus) {
         const remedy = byId.get(`route.read.${route.entityRef}`);
         if (remedy?.allowedPartyRoleRefs.includes(actorRef))
-          requireRead(remedy, use, 'hal', stepId);
+          requireRead(remedy, use, 'hal', `${flow.storyId}/${step.ref}`);
       }
-      if (step.expectedStatus === 202) {
+      if (step.expectedStatus === 202 && !use.expectedStatus) {
         const poll = byId.get(`route.read.${route.entityRef}`);
-        requireRead(poll, use, 'async-poll', stepId);
+        requireRead(poll, use, 'async-poll', `${flow.storyId}/${step.ref}`);
         for (const link of navigation().links) {
           if (link.sourceRouteId !== poll?.id || link.rel !== 'ev:result')
             continue;
@@ -341,11 +254,9 @@ export function compileOperationUses(
             : confirmation.actorRef;
           requireRead(
             result,
-            { storyId, stepId, actorRef: reader },
+            { ...use, actorRef: reader },
             'async-result',
-            confirmation.storyId === storyId
-              ? confirmation.stepId
-              : confirmation.ref,
+            `${flow.storyId}/${confirmation.ref}`,
           );
         }
       }
@@ -375,9 +286,12 @@ export function compileOperationUses(
                   u.deniedActorRefs?.includes(actorRef),
               )
           )
-            requireRead(detail, step, 'fixture', ref);
+            requireRead(detail, use, 'fixture', `${flow.storyId}/${ref}`);
           continue;
         }
+        // A caller supplying the request as an input is not permission to
+        // fetch its representation. The command already has its capture.
+        if (Object.values(inputs).includes(ref)) continue;
         const parent = facts.get(ref);
         if (!parent || (parent.actorRef === actorRef && !route.breachBranch))
           continue;
@@ -403,12 +317,7 @@ export function compileOperationUses(
               a.sourceRouteId === detail.id && a.targetRouteId === route.id,
           )
         )
-          requireRead(
-            detail,
-            use,
-            'hal',
-            parent.storyId === step.storyId ? parent.stepId : ref,
-          );
+          requireRead(detail, use, 'hal', `${flow.storyId}/${ref}`);
       }
     }
   }

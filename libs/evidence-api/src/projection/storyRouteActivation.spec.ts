@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { createAcceptanceModel } from '../testing/acceptance.js';
+import { operationFor } from '../testing/contract.js';
+import { buildDelivery } from './projector.js';
 import { buildDeliveryRoutes } from './routes.js';
 import { resolveEffectiveRoutes } from './storyRouteActivation.js';
 import {
@@ -147,6 +149,237 @@ it('keeps nested local, canonical and input-based HTTP targets in the selected i
       ]),
     );
   }
+});
+
+it('publishes each payment call with its own input, computed response and hand-off', () => {
+  const model = createAcceptanceModel();
+  const payment = model.stories[0]!;
+  model.stories = [
+    payment,
+    {
+      type: 'story',
+      id: 'checkout',
+      title: '分次付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '结账',
+          steps: ['deposit', 'balance'].map((id, i) => ({
+            kind: 'reference' as const,
+            id,
+            storyRef: payment.id,
+            bindings: {},
+            overrides: {
+              steps: { requested: { values: { quantity: i ? 7 : 2 } } },
+            },
+          })),
+        },
+      ],
+    },
+  ];
+  const projection = buildDelivery(model);
+  const request = projection.routes.find((r) => r.purpose === 'request')!;
+  const confirmation = projection.routes.find((r) => r.purpose === 'confirm')!;
+  const inputs = operationFor(projection, request.id).requestBody!.content[
+    'application/json'
+  ]!.examples!;
+  const outputs = operationFor(projection, confirmation.id).responses['201']!
+    .content!['application/hal+json']!.examples!;
+  expect(Object.values(inputs)).toMatchObject([
+    { summary: 'checkout/deposit#requested', value: { quantity: 2 } },
+    { summary: 'checkout/balance#requested', value: { quantity: 7 } },
+  ]);
+  expect(Object.values(outputs)).toMatchObject([
+    { summary: 'checkout/deposit#confirmed', value: { total_amount: 100 } },
+    { summary: 'checkout/balance#confirmed', value: { total_amount: 350 } },
+  ]);
+  expect(
+    projection.routes.find((r) => r.id === `route.read.${request.entityRef}`)
+      ?.operationUses,
+  ).toMatchObject(
+    ['deposit', 'balance'].map((call) => ({
+      origin: 'required_dependency',
+      dependency: 'hal',
+      storyId: payment.id,
+      instanceId: `checkout/${call}#confirmed`,
+      targetRef: `checkout/${call}#requested`,
+    })),
+  );
+});
+
+it('binds an unauthorized command to the tested route without granting it or creating a hand-off', () => {
+  const model = createAcceptanceModel();
+  const payment = model.stories[0]!;
+  const scene = issueScene(payment);
+  const [, request, confirmation] = scene.steps;
+  const denied = {
+    ...payment,
+    id: 'refusal',
+    scenes: [
+      {
+        ...scene,
+        steps: [
+          ...scene.steps.slice(0, 2),
+          {
+            ...confirmation!,
+            actorRef: request!.actorRef,
+            expect: { '$.status': 403 },
+          },
+        ],
+      },
+    ],
+  };
+  model.stories = [payment, denied];
+  const { effectiveRoutes, diagnostics } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(diagnostics).toEqual([]);
+  const route = effectiveRoutes.find((r) => r.purpose === 'confirm')!;
+  expect(route.allowedPartyRoleRefs).toEqual([confirmation!.actorRef]);
+  expect(route.operationUses).toMatchObject([
+    {
+      instanceId: 'payment/payment#confirmed',
+      actorRef: confirmation!.actorRef,
+    },
+    {
+      instanceId: 'refusal/refusal#confirmed',
+      actorRef: request!.actorRef,
+      expectedStatus: 403,
+    },
+  ]);
+  expect(route.examples.map((e) => e.flowId)).toEqual(['payment']);
+  expect(
+    effectiveRoutes
+      .flatMap((r) => r.operationUses ?? [])
+      .filter(
+        (use) =>
+          use.instanceId === 'refusal/refusal#confirmed' &&
+          use.origin === 'required_dependency',
+      ),
+  ).toEqual([]);
+});
+
+it('does not activate a status resource for a request expected to fail before acceptance', () => {
+  const model = createAcceptanceModel();
+  const payment = model.stories[0]!;
+  model.stories = [payment];
+  const scene = issueScene(payment);
+  const request = scene.steps[1]!;
+  const entity = model.entities.find((e) => e.id === request.objectRef);
+  if (entity?.category !== 'evidence' || entity.kind !== 'fulfillment_request')
+    throw new Error('Missing payment request');
+  entity.asyncAcceptance = true;
+  scene.steps = [scene.steps[0]!, { ...request, expect: { '$.status': 409 } }];
+  const { effectiveRoutes } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(
+    effectiveRoutes.find((r) => r.purpose === 'request')?.operationUses,
+  ).toMatchObject([
+    {
+      instanceId: 'payment/payment#requested',
+      actorRef: request.actorRef,
+      expectedStatus: 409,
+    },
+  ]);
+  expect(
+    effectiveRoutes.some((r) => r.id === `route.read.${request.objectRef}`),
+  ).toBe(false);
+});
+
+it('does not grant template operations when the only invocation cannot bind its input', () => {
+  const model = createCatalogModel();
+  const source = model.stories[0]!;
+  source.inputs = { item: catalogIds.publisher };
+  model.stories.push({
+    type: 'story',
+    id: 'invalid',
+    title: '缺少输入',
+    inputs: {},
+    scenes: [
+      {
+        id: 'main',
+        title: '出版',
+        steps: [
+          {
+            kind: 'reference',
+            id: 'attempt',
+            storyRef: source.id,
+            bindings: {},
+          },
+        ],
+      },
+    ],
+  });
+  const { effectiveRoutes, diagnostics } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(effectiveRoutes).toEqual([]);
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({ targetRef: 'invalid' }),
+  );
+});
+
+it('keeps inline read denials separate from the successful role and its exact target', () => {
+  const model = createCatalogModel();
+  const { publisher, ops, admin } = catalogIds;
+  const source = model.stories[0]!;
+  const read = {
+    kind: 'operation' as const,
+    id: 'inspect',
+    activity: '查看',
+    operation: { action: 'read', cardinality: 'one' } as const,
+    objectRef: publisher,
+    actorRef: ops,
+    targetRef: 'new',
+    scope: 'authorized' as const,
+  };
+  source.scenes = [
+    { id: 'first', title: '登记', steps: [source.scenes[0]!.steps[0]!] },
+    {
+      id: 'second',
+      title: '核对',
+      steps: [
+        read,
+        {
+          ...read,
+          id: 'refusal',
+          actorRef: admin,
+          expect: { '$.status': 403 },
+        },
+      ],
+    },
+  ];
+  const { effectiveRoutes, diagnostics } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(diagnostics).toEqual([]);
+  const route = effectiveRoutes.find(
+    (r) => r.id === `route.read.${publisher}`,
+  )!;
+  expect(route).toMatchObject({
+    requiresAuth: true,
+    allowedPartyRoleRefs: [ops],
+    access: [{ roleRefs: [ops] }],
+    operationUses: [
+      {
+        instanceId: 'publish/inspect#inspect',
+        actorRef: ops,
+        targetRef: 'publish/new#new',
+      },
+      {
+        instanceId: 'publish/refusal#refusal',
+        actorRef: admin,
+        targetRef: 'publish/new#new',
+        expectedStatus: 403,
+      },
+    ],
+  });
 });
 
 it('only publishes actions of living stories and never suggests dormant resources', () => {

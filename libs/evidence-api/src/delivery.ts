@@ -6,6 +6,7 @@
  * exports out of browser bundles.
  */
 export {
+  bindPlanOperations,
   bindReadStories,
   bindDomainOperation,
 } from './projection/readStoryBinding.js';

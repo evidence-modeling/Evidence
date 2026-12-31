@@ -26,19 +26,12 @@ export function storyReplayPolicy(delivery: () => DeliveryBundle) {
             if (route.method !== 'GET') continue;
             for (const use of route.operationUses ?? []) {
               if (use.origin !== 'explicit') continue;
-              const key = `${use.storyId}#${use.stepId}`;
-              record(key, route);
-              if (use.businessStoryId && use.sceneId)
-                record(`${use.businessStoryId}/${use.sceneId}/${key}`, route);
+              if (use.instanceId) record(use.instanceId, route);
             }
           }
           grants = index;
         }
-        const template = scene.story.id;
-        const key = `${template}#${step.id}`;
-        const route = grants.get(
-          plan.composite ? `${plan.storyId}/${scene.id}/${key}` : key,
-        );
+        const route = grants.get(`${plan.storyId}/${scene.id}#${step.id}`);
         const roles = route?.allowedPartyRoleRefs;
         return !!roles && (!roles.length || roles.includes(step.actorRef));
       },

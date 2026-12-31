@@ -88,6 +88,8 @@ const capability = z.looseObject({
     .min(1),
 });
 const use = {
+  /** Executing root and exact operation ref, including delegated or repeated calls. */
+  instanceId: nonempty.optional(),
   storyId: nonempty,
   stepId: nonempty,
   businessStoryId: nonempty.optional(),

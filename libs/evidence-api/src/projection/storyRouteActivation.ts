@@ -50,7 +50,9 @@ export function resolveEffectiveRoutes(
       );
       continue;
     }
-    const sources = [...new Set(grants.map((use) => use.storyId))].sort();
+    const sources = [
+      ...new Set(grants.map((use) => use.businessStoryId ?? use.storyId)),
+    ].sort();
     provenanceByRouteId.set(route.id, sources);
     const reading = route.method === 'GET';
     const publicRead = reading && grants.some((use) => use.scope === 'public');

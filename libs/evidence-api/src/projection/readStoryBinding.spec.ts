@@ -1,4 +1,4 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { resourcePrograms } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
@@ -244,7 +244,7 @@ it('keeps qualified and bare sources inside an aliased prerequisite cutoff', () 
 
 it('selects domain detail, top-level and nested lists from explicit inputs and prior reads', () => {
   const model = createCatalogModel();
-  const story = structuredClone(storyExecutionIndex(model).domainStories[0]!);
+  const story = structuredClone(resourcePrograms(model)[0]!);
   const { ops, publisher, chapter } = catalogIds;
   story.inputs = [{ id: 'item', entityRef: publisher }];
   const browse: DomainStoryStep = {
@@ -287,9 +287,42 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
   expect(bind(list)).toBeUndefined();
 });
 
+it('keeps an explicit canonical detail entrance without fabricating a target from a list', () => {
+  const { admin, publisher } = catalogIds;
+  const model = createCatalogModel();
+  const source = model.stories[0]!;
+  const browse = {
+    kind: 'operation' as const,
+    actorRef: admin,
+    objectRef: publisher,
+    activity: '查目录',
+    id: 'browse',
+    operation: { action: 'read', cardinality: 'many' } as const,
+    readKind: 'top_level_collection' as const,
+    scope: 'public' as const,
+  };
+  source.scenes[0]!.steps = [
+    browse,
+    {
+      ...browse,
+      id: 'detail',
+      operation: { action: 'read', cardinality: 'one' },
+      readKind: 'canonical_detail',
+      scope: 'authorized',
+    },
+  ];
+  const { bindings, diagnostics } = bindReadStories(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(diagnostics).toEqual([]);
+  expect(bindings.get('publish#browse')?.id).toBe(`route.list.${publisher}`);
+  expect(bindings.get('publish#detail')?.id).toBe(`route.read.${publisher}`);
+});
+
 it('binds refusals but does not allow business errors to bypass write authorization', () => {
   const model = createCatalogModel();
-  const story = storyExecutionIndex(model).domainStories[0]!;
+  const story = resourcePrograms(model)[0]!;
   const routes = buildDeliveryRoutes(model);
   const step = { ...story.steps[1]!, actingRoleRef: catalogIds.ops };
   const bind = (status: number) =>

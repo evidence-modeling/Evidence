@@ -1,7 +1,7 @@
-import { bindStoryFlowsToRoutes, type BoundStoryFlow } from './storyBinding.js';
+import { createStoryFlowBinder } from './storyBinding.js';
 import {
   fieldFor,
-  rehearseAggregate,
+  rehearsePlan,
   subjectField,
   type DeliveryField,
   buildRouteAddresses,
@@ -12,7 +12,7 @@ import {
 import {
   createDomainGraph,
   aggregateTree,
-  storyExecutionIndex,
+  selectStoryPlans,
   storyStepInstanceId,
   projectRehearsalFacts,
   type DomainGraph,
@@ -32,7 +32,6 @@ import {
   expectedStoryRejectionStatus,
   ruleRejectionContract,
   type DomainModelDocument,
-  type DomainStoryAST,
   type Delivery,
   type ParticipantAccess,
   type RuleAST,
@@ -137,8 +136,8 @@ export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
 
 /** Commands get their own calls. Reads illustrate successful resource facts across all entrances. */
 function examplesOf(
-  stories: readonly DomainStoryAST[],
-  flows: readonly BoundStoryFlow[],
+  model: DomainModelDocument,
+  routes: readonly DeliveryRoute[],
   graph: DomainGraph,
 ) {
   const byCommand = new Map<string, DeliveryExample[]>();
@@ -152,21 +151,67 @@ function examplesOf(
     group.push(example);
     index.set(id, group);
   }
-  // Resource facts keep the model's declaration order across distinct command entrances.
-  const byStory = new Map(flows.map((flow) => [flow.storyId, flow]));
-  const ordered = stories.map((story) => byStory.get(story.id)!);
-  for (const flow of flows) if (flow.journey) ordered.push(flow);
-  for (const flow of ordered) {
+  const bind = createStoryFlowBinder(model, routes);
+  for (const plan of selectStoryPlans(model, {
+    rootsOnly: true,
+    includePrerequisites: true,
+  })) {
+    const occurrence = (ref: string) =>
+      plan.composite && !plan.graph ? `${plan.storyId}/${ref}` : ref;
+    // Graph prerequisites publish the original HTTP example in their own
+    // flow. The journey may remap its ID to an existing fixture for replay.
+    if (!plan.graph && plan.rows.some((row) => 'entityRef' in row.step)) {
+      const resources = new Map(plan.rows.map((row) => [row.ref, row]));
+      rehearsePlan(
+        model,
+        {
+          storyId: plan.storyId,
+          useActorSlots: true,
+          onStep({ scene, step }, result, { effects }) {
+            if (
+              !('entityRef' in step) ||
+              !result ||
+              !('id' in result) ||
+              !effects.response ||
+              !effects.status ||
+              effects.status >= 400 ||
+              expectedStoryRejectionStatus(step)
+            )
+              return;
+            const row = resources.get(`${scene.id}#${step.id}`);
+            if (!row) return;
+            append(byCommand, `route.${step.operation}.${row.entityRef}`, {
+              flowId: plan.storyId,
+              occurrenceId: occurrence(row.ref),
+              storyId: row.storyId,
+              storyKind: 'primary',
+              stepId: row.stepId,
+              label: plan.composite ? row.instanceId : row.ref,
+              expectedStatus: effects.status,
+              inputs: effects.domainInputs,
+              value: effects.response,
+            });
+          },
+        },
+        plan,
+      );
+    }
+    const flow = bind(plan);
+    if (!flow) continue;
     for (const seed of flow.fixtures) {
-      if (!flow.journey && seed.origin !== 'local') continue;
+      if (
+        !plan.composite &&
+        (seed.origin !== 'local' || seed.storyId !== plan.storyId)
+      )
+        continue;
       append(byEntity, seed.workObjectRef, {
         flowId: flow.storyId,
-        occurrenceId: seed.ref,
+        occurrenceId: occurrence(seed.ref),
         storyId: seed.storyId,
         storyKind: flow.kind,
         stepId: seed.id,
         expectedStatus: 200,
-        label: flow.journey ? `${flow.storyId}/${seed.ref}` : seed.ref,
+        label: plan.composite ? `${flow.storyId}/${seed.ref}` : seed.ref,
         value:
           seed.values.id === undefined &&
           !graph.attribute(seed.workObjectRef, 'id')
@@ -179,24 +224,29 @@ function examplesOf(
       steps: flow.steps.map(({ source }) => source),
     });
     for (const step of flow.steps) {
-      if (!flow.journey && step.origin !== 'local') continue;
+      if (
+        !plan.composite &&
+        (step.origin !== 'local' || step.storyId !== plan.storyId)
+      )
+        continue;
       if (expectedStoryRejectionStatus(step.source)) continue;
       const { narration } = step.source;
       const values = facts.get(step.ref)!.values;
+      const occurrenceId = step.occurrenceId ?? step.ref;
       const example: DeliveryExample = {
         flowId: flow.storyId,
-        occurrenceId: step.ref,
+        occurrenceId,
         storyId: step.storyId,
         storyKind: flow.kind,
         stepId: step.stepId,
         expectedStatus: step.expectedStatus,
-        label: flow.journey ? `${flow.storyId}/${step.ref}` : step.ref,
+        label: plan.composite ? `${flow.storyId}/${step.ref}` : step.ref,
         description: narration,
         value:
           step.route?.method === 'POST' && step.route.serviceIds.length
             ? {
                 ...values,
-                id: storyStepInstanceId(step.ref, step.source.values),
+                id: storyStepInstanceId(occurrenceId, step.source.values),
               }
             : values,
       };
@@ -207,10 +257,10 @@ function examplesOf(
       });
     }
   }
-  return (route: DeliveryRoute) =>
-    (route.method === 'GET'
-      ? byEntity.get(route.entityRef)
-      : byCommand.get(route.id)) ?? [];
+  return (route: DeliveryRoute) => [
+    ...(route.method === 'GET' ? (byEntity.get(route.entityRef) ?? []) : []),
+    ...(byCommand.get(route.id) ?? []),
+  ];
 }
 
 /** Classifies every attribute of one object once, in declaration order. */
@@ -251,38 +301,6 @@ export const buildDeliveryRoutes = (
   graph = createDomainGraph(document),
 ): DeliveryRoute[] => {
   const forest = aggregateTree(document, undefined, graph.domainHierarchyOf);
-  const aggregateExamples = new Map<string, DeliveryExample[]>();
-  const { domainStories, issueStories } = storyExecutionIndex(document);
-  for (const story of domainStories) {
-    let examples: ReturnType<typeof rehearseAggregate>;
-    try {
-      examples = rehearseAggregate(document, story);
-    } catch {
-      continue;
-    } // Drafts still need candidate routes. Compilation reports the failing step.
-    for (const { step, result, command } of examples) {
-      if (
-        step.operation === 'delete' ||
-        step.operation === 'list' ||
-        result.status >= 400
-      )
-        continue;
-      const key = `route.${step.operation}.${step.entityRef}`;
-      const list = aggregateExamples.get(key) ?? [];
-      list.push({
-        flowId: story.id,
-        occurrenceId: `${story.id}#${step.id}`,
-        storyId: story.id,
-        storyKind: 'primary',
-        stepId: step.id,
-        label: `${story.id}#${step.id}`,
-        expectedStatus: result.status,
-        inputs: command?.values ?? step.values,
-        value: result.values,
-      });
-      aggregateExamples.set(key, list);
-    }
-  }
   const routes = buildRouteAddresses(document, graph).map(
     ({ accepted, ...route }): DeliveryRoute => {
       const { entityRef, purpose, summary } = route;
@@ -513,11 +531,7 @@ export const buildDeliveryRoutes = (
       };
     },
   );
-  const examplesFor = examplesOf(
-    issueStories,
-    bindStoryFlowsToRoutes(document, routes),
-    graph,
-  );
+  const examplesFor = examplesOf(document, routes, graph);
   return routes
     .filter(
       (route) => contextRefs === undefined || contextRefs.has(route.contextRef),
@@ -529,11 +543,5 @@ export const buildDeliveryRoutes = (
           .key.localeCompare(graph.getEntity(b.contextRef)!.key) ||
         a.namingId.localeCompare(b.namingId),
     )
-    .map((route) => ({
-      ...route,
-      examples: [
-        ...examplesFor(route),
-        ...(aggregateExamples.get(route.id) ?? []),
-      ],
-    }));
+    .map((route) => ({ ...route, examples: examplesFor(route) }));
 };
