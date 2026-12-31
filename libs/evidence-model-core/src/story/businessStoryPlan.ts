@@ -1,7 +1,6 @@
 import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
-  StorySetSchema,
   type BusinessStory,
   type DomainStory,
   type FulfillmentStory,
@@ -121,12 +120,13 @@ export function compileBusinessStory(
   for (const story of domainStories) requireMaterialized(story);
   for (const story of fulfillmentStories) requireMaterialized(story);
 
-  // Validate this path, not unrelated templates elsewhere in the source set.
-  const selected = StorySetSchema.parse({
+  // The catalog boundary has already validated the source. Keep this compiler
+  // focused on selecting and binding the requested path.
+  const selected: StorySet = {
     businessStories,
     domainStories,
     fulfillmentStories,
-  });
+  };
   const business = selected.businessStories[0]!;
   const domainById = new Map(
     selected.domainStories.map((story) => [story.id, story]),
@@ -141,7 +141,9 @@ export function compileBusinessStory(
       return { ...scene, story: fulfillmentById.get(scene.storyRef)! };
     return scene;
   });
-  return { business, scenes };
+  const plan = { business, scenes };
+  validateBusinessStoryPlan(plan);
+  return plan;
 }
 
 interface Cell {
@@ -431,6 +433,60 @@ function* businessSteps(
     if (selection?.through?.startsWith(`${scene.id}#`)) break;
   }
   return { plan, results };
+}
+
+/**
+ * Check bindings without a service call. The generator is deliberately driven
+ * with typed placeholder instances so the same reference and deletion rules
+ * used by rehearsal are applied at compile time.
+ */
+function validateBusinessStoryPlan(plan: BusinessStoryPlan): void {
+  const inputs = Object.fromEntries(
+    Object.entries(plan.business.inputs).map(([name, type]) => [
+      name,
+      { type, id: `input.${name}` },
+    ]),
+  );
+  try {
+    const iterator = businessSteps(plan, inputs);
+    let next = iterator.next();
+    while (!next.done) {
+      const { step, target } = next.value;
+      const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+      const expected = expectedStoryRejectionStatus(step);
+      const result =
+        expected !== undefined
+          ? { kind: 'rejection' as const, status: expected }
+          : step.operation === 'list'
+            ? []
+            : step.operation === 'delete'
+              ? undefined
+              : target && !isStoryNavigationRead(step)
+                ? target
+                : { type, id: `${step.id}.instance` };
+      next = iterator.next(result);
+    }
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    const earlier =
+      /'([^']+)' must refer to an earlier single-instance output or an input/.exec(
+        error.message,
+      );
+    if (earlier)
+      throw new Error(
+        `${earlier[1]} must reference a business input or an earlier single-instance scene output`,
+      );
+    const deleted = /'([^']+)' refers to a deleted instance/.exec(
+      error.message,
+    );
+    if (deleted) throw new Error(`${deleted[1]} refers to a deleted instance`);
+    const typed = /'([^']+)' has type '([^']+)', expected '([^']+)'/.exec(
+      error.message,
+    );
+    if (typed)
+      throw new Error(`${typed[1]} has type ${typed[2]}; expected ${typed[3]}`);
+    throw error;
+  }
 }
 
 function* standaloneSteps(

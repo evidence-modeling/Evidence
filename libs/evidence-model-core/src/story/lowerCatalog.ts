@@ -1,9 +1,11 @@
 import {
   StoryCatalogSchema,
-  StorySetSchema,
   resolveOperationSemantics,
   type EntityAST,
   type DomainModelDocument,
+  type DomainStory,
+  type FulfillmentStory,
+  type BusinessStory,
   type StorySet,
   type Story,
   type StoryContent,
@@ -105,9 +107,11 @@ export function lowerCatalog(
       ),
     });
   }
-  return StorySetSchema.parse({
-    domainStories,
-    fulfillmentStories,
-    businessStories,
-  });
+  // The unified catalog is the validated authoring boundary. These partitions
+  // are an ephemeral execution index, not another persisted source format.
+  return {
+    domainStories: domainStories as DomainStory[],
+    fulfillmentStories: fulfillmentStories as FulfillmentStory[],
+    businessStories: businessStories as BusinessStory[],
+  } as StorySet;
 }

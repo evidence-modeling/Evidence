@@ -5,7 +5,6 @@ import {
   isPreContractContext,
   isStoryNavigationRead,
   storyDependencyOutputs,
-  StorySetSchema,
   type ContextEntityAST,
   type DomainModelDocument,
   type StorySet,
@@ -26,6 +25,7 @@ import {
 import { isStoryInputResource } from './storyInputResource.js';
 import { validateDelivery } from './validateDelivery.js';
 import { resolveParticipantAccess } from '../model/participantAccess.js';
+import { legacyStorySourceIssues } from '../story/storySources.js';
 
 type SystemStory = StorySet['domainStories' | 'fulfillmentStories'][number];
 type SystemStep = SystemStory['steps'][number];
@@ -84,9 +84,11 @@ export function validateStorySources(
   const aggregateIds = new Set(
     (document.domainStories ?? []).map(({ id }) => id),
   );
-  const parsed = StorySetSchema.safeParse(sources);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
+  // Unified catalog sources are validated by StoryCatalogSchema before they
+  // reach this projection. Only a pre-catalog document goes through the
+  // retired classified payload validator, at the migration boundary.
+  if (!document.storyCatalog) {
+    for (const issue of legacyStorySourceIssues(sources)) {
       const [collection, position, ...fields] = issue.path;
       if (typeof position !== 'number') continue;
       const path = fields.filter(
@@ -128,8 +130,7 @@ export function validateStorySources(
       }
     }
   }
-
-  if (parsed.success) validateDelivery(document, sources, index, ctx);
+  validateDelivery(document, sources, index, ctx);
   const hasDenials =
     sources.domainStories.some(({ steps }) =>
       steps.some(({ deniedActorRefs }) => deniedActorRefs?.length),

@@ -52,7 +52,11 @@ function stripAbsent(value: unknown): void {
   }
 }
 
-/** Compile and replace story execution data, leaving the rest of the model untouched. */
+/**
+ * Migration boundary for the retired classified source payload.
+ * New model files enter through `applyStoryCatalog`; this adapter is retained
+ * only for callers importing historical `business/domain/fulfillment` files.
+ */
 export function applyStorySources(
   document: DomainModelDocument,
   set: StorySet,
@@ -60,6 +64,12 @@ export function applyStorySources(
   if (document.storyCatalog)
     throw new Error('Cannot replace authored stories with execution indexes.');
   compileExecutionIndexes(document, StorySetSchema.parse(set));
+}
+
+/** Validate only the retired classified payload at its explicit migration boundary. */
+export function legacyStorySourceIssues(set: StorySet) {
+  const result = StorySetSchema.safeParse(set);
+  return result.success ? [] : result.error.issues;
 }
 
 export function compileExecutionIndexes(
@@ -140,14 +150,20 @@ function partitionQueriesByAggregate(
   };
 }
 
-/** Reconstruct the typed compiler partitions. Use authoredStories for source edits. */
+/**
+ * Compile the unified catalog into a transient execution index. The returned
+ * partitions are never an authoring or persistence format.
+ */
 export function storySources(document: DomainModelDocument): StorySet {
   if (document.storyCatalog)
     return lowerCatalog(copyStories(document.storyCatalog.sources), document);
   return importExecutionIndexes(document);
 }
 
-/** Only migration and engine-only inputs lack authored definitions. */
+/**
+ * Migration-only fallback for pre-catalog documents and read-only compiled
+ * records. New production writes must not use this reverse projection.
+ */
 function importExecutionIndexes(document: DomainModelDocument): StorySet {
   const queriesByOwner = new Map<
     string,
