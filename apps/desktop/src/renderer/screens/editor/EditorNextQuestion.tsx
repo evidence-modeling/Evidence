@@ -77,15 +77,15 @@ export function EditorNextQuestion({
           type="button"
           size="xs"
           variant="ghost"
-          onClick={(event) => {
+          onClick={async (event) => {
+            const reading = event.currentTarget.closest<HTMLElement>(
+              '[data-workbench-story-reading]',
+            );
             const deferred =
               next.kind === 'review'
                 ? triage.deferReviewReminder(next.item, next.decision)
-                : inquiries.deferBusinessQuestion(next.item);
-            if (deferred)
-              event.currentTarget
-                .closest<HTMLElement>('[data-workbench-story-reading]')
-                ?.focus({ preventScroll: true });
+                : await inquiries.deferBusinessQuestion(next.item);
+            if (deferred) reading?.focus({ preventScroll: true });
           }}
         >
           稍后讨论

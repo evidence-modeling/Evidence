@@ -114,6 +114,7 @@ type LocalTurn = {
   mayWrite: boolean;
   onResult?: ReviewPromptRequest['onResult'];
   onSaved?: ReviewPromptRequest['onSaved'];
+  onCommitted?: ReviewPromptRequest['onCommitted'];
   onEmlCommitted?: () => void;
   committed?: boolean;
   readAfterSave?: boolean;
@@ -580,6 +581,7 @@ export function useModelingConversation(
       )
         return;
       turn.committed = true;
+      turn.onCommitted?.(event);
       turn.onSaved?.(event.base.revision);
       turn.onEmlCommitted?.();
       live.current.onModelCommitted?.(event);
@@ -1187,6 +1189,7 @@ export function useModelingConversation(
       mayWrite,
       onResult: context?.onResult,
       onSaved: context?.onSaved,
+      onCommitted: context?.onCommitted,
       onEmlCommitted,
       readAfterSave,
     };

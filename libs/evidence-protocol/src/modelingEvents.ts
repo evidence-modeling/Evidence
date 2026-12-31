@@ -365,6 +365,7 @@ export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('prompt'),
     text,
+    intakeContext: z.string().max(16_384).optional(),
     expectedBase: ModelingBaseSchema.optional(),
     business: z.literal(true).optional(),
     review: ModelingWorkbenchReviewSchema.optional(),

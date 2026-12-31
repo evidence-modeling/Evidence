@@ -146,7 +146,13 @@ export function useWorkbenchTriage({
       ['answered', answered],
     ] as const) {
       for (const item of questions) {
-        if (!flowId || isQuestionInFlow(item, refs, flowId))
+        if (
+          !flowId ||
+          (item.kind === 'derived' && isQuestionInFlow(item, refs, flowId)) ||
+          (item.kind === 'clue' &&
+            item.target.kind === 'call' &&
+            item.target.storyId === flowId)
+        )
           rows.push({ item, status });
       }
     }

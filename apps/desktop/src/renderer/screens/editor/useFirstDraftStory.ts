@@ -126,6 +126,7 @@ export function useFirstDraftStory({
   flows,
   contextKinds,
   locate,
+  onVerified,
 }: {
   enabled: boolean;
   initialRevision: number;
@@ -138,6 +139,7 @@ export function useFirstDraftStory({
   flows: readonly FlowScenarioTrace[];
   contextKinds: ReadonlyMap<string, ContextKind>;
   locate(location: StoryLocation): boolean;
+  onVerified?(receipt: Commit, storyId: string): void;
 }) {
   const [pending, setPending] = useState<Commit>();
   const consumed = useRef(false);
@@ -166,7 +168,6 @@ export function useFirstDraftStory({
     setPending(undefined);
     if (
       !sameWorkspace ||
-      !canOpenStory ||
       snapshot.revision !== revision ||
       snapshot.currentCheckpointId !== pending.checkpoint.id
     )
@@ -178,7 +179,14 @@ export function useFirstDraftStory({
       flows,
       contextKinds,
     );
-    if (location) locate(location);
+    if (location) {
+      const added = snapshot.checkpoints.find(
+        ({ turnId }) => turnId === pending.checkpoint.id,
+      )?.changes.addedStoryIds;
+      if (added?.length === 1 && added[0] === location.flowId)
+        onVerified?.(pending, location.flowId);
+      if (canOpenStory) locate(location);
+    }
   }, [
     canOpenStory,
     connected,
@@ -188,6 +196,7 @@ export function useFirstDraftStory({
     initialHandle,
     issuance,
     locate,
+    onVerified,
     pending,
     snapshot,
   ]);

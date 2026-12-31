@@ -33,7 +33,9 @@ import { type ProjectCatalog } from '@evidence/desktop-native/projects';
 
 import type { createAppPreferences } from './appPreferences';
 import { localSources } from './localSources';
+import { discussionReceiptSchema, localDiscussions } from './localDiscussions';
 import { sourceLimitError } from '../businessSource';
+import { intakeClue } from '../businessIntake';
 
 function resolveSuggestedPath(baseDir: string, name: string) {
   const slug =
@@ -96,6 +98,60 @@ export function registerProjectIpc({
   workspaceParent,
 }: ProjectIpcOptions) {
   const sources = localSources(userData);
+  const discussions = localDiscussions(userData);
+  const opened = new WeakMap<
+    WebContents,
+    { rootPath: string; modelId: string }
+  >();
+  const draftsSaving = new Set<string>();
+  const handedOff = new Set<string>();
+
+  ipcMain.handle(
+    EVIDENCE_IPC_CHANNELS.discussion,
+    async ({ sender, senderFrame }, root: string, input: unknown) => {
+      const workspace = opened.get(sender);
+      if (
+        !senderFrame ||
+        senderFrame !== sender.mainFrame ||
+        !workspace ||
+        root !== workspace.rootPath ||
+        !ownsProject(sender, root)
+      )
+        throw Error('当前窗口不能访问这份讨论记录。');
+      if (handedOff.has(root) || draftsSaving.has(root))
+        throw Error('草稿正在移交或已保存，请在正式项目中继续。');
+      if (
+        input &&
+        typeof input === 'object' &&
+        'kind' in input &&
+        input.kind === 'associate'
+      ) {
+        const receipt = discussionReceiptSchema.parse(
+          'result' in input ? input.result : undefined,
+        );
+        if (
+          !(await projects.verifyDiscussionReceipt(sender, root, receipt)) ||
+          opened.get(sender) !== workspace ||
+          handedOff.has(root) ||
+          draftsSaving.has(root)
+        )
+          throw Error('当前保存版本与讨论关联回执不一致。');
+      }
+      const result = discussions.process(root, workspace.modelId, input);
+      if (
+        input &&
+        typeof input === 'object' &&
+        'kind' in input &&
+        ((input.kind !== 'read' && input.kind !== 'export' && !result.stale) ||
+          result.migrated)
+      ) {
+        for (const { webContents } of listEditorWindows())
+          if (webContents !== sender && ownsProject(webContents, root))
+            webContents.send(EVIDENCE_IPC_CHANNELS.discussionChanged);
+      }
+      return result;
+    },
+  );
   function checkSourceOwner(sender: WebContents, root: string | null) {
     if (
       sender.isDestroyed() ||
@@ -241,18 +297,38 @@ export function registerProjectIpc({
         !input.name.trim() ||
         typeof input.initialPrompt !== 'string' ||
         !input.initialPrompt.trim() ||
-        typeof input.startAiDraft !== 'boolean'
+        !['bring', 'discuss', 'draft'].includes(input.intakeAction)
       )
         return { success: false, error: '缺少有效的业务原文。' } as const;
-      const { name, initialPrompt, startAiDraft } = input;
+      const { name, initialPrompt, intakeAction } = input;
       const error = sourceLimitError(initialPrompt);
       if (error) return { success: false, error } as const;
       const result = await projects.create({ name });
       if (!result.success) return result;
       try {
-        sources.seed(result.project.rootPath, initialPrompt);
+        const { rootPath, modelId } = result.project;
+        const origin = input.source?.origin;
+        const name = input.source?.material?.name;
+        const provenance =
+          origin === 'example'
+            ? { origin }
+            : typeof name === 'string'
+              ? { origin: 'material' as const, material: { name } }
+              : undefined;
+        sources.seed(rootPath, initialPrompt, provenance);
+        if (intakeAction !== 'bring') {
+          discussions.process(rootPath, modelId, {
+            kind: 'retain',
+            base: 0,
+            clue: intakeClue(
+              initialPrompt,
+              provenance?.origin,
+              provenance?.material,
+            ),
+          });
+        }
         await openEditorWindow(result.project.rootPath, {
-          handoff: { initialPrompt, startAiDraft },
+          handoff: { initialPrompt, intakeAction },
         });
         sources.clear(null, initialPrompt);
         if (
@@ -271,7 +347,6 @@ export function registerProjectIpc({
     },
   );
 
-  const draftsSaving = new Set<string>();
   ipcMain.handle(
     EVIDENCE_IPC_CHANNELS.saveDraft,
     async ({ sender }, input: SaveDraftInput): Promise<SaveDraftResult> => {
@@ -279,6 +354,7 @@ export function registerProjectIpc({
         !input ||
         !isAbsolutePath(input.rootPath) ||
         !projectCatalog.isDraft(input.rootPath) ||
+        handedOff.has(input.rootPath) ||
         !ownsProject(sender, input.rootPath)
       )
         return { success: false, error: '当前窗口没有可保存的草稿。' };
@@ -301,23 +377,36 @@ export function registerProjectIpc({
           return { success: false, canceled: true };
         const flushed = await projects.flush(sender, persistenceId);
         if (!flushed.success) return flushed;
-        const saved = await projects.saveDraft(sender, persistenceId, target);
+        const { project: saved } = await projects.saveDraft(
+          sender,
+          persistenceId,
+          target,
+        );
 
         try {
-          const { text } = sources.read(rootPath);
-          sources.seed(saved.project.rootPath, text);
-          await openEditorWindow(saved.project.rootPath);
+          const { text, provenance } = sources.read(rootPath);
+          sources.seed(saved.rootPath, text, provenance);
+          await openEditorWindow(saved.rootPath);
+          discussions.transfer(rootPath, saved.rootPath, saved.modelId);
+          handedOff.add(rootPath);
+
+          for (const { webContents } of listEditorWindows())
+            if (ownsProject(webContents, saved.rootPath))
+              webContents.send(EVIDENCE_IPC_CHANNELS.discussionChanged);
           const cleared = sources.clear(rootPath, text);
           if (cleared) notifyOtherEditors(sender, rootPath, cleared);
           await projectCatalog.removeRecent(rootPath);
           if (parent && !parent.isDestroyed()) parent.close();
-          return { success: true, rootPath: saved.project.rootPath };
+          return { success: true, rootPath: saved.rootPath };
         } catch (error) {
           return {
             success: true,
-            rootPath: saved.project.rootPath,
+            rootPath: saved.rootPath,
             openError:
-              error instanceof Error ? error.message : '无法打开本地项目。',
+              (error instanceof Error ? error.message : '无法打开本地项目。') +
+              (handedOff.has(rootPath)
+                ? ''
+                : ' 讨论仍在草稿中；请另选目录重试移交。'),
           };
         }
       } catch (error) {
@@ -386,6 +475,8 @@ export function registerProjectIpc({
       )
         return { success: false, error: '当前窗口无法重载此工作区。' };
       const result = await projects.open(sender, root, reload);
+      if (result.success && ownsProject(sender, root))
+        opened.set(sender, { rootPath: root, modelId: result.project.modelId });
       return !reload && result.success && 'persistenceId' in result
         ? { ...result, ...takeInitialPrompt?.(sender) }
         : result;

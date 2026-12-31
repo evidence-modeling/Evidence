@@ -2018,7 +2018,11 @@ describe('modeling conversation', () => {
     fireEvent.change(restored, { target: { value: ` ${limit} ` } });
     fireEvent.click(screen.getByRole('button', { name: '生成第一版故事' }));
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
-    expect(modeling.starts[0]?.action).toEqual({ kind: 'prompt', text: limit });
+    expect(modeling.starts[0]?.action).toMatchObject({
+      kind: 'prompt',
+      text: limit,
+      intakeContext: expect.stringContaining('simulation'),
+    });
     await waitFor(async () =>
       expect(
         (await api.projects.readSource(projectSummary().rootPath)).text,
@@ -2035,7 +2039,7 @@ describe('modeling conversation', () => {
         document,
         issues: [],
         initialPrompt: '梳理采购履约流程',
-        startAiDraft: true,
+        intakeAction: 'draft',
       },
     });
     const modeling = spyModelingRequests(api);
@@ -2060,7 +2064,7 @@ describe('modeling conversation', () => {
         document: createEmptyDomainModel(),
         issues: [],
         initialPrompt: text,
-        startAiDraft: false,
+        intakeAction: 'bring',
       },
     });
     const modeling = spyModelingRequests(api);
@@ -2095,7 +2099,11 @@ describe('modeling conversation', () => {
     await waitFor(() => expect(requests.starts).toHaveLength(1));
     expect(requests.starts[0]).toMatchObject({
       mode: 'R',
-      action: { kind: 'prompt', text: '可以生成故事吗？', business: true },
+      action: {
+        kind: 'prompt',
+        text: expect.stringContaining('可以生成故事吗？'),
+        business: true,
+      },
     });
     expect(input).toHaveValue('');
   });
@@ -2109,7 +2117,7 @@ describe('modeling conversation', () => {
         document,
         issues: [],
         initialPrompt: '导入资料原文',
-        startAiDraft: false,
+        intakeAction: 'bring',
       },
     });
     const modeling = spyModelingRequests(api);

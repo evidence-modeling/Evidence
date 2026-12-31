@@ -10,6 +10,11 @@ import type {
 } from './delivery.js';
 import type { EvidenceAgentApi } from './agentIpc.js';
 import type { EvidenceMcpApi } from './mcpIpc.js';
+import type {
+  DiscussionCommand,
+  DiscussionResult,
+  IntakeClue,
+} from './discussions.js';
 import type { EvidenceStoryApi } from './story.js';
 import type { ModelingWorkbenchDecision } from '@evidence/protocol/modeling';
 import type {
@@ -43,6 +48,8 @@ export const EVIDENCE_IPC_CHANNELS = {
   inspectDisk: 'evidence:project:inspect-disk',
   create: 'evidence:project:create',
   startDraft: 'evidence:project:start-draft',
+  discussion: 'evidence:project:discussion',
+  discussionChanged: 'evidence:project:discussion-changed',
   readSource: 'evidence:project:read-source',
   writeSource: 'evidence:project:write-source',
   sourceChanged: 'evidence:project:source-changed',
@@ -73,6 +80,7 @@ export interface WorkspaceRevisionQuery {
 export interface LocalSource {
   version: string;
   text: string;
+  provenance?: Pick<IntakeClue, 'origin' | 'material'>;
 }
 
 export interface EvidenceDesktopApi {
@@ -84,6 +92,11 @@ export interface EvidenceDesktopApi {
     showCreateDialog: () => Promise<CreateProjectDialogResult>;
     create: (input: CreateProjectInput) => Promise<CreateProjectResult>;
     startDraft: (input: StartDraftInput) => Promise<CreateProjectResult>;
+    discussion: (
+      root: string,
+      operation: DiscussionCommand,
+    ) => Promise<DiscussionResult>;
+    onDiscussionChanged: (listener: () => void) => () => void;
     readSource: (root: string | null) => Promise<LocalSource>;
     writeSource: (
       root: string | null,

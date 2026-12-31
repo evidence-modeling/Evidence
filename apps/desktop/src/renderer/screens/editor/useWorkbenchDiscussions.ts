@@ -20,6 +20,7 @@ import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { ReviewPromptRequest } from './reviewRouting';
 import type { SourceStories } from './useSourceStories';
+import type { DiscussionDecision } from '@evidence/desktop-contracts/discussions';
 
 type QuestionIdentity = Pick<WorkbenchBusinessQuestion, 'id' | 'fingerprint'>;
 
@@ -154,14 +155,17 @@ export function useWorkbenchDiscussions({
       discussionStep?.contextRef ??
       activeStory?.primaryContextRef,
   };
+  const derivedPending = discussions.pending.filter(
+    (item) => item.kind === 'derived',
+  );
   const recommendedDiscussion = recommendBusinessQuestion(
-    discussions.pending,
+    derivedPending,
     discussionFocus,
   );
   const nextStoryDiscussion =
     discussionBlocked || activeStory?.source !== 'authored'
       ? undefined
-      : recommendBusinessQuestion(discussions.pending, {
+      : recommendBusinessQuestion(derivedPending, {
           ...discussionFocus,
           storyOnly: true,
         });
@@ -228,6 +232,27 @@ export function useWorkbenchDiscussions({
   ) => {
     const item = currentQuestion(identity);
     if (!item) return false;
+    if (item.kind === 'clue') {
+      if (item.unavailable) return false;
+      if (item.target.kind === 'call') {
+        const location: StoryLocation = {
+          flowId: item.target.storyId,
+          stepKey: item.target.stepRef,
+          source: 'review',
+        };
+        if (
+          !sources.open(location.flowId, undefined, location.stepKey) &&
+          !playback.locate(location)
+        )
+          return false;
+        onLocated?.(location);
+      } else if (item.target.kind === 'object') {
+        showLocatedStory();
+        revealOnGraph(item.target.id);
+        onLocated?.();
+      } else return false;
+      return true;
+    }
     const location = questionLocation(item);
     if (location && playback.locate(location)) {
       showLocatedStory();
@@ -240,17 +265,23 @@ export function useWorkbenchDiscussions({
     onLocated?.();
     return true;
   };
-  const followUpBusinessQuestion = (
+  const followUpBusinessQuestion = async (
     identity: QuestionIdentity,
     text: string,
     mode: 'R' | 'W',
   ) => {
     if (followUpUnavailable || discussions.activeConflict) return false;
     const item = currentQuestion(identity);
-    if (!item) return false;
+    if (!item || item.kind !== 'derived') return false;
+    const revision = state.persistenceRevision;
     const answer = text.trim();
     const revise = mode === 'W';
-    if (revise && !discussions.answer(item, answer)) return false;
+    if (
+      revise &&
+      (!(await discussions.answer(item, answer)) ||
+        state.session.revision() !== revision)
+    )
+      return false;
     const location = questionLocation(item, true);
     const { entityId, id } = item;
     const scope: ReviewPromptRequest = {
@@ -296,6 +327,7 @@ export function useWorkbenchDiscussions({
     openBusinessQuestion: (identity: QuestionIdentity, answerId?: string) => {
       const item = currentQuestion(identity);
       if (!item || !discussions.start(item, answerId)) return false;
+      if (item.kind === 'clue') return true;
       const location = questionLocation(item, true);
       if (
         location &&
@@ -304,11 +336,15 @@ export function useWorkbenchDiscussions({
         playback.locate(location);
       return true;
     },
-    recordBusinessAnswer: (identity: QuestionIdentity, text: string) => {
+    recordBusinessAnswer: async (
+      identity: QuestionIdentity,
+      text: string,
+      meaning?: DiscussionDecision['meaning'],
+    ) => {
       const item = currentQuestion(identity);
-      return !!item && discussions.answer(item, text);
+      return !!item && discussions.answer(item, text, meaning);
     },
-    deferBusinessQuestion: (identity: QuestionIdentity) => {
+    deferBusinessQuestion: async (identity: QuestionIdentity) => {
       const item = currentQuestion(identity);
       return !!item && discussions.postpone(item);
     },

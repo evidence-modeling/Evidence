@@ -1,4 +1,5 @@
 import type { AiConfigStatus } from '@evidence/desktop-contracts/aiConfig';
+import type { DiscussionSnapshot } from '@evidence/desktop-contracts/discussions';
 import {
   createModelSession,
   analyzeStoryDeleteImpact,
@@ -465,6 +466,7 @@ export const installDesktopApi = ({
   const noChain = async () => {
     throw new Error('No chain session installed in test');
   };
+  const discussions = new Map<string, DiscussionSnapshot>();
   const sources = new Map<string | null, { text: string; version: string }>();
   if (openResult.success && openResult.initialPrompt)
     sources.set(openResult.project.rootPath, {
@@ -566,6 +568,61 @@ export const installDesktopApi = ({
         return true;
       },
       onSourceChanged: () => () => undefined,
+      onDiscussionChanged: () => () => undefined,
+      discussion: async (root, action) => {
+        const current: DiscussionSnapshot = discussions.get(root) ?? {
+          version: 2 as const,
+          revision: 0,
+          clues: [],
+          decisions: [],
+        };
+        if (action.kind === 'export')
+          return {
+            snapshot: current,
+            archive: { legacyKey: '', rollback: current.decisions },
+          };
+        if (action.kind === 'read' && action.legacy === undefined)
+          return { snapshot: current };
+        if (action.kind !== 'read' && action.base !== current.revision)
+          return { stale: true, snapshot: current };
+        const snapshot = { ...current, revision: current.revision + 1 };
+        switch (action.kind) {
+          case 'read':
+            snapshot.decisions = [
+              ...current.decisions,
+              ...JSON.parse(action.legacy!),
+            ];
+            break;
+          case 'record':
+            snapshot.decisions = [...current.decisions, action.entry];
+            break;
+          case 'retain': {
+            const id = crypto.randomUUID();
+            snapshot.clues = [...current.clues, { ...action.clue, id }];
+            snapshot.selected = id;
+            break;
+          }
+          case 'select':
+            snapshot.selected = action.id;
+            break;
+          case 'associate':
+            snapshot.clues = current.clues.map((clue) =>
+              clue.id === action.id
+                ? {
+                    ...clue,
+                    target: { kind: 'call', storyId: action.result.storyId },
+                    result: action.result,
+                  }
+                : clue,
+            );
+            break;
+        }
+        discussions.set(root, snapshot);
+        return {
+          snapshot,
+          ...(action.kind === 'read' && { migrated: true as const }),
+        };
+      },
       startDraft: async () => {
         if (!createResult.success) return createResult;
         const result = {

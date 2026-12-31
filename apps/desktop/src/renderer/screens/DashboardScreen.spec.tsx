@@ -126,7 +126,7 @@ it('starts with the business composer and discloses examples and templates only 
   ).toBeVisible();
   expect(
     screen.getByText(
-      '写下谁做了什么、留下了什么凭证，再到工作台整理成业务故事。',
+      '可以从一次经历、一笔差异或一个问题开始，也可以带入已有资料。',
     ),
   ).toBeVisible();
   const form = within(screen.getByRole('form', { name: '业务原文' }));
@@ -162,7 +162,7 @@ it('starts with the business composer and discloses examples and templates only 
   expect(
     form.getByRole('button', { name: '整理成业务故事' }),
   ).toHaveAccessibleDescription(
-    '原文会发送给已配置的 AI，用于生成第一版故事。',
+    '两种操作都会发送原文。「先讨论」只读，不修改模型。',
   );
   expect(screen.queryByRole('button', { name: '配置 AI' })).toBeNull();
 });
@@ -235,7 +235,8 @@ it('filters by several patterns, offers related examples and opens a combined dr
     expect(start).toHaveBeenCalledWith({
       name: '新履约模型',
       initialPrompt: original,
-      startAiDraft: false,
+      intakeAction: 'bring',
+      source: { origin: 'example' },
     }),
   );
 });
@@ -548,7 +549,7 @@ it('keeps the original editable but blocks all submission paths during configura
   expect(start).toHaveBeenCalledExactlyOnceWith({
     name: '新履约模型',
     initialPrompt: source,
-    startAiDraft: true,
+    intakeAction: 'draft',
   });
 });
 
@@ -568,7 +569,7 @@ it('offers a local handoff on a failed model read without mistaking it for missi
   expect(start).toHaveBeenCalledExactlyOnceWith({
     name: '新履约模型',
     initialPrompt: source,
-    startAiDraft: false,
+    intakeAction: 'bring',
   });
 });
 
@@ -594,7 +595,7 @@ it('focuses the composer with the shortcut and submits only an explicit, IME-saf
     expect(open).toHaveBeenCalledWith({
       name: '新履约模型',
       initialPrompt: source,
-      startAiDraft: true,
+      intakeAction: 'draft',
     }),
   );
   expect(api.calls.create).toEqual([]);
@@ -625,7 +626,7 @@ it('keeps the draft when configuring AI and hands the text off without auto-send
     expect(open).toHaveBeenCalledWith({
       name: '新履约模型',
       initialPrompt: source,
-      startAiDraft: false,
+      intakeAction: 'bring',
     }),
   );
 });
@@ -638,7 +639,7 @@ it('hands off the original locally when the device is offline even with AI confi
     const api = installDesktopApi({ createResult: created(suggestedPath) });
     const start = vi.spyOn(api.projects, 'startDraft');
     renderWithAi();
-    await screen.findByText(/原文会发送给已配置的 AI/);
+    await screen.findByText(/两种操作都会发送原文/);
     online.mockReturnValue(false);
     fireEvent(window, new Event('offline'));
     const submit = screen.getByRole('button', { name: '带入工作台' });
@@ -658,7 +659,7 @@ it('hands off the original locally when the device is offline even with AI confi
       expect(start).toHaveBeenCalledWith({
         name: '新履约模型',
         initialPrompt: source,
-        startAiDraft: false,
+        intakeAction: 'bring',
       }),
     );
   } finally {
@@ -673,7 +674,7 @@ it('retains the original after a failed handoff and retries only on request', as
     error: '暂时无法打开工作台。',
   });
   renderWithAi();
-  await screen.findByText(/原文会发送给已配置的 AI/);
+  await screen.findByText(/两种操作都会发送原文/);
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
   fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
@@ -687,7 +688,7 @@ it('retains the original after a failed handoff and retries only on request', as
   expect(start).toHaveBeenNthCalledWith(2, {
     name: '新履约模型',
     initialPrompt: source,
-    startAiDraft: true,
+    intakeAction: 'draft',
   });
 });
 
@@ -752,7 +753,7 @@ it('starts modeling with the edited document text, not the original file content
     target: { files: [new File([source], 'terms.txt')] },
   });
   await screen.findByText('已载入原文：terms.txt');
-  await screen.findByText(/原文会发送给已配置的 AI/);
+  await screen.findByText(/两种操作都会发送原文/);
   const edited = `${source}\n客户签收确认函后生效。`;
   fireEvent.change(input, { target: { value: edited } });
   fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
@@ -760,7 +761,8 @@ it('starts modeling with the edited document text, not the original file content
     expect(startDraft).toHaveBeenCalledWith({
       name: '新履约模型',
       initialPrompt: edited,
-      startAiDraft: true,
+      intakeAction: 'draft',
+      source: { origin: 'material', material: { name: 'terms.txt' } },
     }),
   );
 });
@@ -838,7 +840,7 @@ it.each([
     });
     const startDraft = vi.spyOn(api.projects, 'startDraft');
     renderWithAi();
-    await screen.findByText(/原文会发送给已配置的 AI/);
+    await screen.findByText(/两种操作都会发送原文/);
     fireEvent.click(screen.getByText('填入示例原文', { exact: true }));
     const preset = screen.getByRole('button', { name: label });
     fireEvent.click(preset);
@@ -855,7 +857,8 @@ it.each([
       expect(startDraft).toHaveBeenCalledWith({
         name: '新履约模型',
         initialPrompt,
-        startAiDraft: true,
+        intakeAction: 'draft',
+        source: { origin: 'example' },
       }),
     );
   },

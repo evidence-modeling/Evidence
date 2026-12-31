@@ -1,6 +1,31 @@
 import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
 import { toast } from '@evidence/desktop-ui-kit';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  DiscussionCommand,
+  DiscussionDecision,
+  DiscussionIdentity,
+  DiscussionSnapshot,
+  IntakeClue,
+} from '@evidence/desktop-contracts/discussions';
+
+export type DiscussionItem =
+  | (WorkbenchBusinessQuestion & { kind: 'derived' })
+  | (IntakeClue & {
+      kind: 'clue';
+      title: string;
+      entityLabel: string;
+      answers: [];
+      unavailable: boolean;
+    });
+
+type Mutation = Exclude<DiscussionCommand, { kind: 'read' | 'export' }>;
+const empty: DiscussionSnapshot = {
+  version: 2,
+  revision: 0,
+  clues: [],
+  decisions: [],
+};
 
 type Decision = 'later' | 'answered';
 type QuestionIdentity = Pick<WorkbenchBusinessQuestion, 'id' | 'fingerprint'>;
@@ -9,8 +34,10 @@ type StoredDecision = QuestionIdentity & { decision: Decision; text?: string };
 type SelectedDiscussion = {
   key: string;
   item: QuestionIdentity;
-  baseline?: StoredDecision;
+  baseline?: DiscussionDecision;
   answerDraft?: string;
+  answerMeaning?: DiscussionDecision['meaning'];
+  openedClue?: DiscussionItem;
 };
 
 const workspaceKey = (rootPath: string, modelId: string) =>
@@ -117,7 +144,7 @@ export function recommendBusinessQuestion(
   return result;
 }
 
-function useStoredDecisions(key: string, retainHistory = false) {
+function useStoredDecisions(key: string) {
   const [stored, setStored] = useState(() => ({
     key,
     decisions: readDecisions(key) ?? [],
@@ -161,9 +188,7 @@ function useStoredDecisions(key: string, retainHistory = false) {
       if (notifyConflict) toast.info('讨论状态已变化，请重新核对。');
       return false;
     }
-    const current = entries.filter((entry) =>
-      retainHistory ? !applies(entry, item) : entry.id !== item.id,
-    );
+    const current = entries.filter((entry) => entry.id !== item.id);
     current.push({
       id: item.id,
       fingerprint: item.fingerprint,
@@ -203,62 +228,209 @@ export function useBusinessDiscussions(
   questions: readonly WorkbenchBusinessQuestion[],
   rootPath: string,
   modelId: string,
+  exists: (target: IntakeClue['target']) => boolean = () => true,
 ) {
-  const key = `evidence.businessDiscussions.v1:${workspaceKey(rootPath, modelId)}`;
-  const stored = useStoredDecisions(key, true);
-  const { decisions, displayedDecision } = stored;
+  const key = workspaceKey(rootPath, modelId);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    value: DiscussionSnapshot;
+  }>();
+  const [error, setError] = useState('');
   const [selected, setSelected] = useState<SelectedDiscussion>();
-  const { pending, later, answered } = useMemo(() => {
-    const pending: WorkbenchBusinessQuestion[] = [];
-    const later: WorkbenchBusinessQuestion[] = [];
-    const answered: WorkbenchBusinessQuestion[] = [];
-    for (const question of questions) {
-      const entry = decisions.get(question.id);
-      const status =
-        entry && applies(entry, question) ? entry.decision : undefined;
-      (status === 'later'
+  const ready = loaded?.key === key;
+  const value = ready ? loaded.value : empty;
+  const load = useCallback(
+    async (current: () => boolean = () => true) => {
+      const legacyKey = `evidence.businessDiscussions.v1:${key}`;
+      try {
+        const legacy = localStorage.getItem(legacyKey);
+        const result = await window.evidenceAPI.projects.discussion(rootPath, {
+          kind: 'read',
+          legacy: legacy ?? undefined,
+        });
+        if (result.migrated && localStorage.getItem(legacyKey) === legacy)
+          localStorage.removeItem(legacyKey);
+        if (!current()) return;
+        setLoaded((previous) =>
+          previous?.key === key &&
+          previous.value.revision > result.snapshot.revision
+            ? previous
+            : { key, value: result.snapshot },
+        );
+        setError('');
+      } catch {
+        if (current())
+          setError('无法读取或升级本机讨论。原记录未覆盖，请检查存储后重试。');
+      }
+    },
+    [key, rootPath],
+  );
+  useEffect(() => {
+    let live = true;
+    const refresh = () => void load(() => live);
+    const detach = window.evidenceAPI.projects.onDiscussionChanged(refresh);
+    refresh();
+    return () => {
+      live = false;
+      detach();
+    };
+  }, [load]);
+  const apply = async (operation: Mutation) => {
+    if (!ready || error) return;
+    try {
+      const result = await window.evidenceAPI.projects.discussion(
+        rootPath,
+        operation,
+      );
+      setLoaded((previous) =>
+        previous?.key !== key ||
+        previous.value.revision > result.snapshot.revision
+          ? previous
+          : { key, value: result.snapshot },
+      );
+      if (!result.stale) return result.snapshot;
+      toast.info('另一窗口已更新讨论。请核对后重试，现有记录未覆盖。');
+    } catch {
+      toast.error('无法保存本机讨论。输入仍在，请检查存储后重试。');
+    }
+    return undefined;
+  };
+  const decisions = useMemo(
+    () => new Map(value.decisions.map((entry) => [entry.id, entry])),
+    [value.decisions],
+  );
+  const displayedDecision = (
+    item: DiscussionIdentity & { legacyFingerprint?: string },
+  ) => value.decisions.findLast((entry) => applies(entry, item));
+  const items: DiscussionItem[] = [
+    ...questions.map((item) => ({ ...item, kind: 'derived' as const })),
+    ...value.clues.map(
+      (item): DiscussionItem => ({
+        ...item,
+        question: item.followUp ?? item.question,
+        kind: 'clue',
+        title: '业务线索',
+        entityLabel: item.target.kind === 'project' ? '本工作区' : '关联对象',
+        answers: [],
+        unavailable: !exists(item.target),
+      }),
+    ),
+  ];
+  const pending: DiscussionItem[] = [];
+  const later: DiscussionItem[] = [];
+  const answered: DiscussionItem[] = [];
+  for (const item of items) {
+    const status = displayedDecision(item)?.decision;
+    (item.kind === 'clue' && item.unavailable
+      ? pending
+      : status === 'later'
         ? later
         : status === 'answered'
           ? answered
           : pending
-      ).push(question);
-    }
-    return { pending, later, answered };
-  }, [questions, decisions]);
+    ).push(item);
+  }
   const findCurrent = (item: QuestionIdentity) =>
-    questions.find((candidate) => matches(candidate, item));
-  const active = selected?.key === key ? findCurrent(selected.item) : undefined;
+    items.find((candidate) => matches(candidate, item));
+  const active =
+    selected?.key === key
+      ? (findCurrent(selected.item) ?? selected.openedClue)
+      : undefined;
   if (selected && !active) setSelected(undefined);
-  const save = (item: QuestionIdentity, decision: Decision, text?: string) => {
+  const latest = active && decisions.get(active.id);
+  const baseline = selected?.baseline;
+  const activeConflict =
+    !!active &&
+    (!findCurrent(active) ||
+      !sameDecision(latest, baseline) ||
+      latest?.fingerprint !== baseline?.fingerprint ||
+      latest?.meaning !== baseline?.meaning ||
+      latest?.at !== baseline?.at);
+  const save = async (
+    item: QuestionIdentity,
+    decision: Decision,
+    text?: string,
+    meaning?: DiscussionDecision['meaning'],
+  ) => {
     const current = findCurrent(item);
-    if (!current) return false;
-    const opened = selected?.key === key && matches(selected.item, item);
-    const baseline = opened ? selected.baseline : decisions.get(item.id);
-    if (!stored.save(current, decision, text, baseline, !opened)) return false;
-    if (opened)
-      setSelected({
-        ...selected,
-        baseline: { ...selected.item, decision, text },
-        answerDraft: text,
-      });
-    return true;
+    if (!current || activeConflict) return false;
+    return !!(await apply({
+      kind: 'record',
+      base: value.revision,
+      entry: {
+        id: item.id,
+        fingerprint: item.fingerprint,
+        decision,
+        text,
+        meaning,
+      },
+    }));
   };
   return {
+    ready: ready && !error,
+    error,
+    retry: load,
+    exportArchive: async () => {
+      try {
+        const { archive, snapshot } =
+          await window.evidenceAPI.projects.discussion(rootPath, {
+            kind: 'export',
+          });
+        if (!archive) return;
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify({ ...archive, snapshot }, null, 2)], {
+            type: 'application/json',
+          }),
+        );
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'evidence-discussions.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      } catch {
+        toast.error('无法导出本机讨论记录。');
+      }
+    },
+    migrationConflict: value.migrationConflict,
     pending,
     later,
     answered,
     active,
+    selectedClue: value.clues.find(({ id }) => id === value.selected),
     history: decisions,
-    activeConflict:
-      !!active &&
-      (selected?.baseline?.fingerprint !==
-        decisions.get(active.id)?.fingerprint ||
-        !sameDecision(selected?.baseline, decisions.get(active.id))),
+    decisionsFor: (id: string) =>
+      value.decisions.filter((entry) => entry.id === id),
+    answerHistory: active
+      ? value.decisions.filter(({ id }) => id === active.id)
+      : [],
+    activeConflict,
     activeDecision: active && displayedDecision(active)?.decision,
     previous:
       active && !displayedDecision(active) ? selected?.baseline : undefined,
     answerDraft: active && selected?.answerDraft,
+    answerMeaning: active && selected?.answerMeaning,
     findCurrent,
+    retain: async (clue: Omit<IntakeClue, 'id' | 'result'>) => {
+      const saved = await apply({ kind: 'retain', base: value.revision, clue });
+      return saved?.clues.find(({ id }) => id === saved.selected);
+    },
+    associate: async (
+      id: string,
+      result: NonNullable<IntakeClue['result']>,
+    ) => {
+      const saved = await apply({
+        kind: 'associate',
+        base: value.revision,
+        id,
+        result,
+      });
+      return (
+        saved?.clues.some(
+          (clue) =>
+            clue.id === id && clue.result?.checkpointId === result.checkpointId,
+        ) ?? false
+      );
+    },
     start: (item: QuestionIdentity, answerId?: string) => {
       const current = findCurrent(item);
       if (!current) return false;
@@ -267,21 +439,27 @@ export function useBusinessDiscussions(
         : undefined;
       if (answerId && !answer) return false;
       const { id, fingerprint } = current;
-      const baseline = displayedDecision(current);
       setSelected({
         key,
         item: { id, fingerprint },
         baseline: decisions.get(id),
-        answerDraft: answer?.label ?? baseline?.text,
+        answerDraft: answer?.label ?? displayedDecision(current)?.text,
+        answerMeaning: displayedDecision(current)?.meaning,
+        openedClue: current.kind === 'clue' ? current : undefined,
       });
+      if (current.kind === 'clue' && current.id !== value.selected)
+        void apply({ kind: 'select', base: value.revision, id });
       return true;
     },
-    postpone: (item: QuestionIdentity) =>
-      displayedDecision(item) === undefined && save(item, 'later'),
-    answer: (item: QuestionIdentity, text: string) => {
-      const answer = text.trim();
-      return !!answer && save(item, 'answered', answer);
-    },
+    postpone: (item: QuestionIdentity) => save(item, 'later'),
+    answer: (
+      item: QuestionIdentity,
+      text: string,
+      meaning?: DiscussionDecision['meaning'],
+    ) =>
+      text.trim()
+        ? save(item, 'answered', text, meaning)
+        : Promise.resolve(false),
     dismiss: () => setSelected(undefined),
   };
 }

@@ -66,6 +66,6 @@ Use the graph header to expand or restore it. Resume automatic follow there afte
 | Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                   |
 | `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                 |
 
-In the dashboard text area, `Cmd/Ctrl+Enter` invokes the current primary button. **整理成业务故事** sends the text; **带入工作台** does not. Submission is disabled while configuration loads.
+In the dashboard text area, `Cmd/Ctrl+Enter` invokes the current primary button. **整理成业务故事** sends the text; **带入工作台** does not. Choose **先讨论** separately for a read-only discussion. Submission is disabled while configuration loads.
 
 Business view defaults to read-only discussion. Explicitly choose to generate a first story or propose changes. Choose **验证流程** for offline replay. On a step card, use **查看依据** to inspect sources, **这里不对** to flag a mistake, or **还有其他情况** to explore alternatives. For manual EML, use `Shift+D` to enter engineering view. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).

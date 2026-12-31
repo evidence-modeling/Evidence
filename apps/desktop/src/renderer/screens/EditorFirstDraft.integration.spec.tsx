@@ -66,6 +66,7 @@ function fixture() {
 async function openDraft(
   draft = true,
   setup?: (document: DomainModelDocument) => void,
+  initialPrompt?: string,
 ) {
   const { document, main, root, checkout } = fixture();
   setup?.(document);
@@ -78,6 +79,7 @@ async function openDraft(
       }),
       document,
       issues: [],
+      ...(initialPrompt && { initialPrompt, intakeAction: 'draft' as const }),
     },
   });
   const emit = captureRuntimeEvents(api);
@@ -128,7 +130,18 @@ async function openDraft(
       );
     });
   };
-  return { api, main, root, checkout, step, view, send, record, save };
+  return {
+    api,
+    main,
+    root,
+    checkout,
+    step,
+    view,
+    send,
+    record,
+    save,
+    modeling,
+  };
 }
 
 function receipt(
@@ -203,6 +216,48 @@ async function expectSelectedComposition(title: string) {
 
 describe('first saved draft story', () => {
   afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
+
+  it('associates the intake only with a unique story in the persisted receipt checkpoint', async () => {
+    const source =
+      '维修完成后归还器材。备用机不退；缺件不签收。请生成第一版故事。';
+    const { api, main, step, save, record, modeling } = await openDraft(
+      true,
+      undefined,
+      source,
+    );
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    const start = modeling.starts[0]!;
+    expect(start.mode).toBe('W');
+    expect(start.action).toMatchObject({
+      kind: 'prompt',
+      text: source,
+      intakeContext: expect.stringContaining('simulation'),
+    });
+    const { started, commit, finished } = receipt(
+      start,
+      main,
+      `${main.id}#${issueScene(main).steps[0]!.id}`,
+    );
+    record(start, started, commit, finished);
+    const read = async () =>
+      (await api.projects.discussion(draftPath, { kind: 'read' })).snapshot;
+    const before = await read();
+    expect(before.clues[0]?.result).toBeUndefined();
+    expect(step).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id }),
+    );
+    save(commit.checkpoint.id, [main]);
+    await waitFor(async () =>
+      expect((await read()).clues[0]).toMatchObject({
+        id: before.selected,
+        result: {
+          storyId: main.id,
+          checkpointId: commit.checkpoint.id,
+          revision: commit.base.revision,
+        },
+      }),
+    );
+  });
 
   it('waits for the saved checkpoint and selects the receipt story rather than the first story in the model', async () => {
     const { api, main, root, save, step, send, record } = await openDraft();

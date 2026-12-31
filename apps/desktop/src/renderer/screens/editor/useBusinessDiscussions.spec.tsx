@@ -1,5 +1,10 @@
-import { act, renderHook } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { localDiscussions } from '../../../main/localDiscussions';
+import { installDesktopApi } from '@evidence/desktop-testing/desktopApi';
 import {
   deriveWorkbenchBusinessQuestions,
   type WorkbenchBusinessQuestion,
@@ -29,52 +34,69 @@ const model = 'test-model';
 const key = `evidence.businessDiscussions.v1:${JSON.stringify([root, model])}`;
 const reminderKey = `evidence.reviewReminders.v1:${JSON.stringify([root, model])}`;
 
+let directory: string;
+beforeEach(() => {
+  directory = mkdtempSync(path.join(tmpdir(), 'evidence-discussions-'));
+  const store = localDiscussions(directory);
+  const api = installDesktopApi();
+  vi.spyOn(api.projects, 'discussion').mockImplementation(
+    async (root, command) => store.process(root, model, command),
+  );
+});
 afterEach(() => {
+  rmSync(directory, { recursive: true, force: true });
   localStorage.removeItem(key);
   localStorage.removeItem(reminderKey);
 });
 
-it('reopens a material change without carrying forward a prior answer or deferral', () => {
+it('reopens a material change without carrying forward a prior answer or deferral', async () => {
   const open = (item: WorkbenchBusinessQuestion) =>
     renderHook(({ item }) => useBusinessDiscussions([item], root, model), {
       initialProps: { item },
     });
   const first = open(question);
-  act(() => {
-    first.result.current.postpone(question);
+  await waitFor(() => expect(first.result.current.ready).toBe(true));
+  await act(async () => {
+    await first.result.current.postpone(question);
   });
-  expect(first.result.current.pending).toEqual([]);
-  expect(first.result.current.later).toEqual([question]);
+  expect(first.result.current.pending).toMatchObject([]);
+  expect(first.result.current.later).toMatchObject([question]);
   first.unmount();
 
   const reopened = open(question);
+  await waitFor(() => expect(reopened.result.current.ready).toBe(true));
   act(() => {
     reopened.result.current.start(question, 'receipt');
   });
   expect(reopened.result.current.answerDraft).toBe('以交付回单为准');
-  expect(reopened.result.current.later).toEqual([question]);
-  act(() => {
-    reopened.result.current.answer(question, '  先查两方签署的交付回单  ');
+  expect(reopened.result.current.later).toMatchObject([question]);
+  await act(async () => {
+    await reopened.result.current.answer(
+      question,
+      '  先查两方签署的交付回单  ',
+    );
   });
-  expect(reopened.result.current.pending).toEqual([]);
-  expect(reopened.result.current.answered).toEqual([question]);
+  expect(reopened.result.current.pending).toMatchObject([]);
+  expect(reopened.result.current.answered).toMatchObject([question]);
   act(() => {
     reopened.result.current.start(question);
   });
-  expect(reopened.result.current.answerDraft).toBe('先查两方签署的交付回单');
+  expect(reopened.result.current.answerDraft).toBe(
+    '  先查两方签署的交付回单  ',
+  );
 
   const changed = { ...question, fingerprint: 'request-v2' };
   reopened.rerender({ item: changed });
-  expect(reopened.result.current.pending).toEqual([changed]);
-  expect(reopened.result.current.answered).toEqual([]);
+  expect(reopened.result.current.pending).toMatchObject([changed]);
+  expect(reopened.result.current.answered).toMatchObject([]);
   expect(reopened.result.current.active).toBeUndefined();
-  act(() => {
-    reopened.result.current.answer(question, '过时的回答');
+  await act(async () => {
+    await reopened.result.current.answer(question, '过时的回答');
   });
-  expect(reopened.result.current.pending).toEqual([changed]);
+  expect(reopened.result.current.pending).toMatchObject([changed]);
 });
 
-it('EX11 preserves legacy answers across unrelated edits and reopens only the changed request in its own contract', () => {
+it('EX11 preserves legacy answers across unrelated edits and reopens only the changed request in its own contract', async () => {
   const document = createDesktopArchitectureFixture();
   const carrier = document.entities.find(
     ({ key }) => key === 'request.carriage',
@@ -100,20 +122,21 @@ it('EX11 preserves legacy answers across unrelated edits and reopens only the ch
   const { result, rerender } = renderHook(() =>
     useBusinessDiscussions(questions(), root, model),
   );
-  expect(result.current.answered).toEqual([purchase]);
-  expect(result.current.pending).toEqual([other]);
-  act(() => {
-    result.current.postpone(other);
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current.answered).toMatchObject([purchase]);
+  expect(result.current.pending).toMatchObject([other]);
+  await act(async () => {
+    await result.current.postpone(other);
   });
   document.entities.find(({ key }) => key === 'thing.inventory')!.label =
     '库存目录';
   rerender();
-  expect(result.current.answered).toEqual([purchase]);
-  expect(result.current.later).toEqual([other]);
+  expect(result.current.answered).toMatchObject([purchase]);
+  expect(result.current.later).toMatchObject([other]);
   document.rules[0]!.expression =
     'confirmation.confirmed_at < request.expired_at';
   rerender();
-  expect(result.current.later).toEqual([other]);
+  expect(result.current.later).toMatchObject([other]);
   expect(result.current.pending).toMatchObject([{ id: purchase.id }]);
   const changed = result.current.pending[0]!;
   act(() => {
@@ -121,23 +144,29 @@ it('EX11 preserves legacy answers across unrelated edits and reopens only the ch
   });
   expect(result.current.previous?.text).toBe(text);
   expect(result.current.answerDraft).toBeUndefined();
-  act(() => {
-    result.current.postpone(changed);
+  await act(async () => {
+    await result.current.postpone(changed);
   });
-  expect(localStorage.getItem(key)).toContain(text);
+  expect(localStorage.getItem(key)).toBeNull();
+  expect(
+    (
+      await window.evidenceAPI.projects.discussion(root, { kind: 'read' })
+    ).snapshot.decisions.some((entry) => entry.text === text),
+  ).toBe(true);
 });
 
-it('does not replace unreadable history when the user tries to record an answer', () => {
+it('does not replace unreadable history when the user tries to record an answer', async () => {
   const truncated = '[{"id":"prior"';
   localStorage.setItem(key, truncated);
   const { result } = renderHook(() =>
     useBusinessDiscussions([question], root, model),
   );
-  act(() => {
-    expect(result.current.answer(question, '继续履约')).toBe(false);
+  await waitFor(() => expect(result.current.error).toContain('无法读取'));
+  await act(async () => {
+    expect(await result.current.answer(question, '继续履约')).toBe(false);
   });
   expect(localStorage.getItem(key)).toBe(truncated);
-  expect(result.current.pending).toEqual([question]);
+  expect(result.current.pending).toMatchObject([question]);
 });
 it('recommends only questions grounded in the selected story and its exact step occurrence', () => {
   const step = {
@@ -180,56 +209,38 @@ it('preserves a paused review reminder across reopening without recording an ans
   const discussion = renderHook(() =>
     useBusinessDiscussions([{ ...question, ...item }], root, model),
   );
-  expect(discussion.result.current.pending).toEqual([{ ...question, ...item }]);
+  expect(discussion.result.current.pending).toMatchObject([
+    { ...question, ...item },
+  ]);
 });
 
-it.each([true, false])(
-  'keeps the newer answer when a stale dialog saves (storage event delivered: %s)',
-  (delivered) => {
-    const writer = renderHook(() =>
-      useBusinessDiscussions([question], root, model),
+it('keeps the newer answer when a stale window saves', async () => {
+  const writer = renderHook(() =>
+    useBusinessDiscussions([question], root, model),
+  );
+  await waitFor(() => expect(writer.result.current.ready).toBe(true));
+  await act(async () => {
+    await writer.result.current.answer(question, '原回答');
+  });
+  const reader = renderHook(() =>
+    useBusinessDiscussions([question], root, model),
+  );
+  await waitFor(() => expect(reader.result.current.ready).toBe(true));
+  act(() => {
+    reader.result.current.start(question);
+  });
+  await act(async () => {
+    await writer.result.current.answer(question, '另一窗口的新回答');
+  });
+  expect(reader.result.current.answerDraft).toBe('原回答');
+  await act(async () => {
+    expect(await reader.result.current.answer(question, '旧窗口中的草稿')).toBe(
+      false,
     );
-    act(() => {
-      writer.result.current.start(question);
-    });
-    act(() => {
-      writer.result.current.answer(question, '原回答');
-    });
-
-    const reader = renderHook(() =>
-      useBusinessDiscussions([question], root, model),
-    );
-    act(() => {
-      reader.result.current.start(question);
-    });
-    expect(reader.result.current.answerDraft).toBe('原回答');
-
-    act(() => {
-      writer.result.current.start(question);
-    });
-    act(() => {
-      writer.result.current.answer(question, '另一窗口的新回答');
-    });
-    if (delivered) {
-      act(() => {
-        window.dispatchEvent(new StorageEvent('storage', { key }));
-      });
-      expect(reader.result.current.activeConflict).toBe(true);
-    }
-    expect(reader.result.current.answerDraft).toBe('原回答');
-    act(() => {
-      expect(reader.result.current.answer(question, '旧窗口中的草稿')).toBe(
-        false,
-      );
-    });
-    expect(reader.result.current.activeConflict).toBe(true);
-    act(() => {
-      reader.result.current.dismiss();
-    });
-    act(() => {
-      reader.result.current.start(question);
-    });
-    expect(reader.result.current.activeConflict).toBe(false);
-    expect(reader.result.current.answerDraft).toBe('另一窗口的新回答');
-  },
-);
+  });
+  expect(reader.result.current.activeConflict).toBe(true);
+  act(() => {
+    reader.result.current.start(question);
+  });
+  expect(reader.result.current.answerDraft).toBe('另一窗口的新回答');
+});

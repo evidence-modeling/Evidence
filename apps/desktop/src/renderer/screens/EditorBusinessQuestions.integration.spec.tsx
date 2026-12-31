@@ -64,7 +64,9 @@ it('EX09 defers and records an unresolved business answer, then checks it in a s
   fireEvent.click(
     within(await dialog()).getByRole('button', { name: '稍后讨论' }),
   );
-  expect((await row()).getByText(/稍后讨论$/)).toBeVisible();
+  await waitFor(async () =>
+    expect((await row()).getByText(/稍后讨论$/)).toBeVisible(),
+  );
   expect(requests.starts).toHaveLength(0);
   fireEvent.click((await row()).getByRole('button', { name: /^继续回答/ }));
   const answer = '超过交付期三天仍未收到货物时，由供货方退款。';
@@ -146,7 +148,14 @@ it('records a local business answer without an AI service or a disabled AI revie
     target: { value: answer },
   });
   fireEvent.click(dialog.getByRole('button', { name: '记录回答' }));
-  await waitFor(() => expect(localStorage.getItem(key)).toContain(answer));
+  await waitFor(async () =>
+    expect(
+      (await api.projects.discussion(workspace, { kind: 'read' })).snapshot
+        .decisions,
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ text: answer })]),
+    ),
+  );
   expect(requests.starts).toHaveLength(0);
   expect(api.calls.persistence).toHaveLength(0);
 });
@@ -188,11 +197,15 @@ it('keeps the unsaved text and starts no edit when local storage fails', async (
   const { dialog, requests, api } = await openException();
   const input = dialog.getByRole('textbox', { name: /回答/ });
   fireEvent.change(input, { target: { value: '逾期协商' } });
-  const write = vi
-    .spyOn(Storage.prototype, 'setItem')
-    .mockImplementationOnce(() => {
+  const write = vi.spyOn(api.projects, 'discussion');
+  const original = write.getMockImplementation()!;
+  write.mockImplementation(async (root, action) => {
+    if (action.kind === 'record') {
+      write.mockImplementation(original);
       throw Error('quota');
-    });
+    }
+    return original(root, action);
+  });
   try {
     fireEvent.click(dialog.getByRole('button', { name: '按此修订' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('未能发起修订');
@@ -203,7 +216,14 @@ it('keeps the unsaved text and starts no edit when local storage fails', async (
     write.mockRestore();
   }
   fireEvent.click(dialog.getByRole('button', { name: '记录回答' }));
-  expect(localStorage.getItem(key)).toContain('逾期协商');
+  await waitFor(async () =>
+    expect(
+      (await api.projects.discussion(workspace, { kind: 'read' })).snapshot
+        .decisions,
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ text: '逾期协商' })]),
+    ),
+  );
 });
 
 it.each(['denied', 'saved', 'partial', 'failed'] as const)(
@@ -221,7 +241,12 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
     });
     fireEvent.click(dialog.getByRole('button', { name: '按此修订' }));
     await waitFor(() => expect(requests.starts).toHaveLength(1));
-    expect(localStorage.getItem(key)).toContain(answer);
+    expect(
+      (await api.projects.discussion(workspace, { kind: 'read' })).snapshot
+        .decisions,
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ text: answer })]),
+    );
     const { taskId, turnId, handle } = requests.starts[0]!;
     const revision = api.agentMock.liveModel()!.revision;
     const base = { revision, digest: 'a'.repeat(64) };
@@ -398,7 +423,12 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
       );
       expect(api.calls.persistence).toHaveLength(0);
     }
-    expect(localStorage.getItem(key)).toContain(answer);
+    expect(
+      (await api.projects.discussion(workspace, { kind: 'read' })).snapshot
+        .decisions,
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ text: answer })]),
+    );
   },
 );
 

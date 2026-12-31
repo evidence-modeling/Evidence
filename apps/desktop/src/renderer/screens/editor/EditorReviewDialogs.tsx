@@ -124,15 +124,26 @@ export function EditorReviewDialogs({
           item={question}
           decision={discussions.activeDecision}
           initialAnswer={discussions.answerDraft}
+          initialMeaning={discussions.answerMeaning}
           previous={discussions.previous}
+          history={discussions.answerHistory}
           blocked={inquiries.discussionBlocked || discussions.activeConflict}
           conflict={discussions.activeConflict}
           followUpUnavailable={inquiries.followUpUnavailable}
-          onRecord={(text) => inquiries.recordBusinessAnswer(question, text)}
+          onRecord={(text, meaning) =>
+            inquiries.recordBusinessAnswer(question, text, meaning)
+          }
           onDefer={() => inquiries.deferBusinessQuestion(question)}
           onLocate={() =>
             inquiries.locateBusinessQuestion(question, (location) => {
               triage.reviewAnchor.current = questionReturn.current ?? {};
+              const entityId =
+                question.kind === 'derived'
+                  ? question.entityId
+                  : question.target.kind === 'object'
+                    ? question.target.id
+                    : undefined;
+              if (!location && !entityId) return;
               tool.open({
                 source: 'review',
                 target: location
@@ -141,14 +152,20 @@ export function EditorReviewDialogs({
                       flowId: location.flowId,
                       stepRef: location.stepKey,
                     }
-                  : { kind: 'entity', entityId: question.entityId },
+                  : { kind: 'entity', entityId: entityId! },
               });
             })
           }
           onFollowUp={
-            review.aiAvailable
-              ? (text, mode) => {
-                  if (!inquiries.followUpBusinessQuestion(question, text, mode))
+            review.aiAvailable && question.kind === 'derived'
+              ? async (text, mode) => {
+                  if (
+                    !(await inquiries.followUpBusinessQuestion(
+                      question,
+                      text,
+                      mode,
+                    ))
+                  )
                     return false;
                   triage.reviewAnchor.current = questionReturn.current ?? {};
                   tool.open({

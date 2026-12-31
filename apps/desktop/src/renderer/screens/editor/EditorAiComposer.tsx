@@ -42,6 +42,7 @@ import {
 import { AiModelStatusPill } from '../../components/settings/AiModelStatusPill';
 import { LocalSourceStatus } from '../../components/LocalSourceStatus';
 import { sourceLimit, sourceLimitError } from '../../../businessSource';
+import type { IntakeAction } from '@evidence/desktop-contracts/projects';
 import { SourceReplacement } from '../../components/SourceReplacement';
 import { useAiConfiguration } from '../../state/AiConfiguration';
 import { useModelingHistory } from '../../state/useModelingHistory';
@@ -57,6 +58,7 @@ import {
   reviewScopeKey,
   sameReviewSelection,
   type ReviewPromptScope,
+  type ReviewPromptRequest,
 } from './reviewRouting';
 
 import {
@@ -95,38 +97,60 @@ const historyMessages = (
       })),
     );
 
-function InitialPromptSync({
+type SendIntake = (text: string, requested: Mode) => Promise<boolean>;
+
+function IntakeSourceSync({
   root,
   prompt,
-  autoStart,
+  action,
   ready,
   request,
   onSent,
+  onText,
+  cancelAuto,
 }: {
   root: string;
   prompt?: string;
-  autoStart: boolean;
+  action?: IntakeAction;
   ready: boolean;
-  request: (text: string, mode: Mode) => boolean;
+  request: SendIntake;
   onSent: () => void;
+  onText?: (text: string) => void;
+  cancelAuto: boolean;
 }) {
   const aui = useAui();
   const text = useAuiState((s) => s.composer.text);
   const [seeded, setSeeded] = useState(false);
   const pending = useRef(true);
   useEffect(() => {
-    if (!seeded || !prompt || !autoStart || !ready || !pending.current) return;
-    const timer = setTimeout(() => {
+    if (cancelAuto) pending.current = false;
+    if (
+      !seeded ||
+      !prompt ||
+      !action ||
+      action === 'bring' ||
+      !ready ||
+      !pending.current
+    )
+      return;
+    const timer = setTimeout(async () => {
       pending.current = false;
+      if (!navigator.onLine) return;
       const composer = aui.composer();
       if (composer.getState().text !== prompt) return;
-      if (request(prompt, 'W') && composer.getState().text === prompt) {
+      if (
+        (await request(prompt, action === 'draft' ? 'W' : 'R')) &&
+        composer.getState().text === prompt
+      ) {
         composer.setText('');
         onSent();
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [aui, seeded, prompt, autoStart, ready, request, onSent]);
+  }, [aui, seeded, prompt, action, ready, request, onSent, cancelAuto]);
+  useEffect(() => {
+    onText?.(text);
+  }, [onText, text]);
   return (
     <LocalSourceStatus
       root={root}
@@ -284,7 +308,11 @@ export const EditorAiComposer = ({
   scope,
   sentenceFocus,
   initialPrompt,
-  startAiDraft = false,
+  intakeAction,
+  prepareIntake,
+  intakeReady = true,
+  selectedSource,
+  onSourceText,
   renderStage,
 }: {
   focused: boolean;
@@ -300,7 +328,16 @@ export const EditorAiComposer = ({
     fieldName?: string;
   };
   initialPrompt?: string;
-  startAiDraft?: boolean;
+  intakeAction?: IntakeAction;
+  prepareIntake?: (
+    text: string,
+    mode: Mode,
+  ) => Promise<
+    { text: string; mode: Mode; context?: ReviewPromptRequest } | undefined
+  >;
+  intakeReady?: boolean;
+  selectedSource?: string;
+  onSourceText?: (text: string) => void;
   renderStage?: RenderStage;
 }) => {
   const ai = useAiConfiguration();
@@ -412,11 +449,14 @@ export const EditorAiComposer = ({
   );
   const messages = historyVisible ? archive : chat.messages;
   const aiConfigured = ai?.aiConfigured !== false;
-  const online = scope.connected;
+  const online = scope.connected && navigator.onLine;
   const blocked = modeling.modelActionsBlocked || !online;
   const sendDisabled = blocked || !aiConfigured || chat.unavailable || !!offer;
   const firstStory =
-    !showEngineeringControls && blankModel && !context && !draft;
+    !showEngineeringControls &&
+    state.document.stories.length === 0 &&
+    !context &&
+    !draft;
   const readOnly =
     chat.sourceReadOnly ||
     (!!sourceField && !draft?.context?.review && !context?.batchId) ||
@@ -483,6 +523,7 @@ export const EditorAiComposer = ({
       !unscoped &&
       permission === 'R' &&
       (context?.sentenceDiscussion ||
+        context?.intakeContext ||
         (!showEngineeringControls && !context && !review.subject && !graphKey));
     if (
       sendDisabled ||
@@ -494,6 +535,9 @@ export const EditorAiComposer = ({
           kind: 'prompt',
           text: prompt,
           ...(business ? { business: true } : {}),
+          ...(context?.intakeContext && {
+            intakeContext: context.intakeContext,
+          }),
           ...(envelope && { review: envelope }),
         },
         permission,
@@ -510,6 +554,40 @@ export const EditorAiComposer = ({
     return true;
   };
   useImperativeHandle(sendRef, () => requestModelingPrompt);
+  const intakePending = useRef(false);
+  const liveIntake = useRef<{ key: string; request: RequestModelingPrompt }>(
+    undefined,
+  );
+  const intakeKey = JSON.stringify([
+    state.persistenceId,
+    scope.revision,
+    selectionKey,
+    sendDisabled,
+    ai?.readError,
+  ]);
+  useLayoutEffect(() => {
+    liveIntake.current = { key: intakeKey, request: requestModelingPrompt };
+    return () => {
+      liveIntake.current = undefined;
+    };
+  });
+  const sendIntake: SendIntake = async (text, requested) => {
+    if (sendDisabled || !intakeReady || intakePending.current) return false;
+    intakePending.current = true;
+    try {
+      const prepared = prepareIntake
+        ? await prepareIntake(text, requested)
+        : { text, mode: requested };
+      const live = liveIntake.current;
+      return (
+        !!prepared &&
+        live?.key === intakeKey &&
+        live.request(prepared.text, prepared.mode, prepared.context)
+      );
+    } finally {
+      intakePending.current = false;
+    }
+  };
   const readingStep =
     sentenceFocus &&
     sendMode === 'R' &&
@@ -766,7 +844,7 @@ export const EditorAiComposer = ({
                             historyVisible || !!chat.turns.get(id)?.answer,
                           renderUserMessageAction: () => null,
                           Welcome: blankModel
-                            ? BlankModelWelcome
+                            ? () => null
                             : ConversationWelcome,
                           ...(!historyVisible &&
                             modelingRenderers(
@@ -1062,8 +1140,9 @@ export const EditorAiComposer = ({
             {firstStory && aiConfigured && (
               <div className="flex flex-wrap items-center gap-1.5 px-3 pb-1.5">
                 <StartBusinessDraft
-                  disabled={sendDisabled}
-                  request={requestModelingPrompt}
+                  disabled={sendDisabled || !intakeReady}
+                  request={sendIntake}
+                  selectedSource={selectedSource}
                 />
                 <span
                   id={permissionId}
@@ -1073,12 +1152,18 @@ export const EditorAiComposer = ({
                 </span>
               </div>
             )}
-            <InitialPromptSync
+            <IntakeSourceSync
               root={state.project.rootPath}
               prompt={initialPrompt}
-              autoStart={startAiDraft}
-              ready={!sendDisabled}
-              request={requestModelingPrompt}
+              action={intakeAction}
+              ready={!sendDisabled && intakeReady && (!ai || !!ai.status)}
+              request={sendIntake}
+              onText={onSourceText}
+              cancelAuto={
+                !navigator.onLine ||
+                !!ai?.readError ||
+                (!!ai?.status && !aiConfigured)
+              }
               onSent={() => modeling.completeComposerDraft()}
             />
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
@@ -1336,26 +1421,26 @@ function MaterialPicker() {
 function StartBusinessDraft({
   disabled,
   request,
+  selectedSource,
 }: {
   disabled: boolean;
-  request: (text: string, mode: Mode) => boolean;
+  request: SendIntake;
+  selectedSource?: string;
 }) {
   const aui = useAui();
   const overLimit = useAuiState(
     (s) => s.composer.text.trim().length > sourceLimit,
   );
-  function send(mode: Mode) {
+  async function send(mode: Mode) {
     const composer = aui.composer();
     const text = composer.getState().text;
-    if (!text.trim()) {
+    if (!text.trim() && !selectedSource) {
       toast.info(
-        mode === 'R'
-          ? '请先写下想讨论的问题。'
-          : '请先写下业务经过，再生成第一版故事。',
+        mode === 'R' ? '请先写下想讨论的问题。' : '请先写下原话或添加资料。',
       );
       return;
     }
-    if (request(text, mode) && composer.getState().text === text)
+    if ((await request(text, mode)) && composer.getState().text === text)
       composer.setText('');
   }
   return (
@@ -1379,17 +1464,6 @@ function StartBusinessDraft({
         生成第一版故事
       </Button>
     </>
-  );
-}
-
-function BlankModelWelcome() {
-  return (
-    <div className="space-y-1 px-2 text-sm">
-      <p className="font-medium">先聊一笔实际的业务吧</p>
-      <p className="text-xs text-muted-foreground">
-        谁做了什么？留下了什么凭证？
-      </p>
-    </div>
   );
 }
 

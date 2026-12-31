@@ -308,7 +308,16 @@ function TriageItems({
   );
 }
 
-type Question = Omit<BusinessQuestion, 'code'>;
+type Question = Pick<
+  BusinessQuestion,
+  'id' | 'fingerprint' | 'title' | 'question' | 'entityLabel' | 'answers'
+> & {
+  kind?: 'derived' | 'clue';
+  unavailable?: boolean;
+  contextLabel?: string;
+  steps?: BusinessQuestion['steps'];
+  target?: { kind: string };
+};
 
 export function BusinessAnswerChoices({
   item,
@@ -388,7 +397,7 @@ export function DiscussionInboxSection({
       : { pending, later, answered }[tab];
   const remaining = Math.max(0, rows.length - 4);
   const renderRow = (item: Question) => {
-    const step = item.steps[0];
+    const step = item.steps?.[0];
     const location = [
       item.contextLabel,
       step && `${step.storyTitle} · 第 ${step.sequence} 步`,
@@ -418,7 +427,11 @@ export function DiscussionInboxSection({
         </p>
         <p className="mt-0.5 text-[11px] text-muted-foreground wrap-anywhere">
           {location}
-          {tab === 'answered' && ' · 异常仍待处理'}
+          {item.unavailable
+            ? ' · 原对象已不存在'
+            : tab === 'answered' && item.kind !== 'clue'
+              ? ' · 异常仍待处理'
+              : null}
         </p>
         {showAnswers && (
           <div className="mt-1">
@@ -457,6 +470,7 @@ export function DiscussionInboxSection({
             </Button>
           )}
           <Button
+            hidden={item.target?.kind === 'project' || item.unavailable}
             size="xs"
             variant="ghost"
             className="touch-target"

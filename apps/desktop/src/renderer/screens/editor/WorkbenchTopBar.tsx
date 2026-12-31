@@ -37,6 +37,8 @@ export const WorkbenchTopBar = ({
   deliveryProgress,
   pendingAssumptionCount,
   onNextAssumption,
+  onExportDiscussions,
+  discussionReady = true,
   checking,
   modelActionsBlocked,
   commands,
@@ -49,6 +51,8 @@ export const WorkbenchTopBar = ({
   deliveryProgress?: string;
   pendingAssumptionCount: number;
   onNextAssumption?: () => void;
+  onExportDiscussions?: () => void;
+  discussionReady?: boolean;
   checking: boolean;
   modelActionsBlocked: boolean;
   commands: readonly CommandItem[];
@@ -153,7 +157,12 @@ export const WorkbenchTopBar = ({
           <DropdownMenuContent align="start">
             {state.project.draft ? (
               <DropdownMenuItem
-                disabled={modelActionsBlocked || !state.persistenceId || saving}
+                disabled={
+                  modelActionsBlocked ||
+                  !state.persistenceId ||
+                  saving ||
+                  !discussionReady
+                }
                 onSelect={() => void saveDraft()}
               >
                 保存到本地项目…
@@ -167,6 +176,11 @@ export const WorkbenchTopBar = ({
                 }
               >
                 显示项目目录
+              </DropdownMenuItem>
+            )}
+            {onExportDiscussions && (
+              <DropdownMenuItem onSelect={onExportDiscussions}>
+                导出本机讨论备份
               </DropdownMenuItem>
             )}
             {save && (

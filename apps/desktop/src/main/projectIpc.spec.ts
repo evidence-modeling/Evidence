@@ -32,6 +32,7 @@ import type {
   OpenProjectResult,
   InspectDiskResult,
 } from '@evidence/desktop-contracts/projects';
+import type { DiscussionResult } from '@evidence/desktop-contracts/discussions';
 import { registerProjectIpc } from './projectIpc';
 import { createAppPreferences } from './appPreferences';
 import { createProjectCatalog } from '@evidence/desktop-native/projects';
@@ -568,7 +569,7 @@ describe('project persistence IPC', () => {
     const input = {
       name: 'Procurement',
       initialPrompt: source,
-      startAiDraft: false,
+      intakeAction: 'bring',
     };
     try {
       const projectCatalog = createProjectCatalog({
@@ -646,7 +647,7 @@ describe('project persistence IPC', () => {
       expect(opened).toMatchObject({
         success: true,
         initialPrompt: source,
-        startAiDraft: false,
+        intakeAction: 'bring',
       });
       expect(JSON.stringify(opened.success && opened.document)).not.toContain(
         '开通确认函',
@@ -1245,6 +1246,8 @@ it('starts a draft with source text and saves persisted changes into an existing
   try {
     const draftDirectory = path.join(root, 'drafts');
     const target = path.join(root, 'repository');
+    const firstAttempt = path.join(root, 'first-attempt');
+    await mkdir(firstAttempt);
     await mkdir(target);
     await writeFile(path.join(target, 'README.md'), 'existing file');
     const projectCatalog = createProjectCatalog({
@@ -1274,7 +1277,7 @@ it('starts a draft with source text and saves persisted changes into an existing
       {
         name: '维修业务',
         initialPrompt: '修好后交付客户。',
-        startAiDraft: true,
+        intakeAction: 'draft',
       },
     );
     if (!started.success) throw new Error(started.error);
@@ -1282,7 +1285,7 @@ it('starts a draft with source text and saves persisted changes into an existing
     expect(started.project.draft).toBe(true);
     expect(path.dirname(draftRoot)).toBe(draftDirectory);
     expect(open).toHaveBeenCalledWith(draftRoot, {
-      handoff: { initialPrompt: '修好后交付客户。', startAiDraft: true },
+      handoff: { initialPrompt: '修好后交付客户。', intakeAction: 'draft' },
     });
     expect(mocks.pickDirectory).not.toHaveBeenCalled();
     const loaded = await invoke<OpenProjectResult>(
@@ -1291,6 +1294,13 @@ it('starts a draft with source text and saves persisted changes into an existing
       draftRoot,
     );
     if (!loaded.success) throw new Error(loaded.error);
+    const read = (root: string) =>
+      invoke<DiscussionResult>(channels.discussion, draftEditor, root, {
+        kind: 'read',
+      });
+    const before = await read(draftRoot);
+    expect(before.snapshot.clues[0]?.quote).toBe('修好后交付客户。');
+    expect(before.snapshot.selected).toBe(before.snapshot.clues[0]?.id);
     const { persistenceId, document } = loaded;
     const updated = {
       ...document,
@@ -1310,6 +1320,22 @@ it('starts a draft with source text and saves persisted changes into an existing
     );
     mocks.pickDirectory.mockResolvedValueOnce({
       canceled: false,
+      filePaths: [firstAttempt],
+    });
+    open.mockRejectedValueOnce(Error('窗口未能打开'));
+    expect(
+      await invoke(channels.saveDraft, draftEditor, {
+        rootPath: draftRoot,
+        persistenceId,
+      }),
+    ).toMatchObject({
+      success: true,
+      rootPath: firstAttempt,
+      openError: expect.stringContaining('窗口未能打开'),
+    });
+    expect(await read(draftRoot)).toEqual(before);
+    mocks.pickDirectory.mockResolvedValueOnce({
+      canceled: false,
       filePaths: [target],
     });
     expect(
@@ -1318,10 +1344,13 @@ it('starts a draft with source text and saves persisted changes into an existing
         persistenceId,
       }),
     ).toEqual({ success: true, rootPath: target });
-    expect(await invoke(channels.open, editor(18), target)).toMatchObject({
+    expect(await invoke(channels.open, draftEditor, target)).toMatchObject({
       success: true,
       document: updated,
     });
+    expect(await read(target)).toEqual(before);
+    await expect(read(draftRoot)).rejects.toThrow();
+    expect(mocks.pickDirectory).toHaveBeenCalledTimes(2);
     expect(await readFile(path.join(target, 'README.md'), 'utf8')).toBe(
       'existing file',
     );
@@ -1334,7 +1363,7 @@ it('starts a draft with source text and saves persisted changes into an existing
     ).toMatchObject({ text: '' });
     expect(
       (await projectCatalog.listRecent()).map(({ rootPath }) => rootPath),
-    ).toEqual([target]);
+    ).toEqual([target, firstAttempt]);
     expect(await projects.drain()).toBe(true);
   } finally {
     await stopHosts();

@@ -2,6 +2,7 @@ import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
 import { uniqueMatch, type StoryProjection } from '@evidence/model-core';
 import type { StoryReviewFocus } from '@evidence/desktop-contracts/agentIpc';
 import type {
+  ModelingWorkbenchEvent,
   ModelingWorkbenchReview,
   ModelingWorkbenchSelection,
 } from '@evidence/protocol/modeling';
@@ -19,11 +20,15 @@ export type ReviewPromptScope = {
   batchId?: string;
   readOnly?: true;
   sentenceDiscussion?: true;
+  intakeContext?: string;
 };
 export type ReviewPromptRequest = ReviewPromptScope & {
   originalText?: string;
   onResult?: (committed: boolean) => void;
   onSaved?: (revision: number) => void;
+  onCommitted?: (
+    receipt: Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>,
+  ) => void;
 };
 
 export function reviewScopeKey(

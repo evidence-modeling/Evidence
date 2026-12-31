@@ -385,7 +385,7 @@ Motion in Evidence Studio is **calm, fast, and strictly functional** — closer 
 
 ## 8. Interaction States & Keyboard Shortcuts
 
-- **Draft**: `整理成业务故事` sends the text to configured AI. `带入工作台` opens an unsent draft when unconfigured, offline or unable to read configuration. The shortcut follows the active action; neither submits during configuration loading. Only explicit saving invokes the system directory picker.
+- **Intake**: Start with an experience, discrepancy, question, or source material. `先讨论` sends a read-only request; `整理成业务故事` requests a draft without authorizing edits for a question. `带入工作台` opens an unsent draft when unconfigured, offline or unable to read configuration. The shortcut follows the primary action; submission is disabled during configuration loading. The existing empty story area shows the selected quote, its source, and one question. The shared inbox keeps local clues and model-derived questions distinct; neither is a delivery gate. Saving the workspace invokes the system directory picker.
 - **Independent indicators**: hide successful autosaves. `待核实假设 N` counts navigable pending assumptions and hides at zero. The review inbox includes disputes and remains available when empty. Delivery preflight checks the whole project.
 - **Focus Ring**: `2px solid rgb(47 93 143 / 35%)` (`--color-ring`) with `focus-visible` only.
 - **Paired States**: If an element has hover motion or tint, provide matching `focus-visible` and `:active` feedback (`active:scale-[0.985]` only on tactile primary CTAs, never on dense list rows or cards).

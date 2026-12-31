@@ -1,13 +1,29 @@
 import { useId, useRef, useState } from 'react';
 import { BusinessAnswerChoices } from '@evidence/desktop-feature-story';
-import { Button, Textarea, WorkbenchDialog } from '@evidence/desktop-ui-kit';
-import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
+import {
+  Button,
+  SelectField,
+  SelectItem,
+  Textarea,
+  WorkbenchDialog,
+} from '@evidence/desktop-ui-kit';
+import type { DiscussionItem } from './useBusinessDiscussions';
+import type { DiscussionDecision } from '@evidence/desktop-contracts/discussions';
+
+const meanings = {
+  investigate: '待查',
+  undecided: '尚未决定',
+  conflict: '双方说法冲突',
+  proposal: '提出做法',
+} as const;
 
 export function BusinessQuestionDialog({
   item,
   decision,
   initialAnswer,
+  initialMeaning,
   previous,
+  history,
   blocked,
   conflict,
   followUpUnavailable,
@@ -19,17 +35,22 @@ export function BusinessQuestionDialog({
   onExitToConversation,
   onClose,
 }: {
-  item: WorkbenchBusinessQuestion;
+  item: DiscussionItem;
+  history: readonly DiscussionDecision[];
   decision?: 'later' | 'answered';
   initialAnswer?: string;
+  initialMeaning?: DiscussionDecision['meaning'];
   previous?: { decision: 'later' | 'answered'; text?: string };
   blocked: boolean;
   conflict: boolean;
   followUpUnavailable?: string;
-  onRecord: (text: string) => boolean;
-  onDefer: () => boolean;
+  onRecord: (
+    text: string,
+    meaning?: DiscussionDecision['meaning'],
+  ) => Promise<boolean>;
+  onDefer: () => Promise<boolean>;
   onLocate: () => boolean;
-  onFollowUp?: (text: string, mode: 'R' | 'W') => boolean;
+  onFollowUp?: (text: string, mode: 'R' | 'W') => Promise<boolean>;
   onConfigureAi?: () => void;
   onExitToConversation: () => void;
   onClose: (restore?: boolean) => void;
@@ -40,10 +61,17 @@ export function BusinessQuestionDialog({
   const exitFocus = useRef<'conversation' | 'list'>(undefined);
   const [answer, setAnswer] = useState(initialAnswer ?? '');
   const [error, setError] = useState('');
-  const followUp = (mode: 'R' | 'W') => {
+  const [saving, setSaving] = useState(false);
+  const [meaning, setMeaning] = useState(initialMeaning);
+  const clue = item.kind === 'clue' ? item : undefined;
+  const followUp = async (mode: 'R' | 'W') => {
     if (sending.current || blocked || followUpUnavailable || !onFollowUp)
       return;
-    if (!onFollowUp(answer, mode)) {
+    sending.current = true;
+    setSaving(true);
+    if (!(await onFollowUp(answer, mode))) {
+      sending.current = false;
+      setSaving(false);
       setError(
         mode === 'W'
           ? '未能发起修订。请检查本地记录和 AI 任务，定位到这条请求后重试。'
@@ -55,9 +83,9 @@ export function BusinessQuestionDialog({
     exitFocus.current = 'conversation';
     onClose(false);
   };
-  const story = item.steps[0];
+  const story = item.kind === 'derived' ? item.steps[0] : undefined;
   const source = [
-    item.contextLabel,
+    item.kind === 'derived' ? item.contextLabel : item.material?.name,
     story && `${story.storyTitle} · 第 ${story.sequence} 步`,
     item.entityLabel,
   ]
@@ -67,7 +95,7 @@ export function BusinessQuestionDialog({
   return (
     <WorkbenchDialog
       size="md"
-      busy={false}
+      busy={saving}
       title={`业务问题 · ${item.title}`}
       description={source}
       onClose={() => onClose()}
@@ -85,7 +113,7 @@ export function BusinessQuestionDialog({
       <form
         aria-labelledby={`${id}-question`}
         className="min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           if (sending.current || blocked) return;
           if (!answer.trim()) {
@@ -98,10 +126,23 @@ export function BusinessQuestionDialog({
               'value',
             ) === 'revise'
           ) {
-            followUp('W');
+            void followUp('W');
             return;
           }
-          if (!onRecord(answer)) {
+          sending.current = true;
+          setSaving(true);
+          const recorded = await onRecord(
+            answer,
+            clue
+              ? (meaning ??
+                  (/不知道|不清楚|待查/u.test(answer)
+                    ? 'investigate'
+                    : undefined))
+              : undefined,
+          );
+          sending.current = false;
+          setSaving(false);
+          if (!recorded) {
             setError('未能记录回答，请检查本地存储后重试。');
             return;
           }
@@ -112,7 +153,9 @@ export function BusinessQuestionDialog({
         <div>
           <p className="text-xs text-muted-foreground">
             {decision === 'answered'
-              ? '已回答 · 异常仍待处理'
+              ? clue
+                ? '已回答 · 尚未核对'
+                : '已回答 · 异常仍待处理'
               : decision === 'later'
                 ? '稍后讨论'
                 : previous
@@ -123,6 +166,38 @@ export function BusinessQuestionDialog({
             {item.question}
           </p>
         </div>
+        {clue && (
+          <div className="space-y-1 text-xs text-muted-foreground">
+            <blockquote className="whitespace-pre-wrap wrap-anywhere">
+              {clue.quote}
+            </blockquote>
+            <p>{clue.impact}</p>
+            {clue.unavailable ? (
+              <p>原对象已不存在，历史记录仍保留。</p>
+            ) : (
+              clue.result && (
+                <p>已关联保存的故事 · 第 {clue.result.revision} 版</p>
+              )
+            )}
+          </div>
+        )}
+        {history.some(({ text }) => text) && (
+          <details className="text-xs text-muted-foreground">
+            <summary>回答历史</summary>
+            <ul className="mt-1 space-y-1">
+              {history.map(
+                (entry, index) =>
+                  entry.text && (
+                    <li key={index} className="wrap-anywhere">
+                      {entry.at && new Date(entry.at).toLocaleString()}{' '}
+                      {entry.speaker} {entry.meaning && meanings[entry.meaning]}
+                      ：{entry.text}
+                    </li>
+                  ),
+              )}
+            </ul>
+          </details>
+        )}
         {previous && (
           <p className="text-xs text-muted-foreground wrap-anywhere">
             {previous.decision === 'later'
@@ -170,13 +245,36 @@ export function BusinessQuestionDialog({
             }}
           />
         </div>
+        {clue && (
+          <div className="flex items-center gap-2 text-xs">
+            <label htmlFor={`${id}-meaning`}>回答性质</label>
+            <SelectField
+              id={`${id}-meaning`}
+              value={meaning ?? 'unclassified'}
+              onValueChange={(value) =>
+                setMeaning(
+                  value === 'unclassified'
+                    ? undefined
+                    : (value as keyof typeof meanings),
+                )
+              }
+            >
+              <SelectItem value="unclassified">未分类</SelectItem>
+              {Object.entries(meanings).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectField>
+          </div>
+        )}
         {conflict && (
           <p role="status" className="text-xs text-warning">
             另一窗口已更新此问题，未覆盖现有记录。请关闭后重新打开以查看最新内容。
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={blocked}>
+          <Button type="submit" size="sm" disabled={blocked || saving}>
             记录回答
           </Button>
           {onFollowUp && (
@@ -190,14 +288,20 @@ export function BusinessQuestionDialog({
               按此修订
             </Button>
           )}
-          {decision === undefined && (
+          {(decision === undefined || (clue && decision === 'answered')) && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={blocked}
-              onClick={() => {
-                if (!onDefer()) return;
+              disabled={blocked || saving}
+              onClick={async () => {
+                if (sending.current) return;
+                sending.current = true;
+                setSaving(true);
+                const deferred = await onDefer();
+                sending.current = false;
+                setSaving(false);
+                if (!deferred) return;
                 exitFocus.current = 'list';
                 onClose();
               }}
@@ -209,7 +313,8 @@ export function BusinessQuestionDialog({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={blocked}
+            disabled={blocked || saving}
+            hidden={clue?.target.kind === 'project' || clue?.unavailable}
             onClick={() => {
               if (onLocate()) onClose(false);
             }}
@@ -222,7 +327,7 @@ export function BusinessQuestionDialog({
               variant="outline"
               size="sm"
               disabled={blocked || !!followUpUnavailable}
-              onClick={() => followUp('R')}
+              onClick={() => void followUp('R')}
             >
               向 AI 核对
             </Button>

@@ -2,7 +2,10 @@ import type { GlossaryOrigin } from './editor/useToolReturn';
 import { remoteProjection } from '../state/remoteProjection';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@evidence/model-session/view';
-import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
+import type {
+  EvidenceProjectSummary,
+  IntakeAction,
+} from '@evidence/desktop-contracts/projects';
 import { WorkbenchSaveStatus } from '../components/WorkbenchSaveStatus';
 import { CommandPalette } from '../components/command/CommandPalette';
 import {
@@ -11,7 +14,7 @@ import {
   useStoryReviewComments,
   type StorySentenceFocus,
 } from '@evidence/desktop-feature-story';
-import { Toaster } from '@evidence/desktop-ui-kit';
+import { Button, Toaster, toast } from '@evidence/desktop-ui-kit';
 import { useAiConfiguration } from '../state/AiConfiguration';
 import { useEditorSession } from '../state/useEditorSession';
 import { WorkbenchTopBar } from './editor/WorkbenchTopBar';
@@ -55,6 +58,8 @@ import { EditorStoryOverlays } from './editor/EditorStoryOverlays';
 import { EditorReadingStage } from './editor/EditorReadingStage';
 import { EditorNextQuestion } from './editor/EditorNextQuestion';
 import { EditorCompanion } from './editor/EditorCompanion';
+import { intakeClue, intakePermission } from '../../businessIntake';
+import type { ReviewPromptRequest } from './editor/reviewRouting';
 import { EditorChainDrawer } from './editor/EditorChainDrawer';
 import { EditorDelivery } from './editor/EditorDelivery';
 import { EditorGlossary } from './editor/EditorGlossary';
@@ -70,14 +75,14 @@ export const EditorScreen = ({ rootPath }: { rootPath: string }) => {
           snapshot,
           persistenceId,
           initialPrompt,
-          startAiDraft,
+          intakeAction,
         }) => (
           <EditorWorkspace
             project={project}
             snapshot={snapshot}
             persistenceId={persistenceId}
             initialPrompt={initialPrompt}
-            startAiDraft={startAiDraft}
+            intakeAction={intakeAction}
           />
         )}
       </ProjectLoader>
@@ -90,7 +95,7 @@ interface EditorWorkspaceProps {
   persistenceId: string;
   snapshot: EditorSnapshot;
   initialPrompt?: string;
-  startAiDraft?: boolean;
+  intakeAction?: IntakeAction;
 }
 
 const EditorWorkspace = ({
@@ -98,7 +103,7 @@ const EditorWorkspace = ({
   snapshot,
   persistenceId,
   initialPrompt,
-  startAiDraft,
+  intakeAction,
 }: EditorWorkspaceProps) => {
   const [projection] = useState(() => {
     return remoteProjection(
@@ -242,29 +247,7 @@ const EditorWorkspace = ({
   });
   const modelingConnected =
     state.runtimeConnected && !checks.externalConflict && !state.reloadError;
-  const onModelCommitted = useFirstDraftStory({
-    enabled: project.draft === true && snapshot.document.stories.length === 0,
-    issuance: sources.issuance,
-    initialRevision: snapshot.revision,
-    initialHandle: persistenceId,
-    handle: state.persistenceId,
-    connected: modelingConnected,
-    canOpenStory:
-      surfaces.stageView.kind === 'story' &&
-      !surfaces.sourceCursor &&
-      !surfaces.glossaryOpen &&
-      !surfaces.deliveryOpen,
-    snapshot: projection.state(),
-    flows: playback.localFlows,
-    contextKinds: triage.contextKinds,
-    locate: (location) =>
-      playback.localFlows.some(
-        (flow) => flow.flowId === location.flowId && flow.source === 'authored',
-      )
-        ? playback.locate(location)
-        : sources.open(location.flowId, undefined, location.stepKey) ||
-          sources.open(location.flowId),
-  });
+  const [sourceText, setSourceText] = useState('');
   const stage = useWorkbenchStage({
     surfaces,
     state,
@@ -290,6 +273,142 @@ const EditorWorkspace = ({
     hub,
     playback,
     checks,
+  });
+  const { discussions } = health;
+  const clue = discussions.selectedClue;
+  const firstDraftClues = useRef(new Map<string, string>());
+  const [association, setAssociation] = useState<{
+    id: string;
+    storyId: string;
+    checkpointId: string;
+    revision: number;
+  }>();
+  const associate = async (pending: NonNullable<typeof association>) => {
+    if (
+      await discussions.associate(pending.id, {
+        storyId: pending.storyId,
+        checkpointId: pending.checkpointId,
+        revision: pending.revision,
+      })
+    )
+      setAssociation(undefined);
+    else setAssociation(pending);
+  };
+  const retainSource = async (text: string) => {
+    try {
+      const stored = await window.evidenceAPI.projects.readSource(
+        state.rootPath,
+      );
+      const provenance = stored.text === text ? stored.provenance : undefined;
+      return await discussions.retain(
+        intakeClue(text, provenance?.origin, provenance?.material),
+      );
+    } catch {
+      toast.error('无法读取本机原文，输入仍保留。请重试。');
+      return undefined;
+    }
+  };
+  const prepareIntake = async (
+    text: string,
+    requested: 'R' | 'W',
+  ): Promise<
+    { text: string; mode: 'R' | 'W'; context?: ReviewPromptRequest } | undefined
+  > => {
+    if (!text.trim() && !clue) {
+      toast.info('请先写下原话或添加资料。');
+      return;
+    }
+    const input = text.trim();
+    const selected =
+      clue && (!input || clue.quote.trim() === input)
+        ? clue
+        : await retainSource(text);
+    if (!selected) return;
+    const history = discussions.decisionsFor(selected.id);
+    const answers = history.filter(({ text }) => text !== undefined);
+    const current = history.findLast(
+      ({ fingerprint }) => fingerprint === selected.fingerprint,
+    );
+    const mode = intakePermission(
+      input || selected.quote,
+      requested,
+      answers.some(({ meaning }) => !meaning || meaning === 'proposal'),
+    );
+    const excerpts = answers.map(({ text, meaning }) =>
+      JSON.stringify({ text, meaning }),
+    );
+    if (excerpts.join('\n').length > 14_000) {
+      toast.error(
+        '本机回答过长，未发送。请选取必要的原话和依据后从输入框发送。',
+      );
+      return;
+    }
+    const originalText = input || selected.quote;
+    const question = selected.followUp ?? selected.question;
+    const detail = [
+      selected.origin === 'example' && '这是示例，不是经历或原件。',
+      selected.material &&
+        `资料名称（不是原件依据）：` + selected.material.name,
+      excerpts.length > 0 &&
+        `用户保留的回答（未核对）：\n${excerpts.join('\n')}`,
+      mode === 'R' &&
+        (current?.meaning === 'investigate' || current?.decision === 'later'
+          ? '不要再次追问该问题；只简短提示可核对的材料，不编造事实。'
+          : `只讨论，不修改模型。若需要追问，只问这一件：` + question),
+      mode === 'W' &&
+        '请求起草首稿。保留原文的否定和例外；区分原话、口述、尚未决定和模拟。没有依据的口径留作问题，不填任意比例；演练标记 simulation。补录历史必须核对原件和真实时点。',
+    ].filter(Boolean);
+    return {
+      text: originalText,
+      mode,
+      context: {
+        label: mode === 'W' ? '生成第一版故事' : '先讨论',
+        originalText,
+        intakeContext: detail.join('\n\n'),
+        onCommitted:
+          mode === 'W'
+            ? (receipt) => {
+                firstDraftClues.current.set(receipt.checkpoint.id, selected.id);
+              }
+            : undefined,
+      },
+    };
+  };
+  const onModelCommitted = useFirstDraftStory({
+    enabled:
+      snapshot.document.stories.length === 0 &&
+      (project.draft === true || !!clue),
+    issuance: sources.issuance,
+    initialRevision: snapshot.revision,
+    initialHandle: persistenceId,
+    handle: state.persistenceId,
+    connected: modelingConnected,
+    canOpenStory:
+      surfaces.stageView.kind === 'story' &&
+      !surfaces.sourceCursor &&
+      !surfaces.glossaryOpen &&
+      !surfaces.deliveryOpen,
+    snapshot: projection.state(),
+    flows: playback.localFlows,
+    contextKinds: triage.contextKinds,
+    onVerified: (receipt, storyId) => {
+      const id = firstDraftClues.current.get(receipt.checkpoint.id);
+      firstDraftClues.current.delete(receipt.checkpoint.id);
+      if (id)
+        void associate({
+          id,
+          storyId,
+          checkpointId: receipt.checkpoint.id,
+          revision: receipt.base.revision,
+        });
+    },
+    locate: (location) =>
+      playback.localFlows.some(
+        (flow) => flow.flowId === location.flowId && flow.source === 'authored',
+      )
+        ? playback.locate(location)
+        : sources.open(location.flowId, undefined, location.stepKey) ||
+          sources.open(location.flowId),
   });
   const inquiries = useWorkbenchDiscussions({
     surfaces,
@@ -535,6 +654,10 @@ const EditorWorkspace = ({
       className="@container/workspace flex h-full min-w-0 flex-col overflow-hidden bg-background focus:outline-none"
     >
       <WorkbenchTopBar
+        discussionReady={discussions.ready}
+        onExportDiscussions={
+          discussions.ready ? () => void discussions.exportArchive() : undefined
+        }
         state={state}
         surfaces={surfaces}
         healthBlocks={health.blockers.length}
@@ -744,7 +867,11 @@ const EditorWorkspace = ({
           }}
           sendRef={sendRef}
           initialPrompt={initialPrompt}
-          startAiDraft={startAiDraft}
+          intakeAction={intakeAction}
+          intakeReady={discussions.ready}
+          selectedSource={clue?.quote}
+          prepareIntake={prepareIntake}
+          onSourceText={setSourceText}
           renderStage={({ composer }) => (
             <StoryFirstStage
               inert={overlay.activeOverlay !== null || layout.companionExpanded}
@@ -760,6 +887,38 @@ const EditorWorkspace = ({
                       </div>
                     )}
                   {returnPath.repairNotice}
+                  {(discussions.error ||
+                    discussions.migrationConflict ||
+                    association) && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center gap-2 px-3 text-xs text-muted-foreground"
+                    >
+                      {discussions.error && (
+                        <>
+                          {discussions.error}
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => void discussions.retry()}
+                          >
+                            重试读取讨论
+                          </Button>
+                        </>
+                      )}
+                      {discussions.migrationConflict &&
+                        '升级时发现不一致的旧记录。两份均已保留，请查看回答历史。'}
+                      {association && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => void associate(association)}
+                        >
+                          重试关联已保存的故事
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {composer}
                 </>
               }
@@ -778,21 +937,84 @@ const EditorWorkspace = ({
                 glossaryNav={glossaryNav}
                 comparisonNav={comparisonNav}
               />
-              {sources.empty ? (
+              {sources.empty ||
+              (surfaces.stageView.kind === 'story' &&
+                state.document.stories.length === 0 &&
+                !sourceFilter) ? (
                 <section
                   aria-label="业务故事"
                   data-workbench-story-reading=""
                   tabIndex={-1}
                   inert={surfaces.deliveryOpen || surfaces.glossaryOpen}
-                  className="mx-auto grid h-full max-w-xl content-center gap-2 px-6 text-center"
+                  className="mx-auto grid min-h-full max-w-xl content-center gap-3 px-6 py-4"
                 >
                   <h1 className="text-lg font-semibold">
                     {sources.error ? '故事来源需要核对' : '还没有故事'}
                   </h1>
-                  <p className="text-sm text-muted-foreground">
-                    {sources.error ??
-                      '从一次具体的经历讲起。谁遇到了什么事，后来发生了什么？'}
-                  </p>
+                  {sources.error ? (
+                    <p className="text-sm text-muted-foreground">
+                      {sources.error}
+                    </p>
+                  ) : clue ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        {clue.origin === 'example'
+                          ? '示例 · 不是业务事实'
+                          : clue.origin === 'material'
+                            ? `资料 · ` + clue.material?.name
+                            : '用户原话 · 未核对'}
+                      </p>
+                      <blockquote className="line-clamp-6 whitespace-pre-wrap wrap-anywhere border-l-2 border-border pl-3 text-sm">
+                        {clue.quote}
+                      </blockquote>
+                      <p className="text-sm font-medium">
+                        {discussions.pending.some(({ id }) => id === clue.id)
+                          ? (clue.followUp ?? clue.question)
+                          : discussions.later.some(({ id }) => id === clue.id)
+                            ? '已暂缓 · 可在收件箱继续'
+                            : '已回答 · 回答不等于核对结果'}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => inquiries.openBusinessQuestion(clue)}
+                        >
+                          查看或回答问题
+                        </Button>
+                        {discussions.pending.some(
+                          ({ id }) => id === clue.id,
+                        ) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void inquiries.deferBusinessQuestion(clue)
+                            }
+                          >
+                            稍后讨论
+                          </Button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm text-muted-foreground">
+                        说说你遇到的差异、想核对的问题，或希望发生什么。
+                      </p>
+                      {sourceText.trim() && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="justify-self-start"
+                          disabled={!discussions.ready}
+                          onClick={() => void retainSource(sourceText)}
+                        >
+                          保留原文为线索
+                        </Button>
+                      )}
+                    </>
+                  )}
                 </section>
               ) : (
                 <EditorReadingStage

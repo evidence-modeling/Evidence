@@ -63,6 +63,11 @@ export function useWorkbenchHealth({
     businessQuestions,
     state.rootPath,
     state.document.manifest.id,
+    (target) =>
+      target.kind === 'project' ||
+      (target.kind === 'object'
+        ? !!savedGraph.getEntity(target.id)
+        : state.document.stories.some(({ id }) => id === target.storyId)),
   );
   const generateScenario = (storyId: string | null) => {
     const story = storyId && sources.byId.get(storyId);

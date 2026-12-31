@@ -22,7 +22,7 @@ it('shows one concise question, opens the full discussion, and removes the previ
     discussionBlocked: false,
     nextStoryDiscussion: question,
     openBusinessQuestion: vi.fn(() => true),
-    deferBusinessQuestion: vi.fn(() => true),
+    deferBusinessQuestion: vi.fn(async () => true),
   };
   const props = {
     surfaces: {

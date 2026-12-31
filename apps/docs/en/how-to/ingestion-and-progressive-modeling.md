@@ -14,8 +14,11 @@ covers:
 
 # Draft and revise a story from source material
 
-Describe a transaction or import material on the dashboard. When online with [AI configured](./ai-and-mcp), **整理成业务故事** sends the text to AI and the workbench saves the first draft locally. When offline, unconfigured or unable to read configuration, **带入工作台** opens the text without sending it. You can configure AI or retry loading its settings. `Cmd/Ctrl+Enter` follows the displayed action and is inactive while settings load.
+Start with an experience, a discrepancy, a question, or some source material. When online with [AI configured](./ai-and-mcp), **先讨论** starts a read-only discussion; **整理成业务故事** requests a first draft without requiring a questionnaire. A question alone cannot edit the model. When offline, unconfigured or unable to read configuration, **带入工作台** opens the text without sending it, even after reconnecting. `Cmd/Ctrl+Enter` follows the primary action and is inactive while settings load.
 
+When the workspace has no stories, the story area shows the selected quote, its source and one question. Keep, answer, or defer a clue without creating contracts or rules. Quotes and answer history stay on this device and are not exported with the model or contracts. After saving a temporary project, continue in the saved workspace. The first story opens only after a confirmed commit. If the outcome is unknown, check the same operation before trying another.
+
+Use **导出本机讨论备份** in the project menu to back up local discussions. Keep the full archive if you roll back: the legacy history in the archive does not include new clues. The archive can contain business quotes, so handle it like the original material.
 Use **填入示例原文** or **填入原文** to populate the input without sending. Under **业务模板**, **在浏览器中查看案例** opens a web page and **用模板新建项目** lets you name and save a local project. Use **打开本地项目** for an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
 
 The dashboard and each project keep separate unsent text on this computer, outside the model. Reopening restores the text without sending it. Saving a temporary draft as a local project moves the text to that project. Windows on the same project share the text. If edits conflict, compare the two versions before keeping or replacing your input. Clearing or sending removes that local copy. If synchronization fails, copy the text before closing the window.

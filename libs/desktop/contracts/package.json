@@ -32,6 +32,11 @@
       "import": "./dist/aiConfigSchema.js",
       "default": "./dist/aiConfigSchema.js"
     },
+    "./discussions": {
+      "@evidence/source": "./src/discussions.ts",
+      "types": "./dist/discussions.d.ts",
+      "default": "./dist/discussions.js"
+    },
     "./projects": {
       "@evidence/source": "./src/projects.ts",
       "types": "./dist/projects.d.ts",

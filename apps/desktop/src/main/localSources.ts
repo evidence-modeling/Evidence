@@ -4,7 +4,18 @@ import { z } from 'zod';
 import { createLocalConfig } from '@evidence/desktop-native/config';
 import type { LocalSource } from '@evidence/desktop-contracts/ipc';
 
-const source = z.object({ version: z.string(), text: z.string() });
+const source = z.object({
+  version: z.string(),
+  text: z.string(),
+  provenance: z
+    .object({
+      origin: z.enum(['statement', 'material', 'example']),
+      material: z
+        .object({ name: z.string(), location: z.string().optional() })
+        .optional(),
+    })
+    .optional(),
+});
 const change = source.extend({ base: z.string(), version: z.uuid() });
 
 export function localSources(userData: string) {
@@ -35,9 +46,10 @@ export function localSources(userData: string) {
     root: string | null,
     text: string,
     version: string = randomUUID(),
+    provenance?: LocalSource['provenance'],
   ) {
     try {
-      store(root).save({ version, text });
+      store(root).save({ version, text, provenance });
     } catch {
       throw new Error(
         '无法在本机保存原文。请先复制原文，再检查本机存储空间和权限。',
@@ -55,11 +67,11 @@ export function localSources(userData: string) {
       put(root, text, version);
       return true as const;
     },
-    seed(root: string, text: string) {
+    seed(root: string, text: string, provenance?: LocalSource['provenance']) {
       const current = store(root).read();
       if (current.text && current.text !== text)
         throw new Error('目标项目已有未发送的原文，请先处理后再打开。');
-      if (text) put(root, text);
+      if (text && !current.text) put(root, text, undefined, provenance);
     },
     clear(root: string | null, expected: string) {
       if (!expected || store(root).read().text !== expected) return;

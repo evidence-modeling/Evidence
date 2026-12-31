@@ -12,7 +12,7 @@ type ReviewQuestion = {
   item: Pick<
     BusinessQuestion,
     'id' | 'fingerprint' | 'question' | 'title' | 'entityLabel' | 'contextLabel'
-  >;
+  > & { kind?: 'derived' | 'clue'; unavailable?: boolean };
   status: 'pending' | 'later' | 'answered';
 };
 
@@ -393,11 +393,15 @@ export function StoryReviewList({
                       <p className="text-muted-foreground">
                         {item.contextLabel && `${item.contextLabel} · `}
                         {item.entityLabel} ·{' '}
+                        {item.unavailable && '原对象已不存在 · '}
                         {
                           {
                             pending: '待讨论',
                             later: '稍后讨论',
-                            answered: '已回答 · 异常仍待处理',
+                            answered:
+                              item.kind === 'clue'
+                                ? '已回答 · 尚未核对'
+                                : '已回答 · 异常仍待处理',
                           }[status]
                         }
                       </p>

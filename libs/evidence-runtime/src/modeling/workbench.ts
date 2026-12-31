@@ -1152,6 +1152,9 @@ export async function openModelingWorkbench(
                 result = await runner.run({
                   turnId: nextTurnId,
                   text: action.text,
+                  materials: action.intakeContext
+                    ? [action.intakeContext]
+                    : undefined,
                   signal,
                   readDraftTarget: (at) =>
                     resolved?.choice ||

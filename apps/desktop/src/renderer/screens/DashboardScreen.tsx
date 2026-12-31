@@ -310,7 +310,7 @@ export function DashboardScreen() {
                 讲讲你的业务
               </h1>
               <p className="text-sm text-muted-foreground">
-                写下谁做了什么、留下了什么凭证，再到工作台整理成业务故事。
+                可以从一次经历、一笔差异或一个问题开始，也可以带入已有资料。
               </p>
             </div>
             {error && (

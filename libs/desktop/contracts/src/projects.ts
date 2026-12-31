@@ -1,4 +1,5 @@
 import type { DomainModelDocument } from '@evidence/schema';
+import type { IntakeClue } from './discussions.js';
 import type { DeliveryTopologySummary } from '@evidence/api';
 import type {
   ProjectTemplateId,
@@ -24,9 +25,11 @@ export interface ProjectSourceIssue {
   code?: string;
 }
 
+export type IntakeAction = 'bring' | 'discuss' | 'draft';
+
 export interface ProjectSourceHandoff {
   initialPrompt: string;
-  startAiDraft: boolean;
+  intakeAction: IntakeAction;
 }
 
 export type InspectDiskResult =
@@ -109,6 +112,7 @@ export type ProjectTemplatesResult =
 
 export interface StartDraftInput extends ProjectSourceHandoff {
   name: string;
+  source?: Pick<IntakeClue, 'origin' | 'material'>;
 }
 
 export interface SaveDraftInput {

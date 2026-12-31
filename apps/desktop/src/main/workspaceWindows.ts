@@ -689,6 +689,28 @@ export function createWorkspaceWindows(
         return failure(error);
       }
     },
+    async verifyDiscussionReceipt(
+      sender: WebContents,
+      root: string,
+      receipt: { storyId: string; checkpointId: string; revision: number },
+    ) {
+      const binding = owner(sender);
+      if (binding.root !== root) return false;
+      const { data } = await request(binding, 'workspace.snapshot');
+      const snapshot = data as Snapshot;
+      const checkpoint = snapshot.checkpoints.find(
+        ({ turnId }) => turnId === receipt.checkpointId,
+      );
+      return (
+        owner(sender) === binding &&
+        snapshot.sessionId === binding.handle &&
+        snapshot.revision === receipt.revision &&
+        snapshot.persistedRevision === receipt.revision &&
+        snapshot.currentCheckpointId === receipt.checkpointId &&
+        checkpoint?.changes.addedStoryIds.length === 1 &&
+        checkpoint.changes.addedStoryIds[0] === receipt.storyId
+      );
+    },
     async saveDraft(sender: WebContents, handle: string, destination: string) {
       const b = owner(sender, handle);
       const { root } = (await mutate(b, 'workspace.saveDraft', {

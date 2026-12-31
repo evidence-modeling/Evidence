@@ -18,7 +18,10 @@ import {
   shortcutLabel,
   Textarea,
 } from '@evidence/desktop-ui-kit';
-import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
+import type {
+  EvidenceProjectSummary,
+  IntakeAction,
+} from '@evidence/desktop-contracts/projects';
 import { businessPresets } from '@evidence/model-core';
 import { BusinessMatchPreview } from './BusinessMatchPreview';
 import { ingestionFileAccept, readIngestionFile } from './readIngestionFile';
@@ -75,6 +78,7 @@ export function DashboardAiComposer({
   const [content, setContent] = useState('');
   const [suggestion, setSuggestion] = useState<string>();
   const [fileName, setFileName] = useState<string>();
+  const [example, setExample] = useState(false);
   const [busy, setBusy] = useState<'reading' | 'creating'>();
   const [error, setError] = useState<string>();
   const [examplesOpen, setExamplesOpen] = useState(false);
@@ -92,15 +96,20 @@ export function DashboardAiComposer({
   const canSubmit = !loading && !blocked && hasSource && !lengthError;
   const focus = () => source.current?.focus();
 
-  const updateSource = (text: SetStateAction<string>, originName?: string) => {
+  const updateSource = (
+    text: SetStateAction<string>,
+    originName?: string,
+    fromExample = false,
+  ) => {
     setContent(text);
     setSuggestion(undefined);
     setFileName(originName);
+    setExample(fromExample);
     setError(undefined);
   };
   const suggest = (text: string) => {
     if (blocked || pending.current) return;
-    if (!hasSource) updateSource(text);
+    if (!hasSource) updateSource(text, undefined, true);
     else setSuggestion(text === content ? undefined : text);
     focus();
   };
@@ -135,8 +144,13 @@ export function DashboardAiComposer({
     loadFiles: (files) => void loadFiles(files),
   }));
 
-  const submit = async () => {
-    if (!canSubmit || pending.current) return;
+  const submit = async (intakeAction: IntakeAction) => {
+    if (
+      !canSubmit ||
+      pending.current ||
+      (intakeAction !== 'bring' && !willSend)
+    )
+      return;
     pending.current = true;
     onBusyChange(true);
     setBusy('creating');
@@ -145,7 +159,12 @@ export function DashboardAiComposer({
       const result = await window.evidenceAPI.projects.startDraft({
         name: DEFAULT_PROJECT_NAME,
         initialPrompt: content,
-        startAiDraft: willSend,
+        intakeAction,
+        ...(fileName
+          ? { source: { origin: 'material', material: { name: fileName } } }
+          : example
+            ? { source: { origin: 'example' } }
+            : {}),
       });
       if (!result.success) throw new Error(result.error);
       onCreated(result.project);
@@ -168,7 +187,7 @@ export function DashboardAiComposer({
           className="flex flex-col gap-3 p-4"
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void submit(willSend ? 'draft' : 'bring');
           }}
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -267,7 +286,7 @@ export function DashboardAiComposer({
                 focus();
               }}
               onReplace={() => {
-                updateSource(suggestion);
+                updateSource(suggestion, undefined, true);
                 focus();
               }}
             />
@@ -319,7 +338,17 @@ export function DashboardAiComposer({
               text={content}
               restore={updateSource}
             />
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {willSend && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!canSubmit}
+                  onClick={() => void submit('discuss')}
+                >
+                  先讨论
+                </Button>
+              )}
               {action.kind === 'failed' && (
                 <Button
                   type="button"
@@ -366,7 +395,7 @@ export function DashboardAiComposer({
             className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
           >
             {loading && '正在读取 AI 配置…'}
-            {willSend && '原文会发送给已配置的 AI，用于生成第一版故事。'}
+            {willSend && '两种操作都会发送原文。「先讨论」只读，不修改模型。'}
             {action.kind === 'failed' && (
               <>
                 <span className="text-destructive">未能读取 AI 配置。</span>
