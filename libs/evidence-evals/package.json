@@ -82,6 +82,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@evidence/model-session": "workspace:*",
     "promptfoo": "0.127.0"
   }
 }
