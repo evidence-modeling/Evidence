@@ -108,7 +108,7 @@ const tools = [
   ),
   tool(
     'rehearse',
-    'Official replay: {mode:"replay",base,ref} with a current story, journey, or step ref (step replays through that step). What-if: mode:"what_if" plus changes; it cannot save. After saving, use the receipt base and a fresh flow ref, not the previous snapshot handles.',
+    'Official replay: {mode:"replay",base,ref} with a current story or step ref (step replays through that step). What-if: mode:"what_if" plus changes; it cannot save. After saving, use the receipt base and a fresh flow ref, not the previous snapshot handles.',
     allModes,
     ModelingRehearseRequestSchema,
     ModelingRehearseResponseSchema,

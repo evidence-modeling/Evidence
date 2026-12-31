@@ -1,12 +1,12 @@
 import { type FlowScenarioTrace, type StoryIndex } from '@evidence/model-core';
 
-function* completeAuthoredJourneys(index: StoryIndex) {
+function* completeAuthoredCompositions(index: StoryIndex) {
   const available = new Set<string>();
   for (const { id, composition } of index.graph.document.stories)
     if (composition && composition.status !== 'NEEDS_REBIND') available.add(id);
   for (const flow of index.flows)
     if (
-      flow.journey &&
+      flow.composed &&
       flow.source === 'authored' &&
       !flow.fragment &&
       available.has(flow.flowId)
@@ -27,8 +27,8 @@ function visitAuthoredSteps(
   }
 }
 
-/** Find bound authored journeys that each exercise every local step. */
-export function coveringAuthoredJourneys(
+/** Find bound authored compositions that each exercise every local step. */
+export function coveringAuthoredCompositions(
   index: StoryIndex | undefined,
   fragmentId: string,
 ): string[] {
@@ -38,7 +38,7 @@ export function coveringAuthoredJourneys(
     ({ id }) => id === fragmentId,
   );
   if (!story) return covering;
-  for (const flow of completeAuthoredJourneys(index)) {
+  for (const flow of completeAuthoredCompositions(index)) {
     const reached = new Set<string>();
     visitAuthoredSteps(flow, (storyId, stepId) => {
       if (storyId === fragmentId) reached.add(stepId);
@@ -53,10 +53,10 @@ export function coveringAuthoredJourneys(
   return covering;
 }
 
-/** A complete expanded journey can stand in for a fragment's standalone replay. */
+/** A complete expanded composition can stand in for a fragment's standalone replay. */
 export function fragmentCoverage(
   index: StoryIndex | undefined,
-  journeyIds?: ReadonlySet<string>,
+  compositionIds?: ReadonlySet<string>,
 ) {
   const examples = new Map<string, string | undefined>();
   if (!index) return examples;
@@ -67,8 +67,8 @@ export function fragmentCoverage(
   const authored = new Map(
     index.graph.document.stories.map((story) => [story.id, story]),
   );
-  for (const flow of completeAuthoredJourneys(index)) {
-    if (journeyIds && !journeyIds.has(flow.flowId)) continue;
+  for (const flow of completeAuthoredCompositions(index)) {
+    if (compositionIds && !compositionIds.has(flow.flowId)) continue;
     const reached = new Map<string, Set<string>>();
     visitAuthoredSteps(flow, (storyId, stepId) => {
       if (!examples.has(storyId) || examples.get(storyId)) return;

@@ -144,7 +144,7 @@ const qualified =
 const billingEffect = /计费|结算|应付|金额|费用|charge|bill|payable|amount/iu;
 const repairChoice =
   /保修|收费|自取|寄回|快递|签收|关单|领取|核对设备|warranty|fee|pickup|ship|receipt|clos/iu;
-const journeyChoice =
+const compositionChoice =
   /自取|寄回|运费|邮费|寄送|未签收|复核|pickup|ship|courier|unsigned|follow.up/iu;
 const returnReceipt =
   /签收|领取|领走|取件|返还单|返还确认|交还回执|return receipt|pick.?up|acceptance|delivery receipt/iu;
@@ -244,11 +244,11 @@ export function gradeDraftReview(
       !trace.fragment &&
       trace.kind === 'primary' &&
       reviewableTrace(trace, graph, true) &&
-      (mode === 'repairJourney'
-        ? trace.journey &&
+      (mode === 'repairComposition'
+        ? trace.composed &&
           new Set(trace.steps.map(({ storyId }) => storyId)).size >=
             (minimumStories ?? 2)
-        : !trace.journey),
+        : !trace.composed),
   );
   const review = indexStoryReview(document, graph);
   const root = new Map(
@@ -384,7 +384,7 @@ export function gradeDraftReview(
       // and payment here rather than inferring fulfillment from prose.
       satisfied = traces.some(
         (trace) =>
-          !trace.journey &&
+          !trace.composed &&
           trace.steps.some(
             (payment) =>
               /付款|支付|付款确认|payment|paid/iu.test(payment.entityLabel) &&
@@ -412,7 +412,7 @@ export function gradeDraftReview(
       finding =
         'expected payment linked to acceptance and to a supplier invoice submitted by the other party';
       break;
-    case 'repairJourney':
+    case 'repairComposition':
       satisfied = traces.some((trace) =>
         trace.steps.some(
           (receipt) =>
@@ -432,7 +432,7 @@ export function gradeDraftReview(
                         request.actorRef === receipt.actorRef &&
                         completes(trace, report, request) &&
                         sameDeviceAndOrder(request, returned, receipt) &&
-                        pendingChoice([returned, receipt], journeyChoice),
+                        pendingChoice([returned, receipt], compositionChoice),
                     ),
                 ),
             ),

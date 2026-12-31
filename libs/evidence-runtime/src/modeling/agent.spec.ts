@@ -1181,7 +1181,13 @@ it('C08 answers the three recorded questions from saved originals through fresh 
       },
       (request) => {
         target = lastTool(request).data.items.find(
-          ({ ref }: { ref: { kind: string } }) => ref.kind === 'journey',
+          ({
+            ref,
+            composition,
+          }: {
+            ref: { kind: string };
+            composition?: true;
+          }) => ref.kind === 'story' && composition,
         ).ref;
         return [
           {

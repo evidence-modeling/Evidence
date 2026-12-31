@@ -20,7 +20,7 @@ import {
   ModelingGetStateResponseSchema,
 } from '@evidence/protocol/modeling';
 import type {
-  DomainJourneyAST,
+  CompositionPlan,
   DomainModelDocument,
   Story,
 } from '@evidence/schema';
@@ -74,9 +74,12 @@ async function openPaymentWorkspace(document: DomainModelDocument) {
   };
 }
 
-function planFor(stories: Story[], journey?: DomainJourneyAST): AuthoringPlan {
+function planFor(
+  stories: Story[],
+  composition?: CompositionPlan,
+): AuthoringPlan {
   const model = { ...createRehearsablePaymentModel(), stories: [...stories] };
-  if (journey) upsertStoryComposition(model, journey);
+  if (composition) upsertStoryComposition(model, composition);
   const sources = authoredStories(model);
   const commands: AuthoringPlan['commands'] = [
     { command: { op: 'author_sources', sources }, origin },
@@ -194,25 +197,30 @@ function accountingFixture() {
       (story) => story !== caller && !story.composition,
     ),
   });
-  return { before, model, caller, journey: storyCompositions(model)[0]! };
+  return { before, model, caller, composition: storyCompositions(model)[0]! };
 }
 
 it.each(['root', 'nested'])(
-  'rehearses an all-slot %s caller only through its bound journey',
+  'rehearses an all-slot %s caller only through its bound composition',
   (position) => {
-    const { before, model, caller, journey: original } = accountingFixture();
+    const {
+      before,
+      model,
+      caller,
+      composition: original,
+    } = accountingFixture();
     const stories = [caller];
-    let journey = original;
+    let composition = original;
     if (position === 'nested') {
       // Finance itself returns concrete evidence, but its prerequisite makes
-      // another call and contributes no authored step to the expanded journey.
+      // another call and contributes no authored step to the expanded composition.
       const nested = { ...caller, id: 'nested-caller', title: '复核原件' };
       const finance = model.stories.find(({ id }) => id === 'finance')!;
       finance.prerequisites = [{ storyId: nested.id }];
       issueScene(finance).steps[0]!.basedOn = [
         `${nested.id}#${issueScene(nested).steps[0]!.id}`,
       ];
-      journey = {
+      composition = {
         ...original,
         roleBindings: [
           ...original.roleBindings,
@@ -225,7 +233,7 @@ it.each(['root', 'nested'])(
         ],
       };
       model.stories.push(nested);
-      upsertStoryComposition(model, journey);
+      upsertStoryComposition(model, composition);
       stories.push(finance, nested);
     }
 
@@ -233,15 +241,16 @@ it.each(['root', 'nested'])(
       rehearseCandidate(
         before,
         model,
-        planFor(stories, journey),
+        planFor(stories, composition),
         base,
         'preview',
       ),
     ).toEqual({
       rehearsals: [
         expect.objectContaining({
-          kind: 'journey',
-          title: journey.title,
+          kind: 'story',
+          composition: true,
+          title: composition.title,
           verificationStatus: 'passed',
           passed: true,
           gaps: [],
@@ -256,7 +265,7 @@ it.each(['root', 'nested'])(
         rehearseCandidate(
           model,
           model,
-          planFor(stories, journey),
+          planFor(stories, composition),
           base,
           'preview',
           undefined,
@@ -264,7 +273,7 @@ it.each(['root', 'nested'])(
         ).verifiedCoverage,
       ).toEqual({
         storyIds: stories.map(({ id }) => id),
-        journeyIds: new Set([journey.id]),
+        compositionIds: new Set([composition.id]),
       });
   },
 );
@@ -274,9 +283,14 @@ it.each([
   { prior: 'bound', introduced: true },
   { prior: 'unbound', introduced: false },
 ])(
-  'does not cover a $prior slot caller with a journey through only its first slot',
+  'does not cover a $prior slot caller with a composition through only its first slot',
   ({ prior, introduced }) => {
-    const { before, model, caller, journey: original } = accountingFixture();
+    const {
+      before,
+      model,
+      caller,
+      composition: original,
+    } = accountingFixture();
     const baseline = prior === 'bound' ? structuredClone(model) : before;
     const first = issueScene(caller).steps[0]!;
     const secondId = 'second-slot';
@@ -305,7 +319,7 @@ it.each([
       ],
     };
     model.stories.push(wrapper);
-    const journey = {
+    const composition = {
       ...original,
       rootStoryId: wrapper.id,
       prerequisiteBindings: [
@@ -318,12 +332,12 @@ it.each([
           : binding,
       ),
     };
-    upsertStoryComposition(model, journey);
+    upsertStoryComposition(model, composition);
 
     const result = rehearseCandidate(
       baseline,
       model,
-      planFor([caller, wrapper], journey),
+      planFor([caller, wrapper], composition),
       base,
       'preview',
     );
@@ -334,7 +348,13 @@ it.each([
         passed: false,
         gaps: [{ code: 'unbound_story', introduced }],
       },
-      { kind: 'journey', title: journey.title, passed: true, gaps: [] },
+      {
+        kind: 'story',
+        composition: true,
+        title: composition.title,
+        passed: true,
+        gaps: [],
+      },
     ]);
     expect(result.diagnostics.map(({ code }) => code)).toEqual(
       introduced ? ['rehearsal.unbound_story'] : [],
@@ -346,21 +366,21 @@ it.each([
 it.each([true, false])(
   'reports loss of a fragment example only without an alternative (alternative: %s)',
   (alternative) => {
-    const { model, caller, journey } = accountingFixture();
+    const { model, caller, composition } = accountingFixture();
     const remaining = alternative
-      ? [{ ...journey, id: 'other-accounting' }]
+      ? [{ ...composition, id: 'other-accounting' }]
       : [];
-    replaceStoryCompositions(model, [journey, ...remaining]);
+    replaceStoryCompositions(model, [composition, ...remaining]);
     const after = { ...model };
     replaceStoryCompositions(after, remaining);
     const result = rehearseCandidate(
       model,
       after,
       {
-        ...planFor([], journey),
+        ...planFor([], composition),
         commands: [
           {
-            command: { op: 'remove', kind: 'story', ref: journey.id },
+            command: { op: 'remove', kind: 'story', ref: composition.id },
             origin,
           },
         ],
@@ -390,14 +410,14 @@ it.each([true, false])(
   },
 );
 
-it('does not count an unavailable journey as coverage for a new slot caller', () => {
-  const { model, caller, journey: original } = accountingFixture();
+it('does not count an unavailable composition as coverage for a new slot caller', () => {
+  const { model, caller, composition: original } = accountingFixture();
   const unavailable = { ...original, status: 'NEEDS_REBIND' as const };
   upsertStoryComposition(model, unavailable);
   const before = structuredClone(model);
   const newCaller = { ...caller, id: 'replacement', title: '新委托' };
   model.stories.push(newCaller);
-  const journey = {
+  const composition = {
     ...unavailable,
     rootStoryId: newCaller.id,
     roleBindings: original.roleBindings.map((binding) => ({
@@ -408,18 +428,19 @@ it('does not count an unavailable journey as coverage for a new slot caller', ()
       ),
     })),
   };
-  upsertStoryComposition(model, journey);
+  upsertStoryComposition(model, composition);
   const result = rehearseCandidate(
     before,
     model,
-    planFor([newCaller], journey),
+    planFor([newCaller], composition),
     base,
     'preview',
   );
   expect(result.rehearsals).toMatchObject([
     {
-      kind: 'journey',
-      gaps: [{ code: 'unavailable_journey', introduced: false }],
+      kind: 'story',
+      composition: true,
+      gaps: [{ code: 'unavailable_composition', introduced: false }],
     },
     { kind: 'story', gaps: [{ code: 'unbound_story', introduced: true }] },
   ]);
@@ -428,7 +449,7 @@ it('does not count an unavailable journey as coverage for a new slot caller', ()
   ]);
 });
 
-it('still reports an all-slot story without a bound journey', () => {
+it('still reports an all-slot story without a bound composition', () => {
   const { before, model, caller } = accountingFixture();
   replaceStoryCompositions(model, []);
   expect(
@@ -505,13 +526,13 @@ function requirePositivePayment(model: DomainModelDocument) {
 it.each([
   'covered inversion',
   'ordinary variation',
-  'replacement journey only',
+  'replacement composition only',
   'original replay failed before',
   'original replay regressed',
   'new example failed',
-  'new journey failed',
+  'new composition failed',
 ] as const)('checks a selected fragment baseline for %s', (scenario) => {
-  const { model, caller, journey } = accountingFixture();
+  const { model, caller, composition } = accountingFixture();
   requirePositivePayment(model);
   const before = structuredClone(model);
   const payment = (doc: DomainModelDocument) =>
@@ -521,8 +542,8 @@ it.each([
     id: 'alternative',
     title: '备选付款',
   };
-  const newJourney = {
-    ...journey,
+  const newComposition = {
+    ...composition,
     id: 'alternative-journey',
     title: '备选核算',
   };
@@ -532,21 +553,22 @@ it.each([
     issueScene(payment(model)).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new example failed')
     issueScene(variant).steps[2]!.values.paid_minor_units = 0;
-  if (scenario === 'new journey failed') newJourney.status = 'NEEDS_REBIND';
+  if (scenario === 'new composition failed')
+    newComposition.status = 'NEEDS_REBIND';
   model.stories.push(variant);
-  if (scenario === 'replacement journey only')
-    replaceStoryCompositions(model, [newJourney]);
-  else upsertStoryComposition(model, newJourney);
+  if (scenario === 'replacement composition only')
+    replaceStoryCompositions(model, [newComposition]);
+  else upsertStoryComposition(model, newComposition);
 
   const result = rehearseCandidate(
     before,
     model,
-    planFor([caller, variant], newJourney),
+    planFor([caller, variant], newComposition),
     base,
     'preview',
     undefined,
     {
-      flowIds: new Set([caller.id, variant.id, newJourney.id]),
+      flowIds: new Set([caller.id, variant.id, newComposition.id]),
       ...(scenario !== 'ordinary variation' && {
         inversionBaselineId: caller.id,
       }),
@@ -556,7 +578,7 @@ it.each([
   if (scenario === 'covered inversion')
     expect(result.verifiedCoverage).toEqual({
       storyIds: [caller.id],
-      journeyIds: new Set([journey.id]),
+      compositionIds: new Set([composition.id]),
     });
   if (scenario === 'original replay failed before')
     expect(result.verifiedCoverage).toBeUndefined();
@@ -565,15 +587,26 @@ it.each([
     scenario === 'original replay failed before'
   )
     expect(result.rehearsals).toMatchObject([
-      { kind: 'journey', title: journey.title, passed: true },
+      {
+        kind: 'story',
+        composition: true,
+        title: composition.title,
+        passed: true,
+      },
       { kind: 'story', title: variant.title, passed: true },
-      { kind: 'journey', title: newJourney.title, passed: true },
+      {
+        kind: 'story',
+        composition: true,
+        title: newComposition.title,
+        passed: true,
+      },
     ]);
   if (scenario === 'original replay regressed')
     expect(result.rehearsals).toContainEqual(
       expect.objectContaining({
-        kind: 'journey',
-        title: journey.title,
+        kind: 'story',
+        composition: true,
+        title: composition.title,
         passed: false,
         gaps: expect.arrayContaining([
           expect.objectContaining({

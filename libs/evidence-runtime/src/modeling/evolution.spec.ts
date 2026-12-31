@@ -3,14 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import {
+  issuanceFacts,
   createStoryIndex,
   storyCompositions,
   variationExamples,
 } from '@evidence/model-core';
-import {
-  storyExecutionIndex,
-  createRehearsablePaymentModel,
-} from '@evidence/model-core/testing';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { readModelDirectory, writeModelDirectory } from '@evidence/model-io';
 import { createModelSession, type ModelSession } from '@evidence/model-session';
 import { ModelingWorkbenchDurableEventSchema } from '@evidence/protocol/modeling';
@@ -92,7 +90,7 @@ Variation(FindStory("正常付款"), second, {assembly:assembly})`,
     const variant = saved.stories.find(
       ({ title }) => title === '一件货品的付款',
     )!;
-    const [journey] = storyCompositions(saved);
+    const [composition] = storyCompositions(saved);
     expect(saved.stories.find(({ id }) => id === original.id)).toEqual(
       original,
     );
@@ -109,7 +107,7 @@ Variation(FindStory("正常付款"), second, {assembly:assembly})`,
       variationExamples(saved, index.flows, original.id).map(({ id }) => id),
     ).toEqual(
       saved.stories
-        .filter((s) => s.id === variant.id || s.id === journey.id)
+        .filter((s) => s.id === variant.id || s.id === composition.id)
         .map((s) => s.id),
     );
     const review = resolveEvolutionContext(
@@ -130,16 +128,16 @@ Variation(FindStory("正常付款"), second, {assembly:assembly})`,
       ]),
     });
     const replay = createSnapshotReplay(saved, reopened.version());
-    expect(replay.replay('story', original.id)).toMatchObject({
+    expect(replay.replay(original.id)).toMatchObject({
       passed: true,
       compiledCount: 3,
     });
-    expect(replay.replay('story', variant.id)).toMatchObject({
+    expect(replay.replay(variant.id)).toMatchObject({
       passed: true,
       compiledCount: 3,
       provenance: 'simulation',
     });
-    expect(replay.replay('journey', journey.id)).toMatchObject({
+    expect(replay.replay(composition.id)).toMatchObject({
       passed: true,
       compiledCount: 3,
     });
@@ -243,7 +241,7 @@ Variation(FindStory("正常付款"),example,{kind:"pre_contract"})`;
     { id: variant.contextRef, title: '询价协商', kind: 'pre_contract' },
   ]);
   const replay = createSnapshotReplay(applied.document, session.version());
-  expect(replay.replay('story', variant.id)).toMatchObject({
+  expect(replay.replay(variant.id)).toMatchObject({
     passed: true,
     compiledCount: 1,
   });
@@ -278,7 +276,7 @@ const signed = Create(first,test,{id:"signed",actor:p,target:q,activity:"签署"
 const ordered = Create(first,request,{id:"ordered",actor:p,target:q,activity:"请求",asOf:"2026-08-01T09:00:00Z",basedOn:[signed]})
 const proof = Create(first,provider,{id:"receipt",actor:q,target:p,activity:"确认检测",asOf:"2026-08-01T10:00:00Z",basedOn:[ordered]})`;
 
-it('registers an ordinary journey with new standalone stories on both sides of a direct contract dependency', () => {
+it('registers an ordinary composition with new standalone stories on both sides of a direct contract dependency', () => {
   const before = createRehearsablePaymentModel();
   const session = createModelSession({ document: before });
   const program = `${firstProvider}
@@ -315,14 +313,14 @@ Variation(FindStory("正常付款"),second,{assembly:assembly})`;
   const applied = session.applyPlan(plan, scope);
   if (applied.status !== 'applied') throw Error(JSON.stringify(applied));
   const replay = createSnapshotReplay(applied.document, session.version());
-  for (const { id } of storyExecutionIndex(applied.document).issueStories)
-    expect(replay.replay('story', id)).toMatchObject({ passed: true });
+  for (const { id } of issuanceFacts(applied.document))
+    expect(replay.replay(id)).toMatchObject({ passed: true });
   expect(
-    replay.replay('journey', storyCompositions(applied.document)[0].id),
+    replay.replay(storyCompositions(applied.document)[0].id),
   ).toMatchObject({ passed: true });
 });
 
-it('uses an explicitly approved provider in a new journey while the original receipt selection still replays', () => {
+it('uses an explicitly approved provider in a new composition while the original receipt selection still replays', () => {
   const session = createModelSession({ document: createEmptyDomainModel() });
   const setup = session.applyPlan(
     planFor(
@@ -469,9 +467,9 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",assembly:assembl
   expect(compositions.find(({ id }) => id === base.id)).toEqual(base);
   expect(variant.roleBindings[0]?.providerStoryId).toBe(second.id);
   const replay = createSnapshotReplay(saved, session.version());
-  expect(replay.replay('journey', base.id)).toMatchObject({ passed: true });
-  expect(replay.replay('journey', variant.id)).toMatchObject({ passed: true });
-  expect(replay.replay('story', second.id)).toMatchObject({ passed: true });
+  expect(replay.replay(base.id)).toMatchObject({ passed: true });
+  expect(replay.replay(variant.id)).toMatchObject({ passed: true });
+  expect(replay.replay(second.id)).toMatchObject({ passed: true });
   expect(variationExamples(saved, replay.index!.flows, base.id)).toContainEqual(
     { id: variant.id, title: '复测验收' },
   );
@@ -547,7 +545,7 @@ const result = Use(baseline,first,{as:"inspection",through:proof})
 const signedCore = Create(baseline,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const asked = Create(baseline,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[signedCore]})
 Create(baseline,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,result.receipt]})
-Story("原验收旅程",{rootStory:baseline})
+Story("原验收组合故事",{rootStory:baseline})
 const alternateRequest = Request(test,"替代检测请求",{issuer:p,debtor:q})
 Deadline(alternateRequest,{after:alternateRequest.startedAt,within:Hours(24)})
 const alternateReceipt = Confirmation(alternateRequest,"替代检测回执",{issuer:q})
@@ -738,13 +736,12 @@ const receiving = Story("沿用超期验收",{context:c,provenance:"simulation",
     ]),
   );
   const replay = createSnapshotReplay(saved, originalVersion);
-  const priorJourney = storyCompositions(before)[0]!;
-  const originalResult = previousReplay.replay('journey', priorJourney.id);
+  const priorComposition = storyCompositions(before)[0]!;
+  const originalResult = previousReplay.replay(priorComposition.id);
   expect(originalResult).toMatchObject({ passed: true });
-  expect(replay.replay('journey', priorJourney.id)).toEqual(originalResult);
+  expect(replay.replay(priorComposition.id)).toEqual(originalResult);
   expect(
     replay.replay(
-      'journey',
       storyCompositions(saved).find(({ title }) => title === '替代检测验收')!
         .id,
     ),

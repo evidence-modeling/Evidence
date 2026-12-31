@@ -653,7 +653,7 @@ export async function openModelingWorkspace(
           (g.contexts !== 'all' &&
             (plan.affectedFlows.length > 0 ||
               delta.changes.some((change) =>
-                ['story', 'journey', 'dispute'].includes(change.kind),
+                ['story', 'dispute'].includes(change.kind),
               )));
         if (!forbidden && newReadRoleConflict(doc, prepared.document)) {
           const origin =
@@ -872,7 +872,7 @@ export async function openModelingWorkspace(
     let replayFlows: string[] | undefined;
     if (coverage || requiredReplays) {
       const affected = new Set(plan.affectedFlows);
-      if (coverage) for (const id of coverage.journeyIds) affected.add(id);
+      if (coverage) for (const id of coverage.compositionIds) affected.add(id);
       // Freeze the approved roots, not the edited IDs. Expanding the roots a
       // second time would reintroduce fragments covered by these witnesses.
       replayFlows = replayFlowsFor(
@@ -1361,10 +1361,7 @@ export async function openModelingWorkspace(
                           items: doc.stories
                             .filter((story) => stories.has(story.id))
                             .map((story) => ({
-                              ref: refs.issue(
-                                story.composition ? 'journey' : 'story',
-                                story.id,
-                              ),
+                              ref: refs.issue('story', story.id),
                               summary: story.title,
                             })),
                         },
@@ -1678,7 +1675,7 @@ export async function openModelingWorkspace(
           if (occurrence) {
             const { flow, fact } = occurrence;
             if (
-              flow.journey &&
+              flow.composed &&
               refs.sourceStories(doc, base).root(flow.flowId)?.source
                 .composition?.status === 'NEEDS_REBIND'
             )
@@ -1703,10 +1700,9 @@ export async function openModelingWorkspace(
         if (entity && ref.kind === entityKind(entity.category))
           return { kind: 'entity', entityId: key, title: entity.label };
         if (live?.contexts !== 'all') return;
-        if (ref.kind === 'journey' || ref.kind === 'story') {
+        if (ref.kind === 'story') {
           const flow = refs.sourceStories(doc, base).root(key)?.source;
-          if (flow && (ref.kind === 'journey') === !!flow.composition)
-            return { kind: 'flow', flowId: key, title: flow.title };
+          if (flow) return { kind: 'flow', flowId: key, title: flow.title };
         }
         if (ref.kind === 'rule') {
           const rule = doc.rules.find((r) => r.id === key);
@@ -1761,16 +1757,13 @@ export async function openModelingWorkspace(
         const plan = sources.root(flowId);
         if (!plan) return;
         const flow = plan.source;
-        const journey = flow.composition;
         const row =
           stepRef === undefined ? undefined : storyPlanTarget(plan, stepRef);
         if (stepRef !== undefined && !row) return;
         const key = row?.instanceId;
         return {
           base: current.base,
-          ref: key
-            ? refs.issue('step', key)
-            : refs.issue(journey ? 'journey' : 'story', flowId),
+          ref: key ? refs.issue('step', key) : refs.issue('story', flowId),
           title: flow.title,
         };
       });

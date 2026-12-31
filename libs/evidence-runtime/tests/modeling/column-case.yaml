@@ -152,7 +152,7 @@ expected:
         waived: false,
       }
     - { account: demo-return-reader, course: other-course, waived: false }
-  journeys:
+  compositions:
     - { key: mobile_purchase, referenceSteps: 8 }
     - { key: wallet_purchase, referenceSteps: 10 }
     - { key: editorial_week, referenceSteps: 18 }

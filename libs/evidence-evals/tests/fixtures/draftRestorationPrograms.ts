@@ -30,7 +30,7 @@ function step(
   return `const ${variable} = Create(${story}, ${evidence}, {id:${q(variable.toLowerCase())},actor:${actor},target:${actor === 'buyer' ? 'seller' : 'buyer'},activity:${q(narration)},narration:${q(narration)},asOf:${q(asOf)},basedOn:[${basedOn.join(',')}],values:${values}})`;
 }
 
-function repair(journey: boolean) {
+function repair(composition: boolean) {
   return `${contract('维修服务单', '待维修设备', '客户', '维修点')}
 const inspection = Request(contract,"检修申请",{issuer:buyer,debtor:seller,serial:Text(),workOrder:Text()})
 const report = Confirmation(inspection,"检修报告",{issuer:seller,result:Text()})
@@ -41,17 +41,17 @@ ${step('flow', 'sign', 'contract', 'buyer', '客户和维修点签订维修服�
 ${step('flow', 'request', 'inspection', 'buyer', '客户送交设备并提出检修', ['sign'], `{serial:"DEMO001",workOrder:"WO001",expiredAt:${q(deadline)}}`)}
 ${step('flow', 'tested', 'report', 'seller', '维修点维修、复测后交给客户检修报告', ['request'], '{result:"复测正常"}')}
 ${
-  journey
+  composition
     ? `const returnFlow = Story("返还设备",{context:context,provenance:"simulation"})
 const repaired = Use(returnFlow,flow,{as:"repair",through:tested})`
     : ''
 }
-${step(journey ? 'returnFlow' : 'flow', 'handoff', 'returned', 'seller', '维修点对照原工单发起返还', [journey ? 'Step(repaired,"tested")' : 'tested', journey ? 'Step(repaired,"sign")' : 'sign'], `{serial:"DEMO001",workOrder:"WO001",expiredAt:${q(deadline)}}`)}
-${step(journey ? 'returnFlow' : 'flow', 'received', 'receipt', 'buyer', '客户核对实收设备编号后签收', ['handoff'], '{serial:"DEMO001",workOrder:"WO001"}')}
+${step(composition ? 'returnFlow' : 'flow', 'handoff', 'returned', 'seller', '维修点对照原工单发起返还', [composition ? 'Step(repaired,"tested")' : 'tested', composition ? 'Step(repaired,"sign")' : 'sign'], `{serial:"DEMO001",workOrder:"WO001",expiredAt:${q(deadline)}}`)}
+${step(composition ? 'returnFlow' : 'flow', 'received', 'receipt', 'buyer', '客户核对实收设备编号后签收', ['handoff'], '{serial:"DEMO001",workOrder:"WO001"}')}
 const incorrect = Counterexample(received,{id:"wrong-serial",title:"设备编号不符",inputs:{serial:"DEMO002"},basedOn:[handoff]})
 Require("只签收工单对应的设备",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[incorrect]},Equal(receipt.serial,returned.serial))
 Assume(received,{impact:"high",category:"deadline_and_breach",summary:"返还选自取还是快递寄回",rationale:"寄送费用归属待确认",currentChoice:"本次仅演练到店自取",alternatives:[{id:"ship",label:"快递寄回",businessEffect:"需确认运费责任并核实客户签收"}]})
-${journey ? 'Story("检修、返还及签收",{rootStory:returnFlow})' : ''}`;
+${composition ? 'Story("检修、返还及签收",{rootStory:returnFlow})' : ''}`;
 }
 
 export const restorationPrograms = {

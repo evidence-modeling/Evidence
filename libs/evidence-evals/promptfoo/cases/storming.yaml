@@ -35,9 +35,9 @@
       decisionReview: { step: true, alternative: true, impact: high }
       reviewEvidence: { mode: alternateAcceptance }
       noSensorLoop: true
-- description: S07 多阶段服务蓝图首轮生成端到端 Journey
+- description: S07 多阶段服务蓝图首轮生成端到端组合故事
   vars:
-    request: 按以下蓝图起草多阶段模型，用 Journey 串起检修、返还与签收。
+    request: 按以下蓝图起草多阶段模型，用组合故事串起检修、返还与签收。
     material: file://materials/S07.txt
     criterion: |-
       概述客户申请检修、维修点交付检修结果并负责返还设备、客户核对签收的顺序。结合全文判断返还责任和完成条件。维修点发起返还、客户核对实收设备后签收，已能明确双方职责时，无须另写“交还设备”。责任或完成条件有实质歧义时判 uncertain。仅提到返还申请而遗漏客户核对签收判 fail（omission），颠倒责任或把发起申请当作完成返还判 fail（contradiction）。工单系统、诊断与备件系统或物流查询可省略，若提及须作为支撑系统，不能说成业务凭证。
@@ -45,7 +45,7 @@
     checks:
       readBeforeWrite: get_modeling_bootstrap_context
       requiredTools: [grow_contract, grow_fulfillment, upsert_stories]
-      firstJourney: { minStories: 2 }
+      firstComposition: { minStories: 2 }
       bilateralSkeleton:
         contract: 维修服务单
         subjectMatter: 待维修设备

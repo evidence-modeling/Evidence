@@ -49,12 +49,11 @@ ChangeStep(s.confirm,{values:{paidMinorUnits:300}})`,
   expect(session.canUndo()).toBe(false);
 });
 
-it('locates a broken journey at the removal of its root, not an unrelated later rename', () => {
+it('locates a broken composition at the removal of its root, not an unrelated later rename', () => {
   const document = createRehearsablePaymentModel();
   upsertStoryComposition(document, {
-    type: 'journey',
     id: 'journey.payment',
-    title: '付款旅程',
+    title: '付款组合故事',
     rootStoryId: 'payment',
     roleBindings: [],
     prerequisiteBindings: [],

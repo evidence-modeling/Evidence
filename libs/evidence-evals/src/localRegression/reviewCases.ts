@@ -20,7 +20,7 @@ export type ReviewCaseId = (typeof liveReviewCaseIds)[number] | 'A19';
 export const directOrder = 'direct-order';
 export const alternateOrder = '四件棉布询报价';
 export const cooperation = '检测到交付';
-export const providerJourney = '云桥代付订阅';
+export const providerComposition = '云桥代付订阅';
 export const commentUpdates = {
   bill: '供货方发送本订单的货款支付申请，等待采购方付款。',
   ship: '采购方核对付款回执后，向供货方提交交付申请。',
@@ -221,6 +221,6 @@ const sign = Create(example,mandate,{id:"sign",actor:principal,target:agent,acti
 const instructed = Create(example,instruction,{id:"instruct",actor:principal,target:agent,activity:"发代付指令",asOf:"2026-08-10T09:15:00Z",basedOn:[sign],values:{billId:"author-onboarding-and-royalty-bill-1",amountMinor:3900}})
 const transferred = Create(example,receipt,{id:"transfer",actor:agent,target:principal,activity:"签发代付回执",asOf:"2026-08-10T10:00:00Z",basedOn:[instructed],values:{id:"cloudbridge-transfer-sample",billId:"author-onboarding-and-royalty-bill-1",paidMinor:3900}})
 const baseline = FindStory("订阅、确认到账与开通")
-const journey = Story("${providerJourney}",{rootStory:baseline})
-Use(journey,example,{slot:Step(baseline,"payment-proof-slot"),through:transferred})
-Variation(baseline,example,{kind:"roleify_and_invert_dependency",assembly:journey})`;
+const composition = Story("${providerComposition}",{rootStory:baseline})
+Use(composition,example,{slot:Step(baseline,"payment-proof-slot"),through:transferred})
+Variation(baseline,example,{kind:"roleify_and_invert_dependency",assembly:composition})`;

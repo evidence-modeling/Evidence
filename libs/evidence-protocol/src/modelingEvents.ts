@@ -134,7 +134,6 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
                 'rename',
                 'author_sources',
                 'story',
-                'journey',
                 'spawn_variation',
                 'invert_dependency',
                 'rule',

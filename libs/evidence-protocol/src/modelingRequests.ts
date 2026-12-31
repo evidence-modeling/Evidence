@@ -32,7 +32,6 @@ export const ModelingRefSchema = z.strictObject({
     'role',
     'rule',
     'story',
-    'journey',
     'step',
     'example',
     'field',
@@ -173,7 +172,7 @@ export const ModelingExecuteRequestSchema = z.union([
 ]);
 
 const rehearsalRef = ModelingRefSchema.extend({
-  kind: z.enum(['example', 'story', 'journey', 'step']),
+  kind: z.enum(['example', 'story', 'step']),
 });
 const inputRef = ModelingRefSchema.extend({
   kind: z.enum(['example', 'step', 'field', 'source']),

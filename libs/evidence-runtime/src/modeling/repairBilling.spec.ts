@@ -3,10 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  issuanceFacts,
   indexStoryReview,
   projectDisputeEvidenceChain,
 } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -108,15 +108,15 @@ Dispute(fee,{title:"快递寄修费用核对",challengerRole:"客户",claim:"${c
 }
 
 function story(document: DomainModelDocument, title: string) {
-  const item = storyExecutionIndex(document).issueStories.find(
+  const item = issuanceFacts(document).find(
     (candidate) => candidate.title === title,
   );
   assert.isDefined(item, title);
   return item;
 }
 
-it('corrects, extends and reconciles repair billing across one persisted workbench journey', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'evidence-repair-journey-'));
+it('corrects, extends and reconciles repair billing across one persisted workbench composition', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'evidence-repair-composition-'));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   await createWorkspace(root, createEmptyDomainModel(), {
     githubWorkflows: false,

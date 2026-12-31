@@ -7,7 +7,7 @@ const suites = [
   ['routing', 'R01', 'repairReturn'],
   ['assumption-elicitation', 'A01', 'inspectionBilling'],
   ['storming', 'S06', 'acceptance'],
-  ['storming', 'S07', 'repairJourney'],
+  ['storming', 'S07', 'repairComposition'],
 ];
 
 export default function restoredDraftCases() {
@@ -35,8 +35,8 @@ export default function restoredDraftCases() {
         checks: {
           directSave: true,
           draftReview,
-          ...(checks.firstJourney
-            ? { firstJourney: checks.firstJourney }
+          ...(checks.firstComposition
+            ? { firstComposition: checks.firstComposition }
             : {
                 firstStory: { requireBusinessData: true },
               }),

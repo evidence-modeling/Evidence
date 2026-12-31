@@ -387,12 +387,12 @@ describe('modeling protocol', () => {
       '',
       '/eml',
       'eml/',
-      'eml//journey',
-      'eml/../journey',
-      'eml/./journey',
+      'eml//assembly',
+      'eml/../assembly',
+      'eml/./assembly',
       'eml/%2E%2E',
-      'eml\\journey',
-      'eml/journey\n',
+      'eml\\assembly',
+      'eml/assembly\n',
       'a'.repeat(257),
       null,
     ]) {
@@ -401,7 +401,7 @@ describe('modeling protocol', () => {
       );
     }
     for (const [field, value] of [
-      ['topics', ['journey']],
+      ['topics', ['assembly']],
       ['cursor', 'old-guide-page'],
     ] as const) {
       expect(
@@ -421,7 +421,11 @@ describe('modeling protocol', () => {
         title: 'Modeling guide',
         text: 'Start here.',
         related: [
-          { path: 'eml/journey', title: 'Journeys', when: 'Model a flow' },
+          {
+            path: 'eml/assembly',
+            title: 'Story composition',
+            when: 'Model a flow',
+          },
         ],
       },
     };
@@ -430,10 +434,10 @@ describe('modeling protocol', () => {
       ok: true,
       result: index,
     });
-    const leafRequest = accepted('read_guide', { path: 'eml/journey' }, 'R');
+    const leafRequest = accepted('read_guide', { path: 'eml/assembly' }, 'R');
     const leaf = {
       ...index,
-      data: { ...index.data, path: 'eml/journey', kind: 'guide', related: [] },
+      data: { ...index.data, path: 'eml/assembly', kind: 'guide', related: [] },
     };
     expect(protocol.serializeResponse(leafRequest, leaf)).toEqual({
       ok: true,
@@ -496,6 +500,12 @@ describe('modeling protocol', () => {
     const replay = { ref: example, base, mode: 'replay' };
     const change = { kind: 'input', ref: example, field: 'paid', value: 0 };
     expect(accepted('rehearse', replay, 'R').arguments).toEqual(replay);
+    expect(
+      protocol.parseRequest('R', 'rehearse', {
+        ...replay,
+        ref: { kind: 'composition', id: 'checkout' },
+      }),
+    ).toMatchObject(fieldIssue(['ref', 'kind']));
     expect(
       protocol.parseRequest('R', 'rehearse', { ...replay, changes: [] }),
     ).toMatchObject(fieldIssue(['changes']));

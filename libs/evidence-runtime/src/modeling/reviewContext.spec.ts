@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  queryPrograms,
   applyStoryCatalog,
   authoredStories,
   createDomainGraph,
@@ -15,7 +16,6 @@ import {
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   issueScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -698,7 +698,7 @@ Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"
   },
 );
 
-it('provides a scoped first occurrence when a journey is added around an existing story', async () => {
+it('provides a scoped first occurrence when a composition is added around an existing story', async () => {
   const { workbench, events } = await openReview(() => ({
     async run() {
       throw Error('No provider expected for EML');
@@ -714,7 +714,7 @@ it('provides a scoped first occurrence when a journey is added around an existin
   const flow = Object.values(commit.locations ?? {}).find(
     (location) => location.kind === 'flow' && location.title === '结算复核',
   );
-  if (flow?.kind !== 'flow') throw Error('Missing journey location');
+  if (flow?.kind !== 'flow') throw Error('Missing composition location');
   const step = commit.steps?.find(
     ({ location }) =>
       location.kind === 'step' && location.flowId === flow.flowId,
@@ -829,7 +829,7 @@ it('limits the selected comparison to sample changes without suggesting abstract
   expect(variation.context.review).not.toHaveProperty('findings');
 });
 
-function repeatedJourney() {
+function repeatedComposition() {
   const document = createRehearsablePaymentModel();
   const [story] = document.stories;
   const [sign, request] = issueScene(story!).steps;
@@ -849,7 +849,6 @@ function repeatedJourney() {
   ];
   document.stories.push(provider);
   upsertStoryComposition(document, {
-    type: 'journey',
     id: 'checkout',
     title: '结算复核',
     rootStoryId: story!.id,
@@ -864,8 +863,8 @@ function repeatedJourney() {
   return { document, provider, sign: sign!, request: request! };
 }
 
-it('validates field ownership and exact occurrences for comments on a repeated journey step', () => {
-  const { document, sign, request } = repeatedJourney();
+it('validates field ownership and exact occurrences for comments on a repeated composition step', () => {
+  const { document, sign, request } = repeatedComposition();
   const target = {
     kind: 'comments' as const,
     comments: [
@@ -921,7 +920,7 @@ it('validates field ownership and exact occurrences for comments on a repeated j
 });
 
 it('rejects a field dispute at flow scope when its authored step has different instances', () => {
-  const { document, provider } = repeatedJourney();
+  const { document, provider } = repeatedComposition();
   const step = { storyId: provider.id, stepId: 'sign' };
   document.disputes = [
     {
@@ -975,8 +974,8 @@ it('rejects a field dispute at flow scope when its authored step has different i
   expect(() => review('right#sign')).toThrow('review.target_stale');
 });
 
-it('does not publish a shared template edit in response to a review of one journey instance', async () => {
-  const { document, provider } = repeatedJourney();
+it('does not publish a shared template edit in response to a review of one composition instance', async () => {
+  const { document, provider } = repeatedComposition();
   let receipt: unknown;
   const { workbench, editor, events } = await openReview(
     ({ port }) => ({
@@ -1474,7 +1473,7 @@ it.each(['base', 'variant'] as const)(
 );
 
 it('does not propagate local step commentary into another flow using that step', async () => {
-  const { document, provider } = repeatedJourney();
+  const { document, provider } = repeatedComposition();
   const submission = reviewSubmission();
   const { workbench, editor } = await openReview(
     submission.prompt,
@@ -1522,7 +1521,7 @@ it('applies a versioned batch to the named sample and commentary only, with one 
     { flowId: 'payment' },
   );
   const initial = editor.snapshot();
-  expect(storyExecutionIndex(initial.document).readStories).toEqual([]);
+  expect(queryPrograms(initial.document)).toEqual([]);
   const [story] = initial.document.stories;
   const [sign] = issueScene(story!).steps;
   const time = '2025-12-31T23:59:00Z';
@@ -2149,7 +2148,7 @@ Dispute(Step(story,"sign"),{title:"不覆盖现有标题",challengerRole:"买方
 });
 
 it('supplements a legacy dispute on the visible story step rather than an earlier prerequisite', async () => {
-  const { document, provider } = repeatedJourney();
+  const { document, provider } = repeatedComposition();
   const anchor = { storyId: 'payment', stepId: 'request' };
   const prerequisite = {
     stepRef: { storyId: provider.id, stepId: 'sign' },
@@ -2222,7 +2221,7 @@ Dispute(request,{title:"付款争议",challengerRole:"买方",claim:${JSON.strin
 });
 
 it('requires exact field evidence and accepts an exact verified simulation citation on follow-up', async () => {
-  const { document, sign } = repeatedJourney();
+  const { document, sign } = repeatedComposition();
   sign.provenance = 'simulation';
   let generation = 0;
   const { workbench, events, editor } = await openReview(

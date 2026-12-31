@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { storyCompositions } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
-  storySources,
-} from '@evidence/model-core/testing';
+  issuanceFacts,
+  resourcePrograms,
+  storyCompositions,
+} from '@evidence/model-core';
 import { isRecord } from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,
@@ -28,7 +28,7 @@ import { openModelingWorkbench } from './workbench.js';
 
 const baseline = 'subscribe-core';
 const receiptTitle = '云桥代付回执';
-const journeyTitle = '云桥代付订阅';
+const compositionTitle = '云桥代付订阅';
 const providerStoryTitle = '云桥支付划付';
 const variant = {
   kind: 'variation',
@@ -51,7 +51,7 @@ const signed = Create(example,mandate,{id:"sign",actor:principal,target:agent,ac
 const instructed = Create(example,instruction,{id:"instruct",actor:principal,target:agent,activity:"发代付指令",asOf:"2026-08-10T09:15:00Z",basedOn:[signed],values:{billId:"author-onboarding-and-royalty-bill-1"}})
 const transferred = Create(example,receipt,{id:"transfer",actor:agent,target:principal,activity:"签发代付回执",asOf:"2026-08-10T10:00:00Z",basedOn:[instructed],values:{id:"cloudbridge-transfer-sample",billId:"author-onboarding-and-royalty-bill-1",paidMinor:3900}})
 const original = FindStory("订阅、确认到账与开通")
-const assembly = Story("${journeyTitle}",{rootStory:original})
+const assembly = Story("${compositionTitle}",{rootStory:original})
 Use(assembly,example,{slot:Step(original,"payment-proof-slot"),through:transferred})
 Variation(original,example,{kind:"${variant.variationKind}",assembly:assembly})`;
 
@@ -152,7 +152,7 @@ async function runReview(
     {
       kind: 'prompt',
       text: extractDirect
-        ? '统一到账依据，保留既有的两条付款旅程。'
+        ? '统一到账依据，保留既有的两条付款组合故事。'
         : target.kind === 'variation'
           ? '保留原到账方式，新增云桥代付回执作为订阅到账依据。'
           : '请核对云桥代付回执能否作为订阅到账依据。',
@@ -164,7 +164,7 @@ async function runReview(
 }
 
 it('publishes a new cross-contract receipt on the existing socket only after one business approval and undoes it in one checkpoint', async () => {
-  // The selected receiving story is a fragment; the original prepaid journey
+  // The selected receiving story is a fragment; the original prepaid composition
   // already binds its socket and replays without this proposed provider.
   const { before, editor, events, originalDigest, response, root, workbench } =
     await runReview(variant);
@@ -184,22 +184,26 @@ it('publishes a new cross-contract receipt on the existing socket only after one
     rehearsals: expect.arrayContaining([
       expect.objectContaining({
         title: '预付账户订阅',
-        kind: 'journey',
+        kind: 'story',
+        composition: true,
         passed: true,
       }),
       expect.objectContaining({
         title: '第三方代付订阅',
-        kind: 'journey',
+        kind: 'story',
+        composition: true,
         passed: true,
       }),
       expect.objectContaining({
         title: '作者违约与读者退款',
-        kind: 'journey',
+        kind: 'story',
+        composition: true,
         passed: true,
       }),
       expect.objectContaining({
         title: '订阅收入与月度稿酬结算',
-        kind: 'journey',
+        kind: 'story',
+        composition: true,
         passed: true,
       }),
       expect.objectContaining({
@@ -208,8 +212,9 @@ it('publishes a new cross-contract receipt on the existing socket only after one
         passed: true,
       }),
       expect.objectContaining({
-        title: journeyTitle,
-        kind: 'journey',
+        title: compositionTitle,
+        kind: 'story',
+        composition: true,
         passed: true,
       }),
     ]),
@@ -242,7 +247,7 @@ it('publishes a new cross-contract receipt on the existing socket only after one
     ({ code }) => code === 'rehearsal.replay',
   );
   expect(replayChecks.filter(({ passed }) => !passed)).toEqual([]);
-  // The named journeys verified above and the provider story must also replay after saving.
+  // The named compositions verified above and the provider story must also replay after saving.
   expect(replayChecks.length).toBeGreaterThanOrEqual(6);
   expect(events.at(-1)).toMatchObject({ kind: 'task.finished', saved: true });
   expect(editor.snapshot().checkpoints.map(({ turnId }) => turnId)).toEqual([
@@ -286,25 +291,20 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       }),
     ]),
   );
-  // Disk ordering can change the execution index, not the authored originals.
-  const originals = storySources(before.document);
-  const published = storySources(saved);
-  expect(published.fulfillmentStories).toEqual(
-    expect.arrayContaining(originals.fulfillmentStories),
+  // A new provider and its composition must not rewrite any authored original.
+  expect(saved.stories).toEqual(
+    expect.arrayContaining(before.document.stories),
   );
-  expect(published.businessStories).toEqual(
-    expect.arrayContaining(originals.businessStories),
-  );
-  expect(published.domainStories).toEqual(originals.domainStories);
+  expect(resourcePrograms(saved)).toEqual(resourcePrograms(before.document));
   expect(saved.rules).toEqual(expect.arrayContaining(before.document.rules));
   expect(saved.entities).toContainEqual(posting);
-  const journey = storyCompositions(saved).find(
-    ({ title }) => title === journeyTitle,
+  const composition = storyCompositions(saved).find(
+    ({ title }) => title === compositionTitle,
   );
-  const proofStory = storyExecutionIndex(saved).issueStories.find(
-    ({ id }) => id === journey?.roleBindings[0]?.providerStoryId,
+  const proofStory = issuanceFacts(saved).find(
+    ({ id }) => id === composition?.roleBindings[0]?.providerStoryId,
   );
-  expect(journey).toMatchObject({
+  expect(composition).toMatchObject({
     rootStoryId: baseline,
     roleBindings: [
       {
@@ -317,16 +317,19 @@ it('publishes a new cross-contract receipt on the existing socket only after one
     proofStory?.steps.find(({ id }) => id === 'transfer')?.workObjectRef,
   ).toBe(receipt.id);
 
-  for (const title of ['预付账户订阅', '第三方代付订阅', journeyTitle]) {
+  for (const title of ['预付账户订阅', '第三方代付订阅', compositionTitle]) {
     const search = ModelingInspectResponseSchema.parse(
       await workbench.port.call('inspect', { view: 'search', query: title }),
     );
     if (search.status !== 'ok' || search.data.view !== 'search')
-      throw Error(`Cannot find journey ${title}`);
+      throw Error(`Cannot find composition ${title}`);
     const item = search.data.items.find(
-      (result) => result.title === title && result.ref.kind === 'journey',
+      (result) =>
+        result.title === title &&
+        result.ref.kind === 'story' &&
+        result.composition,
     );
-    if (!item) throw Error(`Missing journey ${title}`);
+    if (!item) throw Error(`Missing composition ${title}`);
     const replay = ModelingRehearseResponseSchema.parse(
       await workbench.port.call('rehearse', {
         base: commit.base,
@@ -414,9 +417,7 @@ it('reuses the actual provider when the selected comparison row aligns the two r
   expect(editor.snapshot().revision).toBe(before.revision + 1);
   expect(editor.snapshot().checkpoints).toHaveLength(1);
   const { document } = await readWorkspaceSnapshot(root);
-  expect(storyExecutionIndex(document).businessStories).toEqual(
-    storyExecutionIndex(before.document).businessStories,
-  );
+  expect(document.stories).toEqual(before.document.stories);
   expect(document.relationships).toEqual(
     before.document.relationships.filter(({ id }) => id !== directReceiptRef),
   );

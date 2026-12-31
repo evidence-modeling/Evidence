@@ -26,7 +26,7 @@ import {
   cooperation,
   directOrder,
   disputeId,
-  providerJourney,
+  providerComposition,
   type ReviewCaseId,
 } from '../localRegression/reviewCases.js';
 
@@ -288,7 +288,7 @@ export function reviewIssues(
       }
       check(
         isDeepStrictEqual(savedModel, baselineModel),
-        'New example changed original domain definitions, rules, queries or journeys',
+        'New example changed original domain definitions or rules',
       );
       check(
         isDeepStrictEqual(
@@ -342,10 +342,10 @@ export function reviewIssues(
       const mandate = saved.entities.find((e) => e.label === '云桥代付委托');
       const receipt = saved.entities.find((e) => e.label === '云桥代付回执');
       const [plan, duplicate] = selectStoryPlans(saved).filter(
-        (p) => p.source.composition && p.title === providerJourney,
+        (p) => p.source.composition && p.title === providerComposition,
       );
-      const journey = !duplicate ? plan?.source : undefined;
-      const binding = journey?.composition?.roleBindings?.find(
+      const story = !duplicate ? plan?.source : undefined;
+      const binding = story?.composition?.roleBindings?.find(
         ({ slotStepRef }) =>
           slotStepRef === 'subscribe-core#payment-proof-slot',
       );
@@ -419,7 +419,7 @@ export function reviewIssues(
         provider?.title === '云桥支付划付' &&
           provider.provenance === 'simulation' &&
           provider.tags?.includes('variation:subscribe-core') &&
-          journey?.composition?.rootStoryRef === 'subscribe-core' &&
+          story?.composition?.rootStoryRef === 'subscribe-core' &&
           binding &&
           !extra &&
           transferRow &&
@@ -431,7 +431,7 @@ export function reviewIssues(
       );
       replay('journey-subscribe-prepaid', 10);
       replay('journey-subscribe-third-party', 10);
-      const rows = replay(journey?.id, 8);
+      const rows = replay(story?.id, 8);
       const transfer = rows.find(({ ref }) => ref === transferRow?.ref);
       const paid = rows.find(({ ref }) => ref === paidRow?.ref);
       check(
@@ -453,7 +453,7 @@ export function reviewIssues(
       const [plan, duplicate] = selectStoryPlans(saved).filter(
         (p) => p.source.composition && p.title === cooperation,
       );
-      const journey = !duplicate ? plan?.source : undefined;
+      const story = !duplicate ? plan?.source : undefined;
       const [deliveryStep, extraDelivery] =
         plan?.rows.filter(
           (row) =>
@@ -519,11 +519,11 @@ export function reviewIssues(
         'The two examples must keep the stipulated simulated inspection result',
       );
       check(
-        journey?.composition?.rootStoryRef === deliveryStory?.id &&
+        story?.composition?.rootStoryRef === deliveryStory?.id &&
           deliveryStory?.prerequisites?.some(
             (part) => part.storyId === inspectionStory?.id,
           ),
-        'The journey must use the independent inspection story, not clone its receipt',
+        'The composed story must use the independent inspection story, not clone its receipt',
       );
       check(
         saved.relationships.some(
@@ -532,7 +532,7 @@ export function reviewIssues(
         ),
         'Delivery must reference the actual lab evidence',
       );
-      const rows = replay(journey?.id, 6);
+      const rows = replay(story?.id, 6);
       const test = rows.find(({ ref }) => ref === inspectionStep?.ref);
       check(
         test?.values.result === '合格' &&

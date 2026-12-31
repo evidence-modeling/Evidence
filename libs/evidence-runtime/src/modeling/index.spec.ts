@@ -1,3 +1,4 @@
+import { issuanceFacts, queryPrograms } from '@evidence/model-core';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -5,7 +6,6 @@ import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startModelingHttp } from '@evidence/mcp/modeling';
 import {
-  storyExecutionIndex,
   createCatalogModel,
   createFinanceReplayFixture,
 } from '@evidence/model-core/testing';
@@ -183,9 +183,7 @@ Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
   });
   const found = await inspect(next, { view: 'search', query: '小林选课' });
   if (found.view !== 'search') throw Error('Missing story');
-  const opening = storyExecutionIndex(
-    (await readWorkspaceSnapshot(root)).document,
-  ).businessStories[0]!;
+  const opening = (await readWorkspaceSnapshot(root)).document.stories[0]!;
   const selected = (await next.focus({ flowId: opening.id }))!;
   expect(selected.ref).toEqual(found.items[0]!.ref);
   const narrative = await inspect(next, { view: 'sources', ref: selected.ref });
@@ -241,16 +239,14 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
   });
   if (result.status !== 'committed') throw Error(JSON.stringify(result));
   const { document } = await readWorkspaceSnapshot(root);
-  expect(storyExecutionIndex(document).businessStories).toMatchObject([
-    {
-      scenes: [
-        { id: 'browse', kind: 'domain' },
-        { id: 'think', text: '小林考虑是否购买。' },
-      ],
-    },
+  const continued = document.stories.find(({ id }) => id === opening.id)!;
+  const catalog = document.stories.find(({ title }) => title === '浏览专栏')!;
+  expect(continued.scenes.flatMap(({ steps }) => steps)).toMatchObject([
+    { id: 'browse', kind: 'reference', storyRef: catalog.id },
+    { id: 'think', kind: 'narrative', text: '小林考虑是否购买。' },
   ]);
-  expect(storyExecutionIndex(document).issueStories).toEqual([]);
-  expect(storyExecutionIndex(document).readStories).toMatchObject([
+  expect(issuanceFacts(document)).toEqual([]);
+  expect(queryPrograms(document)).toMatchObject([
     { steps: [{ scope: 'public' }] },
   ]);
   expect(document.entities.some((e) => e.category === 'evidence')).toBe(false);
@@ -1217,8 +1213,8 @@ const flow = ${simulated ? 'Story("购课演练",{context:sales,provenance:"simu
     const result = await executeGuarded(program);
     const title = simulated ? '购课演练' : '购课';
     const savedStep = async () =>
-      storyExecutionIndex((await readWorkspaceSnapshot(root)).document)
-        .issueStories.find((story) => story.title === title)!
+      issuanceFacts((await readWorkspaceSnapshot(root)).document)
+        .find((story) => story.title === title)!
         .steps.find((item) => item.id === 'requested')!;
     if (provenance === 'derived deadline') {
       const saved =
@@ -1373,13 +1369,17 @@ it('rehearses a recorded story and new assembly in isolation and waits for a mis
   const { root, host, base, grant } = await setup(recorded);
   const before = await workspaceFingerprint(root);
   const program = `${missingSigningClock}
-Story("购课旅程",{rootStory:flow})`;
+Story("购课组合故事",{rootStory:flow})`;
   const preview = await execute(host, request(base, program, 'preview'));
   expect(preview).toMatchObject({
     status: 'previewed',
     committed: false,
-    rehearsals: ['story', 'journey'].map((kind) => ({
-      kind,
+    rehearsals: [
+      { title: '签约' },
+      { title: '购课组合故事', composition: true },
+    ].map((story) => ({
+      kind: 'story',
+      ...story,
       passed: false,
       compiledCount: 1,
       totalCount: 2,
@@ -1424,12 +1424,8 @@ Story("购课旅程",{rootStory:flow})`;
       { code: 'rehearsal.replay', passed: true },
     ]),
   });
-  const [story] = storyExecutionIndex(
-    (await readWorkspaceSnapshot(root)).document,
-  ).issueStories;
-  expect(story.steps[0]).toEqual(
-    storyExecutionIndex(recorded).issueStories[0].steps[0],
-  );
+  const [story] = issuanceFacts((await readWorkspaceSnapshot(root)).document);
+  expect(story.steps[0]).toEqual(issuanceFacts(recorded)[0].steps[0]);
   expect(story.steps[1].asOf).toBe('2026-08-10T09:00:00+08:00');
   expect(story).not.toHaveProperty('provenance');
   expect(story.steps[1]).not.toHaveProperty('provenance');

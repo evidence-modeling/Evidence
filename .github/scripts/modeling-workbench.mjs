@@ -49,7 +49,7 @@ const workspace = {
       const result = ModelingInspectResponseSchema.parse(value);
       if (
         result.status === 'ok' &&
-        ['search', 'operation', 'detail'].includes(result.data.view)
+        ['search', 'operation', 'detail', 'outline'].includes(result.data.view)
       )
         return result.data;
     },

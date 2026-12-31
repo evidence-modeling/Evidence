@@ -6,7 +6,7 @@ import {
   planIssueLineage,
   selectStoryPlans,
   strictValidateDomainModel,
-  type BusinessStoryInstance,
+  type StoryExecutionInstance,
   type DomainGraph,
   type ResolvedStoryStep as Step,
 } from '@evidence/model-core';
@@ -71,7 +71,7 @@ export function savedFlows(
     const main = planIssueLineage(plan);
     if (!main.steps.length) return [];
     const results = new Map(run.results.map((r) => [r.ref, r]));
-    const facts = new Map<string, BusinessStoryInstance>();
+    const facts = new Map<string, StoryExecutionInstance>();
     for (const step of main.steps) {
       const result = results.get(step.ref);
       const fact = result && instance(result);

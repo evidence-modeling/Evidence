@@ -17,7 +17,7 @@ import {
   cooperationProgram,
   directOrder,
   paymentDisputeProgram,
-  providerJourney,
+  providerComposition,
   providerProgram,
   reviewCase,
   supplementProgram,
@@ -94,7 +94,8 @@ it.each([
                 )!.id
               : storyCompositions(after.document).find(
                   ({ title }) =>
-                    title === (id === 'A23' ? cooperation : providerJourney),
+                    title ===
+                    (id === 'A23' ? cooperation : providerComposition),
                 )!.id;
           for (const replayId of id === 'A22'
             ? [directOrder, flowId]

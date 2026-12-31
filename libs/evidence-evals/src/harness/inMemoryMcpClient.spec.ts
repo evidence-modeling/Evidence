@@ -186,12 +186,13 @@ it('rehearses saved flows through the real engine and keeps the model read-only'
     });
     expect(search.status).toBe('ok');
     if (search.status !== 'ok' || search.data.view !== 'search')
-      throw new Error('Missing journey');
+      throw new Error('Missing composition');
     const item = search.data.items.find(
       ({ title }) => title === '预付账户订阅',
     )!;
-    if (item.ref.kind !== 'journey') throw new Error('Expected a journey');
-    const ref = { kind: 'journey' as const, id: item.ref.id };
+    if (item.ref.kind !== 'story' || !item.composition)
+      throw new Error('Expected a composed story');
+    const ref = { kind: 'story' as const, id: item.ref.id };
     const rehearsal = await host.rehearse({
       ref,
       base: search.base,

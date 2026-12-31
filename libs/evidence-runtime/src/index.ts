@@ -13,7 +13,6 @@ export * from './syncDesktopArtifacts.js';
 export * from './readDelivery.js';
 export * from './preview.js';
 export { planAndDeliver } from './delivery.js';
-export { migrationDeliveryProjector } from './migrationDelivery.js';
 export {
   deliverWorkspace,
   readDevelopmentSummary,

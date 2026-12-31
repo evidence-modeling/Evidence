@@ -302,18 +302,12 @@ async function createReplay(
       const expected = new Set(
         (report.storyRehearsals ?? []).map(({ storyId }) => storyId),
       );
-      const titleOf = (id: string) =>
-        document.stories.find((story) => story.id === id)?.title;
-      const titleToId = new Map<string, string>();
-      for (const id of expected) {
-        const title = titleOf(id);
-        if (title) titleToId.set(title, id);
-      }
+      const stories = document.stories.filter(({ id }) => expected.has(id));
       let passed =
         report.blockCount === 0 &&
         expected.size > 0 &&
-        titleToId.size === expected.size;
-      for (const title of titleToId.keys()) {
+        stories.length === expected.size;
+      for (const { title, composition } of stories) {
         const search = ModelingInspectResponseSchema.parse(
           await host.call('inspect', { view: 'search', query: title }),
         );
@@ -322,8 +316,10 @@ async function createReplay(
           continue;
         }
         const [item, extra] = search.data.items.filter(
-          ({ title: found, ref }) =>
-            found === title && (ref.kind === 'story' || ref.kind === 'journey'),
+          (row) =>
+            row.title === title &&
+            row.ref.kind === 'story' &&
+            !!row.composition === !!composition,
         );
         if (!item || extra) {
           passed = false;
@@ -352,7 +348,7 @@ async function createReplay(
           passed = false;
       }
       return {
-        check: 'all-executable-stories-and-journeys-replayed-without-blockers',
+        check: 'all-executable-stories-replayed-without-blockers',
         passed,
       };
     },
@@ -659,9 +655,9 @@ export async function runModelingRegression(): Promise<ModelingRegressionReport>
         'remote-observability',
         'durable-desktop-storage',
         'live-http-delivery',
-        'legacy-flow-rename',
-        'legacy-journey-description-edit',
-        'legacy-financial-story-authoring',
+        'flow-rename',
+        'composition-description-edit',
+        'financial-story-authoring',
       ],
     },
     primary: summarize(primary),

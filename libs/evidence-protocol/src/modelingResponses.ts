@@ -144,7 +144,8 @@ export const modelingVerification = {
   totalCount: count,
 };
 const storySummary = z.strictObject({
-  kind: z.enum(['story', 'journey']),
+  kind: z.literal('story'),
+  composition: z.literal(true).optional(),
   title: modelingText,
   ...modelingVerification,
 });
@@ -274,6 +275,7 @@ function readResponse<Data extends z.ZodType>(data: Data) {
   ]);
 }
 const outlineItem = z.strictObject({
+  composition: z.literal(true).optional(),
   ref: ModelingRefSchema,
   title: modelingText,
   provenance: z.literal('simulation').optional(),

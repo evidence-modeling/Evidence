@@ -91,7 +91,7 @@ it('traces one original across delegated paths and does not conflate independent
   for (const mode of ['shared', 'independent'] as const) {
     const { model } = createFinanceReplayFixture(mode);
     const refs = new References();
-    const ref = refs.issue('journey', 'accounting');
+    const ref = refs.issue('story', 'accounting');
     const result = ModelingInspectResponseSchema.parse(
       await inspect(
         '',
@@ -144,7 +144,7 @@ it('traces one original across delegated paths and does not conflate independent
   }
 });
 
-it('returns only applicable policies for authored steps, reused stories and journey instances', async () => {
+it('returns only applicable policies for authored steps, reused stories and composition instances', async () => {
   const { model, payment, requestRef } = createFinanceReplayFixture('shared');
   const finance = model.stories.find(({ id }) => id === 'finance')!;
   const policy = {
@@ -216,8 +216,8 @@ it('returns only applicable policies for authored steps, reused stories and jour
   expect(
     await linkedPolicies(refs.issue('step', 'finance/finance#handoff')),
   ).toEqual(['付款确认口径']);
-  const journey = refs.issue('journey', 'accounting');
-  expect(await linkedPolicies(journey)).toEqual([
+  const composition = refs.issue('story', 'accounting');
+  expect(await linkedPolicies(composition)).toEqual([
     '付款申请手续费',
     '付款确认口径',
     '合同总额算法',
@@ -231,7 +231,7 @@ it('returns only applicable policies for authored steps, reused stories and jour
       refs,
       {
         view: 'sources',
-        ref: journey,
+        ref: composition,
         fields: ['requested_minor_units', 'recognized_minor_units'],
         limit: 12,
       },
@@ -239,14 +239,15 @@ it('returns only applicable policies for authored steps, reused stories and jour
     ),
   );
   if (result.status !== 'ok' || result.data.view !== 'sources')
-    throw Error('Missing journey receipts');
+    throw Error('Missing composition receipts');
   const request = result.data.items.find(
     ({ field }) => field === 'values.requested_minor_units',
   )?.origin?.step;
   const handoff = result.data.items.find(
     ({ field }) => field === 'values.recognized_minor_units',
   )?.origin?.step;
-  if (!request || !handoff) throw Error('Missing exact journey occurrences');
+  if (!request || !handoff)
+    throw Error('Missing exact composition occurrences');
   expect(await linkedPolicies(request)).toEqual(['付款申请手续费']);
   expect(await linkedPolicies(handoff)).toEqual(['付款确认口径']);
 });
@@ -262,7 +263,7 @@ it.each(['slot', 'provider'] as const)(
       origin === 'slot' ? issueScene(template).steps[0]! : template;
     marked.provenance = 'simulation';
     const refs = new References();
-    const read = async (kind: 'story' | 'journey', id: string) =>
+    const read = async (id: string) =>
       ModelingInspectResponseSchema.parse(
         await inspect(
           '',
@@ -272,14 +273,14 @@ it.each(['slot', 'provider'] as const)(
           refs,
           {
             view: 'sources',
-            ref: refs.issue(kind, id),
+            ref: refs.issue('story', id),
             fields: ['recognized_minor_units', 'paid_minor_units'],
             limit: 10,
           },
           new Map(),
         ),
       );
-    expect(await read('journey', 'accounting')).toMatchObject({
+    expect(await read('accounting')).toMatchObject({
       status: 'ok',
       data: {
         items: [
@@ -296,7 +297,7 @@ it.each(['slot', 'provider'] as const)(
         ],
       },
     });
-    const independent = await read('story', 'payment');
+    const independent = await read('payment');
     if (independent.status !== 'ok' || independent.data.view !== 'sources')
       throw Error('Missing payment sources');
     expect(independent.data.items[0]?.value).toBe(40);
@@ -375,8 +376,7 @@ it('keeps authored and overridden instances distinct through reordering and does
     { storyId: provider.id, alias: 'right' },
   ];
   model.stories.push(provider);
-  const journey = {
-    type: 'journey' as const,
+  const composition = {
     id: 'checkout',
     title: 'Checkout',
     rootStoryId: root.id,
@@ -388,9 +388,9 @@ it('keeps authored and overridden instances distinct through reordering and does
       },
     ],
   };
-  upsertStoryComposition(model, journey);
+  upsertStoryComposition(model, composition);
   const refs = new References();
-  const flow = refs.issue('journey', journey.id);
+  const flow = refs.issue('story', composition.id);
   const sources = async (ref: ModelingRef = flow) =>
     ModelingInspectResponseSchema.parse(
       await inspect(

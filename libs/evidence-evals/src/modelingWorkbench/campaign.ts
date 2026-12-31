@@ -117,20 +117,15 @@ async function runColumnOnce(
             call.result = result;
             if (name === 'rehearse') {
               const request = workspace.codec.rehearsalRequest(args);
-              if (
-                request?.mode === 'replay' &&
-                request.ref.kind === 'journey'
-              ) {
-                const details = await inspect(bound, {
-                  view: 'detail',
+              if (request?.mode === 'replay' && request.ref.kind === 'story') {
+                const page = await inspect(bound, {
+                  view: 'outline',
                   ref: request.ref,
-                  fields: ['title'],
+                  depth: 0,
                 });
-                const title =
-                  details?.view === 'detail'
-                    ? details.items.find((item) => item.name === 'title')?.value
-                    : undefined;
-                if (typeof title === 'string') call.journeyTitle = title;
+                const story = page?.view === 'outline' && page.items[0];
+                if (story && story.composition)
+                  call.compositionTitle = story.title;
               }
             }
             return result;

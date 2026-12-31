@@ -121,8 +121,7 @@ export function describeRead(
     const key = refs.resolve(r);
     if (!key) return;
     if (r.kind === 'model') return doc.manifest.name;
-    if (r.kind === 'story' || r.kind === 'journey')
-      return sources().root(key)?.title;
+    if (r.kind === 'story') return sources().root(key)?.title;
     if (r.kind === 'step' || r.kind === 'source' || r.kind === 'example') {
       const source = sources().occurrence(key);
       if (source) return source.item.step.activity;
@@ -269,13 +268,11 @@ export function describeRead(
         data.view === 'pending'
           ? '查阅待处理事项'
           : data.view === 'outline'
-            ? ref?.kind === 'story' || ref?.kind === 'journey'
+            ? ref?.kind === 'story'
               ? '查阅故事'
               : '查阅业务目录'
             : data.items.length &&
-                data.items.every((i) =>
-                  ['story', 'journey'].includes(i.ref.kind),
-                )
+                data.items.every((i) => i.ref.kind === 'story')
               ? '检索故事'
               : '检索业务概念';
       const summary = batch(
@@ -287,7 +284,7 @@ export function describeRead(
             ? entityKindLabel(e)
             : r.kind === 'step'
               ? '步骤'
-              : r.kind === 'story' || r.kind === 'journey'
+              : r.kind === 'story'
                 ? '故事'
                 : r.kind === 'rule'
                   ? '规则'

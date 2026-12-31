@@ -21,7 +21,7 @@ const aliases = {
   maxLatencyMs: 'turnBudgets',
   maxFirstInputTokens: 'turnBudgets',
   firstStory: 'storyReview',
-  firstJourney: 'storyReview',
+  firstComposition: 'storyReview',
   expectedStoryBlocker: 'nativeSensors',
   expectedAssertionConflict: 'nativeSensors',
 };

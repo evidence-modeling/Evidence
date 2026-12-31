@@ -1506,7 +1506,7 @@ export async function openModelingWorkbench(
       const grant = readGrant();
       if (!grant || at.revision !== editor.state().revision) return;
       // Authorize exactly the sources in the retained snapshot. A single
-      // journey can contain more fields than a fixed-size lookup cache.
+      // story can contain more fields than a fixed-size lookup cache.
       const visible = events.find(
         (event) =>
           sameModelingBase(event.base, at) &&

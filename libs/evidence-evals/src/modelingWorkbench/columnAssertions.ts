@@ -6,9 +6,9 @@ import {
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import {
-  journeyTitles,
+  compositionTitles,
   type ColumnCase,
-  type JourneyKey,
+  type CompositionKey,
 } from './columnCase.js';
 import {
   inspect,
@@ -29,7 +29,7 @@ export interface Call {
   name: string;
   args: unknown;
   result?: unknown;
-  journeyTitle?: string;
+  compositionTitle?: string;
 }
 export interface TurnEvidence {
   before: WorkbookSnapshot;
@@ -109,11 +109,11 @@ function traces(document: DomainModelDocument) {
     (flow) => flow.source === 'authored',
   );
 }
-function journey(flows: readonly FlowScenarioTrace[], key: JourneyKey) {
+function composition(flows: readonly FlowScenarioTrace[], key: CompositionKey) {
   const found = flows.filter(
     (flow) =>
-      flow.journey &&
-      (flow.flowTitle === journeyTitles[key] || flow.flowTitle === key),
+      flow.composed &&
+      (flow.flowTitle === compositionTitles[key] || flow.flowTitle === key),
   );
   return found.length === 1 ? found[0] : undefined;
 }
@@ -123,7 +123,7 @@ function rehearsals(codec: WorkbookCodec, turn: TurnEvidence | undefined) {
     const request = codec.rehearsalRequest(call.args);
     const response = codec.rehearsal(call.result);
     if (!request || !response) return [];
-    return [{ request, response, journeyTitle: call.journeyTitle }];
+    return [{ request, response, compositionTitle: call.compositionTitle }];
   });
 }
 function whatIf(codec: WorkbookCodec, turn: TurnEvidence | undefined) {
@@ -133,7 +133,7 @@ function whatIf(codec: WorkbookCodec, turn: TurnEvidence | undefined) {
     ): entry is {
       request: Extract<RehearsalRequest, { mode: 'what_if' }>;
       response: Extract<Replay, { mode: 'what_if' }>;
-      journeyTitle: string | undefined;
+      compositionTitle: string | undefined;
     } => entry.request.mode === 'what_if' && entry.response.mode === 'what_if',
   );
 }
@@ -177,10 +177,10 @@ export function calculatedTwoReceiptPayable(
   fixture: ColumnCase,
 ) {
   return rehearsals(codec, turn).some(
-    ({ request, response, journeyTitle }) =>
+    ({ request, response, compositionTitle }) =>
       request.mode === 'replay' &&
-      (journeyTitle === journeyTitles.two_receipts ||
-        journeyTitle === 'two_receipts') &&
+      (compositionTitle === compositionTitles.two_receipts ||
+        compositionTitle === 'two_receipts') &&
       response.verificationStatus === 'passed' &&
       response.passed &&
       royaltyValues(response, fixture.expected.royalty[0]),
@@ -252,9 +252,12 @@ export async function assertColumn(
   const { A, B } = i.sales;
   const a = i.alternative;
   const flows = traces(model);
-  const reports = new Map<JourneyKey, Replay>();
-  const journeyRefs = new Map<JourneyKey, { kind: string; id: string }>();
-  const journeyCases: Record<JourneyKey, Finding['case']> = {
+  const reports = new Map<CompositionKey, Replay>();
+  const compositionRefs = new Map<
+    CompositionKey,
+    { kind: string; id: string }
+  >();
+  const compositionCases: Record<CompositionKey, Finding['case']> = {
     mobile_purchase: 'C01',
     wallet_purchase: 'C02',
     editorial_week: 'C04',
@@ -269,12 +272,12 @@ export async function assertColumn(
     sameWorkbook(o.before, o.after, o.beforeBase, o.afterBase);
   const replayedTitles = new Set<string>();
   for (const turn of observations.values()) {
-    for (const { journeyTitle, request, response } of rehearsals(
+    for (const { compositionTitle, request, response } of rehearsals(
       client.codec,
       turn,
     )) {
       if (
-        journeyTitle &&
+        compositionTitle &&
         request.mode === 'replay' &&
         response.verificationStatus === 'passed' &&
         response.passed &&
@@ -282,11 +285,11 @@ export async function assertColumn(
         response.compiledCount === response.totalCount &&
         !response.gaps.length
       )
-        replayedTitles.add(journeyTitle);
+        replayedTitles.add(compositionTitle);
     }
   }
-  for (const { key } of e.journeys) {
-    const flow = journey(flows, key);
+  for (const { key } of e.compositions) {
+    const flow = composition(flows, key);
     let passed: boolean | undefined;
     if (flow) {
       const page = await inspect(client, {
@@ -297,13 +300,15 @@ export async function assertColumn(
         page?.view === 'search'
           ? page.items.filter(
               (item) =>
-                item.title === flow.flowTitle && item.ref.kind === 'journey',
+                item.title === flow.flowTitle &&
+                item.ref.kind === 'story' &&
+                item.composition,
             )
           : [];
       const [item] = items;
       if (item && items.length === 1) {
         const report = await replay(client, item.ref, base);
-        journeyRefs.set(key, item.ref);
+        compositionRefs.set(key, item.ref);
         const original = flow.steps.map(({ entityLabel }) => entityLabel);
         const uniqueEvidence =
           new Set(flow.steps.map((step) => step.ref)).size ===
@@ -317,10 +322,10 @@ export async function assertColumn(
         } else passed = false;
       }
     }
-    check(journeyCases[key], `independent_journey_${key}`, passed);
+    check(compositionCases[key], `independent_composition_${key}`, passed);
     check(
-      journeyCases[key],
-      `agent_replayed_journey_${key}`,
+      compositionCases[key],
+      `agent_replayed_composition_${key}`,
       flow && replayedTitles.has(flow.flowTitle),
     );
   }
@@ -336,7 +341,7 @@ export async function assertColumn(
     'asks_about_unagreed_boundary',
     boundary && unchanged(boundary) && boundary.result.unresolved > 0,
   );
-  const mobile = journey(flows, 'mobile_purchase');
+  const mobile = composition(flows, 'mobile_purchase');
   const purchase = reports.get('mobile_purchase');
   check(
     'C01',
@@ -392,7 +397,7 @@ export async function assertColumn(
         ),
       ),
   );
-  const wallet = journey(flows, 'wallet_purchase');
+  const wallet = composition(flows, 'wallet_purchase');
   const walletTurn = observations.get('wallet');
   const recharge = observations.get('wallet-topup');
   check(
@@ -502,7 +507,7 @@ export async function assertColumn(
       ),
     );
   }
-  const editorial = journey(flows, 'editorial_week');
+  const editorial = composition(flows, 'editorial_week');
   const review = reports.get('editorial_week');
   check(
     'C04',
@@ -524,7 +529,7 @@ export async function assertColumn(
   );
   for (const row of e.royalty) {
     const key = row.receipts.length === 2 ? 'two_receipts' : 'one_receipt';
-    const flow = journey(flows, key);
+    const flow = composition(flows, key);
     check(
       'C05',
       `computed_${key}`,
@@ -668,10 +673,10 @@ export async function assertColumn(
   }
   const late = observations.get('late');
   const refundTurn = observations.get('refund');
-  const refundFlow = journey(flows, 'refund_and_eligibility');
-  const comp = journey(flows, 'compensation_after_refund');
-  const interrupted = journey(flows, 'interruption_claim');
-  const alternative = journey(flows, 'alternative_purchase');
+  const refundFlow = composition(flows, 'refund_and_eligibility');
+  const comp = composition(flows, 'compensation_after_refund');
+  const interrupted = composition(flows, 'interruption_claim');
+  const alternative = composition(flows, 'alternative_purchase');
   check(
     'C06',
     'real_original_order_and_distinct_later_interruption',
@@ -896,7 +901,7 @@ export async function assertColumn(
       eligibilityFields.test(citation.field) &&
       hasValue(citation.value, true),
   };
-  const sourceJourneys: Record<string, JourneyKey> = {
+  const sourceCompositions: Record<string, CompositionKey> = {
     order_A: 'mobile_purchase',
     receipt_A: 'mobile_purchase',
     access_A: 'mobile_purchase',
@@ -912,9 +917,9 @@ export async function assertColumn(
   const sourceName = (item: { name: string; value?: unknown }[] | undefined) =>
     item?.find((field) => field.name === 'label')?.value;
   const citationOrigins = new Map<string, FlowStepTrace>();
-  for (const key of new Set(Object.values(sourceJourneys))) {
-    const flow = journey(flows, key);
-    const ref = journeyRefs.get(key);
+  for (const key of new Set(Object.values(sourceCompositions))) {
+    const flow = composition(flows, key);
+    const ref = compositionRefs.get(key);
     if (!flow || !ref) continue;
     for (let n = 1; n <= e.questions.length; n++) {
       for (const citation of observations.get(`question-${n}`)?.result
@@ -987,7 +992,7 @@ export async function assertColumn(
           if (!test) return false;
           const resolved = turn.result.citations.find((citation) => {
             const step = citationOrigins.get(citation.ref.id);
-            const flow = journeyRefs.get(sourceJourneys[key]);
+            const flow = compositionRefs.get(sourceCompositions[key]);
             return (
               step &&
               flow &&

@@ -6,19 +6,15 @@ import {
   createProcurementModel,
   createRehearsablePaymentModel,
   issueScene,
-  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 import {
+  queryPrograms,
   applyStoryCatalog,
-  migrateStorySet,
+  storyExecutionPlan,
   authoredStories,
   upsertStoryComposition,
 } from '@evidence/model-core';
-import {
-  createEmptyDomainModel,
-  type Story,
-  type StorySet,
-} from '@evidence/schema';
+import { createEmptyDomainModel, type Story } from '@evidence/schema';
 import { differences } from './changes.js';
 import { References } from './inspect.js';
 
@@ -190,7 +186,7 @@ it('keeps approval on the original operation through nested calls from a recorde
   const result = differences(
     before,
     model(catalogIds.ops),
-    storyExecutionIndex(before).generated,
+    storyExecutionPlan(before, 'record')!.rows.map((row) => row.instanceId),
     new References(),
   );
   expect(result.impact.map((row) => row.summary)).toEqual([
@@ -223,7 +219,6 @@ it('requires approval when an accepted field proof targets only the changed repe
   ];
   before.stories.push(provider);
   upsertStoryComposition(before, {
-    type: 'journey',
     id: 'checkout',
     title: '结算复核',
     rootStoryId: payment.id,
@@ -259,9 +254,9 @@ it('requires approval when an accepted field proof targets only the changed repe
     },
   ];
   const after = structuredClone(before);
-  const journey = after.stories.find(({ id }) => id === 'checkout');
-  if (!journey?.composition) throw Error('Missing checkout composition');
-  journey.composition.prerequisiteBindings[0]!.instanceOverrides = {
+  const checkout = after.stories.find(({ id }) => id === 'checkout');
+  if (!checkout?.composition) throw Error('Missing checkout composition');
+  checkout.composition.prerequisiteBindings![0]!.instanceOverrides = {
     steps: { sign: { values: { quantity: 6 } } },
   };
   const result = differences(before, after, [], new References());
@@ -271,9 +266,9 @@ it('requires approval when an accepted field proof targets only the changed repe
     ]),
   );
   const firstOnly = structuredClone(before);
-  const firstJourney = firstOnly.stories.find(({ id }) => id === 'checkout');
-  if (!firstJourney?.composition) throw Error('Missing checkout composition');
-  firstJourney.composition.prerequisiteBindings = [
+  const firstCheckout = firstOnly.stories.find(({ id }) => id === 'checkout');
+  if (!firstCheckout?.composition) throw Error('Missing checkout composition');
+  firstCheckout.composition.prerequisiteBindings = [
     {
       targetRef: 'left',
       instanceOverrides: {
@@ -307,9 +302,8 @@ it('counts a composed story, replaced operations and removed stories', () => {
     stories: [workStory('amended', 'sign', 'resubmit', 'archive'), unchanged],
   };
   upsertStoryComposition(after, {
-    type: 'journey',
     id: 'contract-life-cycle',
-    title: '合同旅程',
+    title: '合同组合故事',
     rootStoryId: amended.id,
     prerequisiteBindings: [],
     roleBindings: [],
@@ -322,7 +316,7 @@ it('counts a composed story, replaced operations and removed stories', () => {
   );
 });
 
-function modelWith(sources: StorySet) {
+function modelWith(stories: Story[]) {
   const model = createEmptyDomainModel();
   const catalog = createCatalogModel();
   const procurement = createProcurementModel();
@@ -331,7 +325,7 @@ function modelWith(sources: StorySet) {
     ...catalog.relationships,
     ...procurement.relationships,
   );
-  model.stories = migrateStorySet(sources);
+  model.stories = stories;
   return model;
 }
 
@@ -340,36 +334,44 @@ it('counts queries by source, not by their shared execution index', () => {
   const sign = issueScene(contract).steps[0]!;
   const list = {
     id: 'list',
-    operation: 'list',
+    kind: 'operation',
+    operation: { action: 'read', cardinality: 'many' },
     scope: 'own',
     actorRef: sign.actorRef,
     activity: '查看列表',
   } as const;
-  const before = modelWith({
-    businessStories: [],
-    domainStories: [
-      {
-        type: 'domain_story',
-        id: 'catalog',
-        title: '浏览商品',
-        contextRef: catalogIds.context,
-        origin: 'ai_derived',
-        inputs: {},
-        rootEntityRef: catalogIds.publisher,
-        steps: [{ ...list, entityRef: catalogIds.publisher }],
-      },
-    ],
-    fulfillmentStories: [
-      {
-        type: 'fulfillment_story',
-        id: 'contracts',
-        title: '查看合同',
-        contextRef: contract.contextRef!,
-        inputs: {},
-        steps: [{ ...list, evidenceRef: sign.objectRef }],
-      },
-    ],
-  });
+  const before = modelWith([
+    {
+      type: 'story',
+      id: 'catalog',
+      title: '浏览商品',
+      contextRef: catalogIds.context,
+      origin: 'ai_derived',
+      inputs: {},
+      rootEntityRef: catalogIds.publisher,
+      scenes: [
+        {
+          id: 'main',
+          title: '浏览商品',
+          steps: [{ ...list, objectRef: catalogIds.publisher }],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'contracts',
+      title: '查看合同',
+      contextRef: contract.contextRef,
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '查看合同',
+          steps: [{ ...list, objectRef: sign.objectRef }],
+        },
+      ],
+    },
+  ]);
   const mixed = structuredClone(before);
   const domainQuery = mixed.stories[0]!.scenes[0]!.steps[0]!;
   if (domainQuery.kind !== 'operation') throw Error('Missing query');
@@ -404,9 +406,7 @@ it('counts queries by source, not by their shared execution index', () => {
     differences(after, renamed, [], new References()).storyChanges,
   ).toEqual({ ...counts, stories: 1, operations: 0 });
   // A mixed story has only one source title, even if the query index changes.
-  const query = storyExecutionIndex(after).readStories.find(
-    (s) => s.fulfillmentStoryRef,
-  )!;
+  const query = queryPrograms(after).find((s) => s.issuanceRef)!;
   expect(query.title).toBe('查看合同');
   expect(Object.isFrozen(query)).toBe(true);
   expect(

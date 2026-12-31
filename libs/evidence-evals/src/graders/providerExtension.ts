@@ -77,10 +77,10 @@ export function providerExtensionIssues(
       (plan) => !before.stories.some((old) => old.id === plan.storyId),
     )
   )
-    issues.push('variationOf: missing new journey');
+    issues.push('variationOf: missing new composition');
   for (const plan of paths) {
-    const journey = plan.source;
-    const replay = evaluateScenario(after, journey.id);
+    const story = plan.source;
+    const replay = evaluateScenario(after, story.id);
     const posted = storyPlanTarget(plan, posting.ref);
     const at = replay.findIndex((s) => s.ref === posted?.ref);
     const received = replay[at];
@@ -90,7 +90,7 @@ export function providerExtensionIssues(
         frame?.parentStoryId === root &&
         row.issue?.callStack?.length === 1 &&
         posted?.basedOn.includes(row.ref) &&
-        journey.composition?.roleBindings?.some(
+        story.composition?.roleBindings?.some(
           (binding) =>
             binding.providerStoryId === row.storyId &&
             binding.returnStepId === row.stepId &&
@@ -110,13 +110,15 @@ export function providerExtensionIssues(
       replay.some((s) => s.status >= 400 || s.gaps.length) ||
       at === replay.length - 1
     ) {
-      issues.push('variationOf: incomplete payment ' + journey.id);
+      issues.push('variationOf: incomplete payment ' + story.id);
       continue;
     }
     for (const wrongBill of [true, false]) {
       const copy = structuredClone(after);
-      const story = copy.stories.find((s) => s.id === provider.storyId)!;
-      for (const scene of story.scenes) {
+      const providerStory = copy.stories.find(
+        (s) => s.id === provider.storyId,
+      )!;
+      for (const scene of providerStory.scenes) {
         for (const step of scene.steps) {
           if (!isCreate(step) || !step.values) continue;
           for (const [field, value] of Object.entries(step.values)) {
@@ -127,7 +129,7 @@ export function providerExtensionIssues(
           }
         }
       }
-      const trial = evaluateScenario(copy, journey.id);
+      const trial = evaluateScenario(copy, story.id);
       const proof = trial.find((s) => s.ref === provider.ref);
       const attempted = trial.findIndex((s) => s.ref === posted?.ref);
       const changed = wrongBill
@@ -136,7 +138,7 @@ export function providerExtensionIssues(
       if (!changed) {
         issues.push(
           'variationOf: inconclusive probe ' +
-            journey.id +
+            story.id +
             (wrongBill ? ' wrong bill' : ' short payment'),
         );
         continue;
@@ -147,7 +149,7 @@ export function providerExtensionIssues(
       )
         issues.push(
           'variationOf: missing rejection ' +
-            journey.id +
+            story.id +
             (wrongBill ? ' wrong bill' : ' short payment'),
         );
     }

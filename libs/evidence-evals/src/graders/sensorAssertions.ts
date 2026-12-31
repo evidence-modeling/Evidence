@@ -88,7 +88,7 @@ export function gradeSensors(
       beforeDocument,
       finalDocument,
       checks.draftReview,
-      checks.firstJourney?.minStories,
+      checks.firstComposition?.minStories,
       evidence,
     );
   if (checks.firstDraftQuality) {

@@ -1,11 +1,10 @@
 import {
   applyStoryCatalog,
   createDomainGraph,
-  previewJourneyStep,
+  previewCompositionStep,
   projectModelStories,
 } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   catalogIds,
   createCatalogModel,
   createRehearsablePaymentModel,
@@ -27,12 +26,12 @@ const root = resolve(
   import.meta.dirname,
   '../../evidence-model-core/tests/fixtures/regression/column-subscription',
 );
-it('replays the selected journey, preserving its authored business clock and facts after a what-if', async () => {
+it('replays the selected composition, preserving its authored business clock and facts after a what-if', async () => {
   const { document } = await readWorkspaceSnapshot(root);
   const original = structuredClone(document);
   const id = 'journey-subscribe-prepaid';
   const { flow } = projectFlow(root, document, id);
-  expect(flow.journey).toBe(true);
+  expect(flow.composed).toBe(true);
   expect(flow.flowId).toBe(id);
   const request = flow.steps.find(
     (s) => s.entityKind === 'fulfillment_request' && s.asOf,
@@ -85,11 +84,11 @@ it('simulates the selected invocation without promoting its private override to 
       ],
     },
   ]);
-  const helper = storyExecutionIndex(model).generated[0]!;
+  const instance = 'pair/second#request';
   expect(() =>
-    simulateSourceStory(root, model, helper, `${helper}#request`),
+    simulateSourceStory(root, model, instance, 'second#request'),
   ).toThrow('FLOW_NOT_FOUND');
-  expect(() => simulateStory(root, model, helper, `${helper}#request`)).toThrow(
+  expect(() => simulateStory(root, model, instance, 'second#request')).toThrow(
     'FLOW_NOT_FOUND',
   );
   const step = 'second#request';
@@ -201,13 +200,13 @@ it('replays a confirmation with its bound resource created after the request, wi
   expect(scenario.apply().requestState).toBe('open');
 });
 
-it('matches full projections for authored, journey and structural step details', async () => {
+it('matches full projections for standalone, composed and structural step details', async () => {
   const { document } = await readWorkspaceSnapshot(root);
   for (const model of [document, { ...document, stories: [] }]) {
     const { flows } = projectModelStories(model, { allFlows: true });
     expect(
       flows.some((flow) =>
-        model.stories.length ? flow.journey : flow.source === 'structural',
+        model.stories.length ? flow.composed : flow.source === 'structural',
       ),
     ).toBe(true);
     const first = flows[0];
@@ -217,7 +216,9 @@ it('matches full projections for authored, journey and structural step details',
     for (const flow of flows) {
       for (const step of flow.steps) {
         const detail = reader.step(flow.flowId, step.ref);
-        expect(detail.preview).toEqual(previewJourneyStep(model, flow, step));
+        expect(detail.preview).toEqual(
+          previewCompositionStep(model, flow, step),
+        );
         expect(
           detail.triggers.filter((t) => t.category !== 'missing_evidence'),
         ).toEqual(buildDeterministicWhatIfTriggers(graph, flow, step));

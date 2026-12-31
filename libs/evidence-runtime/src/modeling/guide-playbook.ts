@@ -139,7 +139,7 @@ export const playbookGuides = {
 what_if 在同一已保存基线上改变选定输入、演练时点或某张凭证的缺失情况，不写入。比较同一业务的结果，说明依据与不确定性，不把虚拟值当实际到账、履约或违约。`,
     related: [
       { path: 'concepts/simulation', when: '需要说明模拟和历史的证据边界' },
-      { path: 'eml/assembly', when: '定位旅程、实例路径与步骤' },
+      { path: 'eml/assembly', when: '定位组合故事、实例路径与步骤' },
       { path: 'eml/breach', when: '对比逾期或缺失确认' },
       { path: 'diagnostics/repair', when: '候选无效、等待审批或结果未知' },
     ],

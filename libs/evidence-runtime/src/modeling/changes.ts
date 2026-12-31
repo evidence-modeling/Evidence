@@ -435,7 +435,7 @@ export function differences(
       if (equalJsonData(a, b)) continue;
       if (field === 'access' || field === 'delivery') approvals.add(item);
       if (
-        (kind === 'story' || kind === 'journey') &&
+        kind === 'story' &&
         field === 'steps' &&
         Array.isArray(a) &&
         Array.isArray(b)
@@ -567,7 +567,7 @@ export function differences(
         operations(story),
       );
       add(
-        story?.composition || prior?.composition ? 'journey' : 'story',
+        'story',
         id,
         title,
         reviewStory(prior, story),
@@ -772,9 +772,8 @@ export function differences(
   for (const id of affected) {
     const flow = model.stories.find((s) => s.id === id)?.base;
     if (!flow) continue;
-    const journey = flow.composition;
     const item = {
-      ref: refs.issue(journey ? 'journey' : 'story', id),
+      ref: refs.issue('story', id),
       summary: `需重新验证 · ${flow.title}`,
     };
     impact.push(item);

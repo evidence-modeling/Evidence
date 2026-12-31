@@ -173,8 +173,7 @@ export function inspectStorySources(
   refs: References,
   include: (name: string) => boolean,
 ) {
-  const journey = flow.composition;
-  const flowRef = refs.issue(journey ? 'journey' : 'story', flow.id);
+  const flowRef = refs.issue('story', flow.id);
   const items: Items<'sources'> = [];
   const scope = selected && new Set([selected.ref]);
   if (scope && upstream)
@@ -321,7 +320,7 @@ export function inspectSourceFocus(
   return {
     ...describe(fact),
     ...(derived.length && { derived }),
-    flow: refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
+    flow: refs.issue('story', flow.flowId),
     flowTitle: flow.flowTitle,
     story: refs.issue('story', story.id),
     storyTitle: story.title,
@@ -352,7 +351,7 @@ export function inspectSources(
   const stories = new Map(
     graph.document.stories.map((story) => [story.id, story]),
   );
-  const flowRef = refs.issue(flow.journey ? 'journey' : 'story', flow.flowId);
+  const flowRef = refs.issue('story', flow.flowId);
   const items: Items<'sources'> = [];
   for (const fact of facts) {
     if (selected && !selected.has(fact.ref)) continue;
@@ -576,6 +575,9 @@ export function inspectFlowImpact(
     target.kind === 'rule'
       ? graph.rules().find(({ id }) => id === target.key)
       : undefined;
+  const composition =
+    target.kind === 'story' &&
+    graph.document.stories.find(({ id }) => id === target.key)?.composition;
   const author =
     target.kind === 'step' &&
     target.occurrence &&
@@ -597,10 +599,10 @@ export function inspectFlowImpact(
             f.storyId === author.storyId &&
             f.stepId === author.stepId
           : f === target.occurrence.fact
-        : target.kind === 'story'
-          ? f.storyId === target.key
-          : target.kind === 'journey'
-            ? flow.flowId === target.key
+        : composition
+          ? flow.flowId === target.key
+          : target.kind === 'story'
+            ? f.storyId === target.key
             : target.kind === 'role'
               ? matchesRuleBinding(graph, f.entityId, target.key) ||
                 ('stepId' in f &&
@@ -649,7 +651,7 @@ export function inspectFlowImpact(
     }
     if (affected.size && flow.flowId !== target.key)
       results.push({
-        ref: refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
+        ref: refs.issue('story', flow.flowId),
         summary: flow.flowTitle,
       });
   }

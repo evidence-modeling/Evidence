@@ -1,23 +1,22 @@
 import {
   applyStoryCatalog,
-  migrateStorySet,
+  storyExecutionPlan,
   strictValidateDomainModel,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   issueScene,
   catalogIds,
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
-import type { StoryContent, StorySet } from '@evidence/schema';
+import type { StoryContent } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { inspect, References } from './inspect.js';
 import { createSnapshotReplay, rehearse, replayFlowsFor } from './rehearse.js';
 
-it('checks generated instances only through the owner and binds each repeated read to its own request', async () => {
+it('checks repeated instances only through the owner and binds each repeated read to its own request', async () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
   const request = issueScene(payment).steps[1]!;
@@ -82,7 +81,11 @@ it('checks generated instances only through the owner and binds each repeated re
       ],
     },
   ]);
-  const affected = new Set([...storyExecutionIndex(model).generated, 'review']);
+  const instances = storyExecutionPlan(model, 'pair')!.rows.map(
+    (row) => row.instanceId,
+  );
+  expect(instances).toContain('pair/second-review#lookup');
+  const affected = new Set([...instances, 'review']);
   expect(replayFlowsFor(model, affected)).toEqual([
     { id: 'pair', kind: 'story', title: '两次付款' },
   ]);
@@ -93,8 +96,8 @@ it('checks generated instances only through the owner and binds each repeated re
   });
   const base = { revision: 0, digest: 'abc' };
   const snapshot = createSnapshotReplay(model, base);
-  for (const helper of storyExecutionIndex(model).generated)
-    expect(snapshot.replay('story', helper)).toBeUndefined();
+  for (const instance of instances)
+    expect(snapshot.replay(instance)).toBeUndefined();
   const refs = new References();
   const ref = { ...refs.issue('story', 'pair'), kind: 'story' } as const;
   const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
@@ -344,10 +347,9 @@ it('replays an inherited issue from a mixed fork and keeps its original template
   });
 });
 
-it('keeps graph prerequisites in the journey and permits an exact prefix ending in a resource step', () => {
+it('keeps graph prerequisites in the composition and permits an exact prefix ending in a resource step', () => {
   const model = paymentWithCatalog();
   upsertStoryComposition(model, {
-    type: 'journey',
     id: 'purchase',
     title: '出版后付款',
     prerequisites: ['publish'],
@@ -358,8 +360,8 @@ it('keeps graph prerequisites in the journey and permits an exact prefix ending 
   const base = { revision: 0, digest: 'purchase' };
   const refs = new References();
   const ref = {
-    ...refs.issue('journey', 'purchase'),
-    kind: 'journey',
+    ...refs.issue('story', 'purchase'),
+    kind: 'story',
   } as const;
   const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
   expect(replay).toMatchObject({
@@ -369,7 +371,7 @@ it('keeps graph prerequisites in the journey and permits an exact prefix ending 
     totalCount: 6,
   });
   if (!('mode' in replay) || replay.mode !== 'replay')
-    throw Error('Expected journey');
+    throw Error('Expected composed story');
   const first = replay.data.steps[0]!.ref;
   expect(replay.sources).toContainEqual(
     expect.objectContaining({
@@ -392,67 +394,70 @@ it('keeps graph prerequisites in the journey and permits an exact prefix ending 
 
 it('surfaces missing instance data and does not count ordinary narrative as validation', () => {
   const model = createRehearsablePaymentModel();
-  const payment = storyExecutionIndex(model).issueStories[0]!;
-  const sign = payment.steps[0]!;
-  const set: StorySet = {
-    domainStories: [],
-    fulfillmentStories: [
-      {
-        type: 'fulfillment_story',
-        id: 'inspect-contract',
-        title: '核查合同',
-        contextRef: payment.primaryContextRef,
-        inputs: { contract: sign.workObjectRef },
-        steps: [
-          {
-            id: 'review',
-            actorRef: sign.actorRef,
-            evidenceRef: sign.workObjectRef,
-            activity: '核查已有合同',
-            operation: 'read',
-            scope: 'public',
-            targetRef: 'input.contract',
-          },
-        ],
-      },
-    ],
-    businessStories: [
-      {
-        type: 'business_story',
-        id: 'contract-review',
-        title: '核查合同',
-        provenance: 'simulation',
-        inputs: { contract: sign.workObjectRef },
-        scenes: [
-          {
-            kind: 'fulfillment',
-            id: 'review',
-            sectionId: 'review',
-            title: '核查合同',
-            storyRef: 'inspect-contract',
-            bindings: { contract: 'input.contract' },
-          },
-        ],
-      },
-      {
-        type: 'business_story',
-        id: 'opening',
-        title: '开场',
-        provenance: 'record',
-        inputs: {},
-        scenes: [
-          {
-            kind: 'narrative',
-            id: 'intro',
-            sectionId: 'intro',
-            title: '介绍',
-            text: '参加者寒暄。',
-          },
-        ],
-      },
-    ],
-  };
-  model.stories = migrateStorySet(set);
+  const payment = model.stories[0]!;
+  const sign = issueScene(payment).steps[0]!;
+  model.stories = [
+    {
+      type: 'story',
+      id: 'inspect-contract',
+      title: '核查合同',
+      contextRef: payment.contextRef,
+      inputs: { contract: sign.objectRef },
+      scenes: [
+        {
+          id: 'main',
+          title: '核查合同',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'review',
+              actorRef: sign.actorRef,
+              objectRef: sign.objectRef,
+              activity: '核查已有合同',
+              operation: { action: 'read', cardinality: 'one' },
+              scope: 'public',
+              targetRef: 'input.contract',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'contract-review',
+      title: '核查合同',
+      provenance: 'simulation',
+      inputs: { contract: sign.objectRef },
+      scenes: [
+        {
+          id: 'review',
+          title: '核查合同',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'review',
+              storyRef: 'inspect-contract',
+              bindings: { contract: 'input.contract' },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'opening',
+      title: '开场',
+      provenance: 'record',
+      inputs: {},
+      scenes: [
+        {
+          id: 'intro',
+          title: '介绍',
+          steps: [{ kind: 'narrative', id: 'intro', text: '参加者寒暄。' }],
+        },
+      ],
+    },
+  ];
   const refs = new References();
   const base = { revision: 0, digest: 'abc' };
   const contract = {
@@ -491,7 +496,7 @@ it('surfaces missing instance data and does not count ordinary narrative as vali
   });
 });
 
-it('marks results derived from a simulated step even in a recorded business story', () => {
+it('marks results derived from a simulated step even in a recorded story', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
   issueScene(payment).steps[0]!.provenance = 'simulation';
@@ -535,7 +540,7 @@ it('marks results derived from a simulated step even in a recorded business stor
 });
 
 it.each(['record', 'simulation'] as const)(
-  'only supplies transport identity for an explicitly simulated business story (%s)',
+  'only supplies transport identity for an explicitly simulated story (%s)',
   (provenance) => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;

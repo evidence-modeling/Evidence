@@ -71,7 +71,7 @@ describe('app server protocol', () => {
       sessionId: 'session',
       clientId: '1d23675c-0790-4d8f-9431-f84c7bdd4142',
     };
-    const call = { name: 'read_guide', arguments: { path: 'eml/journey' } };
+    const call = { name: 'read_guide', arguments: { path: 'eml/assembly' } };
     const params = { ...client, call };
     expect(parseRequest(method, roundTrip(params))).toEqual({ method, params });
     expect(() =>
@@ -117,13 +117,13 @@ describe('app server protocol', () => {
 });
 it.each([
   ['delivery.preview', { sessionId: 'session', revision: 7 }],
-  ['story.read', { sessionId: 'session', revision: 7, flowId: 'journey' }],
+  ['story.read', { sessionId: 'session', revision: 7, flowId: 'checkout' }],
   [
     'story.step',
     {
       sessionId: 'session',
       revision: 7,
-      flowId: 'journey',
+      flowId: 'checkout',
       stepRef: 'story#step',
     },
   ],
@@ -132,7 +132,7 @@ it.each([
     {
       sessionId: 'session',
       revision: 7,
-      flowId: 'journey',
+      flowId: 'checkout',
       changes: { stepRef: 'second.pay#step', triggerId: 'missing_evidence' },
     },
   ],
@@ -141,7 +141,7 @@ it.each([
     {
       sessionId: 'session',
       revision: 7,
-      flowId: 'journey',
+      flowId: 'checkout',
       variantId: 'variation',
       checkpointId: 'checkpoint',
     },

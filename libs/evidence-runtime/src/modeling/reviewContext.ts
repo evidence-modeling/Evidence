@@ -47,7 +47,7 @@ export type ReviewEngineeringScope = {
 type ReviewFlow = {
   id: string;
   title?: string;
-  journey: boolean;
+  composition: boolean;
   contextId?: string;
   contextTitle?: string;
 };
@@ -191,7 +191,7 @@ export function resolveReviewContext(
   const briefFlow = (item: FlowScenarioTrace) => ({
     id: item.flowId,
     title: short(item.flowTitle),
-    journey: !!item.journey,
+    composition: !!item.composed,
     contextId: item.primaryContextRef,
     contextTitle: item.primaryContextRef
       ? short(graph.getEntity(item.primaryContextRef)?.label)
@@ -251,7 +251,7 @@ export function resolveReviewContext(
       flow &&
       step &&
       (exact ||
-        flow.journey ||
+        flow.composed ||
         step.origin !== 'local' ||
         step.storyId !== flow.flowId)
     )
@@ -352,7 +352,7 @@ export function resolveReviewContext(
           flow.steps.some(
             (step) =>
               // Match projectFlowStory's visible scenes, not its receipt trace.
-              (flow.journey || step.origin === 'local') &&
+              (flow.composed || step.origin === 'local') &&
               review.matches(flow.flowId, step, stepRef),
           ),
         );

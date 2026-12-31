@@ -136,6 +136,7 @@ type ReuseEntry = {
   ref: ModelingRef;
   title: string;
   kind: string;
+  composition?: true;
   contextRef?: ModelingRef;
   matchedBy: 'mention' | 'related';
 };
@@ -151,6 +152,7 @@ type Candidate = {
   label: string;
   kind: string;
   refKind: ModelingRef['kind'];
+  composition?: true;
   context?: string;
 };
 export type DraftContextResult =
@@ -290,7 +292,8 @@ export function collectDraftReuse(
     id: row.id,
     label: row.title,
     kind: row.type,
-    refKind: row.composition ? 'journey' : 'story',
+    refKind: 'story',
+    ...(row.composition && { composition: true }),
     context: row.contextRef,
   });
   const usesObject = (story: Story, match: (id: string) => boolean) =>
@@ -345,6 +348,7 @@ export function collectDraftReuse(
       ref: refs.issue(row.refKind, row.id),
       title: row.label.slice(0, 160),
       kind: row.kind,
+      ...(row.composition && { composition: true }),
       matchedBy,
       ...(row.context && { contextRef: refs.issue('context', row.context) }),
     });

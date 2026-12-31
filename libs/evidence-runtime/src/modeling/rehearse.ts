@@ -32,6 +32,7 @@ import {
   isStoryValueOfType,
   isTimestampText,
   type DomainModelDocument,
+  type Story,
 } from '@evidence/schema';
 import type { StoryInputField } from '@evidence/model-core/change-plan';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
@@ -61,10 +62,7 @@ export interface SnapshotReplay {
   valid: boolean;
   index: StoryIndex | undefined;
   readonly sources: SourceStories;
-  replay(
-    kind: 'story' | 'journey',
-    id: string,
-  ): SnapshotReplayResult | undefined;
+  replay(id: string): SnapshotReplayResult | undefined;
 }
 type RehearsalResponse =
   | Exclude<ModelingResponse, Replay>
@@ -83,11 +81,16 @@ export function replayFlowsFor(
   return selectStoryPlans(
     candidate instanceof SourceStories ? candidate.plans : candidate,
     { affected, required: requiredIds },
-  ).map(({ source: { id, title, composition } }) => ({
-    kind: composition ? ('journey' as const) : ('story' as const),
+  ).map(({ source }) => replayTarget(source));
+}
+
+export function replayTarget({ id, title, composition }: Story) {
+  return {
     id,
+    kind: 'story' as const,
     title,
-  }));
+    ...(composition && { composition: true as const }),
+  };
 }
 
 function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
@@ -198,10 +201,10 @@ export function createSnapshotReplay(
     get sources() {
       return getSources();
     },
-    replay(kind: 'story' | 'journey', id: string) {
+    replay(id: string) {
       const result = runRehearsal(
         doc,
-        { mode: 'replay', base, ref: { kind, id } },
+        { mode: 'replay', base, ref: { kind: 'story', id } },
         refs,
         getIndex,
         'snapshot',
@@ -294,11 +297,6 @@ function runRehearsal(
     (args.ref.kind === 'step' ? undefined : sourcesIndex.path(key));
   if (path) {
     const { flow, plan } = path;
-    if (
-      (args.ref.kind === 'journey' || args.ref.kind === 'story') &&
-      (args.ref.kind === 'journey') !== !!flow.composition
-    )
-      return denied('演练引用不可用。');
     const diagnostic = plan.diagnostics[0];
     if (diagnostic) return blocked(diagnostic.code, diagnostic.message);
     const omit: string[] = [];
@@ -501,12 +499,7 @@ function runRehearsal(
   let flow =
     args.ref.kind === 'step'
       ? undefined
-      : authored.find(
-          (item) =>
-            item.flowId === key &&
-            (args.ref.kind === 'example' ||
-              Boolean(item.journey) === (args.ref.kind === 'journey')),
-        );
+      : authored.find((item) => item.flowId === key);
   let target: FlowStepTrace | undefined;
   if (!flow && (args.ref.kind === 'step' || args.ref.kind === 'example')) {
     const occurrence = findOccurrence(authored, key);
@@ -517,8 +510,8 @@ function runRehearsal(
   }
   if (!flow) {
     const source = sourcesIndex.root(key)?.source;
-    return args.ref.kind === 'journey' && source?.composition
-      ? blocked('unavailable_journey', '旅程没有可执行的步骤。')
+    return args.ref.kind === 'story' && source?.composition
+      ? blocked('unavailable_composition', '组合故事没有可执行的步骤。')
       : denied('演练引用不可用。');
   }
   const selected = flow;
@@ -545,7 +538,7 @@ function runRehearsal(
   if (selected.fragment)
     return blocked(
       'unbound_story',
-      '故事需要在绑定了前提和证据角色的旅程中演练。',
+      '故事需要在绑定了前提和证据角色的组合故事中演练。',
       rows.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
     );
   const sourceRef = (ref: string) =>

@@ -161,12 +161,16 @@ async function inspect(host: Host, args: Query) {
 async function refOf(
   host: Host,
   title: string,
-  kind: ModelingRef['kind'] = 'journey',
+  target: ModelingRef['kind'] | 'composition' = 'composition',
 ) {
   const page = await inspect(host, { view: 'search', query: title, limit: 30 });
   if (page.view !== 'search') throw new Error(JSON.stringify(page));
   const matches = page.items.filter(
-    (item) => item.title === title && item.ref.kind === kind,
+    (item) =>
+      item.title === title &&
+      (target === 'composition'
+        ? item.ref.kind === 'story' && item.composition
+        : item.ref.kind === target && !item.composition),
   );
   expect(matches, title).toHaveLength(1);
   return requireValue(matches[0], title).ref;
@@ -176,8 +180,7 @@ async function rehearsal(
   ref: ModelingRef,
   changes?: Change[],
 ): Promise<Report> {
-  if (ref.kind !== 'journey' && ref.kind !== 'story' && ref.kind !== 'step')
-    throw new Error(ref.kind);
+  if (ref.kind !== 'story' && ref.kind !== 'step') throw new Error(ref.kind);
   const args = {
     base: (await state(host)).base,
     ref: { kind: ref.kind, id: ref.id },
@@ -417,7 +420,7 @@ beforeAll(async () => {
     host.close();
     const read = await column.open({ mode: 'R' });
     data = new Map();
-    for (const { key } of expected.journeys) {
+    for (const { key } of expected.compositions) {
       const ref = await refOf(read, key);
       data.set(key, { ref, report: await rehearsal(read, ref) });
     }
@@ -1080,7 +1083,7 @@ it('C05 recomputes one/two/changed receipts and rejects duplicate, wrong course 
   const baseline = await rehearsal(host, settlement);
   matchSource(baseline, 'values.order_number', x.sales.B.order);
   // The unbound root alone would read A twice. It is not interchangeable
-  // with the persisted journey that overrides the wallet occurrence.
+  // with the persisted composition that overrides the wallet occurrence.
   const standalone = await rehearsal(
     host,
     await refOf(host, p.royaltyStory, 'story'),
@@ -1239,7 +1242,7 @@ it('C07 at each deadline plus one minute distinguishes missing confirmation from
     const ref = await refOf(
       host,
       key === 'royalty' ? 'two_receipts' : p.auditTitle(key),
-      key === 'royalty' ? 'journey' : 'story',
+      key === 'royalty' ? 'composition' : 'story',
     );
     const receipt = await stepOf(
       host,
@@ -1389,11 +1392,11 @@ it('C08 opens each actual original after a cache-free read-only reopen', async (
   let originalReceipt: ModelingRef | undefined;
   for (const { prompt, sources } of expected.questions) {
     for (const key of sources) {
-      const [journey, authoredStory, label, field, value] = requireValue(
+      const [composition, authoredStory, label, field, value] = requireValue(
         originals[key],
         key,
       );
-      const flow = await refOf(host, journey);
+      const flow = await refOf(host, composition);
       const entries = [];
       let cursor: string | undefined;
       do {

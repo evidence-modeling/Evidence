@@ -1,9 +1,6 @@
 import { buildDelivery, deliveryStatusFile, openApiFile } from '@evidence/api';
-import { applyStoryAnalysis } from '@evidence/model-core';
-import {
-  storyExecutionIndex,
-  createRehearsablePaymentModel,
-} from '@evidence/model-core/testing';
+import { applyStoryAnalysis, queryPrograms } from '@evidence/model-core';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { digestBytes } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
@@ -204,10 +201,8 @@ describe('runtime delivery preview', () => {
         }),
       ]);
     }
-    expect(
-      storyExecutionIndex(input.document).readStories.length,
-    ).toBeGreaterThan(0);
-    for (const story of storyExecutionIndex(input.document).readStories) {
+    expect(queryPrograms(input.document).length).toBeGreaterThan(0);
+    for (const story of queryPrograms(input.document)) {
       const flow = flows.find((f) => f.id === story.id);
       expect(flow?.steps.at(-1), story.id).toMatchObject({
         method: 'GET',

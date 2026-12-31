@@ -507,8 +507,7 @@ export function createModelingTask({
         focus &&
         (focus.kind === 'step' ||
           fields ||
-          (mode === 'R' &&
-            (focus.kind === 'story' || focus.kind === 'journey')))
+          (mode === 'R' && focus.kind === 'story'))
       ) {
         const query = {
           view: 'sources',
@@ -627,7 +626,7 @@ export function createModelingTask({
       const canSuggestStoryChange =
         business &&
         !preparation.context.state.targetAndSelectionDiffer &&
-        (selected === 'story' || selected === 'journey' || selected === 'step');
+        (selected === 'story' || selected === 'step');
       const transport = await pi.run({
         taskId,
         turnId,

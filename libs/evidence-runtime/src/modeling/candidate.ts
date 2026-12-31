@@ -15,7 +15,7 @@ import {
   type RuleCounterexample,
 } from '@evidence/schema';
 import {
-  coveringAuthoredJourneys,
+  coveringAuthoredCompositions,
   fragmentCoverage,
 } from './fragmentCoverage.js';
 import { findOccurrence } from './inspectEvidence.js';
@@ -205,7 +205,7 @@ export function rehearseCandidate(
   let fragmentBaselineId: string | undefined;
   let retainedCoverage: Set<string> | undefined;
   let baselineWitnesses: Set<string> | undefined;
-  let replayedJourneys: Set<string> | undefined;
+  let replayedCompositions: Set<string> | undefined;
   const authorizedBaseline = requiredReplays?.inversionBaselineId;
   if (authorizedBaseline) {
     const original = priorSnapshot();
@@ -216,10 +216,10 @@ export function rehearseCandidate(
     ) {
       fragmentBaselineId = authorizedBaseline;
       const candidateCoverage = new Set(
-        coveringAuthoredJourneys(snapshot.index, fragmentBaselineId),
+        coveringAuthoredCompositions(snapshot.index, fragmentBaselineId),
       );
       retainedCoverage = new Set();
-      for (const id of coveringAuthoredJourneys(
+      for (const id of coveringAuthoredCompositions(
         original.index,
         fragmentBaselineId,
       )) {
@@ -230,7 +230,7 @@ export function rehearseCandidate(
     }
   }
   let priorExamples: ReadonlyMap<string, string | undefined> | undefined;
-  // A journey-only edit can leave an otherwise unchanged fragment uncovered.
+  // A composition-only edit can leave an otherwise unchanged fragment uncovered.
   if (
     before.stories.some(
       ({ composition }) => composition && composition.status !== 'NEEDS_REBIND',
@@ -247,9 +247,10 @@ export function rehearseCandidate(
   }
 
   const flows = replayFlowsFor(snapshot.sources, affected, requiredIds);
-  for (const { kind, id, title } of flows) {
+  for (const { id, ...summary } of flows) {
+    const { title, composition } = summary;
     if (
-      kind === 'story' &&
+      !composition &&
       ((id === fragmentBaselineId && retainedCoverage?.size) ||
         (!requiredIds?.has(id) && examples.get(id)))
     )
@@ -259,15 +260,14 @@ export function rehearseCandidate(
       'rehearse',
       operationId,
       () =>
-        snapshot.replay(kind, id) ?? {
+        snapshot.replay(id) ?? {
           status: 'unavailable' as const,
           passed: false,
         },
     );
     const replay = result.status === 'ok' ? result : undefined;
     const report: Reports[number] = {
-      kind,
-      title,
+      ...summary,
       passed: result.passed,
       verificationStatus: replay?.verificationStatus ?? 'incomplete',
       compiledCount: replay?.compiledCount ?? 0,
@@ -275,14 +275,15 @@ export function rehearseCandidate(
       gaps: [],
     };
     rehearsals.push(report);
-    const lostExample = kind === 'story' ? lostExamples.get(id) : undefined;
+    const lostExample = composition ? undefined : lostExamples.get(id);
     const comparePrior =
       (!result.passed || authorizedBaseline !== undefined) &&
       !lostExample &&
       priorSnapshot().sources.root(id);
-    const priorReplay = comparePrior
-      ? priorSnapshot().replay(kind, id)
-      : undefined;
+    const priorReplay =
+      comparePrior && !!comparePrior.source.composition === !!composition
+        ? priorSnapshot().replay(id)
+        : undefined;
     if (
       authorizedBaseline &&
       priorReplay?.gaps.some(
@@ -304,10 +305,10 @@ export function rehearseCandidate(
     }
     if (result.passed) {
       if (requiredIds?.has(id) && id !== fragmentBaselineId) passedRequired++;
-      if (authorizedBaseline && kind === 'journey') {
-        (replayedJourneys ??= new Set()).add(id);
+      if (authorizedBaseline && composition) {
+        (replayedCompositions ??= new Set()).add(id);
         // Fresh coverage cannot stand in for the selected baseline. One
-        // original journey must actually pass on both snapshots.
+        // original composition must actually pass on both snapshots.
         if (retainedCoverage?.has(id) && priorReplay?.passed) {
           if (!baselineWitnesses) {
             baselineWitnesses = new Set();
@@ -373,7 +374,7 @@ export function rehearseCandidate(
       if (!introduced) continue;
       // Preserve incomplete source drafts as drafts. Never turn a previously executable story into one silently.
       if (
-        kind === 'story' &&
+        !composition &&
         !priorReplay?.passed &&
         !requiredIds?.has(id) &&
         plan.commands.some(
@@ -389,14 +390,14 @@ export function rehearseCandidate(
           code === 'query_target_unbound')
       )
         continue;
-      const journeyId = lostExample ?? id;
+      const changedId = lostExample ?? id;
       const flow = plan.commands.find(
         ({ command }) =>
           (command.op === 'author_sources' &&
-            command.sources.some((s) => s.id === journeyId)) ||
+            command.sources.some((s) => s.id === changedId)) ||
           (command.op === 'remove' &&
             command.kind === 'story' &&
-            command.ref === journeyId),
+            command.ref === changedId),
       );
       const origin =
         (row && root?.composite
@@ -421,11 +422,11 @@ export function rehearseCandidate(
     }
   }
   let coveredStories: string[] | undefined;
-  let coveringJourneys = baselineWitnesses;
+  let coveringCompositions = baselineWitnesses;
   if (fragmentBaselineId && baselineWitnesses)
     coveredStories = [fragmentBaselineId];
-  if (replayedJourneys) {
-    const verified = fragmentCoverage(snapshot.index, replayedJourneys);
+  if (replayedCompositions) {
+    const verified = fragmentCoverage(snapshot.index, replayedCompositions);
     for (const [id, witness] of verified) {
       if (
         !witness ||
@@ -434,7 +435,7 @@ export function rehearseCandidate(
       )
         continue;
       (coveredStories ??= []).push(id);
-      (coveringJourneys ??= new Set()).add(witness);
+      (coveringCompositions ??= new Set()).add(witness);
     }
   }
   return {
@@ -442,10 +443,10 @@ export function rehearseCandidate(
     diagnostics,
     questions,
     ...(coveredStories &&
-      coveringJourneys && {
+      coveringCompositions && {
         verifiedCoverage: {
           storyIds: coveredStories,
-          journeyIds: coveringJourneys,
+          compositionIds: coveringCompositions,
         },
       }),
     ...(requiredIds && {

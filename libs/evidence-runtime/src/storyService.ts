@@ -1,6 +1,6 @@
 import {
   createStoryIndex,
-  previewJourneyStep,
+  previewCompositionStep,
   storyExecutionPlan,
   storyPlanTarget,
   storyScenarioStep,
@@ -10,6 +10,7 @@ import {
   buildDeterministicWhatIfTriggers,
   evaluateWhatIfTrigger,
   rehearsePlan,
+  sceneSimulation,
   type StoryRehearsal,
   type WhatIfTrigger,
   type WhatIfTriggerEvaluation,
@@ -22,7 +23,7 @@ import {
   resolveWorkspaceConfig,
 } from '@evidence/model-io';
 import type { DomainModelDocument } from '@evidence/schema';
-import { sceneSimulation, simulationOptions } from './sceneSimulation.js';
+import { simulationOptions } from './sceneSimulation.js';
 
 /** Strict consumers (simulation, MCP) must not use draft delivery results. */
 export function storyReadinessFor(
@@ -177,7 +178,7 @@ export class StoryReader {
       const preview =
         'projected' in target && target.projected ? target.projected : target;
       return {
-        preview: previewJourneyStep(
+        preview: previewCompositionStep(
           document,
           preview.flow,
           preview.step,

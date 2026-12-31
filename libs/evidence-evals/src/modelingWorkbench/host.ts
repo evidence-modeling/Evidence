@@ -68,7 +68,10 @@ type WorkbookGuide =
     }
   | { status: 'denied' | 'stale' };
 export type WorkbookInspect =
-  | { view: 'search'; items: { ref: WorkbookRef; title: string }[] }
+  | {
+      view: 'search' | 'outline';
+      items: { ref: WorkbookRef; title: string; composition?: true }[];
+    }
   | { view: 'operation'; receipt: ExecuteOutcome }
   | { view: 'detail'; items: { name: string; value?: unknown }[] };
 export type RehearsalChange =

@@ -1,14 +1,15 @@
 import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
+  issuanceFacts,
+  resourcePrograms,
+  queryPrograms,
   authoredStories,
   buildKeyDataLedger,
   createDomainGraph,
   deriveBusinessQuestions,
   resolveStoryTraces,
-  storyCompositions,
 } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   ModelingReadGuideRequestSchema,
@@ -193,12 +194,10 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
       )
       .map((edge) => edge.targetRef);
   };
-  const reader =
-    storyExecutionIndex(document).readStories[0]!.steps[0]!.actorRef;
-  const buyer =
-    storyExecutionIndex(document).issueStories[0]!.steps[0]!.actorRef;
+  const reader = queryPrograms(document)[0]!.steps[0]!.actorRef;
+  const buyer = issuanceFacts(document)[0]!.steps[0]!.actorRef;
   expect(rolesOf('小林')).toEqual(expect.arrayContaining([reader, buyer]));
-  const grant = storyExecutionIndex(document).domainStories[0]!.steps[0]!;
+  const grant = resourcePrograms(document)[0]!.steps[0]!;
   expect([reader, buyer]).not.toContain(grant.actingRoleRef);
   expect(document.entities.find((e) => e.id === grant.entityRef)).toMatchObject(
     {
@@ -407,17 +406,17 @@ it('recalculates the shipped order example when only its quantity changes', () =
 });
 
 it.each([
-  { path: 'eml/assembly', title: '验证购课', kind: 'journey', count: 2 },
-  { path: 'eml/breach', title: '付款超期支线', kind: 'story', count: 3 },
+  { path: 'eml/assembly', title: '验证购课', composition: true, count: 2 },
+  { path: 'eml/breach', title: '付款超期支线', composition: false, count: 3 },
 ] as const)(
   'rehearses the shipped $path example with a derived request deadline',
-  ({ path, title, kind, count }) => {
+  ({ path, title, composition, count }) => {
     const [program] = openPage(path).examples ?? [];
     if (!program) throw Error(`Missing ${path} guide example`);
     const document = prepareExample(program);
-    const flow = (
-      kind === 'journey' ? storyCompositions(document) : document.stories
-    ).find((flow) => flow.title === title);
+    const flow = document.stories.find(
+      (story) => story.title === title && !!story.composition === composition,
+    );
     if (!flow) throw Error(`Missing guide flow ${title}`);
     const refs = new References();
     const replay = rehearse(
@@ -425,7 +424,7 @@ it.each([
       {
         mode: 'replay',
         base: { revision: 1, digest: digestCanonicalJson(document) },
-        ref: { kind, id: refs.issue(kind, flow.id).id },
+        ref: { kind: 'story', id: refs.issue('story', flow.id).id },
       },
       refs,
     );
@@ -660,8 +659,8 @@ it.each([
   ['role.notFound', 'diagnostics/references'],
   ['rule.cycle', 'diagnostics/semantics'],
   ['story.deniedActors', 'diagnostics/semantics'],
-  ['readStory.invalid', 'diagnostics/semantics'],
-  ['domainStory.invalid', 'diagnostics/semantics'],
+  ['story.query', 'diagnostics/semantics'],
+  ['story.resource', 'diagnostics/semantics'],
   ['entity.roleRefs.notPartyRole', 'diagnostics/semantics'],
   ['attribute.capabilitySource.unlinked', 'diagnostics/semantics'],
   ['evidence.issuer', 'diagnostics/evidence'],

@@ -214,7 +214,7 @@ it('withholds later receipts and keeps all grading inputs out of Agent text', as
   const [firstQuestion] = modified.expected.questions;
   if (!firstQuestion) throw Error('missing question');
   firstQuestion.sources = ['never_send_to_agent'];
-  modified.expected.journeys.reverse();
+  modified.expected.compositions.reverse();
   expect(columnDisclosures(modified)).toEqual(original);
   const bankAdvice = original.findIndex(({ key }) => key === 'remittance');
   expect(

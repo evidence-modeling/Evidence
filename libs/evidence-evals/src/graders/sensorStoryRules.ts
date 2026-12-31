@@ -91,11 +91,11 @@ export function reviewableTrace(
 export function storyIssues(
   beforeDocument: DomainModelDocument,
   finalDocument: DomainModelDocument,
-  checks: Pick<CaseChecks, 'firstStory' | 'firstJourney'>,
+  checks: Pick<CaseChecks, 'firstStory' | 'firstComposition'>,
   requireSimulation = false,
 ) {
   const failures: string[] = [];
-  if (checks.firstStory || checks.firstJourney) {
+  if (checks.firstStory || checks.firstComposition) {
     const known = new Set(beforeDocument.stories.map(({ id }) => id));
     const traces = resolveStoryTraces(finalDocument).filter(
       ({ flowId, fragment }) => !known.has(flowId) && !fragment,
@@ -103,14 +103,14 @@ export function storyIssues(
     const storyCheck = checks.firstStory;
     const graph =
       storyCheck?.requireBusinessData ||
-      (requireSimulation && checks.firstJourney)
+      (requireSimulation && checks.firstComposition)
         ? createDomainGraph(finalDocument)
         : undefined;
     if (
       storyCheck &&
       !traces.some((trace) => {
         if (
-          trace.journey ||
+          trace.composed ||
           trace.kind !== 'primary' ||
           !reviewableTrace(
             trace,
@@ -135,21 +135,21 @@ export function storyIssues(
         'firstStory: expected an authored mainline with coherent rehearsal data and narration',
       );
     if (
-      checks.firstJourney &&
+      checks.firstComposition &&
       !traces.some(
         (trace) =>
-          trace.journey &&
+          trace.composed &&
           reviewableTrace(
             trace,
             requireSimulation ? graph : undefined,
             requireSimulation,
           ) &&
           new Set(trace.steps.map(({ storyId }) => storyId)).size >=
-            checks.firstJourney!.minStories,
+            checks.firstComposition!.minStories,
       )
     )
       failures.push(
-        'firstJourney: expected a composed journey with coherent rehearsal data and narration',
+        'firstComposition: expected a composed story with coherent rehearsal data and narration',
       );
   }
   return failures;
@@ -352,7 +352,7 @@ export function gradeStoryRevision(
   checks: Pick<
     CaseChecks,
     | 'firstStory'
-    | 'firstJourney'
+    | 'firstComposition'
     | 'revisedStorySteps'
     | 'expectedAssertionConflict'
     | 'revisionLimit'
@@ -364,7 +364,7 @@ export function gradeStoryRevision(
   failures.push(
     ...storyIssues(beforeDocument, finalDocument, checks, requireSimulation),
   );
-  if (checks.firstStory || checks.firstJourney)
+  if (checks.firstStory || checks.firstComposition)
     record('storyReview', 'finalDocument', 'missing');
   if (checks.revisedStorySteps?.length) {
     const index = indexStoryReview(finalDocument);

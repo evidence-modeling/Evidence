@@ -28,7 +28,7 @@ import {
   type EntityAST,
   type RuleAST,
 } from '@evidence/schema';
-import { coveringAuthoredJourneys } from './fragmentCoverage.js';
+import { coveringAuthoredCompositions } from './fragmentCoverage.js';
 import { guideInstructions } from './guides.js';
 
 type EvolutionTarget =
@@ -58,7 +58,7 @@ interface EvolutionSignals {
   contractContexts: ContextSignal[];
   thirdPartyContract: BusinessVariationReference[];
   billingPeriod: { timedInputs: { entityId: string; field: string }[] };
-  journey: { composed: boolean; stories: string[] };
+  composition: { composed: boolean; stories: string[] };
 }
 
 function evolutionSignals(
@@ -153,8 +153,8 @@ function evolutionSignals(
     contractContexts,
     thirdPartyContract: [...externalContracts.values()],
     billingPeriod: { timedInputs },
-    journey: {
-      composed: !!flow.journey,
+    composition: {
+      composed: !!flow.composed,
       stories: [...new Set(flow.steps.map(({ storyId }) => storyId))].slice(
         0,
         MAX_SIGNALS,
@@ -441,7 +441,7 @@ function* usedConfirmations(
   },
 ) {
   const { graph } = index;
-  const assembly = flow.journey
+  const assembly = flow.composed
     ? graph.document.stories.find(({ id }) => id === flow.flowId)?.composition
     : undefined;
   const bindings = new Map(
@@ -633,7 +633,7 @@ function inversionChange(
   }
 
   const baseFlows = base.fragment
-    ? coveringAuthoredJourneys(prior, base.flowId).flatMap((id) => {
+    ? coveringAuthoredCompositions(prior, base.flowId).flatMap((id) => {
         const flow = prior.flows.find(({ flowId }) => flowId === id);
         return flow ? [flow] : [];
       })
@@ -765,7 +765,7 @@ export function validateEvolutionWrite(
     !base?.steps.length ||
     (base.fragment &&
       (!authorizedInversion ||
-        !coveringAuthoredJourneys(prior, base.flowId).length))
+        !coveringAuthoredCompositions(prior, base.flowId).length))
   )
     return 'review.evolution_baseline_changed';
   const previousRules = new Set(before.rules.map(({ id }) => id));
@@ -792,8 +792,8 @@ export function validateEvolutionWrite(
 
   const variant =
     link && next.flows.find(({ flowId }) => flowId === link.storyId);
-  const linkedJourney = linkedOwner?.composition;
-  const journey =
+  const linkedComposition = linkedOwner?.composition;
+  const composedFlow =
     linkedOwner?.composition &&
     next.flows.find(({ flowId }) => flowId === linkedOwner.id);
   if (link) {
@@ -804,34 +804,36 @@ export function validateEvolutionWrite(
       !after.stories
         .find(({ id }) => id === link.storyId)
         ?.tags?.includes(tag) ||
-      (link.compositionId && (!journey || !linkedOwner?.tags?.includes(tag)))
+      (link.compositionId &&
+        (!composedFlow || !linkedOwner?.tags?.includes(tag)))
     )
       return 'review.evolution_example_required';
     if (
       equalJsonData(sampleShape(base), sampleShape(variant)) &&
-      (!journey || equalJsonData(sampleShape(base), sampleShape(journey)))
+      (!composedFlow ||
+        equalJsonData(sampleShape(base), sampleShape(composedFlow)))
     )
       return 'review.evolution_distinct_example_required';
   }
 
   const inversion = inversions[0];
-  if (inversion && link && (!linkedJourney || !journey))
+  if (inversion && link && (!linkedComposition || !composedFlow))
     return 'review.evolution_example_required';
   if (
     inversion &&
-    linkedJourney &&
-    journey &&
-    (journey.kind === 'breach_branch' ||
-      journey.exception ||
-      (linkedJourney.rootStoryRef !== evolution.baseStoryId &&
-        (journey.steps.some(
+    linkedComposition &&
+    composedFlow &&
+    (composedFlow.kind === 'breach_branch' ||
+      composedFlow.exception ||
+      (linkedComposition.rootStoryRef !== evolution.baseStoryId &&
+        (composedFlow.steps.some(
           (step) =>
             step.storyId === evolution.baseStoryId ||
             step.callStack?.some(
               ({ parentStoryId }) => parentStoryId === evolution.baseStoryId,
             ),
         ) ||
-          journey.fixtures.some(
+          composedFlow.fixtures.some(
             ({ storyId }) => storyId === evolution.baseStoryId,
           ))))
   )
@@ -844,8 +846,8 @@ export function validateEvolutionWrite(
       base,
       evolution,
       inversion,
-      link && linkedJourney && journey
-        ? { storyId: link.storyId, trace: journey }
+      link && linkedComposition && composedFlow
+        ? { storyId: link.storyId, trace: composedFlow }
         : undefined,
     );
   if (typeof change === 'string') return change;
@@ -880,12 +882,12 @@ export function validateEvolutionWrite(
 
   const { stories, entities, contexts, workObjects } = evolutionClosure(
     next,
-    [variant, journey],
+    [variant, composedFlow],
     existingEntities,
     [change?.targetId, change?.providerId, change?.socketId],
   );
   if (link) stories.add(link.storyId);
-  if (linkedJourney) stories.add(linkedJourney.rootStoryRef);
+  if (linkedComposition) stories.add(linkedComposition.rootStoryRef);
   const oldAssumptions = new Set(before.assumptions?.map(({ id }) => id));
   const oldDisputes = new Set(before.disputes?.map(({ id }) => id));
   if (

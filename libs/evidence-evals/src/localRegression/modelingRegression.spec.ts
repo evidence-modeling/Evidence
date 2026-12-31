@@ -34,7 +34,7 @@ it('replays the scenarios with independently checked model differences', () => {
       .map(({ scenario, outcome }) => [scenario, outcome]),
   ).toEqual([
     ['domain-drafting', 'saved'],
-    ['saved-journey-replay', 'verified-read'],
+    ['saved-composition-replay', 'verified-read'],
     ['what-if-missing-evidence', 'verified-read'],
     ['invalid-program-atomic', 'rejected'],
     ['approval-change', 'saved'],
@@ -151,9 +151,9 @@ it('keeps approval, stale baseline, invalid, cancellation and undo outcomes dist
   });
 });
 
-it('rehearses saved journeys and what-if omissions without changing the model', () => {
+it('rehearses saved compositions and what-if omissions without changing the model', () => {
   const replay = report.cases.find(
-    ({ scenario }) => scenario === 'saved-journey-replay',
+    ({ scenario }) => scenario === 'saved-composition-replay',
   )!;
   expect(replay).toMatchObject({
     outcome: 'verified-read',
@@ -164,7 +164,7 @@ it('rehearses saved journeys and what-if omissions without changing the model', 
     },
   });
   expect(replay.checks).toContainEqual({
-    check: 'saved-journey-replays',
+    check: 'saved-composition-replays',
     passed: true,
   });
   const whatIf = report.cases.find(

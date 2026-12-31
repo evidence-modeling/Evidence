@@ -1,3 +1,4 @@
+import { issuanceFacts, queryPrograms } from '@evidence/model-core';
 import {
   appendFileSync,
   cpSync,
@@ -9,7 +10,6 @@ import {
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, assert, it, expect, vi } from 'vitest';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import * as modelIO from '@evidence/model-io';
 import { parameters } from '@evidence/protocol';
@@ -116,7 +116,7 @@ it('rejects a new conflict between authored readers before adding history or que
   if (reader.kind !== 'operation') throw Error('Missing canonical read');
   const other = {
     id: 'second',
-    actorRef: storyExecutionIndex(document).issueStories[0]!.steps[1]!.actorRef,
+    actorRef: issuanceFacts(document)[0]!.steps[1]!.actorRef,
   };
   const first = { ...reader, sequence: 1 };
   const read = {
@@ -175,7 +175,7 @@ it('rejects a new conflict between authored readers before adding history or que
   await editor.flush();
   expect(saved).toEqual([before.revision + 1]);
   const reopened = await readWorkspaceSnapshot(editor.root);
-  expect(storyExecutionIndex(reopened.document).readStories).toContainEqual(
+  expect(queryPrograms(reopened.document)).toContainEqual(
     expect.objectContaining({
       id: 'read.first',
       steps: [

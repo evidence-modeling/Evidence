@@ -54,6 +54,7 @@ type Item = {
   value: object;
   parent?: string;
   provenance?: StoryProvenance;
+  composition?: true;
 };
 export class References {
   private keys = new Map<string, Ref>();
@@ -88,7 +89,7 @@ export class References {
   handles(base: ModelingBase, modelId: string, subject: string) {
     const result = new Map<string, CompileHandle>();
     for (const [id, { kind, key }] of this.issued) {
-      if (kind === 'story' || kind === 'journey')
+      if (kind === 'story')
         result.set(id, { base, modelId, subject, kind: 'story', key });
       else if (kind === 'entity' || kind === 'role' || kind === 'context')
         result.set(id, { base, modelId, subject, kind: 'entity', key });
@@ -174,7 +175,8 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
       if (!sources.root(story.id)) continue;
       add({
         key: story.id,
-        kind: story.composition ? 'journey' : 'story',
+        kind: 'story',
+        ...(story.composition && { composition: true }),
         title: story.title,
         value: story,
         ...(story.provenance === 'simulation' && {
@@ -240,10 +242,7 @@ export async function inspect(
   const focus = rows.get(key);
   if (!focus || (args.ref && args.ref.kind !== focus.kind)) return stale;
   const path =
-    source?.path ??
-    (focus.kind === 'story' || focus.kind === 'journey'
-      ? sources?.path(key)
-      : undefined);
+    source?.path ?? (focus.kind === 'story' ? sources?.path(key) : undefined);
   const ref = (row: Item) => refs.issue(row.kind, row.key);
   const page = (items: unknown[]) => refs.page(args, base, items);
   if (args.view === 'relationships') {
@@ -332,7 +331,7 @@ export async function inspect(
   const include = (name: string) => !args.fields || args.fields.includes(name);
   if (args.view === 'outline' || args.view === 'search') {
     const depth = args.depth ?? 2;
-    if (all && (focus.kind === 'story' || focus.kind === 'journey')) {
+    if (all && focus.kind === 'story' && depth > 0) {
       const flow =
         !path &&
         storyIndex().flows.find(
@@ -385,8 +384,8 @@ export async function inspect(
         ref: ref(row),
         title: row.title,
         ...(row.provenance && { provenance: row.provenance }),
-        hasChildren:
-          children.has(row.key) || ['journey', 'story'].includes(row.kind),
+        ...(row.composition && { composition: true }),
+        hasChildren: children.has(row.key) || row.kind === 'story',
         ...(parent && { parentRef: ref(parent) }),
       });
     }
@@ -427,17 +426,14 @@ export async function inspect(
       ? { ...result, data: { ...result.data, focus: evidence.focus } }
       : result;
   }
-  if (
-    args.view === 'sources' &&
-    (occurrence || focus.kind === 'story' || focus.kind === 'journey')
-  ) {
+  if (args.view === 'sources' && (occurrence || focus.kind === 'story')) {
     const { flows, graph } = storyIndex();
     const flow =
       occurrence?.flow ??
       flows.find((f) => f.flowId === key && f.source === 'authored');
     if (
       !flow ||
-      (flow.journey &&
+      (flow.composed &&
         sources?.root(flow.flowId)?.source.composition?.status ===
           'NEEDS_REBIND')
     )
@@ -468,8 +464,7 @@ export async function inspect(
   }
   if (args.view === 'detail' || args.view === 'sources') {
     const story =
-      args.view === 'detail' &&
-      (focus.kind === 'story' || focus.kind === 'journey')
+      args.view === 'detail' && focus.kind === 'story'
         ? sources?.authored(key)
         : undefined;
     const data = fields(story ?? focus.value).filter(
@@ -521,12 +516,7 @@ export async function inspect(
                     id: entry.id,
                     kind: entry.kind,
                     bindings: entry.bindings,
-                    story: refs.issue(
-                      rows.get(entry.storyRef)?.kind === 'journey'
-                        ? 'journey'
-                        : 'story',
-                      entry.storyRef,
-                    ),
+                    story: refs.issue('story', entry.storyRef),
                   };
           data.push({ name, type: 'object', value });
         }
@@ -647,7 +637,7 @@ export async function inspect(
             ? 'stepId' in fact
               ? [fact]
               : undefined
-            : focus.kind === 'story' || focus.kind === 'journey'
+            : focus.kind === 'story'
               ? flows.find(
                   (flow) => flow.flowId === key && flow.source === 'authored',
                 )?.steps

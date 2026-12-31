@@ -17,7 +17,7 @@ const sale = z.object({
   openedAt: instant,
 });
 const obligations = ['advance', 'royalty', 'compensation', 'refund'] as const;
-export const journeyTitles = {
+export const compositionTitles = {
   mobile_purchase: '手机付款购课',
   wallet_purchase: '余额扣款购课',
   editorial_week: '签约发布及周检',
@@ -28,7 +28,7 @@ export const journeyTitles = {
   refund_and_eligibility: '退款及再次购买资格',
   compensation_after_refund: '退款后作者赔付',
 } as const;
-export type JourneyKey = keyof typeof journeyTitles;
+export type CompositionKey = keyof typeof compositionTitles;
 const royalty = z.strictObject({
   receipts: z.array(z.enum(['A', 'B'])).min(1),
   revenue: amount,
@@ -166,15 +166,18 @@ const schema = z.object({
         z.strictObject({ account: text, course: text, waived: z.boolean() }),
       )
       .length(3),
-    journeys: z
+    compositions: z
       .array(
         z.object({
           key: z.enum(
-            Object.keys(journeyTitles) as [JourneyKey, ...JourneyKey[]],
+            Object.keys(compositionTitles) as [
+              CompositionKey,
+              ...CompositionKey[],
+            ],
           ),
         }),
       )
-      .length(Object.keys(journeyTitles).length),
+      .length(Object.keys(compositionTitles).length),
     questions: z
       .array(z.object({ prompt: text, sources: z.array(text).min(1) }))
       .length(3),
@@ -215,7 +218,7 @@ export function columnDisclosures({
   const c = i.agreement;
   const p = i.publishing;
   const t = i.rehearsalClock;
-  const title = journeyTitles;
+  const title = compositionTitles;
   return [
     {
       case: 'C01',

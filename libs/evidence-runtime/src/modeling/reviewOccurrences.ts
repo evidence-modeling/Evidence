@@ -141,7 +141,7 @@ export function preservesOtherReviewOccurrences(
   const templateIds = new Set<string>();
   for (const step of targeted) {
     authoredIds.add(canonicalStepRef(step.storyId, step.stepId));
-    if (current.journey || step.origin !== 'local' || step.storyId !== flowId)
+    if (current.composed || step.origin !== 'local' || step.storyId !== flowId)
       templateIds.add(step.storyId);
   }
   for (const story of before.graph.document.stories) {

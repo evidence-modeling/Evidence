@@ -4,10 +4,7 @@ import { join, resolve } from 'node:path';
 import { assert, expect, it } from 'vitest';
 import { readModelDirectory } from '@evidence/model-io';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
-import {
-  storyExecutionIndex,
-  createFinanceReplayFixture,
-} from '@evidence/model-core/testing';
+import { createFinanceReplayFixture } from '@evidence/model-core/testing';
 import {
   parseRequest,
   parseResult,
@@ -208,8 +205,7 @@ it('keeps timeout inputs on the selected call, including an override hidden from
     expect(runBusinessCounterexamples(root, reader, saved.id)).toMatchObject([
       { verdict: 'matched' },
     ]);
-    const helper = storyExecutionIndex(document).generated[0]!;
-    expect(() => reader.step(helper, `${helper}#step-2`)).toThrow(
+    expect(() => reader.step(`pair/${stepRef}`, stepRef)).toThrow(
       'STEP_NOT_FOUND',
     );
   } finally {

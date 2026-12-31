@@ -88,13 +88,17 @@ async function findFlow(replay: Replay, title: string) {
   })) as {
     status: string;
     base: ModelingBase;
-    data?: { items: { ref: { kind: string; id: string }; title: string }[] };
+    data?: {
+      items: { ref: ModelingRef; title: string; composition?: true }[];
+    };
   };
   if (result.status !== 'ok' || !result.data)
     throw new Error('flow search unavailable');
   const [item, extra] = result.data.items.filter(
     (candidate) =>
-      candidate.title === title && candidate.ref.kind === 'journey',
+      candidate.title === title &&
+      candidate.ref.kind === 'story' &&
+      candidate.composition,
   );
   if (!item || extra) throw new Error(`Missing or ambiguous flow ${title}`);
   return { item, base: result.base };
@@ -155,10 +159,12 @@ function domainDrafting(document: DomainModelDocument): ModelingScenario {
   };
 }
 
-function savedJourneyReplay(document: DomainModelDocument): ModelingScenario {
+function savedCompositionReplay(
+  document: DomainModelDocument,
+): ModelingScenario {
   const title = '预付账户订阅';
   return {
-    id: 'saved-journey-replay',
+    id: 'saved-composition-replay',
     document,
     expectedDiff: [],
     expectedCommits: 0,
@@ -186,7 +192,7 @@ function savedJourneyReplay(document: DomainModelDocument): ModelingScenario {
           return {
             findings: [
               finding(
-                'saved-journey-replays',
+                'saved-composition-replays',
                 rehearsal.status === 'ok' &&
                   rehearsal.verificationStatus === 'passed' &&
                   rehearsal.passed === true &&
@@ -235,7 +241,7 @@ function whatIfMissingEvidence(
           const step = outline.data.items.find(
             (entry) => entry.ref.kind === 'step',
           );
-          if (!step) throw new Error('Missing journey step');
+          if (!step) throw new Error('Missing composition step');
           const rehearsal = (await replay.call('rehearse', {
             ref: item.ref,
             base,
@@ -616,7 +622,7 @@ export async function modelingScenarios(): Promise<ModelingScenario[]> {
   ]);
   return [
     domainDrafting(catalog),
-    savedJourneyReplay(subscription),
+    savedCompositionReplay(subscription),
     whatIfMissingEvidence(subscription),
     invalidProgramAtomic(catalog),
     approvalChange(catalog),

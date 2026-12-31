@@ -4,12 +4,12 @@ import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import { evaluateScenario, rehearseStory } from '@evidence/fulfillment';
 import {
+  issuanceFacts,
   replaceStoryCompositions,
   storyCompositions,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   issueScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
@@ -47,12 +47,11 @@ async function reopen(document: DomainModelDocument) {
   }
 }
 
-it('publishes a new EML story and a renamed journey even when the journey owns the preferred story ID', () => {
+it('publishes a new EML story and a renamed composition even when the composition owns the preferred story ID', () => {
   const document = createRehearsablePaymentModel();
   upsertStoryComposition(document, {
-    type: 'journey',
     id: 'story.payment',
-    title: '付款旅程',
+    title: '付款组合故事',
     rootStoryId: 'payment',
     roleBindings: [],
     prerequisiteBindings: [],
@@ -63,14 +62,14 @@ it('publishes a new EML story and a renamed journey even when the journey owns t
     `const c = FindContext("采购合同上下文")
 const s = Story("Payment", {context:c, provenance:"simulation"})
 Create(s, FindEvidence(c,"采购合同"), {id:"sign",actor:FindRole(c,"买方"),target:FindRole(c,"卖方"),activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{quantity:1,id:"new-contract"}})
-Change(FindStory("付款旅程"),{label:"新版旅程"})`,
+Change(FindStory("付款组合故事"),{label:"新版组合故事"})`,
   );
   expect(saved.stories.find(({ title }) => title === 'Payment')).toMatchObject({
     id: expect.not.stringMatching(/^story\.payment$/),
     scenes: [{ steps: [{ id: 'sign' }] }],
   });
   expect(storyCompositions(saved)).toMatchObject([
-    { id: 'story.payment', title: '新版旅程', rootStoryId: 'payment' },
+    { id: 'story.payment', title: '新版组合故事', rootStoryId: 'payment' },
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(document);
@@ -237,8 +236,8 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
 
   const label = (ref: string) =>
     JSON.stringify(saved.entities.find(({ id }) => id === ref)!.label);
-  const forward = storyExecutionIndex(model)
-    .issueStories.find(({ id }) => id === 'finance')!
+  const forward = issuanceFacts(model)
+    .find(({ id }) => id === 'finance')!
     .steps.find(({ id }) => id === 'return')!;
   const request = payment.steps[1];
   const consumer = issueScene(caller).steps[0];
@@ -303,9 +302,7 @@ it('replays an EML branch at the original request without modifying the normal p
     targetRef: request.actorRef,
     label: '扮演销售方',
   });
-  const branch = storyExecutionIndex(model).issueStories.find(
-    ({ id }) => id === 'remainder',
-  )!;
+  const branch = issuanceFacts(model).find(({ id }) => id === 'remainder')!;
   const [partial, remainder, handoff] = branch.steps;
   model.stories = model.stories.filter(({ id }) => id === payment.id);
   const session = createModelSession({ document: model });

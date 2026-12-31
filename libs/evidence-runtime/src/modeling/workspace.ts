@@ -32,6 +32,7 @@ import {
 import {
   createSnapshotReplay,
   replayFlowsFor,
+  replayTarget,
   type EntitlementPolicy,
 } from './rehearse.js';
 import {
@@ -77,7 +78,7 @@ export interface Publication {
   verify: () => boolean;
   adopt: (checkpointId: string) => void;
   affected: string[];
-  /** Persisted verification can use witnessed journeys instead of a fragment. */
+  /** Persisted verification can use verified compositions instead of a fragment. */
   replayFlows?: string[];
 }
 export class Workspace {
@@ -337,22 +338,16 @@ function checkPublication(
       ? replayFlows.map((id) => {
           const plan = snapshot.sources.root(id);
           if (!plan) throw Error('FLOW_NOT_FOUND');
-          return {
-            id,
-            title: plan.title,
-            kind: plan.source.composition
-              ? ('journey' as const)
-              : ('story' as const),
-          };
+          return replayTarget(plan.source);
         })
       : replayFlowsFor(snapshot.sources, new Set(affected));
-    for (const { id, kind, title } of flows) {
+    for (const { id, ...summary } of flows) {
       const replay = measureStage(
         observe,
         'rehearse',
         operationId,
         () =>
-          snapshot.replay(kind, id) ?? {
+          snapshot.replay(id) ?? {
             status: 'unavailable' as const,
             passed: false,
           },
@@ -360,8 +355,7 @@ function checkPublication(
       const { passed } = replay;
       const run = replay.status === 'ok' ? replay : undefined;
       (rehearsals ??= []).push({
-        kind,
-        title,
+        ...summary,
         passed,
         verificationStatus: run?.verificationStatus ?? 'incomplete',
         compiledCount: run?.compiledCount ?? 0,
