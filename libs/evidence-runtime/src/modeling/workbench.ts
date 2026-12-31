@@ -14,6 +14,7 @@ import {
   type StoryExecutionPlan,
 } from '@evidence/model-core';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
+import { selectRequiredFact } from './requiredFact.js';
 import {
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
@@ -105,6 +106,8 @@ const scopedWriteAnswers: Readonly<Record<string, string>> = {
     '这项修改超出了已选步骤或字段，没有保存。请先选中要改的步骤与字段。',
   'review.comments_incomplete':
     '这次只处理了部分批注，没有保存。请补齐未改的步骤或字段，或只提交这次要处理的批注。',
+  'review.fulfillment_outside_scope':
+    '这次修订只能处理原请求及其异常，模型未修改。',
   'review.engineering_outside_scope':
     '这项修改超出了所选字段的派生规则，没有保存。请按选定的字段操作提交。',
   'review.dispute_outside_scope':
@@ -710,25 +713,28 @@ export async function openModelingWorkbench(
         });
         return;
       }
-      case 'needs_facts':
+      case 'needs_facts': {
+        status = 'blocked';
+        const selected = selectRequiredFact(result.questions, result.editId);
+        emit({
+          kind: 'task.blocked',
+          operationId,
+          reason: 'facts',
+          questions: selected ? [selected] : [],
+          ...(result.questions.length === 1 && {
+            candidates: result.candidates,
+          }),
+        });
+        return;
+      }
       case 'invalid':
         status = 'blocked';
-        emit(
-          result.status === 'needs_facts'
-            ? {
-                kind: 'task.blocked',
-                operationId,
-                reason: 'facts',
-                questions: result.questions,
-                candidates: result.candidates,
-              }
-            : {
-                kind: 'task.blocked',
-                operationId,
-                reason: 'invalid',
-                diagnostics: result.diagnostics,
-              },
-        );
+        emit({
+          kind: 'task.blocked',
+          operationId,
+          reason: 'invalid',
+          diagnostics: result.diagnostics,
+        });
         return;
       case 'unknown':
         status = 'blocked';
@@ -1130,6 +1136,7 @@ export async function openModelingWorkbench(
                       reviewComments: resolved.comments,
                       reviewDispute: resolved.dispute,
                       reviewEngineering: resolved.engineering,
+                      reviewFulfillment: resolved.fulfillment,
                       reviewEvolution: resolved.evolution,
                     }
                   : trustedUserInput && mode === 'W' && selection
@@ -1161,6 +1168,7 @@ export async function openModelingWorkbench(
                     resolved?.comments ||
                     resolved?.dispute ||
                     resolved?.engineering ||
+                    resolved?.fulfillment ||
                     resolved?.evolution
                       ? undefined
                       : host.repairTarget(at),

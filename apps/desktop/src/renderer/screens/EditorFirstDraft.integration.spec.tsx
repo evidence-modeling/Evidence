@@ -24,6 +24,7 @@ import {
 import { issueScene } from '@evidence/model-core/testing';
 import type { DomainModelDocument, Story } from '@evidence/schema';
 import { EditorScreen } from './EditorScreen';
+import { intakeClue } from '../../businessIntake';
 import {
   chooseWorkbenchAction,
   commandPatch,
@@ -67,6 +68,8 @@ async function openDraft(
   draft = true,
   setup?: (document: DomainModelDocument) => void,
   initialPrompt?: string,
+  seedClues: readonly string[] = [],
+  priorAnswers: readonly string[] = [],
 ) {
   const { document, main, root, checkout } = fixture();
   setup?.(document);
@@ -82,6 +85,30 @@ async function openDraft(
       ...(initialPrompt && { initialPrompt, intakeAction: 'draft' as const }),
     },
   });
+  let base = 0;
+  for (const quote of seedClues) {
+    const seeded = await api.projects.discussion(draftPath, {
+      kind: 'retain',
+      base,
+      clue: intakeClue(quote),
+    });
+    base = seeded.snapshot.revision;
+    if (quote === seedClues[0]) {
+      for (const text of priorAnswers) {
+        const saved = await api.projects.discussion(draftPath, {
+          kind: 'record',
+          base,
+          entry: {
+            id: seeded.snapshot.selected!,
+            fingerprint: 'intake:1',
+            decision: 'answered',
+            text,
+          },
+        });
+        base = saved.snapshot.revision;
+      }
+    }
+  }
   const emit = captureRuntimeEvents(api);
   const modeling = spyModelingRequests(api);
   const step = vi.spyOn(api.story, 'step');
@@ -216,6 +243,67 @@ async function expectSelectedComposition(title: string) {
 
 describe('first saved draft story', () => {
   afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
+
+  it.each([false, true])(
+    'uses the latest answer from the chosen clue even after reverting a choice (%s)',
+    async (reverted) => {
+      const first = '维修后归还器材，缺件不签收。';
+      const other = '换一台备用机时不退回原机器。';
+      const answer = '器材缺件时由仓库暂停签收。';
+      const prior = '有缺件仍先签收。';
+      const { api, modeling } = await openDraft(
+        true,
+        undefined,
+        undefined,
+        [first, other],
+        reverted ? [answer, prior] : [],
+      );
+      const rail = await openNavigator();
+      fireEvent.click(rail.getByRole('button', { name: '完整清单' }));
+      const inbox = within(
+        await screen.findByRole('dialog', { name: '审阅收件箱' }),
+      );
+      const rows = await inbox.findAllByText(
+        '哪一笔具体经历或哪份资料可以用来核对？',
+      );
+      const open = rows.flatMap((row) =>
+        within(row.closest('li')!).queryAllByRole('button', {
+          name: reverted ? /^查看回答/ : /^回答/,
+        }),
+      )[0]!;
+      fireEvent.click(open);
+      const dialog = within(
+        await screen.findByRole('dialog', { name: '业务问题 · 业务线索' }),
+      );
+      expect(dialog.getByText(first)).toBeVisible();
+      fireEvent.change(dialog.getByRole('textbox', { name: /^回答/ }), {
+        target: { value: answer },
+      });
+      fireEvent.click(dialog.getByRole('button', { name: '起草首稿' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const start = modeling.starts[0]!;
+      expect(start).toMatchObject({
+        mode: 'W',
+        action: { kind: 'prompt', text: first },
+      });
+      if (start.action.kind !== 'prompt') throw Error('expected prompt');
+      const context = start.action.intakeContext!;
+      expect(context.split(answer)).toHaveLength(reverted ? 3 : 2);
+      if (reverted)
+        expect(context.lastIndexOf(answer)).toBeGreaterThan(
+          context.indexOf(prior),
+        );
+      expect(start.action.intakeContext).not.toContain(other);
+      expect(
+        (await api.projects.discussion(draftPath, { kind: 'read' })).snapshot
+          .decisions,
+      ).toMatchObject(
+        reverted
+          ? [{ text: answer }, { text: prior }, { text: answer }]
+          : [{ text: answer }],
+      );
+    },
+  );
 
   it('associates the intake only with a unique story in the persisted receipt checkpoint', async () => {
     const source =

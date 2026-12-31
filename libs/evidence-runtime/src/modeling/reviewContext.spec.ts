@@ -8,6 +8,7 @@ import {
   authoredStories,
   createDomainGraph,
   deriveBusinessQuestions,
+  coveredFulfillmentException,
   indexStoryReview,
   inspectModelHealth,
   projectDisputeEvidenceChain,
@@ -46,6 +47,7 @@ import { createRuntimeHost } from '../host.js';
 import { createWorkspace, readWorkspaceSnapshot } from '../workspaces.js';
 import { createModelingTask } from './agent.js';
 import { resolveReviewContext } from './reviewContext.js';
+import { preservesFulfillmentScope } from './reviewFulfillment.js';
 import {
   openModelingWorkbench,
   type WorkbenchPromptFactory,
@@ -585,14 +587,65 @@ it('denies a write from a discussion even when the workbench grant permits ordin
   expect(editor.state().revision).toBe(revision);
 });
 
-it.each(['read', 'reject', 'approve'] as const)(
+it('Q04 binds a remedy to an existing breach rule without granting authority to rewrite the rule', () => {
+  const before = createRehearsablePaymentModel();
+  const requestId = issueScene(before.stories[0]!).steps[1]!.objectRef;
+  const pair = createDomainGraph(before).fulfillmentPair(requestId)!;
+  const rule = {
+    ...pair.completionRules[0]!,
+    kind: 'breach' as const,
+    id: 'rule.unpaid',
+  };
+  before.rules.push(rule);
+  const edge = {
+    type: 'relationship' as const,
+    id: 'relation.remedy',
+    kind: 'references' as const,
+    flowKind: 'automatic_expiry' as const,
+    sourceRef: pair.confirmations[0]!.id,
+    targetRef: requestId,
+    label: '到期失效',
+  };
+  before.relationships.push(edge);
+  const after = structuredClone(before);
+  after.relationships.at(-1)!.breachRuleRef = rule.id;
+  const scope = {
+    requestId,
+    exception: { kind: 'trigger' as const, fields: [] },
+  };
+  expect(preservesFulfillmentScope(before, after, scope)).toBe(true);
+  after.rules.at(-1)!.expression = 'false';
+  expect(preservesFulfillmentScope(before, after, scope)).toBe(false);
+});
+
+it.each(['read', 'reject', 'approve', 'outside', 'outside_rule'] as const)(
   'EX09/10 %s: only an approved exception revision changes the saved request',
   async (decision) => {
     const document = createRehearsablePaymentModel();
     const request = issueScene(document.stories[0]!).steps[1]!.objectRef;
     const id = `dead_end_request:${request}`;
-    const before = deriveBusinessQuestions(createDomainGraph(document));
+    if (decision === 'outside_rule') {
+      const completion = document.rules.find(
+        (rule) =>
+          rule.kind === 'completion' && rule.trigger?.requestRef === request,
+      )!;
+      document.rules.push({
+        ...completion,
+        kind: 'breach',
+        id: 'rule.unrelated-breach',
+        label: '另有违约条件',
+        expression: 'true',
+      });
+    }
+    const outside = decision === 'outside' || decision === 'outside_rule';
+    const beforeGraph = createDomainGraph(document);
+    const before = deriveBusinessQuestions(beforeGraph);
     const amount = before.find((item) => item.question.includes('金额不足'))!;
+    const exceptions = inspectModelHealth(beforeGraph).issues;
+    const deadline = exceptions.find((issue) => issue.id === id)!.exception!;
+    const insufficient = exceptions.find(
+      (issue) => issue.id === amount.id,
+    )!.exception!;
     let execution: unknown;
     const { root, workbench, editor, events } = await openReview(
       ({ port }) => ({
@@ -607,14 +660,22 @@ it.each(['read', 'reject', 'approve'] as const)(
             intent: 'apply',
             requireRehearsal: true,
             description: '付款请求到期未付时自动失效',
-            program: `const request = FindEvidence(FindContext("采购合同上下文"), "付款请求")
+            program:
+              decision === 'outside'
+                ? 'ChangeStep(Step(FindStory("正常付款"), "sign"), {narration:"越界改合同说明"})'
+                : decision === 'outside_rule'
+                  ? `const context = FindContext("采购合同上下文")
+const request = FindEvidence(context,"付款请求")
+const receipt = FindEvidence(context,"付款确认")
+ChangeRule(FindRule(context, "另有违约条件"), LessThan(receipt.paid_minor_units, request.requested_minor_units))`
+                  : `const request = FindEvidence(FindContext("采购合同上下文"), "付款请求")
 const receipt = FindEvidence(FindContext("采购合同上下文"), "付款确认")
 Require("到期未付",{kind:"breach",event:"on_deadline",subject:request},And(GreaterOrEqual(Clock(),request.expiredAt),Not(HasAny(Collection(receipt)))))
 Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"到期未付",notes:"到期未付自动失效"})`,
           });
           return {
             status: 'blocked',
-            blocked: decision === 'read' ? 'denied' : 'approval',
+            blocked: decision === 'read' || outside ? 'denied' : 'approval',
           };
         },
       }),
@@ -634,13 +695,16 @@ Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"
       },
       { trustedUserInput: true },
     );
-    expect(execution).toMatchObject({
-      status: decision === 'read' ? 'denied' : 'needs_approval',
+    expect(execution, JSON.stringify(execution)).toMatchObject({
+      status: decision === 'read' || outside ? 'denied' : 'needs_approval',
+      ...(outside && {
+        reason: 'review.fulfillment_outside_scope',
+      }),
     });
     expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
       original.sourceDigest,
     );
-    if (decision !== 'read') {
+    if (decision === 'reject' || decision === 'approve') {
       const blocked = events.find(
         (event) => event.kind === 'task.blocked' && event.proposal,
       );
@@ -677,6 +741,25 @@ Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"
     expect(deriveBusinessQuestions(graph)).toMatchObject([
       { id: amount.id, fingerprint: amount.fingerprint },
     ]);
+    expect(coveredFulfillmentException(graph, request, deadline)).toBe(true);
+    expect(coveredFulfillmentException(graph, request, insufficient)).toBe(
+      false,
+    );
+    const extra = structuredClone(after.document);
+    const expiry = extra.relationships.find(
+      ({ flowKind }) => flowKind === 'automatic_expiry',
+    )!;
+    extra.relationships.push({
+      ...expiry,
+      id: 'relation.unauthorized-expiry',
+      targetRef: graph.fulfillmentPair(request)!.contract!.id,
+    });
+    expect(
+      preservesFulfillmentScope(original.document, extra, {
+        requestId: request,
+        exception: deadline,
+      }),
+    ).toBe(false);
     expect(rehearseStory(after.document, { storyId: 'payment' })).toMatchObject(
       { passed: true },
     );

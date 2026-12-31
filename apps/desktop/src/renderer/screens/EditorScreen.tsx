@@ -2,6 +2,8 @@ import type { GlossaryOrigin } from './editor/useToolReturn';
 import { remoteProjection } from '../state/remoteProjection';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@evidence/model-session/view';
+import type { ClueTarget } from '@evidence/desktop-contracts/discussions';
+import { discoveryClueFingerprint } from './editor/discoveryClue';
 import type {
   EvidenceProjectSummary,
   IntakeAction,
@@ -40,7 +42,10 @@ import { useReviewNavigation } from './editor/useReviewNavigation';
 import { useWorkbenchCanvas } from './editor/useWorkbenchCanvas';
 import { useWorkbenchChecks } from './editor/useWorkbenchChecks';
 import { useWorkbenchStage } from './editor/useWorkbenchStage';
-import { useWorkbenchDiscussions } from './editor/useWorkbenchDiscussions';
+import {
+  useWorkbenchDiscussions,
+  type SavedIntakeAnswer,
+} from './editor/useWorkbenchDiscussions';
 import { useWorkbenchChain } from './editor/useWorkbenchChain';
 import { useWorkbenchHealth } from './editor/useWorkbenchHealth';
 import { useWorkbenchSearch } from './editor/useWorkbenchSearch';
@@ -311,6 +316,7 @@ const EditorWorkspace = ({
   const prepareIntake = async (
     text: string,
     requested: 'R' | 'W',
+    saved?: SavedIntakeAnswer,
   ): Promise<
     { text: string; mode: 'R' | 'W'; context?: ReviewPromptRequest } | undefined
   > => {
@@ -320,12 +326,27 @@ const EditorWorkspace = ({
     }
     const input = text.trim();
     const selected =
-      clue && (!input || clue.quote.trim() === input)
+      saved?.clue ??
+      (clue && (!input || clue.quote.trim() === input)
         ? clue
-        : await retainSource(text);
+        : await retainSource(text));
     if (!selected) return;
     const history = discussions.decisionsFor(selected.id);
     const answers = history.filter(({ text }) => text !== undefined);
+    const latestAnswer = answers.at(-1);
+    if (
+      saved &&
+      (latestAnswer?.fingerprint !== selected.fingerprint ||
+        latestAnswer.text !== saved.text ||
+        latestAnswer.meaning !== saved.meaning)
+    )
+      answers.push({
+        id: selected.id,
+        fingerprint: selected.fingerprint,
+        decision: 'answered',
+        text: saved.text,
+        meaning: saved.meaning,
+      });
     const current = history.findLast(
       ({ fingerprint }) => fingerprint === selected.fingerprint,
     );
@@ -422,6 +443,8 @@ const EditorWorkspace = ({
     checks,
     stage,
     health,
+    triage,
+    prepareIntake,
   });
   const search = useWorkbenchSearch({
     sources,
@@ -730,6 +753,45 @@ const EditorWorkspace = ({
           surfaces={surfaces}
           modeling={modeling}
           review={review}
+          retainQuestion={async (question, selection, field) => {
+            const flow = playback.localFlows.find(
+              ({ flowId }) => flowId === selection?.flowId,
+            );
+            const step = flow?.steps.find(
+              ({ ref }) => ref === selection?.stepRef,
+            );
+            const fieldKey = field?.replace(/^(?:values|input)\./, '');
+            if (
+              (selection?.flowId && !flow) ||
+              (selection?.stepRef && !step) ||
+              (fieldKey &&
+                (!step || !state.graph.attribute(step.entityId, fieldKey)))
+            )
+              return false;
+            const target: ClueTarget = flow
+              ? {
+                  kind: 'call',
+                  storyId: flow.flowId,
+                  stepRef: step?.ref,
+                  entityId: step?.entityId,
+                  fieldKey,
+                }
+              : { kind: 'project' };
+            const fingerprint = discoveryClueFingerprint(
+              target,
+              state.graph,
+              playback.localFlows,
+            );
+            if (!fingerprint) return false;
+            return !!(await discussions.retain({
+              origin: 'statement',
+              quote: question,
+              question,
+              impact: '对话中保留的待核对问题，不是正式模型或交付要求。',
+              fingerprint,
+              target,
+            }));
+          }}
           sentenceFocus={
             source
               ? sources.sentenceFocus

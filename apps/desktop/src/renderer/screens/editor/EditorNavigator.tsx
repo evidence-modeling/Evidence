@@ -117,13 +117,19 @@ export function EditorNavigator({
             later: inquiries.discussions.later,
             answered: inquiries.discussions.answered,
             activeId: inquiries.discussions.active?.id,
-            recommendedId: inquiries.recommendedDiscussion?.id,
+            recommendedId:
+              inquiries.next?.kind === 'discussion'
+                ? inquiries.next.item.id
+                : undefined,
             blocked: inquiries.discussionBlocked,
             onDiscuss: inquiries.openBusinessQuestion,
             onLater: inquiries.deferBusinessQuestion,
             onLocate: inquiries.locateBusinessQuestion,
           }}
           activeTriageItem={triage.reviewItem}
+          recommendedTriageItem={
+            inquiries.next?.kind === 'review' ? inquiries.next.item : undefined
+          }
           triageControls={{
             filter: triage.triageFilter,
             onFilter: triage.setTriageFilter,

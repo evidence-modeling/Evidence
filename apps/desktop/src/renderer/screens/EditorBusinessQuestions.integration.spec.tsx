@@ -160,6 +160,31 @@ it('records a local business answer without an AI service or a disabled AI revie
   expect(api.calls.persistence).toHaveLength(0);
 });
 
+it.each([
+  ['不知道', 'investigate'],
+  ['公司还没规定', 'undecided'],
+  ['财务和销售各执一词', 'conflict'],
+  ['只这笔按回款', 'instance'],
+] as const)(
+  'Q03–Q04 keeps %s as local knowledge without enabling a shared request edit',
+  async (answer, meaning) => {
+    const { api, dialog, requests } = await openException();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^回答/ }), {
+      target: { value: answer },
+    });
+    expect(dialog.getByRole('button', { name: '按此修订' })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: '记录回答' }));
+    await waitFor(async () =>
+      expect(
+        (await api.projects.discussion(workspace, { kind: 'read' })).snapshot
+          .decisions,
+      ).toContainEqual(expect.objectContaining({ text: answer, meaning })),
+    );
+    expect(requests.starts).toEqual([]);
+    expect(api.calls.persistence).toEqual([]);
+  },
+);
+
 const deliveryQuestion = '「交付请求」超过约定期限仍未履行时，双方如何处理？';
 async function openException() {
   const fixture = createReadyChainStoryFixture();
@@ -402,7 +427,15 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
       await screen.findByRole('dialog', { name: '审阅收件箱' }),
     );
     if (outcome === 'saved') {
-      expect(inbox.queryByText(deliveryQuestion)).toBeNull();
+      const history = (await inbox.findByText(deliveryQuestion)).closest('li')!;
+      fireEvent.click(
+        within(history).getByRole('button', { name: /^查看回答/ }),
+      );
+      expect(
+        await screen.findByText(
+          '原问题不在当前检查结果中。历史回答不等于复核通过。',
+        ),
+      ).toBeVisible();
     } else if (outcome === 'partial') {
       const row = (await inbox.findByText(/出现「已逾期」时/)).closest('li')!;
       fireEvent.click(within(row).getByRole('button', { name: /^回答/ }));
@@ -432,7 +465,7 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
   },
 );
 
-it('EX12 moves a real gap to preflight, retaining historical text without applying it', async () => {
+it('Q04/Q07 offers read-only source review for the exact field without changing the preflight blocker', async () => {
   const fixture = createReadyChainStoryFixture();
   const story = fixture.stories[0]!;
   const request = issueScene(story).steps[1]!;
@@ -441,6 +474,7 @@ it('EX12 moves a real gap to preflight, retaining historical text without applyi
     'step-gap',
     story.id,
     `${story.id}#${request.id}`,
+    request.objectRef,
     'missing_required_input',
     'expired_at',
   ]);
@@ -476,10 +510,38 @@ it('EX12 moves a real gap to preflight, retaining historical text without applyi
   const list = within(
     await screen.findByRole('dialog', { name: '审阅收件箱' }),
   );
-  expect(list.queryByText(/演练还缺少/)).toBeNull();
-  fireEvent.keyDown(document, { key: 'Escape' });
+  const sourceRow = (await list.findByText('这笔的字段值来自哪里？')).closest(
+    'li',
+  )!;
+  fireEvent.click(within(sourceRow).getByRole('button', { name: /^回答/ }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: '业务问题 · 截止时间' }),
+  );
+  fireEvent.click(dialog.getByRole('button', { name: '向 AI 核对' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(1));
+  expect(requests.starts[0]).toMatchObject({
+    mode: 'R',
+    selection: { flowId: story.id, stepRef: `${story.id}#${request.id}` },
+    action: {
+      review: {
+        target: {
+          kind: 'field',
+          entityId: request.objectRef,
+          fieldName: 'expired_at',
+        },
+      },
+    },
+  });
+  expect(api.calls.persistence).toHaveLength(0);
+  fireEvent.click(await screen.findByRole('button', { name: '返回审阅记录' }));
+  const restoredInbox = within(
+    await screen.findByRole('dialog', { name: '审阅收件箱' }),
+  );
+  fireEvent.click(restoredInbox.getByRole('button', { name: '关闭' }));
   await waitFor(() =>
-    expect(screen.queryByRole('dialog', { name: '审阅收件箱' })).toBeNull(),
+    expect(
+      screen.queryByRole('dialog', { name: '审阅收件箱' }),
+    ).not.toBeInTheDocument(),
   );
   fireEvent.keyDown(window, { key: 'e', metaKey: true });
   const checks = within(
@@ -487,16 +549,18 @@ it('EX12 moves a real gap to preflight, retaining historical text without applyi
   );
   const expand = checks.getByRole('button', { name: '交付前检查' });
   if (expand.getAttribute('aria-expanded') === 'false') fireEvent.click(expand);
-  const history = await checks.findByText(
-    '历史回答（未核对）：原回答：查看合同附件。',
-  );
-  const row = within(history.closest('li')!);
-  expect(
-    row.getByText(/第 2 步的「截止时间」.*示例单据缺少必填值/),
-  ).toBeVisible();
-  expect(
-    row.getByRole('button', { name: `定位第 ${request.sequence} 步` }),
-  ).toBeEnabled();
-  expect(requests.starts).toHaveLength(0);
+  await waitFor(() => {
+    const history = within(
+      screen.getByRole('region', { name: '交付前检查' }),
+    ).getByText('历史回答（未核对）：原回答：查看合同附件。');
+    const row = within(history.closest('li')!);
+    expect(
+      row.getByText(/第 2 步的「截止时间」.*示例单据缺少必填值/),
+    ).toBeVisible();
+    expect(
+      row.getByRole('button', { name: `定位第 ${request.sequence} 步` }),
+    ).toBeEnabled();
+  });
+  expect(requests.starts).toHaveLength(1);
   expect(api.calls.persistence).toHaveLength(0);
 });

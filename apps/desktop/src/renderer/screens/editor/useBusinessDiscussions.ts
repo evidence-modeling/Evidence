@@ -10,7 +10,11 @@ import type {
 } from '@evidence/desktop-contracts/discussions';
 
 export type DiscussionItem =
-  | (WorkbenchBusinessQuestion & { kind: 'derived' })
+  | (WorkbenchBusinessQuestion & {
+      kind: 'derived';
+      unavailable?: true;
+      historical?: true;
+    })
   | (IntakeClue & {
       kind: 'clue';
       title: string;
@@ -37,7 +41,7 @@ type SelectedDiscussion = {
   baseline?: DiscussionDecision;
   answerDraft?: string;
   answerMeaning?: DiscussionDecision['meaning'];
-  openedClue?: DiscussionItem;
+  opened?: DiscussionItem;
 };
 
 const workspaceKey = (rootPath: string, modelId: string) =>
@@ -89,59 +93,6 @@ export function isQuestionInFlow(
       ({ storyId, stepRef }) => storyId === flowId && stepRefs.has(stepRef),
     )
   );
-}
-
-export function recommendBusinessQuestion(
-  pending: readonly WorkbenchBusinessQuestion[],
-  focus: {
-    contextRef?: string;
-    entityId?: string;
-    stepRef?: string;
-    flowId?: string;
-    storySteps?: ReadonlySet<string>;
-    storyOnly?: boolean;
-  },
-) {
-  const { contextRef, entityId, stepRef, flowId, storySteps, storyOnly } =
-    focus;
-  if (
-    !storyOnly &&
-    !contextRef &&
-    !entityId &&
-    !stepRef &&
-    !flowId &&
-    !storySteps
-  )
-    return pending[0];
-  let result: WorkbenchBusinessQuestion | undefined;
-  let best = 0;
-  for (const item of pending) {
-    const inStory = flowId && isQuestionInFlow(item, storySteps, flowId);
-    if (storyOnly && !inStory) continue;
-    const matchingStep =
-      stepRef &&
-      item.steps.find(
-        (step) => step.storyId === flowId && step.stepRef === stepRef,
-      );
-    const rank = matchingStep
-      ? matchingStep.entityId === item.entityId
-        ? 5
-        : 4
-      : entityId &&
-          (item.entityId === entityId ||
-            item.relatedEntityIds.includes(entityId))
-        ? 3
-        : inStory
-          ? 2
-          : contextRef && item.contextRef === contextRef
-            ? 1
-            : 0;
-    if (rank > best) {
-      result = item;
-      best = rank;
-    }
-  }
-  return result;
 }
 
 function useStoredDecisions(key: string) {
@@ -229,6 +180,7 @@ export function useBusinessDiscussions(
   rootPath: string,
   modelId: string,
   exists: (target: IntakeClue['target']) => boolean = () => true,
+  discoveryFingerprint?: (target: IntakeClue['target']) => string | undefined,
 ) {
   const key = workspaceKey(rootPath, modelId);
   const [loaded, setLoaded] = useState<{
@@ -304,23 +256,60 @@ export function useBusinessDiscussions(
   ) => value.decisions.findLast((entry) => applies(entry, item));
   const items: DiscussionItem[] = [
     ...questions.map((item) => ({ ...item, kind: 'derived' as const })),
-    ...value.clues.map(
-      (item): DiscussionItem => ({
+    ...value.clues.map((item): DiscussionItem => {
+      const discovery =
+        item.fingerprint.startsWith('discovery:') && discoveryFingerprint;
+      const live = discovery ? discovery(item.target) : item.fingerprint;
+      return {
         ...item,
+        fingerprint: live ?? item.fingerprint,
         question: item.followUp ?? item.question,
         kind: 'clue',
         title: '业务线索',
         entityLabel: item.target.kind === 'project' ? '本工作区' : '关联对象',
         answers: [],
-        unavailable: !exists(item.target),
-      }),
-    ),
+        unavailable: !live || !exists(item.target),
+      };
+    }),
   ];
+  const liveIds = new Set(items.map(({ id }) => id));
+  for (const entry of decisions.values()) {
+    const subject = entry.subject;
+    if (!subject || liveIds.has(entry.id)) continue;
+    const available =
+      exists({
+        kind: 'object',
+        id: subject.entityId,
+        fieldKey: subject.fieldKey,
+      }) &&
+      (!subject.flowId ||
+        exists({
+          kind: 'call',
+          storyId: subject.flowId,
+          stepRef: subject.stepRef,
+          fieldKey: subject.fieldKey,
+          entityId: subject.entityId,
+        }));
+    items.push({
+      ...entry,
+      ...subject,
+      kind: 'derived',
+      historical: true,
+      ...(available ? {} : { unavailable: true }),
+      shortQuestion: subject.question,
+      answers: [],
+      steps: [],
+      relatedEntityIds: [],
+      entityLabel: '',
+    });
+  }
   const pending: DiscussionItem[] = [];
   const later: DiscussionItem[] = [];
   const answered: DiscussionItem[] = [];
   for (const item of items) {
     const status = displayedDecision(item)?.decision;
+    if (!status && item.kind === 'derived' && item.source?.duplicates.length)
+      continue;
     (item.kind === 'clue' && item.unavailable
       ? pending
       : status === 'later'
@@ -334,13 +323,17 @@ export function useBusinessDiscussions(
     items.find((candidate) => matches(candidate, item));
   const active =
     selected?.key === key
-      ? (findCurrent(selected.item) ?? selected.openedClue)
+      ? (findCurrent(selected.item) ??
+        (selected.opened && !liveIds.has(selected.item.id)
+          ? { ...selected.opened, unavailable: true as const }
+          : undefined))
       : undefined;
   if (selected && !active) setSelected(undefined);
   const latest = active && decisions.get(active.id);
   const baseline = selected?.baseline;
   const activeConflict =
     !!active &&
+    !active.unavailable &&
     (!findCurrent(active) ||
       !sameDecision(latest, baseline) ||
       latest?.fingerprint !== baseline?.fingerprint ||
@@ -353,7 +346,17 @@ export function useBusinessDiscussions(
     meaning?: DiscussionDecision['meaning'],
   ) => {
     const current = findCurrent(item);
-    if (!current || activeConflict) return false;
+    if (
+      !current ||
+      current.unavailable ||
+      (current.kind === 'derived' && current.historical) ||
+      activeConflict
+    )
+      return false;
+    const step =
+      current.kind === 'derived' && current.source
+        ? current.steps[0]
+        : undefined;
     return !!(await apply({
       kind: 'record',
       base: value.revision,
@@ -363,6 +366,17 @@ export function useBusinessDiscussions(
         decision,
         text,
         meaning,
+        subject:
+          current.kind === 'derived'
+            ? {
+                title: current.title,
+                question: current.question,
+                entityId: current.entityId,
+                flowId: step?.storyId,
+                stepRef: step?.stepRef,
+                fieldKey: current.source?.field,
+              }
+            : undefined,
       },
     }));
   };
@@ -445,7 +459,7 @@ export function useBusinessDiscussions(
         baseline: decisions.get(id),
         answerDraft: answer?.label ?? displayedDecision(current)?.text,
         answerMeaning: displayedDecision(current)?.meaning,
-        openedClue: current.kind === 'clue' ? current : undefined,
+        opened: current,
       });
       if (current.kind === 'clue' && current.id !== value.selected)
         void apply({ kind: 'select', base: value.revision, id });

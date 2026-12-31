@@ -16,7 +16,8 @@ import {
 import type { TriageFilter, TriageItem } from '../../model/triageItems';
 import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
 
-const keyOf = ({ kind, id }: TriageItem) => `${kind}:${id}`;
+const keyOf = ({ kind, id }: Pick<TriageItem, 'kind' | 'id'>) =>
+  `${kind}:${id}`;
 const chevron =
   'size-3 shrink-0 motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter)';
 
@@ -74,6 +75,7 @@ type TriageItemsProps = {
   items: readonly TriageItem[];
   onSelect: (item: TriageItem) => void;
   activeItem?: Pick<TriageItem, 'kind' | 'id'>;
+  recommendedItem?: Pick<TriageItem, 'kind' | 'id'>;
   onAskStep?: () => void;
   controls?: {
     filter: TriageFilter;
@@ -115,6 +117,7 @@ function TriageItems({
   items,
   onSelect,
   activeItem,
+  recommendedItem,
   controls,
   onAskStep,
   panel,
@@ -142,6 +145,10 @@ function TriageItems({
   const rows = listState.rows.filter(
     ({ kind }) => filter === 'all' || kind === filter,
   );
+  const recommendedIndex = recommendedItem
+    ? rows.findIndex((item) => keyOf(item) === keyOf(recommendedItem))
+    : -1;
+  if (recommendedIndex > 0) rows.unshift(...rows.splice(recommendedIndex, 1));
   const visibleCount = items.filter(
     ({ kind }) => filter === 'all' || kind === filter,
   ).length;
@@ -314,6 +321,8 @@ type Question = Pick<
 > & {
   kind?: 'derived' | 'clue';
   unavailable?: boolean;
+  historical?: boolean;
+  source?: object;
   contextLabel?: string;
   steps?: BusinessQuestion['steps'];
   target?: { kind: string };
@@ -429,7 +438,10 @@ export function DiscussionInboxSection({
           {location}
           {item.unavailable
             ? ' · 原对象已不存在'
-            : tab === 'answered' && item.kind !== 'clue'
+            : tab === 'answered' &&
+                item.kind !== 'clue' &&
+                !item.source &&
+                !item.historical
               ? ' · 异常仍待处理'
               : null}
         </p>
@@ -470,7 +482,11 @@ export function DiscussionInboxSection({
             </Button>
           )}
           <Button
-            hidden={item.target?.kind === 'project' || item.unavailable}
+            hidden={
+              item.target?.kind === 'project' ||
+              item.unavailable ||
+              item.historical
+            }
             size="xs"
             variant="ghost"
             className="touch-target"

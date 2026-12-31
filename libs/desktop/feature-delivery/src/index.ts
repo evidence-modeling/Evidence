@@ -17,6 +17,7 @@ export {
   deriveWorkbenchBusinessQuestions,
   type WorkbenchBusinessQuestion,
 } from './model/workbenchBusinessQuestions';
+export { deriveSourceBusinessQuestions } from './model/sourceBusinessQuestions';
 export {
   acceptanceReceipts,
   type AcceptanceReceipts,

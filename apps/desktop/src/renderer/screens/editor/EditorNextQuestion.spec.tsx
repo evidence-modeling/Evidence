@@ -6,7 +6,8 @@ import { EditorNextQuestion } from './EditorNextQuestion';
 
 it('shows one concise question, opens the full discussion, and removes the preview after deferral', () => {
   const flow = storyFlow();
-  const question: WorkbenchBusinessQuestion = {
+  const question: WorkbenchBusinessQuestion & { kind: 'derived' } = {
+    kind: 'derived',
     id: 'dead_end_request:delivery',
     fingerprint: 'v1',
     title: '履约请求未记录异常处置',
@@ -20,7 +21,7 @@ it('shows one concise question, opens the full discussion, and removes the previ
   };
   const inquiries = {
     discussionBlocked: false,
-    nextStoryDiscussion: question,
+    next: { kind: 'discussion' as const, item: question },
     openBusinessQuestion: vi.fn(() => true),
     deferBusinessQuestion: vi.fn(async () => true),
   };
@@ -32,9 +33,6 @@ it('shows one concise question, opens the full discussion, and removes the previ
     },
     stage: { activeStory: flow },
     triage: {
-      storyTriage: undefined,
-      decisionFor: vi.fn(),
-      canReview: vi.fn(),
       deferReviewReminder: vi.fn(),
       openTriageInbox: vi.fn(),
     },
@@ -54,7 +52,7 @@ it('shows one concise question, opens the full discussion, and removes the previ
   rerender(
     <EditorNextQuestion
       {...props}
-      inquiries={{ ...inquiries, nextStoryDiscussion: undefined }}
+      inquiries={{ ...inquiries, next: undefined }}
     />,
   );
   expect(screen.queryByRole('region', { name: '接下来可以核对' })).toBeNull();

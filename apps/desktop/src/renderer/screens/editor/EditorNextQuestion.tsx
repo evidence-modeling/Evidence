@@ -4,7 +4,6 @@ import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchTriage } from './useWorkbenchTriage';
 import type { ReviewNavigation } from './useReviewNavigation';
 import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
-import { chooseStoryQuestion } from './storyQuestionRanking';
 
 export function EditorNextQuestion({
   surfaces,
@@ -15,19 +14,12 @@ export function EditorNextQuestion({
 }: {
   surfaces: Pick<EditorSurfaces, 'canvasLens' | 'stageView' | 'activeFlowStep'>;
   stage: Pick<WorkbenchStage, 'activeStory'>;
-  triage: Pick<
-    WorkbenchTriage,
-    | 'storyTriage'
-    | 'decisionFor'
-    | 'canReview'
-    | 'deferReviewReminder'
-    | 'openTriageInbox'
-  >;
+  triage: Pick<WorkbenchTriage, 'deferReviewReminder' | 'openTriageInbox'>;
   reviews: Pick<ReviewNavigation, 'openTriageItem'>;
   inquiries: Pick<
     WorkbenchDiscussions,
     | 'discussionBlocked'
-    | 'nextStoryDiscussion'
+    | 'next'
     | 'openBusinessQuestion'
     | 'deferBusinessQuestion'
   >;
@@ -40,13 +32,7 @@ export function EditorNextQuestion({
   )
     return null;
 
-  const next = chooseStoryQuestion({
-    reviews: triage.storyTriage,
-    discussion: inquiries.nextStoryDiscussion,
-    activeStep: surfaces.activeFlowStep,
-    decisionFor: triage.decisionFor,
-    canReview: triage.canReview,
-  });
+  const { next } = inquiries;
   if (!next) return null;
 
   return (
@@ -56,10 +42,14 @@ export function EditorNextQuestion({
       className="space-y-2 rounded-lg border border-border bg-muted/40 p-3"
     >
       <h3 className="text-xs font-medium text-muted-foreground">
-        接下来可以核对 · {next.kind === 'review' ? '需要决定' : '可选讨论'}
+        接下来可以核对 · {next.kind === 'review' ? '需要核对' : '可选讨论'}
       </h3>
       <p className="text-sm font-medium wrap-anywhere">
-        {next.kind === 'review' ? next.item.title : next.item.shortQuestion}
+        {next.kind === 'review'
+          ? next.item.title
+          : next.item.kind === 'derived'
+            ? next.item.shortQuestion
+            : next.item.question}
       </p>
       <div className="flex flex-wrap gap-1.5">
         <Button

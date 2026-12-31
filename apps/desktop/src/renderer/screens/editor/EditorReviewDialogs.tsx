@@ -127,7 +127,12 @@ export function EditorReviewDialogs({
           initialMeaning={discussions.answerMeaning}
           previous={discussions.previous}
           history={discussions.answerHistory}
-          blocked={inquiries.discussionBlocked || discussions.activeConflict}
+          blocked={
+            inquiries.discussionBlocked ||
+            discussions.activeConflict ||
+            !!question.unavailable ||
+            (question.kind === 'derived' && !!question.historical)
+          }
           conflict={discussions.activeConflict}
           followUpUnavailable={inquiries.followUpUnavailable}
           onRecord={(text, meaning) =>
@@ -156,14 +161,18 @@ export function EditorReviewDialogs({
               });
             })
           }
+          canRevise={inquiries.canReviseQuestion(question)}
           onFollowUp={
-            review.aiAvailable && question.kind === 'derived'
-              ? async (text, mode) => {
+            review.aiAvailable &&
+            !question.unavailable &&
+            !(question.kind === 'derived' && question.historical)
+              ? async (text, mode, meaning) => {
                   if (
                     !(await inquiries.followUpBusinessQuestion(
                       question,
                       text,
                       mode,
+                      meaning,
                     ))
                   )
                     return false;

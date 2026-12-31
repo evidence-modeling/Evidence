@@ -186,6 +186,13 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
     }
     for (const a of doc.assumptions ?? [])
       add({ key: a.id, kind: 'assumption', title: a.summary, value: a });
+    for (const dispute of doc.disputes ?? [])
+      add({
+        key: dispute.id,
+        kind: 'dispute',
+        title: dispute.title,
+        value: dispute,
+      });
   }
   return rows;
 }
@@ -624,7 +631,7 @@ export async function inspect(
         )
         .map(({ id }) => id),
     ]);
-    if (doc.assumptions?.length) {
+    if (doc.assumptions?.length || doc.disputes?.length) {
       const fact = occurrence?.fact;
       const steps = source
         ? [source.item]
@@ -642,9 +649,29 @@ export async function inspect(
       if (steps) {
         const review = indexStoryReview(doc, graph);
         const root = path?.flow.id ?? occurrence?.flow.flowId ?? key;
-        for (const step of steps)
+        for (const step of steps) {
           for (const { id } of review.ownAssumptions(root, step.ref))
             dependents.add(id);
+          for (const dispute of doc.disputes ?? []) {
+            const anchor = dispute.fieldTarget;
+            if (
+              anchor &&
+              dispute.status !== 'accepted' &&
+              review.matches(
+                root,
+                'storyId' in step
+                  ? step
+                  : {
+                      ref: step.ref,
+                      storyId: step.owner.id,
+                      stepId: step.stepId,
+                    },
+                anchor.targetStepRef,
+              )
+            )
+              dependents.add(dispute.id);
+          }
+        }
       }
     }
     return page([

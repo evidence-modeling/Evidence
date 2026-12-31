@@ -100,9 +100,16 @@ export {
 export { negativeCoverageGaps } from './model/negativeCoverage.js';
 export {
   deriveBusinessQuestions,
+  coveredFulfillmentException,
   type BusinessQuestion,
   type BusinessQuestionStep,
 } from './model/businessQuestions.js';
+export {
+  discoveryKey,
+  selectDiscovery,
+  type DiscoveryCandidate,
+  type DiscoveryLocation,
+} from './model/discovery.js';
 
 export * from './model/graphCapabilities.js';
 export { diffDomainModels, type ModelDiff } from './diff/modelDiff.js';

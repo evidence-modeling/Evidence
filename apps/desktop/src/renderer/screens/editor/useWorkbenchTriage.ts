@@ -11,7 +11,9 @@ import type { EditorReview } from './useEditorReview';
 import { digestCanonicalJson } from '@evidence/schema';
 import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
 import { isQuestionInFlow, useReviewReminders } from './useBusinessDiscussions';
-import type { ReviewDecision } from './storyQuestionRanking';
+import type { Assumption, DisputePlayback } from '@evidence/schema';
+
+export type ReviewDecision = Assumption | DisputePlayback;
 
 type ReviewListState = {
   flowId?: string;

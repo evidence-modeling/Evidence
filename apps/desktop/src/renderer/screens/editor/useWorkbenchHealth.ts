@@ -1,9 +1,11 @@
 import {
+  deriveSourceBusinessQuestions,
   deriveWorkbenchBusinessQuestions,
   useDeliveryFindings,
 } from '@evidence/desktop-feature-delivery';
 import { useMemo, useState } from 'react';
 import { useBusinessDiscussions } from './useBusinessDiscussions';
+import { discoveryClueFingerprint } from './discoveryClue';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -55,20 +57,6 @@ export function useWorkbenchHealth({
       : saved.graph;
   if (savedGraph !== saved.graph || saved.handle !== state.persistenceId)
     setSaved({ handle: state.persistenceId, graph: savedGraph });
-  const businessQuestions = useMemo(
-    () => deriveWorkbenchBusinessQuestions(savedGraph),
-    [savedGraph],
-  );
-  const discussions = useBusinessDiscussions(
-    businessQuestions,
-    state.rootPath,
-    state.document.manifest.id,
-    (target) =>
-      target.kind === 'project' ||
-      (target.kind === 'object'
-        ? !!savedGraph.getEntity(target.id)
-        : state.document.stories.some(({ id }) => id === target.storyId)),
-  );
   const generateScenario = (storyId: string | null) => {
     const story = storyId && sources.byId.get(storyId);
     const prompt = story
@@ -99,20 +87,69 @@ export function useWorkbenchHealth({
     flows: playback.localFlows,
   });
 
+  const analysisCurrent =
+    currentAnalysis?.revision === state.persistenceRevision &&
+    !checks.pendingPersistence &&
+    !state.reloadError;
+  const businessQuestions = useMemo(
+    () => [
+      ...deriveWorkbenchBusinessQuestions(savedGraph),
+      ...(analysisCurrent
+        ? deriveSourceBusinessQuestions(
+            savedGraph,
+            playback.localFlows,
+            checksFound,
+          )
+        : []),
+    ],
+    [savedGraph, playback.localFlows, checksFound, analysisCurrent],
+  );
+  const discussions = useBusinessDiscussions(
+    businessQuestions,
+    state.rootPath,
+    state.document.manifest.id,
+    (target) => {
+      if (target.kind === 'project') return true;
+      if (target.kind === 'object')
+        return (
+          !!savedGraph.getEntity(target.id) &&
+          (!target.fieldKey ||
+            !!savedGraph.attribute(target.id, target.fieldKey))
+        );
+      const flow = playback.localFlows.find(
+        (flow) => flow?.flowId === target.storyId,
+      );
+      return (
+        !!flow &&
+        (!target.stepRef ||
+          flow.steps.some(
+            ({ ref, entityId }) =>
+              ref === target.stepRef &&
+              (!target.entityId || entityId === target.entityId) &&
+              (!target.fieldKey ||
+                !!savedGraph.attribute(entityId, target.fieldKey)),
+          ))
+      );
+    },
+    (target) =>
+      discoveryClueFingerprint(target, savedGraph, playback.localFlows),
+  );
   const findings = useMemo(() => {
     if (!discussions.history.size) return checksFound;
     const activeIds = new Set(businessQuestions.map(({ id }) => id));
     return checksFound.map((finding) => {
-      const { id, story, gapKind } = finding;
+      const { id, story, gapKind, entityId, ruleId } = finding;
       if (activeIds.has(id)) return finding;
       const previousId =
-        gapKind && story?.stepRef
+        gapKind && story?.stepRef && entityId
           ? JSON.stringify([
               'step-gap',
               story.flowId,
               story.stepRef,
+              entityId,
               gapKind,
               story.fieldName,
+              ...(ruleId ? [ruleId] : []),
             ])
           : id;
       const previous = discussions.history.get(previousId);
@@ -164,6 +201,7 @@ export function useWorkbenchHealth({
     acceptance,
     businessQuestions,
     discussions,
+    analysisCurrent,
     generateScenario,
     findings,
     findingsByStep,

@@ -1,13 +1,28 @@
-import { useEffect, useMemo, useState } from 'react';
-import { inspectModelHealth, uniqueMatch } from '@evidence/model-core';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { answerMeaning, permitsRevision } from './discussionAnswer';
+import {
+  discoveryKey,
+  inspectModelHealth,
+  coveredFulfillmentException,
+  type ModelHealthIssue,
+  selectDiscovery,
+  uniqueMatch,
+  type DiscoveryCandidate,
+} from '@evidence/model-core';
 import { primaryNodeIdOf } from '@evidence/model-session/view';
 import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
 import { toast } from '@evidence/desktop-ui-kit';
-import { ownerContextOf } from '@evidence/schema';
+import {
+  digestCanonicalJson,
+  equalJsonData,
+  ownerContextOf,
+} from '@evidence/schema';
+import type { TriageItem } from '@evidence/desktop-feature-story';
+import type { ReviewDecision, WorkbenchTriage } from './useWorkbenchTriage';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
 import {
   isQuestionInFlow,
-  recommendBusinessQuestion,
+  type DiscussionItem,
 } from './useBusinessDiscussions';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -20,9 +35,21 @@ import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { ReviewPromptRequest } from './reviewRouting';
 import type { SourceStories } from './useSourceStories';
-import type { DiscussionDecision } from '@evidence/desktop-contracts/discussions';
+import type {
+  DiscussionDecision,
+  IntakeClue,
+} from '@evidence/desktop-contracts/discussions';
 
 type QuestionIdentity = Pick<WorkbenchBusinessQuestion, 'id' | 'fingerprint'>;
+type NextTarget =
+  | { kind: 'discussion'; item: DiscussionItem }
+  | { kind: 'review'; item: TriageItem; decision: ReviewDecision };
+
+export interface SavedIntakeAnswer {
+  clue: IntakeClue;
+  text: string;
+  meaning?: DiscussionDecision['meaning'];
+}
 
 export function useWorkbenchDiscussions({
   surfaces,
@@ -36,6 +63,8 @@ export function useWorkbenchDiscussions({
   checks,
   stage,
   health,
+  triage,
+  prepareIntake,
 }: {
   surfaces: EditorSurfaces;
   sources: SourceStories;
@@ -48,6 +77,14 @@ export function useWorkbenchDiscussions({
   checks: WorkbenchChecks;
   stage: WorkbenchStage;
   health: WorkbenchHealth;
+  triage: WorkbenchTriage;
+  prepareIntake: (
+    text: string,
+    mode: 'R' | 'W',
+    saved?: SavedIntakeAnswer,
+  ) => Promise<
+    { text: string; mode: 'R' | 'W'; context?: ReviewPromptRequest } | undefined
+  >;
 }) {
   const { modelActionsBlocked } = modeling;
   const { showLocatedStory } = annotations;
@@ -58,8 +95,8 @@ export function useWorkbenchDiscussions({
   const [receipt, setReceipt] = useState<{
     handle: string;
     revision: number;
-    entityId: string;
-    id: string;
+    item: WorkbenchBusinessQuestion;
+    exception?: ModelHealthIssue['exception'];
   }>();
   useEffect(() => {
     if (
@@ -70,23 +107,82 @@ export function useWorkbenchDiscussions({
       state.persistenceRevision < receipt.revision
     )
       return;
+    const { item } = receipt;
+    if (
+      item.source &&
+      !health.analysisCurrent &&
+      state.persistenceRevision === receipt.revision
+    )
+      return;
     setReceipt(undefined);
-    const remaining = inspectModelHealth(state.graph).issues.filter(
-      (issue) => issue.targetNodeId === receipt.entityId && issue.exception,
-    );
+    const remaining = item.source
+      ? []
+      : inspectModelHealth(state.graph).issues.filter(
+          (issue) => issue.targetNodeId === item.entityId && issue.exception,
+        );
     if (
       state.persistenceRevision !== receipt.revision ||
-      !state.graph.getEntity(receipt.entityId) ||
+      !state.graph.getEntity(item.entityId) ||
       !state.validation.valid
     )
       toast.info('修订已保存。请在交付前检查中核对模型变更。');
-    else if (remaining.some(({ id }) => id === receipt.id))
+    else if (item.source) {
+      const { source } = item;
+      const [original] = item.steps;
+      const flow = playback.localFlows.find(
+        ({ flowId }) => flowId === original?.storyId,
+      );
+      const step = flow?.steps.find(
+        ({ ref, entityId }) =>
+          ref === original?.stepRef && entityId === item.entityId,
+      );
+      if (
+        !step ||
+        health.findings.some(
+          ({ story, entityId, gapKind }) =>
+            story?.flowId === original?.storyId &&
+            story?.stepRef === original?.stepRef &&
+            story?.fieldName === source.field &&
+            entityId === item.entityId &&
+            gapKind === source.gapKind,
+        ) ||
+        (source.gapKind === 'rule_failure' &&
+          (!source.field ||
+            source.expected === undefined ||
+            !equalJsonData(
+              step.derivedAssertions?.[source.field],
+              source.expected,
+            ) ||
+            !equalJsonData(step.values[source.field], source.expected))) ||
+        (source.gapKind === 'missing_causal_dependency' &&
+          (!step.basedOn.length ||
+            step.basedOn.some(
+              (ref) =>
+                !flow?.steps.some((origin) => origin.ref === ref) &&
+                !flow?.fixtures.some((origin) => origin.ref === ref),
+            ))) ||
+        (source.gapKind === 'unresolvable_derivation' &&
+          (!source.field ||
+            step.receiptFields?.[source.field]?.kind !== 'derivation')) ||
+        (source.field &&
+          (!state.graph.attribute(item.entityId, source.field) ||
+            !Object.hasOwn(step.values, source.field))) ||
+        (source.ruleId && !state.graph.getRule(source.ruleId))
+      )
+        toast.info('修订已保存。这一笔的原问题仍需核对。');
+      else toast.success('修订已保存。已按原步骤和字段复检。');
+    } else if (remaining.some(({ id }) => id === item.id))
       toast.info('修订已保存。复检后，这项异常仍需处理，请返回收件箱核对。');
     else if (remaining.length)
       toast.info(
         `修订已保存。复检后，这项请求还有 ${remaining.length} 项异常需要核对。`,
       );
-    else toast.success('修订已保存。复检未发现这项请求有未处理的异常。');
+    else if (
+      receipt.exception &&
+      coveredFulfillmentException(state.graph, item.entityId, receipt.exception)
+    )
+      toast.success('修订已保存。原异常已有对应处置。');
+    else toast.info('修订已保存。尚不能确认原异常已有处置，请返回收件箱核对。');
   }, [
     receipt,
     state.persistenceId,
@@ -95,6 +191,9 @@ export function useWorkbenchDiscussions({
     state.validation.valid,
     pendingPersistence,
     state.reloadError,
+    health.analysisCurrent,
+    health.findings,
+    playback.localFlows,
   ]);
   const discussionBlocked =
     modelActionsBlocked ||
@@ -155,20 +254,86 @@ export function useWorkbenchDiscussions({
       discussionStep?.contextRef ??
       activeStory?.primaryContextRef,
   };
-  const derivedPending = discussions.pending.filter(
-    (item) => item.kind === 'derived',
-  );
-  const recommendedDiscussion = recommendBusinessQuestion(
-    derivedPending,
-    discussionFocus,
-  );
-  const nextStoryDiscussion =
-    discussionBlocked || activeStory?.source !== 'authored'
-      ? undefined
-      : recommendBusinessQuestion(derivedPending, {
-          ...discussionFocus,
-          storyOnly: true,
-        });
+  const candidates: DiscoveryCandidate<NextTarget>[] = [];
+  if (!discussionBlocked && discussions.ready) {
+    for (const item of discussions.pending) {
+      if (item.kind === 'clue' && (item.unavailable || item.result)) continue;
+      const locations =
+        item.kind === 'derived'
+          ? item.steps.map((step) => ({ ...step, field: item.source?.field }))
+          : item.target.kind === 'call'
+            ? [{ ...item.target, field: item.target.fieldKey }]
+            : undefined;
+      candidates.push({
+        id: item.id,
+        fingerprint: item.fingerprint,
+        duplicates:
+          item.kind === 'derived' ? item.source?.duplicates : undefined,
+        action: 'ask',
+        impact: item.kind === 'derived' ? 'located' : 'explore',
+        reason: item.kind === 'derived' ? item.question : item.impact,
+        locations,
+        contextRef: item.kind === 'derived' ? item.contextRef : undefined,
+        subjectRefs:
+          item.kind === 'derived'
+            ? [item.entityId, ...item.relatedEntityIds]
+            : item.target.kind === 'object'
+              ? [item.target.id]
+              : undefined,
+        evidenceRefs:
+          item.kind === 'derived'
+            ? [item.entityId, ...item.relatedEntityIds]
+            : [],
+        target: { kind: 'discussion', item },
+      });
+    }
+    for (const item of activeStory
+      ? (triage.storyTriage ?? [])
+      : triage.inbox) {
+      if (item.processed) continue;
+      const decision = triage.decisionFor(item);
+      if (!decision) continue;
+      candidates.push({
+        id: item.id,
+        fingerprint: digestCanonicalJson(decision),
+        action: 'review',
+        duplicates: [
+          discoveryKey(item.kind, item.id, item.flowId, item.stepKey),
+        ],
+        impact:
+          decision.type === 'dispute_playback' || decision.impact === 'high'
+            ? 'high'
+            : decision.impact === 'medium'
+              ? 'located'
+              : 'explore',
+        reason: item.title,
+        locations: [
+          {
+            storyId: item.flowId,
+            stepRef: item.stepKey,
+            field:
+              decision.type === 'dispute_playback'
+                ? decision.fieldTarget?.fieldName
+                : undefined,
+          },
+        ],
+        evidenceRefs: [item.stepKey],
+        handled: !triage.canReview(item, decision),
+        target: { kind: 'review', item, decision },
+      });
+    }
+  }
+  const next = selectDiscovery(candidates, {
+    location: flowId
+      ? {
+          storyId: flowId,
+          stepRef: discussionFocus.stepRef,
+          field: surfaces.sourceCursor?.fieldName,
+        }
+      : undefined,
+    contextRef: discussionFocus.contextRef,
+    subjectRef: discussionFocus.entityId,
+  })?.target;
   const currentQuestion = (identity: QuestionIdentity) => {
     if (
       discussionBlocked ||
@@ -231,17 +396,28 @@ export function useWorkbenchDiscussions({
     onLocated?: (location?: StoryLocation) => void,
   ) => {
     const item = currentQuestion(identity);
-    if (!item) return false;
+    if (
+      !item ||
+      item.unavailable ||
+      (item.kind === 'derived' && item.historical)
+    )
+      return false;
     if (item.kind === 'clue') {
-      if (item.unavailable) return false;
       if (item.target.kind === 'call') {
         const location: StoryLocation = {
           flowId: item.target.storyId,
           stepKey: item.target.stepRef,
+          fieldName: item.target.fieldKey,
           source: 'review',
         };
         if (
-          !sources.open(location.flowId, undefined, location.stepKey) &&
+          !sources.open(
+            location.flowId,
+            undefined,
+            location.stepKey,
+            false,
+            location.fieldName,
+          ) &&
           !playback.locate(location)
         )
           return false;
@@ -254,7 +430,10 @@ export function useWorkbenchDiscussions({
       return true;
     }
     const location = questionLocation(item);
-    if (location && playback.locate(location)) {
+    if (
+      location &&
+      playback.locate({ ...location, fieldName: item.source?.field })
+    ) {
       showLocatedStory();
       onLocated?.(location);
       return true;
@@ -265,54 +444,187 @@ export function useWorkbenchDiscussions({
     onLocated?.();
     return true;
   };
+  const discussionBoundary = JSON.stringify([
+    state.persistenceId,
+    state.persistenceRevision,
+    flowId,
+    discussionStep?.ref,
+    discussionEntity,
+    surfaces.sourceCursor,
+    surfaces.canvasLens,
+    followUpUnavailable,
+  ]);
+  const latest = useRef(discussionBoundary);
+  useLayoutEffect(() => {
+    latest.current = discussionBoundary;
+    return () => {
+      latest.current = '';
+    };
+  }, [discussionBoundary]);
+
+  const canReviseQuestion = (item: DiscussionItem) => {
+    if (item.kind === 'clue')
+      return (
+        !item.unavailable &&
+        item.target.kind === 'project' &&
+        !state.document.stories.length
+      );
+    if (item.unavailable || item.historical) return false;
+    if (!item.source) return true;
+    const [anchor] = item.steps;
+    const step = playback.localFlows
+      .find(({ flowId }) => flowId === anchor?.storyId)
+      ?.steps.find(({ ref }) => ref === anchor?.stepRef);
+    return (
+      !!step &&
+      (item.source.ruleId
+        ? !!item.source.field &&
+          state.graph.derivationRule(item.entityId, item.source.field)?.id ===
+            item.source.ruleId
+        : step.provenance === 'simulation' && !!item.source.field)
+    );
+  };
   const followUpBusinessQuestion = async (
     identity: QuestionIdentity,
     text: string,
     mode: 'R' | 'W',
+    meaning?: DiscussionDecision['meaning'],
   ) => {
     if (followUpUnavailable || discussions.activeConflict) return false;
     const item = currentQuestion(identity);
-    if (!item || item.kind !== 'derived') return false;
+    if (
+      !item ||
+      item.unavailable ||
+      (item.kind === 'derived' && item.historical)
+    )
+      return false;
     const revision = state.persistenceRevision;
     const answer = text.trim();
     const revise = mode === 'W';
+    const inferred = answerMeaning(answer);
+    const isolated =
+      item.kind === 'derived' && !!item.source && !item.source.ruleId;
+    const stillBound = () =>
+      latest.current === discussionBoundary &&
+      state.session.revision() === revision;
     if (
       revise &&
-      (!(await discussions.answer(item, answer)) ||
-        state.session.revision() !== revision)
+      (!canReviseQuestion(item) ||
+        !permitsRevision(inferred, isolated) ||
+        !permitsRevision(meaning, isolated))
     )
       return false;
-    const location = questionLocation(item, true);
-    const { entityId, id } = item;
+    if (
+      revise &&
+      (!(await discussions.answer(item, answer, meaning ?? inferred)) ||
+        !stillBound())
+    )
+      return false;
+    if (item.kind === 'clue' && item.target.kind === 'project' && revise) {
+      const request = await prepareIntake(item.quote, 'W', {
+        clue: item,
+        text: answer,
+        meaning: meaning ?? inferred,
+      });
+      return (
+        !!request?.context &&
+        request.mode === 'W' &&
+        stillBound() &&
+        modeling.startReviewPrompt(request.text, request.mode, request.context)
+      );
+    }
+    let target:
+      | NonNullable<ReviewPromptRequest['review']>['target']
+      | undefined;
+    let selection: ReviewPromptRequest['selection'];
+    if (item.kind === 'derived') {
+      const location = questionLocation(item, true);
+      selection = location && {
+        flowId: location.flowId,
+        stepRef: location.stepKey,
+      };
+      if (item.source) {
+        if (!selection?.stepRef) return false;
+        target = item.source.field
+          ? {
+              kind: 'field',
+              entityId: item.entityId,
+              fieldName: item.source.field,
+              ...(revise &&
+                item.source.ruleId && { engineering: 'edit_derivation' }),
+            }
+          : { kind: 'entity', id: item.entityId };
+      } else {
+        if (revise && item.steps.length && !selection) return false;
+        target = { kind: 'gap', id: item.id, entityIds: [item.entityId] };
+      }
+    } else if (item.target.kind === 'call') {
+      const { storyId, stepRef, fieldKey } = item.target;
+      selection = { flowId: storyId, stepRef };
+      const step = playback.localFlows
+        .find(({ flowId }) => flowId === storyId)
+        ?.steps.find(({ ref }) => ref === stepRef);
+      if (fieldKey && step)
+        target = {
+          kind: 'field',
+          entityId: step.entityId,
+          fieldName: fieldKey,
+        };
+    } else if (item.target.kind === 'object') {
+      target = item.target.fieldKey
+        ? {
+            kind: 'field',
+            entityId: item.target.id,
+            fieldName: item.target.fieldKey,
+          }
+        : { kind: 'entity', id: item.target.id };
+    }
+    const exception =
+      revise && item.kind === 'derived' && !item.source
+        ? inspectModelHealth(state.graph).issues.find(
+            ({ id }) => id === item.id,
+          )?.exception
+        : undefined;
     const scope: ReviewPromptRequest = {
       label: `${revise ? '修订' : '核对'} · ${item.question}`,
       readOnly: true,
-      selection: location && {
-        flowId: location.flowId,
-        stepRef: location.stepKey,
-      },
-      review: {
-        revision: state.persistenceRevision,
-        target: { kind: 'gap', id, entityIds: [entityId] },
-      },
-      onSaved: revise
-        ? async (revision) => {
-            await refreshProjection();
-            setReceipt({ handle: state.persistenceId, revision, entityId, id });
-          }
-        : undefined,
+      ...(revise && selection && { requireCurrentSelection: true }),
+      selection,
+      review: target && { revision, target },
+      onSaved:
+        revise && item.kind === 'derived'
+          ? (revision) => {
+              setReceipt({
+                handle: state.persistenceId,
+                revision,
+                item,
+                exception,
+              });
+              void refreshProjection();
+            }
+          : undefined,
     };
+    const instruction = !revise
+      ? '只读核对这一笔。先核对同一实例的声明、计算输入、引用和来源分页；已有的事实直接回答，不重复追问。明确区分原件、模拟和各方说法，不确认口径。'
+      : item.kind === 'derived' && item.source
+        ? item.source.ruleId
+          ? '只修订指定派生规则。先核对影响到的故事和案例预期；不把仅这笔的例外传播到共享规则，不外推未提及的业务，不改历史凭证。'
+          : '只调整当前实例的指定模拟字段。先核对依据和共享来源；不能隔离则停止，不改公共模板或真实凭证。'
+        : '请按下方业务做法修订本次审阅的请求和异常条件。先读 eml/breach，核对所属合同、触发规则和影响，实际修改需要的期限、判定、处置和相关模拟故事，不改其他请求或真实凭证。用 requireRehearsal:true 提交，遵守宿主审批，核对正常和异常回放。依据不足时先问，不把回答当原件、批准或已解决。';
     const prompt = [
-      revise
-        ? '请按下方业务做法修订本次审阅的请求和异常条件。先读 eml/breach，核对所属合同、触发规则和影响，实际修改需要的期限、判定、处置和相关模拟故事，不改其他请求或真实凭证。用 requireRehearsal:true 提交，遵守宿主审批，核对正常和异常回放。依据不足时先问，不把回答当原件、批准或已解决。'
-        : '请只读核对以下业务问题。说明已有依据、仍缺少的事实和建议核对的下一步。不要修改模型、确认口径或将回答视为凭证。',
+      instruction,
       `业务问题：${item.question}`,
+      item.kind === 'clue' &&
+        `保留的原话（未核对）：${JSON.stringify(item.quote)}`,
       answer &&
         `${revise ? '业务做法' : '我的回答（待核对）'}：${JSON.stringify(answer)}`,
+      !revise &&
+        (meaning ?? inferred) &&
+        '该回答保留为待核对材料，不必重复询问；指出可求证的人或材料。',
     ]
       .filter(Boolean)
       .join('\n');
-    return modeling.startReviewPrompt(prompt, mode, scope);
+    return stillBound() && modeling.startReviewPrompt(prompt, mode, scope);
   };
 
   return {
@@ -320,20 +632,27 @@ export function useWorkbenchDiscussions({
     storyQuestionCount,
     discussionBlocked,
     followUpUnavailable,
-    recommendedDiscussion,
-    nextStoryDiscussion,
+    next,
     locateBusinessQuestion,
     followUpBusinessQuestion,
+    canReviseQuestion,
     openBusinessQuestion: (identity: QuestionIdentity, answerId?: string) => {
       const item = currentQuestion(identity);
       if (!item || !discussions.start(item, answerId)) return false;
-      if (item.kind === 'clue') return true;
+      if (item.kind === 'clue' || item.historical || item.unavailable)
+        return true;
       const location = questionLocation(item, true);
       if (
         location &&
-        !sources.open(location.flowId, undefined, location.stepKey)
+        !sources.open(
+          location.flowId,
+          undefined,
+          location.stepKey,
+          false,
+          item.source?.field,
+        )
       )
-        playback.locate(location);
+        playback.locate({ ...location, fieldName: item.source?.field });
       return true;
     },
     recordBusinessAnswer: async (

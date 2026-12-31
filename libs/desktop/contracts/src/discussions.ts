@@ -8,7 +8,15 @@ export interface DiscussionDecision extends DiscussionIdentity {
   text?: string;
   at?: string;
   speaker?: string;
-  meaning?: 'investigate' | 'undecided' | 'conflict' | 'proposal';
+  meaning?: 'investigate' | 'undecided' | 'conflict' | 'instance' | 'proposal';
+  subject?: {
+    title: string;
+    question: string;
+    entityId: string;
+    flowId?: string;
+    stepRef?: string;
+    fieldKey?: string;
+  };
 }
 
 export type ClueTarget =
@@ -19,6 +27,8 @@ export type ClueTarget =
       storyId: string;
       stepRef?: string;
       instancePath?: string[];
+      fieldKey?: string;
+      entityId?: string;
     };
 
 export interface IntakeClue extends DiscussionIdentity {

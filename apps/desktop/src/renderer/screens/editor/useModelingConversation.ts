@@ -1021,9 +1021,9 @@ export function useModelingConversation(
       return false;
     if (
       requestedMode === 'W' &&
-      context?.review?.target.kind === 'gap' &&
-      readingSelection &&
-      !sameReviewSelection(context.selection, readingSelection)
+      (context?.requireCurrentSelection ||
+        (context?.review?.target.kind === 'gap' && readingSelection)) &&
+      !sameReviewSelection(context.selection, readingSelection ?? selection)
     )
       return false;
     const recheckEml =

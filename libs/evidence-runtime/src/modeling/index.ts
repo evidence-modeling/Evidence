@@ -76,6 +76,10 @@ import {
 } from './evolution.js';
 import type { ReviewEngineeringScope } from './reviewContext.js';
 import {
+  preservesFulfillmentScope,
+  type ReviewFulfillmentScope,
+} from './reviewFulfillment.js';
+import {
   Workspace,
   type ActiveModelingEditor,
   type OpenState,
@@ -105,6 +109,7 @@ export interface ModelingPromptOptions {
   reviewComments?: ReviewCommentScope;
   reviewDispute?: ReviewDisputeScope;
   reviewEngineering?: ReviewEngineeringScope;
+  reviewFulfillment?: ReviewFulfillmentScope;
   reviewEvolution?: EvolutionReviewContext;
   variationSelection?: string;
 }
@@ -399,9 +404,15 @@ export async function openModelingWorkspace(
     const commentScope = options?.reviewComments;
     const disputeScope = options?.reviewDispute;
     const engineering = options?.reviewEngineering;
+    const fulfillment = options?.reviewFulfillment;
     let evolution = options?.reviewEvolution;
     const scopedDraft =
-      decision || commentScope || disputeScope || engineering || evolution;
+      decision ||
+      commentScope ||
+      disputeScope ||
+      engineering ||
+      evolution ||
+      fulfillment;
     if (!authorized(authority, signal) || (turn && writeTurn !== turn))
       return denied(operationId, 'grant.revoked');
     if (turn && (turn.candidate || turn.proposal || turn.conflict)) {
@@ -746,6 +757,12 @@ export async function openModelingWorkspace(
       )
     )
       return scopedDenial('review.instance_shared');
+    if (
+      fulfillment &&
+      delta.changes.length &&
+      !preservesFulfillmentScope(doc, prepared.document, fulfillment)
+    )
+      return scopedDenial('review.fulfillment_outside_scope');
     if (commentScope && delta.changes.length) {
       const reason = validateReviewComments(
         doc,

@@ -19,6 +19,7 @@ export type ReviewPromptScope = {
   label: string;
   batchId?: string;
   readOnly?: true;
+  requireCurrentSelection?: true;
   sentenceDiscussion?: true;
   intakeContext?: string;
 };

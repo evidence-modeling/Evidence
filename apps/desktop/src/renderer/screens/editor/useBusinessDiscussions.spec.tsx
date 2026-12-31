@@ -9,10 +9,14 @@ import {
   deriveWorkbenchBusinessQuestions,
   type WorkbenchBusinessQuestion,
 } from '@evidence/desktop-feature-delivery';
-import { createDomainGraph } from '@evidence/model-core';
+import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
+import {
+  createRehearsablePaymentModel,
+  issueScene,
+} from '@evidence/model-core/testing';
+import { discoveryClueFingerprint } from './discoveryClue';
 import { createDesktopArchitectureFixture } from '@evidence/desktop-testing';
 import {
-  recommendBusinessQuestion,
   useBusinessDiscussions,
   useReviewReminders,
 } from './useBusinessDiscussions';
@@ -47,6 +51,80 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
   localStorage.removeItem(key);
   localStorage.removeItem(reminderKey);
+});
+
+it('Q06 reopens a retained clue for new evidence, not a renamed story, and keeps its history', async () => {
+  const document = createRehearsablePaymentModel();
+  const story = document.stories[0]!;
+  const sign = issueScene(story).steps[0]!;
+  const target = {
+    kind: 'call',
+    storyId: story.id,
+    stepRef: `${story.id}#${sign.id}`,
+    entityId: sign.objectRef,
+    fieldKey: 'quantity',
+  } as const;
+  const fingerprint = () =>
+    discoveryClueFingerprint(
+      target,
+      createDomainGraph(document),
+      resolveStoryTraces(document),
+    );
+  const initial = fingerprint()!;
+  const { result, rerender } = renderHook(
+    ({ basis }) =>
+      useBusinessDiscussions(
+        [],
+        root,
+        model,
+        () => true,
+        () => basis,
+      ),
+    {
+      initialProps: { basis: fingerprint() },
+    },
+  );
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  await act(async () => {
+    await result.current.retain({
+      origin: 'statement',
+      question: '这一笔订了多少？',
+      quote: '这一笔订了多少？',
+      impact: '核对数量',
+      target,
+      fingerprint: initial,
+    });
+  });
+  const first = result.current.pending[0]!;
+  await act(async () => {
+    await result.current.answer(first, '合同上写了两件');
+  });
+  story.title += '（更名）';
+  rerender({ basis: fingerprint() });
+  expect(result.current.answered).toMatchObject([
+    { id: first.id, fingerprint: initial },
+  ]);
+  story.provenance = 'simulation';
+  rerender({ basis: fingerprint() });
+  expect(result.current.pending).toMatchObject([
+    { id: first.id, fingerprint: expect.not.stringMatching(initial) },
+  ]);
+  delete story.provenance;
+  sign.values.quantity = 7;
+  rerender({ basis: fingerprint() });
+  expect(result.current.answered).toEqual([]);
+  expect(result.current.pending).toMatchObject([
+    { id: first.id, fingerprint: expect.not.stringMatching(initial) },
+  ]);
+  act(() => {
+    result.current.start(result.current.pending[0]!);
+  });
+  expect(result.current.previous?.text).toBe('合同上写了两件');
+  document.stories = [];
+  rerender({ basis: fingerprint() });
+  expect(result.current.pending).toMatchObject([
+    { id: first.id, unavailable: true },
+  ]);
 });
 
 it('reopens a material change without carrying forward a prior answer or deferral', async () => {
@@ -168,34 +246,6 @@ it('does not replace unreadable history when the user tries to record an answer'
   expect(localStorage.getItem(key)).toBe(truncated);
   expect(result.current.pending).toMatchObject([question]);
 });
-it('recommends only questions grounded in the selected story and its exact step occurrence', () => {
-  const step = {
-    storyId: 'purchase',
-    storyTitle: '采购',
-    entityId: 'request',
-    stepId: 'proof',
-    stepRef: 'purchase#proof',
-    sequence: 1,
-  };
-  const storyQuestion = { ...question, id: 'authored-step', steps: [step] };
-  const other = {
-    ...storyQuestion,
-    id: 'other',
-    steps: [{ ...step, storyId: 'other' }],
-  };
-  const focus = {
-    flowId: step.storyId,
-    stepRef: step.stepRef,
-    storySteps: new Set([step.stepRef]),
-    entityId: question.entityId,
-    storyOnly: true,
-  };
-  expect(
-    recommendBusinessQuestion([other, question, storyQuestion], focus),
-  ).toBe(storyQuestion);
-  expect(recommendBusinessQuestion([other, question], focus)).toBeUndefined();
-});
-
 it('preserves a paused review reminder across reopening without recording an answer or covering changed evidence', () => {
   const item = { id: 'assumption', fingerprint: 'v1' };
   const first = renderHook(() => useReviewReminders(root, model));

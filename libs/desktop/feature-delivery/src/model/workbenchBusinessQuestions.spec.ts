@@ -4,7 +4,8 @@ import {
   createRehearsablePaymentModel,
   issueScene,
 } from '@evidence/model-core/testing';
-import { createDomainGraph } from '@evidence/model-core';
+import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
+import { deriveSourceBusinessQuestions } from './sourceBusinessQuestions';
 import { liveDeliveryPreview } from '@evidence/desktop-testing/liveDelivery';
 import { modelHealthFindings } from './modelHealthFindings';
 import { deriveWorkbenchBusinessQuestions } from './workbenchBusinessQuestions';
@@ -61,6 +62,79 @@ it('keeps an unsigned trial as optional context, not a missing contract or discu
       label: expect.stringContaining('不要求签约'),
     },
   ]);
+});
+
+it('Q02/Q06 binds source ownership and renewed questions to the exact step, rule and object', () => {
+  const document = createRehearsablePaymentModel();
+  const story = document.stories[0]!;
+  const [step, request] = issueScene(story).steps;
+  const field = 'total_minor_units';
+  const ruleId = 'rule.contract-total';
+  step!.expect = { [field]: 100 };
+  const target = { storyId: story.id, stepId: step!.id };
+  document.assumptions = [
+    {
+      type: 'assumption',
+      id: 'price',
+      category: 'pricing_and_derivation',
+      status: 'ai_assumed',
+      impact: 'high',
+      summary: '核对单价',
+      rationale: '样例尚未确定单价',
+      currentChoice: '按固定单价',
+      alternatives: [],
+      targetRefs: [
+        target,
+        { storyId: story.id, stepId: request!.id, ruleIds: [ruleId] },
+      ],
+    },
+  ];
+  const questions = () => {
+    const graph = createDomainGraph(document);
+    const base = {
+      id: 'total',
+      label: '核对总价',
+      blocking: true,
+      entityId: step!.objectRef,
+      story: {
+        flowId: story.id,
+        sequence: step!.sequence,
+        stepId: step!.id,
+        stepRef: `${story.id}#${step!.id}`,
+        fieldName: field,
+      },
+    };
+    return deriveSourceBusinessQuestions(graph, resolveStoryTraces(document), [
+      { ...base, gapKind: 'rule_failure', ruleId },
+      { ...base, gapKind: 'missing_required_input' },
+    ]);
+  };
+  const [original] = questions();
+  expect(original?.source).toMatchObject({ duplicates: [], expected: 100 });
+  document.assumptions[0]!.targetRefs = [{ ...target, ruleIds: [ruleId] }];
+  const [owned, missingInput] = questions();
+  expect(owned!.source?.duplicates).toHaveLength(1);
+  expect(missingInput!.source?.duplicates).toEqual([]);
+  step!.expect[field] = 200;
+  const [changed] = questions();
+  expect(changed).toMatchObject({
+    id: original!.id,
+    fingerprint: expect.not.stringMatching(original!.fingerprint),
+    source: { expected: 200 },
+  });
+  story.provenance = 'simulation';
+  expect(questions()[0]?.fingerprint).not.toBe(changed!.fingerprint);
+  const old = document.entities.find(({ id }) => id === step!.objectRef)!;
+  const replacement = {
+    ...old,
+    id: 'new-contract',
+    key: 'contract.replacement',
+  };
+  document.entities.push(replacement);
+  step!.objectRef = replacement.id;
+  const [replaced] = questions();
+  expect(replaced?.entityId).toBe(replacement.id);
+  expect(replaced?.id).not.toBe(changed!.id);
 });
 
 it('EX12 keeps actual rehearsal inputs in preflight with their exact step and field, not in discussions', () => {

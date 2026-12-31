@@ -12,7 +12,12 @@ type ReviewQuestion = {
   item: Pick<
     BusinessQuestion,
     'id' | 'fingerprint' | 'question' | 'title' | 'entityLabel' | 'contextLabel'
-  > & { kind?: 'derived' | 'clue'; unavailable?: boolean };
+  > & {
+    kind?: 'derived' | 'clue';
+    unavailable?: boolean;
+    historical?: boolean;
+    source?: object;
+  };
   status: 'pending' | 'later' | 'answered';
 };
 
@@ -398,8 +403,9 @@ export function StoryReviewList({
                           {
                             pending: '待讨论',
                             later: '稍后讨论',
-                            answered:
-                              item.kind === 'clue'
+                            answered: item.historical
+                              ? '已回答 · 历史记录'
+                              : item.kind === 'clue' || item.source
                                 ? '已回答 · 尚未核对'
                                 : '已回答 · 异常仍待处理',
                           }[status]

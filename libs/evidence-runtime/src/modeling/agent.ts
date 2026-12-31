@@ -1,4 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import {
+  discoveryKey,
+  selectDiscovery,
+  type DiscoveryCandidate,
+} from '@evidence/model-core';
 import type {
   PiModelingGenerationResult,
   PiModelingRunner,
@@ -16,6 +21,7 @@ import {
   type ModelingBase,
   type ModelingExecuteResponse,
   type ModelingRequest,
+  type ModelingRef,
 } from '@evidence/protocol/modeling';
 import { digestBytes, digestCanonicalJson } from '@evidence/schema';
 import {
@@ -29,6 +35,7 @@ import {
   type ModelingTaskInput,
   type ModelingTaskRecord,
 } from './agentTurnPreparation.js';
+import { selectRequiredFact } from './requiredFact.js';
 import {
   discussionRequest,
   draftPatternHints,
@@ -445,6 +452,7 @@ export function createModelingTask({
       let currentFocus: unknown;
       const relatedResults: object[] = [];
       let nextSlice: object | undefined;
+      let existingReview: { ref: ModelingRef; summary: string } | undefined;
       const noteObstacle = (reason: ReadObstacle) => {
         obstacle = batchObstacle = reason;
       };
@@ -489,6 +497,17 @@ export function createModelingTask({
         : focus?.kind === 'context'
           ? ['label', 'kind']
           : undefined;
+      const stopped =
+        /^(?:请)?(?:停止|先不讨论|暂时不讨论|不用再问|不再追问|到这里为止)[。！!\s]*$/u.test(
+          text.trim(),
+        );
+      if (stopped) {
+        activeRecord.unresolved = [];
+        return {
+          status: 'completed',
+          answer: { answer: '这轮先到这里。', citations: [], unresolved: [] },
+        };
+      }
       const focusedField =
         !!input.review &&
         mode === 'R' &&
@@ -561,10 +580,171 @@ export function createModelingTask({
                 relatedResults.push({ evidence: derived.evidence, ...source });
             }
           }
-          if (response.data.nextCursor)
-            nextSlice = { ...query, cursor: response.data.nextCursor };
+          let cursor = response.data.nextCursor;
+          if (mode === 'R' && (input.business || focusedField)) {
+            const visited = new Set<string>();
+            const lineage: DiscoveryCandidate<{
+              view: 'sources';
+              ref: ModelingRef;
+              fields?: string[];
+              depth: number;
+              limit: number;
+              cursor?: string;
+            }>[] = [];
+            const queueSources = (items: readonly IssuedModelingSource[]) => {
+              if (!fields?.length) return;
+              for (const { origin, declaration } of items) {
+                const source = origin?.valueSource;
+                const inputs =
+                  source?.kind === 'derivation'
+                    ? source.inputs
+                    : source?.kind === 'reference'
+                      ? [source]
+                      : [];
+                for (const input of [
+                  ...inputs,
+                  ...(declaration
+                    ? [{ ref: declaration.rule, field: 'expression' }]
+                    : []),
+                ]) {
+                  const id = discoveryKey(
+                    input.ref.kind,
+                    input.ref.id,
+                    input.field,
+                  );
+                  if (
+                    visited.has(id) ||
+                    lineage.some((candidate) => candidate.id === id)
+                  )
+                    continue;
+                  lineage.push({
+                    id,
+                    fingerprint: id,
+                    action: 'inspect',
+                    impact: 'high',
+                    reason: '沿当前字段的引用核对依据。',
+                    evidenceRefs: [input.ref.id],
+                    target: {
+                      view: 'sources',
+                      ref: input.ref,
+                      fields: [input.field],
+                      depth: 0,
+                      limit: 1,
+                    },
+                  });
+                }
+              }
+            };
+            queueSources(slice);
+            while (cursor || lineage.length) {
+              const page: (typeof lineage)[number] | undefined = cursor
+                ? {
+                    id: discoveryKey(focus.id, cursor),
+                    fingerprint: cursor,
+                    action: 'inspect',
+                    impact: 'required',
+                    reason: '查完当前目标的来源，再判断是否需要询问。',
+                    evidenceRefs: [focus.id],
+                    target: { ...query, view: 'sources', cursor },
+                  }
+                : undefined;
+              const nextAction = selectDiscovery(
+                page ? [page, ...lineage] : lineage,
+                { intent: 'answer' },
+              );
+              if (!nextAction) break;
+              if (visited.has(nextAction.id))
+                return { status: 'paused', reason: 'no_new_evidence' };
+              if (!page && visited.size >= 24) break;
+              visited.add(nextAction.id);
+              const index = lineage.indexOf(nextAction);
+              if (index >= 0) lineage.splice(index, 1);
+              signal.throwIfAborted();
+              if (!isAuthorized())
+                return { status: 'failed', reason: 'permission' };
+              const next = ModelingInspectResponseSchema.parse(
+                await port.call('inspect', nextAction.target, signal),
+              );
+              if (
+                next.status === 'stale' ||
+                (next.status === 'ok' &&
+                  !sameModelingBase(next.base, state.base))
+              )
+                return { status: 'paused', reason: 'stale' };
+              if (next.status !== 'ok' || next.data.view !== 'sources') {
+                if (nextAction === page)
+                  return { status: 'paused', reason: 'read_failed' };
+                continue;
+              }
+              const sources = citations.collect(next.base, next.data.items);
+              if (nextAction === page) {
+                cursor = next.data.nextCursor;
+                slice.push(...sources);
+              } else relatedResults.push(...sources);
+              queueSources(sources);
+            }
+          }
+          if (cursor) nextSlice = { ...query, cursor };
         } else if (response.status === 'stale')
           return { status: 'paused', reason: 'stale' };
+      }
+      if (
+        mode === 'R' &&
+        input.business &&
+        focus?.kind === 'step' &&
+        !input.review
+      ) {
+        const impactQuery = {
+          view: 'impact',
+          ref: focus,
+          limit: MODELING_INSPECT_MAX_LIMIT,
+        };
+        let cursor: string | undefined;
+        const seen = new Set<string>();
+        const alternatives: DiscoveryCandidate<{
+          ref: ModelingRef;
+          summary: string;
+        }>[] = [];
+        do {
+          signal.throwIfAborted();
+          if (!isAuthorized())
+            return { status: 'failed', reason: 'permission' };
+          const response = ModelingInspectResponseSchema.parse(
+            await port.call('inspect', { ...impactQuery, cursor }, signal),
+          );
+          if (
+            response.status === 'stale' ||
+            (response.status === 'ok' &&
+              !sameModelingBase(response.base, boundBase))
+          )
+            return { status: 'paused', reason: 'stale' };
+          if (response.status !== 'ok' || response.data.view !== 'impact')
+            break;
+          for (const item of response.data.items) {
+            if (item.ref.kind !== 'dispute' && item.ref.kind !== 'assumption')
+              continue;
+            if (
+              item.ref.kind === 'assumption' &&
+              !state.data.pending.some(({ ref }) =>
+                sameModelingRef(ref, item.ref),
+              )
+            )
+              continue;
+            alternatives.push({
+              id: item.ref.id,
+              fingerprint: item.ref.id,
+              action: 'review',
+              impact: item.ref.kind === 'dispute' ? 'high' : 'located',
+              reason: item.summary,
+              evidenceRefs: [focus.id],
+              target: item,
+            });
+          }
+          cursor = response.data.nextCursor;
+          if (cursor && seen.has(cursor)) break;
+          if (cursor) seen.add(cursor);
+        } while (cursor && seen.size < 8);
+        existingReview = selectDiscovery(alternatives)?.target;
       }
       const canWrite = offered.has('execute');
       const target = canWrite ? input.readDraftTarget?.(boundBase) : undefined;
@@ -660,6 +840,7 @@ export function createModelingTask({
           currentSlice: slice,
           currentFocus,
           nextSlice,
+          ...(existingReview && { existingReview }),
           ...(carriedSources.length > 0 && { carriedSources }),
           ...(relatedResults.length > 0 && { relatedResults }),
           operationId: canWrite ? randomUUID() : undefined,
@@ -1054,7 +1235,11 @@ export function createModelingTask({
                   program,
                 };
                 if (operation.status === 'needs_facts') {
-                  activeRecord.unresolved = operation.questions.slice(0, 10);
+                  const required = selectRequiredFact(
+                    operation.questions,
+                    operation.editId,
+                  );
+                  activeRecord.unresolved = required ? [required] : [];
                   pause = 'needs_facts';
                 } else if (operation.repairBlocked) pause = 'repair_stalled';
               } else if (operation.status === 'needs_approval') {
@@ -1318,20 +1503,8 @@ export function createModelingTask({
           canSuggestStoryChange && !answer.unresolved.length
             ? answer.intent
             : undefined;
-        if (input.business && answer.unresolved.length > 1) {
-          return {
-            status: 'invalid_answer',
-            reason: 'shape',
-            answer: {
-              answer: answer.unresolved[0] ?? answer.answer,
-              citations: [],
-              unresolved: answer.unresolved.slice(0, 1),
-              ...(answer.candidates?.length && {
-                candidates: answer.candidates,
-              }),
-            },
-          };
-        }
+        if (input.business && answer.unresolved.length > 1)
+          return { status: 'invalid_answer', reason: 'shape' };
         const supported =
           input.review?.context.review.kind === 'assumption' ||
           (input.review && pause === 'needs_approval') ||

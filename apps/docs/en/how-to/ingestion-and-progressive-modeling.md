@@ -44,7 +44,11 @@ Select the step in **故事导航** and choose **这里不对**. For reused text
 
 ### Handle open business questions
 
-Choose a question under **收件箱 → 待讨论** (Inbox → Business questions) in the navigator. Select **回答** (Answer), enter the business answer and select **记录回答** (Record Answer). Use **查看回答** (View Answer) to read it again. If you aren't ready, use **稍后讨论** (Defer) and return with **继续回答** (Resume). **向 AI 核对** (Check with AI) is read-only and stays on the same gap or object. Answers and deferrals are local to the workspace and apply only while the gap is unchanged. They don't change the model or evidence, approve a proposal or clear a model-check blocker.
+The inbox and **接下来可以核对** (Next to check) share one recommendation. Use **定位依据** (Locate evidence) or **向 AI 核对** (Check with AI) to check the same occurrence. Review an existing dispute under **待确认** (Pending review) instead of opening a second discussion. A follow-up from AI stays in the conversation unless you choose **保留为业务线索** (Keep as a business clue).
+
+Under **收件箱 → 待讨论** (Inbox → Business questions), choose **回答** (Answer). A suggested reply only fills the text box. Use **记录回答** (Record answer), **查看回答** (View answer) or **稍后讨论** (Defer). Record what is unknown, undecided, disputed or specific to this occurrence without changing the model or clearing a delivery blocker. Recheck if the evidence changes; recorded answers remain available when the original target is gone.
+
+Use **按此修订** (Revise) only when you want a model edit. Check the selected occurrence, scope and version first. Fulfillment exceptions, simulated fields and derivation rules have distinct review scopes; an unbound clue is not a fulfillment exception. The answer is stored locally before the edit request. Protected edits still require approval, and a save does not mean the original issue passed recheck.
 
 ## Choose a task and its permissions
 

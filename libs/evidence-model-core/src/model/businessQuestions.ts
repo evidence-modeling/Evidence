@@ -12,7 +12,37 @@ import {
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import type { DomainGraph } from './graph.js';
 import { inspectModelHealth } from './modelHealth.js';
-import type { RequestException } from './requestExceptions.js';
+import {
+  requestExceptions,
+  type RequestException,
+} from './requestExceptions.js';
+
+/** Confirm a remedy for the original condition, not merely removal of its finding. */
+export function coveredFulfillmentException(
+  graph: DomainGraph,
+  requestId: string,
+  original: RequestException,
+): boolean {
+  const pair = graph.fulfillmentPair(requestId);
+  if (!pair || original.kind === 'trigger') return false;
+  const inferred =
+    original.kind === 'amount' ||
+    original.kind === 'quantity' ||
+    original.kind === 'acceptance';
+  return requestExceptions(graph, pair).some(
+    ({ missing, exception }) =>
+      !missing &&
+      (exception.kind === original.kind ||
+        (inferred && exception.kind === 'breach')) &&
+      (!original.ruleId || inferred || exception.ruleId === original.ruleId) &&
+      original.fields.every(({ entityRef, attribute }) =>
+        exception.fields.some(
+          (field) =>
+            field.entityRef === entityRef && field.attribute === attribute,
+        ),
+      ),
+  );
+}
 
 type BusinessQuestionCode =
   | 'unhedged_breach_chain'
@@ -280,12 +310,5 @@ export function deriveBusinessQuestions(
       legacyFingerprint,
     });
   }
-  const priority = {
-    unhedged_breach_chain: 0,
-    dead_end_request: 1,
-    missing_breach_rule: 2,
-  };
-  return questions.sort(
-    (a, b) => priority[a.code] - priority[b.code] || compareText(a.id, b.id),
-  );
+  return questions;
 }

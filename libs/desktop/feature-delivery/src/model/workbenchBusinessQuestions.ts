@@ -6,6 +6,13 @@ import {
 
 export type WorkbenchBusinessQuestion = Omit<BusinessQuestion, 'code'> & {
   shortQuestion: string;
+  source?: {
+    gapKind: string;
+    expected?: unknown;
+    field?: string;
+    ruleId?: string;
+    duplicates: readonly string[];
+  };
 };
 
 export function deriveWorkbenchBusinessQuestions(

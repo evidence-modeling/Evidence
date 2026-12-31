@@ -30,6 +30,63 @@ const old = [
   { id: 'other', fingerprint: 'active', decision: 'later' },
 ];
 
+it('retains changed discovery evidence without reusing the old answer', () => {
+  const host = localDiscussions(directory);
+  const target = {
+    kind: 'call',
+    storyId: 'repair',
+    stepRef: 'right#sign',
+    entityId: 'contract',
+    fieldKey: 'amount',
+  } as const;
+  const retain = (base: number, fingerprint: string) =>
+    host.process(origin, model, {
+      kind: 'retain',
+      base,
+      clue: { ...intakeClue('这一笔按什么金额？'), target, fingerprint },
+    }).snapshot;
+  const first = retain(0, 'discovery:original');
+  const answer = host.process(origin, model, {
+    kind: 'record',
+    base: first.revision,
+    entry: {
+      id: first.selected!,
+      fingerprint: 'discovery:original',
+      decision: 'answered',
+      text: '从这一笔合同核对',
+    },
+  }).snapshot;
+  expect(retain(answer.revision, 'discovery:original')).toEqual(answer);
+  const changed = retain(answer.revision, 'discovery:changed');
+  expect(changed.selected).toBe(first.selected);
+  expect(changed.clues).toHaveLength(1);
+  expect(changed.decisions).toMatchObject([
+    { id: first.selected, text: '从这一笔合同核对' },
+  ]);
+  const rechecked = host.process(origin, model, {
+    kind: 'record',
+    base: changed.revision,
+    entry: {
+      id: first.selected!,
+      fingerprint: 'discovery:changed',
+      decision: 'answered',
+      text: '已核对新凭证',
+    },
+  }).snapshot;
+  expect(rechecked.decisions).toMatchObject([
+    {
+      id: first.selected,
+      fingerprint: 'discovery:original',
+      text: '从这一笔合同核对',
+    },
+    {
+      id: first.selected,
+      fingerprint: 'discovery:changed',
+      text: '已核对新凭证',
+    },
+  ]);
+});
+
 it('resumes an interrupted migration without duplicating answers; exports old format and preserves new clues separately', () => {
   const host = localDiscussions(directory);
   const legacy = JSON.stringify(old);

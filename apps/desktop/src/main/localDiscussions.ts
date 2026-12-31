@@ -17,11 +17,20 @@ const legacyEntry = identity.extend({
   decision: z.enum(['answered', 'later']),
   text: z.string().optional(),
 });
+const subject = z.strictObject({
+  title: z.string(),
+  question: z.string(),
+  entityId: z.string(),
+  flowId: z.string().optional(),
+  stepRef: z.string().optional(),
+  fieldKey: z.string().optional(),
+});
 const decision = legacyEntry.extend({
   at: z.iso.datetime().optional(),
   speaker: z.string().optional(),
+  subject: subject.optional(),
   meaning: z
-    .enum(['investigate', 'undecided', 'conflict', 'proposal'])
+    .enum(['investigate', 'undecided', 'conflict', 'instance', 'proposal'])
     .optional(),
 });
 const revision = z.number().int().nonnegative();
@@ -42,6 +51,8 @@ const target = z.discriminatedUnion('kind', [
     storyId: z.string().min(1),
     stepRef: z.string().optional(),
     instancePath: z.array(z.string()).optional(),
+    fieldKey: z.string().optional(),
+    entityId: z.string().optional(),
   }),
 ]);
 const clueInput = z.strictObject({
@@ -75,7 +86,10 @@ const command = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('record'),
     base: revision,
-    entry: legacyEntry.extend({ meaning: decision.shape.meaning }),
+    entry: legacyEntry.extend({
+      meaning: decision.shape.meaning,
+      subject: decision.shape.subject,
+    }),
   }),
   z.strictObject({
     kind: z.literal('retain'),
@@ -225,13 +239,21 @@ export function localDiscussions(userData: string) {
             return { snapshot: current };
           const { entry } = operation;
           const item = current.clues.find(({ id }) => id === entry.id);
-          if (item && item.fingerprint !== entry.fingerprint)
+          if (
+            item &&
+            item.fingerprint !== entry.fingerprint &&
+            !(
+              item.fingerprint.startsWith('discovery:') &&
+              entry.fingerprint.startsWith('discovery:')
+            )
+          )
             return { snapshot: current, stale: true };
           const followUp =
             item &&
             entry.decision === 'answered' &&
             !entry.meaning &&
             !item.followUp &&
+            !item.fingerprint.startsWith('discovery:') &&
             entry.text
               ? nextIntakeQuestion(item, entry.text)
               : undefined;
@@ -258,6 +280,8 @@ export function localDiscussions(userData: string) {
             (item) =>
               item.origin === clue.origin &&
               item.quote === clue.quote &&
+              item.fingerprint.startsWith('discovery:') ===
+                clue.fingerprint.startsWith('discovery:') &&
               JSON.stringify(item.material) === JSON.stringify(clue.material) &&
               JSON.stringify(item.target) === JSON.stringify(clue.target),
           );

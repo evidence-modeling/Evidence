@@ -9,11 +9,13 @@ import {
 } from '@evidence/desktop-ui-kit';
 import type { DiscussionItem } from './useBusinessDiscussions';
 import type { DiscussionDecision } from '@evidence/desktop-contracts/discussions';
+import { answerMeaning, permitsRevision } from './discussionAnswer';
 
 const meanings = {
   investigate: '待查',
   undecided: '尚未决定',
   conflict: '双方说法冲突',
+  instance: '仅这笔例外',
   proposal: '提出做法',
 } as const;
 
@@ -31,6 +33,7 @@ export function BusinessQuestionDialog({
   onDefer,
   onLocate,
   onFollowUp,
+  canRevise,
   onConfigureAi,
   onExitToConversation,
   onClose,
@@ -50,7 +53,12 @@ export function BusinessQuestionDialog({
   ) => Promise<boolean>;
   onDefer: () => Promise<boolean>;
   onLocate: () => boolean;
-  onFollowUp?: (text: string, mode: 'R' | 'W') => Promise<boolean>;
+  onFollowUp?: (
+    text: string,
+    mode: 'R' | 'W',
+    meaning?: DiscussionDecision['meaning'],
+  ) => Promise<boolean>;
+  canRevise?: boolean;
   onConfigureAi?: () => void;
   onExitToConversation: () => void;
   onClose: (restore?: boolean) => void;
@@ -64,17 +72,31 @@ export function BusinessQuestionDialog({
   const [saving, setSaving] = useState(false);
   const [meaning, setMeaning] = useState(initialMeaning);
   const clue = item.kind === 'clue' ? item : undefined;
+  const inferredMeaning = answerMeaning(answer);
+  const recordedMeaning = meaning ?? inferredMeaning;
+  const isolated =
+    item.kind === 'derived' && !!item.source && !item.source.ruleId;
+  const mayRevise =
+    canRevise &&
+    permitsRevision(inferredMeaning, isolated) &&
+    permitsRevision(recordedMeaning, isolated);
   const followUp = async (mode: 'R' | 'W') => {
-    if (sending.current || blocked || followUpUnavailable || !onFollowUp)
+    if (
+      sending.current ||
+      blocked ||
+      followUpUnavailable ||
+      !onFollowUp ||
+      (mode === 'W' && !mayRevise)
+    )
       return;
     sending.current = true;
     setSaving(true);
-    if (!(await onFollowUp(answer, mode))) {
+    if (!(await onFollowUp(answer, mode, recordedMeaning))) {
       sending.current = false;
       setSaving(false);
       setError(
         mode === 'W'
-          ? '未能发起修订。请检查本地记录和 AI 任务，定位到这条请求后重试。'
+          ? '未能发起修订。请核对本地记录、当前选区和 AI 任务后重试。'
           : '未能发起核对。请处理当前 AI 任务后重试。',
       );
       return;
@@ -131,15 +153,7 @@ export function BusinessQuestionDialog({
           }
           sending.current = true;
           setSaving(true);
-          const recorded = await onRecord(
-            answer,
-            clue
-              ? (meaning ??
-                  (/不知道|不清楚|待查/u.test(answer)
-                    ? 'investigate'
-                    : undefined))
-              : undefined,
-          );
+          const recorded = await onRecord(answer, recordedMeaning);
           sending.current = false;
           setSaving(false);
           if (!recorded) {
@@ -155,7 +169,7 @@ export function BusinessQuestionDialog({
             {decision === 'answered'
               ? clue
                 ? '已回答 · 尚未核对'
-                : '已回答 · 异常仍待处理'
+                : `已回答 · ${recordedMeaning ? meanings[recordedMeaning] : item.kind === 'derived' && item.source ? '尚未核对' : '异常仍待处理'}`
               : decision === 'later'
                 ? '稍后讨论'
                 : previous
@@ -180,6 +194,13 @@ export function BusinessQuestionDialog({
               )
             )}
           </div>
+        )}
+        {item.kind === 'derived' && (item.unavailable || item.historical) && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {item.unavailable
+              ? '原对象已不存在或已失效，历史回答仍保留。'
+              : '原问题不在当前检查结果中。历史回答不等于复核通过。'}
+          </p>
         )}
         {history.some(({ text }) => text) && (
           <details className="text-xs text-muted-foreground">
@@ -225,8 +246,10 @@ export function BusinessQuestionDialog({
           </label>
           <p id={`${id}-hint`} className="text-xs text-muted-foreground">
             记录回答只保存在本地，不改模型。
+            {onFollowUp && ' 向 AI 核对只读。'}
             {onFollowUp &&
-              '向 AI 核对只读。按此修订会先记录回答，再发送问题和回答给 AI 编辑模型。受保护的修改仍需批准，保存后重新检查。'}
+              canRevise &&
+              ' 按此修订会先记录回答，再在指定范围内发起编辑。受保护的修改仍需批准。'}
           </p>
           <Textarea
             ref={field}
@@ -245,29 +268,27 @@ export function BusinessQuestionDialog({
             }}
           />
         </div>
-        {clue && (
-          <div className="flex items-center gap-2 text-xs">
-            <label htmlFor={`${id}-meaning`}>回答性质</label>
-            <SelectField
-              id={`${id}-meaning`}
-              value={meaning ?? 'unclassified'}
-              onValueChange={(value) =>
-                setMeaning(
-                  value === 'unclassified'
-                    ? undefined
-                    : (value as keyof typeof meanings),
-                )
-              }
-            >
-              <SelectItem value="unclassified">未分类</SelectItem>
-              {Object.entries(meanings).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectField>
-          </div>
-        )}
+        <div className="flex items-center gap-2 text-xs">
+          <label htmlFor={`${id}-meaning`}>回答性质</label>
+          <SelectField
+            id={`${id}-meaning`}
+            value={recordedMeaning ?? 'unclassified'}
+            onValueChange={(value) =>
+              setMeaning(
+                value === 'unclassified'
+                  ? undefined
+                  : (value as keyof typeof meanings),
+              )
+            }
+          >
+            <SelectItem value="unclassified">未分类</SelectItem>
+            {Object.entries(meanings).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectField>
+        </div>
         {conflict && (
           <p role="status" className="text-xs text-warning">
             另一窗口已更新此问题，未覆盖现有记录。请关闭后重新打开以查看最新内容。
@@ -277,15 +298,15 @@ export function BusinessQuestionDialog({
           <Button type="submit" size="sm" disabled={blocked || saving}>
             记录回答
           </Button>
-          {onFollowUp && (
+          {onFollowUp && canRevise && (
             <Button
               type="submit"
               value="revise"
               size="sm"
               variant="outline"
-              disabled={blocked || !!followUpUnavailable}
+              disabled={blocked || !!followUpUnavailable || !mayRevise}
             >
-              按此修订
+              {clue?.target.kind === 'project' ? '起草首稿' : '按此修订'}
             </Button>
           )}
           {(decision === undefined || (clue && decision === 'answered')) && (
@@ -314,7 +335,11 @@ export function BusinessQuestionDialog({
             variant="ghost"
             size="sm"
             disabled={blocked || saving}
-            hidden={clue?.target.kind === 'project' || clue?.unavailable}
+            hidden={
+              clue?.target.kind === 'project' ||
+              item.unavailable ||
+              (item.kind === 'derived' && item.historical)
+            }
             onClick={() => {
               if (onLocate()) onClose(false);
             }}

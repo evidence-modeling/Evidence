@@ -34,6 +34,7 @@ import {
   type EvolutionReviewContext,
 } from './evolution.js';
 
+import type { ReviewFulfillmentScope } from './reviewFulfillment.js';
 type Target = ModelingWorkbenchReview['target'];
 type Choice = { revision: number; assumptionId: string; choice: string };
 export type ReviewEngineeringScope = {
@@ -147,6 +148,7 @@ export function resolveReviewContext(
   comments?: ReviewCommentScope;
   dispute?: ReviewDisputeScope;
   engineering?: ReviewEngineeringScope;
+  fulfillment?: ReviewFulfillmentScope;
   evolution?: EvolutionReviewContext;
   focusSelection?: ModelingWorkbenchSelection;
   focusField?: string;
@@ -264,6 +266,7 @@ export function resolveReviewContext(
   let comments: ReviewCommentScope | undefined;
   let dispute: ReviewDisputeScope | undefined;
   let engineering: ReviewEngineeringScope | undefined;
+  let fulfillment: ReviewFulfillmentScope | undefined;
   let evolution: EvolutionReviewContext | undefined;
   const canWrite = mode === 'W' && trustedUserInput === true;
   let intent: ReviewPromptContext['intent'] = 'discussion';
@@ -688,6 +691,11 @@ export function resolveReviewContext(
         ({ id, targetNodeId }) => id === target.id && onlyObject(targetNodeId),
       );
       if (health) {
+        if (canWrite && health.exception)
+          fulfillment = {
+            requestId: health.targetNodeId,
+            exception: health.exception,
+          };
         if (selected && selected.entityId !== health.targetNodeId)
           unavailable();
         if (
@@ -771,6 +779,7 @@ export function resolveReviewContext(
     comments,
     dispute,
     engineering,
+    fulfillment,
     evolution,
     focusSelection,
     focusField,

@@ -91,20 +91,13 @@ it('keeps general answers compatible while Business turns reject multiple unreso
       dispose: async () => undefined,
     },
   });
-  await expect(
-    task.run({
-      turnId: 'business-gap-cardinality',
-      text: '请核对付款信息。',
-      business: true,
-    }),
-  ).resolves.toMatchObject({
-    status: 'invalid_answer',
-    reason: 'shape',
-    answer: {
-      answer: '缺付款日期',
-      unresolved: ['缺付款日期'],
-    },
+  const result = await task.run({
+    turnId: 'business-gap-cardinality',
+    text: '请核对付款信息。',
+    business: true,
   });
+  expect(result).toMatchObject({ status: 'invalid_answer', reason: 'shape' });
+  expect(result).not.toHaveProperty('answer');
 });
 import {
   createWorkbenchPromptFactory,
@@ -698,9 +691,17 @@ it.each([
       ).not.toContain('execute');
       const { currentSlice, nextSlice, carriedSources } = taskInput(request);
       expect(carriedSources).toBeUndefined();
-      if (!stepRef)
-        expect(nextSlice).toMatchObject({ view: 'sources', ref: focus.ref });
+      expect(nextSlice).toBeUndefined();
       const sources: IssuedModelingSource[] = currentSlice;
+      if (!stepRef)
+        expect(sources.slice(12).some(({ declaration }) => declaration)).toBe(
+          true,
+        );
+      expect(
+        sources.some(
+          ({ declaration }) => declaration?.title === '无关联同价配件',
+        ),
+      ).toBe(false);
       const reference = sources.find(({ declaration }) => declaration);
       const transaction = sources.find(
         ({ field }) =>
@@ -729,10 +730,23 @@ it.each([
       turnId: randomUUID(),
       focus,
       text: '这段业务中有哪些模型约定，哪些只是演练？',
+      business: true,
     });
     if (result.status !== 'completed') throw Error(JSON.stringify(result));
     expect(result.answer.answer).toMatch(/模型标价是 [¥￥]2\.00/);
     expect(result.answer.answer).toContain('200（模拟样例）');
+    expect(
+      await task.run({
+        turnId: randomUUID(),
+        focus,
+        text: '暂时不讨论。',
+        business: true,
+        followPrevious: true,
+      }),
+    ).toMatchObject({
+      status: 'completed',
+      answer: { answer: '这轮先到这里。', unresolved: [] },
+    });
     expect(await workspaceFingerprint(root)).toEqual(before);
 
     const query = { view: 'sources', ref: focus.ref, depth: 0, limit: 5 };

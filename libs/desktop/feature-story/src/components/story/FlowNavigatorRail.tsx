@@ -85,6 +85,7 @@ type FlowNavigatorRailProps = {
     'disclosure'
   >;
   activeTriageItem?: Pick<TriageItem, 'kind' | 'id'>;
+  recommendedTriageItem?: Pick<TriageItem, 'kind' | 'id'>;
   activeStep?: number | null;
   onSelectTriageItem?: (item: TriageItem) => void;
   selectedStoryId: string | null;
@@ -127,6 +128,7 @@ export function FlowNavigatorRail({
   triageControls,
   discussions,
   activeTriageItem,
+  recommendedTriageItem,
   activeStep,
   onSelectTriageItem,
   ...controls
@@ -462,6 +464,7 @@ export function FlowNavigatorRail({
                 onSelect={onSelectTriageItem}
                 disclosure={disclosure}
                 activeItem={activeTriageItem ?? location?.item}
+                recommendedItem={recommendedTriageItem}
                 controls={triageControls}
                 onAskStep={onAskStep}
               />

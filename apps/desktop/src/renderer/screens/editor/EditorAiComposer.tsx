@@ -311,6 +311,7 @@ export const EditorAiComposer = ({
   intakeAction,
   prepareIntake,
   intakeReady = true,
+  retainQuestion,
   selectedSource,
   onSourceText,
   renderStage,
@@ -336,6 +337,11 @@ export const EditorAiComposer = ({
     { text: string; mode: Mode; context?: ReviewPromptRequest } | undefined
   >;
   intakeReady?: boolean;
+  retainQuestion?: (
+    question: string,
+    selection: ConversationScope['selection'],
+    field: string | undefined,
+  ) => Promise<boolean>;
   selectedSource?: string;
   onSourceText?: (text: string) => void;
   renderStage?: RenderStage;
@@ -872,6 +878,35 @@ export const EditorAiComposer = ({
                                   }
                                 />
                               )}
+                              {!historyVisible &&
+                                retainQuestion &&
+                                chat.task?.mode === 'R' &&
+                                !chat.task.context &&
+                                !chat.active?.blocked &&
+                                chat.canContinue &&
+                                chat.active?.finished?.unresolved?.length ===
+                                  1 && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    onClick={async () => {
+                                      const question =
+                                        chat.active?.finished?.unresolved?.[0];
+                                      if (
+                                        question &&
+                                        (await retainQuestion(
+                                          question,
+                                          chat.task?.selection,
+                                          chat.task?.sourceField,
+                                        ))
+                                      )
+                                        toast.success('已保留到本机收件箱。');
+                                    }}
+                                  >
+                                    保留为业务线索
+                                  </Button>
+                                )}
                               {historyVisible && history.loading && (
                                 <p className="text-xs text-muted-foreground">
                                   正在读取历史会话…
