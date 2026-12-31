@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { assertSameCamera, stableCamera } from './workbench-camera.mjs';
 import {
   copyFixture,
   treeDigest,
@@ -256,7 +257,8 @@ export async function checkDraft(dashboard, context) {
 }
 
 async function lensGeometry(review) {
-  return review.locator('[data-story-scroll]').evaluate(async (scroller) => {
+  const scroll = review.locator('[data-story-scroll]');
+  const geometry = await scroll.evaluate(async (scroller) => {
     await document.fonts.ready;
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
@@ -265,8 +267,6 @@ async function lensGeometry(review) {
     const port = scroller.getBoundingClientRect();
     return {
       top: port.top,
-      camera: document.querySelector('#workbench-canvas .react-flow__viewport')
-        ?.style.transform,
       scroll: scroller.scrollTop,
       headings: rows.map((row) => {
         const heading = row.querySelector('[data-story-step-toggle]');
@@ -283,9 +283,19 @@ async function lensGeometry(review) {
       )?.dataset.storyField,
     };
   });
+  // The companion canvas is mounted only after it has been opened once.
+  const page = review.page();
+  if (await page.locator('#workbench-canvas .react-flow__viewport').count())
+    geometry.camera = await stableCamera(page);
+  return geometry;
 }
 
 function assertLensGeometry(before, after, engineering, context) {
+  const evidence = JSON.stringify({ ...context, before, after });
+  const { camera: initial, ...previous } = before;
+  const { camera: current, ...next } = after;
+  if (initial && current) assertSameCamera(current, initial, evidence);
+  else assert.equal(current, initial, evidence);
   const relative = ({ top: _portTop, headings, ...rest }) => ({
     ...rest,
     headings: headings.map(({ top, ...heading }, i) => ({
@@ -297,9 +307,9 @@ function assertLensGeometry(before, after, engineering, context) {
     })),
   });
   assert.deepEqual(
-    engineering ? relative(after) : after,
-    engineering ? relative(before) : before,
-    JSON.stringify({ ...context, before, after }),
+    engineering ? relative(next) : next,
+    engineering ? relative(previous) : previous,
+    evidence,
   );
 }
 
@@ -660,23 +670,19 @@ export async function checkDirectOrder(editor, context, temp) {
         JSON.stringify({ width, area, rect }),
       );
     }
-    const camera = () =>
-      canvas
-        .locator('.react-flow__viewport')
-        .evaluate((el) => el.style.transform);
-    const initialCamera = await camera();
+    const initialCamera = await stableCamera(page);
     await snapshot(page, `direct-${width}`);
     await enterEngineering(page);
     await review
       .locator('[data-story-lens="engineering"]:not([inert])')
       .waitFor();
     assertLensGeometry(initial, await lensGeometry(review), true, { width });
-    assert.equal(await camera(), initialCamera);
+    assertSameCamera(await stableCamera(page), initialCamera);
     await snapshot(page, `engineering-${width}`);
     await enterBusiness(page);
     await review.locator('[data-story-lens="business"]:not([inert])').waitFor();
-    assert.deepEqual(await lensGeometry(review), initial);
-    assert.equal(await camera(), initialCamera);
+    assertLensGeometry(initial, await lensGeometry(review), false, { width });
+    assertSameCamera(await stableCamera(page), initialCamera);
     await checkStoryLenses(page, review, width);
     assert.deepEqual(await bounds(), before);
 

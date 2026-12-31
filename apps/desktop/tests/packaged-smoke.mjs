@@ -20,6 +20,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 import { startPiModel } from '../../../test-fixtures/piModel.mjs';
 import { answerQuestion } from './fixtures/questionModel.mjs';
+import { assertSameCamera, stableCamera } from './workbench-camera.mjs';
 import {
   checkDelivery,
   snapshot,
@@ -42,7 +43,6 @@ import {
 import {
   checkDeliveryFocus,
   checkPaneMotion,
-  stableCamera,
   checkDockExit,
   checkStoryMotion,
   motionEvidence,
@@ -203,7 +203,7 @@ async function checkMotion(editor) {
         )
         .waitFor();
       assert.deepEqual(await bounds(), geometry);
-      assert.equal(await stableCamera(editor), camera);
+      assertSameCamera(await stableCamera(editor), camera);
     }
     await checkPaneMotion(editor, stage, reduced);
     await editor.keyboard.press('ControlOrMeta+B');
@@ -690,7 +690,6 @@ async function run() {
   const stage = editor.locator('[data-region="story-first-stage"]');
   const composer = stage.getByRole('region', { name: 'AI 指令', exact: true });
   const inputRow = composer.locator('[data-slot="editor-ai-input-row"]');
-  const world = canvas.locator('.react-flow__viewport');
   await review.waitFor();
   assert.equal(await review.getByLabel('业务检查器').count(), 0);
   assert.equal(
@@ -776,10 +775,7 @@ async function run() {
   await modes.getByRole('tab', { name: /^负向用例/ }).waitFor();
   assert.equal(await modes.getByRole('tab').count(), 2);
   assert.deepEqual(await canvas.boundingBox(), canvasBounds);
-  assert.equal(
-    await world.evaluate((element) => element.style.transform),
-    camera,
-  );
+  assertSameCamera(await stableCamera(editor), camera);
   await chain.getByRole('button', { name: '关闭' }).click();
   await chain.waitFor({ state: 'hidden' });
   const glossaryTrigger = graph.getByRole('button', {
@@ -826,10 +822,7 @@ async function run() {
     .getByRole('button', { name: '交付前检查', expanded: true })
     .waitFor();
   assert.deepEqual(await canvas.boundingBox(), canvasBounds);
-  assert.equal(
-    await world.evaluate((element) => element.style.transform),
-    camera,
-  );
+  assertSameCamera(await stableCamera(editor), camera);
   const preflight = deliveryView.getByRole('region', { name: '交付前检查' });
   await preflight.waitFor();
   const verdict = await preflight.getByRole('status').innerText();
@@ -855,7 +848,7 @@ async function run() {
   await review.waitFor();
   await canvasTools.waitFor();
   assert.deepEqual(await canvas.boundingBox(), canvasBounds);
-  assert.equal(await stableCamera(editor), camera);
+  assertSameCamera(await stableCamera(editor), camera);
   assert.equal(await selection.getAttribute('aria-pressed'), 'true');
   await toggleCompanion('收起伴随图');
   await companion
@@ -875,10 +868,7 @@ async function run() {
   await toggleCompanion('展开伴随图');
   await canvasTools.waitFor();
   assert.equal(await selection.getAttribute('aria-pressed'), 'true');
-  assert.equal(
-    await world.evaluate((element) => element.style.transform),
-    camera,
-  );
+  assertSameCamera(await stableCamera(editor), camera);
   await selection.focus();
   await editor.keyboard.press('Enter');
   await thread.waitFor();

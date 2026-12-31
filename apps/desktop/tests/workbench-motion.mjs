@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { assertSameCamera, stableCamera } from './workbench-camera.mjs';
 import {
   storyTitles,
   resizeWorkbench,
@@ -89,20 +90,6 @@ export async function motionEvidence(page, error) {
   throw error;
 }
 
-export function stableCamera(page) {
-  return page
-    .locator('[data-region="canvas-viewport"] .react-flow__viewport')
-    .evaluate(async (el) => {
-      let transform = el.style.transform;
-      for (let stable = 0; stable < 3; ) {
-        await new Promise(requestAnimationFrame);
-        stable = transform === el.style.transform ? stable + 1 : 0;
-        transform = el.style.transform;
-      }
-      return transform;
-    });
-}
-
 export async function checkPaneMotion(page, stage, reduced) {
   const measure = (fraction) =>
     stage.evaluate((el, fraction) => {
@@ -147,9 +134,9 @@ export async function checkPaneMotion(page, stage, reduced) {
         defaults.map((w) => w + 12),
       );
     }
-    await stableCamera(page);
-    const start = await measure(0);
+    const camera = await stableCamera(page);
     if (custom) {
+      const { tracks, content } = await measure(0);
       for (const checked of [true, false]) {
         await switchLensByShortcut(page);
         await page
@@ -157,10 +144,14 @@ export async function checkPaneMotion(page, stage, reduced) {
             `[data-workbench-lens="${checked ? 'engineering' : 'business'}"]`,
           )
           .waitFor();
-        assert.deepEqual((await measure(0)).tracks, start.tracks);
-        assert.equal(await stableCamera(page), start.camera);
+        assertSameCamera(await stableCamera(page), camera);
+        const switched = await measure(0);
+        assert.deepEqual(switched.tracks, tracks);
+        if (!checked) assert.deepEqual(switched.content, content);
       }
     }
+    // Pane animation samples must still match the post-switch transform exactly.
+    const start = await measure(0);
     for (const [index, key] of [
       'ControlOrMeta+B',
       'ControlOrMeta+I',
