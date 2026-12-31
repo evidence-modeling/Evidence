@@ -77,7 +77,7 @@ describe('read operation source references', () => {
     objectRef: step.workObjectRef,
   };
   const second = { ...first, id: 'second', sequence: 2, targetRef: first.id };
-  const readStory = { steps: [first, second] };
+  const orderedReads = { steps: [first, second] };
   function check({
     steps,
     prerequisites,
@@ -113,7 +113,7 @@ describe('read operation source references', () => {
   }
 
   it('resolves local references in scene order and reports the forward reference at its authored index', () => {
-    expect(check(readStory)).toEqual([]);
+    expect(check(orderedReads)).toEqual([]);
     expect(check({ steps: [second, first] })).toEqual([
       expect.objectContaining({
         path: 'stories[1].scenes[0].steps[0]',
@@ -133,10 +133,10 @@ describe('read operation source references', () => {
         targetRef,
       }),
     );
-    expect(check({ ...readStory, prerequisites, steps })).toEqual([]);
+    expect(check({ ...orderedReads, prerequisites, steps })).toEqual([]);
     expect(
       check({
-        ...readStory,
+        ...orderedReads,
         prerequisites,
         steps: [
           { ...first, targetRef: 'setup#finish' },
@@ -155,7 +155,7 @@ describe('read operation source references', () => {
     ]);
     expect(
       check({
-        ...readStory,
+        ...orderedReads,
         prerequisites: [{ ...prerequisite, stepId: 'missing' }],
         steps: [{ ...first, targetRef: 'setup#seed' }],
       }),
@@ -165,7 +165,7 @@ describe('read operation source references', () => {
     ]);
     expect(
       check({
-        ...readStory,
+        ...orderedReads,
         prerequisites: [prerequisite, { ...prerequisite, alias: 'other' }],
         steps: [{ ...first, targetRef: 'pay' }],
       }),

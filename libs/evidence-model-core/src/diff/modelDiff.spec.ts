@@ -349,46 +349,42 @@ describe('diffDomainModels', () => {
     },
   );
 
-  it.each(['domain story', 'journey'] as const)(
-    'includes a %s in patch review when its behavior changes',
-    (kind) => {
+  it.each(['scenes', 'composition'] as const)(
+    'reports changes to %s on the affected story',
+    (field) => {
       const base = createCatalogModel();
       const procurement = createProcurementModel();
       base.entities.push(...procurement.entities);
       base.relationships.push(...procurement.relationships);
       const story = createPaymentSource();
       base.stories.push(story);
-      const domainStory = base.stories[0]!;
-      const journey = {
+      const prerequisite = base.stories[0]!;
+      const composition = {
         id: 'walkthrough',
         title: '演练',
         rootStoryId: story.id,
-        prerequisites: [domainStory.id],
+        prerequisites: [prerequisite.id],
         prerequisiteBindings: [],
         roleBindings: [],
       };
-      upsertStoryComposition(base, journey);
+      upsertStoryComposition(base, composition);
       const target = structuredClone(base);
-      if (kind === 'domain story') {
+      if (field === 'scenes') {
         const step = target.stories[0]!.scenes[0]!.steps[0]!;
         if (!('values' in step) || !step.values)
           throw Error('Expected a write');
         step.values.status = 'updated';
       } else {
         target.stories.find(
-          ({ id }) => id === journey.id,
+          ({ id }) => id === composition.id,
         )!.composition!.prerequisites = [];
       }
       const diff = diffDomainModels(base, target);
       expect(diff.summary.modifiedCount).toBe(1);
-      expect(
-        diff.stories.find(
-          ({ id }) =>
-            id === (kind === 'domain story' ? domainStory.id : journey.id),
-        ),
-      ).toMatchObject({
+      const changedId = field === 'scenes' ? prerequisite.id : composition.id;
+      expect(diff.stories.find(({ id }) => id === changedId)).toMatchObject({
         changeType: 'modified',
-        fields: [kind === 'domain story' ? 'scenes' : 'composition'],
+        fields: [field],
       });
     },
   );

@@ -27,7 +27,7 @@ const preview = (flowId: string, entityId: string) => {
   );
 };
 
-describe('journey step preview', () => {
+describe('composed step preview', () => {
   it('does not choose the last seed for an ambiguous single binding', () => {
     const document = createProcurementModel();
     const story = createPaymentSource();

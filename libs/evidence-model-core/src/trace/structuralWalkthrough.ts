@@ -60,12 +60,12 @@ export function resolveStructuralStoryTraces(
   const contexts = model.entities
     .filter(isContractContext)
     .sort((a, b) => compareText(a.id, b.id));
-  const issueStories = issuanceFacts(model);
+  const issuancePrograms = issuanceFacts(model);
   const covered = new Set(
-    issueStories.map(({ primaryContextRef }) => primaryContextRef),
+    issuancePrograms.map(({ primaryContextRef }) => primaryContextRef),
   );
   const authored = new Set(
-    issueStories.flatMap(({ steps }) =>
+    issuancePrograms.flatMap(({ steps }) =>
       steps.map(({ workObjectRef }) => workObjectRef),
     ),
   );
@@ -110,7 +110,7 @@ export function resolveStructuralStoryTraces(
   );
   if (
     unscoped.length ||
-    (!groups.length && !issueStories.length && model.entities.length)
+    (!groups.length && !issuancePrograms.length && model.entities.length)
   )
     groups.push({ title: '未归属凭证 · 自动推导流程', objects: unscoped });
 

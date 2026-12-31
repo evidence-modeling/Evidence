@@ -181,7 +181,7 @@ export function validateResourcePrograms(
   programs: readonly ResourceProgram[],
   scopes: ReadonlyMap<string, InlineScope>,
 ) {
-  const domainIds = new Set<string>();
+  const resourceProgramIds = new Set<string>();
   for (const story of programs) {
     const issue = (at: (number | string)[], message: string) =>
       addIssue(
@@ -191,7 +191,7 @@ export function validateResourcePrograms(
         message,
         story.id,
       );
-    domainIds.add(story.id);
+    resourceProgramIds.add(story.id);
     const context = entities.get(story.contextRef);
     if (
       context?.category !== 'context' ||
@@ -386,14 +386,14 @@ export function validateResourcePrograms(
   for (const [i, story] of model.stories.entries())
     for (const [j, id] of (story.composition?.prerequisites ?? []).entries())
       if (
-        !domainIds.has(id) ||
+        !resourceProgramIds.has(id) ||
         story.composition!.prerequisites!.indexOf(id) !== j
       )
         addIssue(
           ctx,
           'story.resource',
           ['stories', i, 'composition', 'prerequisites', j],
-          'Expected a distinct domain story ID.',
+          'Expected a distinct story ID with resource operations.',
           story.id,
         );
 }

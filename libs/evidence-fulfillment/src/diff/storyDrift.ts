@@ -139,7 +139,7 @@ function scanRemovedReferences(
 
 function scanChangedAnchors(
   model: DomainModelDocument,
-  issueStories: readonly IssuanceProgram[],
+  issuancePrograms: readonly IssuanceProgram[],
   before: DomainModelDocument,
   report: Report,
 ) {
@@ -163,8 +163,8 @@ function scanChangedAnchors(
       )
       .map((route) => [route.entityRef, route]),
   );
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
-  for (const story of issueStories) {
+  const stories = new Map(issuancePrograms.map((story) => [story.id, story]));
+  for (const story of issuancePrograms) {
     let fixtures: Map<string, string> | undefined;
     for (const step of story.steps) {
       const anchor = anchors.get(step.workObjectRef);
@@ -252,16 +252,16 @@ export function detectStoryDrift(
   );
   const diagnostics = (model: DomainModelDocument) => {
     const issues = storyDiagnostics(model);
-    let issueStories: IssuanceProgram[];
+    let issuancePrograms: IssuanceProgram[];
     try {
-      issueStories = issuanceFacts(model);
+      issuancePrograms = issuanceFacts(model);
     } catch (error) {
       // A dangling authored target has a source diagnostic but no executable lineage.
       if (!(error instanceof Error) || !issues.length) throw error;
       return { issues };
     }
     return {
-      issueStories,
+      issuancePrograms,
       issues: checkRules
         ? [...issues, ...derivationDiagnostics(model)]
         : issues,
@@ -270,13 +270,13 @@ export function detectStoryDrift(
   const historical = new Set(
     diagnostics(before).issues.map((issue) => issue.key),
   );
-  const { issues, issueStories } = diagnostics(after);
+  const { issues, issuancePrograms } = diagnostics(after);
   for (const issue of issues) {
     if (!historical.has(issue.key))
       report(issue.story, issue.stepId, issue.reason, issue.summary);
   }
-  if (issueStories) {
-    scanChangedAnchors(after, issueStories, before, report);
+  if (issuancePrograms) {
+    scanChangedAnchors(after, issuancePrograms, before, report);
     scanRemovedReferences(after, changes, report);
   }
   return [...groups.values()]

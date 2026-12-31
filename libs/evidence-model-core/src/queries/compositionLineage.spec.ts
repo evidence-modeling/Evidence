@@ -562,7 +562,7 @@ describe('composition lineage', () => {
   );
 });
 
-describe('journeys through a breach', () => {
+describe('compositions that include a breach', () => {
   function breachModel() {
     const document = model({
       ...assembly,

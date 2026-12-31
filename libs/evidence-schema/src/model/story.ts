@@ -91,7 +91,7 @@ const storyPathParameters = z.record(
 );
 
 export const STORY_KIND_DEFINITIONS = {
-  primary: { label: '主履约故事（Primary）' },
+  primary: { label: '主故事（Primary）' },
   breach_branch: { label: '违约处置分支（Breach Branch）' },
 } as const satisfies Record<string, { readonly label: string }>;
 
@@ -113,7 +113,7 @@ export const StoryForkAnchorSchema = z
   .strict();
 export type StoryForkAnchor = z.infer<typeof StoryForkAnchorSchema>;
 
-/** A read-only domain data seed available before the business story begins. */
+/** A read-only domain data seed available before the story begins. */
 export const StoryFixtureASTSchema = z
   .object({
     id: StoryStepIdSchema,

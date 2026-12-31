@@ -220,7 +220,7 @@ export interface StoryScene {
   readonly stepIndex: number;
   readonly storyId: string;
   readonly stepId: string;
-  /** Qualified trace reference, including the instance path in a Journey. */
+  /** Qualified trace reference, including the instance path in a composition. */
   readonly stepRef?: string;
   readonly origin: StoryFactOrigin;
   readonly provenance?: StoryProvenance;

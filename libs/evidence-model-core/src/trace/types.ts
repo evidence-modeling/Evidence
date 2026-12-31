@@ -124,7 +124,7 @@ export interface FlowScenarioTrace {
   /** At least one occurrence in this flow is a simulation. */
   readonly provenance?: StoryProvenance;
   readonly composed?: true;
-  /** An explicit journey includes a breach branch anywhere in its expansion. */
+  /** The expanded composition contains a breach branch. */
   readonly exception?: true;
   /** A story needs input facts or a provider for a reachable evidence slot. */
   readonly fragment?: true;

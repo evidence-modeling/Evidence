@@ -406,8 +406,8 @@ function onboarding() {
 
 it('compiles quote, subscription and late-activation refund stories from basedOn alone', async () => {
   const document = onboarding();
-  const issueStories = issuanceFacts(document);
-  for (const { steps } of issueStories) {
+  const issuancePrograms = issuanceFacts(document);
+  for (const { steps } of issuancePrograms) {
     expect(
       steps.every(({ pathParameters }) => pathParameters === undefined),
     ).toBe(true);
@@ -441,7 +441,7 @@ it('compiles quote, subscription and late-activation refund stories from basedOn
   const { schemas } = delivery.openapi.components;
   // Check the published item schemas for the evidence exercised by the stories.
   const exercised = new Set(
-    issueStories.flatMap(({ steps }) =>
+    issuancePrograms.flatMap(({ steps }) =>
       steps.map(({ workObjectRef }) => workObjectRef),
     ),
   );

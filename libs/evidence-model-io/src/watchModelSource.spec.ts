@@ -117,17 +117,17 @@ describe('model source watching (real filesystem)', () => {
     const source = path.join(root, 'model');
     const delivery = path.join(root, 'delivery');
     const format = path.join(root, 'config.json');
-    const readStory = path.join(source, 'stories', 'read.json');
+    const storyPath = path.join(source, 'stories', 'read.json');
     await mkdir(source);
-    await mkdir(path.dirname(readStory));
+    await mkdir(path.dirname(storyPath));
     await start(source, [format]);
     await writeFile(format, '{}');
     await received(format);
     await mkdir(delivery);
     await writeFile(path.join(delivery, 'openapi.json'), '{}');
-    await writeFile(readStory, '{}');
-    await received(readStory);
-    expect(seen()).toEqual([format, readStory]);
+    await writeFile(storyPath, '{}');
+    await received(storyPath);
+    expect(seen()).toEqual([format, storyPath]);
   });
 
   it('observes retired JSON so adding and removing a source error triggers a reload', async () => {

@@ -263,7 +263,7 @@ describe('story source compilation', () => {
     const model = createEmptyDomainModel();
     upsertStoryComposition(model, {
       id: 'assembly',
-      title: 'Unresolved journey',
+      title: 'Unresolved composition',
       rootStoryId: 'unknown',
       prerequisiteBindings: [],
       roleBindings: [],

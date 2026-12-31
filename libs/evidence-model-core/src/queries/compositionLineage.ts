@@ -476,7 +476,7 @@ export function expandComposition(
     )
       throw new CompositionLineageError(
         ['prerequisites', i],
-        `unknown domain story '${id}'`,
+        `invalid resource prerequisite '${id}'`,
       );
     return story;
   });

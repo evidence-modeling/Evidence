@@ -811,8 +811,7 @@ it.each([false, true])(
       }),
     );
 
-    // Being in a different contract context in the selected journey is not by
-    // itself a modeled handoff to the shared work object.
+    // Crossing contract contexts does not imply a handoff to the shared work object.
     expect(compare([])).toEqual([]);
   },
 );

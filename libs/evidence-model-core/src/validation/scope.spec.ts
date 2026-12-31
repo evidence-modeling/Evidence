@@ -76,7 +76,7 @@ describe('referencesOf', () => {
 });
 
 describe('selectScope', () => {
-  it('keeps rehearsal-only bindings but excludes journeys with out-of-scope providers', async () => {
+  it('keeps rehearsal-only bindings but excludes compositions with out-of-scope providers', async () => {
     const { document } = await load(
       'multi-context-procurement/.evidence/model',
     );

@@ -473,7 +473,7 @@ it('carries HTTP assertions into inherited occurrences without changing their id
   ).toBeUndefined();
 });
 
-it('marks only explicit journeys with a reachable breach as exceptions and incomplete stories as fragments', () => {
+it('marks only compositions with a reachable breach as exceptions and incomplete stories as fragments', () => {
   const model = createProcurementModel();
   const primary = createPaymentSource();
   const { steps } = issueScene(primary);

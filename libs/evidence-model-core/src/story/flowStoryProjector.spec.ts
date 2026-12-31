@@ -260,7 +260,7 @@ it('offers rehearsal data independently of the modeling frontier', () => {
   });
 });
 
-it('projects role names from each story and each journey alias', () => {
+it('projects role names from each story and each composition alias', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
   const { steps } = issueScene(story);
@@ -1125,7 +1125,7 @@ it('closes each subscription period through its own payment and preserves both p
   });
 });
 
-it('groups interleaved calls by Journey instance without reordering playback', async () => {
+it('groups interleaved calls by story instance without reordering playback', async () => {
   const { document: model, issues } = await readModelRoot(
     fileURLToPath(
       new URL(
