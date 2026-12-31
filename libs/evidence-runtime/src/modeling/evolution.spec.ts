@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import {
-  storyExecutionIndex,
   createStoryIndex,
   storyCompositions,
   variationExamples,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  storyExecutionIndex,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import { readModelDirectory, writeModelDirectory } from '@evidence/model-io';
 import { createModelSession, type ModelSession } from '@evidence/model-session';
 import { ModelingWorkbenchDurableEventSchema } from '@evidence/protocol/modeling';
@@ -105,7 +107,11 @@ Variation(FindStory("正常付款"), second, {assembly:assembly})`,
     const index = createStoryIndex(saved);
     expect(
       variationExamples(saved, index.flows, original.id).map(({ id }) => id),
-    ).toEqual([variant.id, journey.id]);
+    ).toEqual(
+      saved.stories
+        .filter((s) => s.id === variant.id || s.id === journey.id)
+        .map((s) => s.id),
+    );
     const review = resolveEvolutionContext(
       saved,
       original.id,

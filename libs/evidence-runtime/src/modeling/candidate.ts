@@ -1,4 +1,4 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { selectStoryPlans, storyPlanTarget } from '@evidence/model-core';
 import {
   AcceptanceCompileError,
   projectAcceptanceTests,
@@ -91,6 +91,8 @@ export function validateCandidateCounterexamples(
 ): ModelingDiagnostic[] {
   if (!candidate.rules.some((rule) => rule.counterexamples?.length)) return [];
   const affected = new Set(plan.affectedFlows);
+  for (const { storyId } of selectStoryPlans(candidate, { affected }))
+    affected.add(storyId);
   const prior = new Map(before.rules.map((rule) => [rule.id, rule]));
   const casesByFlow = new Map<
     string,
@@ -230,12 +232,12 @@ export function rehearseCandidate(
   let priorExamples: ReadonlyMap<string, string | undefined> | undefined;
   // A journey-only edit can leave an otherwise unchanged fragment uncovered.
   if (
-    storyExecutionIndex(before).businessStories.some(
-      ({ assembly }) => assembly && assembly.status !== 'NEEDS_REBIND',
+    before.stories.some(
+      ({ composition }) => composition && composition.status !== 'NEEDS_REBIND',
     )
   ) {
-    for (const { id } of storyExecutionIndex(before).issueStories) {
-      if (!examples.has(id) || examples.get(id)) continue;
+    for (const [id, witness] of examples) {
+      if (witness) continue;
       priorExamples ??= fragmentCoverage(priorSnapshot().index);
       const lost = priorExamples.get(id);
       if (!lost) continue;
@@ -320,11 +322,15 @@ export function rehearseCandidate(
     const prior = comparePrior ? gaps(priorReplay) : [];
     for (const gap of gaps(replay)) {
       const { code, message, ref } = gap;
+      const occurrence =
+        ref?.kind === 'step' && snapshot.sources.occurrence(ref.id);
       const fact =
-        ref?.kind === 'step' || ref?.kind === 'source'
+        !occurrence && (ref?.kind === 'step' || ref?.kind === 'source')
           ? findOccurrence(traces, ref.id)?.fact
           : undefined;
-      const step = fact && 'stepId' in fact ? fact : undefined;
+      const root = snapshot.sources.root(id);
+      const target = occurrence ? occurrence.item.ref : fact?.ref;
+      const row = root && target ? storyPlanTarget(root, target) : undefined;
       const introduced = !prior.some((g) => sameGap(gap, g));
       const missingKind =
         code === 'missing_as_of'
@@ -335,26 +341,22 @@ export function rehearseCandidate(
               ? 'observation'
               : undefined;
       const story =
-        missingKind && step
-          ? storyExecutionIndex(candidate).issueStories.find(
-              ({ id }) => id === step.storyId,
-            )
-          : undefined;
-      const authoredStep = story?.steps.find(({ id }) => id === step?.stepId);
+        missingKind && row ? snapshot.sources.authored(row.storyId) : undefined;
       const missing =
         missingKind &&
         describeMissingStoryInput(
           before,
           missingKind,
           story &&
-            authoredStep && {
+            row && {
               storyId: story.id,
-              stepId: authoredStep.id,
+              stepId: row.stepId,
               title: story.title,
-              activity: authoredStep.activity,
+              activity: row.step.activity,
               simulation:
                 story.provenance === 'simulation' ||
-                authoredStep.provenance === 'simulation',
+                ('provenance' in row.step &&
+                  row.step.provenance === 'simulation'),
             },
           gap.input,
         );
@@ -366,7 +368,7 @@ export function rehearseCandidate(
             ? '缺少演练样本。'
             : missing.message,
         introduced,
-        ...(step && { stepId: step.stepId }),
+        ...(row && { stepId: row.stepId, instanceId: row.instanceId }),
       });
       if (!introduced) continue;
       // Preserve incomplete source drafts as drafts. Never turn a previously executable story into one silently.
@@ -396,7 +398,14 @@ export function rehearseCandidate(
             command.ref === journeyId),
       );
       const origin =
-        authoredOrigin(plan, fact?.storyId ?? id, step?.stepId) ??
+        (row && root?.composite
+          ? authoredOrigin(plan, id, row.path[0])
+          : undefined) ??
+        authoredOrigin(
+          plan,
+          row?.storyId ?? fact?.storyId ?? id,
+          row?.stepId,
+        ) ??
         flow?.origin ??
         plan.commands[0].origin;
       if (origin.kind !== 'eml') throw Error('EML 计划缺少源码位置。');
@@ -404,7 +413,7 @@ export function rehearseCandidate(
         code: `rehearsal.${code}`,
         message: missing
           ? missing.message
-          : `「${title}」${step ? `步骤 ${step.stepId}` : ''}：${message}`,
+          : `「${title}」${row ? `步骤 ${root?.composite ? row.alias : row.stepId}` : ''}：${message}`,
         line: origin.line,
         column: origin.column,
       });
@@ -417,7 +426,12 @@ export function rehearseCandidate(
   if (replayedJourneys) {
     const verified = fragmentCoverage(snapshot.index, replayedJourneys);
     for (const [id, witness] of verified) {
-      if (!witness || !affected.has(id) || requiredIds?.has(id)) continue;
+      if (
+        !witness ||
+        !flows.some((flow) => flow.id === id) ||
+        requiredIds?.has(id)
+      )
+        continue;
       (coveredStories ??= []).push(id);
       (coveringJourneys ??= new Set()).add(witness);
     }

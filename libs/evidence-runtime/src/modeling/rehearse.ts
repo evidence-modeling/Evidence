@@ -10,7 +10,7 @@ import {
   createStoryIndex,
   deriveStoryStepInputs,
   matchesRuleBinding,
-  storyExecutionPlans,
+  selectStoryPlans,
   storyStepObservations,
   strictValidateDomainModel,
   validateStoryStepValues,
@@ -80,38 +80,14 @@ export function replayFlowsFor(
   requiredIds?: ReadonlySet<string>,
 ) {
   if (!affected.size) return [];
-  const plans =
-    candidate instanceof SourceStories
-      ? candidate.plans
-      : storyExecutionPlans(candidate);
-  const bound = new Set<string>();
-  const stories = [];
-  const journeys = [];
-  for (const plan of plans) {
-    const { source } = plan;
-    if (!plan.composite) continue;
-    if (
-      !affected.has(source.id) &&
-      !plan.rows.some(({ storyId }) => affected.has(storyId))
-    )
-      continue;
-    const { id, title } = source;
-    for (const { storyId } of plan.rows) bound.add(storyId);
-    if (source.composition)
-      journeys.push({ kind: 'journey' as const, id, title });
-    else stories.push({ kind: 'story' as const, id, title });
-  }
-  // Input fragments run in their actual scenes unless explicitly required alone.
-  for (const { composite, source } of plans) {
-    if (composite) continue;
-    const { id, title, inputs } = source;
-    if (
-      affected.has(id) &&
-      (!bound.has(id) || requiredIds?.has(id) || !Object.keys(inputs).length)
-    )
-      stories.push({ kind: 'story' as const, id, title });
-  }
-  return [...stories, ...journeys];
+  return selectStoryPlans(
+    candidate instanceof SourceStories ? candidate.plans : candidate,
+    { affected, required: requiredIds },
+  ).map(({ source: { id, title, composition } }) => ({
+    kind: composition ? ('journey' as const) : ('story' as const),
+    id,
+    title,
+  }));
 }
 
 function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
@@ -378,14 +354,10 @@ function runRehearsal(
         !denial.ok &&
         denial.code === 'role.forbidden'
       ) {
-        const ref = `${scene.id}#${step.id}`;
         rejections.push({
           code: 'execution_failed',
           message: `HTTP ${denial.status}。${denial.message}`,
-          ref:
-            flow.id === scene.id
-              ? refs.issue('step', ref)
-              : refOf(scene.id, step.id),
+          ref: refOf(scene.id, step.id),
           dispatchRejection: true,
           ruleRef: denial.failedRuleRef,
           dispatchKey: JSON.stringify([

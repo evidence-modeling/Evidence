@@ -1,6 +1,9 @@
 import { buildDelivery, deliveryStatusFile, openApiFile } from '@evidence/api';
-import { storyExecutionIndex, applyStoryAnalysis } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import { applyStoryAnalysis } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import { digestBytes } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';

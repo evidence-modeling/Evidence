@@ -3,10 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  storyExecutionIndex,
   indexStoryReview,
   projectDisputeEvidenceChain,
 } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,

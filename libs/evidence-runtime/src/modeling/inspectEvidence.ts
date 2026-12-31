@@ -1,6 +1,5 @@
 import { evaluateRuleOnExample } from '@evidence/cel';
 import {
-  storyExecutionIndex,
   matchesRuleBinding,
   storyCapabilitySource,
   storyReplaySource,
@@ -37,22 +36,20 @@ type Fact = FlowStepTrace | FlowFixtureTrace;
 export type Occurrence = { flow: FlowScenarioTrace; fact: Fact };
 
 export const occurrenceKey = (flow: FlowScenarioTrace, traceRef: string) =>
-  !flow.journey && traceRef.startsWith(`${flow.flowId}#`)
-    ? traceRef
-    : `${flow.flowId}:${traceRef}`;
+  flow.flowId + '/' + traceRef;
 
 export function findOccurrence(
   flows: readonly FlowScenarioTrace[],
   key: string,
 ): Occurrence | undefined {
-  const separator = key.indexOf(':');
-  const flowId =
-    separator < 0 ? key.slice(0, key.indexOf('#')) : key.slice(0, separator);
+  const separator = key.indexOf('/');
+  if (separator < 0) return;
+  const flowId = key.slice(0, separator);
   const flow = flows.find(
     (f) => f.flowId === flowId && f.source === 'authored',
   );
-  if (!flow || (separator < 0 && flow.journey)) return undefined;
-  const traceRef = separator < 0 ? key : key.slice(separator + 1);
+  if (!flow) return;
+  const traceRef = key.slice(separator + 1);
   const fact =
     flow.steps.find(({ ref }) => ref === traceRef) ??
     flow.fixtures.find(({ ref }) => ref === traceRef);
@@ -283,9 +280,7 @@ export function inspectSourceFocus(
   refs: References,
 ): SourceFocus {
   if (!('stepId' in fact)) return;
-  const story = storyExecutionIndex(graph.document).issueStories.find(
-    ({ id }) => id === fact.storyId,
-  );
+  const story = graph.document.stories.find(({ id }) => id === fact.storyId);
   if (!story) return;
   const describe = (step: FlowStepTrace) => ({
     ref: refs.issue('step', occurrenceKey(flow, step.ref)),
@@ -355,10 +350,7 @@ export function inspectSources(
     refs.issue('source', occurrenceKey(flow, ref));
   const selected = focus && upstream ? sourceAncestry(facts, focus) : undefined;
   const stories = new Map(
-    storyExecutionIndex(graph.document).issueStories.map((story) => [
-      story.id,
-      story,
-    ]),
+    graph.document.stories.map((story) => [story.id, story]),
   );
   const flowRef = refs.issue(flow.journey ? 'journey' : 'story', flow.flowId);
   const items: Items<'sources'> = [];
@@ -368,8 +360,11 @@ export function inspectSources(
     const story = stories.get(fact.storyId);
     const step = 'stepId' in fact;
     const saved = step
-      ? story?.steps.find((s) => s.id === id)
+      ? story?.scenes
+          .find((scene) => scene.steps.some((s) => s.id === id))
+          ?.steps.find((s) => s.id === id)
       : story?.fixtures?.find((f) => f.id === id);
+    const savedValues = saved && 'values' in saved ? saved.values : undefined;
     const resolved = step ? storyReplaySource(fact) : storyReplaySource(fact);
     const provenance = fact.provenance && { provenance: fact.provenance };
     const entity = graph.getEntity(fact.entityId);
@@ -441,7 +436,7 @@ export function inspectSources(
             (resolved &&
               'instanceOverrideFields' in resolved &&
               resolved.instanceOverrideFields?.includes(name)) ||
-            !equalJsonData(saved?.values[name], resolved?.values[name])
+            !equalJsonData(savedValues?.[name], resolved?.values[name])
               ? 'instance'
               : 'authored',
         };

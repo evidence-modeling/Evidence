@@ -16,6 +16,28 @@ const finished = (answer: string, unresolved: string[]) => ({
 });
 
 describe('workbench CLI output', () => {
+  it.each([
+    ['passed', '通过'],
+    ['failed', '验证失败'],
+    ['incomplete', '验证未完成'],
+    ['narrative_only', '仅叙述'],
+  ] as const)(
+    'renders %s separately from transport success',
+    (verificationStatus, label) => {
+      const passed = verificationStatus === 'passed';
+      const [summary] = describeWorkbenchEvent({
+        ...finished('', []),
+        kind: 'rehearsal.finished',
+        mode: 'replay',
+        verificationStatus,
+        passed,
+        totalCount: verificationStatus === 'narrative_only' ? 0 : 1,
+        compiledCount: Number(passed),
+        gaps: [],
+      });
+      expect(summary?.split(' · ').at(-1)).toBe(label);
+    },
+  );
   it('keeps actionable unresolved gaps unless they exactly duplicate the answer', () => {
     expect(
       describeWorkbenchEvent(

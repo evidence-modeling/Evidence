@@ -1,13 +1,13 @@
 import {
-  storyExecutionIndex,
+  storyExecutionPlan,
   analyzeStoryFlows,
   createDomainGraph,
   createStoryIndex,
   indexStoryReview,
   inspectModelHealth,
-  storyTarget,
   type FlowScenarioTrace,
   type FlowStepTrace,
+  type StoryReviewIndex,
 } from '@evidence/model-core';
 import {
   readWorkspaceConfig,
@@ -161,9 +161,16 @@ export function resolveReviewContext(
       (item) => item.flowId === selection?.flowId && item.source === 'authored',
     );
   if (selection && !flow) unavailable();
-  const selected = selection?.stepRef
-    ? flow?.steps.find(({ ref }) => ref === selection.stepRef)
-    : undefined;
+  let reviewIndex: StoryReviewIndex | undefined;
+  const readReview = () => (reviewIndex ??= indexStoryReview(document, graph));
+  const selectedOccurrence = (item: FlowScenarioTrace, key: string) => {
+    const row = readReview().target(item.flowId, key);
+    return row && item.steps.find(({ ref }) => ref === row.ref);
+  };
+  const selected =
+    selection?.stepRef && flow
+      ? selectedOccurrence(flow, selection.stepRef)
+      : undefined;
   if (selection?.stepRef && !selected) unavailable();
 
   const entity = (id: string) => {
@@ -180,8 +187,7 @@ export function resolveReviewContext(
     }
     return rules;
   };
-  const story = (id: string) =>
-    storyExecutionIndex(document).issueStories.find((item) => item.id === id);
+  const story = (id: string) => document.stories.find((item) => item.id === id);
   const briefFlow = (item: FlowScenarioTrace) => ({
     id: item.flowId,
     title: short(item.flowTitle),
@@ -225,9 +231,10 @@ export function resolveReviewContext(
   };
   const uniqueOccurrence = (storyId: string, stepId: string, ref?: string) => {
     let step: FlowStepTrace | undefined;
+    const actual = ref && flow ? selectedOccurrence(flow, ref) : undefined;
     for (const occurrence of selected ? [selected] : (flow?.steps ?? [])) {
       if (
-        (ref && occurrence.ref !== ref) ||
+        (ref && occurrence !== actual) ||
         occurrence.storyId !== storyId ||
         occurrence.stepId !== stepId
       )
@@ -268,7 +275,7 @@ export function resolveReviewContext(
         document.assumptions?.find(({ id }) => id === target.id) ??
         unavailable();
       if (!flow) unavailable();
-      const review = indexStoryReview(document, graph);
+      const review = readReview();
       const matching = (step: FlowStepTrace) =>
         review.ownAssumptions(flow.flowId, step.ref).includes(item);
       if (!(selected ? matching(selected) : flow.steps.some(matching)))
@@ -292,7 +299,6 @@ export function resolveReviewContext(
       for (const link of item.targetRefs) {
         for (const id of link.entityIds ?? []) objects.add(id);
         for (const id of link.ruleIds ?? []) rules.add(id);
-        const linked = story(link.storyId)?.steps;
         if (link.stepId) {
           const step = review.target(link.storyId, link.stepId)?.step;
           if (step)
@@ -304,7 +310,9 @@ export function resolveReviewContext(
                   : step.evidenceRef,
             );
         } else if (!link.entityIds?.length && !link.ruleIds?.length) {
-          for (const step of linked ?? []) objects.add(step.workObjectRef);
+          for (const row of storyExecutionPlan(document, link.storyId)?.rows ??
+            [])
+            objects.add(row.entityRef);
         }
       }
       if (selected) objects.add(selected.entityId);
@@ -337,7 +345,7 @@ export function resolveReviewContext(
       const item =
         document.disputes?.find(({ id }) => id === target.id) ?? unavailable();
       if (!flow) unavailable();
-      const review = indexStoryReview(document, graph);
+      const review = readReview();
       const legacyProof =
         !item.fieldTarget &&
         item.evidenceChain.find(({ stepRef }) =>
@@ -440,7 +448,7 @@ export function resolveReviewContext(
               storyId: flow.flowId,
               stepId:
                 selected.storyId === flow.flowId &&
-                storyTarget(document, flow.flowId, selected.stepId)?.ref ===
+                readReview().target(flow.flowId, selected.stepId)?.ref ===
                   selected.ref
                   ? selected.stepId
                   : selected.ref,
@@ -552,8 +560,7 @@ export function resolveReviewContext(
         index.flows.find(({ flowId }) => flowId === comparisonFlowId);
       const comparisonStep =
         comparisonStepRef &&
-        ((comparison &&
-          comparison.steps.find(({ ref }) => ref === comparisonStepRef)) ||
+        ((comparison && selectedOccurrence(comparison, comparisonStepRef)) ||
           unavailable());
       const hasChangePoint = !!(selected || comparisonStep);
       const resolved = resolveEvolutionContext(
@@ -568,7 +575,12 @@ export function resolveReviewContext(
           : target,
         index,
         hasChangePoint
-          ? { baselineStepRef: selected?.ref, comparisonStepRef }
+          ? {
+              baselineStepRef: selected?.ref,
+              comparisonStepRef: comparisonStep
+                ? comparisonStep.ref
+                : undefined,
+            }
           : undefined,
       );
       if (canWrite && (target.kind === 'variation' || target.variationKind)) {

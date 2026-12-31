@@ -1910,13 +1910,9 @@ it.each([
 
 it('isolates host tasks by owner, replays a real story and rejects expired source navigation', async () => {
   const { root, document } = await workspace(true);
-  const flow =
-    createStoryIndex(document).flows.find(
-      ({ flowId }) => flowId === 'product-procurement',
-    ) ??
-    createStoryIndex(document).flows.find(
-      ({ source }) => source === 'authored',
-    )!;
+  const flow = createStoryIndex(document).flows.find(
+    ({ flowId }) => flowId === 'payment',
+  )!;
   let done = Promise.withResolvers<ModelingWorkbenchEvent>();
   const runtime = createRuntimeHost(({ params }) => {
     if (params.type !== 'modeling') return;

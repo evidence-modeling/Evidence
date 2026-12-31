@@ -3,7 +3,7 @@ import {
   celValueToJson,
   compileCelExpression,
 } from '@evidence/cel';
-import type { ModelDiff } from '@evidence/model-core';
+import { indexStoryReview, type ModelDiff } from '@evidence/model-core';
 import {
   canonicalStepRef,
   equalJsonData,
@@ -156,8 +156,7 @@ function changedPriceSamples(
   }
 }
 
-// Use authored IDs when an inline operation runs in a private helper. Keep
-// every operation fact (including actor, target, mode and scope) comparable.
+// Compare the complete authored operation, including actor, target, mode and scope.
 function reviewable(story: Story) {
   const steps = story.scenes.flatMap(({ steps }) =>
     steps
@@ -211,7 +210,20 @@ export function matchesAssumptionCorrection(
     if (target) afterStories.set(target.id, reviewable(target));
   }
   const declaredRules = new Set<string>();
-  for (const { storyId, stepId, entityIds, ruleIds } of assumption.targetRefs) {
+  const review = indexStoryReview(before);
+  for (const link of assumption.targetRefs) {
+    const { storyId, entityIds, ruleIds } = link;
+    const row = link.stepId && review.target(storyId, link.stepId);
+    // A call-site correction may inform the rule, never authorize a shared template edit.
+    const stepId = row && row.storyId === storyId ? row.stepId : link.stepId;
+    if (row) {
+      entities.add(row.entityRef);
+      if (assumption.category === 'rights_direction') {
+        entities.add(row.actorRef);
+        if ('targetActorRef' in row.step && row.step.targetActorRef)
+          entities.add(row.step.targetActorRef);
+      }
+    }
     if (!stepId) scopes.set(storyId, null);
     else if (scopes.get(storyId) !== null) {
       const steps = scopes.get(storyId) ?? new Set<string>();

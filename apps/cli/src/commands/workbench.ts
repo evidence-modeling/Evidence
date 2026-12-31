@@ -33,6 +33,22 @@ const reasons: Record<Blocked['reason'], string> = {
   denied: '操作未获授权或已被拒绝',
   failed: '任务未完成',
 };
+function verificationLabel({
+  verificationStatus,
+  passed,
+}: {
+  verificationStatus?: 'passed' | 'failed' | 'incomplete' | 'narrative_only';
+  passed: boolean;
+}) {
+  if (!verificationStatus) return passed ? '通过' : '存在缺口';
+  return {
+    passed: '通过',
+    failed: '验证失败',
+    incomplete: '验证未完成',
+    narrative_only: '仅叙述',
+  }[verificationStatus];
+}
+
 export function describeWorkbenchEvent(
   event: ModelingWorkbenchEvent,
 ): string[] {
@@ -78,8 +94,8 @@ export function describeWorkbenchEvent(
         ),
         ...event.impact.map(({ summary }) => `影响：${summary}`),
         ...(event.rehearsals ?? []).map(
-          ({ title, compiledCount, totalCount, passed }) =>
-            `候选演练 · ${title} · ${compiledCount}/${totalCount} · ${passed ? '通过' : '存在缺口'}`,
+          (run) =>
+            `候选演练 · ${run.title} · ${run.compiledCount}/${run.totalCount} · ${verificationLabel(run)}`,
         ),
         ...event.gaps.map(({ message }) => `缺口：${message}`),
       ];
@@ -104,7 +120,7 @@ export function describeWorkbenchEvent(
       return [`已保存 v${event.base.revision} · 原操作 ${event.operationId}`];
     case 'rehearsal.finished':
       return [
-        `${event.mode === 'what_if' ? '假设推演（不写入）' : '正式回放'} · ${event.compiledCount}/${event.totalCount} · ${event.passed ? '通过' : '存在缺口'}`,
+        `${event.mode === 'what_if' ? '假设推演（不写入）' : '正式回放'} · ${event.compiledCount}/${event.totalCount} · ${verificationLabel(event)}`,
         ...event.gaps.map(({ message }) => message),
       ];
     case 'task.finished':

@@ -10,10 +10,8 @@ import {
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import {
-  createStoryIndex,
-  storyExecutionIndex,
-  type StoryExecutionIndex,
-  type StoryIndex,
+  selectStoryPlans,
+  type StoryExecutionPlan,
 } from '@evidence/model-core';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import {
@@ -33,11 +31,7 @@ import {
   type ModelingWorkbenchSnapshot,
   type ModelingWorkbenchSource,
 } from '@evidence/protocol/modeling';
-import {
-  canonicalStepRef,
-  digestCanonicalJson,
-  equalJsonData,
-} from '@evidence/schema';
+import { digestCanonicalJson, equalJsonData } from '@evidence/schema';
 import type { WorkspaceEditor } from '../editor.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import type { EntitlementPolicy } from './rehearse.js';
@@ -608,64 +602,37 @@ export async function openModelingWorkbench(
     const previous = beforeDocument;
     beforeDocument = current.document;
     const steps: { ref: ModelingRef; location: ModelingSourceLocation }[] = [];
-    let storyIndex: StoryIndex | undefined;
     if (current.revision !== at.revision) return steps;
-    let next: StoryExecutionIndex | undefined;
-    let prior: StoryExecutionIndex | undefined;
+    let next: StoryExecutionPlan[] | undefined;
+    let prior: StoryExecutionPlan[] | undefined;
     for (const location of Object.values(locations)) {
       if (location.kind !== 'flow') continue;
       const { flowId } = location;
-      next ??= storyExecutionIndex(current.document);
-      prior ??= storyExecutionIndex(previous);
-      const story = next.issueStories.find((item) => item.id === flowId);
-      if (!story) {
-        if (
-          !next.businessStories.some(
-            ({ id, assembly }) => id === flowId && assembly,
-          ) ||
-          prior.businessStories.some(
-            ({ id, assembly }) => id === flowId && assembly,
-          )
-        )
-          continue;
-        storyIndex ??= createStoryIndex(current.document);
-        const step = storyIndex.flows.find(
-          (flow) =>
-            flow.flowId === flowId &&
-            flow.source === 'authored' &&
-            flow.journey,
-        )?.steps[0];
-        if (!step) continue;
-        const focus = await host.focus({ flowId, stepRef: step.ref });
-        if (focus && sameModelingBase(at, focus.base))
-          steps.push({
-            ref: focus.ref,
-            location: {
-              kind: 'step',
-              flowId,
-              stepRef: step.ref,
-              title: step.entityLabel,
-            },
-          });
-        continue;
-      }
-      const old = new Map(
-        prior.issueStories
-          .find((item) => item.id === flowId)
-          ?.steps.map((step) => [step.id, step]),
+      next ??= selectStoryPlans(current.document);
+      prior ??= selectStoryPlans(previous);
+      const [plan] = selectStoryPlans(next, { rootId: flowId });
+      if (!plan || plan.diagnostics.length) continue;
+      const [old] = selectStoryPlans(prior, { rootId: flowId });
+      const previousRows = new Map(
+        old?.rows.map((row) => [row.instanceId, row]),
       );
-      for (const step of story.steps) {
-        if (equalJsonData(old.get(step.id), step)) continue;
-        const stepRef = canonicalStepRef(flowId, step.id);
-        const focus = await host.focus({ flowId, stepRef });
+      for (const row of plan.rows) {
+        const before = previousRows.get(row.instanceId);
+        if (before && equalJsonData(before, row)) continue;
+        const focus = await host.focus({ flowId, stepRef: row.ref });
         if (!focus || !sameModelingBase(at, focus.base)) continue;
         steps.push({
           ref: focus.ref,
           location: {
             kind: 'step',
             flowId,
-            stepRef,
-            title: `${location.title} · 第 ${step.sequence} 步`,
+            stepRef: row.ref,
+            title:
+              'workObjectRef' in row.step
+                ? (current.document.entities.find(
+                    ({ id }) => id === row.entityRef,
+                  )?.label ?? row.step.activity)
+                : row.step.activity,
           },
         });
       }

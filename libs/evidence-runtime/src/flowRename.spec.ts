@@ -7,10 +7,10 @@ import { previewFlowRename } from '@evidence/model-session/contracts';
 import {
   createPaymentStory,
   createProcurementModel,
+  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 import {
   migrateExecutionStories,
-  storyExecutionIndex,
   replaceStoryCompositions,
   storyStepInstanceId,
   strictValidateDomainModel,

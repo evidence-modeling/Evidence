@@ -2,7 +2,9 @@ import {
   createDomainGraph,
   diffDomainModels,
   projectRehearsalFacts,
-  resolveStory,
+  indexStoryReview,
+  type StoryExecutionRow,
+  type StoryReviewIndex,
   type DomainGraph,
   type ModelDiff,
 } from '@evidence/model-core';
@@ -11,7 +13,6 @@ import type {
   ModelingRef,
 } from '@evidence/protocol/modeling';
 import {
-  canonicalStepRef,
   entityKindLabel,
   equalJsonData,
   isContractContext,
@@ -69,33 +70,28 @@ function stepOf(story: ReviewStory, stepId: string) {
   return undefined;
 }
 
-function reviewedFieldProjection(doc: Document, readGraph: () => DomainGraph) {
+function reviewedFieldProjection(
+  readReview: () => StoryReviewIndex,
+  readGraph: () => DomainGraph,
+) {
   const facts = new Map<
     string,
     ReturnType<typeof projectRehearsalFacts> | undefined
   >();
-  return (
-    target: { storyId: string; stepId: string },
-    field: string,
-    step: OperationStep,
-  ) => {
+  return ({ rootId, step, ref }: StoryExecutionRow, field: string) => {
     if (field === 'asOf') return { value: step.asOf };
     if ('values' in step && step.values && Object.hasOwn(step.values, field))
       return { value: step.values[field] };
-    if (!facts.has(target.storyId)) {
-      let resolved: ReturnType<typeof resolveStory> | undefined;
-      try {
-        resolved = resolveStory(doc, target.storyId);
-      } catch {
-        // Draft prerequisites may not yet be resolved.
-      }
+    if (!facts.has(rootId)) {
+      const resolved = readReview().lineageOf(rootId);
       facts.set(
-        target.storyId,
-        resolved && projectRehearsalFacts(readGraph(), resolved, true),
+        rootId,
+        resolved
+          ? projectRehearsalFacts(readGraph(), resolved, true)
+          : undefined,
       );
     }
-    const story = facts.get(target.storyId);
-    const ref = canonicalStepRef(target.storyId, target.stepId);
+    const story = facts.get(rootId);
     const visited = new Map<string, Set<string>>();
     const dependencies: unknown[] = [];
     const visit = (ref: string, field: string) => {
@@ -250,7 +246,7 @@ function changedOperations(before: OperationStep[], after: OperationStep[]) {
   return changes;
 }
 
-// Compare authored steps, not generated helpers or the query execution index.
+// Recorded evidence also protects every template it invokes.
 function recordedStories(stories: ReadonlyMap<string, Story>) {
   const protectedIds = new Set<string>();
   for (const story of stories.values())
@@ -619,6 +615,18 @@ export function differences(
         : materialRows.get(rule.id);
     if (item) changedRuleTerms.set(rule.id, item);
   }
+  let originalReview: StoryReviewIndex | undefined;
+  let candidateReview: StoryReviewIndex | undefined;
+  const priorReview = () =>
+    (originalReview ??= indexStoryReview(
+      before,
+      (originalGraph ??= createDomainGraph(before)),
+    ));
+  const nextReview = () =>
+    (candidateReview ??= indexStoryReview(
+      after,
+      (candidateGraph ??= createDomainGraph(after)),
+    ));
   const protectedEntities = new Set<string>();
   for (const assumption of before.assumptions ?? []) {
     if (
@@ -628,12 +636,19 @@ export function differences(
       continue;
     for (const target of assumption.targetRefs) {
       const storyDiff = model.stories.find(({ id }) => id === target.storyId);
+      const oldRow = target.stepId
+        ? priorReview().target(target.storyId, target.stepId)
+        : undefined;
+      const newRow = target.stepId
+        ? nextReview().target(target.storyId, target.stepId)
+        : undefined;
       const prior = target.stepId
-        ? stepOf(storyDiff?.base, target.stepId)
+        ? (oldRow?.step ?? stepOf(storyDiff?.base, target.stepId))
         : storyDiff?.base;
       const next = target.stepId
-        ? stepOf(storyDiff?.target, target.stepId)
+        ? (newRow?.step ?? stepOf(storyDiff?.target, target.stepId))
         : storyDiff?.target;
+      if (oldRow) protectedEntities.add(oldRow.entityRef);
       for (const id of target.ruleIds ?? []) {
         const item = changedRuleTerms.get(id);
         if (item) approvals.add(item);
@@ -648,11 +663,16 @@ export function differences(
             protectedEntities.add(step.targetActorRef);
         }
       }
-      const storyChange = changedRows.get(target.storyId);
+      const storyChange =
+        changedRows.get(target.storyId) ??
+        (oldRow && changedRows.get(oldRow.storyId));
       if (
         storyChange &&
         (!prior ||
           !next ||
+          oldRow?.storyId !== newRow?.storyId ||
+          oldRow?.instanceId !== newRow?.instanceId ||
+          !equalJsonData(oldRow?.bindings, newRow?.bindings) ||
           !equalJsonData(
             materialFields(prior, presentation),
             materialFields(next, presentation),
@@ -662,11 +682,11 @@ export function differences(
     }
   }
   const previousField = reviewedFieldProjection(
-    before,
+    priorReview,
     () => (originalGraph ??= createDomainGraph(before)),
   );
   const nextField = reviewedFieldProjection(
-    after,
+    nextReview,
     () => (candidateGraph ??= createDomainGraph(after)),
   );
   for (const dispute of before.disputes ?? []) {
@@ -674,15 +694,10 @@ export function differences(
     const target = dispute.fieldTarget;
     if (!target) continue;
     const { targetStepRef: step, fieldName } = target;
-    const story = model.stories.find(({ id }) => id === step.storyId);
-    const prior = stepOf(story?.base, step.stepId);
-    const next = stepOf(story?.target, step.stepId);
-    if (!prior || !next) continue;
-    const field = (fact: typeof prior, read: typeof previousField) =>
-      fact.kind === 'operation' ? read(step, fieldName, fact) : undefined;
-    const beforeObject =
-      prior.kind === 'operation' ? prior.objectRef : undefined;
-    const afterObject = next.kind === 'operation' ? next.objectRef : undefined;
+    const prior = priorReview().target(step.storyId, step.stepId);
+    const next = nextReview().target(step.storyId, step.stepId);
+    const beforeObject = prior?.entityRef;
+    const afterObject = next?.entityRef;
     const beforeRule =
       beforeObject && changedRuleTerms.size
         ? (originalGraph ??= createDomainGraph(before)).derivationRule(
@@ -698,10 +713,17 @@ export function differences(
           )
         : undefined;
     if (
+      !prior ||
+      !next ||
+      prior.storyId !== next.storyId ||
+      prior.instanceId !== next.instanceId ||
       beforeObject !== afterObject ||
       (beforeRule && changedRuleTerms.has(beforeRule.id)) ||
       (afterRule && changedRuleTerms.has(afterRule.id)) ||
-      !equalJsonData(field(prior, previousField), field(next, nextField))
+      !equalJsonData(
+        previousField(prior, fieldName),
+        nextField(next, fieldName),
+      )
     ) {
       // A protected target can change without a diff on the story itself.
       const item = changedRows.get(dispute.id) ?? {

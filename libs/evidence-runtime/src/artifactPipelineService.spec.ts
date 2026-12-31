@@ -1,4 +1,4 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import {
   lstat,
   mkdtemp,

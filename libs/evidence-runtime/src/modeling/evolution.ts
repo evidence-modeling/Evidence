@@ -1,5 +1,4 @@
 import {
-  storyExecutionIndex,
   analyzeBusinessVariations,
   createStoryIndex,
   indexStorySteps,
@@ -24,6 +23,7 @@ import {
   equalJsonData,
   isContractContext,
   isFulfillmentConfirmation,
+  tryResolveOperationSemantics,
   type DomainModelDocument,
   type EntityAST,
   type RuleAST,
@@ -197,15 +197,15 @@ export function resolveEvolutionContext(
     (flow) => flow.flowId === baseFlowId && flow.source === 'authored',
   );
   const storyId =
-    storyExecutionIndex(document).businessStories.find(
-      ({ id }) => id === baseFlowId,
-    )?.assembly?.rootStoryRef ?? baseFlowId;
+    document.stories.find(({ id }) => id === baseFlowId)?.composition
+      ?.rootStoryRef ?? baseFlowId;
+  const story = document.stories.find(({ id }) => id === storyId);
   if (
     !base ||
     !storyId ||
-    !storyExecutionIndex(document).issueStories.some(
-      ({ id, kind }) => id === storyId && kind !== 'breach_branch',
-    )
+    !story ||
+    story.kind === 'breach_branch' ||
+    !base.steps.length
   )
     throw Error('review.target_stale');
   const comparison =
@@ -442,9 +442,7 @@ function* usedConfirmations(
 ) {
   const { graph } = index;
   const assembly = flow.journey
-    ? storyExecutionIndex(graph.document).businessStories.find(
-        ({ id }) => id === flow.flowId,
-      )?.assembly
+    ? graph.document.stories.find(({ id }) => id === flow.flowId)?.composition
     : undefined;
   const bindings = new Map(
     assembly?.roleBindings?.map((binding) => [
@@ -732,35 +730,25 @@ export function validateEvolutionWrite(
     return 'review.evolution_scope';
 
   const link = links[0];
-  const original = storyExecutionIndex(before);
-  const candidate = storyExecutionIndex(after);
-  const priorBusiness = original.businessStories;
-  const nextBusiness = candidate.businessStories;
+  const oldStories = new Set(before.stories.map(({ id }) => id));
   const linkedOwner = link?.compositionId
-    ? nextBusiness.find(({ id }) => id === link.compositionId)
+    ? after.stories.find(({ id }) => id === link.compositionId)
     : undefined;
-  // A variation may add its generated assembly, never author extra scenes or
-  // repurpose an existing business story as the newly approved example.
+  // Only the approved generated composition may introduce references. Every
+  // other addition must consist entirely of the new example's issuances.
   if (
-    nextBusiness.length !==
-      priorBusiness.length + (link?.compositionId ? 1 : 0) ||
-    (linkedOwner &&
-      (priorBusiness.some(({ id }) => id === linkedOwner.id) ||
-        !isGeneratedStoryComposition(after, linkedOwner)))
+    linkedOwner &&
+    (oldStories.has(linkedOwner.id) ||
+      !isGeneratedStoryComposition(after, linkedOwner))
   )
     return 'review.evolution_scope';
   if (
     !equalJsonData(before.manifest, after.manifest) ||
     before.readme !== after.readme ||
     !equalJsonData(
-      priorBusiness,
-      linkedOwner
-        ? nextBusiness.filter((s) => s !== linkedOwner)
-        : nextBusiness,
+      before.stories,
+      after.stories.filter(({ id }) => oldStories.has(id)),
     ) ||
-    !equalJsonData(original.domainStories, candidate.domainStories) ||
-    !equalJsonData(original.readStories, candidate.readStories) ||
-    !preservesRows(before.stories, after.stories) ||
     !preservesEntities(before.entities, after.entities) ||
     !preservesRows(before.rules, after.rules) ||
     !preservesRows(before.assumptions ?? [], after.assumptions ?? []) ||
@@ -804,16 +792,16 @@ export function validateEvolutionWrite(
 
   const variant =
     link && next.flows.find(({ flowId }) => flowId === link.storyId);
-  const linkedJourney = linkedOwner?.assembly;
+  const linkedJourney = linkedOwner?.composition;
   const journey =
-    linkedOwner?.assembly &&
+    linkedOwner?.composition &&
     next.flows.find(({ flowId }) => flowId === linkedOwner.id);
   if (link) {
     const tag = `variation:${evolution.baseStoryId}`;
     if (
       !variant?.steps.length ||
       variant.fragment ||
-      !candidate.issueStories
+      !after.stories
         .find(({ id }) => id === link.storyId)
         ?.tags?.includes(tag) ||
       (link.compositionId && (!journey || !linkedOwner?.tags?.includes(tag)))
@@ -898,13 +886,26 @@ export function validateEvolutionWrite(
   );
   if (link) stories.add(link.storyId);
   if (linkedJourney) stories.add(linkedJourney.rootStoryRef);
-  const oldStories = new Set(original.issueStories.map(({ id }) => id));
   const oldAssumptions = new Set(before.assumptions?.map(({ id }) => id));
   const oldDisputes = new Set(before.disputes?.map(({ id }) => id));
   if (
-    candidate.issueStories.some(
-      ({ id }) => !oldStories.has(id) && !stories.has(id),
-    ) ||
+    after.stories.some((story) => {
+      if (oldStories.has(story.id) || story === linkedOwner) return false;
+      if (
+        !stories.has(story.id) ||
+        story.composition ||
+        story.scenes.length !== 1
+      )
+        return true;
+      return story.scenes[0]!.steps.some((step) => {
+        if (step.kind !== 'operation') return true;
+        const target = next.graph.getEntity(step.objectRef);
+        return (
+          !target ||
+          tryResolveOperationSemantics(target, step.operation) !== 'issue'
+        );
+      });
+    }) ||
     after.entities.some(
       (entity) =>
         !existingEntities.has(entity.id) &&

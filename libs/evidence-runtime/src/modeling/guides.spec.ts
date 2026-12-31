@@ -1,7 +1,6 @@
 import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
-  storyExecutionIndex,
   authoredStories,
   buildKeyDataLedger,
   createDomainGraph,
@@ -9,6 +8,7 @@ import {
   resolveStoryTraces,
   storyCompositions,
 } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   ModelingReadGuideRequestSchema,
@@ -374,7 +374,7 @@ it('recalculates the shipped order example when only its quantity changes', () =
   const ref = { kind: 'story' as const, id: refs.issue('story', story.id).id };
   const step = {
     kind: 'step' as const,
-    id: refs.issue('step', `${story.id}#${sign.id}`).id,
+    id: refs.issue('step', `${story.id}/${story.id}#${sign.id}`).id,
   };
   const result = rehearse(
     document,

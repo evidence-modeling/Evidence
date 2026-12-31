@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { storyCompositions } from '@evidence/model-core';
 import {
   storyExecutionIndex,
-  storyCompositions,
   storySources,
-} from '@evidence/model-core';
+} from '@evidence/model-core/testing';
 import { isRecord } from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,

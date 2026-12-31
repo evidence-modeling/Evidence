@@ -2,6 +2,7 @@ import {
   createStoryIndex,
   previewJourneyStep,
   storyExecutionPlan,
+  storyPlanTarget,
   storyScenarioStep,
   strictValidateDomainModel,
 } from '@evidence/model-core';
@@ -124,23 +125,8 @@ export class StoryReader {
         if (flow.source !== 'structural') throw Error('STEP_NOT_FOUND');
         return { flow, step, title: flow.flowTitle, issued: false };
       }
-      if (plan.diagnostics.length) throw Error('STEP_NOT_FOUND');
-      // An expanded journey may still be displayed by its graph refs, even
-      // though bindings require the scene engine. Never guess a template alias.
-      const projected =
-        plan.route === 'scenes' &&
-        index.flows.some(
-          (flow) =>
-            flow.flowId === flowId && flow.steps.some((s) => s.ref === stepRef),
-        )
-          ? index.step(flowId, stepRef)
-          : undefined;
-      const rows = plan.rows.filter(
-        (row) =>
-          row.ref === stepRef || (projected && row.issue?.ref === stepRef),
-      );
-      if (rows.length !== 1) throw Error('STEP_NOT_FOUND');
-      const row = rows[0]!;
+      const row = storyPlanTarget(plan, stepRef);
+      if (!row) throw Error('STEP_NOT_FOUND');
       if ('operation' in row.step && row.step.operation !== 'issue') return;
       const options = simulationOptions(root, document, plan);
       if (plan.route === 'graph') {
@@ -165,6 +151,12 @@ export class StoryReader {
       );
       const target = project(flowId, row.ref, plan, observed);
       if (!target) throw Error('STEP_NOT_FOUND');
+      const projected = index.flows.some(
+        (flow) =>
+          flow.flowId === flowId && flow.steps.some((s) => s.ref === row.ref),
+      )
+        ? index.step(flowId, row.ref)
+        : undefined;
       return {
         ...target,
         flow: { ...target.flow, plan, scene },

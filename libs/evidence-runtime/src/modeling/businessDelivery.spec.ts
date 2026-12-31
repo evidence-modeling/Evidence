@@ -12,10 +12,8 @@ import { compileSource } from '@evidence/compiler';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { projectDeliverables } from '@evidence/delivery-pipeline';
 import { createFulfillmentRuntime, rehearseStory } from '@evidence/fulfillment';
-import {
-  storyExecutionIndex,
-  strictValidateDomainModel,
-} from '@evidence/model-core';
+import { strictValidateDomainModel } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import {
   readModelDirectory,
   resolveWorkspaceConfig,

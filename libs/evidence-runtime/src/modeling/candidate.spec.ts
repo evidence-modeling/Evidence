@@ -417,11 +417,11 @@ it('does not count an unavailable journey as coverage for a new slot caller', ()
     'preview',
   );
   expect(result.rehearsals).toMatchObject([
-    { kind: 'story', gaps: [{ code: 'unbound_story', introduced: true }] },
     {
       kind: 'journey',
       gaps: [{ code: 'unavailable_journey', introduced: false }],
     },
+    { kind: 'story', gaps: [{ code: 'unbound_story', introduced: true }] },
   ]);
   expect(result.diagnostics).toMatchObject([
     { code: 'rehearsal.unbound_story' },
@@ -565,8 +565,8 @@ it.each([
     scenario === 'original replay failed before'
   )
     expect(result.rehearsals).toMatchObject([
-      { kind: 'story', title: variant.title, passed: true },
       { kind: 'journey', title: journey.title, passed: true },
+      { kind: 'story', title: variant.title, passed: true },
       { kind: 'journey', title: newJourney.title, passed: true },
     ]);
   if (scenario === 'original replay regressed')
@@ -841,12 +841,14 @@ Change(s,{label:"复核签约"})`;
             code: 'execution_failed',
             message: `HTTP 422。${description}`,
             stepId: sign.id,
+            instanceId: `${payment.id}/${payment.id}#${sign.id}`,
             introduced,
           },
           {
             code: 'execution_failed',
             message: '$.code 与填写的预期值不一致。',
             stepId: sign.id,
+            instanceId: `${payment.id}/${payment.id}#${sign.id}`,
             introduced: false,
           },
         ],

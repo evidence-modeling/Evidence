@@ -1,4 +1,8 @@
-import { projectModelStories, storyExecutionPlan } from '@evidence/model-core';
+import {
+  projectModelStories,
+  storyExecutionPlan,
+  storyPlanTarget,
+} from '@evidence/model-core';
 import { rehearsePlan } from '@evidence/fulfillment';
 import type { DomainModelDocument } from '@evidence/schema';
 import { StoryReader, storyReadinessFor } from './storyService.js';
@@ -12,13 +16,20 @@ export function verifyStory(
   omit?: string[],
   plan = storyExecutionPlan(document, flowId),
 ) {
-  if (!plan) throw Error('FLOW_NOT_FOUND');
+  if (!plan || plan.storyId !== flowId) throw Error('FLOW_NOT_FOUND');
+  const executionRef = (ref: string) => {
+    const row = storyPlanTarget(plan, ref);
+    if (row) return row.ref;
+    // A valid exact prefix may precede a broken binding later in this draft.
+    if (plan.diagnostics.length) return ref;
+    throw Error('STEP_NOT_FOUND');
+  };
   return rehearsePlan(
     document,
     {
       ...simulationOptions(root, document, plan),
-      through,
-      omit,
+      through: through === undefined ? undefined : executionRef(through),
+      omit: omit?.map(executionRef),
     },
     plan,
   );

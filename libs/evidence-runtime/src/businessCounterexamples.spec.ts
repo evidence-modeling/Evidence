@@ -3,12 +3,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { assert, expect, it } from 'vitest';
 import { readModelDirectory } from '@evidence/model-io';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
   storyExecutionIndex,
-  applyStoryCatalog,
-  authoredStories,
-} from '@evidence/model-core';
-import { createFinanceReplayFixture } from '@evidence/model-core/testing';
+  createFinanceReplayFixture,
+} from '@evidence/model-core/testing';
 import {
   parseRequest,
   parseResult,

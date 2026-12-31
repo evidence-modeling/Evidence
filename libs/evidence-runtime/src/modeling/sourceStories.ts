@@ -1,16 +1,13 @@
 import {
-  storyExecutionPlans,
+  selectStoryPlans,
   type StoryExecutionPlan,
+  type StoryExecutionRow,
 } from '@evidence/model-core';
 import type {
   DomainModelDocument,
-  DomainStory,
-  FulfillmentStory,
   Story,
   StoryProvenance,
 } from '@evidence/schema';
-
-type System = DomainStory | FulfillmentStory;
 
 export interface SourceStep {
   key: string;
@@ -19,7 +16,7 @@ export interface SourceStep {
   stepId: string;
   bindings?: Readonly<Record<string, string>>;
   owner: Story;
-  step: System['steps'][number];
+  step: Extract<StoryExecutionRow['step'], { operation: string }>;
   entityId: string;
   provenance?: StoryProvenance;
   dependencies: readonly string[];
@@ -38,7 +35,7 @@ export class SourceStories {
   private authoredById?: Map<string, Story>;
 
   constructor(private readonly doc: DomainModelDocument) {
-    this.plans = storyExecutionPlans(doc);
+    this.plans = selectStoryPlans(doc);
     for (const plan of this.plans)
       this.byId.set(
         plan.storyId,

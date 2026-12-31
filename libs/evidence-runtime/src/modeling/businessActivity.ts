@@ -1,7 +1,4 @@
-import {
-  formatBusinessQuantity,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { formatBusinessQuantity } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import type {
   ModelingRef,
@@ -197,7 +194,6 @@ export function describeRead(
       const originField = (r: ModelingRef, field: string) =>
         `${title(r) ?? '原件'} · ${attribute(r, field)?.label ?? fieldTitle(field)}`;
       const items: Item[] = [];
-      const { issueStories } = storyExecutionIndex(doc);
       const locations = new Map<string, string>();
       const names = new Set<string>();
       for (const item of data.items) {
@@ -221,19 +217,15 @@ export function describeRead(
         if (source?.kind === 'capability') via = '（角色能力）';
         let location = locations.get(item.ref.id);
         if (!location) {
-          const fact = occurrence(item.ref)?.fact;
-          const story =
-            fact && 'stepId' in fact
-              ? issueStories.find((s) => s.id === fact.storyId)
-              : undefined;
-          const step =
-            fact && 'stepId' in fact
-              ? story?.steps.find((s) => s.id === fact.stepId)
-              : undefined;
+          const trace = occurrence(item.ref);
+          const key = refs.resolve(item.ref);
+          const source = key && sources().occurrence(key);
           location =
-            story && step
-              ? `${story.title} · 第 ${step.sequence} 步《${name}》`
-              : `《${name}》`;
+            trace && 'stepId' in trace.fact
+              ? `${trace.flow.flowTitle} · 第 ${trace.fact.sequence} 步《${name}》`
+              : source
+                ? `${source.path.flow.title} · ${source.item.ref}《${name}》`
+                : `《${name}》`;
           locations.set(item.ref.id, location);
         }
         const field = item.fieldLabel ?? attr?.label ?? fieldTitle(item.field);

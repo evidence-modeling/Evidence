@@ -5,7 +5,11 @@ import {
   WhatIfDispatchError,
   type WhatIfTriggerEvaluation,
 } from '@evidence/fulfillment';
-import { storyExecutionPlan, whatIfRulesForStep } from '@evidence/model-core';
+import {
+  storyExecutionPlan,
+  storyPlanTarget,
+  whatIfRulesForStep,
+} from '@evidence/model-core';
 import { verifyStory } from './simulation.js';
 import {
   readWorkspaceJson,
@@ -52,16 +56,23 @@ function omissionTrial(
   const model = graph.document;
   const plan = storyExecutionPlan(model, flowId);
   if (!plan) throw Error('FLOW_NOT_FOUND');
-  const entities = new Map<string, string>();
-  for (const { ref, step, entityRef } of plan.rows)
-    if ('workObjectRef' in step || step.operation === 'issue')
-      entities.set(ref, entityRef);
-  const omit = refs.map((stepRef) => {
-    const entityRef = entities.get(stepRef);
-    if (!entityRef) throw Error('STEP_NOT_FOUND');
-    return { stepRef, entityRef };
+  const omit = refs.map((ref) => {
+    const row = storyPlanTarget(plan, ref);
+    if (
+      !row ||
+      !('workObjectRef' in row.step || row.step.operation === 'issue')
+    )
+      throw Error('STEP_NOT_FOUND');
+    return { stepRef: row.ref, entityRef: row.entityRef };
   });
-  const replay = verifyStory(root, model, flowId, undefined, refs, plan);
+  const replay = verifyStory(
+    root,
+    model,
+    flowId,
+    undefined,
+    omit.map((item) => item.stepRef),
+    plan,
+  );
   const gaps = replay.gaps.filter(({ code }) => code !== 'missing_evidence');
   if (!omit.length || replay.gaps.length - gaps.length !== omit.length)
     throw Error(gaps[0]?.message ?? 'EXECUTABLE_HYPOTHESIS_REQUIRED');
@@ -103,7 +114,7 @@ export async function saveBusinessCounterexample(
         kind: 'what_if',
         flowId,
         flowTitle: trial.flowTitle,
-        stepRef,
+        stepRef: trial.omit[0]!.stepRef,
         entityRef: trial.omit[0]!.entityRef,
         entityLabel: labels[0]!,
         triggerId,
@@ -150,7 +161,7 @@ export async function saveBusinessCounterexample(
       kind: 'what_if',
       flowId,
       flowTitle: title,
-      stepRef,
+      stepRef: step.ref,
       entityRef: step.entityId,
       entityLabel: step.entityLabel,
       triggerId,

@@ -3,9 +3,9 @@ import {
   createDomainGraph,
   previewJourneyStep,
   projectModelStories,
-  storyExecutionIndex,
 } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   catalogIds,
   createCatalogModel,
   createRehearsablePaymentModel,

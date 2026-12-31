@@ -10,7 +10,10 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseSuite, resolveFlow } from '@evidence/acceptance';
-import { storyExecutionIndex, storySources } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  storySources,
+} from '@evidence/model-core/testing';
 import {
   initializeWorkspace,
   migrateModelDirectory,

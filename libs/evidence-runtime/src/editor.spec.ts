@@ -9,7 +9,7 @@ import {
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, assert, it, expect, vi } from 'vitest';
-import { storyExecutionIndex } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import * as modelIO from '@evidence/model-io';
 import { parameters } from '@evidence/protocol';

@@ -42,6 +42,8 @@ export type {
 export interface ReadRouteBinding {
   ref: string;
   storyId: string;
+  sourceStoryId?: string;
+  instanceId?: string;
   stepId: string;
   routeId: string;
   contextRef: string;

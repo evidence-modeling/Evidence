@@ -1,11 +1,10 @@
 import { setImmediate } from 'node:timers/promises';
 import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import {
-  storyExecutionIndex,
+  selectStoryPlans,
   analyzeStoryFlows,
   type StoryIndex,
 } from '@evidence/model-core';
-import { bindReadStories } from '@evidence/api/delivery';
 import { checkNativeApiSensor } from '@evidence/sensors';
 import {
   acceptanceOccurrenceOf,
@@ -14,8 +13,8 @@ import {
   projectCompiledExample,
   type AcceptanceStepOrigin,
 } from '@evidence/acceptance-compiler';
-import { fuzzReadinessOf } from '@evidence/api/delivery';
-import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
+import { bindPlanOperations, fuzzReadinessOf } from '@evidence/api/delivery';
+import type { DomainModelDocument } from '@evidence/schema';
 import {
   readWorkspaceConfig,
   resolveWorkspaceConfig,
@@ -131,26 +130,30 @@ export async function previewDelivery(
     outcome.uncoveredCapabilities,
   );
 
-  const { bindings } = bindReadStories(input.document, candidate.routes);
-  const readBindings = storyExecutionIndex(input.document).readStories.flatMap(
-    ({ id: storyId, steps }) =>
-      steps.flatMap(({ id: stepId }) => {
-        const ref = canonicalStepRef(storyId, stepId);
-        const route = bindings.get(ref);
-        return route
-          ? [
-              {
-                ref,
-                storyId,
-                stepId,
-                routeId: route.id,
-                contextRef: route.contextRef,
-                allowedPartyRoleRefs: route.allowedPartyRoleRefs,
-              },
-            ]
-          : [];
-      }),
-  );
+  const readBindings = [];
+  for (const plan of selectStoryPlans(input.document)) {
+    if (!plan.rows.some((row) => row.action.action === 'read')) continue;
+    const { bindings } = bindPlanOperations(
+      input.document,
+      candidate.routes,
+      plan,
+    );
+    for (const row of plan.rows) {
+      if (row.action.action !== 'read') continue;
+      const route = bindings.get(row.ref);
+      if (!route) continue;
+      readBindings.push({
+        ref: row.ref,
+        storyId: row.rootId,
+        sourceStoryId: row.storyId,
+        stepId: row.stepId,
+        instanceId: row.instanceId,
+        routeId: route.id,
+        contextRef: route.contextRef,
+        allowedPartyRoleRefs: route.allowedPartyRoleRefs,
+      });
+    }
+  }
   return {
     readBindings,
     revision: input.revision,

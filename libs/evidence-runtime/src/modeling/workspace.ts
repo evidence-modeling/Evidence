@@ -255,7 +255,7 @@ export class Workspace {
         result.checks,
         actual.document,
         predicted,
-        op.replayFlows ?? op.affected,
+        op,
         observe,
         operationId,
         this.authorizeEntitlement,
@@ -322,7 +322,7 @@ function checkPublication(
   results: Commit['checks'],
   document: DomainModelDocument,
   base: ModelingBase,
-  replayFlows: string[],
+  { replayFlows, affected }: Publication,
   observe?: ObserveModelingStage,
   operationId?: string,
   authorizeEntitlement?: EntitlementPolicy,
@@ -332,8 +332,20 @@ function checkPublication(
   try {
     const snapshot = createSnapshotReplay(document, base, authorizeEntitlement);
     results.push({ code: 'model.strict', passed: snapshot.valid });
-    if (!replayFlows.length) return;
-    const flows = replayFlowsFor(snapshot.sources, new Set(replayFlows));
+    if (!affected.length && !replayFlows?.length) return;
+    const flows = replayFlows
+      ? replayFlows.map((id) => {
+          const plan = snapshot.sources.root(id);
+          if (!plan) throw Error('FLOW_NOT_FOUND');
+          return {
+            id,
+            title: plan.title,
+            kind: plan.source.composition
+              ? ('journey' as const)
+              : ('story' as const),
+          };
+        })
+      : replayFlowsFor(snapshot.sources, new Set(affected));
     for (const { id, kind, title } of flows) {
       const replay = measureStage(
         observe,

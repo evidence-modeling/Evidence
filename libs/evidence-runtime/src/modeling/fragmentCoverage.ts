@@ -1,14 +1,9 @@
-import {
-  storyExecutionIndex,
-  type FlowScenarioTrace,
-  type StoryIndex,
-} from '@evidence/model-core';
+import { type FlowScenarioTrace, type StoryIndex } from '@evidence/model-core';
 
 function* completeAuthoredJourneys(index: StoryIndex) {
   const available = new Set<string>();
-  for (const { id, assembly } of storyExecutionIndex(index.graph.document)
-    .businessStories)
-    if (assembly && assembly.status !== 'NEEDS_REBIND') available.add(id);
+  for (const { id, composition } of index.graph.document.stories)
+    if (composition && composition.status !== 'NEEDS_REBIND') available.add(id);
   for (const flow of index.flows)
     if (
       flow.journey &&
@@ -39,16 +34,20 @@ export function coveringAuthoredJourneys(
 ): string[] {
   const covering: string[] = [];
   if (!index) return covering;
-  const story = storyExecutionIndex(index.graph.document).issueStories.find(
+  const story = index.graph.document.stories.find(
     ({ id }) => id === fragmentId,
   );
-  if (!story?.steps.length) return covering;
+  if (!story) return covering;
   for (const flow of completeAuthoredJourneys(index)) {
     const reached = new Set<string>();
     visitAuthoredSteps(flow, (storyId, stepId) => {
       if (storyId === fragmentId) reached.add(stepId);
     });
-    if (story.steps.every(({ id }) => reached.has(id)))
+    if (
+      story.scenes.every(({ steps }) =>
+        steps.every(({ id }) => reached.has(id)),
+      )
+    )
       covering.push(flow.flowId);
   }
   return covering;
@@ -66,10 +65,7 @@ export function fragmentCoverage(
   if (!examples.size) return examples;
 
   const authored = new Map(
-    storyExecutionIndex(index.graph.document).issueStories.map((story) => [
-      story.id,
-      story.steps,
-    ]),
+    index.graph.document.stories.map((story) => [story.id, story]),
   );
   for (const flow of completeAuthoredJourneys(index)) {
     if (journeyIds && !journeyIds.has(flow.flowId)) continue;
@@ -83,7 +79,11 @@ export function fragmentCoverage(
     for (const [storyId, seen] of reached) {
       // The expanded trace already validates effective prerequisites, which
       // can differ from the standalone lineage. Require every local step.
-      if (authored.get(storyId)!.every(({ id }) => seen.has(id)))
+      if (
+        authored
+          .get(storyId)
+          ?.scenes.every(({ steps }) => steps.every(({ id }) => seen.has(id)))
+      )
         examples.set(storyId, flow.flowId);
     }
   }

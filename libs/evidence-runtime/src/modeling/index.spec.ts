@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startModelingHttp } from '@evidence/mcp/modeling';
-import { storyExecutionIndex } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   createCatalogModel,
   createFinanceReplayFixture,
 } from '@evidence/model-core/testing';
@@ -277,6 +277,8 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
   });
 });
 
+            stepId: 'enabled',
+            instanceId: expect.stringMatching(/\/grant#enabled$/),
 it('rechecks entitlement on the observed grant for a non-writer at preview, save and replay', async () => {
   const { root, grant, base, host } = await setup();
   const program = `const d = Context("发布",{kind:"domain"})
@@ -1654,7 +1656,9 @@ it('runs the persisted procurement story, inspects a step and simulates missing 
   const before = await workspaceFingerprint(root);
   const result = await inspect(host, { view: 'search', query: 'payment' });
   if (result.view !== 'search') throw Error(result.view);
-  const ref = result.items.find((r) => r.ref.kind === 'story')!.ref;
+  const ref = result.items.find(
+    (r) => r.ref.kind === 'story' && r.title === 'payment',
+  )!.ref;
   const steps = await inspect(host, { view: 'outline', ref });
   if (steps.view !== 'outline') throw Error(steps.view);
   const step = steps.items[0].ref;

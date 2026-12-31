@@ -12,12 +12,10 @@ import {
 import type { CompileHandle } from '@evidence/compiler';
 import { queryWorkspaceImplementation } from '@evidence/delivery-pipeline';
 import {
-  storyExecutionIndex,
   buildFmCheckReport,
   createStoryIndex,
   indexStoryReview,
   pendingAssumptionsOf,
-  storyCompositions,
   type StoryIndex,
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
@@ -172,32 +170,18 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
         value: r,
         parent: r.contextRef,
       });
-    for (const s of storyExecutionIndex(doc).issueStories) {
-      if (!sources.root(s.id)) continue;
-      add({
-        key: s.id,
-        kind: 'story',
-        title: s.title,
-        value: s,
-        provenance: s.provenance,
-      });
-    }
     for (const { source: story } of sources.plans) {
-      if (rows.has(story.id) || story.composition) continue;
+      if (!sources.root(story.id)) continue;
       add({
         key: story.id,
-        kind: 'story',
+        kind: story.composition ? 'journey' : 'story',
         title: story.title,
         value: story,
-        provenance:
-          'provenance' in story && story.provenance === 'simulation'
-            ? 'simulation'
-            : undefined,
+        ...(story.provenance === 'simulation' && {
+          provenance: story.provenance,
+        }),
       });
     }
-    for (const j of storyCompositions(doc))
-      if (sources.root(j.id))
-        add({ key: j.id, kind: 'journey', title: j.title, value: j });
     for (const a of doc.assumptions ?? [])
       add({ key: a.id, kind: 'assumption', title: a.summary, value: a });
   }
@@ -454,9 +438,8 @@ export async function inspect(
     if (
       !flow ||
       (flow.journey &&
-        storyExecutionIndex(doc).businessStories.find(
-          (s) => s.id === flow.flowId,
-        )?.assembly?.status === 'NEEDS_REBIND')
+        sources?.root(flow.flowId)?.source.composition?.status ===
+          'NEEDS_REBIND')
     )
       return stale;
     const items = inspectSources(

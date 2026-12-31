@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  storyExecutionIndex,
   applyStoryCatalog,
   authoredStories,
   createDomainGraph,
@@ -16,14 +15,15 @@ import {
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
+  issueScene,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
+import {
   buildDeterministicWhatIfTriggers,
   evaluateWhatIfTrigger,
   rehearseStory,
 } from '@evidence/fulfillment';
-import {
-  issueScene,
-  createRehearsablePaymentModel,
-} from '@evidence/model-core/testing';
 import {
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
@@ -955,6 +955,10 @@ it('rejects a field dispute at flow scope when its authored step has different i
   expect(() => review()).toThrow('review.target_stale');
   expect(review('left#sign').review).toMatchObject({ field: { value: 2 } });
   expect(review('right#sign').review).toMatchObject({ field: { value: 5 } });
+  expect(review('checkout/right#sign').review).toMatchObject({
+    field: { value: 5 },
+  });
+  expect(() => review('sign')).toThrow('review.target_stale');
 
   // A root-qualified target addresses the overridden receipt without selection.
   step.storyId = 'checkout';

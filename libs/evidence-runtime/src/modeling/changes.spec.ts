@@ -4,12 +4,13 @@ import {
   createCatalogModel,
   createPaymentSource,
   createProcurementModel,
+  createRehearsablePaymentModel,
   issueScene,
+  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 import {
   applyStoryCatalog,
   migrateStorySet,
-  storyExecutionIndex,
   authoredStories,
   upsertStoryComposition,
 } from '@evidence/model-core';
@@ -200,6 +201,96 @@ it('keeps approval on the original operation through nested calls from a recorde
   expect(result.requiredApprovals.map((row) => row.summary)).toEqual([
     '修改 · 登记出版社',
   ]);
+});
+
+it('requires approval when an accepted field proof targets only the changed repeated instance', () => {
+  const before = createRehearsablePaymentModel();
+  const payment = before.stories.find(({ id }) => id === 'payment');
+  if (!payment) throw Error('Missing payment story');
+  const sign = issueScene(payment).steps[0];
+  if (!sign) throw Error('Missing payment signing step');
+  const provider = {
+    ...payment,
+    id: 'provider',
+    title: '采购签署模板',
+    scenes: [{ ...issueScene(payment), steps: [sign] }],
+  };
+  issueScene(payment).steps = issueScene(payment).steps.slice(1);
+  issueScene(payment).steps[0]!.basedOn = ['left#sign'];
+  payment.prerequisites = [
+    { storyId: provider.id, alias: 'left' },
+    { storyId: provider.id, alias: 'right' },
+  ];
+  before.stories.push(provider);
+  upsertStoryComposition(before, {
+    type: 'journey',
+    id: 'checkout',
+    title: '结算复核',
+    rootStoryId: payment.id,
+    roleBindings: [],
+    prerequisiteBindings: [
+      {
+        targetRef: 'right',
+        instanceOverrides: { steps: { sign: { values: { quantity: 5 } } } },
+      },
+    ],
+  });
+  before.disputes = [
+    {
+      type: 'dispute_playback',
+      id: 'accepted-right-sign',
+      title: '核对第二次签署',
+      challengerRole: '买方',
+      claim: '第二次签署凭证已核对',
+      fieldTarget: {
+        targetStepRef: { storyId: 'checkout', stepId: 'right#sign' },
+        fieldName: 'quantity',
+      },
+      evidenceChain: [
+        {
+          stepRef: { storyId: 'checkout', stepId: 'right#sign' },
+          proofField: 'quantity',
+          evidenceLabel: '采购合同',
+          explanation: '核对第二次签署',
+        },
+      ],
+      verdict: '已核对',
+      status: 'accepted',
+    },
+  ];
+  const after = structuredClone(before);
+  const journey = after.stories.find(({ id }) => id === 'checkout');
+  if (!journey?.composition) throw Error('Missing checkout composition');
+  journey.composition.prerequisiteBindings[0]!.instanceOverrides = {
+    steps: { sign: { values: { quantity: 6 } } },
+  };
+  const result = differences(before, after, [], new References());
+  expect(result.requiredApprovals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ summary: expect.stringContaining('已审争议') }),
+    ]),
+  );
+  const firstOnly = structuredClone(before);
+  const firstJourney = firstOnly.stories.find(({ id }) => id === 'checkout');
+  if (!firstJourney?.composition) throw Error('Missing checkout composition');
+  firstJourney.composition.prerequisiteBindings = [
+    {
+      targetRef: 'left',
+      instanceOverrides: {
+        steps: { sign: { values: { quantity: 4 } } },
+      },
+    },
+    {
+      targetRef: 'right',
+      instanceOverrides: { steps: { sign: { values: { quantity: 5 } } } },
+    },
+  ];
+  const firstResult = differences(before, firstOnly, [], new References());
+  expect(firstResult.requiredApprovals).not.toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ summary: expect.stringContaining('已审争议') }),
+    ]),
+  );
 });
 
 it('counts a composed story, replaced operations and removed stories', () => {

@@ -174,6 +174,7 @@ const candidateRehearsal = storySummary
         code: modelingText,
         message: modelingText,
         stepId: modelingText.optional(),
+        instanceId: modelingText.optional(),
         introduced: z.boolean(),
       }),
     ),

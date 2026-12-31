@@ -10,12 +10,9 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
   storyExecutionIndex,
-  applyStoryCatalog,
-  authoredStories,
-} from '@evidence/model-core';
-import {
   issueScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -452,6 +449,35 @@ describe('story command dispatch', () => {
       };
       const stepRef = 'second.pay#request';
       const { triggers } = await compare('pair', stepRef);
+      expect((await compare('pair', 'pair/' + stepRef)).triggers).toEqual(
+        triggers,
+      );
+      const verify = async (through?: string) =>
+        (
+          await call('story.verify', {
+            sessionId,
+            revision,
+            flowId: 'pair',
+            through,
+          })
+        ).data;
+      expect(await verify('pair/' + stepRef)).toMatchObject({
+        status: 'passed',
+        results: [
+          { sceneId: 'first.order', stepId: 'sign' },
+          { sceneId: 'first.pay', stepId: 'request' },
+          { sceneId: 'first.pay', stepId: 'confirm' },
+          { sceneId: 'second.order', stepId: 'sign' },
+          { sceneId: 'second.pay', stepId: 'request' },
+        ],
+      });
+      expect(await verify()).toMatchObject({
+        status: 'passed',
+        results: expect.arrayContaining([
+          expect.objectContaining({ sceneId: 'second.pay', stepId: 'confirm' }),
+        ]),
+      });
+      await expect(verify('request')).rejects.toThrow('STEP_NOT_FOUND');
       const timeout = `${request.objectRef}:missing_confirmation`;
       expect(triggers).toEqual(
         expect.arrayContaining([

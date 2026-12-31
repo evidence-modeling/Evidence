@@ -1,4 +1,4 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

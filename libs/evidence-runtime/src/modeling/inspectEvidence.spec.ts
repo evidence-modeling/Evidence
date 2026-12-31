@@ -204,18 +204,18 @@ it('returns only applicable policies for authored steps, reused stories and jour
       .map(({ summary }) => summary)
       .sort();
   };
-  expect(await linkedPolicies(refs.issue('step', 'payment#sign'))).toEqual([
-    '合同总额算法',
-  ]);
-  expect(await linkedPolicies(refs.issue('step', 'payment#request'))).toEqual([
-    '付款申请手续费',
-  ]);
-  expect(await linkedPolicies(refs.issue('step', 'payment#confirm'))).toEqual([
-    '付款确认口径',
-  ]);
-  expect(await linkedPolicies(refs.issue('step', 'finance#handoff'))).toEqual([
-    '付款确认口径',
-  ]);
+  expect(
+    await linkedPolicies(refs.issue('step', 'payment/payment#sign')),
+  ).toEqual(['合同总额算法']);
+  expect(
+    await linkedPolicies(refs.issue('step', 'payment/payment#request')),
+  ).toEqual(['付款申请手续费']);
+  expect(
+    await linkedPolicies(refs.issue('step', 'payment/payment#confirm')),
+  ).toEqual(['付款确认口径']);
+  expect(
+    await linkedPolicies(refs.issue('step', 'finance/finance#handoff')),
+  ).toEqual(['付款确认口径']);
   const journey = refs.issue('journey', 'accounting');
   expect(await linkedPolicies(journey)).toEqual([
     '付款申请手续费',
@@ -327,7 +327,7 @@ it('marks aggregate replay decisions that use another simulated payment', () => 
   if (result.status !== 'ok' || result.mode !== 'replay')
     throw Error('Missing replay');
   const second = result.data.steps.find(
-    ({ ref }) => refs.resolve(ref) === 'remainder#remainder',
+    ({ ref }) => refs.resolve(ref) === 'remainder/remainder#remainder',
   )?.ref;
   if (!second) throw Error(JSON.stringify(result.gaps));
   expect(result.sources).toEqual(
@@ -408,8 +408,8 @@ it('keeps authored and overridden instances distinct through reordering and does
         new Map(),
       ),
     );
-  const left = refs.issue('source', 'checkout:left#sign');
-  const right = refs.issue('source', 'checkout:right#sign');
+  const left = refs.issue('source', 'checkout/left#sign');
+  const right = refs.issue('source', 'checkout/right#sign');
   for (const [ref, kind] of [
     [left, 'instance'],
     [right, 'authored'],
@@ -448,9 +448,9 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   } as const;
   const receipt = {
     kind: 'source',
-    id: refs.issue('source', 'remainder#remainder').id,
+    id: refs.issue('source', 'remainder/remainder#remainder').id,
   } as const;
-  const handoff = refs.issue('step', 'remainder#handoff');
+  const handoff = refs.issue('step', 'remainder/remainder#handoff');
   const query = async (
     view: 'rule_scope' | 'impact' | 'sources',
     ref: ModelingRef,

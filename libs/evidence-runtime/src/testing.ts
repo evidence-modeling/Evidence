@@ -1,4 +1,4 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { storyTarget } from '@evidence/model-core';
 import { cpSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readModelDirectory } from '@evidence/model-io';
@@ -16,11 +16,8 @@ export async function copyPaymentGuardModel(model: string) {
     { recursive: true },
   );
   const { document, issues } = await readModelDirectory(model);
-  const story = storyExecutionIndex(document).issueStories.find(
-    ({ id }) => id === 'payment',
-  );
-  const request = story?.steps.find(({ id }) => id === 'requested');
-  if (issues.length || !story || !request)
+  const request = storyTarget(document, 'payment', 'requested');
+  if (issues.length || !request?.contextRef)
     throw new Error('Missing payment request in test fixture');
   const rule = {
     type: 'rule',
@@ -28,17 +25,17 @@ export async function copyPaymentGuardModel(model: string) {
     kind: 'eligibility',
     label: 'Minimum order quantity',
     description: 'Quantity must be greater than zero',
-    contextRef: story.primaryContextRef,
-    trigger: { event: 'before_emit', subjectRef: request.workObjectRef },
-    bindings: { request: { ref: request.workObjectRef } },
+    contextRef: request.contextRef,
+    trigger: { event: 'before_emit', subjectRef: request.entityRef },
+    bindings: { request: { ref: request.entityRef } },
     expression: 'request.quantity > 0',
     resultType: 'bool',
     counterexamples: [
       {
         id: initialPaymentCounterexample,
         title: 'Reject zero quantity',
-        storyId: story.id,
-        atStepId: request.id,
+        storyId: request.storyId,
+        atStepId: request.stepId,
         inputs: { quantity: 0 },
       },
     ],

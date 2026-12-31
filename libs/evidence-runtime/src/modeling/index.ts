@@ -6,7 +6,7 @@ import {
   type ObserveModelingStage,
 } from './workbenchTrace.js';
 import { compileSource } from '@evidence/compiler';
-import { storyExecutionIndex, storyExecutionRef } from '@evidence/model-core';
+import { storyPlanTarget } from '@evidence/model-core';
 import {
   ModelingMcpRequestError,
   type ModelingPort,
@@ -45,7 +45,7 @@ import {
   readGuide,
 } from './guides.js';
 import { inspect, entityKind, pending, References } from './inspect.js';
-import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
+import { findOccurrence } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
 import {
   rehearse,
@@ -870,11 +870,18 @@ export async function openModelingWorkspace(
     const expires = now() + 30 * 60_000;
     const coverage = candidate?.verifiedCoverage;
     let replayFlows: string[] | undefined;
-    if (coverage) {
-      const targets = new Set(plan.affectedFlows);
-      for (const id of coverage.storyIds) targets.delete(id);
-      for (const id of coverage.journeyIds) targets.add(id);
-      replayFlows = [...targets];
+    if (coverage || requiredReplays) {
+      const affected = new Set(plan.affectedFlows);
+      if (coverage) for (const id of coverage.journeyIds) affected.add(id);
+      // Freeze the approved roots, not the edited IDs. Expanding the roots a
+      // second time would reintroduce fragments covered by these witnesses.
+      replayFlows = replayFlowsFor(
+        prepared.document,
+        affected,
+        requiredReplays?.flowIds,
+      )
+        .filter(({ id }) => !coverage?.storyIds.includes(id))
+        .map(({ id }) => id);
     }
     const planDigest = () =>
       digest([
@@ -1351,12 +1358,13 @@ export async function openModelingWorkspace(
                         base,
                         data: {
                           view: 'impact',
-                          items: storyExecutionIndex(doc)
-                            .issueStories.filter((story) =>
-                              stories.has(story.id),
-                            )
+                          items: doc.stories
+                            .filter((story) => stories.has(story.id))
                             .map((story) => ({
-                              ref: refs.issue('story', story.id),
+                              ref: refs.issue(
+                                story.composition ? 'journey' : 'story',
+                                story.id,
+                              ),
                               summary: story.title,
                             })),
                         },
@@ -1671,9 +1679,8 @@ export async function openModelingWorkspace(
             const { flow, fact } = occurrence;
             if (
               flow.journey &&
-              storyExecutionIndex(doc).businessStories.find(
-                (s) => s.id === flow.flowId,
-              )?.assembly?.status === 'NEEDS_REBIND'
+              refs.sourceStories(doc, base).root(flow.flowId)?.source
+                .composition?.status === 'NEEDS_REBIND'
             )
               return;
             if ('stepId' in fact)
@@ -1755,20 +1762,10 @@ export async function openModelingWorkspace(
         if (!plan) return;
         const flow = plan.source;
         const journey = flow.composition;
-        const target = stepRef && storyExecutionRef(plan, stepRef);
         const row =
-          target === undefined
-            ? undefined
-            : plan.rows.find(({ ref }) => ref === target);
+          stepRef === undefined ? undefined : storyPlanTarget(plan, stepRef);
         if (stepRef !== undefined && !row) return;
-        let key = row?.instanceId;
-        if (row && 'workObjectRef' in row.step) {
-          const trace = refs
-            .storyIndex(doc, current.base)
-            .flows.find((f) => f.flowId === flowId && f.source === 'authored');
-          if (!trace) return;
-          key = occurrenceKey(trace, row.ref);
-        }
+        const key = row?.instanceId;
         return {
           base: current.base,
           ref: key

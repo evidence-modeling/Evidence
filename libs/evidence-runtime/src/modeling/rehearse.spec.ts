@@ -1,11 +1,11 @@
 import {
   applyStoryCatalog,
   migrateStorySet,
-  storyExecutionIndex,
   strictValidateDomainModel,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   issueScene,
   catalogIds,
   createCatalogModel,
@@ -211,6 +211,13 @@ it('follows only the selected nested resource binding when replaying and inspect
   expect(strictValidateDomainModel(model).issues).toEqual([]);
   const base = { revision: 0, digest: 'batch' };
   const refs = new References();
+  expect(
+    replayFlowsFor(model, new Set([contract.id])).map(({ id }) => id),
+  ).toEqual(['cycle', 'batch']);
+  expect(
+    replayFlowsFor(model, new Set(['batch/second.review#lookup'])),
+  ).toEqual([{ kind: 'story', id: 'batch', title: '两次申请' }]);
+  expect(replayFlowsFor(model, new Set(['batch/review#lookup']))).toEqual([]);
   const ref = { ...refs.issue('story', 'batch'), kind: 'story' } as const;
   const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
   expect(replay).toMatchObject({ passed: true, compiledCount: 6 });
