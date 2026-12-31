@@ -17,7 +17,6 @@ it('classifies fields without needing a projection or filesystem', () => {
     entities: [],
     stories: [],
     readStories: [],
-    journeys: [],
     relationships: [],
     rules: [],
   } satisfies DomainModelDocument);

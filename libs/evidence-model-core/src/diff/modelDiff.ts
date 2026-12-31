@@ -5,7 +5,6 @@ import {
   type BusinessStory,
   type ReadStoryAST,
   type AttributeAST,
-  type DomainJourneyAST,
   type DomainModelDocument,
   type DomainStoryAST,
   type EntityAST,
@@ -75,8 +74,7 @@ type StorySource =
   | ReadStoryAST
   | (DomainStoryAST & { queries?: ReadStoryAST['steps'] })
   | BusinessStory
-  | AggregateStory
-  | DomainJourneyAST;
+  | AggregateStory;
 
 export interface StoryDiff {
   id: string;
@@ -385,27 +383,7 @@ function storiesOf(document: DomainModelDocument): StorySource[] {
     result.push(steps ? { ...story, queries: steps } : story);
   }
   result.push(...(document.domainStories ?? []));
-  const business = new Map(document.businessStories?.map((s) => [s.id, s]));
-  for (const journey of document.journeys) {
-    const owner = business.get(journey.id);
-    if (owner) {
-      result.push({
-        ...owner,
-        title: journey.title,
-        tags: journey.tags,
-        description: journey.description,
-        assembly: {
-          rootStoryRef: journey.rootStoryId,
-          prerequisites: journey.prerequisites,
-          prerequisiteBindings: journey.prerequisiteBindings,
-          roleBindings: journey.roleBindings,
-          status: journey.status,
-        },
-      });
-      business.delete(journey.id);
-    } else result.push(journey);
-  }
-  result.push(...business.values());
+  result.push(...(document.businessStories ?? []));
   return result;
 }
 

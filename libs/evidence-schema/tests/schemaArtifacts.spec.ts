@@ -29,8 +29,37 @@ const validatorFor = (name: string) => ajv.compile({ $ref: schemaId(name) });
 const validateCompiled = validatorFor('compiled-model');
 const validateCompiledStory = (candidate: unknown) =>
   validateCompiled({ model, ...collections, stories: [candidate] });
-const validateCompiledJourney = (candidate: unknown) =>
-  validateCompiled({ model, ...collections, journeys: [candidate] });
+const validateCompiledJourney = (candidate: {
+  rootStoryId: string;
+  prerequisiteBindings: readonly unknown[];
+}) =>
+  validateCompiled({
+    model,
+    ...collections,
+    businessStories: [
+      {
+        type: 'business_story',
+        id: 'checkout',
+        title: 'Checkout',
+        inputs: {},
+        provenance: 'simulation',
+        scenes: [
+          {
+            id: 'root',
+            sectionId: 'root',
+            title: 'Checkout',
+            kind: 'fulfillment',
+            storyRef: candidate.rootStoryId,
+            bindings: {},
+          },
+        ],
+        assembly: {
+          rootStoryRef: candidate.rootStoryId,
+          prerequisiteBindings: candidate.prerequisiteBindings,
+        },
+      },
+    ],
+  });
 const step = {
   id: 'step',
   sequence: 1,

@@ -609,8 +609,12 @@ export async function openModelingWorkbench(
       const story = current.document.stories.find((item) => item.id === flowId);
       if (!story) {
         if (
-          !current.document.journeys.some(({ id }) => id === flowId) ||
-          previous.journeys.some(({ id }) => id === flowId)
+          !current.document.businessStories?.some(
+            ({ id, assembly }) => id === flowId && assembly,
+          ) ||
+          previous.businessStories?.some(
+            ({ id, assembly }) => id === flowId && assembly,
+          )
         )
           continue;
         storyIndex ??= createStoryIndex(current.document);

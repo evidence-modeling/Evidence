@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
+import { storyCompositions } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 
 /** A delegated payment provider may extend the graph. Every original record and path must survive. */
@@ -10,18 +11,20 @@ export function providerExtensionIssues(
   anchorKey: string,
 ) {
   const issues: string[] = [];
-  for (const key of [
-    'entities',
-    'relationships',
-    'rules',
-    'stories',
-    'journeys',
+  const originalPaths = storyCompositions(before);
+  const savedPaths = storyCompositions(after);
+  for (const [key, originals, saved] of [
+    ['entities', before.entities, after.entities],
+    ['relationships', before.relationships, after.relationships],
+    ['rules', before.rules, after.rules],
+    ['stories', before.stories, after.stories],
+    ['journeys', originalPaths, savedPaths],
   ] as const) {
-    for (const original of before[key]) {
+    for (const original of originals) {
       if (
         !isDeepStrictEqual(
           original,
-          after[key].find((item) => item.id === original.id),
+          saved.find((item) => item.id === original.id),
         )
       )
         issues.push('variationOf: changed ' + key + ' ' + original.id);
@@ -63,8 +66,8 @@ export function providerExtensionIssues(
     )
   )
     issues.push('variationOf: changed original obligations');
-  const paths = after.journeys.filter((j) => j.rootStoryId === root);
-  if (!paths.some((j) => !before.journeys.some((old) => old.id === j.id)))
+  const paths = savedPaths.filter((j) => j.rootStoryId === root);
+  if (!paths.some((j) => !originalPaths.some((old) => old.id === j.id)))
     issues.push('variationOf: missing new journey');
   for (const journey of paths) {
     const replay = evaluateScenario(after, journey.id);

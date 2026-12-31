@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createFinanceReplayFixture,
   createPaymentStory,
   createProcurementModel,
 } from '../testing/modelFixture.js';
@@ -63,7 +64,6 @@ describe('sliceDocumentByContext', () => {
       rules: slice.rules.map(({ id }) => id),
       stories: slice.stories.map(({ id }) => id),
       readStories: slice.readStories.map(({ id }) => id),
-      journeys: slice.journeys.map(({ id }) => id),
     } satisfies {
       [Key in keyof typeof slice as (typeof slice)[Key] extends unknown[]
         ? Key
@@ -88,21 +88,19 @@ describe('sliceDocumentByContext', () => {
       rules: ['rule.payment-completed', 'rule.contract-total'],
       stories: ['payment', 'crossing', 'target-only', 'primary-only'],
       readStories: [],
-      journeys: [],
     });
     expect(slice.stories[1]).toEqual(crossing);
     expect(slice.manifest).toBe(model.manifest);
   });
 
   it('lets callers omit rules and stories independently, even without a context', () => {
-    const model = createProcurementModel();
-    model.stories.push(createPaymentStory());
+    const { model } = createFinanceReplayFixture('shared');
     expect(sliceDocumentByContext(model)).toBe(model);
     expect(sliceDocumentByContext(model, { includeStories: false })).toEqual({
       ...model,
       stories: [],
       readStories: [],
-      journeys: [],
+      businessStories: [],
     });
     expect(sliceDocumentByContext(model, { includeRules: false })).toEqual({
       ...model,

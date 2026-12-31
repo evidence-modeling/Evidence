@@ -39,7 +39,10 @@ it('replays the selected journey, preserving its authored business clock and fac
 
 it('matches full projections for authored, journey and structural step details', async () => {
   const { document } = await readWorkspaceSnapshot(root);
-  for (const model of [document, { ...document, stories: [], journeys: [] }]) {
+  for (const model of [
+    document,
+    { ...document, stories: [], businessStories: [] },
+  ]) {
     const { flows } = projectModelStories(model, { allFlows: true });
     expect(
       flows.some((flow) =>

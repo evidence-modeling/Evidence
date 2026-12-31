@@ -33,7 +33,9 @@ export function createReadStoryResolver(
   systems?: ReadonlyMap<string, DomainStory | FulfillmentStory>,
 ) {
   const issuers = new Map(model.stories.map((story) => [story.id, story]));
-  const assemblies = new Map(model.journeys.map((story) => [story.id, story]));
+  const assemblies = new Map(
+    model.businessStories?.map((story) => [story.id, story.assembly]),
+  );
 
   return (
     story: ReadStoryAST,

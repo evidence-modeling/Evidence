@@ -1,5 +1,10 @@
 import { current, isDraft } from 'immer';
-import { assertValidDomainModel } from '@evidence/model-core';
+import {
+  assertValidDomainModel,
+  isGeneratedStoryComposition,
+  storyCompositions,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import {
   equalJsonData,
   isAttributeSourceReference,
@@ -146,52 +151,56 @@ function simulate(
     for (const story of draft.domainStories ?? [])
       if (story.contextRef === context.id) include(story.id, false);
   }
-  if (draft.domainStories)
-    draft.domainStories = draft.domainStories.filter((s) => !removed.has(s.id));
   const rebind: string[] = [];
-  const authoredBusinessIds = new Set(
-    draft.businessStories?.map(({ id }) => id),
-  );
   const protectedAssemblies: string[] = [];
-  draft.journeys = draft.journeys.filter((j) => {
-    if (removed.has(j.rootStoryId)) {
-      if (authoredBusinessIds.has(j.id)) {
-        protectedAssemblies.push(j.id);
-        return true;
-      }
-      removed.add(j.id);
-      return false;
-    }
-    const lost = (ref: string) =>
-      ref.includes('#') && removed.has(ref.split('#')[0]!);
-    const previous = structuredClone(j);
-    if (j.prerequisites)
-      j.prerequisites = j.prerequisites.filter((id) => !removed.has(id));
-    j.roleBindings = j.roleBindings.filter(
+  const lost = (ref: string) =>
+    ref.includes('#') && removed.has(ref.split('#')[0]!);
+  for (const plan of storyCompositions(draft)) {
+    const prerequisites = plan.prerequisites?.filter((id) => !removed.has(id));
+    const roleBindings = plan.roleBindings.filter(
       (b) =>
         !removed.has(b.providerStoryId) &&
         !lost(b.slotStepRef) &&
         !Object.values(b.inputBindings).some(lost),
     );
-    j.prerequisiteBindings = j.prerequisiteBindings.filter(
+    const prerequisiteBindings = plan.prerequisiteBindings.filter(
       (b) =>
         !(b.providerStoryId && removed.has(b.providerStoryId)) &&
         !lost(b.targetRef),
     );
-    if (!equalJsonData(previous, j)) {
-      if (authoredBusinessIds.has(j.id)) {
-        protectedAssemblies.push(j.id);
-        return true;
-      }
-      if (options.deleteJourneys) {
-        removed.add(j.id);
-        return false;
-      }
-      j.status = 'NEEDS_REBIND';
-      rebind.push(j.id);
+    const lostRoot = removed.has(plan.rootStoryId);
+    if (
+      !lostRoot &&
+      prerequisites?.length === plan.prerequisites?.length &&
+      roleBindings.length === plan.roleBindings.length &&
+      prerequisiteBindings.length === plan.prerequisiteBindings.length
+    )
+      continue;
+    // Compare against the original systems before their scenes disappear.
+    const owner = draft.businessStories!.find(({ id }) => id === plan.id)!;
+    if (!isGeneratedStoryComposition(input, owner)) {
+      protectedAssemblies.push(plan.id);
+    } else if (lostRoot || options.deleteJourneys) {
+      removed.add(plan.id);
+    } else {
+      upsertStoryComposition(draft, {
+        ...plan,
+        prerequisites,
+        roleBindings,
+        prerequisiteBindings,
+        status: 'NEEDS_REBIND',
+      });
+      rebind.push(plan.id);
     }
-    return true;
-  });
+  }
+  if (draft.businessStories) {
+    draft.businessStories = draft.businessStories.filter(
+      (s) => !removed.has(s.id),
+    );
+    if (!draft.businessStories.length) delete draft.businessStories;
+  }
+  if (draft.domainStories)
+    draft.domainStories = draft.domainStories.filter((s) => !removed.has(s.id));
   draft.readStories = draft.readStories.filter((s) => {
     if (
       s.prerequisites?.some(
@@ -333,6 +342,8 @@ export function deleteStoryWithCascadeMutator(
       'operator.rejected',
       `无法删除故事 ${id}，请核对依赖 ${impact.hardBlockers.join('、')}`,
     );
+  if (!draft.businessStories && model.businessStories)
+    delete model.businessStories;
   for (const key of Object.keys(draft) as (keyof DomainModelDocument)[])
     if (!equalJsonData(model[key], draft[key]))
       Object.assign(model, { [key]: draft[key] });

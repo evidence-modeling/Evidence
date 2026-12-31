@@ -3,6 +3,7 @@ import {
   createDomainGraph,
   resolveStory,
   resolveJourney,
+  storyCompositions,
   storyStepRole,
   storyReferenceIssues,
   type StoryReferenceIssue,
@@ -287,7 +288,7 @@ export function bindStoryFlowsToRoutes(
     });
     for (const branch of branches) bind(branch.story, branch);
   }
-  for (const journey of model.journeys) {
+  for (const journey of storyCompositions(model)) {
     const root = stories.get(journey.rootStoryId);
     if (root)
       bind(

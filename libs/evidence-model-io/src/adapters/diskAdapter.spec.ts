@@ -18,6 +18,7 @@ import {
   applyStorySources,
   serializeDomainModel,
   storySources,
+  upsertStoryComposition,
 } from '@evidence/model-core';
 import {
   catalogIds,
@@ -99,16 +100,14 @@ describe('writeModelDirectory', () => {
     const original = createProcurementModel();
     const story = createPaymentStory();
     original.stories = [story];
-    original.journeys = [
-      {
-        type: 'journey',
-        id: 'finance',
-        title: '财务演练',
-        rootStoryId: story.id,
-        prerequisiteBindings: [],
-        roleBindings: [],
-      },
-    ];
+    upsertStoryComposition(original, {
+      type: 'journey',
+      id: 'finance',
+      title: '财务演练',
+      rootStoryId: story.id,
+      prerequisiteBindings: [],
+      roleBindings: [],
+    });
     await writeModelDirectory(root, original);
     const before = await readModelDirectory(root);
     const next = structuredClone(before.document);

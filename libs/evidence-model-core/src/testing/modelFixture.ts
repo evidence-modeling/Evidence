@@ -9,6 +9,7 @@ import {
   type RuleAST,
   type RuleKind,
 } from '@evidence/schema';
+import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 
 type WithoutType<T> = T extends { type: string } ? Omit<T, 'type'> : never;
 
@@ -730,7 +731,7 @@ export function createFinanceReplayFixture(
       ],
     },
   );
-  model.journeys.push({
+  upsertStoryComposition(model, {
     type: 'journey',
     id: 'accounting',
     title: '核算全程',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isGeneratedStoryComposition } from '@evidence/model-core';
 import {
   canonicalStepRef,
   DomainIdSchema,
@@ -57,6 +58,28 @@ export function renameUbiquitousTerm(
     'gu',
   );
   const replace = (text: string) => text.replace(pattern, () => label);
+  // Identify generated scenes before changing the titles they mirror.
+  const generated = new Map<string, { title: string }[]>();
+  for (const business of draft.businessStories ?? []) {
+    if (!isGeneratedStoryComposition(draft, business)) continue;
+    for (const scene of business.scenes) {
+      if (scene.kind === 'narrative' || !scene.title.includes(previousLabel))
+        continue;
+      const scenes = generated.get(scene.storyRef);
+      if (scenes) scenes.push(scene);
+      else generated.set(scene.storyRef, [scene]);
+    }
+  }
+  function renameText(story: {
+    id: string;
+    title: string;
+    description?: string;
+  }) {
+    story.title = replace(story.title);
+    if (story.description) story.description = replace(story.description);
+    for (const scene of generated.get(story.id) ?? [])
+      scene.title = story.title;
+  }
   for (const story of draft.stories) {
     let related =
       target.kind === 'entity' &&
@@ -80,10 +103,7 @@ export function renameUbiquitousTerm(
         step.narration = replace(step.narration);
     }
     if (related) relatedStories.add(story.id);
-    if (related || unambiguous) {
-      story.title = replace(story.title);
-      if (story.description) story.description = replace(story.description);
-    }
+    if (related || unambiguous) renameText(story);
   }
   for (const story of draft.domainStories ?? []) {
     if (
@@ -92,17 +112,15 @@ export function renameUbiquitousTerm(
         story.steps.some((step) =>
           [step.actingRoleRef, step.entityRef].includes(target.entityId),
         ))
-    ) {
-      story.title = replace(story.title);
-      if (story.description) story.description = replace(story.description);
-    }
+    )
+      renameText(story);
   }
-  for (const journey of draft.journeys) {
-    if (unambiguous || relatedStories.has(journey.rootStoryId)) {
-      journey.title = replace(journey.title);
-      if (journey.description)
-        journey.description = replace(journey.description);
-    }
+  for (const business of draft.businessStories ?? []) {
+    if (
+      business.assembly &&
+      (unambiguous || relatedStories.has(business.assembly.rootStoryRef))
+    )
+      renameText(business);
   }
   const related = ({
     storyId,

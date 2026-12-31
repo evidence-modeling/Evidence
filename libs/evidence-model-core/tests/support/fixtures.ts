@@ -26,7 +26,6 @@ export const loadFixtureModel = (): DomainModelDocument => ({
   rules: collection('rules'),
   stories: [],
   readStories: [],
-  journeys: [],
 });
 
 export function cloneDocument(

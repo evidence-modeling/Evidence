@@ -2,6 +2,7 @@ import {
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
+import { upsertStoryComposition } from '@evidence/model-core';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { previewFlowRename } from '../operators/renameFlow.js';
@@ -242,6 +243,15 @@ it('rejects a term rename with stale wording even though the entity key still re
   );
   if (!contract) throw new Error('Missing procurement contract');
   story.title = `签署${contract.label}`;
+  upsertStoryComposition(document, {
+    type: 'journey',
+    id: 'replay',
+    title: `重演${contract.label}`,
+    description: `复核${contract.label}`,
+    rootStoryId: story.id,
+    roleBindings: [],
+    prerequisiteBindings: [],
+  });
   const session = createModelSession({ document });
   const command = {
     op: 'rename_ubiquitous_term',
@@ -251,6 +261,13 @@ it('rejects a term rename with stale wording even though the entity key still re
   } as const;
   expect(apply(session, command).status).toBe('applied');
   expect(session.getDocument().stories[0]?.title).toBe('签署采购协议');
+  expect(session.getDocument().businessStories).toMatchObject([
+    {
+      title: '重演采购协议',
+      description: '复核采购协议',
+      scenes: [{ title: '签署采购协议' }],
+    },
+  ]);
   expect(apply(session, { ...command, label: '采购订单' })).toMatchObject({
     status: 'invalid',
     diagnostics: [{ code: 'operator.rejected' }],

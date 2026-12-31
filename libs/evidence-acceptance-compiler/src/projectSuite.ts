@@ -4,6 +4,8 @@ import {
   buildStoryDependencyGraph,
   createDomainGraph,
   digestOf,
+  isGeneratedStoryComposition,
+  storyCompositions,
   storySources,
 } from '@evidence/model-core';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
@@ -233,7 +235,7 @@ export function projectAcceptanceTests(
       ]),
   );
   const set = storySources(model);
-  const explicit = new Set(model.businessStories?.map((s) => s.id));
+  const compositions = storyCompositions(model);
   const domainsWithPrerequisites = new Set(
     model.domainStories
       ?.filter((s) => s.prerequisites?.length)
@@ -244,7 +246,10 @@ export function projectAcceptanceTests(
   );
   const sceneSources = [
     ...set.businessStories.filter(
-      (s) => explicit.has(s.id) || mixed.has(s.assembly?.rootStoryRef ?? ''),
+      (s) =>
+        !s.assembly ||
+        mixed.has(s.assembly.rootStoryRef) ||
+        !isGeneratedStoryComposition(model, s),
     ),
     ...set.domainStories.filter(
       (s) =>
@@ -273,8 +278,9 @@ export function projectAcceptanceTests(
       (storyId === undefined || reading || flow.storyId === storyId),
   );
   const domainStories = model.domainStories ?? [];
+  const journeys = new Map(compositions.map((plan) => [plan.id, plan]));
   const required = new Set(
-    model.journeys.find((journey) => journey.id === storyId)?.prerequisites,
+    storyId === undefined ? undefined : journeys.get(storyId)?.prerequisites,
   );
   if (
     storyId !== undefined &&
@@ -285,10 +291,7 @@ export function projectAcceptanceTests(
   )
     compilerFail(storyId, 'unknown story');
   const tags = new Map(
-    [...model.stories, ...model.journeys].map((story) => [
-      story.id,
-      story.tags,
-    ]),
+    [...model.stories, ...compositions].map((story) => [story.id, story.tags]),
   );
   const graph = createDomainGraph(model);
   const validatePrefixStep = isolatePrefixes
@@ -329,9 +332,6 @@ export function projectAcceptanceTests(
     })
     .map((story) => compileDomainStory(model, story, routes, responseSchemaOf));
   const domainById = new Map(domains.map((entry) => [entry.story.id, entry]));
-  const journeys = new Map(
-    model.journeys.map((journey) => [journey.id, journey]),
-  );
   const compiled = selected
     .sort((a, b) => compareText(a.storyId, b.storyId))
     .map((flow) => {
@@ -441,7 +441,7 @@ export function projectAcceptanceTests(
     const journey = journeys.get(flow.id);
     if (!journey) continue;
     const bindings = new Set(journeyBindingKeys(journey));
-    const parentJourney = model.journeys.find(
+    const parentJourney = compositions.find(
       (other) =>
         other.rootStoryId === parent &&
         executable.has(other.id) &&

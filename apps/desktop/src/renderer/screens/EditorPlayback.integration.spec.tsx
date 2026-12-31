@@ -13,7 +13,10 @@ import {
   deliveryTimeoutRule,
   storySnapshot,
 } from '@evidence/desktop-testing/story';
-import { resolveStoryTraces } from '@evidence/model-core';
+import {
+  resolveStoryTraces,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -384,7 +387,7 @@ describe('Editor playback', () => {
       steps: [source.steps[0]!],
     };
     document.stories.push(root);
-    document.journeys.push({
+    upsertStoryComposition(document, {
       type: 'journey',
       id: 'checkout',
       title: '采购结算旅程',

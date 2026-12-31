@@ -1671,8 +1671,8 @@ export async function openModelingWorkspace(
             const { flow, fact } = occurrence;
             if (
               flow.journey &&
-              doc.journeys.find((j) => j.id === flow.flowId)?.status ===
-                'NEEDS_REBIND'
+              doc.businessStories?.find((s) => s.id === flow.flowId)?.assembly
+                ?.status === 'NEEDS_REBIND'
             )
               return;
             if ('stepId' in fact)
@@ -1697,7 +1697,7 @@ export async function openModelingWorkspace(
         if (live?.contexts !== 'all') return;
         const flow =
           ref.kind === 'journey'
-            ? doc.journeys.find((j) => j.id === key)
+            ? doc.businessStories?.find((s) => s.id === key && s.assembly)
             : ref.kind === 'story'
               ? refs.sourceStories(doc, base).stories.get(key)
               : undefined;

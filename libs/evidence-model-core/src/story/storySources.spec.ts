@@ -11,6 +11,10 @@ import {
   createFinanceReplayFixture,
   createPaymentStory,
 } from '../testing/modelFixture.js';
+import {
+  storyCompositions,
+  upsertStoryComposition,
+} from './storySourceBusiness.js';
 import { applyStorySources, storySources } from './storySources.js';
 
 describe('story source compilation', () => {
@@ -56,13 +60,19 @@ describe('story source compilation', () => {
     const assembly = source.businessStories.find(
       ({ id }) => id === 'accounting',
     )!.assembly;
-    expect(assembly?.roleBindings).toEqual(model.journeys[0]!.roleBindings);
-    expect(assembly?.rootStoryRef).toBe('caller');
+    expect(assembly).toMatchObject({
+      rootStoryRef: 'caller',
+      roleBindings: [
+        {
+          slotStepRef: 'finance-slot',
+          providerStoryId: 'finance',
+          returnStepId: 'return',
+        },
+      ],
+    });
     const replacement = createEmptyDomainModel();
     applyStorySources(replacement, source);
     expect(replacement.stories).toStrictEqual(model.stories);
-    expect(replacement.journeys).toStrictEqual(model.journeys);
-    expect(replacement.businessStories).toBeUndefined();
     expect(storySources(replacement)).toStrictEqual(source);
   });
 
@@ -116,7 +126,8 @@ describe('story source compilation', () => {
     const slot = model.stories.find(({ id }) => id === provider.id)
       ?.inputs?.[0];
     expect(slot?.sourceId).toBe(issued.id);
-    expect(model.journeys[0]?.roleBindings[0]?.inputBindings).toEqual({
+    const [plan] = storyCompositions(model);
+    expect(plan?.roleBindings[0]?.inputBindings).toEqual({
       [slot!.id]: 'earlier',
     });
     expect(storySources(model)).toEqual(authored);
@@ -241,8 +252,10 @@ describe('story source compilation', () => {
       text: 'The parties review the account.',
     });
     applyStorySources(model, source);
-    expect(model.businessStories?.[0]?.assembly).toBeUndefined();
-    model.journeys[0]!.title = 'Updated execution title';
+    upsertStoryComposition(model, {
+      ...storyCompositions(model)[0]!,
+      title: 'Updated execution title',
+    });
     expect(storySources(model).businessStories[0]).toEqual({
       ...business,
       title: 'Updated execution title',
@@ -251,7 +264,7 @@ describe('story source compilation', () => {
 
   it('projects a lost assembly provider as a diagnostic instead of inventing a narrative', () => {
     const model = createEmptyDomainModel();
-    model.journeys.push({
+    upsertStoryComposition(model, {
       type: 'journey',
       id: 'assembly',
       title: 'Unresolved journey',

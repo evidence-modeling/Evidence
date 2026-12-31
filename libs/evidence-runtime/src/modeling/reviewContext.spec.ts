@@ -8,6 +8,7 @@ import {
   inspectModelHealth,
   resolveStoryTraces,
   strictValidateDomainModel,
+  upsertStoryComposition,
 } from '@evidence/model-core';
 import {
   buildDeterministicWhatIfTriggers,
@@ -844,7 +845,7 @@ function repeatedJourney() {
     { storyId: provider.id, alias: 'right' },
   ];
   document.stories.push(provider);
-  document.journeys.push({
+  upsertStoryComposition(document, {
     type: 'journey',
     id: 'checkout',
     title: '结算复核',

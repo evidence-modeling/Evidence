@@ -7,7 +7,6 @@ import { DomainStoryASTSchema } from './story.js';
 import { BusinessStorySchema } from './storySources.js';
 import { StoryCatalogSchema } from './unifiedStory.js';
 import { AggregateStorySchema } from './domainStory.js';
-import { DomainJourneyASTSchema } from './journey.js';
 import { AssumptionSchema, DisputePlaybackSchema } from './storyReview.js';
 import { RuleASTSchema } from './rule.js';
 
@@ -41,7 +40,6 @@ export const DomainModelDocumentSyntaxSchema = z
       })
       .optional(),
     domainStories: z.array(AggregateStorySchema).optional(),
-    journeys: z.array(DomainJourneyASTSchema).default([]),
     assumptions: z.array(AssumptionSchema).optional(),
     disputes: z.array(DisputePlaybackSchema).optional(),
     readme: z.string().optional(),
@@ -71,7 +69,6 @@ export function createEmptyDomainModel(
     rules: [],
     stories: [],
     readStories: [],
-    journeys: [],
   };
 }
 
@@ -93,7 +90,7 @@ export function isDomainModelDocumentShape(
     Array.isArray(candidate.rules) &&
     Array.isArray(candidate.stories) &&
     Array.isArray(candidate.readStories) &&
-    Array.isArray(candidate.journeys)
+    !Object.hasOwn(candidate, 'journeys')
   );
 }
 

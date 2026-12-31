@@ -10,7 +10,10 @@ import {
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import * as canvasInteraction from '@evidence/canvas-interaction';
-import type { SensorReport } from '@evidence/model-core';
+import {
+  upsertStoryComposition,
+  type SensorReport,
+} from '@evidence/model-core';
 import {
   candidateRoute,
   forbiddenRoleDefense,
@@ -892,7 +895,7 @@ describe('EditorScreen', () => {
     };
     document.stories.push(root);
     const flowId = 'checkout';
-    document.journeys.push({
+    upsertStoryComposition(document, {
       type: 'journey',
       id: flowId,
       title: '采购结算旅程',

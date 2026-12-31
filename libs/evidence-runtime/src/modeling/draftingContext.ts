@@ -325,7 +325,8 @@ export function collectDraftReuse(
         seed('stories', {
           id: s.id,
           label: s.title,
-          refKind: 'story',
+          refKind:
+            s.type === 'business_story' && s.assembly ? 'journey' : 'story',
           kind:
             s.type === 'read_story'
               ? s.rootEntityRef

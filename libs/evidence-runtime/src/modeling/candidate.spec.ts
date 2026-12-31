@@ -3,6 +3,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateScenario } from '@evidence/fulfillment';
+import {
+  replaceStoryCompositions,
+  storyCompositions,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import {
   createFinanceReplayFixture,
@@ -184,16 +189,17 @@ function accountingFixture() {
   const before = structuredClone({
     ...model,
     stories: model.stories.filter((story) => story !== caller),
-    journeys: [],
+    businessStories: [],
   });
-  return { before, model, caller, journey: model.journeys[0]! };
+  return { before, model, caller, journey: storyCompositions(model)[0]! };
 }
 
 it.each(['root', 'nested'])(
   'rehearses an all-slot %s caller only through its bound journey',
   (position) => {
-    const { before, model, caller, journey } = accountingFixture();
+    const { before, model, caller, journey: original } = accountingFixture();
     const stories = [caller];
+    let journey = original;
     if (position === 'nested') {
       // Finance itself returns concrete evidence, but its prerequisite makes
       // another call and contributes no authored step to the expanded journey.
@@ -201,13 +207,20 @@ it.each(['root', 'nested'])(
       const finance = model.stories.find(({ id }) => id === 'finance')!;
       finance.prerequisites = [{ storyId: nested.id }];
       finance.steps[0]!.basedOn = [`${nested.id}#${nested.steps[0]!.id}`];
-      journey.roleBindings.push({
-        slotStepRef: `${nested.id}#${nested.steps[0]!.id}`,
-        providerStoryId: 'left',
-        returnStepId: 'forward',
-        inputBindings: {},
-      });
+      journey = {
+        ...original,
+        roleBindings: [
+          ...original.roleBindings,
+          {
+            slotStepRef: `${nested.id}#${nested.steps[0]!.id}`,
+            providerStoryId: 'left',
+            returnStepId: 'forward',
+            inputBindings: {},
+          },
+        ],
+      };
       model.stories.push(nested);
+      upsertStoryComposition(model, journey);
       stories.push(finance, nested);
     }
 
@@ -257,7 +270,7 @@ it.each([
 ])(
   'does not cover a $prior slot caller with a journey through only its first slot',
   ({ prior, introduced }) => {
-    const { before, model, caller, journey } = accountingFixture();
+    const { before, model, caller, journey: original } = accountingFixture();
     const baseline = prior === 'bound' ? structuredClone(model) : before;
     const first = caller.steps[0]!;
     const secondId = 'second-slot';
@@ -281,12 +294,20 @@ it.each([
       ],
     };
     model.stories.push(wrapper);
-    journey.rootStoryId = wrapper.id;
-    journey.prerequisiteBindings.push({
-      targetRef: caller.id,
-      stepId: first.id,
-    });
-    journey.roleBindings[0]!.slotStepRef = `${caller.id}#${first.id}`;
+    const journey = {
+      ...original,
+      rootStoryId: wrapper.id,
+      prerequisiteBindings: [
+        ...original.prerequisiteBindings,
+        { targetRef: caller.id, stepId: first.id },
+      ],
+      roleBindings: original.roleBindings.map((binding, index) =>
+        index === 0
+          ? { ...binding, slotStepRef: `${caller.id}#${first.id}` }
+          : binding,
+      ),
+    };
+    upsertStoryComposition(model, journey);
 
     const result = rehearseCandidate(
       baseline,
@@ -318,10 +339,12 @@ it.each([true, false])(
     const remaining = alternative
       ? [{ ...journey, id: 'other-accounting' }]
       : [];
-    model.journeys.push(...remaining);
+    replaceStoryCompositions(model, [journey, ...remaining]);
+    const after = { ...model };
+    replaceStoryCompositions(after, remaining);
     const result = rehearseCandidate(
       model,
-      { ...model, journeys: remaining },
+      after,
       {
         ...planFor([], journey),
         commands: [
@@ -357,17 +380,24 @@ it.each([true, false])(
 );
 
 it('does not count an unavailable journey as coverage for a new slot caller', () => {
-  const { model, caller, journey } = accountingFixture();
-  journey.status = 'NEEDS_REBIND';
+  const { model, caller, journey: original } = accountingFixture();
+  const unavailable = { ...original, status: 'NEEDS_REBIND' as const };
+  upsertStoryComposition(model, unavailable);
   const before = structuredClone(model);
   const newCaller = { ...caller, id: 'replacement', title: '新委托' };
   model.stories.push(newCaller);
-  journey.rootStoryId = newCaller.id;
-  for (const binding of journey.roleBindings)
-    binding.slotStepRef = binding.slotStepRef.replace(
-      `${caller.id}#`,
-      `${newCaller.id}#`,
-    );
+  const journey = {
+    ...unavailable,
+    rootStoryId: newCaller.id,
+    roleBindings: original.roleBindings.map((binding) => ({
+      ...binding,
+      slotStepRef: binding.slotStepRef.replace(
+        `${caller.id}#`,
+        `${newCaller.id}#`,
+      ),
+    })),
+  };
+  upsertStoryComposition(model, journey);
   const result = rehearseCandidate(
     before,
     model,
@@ -389,7 +419,7 @@ it('does not count an unavailable journey as coverage for a new slot caller', ()
 
 it('still reports an all-slot story without a bound journey', () => {
   const { before, model, caller } = accountingFixture();
-  model.journeys = [];
+  replaceStoryCompositions(model, []);
   expect(
     rehearseCandidate(before, model, planFor([caller]), base, 'preview'),
   ).toMatchObject({
@@ -489,12 +519,13 @@ it.each([
     payment(before).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'original replay regressed')
     payment(model).steps[2]!.values.paid_minor_units = 0;
-  if (scenario === 'replacement journey only') model.journeys = [];
   if (scenario === 'new example failed')
     variant.steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new journey failed') newJourney.status = 'NEEDS_REBIND';
   model.stories.push(variant);
-  model.journeys.push(newJourney);
+  if (scenario === 'replacement journey only')
+    replaceStoryCompositions(model, [newJourney]);
+  else upsertStoryComposition(model, newJourney);
 
   const result = rehearseCandidate(
     before,

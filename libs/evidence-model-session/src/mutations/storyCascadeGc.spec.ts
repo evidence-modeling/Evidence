@@ -6,7 +6,10 @@ import {
   analyzeStoryDeleteImpact,
   deleteStoryWithCascadeMutator,
 } from './storyCascadeGc.js';
-import { assertValidDomainModel } from '@evidence/model-core';
+import {
+  assertValidDomainModel,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 
 it('previews dependent reads without mutating and requires consent for authored dependencies', () => {
   const model = createProcurementModel();
@@ -43,6 +46,43 @@ it('previews dependent reads without mutating and requires consent for authored 
   );
   assertValidDomainModel(model);
 });
+
+it('rebinds a generated assembly when only its alternative provider is recycled', () => {
+  const model = createProcurementModel();
+  const payment = createPaymentStory();
+  const alternate = { ...payment, id: 'alternate' };
+  model.stories.push(payment, alternate, {
+    ...payment,
+    id: 'consumer',
+    prerequisites: [{ storyId: payment.id, alias: 'first' }],
+  });
+  upsertStoryComposition(model, {
+    type: 'journey',
+    id: 'replay',
+    title: '重演',
+    rootStoryId: 'consumer',
+    roleBindings: [],
+    prerequisiteBindings: [
+      { targetRef: 'first', providerStoryId: alternate.id },
+    ],
+  });
+  const impact = analyzeStoryDeleteImpact(model, alternate.id);
+  expect(impact.rebind).toEqual(['replay']);
+  expect(impact.validationError).toBeUndefined();
+  deleteStoryWithCascadeMutator(model, alternate.id);
+  expect(model.businessStories).toMatchObject([
+    {
+      id: 'replay',
+      assembly: {
+        rootStoryRef: 'consumer',
+        status: 'NEEDS_REBIND',
+        prerequisiteBindings: [],
+      },
+    },
+  ]);
+  assertValidDomainModel(model);
+});
+
 it('retains shared requests and requires consent for a dependent query regardless of origin', () => {
   const model = createProcurementModel();
   const story = createPaymentStory();

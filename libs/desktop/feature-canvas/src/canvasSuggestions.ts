@@ -270,8 +270,7 @@ function scopedActionsFor(
     !model.stories.length &&
     !model.readStories.length &&
     !model.domainStories?.length &&
-    !model.businessStories?.length &&
-    !model.journeys.length
+    !model.businessStories?.length
   )
     return [
       {

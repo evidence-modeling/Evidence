@@ -31,7 +31,6 @@ function objectsById(document: DomainModelDocument) {
     ...document.readStories,
     ...(document.domainStories ?? []),
     ...(document.businessStories ?? []),
-    ...document.journeys,
     ...(document.assumptions ?? []),
     ...(document.disputes ?? []),
   ];
@@ -85,15 +84,19 @@ export function documentChanges(
   const createdEntities: EntityIdentity[] = after.entities
     .filter(({ id }) => newIds.has(id))
     .map(({ id, key }) => ({ id, key }));
-  const changedFlows = (
-    items: DomainModelDocument['stories'] | DomainModelDocument['journeys'],
-  ) =>
-    items
-      .filter(({ id }) => affectedIds.has(id) && !newIds.has(id))
-      .map(({ id }) => id);
-  const addedFlows = (
-    items: DomainModelDocument['stories'] | DomainModelDocument['journeys'],
-  ) => items.filter(({ id }) => newIds.has(id)).map(({ id }) => id);
+  const addedStoryIds: string[] = [];
+  const modifiedStoryIds: string[] = [];
+  const addedJourneyIds: string[] = [];
+  const modifiedJourneyIds: string[] = [];
+  for (const { id } of after.stories) {
+    if (newIds.has(id)) addedStoryIds.push(id);
+    else if (affectedIds.has(id)) modifiedStoryIds.push(id);
+  }
+  for (const { id, assembly } of after.businessStories ?? []) {
+    if (!assembly) continue;
+    if (newIds.has(id)) addedJourneyIds.push(id);
+    else if (affectedIds.has(id)) modifiedJourneyIds.push(id);
+  }
   const assumptions = new Map(
     (before.assumptions ?? []).map((item) => [item.id, item]),
   );
@@ -115,9 +118,9 @@ export function documentChanges(
     affectedIds: [...affectedIds],
     createdIds,
     createdEntities,
-    addedStoryIds: addedFlows(after.stories),
-    modifiedStoryIds: changedFlows(after.stories),
-    addedJourneyIds: addedFlows(after.journeys),
-    modifiedJourneyIds: changedFlows(after.journeys),
+    addedStoryIds,
+    modifiedStoryIds,
+    addedJourneyIds,
+    modifiedJourneyIds,
   };
 }

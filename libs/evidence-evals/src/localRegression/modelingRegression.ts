@@ -303,7 +303,6 @@ async function createReplay(
         (report.storyRehearsals ?? []).map(({ storyId }) => storyId),
       );
       const titleOf = (id: string) =>
-        document.journeys.find((journey) => journey.id === id)?.title ??
         document.businessStories?.find((story) => story.id === id)?.title ??
         document.domainStories?.find((story) => story.id === id)?.title ??
         document.stories.find((story) => story.id === id)?.title ??
@@ -395,8 +394,15 @@ function normalizeDocument(document: DomainModelDocument) {
       ].join(':'),
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
+  const normalized = replace(document);
+  // Compare compositions by ID without reordering standalone business stories.
+  normalized.businessStories?.sort((a, b) => {
+    if (!a.assembly) return b.assembly ? -1 : 0;
+    if (!b.assembly) return 1;
+    return a.id.localeCompare(b.id);
+  });
   return {
-    ...replace(document),
+    ...normalized,
     entities,
     relationships,
     readStories: document.readStories
@@ -407,9 +413,6 @@ function normalizeDocument(document: DomainModelDocument) {
       .sort((a, b) => a.id.localeCompare(b.id)),
     stories: document.stories
       .map((story) => replace(story))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-    journeys: document.journeys
-      .map((journey) => replace(journey))
       .sort((a, b) => a.id.localeCompare(b.id)),
   };
 }

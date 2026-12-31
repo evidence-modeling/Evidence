@@ -7,6 +7,7 @@ import {
   canonicalStepRef,
   expectedStoryRejectionStatus,
 } from '@evidence/schema';
+import { storyCompositions } from '../story/storySourceBusiness.js';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
 import { storyCastBindingIssue } from './storyCast.js';
 import {
@@ -40,7 +41,9 @@ export function resolveJourneyLineage(
   document: DomainModelDocument,
   journeyId: string,
 ) {
-  const journey = document.journeys.find(({ id }) => id === journeyId);
+  const journey = storyCompositions(document).find(
+    ({ id }) => id === journeyId,
+  );
   if (!journey)
     throw new JourneyLineageError([], `unknown journey '${journeyId}'`);
   return expandJourney(document, journey);

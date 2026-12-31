@@ -1,3 +1,4 @@
+import { storyCompositions } from '../story/storySourceBusiness.js';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import {
   equalJsonData,
@@ -409,7 +410,7 @@ export function resolveStoryTraces(
       model.rules,
     ),
   }));
-  for (const journey of model.journeys) {
+  for (const journey of storyCompositions(model)) {
     const story = stories.get(journey.rootStoryId);
     if (!story) continue;
     try {

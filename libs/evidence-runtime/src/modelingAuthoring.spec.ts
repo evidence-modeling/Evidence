@@ -1,5 +1,6 @@
 import { assert, expect, it } from 'vitest';
 import { compileSource } from '@evidence/compiler';
+import { upsertStoryComposition } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   applyModelPatches,
@@ -50,7 +51,7 @@ ChangeStep(s.confirm,{values:{paidMinorUnits:300}})`,
 
 it('locates a broken journey at the removal of its root, not an unrelated later rename', () => {
   const document = createRehearsablePaymentModel();
-  document.journeys.push({
+  upsertStoryComposition(document, {
     type: 'journey',
     id: 'journey.payment',
     title: '付款旅程',

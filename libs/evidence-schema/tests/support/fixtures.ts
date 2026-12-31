@@ -72,7 +72,6 @@ export function loadFixtureModel(
     rules: [],
     stories: [],
     readStories: [],
-    journeys: [],
   };
 
   for (const collection of ['entities', 'relationships', 'rules'] as const) {

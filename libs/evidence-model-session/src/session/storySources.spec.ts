@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { storySources } from '@evidence/model-core';
+import { storyCompositions, storySources } from '@evidence/model-core';
 import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   catalogIds,
@@ -54,7 +54,7 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
   });
   expect(document.stories).toEqual([]);
   expect(document.readStories).toEqual([]);
-  expect(document.journeys).toEqual([]);
+  expect(storyCompositions(document)).toEqual([]);
   expect(writer.undo()).toBe(true);
   expect(writer.getDocument()).toBe(before);
   expect(writer.redo()).toBe(true);
@@ -406,6 +406,66 @@ it('rejects a replay that would orphan a scene added after its source baseline',
   expect(session.getDocument()).toBe(baseline);
 });
 
+it('edits the assembly owner once and preserves its authored scenes across undo', () => {
+  const session = createModelSession({
+    document: createRehearsablePaymentModel(),
+  });
+  const { document: before } = session.dispatch({
+    operator: 'upsert_stories',
+    input: { storySources: { upsert: [business] } },
+  });
+  const { document, transaction } = session.dispatch({
+    operator: 'upsert_stories',
+    input: {
+      journeys: [
+        {
+          type: 'journey',
+          id: business.id,
+          title: '筹备付款',
+          rootStoryId: 'payment',
+          roleBindings: [],
+          prerequisiteBindings: [],
+        },
+      ],
+      descriptions: [
+        { type: 'journey', id: business.id, description: '付款说明' },
+      ],
+    },
+  });
+  expect(transaction).toMatchObject({
+    affectedIds: [business.id],
+    createdIds: [],
+  });
+  expect(document.businessStories).toEqual([
+    {
+      ...business,
+      title: '筹备付款',
+      description: '付款说明',
+      assembly: {
+        rootStoryRef: 'payment',
+        roleBindings: [],
+        prerequisiteBindings: [],
+      },
+    },
+  ]);
+  const preview = previewFlowRename(document, {
+    source: { kind: 'journey', id: business.id },
+    mode: 'id',
+    newId: 'payment-business',
+  });
+  expect(preview.changes).toEqual([
+    {
+      path: '/businessStories/0/id',
+      before: business.id,
+      after: 'payment-business',
+    },
+  ]);
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(before);
+  expect(session.redo()).toBe(true);
+  expect(session.getDocument()).toBe(document);
+});
+
 it('requires an explicit edit before recycling the root of an authored business assembly', () => {
   const session = createModelSession({
     document: createRehearsablePaymentModel(),
@@ -496,6 +556,7 @@ it('tracks issue edits and migrates linked scenes when a mixed fulfillment story
   };
   const linked: BusinessStory = {
     ...business,
+    assembly: { rootStoryRef: source.id },
     scenes: [
       narrative,
       {
@@ -553,6 +614,9 @@ it('tracks issue edits and migrates linked scenes when a mixed fulfillment story
       steps: [{ targetRef: signedRef }],
     },
   ]);
+  expect(set.businessStories[0]?.assembly).toEqual({
+    rootStoryRef: 'payment-renamed',
+  });
   expect(set.businessStories[0]?.scenes[1]).toMatchObject({
     id: 'payment',
     storyRef: 'payment-renamed',

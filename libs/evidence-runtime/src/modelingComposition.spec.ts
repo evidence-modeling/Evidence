@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
+  replaceStoryCompositions,
+  storyCompositions,
+  upsertStoryComposition,
+} from '@evidence/model-core';
+import {
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -42,7 +47,7 @@ async function reopen(document: DomainModelDocument) {
 
 it('publishes a new EML story and a renamed journey even when the journey owns the preferred story ID', () => {
   const document = createRehearsablePaymentModel();
-  document.journeys.push({
+  upsertStoryComposition(document, {
     type: 'journey',
     id: 'story.payment',
     title: '付款旅程',
@@ -62,7 +67,7 @@ Change(FindAssembly("付款旅程"),{label:"新版旅程"})`,
     id: expect.not.stringMatching(/^story\.payment$/),
     steps: [{ id: 'sign' }],
   });
-  expect(saved.journeys).toMatchObject([
+  expect(storyCompositions(saved)).toMatchObject([
     { id: 'story.payment', title: '新版旅程', rootStoryId: 'payment' },
   ]);
   expect(session.undo()).toBe(true);
@@ -102,11 +107,12 @@ Use(assembly, payment, {at: "b", through: payment.confirm, overrides: {timeShift
   const implicit = `${setup}\nUse(assembly, payment, {at: "b"})`;
   const preview = session.preparePlan(planFor(session, implicit), scope);
   if (preview.status !== 'prepared') throw Error(JSON.stringify(preview));
-  expect(preview.document.journeys[0].prerequisiteBindings).toStrictEqual([
+  const [implicitFlow] = storyCompositions(preview.document);
+  expect(implicitFlow.prerequisiteBindings).toStrictEqual([
     { targetRef: 'b', providerStoryId: payment.id },
   ]);
   const initial = await reopen(apply(session, source));
-  const flow = initial.getDocument().journeys[0];
+  const [flow] = storyCompositions(initial.getDocument());
   const receiptResults = (saved: DomainModelDocument, count: number) => {
     const result = evaluateScenario(saved, flow.id);
     expect(result).toHaveLength(count);
@@ -208,7 +214,7 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
     targetRef: payment.steps[1].actorRef,
     label: '扮演销售方',
   });
-  model.journeys = [];
+  replaceStoryCompositions(model, []);
   const session = createModelSession({ document: model });
   const draft = (returned: string) =>
     `const caller = FindFulfillmentStory("核算全程")\nconst finance = FindFulfillmentStory("财务交接")\nconst assembly = AssembleBusinessStory("原件核算", caller)\nUse(assembly, finance, {slot: Step(caller, "finance-slot"), through: Step(finance, "${returned}"), as: "accounting-call"})`;
@@ -219,7 +225,7 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
     diagnostics: [{ code: 'story.return', candidates: ['return'] }],
   });
   const saved = (await reopen(apply(session, draft('return')))).getDocument();
-  const result = evaluateScenario(saved, saved.journeys[0].id);
+  const result = evaluateScenario(saved, storyCompositions(saved)[0].id);
   expect(result).toHaveLength(7);
   expect(result.flatMap(({ gaps }) => gaps)).toEqual([]);
   expect(result.find(({ ref }) => ref.endsWith('#handoff'))).toMatchObject({
@@ -253,7 +259,8 @@ Use(assembly, provider, {slot:output, through:proof, inputs:{request:input.reque
   const reloaded = (await reopen(apply(delegated, source))).getDocument();
   const reviewed = evaluateScenario(
     reloaded,
-    reloaded.journeys.find(({ title }) => title === '临时复核输入')!.id,
+    storyCompositions(reloaded).find(({ title }) => title === '临时复核输入')!
+      .id,
   );
   expect(reviewed.map(({ gaps }) => gaps)).toEqual([[], [], []]);
   expect(reviewed[2]).toMatchObject({
@@ -319,7 +326,7 @@ AssembleBusinessStory("同一原单补足", branch)`;
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(model);
   const saved = (await reopen(apply(session, source))).getDocument();
-  const replay = evaluateScenario(saved, saved.journeys[0].id);
+  const replay = evaluateScenario(saved, storyCompositions(saved)[0].id);
   expect(replay.flatMap(({ gaps }) => gaps)).toEqual([]);
   expect(
     replay

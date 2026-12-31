@@ -58,13 +58,9 @@ export function validateStorySources(
   ctx: IssueContext,
 ): void {
   const businessById = new Set<string>();
-  const journeyIds = new Set(document.journeys.map(({ id }) => id));
   for (const [i, business] of (document.businessStories ?? []).entries()) {
     const path = ['businessStories', i];
-    if (
-      businessById.has(business.id) ||
-      (ids.has(business.id) && !journeyIds.has(business.id))
-    )
+    if (businessById.has(business.id) || ids.has(business.id))
       addIssue(
         ctx,
         'id.duplicate',

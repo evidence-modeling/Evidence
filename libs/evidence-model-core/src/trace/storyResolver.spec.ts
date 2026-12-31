@@ -1,3 +1,4 @@
+import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -427,7 +428,7 @@ it('marks only explicit journeys with a reachable breach as exceptions and incom
     { ...primary, id: 'summary', prerequisites: [{ storyId: 'caller' }] },
   );
   for (const rootStoryId of ['payment', 'remedy'])
-    model.journeys.push({
+    upsertStoryComposition(model, {
       type: 'journey',
       id: `case-${rootStoryId}`,
       title: rootStoryId,

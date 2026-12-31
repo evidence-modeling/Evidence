@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { storySources } from '@evidence/model-core';
+import { storySources, upsertStoryComposition } from '@evidence/model-core';
 import {
   MAX_PLAN_OPERATIONS,
   type ChangePlan,
@@ -129,6 +129,37 @@ it('locates an invalid issue after a read by its source-qualified step, not the 
     status: 'invalid',
     diagnostics: expect.arrayContaining([
       expect.objectContaining({ code: 'story.value', origin: cli }),
+    ]),
+  });
+});
+
+it('attributes broken scenes and their assembly to the removal, not a later edit', () => {
+  const document = createRehearsablePaymentModel();
+  upsertStoryComposition(document, {
+    type: 'journey',
+    id: 'replay',
+    title: '付款重演',
+    rootStoryId: 'payment',
+    roleBindings: [],
+    prerequisiteBindings: [],
+  });
+  const s = createModelSession({ document });
+  const request = plan(
+    s,
+    { origin: cli, command: { op: 'remove', kind: 'story', ref: 'payment' } },
+    {
+      origin: ui,
+      command: {
+        op: 'story',
+        story: { ...document.stories[0]!, id: 'other-payment' },
+      },
+    },
+  );
+  expect(s.preparePlan(request, host)).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({ code: 'journey.binding', origin: cli }),
+      expect.objectContaining({ code: 'businessStory.invalid', origin: cli }),
     ]),
   });
 });

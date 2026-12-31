@@ -5,6 +5,7 @@ import {
 } from '../queries/journeyLineage.js';
 import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
 import { validateStoryInstanceValues } from './validateStory.js';
+import { storyCompositions } from '../story/storySourceBusiness.js';
 
 export function validateJourneys(
   document: DomainModelDocument,
@@ -14,7 +15,9 @@ export function validateJourneys(
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
-  for (const [index, journey] of document.journeys.entries()) {
+  const positions = new Map(document.businessStories?.map((s, i) => [s.id, i]));
+  for (const journey of storyCompositions(document)) {
+    const index = positions.get(journey.id)!;
     if (
       journey.status === 'NEEDS_REBIND' &&
       document.stories.some((s) => s.id === journey.rootStoryId)
@@ -31,7 +34,7 @@ export function validateJourneys(
           addIssue(
             ctx,
             code,
-            ['journeys', index, 'rootStoryId', ...path],
+            ['businessStories', index, 'assembly', 'rootStoryRef', ...path],
             message,
             journey.id,
           ),
@@ -59,7 +62,14 @@ export function validateJourneys(
       addIssue(
         ctx,
         'journey.binding',
-        ['journeys', index, ...error.path],
+        [
+          'businessStories',
+          index,
+          'assembly',
+          ...error.path.map((key) =>
+            key === 'rootStoryId' ? 'rootStoryRef' : key,
+          ),
+        ],
         error.message,
         journey.id,
       );

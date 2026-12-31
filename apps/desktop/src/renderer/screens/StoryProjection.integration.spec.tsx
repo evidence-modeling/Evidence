@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { previewDelivery } from '@evidence/runtime';
+import { upsertStoryComposition } from '@evidence/model-core';
 import {
   createReadyChainStoryFixture,
   expandNavigatorGroup,
@@ -33,7 +34,7 @@ it('opens the assembly only from its own business story, not another presentatio
       ],
     },
   ];
-  doc.journeys.push({
+  upsertStoryComposition(doc, {
     type: 'journey',
     id: 'checkout',
     title: '采购结算',

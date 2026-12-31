@@ -239,8 +239,7 @@ const EditorWorkspace = ({
     enabled:
       project.draft === true &&
       !snapshot.document.businessStories?.length &&
-      snapshot.document.stories.length === 0 &&
-      snapshot.document.journeys.length === 0,
+      snapshot.document.stories.length === 0,
     initialRevision: snapshot.revision,
     initialHandle: persistenceId,
     handle: state.persistenceId,

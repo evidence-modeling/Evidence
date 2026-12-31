@@ -358,14 +358,17 @@ export function validateDomainStories(
       }
     }
   }
-  for (const [i, journey] of document.journeys.entries())
-    for (const [j, id] of (journey.prerequisites ?? []).entries())
-      if (!domainIds.has(id) || journey.prerequisites!.indexOf(id) !== j)
+  for (const [i, story] of (document.businessStories ?? []).entries())
+    for (const [j, id] of (story.assembly?.prerequisites ?? []).entries())
+      if (
+        !domainIds.has(id) ||
+        story.assembly!.prerequisites!.indexOf(id) !== j
+      )
         addIssue(
           ctx,
           'domainStory.invalid',
-          ['journeys', i, 'prerequisites', j],
+          ['businessStories', i, 'assembly', 'prerequisites', j],
           'Expected a distinct domain story ID.',
-          journey.id,
+          story.id,
         );
 }

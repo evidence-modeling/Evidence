@@ -9,6 +9,7 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
+  replaceStoryCompositions,
   storyStepInstanceId,
   strictValidateDomainModel,
 } from '@evidence/model-core';
@@ -52,7 +53,7 @@ function fixture() {
       ],
     },
   ];
-  document.journeys = [
+  replaceStoryCompositions(document, [
     {
       type: 'journey',
       id: 'finance',
@@ -72,7 +73,7 @@ function fixture() {
       roleBindings: [],
       prerequisiteBindings: [],
     },
-  ];
+  ]);
   const read = {
     type: 'read_story' as const,
     id: 'read-request',
@@ -140,9 +141,10 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
           `/stories/${initial.document.stories.findIndex(({ id }) => id === 'after-deadline')}/steps/0/basedOn/0`,
           `/stories/${initial.document.stories.findIndex(({ id }) => id === 'payments')}/prerequisites/0/storyId`,
           `/stories/${initial.document.stories.findIndex(({ id }) => id === 'payments')}/steps/0/basedOn/0`,
-          '/journeys/0/prerequisiteBindings/0/targetRef',
-          '/journeys/0/prerequisiteBindings/1/targetRef',
-          '/journeys/1/rootStoryId',
+          '/businessStories/0/assembly/prerequisiteBindings/0/targetRef',
+          '/businessStories/0/assembly/prerequisiteBindings/1/targetRef',
+          '/businessStories/1/assembly/rootStoryRef',
+          '/businessStories/1/scenes/0/storyRef',
           `/readStories/${initial.document.readStories.findIndex(({ id }) => id === 'read-request')}/prerequisites/0/storyId`,
           `/readStories/${initial.document.readStories.findIndex(({ id }) => id === 'read-request')}/steps/0/sourceStepRef`,
         ].sort(),

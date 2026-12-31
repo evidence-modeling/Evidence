@@ -75,7 +75,10 @@ function indexRuleCases(
   cases: RuleCase[],
 ) {
   const journey =
-    cases.length && model.journeys.some(({ id }) => id === flow.id)
+    cases.length &&
+    model.businessStories?.some(
+      (story) => story.assembly && story.id === flow.id,
+    )
       ? resolveJourneyLineage(model, flow.id)
       : undefined;
   const checkpoints = new Set<number>();

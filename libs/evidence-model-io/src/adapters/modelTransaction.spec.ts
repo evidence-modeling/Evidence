@@ -7,7 +7,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  storySources,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -71,16 +75,14 @@ describe('model publication journal', () => {
     const original = createProcurementModel();
     const story = createPaymentStory();
     original.stories = [story];
-    original.journeys = [
-      {
-        type: 'journey',
-        id: 'finance',
-        title: '财务演练',
-        rootStoryId: story.id,
-        prerequisiteBindings: [],
-        roleBindings: [],
-      },
-    ];
+    upsertStoryComposition(original, {
+      type: 'journey',
+      id: 'finance',
+      title: '财务演练',
+      rootStoryId: story.id,
+      prerequisiteBindings: [],
+      roleBindings: [],
+    });
     await writeModelDirectory(root, original);
     before = await readModelDirectory(root);
     next = structuredClone(before.document);

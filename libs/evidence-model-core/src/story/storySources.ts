@@ -11,11 +11,6 @@ import {
   rootedAggregateRefs,
 } from '../queries/domainHierarchy.js';
 import {
-  compileBusinessStories,
-  projectBusinessStories,
-  systemStoryIndex,
-} from './storySourceBusiness.js';
-import {
   compileDomainStory,
   projectAggregateStory,
   projectStandaloneDomainQuery,
@@ -89,15 +84,10 @@ export function applyStorySources(
     if (owner) stories.push(owner);
     if (read) readStories.push(read);
   }
-  const { presentations, journeys } = compileBusinessStories(
-    parsed.businessStories,
-    systemStoryIndex(parsed),
-    stories,
-  );
-  stripAbsent([stories, domainStories, readStories, journeys, presentations]);
+  const presentations = parsed.businessStories;
+  stripAbsent([stories, domainStories, readStories, presentations]);
   document.stories = stories;
   document.readStories = readStories;
-  document.journeys = journeys;
   if (domainStories.length) document.domainStories = domainStories;
   else delete document.domainStories;
   if (presentations.length) document.businessStories = presentations;
@@ -187,7 +177,6 @@ export function storySources(document: DomainModelDocument): StorySet {
     [
       ...document.stories,
       ...(document.domainStories ?? []),
-      ...document.journeys,
       ...(document.businessStories ?? []),
       ...standalone.map(({ read }) => read),
     ].map(({ id }) => id),
@@ -270,12 +259,7 @@ export function storySources(document: DomainModelDocument): StorySet {
   return JSON.parse(
     JSON.stringify({
       ...systems,
-      businessStories: projectBusinessStories(
-        document.businessStories ?? [],
-        document.journeys,
-        systemStoryIndex(systems),
-        document.stories,
-      ),
+      businessStories: document.businessStories ?? [],
     }),
   ) as StorySet;
 }

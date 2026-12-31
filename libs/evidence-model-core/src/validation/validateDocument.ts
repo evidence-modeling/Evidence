@@ -158,17 +158,6 @@ export function refineDomainModel(
       );
     ids.add(story.id);
   }
-  for (const [position, journey] of document.journeys.entries()) {
-    if (ids.has(journey.id))
-      addIssue(
-        ctx,
-        'id.duplicate',
-        ['journeys', position, 'id'],
-        `duplicate id '${journey.id}' across model sources.`,
-        journey.id,
-      );
-    ids.add(journey.id);
-  }
   let sources: StorySet | undefined;
   try {
     sources = storySources(document);

@@ -15,8 +15,8 @@ const checkpoint = (overrides: Partial<TurnCheckpoint> = {}): TurnCheckpoint =>
       createdIds: [],
       assumptionDelta: [],
     },
-    beforeDocument: { stories: [], journeys: [] },
-    afterDocument: { stories: [], journeys: [] },
+    beforeDocument: { stories: [] },
+    afterDocument: { stories: [] },
     ...overrides,
   }) as TurnCheckpoint;
 

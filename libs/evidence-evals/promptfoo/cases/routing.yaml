@@ -185,7 +185,6 @@
       rules: []
       stories: []
       readStories: []
-      journeys: []
     selection:
       kind: entities
       primaryId: *paymentConfirmation

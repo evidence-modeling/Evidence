@@ -1299,7 +1299,13 @@ it('publishes a variation and its journey together without overwriting an existi
     title: '先报价',
     tags: ['variation:sale'],
   });
-  expect(document.journeys[0].rootStoryId).toBe('offer');
+  expect(document.businessStories).toContainEqual(
+    expect.objectContaining({
+      id: 'offer-route',
+      tags: ['variation:sale'],
+      assembly: expect.objectContaining({ rootStoryRef: 'offer' }),
+    }),
+  );
   expect(() => session.dispatch(command)).toThrow(
     expect.objectContaining({ code: 'id.duplicate' }),
   );

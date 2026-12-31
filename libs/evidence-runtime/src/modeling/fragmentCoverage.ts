@@ -2,8 +2,8 @@ import type { FlowScenarioTrace, StoryIndex } from '@evidence/model-core';
 
 function* completeAuthoredJourneys(index: StoryIndex) {
   const available = new Set<string>();
-  for (const { id, status } of index.graph.document.journeys)
-    if (status !== 'NEEDS_REBIND') available.add(id);
+  for (const { id, assembly } of index.graph.document.businessStories ?? [])
+    if (assembly && assembly.status !== 'NEEDS_REBIND') available.add(id);
   for (const flow of index.flows)
     if (
       flow.journey &&

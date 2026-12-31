@@ -20,7 +20,7 @@ function committedStory(
   if (
     !checkpoint ||
     checkpoint.beforeDocument.stories.length ||
-    checkpoint.beforeDocument.journeys.length
+    checkpoint.beforeDocument.businessStories?.some((s) => s.assembly)
   )
     return;
   for (const role of ['journey', 'primary', 'pre_contract'] as const) {

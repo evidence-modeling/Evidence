@@ -1,3 +1,4 @@
+import { storyCompositions } from '../story/storySourceBusiness.js';
 import { isAllowedRoleContext } from '../validation/validateEntity.js';
 import {
   isAllowedPlaysRoleEndpoints,
@@ -28,6 +29,7 @@ import {
   type AttributeAST,
   type ParticipantAccess,
   type Delivery,
+  type DomainJourneyAST,
   type DomainModelDocument,
   type EntityAST,
   type RelationshipAST,
@@ -142,9 +144,7 @@ export class PlanBuilder {
     let storyChanges:
       | Map<string, DomainModelDocument['stories'][number]>
       | undefined;
-    let journeyChanges:
-      | Map<string, DomainModelDocument['journeys'][number]>
-      | undefined;
+    let journeyChanges: Map<string, DomainJourneyAST> | undefined;
     for (const { command } of commands) {
       if (command.op === 'story') {
         storyChanges ??= new Map(
@@ -154,7 +154,7 @@ export class PlanBuilder {
       }
       if (command.op === 'journey') {
         journeyChanges ??= new Map(
-          this.model.journeys.map((journey) => [journey.id, journey]),
+          storyCompositions(this.model).map((journey) => [journey.id, journey]),
         );
         journeyChanges.set(command.journey.id, command.journey);
       }
@@ -202,7 +202,7 @@ export class PlanBuilder {
         )
       )
         affected.add(story.id);
-    for (const j of journeyChanges?.values() ?? this.model.journeys)
+    for (const j of journeyChanges?.values() ?? storyCompositions(this.model))
       if (
         writes.has(j.id) ||
         affected.has(j.rootStoryId) ||

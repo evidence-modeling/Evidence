@@ -1,5 +1,6 @@
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
 
+import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import {
   createCatalogModel,
   createPaymentStory,
@@ -342,11 +343,11 @@ describe('diffDomainModels', () => {
         prerequisiteBindings: [],
         roleBindings: [],
       };
-      base.journeys.push(journey);
+      upsertStoryComposition(base, journey);
       const target = structuredClone(base);
       if (kind === 'domain story')
         target.domainStories![0]!.steps[0]!.values.status = 'updated';
-      else target.journeys[0]!.prerequisites = [];
+      else target.businessStories![0]!.assembly!.prerequisites = [];
       const diff = diffDomainModels(base, target);
       expect(diff.summary.modifiedCount).toBe(1);
       expect(
@@ -356,7 +357,7 @@ describe('diffDomainModels', () => {
         ),
       ).toMatchObject({
         changeType: 'modified',
-        fields: [kind === 'domain story' ? 'steps' : 'prerequisites'],
+        fields: [kind === 'domain story' ? 'steps' : 'assembly'],
       });
     },
   );

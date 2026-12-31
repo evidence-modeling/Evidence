@@ -249,7 +249,9 @@ export function createWhatIfScenario(
     if (authoredSources) return authoredSources;
     const { flowId } = trace;
     if (!flowId || trace.source === 'structural') return undefined;
-    const journey = model.journeys.some(({ id }) => id === flowId);
+    const journey = model.businessStories?.some(
+      (story) => story.assembly && story.id === flowId,
+    );
     if (!journey && !model.stories.some(({ id }) => id === flowId))
       return undefined;
     const authored = (journey ? resolveJourney : resolveStory)(model, flowId);

@@ -84,9 +84,8 @@ export function replayFlowsFor(
   requiredIds?: ReadonlySet<string>,
 ) {
   // A system fragment with inputs is checked in its actual scene, not as a second unbound run.
-  const business = (candidate.businessStories ?? []).filter(
-    (s) => affected.has(s.id) && !candidate.journeys.some((j) => j.id === s.id),
-  );
+  const owners = candidate.businessStories ?? [];
+  const business = owners.filter((s) => affected.has(s.id) && !s.assembly);
   const bound = new Set(
     business.flatMap((s) =>
       s.scenes.flatMap((scene) =>
@@ -112,8 +111,8 @@ export function replayFlowsFor(
     ...candidate.stories
       .filter(standalone)
       .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
-    ...candidate.journeys
-      .filter((j) => affected.has(j.id))
+    ...owners
+      .filter((j) => j.assembly && affected.has(j.id))
       .map((j) => ({ kind: 'journey' as const, id: j.id, title: j.title })),
   ];
 }
@@ -273,7 +272,7 @@ function replayPrefix(
           fixtures,
         },
       ],
-      journeys: [],
+      businessStories: [],
     },
     runId,
     replaySimulatedRefs && { simulatedRefs: replaySimulatedRefs },
@@ -609,14 +608,15 @@ function runRehearsal(
     }
   }
   if (!flow) {
-    const journey = doc.journeys.find(({ id }) => id === key);
+    const journey = doc.businessStories?.find(({ id }) => id === key)?.assembly;
     return args.ref.kind === 'journey' && journey
       ? blocked('unavailable_journey', '旅程没有可执行的步骤。')
       : denied('演练引用不可用。');
   }
   const selected = flow;
   const journey =
-    selected.journey && doc.journeys.find(({ id }) => id === selected.flowId);
+    selected.journey &&
+    doc.businessStories?.find(({ id }) => id === selected.flowId)?.assembly;
   if (!selected.steps.length) return blocked('no_steps', '没有可执行的步骤。');
   const traces =
     target && target.sequence < selected.steps.length

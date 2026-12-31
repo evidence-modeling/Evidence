@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { storyCompositions } from '@evidence/model-core';
 import {
   ModelingGetStateResponseSchema,
   type ModelingRef,
@@ -91,7 +92,7 @@ it.each([
               ? after.document.stories.find(
                   ({ title }) => title === alternateOrder,
                 )!.id
-              : after.document.journeys.find(
+              : storyCompositions(after.document).find(
                   ({ title }) =>
                     title === (id === 'A23' ? cooperation : providerJourney),
                 )!.id;

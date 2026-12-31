@@ -30,7 +30,9 @@ export const validateRules = (
       story,
     ]),
   );
-  const journeys = new Set(document.journeys.map(({ id }) => id));
+  const journeys = new Set(
+    document.businessStories?.filter((s) => s.assembly).map(({ id }) => id),
+  );
   const resolve = (id: string) => entityOf(index, id);
   const outgoing = (id: string) => index.outgoing.get(id) ?? [];
   const breaches = new Map<string, RuleAST[]>();

@@ -16,7 +16,6 @@ export interface CompiledModelDocument {
   stories: DomainModelDocument['stories'];
   readStories: DomainModelDocument['readStories'];
   domainStories?: DomainModelDocument['domainStories'];
-  journeys: DomainModelDocument['journeys'];
   assumptions?: DomainModelDocument['assumptions'];
   disputes?: DomainModelDocument['disputes'];
 }
@@ -42,7 +41,6 @@ export const compiledDocument = (
   ...(model.domainStories?.length && {
     domainStories: byId(model.domainStories),
   }),
-  journeys: byId(model.journeys),
   ...(model.assumptions?.length && { assumptions: byId(model.assumptions) }),
   ...(model.disputes?.length && { disputes: byId(model.disputes) }),
 });

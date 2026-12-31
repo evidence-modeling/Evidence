@@ -44,6 +44,12 @@ export {
   compileStoryCatalog,
   storyCatalog,
 } from './story/storyCatalog.js';
+export {
+  isGeneratedStoryComposition,
+  storyCompositions,
+  replaceStoryCompositions,
+  upsertStoryComposition,
+} from './story/storySourceBusiness.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {
   indexStoryBindings,

@@ -20,6 +20,7 @@ import {
   projectStoryFacts,
 } from './flowStoryProjector.js';
 import { applyStoryAnalysis } from './storyAnalysis.js';
+import { replaceStoryCompositions } from './storySourceBusiness.js';
 import { summarizeStoryReceipt } from './storyReceiptSummary.js';
 import { createStoryReceiptTrace } from './storyReceiptTrace.js';
 import type { FlowReadinessInput } from './flowProgress.js';
@@ -195,7 +196,7 @@ it('projects role names from each story and each journey alias', () => {
     ],
   };
   model.stories = [story, alternate];
-  model.journeys = [
+  replaceStoryCompositions(model, [
     {
       type: 'journey',
       id: 'replay',
@@ -215,7 +216,7 @@ it('projects role names from each story and each journey alias', () => {
         { targetRef: 'unnamed', instanceOverrides: { cast: [] } },
       ],
     },
-  ];
+  ]);
   const index = createStoryIndex(model);
   const first = index.read(story.id).projection.scenes[0]!;
   expect(first.activity).toMatchObject({

@@ -16,6 +16,7 @@ import {
   createStoryIndex,
   indexStoryReview,
   pendingAssumptionsOf,
+  storyCompositions,
   type StoryIndex,
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
@@ -178,7 +179,11 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
         provenance: s.provenance,
       });
     for (const story of sources.stories.values()) {
-      if (rows.has(story.id)) continue;
+      if (
+        rows.has(story.id) ||
+        (story.type === 'business_story' && story.assembly)
+      )
+        continue;
       add({
         key: story.id,
         kind: 'story',
@@ -190,7 +195,7 @@ function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
             : undefined,
       });
     }
-    for (const j of doc.journeys)
+    for (const j of storyCompositions(doc))
       add({ key: j.id, kind: 'journey', title: j.title, value: j });
     for (const a of doc.assumptions ?? [])
       add({ key: a.id, kind: 'assumption', title: a.summary, value: a });
@@ -448,8 +453,8 @@ export async function inspect(
     if (
       !flow ||
       (flow.journey &&
-        doc.journeys.find((j) => j.id === flow.flowId)?.status ===
-          'NEEDS_REBIND')
+        doc.businessStories?.find((s) => s.id === flow.flowId)?.assembly
+          ?.status === 'NEEDS_REBIND')
     )
       return stale;
     const items = inspectSources(

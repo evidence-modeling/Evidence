@@ -1,6 +1,7 @@
 import {
   createDomainGraph,
   resolveStoryTraces,
+  storyCompositions,
   type FlowScenarioTrace as Trace,
   type FlowStepTrace as Step,
 } from '@evidence/model-core';
@@ -230,7 +231,7 @@ export function gradeDraftReview(
   const { failures, record } = evidence;
   const graph = createDomainGraph(document);
   const known = new Set(
-    [...before.stories, ...before.journeys].map(({ id }) => id),
+    [...before.stories, ...storyCompositions(before)].map(({ id }) => id),
   );
   const traces = resolveStoryTraces(document).filter(
     (trace) =>

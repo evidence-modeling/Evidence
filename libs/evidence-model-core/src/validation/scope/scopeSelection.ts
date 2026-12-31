@@ -227,9 +227,10 @@ export const selectScope = (
         s.prerequisites?.every((p) => eligible.has(p.storyId)) !== false,
     ),
     stories: model.stories.filter((story) => eligible.has(story.id)),
-    journeys: model.journeys.filter(
-      (journey) =>
-        eligible.has(journey.rootStoryId) &&
+    businessStories: model.businessStories?.filter(
+      ({ assembly: journey }) =>
+        !!journey &&
+        eligible.has(journey.rootStoryRef) &&
         (journey.prerequisiteBindings ?? []).every(
           ({ targetRef, providerStoryId }) =>
             (!providerStoryId || eligible.has(providerStoryId)) &&

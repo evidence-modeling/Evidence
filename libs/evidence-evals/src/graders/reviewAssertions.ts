@@ -4,6 +4,7 @@ import { evaluateScenario } from '@evidence/fulfillment';
 import {
   indexStoryReview,
   projectDisputeEvidenceChain,
+  storyCompositions,
 } from '@evidence/model-core';
 import {
   sameModelingBase,
@@ -337,7 +338,8 @@ export function reviewIssues(
       const mandate = saved.entities.find((e) => e.label === '云桥代付委托');
       const receipt = saved.entities.find((e) => e.label === '云桥代付回执');
       const provider = saved.stories.find((s) => s.title === '云桥支付划付');
-      const journey = saved.journeys.find((j) => j.title === providerJourney);
+      const paths = storyCompositions(saved);
+      const journey = paths.find((j) => j.title === providerJourney);
       const binding = journey?.roleBindings.find(
         ({ slotStepRef, providerStoryId }) =>
           slotStepRef === 'subscribe-core#payment-proof-slot' &&
@@ -357,10 +359,10 @@ export function reviewIssues(
             saved.stories.find((s) => s.id === original.id),
           ),
         ) &&
-          baseline.journeys.every((original) =>
+          storyCompositions(baseline).every((original) =>
             isDeepStrictEqual(
               original,
-              saved.journeys.find((j) => j.id === original.id),
+              paths.find((j) => j.id === original.id),
             ),
           ) &&
           isDeepStrictEqual(
@@ -466,7 +468,9 @@ export function reviewIssues(
           'Each contract application must expire 24 hours after issue',
         );
       }
-      const journey = saved.journeys.find(({ title }) => title === cooperation);
+      const journey = storyCompositions(saved).find(
+        ({ title }) => title === cooperation,
+      );
       check(
         isContractEntity(delivery) &&
           isContractEntity(inspection) &&

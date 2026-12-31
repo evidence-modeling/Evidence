@@ -2,7 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
-import { createStoryIndex, variationExamples } from '@evidence/model-core';
+import {
+  createStoryIndex,
+  storyCompositions,
+  variationExamples,
+} from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { readModelDirectory, writeModelDirectory } from '@evidence/model-io';
 import { createModelSession, type ModelSession } from '@evidence/model-session';
@@ -62,6 +66,17 @@ Variation(FindFulfillmentStory("正常付款"), second, {assembly:assembly})`,
   expect(
     validateEvolutionWrite(before, preview.document, plan, approved),
   ).toBeUndefined();
+  const withExtraScene = structuredClone(preview.document);
+  withExtraScene.businessStories![0]!.scenes.push({
+    id: 'extra',
+    sectionId: 'extra',
+    title: '未授权说明',
+    kind: 'narrative',
+    text: '附加另一项约定。',
+  });
+  expect(validateEvolutionWrite(before, withExtraScene, plan, approved)).toBe(
+    'review.evolution_scope',
+  );
   const result = session.applyPlan(plan, scope);
   if (result.status !== 'applied') throw Error(JSON.stringify(result));
   const root = await mkdtemp(join(tmpdir(), 'evidence-evolution-'));
@@ -74,7 +89,7 @@ Variation(FindFulfillmentStory("正常付款"), second, {assembly:assembly})`,
     const variant = saved.stories.find(
       ({ title }) => title === '一件货品的付款',
     )!;
-    const [journey] = saved.journeys;
+    const [journey] = storyCompositions(saved);
     expect(saved.stories.find(({ id }) => id === original.id)).toEqual(
       original,
     );
@@ -296,7 +311,7 @@ Variation(FindFulfillmentStory("正常付款"),second,{assembly:assembly})`;
   for (const { id } of applied.document.stories)
     expect(replay.replay('story', id)).toMatchObject({ passed: true });
   expect(
-    replay.replay('journey', applied.document.journeys[0].id),
+    replay.replay('journey', storyCompositions(applied.document)[0].id),
   ).toMatchObject({ passed: true });
 });
 
@@ -321,7 +336,7 @@ Use(assembly,first,{slot:slot,through:proof})`,
   );
   if (setup.status !== 'applied') throw Error(JSON.stringify(setup));
   const before = setup.document;
-  const [base] = before.journeys;
+  const [base] = storyCompositions(before);
   const program = `const c = FindContext("维保合同")
 const x = FindContext("实验室合同")
 const p = FindRole(x,"委托方")
@@ -441,9 +456,10 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",assembly:assembl
       },
     ]),
   });
-  const variant = saved.journeys.find(({ title }) => title === '复测验收')!;
+  const compositions = storyCompositions(saved);
+  const variant = compositions.find(({ title }) => title === '复测验收')!;
   const second = saved.stories.find(({ title }) => title === '复测')!;
-  expect(saved.journeys.find(({ id }) => id === base.id)).toEqual(base);
+  expect(compositions.find(({ id }) => id === base.id)).toEqual(base);
   expect(variant.roleBindings[0]?.providerStoryId).toBe(second.id);
   const replay = createSnapshotReplay(saved, session.version());
   expect(replay.replay('journey', base.id)).toMatchObject({ passed: true });
@@ -718,14 +734,15 @@ const receiving = FulfillmentStory("沿用超期验收",{context:c,provenance:"s
     ]),
   );
   const replay = createSnapshotReplay(saved, originalVersion);
-  const priorJourney = before.journeys[0]!;
+  const priorJourney = storyCompositions(before)[0]!;
   const originalResult = previousReplay.replay('journey', priorJourney.id);
   expect(originalResult).toMatchObject({ passed: true });
   expect(replay.replay('journey', priorJourney.id)).toEqual(originalResult);
   expect(
     replay.replay(
       'journey',
-      saved.journeys.find(({ title }) => title === '替代检测验收')!.id,
+      storyCompositions(saved).find(({ title }) => title === '替代检测验收')!
+        .id,
     ),
   ).toMatchObject({ passed: true });
   expect(session.undo()).toBe(true);

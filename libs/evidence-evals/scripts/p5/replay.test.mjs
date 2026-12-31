@@ -22,7 +22,6 @@ function fixture() {
     entities: [],
     relationships: [],
     rules: [],
-    journeys: [],
     readStories: [],
   };
   const row = {

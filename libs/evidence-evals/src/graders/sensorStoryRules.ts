@@ -5,6 +5,7 @@ import {
   indexStoryReview,
   projectDisputeEvidenceChain,
   resolveStoryTraces,
+  storyCompositions,
   type DomainGraph,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
@@ -94,7 +95,7 @@ export function storyIssues(
   const failures: string[] = [];
   if (checks.firstStory || checks.firstJourney) {
     const known = new Set(
-      [...beforeDocument.stories, ...beforeDocument.journeys].map(
+      [...beforeDocument.stories, ...storyCompositions(beforeDocument)].map(
         ({ id }) => id,
       ),
     );

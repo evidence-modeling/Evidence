@@ -34,7 +34,7 @@ export function newReadRoleConflict(
     before.rules === after.rules &&
     before.stories === after.stories &&
     before.domainStories === after.domainStories &&
-    before.journeys === after.journeys
+    before.businessStories === after.businessStories
   )
     return false;
 

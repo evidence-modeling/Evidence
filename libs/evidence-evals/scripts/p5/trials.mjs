@@ -136,14 +136,10 @@ export function pairCalls(events) {
 function documentPresent(doc) {
   return (
     doc?.manifest &&
-    [
-      'stories',
-      'entities',
-      'relationships',
-      'rules',
-      'journeys',
-      'readStories',
-    ].every((k) => Array.isArray(doc[k]))
+    (doc.businessStories === undefined || Array.isArray(doc.businessStories)) &&
+    ['stories', 'entities', 'relationships', 'rules', 'readStories'].every(
+      (k) => Array.isArray(doc[k]),
+    )
   );
 }
 export function evidence(row) {

@@ -20,8 +20,8 @@ export const checkpointFlowId = ({
     changes.addedJourneyIds[0] ??
     changes.addedStoryIds[0] ??
     changes.modifiedJourneyIds[0] ??
-    afterDocument.journeys.find(({ rootStoryId }) =>
-      changedStories.has(rootStoryId),
+    afterDocument.businessStories?.find(
+      ({ assembly }) => assembly && changedStories.has(assembly.rootStoryRef),
     )?.id ??
     changes.modifiedStoryIds[0] ??
     affectedStory?.id

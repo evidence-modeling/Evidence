@@ -97,7 +97,6 @@
           expression: self.quantity >= 12
       stories: []
       readStories: []
-      journeys: []
     checks:
       directSave: true
       firstDraftQuality:

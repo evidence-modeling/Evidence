@@ -106,7 +106,6 @@ const document = (): DomainModelDocument => ({
   ],
   stories: [],
   readStories: [],
-  journeys: [],
   relationships: [],
   rules: [
     {

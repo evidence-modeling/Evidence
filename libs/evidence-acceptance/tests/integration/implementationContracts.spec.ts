@@ -2130,7 +2130,7 @@ it('publishes the source-defined chapter POST without an authored operation or f
   const model = {
     ...document,
     domainStories: [],
-    journeys: document.journeys.filter(
+    businessStories: document.businessStories?.filter(
       ({ id }) => id !== 'journey-subscribe-third-party',
     ),
   };

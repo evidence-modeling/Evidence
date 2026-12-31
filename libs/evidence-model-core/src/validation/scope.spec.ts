@@ -9,6 +9,10 @@ import {
 
 import { readModelRoot } from '../../tests/support/modelRoot.js';
 import {
+  replaceStoryCompositions,
+  storyCompositions,
+} from '../story/storySourceBusiness.js';
+import {
   ScopeSelectionError,
   completenessGaps,
   referencesOf,
@@ -98,16 +102,18 @@ describe('selectScope', () => {
       ],
       roleBindings: [],
     };
-    document.journeys.push(rehearsal, {
-      ...rehearsal,
-      id: 'outside',
-      prerequisiteBindings: [
-        { targetRef: channel.id, providerStoryId: 'happy-path' },
-      ],
-    });
-    expect(selectScope(document, [channel.primaryContextRef]).journeys).toEqual(
-      [rehearsal],
-    );
+    replaceStoryCompositions(document, [
+      rehearsal,
+      {
+        ...rehearsal,
+        id: 'outside',
+        prerequisiteBindings: [
+          { targetRef: channel.id, providerStoryId: 'happy-path' },
+        ],
+      },
+    ]);
+    const scoped = selectScope(document, [channel.primaryContextRef]);
+    expect(storyCompositions(scoped)).toEqual([rehearsal]);
   });
   it('keeps a story only where the target actor is in scope', async () => {
     const { document } = await load(

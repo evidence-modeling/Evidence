@@ -5,7 +5,11 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import type { Assumption, DomainJourneyAST } from '@evidence/schema';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  storySources,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 
@@ -125,7 +129,7 @@ it.each(['journey', 'story'] as const)(
       roleBindings: [],
       prerequisiteBindings: [],
     };
-    document.journeys.push(journey);
+    upsertStoryComposition(document, journey);
     const assumption: Assumption = {
       type: 'assumption',
       id: 'payment-window',
@@ -164,7 +168,7 @@ it.each(['journey', 'story'] as const)(
     expect(saved.stories.map(({ id }) => id)).toEqual(
       kind === 'journey' ? [story.id, retired.id] : [story.id],
     );
-    expect(saved.journeys).toEqual([]);
+    expect(storySources(saved).businessStories).toEqual([]);
     expect(saved.stories[0]!.assumptionRefs).toEqual([assumption.id]);
     expect(saved.assumptions).toEqual([assumption]);
   },

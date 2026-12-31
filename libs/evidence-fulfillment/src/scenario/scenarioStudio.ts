@@ -60,7 +60,9 @@ export function evaluateScenario(
     simulatedRefs?: ReadonlySet<string>;
   },
 ): readonly ScenarioEvaluation[] {
-  const journey = model.journeys.some(({ id }) => id === flowId);
+  const journey = model.businessStories?.some(
+    (story) => story.assembly && story.id === flowId,
+  );
   if (!journey && !model.stories.some((s) => s.id === flowId)) return [];
   const { steps: resolved, fixtures } = journey
     ? resolveJourney(model, flowId)

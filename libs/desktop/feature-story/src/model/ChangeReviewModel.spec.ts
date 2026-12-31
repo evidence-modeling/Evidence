@@ -1,5 +1,9 @@
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  storySources,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { describe, expect, it } from 'vitest';
 import { reviewModelChanges } from './ChangeReviewModel';
@@ -41,7 +45,7 @@ function readiness(
 describe('change review across model snapshots', () => {
   it('follows a removed rule through its historical object, story and journey dependencies', () => {
     const before = createRehearsablePaymentModel();
-    before.journeys.push({
+    upsertStoryComposition(before, {
       type: 'journey',
       id: 'payment-journey',
       title: '完整付款',

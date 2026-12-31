@@ -230,7 +230,11 @@ export function rehearseCandidate(
   }
   let priorExamples: ReadonlyMap<string, string | undefined> | undefined;
   // A journey-only edit can leave an otherwise unchanged fragment uncovered.
-  if (before.journeys.some((j) => j.status !== 'NEEDS_REBIND')) {
+  if (
+    before.businessStories?.some(
+      ({ assembly }) => assembly && assembly.status !== 'NEEDS_REBIND',
+    )
+  ) {
     for (const { id } of before.stories) {
       if (!examples.has(id) || examples.get(id)) continue;
       priorExamples ??= fragmentCoverage(priorSnapshot().index);
@@ -273,15 +277,13 @@ export function rehearseCandidate(
     const comparePrior =
       (!result.passed || authorizedBaseline !== undefined) &&
       !lostExample &&
-      (kind === 'story'
-        ? [
-            before.stories,
-            before.domainStories,
-            before.businessStories,
-            before.readStories,
-          ]
-        : [before.journeys]
-      ).some((group) => group?.some((flow) => flow.id === id));
+      (before.businessStories?.some(
+        (story) => story.id === id && !!story.assembly === (kind === 'journey'),
+      ) ||
+        (kind === 'story' &&
+          [before.stories, before.domainStories, before.readStories].some(
+            (group) => group?.some((flow) => flow.id === id),
+          )));
     const priorReplay = comparePrior
       ? priorSnapshot().replay(kind, id)
       : undefined;

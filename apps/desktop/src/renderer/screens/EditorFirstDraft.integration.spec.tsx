@@ -18,7 +18,11 @@ import {
   projectSummary,
 } from '@evidence/desktop-testing/desktopApi';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import type { DomainModelDocument, DomainStoryAST } from '@evidence/schema';
+import type {
+  DomainModelDocument,
+  DomainStoryAST,
+  DomainJourneyAST,
+} from '@evidence/schema';
 import { EditorScreen } from './EditorScreen';
 import {
   chooseWorkbenchAction,
@@ -54,7 +58,7 @@ function fixture() {
     ],
     steps: [main.steps[0]!],
   };
-  const journey: DomainModelDocument['journeys'][number] = {
+  const journey: DomainJourneyAST = {
     type: 'journey',
     id: 'checkout',
     title: '采购结算旅程',
@@ -118,7 +122,7 @@ async function openDraft(
   const save = (
     checkpointId: string,
     stories: readonly DomainStoryAST[],
-    journeys: DomainModelDocument['journeys'] = [],
+    journeys: DomainJourneyAST[] = [],
   ) => {
     const { document } = api.agentMock.liveModel()!;
     act(() => {
@@ -140,7 +144,7 @@ async function openDraft(
 
 function receipt(
   start: TestStart,
-  target: DomainStoryAST | DomainModelDocument['journeys'][number],
+  target: DomainStoryAST | DomainJourneyAST,
   stepRef: string,
   revision = 1,
 ) {

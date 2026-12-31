@@ -5,6 +5,7 @@ import {
   createDomainGraph,
   deriveBusinessQuestions,
   resolveStoryTraces,
+  storyCompositions,
   storySources,
 } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
@@ -376,7 +377,7 @@ it.each([
     if (!program) throw Error(`Missing ${path} guide example`);
     const document = prepareExample(program);
     const flow = (
-      kind === 'journey' ? document.journeys : document.stories
+      kind === 'journey' ? storyCompositions(document) : document.stories
     ).find((flow) => flow.title === title);
     if (!flow) throw Error(`Missing guide flow ${title}`);
     const refs = new References();

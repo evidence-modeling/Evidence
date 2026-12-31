@@ -8,6 +8,7 @@ import {
   indexStoryReview,
   projectDisputeEvidenceChain,
   indexAggregateOwnerParties,
+  storyCompositions,
 } from '@evidence/model-core';
 import {
   isContextEntity,
@@ -152,7 +153,7 @@ export function stagedIssues(
       !newBinding ||
       !provider ||
       (variationOf &&
-        !document.journeys.some(
+        !storyCompositions(document).some(
           (journey) =>
             journey.rootStoryId === variationOf &&
             journey.roleBindings.some((binding) =>

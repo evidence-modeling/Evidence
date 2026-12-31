@@ -105,8 +105,10 @@ export function variationExamples(
   baseFlowId: string,
 ) {
   const base = flows.find(({ flowId }) => flowId === baseFlowId);
+  const compositions =
+    document.businessStories?.filter((s) => s.assembly) ?? [];
   const baseStoryId =
-    document.journeys.find(({ id }) => id === baseFlowId)?.rootStoryId ??
+    compositions.find(({ id }) => id === baseFlowId)?.assembly?.rootStoryRef ??
     baseFlowId;
   if (
     base?.source !== 'authored' ||
@@ -115,7 +117,7 @@ export function variationExamples(
     return [];
   const tag = `variation:${baseStoryId}`;
   const related = new Set<string>();
-  for (const flows of [document.stories, document.journeys])
+  for (const flows of [document.stories, compositions])
     for (const { id, tags } of flows) if (tags?.includes(tag)) related.add(id);
   const journeyUses = (flow: FlowScenarioTrace, storyId: string) =>
     flow.steps.some((step) => step.storyId === storyId);
@@ -124,8 +126,8 @@ export function variationExamples(
       flow.journey &&
       flow.flowId !== baseFlowId &&
       (journeyUses(flow, baseStoryId) ||
-        document.journeys.find(({ id }) => id === flow.flowId)?.rootStoryId ===
-          baseStoryId),
+        compositions.find(({ id }) => id === flow.flowId)?.assembly
+          ?.rootStoryRef === baseStoryId),
   );
   const canCompare = (flow: FlowScenarioTrace) => {
     if (

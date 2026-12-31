@@ -318,7 +318,6 @@ export function gradeDocumentGuards(
         'readStories',
         'domainStories',
         'businessStories',
-        'journeys',
         'rules',
       ] as const
     ).some((key) => !isDeepStrictEqual(beforeDocument[key], finalDocument[key]))

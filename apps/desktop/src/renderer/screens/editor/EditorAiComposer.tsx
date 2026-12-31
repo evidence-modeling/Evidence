@@ -717,7 +717,8 @@ export const EditorAiComposer = ({
     if (!flowId) return;
     const flow = state.document.stories.find(({ id }) => id === flowId);
     if (flow) return flow.title;
-    return state.document.journeys?.find(({ id }) => id === flowId)?.title;
+    return state.document.businessStories?.find(({ id }) => id === flowId)
+      ?.title;
   })();
   const shownFocusLabel = storyFocusCleared
     ? undefined

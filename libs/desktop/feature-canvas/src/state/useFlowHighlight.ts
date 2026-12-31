@@ -46,9 +46,11 @@ export function useFlowHighlight({
         localOnly: true,
       };
     if (trace.journey) {
-      const journey = document.journeys.find(({ id }) => id === selectedFlowId);
+      const journey = document.businessStories?.find(
+        ({ id }) => id === selectedFlowId,
+      );
       const root = document.stories.find(
-        ({ id }) => id === journey?.rootStoryId,
+        ({ id }) => id === journey?.assembly?.rootStoryRef,
       );
       if (journey && root)
         return {

@@ -104,7 +104,7 @@ test('native Promptfoo preserves structured judgments for all configured calibra
     fixture,
     `const document = {
       manifest: { type: 'fm_model', id: 'untitled', name: 'Untitled model', ruleLanguage: 'CEL', entryContextRefs: [] },
-      entities: [], relationships: [], rules: [], stories: [], readStories: [], journeys: [],
+      entities: [], relationships: [], rules: [], stories: [], readStories: [],
     };
     export default class Fixture {
       id() { return 'evidence-pi:magpie:${model}:default:omit-none'; }

@@ -189,7 +189,12 @@ it('groups compiled rejections by their effective HTTP route', async () => {
 it('keeps draft contract readiness independent of story compilation and requires a 400 on every POST', async () => {
   const { document } = await example();
   const { routes, openapi } = buildDelivery(document);
-  const draft = { ...document, stories: [], domainStories: [], journeys: [] };
+  const draft = {
+    ...document,
+    stories: [],
+    domainStories: [],
+    businessStories: [],
+  };
   expect(negativeDefensesOf(draft, routes, openapi)).toEqual({});
   expect(fuzzReadinessOf(openapi).ready).toBe(true);
   const post = Object.values(openapi.paths).find(({ post }) => post)?.post;

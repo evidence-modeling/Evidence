@@ -32,7 +32,6 @@ function row(caseId, index) {
     entities: [],
     relationships: [],
     rules: [],
-    journeys: [],
     readStories: [],
   };
   const invalid = index < 3;

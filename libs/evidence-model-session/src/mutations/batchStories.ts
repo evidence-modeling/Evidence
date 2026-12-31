@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  storySources,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import {
   AggregateStorySchema,
   AssumptionSchema,
@@ -501,12 +505,14 @@ export function stageStoryChanges(
     }
   }
   for (const journey of input.journeys ?? []) {
+    if (!draft.businessStories?.some(({ id }) => id === journey.id))
+      createdIds.push(journey.id);
     if (
       !journey.prerequisiteBindings.some(
         ({ instanceOverrides }) => instanceOverrides?.cast,
       )
     ) {
-      stageById(draft.journeys, journey, createdIds);
+      upsertStoryComposition(draft, journey);
       continue;
     }
     const prerequisiteBindings = journey.prerequisiteBindings.map((binding) => {
@@ -521,21 +527,20 @@ export function stageStoryChanges(
           }
         : binding;
     });
-    stageById(
-      draft.journeys,
+    upsertStoryComposition(
+      draft,
       DomainJourneyASTSchema.parse({ ...journey, prerequisiteBindings }),
-      createdIds,
     );
   }
   for (const { type, id, description } of input.descriptions ?? []) {
     const items = {
-      journey: draft.journeys,
+      journey: draft.businessStories,
       story: draft.stories,
       domain_story: draft.domainStories,
       read_story: draft.readStories,
     }[type];
     const current = items?.find((item) => item.id === id);
-    if (!current)
+    if (!current || (current.type === 'business_story' && !current.assembly))
       fail('operator.rejected', `找不到 ${type} ${id}，请核对目标类型和 ID。`);
     const owner =
       current.type === 'read_story' && current.fulfillmentStoryRef

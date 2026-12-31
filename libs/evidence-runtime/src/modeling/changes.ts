@@ -563,9 +563,7 @@ export function differences(
     );
     add(
       [s.target, s.base].some(
-        (flow) =>
-          flow &&
-          ('rootStoryId' in flow || ('assembly' in flow && flow.assembly)),
+        (flow) => flow && 'assembly' in flow && flow.assembly,
       )
         ? 'journey'
         : 'story',
@@ -739,16 +737,11 @@ export function differences(
   for (const item of impact)
     if (approvals.has(item)) requiredApprovals.push(item);
   for (const id of affected) {
-    const journey = before.journeys.find((j) => j.id === id);
-    const flow =
-      journey ??
-      before.stories.find((s) => s.id === id) ??
-      before.readStories.find((s) => s.id === id) ??
-      before.domainStories?.find((s) => s.id === id) ??
-      before.businessStories?.find((s) => s.id === id);
+    const business = before.businessStories?.find((s) => s.id === id);
+    const flow = business ?? storyOf(before, id);
     if (!flow) continue;
     const item = {
-      ref: refs.issue(journey ? 'journey' : 'story', id),
+      ref: refs.issue(business?.assembly ? 'journey' : 'story', id),
       summary: `需重新验证 · ${flow.title}`,
     };
     impact.push(item);

@@ -303,7 +303,6 @@ const openEndedModel = (): DomainModelDocument => ({
   ],
   stories: [],
   readStories: [],
-  journeys: [],
   relationships: [],
   rules: [
     {

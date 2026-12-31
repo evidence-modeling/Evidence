@@ -91,7 +91,8 @@ export class CommandLocations {
     }
     if (!removed) return;
     for (const story of document.stories) removed.delete(story.id);
-    for (const journey of document.journeys) removed.delete(journey.id);
+    for (const business of document.businessStories ?? [])
+      if (business.assembly) removed.delete(business.id);
     if (!removed.size) return;
     // The dependency graph includes missing nodes; Map iteration visits newly
     // affected descendants too, without recursively walking long lineages.
@@ -109,15 +110,19 @@ export class CommandLocations {
       const at = causes.get(ref);
       if (at) (this.dependencies ??= new Map()).set(`${owner}:${field}`, at);
     };
-    for (const journey of document.journeys) {
-      inherit(journey.id, 'rootStoryId', journey.rootStoryId);
-      for (const [i, id] of (journey.prerequisites ?? []).entries())
-        inherit(journey.id, `prerequisites[${i}]`, id);
+    for (const { id, assembly, scenes } of document.businessStories ?? []) {
+      for (const [i, scene] of scenes.entries())
+        if (scene.kind !== 'narrative')
+          inherit(id, `scenes[${i}]`, scene.storyRef);
+      if (!assembly) continue;
+      inherit(id, 'assembly.rootStoryRef', assembly.rootStoryRef);
+      for (const [i, ref] of (assembly.prerequisites ?? []).entries())
+        inherit(id, `assembly.prerequisites[${i}]`, ref);
       for (const field of ['prerequisiteBindings', 'roleBindings'] as const)
-        for (const [i, binding] of journey[field].entries())
-          inherit(journey.id, `${field}[${i}]`, binding.providerStoryId);
-      const at = this.dependencies?.get(`${journey.id}:rootStoryId`);
-      if (at) causes.set(journey.id, at);
+        for (const [i, binding] of (assembly[field] ?? []).entries())
+          inherit(id, `assembly.${field}[${i}]`, binding.providerStoryId);
+      const at = this.dependencies?.get(`${id}:assembly.rootStoryRef`);
+      if (at) causes.set(id, at);
     }
     for (const read of document.readStories)
       for (const [i, edge] of (read.prerequisites ?? []).entries())
@@ -138,8 +143,9 @@ export class CommandLocations {
   private dependencies?: Map<string, CommandOrigin>;
   private dependency(objectId: string, path: string) {
     if (!this.dependencies) return;
-    const field = path.split('.', 2)[1];
-    return this.dependencies.get(`${objectId}:${field}`);
+    const [, field, binding] = path.split('.', 3);
+    const key = field === 'assembly' ? `assembly.${binding}` : field;
+    return this.dependencies.get(`${objectId}:${key}`);
   }
 
   locateStoryInput(

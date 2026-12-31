@@ -16,6 +16,7 @@ import {
 } from '../changePlan.js';
 import { reject } from './diagnostics.js';
 import { storySources } from '../story/storySources.js';
+import { storyCompositions } from '../story/storySourceBusiness.js';
 import {
   compileFulfillmentStory,
   projectFulfillmentStory,
@@ -44,7 +45,7 @@ export class FlowDrafts {
     private readonly reads: Set<string>,
   ) {
     this.stories = new Map(model.stories.map((s) => [s.id, s]));
-    this.journeys = new Map(model.journeys.map((j) => [j.id, j]));
+    this.journeys = new Map(storyCompositions(model).map((j) => [j.id, j]));
   }
   private sourceIndex() {
     if (!this.sources) {

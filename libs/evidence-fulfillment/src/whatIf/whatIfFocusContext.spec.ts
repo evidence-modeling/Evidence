@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  resolveStoryTraces,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -204,7 +208,7 @@ describe('What-If focus context', () => {
           steps: [],
         },
       );
-      model.journeys.push({
+      upsertStoryComposition(model, {
         type: 'journey',
         id: 'supply-chain',
         title: '原料与生产',

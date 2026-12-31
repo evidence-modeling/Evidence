@@ -2,7 +2,9 @@ import type { FlowRenameCommit, FlowRenameRequest } from './inputSchemas.js';
 import { current, produce } from 'immer';
 import {
   assertValidDomainModel,
+  isGeneratedStoryComposition,
   resolveJourneyLineage,
+  storyCompositions,
 } from '@evidence/model-core';
 import {
   canonicalStepRef,
@@ -15,7 +17,7 @@ import { ModelMutationError } from '../mutations/errors.js';
 
 const sources = {
   story: 'stories',
-  journey: 'journeys',
+  journey: 'businessStories',
   domain_story: 'domainStories',
   read_story: 'readStories',
 } as const;
@@ -85,7 +87,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   const items = draft[collection] ?? [];
   const index = items.findIndex((item) => item.id === id);
   const source = items[index];
-  if (!source)
+  if (!source || (source.type === 'business_story' && !source.assembly))
     throw new ModelMutationError(
       'flowRename.sourceNotFound',
       `没有找到类型为 ${kind}、ID 为「${id}」的来源。请核对类型和 ID。`,
@@ -121,17 +123,25 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     });
   }
   change(source, field, [collection, index], newValue);
-  if (kind === 'journey') {
-    for (const [i, story] of (draft.businessStories ?? []).entries())
-      if (story.id === id)
-        change(story, field, ['businessStories', i], newValue);
-  }
   if (kind === 'story') {
     for (const [i, read] of draft.readStories.entries())
       if (read.fulfillmentStoryRef === id)
         change(read, field, ['readStories', i], newValue);
   }
   if (rename.mode === 'title') {
+    if (kind !== 'journey') {
+      for (const [i, business] of (draft.businessStories ?? []).entries()) {
+        if (!isGeneratedStoryComposition(draft, business)) continue;
+        for (const [j, scene] of business.scenes.entries())
+          if (scene.kind !== 'narrative' && scene.storyRef === id)
+            change(
+              scene,
+              'title',
+              ['businessStories', i, 'scenes', j],
+              newValue,
+            );
+      }
+    }
     for (const write of apply) write();
     return changes;
   }
@@ -142,7 +152,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     draft.relationships,
     draft.rules,
     draft.stories,
-    draft.journeys,
     draft.domainStories,
     draft.businessStories,
     draft.readStories,
@@ -195,7 +204,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   const storyUsers = kind === 'story' ? referenceUsers : undefined;
   const storyById = new Map(draft.stories.map((story) => [story.id, story]));
   const journeyById = new Map(
-    draft.journeys.map((journey) => [journey.id, journey]),
+    storyCompositions(draft).map((journey) => [journey.id, journey]),
   );
   const journeyUsers = new Map<string, Set<string>>();
   function usersIn(journey: DomainJourneyAST) {
@@ -215,7 +224,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     if (storyUsers)
       for (const [j, tag] of (story.tags ?? []).entries())
         if (tag === `variation:${id}`)
-          change(story.tags!, j, [...path, 'tags', j], `variation:${newId}`);
+          change(story.tags!, j, [...path, 'tags'], `variation:${newId}`);
     if (!referenceUsers.has(story.id)) continue;
     for (const [j, step] of story.steps.entries()) {
       const stepPath = [...path, 'steps', j];
@@ -262,18 +271,23 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
   }
 
-  for (const [i, journey] of draft.journeys.entries()) {
-    const path = ['journeys', i];
-    if (kind === 'domain_story') {
-      for (const [j] of (journey.prerequisites ?? []).entries())
-        direct(journey.prerequisites!, j, [...path, 'prerequisites']);
+  for (const [i, business] of (draft.businessStories ?? []).entries()) {
+    const { assembly, tags } = business;
+    if (!assembly) continue;
+    const path = ['businessStories', i, 'assembly'];
+    if (kind === 'domain_story' && assembly.prerequisites) {
+      for (const [j] of assembly.prerequisites.entries())
+        direct(assembly.prerequisites, j, [...path, 'prerequisites']);
     }
     if (!storyUsers) continue;
-    for (const [j, tag] of (journey.tags ?? []).entries())
-      if (tag === `variation:${id}`)
-        change(journey.tags!, j, [...path, 'tags', j], `variation:${newId}`);
-    direct(journey, 'rootStoryId', path);
-    for (const [j, binding] of (journey.prerequisiteBindings ?? []).entries()) {
+    if (tags)
+      for (const [j, tag] of tags.entries())
+        if (tag === `variation:${id}`)
+          change(tags, j, ['businessStories', i, 'tags'], `variation:${newId}`);
+    direct(assembly, 'rootStoryRef', path);
+    for (const [j, binding] of (
+      assembly.prerequisiteBindings ?? []
+    ).entries()) {
       const bindingPath = [...path, 'prerequisiteBindings', j];
       direct(binding, 'providerStoryId', bindingPath);
       // The prefix names the owning story; the key names its prerequisite
@@ -281,7 +295,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       const separator = binding.targetRef.indexOf('#');
       const owner =
         separator < 0
-          ? journey.rootStoryId
+          ? assembly.rootStoryRef
           : binding.targetRef.slice(0, separator);
       const key = binding.targetRef.slice(separator + 1);
       const nextKey =
@@ -295,15 +309,18 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
         separator < 0 ? nextKey : `${owner === id ? newId : owner}#${nextKey}`;
       change(binding, 'targetRef', bindingPath, targetRef);
     }
-    for (const [j, binding] of (journey.roleBindings ?? []).entries()) {
+    for (const [j, binding] of (assembly.roleBindings ?? []).entries()) {
       const bindingPath = [...path, 'roleBindings', j];
       const slotOwner = binding.slotStepRef.includes('#')
         ? binding.slotStepRef.split('#', 1)[0]!
-        : journey.rootStoryId;
+        : assembly.rootStoryRef;
       direct(binding, 'providerStoryId', bindingPath);
       qualified(binding, 'slotStepRef', bindingPath);
       for (const [key, ref] of Object.entries(binding.inputBindings ?? {}))
-        if (ref.startsWith(refPrefix) && usersIn(journey).has(slotOwner))
+        if (
+          ref.startsWith(refPrefix) &&
+          usersIn(journeyById.get(business.id)!).has(slotOwner)
+        )
           qualified(binding.inputBindings, key, [
             ...bindingPath,
             'inputBindings',

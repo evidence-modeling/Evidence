@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
+import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import { createRehearsablePaymentModel } from '../testing/modelFixture.js';
 import { MAX_PLAN_OPERATIONS } from '../changePlan.js';
 import { createPlanBuilder, declareFields, PlanBuildError } from './index.js';
@@ -135,7 +136,7 @@ it('keeps a new story and an edited journey with a story-shaped ID in the same p
     roleBindings: [],
     prerequisiteBindings: [],
   };
-  model.journeys.push(journey);
+  upsertStoryComposition(model, journey);
   const builder = createPlanBuilder(input(model));
   const flows = builder.flows(ui);
   const id = flows.newId(ui, 'story', 'Payment');
@@ -215,7 +216,7 @@ it('rejects stale story and journey objects saved after their removal', () => {
     prerequisiteBindings: [],
     roleBindings: [],
   };
-  model.journeys.push(journey);
+  upsertStoryComposition(model, journey);
   const builder = createPlanBuilder(input(model));
   const flows = builder.flows(ui);
   builder.remove(ui, 'journey', journey.id);

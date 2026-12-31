@@ -62,7 +62,7 @@ async function runColumnOnce(
         'fresh_blank_model',
         initial.document.entities.length === 0 &&
           initial.document.stories.length === 0 &&
-          initial.document.journeys.length === 0,
+          !initial.document.businessStories?.some((story) => story.assembly),
       ),
     ];
     let session:

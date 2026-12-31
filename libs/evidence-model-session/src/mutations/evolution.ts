@@ -54,19 +54,19 @@ export function spawnVariation(
       fail('operator.rejected', '签约前的第二例子需要独立的协商渠道。');
   }
 
-  const journeyIndex = draft.journeys.findIndex(({ id }) => id === journeyId);
-  const journey = draft.journeys[journeyIndex];
-  const provides = journey?.roleBindings.some(
+  const business = draft.businessStories?.find(({ id }) => id === journeyId);
+  const assembly = business?.assembly;
+  const provides = assembly?.roleBindings?.some(
     ({ providerStoryId }) => providerStoryId === storyId,
   );
   if (
     journeyId !== undefined &&
-    (!journey ||
-      before.journeys.some(({ id }) => id === journeyId) ||
+    (!assembly ||
+      before.businessStories?.some(({ id }) => id === journeyId) ||
       !(
-        journey.rootStoryId === storyId ||
+        assembly.rootStoryRef === storyId ||
         provides ||
-        journey.prerequisiteBindings.some(
+        assembly.prerequisiteBindings?.some(
           ({ providerStoryId }) => providerStoryId === storyId,
         )
       ))
@@ -80,17 +80,13 @@ export function spawnVariation(
 
   const tag = `variation:${sourceStoryId}`;
   if (
-    [story, journey].some((flow) =>
+    [story, business].some((flow) =>
       flow?.tags?.some((value) => value.startsWith('variation:')),
     )
   )
     fail('operator.rejected', '同一新故事或旅程只能通过一个变化申请登记。');
   draft.stories[index] = { ...story, tags: [...(story.tags ?? []), tag] };
-  if (journey)
-    draft.journeys[journeyIndex] = {
-      ...journey,
-      tags: [...(journey.tags ?? []), tag],
-    };
+  if (business) business.tags = [...(business.tags ?? []), tag];
   return { createdIds: [storyId] };
 }
 

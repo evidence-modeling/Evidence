@@ -8,6 +8,7 @@ import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   parseModelSourceFiles,
   serializeDomainModel,
+  storyCompositions,
 } from '@evidence/model-core';
 import {
   createCatalogModel,
@@ -74,7 +75,7 @@ describe('batch model commands', () => {
       ({ id }) => id === story.id,
     );
     expect(persistedStory?.cast).toEqual([{ roleRef, name: '小林' }]);
-    const [persistedJourney] = reloaded.document.journeys;
+    const [persistedJourney] = storyCompositions(reloaded.document);
     expect(
       persistedJourney?.prerequisiteBindings[0]?.instanceOverrides?.cast,
     ).toEqual([{ roleRef, name: '小周' }]);

@@ -331,7 +331,6 @@ const compiled = z.strictObject({
   relationships: model.relationships,
   rules: model.rules,
   stories: model.stories,
-  journeys: model.journeys,
   readStories: model.readStories,
   domainStories: model.domainStories,
   businessStories: model.businessStories,

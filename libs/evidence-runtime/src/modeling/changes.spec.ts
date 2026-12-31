@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  storySources,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import {
   createEmptyDomainModel,
   type DomainStoryAST,
@@ -95,17 +99,15 @@ it('counts an assembled business story and both sides of fulfillment removals', 
       },
       unchanged,
     ],
-    journeys: [
-      {
-        type: 'journey' as const,
-        id: 'contract-life-cycle',
-        title: '合同旅程',
-        rootStoryId: amended.id,
-        prerequisiteBindings: [],
-        roleBindings: [],
-      },
-    ],
   };
+  upsertStoryComposition(after, {
+    type: 'journey',
+    id: 'contract-life-cycle',
+    title: '合同旅程',
+    rootStoryId: amended.id,
+    prerequisiteBindings: [],
+    roleBindings: [],
+  });
   expect(differences(before, after, [], new References()).storyChanges).toEqual(
     {
       businessStories: 1,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtureModel } from '../../tests/support/fixtures.js';
+import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import { applyStorySources, storySources } from '../story/storySources.js';
 import {
   resolveJourneyLineage,
@@ -99,11 +100,17 @@ const journey: DomainJourneyAST = {
     inputBindings: { request: 'pay' },
   })),
 };
-const model = (composition = journey) => ({
-  ...structuredClone(fixture),
-  stories: [channel, { ...channel, id: 'another-channel' }, customer, provider],
-  journeys: [composition],
-});
+function model(composition = journey) {
+  const document = structuredClone(fixture);
+  document.stories = [
+    channel,
+    { ...channel, id: 'another-channel' },
+    customer,
+    provider,
+  ];
+  upsertStoryComposition(document, composition);
+  return document;
+}
 
 function withInstanceOverrides(instanceOverrides: StoryInstanceOverrides) {
   return model({
@@ -210,11 +217,9 @@ describe('journey lineage', () => {
       'customer/@first/channel#quote',
       'customer/@second/channel#quote',
     ]);
-    document.journeys[0] = {
-      ...document.journeys[0]!,
-      rootStoryId: channel.id,
-      roleBindings: [],
-    };
+    const assembly = document.businessStories![0]!.assembly!;
+    assembly.rootStoryRef = channel.id;
+    assembly.roleBindings = [];
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
       /unreachable prerequisite/u,
     );
@@ -246,7 +251,7 @@ describe('journey lineage', () => {
       expect(strictValidateDomainModel(document).issues).toContainEqual(
         expect.objectContaining({
           code: 'journey.binding',
-          path: 'journeys[0].prerequisiteBindings[1].targetRef',
+          path: 'businessStories[0].assembly.prerequisiteBindings[1].targetRef',
         }),
       );
     }
@@ -287,12 +292,18 @@ describe('journey lineage', () => {
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
       /channel#quote.+customer#pay/u,
     );
-    expect(
-      strictValidateDomainModel(document).issues.map(({ message }) => message),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('after applying the rehearsal clock'),
-      ]),
+    const owner = document.businessStories![0]!;
+    document.businessStories!.unshift({
+      ...owner,
+      id: 'standalone',
+      assembly: undefined,
+    });
+    expect(strictValidateDomainModel(document).issues).toContainEqual(
+      expect.objectContaining({
+        code: 'journey.binding',
+        path: 'businessStories[1].assembly.rootStoryRef',
+        message: expect.stringContaining('after applying the rehearsal clock'),
+      }),
     );
   });
 
@@ -328,7 +339,7 @@ describe('journey lineage', () => {
     expect(strictValidateDomainModel(document).issues).toContainEqual(
       expect.objectContaining({
         code: 'journey.binding',
-        path: 'journeys[0].prerequisiteBindings[0].instanceOverrides.cast[0].roleRef',
+        path: 'businessStories[0].assembly.prerequisiteBindings[0].instanceOverrides.cast[0].roleRef',
       }),
     );
   });
@@ -410,18 +421,15 @@ describe('journey lineage', () => {
       inputs: [{ id: 'request', entityRef: pay.id }],
       steps: [step('returned', 1, returned.id, ['request'])],
     });
-    document.journeys[0] = {
-      ...journey,
-      roleBindings: [
-        ...journey.roleBindings,
-        {
-          slotStepRef: 'provider#nested',
-          providerStoryId: 'nested-provider',
-          returnStepId: 'returned',
-          inputBindings: { request: 'request' },
-        },
-      ],
-    };
+    document.businessStories![0]!.assembly!.roleBindings = [
+      ...journey.roleBindings,
+      {
+        slotStepRef: 'provider#nested',
+        providerStoryId: 'nested-provider',
+        returnStepId: 'returned',
+        inputBindings: { request: 'request' },
+      },
+    ];
     const { steps } = resolveJourneyLineage(document, journey.id);
     const nested = steps.find(({ storyId }) => storyId === 'nested-provider')!;
     expect(nested.callStack?.map(({ slotStepId }) => slotStepId)).toEqual([
@@ -457,7 +465,7 @@ describe('journey lineage', () => {
     expect(strictValidateDomainModel(document).issues).toContainEqual(
       expect.objectContaining({
         code: 'journey.binding',
-        path: 'journeys[0].roleBindings[0].returnStepId',
+        path: 'businessStories[0].assembly.roleBindings[0].returnStepId',
       }),
     );
   });
@@ -477,7 +485,7 @@ describe('journey lineage', () => {
     'rejects foreign work objects in a %s story',
     (kind) => {
       const document = model();
-      document.journeys = [];
+      delete document.businessStories;
       document.stories.push({
         ...customer,
         id: 'foreign',
@@ -531,14 +539,15 @@ describe('journeys through a breach', () => {
     const document = breachModel();
     expect(strictValidateDomainModel(document).issues).toEqual([]);
     expect(resolveJourneyLineage(document, journey.id).exception).toBe(true);
-    document.journeys[0]!.roleBindings.push({
+    const assembly = document.businessStories![0]!.assembly!;
+    assembly.roleBindings!.push({
       ...journey.roleBindings[1]!,
       slotStepRef: 'customer#second',
     });
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
       /unreachable slot 'customer#second'/u,
     );
-    document.journeys[0]!.roleBindings = [];
+    assembly.roleBindings = [];
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
       /unbound evidence role slot 'customer#first'/u,
     );
@@ -546,13 +555,13 @@ describe('journeys through a breach', () => {
 
   it('never lets a prerequisite binding replace the fork parent', () => {
     const document = breachModel();
-    document.journeys[0]!.prerequisiteBindings = [
+    document.businessStories![0]!.assembly!.prerequisiteBindings = [
       { targetRef: customer.id, providerStoryId: channel.id },
     ];
     expect(strictValidateDomainModel(document).issues).toContainEqual(
       expect.objectContaining({
         code: 'journey.binding',
-        path: 'journeys[0].prerequisiteBindings[0].targetRef',
+        path: 'businessStories[0].assembly.prerequisiteBindings[0].targetRef',
       }),
     );
   });
@@ -565,8 +574,9 @@ describe('journeys through a breach', () => {
       prerequisites: [{ storyId: 'late', alias: 'debt' }],
       steps: [step('resolve', 1, pay.id)],
     });
-    document.journeys[0]!.rootStoryId = 'remedy';
-    document.journeys[0]!.prerequisiteBindings = [
+    const assembly = document.businessStories![0]!.assembly!;
+    assembly.rootStoryRef = 'remedy';
+    assembly.prerequisiteBindings = [
       { targetRef: 'debt', instanceOverrides: { timeShift: '-PT1H' } },
     ];
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
@@ -583,14 +593,15 @@ describe('journeys through a breach', () => {
       prerequisites: [{ storyId: channel.id }],
       steps: [step('recovery', 1, receipt.id)],
     });
-    document.journeys[0]!.rootStoryId = 'recovery';
-    document.journeys[0]!.prerequisiteBindings = [
+    const assembly = document.businessStories![0]!.assembly!;
+    assembly.rootStoryRef = 'recovery';
+    assembly.prerequisiteBindings = [
       { targetRef: channel.id, providerStoryId: 'late' },
     ];
     expect(strictValidateDomainModel(document).issues).toContainEqual(
       expect.objectContaining({
         code: 'journey.binding',
-        path: 'journeys[0].prerequisiteBindings[0]',
+        path: 'businessStories[0].assembly.prerequisiteBindings[0]',
         message: expect.stringContaining('cross-context remedy'),
       }),
     );
@@ -607,7 +618,7 @@ describe('journeys through a breach', () => {
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
       /unbound evidence role slot 'parallel#first'/u,
     );
-    document.journeys[0]!.roleBindings.push({
+    document.businessStories![0]!.assembly!.roleBindings!.push({
       ...journey.roleBindings[0]!,
       slotStepRef: 'parallel#first',
     });
@@ -625,9 +636,10 @@ describe('journeys through a breach', () => {
       ],
       steps: [step('resolve', 1, pay.id)],
     });
-    document.journeys[0]!.rootStoryId = 'remedy';
+    const assembly = document.businessStories![0]!.assembly!;
+    assembly.rootStoryRef = 'remedy';
     expect(resolveJourneyLineage(document, journey.id).exception).toBe(true);
-    document.journeys[0]!.prerequisiteBindings = [
+    assembly.prerequisiteBindings = [
       { targetRef: customer.id, stepId: 'second' },
     ];
     expect(() => resolveJourneyLineage(document, journey.id)).toThrow(

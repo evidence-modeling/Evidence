@@ -92,7 +92,6 @@ export const modelIds = (document: DomainModelDocument): Set<string> =>
       document.readStories,
       document.domainStories ?? [],
       document.businessStories ?? [],
-      document.journeys,
       document.assumptions ?? [],
       document.disputes ?? [],
     ].flatMap((items) => items.map(({ id }) => id)),

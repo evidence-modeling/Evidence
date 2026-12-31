@@ -2,7 +2,11 @@ import {
   expectedStoryRejectionStatus,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { aggregateTree, resolveParticipantAccess } from '@evidence/model-core';
+import {
+  aggregateTree,
+  isGeneratedStoryComposition,
+  resolveParticipantAccess,
+} from '@evidence/model-core';
 import { errorDiagnostic } from '../diagnostics.js';
 import { grantsAccess } from './routeHelpers.js';
 import { weaveHypermedia } from '../hypermedia/weaver.js';
@@ -30,6 +34,11 @@ function sceneInstances(model: DomainModelDocument) {
     else instances.set(storyId, [instance]);
   };
   for (const business of model.businessStories ?? []) {
+    if (
+      business.assembly?.status === 'NEEDS_REBIND' &&
+      isGeneratedStoryComposition(model, business)
+    )
+      continue;
     for (const scene of business.scenes) {
       if (scene.kind === 'narrative') continue;
       append(scene.storyRef, {
@@ -38,23 +47,6 @@ function sceneInstances(model: DomainModelDocument) {
         bindings: scene.bindings,
       });
     }
-  }
-  const presentations = new Set(model.businessStories?.map(({ id }) => id));
-  for (const journey of model.journeys) {
-    if (presentations.has(journey.id) || journey.status === 'NEEDS_REBIND')
-      continue;
-    append(journey.rootStoryId, {
-      businessStoryId: journey.id,
-      sceneId: 'root',
-      bindings: {},
-    });
-    journey.prerequisites?.forEach((id, i) =>
-      append(id, {
-        businessStoryId: journey.id,
-        sceneId: `prerequisite-${i + 1}`,
-        bindings: {},
-      }),
-    );
   }
   return instances;
 }

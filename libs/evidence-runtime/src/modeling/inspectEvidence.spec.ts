@@ -1,4 +1,7 @@
-import { strictValidateDomainModel } from '@evidence/model-core';
+import {
+  strictValidateDomainModel,
+  upsertStoryComposition,
+} from '@evidence/model-core';
 import {
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
@@ -383,7 +386,7 @@ it('keeps authored and overridden instances distinct through reordering and does
       },
     ],
   };
-  model.journeys.push(journey);
+  upsertStoryComposition(model, journey);
   const refs = new References();
   const flow = refs.issue('journey', journey.id);
   const sources = async (ref: ModelingRef = flow) =>

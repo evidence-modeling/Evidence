@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { storySources } from '@evidence/model-core';
+import { storyCompositions, storySources } from '@evidence/model-core';
 import { isRecord } from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,
@@ -294,7 +294,9 @@ it('publishes a new cross-contract receipt on the existing socket only after one
   expect(published.domainStories).toEqual(originals.domainStories);
   expect(saved.rules).toEqual(expect.arrayContaining(before.document.rules));
   expect(saved.entities).toContainEqual(posting);
-  const journey = saved.journeys.find(({ title }) => title === journeyTitle);
+  const journey = storyCompositions(saved).find(
+    ({ title }) => title === journeyTitle,
+  );
   const proofStory = saved.stories.find(
     ({ id }) => id === journey?.roleBindings[0]?.providerStoryId,
   );
@@ -408,7 +410,7 @@ it('reuses the actual provider when the selected comparison row aligns the two r
   expect(editor.snapshot().revision).toBe(before.revision + 1);
   expect(editor.snapshot().checkpoints).toHaveLength(1);
   const { document } = await readWorkspaceSnapshot(root);
-  expect(document.journeys).toEqual(before.document.journeys);
+  expect(document.businessStories).toEqual(before.document.businessStories);
   expect(document.relationships).toEqual(
     before.document.relationships.filter(({ id }) => id !== directReceiptRef),
   );

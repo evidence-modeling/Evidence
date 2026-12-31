@@ -365,9 +365,13 @@ export const useEditorPlayback = (
   const providersBySlot = useMemo(() => {
     const slots = new Map<string, EntityStoryRef[]>();
     const flowsById = new Map(localFlows.map((flow) => [flow.flowId, flow]));
-    for (const journey of state.document.journeys) {
-      for (const binding of journey.roleBindings ?? []) {
-        const key = canonicalStepRef(journey.rootStoryId, binding.slotStepRef);
+    for (const { assembly } of state.document.businessStories ?? []) {
+      if (!assembly) continue;
+      for (const binding of assembly.roleBindings ?? []) {
+        const key = canonicalStepRef(
+          assembly.rootStoryRef,
+          binding.slotStepRef,
+        );
         const provider = flowsById.get(binding.providerStoryId);
         const first = provider?.steps.find(({ origin }) => origin === 'local');
         if (!provider || !first) continue;
@@ -384,7 +388,7 @@ export const useEditorPlayback = (
       }
     }
     return slots;
-  }, [localFlows, state.document.journeys]);
+  }, [localFlows, state.document.businessStories]);
   const selectFork = useCallback(
     (fork: FlowForkChip) => {
       if (cursor && currentActor()?.getSnapshot().context.cursor === cursor)
