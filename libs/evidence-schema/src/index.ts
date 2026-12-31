@@ -185,6 +185,7 @@ export {
   type RuleBinding,
 } from './model/rule.js';
 export * from './model/story.js';
+export * from './model/operation.js';
 export {
   BusinessStorySchema,
   DomainStorySchema,
