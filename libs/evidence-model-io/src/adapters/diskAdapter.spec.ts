@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BusinessStory } from '@evidence/schema';
 
 import {
+  applyStoryCatalog,
+  storyCatalog,
   applyStorySources,
   authoredStories,
   serializeDomainModel,
@@ -112,13 +114,14 @@ describe('writeModelDirectory', () => {
     await writeModelDirectory(root, original);
     const before = await readModelDirectory(root);
     const next = structuredClone(before.document);
-    const sources = storySources(next);
-    sources.fulfillmentStories[0]!.id = 'revised-payment';
-    const business = sources.businessStories[0]!;
-    if (business.assembly) business.assembly.rootStoryRef = 'revised-payment';
+    const sources = authoredStories(next);
+    sources.find((s) => s.id === 'payment')!.id = 'revised-payment';
+    const business = sources.find((s) => s.id === 'finance')!;
+    business.composition!.rootStoryRef = 'revised-payment';
     for (const scene of business.scenes)
-      if (scene.kind === 'fulfillment') scene.storyRef = 'revised-payment';
-    applyStorySources(next, sources);
+      for (const step of scene.steps)
+        if (step.kind === 'reference') step.storyRef = 'revised-payment';
+    applyStoryCatalog(next, sources);
     const journeyFile = join(root, before.sourcePaths.get('finance')!);
     const interrupted = vi.mocked(fs.renameSync);
     const rename = interrupted.getMockImplementation()!;
@@ -324,7 +327,11 @@ describe('writeModelDirectory', () => {
     const model = createCatalogModel();
     await writeModelDirectory(root, model);
     const { document, sourceDigest } = await readModelDirectory(root);
-    const source = storySources(document);
+    const source = {
+      domainStories: [],
+      fulfillmentStories: [],
+      businessStories: [],
+    } as ReturnType<typeof storySources>;
     source.domainStories.push({
       type: 'domain_story',
       id: 'inspect',
@@ -370,7 +377,10 @@ describe('writeModelDirectory', () => {
       ],
     };
     source.businessStories.push(business);
-    applyStorySources(document, source);
+    applyStoryCatalog(document, [
+      ...authoredStories(document),
+      ...storyCatalog(source),
+    ]);
     await commitModelDirectory(root, document, {
       expectedDigest: sourceDigest,
     });

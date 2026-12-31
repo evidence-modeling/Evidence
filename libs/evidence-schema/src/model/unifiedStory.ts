@@ -1,51 +1,40 @@
 import { z } from 'zod';
-import { JsonObjectSchema, TimestampSchema } from '../primitives/json.js';
 import { DomainIdSchema } from '../primitives/identifiers.js';
 import { StoryOperationSchema } from './operation.js';
 import {
   StoryInstanceOverridesSchema,
   StoryLocalBindingsSchema,
-  StoryQueryParametersSchema,
-  StoryQueryScopeSchema,
   StoryReadKindSchema,
-  StorySourcePositionSchema,
-  StoryStepASTSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
 } from './story.js';
 import {
-  BusinessStorySchema,
-  DomainStorySchema,
-  FulfillmentStorySchema,
-} from './storySources.js';
+  storyActorSlot,
+  storyBranchFields,
+  storyComposition,
+  storyDependencyFields,
+  storyDetailFields,
+  storyEntityRef as ref,
+  storyHeader,
+  storyIssueFields,
+  storyQueryFields,
+  storySourceProvenance,
+  storyStepHeader,
+  storyStepOptions,
+  storyText as text,
+  storyWriteFields as write,
+  validateStoryFork,
+} from './storyPrimitives.js';
 
-const text = z.string().regex(/\S/u);
-const ref = DomainStorySchema.shape.contextRef;
 const id = StoryStepIdSchema;
 const common = {
   kind: z.literal('operation'),
-  id,
-  activity: text,
-  actorRef: ref,
+  ...storyStepHeader,
   objectRef: ref,
-  deniedActorRefs: z.array(ref).optional(),
-  asOf: TimestampSchema.optional(),
-  expect: JsonObjectSchema.optional(),
-  sequence: StorySourcePositionSchema.optional(),
+  ...storyStepOptions,
   contextRef: ref.optional(),
   rootEntityRef: ref.optional(),
-  actorSlot: z.enum(['primary', 'foreign']).optional(),
-};
-const query = {
-  scope: StoryQueryScopeSchema,
-  entitlementRef: StoryStepRefSchema.optional(),
-  queryParams: StoryQueryParametersSchema.optional(),
-  readKind: StoryReadKindSchema.optional(),
-  halRel: text.optional(),
-};
-const write = {
-  values: JsonObjectSchema.optional(),
-  uses: StoryLocalBindingsSchema.optional(),
+  actorSlot: storyActorSlot,
 };
 const targetRef = StoryStepRefSchema;
 const parentRef = targetRef.optional();
@@ -56,16 +45,16 @@ export const OperationStepSchema = z.union([
     operation: create,
     ...write,
     parentRef,
-    basedOn: StoryStepASTSchema.shape.basedOn.unwrap().optional(),
-    targetActorRef: ref.optional(),
-    narration: StoryStepASTSchema.shape.narration,
-    pathParameters: StoryStepASTSchema.shape.pathParameters,
-    provenance: StoryStepASTSchema.shape.provenance,
+    ...storyIssueFields,
   }),
   z.strictObject({
     ...common,
     operation: read,
-    ...query,
+    scope: storyQueryFields.scope,
+    entitlementRef: StoryStepRefSchema.optional(),
+    queryParams: storyQueryFields.queryParams,
+    readKind: StoryReadKindSchema.optional(),
+    halRel: storyQueryFields.halRel,
     targetRef: targetRef.optional(),
     parentRef,
   }),
@@ -94,17 +83,17 @@ export const StoryContentSchema = z.union([
   OperationStepSchema,
 ]);
 export type StoryContent = z.infer<typeof StoryContentSchema>;
-const metadata = z
-  .strictObject(FulfillmentStorySchema.shape)
-  .omit({ type: true, steps: true, provenance: true, contextRef: true }).shape;
 export const StorySchema = z
   .strictObject({
-    ...metadata,
+    ...storyHeader,
+    ...storyDependencyFields,
+    ...storyBranchFields,
+    ...storyDetailFields,
     type: z.literal('story'),
-    provenance: BusinessStorySchema.shape.provenance.optional(),
+    provenance: storySourceProvenance.optional(),
     contextRef: ref.optional(),
     rootEntityRef: ref.optional(),
-    composition: BusinessStorySchema.shape.assembly,
+    composition: storyComposition.optional(),
     scenes: z
       .array(
         z.strictObject({
@@ -115,14 +104,8 @@ export const StorySchema = z
       )
       .min(1),
   })
-  .superRefine(({ scenes, kind, forkedFrom }, ctx) => {
-    if ((kind === 'breach_branch') !== (forkedFrom !== undefined))
-      ctx.addIssue({
-        code: 'custom',
-        path: ['forkedFrom'],
-        message:
-          'Only breach branches declare a fork, and they must declare one',
-      });
+  .superRefine(validateStoryFork)
+  .superRefine(({ scenes }, ctx) => {
     const sections = new Set<string>();
     const aliases = new Set<string>();
     for (const [i, scene] of scenes.entries()) {

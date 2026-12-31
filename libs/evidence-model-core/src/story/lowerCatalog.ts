@@ -1,0 +1,113 @@
+import {
+  StoryCatalogSchema,
+  StorySetSchema,
+  resolveOperationSemantics,
+  type EntityAST,
+  type DomainModelDocument,
+  type StorySet,
+  type Story,
+  type StoryContent,
+  type OperationStep,
+} from '@evidence/schema';
+import { splitOperations } from './splitOperations.js';
+import { flattenReferences } from './flattenReferences.js';
+
+/** JSON payloads inside steps may be opaque schema values or draft proxies. */
+export function copyStories(stories: readonly Story[]): Story[] {
+  return JSON.parse(JSON.stringify(stories)) as Story[];
+}
+
+function resolveStep(
+  nodes: ReadonlyMap<string, EntityAST>,
+  step: OperationStep,
+  resource: boolean,
+) {
+  const { kind, objectRef, operation, contextRef, rootEntityRef, ...fields } =
+    step;
+  const node = nodes.get(objectRef);
+  if (!node) throw new Error(`${step.id}: unknown target '${objectRef}'`);
+  const method = resolveOperationSemantics(node, operation);
+  if (resource !== (node.category === 'participant'))
+    throw new Error(
+      `${step.id}: target '${objectRef}' does not belong to this operation group`,
+    );
+  return {
+    ...fields,
+    operation: method,
+    ...(resource ? { entityRef: objectRef } : { evidenceRef: objectRef }),
+  };
+}
+
+/** The partitions below are compiler inputs, not story types selected by the author. */
+export function compileStoryCatalog(
+  stories: readonly Story[],
+  model: Pick<DomainModelDocument, 'entities' | 'relationships'>,
+): StorySet {
+  return lowerCatalog(copyStories(StoryCatalogSchema.parse(stories)), model);
+}
+export function lowerCatalog(
+  stories: readonly Story[],
+  model: Pick<DomainModelDocument, 'entities' | 'relationships'>,
+): StorySet {
+  const nodes = new Map(model.entities.map((node) => [node.id, node]));
+  const prepared = flattenReferences(
+    splitOperations(stories, model.entities, model.relationships),
+  );
+  const domainStories: unknown[] = [],
+    fulfillmentStories: unknown[] = [],
+    businessStories: unknown[] = [];
+  const resources = new Set(
+    prepared.filter((s) => s.rootEntityRef).map((s) => s.id),
+  );
+  for (const { scenes, composition, ...story } of prepared) {
+    const content = scenes.flatMap((scene) => scene.steps);
+    if (
+      content.every((item): item is OperationStep => item.kind === 'operation')
+    ) {
+      if (composition)
+        throw new Error(`${story.id}: a composition must specify its calls`);
+      const resource = !!story.rootEntityRef;
+      const steps = content.map((step) => {
+        try {
+          return resolveStep(nodes, step, resource);
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          throw new Error(`${story.id}#${error.message}`, { cause: error });
+        }
+      });
+      // Records are the default in the execution index. The authored catalog
+      // retains the explicit marker so saving is lossless.
+      if (story.provenance === 'record') delete story.provenance;
+      if (resource)
+        domainStories.push({ ...story, type: 'domain_story', steps });
+      else
+        fulfillmentStories.push({ ...story, type: 'fulfillment_story', steps });
+      continue;
+    }
+    function link(item: StoryContent) {
+      if (item.kind === 'operation')
+        throw new Error(`${story.id}: unresolved operation '${item.id}'`);
+      return item.kind === 'narrative'
+        ? item
+        : {
+            ...item,
+            kind: resources.has(item.storyRef) ? 'domain' : 'fulfillment',
+          };
+    }
+    const { contextRef: _context, rootEntityRef: _root, ...header } = story;
+    businessStories.push({
+      ...header,
+      type: 'business_story',
+      provenance: story.provenance ?? 'simulation',
+      ...(composition && { assembly: composition }),
+      scenes: scenes.flatMap(({ id, title, steps }) =>
+        steps.map((item) => ({ ...link(item), title, sectionId: id })),
+      ),
+    });
+  }
+  return StorySetSchema.parse({
+    domainStories,
+    fulfillmentStories,
+    businessStories,
+  });
+}

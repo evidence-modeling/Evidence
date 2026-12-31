@@ -154,7 +154,7 @@ ChangeStep(Step(flow,"start"),{text:"买方确认两件。"})`,
     plan: { affectedFlows: expect.arrayContaining(stories.map((s) => s.id)) },
   });
   if (edit.status === 'ready')
-    for (const id of model.storyLayout!.generated)
+    for (const id of model.storyCatalog!.generated)
       expect(edit.plan.affectedFlows).not.toContain(id);
 });
 

@@ -317,7 +317,7 @@ const compiled = z.strictObject({
   readStories: model.readStories,
   domainStories: model.domainStories,
   businessStories: model.businessStories,
-  storyLayout: model.storyLayout,
+  storyCatalog: model.storyCatalog,
   assumptions: model.assumptions,
   disputes: model.disputes,
 });

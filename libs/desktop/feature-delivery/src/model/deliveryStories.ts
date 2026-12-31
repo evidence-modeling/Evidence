@@ -52,7 +52,7 @@ export function deliverySources(document?: DomainModelDocument) {
   if (!index) {
     index = indexSources(
       storySources(document),
-      document.storyLayout?.generated,
+      document.storyCatalog?.generated,
     );
     sources.set(document, index);
   }

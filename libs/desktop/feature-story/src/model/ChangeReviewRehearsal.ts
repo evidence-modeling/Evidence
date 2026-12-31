@@ -340,7 +340,7 @@ export function reviewRehearsals(
   for (const id of ids) {
     const left = beforeFlows.get(id);
     const right = afterFlows.get(id);
-    if ((right ? current : baseline).storyLayout?.generated.includes(id))
+    if ((right ? current : baseline).storyCatalog?.generated.includes(id))
       continue;
     const before = beforeReports.get(id);
     const after = afterReports.get(id);

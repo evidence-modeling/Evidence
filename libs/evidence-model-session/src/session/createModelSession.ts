@@ -277,7 +277,13 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
           'transaction.stale',
           '外部事务的模型基线已过期，请重新读取模型后重试。',
         );
-      next = applyModelPatches(next, transaction.patches);
+      const candidate = applyModelPatches(next, transaction.patches);
+      if (next.storyCatalog && !candidate.storyCatalog)
+        throw new ModelMutationError(
+          'transaction.invalidSource',
+          '不能通过外部事务丢弃故事原稿。',
+        );
+      next = candidate;
       edits.push(freeze(structuredClone(transaction), true));
     }
     const last = edits.at(-1);

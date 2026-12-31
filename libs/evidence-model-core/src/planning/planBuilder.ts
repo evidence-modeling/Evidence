@@ -236,13 +236,13 @@ export class PlanBuilder {
     for (const story of this.model.readStories)
       for (const dependency of story.prerequisites ?? [])
         link(dependency.storyId, story.fulfillmentStoryRef ?? story.id);
-    for (const story of this.model.storyLayout?.sources ?? [])
+    for (const story of this.model.storyCatalog?.sources ?? [])
       for (const scene of story.scenes)
         for (const step of scene.steps)
           if (step.kind === 'reference') link(step.storyRef, story.id);
     for (const id of affected)
       for (const caller of callers.get(id) ?? []) affected.add(caller);
-    for (const id of this.model.storyLayout?.generated ?? [])
+    for (const id of this.model.storyCatalog?.generated ?? [])
       affected.delete(id);
     return [...affected];
   }

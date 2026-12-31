@@ -363,7 +363,7 @@ export function editStorySources(
   const { upsert = [], remove = [] } = EditStorySourcesInputSchema.parse(input);
   const stories = new Map(readCatalog(draft).map((story) => [story.id, story]));
   const edits = new Set<string>();
-  const generated = new Set(draft.storyLayout?.generated);
+  const generated = new Set(draft.storyCatalog?.generated);
   for (const { id } of [...remove, ...upsert]) {
     if (edits.has(id))
       fail('operator.rejected', `同一批次不能多次修改故事「${id}」。`);
@@ -520,7 +520,7 @@ export function stageStoryChanges(
       DomainJourneyASTSchema.parse({ ...journey, prerequisiteBindings }),
     );
   }
-  if (draft.storyLayout && (input.stories?.length || input.journeys?.length)) {
+  if (draft.storyCatalog && (input.stories?.length || input.journeys?.length)) {
     const edited = new Set(input.journeys?.map((j) => j.id));
     for (const item of input.stories ?? [])
       edited.add(
@@ -530,14 +530,13 @@ export function stageStoryChanges(
       );
     refreshCallers(draft, edited);
   }
-  for (const { type, id, description } of input.descriptions ?? []) {
-    if (
-      draft.storyLayout ||
-      (type === 'story' && !draft.stories.some((s) => s.id === id))
-    ) {
+  if (input.descriptions?.length) {
+    const stories = readCatalog(draft);
+    const byId = new Map(stories.map((story) => [story.id, story]));
+    for (const { type, id, description } of input.descriptions) {
+      const story = byId.get(id);
       if (
-        (type === 'journey' &&
-          !draft.businessStories?.some((s) => s.id === id && s.assembly)) ||
+        (type === 'journey' && !story?.composition) ||
         (type === 'domain_story' &&
           !draft.domainStories?.some((s) => s.id === id)) ||
         (type === 'read_story' && !draft.readStories.some((s) => s.id === id))
@@ -546,32 +545,11 @@ export function stageStoryChanges(
           'operator.rejected',
           `找不到${type === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
         );
-      const stories = readCatalog(draft);
-      const story = stories.find((s) => s.id === id);
       if (!story) fail('story.notFound', `找不到故事「${id}」。`);
       if (description === null) delete story.description;
       else story.description = description;
-      saveCatalog(draft, stories);
-      continue;
     }
-    const items = {
-      journey: draft.businessStories,
-      story: draft.stories,
-      domain_story: draft.domainStories,
-      read_story: draft.readStories,
-    }[type];
-    const current = items?.find((item) => item.id === id);
-    if (!current || (current.type === 'business_story' && !current.assembly))
-      fail(
-        'operator.rejected',
-        `找不到${type === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
-      );
-    const owner =
-      current.type === 'read_story' && current.fulfillmentStoryRef
-        ? requireStory(draft, current.fulfillmentStoryRef)
-        : current;
-    if (description === null) delete owner.description;
-    else owner.description = description;
+    saveCatalog(draft, stories);
   }
   if (input.assumptions?.length)
     createdIds.push(...recordAssumptions(draft, input.assumptions).createdIds);
@@ -591,12 +569,17 @@ export function deleteStories(
     ...options
   }: z.output<typeof DeleteStoriesInputSchema>,
 ) {
-  if (draft.storyLayout) {
+  if (draft.storyCatalog) {
     for (const id of journeyIds)
       if (!draft.businessStories?.some((s) => s.id === id && s.assembly))
         fail('journey.notFound', `Unknown journey '${id}'`);
     const ids = new Set(journeyIds);
-    for (const id of storyIds) if (needsCatalogDeletion(draft, id)) ids.add(id);
+    for (const id of storyIds)
+      if (
+        needsCatalogDeletion(draft, id) ||
+        draft.readStories.some((s) => s.id === id && !s.fulfillmentStoryRef)
+      )
+        ids.add(id);
     if (ids.size) {
       editStorySources(draft, {
         remove: [...ids].map((id) => ({ type: 'story', id })),

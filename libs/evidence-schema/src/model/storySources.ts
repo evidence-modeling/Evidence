@@ -1,58 +1,41 @@
 import { z } from 'zod';
-import { DomainIdSchema, EntityIdSchema } from '../primitives/identifiers.js';
-import { JsonObjectSchema, TimestampSchema } from '../primitives/json.js';
+import { DomainIdSchema } from '../primitives/identifiers.js';
 import {
-  JourneyPrerequisiteBindingSchema,
-  JourneyRoleBindingSchema,
-} from './journey.js';
-import {
-  StoryCastSchema,
-  StoryFixtureASTSchema,
-  StoryForkAnchorSchema,
-  StoryKindSchema,
-  StoryLocalBindingsSchema,
-  StoryPrerequisiteSchema,
   StoryProvenanceSchema,
-  StoryQueryParametersSchema,
-  StoryQueryScopeSchema,
   StoryReadKindSchema,
-  StoryReadOriginSchema,
-  StorySourcePositionSchema,
-  StoryStepASTSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
-  StorytellingSchema,
+  type StoryFixtureAST,
+  type StoryForkAnchor,
 } from './story.js';
+import {
+  storyActorSlot,
+  storyBranchFields,
+  storyComposition,
+  storyDependencyFields,
+  storyDetailFields,
+  storyEntityRef as entityRef,
+  storyHeader,
+  storyIssueFields,
+  storyQueryFields as query,
+  storySourceProvenance,
+  storyStepHeader,
+  storyStepOptions,
+  storyText as text,
+  storyWriteFields as write,
+  validateStoryFork,
+} from './storyPrimitives.js';
 
 const id = StoryStepIdSchema;
-// Model linking requires a real entity ID. A standalone design can use a
-// symbolic name instead, so the source syntax accepts both forms.
-const entityRef = z.union([
-  EntityIdSchema,
-  z
-    .string()
-    .regex(
-      /^(?![0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)[a-z0-9]+(?:-[a-z0-9]+)*$/u,
-    ),
-]);
 const key = '[a-z0-9][a-z0-9._-]*';
 const inputRef = z.string().regex(new RegExp(`^input\\.${key}$`, 'u'));
 const bindingRef = z
   .string()
   .regex(new RegExp(`^(?:input\\.${key}|${key}#${key})$`, 'u'));
-const text = z.string().regex(/\S/u);
-const header = {
-  id: DomainIdSchema,
-  title: text,
-  inputs: z.record(id, entityRef),
-  tags: z.array(z.string().min(1)).optional(),
-  description: z.string().optional(),
-};
 const systemHeader = {
-  ...header,
+  ...storyHeader,
   contextRef: entityRef,
-  origin: StoryReadOriginSchema.optional(),
-  prerequisites: z.array(StoryPrerequisiteSchema).optional(),
+  ...storyDependencyFields,
 };
 const sceneHeader = { id, sectionId: id, title: text };
 const linkedScene = {
@@ -66,24 +49,8 @@ const scene = z.discriminatedUnion('kind', [
   z.strictObject({ ...linkedScene, kind: z.literal('fulfillment') }),
 ]);
 
-const step = {
-  id,
-  actorRef: entityRef,
-  activity: text,
-  deniedActorRefs: z.array(entityRef).optional(),
-  expect: JsonObjectSchema.optional(),
-  asOf: TimestampSchema.optional(),
-  sequence: StorySourcePositionSchema.optional(),
-};
-const write = {
-  uses: StoryLocalBindingsSchema.optional(),
-  values: JsonObjectSchema.optional(),
-};
-const query = {
-  scope: StoryQueryScopeSchema,
-  queryParams: StoryQueryParametersSchema.optional(),
-  halRel: text.optional(),
-};
+const step = { ...storyStepHeader, ...storyStepOptions };
+
 /** A navigation reads through an earlier instance rather than rereading it. */
 export function isStoryNavigationRead(step: {
   operation: string;
@@ -129,7 +96,7 @@ const listStep = {
 const entityStep = {
   ...step,
   entityRef,
-  actorSlot: z.enum(['primary', 'foreign']).optional(),
+  actorSlot: storyActorSlot,
 };
 const entityTarget = { ...entityStep, targetRef: StoryStepRefSchema };
 const entityWrite = { ...entityTarget, ...write };
@@ -156,11 +123,7 @@ const fulfillmentStep = z.discriminatedUnion('operation', [
     ...evidenceStep,
     ...write,
     operation: z.literal('issue'),
-    basedOn: StoryStepASTSchema.shape.basedOn.unwrap().optional(),
-    targetActorRef: entityRef.optional(),
-    narration: StoryStepASTSchema.shape.narration,
-    pathParameters: StoryStepASTSchema.shape.pathParameters,
-    provenance: StoryProvenanceSchema.optional(),
+    ...storyIssueFields,
   }),
   z.strictObject({ ...evidenceStep, ...readStep }),
   z.strictObject({ ...evidenceStep, ...listStep }),
@@ -174,21 +137,11 @@ const report =
 
 export const BusinessStorySchema = z
   .strictObject({
-    ...header,
+    ...storyHeader,
     type: z.literal('business_story'),
-    provenance: z.enum(['simulation', 'record']),
+    provenance: storySourceProvenance,
     scenes: z.array(scene).min(1),
-    assembly: z
-      .strictObject({
-        rootStoryRef: DomainIdSchema,
-        prerequisites: z.array(DomainIdSchema).optional(),
-        prerequisiteBindings: z
-          .array(JourneyPrerequisiteBindingSchema)
-          .optional(),
-        roleBindings: z.array(JourneyRoleBindingSchema).optional(),
-        status: z.literal('NEEDS_REBIND').optional(),
-      })
-      .optional(),
+    assembly: storyComposition.optional(),
   })
   .superRefine(({ scenes }, ctx) => {
     const aliases = new Set<string>();
@@ -236,8 +189,8 @@ type SystemStory = {
   steps: Step[];
   inputs: Record<string, string>;
   prerequisites?: z.infer<typeof systemHeader.prerequisites>;
-  forkedFrom?: z.infer<typeof StoryForkAnchorSchema>;
-  fixtures?: z.infer<typeof StoryFixtureASTSchema>[];
+  forkedFrom?: StoryForkAnchor;
+  fixtures?: StoryFixtureAST[];
 };
 
 function* dependencyEdges(story: SystemStory) {
@@ -704,25 +657,13 @@ export const FulfillmentStorySchema = z
   .strictObject({
     ...systemHeader,
     type: z.literal('fulfillment_story'),
-    kind: StoryKindSchema.optional(),
-    forkedFrom: StoryForkAnchorSchema.optional(),
+    ...storyBranchFields,
     provenance: StoryProvenanceSchema.optional(),
-    cast: StoryCastSchema.optional(),
-    fixtures: z.array(StoryFixtureASTSchema).optional(),
-    storytelling: StorytellingSchema.optional(),
-    notes: text.optional(),
-    assumptionRefs: z.array(DomainIdSchema).optional(),
+    ...storyDetailFields,
     steps: z.array(fulfillmentStep).min(1),
   })
-  .superRefine((story, ctx) => {
-    if ((story.kind === 'breach_branch') !== (story.forkedFrom !== undefined)) {
-      report(ctx)(
-        ['forkedFrom'],
-        'Only breach branches declare a fork, and they must declare one',
-      );
-    }
-    validateSteps(story, ctx);
-  });
+  .superRefine(validateStoryFork)
+  .superRefine(validateSteps);
 
 function indexStories<T extends { id: string }>(stories: T[], issue: Issue) {
   const index = new Map<string, T>();

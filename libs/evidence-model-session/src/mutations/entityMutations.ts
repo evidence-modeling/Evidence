@@ -64,10 +64,16 @@ export function renameEntityMutator(
   const entity = requireEntity(draft, entityId);
   if (key !== undefined && key !== entity.key) {
     assertEntityKeyAvailable(draft, key, entityId);
-    const hasCaptures = draft.stories.some(
+    const hasCaptures = (draft.storyCatalog?.sources ?? draft.stories).some(
       (story) =>
-        story.steps.some((step) => step.pathParameters) ||
-        story.fixtures?.some((fixture) => fixture.pathParameters),
+        story.fixtures?.some((fixture) => fixture.pathParameters) ||
+        ('scenes' in story
+          ? story.scenes.some((scene) =>
+              scene.steps.some(
+                (step) => 'pathParameters' in step && step.pathParameters,
+              ),
+            )
+          : story.steps.some((step) => step.pathParameters)),
     );
     const before = hasCaptures ? buildRouteAddresses(draft) : undefined;
     entity.key = key;

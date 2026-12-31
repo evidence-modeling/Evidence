@@ -18,6 +18,38 @@ import {
 } from './storyCatalog.js';
 import { createCatalogModel, catalogIds } from '../testing/aggregateFixture.js';
 
+it('does not recover originals from execution indexes or alias caller-owned JSON', () => {
+  const { model } = createFinanceReplayFixture('shared');
+  const payment = authoredStories(model).find((s) => s.id === 'payment')!;
+  const first = payment.scenes[0]!.steps[0]!;
+  if (first.kind !== 'operation') throw Error('Missing payment');
+  const sample = { invoice: { quantity: 1 } };
+  first.expect = sample;
+  applyStoryCatalog(model, [payment]);
+  sample.invoice.quantity = 9;
+  model.stories[0]!.title = 'shadow';
+  const copy = authoredStories(model)[0]!.scenes[0]!.steps[0]!;
+  if (copy.kind !== 'operation') throw Error('Missing operation');
+  (copy.expect!.invoice as { quantity: number }).quantity = 3;
+  expect(storySources(model).fulfillmentStories[0]?.title).toBe(payment.title);
+  expect(authoredStories(model)[0]?.scenes[0]?.steps[0]).toMatchObject({
+    expect: { invoice: { quantity: 1 } },
+  });
+  const file = serializeDomainModel(model).find((f) =>
+    f.path.startsWith('stories/'),
+  )!;
+  expect(JSON.parse(file.content)).toMatchObject({
+    title: payment.title,
+    scenes: [
+      {
+        steps: expect.arrayContaining([
+          expect.objectContaining({ expect: { invoice: { quantity: 1 } } }),
+        ]),
+      },
+    ],
+  });
+});
+
 it('keeps payment instances local without serializing generated overrides as new definitions', () => {
   const { model } = createFinanceReplayFixture('shared');
   const payment = storyCatalog(storySources(model)).find(
@@ -82,7 +114,13 @@ it('keeps payment instances local without serializing generated overrides as new
     serializeDomainModel(model),
   );
   expect(issues).toEqual([]);
-  expect(authoredStories(document)).toEqual(sources);
+  expect(
+    authoredStories(document).sort((a, b) => a.id.localeCompare(b.id)),
+  ).toStrictEqual([...sources].sort((a, b) => a.id.localeCompare(b.id)));
+  expect(document.storyCatalog?.sources.map((s) => s.id).sort()).toEqual([
+    'payment',
+    'split',
+  ]);
   const second = sources[0]!.scenes[0]!.steps[1]!;
   if (second.kind !== 'reference') throw Error('Missing second call');
   second.overrides = { steps: { [pay.id]: { values: { quantity: 3 } } } };

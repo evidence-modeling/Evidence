@@ -371,9 +371,14 @@ const ruleDiff = (
   ...sources(base, target),
 });
 
-// The read index and the assembly plan share their source's identity. Review
-// each document once; a secondary index must never shadow the authored facts.
-function storiesOf(document: DomainModelDocument): StorySource[] {
+function storiesOf(
+  document: DomainModelDocument,
+  authored: boolean,
+): StorySource[] {
+  if (document.storyCatalog) return document.storyCatalog.sources;
+  if (authored) return authoredStories(document);
+  // For two engine-only fixtures, fold the secondary read index into the
+  // issue row so the two never shadow each other.
   const result: StorySource[] = [];
   const queries = new Map<string, ReadStoryAST['steps']>();
   for (const read of document.readStories) {
@@ -532,13 +537,11 @@ export const diffDomainModels = (
     relationshipDiff,
   );
   const rules = compareById(base.rules, target.rules, ruleDiff);
-  // Compare both sides at the same level, even when adding or removing the
-  // last nested call switches a story between direct and expanded execution.
-  const sources =
-    base.storyLayout || target.storyLayout ? authoredStories : storiesOf;
+  // Import a fixture only when its counterpart already has authored sources.
+  const authored = !!(base.storyCatalog || target.storyCatalog);
   const stories = compareById(
-    sources(base),
-    sources(target),
+    storiesOf(base, authored),
+    storiesOf(target, authored),
     (id, before, after): StoryDiff => {
       const fields =
         before && after

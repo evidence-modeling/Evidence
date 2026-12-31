@@ -1,5 +1,6 @@
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
 
+import { applyStoryCatalog, authoredStories } from '../story/storyCatalog.js';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import {
   createCatalogModel,
@@ -22,6 +23,30 @@ const entity = (document: DomainModelDocument, id: string): EntityAST => {
 };
 
 describe('diffDomainModels', () => {
+  it('compares a migrated payment by its source, independent of execution indexes', () => {
+    const fixture = clone();
+    fixture.stories.push(createPaymentStory());
+    const base = structuredClone(fixture);
+    applyStoryCatalog(base, authoredStories(fixture));
+    const target = structuredClone(base);
+    target.stories[0]!.title = '执行索引';
+    target.stories[0]!.steps[0]!.activity = '索引变更';
+    expect(diffDomainModels(fixture, target).stories).toMatchObject([
+      { id: 'payment', changeType: 'unchanged', changedStepIds: [] },
+    ]);
+    const step = target.storyCatalog!.sources[0]!.scenes[0]!.steps[1]!;
+    if (step.kind !== 'operation') throw Error('Expected payment operation');
+    step.activity = '重新发起';
+    expect(diffDomainModels(base, target).stories).toMatchObject([
+      {
+        id: 'payment',
+        changeType: 'modified',
+        fields: ['scenes'],
+        changedStepIds: ['request'],
+      },
+    ]);
+  });
+
   it('reviews a narrative correction and both sides of a mixed fulfillment file without shadowing the issue', () => {
     const base = clone();
     const payment = createPaymentStory();

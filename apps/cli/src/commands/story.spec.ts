@@ -192,7 +192,7 @@ describe('story command dispatch', () => {
       throw Error('Expected a payment reference');
     reference.overrides = { label: '预付款' };
     applyStoryCatalog(document, catalog);
-    const helper = document.storyLayout!.generated[0]!;
+    const helper = document.storyCatalog!.generated[0]!;
     await writeModelDirectory(model, document);
     const rows = JSON.parse(await story('list', '--json'));
     expect(rows.map(({ id }: { id: string }) => id).sort()).toEqual([

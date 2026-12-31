@@ -379,8 +379,8 @@ export function reviewModelChanges(
   }
   const results = [...direct.values(), ...impacted.values()];
   if (
-    !baseline.storyLayout?.generated.length &&
-    !current.storyLayout?.generated.length
+    !baseline.storyCatalog?.generated.length &&
+    !current.storyCatalog?.generated.length
   )
     return results;
   // Walk through inline operations to reach their owners, but never list
@@ -388,7 +388,7 @@ export function reviewModelChanges(
   const visible = (subject: ImpactSubject) => {
     if (subject.kind === 'object' || subject.kind === 'rule') return true;
     const model = sources.after.has(subject.id) ? current : baseline;
-    return !model.storyLayout?.generated.includes(subject.id);
+    return !model.storyCatalog?.generated.includes(subject.id);
   };
   return results.filter(visible).map((item) => {
     if (!item.reason) return item;

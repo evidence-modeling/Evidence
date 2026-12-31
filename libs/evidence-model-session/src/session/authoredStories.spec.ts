@@ -106,13 +106,13 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   expect(new Set(transaction?.createdIds)).toEqual(
     new Set(['caller', 'notice', 'register']),
   );
-  const generated = before.storyLayout!.generated[0]!;
+  const generated = before.storyCatalog!.generated[0]!;
   expect(authoredStories(before)).toContainEqual(mixed);
   expect(analyzeStoryDeleteImpact(before, narrative.id).hardBlockers).toEqual(
     expect.arrayContaining([mixed.id, caller.id]),
   );
   expect(() =>
-    applyModelPatches(before, [{ op: 'remove', path: '/storyLayout' }]),
+    applyModelPatches(before, [{ op: 'remove', path: '/storyCatalog' }]),
   ).toThrow(/步骤组/);
   expect(authoredStories(before)).not.toContainEqual(
     expect.objectContaining({ id: generated }),
@@ -185,7 +185,9 @@ it('saves nested calls in one batch, recompiles callers from the edited original
     },
   });
   expect(authoredStories(pruned).map((s) => s.id)).toEqual(['publish']);
-  expect(pruned.storyLayout).toBeUndefined();
+  expect(pruned.storyCatalog?.sources.map((story) => story.id)).toEqual([
+    'publish',
+  ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
   const { document: deleted } = session.dispatch({
@@ -195,6 +197,43 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   expect(deleted).toEqual(pruned);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
+});
+
+it('rejects isolated edits to a compiled leaf even without any private calls', () => {
+  const session = createModelSession({
+    document: createRehearsablePaymentModel(),
+  });
+  const { document } = session.dispatch({
+    operator: 'upsert_stories',
+    input: { storySources: { upsert: [narrative] } },
+  });
+  expect(() =>
+    applyModelPatches(document, [
+      { op: 'replace', path: '/stories/0/title', value: 'shadow title' },
+    ]),
+  ).toThrow(/执行索引/);
+  expect(authoredStories(document)).toContainEqual(narrative);
+  const command = {
+    operator: 'update_model_manifest' as const,
+    input: { name: '确认付款' },
+  };
+  const { transaction } = prepareCommittedTransaction(
+    document,
+    {
+      baseline: document,
+      command,
+      operator: command.operator,
+      rationale: '确认付款',
+    },
+    'mcp',
+  );
+  expect(() =>
+    session.applyCommittedTransaction({
+      ...transaction!,
+      patches: [{ op: 'remove', path: '/storyCatalog' }],
+    }),
+  ).toThrow(/丢弃故事原稿/);
+  expect(session.getDocument()).toBe(document);
 });
 
 it('renames a referenced original without renaming its call alias or losing inline operations', () => {

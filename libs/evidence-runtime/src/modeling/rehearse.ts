@@ -280,7 +280,7 @@ function replayPrefix(
       businessStories: [],
       readStories: [],
       domainStories: [],
-      storyLayout: undefined,
+      storyCatalog: undefined,
     },
     runId,
     replaySimulatedRefs && { simulatedRefs: replaySimulatedRefs },

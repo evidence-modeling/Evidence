@@ -33,8 +33,8 @@ export const DomainModelDocumentSyntaxSchema = z
     stories: z.array(DomainStoryASTSchema),
     readStories: z.array(ReadStorySchema),
     businessStories: z.array(BusinessStorySchema).optional(),
-    // Preserve authored nesting when a flattened call graph cannot reproduce it.
-    storyLayout: z
+    // The complete authored program. Other story collections are compiled execution indexes.
+    storyCatalog: z
       .strictObject({
         sources: StoryCatalogSchema,
         generated: z.array(DomainIdSchema),

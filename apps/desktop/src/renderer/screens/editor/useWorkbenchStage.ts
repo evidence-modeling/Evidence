@@ -57,7 +57,7 @@ export function useWorkbenchStage({
   const domainStories = (state.document.domainStories ?? []).filter(
     (item) =>
       item.contextRef === domain?.contextRef &&
-      !state.document.storyLayout?.generated.includes(item.id),
+      !state.document.storyCatalog?.generated.includes(item.id),
   );
   const lifecycle =
     domainStories.find((item) => item.id === domain?.domainStoryId) ??

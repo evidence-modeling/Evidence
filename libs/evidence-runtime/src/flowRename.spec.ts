@@ -13,7 +13,6 @@ import {
   storyStepInstanceId,
   strictValidateDomainModel,
 } from '@evidence/model-core';
-import { applyModelPatches } from '@evidence/model-session';
 import { openEditor } from './editor.js';
 import { createWorkspace, readWorkspaceSnapshot } from './workspaces.js';
 
@@ -134,19 +133,21 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
         externalReferenceWarning: expect.stringContaining('外部'),
       });
       expect(editor.snapshot()).toEqual(initial);
+      const sourcePath = (id: string) =>
+        `/storyCatalog/sources/${initial.document.storyCatalog!.sources.findIndex((s) => s.id === id)}`;
       expect(changes.map(({ path }) => path).sort()).toEqual(
         [
-          `/stories/${initial.document.stories.findIndex(({ id }) => id === 'requests')}/id`,
-          `/stories/${initial.document.stories.findIndex(({ id }) => id === 'after-deadline')}/forkedFrom/storyId`,
-          `/stories/${initial.document.stories.findIndex(({ id }) => id === 'after-deadline')}/steps/0/basedOn/0`,
-          `/stories/${initial.document.stories.findIndex(({ id }) => id === 'payments')}/prerequisites/0/storyId`,
-          `/stories/${initial.document.stories.findIndex(({ id }) => id === 'payments')}/steps/0/basedOn/0`,
-          '/businessStories/0/assembly/prerequisiteBindings/0/targetRef',
-          '/businessStories/0/assembly/prerequisiteBindings/1/targetRef',
-          '/businessStories/1/assembly/rootStoryRef',
-          '/businessStories/1/scenes/0/storyRef',
-          `/readStories/${initial.document.readStories.findIndex(({ id }) => id === 'read-request')}/prerequisites/0/storyId`,
-          `/readStories/${initial.document.readStories.findIndex(({ id }) => id === 'read-request')}/steps/0/sourceStepRef`,
+          `${sourcePath('requests')}/id`,
+          `${sourcePath('after-deadline')}/forkedFrom/storyId`,
+          `${sourcePath('after-deadline')}/scenes/0/steps/0/basedOn/0`,
+          `${sourcePath('payments')}/prerequisites/0/storyId`,
+          `${sourcePath('payments')}/scenes/0/steps/0/basedOn/0`,
+          `${sourcePath('finance')}/composition/prerequisiteBindings/0/targetRef`,
+          `${sourcePath('finance')}/composition/prerequisiteBindings/1/targetRef`,
+          `${sourcePath('request-only')}/composition/rootStoryRef`,
+          `${sourcePath('request-only')}/scenes/0/steps/0/storyRef`,
+          `${sourcePath('read-request')}/prerequisites/0/storyId`,
+          `${sourcePath('read-request')}/scenes/0/steps/0/targetRef`,
         ].sort(),
       );
       editor.edit({
@@ -161,17 +162,13 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
       });
       await editor.flush();
       expect(editor.snapshot()).toMatchObject({ revision: 1, canUndo: true });
-      expect(editor.snapshot().document).toEqual(
-        applyModelPatches(
-          initial.document,
-          changes.map(({ path, after }) => ({
-            op: 'replace',
-            path,
-            value: after,
-          })),
-        ),
-      );
-      const after = evaluateScenario(editor.snapshot().document, 'finance');
+      const committed = editor.snapshot().document;
+      for (const { path, before, after } of changes) {
+        const segments = path.slice(1).split('/');
+        expect(initial.document).toHaveProperty(segments, before);
+        expect(committed).toHaveProperty(segments, after);
+      }
+      const after = evaluateScenario(committed, 'finance');
       const oldRef = 'requests#request';
       const newRef = 'finance-requests#request';
       const oldInstance = storyStepInstanceId(oldRef, {});

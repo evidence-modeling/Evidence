@@ -1,11 +1,16 @@
 import { current, isDraft } from 'immer';
-import type { DomainModelDocument, StoryStepAST } from '@evidence/schema';
+import type {
+  DomainModelDocument,
+  Story,
+  StoryStepAST,
+} from '@evidence/schema';
 import {
   type RouteAddress,
   indexStoryRoutes,
   selectStepRoute,
 } from '@evidence/fulfillment';
 import { resolveStoryFixtures, resolveStorySteps } from '@evidence/model-core';
+import { readCatalog, saveCatalog } from './authoredCatalog.js';
 
 type Captures = NonNullable<StoryStepAST['pathParameters']>;
 
@@ -28,11 +33,32 @@ function parameterChanges(before: RouteAddress, after: RouteAddress) {
   );
 }
 
+// A local inline operation has its own execution group. A call instance, on
+// the other hand, inherits its captures and must never be edited separately.
+function captureOwners(draft: DomainModelDocument, sources: Story[]) {
+  const presentations = new Map(draft.businessStories?.map((s) => [s.id, s]));
+  const owners = new Map<string, Map<string, { pathParameters?: Captures }>>();
+  for (const story of sources) {
+    const business = presentations.get(story.id);
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (!('pathParameters' in step) || !step.pathParameters) continue;
+        const call = business?.scenes.find((s) => s.id === step.id);
+        const id = call?.kind === 'fulfillment' ? call.storyRef : story.id;
+        const steps = owners.get(id);
+        if (steps) steps.set(step.id, step);
+        else owners.set(id, new Map([[step.id, step]]));
+      }
+  }
+  return owners;
+}
+
 export function migrateStoryPathParameters(
   draft: DomainModelDocument,
   before: RouteAddress[],
   after: RouteAddress[],
 ) {
+  let changed = false;
   const byId = new Map(after.map((route) => [route.id, route]));
   const domainDetails = new Map(
     before
@@ -74,6 +100,7 @@ export function migrateStoryPathParameters(
         occupied.add(target);
       }
       if (!conflicts.size) {
+        changed = true;
         source.pathParameters = Object.fromEntries(
           entries.map(([name, capture]) => [moves.get(name) ?? name, capture]),
         );
@@ -89,14 +116,20 @@ export function migrateStoryPathParameters(
     ...draft,
     stories: isDraft(draft.stories) ? current(draft.stories) : draft.stories,
   };
+  const sources = draft.storyCatalog && readCatalog(draft);
+  const owners = sources && captureOwners(draft, sources);
+  const bySource = sources && new Map(sources.map((s) => [s.id, s]));
   for (const story of draft.stories) {
+    const owner = bySource ? bySource.get(story.id) : story;
     const fixtures = new Map(
-      story.fixtures?.filter((f) => f.pathParameters).map((f) => [f.id, f]),
+      owner?.fixtures?.filter((f) => f.pathParameters).map((f) => [f.id, f]),
     );
-    const steps = new Map(
-      story.steps.filter((s) => s.pathParameters).map((s) => [s.id, s]),
-    );
-    if (!fixtures.size && !steps.size) continue;
+    const steps = owners
+      ? owners.get(story.id)
+      : new Map(
+          story.steps.filter((s) => s.pathParameters).map((s) => [s.id, s]),
+        );
+    if (!fixtures.size && !steps?.size) continue;
     const preceding = new Map<string, string>();
     for (const fixture of resolveStoryFixtures(model, story.id)) {
       const local = fixture.origin === 'local' && fixtures.get(fixture.id);
@@ -105,7 +138,7 @@ export function migrateStoryPathParameters(
       preceding.set(fixture.ref, fixture.workObjectRef);
     }
     for (const step of resolveStorySteps(model, story.id)) {
-      const local = step.origin === 'local' && steps.get(step.id);
+      const local = step.origin === 'local' && steps?.get(step.id);
       if (local) {
         const candidates = commands.get(step.workObjectRef) ?? [];
         const matches = selectStepRoute(step, candidates, preceding);
@@ -114,4 +147,5 @@ export function migrateStoryPathParameters(
       preceding.set(step.ref, step.workObjectRef);
     }
   }
+  if (changed && sources) saveCatalog(draft, sources);
 }

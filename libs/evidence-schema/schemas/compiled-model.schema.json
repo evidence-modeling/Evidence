@@ -1700,7 +1700,7 @@
         "additionalProperties": false
       }
     },
-    "storyLayout": {
+    "storyCatalog": {
       "type": "object",
       "properties": {
         "sources": {

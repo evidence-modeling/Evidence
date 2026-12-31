@@ -1,12 +1,17 @@
 import { current, isDraft } from 'immer';
 import {
   applyStoryCatalog,
+  isGeneratedStoryComposition,
   authoredStories,
   storyCatalog,
   storySources,
   StorySourceProjectionError,
 } from '@evidence/model-core';
-import type { DomainModelDocument, Story } from '@evidence/schema';
+import {
+  equalJsonData,
+  type DomainModelDocument,
+  type Story,
+} from '@evidence/schema';
 import { fail } from './guards.js';
 
 function compile<T>(run: () => T): T {
@@ -39,17 +44,22 @@ export function refreshCallers(
   document: DomainModelDocument,
   edited?: ReadonlySet<string>,
 ) {
-  if (!document.storyLayout) return;
+  if (!document.storyCatalog) return;
   const model = isDraft(document) ? current(document) : document;
-  const layout = model.storyLayout!;
+  const layout = model.storyCatalog!;
   const originals = new Map(layout.sources.map((s) => [s.id, s]));
   const hidden = new Set(layout.generated);
   for (const id of edited ?? [])
     if (hidden.has(id))
       fail('operator.rejected', `「${id}」是生成的步骤组，请修改原故事。`);
-  const projected = compile(() => storyCatalog(storySources(model)));
-  const stories = projected
-    .filter((s) => !hidden.has(s.id))
+  const projected = compile(() =>
+    storyCatalog(storySources({ ...model, storyCatalog: undefined })),
+  );
+  const byId = new Map(
+    projected.filter((s) => !hidden.has(s.id)).map((s) => [s.id, s]),
+  );
+  const stories = [...new Set([...originals.keys(), ...byId.keys()])]
+    .flatMap((id) => byId.get(id) ?? [])
     .map((story) => {
       const original = originals.get(story.id);
       if (!original) return story;
@@ -89,6 +99,8 @@ export function refreshCallers(
         if (old.rootEntityRef) step.rootEntityRef = old.rootEntityRef;
       }
       story.scenes = [{ ...scene, steps }];
+      if (!original.provenance && story.provenance === 'simulation')
+        delete story.provenance;
       return story;
     });
   if (originals.size)
@@ -105,20 +117,23 @@ export function needsCatalogDeletion(
   document: DomainModelDocument,
   id: string,
 ) {
-  const layout = document.storyLayout;
-  return (
-    document.businessStories?.some((s) => s.id === id) ||
-    layout?.generated.includes(id) ||
-    layout?.sources.some(
-      (s) =>
-        s.id === id ||
-        s.scenes.some((scene) =>
-          scene.steps.some(
-            (step) => step.kind === 'reference' && step.storyRef === id,
-          ),
+  if (document.businessStories?.some((s) => s.id === id)) return true;
+  const catalog = document.storyCatalog;
+  if (!catalog) return false;
+  if (catalog.generated.includes(id)) return true;
+  return catalog.sources.some((s) => {
+    if (
+      !s.scenes.some((scene) =>
+        scene.steps.some(
+          (step) => step.kind === 'reference' && step.storyRef === id,
         ),
+      )
     )
-  );
+      return false;
+    const owner =
+      s.composition && document.businessStories?.find((b) => b.id === s.id);
+    return !owner || !isGeneratedStoryComposition(document, owner);
+  });
 }
 
 /** Flattened scenes can omit an entire named call (notably narrative-only
@@ -133,7 +148,7 @@ export function storyUsers(
     if (entries) entries.push(caller);
     else users.set(source, [caller]);
   }
-  for (const story of document.storyLayout?.sources ?? [])
+  for (const story of document.storyCatalog?.sources ?? [])
     for (const scene of story.scenes)
       for (const step of scene.steps)
         if (step.kind === 'reference') link(step.storyRef, story.id);
@@ -162,7 +177,7 @@ export function storyUsers(
   const affected = new Set(ids);
   for (const id of affected)
     for (const user of users.get(id) ?? []) affected.add(user);
-  for (const id of document.storyLayout?.generated ?? []) affected.delete(id);
+  for (const id of document.storyCatalog?.generated ?? []) affected.delete(id);
   return affected;
 }
 
@@ -172,10 +187,27 @@ export function assertStorySnapshot(document: DomainModelDocument) {
       'transaction.invalidSource',
       '故事格式不兼容。请先将模型迁移到 storyFormat 2。',
     );
-  const layout = document.storyLayout;
-  if (!layout) return;
-  const ids = new Set(readCatalog(document).map((s) => s.id));
-  for (const { id } of layout.sources)
-    if (!ids.has(id))
-      fail('operator.rejected', `故事「${id}」缺少对应的执行记录。`);
+  const model = isDraft(document) ? current(document) : document;
+  if (!model.storyCatalog) return;
+  const expected = { ...model };
+  saveCatalog(expected, model.storyCatalog.sources);
+  for (const key of [
+    'stories',
+    'readStories',
+    'businessStories',
+    'domainStories',
+  ] as const) {
+    if (!equalJsonData(expected[key], model[key]))
+      fail(
+        'transaction.invalidSource',
+        '故事执行索引与原稿不一致，不能单独修改执行结果。',
+      );
+  }
+  if (
+    !equalJsonData(
+      expected.storyCatalog?.generated,
+      model.storyCatalog.generated,
+    )
+  )
+    fail('transaction.invalidSource', '生成的步骤组与原稿不一致。');
 }

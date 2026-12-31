@@ -31,8 +31,8 @@ export function executeDraft(
       if (!renameFlow) reopenChangedEvidence(before, draft);
       execution.decide?.(draft);
       assertValidDomainModel(draft);
-      // Legacy host edits must never leave generated instances out of sync with the source.
-      if (draft.storyLayout) assertStorySnapshot(draft);
+      // Reject edits to compiled output that did not originate in the catalog.
+      if (draft.storyCatalog) assertStorySnapshot(draft);
     } catch (error) {
       // Capture input locations before Immer revokes the draft.
       execution.onError?.(error, draft);

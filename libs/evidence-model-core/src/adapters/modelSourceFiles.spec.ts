@@ -54,6 +54,7 @@ describe('bundled model sources', () => {
       'fulfillmentStories',
       'readStories',
       'storyLayout',
+      'storyCatalog',
       'journeys',
     ])
       expect(() => parseSourceDocument({ ...source, [key]: [] })).toThrow(key);

@@ -7,7 +7,9 @@ import {
   deleteStoryWithCascadeMutator,
 } from './storyCascadeGc.js';
 import {
+  applyStoryCatalog,
   assertValidDomainModel,
+  authoredStories,
   upsertStoryComposition,
 } from '@evidence/model-core';
 
@@ -32,15 +34,26 @@ it('previews dependent reads without mutating and requires consent for authored 
       },
     ],
   });
+  upsertStoryComposition(model, {
+    type: 'journey',
+    id: 'payment-replay',
+    title: '重演付款',
+    rootStoryId: story.id,
+    roleBindings: [],
+    prerequisiteBindings: [],
+  });
+  applyStoryCatalog(model, authoredStories(model));
   const before = structuredClone(model);
   const impact = analyzeStoryDeleteImpact(model, story.id);
   expect(impact.hardBlockers).toContain('read.payment');
+  expect(impact.removedIds).toContain('payment-replay');
   expect(impact.validationError).toBeUndefined();
   expect(impact.autoRecycle).toContain('rule.payment-completed');
   expect(() => deleteStoryWithCascadeMutator(model, story.id)).toThrow();
   expect(model).toEqual(before);
   deleteStoryWithCascadeMutator(model, story.id, { cascade: true });
   expect(model.readStories).toEqual([]);
+  expect(authoredStories(model)).toEqual([]);
   expect(model.entities.some((e) => e.id === story.primaryContextRef)).toBe(
     false,
   );
@@ -54,7 +67,8 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
   model.stories.push(payment, alternate, {
     ...payment,
     id: 'consumer',
-    prerequisites: [{ storyId: payment.id, alias: 'first' }],
+    prerequisites: [{ storyId: payment.id, alias: alternate.id }],
+    steps: [{ ...payment.steps[2]!, basedOn: [`${alternate.id}#request`] }],
   });
   upsertStoryComposition(model, {
     type: 'journey',
@@ -63,13 +77,27 @@ it('rebinds a generated assembly when only its alternative provider is recycled'
     rootStoryId: 'consumer',
     roleBindings: [],
     prerequisiteBindings: [
-      { targetRef: 'first', providerStoryId: alternate.id },
+      { targetRef: alternate.id, providerStoryId: alternate.id },
     ],
   });
+  const sources = authoredStories(model);
+  const original = sources.find((s) => s.id === payment.id)!;
+  original.scenes[0]!.title = '保留独立幕名';
+  applyStoryCatalog(model, sources);
   const impact = analyzeStoryDeleteImpact(model, alternate.id);
   expect(impact.rebind).toEqual(['replay']);
   expect(impact.validationError).toBeUndefined();
   deleteStoryWithCascadeMutator(model, alternate.id);
+  const remaining = authoredStories(model);
+  expect(remaining).toContainEqual(original);
+  expect(remaining.find((s) => s.id === 'consumer')).toEqual(
+    sources.find((s) => s.id === 'consumer'),
+  );
+  expect(remaining.some((s) => s.id === alternate.id)).toBe(false);
+  expect(remaining.find((s) => s.id === 'replay')?.composition).toMatchObject({
+    status: 'NEEDS_REBIND',
+    prerequisiteBindings: [],
+  });
   expect(model.businessStories).toMatchObject([
     {
       id: 'replay',

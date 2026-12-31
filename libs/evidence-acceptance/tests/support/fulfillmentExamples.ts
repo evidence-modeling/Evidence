@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import { buildDeliveryWithExamples } from '@evidence/api';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { evaluateRuleOnExample } from '@evidence/cel';
 import {
   workspaceConfigSchema,
@@ -66,51 +66,60 @@ export async function readFixtureModel(name: string) {
   expect(issues).toEqual([]);
   expect(document.entities.length).toBeGreaterThan(0);
   if (name === 'commodity-rfp') {
-    const sources = storySources(document);
+    const sources = authoredStories(document);
     const buyer = '7e478f09-9208-5ddf-92c7-d48551a25827';
     const order = '58bdffd7-04fb-5037-9f60-d1ae62f1a4d5';
-    sources.fulfillmentStories.push(
+    sources.push(
       {
-        type: 'fulfillment_story',
+        type: 'story',
         id: 'read.order-payment',
         title: '采购方核对订单与付款申请',
         contextRef: 'c4ba2d7b-cf05-58b9-95e4-d24365c36c34',
         inputs: {},
         prerequisites: [{ storyId: 'direct-order' }],
-        steps: [
+        scenes: [
           {
-            id: 'orders',
-            activity: '查看订单列表',
-            operation: 'list',
-            actorRef: buyer,
-            scope: 'authorized',
-            evidenceRef: order,
-          },
-          {
-            id: 'order',
-            activity: '核对订单总额',
-            operation: 'read',
-            actorRef: buyer,
-            scope: 'authorized',
-            evidenceRef: order,
-            targetRef: 'direct-order#sign',
-            expect: { '$.total_amount_minor': 4500 },
-          },
-          {
-            id: 'payment',
-            activity: '查看该订单的付款申请',
-            operation: 'read',
-            actorRef: buyer,
-            scope: 'authorized',
-            evidenceRef: '50acae6b-003e-5c2e-9fc6-e2c8e62e6e84',
-            targetRef: 'order',
-            halRel: 'ev:child-payment',
-            readKind: 'canonical_detail',
+            id: 'main',
+            title: '采购方核对订单与付款申请',
+            steps: [
+              {
+                id: 'orders',
+                activity: '查看订单列表',
+                kind: 'operation',
+                operation: { action: 'read', cardinality: 'many' },
+                actorRef: buyer,
+                scope: 'authorized',
+                objectRef: order,
+              },
+              {
+                id: 'order',
+                activity: '核对订单总额',
+                kind: 'operation',
+                operation: { action: 'read', cardinality: 'one' },
+                actorRef: buyer,
+                scope: 'authorized',
+                objectRef: order,
+                targetRef: 'direct-order#sign',
+                expect: { '$.total_amount_minor': 4500 },
+              },
+              {
+                id: 'payment',
+                activity: '查看该订单的付款申请',
+                kind: 'operation',
+                operation: { action: 'read', cardinality: 'one' },
+                actorRef: buyer,
+                scope: 'authorized',
+                objectRef: '50acae6b-003e-5c2e-9fc6-e2c8e62e6e84',
+                targetRef: 'order',
+                halRel: 'ev:child-payment',
+                readKind: 'canonical_detail',
+              },
+            ],
           },
         ],
       },
       {
-        type: 'fulfillment_story',
+        type: 'story',
         id: 'read.inquiries',
         title: '采购方查阅询价记录',
         contextRef: 'ea3e7c8c-c206-54ff-9e24-23a1437d3789',
@@ -118,20 +127,27 @@ export async function readFixtureModel(name: string) {
         prerequisites: [
           { storyId: 'order-from-quotation-procurement-negotiation' },
         ],
-        steps: [
+        scenes: [
           {
-            id: 'inquiries',
-            activity: '查看询价列表',
-            operation: 'list',
-            actorRef: 'afcb98fa-15d1-5ab4-9b33-78b41085755d',
-            scope: 'authorized',
-            evidenceRef: 'c63aa53d-78a7-5476-b9f8-ea0ecdef5d46',
-            queryParams: { sku: 'cotton-01' },
+            id: 'main',
+            title: '采购方查阅询价记录',
+            steps: [
+              {
+                id: 'inquiries',
+                activity: '查看询价列表',
+                kind: 'operation',
+                operation: { action: 'read', cardinality: 'many' },
+                actorRef: 'afcb98fa-15d1-5ab4-9b33-78b41085755d',
+                scope: 'authorized',
+                objectRef: 'c63aa53d-78a7-5476-b9f8-ea0ecdef5d46',
+                queryParams: { sku: 'cotton-01' },
+              },
+            ],
           },
         ],
       },
     );
-    applyStorySources(document, sources);
+    applyStoryCatalog(document, sources);
   }
   return document;
 }

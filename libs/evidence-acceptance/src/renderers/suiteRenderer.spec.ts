@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFixtureModel } from '../../tests/support/fulfillmentExamples.js';
 import { assert, expect, it, onTestFinished } from 'vitest';
 import { buildDelivery } from '@evidence/api';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { prepareAcceptancePlan } from '../runner/index.js';
@@ -209,26 +209,33 @@ async function projectColumnSubscription({
 }: { clockHeader?: null; withHistory?: boolean } = {}) {
   const document = await readFixtureModel('column-subscription');
   if (withHistory) {
-    const sources = storySources(document);
-    sources.fulfillmentStories.push({
-      type: 'fulfillment_story',
+    const sources = authoredStories(document);
+    sources.push({
+      type: 'story',
       id: 'read.prepaid-subscriptions',
       title: '预付订阅后核对订阅记录',
       contextRef: '3cfa87d0-ea5c-5e09-8f99-f72ccd3f5bc6',
       inputs: {},
       prerequisites: [{ storyId: 'journey-subscribe-prepaid' }],
-      steps: [
+      scenes: [
         {
-          id: 'subscriptions',
-          activity: '查阅订阅列表',
-          operation: 'list',
-          actorRef: 'ad265ca1-91b0-5b37-8a39-5c6107f27dd3',
-          scope: 'own',
-          evidenceRef: '84ada3a1-7c62-58ac-b6a7-ac699c065298',
+          id: 'main',
+          title: '预付订阅后核对订阅记录',
+          steps: [
+            {
+              id: 'subscriptions',
+              activity: '查阅订阅列表',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'many' },
+              actorRef: 'ad265ca1-91b0-5b37-8a39-5c6107f27dd3',
+              scope: 'own',
+              objectRef: '84ada3a1-7c62-58ac-b6a7-ac699c065298',
+            },
+          ],
         },
       ],
     });
-    applyStorySources(document, sources);
+    applyStoryCatalog(document, sources);
   }
   const { routes, openapi } = buildDelivery(document);
   const { delivery, acceptance } = workspaceConfigSchema.parse({

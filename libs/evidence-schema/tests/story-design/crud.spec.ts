@@ -3,6 +3,7 @@ import {
   resolveOperationSemantics,
   storyOperation,
   StoryOperationSchema,
+  tryResolveOperationSemantics,
 } from '../../src/index.js';
 
 it.each([
@@ -24,6 +25,21 @@ it.each([
     expect(storyOperation(method)).toEqual(input);
   },
 );
+
+it('allows an evidence role to stand in for issuance but not retrieval or mutation', () => {
+  const slot = { category: 'role', kind: 'evidence' } as const;
+  expect(resolveOperationSemantics(slot, { action: 'create' })).toBe('issue');
+  for (const method of ['read', 'list', 'update', 'replace', 'delete'] as const)
+    expect(
+      tryResolveOperationSemantics(slot, storyOperation(method)),
+    ).toBeUndefined();
+  expect(() =>
+    resolveOperationSemantics(
+      { category: 'role', kind: 'party' },
+      { action: 'create' },
+    ),
+  ).toThrow('role');
+});
 
 it('rejects invalid targets, ambiguous updates and unbounded query shapes', () => {
   for (const target of ['role', 'context'] as const) {

@@ -468,7 +468,7 @@ it('edits the assembly owner once and preserves its authored scenes across undo'
   });
   expect(preview.changes).toEqual([
     {
-      path: '/businessStories/0/id',
+      path: `/storyCatalog/sources/${document.storyCatalog!.sources.findIndex((s) => s.id === business.id)}/id`,
       before: business.id,
       after: 'payment-business',
     },

@@ -94,7 +94,7 @@ export function storyExecutionRef(
 }
 
 function planner(model: DomainModelDocument) {
-  const generated = new Set(model.storyLayout?.generated);
+  const generated = new Set(model.storyCatalog?.generated);
   const queries = new Set(
     model.readStories.filter((s) => !s.fulfillmentStoryRef).map((s) => s.id),
   );

@@ -4,6 +4,7 @@ import {
   type StoryDeleteOptions,
 } from './storyCascadeGc.js';
 import { assertValidDomainModel } from '@evidence/model-core';
+import { readCatalog, saveCatalog } from './authoredCatalog.js';
 import {
   DomainStoryASTSchema,
   type DomainModelDocument,
@@ -16,7 +17,12 @@ export function removeBusinessStory(draft: DomainModelDocument, id: string) {
   if (!business) return false;
   const index = business.findIndex((story) => story.id === id);
   if (index < 0) return false;
-  if (business.length === 1) delete draft.businessStories;
+  if (draft.storyCatalog) {
+    saveCatalog(
+      draft,
+      readCatalog(draft).filter((story) => story.id !== id),
+    );
+  } else if (business.length === 1) delete draft.businessStories;
   else business.splice(index, 1);
   return true;
 }
@@ -49,9 +55,22 @@ export function createStory(
   draft: DomainModelDocument,
   input: DomainStoryAST,
 ): void {
-  const stories = [...draft.stories, DomainStoryASTSchema.parse(input)];
-  assertValidDomainModel({ ...draft, stories });
-  draft.stories = stories;
+  const parsed = DomainStoryASTSchema.parse(input);
+  const candidate = { ...draft };
+  if (draft.storyCatalog) {
+    // Import just the new host input, never the existing compiled stories.
+    const additions = readCatalog({
+      ...draft,
+      storyCatalog: undefined,
+      stories: [parsed],
+      readStories: [],
+      domainStories: [],
+      businessStories: [],
+    });
+    saveCatalog(candidate, [...readCatalog(draft), ...additions]);
+  } else candidate.stories = [...draft.stories, parsed];
+  assertValidDomainModel(candidate);
+  Object.assign(draft, candidate);
 }
 
 export function forkStory(

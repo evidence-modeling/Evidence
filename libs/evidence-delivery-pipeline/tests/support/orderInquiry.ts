@@ -1,5 +1,5 @@
-import { applyStorySources, storySources } from '@evidence/model-core';
-import type { DomainModelDocument, FulfillmentStory } from '@evidence/schema';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import type { DomainModelDocument, Story } from '@evidence/schema';
 
 export function addOrderInquiry(
   document: DomainModelDocument,
@@ -7,14 +7,15 @@ export function addOrderInquiry(
 ) {
   const order = document.stories.find(({ id }) => id === 'direct-order')!;
   const sign = order.steps.find(({ id }) => id === 'sign')!;
-  const steps: FulfillmentStory['steps'] = [
+  const steps: Story['scenes'][number]['steps'] = [
     {
       id: 'signed-order',
-      operation: 'read',
+      kind: 'operation',
+      operation: { action: 'read', cardinality: 'one' },
       activity: '核对签约订单',
       actorRef: sign.actorRef,
       scope: 'authorized',
-      evidenceRef: sign.workObjectRef,
+      objectRef: sign.workObjectRef,
       targetRef: 'direct-order#sign',
     },
   ];
@@ -23,32 +24,34 @@ export function addOrderInquiry(
     steps.push(
       {
         id: 'orders',
-        operation: 'list',
+        kind: 'operation',
+        operation: { action: 'read', cardinality: 'many' },
         activity: '列出采购订单',
         actorRef: sign.actorRef,
         scope: 'authorized',
-        evidenceRef: sign.workObjectRef,
+        objectRef: sign.workObjectRef,
       },
       {
         id: 'delivery',
-        operation: 'read',
+        kind: 'operation',
+        operation: { action: 'read', cardinality: 'one' },
         activity: '核对交付结果',
         actorRef: ship.actorRef,
         scope: 'authorized',
-        evidenceRef: ship.workObjectRef,
+        objectRef: ship.workObjectRef,
         targetRef: 'direct-order#ship',
       },
     );
   }
-  const sources = storySources(document);
-  sources.fulfillmentStories.push({
-    type: 'fulfillment_story',
+  const sources = authoredStories(document);
+  sources.push({
+    type: 'story',
     id: 'order-inquiry',
     title: '采购方核对订单',
     contextRef: order.primaryContextRef,
     inputs: {},
     prerequisites: [{ storyId: order.id }],
-    steps,
+    scenes: [{ id: 'main', title: '采购方核对订单', steps }],
   });
-  applyStorySources(document, sources);
+  applyStoryCatalog(document, sources);
 }

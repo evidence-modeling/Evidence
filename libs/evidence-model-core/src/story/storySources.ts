@@ -20,6 +20,7 @@ import {
   projectFulfillmentStory,
   projectStandaloneFulfillmentQuery,
 } from './storySourceFulfillment.js';
+import { copyStories, lowerCatalog } from './lowerCatalog.js';
 import { isQuery, orderStories } from './storySourceQueries.js';
 import { StorySourceProjectionError } from './storySourceProjectionError.js';
 
@@ -56,7 +57,15 @@ export function applyStorySources(
   document: DomainModelDocument,
   set: StorySet,
 ): void {
-  const parsed = StorySetSchema.parse(set);
+  if (document.storyCatalog)
+    throw new Error('Cannot replace authored stories with execution indexes.');
+  compileExecutionIndexes(document, StorySetSchema.parse(set));
+}
+
+export function compileExecutionIndexes(
+  document: DomainModelDocument,
+  parsed: StorySet,
+): void {
   const stories: DomainModelDocument['stories'] = [];
   const domainStories: NonNullable<DomainModelDocument['domainStories']> = [];
   const readStories: DomainModelDocument['readStories'] = [];
@@ -133,6 +142,13 @@ function partitionQueriesByAggregate(
 
 /** Reconstruct the typed compiler partitions. Use authoredStories for source edits. */
 export function storySources(document: DomainModelDocument): StorySet {
+  if (document.storyCatalog)
+    return lowerCatalog(copyStories(document.storyCatalog.sources), document);
+  return importExecutionIndexes(document);
+}
+
+/** Only migration and engine-only inputs lack authored definitions. */
+function importExecutionIndexes(document: DomainModelDocument): StorySet {
   const queriesByOwner = new Map<
     string,
     { read: ReadStoryAST; index: number }

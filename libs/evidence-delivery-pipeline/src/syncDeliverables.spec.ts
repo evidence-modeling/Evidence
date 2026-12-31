@@ -43,11 +43,7 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
-import {
-  applyStorySources,
-  authoredStories,
-  storySources,
-} from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import {
   projectDeliverables,
@@ -70,6 +66,21 @@ beforeEach(async () => {
 });
 afterEach(async () => rm(workspace.root, { recursive: true, force: true }));
 
+function removeClock(
+  document: Parameters<typeof authoredStories>[0],
+  at: number,
+  serverSigns = false,
+) {
+  const sources = authoredStories(document);
+  const steps = sources.find((s) => s.id === 'payment')!.scenes[0]!.steps;
+  const target = steps[at]!;
+  if (target.kind !== 'operation') throw Error('Missing operation');
+  delete target.asOf;
+  const signed = steps[0]!;
+  if (serverSigns && 'values' in signed && signed.values)
+    delete signed.values.signed_at;
+  applyStoryCatalog(document, sources);
+}
 const readFixture = () =>
   readModelRoot(
     path.resolve(
@@ -351,7 +362,7 @@ it('returns the same partial story frontier for the compiled prefix and an exact
     target: requested,
   });
   expect(ready).toMatchObject({ status: 'available', selection: requested });
-  delete document.stories[0]!.steps[1]!.asOf;
+  removeClock(document, 1);
 
   const frontier = expect.objectContaining({
     storyId: 'payment',
@@ -711,27 +722,34 @@ it('retains the acceptance plan when the first payment step and dependent read a
   const { document } = await readFixture();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
   const receipt = payment.steps.find(({ id }) => id === 'confirmed')!;
-  const sources = storySources(document);
-  sources.fulfillmentStories.push({
-    type: 'fulfillment_story',
+  const sources = authoredStories(document);
+  sources.push({
+    type: 'story',
     id: 'payment-inquiry',
     title: '核对付款确认',
     inputs: {},
     contextRef: payment.primaryContextRef,
     prerequisites: [{ storyId: payment.id }],
-    steps: [
+    scenes: [
       {
-        id: 'receipt',
-        activity: '核对付款确认',
-        actorRef: receipt.actorRef,
-        operation: 'read',
-        scope: 'authorized',
-        evidenceRef: receipt.workObjectRef,
-        targetRef: 'payment#confirmed',
+        id: 'main',
+        title: '核对付款确认',
+        steps: [
+          {
+            id: 'receipt',
+            activity: '核对付款确认',
+            actorRef: receipt.actorRef,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'one' },
+            scope: 'authorized',
+            objectRef: receipt.workObjectRef,
+            targetRef: 'payment#confirmed',
+          },
+        ],
       },
     ],
   });
-  applyStorySources(document, sources);
+  applyStoryCatalog(document, sources);
   const options = { openapi: true, tests: true };
   const prior = await planWorkspaceDeliverables(workspace, document, options);
   expect(await commitWorkspaceDeliverables(workspace, prior)).toBe(true);
@@ -744,7 +762,7 @@ it('retains the acceptance plan when the first payment step and dependent read a
     expect.arrayContaining(['payment', 'payment-inquiry']),
   );
 
-  delete document.stories[0]!.steps[0]!.asOf;
+  removeClock(document, 0);
   const { compiledAcceptance } = await projectDeliverables(document, options);
   expect(compiledAcceptance?.plan.data).toMatchObject({
     flows: [],
@@ -779,8 +797,7 @@ it.each([1, 2])(
     });
     await commitWorkspaceDeliverables(workspace, initial);
     // The accepted contract can rely on the service stamping the signing time.
-    delete story.steps[0]!.values.signed_at;
-    delete story.steps[frontier]!.asOf;
+    removeClock(document, frontier, true);
     const partial = await planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
@@ -1051,12 +1068,18 @@ it('blocks the whole workflow publication if an unmanaged workflow appears after
 it('publishes each authored root once even when it also supplies a prerequisite', async () => {
   const { document } = await readFixture();
   const story = document.stories[0]!;
-  document.stories.push({
-    ...story,
-    id: 'follow-up',
-    prerequisites: [{ storyId: story.id }],
-    steps: [story.steps[0]!],
-  });
+  const sources = authoredStories(document);
+  const original = sources.find((s) => s.id === story.id)!;
+  const first = original.scenes[0]!;
+  applyStoryCatalog(document, [
+    ...sources,
+    {
+      ...original,
+      id: 'follow-up',
+      prerequisites: [{ storyId: story.id }],
+      scenes: [{ ...first, steps: first.steps.slice(0, 1) }],
+    },
+  ]);
   const { storyFiles } = await planWorkspaceDeliverables(workspace, document, {
     openapi: true,
     tests: false,
@@ -1073,26 +1096,33 @@ it('resolves an escaped story link to POST on a Path Item shared with GET', asyn
   const document = createAcceptanceModel();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
   const sign = payment.steps.find(({ id }) => id === 'signed')!;
-  const sources = storySources(document);
-  sources.fulfillmentStories.push({
-    type: 'fulfillment_story',
+  const sources = authoredStories(document);
+  sources.push({
+    type: 'story',
     id: 'list-agreements',
     title: '列出已签协议',
     inputs: {},
     contextRef: payment.primaryContextRef,
     prerequisites: [{ storyId: payment.id }],
-    steps: [
+    scenes: [
       {
-        id: 'agreements',
-        activity: '列出已签协议',
-        actorRef: sign.actorRef,
-        operation: 'list',
-        scope: 'authorized',
-        evidenceRef: sign.workObjectRef,
+        id: 'main',
+        title: '列出已签协议',
+        steps: [
+          {
+            id: 'agreements',
+            activity: '列出已签协议',
+            actorRef: sign.actorRef,
+            kind: 'operation',
+            operation: { action: 'read', cardinality: 'many' },
+            scope: 'authorized',
+            objectRef: sign.workObjectRef,
+          },
+        ],
       },
     ],
   });
-  applyStorySources(document, sources);
+  applyStoryCatalog(document, sources);
   const snapshot = buildDelivery(document);
   const escaped = '/archive/~orders(1)';
   const item = snapshot.openapi.paths['/agreements']!;

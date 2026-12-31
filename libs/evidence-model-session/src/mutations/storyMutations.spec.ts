@@ -4,6 +4,8 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
+  applyStoryCatalog,
+  authoredStories,
   resolveStoryFixtures,
   resolveStorySteps,
   storyStepRole,
@@ -19,6 +21,7 @@ it('forks a breach story with inherited fixtures and a shared causal prefix', ()
     ...primary,
     fixtures: [{ id: 'product', workObjectRef: product.id, values: {} }],
   });
+  applyStoryCatalog(model, authoredStories(model));
   const confirmation = primary.steps[2]!;
   forkStory(model, {
     id: 'rejection',
@@ -28,6 +31,12 @@ it('forks a breach story with inherited fixtures and a shared causal prefix', ()
     steps: [{ ...confirmation, basedOn: ['payment#request'] }],
   });
 
+  expect(
+    authoredStories(model).find((s) => s.id === 'rejection'),
+  ).toMatchObject({
+    forkedFrom: { storyId: primary.id, stepId: 'request' },
+    kind: 'breach_branch',
+  });
   const { kind } = requireStory(model, 'rejection');
   expect(kind).toBe('breach_branch');
   expect(resolveStoryFixtures(model, 'rejection')).toMatchObject([

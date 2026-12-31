@@ -3,6 +3,7 @@ import {
   type AuthoringCommand,
 } from '@evidence/model-core/change-plan';
 import type { DomainModelDocument } from '@evidence/schema';
+import { readCatalog, saveCatalog } from './authoredCatalog.js';
 import { modelEntityKeys, uniqueEntityKey } from './entityMutations.js';
 import { fail, requireEntity } from './guards.js';
 import { roleifyConfirmationMutator } from './operators.js';
@@ -85,8 +86,15 @@ export function spawnVariation(
     )
   )
     fail('operator.rejected', '同一新故事或旅程只能通过一个变化申请登记。');
-  draft.stories[index] = { ...story, tags: [...(story.tags ?? []), tag] };
-  if (business) business.tags = [...(business.tags ?? []), tag];
+  const catalog = readCatalog(draft);
+  for (const item of [story, business]) {
+    if (!item) continue;
+    const source = catalog.find((s) => s.id === item.id);
+    if (!source)
+      fail('operator.rejected', '不能将生成的步骤组登记为独立变体。');
+    source.tags = [...(source.tags ?? []), tag];
+  }
+  saveCatalog(draft, catalog);
   return { createdIds: [storyId] };
 }
 

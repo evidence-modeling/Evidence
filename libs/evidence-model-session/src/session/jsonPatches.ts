@@ -103,11 +103,11 @@ const applyJsonPatchMutator = (
   }
   DomainModelDocumentSyntaxSchema.parse(next);
   assertStorySnapshot(next);
-  const generated = original(draft)?.storyLayout?.generated;
+  const generated = original(draft)?.storyCatalog?.generated;
   if (generated?.length) {
     // A replay can retire helpers, but cannot silently promote them to originals.
     const retired = new Set(generated);
-    for (const id of next.storyLayout?.generated ?? []) retired.delete(id);
+    for (const id of next.storyCatalog?.generated ?? []) retired.delete(id);
     if (
       retired.size &&
       [

@@ -82,10 +82,10 @@ export class CommandLocations {
     document: DomainModelDocument,
     origins?: Record<string, CommandOrigin>,
   ) {
-    if (!document.storyLayout?.generated.length) return;
-    const generated = new Set(document.storyLayout.generated);
+    if (!document.storyCatalog?.generated.length) return;
+    const generated = new Set(document.storyCatalog.generated);
     const originals = new Map(
-      document.storyLayout.sources.map((s) => [s.id, s]),
+      document.storyCatalog.sources.map((s) => [s.id, s]),
     );
     for (const { id, title, scenes } of document.businessStories ?? []) {
       const at = this.positions.get(id);

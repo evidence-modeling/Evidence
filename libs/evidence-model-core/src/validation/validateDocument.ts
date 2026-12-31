@@ -162,6 +162,10 @@ export function refineDomainModel(
   try {
     sources = storySources(document);
   } catch (error) {
+    if (document.storyCatalog && error instanceof Error) {
+      addIssue(ctx, 'story.shape', ['storyCatalog', 'sources'], error.message);
+      return;
+    }
     if (!(error instanceof StorySourceProjectionError)) throw error;
     const code =
       error.path[0] === 'domainStories'

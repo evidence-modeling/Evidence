@@ -7,12 +7,13 @@ import {
 import {
   equalJsonData,
   expectedStoryRejectionStatus,
-  resolveOperationSemantics,
+  ownerContextOf,
   StoryOperationSchema,
   StoryProvenanceSchema,
   StoryQueryParametersSchema,
   StoryQueryScopeSchema,
   StoryReadKindSchema,
+  tryResolveOperationSemantics,
   type EntityAST,
   type OperationStep,
   type Story,
@@ -316,28 +317,13 @@ export function writeOperation(
       'Read 的 cardinality 只能是 one 或 many，Update 的 mode 只能是 partial 或 full。',
     );
   const operation = parsed.data;
-  const slot =
-    entity.category === 'role' &&
-    entity.kind === 'evidence' &&
-    action === 'create';
-  if (
-    entity.category === 'context' ||
-    (!slot &&
-      entity.category !== 'participant' &&
-      !(
-        entity.category === 'evidence' &&
-        (action === 'create' || action === 'read')
-      ))
-  )
+  const method = tryResolveOperationSemantics(entity, operation);
+  if (method === undefined)
     reject(
       at,
       'story.operation',
       `「${entity.label}」不支持 ${operation.action}。`,
     );
-  const method = resolveOperationSemantics(
-    slot ? 'evidence' : entity.category,
-    operation,
-  );
   const issue = method === 'issue';
   const read = method === 'read' || method === 'list';
   const allowed = ['actor', 'activity', 'deniedActors', 'asOf'];
@@ -381,7 +367,7 @@ export function writeOperation(
       options.has('parent') ||
       (old && ('targetRef' in old || 'parentRef' in old)));
   if (
-    (contextRef && entity.contextRef !== contextRef && !signingRead) ||
+    (contextRef && ownerContextOf(entity) !== contextRef && !signingRead) ||
     (root &&
       (entity.category !== 'participant' ||
         root.contextRef !== entity.contextRef))

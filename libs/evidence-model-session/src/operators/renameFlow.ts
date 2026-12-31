@@ -12,16 +12,10 @@ import {
   escapeJsonPointerSegment,
   type DomainJourneyAST,
   type DomainModelDocument,
+  type Story,
 } from '@evidence/schema';
 import { ModelMutationError } from '../mutations/errors.js';
-import { refreshCallers } from '../mutations/authoredCatalog.js';
-
-const sources = {
-  story: 'stories',
-  journey: 'businessStories',
-  domain_story: 'domainStories',
-  read_story: 'readStories',
-} as const;
+import { readCatalog, saveCatalog } from '../mutations/authoredCatalog.js';
 
 export interface FlowRenameChange {
   readonly path: string;
@@ -36,7 +30,7 @@ function revisionOf(document: DomainModelDocument, rename: FlowRenameRequest) {
 }
 
 function implicitUsers(
-  document: DomainModelDocument,
+  stories: readonly Story[],
   sourceId: string,
   journey?: DomainJourneyAST,
 ) {
@@ -53,18 +47,8 @@ function implicitUsers(
     if (list) list.push(dependent);
     else dependents.set(dependency, [dependent]);
   }
-  const systems = journey
-    ? document.stories
-    : [
-        ...document.stories,
-        ...(document.domainStories ?? []),
-        ...document.readStories.filter(
-          ({ fulfillmentStoryRef }) => !fulfillmentStoryRef,
-        ),
-      ];
-  for (const story of systems) {
-    if ('forkedFrom' in story && story.forkedFrom)
-      link(story.forkedFrom.storyId, story.id);
+  for (const story of stories) {
+    if (story.forkedFrom) link(story.forkedFrom.storyId, story.id);
     for (const { storyId, alias } of story.prerequisites ?? []) {
       if (alias) continue; // An explicit alias owns an independent namespace.
       const provider = overrides.get(canonicalStepRef(story.id, storyId));
@@ -84,41 +68,37 @@ function implicitUsers(
 
 function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   const { kind: requestedKind, id } = rename.source;
-  if (draft.storyLayout?.generated.includes(id))
+  if (draft.storyCatalog?.generated.includes(id))
     throw new ModelMutationError(
       'flowRename.generatedSource',
       '请重命名原故事，而不是生成的步骤组。',
     );
-  const kind =
-    requestedKind !== 'story'
-      ? requestedKind
-      : draft.businessStories?.some((s) => s.id === id)
-        ? 'journey'
-        : draft.domainStories?.some((s) => s.id === id)
-          ? 'domain_story'
-          : draft.readStories.some((s) => s.id === id && !s.fulfillmentStoryRef)
-            ? 'read_story'
-            : 'story';
-  const collection = sources[kind];
-  const items = draft[collection] ?? [];
-  const index = items.findIndex((item) => item.id === id);
-  const source = items[index];
+  const stories = readCatalog(draft);
+  const index = stories.findIndex((s) => s.id === id);
+  const source = stories[index];
+  const read = draft.readStories.find((s) => s.id === id);
+  const kind = draft.businessStories?.some((s) => s.id === id)
+    ? 'journey'
+    : draft.domainStories?.some((s) => s.id === id)
+      ? 'domain_story'
+      : read && !read.fulfillmentStoryRef
+        ? 'read_story'
+        : 'story';
+  if (requestedKind === 'read_story' && read?.fulfillmentStoryRef)
+    throw new ModelMutationError(
+      'flowRename.generatedSource',
+      '查阅步骤不能单独重命名，请重命名所属故事。',
+    );
   if (
     !source ||
-    (requestedKind === 'journey' &&
-      source.type === 'business_story' &&
-      !source.assembly)
+    (requestedKind !== 'story' && requestedKind !== kind) ||
+    (requestedKind === 'journey' && !source.composition)
   )
     throw new ModelMutationError(
       'flowRename.sourceNotFound',
       `找不到${requestedKind === 'journey' ? '旅程' : '故事'}「${id}」，请核对 ID。`,
       [],
       { kind: 'flow', reference: id, path: ['rename', 'source', 'id'] },
-    );
-  if (source.type === 'read_story' && source.fulfillmentStoryRef)
-    throw new ModelMutationError(
-      'flowRename.generatedSource',
-      '查阅步骤不能单独重命名，请重命名所属故事。',
     );
   const newValue = rename.mode === 'id' ? rename.newId : rename.newTitle;
   const field = rename.mode === 'id' ? 'id' : 'title';
@@ -143,36 +123,44 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       object[field] = after;
     });
   }
-  change(source, field, [collection, index], newValue);
-  for (const [i, original] of (draft.storyLayout?.sources ?? []).entries())
-    if (original.id === id)
-      change(original, field, ['storyLayout', 'sources', i], newValue);
+  change(source, field, ['storyCatalog', 'sources', index], newValue);
 
+  // Resolve all names against the original graph before applying any writes.
   function commitMigration() {
     for (const write of apply) write();
-    refreshCallers(draft);
-  }
-  if (kind === 'story') {
-    for (const [i, read] of draft.readStories.entries())
-      if (read.fulfillmentStoryRef === id)
-        change(read, field, ['readStories', i], newValue);
+    saveCatalog(draft, stories);
+    return changes;
   }
   if (rename.mode === 'title') {
-    if (kind !== 'journey') {
-      for (const [i, business] of (draft.businessStories ?? []).entries()) {
-        if (!isGeneratedStoryComposition(draft, business)) continue;
-        for (const [j, scene] of business.scenes.entries())
-          if (scene.kind !== 'narrative' && scene.storyRef === id)
-            change(
-              scene,
-              'title',
-              ['businessStories', i, 'scenes', j],
-              newValue,
-            );
-      }
+    // As in EML Change, only an implicit heading follows the story title.
+    const [first] = source.scenes;
+    if (
+      source.scenes.length === 1 &&
+      first?.id === 'main' &&
+      first.title === source.title &&
+      first.steps.every((s) => s.kind === 'operation')
+    )
+      change(
+        first,
+        'title',
+        ['storyCatalog', 'sources', index, 'scenes', 0],
+        newValue,
+      );
+    for (const business of draft.businessStories ?? []) {
+      if (!isGeneratedStoryComposition(draft, business)) continue;
+      const i = stories.findIndex((s) => s.id === business.id);
+      for (const [j, scene] of stories[i]!.scenes.entries())
+        if (
+          scene.steps.some((s) => s.kind === 'reference' && s.storyRef === id)
+        )
+          change(
+            scene,
+            'title',
+            ['storyCatalog', 'sources', i, 'scenes', j],
+            newValue,
+          );
     }
-    commitMigration();
-    return changes;
+    return commitMigration();
   }
 
   const newId = rename.newId;
@@ -217,21 +205,9 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     for (const [i] of (list ?? []).entries()) qualified(list!, i, path);
   }
 
-  if (kind !== 'journey') {
-    const sceneKind =
-      kind === 'domain_story' ||
-      (source.type === 'read_story' && source.rootEntityRef)
-        ? 'domain'
-        : 'fulfillment';
-    for (const [i, business] of (draft.businessStories ?? []).entries())
-      for (const [j, scene] of business.scenes.entries())
-        if (scene.kind === sceneKind)
-          direct(scene, 'storyRef', ['businessStories', i, 'scenes', j]);
-  }
-
-  const referenceUsers = implicitUsers(draft, id);
-  for (const [i, story] of (draft.storyLayout?.sources ?? []).entries()) {
-    const path = ['storyLayout', 'sources', i];
+  const referenceUsers = implicitUsers(stories, id);
+  for (const [i, story] of stories.entries()) {
+    const path = ['storyCatalog', 'sources', i];
     for (const [j, edge] of (story.prerequisites ?? []).entries())
       direct(edge, 'storyId', [...path, 'prerequisites', j]);
     if (story.forkedFrom)
@@ -287,7 +263,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       }
   }
   const storyUsers = kind === 'story' ? referenceUsers : undefined;
-  const storyById = new Map(draft.stories.map((story) => [story.id, story]));
+  const storyById = new Map(stories.map((story) => [story.id, story]));
   const journeyById = new Map(
     storyCompositions(draft).map((journey) => [journey.id, journey]),
   );
@@ -295,44 +271,11 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
   function usersIn(journey: DomainJourneyAST) {
     let users = journeyUsers.get(journey.id);
     if (!users) {
-      users = implicitUsers(draft, id, journey);
+      users = implicitUsers(stories, id, journey);
       journeyUsers.set(journey.id, users);
     }
     return users;
   }
-  for (const [i, story] of draft.stories.entries()) {
-    const path = ['stories', i];
-    for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
-      direct(prerequisite, 'storyId', [...path, 'prerequisites', j]);
-    if (story.forkedFrom)
-      direct(story.forkedFrom, 'storyId', [...path, 'forkedFrom']);
-    if (storyUsers)
-      for (const [j, tag] of (story.tags ?? []).entries())
-        if (tag === `variation:${id}`)
-          change(story.tags!, j, [...path, 'tags'], `variation:${newId}`);
-    if (!referenceUsers.has(story.id)) continue;
-    for (const [j, step] of story.steps.entries()) {
-      const stepPath = [...path, 'steps', j];
-      dependencyList(step.basedOn, [...stepPath, 'basedOn']);
-      for (const key of Object.keys(step.uses ?? {}))
-        qualified(step.uses!, key, [...stepPath, 'uses']);
-      for (const [key, parameter] of Object.entries(step.pathParameters ?? {}))
-        qualified(parameter, 'stepRef', [...stepPath, 'pathParameters', key]);
-    }
-    for (const [j, fixture] of (story.fixtures ?? []).entries()) {
-      const fixturePath = [...path, 'fixtures', j];
-      dependencyList(fixture.dependsOn, [...fixturePath, 'dependsOn']);
-      for (const [key, parameter] of Object.entries(
-        fixture.pathParameters ?? {},
-      ))
-        qualified(parameter, 'stepRef', [
-          ...fixturePath,
-          'pathParameters',
-          key,
-        ]);
-    }
-  }
-
   if (storyUsers) {
     for (const [i, { targetRefs }] of (draft.assumptions ?? []).entries())
       for (const [j, target] of targetRefs.entries())
@@ -356,19 +299,15 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
   }
 
-  for (const [i, business] of (draft.businessStories ?? []).entries()) {
-    const { assembly, tags } = business;
+  for (const [i, business] of stories.entries()) {
+    const assembly = business.composition;
     if (!assembly) continue;
-    const path = ['businessStories', i, 'assembly'];
+    const path = ['storyCatalog', 'sources', i, 'composition'];
     if (kind === 'domain_story' && assembly.prerequisites) {
       for (const [j] of assembly.prerequisites.entries())
         direct(assembly.prerequisites, j, [...path, 'prerequisites']);
     }
     if (!storyUsers) continue;
-    if (tags)
-      for (const [j, tag] of tags.entries())
-        if (tag === `variation:${id}`)
-          change(tags, j, ['businessStories', i, 'tags'], `variation:${newId}`);
     direct(assembly, 'rootStoryRef', path);
     for (const [j, binding] of (
       assembly.prerequisiteBindings ?? []
@@ -413,48 +352,6 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
   }
 
-  for (const [i, story] of (draft.domainStories ?? []).entries()) {
-    const path = ['domainStories', i];
-    for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
-      direct(prerequisite, 'storyId', [...path, 'prerequisites', j]);
-    if (!referenceUsers.has(story.id)) continue;
-    for (const [j, step] of story.steps.entries()) {
-      const stepPath = [...path, 'steps', j];
-      qualified(step, 'parentStepRef', stepPath);
-      qualified(step, 'targetStepRef', stepPath);
-      qualified(step, 'entitlementRef', stepPath);
-      for (const key of Object.keys(step.uses ?? {}))
-        qualified(step.uses!, key, [...stepPath, 'uses']);
-    }
-  }
-
-  for (const [i, story] of draft.readStories.entries()) {
-    const path = ['readStories', i];
-    if (kind === 'story') direct(story, 'fulfillmentStoryRef', path);
-    for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
-      direct(prerequisite, 'storyId', [...path, 'prerequisites', j]);
-    if (story.forkedFrom)
-      direct(story.forkedFrom, 'storyId', [...path, 'forkedFrom']);
-    if (!referenceUsers.has(story.fulfillmentStoryRef ?? story.id)) continue;
-    for (const [j, step] of story.steps.entries()) {
-      const stepPath = [...path, 'steps', j];
-      qualified(step, 'sourceStepRef', stepPath);
-      qualified(step, 'entitlementRef', stepPath);
-    }
-    for (const [j, fixture] of (story.fixtures ?? []).entries()) {
-      const fixturePath = [...path, 'fixtures', j];
-      dependencyList(fixture.dependsOn, [...fixturePath, 'dependsOn']);
-      for (const [key, parameter] of Object.entries(
-        fixture.pathParameters ?? {},
-      ))
-        qualified(parameter, 'stepRef', [
-          ...fixturePath,
-          'pathParameters',
-          key,
-        ]);
-    }
-  }
-
   for (const [i, rule] of draft.rules.entries()) {
     for (const [j, example] of (rule.counterexamples ?? []).entries()) {
       const path = ['rules', i, 'counterexamples', j];
@@ -475,8 +372,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       }
     }
   }
-  commitMigration();
-  return changes;
+  return commitMigration();
 }
 
 export function previewFlowRename(

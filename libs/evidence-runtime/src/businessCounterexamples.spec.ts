@@ -205,7 +205,7 @@ it('keeps timeout inputs on the selected call, including an override hidden from
     expect(runBusinessCounterexamples(root, reader, saved.id)).toMatchObject([
       { verdict: 'matched' },
     ]);
-    const helper = document.storyLayout!.generated[0]!;
+    const helper = document.storyCatalog!.generated[0]!;
     expect(() => reader.step(helper, `${helper}#step-2`)).toThrow(
       'STEP_NOT_FOUND',
     );

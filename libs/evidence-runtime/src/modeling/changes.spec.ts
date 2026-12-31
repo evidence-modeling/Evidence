@@ -3,6 +3,7 @@ import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import {
   applyStoryCatalog,
   applyStorySources,
+  authoredStories,
   storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
@@ -77,6 +78,35 @@ it.each(['record', 'simulation'] as const)(
   },
 );
 
+it('does not require reapproval of an unchanged confirmed step when adopting the catalog', () => {
+  const before = createCatalogModel();
+  const story = before.domainStories![0]!;
+  before.assumptions = [
+    {
+      type: 'assumption',
+      id: 'registration',
+      impact: 'high',
+      category: 'rights_direction',
+      status: 'user_confirmed',
+      summary: '登记权限',
+      rationale: '已确认登记人。',
+      currentChoice: '管理员登记',
+      alternatives: [
+        { id: 'ops', label: '运营登记', businessEffect: '运营负责登记。' },
+      ],
+      targetRefs: [{ storyId: story.id, stepId: story.steps[0]!.id }],
+    },
+  ];
+  const after = structuredClone(before);
+  const sources = authoredStories(before);
+  sources[0]!.title = '出版社登记';
+  applyStoryCatalog(after, sources);
+  const result = differences(before, after, [], new References());
+  expect(result.storyChanges).toEqual({ stories: 1, operations: 0 });
+  expect(result.diff.map(({ field }) => field)).toEqual(['title']);
+  expect(result.requiredApprovals).toEqual([]);
+});
+
 it('keeps approval on the original operation through nested calls from a recorded story', () => {
   function model(actorRef: string) {
     const document = createCatalogModel();
@@ -148,12 +178,16 @@ it('keeps approval on the original operation through nested calls from a recorde
     ]);
     return document;
   }
+  const before = model(catalogIds.admin);
   const result = differences(
-    model(catalogIds.admin),
+    before,
     model(catalogIds.ops),
-    [],
+    before.storyCatalog!.generated,
     new References(),
   );
+  expect(result.impact.map((row) => row.summary)).toEqual([
+    '修改 · 登记出版社',
+  ]);
   expect(result.storyChanges).toEqual({ stories: 1, operations: 1 });
   expect(result.changes).toEqual([{ kind: 'story', key: 'registration' }]);
   expect(result.requiredApprovals.map((row) => row.summary)).toEqual([

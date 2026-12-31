@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { operationFor } from '@evidence/api/testing';
 import { evaluateScenario } from '@evidence/fulfillment';
+import { authoredStories, applyStoryCatalog } from '@evidence/model-core';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import { loadStubFixture } from '../support/loadStubFixture.js';
 import { startContractStubs } from '../../src/runner/stubs/stubServer.js';
@@ -45,21 +46,28 @@ it('signs the same renovation contract from a revised design, a standalone packa
     ({ id }) => id === 'custom-design-custom-design-bidding',
   )!;
   const authoredBrief = parent.steps[0]!;
-  const alternative = projectAcceptanceTests(
+  const candidate = { ...document };
+  const catalog = authoredStories(document);
+  const source = catalog.find((s) => s.id === parent.id)!;
+  const proposal = source.scenes[0]!.steps[1]!;
+  if (proposal.kind !== 'operation') throw Error('Missing proposal');
+  applyStoryCatalog(candidate, [
+    ...catalog,
     {
-      ...document,
-      stories: [
-        ...document.stories,
+      type: 'story',
+      id: 'alternative-design',
+      title: '另一版设计',
+      inputs: {},
+      kind: 'primary',
+      contextRef: source.contextRef,
+      prerequisites: [{ storyId: parent.id, stepId: authoredBrief.id }],
+      scenes: [
         {
-          type: 'story',
-          id: 'alternative-design',
+          id: 'main',
           title: '另一版设计',
-          kind: 'primary',
-          primaryContextRef: parent.primaryContextRef,
-          prerequisites: [{ storyId: parent.id, stepId: authoredBrief.id }],
           steps: [
             {
-              ...parent.steps[1]!,
+              ...proposal,
               sequence: 1,
               basedOn: ['custom-design-custom-design-bidding#brief'],
             },
@@ -67,6 +75,9 @@ it('signs the same renovation contract from a revised design, a standalone packa
         },
       ],
     },
+  ]);
+  const alternative = projectAcceptanceTests(
+    candidate,
     undefined,
     'alternative-design',
   ).flows[0]!;

@@ -29,8 +29,8 @@ export function sliceDocumentByContext(
             !includeStories && { businessStories: [] }),
           ...(document.domainStories &&
             !includeStories && { domainStories: [] }),
-          ...(document.storyLayout &&
-            !includeStories && { storyLayout: undefined }),
+          ...(document.storyCatalog &&
+            !includeStories && { storyCatalog: undefined }),
         };
   const entities = document.entities.filter(
     (entity) =>
@@ -41,7 +41,7 @@ export function sliceDocumentByContext(
   return {
     ...document,
     // A single context cannot retain scenes bound to other contexts.
-    ...(document.storyLayout && { storyLayout: undefined }),
+    ...(document.storyCatalog && { storyCatalog: undefined }),
     ...(document.businessStories && { businessStories: [] }),
     readStories: includeStories
       ? document.readStories.filter((s) => s.primaryContextRef === contextRef)

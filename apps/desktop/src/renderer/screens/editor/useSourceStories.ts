@@ -237,8 +237,8 @@ export function useSourceStories(
   }, [state.document]);
   const byId = useMemo(() => indexStories(set), [set]);
   const generated = useMemo(
-    () => new Set(state.document.storyLayout?.generated),
-    [state.document.storyLayout],
+    () => new Set(state.document.storyCatalog?.generated),
+    [state.document.storyCatalog],
   );
   const glossarySet = useMemo(() => {
     if (!generated.size) return set;

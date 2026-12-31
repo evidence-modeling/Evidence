@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  applyStorySources,
+  applyStoryCatalog,
+  authoredStories,
   storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
@@ -87,13 +88,14 @@ describe('model publication journal', () => {
     before = await readModelDirectory(root);
     next = structuredClone(before.document);
     next.manifest.name = 'New model';
-    const sources = storySources(next);
-    sources.fulfillmentStories[0]!.id = 'revised-payment';
-    const business = sources.businessStories[0]!;
-    if (business.assembly) business.assembly.rootStoryRef = 'revised-payment';
+    const sources = authoredStories(next);
+    sources.find((s) => s.id === 'payment')!.id = 'revised-payment';
+    const business = sources.find((s) => s.id === 'finance')!;
+    business.composition!.rootStoryRef = 'revised-payment';
     for (const scene of business.scenes)
-      if (scene.kind === 'fulfillment') scene.storyRef = 'revised-payment';
-    applyStorySources(next, sources);
+      for (const step of scene.steps)
+        if (step.kind === 'reference') step.storyRef = 'revised-payment';
+    applyStoryCatalog(next, sources);
     journeyFile = join(root, before.sourcePaths.get('finance')!);
     await writeFile(join(root, '.next.json'), JSON.stringify(next));
   });

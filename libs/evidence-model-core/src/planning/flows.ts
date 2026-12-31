@@ -235,7 +235,7 @@ export class FlowDrafts {
     if (
       this.removed.has(id) ||
       this.sourceEdits.has(id) ||
-      this.model.storyLayout?.generated.includes(id)
+      this.model.storyCatalog?.generated.includes(id)
     )
       reject(at, 'change.conflict', '不能修改已移除、已编辑或自动生成的故事。');
     const other = kind === 'story' ? 'journey' : 'story';

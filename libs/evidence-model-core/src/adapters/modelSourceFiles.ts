@@ -164,6 +164,7 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
   const manifest = sourceManifest.parse(raw);
   for (const key of [
     'storyLayout',
+    'storyCatalog',
     'businessStories',
     'domainStories',
     'fulfillmentStories',
@@ -316,7 +317,7 @@ export function serializeDomainModel(
   document: DomainModelDocument,
   options: SerializeOptions = {},
 ): ModelSourceFile[] {
-  const stories = authoredStories(document);
+  const stories = document.storyCatalog?.sources ?? authoredStories(document);
   const collections = [
     document.entities,
     document.relationships,

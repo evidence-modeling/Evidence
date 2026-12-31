@@ -4,6 +4,7 @@ import {
   BusinessStorySchema,
   DomainStorySchema,
   FulfillmentStorySchema,
+  StorySchema,
   StorySetSchema,
   type StorySet,
 } from '../../src/index.js';
@@ -161,6 +162,45 @@ describe('story design contract', () => {
       'scenes',
       0,
       'text',
+    ]);
+  });
+
+  it('keeps authored branches independent of execution defaults and partition fields', () => {
+    const source = {
+      type: 'story',
+      id: 'escalation',
+      title: 'Escalate',
+      inputs: { asset: 'asset' },
+      provenance: 'record',
+      kind: 'breach_branch',
+      forkedFrom: { storyId: 'inventory', stepId: 'draft' },
+      composition: { rootStoryRef: 'inventory' },
+      scenes: [
+        {
+          id: 'review',
+          title: 'Review',
+          steps: [
+            {
+              ...action,
+              kind: 'operation',
+              id: 'issue',
+              objectRef: 'certificate',
+              operation: { action: 'create' },
+            },
+          ],
+        },
+      ],
+    };
+    expect(StorySchema.parse(source)).toStrictEqual(source);
+    expectIssue(StorySchema, { ...source, kind: 'primary' }, ['forkedFrom']);
+    expectIssue(
+      StorySchema,
+      { ...source, contextRef: '01234567-89ab-0def-8123-0123456789ab' },
+      ['contextRef'],
+    );
+    expectIssue(StorySchema, { ...source, composition: {} }, [
+      'composition',
+      'rootStoryRef',
     ]);
   });
 
@@ -350,11 +390,19 @@ describe('story design contract', () => {
       },
       ['steps', 0, 'queryParams', 'filter'],
     );
+    const entitledList = { ...list, entitlementRef: 'input.permit' };
+    const inputs = { permit: 'permit' };
     expectIssue(
       DomainStorySchema,
-      { ...domain([]), steps: [{ ...list, entitlementRef: 'input.permit' }] },
-      ['steps', 0],
+      domain([entitledList], inputs),
+      ['steps', 0, 'entitlementRef'],
+      'requires authorized scope',
     );
+    expect(
+      DomainStorySchema.safeParse(
+        domain([{ ...entitledList, scope: 'authorized' }], inputs),
+      ).success,
+    ).toBe(true);
   });
 
   it('allows a separate entitlement fact only for authorized reads', () => {

@@ -21,6 +21,7 @@ import {
   type RelationshipAST,
   type OperationStep,
   type Story,
+  type StoryStepAST,
 } from '@evidence/schema';
 import { entityKind, type References } from './inspect.js';
 import {
@@ -37,7 +38,7 @@ export type Targets = readonly { id: string; fields: readonly string[] }[];
 
 type Change = { kind: ModelingRef['kind']; key: string };
 type Impact = Preview['impact'][number];
-type ReviewTarget = { storyId: string; stepId?: string };
+type ReviewStory = ModelDiff['stories'][number]['base'];
 
 const presentation = {
   label: true,
@@ -53,6 +54,7 @@ const presentation = {
   notes: true,
 };
 const nonStructuralStepFields = {
+  title: true,
   values: true,
   asOf: true,
   activity: true,
@@ -60,31 +62,24 @@ const nonStructuralStepFields = {
   sequence: true,
 };
 
-function storyOf(doc: Document, id: string) {
-  return (
-    doc.stories.find((story) => story.id === id) ??
-    doc.readStories.find((story) => story.id === id) ??
-    doc.domainStories?.find((story) => story.id === id)
-  );
-}
-
-function stepOf(doc: Document, { storyId, stepId }: ReviewTarget) {
-  const source = doc.storyLayout?.sources.find((s) => s.id === storyId);
-  if (source) {
-    for (const scene of source.scenes) {
+// Both sides must use the same representation as the diff, including when
+// the first catalog replaces an engine-only fixture.
+function stepOf(story: ReviewStory, stepId: string) {
+  if (!story) return;
+  if (story.type === 'business_story')
+    return story.scenes.find(({ id }) => id === stepId);
+  if ('scenes' in story) {
+    for (const scene of story.scenes) {
       const step = scene.steps.find((s) => s.id === stepId);
       if (step) return step;
     }
     return;
   }
   return (
-    storyOf(doc, storyId)?.steps.find(({ id }) => id === stepId) ??
-    doc.readStories
-      .find((story) => story.fulfillmentStoryRef === storyId)
-      ?.steps.find(({ id }) => id === stepId) ??
-    doc.businessStories
-      ?.find((story) => story.id === storyId)
-      ?.scenes.find(({ id }) => id === stepId)
+    story.steps.find(({ id }) => id === stepId) ??
+    ('queries' in story
+      ? story.queries?.find(({ id }) => id === stepId)
+      : undefined)
   );
 }
 
@@ -93,9 +88,11 @@ function reviewedFieldProjection(doc: Document, readGraph: () => DomainGraph) {
     string,
     ReturnType<typeof projectRehearsalFacts> | undefined
   >();
-  return (target: { storyId: string; stepId: string }, field: string) => {
-    const step = stepOf(doc, target);
-    if (!step || !('workObjectRef' in step || 'objectRef' in step)) return;
+  return (
+    target: { storyId: string; stepId: string },
+    field: string,
+    step: StoryStepAST | OperationStep,
+  ) => {
     if (field === 'asOf') return { value: step.asOf };
     if ('values' in step && step.values && Object.hasOwn(step.values, field))
       return { value: step.values[field] };
@@ -293,10 +290,8 @@ function recordedStories(stories: ReadonlyMap<string, Story>) {
 }
 
 function* changedStories(before: Document, after: Document, diff: ModelDiff) {
-  // With layout metadata the core diff has already recovered both source
-  // catalogs. Reuse those stories instead of compiling the layout twice.
-  if (before.storyLayout || after.storyLayout) {
-    const authored = (value: ModelDiff['stories'][number]['base']) =>
+  if (before.storyCatalog || after.storyCatalog) {
+    const authored = (value: ReviewStory) =>
       value?.type === 'story' && 'scenes' in value ? value : undefined;
     const previous = new Map<string, Story>();
     for (const { base } of diff.stories) {
@@ -327,16 +322,22 @@ function* changedStories(before: Document, after: Document, diff: ModelDiff) {
 }
 
 // Keep stable step IDs at the level where add() checks overwrites and removals.
-function reviewStory(story?: Story) {
+function reviewStory(story: Story | undefined, other: Story | undefined) {
   if (!story) return;
   const { scenes, ...metadata } = story;
   return {
     ...metadata,
-    steps: scenes.flatMap(({ id, title, steps }) =>
-      id === 'main' && title === story.title
-        ? steps
-        : steps.map((step) => ({ sectionId: id, title, ...step })),
-    ),
+    steps: scenes.flatMap(({ id, title, steps }) => {
+      // Omit the implicit heading on both sides or neither. Renaming a
+      // story alone must not look like moving every step into a new scene.
+      if (
+        id === 'main' &&
+        title === story.title &&
+        (!other || other.scenes.find((s) => s.id === id)?.title === other.title)
+      )
+        return steps;
+      return steps.map((step) => ({ sectionId: id, title, ...step }));
+    }),
   };
 }
 
@@ -613,8 +614,8 @@ export function differences(
         story?.composition || prior?.composition ? 'journey' : 'story',
         id,
         title,
-        reviewStory(prior),
-        reviewStory(story),
+        reviewStory(prior, story),
+        reviewStory(story, prior),
       );
       if (recorded || story?.provenance === 'record')
         approvals.add(changedRows.get(id)!);
@@ -667,8 +668,12 @@ export function differences(
       continue;
     for (const target of assumption.targetRefs) {
       const storyDiff = model.stories.find(({ id }) => id === target.storyId);
-      const prior = target.stepId ? stepOf(before, target) : storyDiff?.base;
-      const next = target.stepId ? stepOf(after, target) : storyDiff?.target;
+      const prior = target.stepId
+        ? stepOf(storyDiff?.base, target.stepId)
+        : storyDiff?.base;
+      const next = target.stepId
+        ? stepOf(storyDiff?.target, target.stepId)
+        : storyDiff?.target;
       for (const id of target.ruleIds ?? []) {
         const item = changedRuleTerms.get(id);
         if (item) approvals.add(item);
@@ -719,8 +724,9 @@ export function differences(
     const target = dispute.fieldTarget;
     if (!target) continue;
     const { targetStepRef: step, fieldName } = target;
-    const prior = stepOf(before, step);
-    const next = stepOf(after, step);
+    const story = model.stories.find(({ id }) => id === step.storyId);
+    const prior = stepOf(story?.base, step.stepId);
+    const next = stepOf(story?.target, step.stepId);
     if (!prior || !next) continue;
     const workObject = (fact: typeof prior) =>
       'workObjectRef' in fact
@@ -728,6 +734,10 @@ export function differences(
         : 'objectRef' in fact
           ? fact.objectRef
           : undefined;
+    const field = (fact: typeof prior, read: typeof previousField) =>
+      'workObjectRef' in fact || 'objectRef' in fact
+        ? read(step, fieldName, fact)
+        : undefined;
     const beforeObject = workObject(prior);
     const afterObject = workObject(next);
     const beforeRule =
@@ -748,7 +758,7 @@ export function differences(
       beforeObject !== afterObject ||
       (beforeRule && changedRuleTerms.has(beforeRule.id)) ||
       (afterRule && changedRuleTerms.has(afterRule.id)) ||
-      !equalJsonData(previousField(step, fieldName), nextField(step, fieldName))
+      !equalJsonData(field(prior, previousField), field(next, nextField))
     ) {
       // A protected target can change without a diff on the story itself.
       const item = changedRows.get(dispute.id) ?? {
@@ -795,11 +805,13 @@ export function differences(
   for (const item of impact)
     if (approvals.has(item)) requiredApprovals.push(item);
   for (const id of affected) {
-    const business = before.businessStories?.find((s) => s.id === id);
-    const flow = business ?? storyOf(before, id);
+    const flow = model.stories.find((s) => s.id === id)?.base;
     if (!flow) continue;
+    const journey =
+      ('composition' in flow && flow.composition) ||
+      (flow.type === 'business_story' && flow.assembly);
     const item = {
-      ref: refs.issue(business?.assembly ? 'journey' : 'story', id),
+      ref: refs.issue(journey ? 'journey' : 'story', id),
       summary: `需重新验证 · ${flow.title}`,
     };
     impact.push(item);

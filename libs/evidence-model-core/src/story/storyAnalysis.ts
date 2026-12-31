@@ -54,7 +54,7 @@ export function resolveModelStoryTraces(
   graph: DomainGraph,
 ): FlowScenarioTrace[] {
   const flows = resolveStoryTraces(graph.document, undefined, graph);
-  const helpers = graph.document.storyLayout?.generated;
+  const helpers = graph.document.storyCatalog?.generated;
   if (!helpers?.length)
     return [...flows, ...resolveStructuralStoryTraces(graph)];
   const generated = new Set(helpers);

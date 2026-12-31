@@ -5,6 +5,7 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { migrateStoryPathParameters } from './storyPathParameters.js';
 
 it('migrates only agreed, lossless captures when a draft step has several possible routes', () => {
@@ -40,6 +41,9 @@ it('migrates only agreed, lossless captures when a draft step has several possib
     partyId: capture('party'),
   };
   step.pathParameters = original;
+  const [payment] = authoredStories(model);
+  payment!.scenes[0]!.id = 'payment-details';
+  applyStoryCatalog(model, [payment!]);
   const old = {
     contractId: 'contract',
     parentId: 'parent',
@@ -55,11 +59,15 @@ it('migrates only agreed, lossless captures when a draft step has several possib
       route('second', { ...next, sellerId: 'party' }),
     ],
   );
-  expect(step.pathParameters).toEqual({
+  const expected = {
     agreementId: original.contractId,
     parentId: original.parentId,
     ownerId: original.ownerId,
     userId: original.userId,
     partyId: original.partyId,
-  });
+  };
+  const scene = authoredStories(model)[0]!.scenes[0]!;
+  expect(scene.id).toBe('payment-details');
+  expect(scene.steps[1]).toMatchObject({ pathParameters: expected });
+  expect(model.stories[0]!.steps[1]!.pathParameters).toEqual(expected);
 });

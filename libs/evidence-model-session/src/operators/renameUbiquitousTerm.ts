@@ -7,6 +7,7 @@ import {
   StoryStepIdSchema,
   type DomainModelDocument,
 } from '@evidence/schema';
+import { readCatalog, saveCatalog } from '../mutations/authoredCatalog.js';
 import { renameEntityMutator } from '../mutations/entityMutations.js';
 import { fail, requireEntity } from '../mutations/guards.js';
 import { nonEmptyText } from '@evidence/model-core/host-inputs';
@@ -30,6 +31,7 @@ export function renameUbiquitousTerm(
   draft: DomainModelDocument,
   { target, previousLabel, label }: RenameInput,
 ) {
+  const catalog = readCatalog(draft);
   const relatedSteps = new Set<string>();
   const relatedStories = new Set<string>();
   let unambiguous = false;
@@ -43,10 +45,11 @@ export function renameUbiquitousTerm(
     );
     renameEntityMutator(draft, { entityId: entity.id, label });
   } else {
-    const step = draft.stories
-      .find(({ id }) => id === target.storyId)
-      ?.steps.find(({ id }) => id === target.stepId);
-    if (step?.activity !== previousLabel)
+    const step = catalog
+      .find((s) => s.id === target.storyId)
+      ?.scenes.flatMap((s) => s.steps)
+      .find((s) => s.id === target.stepId);
+    if (step?.kind !== 'operation' || step.activity !== previousLabel)
       fail('operator.rejected', '故事动作已被修改，请重新打开后再试。');
     if (step.activity === label) return;
   }
@@ -58,70 +61,63 @@ export function renameUbiquitousTerm(
     'gu',
   );
   const replace = (text: string) => text.replace(pattern, () => label);
-  // Identify generated scenes before changing the titles they mirror.
-  const generated = new Map<string, { title: string }[]>();
-  for (const business of draft.businessStories ?? []) {
-    if (!isGeneratedStoryComposition(draft, business)) continue;
-    for (const scene of business.scenes) {
-      if (scene.kind === 'narrative' || !scene.title.includes(previousLabel))
-        continue;
-      const scenes = generated.get(scene.storyRef);
-      if (scenes) scenes.push(scene);
-      else generated.set(scene.storyRef, [scene]);
-    }
-  }
-  function renameText(story: {
-    id: string;
-    title: string;
-    description?: string;
-  }) {
-    story.title = replace(story.title);
+  // Only generated presentations mirror the source title. Custom scene titles are authored prose.
+  const automatic = new Set(
+    (draft.businessStories ?? [])
+      .filter((s) => isGeneratedStoryComposition(draft, s))
+      .map((s) => s.id),
+  );
+  function renameText(story: (typeof catalog)[number]) {
+    const prior = story.title;
+    story.title = replace(prior);
     if (story.description) story.description = replace(story.description);
-    for (const scene of generated.get(story.id) ?? [])
-      scene.title = story.title;
+    const main = story.scenes[0];
+    if (
+      story.scenes.length === 1 &&
+      main?.id === 'main' &&
+      main.title === prior
+    )
+      main.title = story.title;
   }
-  for (const story of draft.stories) {
-    let related =
+  for (const story of catalog) {
+    let relevant =
       target.kind === 'entity' &&
-      (story.fixtures?.some(
-        ({ workObjectRef }) => workObjectRef === target.entityId,
-      ) ||
-        story.inputs?.some(({ entityRef }) => entityRef === target.entityId));
-    for (const step of story.steps) {
-      const matches =
-        target.kind === 'activity'
-          ? step.activity === previousLabel
-          : [step.actorRef, step.workObjectRef, step.targetActorRef].includes(
-              target.entityId,
-            );
-      if (matches) {
-        related = true;
-        relatedSteps.add(canonicalStepRef(story.id, step.id));
-        if (target.kind === 'activity') step.activity = label;
+      (story.fixtures?.some((f) => f.workObjectRef === target.entityId) ||
+        Object.values(story.inputs).includes(target.entityId));
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (step.kind !== 'operation') continue;
+        const matches =
+          target.kind === 'activity'
+            ? step.activity === previousLabel
+            : step.actorRef === target.entityId ||
+              step.objectRef === target.entityId ||
+              ('targetActorRef' in step &&
+                step.targetActorRef === target.entityId);
+        if (matches) {
+          relevant = true;
+          relatedSteps.add(canonicalStepRef(story.id, step.id));
+          if (target.kind === 'activity') step.activity = label;
+        }
+        if ((matches || unambiguous) && 'narration' in step && step.narration)
+          step.narration = replace(step.narration);
       }
-      if ((matches || unambiguous) && step.narration)
-        step.narration = replace(step.narration);
-    }
-    if (related) relatedStories.add(story.id);
-    if (related || unambiguous) renameText(story);
+    if (relevant) relatedStories.add(story.id);
+    if (!story.composition && (relevant || unambiguous)) renameText(story);
   }
-  for (const story of draft.domainStories ?? []) {
-    if (
-      target.kind === 'entity' &&
-      (unambiguous ||
-        story.steps.some((step) =>
-          [step.actingRoleRef, step.entityRef].includes(target.entityId),
-        ))
-    )
+  const titles = new Map(catalog.map((s) => [s.id, s.title]));
+  for (const story of catalog) {
+    if (!story.composition) continue;
+    if (unambiguous || relatedStories.has(story.composition.rootStoryRef))
       renameText(story);
+    if (automatic.has(story.id))
+      for (const scene of story.scenes) {
+        const step = scene.steps[0];
+        if (step?.kind === 'reference')
+          scene.title = titles.get(step.storyRef) ?? scene.title;
+      }
   }
-  for (const business of draft.businessStories ?? []) {
-    if (
-      business.assembly &&
-      (unambiguous || relatedStories.has(business.assembly.rootStoryRef))
-    )
-      renameText(business);
-  }
+  if (catalog.length) saveCatalog(draft, catalog);
   const related = ({
     storyId,
     stepId,

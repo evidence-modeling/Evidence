@@ -45,7 +45,7 @@ it('checks generated instances only through the owner and binds each repeated re
         {
           id: 'payments',
           title: '核对两次付款',
-          steps: ['first', 'second'].flatMap<StoryContent>((id) => [
+          steps: ['first', 'second'].flatMap((id): StoryContent[] => [
             {
               kind: 'reference',
               id,
@@ -69,7 +69,7 @@ it('checks generated instances only through the owner and binds each repeated re
       ],
     },
   ]);
-  const affected = new Set([...model.storyLayout!.generated, 'review']);
+  const affected = new Set([...model.storyCatalog!.generated, 'review']);
   expect(replayFlowsFor(model, affected)).toEqual([
     { id: 'pair', kind: 'story', title: '两次付款' },
   ]);
@@ -80,7 +80,7 @@ it('checks generated instances only through the owner and binds each repeated re
   });
   const base = { revision: 0, digest: 'abc' };
   const snapshot = createSnapshotReplay(model, base);
-  for (const helper of model.storyLayout!.generated)
+  for (const helper of model.storyCatalog!.generated)
     expect(snapshot.replay('story', helper)).toBeUndefined();
   const refs = new References();
   const ref = { ...refs.issue('story', 'pair'), kind: 'story' } as const;

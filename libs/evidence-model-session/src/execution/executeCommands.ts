@@ -280,7 +280,7 @@ export function executeCommands(
                 if (
                   more ||
                   removals ||
-                  draft.storyLayout ||
+                  draft.storyCatalog ||
                   !draft.stories.some(({ id }) => id === cmd.ref)
                 ) {
                   (removals ??= []).push({ type: 'story', id: cmd.ref });
@@ -304,7 +304,7 @@ export function executeCommands(
               }
               case 'journey':
                 if (
-                  draft.storyLayout &&
+                  draft.storyCatalog &&
                   draft.businessStories?.some(
                     (s) => s.id === cmd.ref && s.assembly,
                   )

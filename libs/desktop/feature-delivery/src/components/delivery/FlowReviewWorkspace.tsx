@@ -286,7 +286,7 @@ export function FlowReviewWorkspace({
     onSelectRoute(id, undefined, focus);
   };
   const { limitations } = analysis.preview;
-  const generated = document?.storyLayout?.generated;
+  const generated = document?.storyCatalog?.generated;
   const flows = generated?.length
     ? tree.storyFlows.filter(({ storyId }) => !generated.includes(storyId))
     : tree.storyFlows;
