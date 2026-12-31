@@ -856,24 +856,53 @@ async function run() {
     .waitFor({ state: 'attached' });
 
   const thread = editor.getByRole('region', { name: '画布 AI 对话' });
-  await editor.keyboard.press('ControlOrMeta+L');
-  await thread.waitFor();
-  assert(
+  const focused = editor.locator(':focus');
+  const focusConversation = async () => {
+    await editor.keyboard.press('ControlOrMeta+L');
+    await thread.waitFor();
     await composer
       .getByPlaceholder('继续讲，或者告诉我哪里不对…')
-      .evaluate((element) => document.activeElement === element),
-  );
+      .and(focused)
+      .waitFor();
+  };
+  await focusConversation();
   await enterEngineering(editor);
   assert.equal(await companion.getAttribute('data-state'), 'closed');
   await toggleCompanion('展开伴随图');
   await canvasTools.waitFor();
   assert.equal(await selection.getAttribute('aria-pressed'), 'true');
   assertSameCamera(await stableCamera(editor), camera);
+
+  // Escape on the node dismisses its Schema preview, not the conversation.
+  const schemaPreview = canvas.getByRole('region', {
+    name: `${contract.label}的 Schema 预览`,
+    exact: true,
+  });
   await selection.focus();
   await editor.keyboard.press('Enter');
+  await schemaPreview.waitFor();
+  await selection.and(focused).waitFor();
   await thread.waitFor();
   await editor.keyboard.press('Escape');
+  await schemaPreview.waitFor({ state: 'hidden' });
+  assert.equal(await selection.getAttribute('aria-pressed'), 'false');
+  await selection.and(focused).waitFor();
+  await thread.waitFor();
+  assertSameCamera(await stableCamera(editor), camera);
+
+  // With focus back in the composer, Escape must leave the canvas intact.
+  await editor.keyboard.press('Enter');
+  await schemaPreview.waitFor();
+  await focusConversation();
+  await editor.keyboard.press('Escape');
   await thread.waitFor({ state: 'hidden' });
+  await composer
+    .getByRole('button', { name: '展开对话', exact: true, expanded: false })
+    .and(focused)
+    .waitFor();
+  await schemaPreview.waitFor();
+  assert.equal(await selection.getAttribute('aria-pressed'), 'true');
+  assertSameCamera(await stableCamera(editor), camera);
   assert.deepEqual(await canvas.boundingBox(), canvasBounds);
   console.log(
     'Packaged workbench geometry, camera, selection and shortcuts passed',
