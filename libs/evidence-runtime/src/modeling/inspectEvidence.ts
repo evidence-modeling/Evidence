@@ -181,7 +181,8 @@ export function inspectStorySources(
   const scope = selected && new Set([selected.ref]);
   if (scope && upstream)
     for (const key of scope)
-      for (const parent of steps.get(key)!.dependencies) scope.add(parent);
+      for (const parent of steps.get(key)!.dependencies)
+        if (steps.has(parent)) scope.add(parent);
   if (!selected && flow.type === 'business_story')
     for (const scene of flow.scenes) {
       const field = `scenes.${scene.id}.text`;
@@ -196,7 +197,7 @@ export function inspectStorySources(
     }
   for (const item of steps.values()) {
     if (scope && !scope.has(item.ref)) continue;
-    const { key, step, owner, entityId, sceneId, provenance } = item;
+    const { key, step, owner, entityId, provenance } = item;
     const ref = refs.issue('source', key);
     const origin = {
       flow: flowRef,
@@ -206,7 +207,7 @@ export function inspectStorySources(
         graph.getEntity(entityId)?.category === 'role' ? 'role' : 'entity',
         entityId,
       ),
-      instancePath: [sceneId],
+      instancePath: [...item.path],
       valueSource: { kind: 'authored' as const },
     };
     const add = (field: string, value: unknown, name?: string) => {
@@ -252,9 +253,9 @@ export function inspectStorySources(
     const previous = [],
       next = [];
     for (const item of steps.values()) {
-      if (previous.length < 4 && selected.dependencies.has(item.ref))
+      if (previous.length < 4 && selected.dependencies.includes(item.ref))
         previous.push(describe(item));
-      if (next.length < 4 && item.dependencies.has(selected.ref))
+      if (next.length < 4 && item.dependencies.includes(selected.ref))
         next.push(describe(item));
     }
     focus = {
@@ -266,9 +267,9 @@ export function inspectStorySources(
           ? flowRef
           : refs.issue('story', selected.owner.id),
       storyTitle: selected.owner.title,
-      stepId: selected.step.id,
+      stepId: selected.stepId,
       actor: graph.getEntity(selected.step.actorRef)?.label,
-      instancePath: [selected.sceneId],
+      instancePath: [...selected.path],
       previous,
       next,
     };

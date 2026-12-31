@@ -451,6 +451,8 @@ export const projectStoryFacts = (
   trace: FlowScenarioTrace,
   model?: DomainModelDocument,
   includeInherited = false,
+  /** Live observations may link only to sources selected by this execution. */
+  canReference?: (step: FlowStepTrace, ref: string) => boolean,
 ): BusinessStoryProjection =>
   projectStoryFactsWithGraph(
     trace,
@@ -462,6 +464,7 @@ export const projectStoryFacts = (
       totalCount: trace.steps.length,
     },
     includeInherited,
+    canReference,
   );
 
 function projectStoryFactsWithGraph(
@@ -473,6 +476,7 @@ function projectStoryFactsWithGraph(
   examplesAt = graph && indexCounterexamples(graph),
   prefixProgress = trace.prefixProgress,
   includeInherited = false,
+  canReference?: (step: FlowStepTrace, ref: string) => boolean,
 ): BusinessStoryProjection {
   const source = trace.source ?? 'authored';
   const gapSlots = trace.gapSlots ?? [];
@@ -857,7 +861,10 @@ function projectStoryFactsWithGraph(
           ...buildStoryDocument(
             step,
             graph,
-            (ref) => referenceLabel(step, ref),
+            (ref) =>
+              !canReference || canReference(step, ref)
+                ? referenceLabel(step, ref)
+                : undefined,
             {
               actorLabel: actorName(activity),
               verb: step.activity,

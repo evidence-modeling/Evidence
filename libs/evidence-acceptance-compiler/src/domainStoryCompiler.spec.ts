@@ -393,7 +393,7 @@ it('replays each declared domain counterexample even without automatic probes', 
   expect(project).toThrow('runtime accepted the counterexample');
 });
 
-it('does not silently omit a resource rejection when the target only runs inside a scene', () => {
+it('runs a resource counterexample only in its selected scene and verifies the real rejection', () => {
   const model = createCatalogModel();
   const [publish] = authoredStories(model);
   applyStoryCatalog(model, [
@@ -432,8 +432,30 @@ it('does not silently omit a resource rejection when the target only runs inside
       inputs: { status: 'published' },
     },
   ];
+  const cases = projectAcceptanceTests(model).flows.filter(
+    (flow) => flow.counterexample,
+  );
+  expect(cases).toMatchObject([
+    {
+      parentFlowId: 'release-order',
+      counterexample: {
+        ruleRef: rule.id,
+        sourceFlowId: 'release-order',
+        sourceStepRef: 'release-order/book#new',
+      },
+    },
+  ]);
+  expect(cases[0]!.steps.at(-1)).toMatchObject({
+    status: 409,
+    inputs: { status: 'published' },
+    assertions: { '$.failedRuleRef': rule.id },
+  });
+  const { routes, openapi } = buildDelivery(model);
+  const suite = projectAcceptanceTests(model, routes, undefined, openapi);
+  validateAcceptancePlan(buildAcceptancePlan(model, suite));
+  rule.counterexamples[0]!.inputs = { status: 'draft' };
   expect(() => projectAcceptanceTests(model)).toThrow(
-    'standalone domain write',
+    'runtime accepted the counterexample',
   );
 });
 

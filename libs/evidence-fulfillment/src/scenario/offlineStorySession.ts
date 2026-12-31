@@ -17,7 +17,10 @@ import {
   indexStoryRoutes,
   selectStepRoute,
 } from '../delivery/storyRouteSelection.js';
-import { prepareAggregateRuntime } from '../runtime/aggregateRuntime.js';
+import {
+  prepareAggregateRuntime,
+  type AggregateResult,
+} from '../runtime/aggregateRuntime.js';
 import { prepareFulfillmentRuntime } from '../runtime/fulfillmentRuntime.js';
 import type {
   DispatchCommand,
@@ -80,6 +83,12 @@ export interface OfflineStoryOptions {
     command: DispatchCommand,
     runtime: FulfillmentRuntime,
     delivery: DeliverySource,
+  ) => void;
+  /** Trial a resource write on the live prefix, or on an isolated replay through
+   * an earlier scene#step (null selects only seeds). Never commit the trial. */
+  beforeDomainWrite?: (
+    context: BusinessStoryStepContext,
+    preview: (inputs?: Values, through?: string | null) => AggregateResult,
   ) => void;
   inputs?: Readonly<Record<string, RehearsalSeed>>;
   /** Additional existing records, including parents and candidates for list queries. */
@@ -186,21 +195,27 @@ export function createOfflineStorySession(
   }
   const occupied = new Set(seeds.keys());
   let serial = 0;
-  const generateId = (key: string) => {
+  const generateId = (key: string, reserve = true) => {
+    let n = serial;
     let id: string;
-    do id = `${key}-${++serial}`;
+    do id = `${key}-${++n}`;
     while (occupied.has(id));
-    occupied.add(id);
+    if (reserve) {
+      serial = n;
+      occupied.add(id);
+    }
     return id;
   };
-  const aggregate = prepareAggregateRuntime(model, { graph })(generateId);
+  const aggregate = prepareAggregateRuntime(model, { graph })((key) =>
+    generateId(key),
+  );
   const fulfillment = prepareFulfillmentRuntime(
     model,
     graph,
     routes,
   )({
     clock: () => options.asOf ?? clock,
-    idGenerator: generateId,
+    idGenerator: (key) => generateId(key),
     capabilities: options.capabilities,
     isSimulatedFact: (id) => simulated.has(id),
   });
@@ -868,11 +883,98 @@ export function createOfflineStorySession(
     return evidenceInstance(result.instance);
   }
 
+  const history = options.beforeDomainWrite
+    ? new Map<string, BusinessStoryStepContext>()
+    : undefined;
+
+  function writeResource(
+    context: BusinessStoryStepContext,
+    asOf: string,
+    effects: OfflineStepEffects,
+    override?: Values,
+  ): { values: Values; applied: AggregateResult } {
+    const { step, parent, target, uses } = context;
+    if (
+      !('entityRef' in step) ||
+      step.operation === 'read' ||
+      step.operation === 'list'
+    )
+      return fail('unsupported_write', '所选步骤不是资源写入。');
+    const type = step.entityRef;
+    const ref = step.operation === 'create' ? parent : target;
+    const address = ref ? addresses.get(get(ref).id) : [];
+    if (!address)
+      return fail('resource.missing', `缺少领域地址 '${ref?.id}'。`);
+    const previous = ref && aggregate.inspect(ref.type, address);
+    const actor =
+      actorOf(context, step.actorRef) ??
+      (!address.length || created.has(address[0]!)
+        ? (step.actorSlot ?? 'primary')
+        : undefined);
+    if (!actor)
+      return fail(
+        'actor_missing',
+        `缺少角色 '${step.actorRef}' 的具体执行者。`,
+      );
+    effects.actor = actor;
+    const { values, facts } = inputsForWrite(step, type, asOf, uses);
+    const command = {
+      operation: step.operation,
+      address,
+      entityRef: type,
+      actingRoleRef: step.actorRef,
+      actor,
+      asOf,
+      ifMatch: previous?.ok ? previous.etag : undefined,
+      values,
+      facts,
+    };
+    const preview = (inputs: Values) =>
+      aggregate.preview({
+        ...command,
+        values: { ...values, ...inputs },
+        // Aggregate preview still asks for a creation ID. Do not spend one.
+        injectedInstanceId:
+          step.operation === 'create'
+            ? generateId(graph.getEntity(type)!.key, false)
+            : undefined,
+      });
+    if (override) return { values, applied: preview(override) };
+    options.beforeDomainWrite?.(context, (inputs = {}, through) => {
+      if (through === undefined) return preview(inputs);
+      if (through !== null && !history!.has(through))
+        return fail('step_unavailable', `找不到前置步骤 '${through}'。`);
+      // Re-read facts and aggregate versions at the selected boundary. In
+      // particular, a later update to a bound instance must not leak back.
+      const trial = createOfflineStorySession(
+        model,
+        { ...options, beforeDomainWrite: undefined, beforeIssue: undefined },
+        sceneIssues,
+        simulated,
+        simulatedBusinessId,
+      );
+      trial.loadSeeds();
+      if (through !== null)
+        for (const [ref, prior] of history!) {
+          trial.handle(prior, {});
+          if (ref === through) break;
+        }
+      return trial.writeResource(context, asOf, {}, inputs).applied;
+    });
+    for (const input of Object.values(uses ?? {})) publishDomain(input);
+    const applied = aggregate.execute(command);
+    if (applied.ok && step.operation === 'create') {
+      if (!address.length) created.add(applied.id);
+      addresses.set(applied.id, [...address, applied.id]);
+    }
+    return { values, applied };
+  }
+
   function handle(
     context: BusinessStoryStepContext,
     effects: OfflineStepEffects,
   ) {
-    const { scene, step, parent, target, uses } = context;
+    const { scene, step } = context;
     const source = sceneIssues.get(`${scene.id}#${step.id}`);
     const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
     if (source && !step.asOf && !options.asOf)
@@ -899,44 +1001,12 @@ export function createOfflineStorySession(
       if ('kind' in issued) return issued;
       result = issued;
     } else {
-      const ref = step.operation === 'create' ? parent : target;
-      const address = ref ? addresses.get(get(ref).id) : [];
-      if (!address)
-        return fail('resource.missing', `缺少领域地址 '${ref?.id}'。`);
-      const previous = ref && aggregate.inspect(ref.type, address);
-      const explicitActor = actorOf(context, step.actorRef);
-      const simulatedActor =
-        !address.length || created.has(address[0]!)
-          ? (step.actorSlot ?? 'primary')
-          : undefined;
-      const actor = explicitActor ?? simulatedActor;
-      if (!actor)
-        return fail(
-          'actor_missing',
-          `缺少角色 '${step.actorRef}' 的具体执行者。`,
-        );
-      effects.actor = actor;
-      const { values, facts } = inputsForWrite(step, type, asOf, uses);
-      for (const input of Object.values(uses ?? {})) publishDomain(input);
-      const applied = aggregate.execute({
-        operation: step.operation,
-        address,
-        entityRef: type,
-        actingRoleRef: step.actorRef,
-        actor,
-        asOf,
-        ifMatch: previous?.ok ? previous.etag : undefined,
-        values,
-        facts,
-      });
+      const { values, applied } = writeResource(context, asOf, effects);
       effects.domainInputs = values;
       effects.status = applied.status;
       if (!applied.ok) return rejection(step, applied);
+          !Object.hasOwn(values, applied.field)
       if (step.operation !== 'delete') {
-        if (step.operation === 'create') {
-          if (!address.length) created.add(applied.id);
-          addresses.set(applied.id, [...address, applied.id]);
-        }
         currentWrite.set(applied.id, `${scene.id}#${step.id}`);
         result = instance(type, applied.id, applied.values);
       }
@@ -959,7 +1029,12 @@ export function createOfflineStorySession(
     graph,
     fulfillment,
     inputInstances,
-    handle,
+    writeResource,
+    handle(context: BusinessStoryStepContext, effects: OfflineStepEffects) {
+      const result = handle(context, effects);
+      history?.set(`${context.scene.id}#${context.step.id}`, context);
+      return result;
+    },
     loadSeeds: () => {
       for (const id of seeds.keys()) load(id);
     },

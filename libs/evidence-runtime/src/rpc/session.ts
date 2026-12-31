@@ -73,7 +73,7 @@ export class WorkspaceSession {
   }
 
   readStories(document: DomainModelDocument) {
-    return (this.stories ??= new StoryReader(document));
+    return (this.stories ??= new StoryReader(document, this.editor.root));
   }
 
   latestSensors(revision: number) {

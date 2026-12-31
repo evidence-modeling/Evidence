@@ -6,8 +6,15 @@ import {
   storyCatalog,
   storySources,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
-import { buildDeterministicWhatIfTriggers } from '@evidence/fulfillment';
+import {
+  catalogIds,
+  createCatalogModel,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
+import {
+  buildDeterministicWhatIfTriggers,
+  createWhatIfScenario,
+} from '@evidence/fulfillment';
 import { StoryReader } from './storyService.js';
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
@@ -87,8 +94,28 @@ it('simulates the selected invocation without promoting its private override to 
     'FLOW_NOT_FOUND',
   );
   const step = 'second#request';
+  const reader = new StoryReader(model, root);
+  const target = reader.scenario('pair', step);
+  const branch = createWhatIfScenario(
+    reader.index.graph,
+    target.flow,
+    target.step,
+  );
+  const replay = (ref: string, paid: number) =>
+    branch.apply({
+      replay: {
+        stepRef: ref,
+        through: ref,
+        values: { paid_minor_units: paid },
+      },
+    });
+  expect(() => replay('first#confirm', 200)).toThrow('must follow');
+  expect(replay('second#confirm', 200).requestState).toBe('completed');
+  expect(replay('second#confirm', 199).requestState).toBe('open');
   const { triggers } = simulateStory(root, model, 'pair', step);
-  expect(triggers).toMatchObject([{ id: 'missing_evidence', stepRef: step }]);
+  expect(triggers).toContainEqual(
+    expect.objectContaining({ id: 'missing_evidence', stepRef: step }),
+  );
   const { evaluation } = simulateSourceStory(
     root,
     model,
@@ -113,6 +140,68 @@ it('simulates the selected invocation without promoting its private override to 
   });
 });
 
+it('replays a confirmation with its bound resource created after the request, without leaking the trial', () => {
+  const model = createRehearsablePaymentModel();
+  const catalog = createCatalogModel();
+  model.entities.push(...catalog.entities);
+  model.relationships.push(...catalog.relationships);
+  const [publish] = storyCatalog(storySources(catalog));
+  const [payment] = storyCatalog(storySources(model));
+  const [sign, request, confirm] = payment!.scenes[0]!.steps;
+  if (confirm?.kind !== 'operation') throw Error('Expected a confirmation');
+  model.relationships.push({
+    type: 'relationship',
+    kind: 'references',
+    id: 'confirmation-account',
+    label: '账户',
+    sourceRef: confirm.objectRef,
+    targetRef: catalogIds.publisher,
+  });
+  applyStoryCatalog(model, [
+    publish!,
+    {
+      type: 'story',
+      id: 'mixed',
+      title: '付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '确认',
+          steps: [
+            sign!,
+            request!,
+            {
+              kind: 'reference',
+              id: 'account',
+              storyRef: 'publish',
+              bindings: {},
+            },
+            { ...confirm, uses: { account: 'account#release' } },
+          ],
+        },
+      ],
+    },
+  ]);
+  const reader = new StoryReader(model);
+  const { flow, step } = reader.scenario('mixed', 'request#request');
+  const scenario = createWhatIfScenario(reader.index.graph, flow, step);
+  const replay = (paid: number) =>
+    scenario.apply({
+      replay: {
+        through: 'confirm#confirm',
+        stepRef: 'confirm#confirm',
+        values: { paid_minor_units: paid },
+      },
+    });
+  expect(replay(200)).toMatchObject({
+    requestState: 'completed',
+    attempts: [{ ok: true }],
+  });
+  expect(replay(199).requestState).toBe('open');
+  expect(scenario.apply().requestState).toBe('open');
+});
+
 it('matches full projections for authored, journey and structural step details', async () => {
   const { document } = await readWorkspaceSnapshot(root);
   for (const model of [
@@ -131,10 +220,15 @@ it('matches full projections for authored, journey and structural step details',
     const reader = new StoryReader(model);
     for (const flow of flows) {
       for (const step of flow.steps) {
-        expect(reader.step(flow.flowId, step.ref)).toEqual({
-          preview: previewJourneyStep(model, flow, step),
-          triggers: buildDeterministicWhatIfTriggers(graph, flow, step),
-        });
+        const detail = reader.step(flow.flowId, step.ref);
+        expect(detail.preview).toEqual(previewJourneyStep(model, flow, step));
+        expect(
+          detail.triggers.filter((t) => t.category !== 'missing_evidence'),
+        ).toEqual(buildDeterministicWhatIfTriggers(graph, flow, step));
+        if (flow.source === 'structural')
+          expect(
+            detail.triggers.some((t) => t.category === 'missing_evidence'),
+          ).toBe(false);
       }
     }
     expect(() => reader.step(first.flowId, 'missing')).toThrow(

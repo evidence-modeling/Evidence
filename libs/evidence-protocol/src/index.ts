@@ -198,7 +198,13 @@ export const parameters = {
     through: occurrenceRef.optional(),
     omit: omittedSteps,
   }),
-  'story.simulate': z.strictObject({ ...flow, changes: jsonObject }),
+  'story.simulate': z.strictObject({
+    ...flow,
+    changes: z.strictObject({
+      stepRef: occurrenceRef,
+      triggerId: id.optional(),
+    }),
+  }),
   'story.counterexamples': z.strictObject(query),
   'story.saveCounterexample': z.strictObject({
     ...flow,

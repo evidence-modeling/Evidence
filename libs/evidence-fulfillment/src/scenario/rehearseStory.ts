@@ -3,8 +3,6 @@ import {
   executeSystemStorySceneSync,
   simulationRefs,
   storyExecutionPlan,
-  storyExecutionPlans,
-  storyExecutionSteps,
   storySources,
   StorySourceProjectionError,
   type StoryExecutionPlan,
@@ -28,10 +26,7 @@ import {
   type OfflineStepEffects,
   type OfflineStoryOptions,
 } from './offlineStorySession.js';
-import {
-  evaluateGraphScenario,
-  resolveGraphScenario,
-} from './graphScenario.js';
+import { evaluateGraphScenario } from './graphScenario.js';
 
 export type StoryRehearsalKind = 'business' | 'domain' | 'fulfillment';
 export interface StoryRehearsalOptions extends OfflineStoryOptions {
@@ -106,16 +101,13 @@ export function rehearseStory(
     result.gaps.push({ code: 'story_unavailable', message: error.message });
     return result;
   }
-  let plan = storyExecutionPlan(model, storyId, set);
-  if (kind && plan?.source.type !== `${kind}_story`) {
-    const matches = storyExecutionPlans(model, set).filter(
-      (candidate) =>
-        candidate.storyId === storyId &&
-        candidate.source.type === `${kind}_story`,
-    );
-    plan = matches.length === 1 ? matches[0] : undefined;
-  }
-  return rehearsePlan(model, options, set, plan);
+  const plan = storyExecutionPlan(model, storyId, set);
+  return rehearsePlan(
+    model,
+    options,
+    set,
+    kind && plan?.source.type !== `${kind}_story` ? undefined : plan,
+  );
 }
 
 export function rehearsePlan(
@@ -167,6 +159,7 @@ export function rehearsePlan(
       !options.onPrepared &&
       !options.onStep &&
       !options.beforeIssue &&
+      !options.beforeDomainWrite &&
       !options.canRead &&
       !options.actorForStep &&
       !options.useActorSlots
@@ -195,7 +188,7 @@ export function rehearsePlan(
         selected = { ...source, scenes, inputs };
       }
     }
-    const available = materializeOfflineStory(model, set, selected, options);
+    const available = materializeOfflineStory(execution, selected, options);
     const { story } = available;
     // Host hooks require the offline session. Translate graph identities only at
     // the planner boundary; never select a repeated provider by its bare ID.
@@ -203,7 +196,7 @@ export function rehearsePlan(
     let reached = false;
     let skipped = 0;
     const localOmissions = graph && omit ? new Set<string>() : omit;
-    for (const occurrence of storyExecutionSteps(story, available.set)) {
+    for (const occurrence of available.rows) {
       const { sceneId, step, ref } = occurrence;
       let identity = ref;
       if (graphLocations) {
@@ -214,7 +207,11 @@ export function rehearsePlan(
         graphLocations.set(ref, location);
         identity = canonicalStepRef(location.sceneId, location.stepId);
       }
-      if (omit?.has(identity) && step.operation === 'issue') {
+      if (
+        omit?.has(identity) &&
+        'operation' in step &&
+        step.operation === 'issue'
+      ) {
         skipped++;
         if (graph) localOmissions!.add(ref);
       }
@@ -490,7 +487,7 @@ function graphReplay(
       }
     }
   }
-  const lineage = resolveGraphScenario(model, plan);
+  const lineage = plan.graph!;
   let { steps } = lineage;
   if (through !== undefined) {
     const boundary = steps.findIndex((step) => step.ref === through);

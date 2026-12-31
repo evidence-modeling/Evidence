@@ -47,6 +47,104 @@ it('keeps both caller identities on a route shared by two calls to the same stor
   ]);
 });
 
+it('keeps nested local, canonical and input-based HTTP targets in the selected invocation', () => {
+  const model = createCatalogModel({
+    publisher: [{ operation: 'read', scope: 'public' }],
+  });
+  const [source] = authoredStories(model);
+  const { publisher, ops } = catalogIds;
+  const release = source!.scenes[0]!.steps[2]!;
+  if (!('targetRef' in release)) throw Error('missing release');
+  release.targetRef = 'publish#new';
+  const reference = (
+    id: string,
+    storyRef: string,
+    bindings: Record<string, string> = {},
+  ) => ({ kind: 'reference' as const, id, storyRef, bindings });
+  applyStoryCatalog(model, [
+    source!,
+    {
+      type: 'story',
+      id: 'lookup',
+      title: '查看',
+      inputs: { item: publisher },
+      scenes: [
+        {
+          id: 'main',
+          title: '查看',
+          steps: [
+            {
+              id: 'detail',
+              kind: 'operation',
+              operation: { action: 'read', cardinality: 'one' },
+              actorRef: ops,
+              objectRef: publisher,
+              activity: '查看',
+              targetRef: 'input.item',
+              scope: 'public',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'wrap',
+      title: '发布并查看',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
+        {
+          id: 'main',
+          title: '流程',
+          steps: [
+            reference('write', 'publish'),
+            reference('show', 'lookup', { item: 'write#new' }),
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'twice',
+      title: '重复发布',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
+        {
+          id: 'main',
+          title: '两次',
+          steps: [reference('first', 'wrap'), reference('second', 'wrap')],
+        },
+      ],
+    },
+  ]);
+  const { effectiveRoutes, diagnostics } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(diagnostics).toEqual([]);
+  const actual = effectiveRoutes
+    .flatMap((r) => r.operationUses ?? [])
+    .filter((u) => u.businessStoryId === 'twice');
+  for (const call of ['first', 'second']) {
+    const targetRef = `twice/${call}.write#new`;
+    expect(actual.filter((u) => u.sceneId === `${call}.show`)).toMatchObject([
+      { stepId: 'detail', targetRef },
+    ]);
+    expect(
+      actual.filter(
+        (u) => u.sceneId === `${call}.write` && u.stepId === 'release',
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ origin: 'explicit', targetRef }),
+        expect.objectContaining({ dependency: 'strong-etag', targetRef }),
+      ]),
+    );
+  }
+});
+
 it('only publishes actions of living stories and never suggests dormant resources', () => {
   const model = createAcceptanceModel();
   const candidates = buildDeliveryRoutes(model);

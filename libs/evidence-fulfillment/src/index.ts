@@ -57,6 +57,7 @@ export {
   readResponsePath,
 } from './scenario/responsePath.js';
 export * from './scenario/capabilityExamples.js';
+export { evaluateGraphScenario } from './scenario/graphScenario.js';
 export {
   evaluateScenario,
   type ScenarioEvaluation,

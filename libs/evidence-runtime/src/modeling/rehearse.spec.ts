@@ -3,8 +3,15 @@ import {
   applyStorySources,
   storyCatalog,
   storySources,
+  strictValidateDomainModel,
+  upsertStoryComposition,
 } from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  catalogIds,
+  createCatalogModel,
+  createFinanceReplayFixture,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import type { StoryContent, StorySet } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { inspect, References } from './inspect.js';
@@ -111,6 +118,264 @@ it('checks generated instances only through the owner and binds each repeated re
         expect.objectContaining({ value: { bill: 'second#request' } }),
       ]),
     },
+  });
+});
+
+function paymentWithCatalog() {
+  const model = createRehearsablePaymentModel();
+  const catalog = createCatalogModel();
+  model.entities.push(...catalog.entities);
+  model.rules.push(...catalog.rules);
+  model.relationships.push(...catalog.relationships);
+  model.manifest.entryContextRefs.push(catalogIds.context);
+  model.domainStories = catalog.domainStories;
+  return model;
+}
+
+it('follows only the selected nested resource binding when replaying and inspecting repeated receipts', async () => {
+  const model = paymentWithCatalog();
+  const set = storySources(model);
+  const publish = set.domainStories[0]!;
+  publish.steps = publish.steps.slice(0, 1);
+  const contract = set.fulfillmentStories[0]!;
+  const sign = contract.steps[0]!;
+  if (sign.operation !== 'issue') throw Error('Expected signature');
+  contract.inputs = { subject: catalogIds.publisher };
+  contract.steps = [
+    { ...sign, uses: { publisher: 'input.subject' } },
+    {
+      id: 'lookup',
+      actorRef: sign.actorRef,
+      activity: '核对合同',
+      operation: 'read',
+      evidenceRef: sign.evidenceRef,
+      targetRef: sign.id,
+      scope: 'public',
+    },
+  ];
+  applyStoryCatalog(model, [
+    ...storyCatalog(set),
+    {
+      type: 'story',
+      id: 'cycle',
+      title: '签订出版合同',
+      inputs: {},
+      scenes: [
+        {
+          id: 'submit',
+          title: '申请',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'book',
+              storyRef: publish.id,
+              bindings: {},
+            },
+            {
+              kind: 'reference',
+              id: 'review',
+              storyRef: contract.id,
+              bindings: { subject: 'book#new' },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'batch',
+      title: '两次申请',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
+        {
+          id: 'requests',
+          title: '两次申请',
+          steps: ['first', 'second'].map((id) => ({
+            kind: 'reference' as const,
+            id,
+            storyRef: 'cycle',
+            bindings: {},
+            overrides: {
+              steps: { sign: { values: { id: `${id}-contract` } } },
+            },
+          })),
+        },
+      ],
+    },
+  ]);
+  expect(strictValidateDomainModel(model).issues).toEqual([]);
+  const base = { revision: 0, digest: 'batch' };
+  const refs = new References();
+  const ref = { ...refs.issue('story', 'batch'), kind: 'story' } as const;
+  const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
+  expect(replay).toMatchObject({ passed: true, compiledCount: 6 });
+  if (!('mode' in replay) || replay.mode !== 'replay')
+    throw Error('Expected replay');
+  const steps = replay.data.steps;
+  const first = steps[2]!;
+  const second = steps[5]!;
+  expect(first.read?.target).toBe('first-contract');
+  expect(second.read?.target).toBe('second-contract');
+  const ambiguous = refs.issue('step', 'batch/review#sign');
+  expect(
+    rehearse(
+      model,
+      { base, mode: 'replay', ref: { ...ambiguous, kind: 'step' } },
+      refs,
+    ),
+  ).toMatchObject({ status: 'denied' });
+  expect(
+    await inspect(
+      '',
+      model,
+      base,
+      { contexts: 'all', createContexts: false },
+      refs,
+      { view: 'sources', ref: second.ref, fields: ['activity'], limit: 10 },
+      new Map(),
+    ),
+  ).toMatchObject({
+    data: {
+      focus: {
+        instancePath: ['second', 'review'],
+        previous: [{ ref: steps[4]!.ref }],
+      },
+      items: steps.slice(3).map(({ ref: step }) => ({ origin: { step } })),
+    },
+  });
+  const change = {
+    kind: 'missing_evidence',
+    ref: { ...steps[4]!.ref, kind: 'step' },
+  } as const;
+  const omitSecond = (through: typeof first) =>
+    rehearse(
+      model,
+      {
+        mode: 'what_if',
+        base,
+        ref: { ...through.ref, kind: 'step' },
+        changes: [change],
+      },
+      refs,
+    );
+  expect(omitSecond(first)).toMatchObject({ status: 'denied' });
+  expect(omitSecond(second)).toMatchObject({
+    passed: false,
+    compiledCount: 4,
+    gaps: expect.arrayContaining([
+      expect.objectContaining({ code: 'missing_evidence', ref: steps[4]!.ref }),
+    ]),
+  });
+});
+
+it('replays an inherited issue from a mixed fork and keeps its original template identity', async () => {
+  const { model, handoff } = createFinanceReplayFixture('installments');
+  const slot = model.entities.find(
+    ({ key }) => key === 'role.finance-handoff',
+  )!;
+  model.entities = model.entities.filter(({ id }) => id !== slot.id);
+  model.relationships = model.relationships.filter(
+    ({ targetRef }) => targetRef !== slot.id,
+  );
+  const set = storySources(model);
+  const fork = set.fulfillmentStories.find(({ id }) => id === 'remainder')!;
+  fork.steps.push({
+    id: 'review',
+    operation: 'read',
+    activity: '检查交接',
+    actorRef: handoff.actorRef,
+    evidenceRef: handoff.workObjectRef,
+    targetRef: handoff.id,
+    scope: 'public',
+  });
+  applyStorySources(model, set);
+  expect(strictValidateDomainModel(model).issues).toEqual([]);
+  const base = { revision: 0, digest: 'mixed-fork' };
+  const refs = new References();
+  const ref = { ...refs.issue('story', fork.id), kind: 'story' } as const;
+  const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
+  expect(replay).toMatchObject({ passed: true, compiledCount: 6 });
+  if (!('mode' in replay) || replay.mode !== 'replay')
+    throw Error('Expected replay');
+  const request = replay.data.steps[1]!.ref;
+  expect(
+    rehearse(
+      model,
+      { base, mode: 'replay', ref: { ...request, kind: 'step' } },
+      refs,
+    ),
+  ).toMatchObject({
+    passed: true,
+    totalCount: 2,
+    sources: [
+      { value: { id: 'order-one' } },
+      { ref: request, value: { id: 'payment-one' } },
+    ],
+  });
+  expect(
+    await inspect(
+      '',
+      model,
+      base,
+      { contexts: 'all', createContexts: false },
+      refs,
+      { view: 'sources', ref: request, fields: ['activity'], limit: 10 },
+      new Map(),
+    ),
+  ).toMatchObject({
+    data: {
+      focus: {
+        story: refs.issue('story', 'payment'),
+        stepId: 'request',
+        previous: [{ ref: replay.data.steps[0]!.ref }],
+      },
+    },
+  });
+});
+
+it('keeps graph prerequisites in the journey and permits an exact prefix ending in a resource step', () => {
+  const model = paymentWithCatalog();
+  upsertStoryComposition(model, {
+    type: 'journey',
+    id: 'purchase',
+    title: '出版后付款',
+    prerequisites: ['publish'],
+    rootStoryId: 'payment',
+    roleBindings: [],
+    prerequisiteBindings: [],
+  });
+  const base = { revision: 0, digest: 'purchase' };
+  const refs = new References();
+  const ref = {
+    ...refs.issue('journey', 'purchase'),
+    kind: 'journey',
+  } as const;
+  const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
+  expect(replay).toMatchObject({
+    passed: true,
+    compiledCount: 6,
+    totalCount: 6,
+  });
+  if (!('mode' in replay) || replay.mode !== 'replay')
+    throw Error('Expected journey');
+  const first = replay.data.steps[0]!.ref;
+  expect(replay.sources).toContainEqual(
+    expect.objectContaining({
+      ref: first,
+      value: expect.objectContaining({ status: 'draft' }),
+    }),
+  );
+  expect(
+    rehearse(
+      model,
+      { base, mode: 'replay', ref: { ...first, kind: 'step' } },
+      refs,
+    ),
+  ).toMatchObject({
+    passed: true,
+    totalCount: 1,
+    sources: [{ ref: first, value: { status: 'draft' } }],
   });
 });
 

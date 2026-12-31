@@ -7,7 +7,7 @@ import {
 } from '@evidence/api/delivery';
 import { isProblemCode, problemTypeUri } from '@evidence/delivery-contracts';
 import {
-  rehearseStory,
+  rehearsePlan,
   type RehearsalSeed,
   type StoryRehearsalOptions,
 } from '@evidence/fulfillment';
@@ -15,6 +15,7 @@ import {
   aggregateTree,
   type BusinessStoryInstance,
   type BusinessStoryStepContext,
+  type StoryExecutionPlan,
 } from '@evidence/model-core';
 import type { DomainModelDocument, StorySet } from '@evidence/schema';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
@@ -102,6 +103,13 @@ function missingInputs(
   const items = scenes.flatMap(({ id, story }) =>
     story.steps.map((step) => ({ id, step })),
   );
+  const frontier =
+    gap.sceneId === undefined
+      ? 0
+      : items.findIndex(
+          ({ id, step }) => id === gap.sceneId && step.id === gap.stepId,
+        );
+  if (frontier < 0) return compilerFail(story.id, gap.message);
   return {
     storyId: story.id,
     ...(story.type !== 'business_story' && { template: true }),
@@ -112,6 +120,7 @@ function missingInputs(
     frontierCategory: 'example',
     frontierStepId: items[0]!.step.id,
     frontierStepSequence: 1,
+    frontierStepId: items[frontier]!.step.id,
     steps: items.map(({ id, step }, index) => ({
       stepKey: `${id}#${step.id}`,
       stepId: step.id,
@@ -130,6 +139,9 @@ function missingInputs(
               message,
             },
           ],
+                stepId: step.id,
+                entityId:
+                  'entityRef' in step ? step.entityRef : step.evidenceRef,
     })),
   };
 }
@@ -170,7 +182,7 @@ function observedAssertions(
 /** Reuse the same isolated aggregate store and fulfillment ledger as rehearsal.
  * Instance IDs select earlier occurrences, never the last occurrence of a type. */
 export function compileSceneFlow(
-  source: Source,
+  plan: StoryExecutionPlan,
   {
     model,
     set,
@@ -191,6 +203,10 @@ export function compileSceneFlow(
   readiness?: StoryReadinessReport;
   denials?: AcceptanceFlow[];
 } {
+  const { source, rows } = plan;
+  if (plan.diagnostics.length)
+    return compilerFail(source.id, plan.diagnostics[0]!.message);
+  let position = 0;
   const business = source.type === 'business_story';
   const steps: AcceptanceStep[] = [];
   const cases = new Map<string, StoryCase>();
@@ -210,12 +226,22 @@ export function compileSceneFlow(
   };
   const byRef = new Map<string, AcceptanceStep>();
   const byInstance = new Map<string, Producer>();
-  const probes = sceneRules.length
-    ? sceneCounterexamples(sceneRules, steps, lineage, byInstance, capture)
-    : undefined;
   const versions = new Map<string, string>();
   const roots = new Map<string, string>();
   const parents = new Map<string, string>();
+  const probes = sceneRules.length
+    ? sceneCounterexamples(
+        plan,
+        sceneRules,
+        steps,
+        lineage,
+        byInstance,
+        capture,
+        roots,
+        parents,
+        operationOf,
+      )
+    : undefined;
   const owners = new Map<string, string>();
   const pollRequirements = new Map<string, HypermediaRequirements>();
   const denied = new Map<AcceptanceStep, readonly string[]>();
@@ -223,8 +249,15 @@ export function compileSceneFlow(
   let discovery:
     | { discovered?: AcceptanceStep['navigation']; hasReader: boolean }
     | undefined;
-  const refOf = ({ scene, step }: BusinessStoryStepContext) =>
-    business ? `${source.id}/${scene.id}#${step.id}` : `${scene.id}#${step.id}`;
+  const refOf = ({ scene, step }: BusinessStoryStepContext) => {
+    const row = rows[position];
+    if (row?.ref !== `${scene.id}#${step.id}`)
+      return compilerFail(
+        source.id,
+        `Unexpected story occurrence '${scene.id}#${step.id}'`,
+      );
+    return business ? row.instanceId : row.ref;
+  };
   let templates: ReadonlyMap<string, string>;
   const onPrepared: StoryRehearsalOptions['onPrepared'] = (
     supplied,
@@ -330,11 +363,11 @@ export function compileSceneFlow(
         ? [item]
         : [];
     });
-    const { step, scene } = context;
+    const { step } = context;
     const origin: AcceptanceStepOrigin = {
       kind: 'story',
-      storyId: templates.get(scene.story.id) ?? scene.story.id,
-      stepRef: step.id,
+      storyId: rows[position]!.storyId,
+      stepRef: rows[position]!.stepId,
       ...(business && { journeyId: source.id }),
     };
     discovery = navigation.discoverAction(
@@ -356,20 +389,12 @@ export function compileSceneFlow(
       origin,
       byRef,
     );
-    probes?.probe(
-      ref,
-      origin.storyId,
-      context,
-      command,
-      runtime,
-      delivery,
-      route,
-    );
+    probes?.probe(ref, context, command, runtime, delivery, route);
   };
   const onStep: Observer = (context, result, observation) => {
     const { step, target, parent, uses, entitlement, pathParameters, basedOn } =
       context;
-    const { effects, issue, storyId } = observation;
+    const { effects, issue } = observation;
     const { command } = effects;
     const ref = refOf(context);
     const query = step.operation === 'read' || step.operation === 'list';
@@ -458,8 +483,8 @@ export function compileSceneFlow(
     const author = issue?.step;
     const provenance: AcceptanceStepOrigin = {
       kind: query ? 'read' : domain ? 'aggregate' : 'story',
-      storyId: author?.storyId ?? storyId,
-      stepRef: author?.id ?? step.id,
+      storyId: rows[position]!.storyId,
+      stepRef: rows[position]!.stepId,
       ...(author && {
         sourceKind: author.origin,
         callStack: author.callStack,
@@ -632,21 +657,22 @@ export function compileSceneFlow(
         );
       }
     }
-    probes?.checkpoint(observation.runtime, item);
+    probes?.checkpoint(
+      observation.runtime,
+      item,
+      strong && status < 300 ? (rootId ?? instance?.id) : undefined,
+    );
+    position++;
     discovery = undefined;
   };
-  const replay = rehearseStory(
+  const replay = rehearsePlan(
     model,
     {
       storyId: source.id,
-      kind: business
-        ? 'business'
-        : source.type === 'domain_story'
-          ? 'domain'
-          : 'fulfillment',
       inputs,
       onPrepared,
       beforeIssue,
+      beforeDomainWrite: probes?.beforeDomainWrite,
       onStep,
       authorizeEntitlement,
       useActorSlots: true,
@@ -660,16 +686,23 @@ export function compileSceneFlow(
       },
     },
     set,
+    plan,
   );
   if (!replay.passed) {
     const gap = replay.gaps[0]!;
     if (gap.code === 'input_missing')
       return { readiness: missingInputs(source, set, gap.message) };
+      return { readiness: missingInputs(source, set, gap) };
     return compilerFail(
       [source.id, gap.sceneId, gap.stepId].filter(Boolean).join('#'),
       gap.message,
     );
   }
+  if (
+    position !== rows.length ||
+    (probes && probes.results.length !== sceneRules.length)
+  )
+    return compilerFail(source.id, 'Incomplete story or counterexample replay');
   flow.primaryContextRef = steps[0]!.contextRef;
   compileStoryPolling(
     steps,
@@ -705,6 +738,7 @@ export function compileSceneFlow(
         exampleRef: undefined,
         requiresLocation: undefined,
         generatedId: undefined,
+        singletonLocation: undefined,
         asyncPoll: undefined,
         ...patch,
       },

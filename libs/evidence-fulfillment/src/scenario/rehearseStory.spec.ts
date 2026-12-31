@@ -229,6 +229,46 @@ const createFixture = () => {
 };
 
 describe('offline rehearsal', () => {
+  it('previews nested writes at exact earlier versions without consuming live IDs or committing a trial', () => {
+    const model = createCatalogModel();
+    const set = storySources(model);
+    set.businessStories.push({
+      type: 'business_story',
+      id: 'editions',
+      title: '分别出版',
+      inputs: {},
+      provenance: 'record',
+      scenes: ['first', 'second'].map((id) => ({
+        id,
+        kind: 'domain' as const,
+        sectionId: id,
+        title: id,
+        storyRef: 'publish',
+        bindings: {},
+      })),
+    });
+    applyStorySources(model, set);
+    const options = { storyId: 'editions', useActorSlots: true };
+    const observed: unknown[] = [];
+    const trial = rehearseStory(model, {
+      ...options,
+      beforeDomainWrite({ scene, step }, preview) {
+        if (scene.id !== 'second') return;
+        if (step.id === 'new') observed.push(preview({ status: 'published' }));
+        if (step.id === 'release') {
+          observed.push(preview({}, 'second#new'));
+          observed.push(preview());
+        }
+      },
+    });
+    expect(trial.passed).toBe(true);
+    expect(trial).toEqual(rehearseStory(model, options));
+    expect(observed).toMatchObject([
+      { ok: false, failedRuleRef: 'has-content' },
+      { ok: false, failedRuleRef: 'has-content' },
+      { ok: true, values: { status: 'published' }, version: 3 },
+    ]);
+  });
   it('limits graph replay to the exact inherited ref, including omission and unknown selections', () => {
     const { model } = createFinanceReplayFixture('installments');
     const options = { storyId: 'remainder', through: 'payment#request' };
@@ -268,6 +308,22 @@ describe('offline rehearsal', () => {
     expect(rehearseStory(model, { storyId: 'unknown' })).toMatchObject({
       status: 'incomplete',
       observation: 'simulation',
+      gaps: [{ code: 'story_unavailable' }],
+    });
+  });
+
+  it('does not use a kind hint to resolve a duplicate root ID', () => {
+    const model = createRehearsablePaymentModel();
+    const set = storySources(model);
+    set.domainStories.push({
+      ...storySources(createCatalogModel()).domainStories[0]!,
+      id: 'payment',
+    });
+    expect(
+      rehearseStory(model, { storyId: 'payment', kind: 'fulfillment' }, set),
+    ).toMatchObject({
+      passed: false,
+      results: [],
       gaps: [{ code: 'story_unavailable' }],
     });
   });

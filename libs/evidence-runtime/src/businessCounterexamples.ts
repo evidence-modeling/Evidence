@@ -7,7 +7,6 @@ import {
 } from '@evidence/fulfillment';
 import {
   storyExecutionPlan,
-  storyExecutionSteps,
   storySources,
   whatIfRulesForStep,
 } from '@evidence/model-core';
@@ -53,19 +52,15 @@ function omissionTrial(
   flowId: string,
   refs: string[],
 ) {
-  const { graph, flows } = reader.index;
+  const { graph } = reader.index;
   const model = graph.document;
   const set = storySources(model);
   const plan = storyExecutionPlan(model, flowId, set);
   if (!plan?.authored) throw Error('FLOW_NOT_FOUND');
   const entities = new Map<string, string>();
-  if (plan.route === 'graph') {
-    const flow = flows.find((candidate) => candidate.flowId === flowId);
-    for (const step of flow?.steps ?? []) entities.set(step.ref, step.entityId);
-  } else {
-    for (const { ref, step } of storyExecutionSteps(plan.source, set))
-      if (step.operation === 'issue') entities.set(ref, step.evidenceRef);
-  }
+  for (const { ref, step, entityRef } of plan.rows)
+    if ('workObjectRef' in step || step.operation === 'issue')
+      entities.set(ref, entityRef);
   const omit = refs.map((stepRef) => {
     const entityRef = entities.get(stepRef);
     if (!entityRef) throw Error('STEP_NOT_FOUND');
@@ -129,7 +124,11 @@ export async function saveBusinessCounterexample(
   const trigger = reader
     .step(flowId, stepRef)
     .triggers.find(({ id }) => id === triggerId);
-  if (!trigger || trigger.mode === 'structural')
+  if (
+    !trigger ||
+    trigger.category === 'missing_evidence' ||
+    trigger.mode === 'structural'
+  )
     throw Error('EXECUTABLE_HYPOTHESIS_REQUIRED');
   if (
     expected.kind === 'rule' &&

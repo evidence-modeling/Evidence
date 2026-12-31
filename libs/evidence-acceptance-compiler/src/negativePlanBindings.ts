@@ -54,7 +54,19 @@ export function matchesNegativeExecution(
     discovery.provenance.purpose === 'discovery' &&
     discovery.route.method === 'GET' &&
     discovery.actingRoleRef === step.actingRoleRef &&
-    (rule === 'auth.forbidden_role' || rule === 'auth.foreign_instance')
+    (rule === 'auth.forbidden_role' ||
+      rule === 'auth.foreign_instance' ||
+      // A seeded aggregate can lack a preceding write. Its rejection needs a
+      // branch-local GET for the current validator, not the author's action.
+      (flow.counterexample &&
+        step.provenance.kind === 'aggregate' &&
+        discovery.stepKind === 'aggregate_read' &&
+        sameAuthor(discovery.provenance, step.provenance) &&
+        step.ifMatchFrom === discovery.occurrenceId &&
+        step.dependencies.includes(discovery.occurrenceId) &&
+        Object.entries(discovery.parameters).every(
+          ([key, value]) => step.parameters[key] === value,
+        )))
   )
     end--;
   const authoredDiscovery = sourceFlow.steps[sourceIndex - 1];

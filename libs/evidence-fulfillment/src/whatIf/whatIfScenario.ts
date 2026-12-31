@@ -13,12 +13,16 @@ import {
   type FlowStepTrace,
   type ResolvedStoryFixture,
   type ResolvedStoryStep,
+  type StoryExecutionPlan,
   whatIfRulesForStep,
 } from '@evidence/model-core';
 import { fieldFor } from '../delivery/fieldOrigin.js';
-import type { DispatchResult } from '../runtime/types.js';
-import { resolveGraphScenario } from '../scenario/graphScenario.js';
-import { createStoryReplay, exampleInputs } from '../scenario/storyReplay.js';
+import type { DispatchResult, FulfillmentRuntime } from '../runtime/types.js';
+import {
+  createStoryReplay,
+  exampleInputs,
+  type StoryReplay,
+} from '../scenario/storyReplay.js';
 
 export interface WhatIfExpectedItem {
   readonly id: string;
@@ -103,13 +107,27 @@ export interface WhatIfCompletionGap {
 }
 
 export type WhatIfTraceInput = Pick<FlowScenarioTrace, 'steps' | 'fixtures'> &
-  Partial<Pick<FlowScenarioTrace, 'flowId' | 'source'>>;
+  Partial<Pick<FlowScenarioTrace, 'flowId' | 'source'>> & {
+    readonly plan?: StoryExecutionPlan;
+    /** A live, isolated prefix. Never reconstruct bound inputs from a sibling trace. */
+    readonly scene?: {
+      readonly ref: string;
+      fork(through?: string): {
+        runtime: FulfillmentRuntime;
+        instances: ReadonlyMap<string, string>;
+        dispatch(
+          step: FlowStepTrace,
+          overrides?: Readonly<Record<string, unknown>>,
+        ): DispatchResult;
+      };
+    };
+  };
 
 /** Structural and detached trials have no stored story to select. */
 export function graphWhatIfPlan(graph: DomainGraph, trace: WhatIfTraceInput) {
   if (!trace.flowId || trace.source === 'structural') return;
-  const plan = storyExecutionPlan(graph.document, trace.flowId);
-  if (plan?.route !== 'graph')
+  const plan = trace.plan ?? storyExecutionPlan(graph.document, trace.flowId);
+  if (plan?.storyId !== trace.flowId || plan.route !== 'graph')
     throw new Error('This story requires scene-based simulation.');
   return plan;
 }
@@ -174,8 +192,9 @@ export function createWhatIfScenario(
   current: FlowStepTrace,
   rules = whatIfRulesForStep(graph, current.entityId),
 ) {
-  const { document: model } = graph;
-  const plan = graphWhatIfPlan(graph, trace);
+  const { scene } = trace;
+  if (scene && scene.ref !== current.ref) throw Error('STEP_NOT_FOUND');
+  const plan = scene ? undefined : graphWhatIfPlan(graph, trace);
   const replayable = trace.steps.filter(
     (step) => graph.getEntity(step.entityId)?.category !== 'participant',
   );
@@ -258,7 +277,7 @@ export function createWhatIfScenario(
   const readAuthoredSources = () => {
     if (authoredSources) return authoredSources;
     if (!plan) return undefined;
-    const authored = resolveGraphScenario(model, plan);
+    const authored = plan.graph!;
     authoredSources = {
       steps: new Map(authored.steps.map((step) => [step.ref, step])),
       fixtures: new Map(
@@ -275,9 +294,8 @@ export function createWhatIfScenario(
       workObjectRef: step.entityId,
       basedOn: [...step.basedOn],
     };
-  const emptyReplay = createStoryReplay(graph, currentClock);
   const seedFixtures = (
-    replay: typeof emptyReplay,
+    replay: StoryReplay,
     fixtures: WhatIfTraceInput['fixtures'],
   ) => {
     for (const fixture of fixtures) {
@@ -292,12 +310,34 @@ export function createWhatIfScenario(
       );
     }
   };
-  const baseReplay = emptyReplay.fork();
-  seedFixtures(baseReplay, upstreamFixtures);
-  for (const step of upstream) {
-    const { result } = baseReplay.dispatchStep(sourceOfStep(step));
-    if (!result.ok) throw new Error(`${step.ref}: ${result.message}`);
-  }
+  const prepareGraph = () => {
+    const empty = createStoryReplay(graph, currentClock);
+    const base = empty.fork();
+    seedFixtures(base, upstreamFixtures);
+    for (const step of upstream) {
+      const { result } = base.dispatchStep(sourceOfStep(step));
+      if (!result.ok) throw new Error(`${step.ref}: ${result.message}`);
+    }
+    return (history?: WhatIfTraceInput) => {
+      const session = (history ? empty : base).fork();
+      if (history) seedFixtures(session, history.fixtures);
+      return {
+        runtime: session.runtime,
+        instances: session.instances,
+        dispatch(
+          step: FlowStepTrace,
+          overrides?: Readonly<Record<string, unknown>>,
+        ) {
+          const source = sourceOfStep(step);
+          return session.dispatchStep(
+            source,
+            overrides && { ...source.values, ...overrides },
+          ).result;
+        },
+      };
+    };
+  };
+  const forkGraph = scene ? undefined : prepareGraph();
   // Complete explicitly proposed field trials with declared caller inputs from a
   // matching story receipt. Never import future receipts into the causal snapshot.
   const fieldTrial = (
@@ -429,8 +469,9 @@ export function createWhatIfScenario(
     )
       throw new Error('Hypothesis clock precedes its dependency facts.');
 
-    const session = (branch ? emptyReplay : baseReplay).fork();
-    if (branch) seedFixtures(session, branch.history.fixtures);
+    const session = scene
+      ? scene.fork(branch?.through.ref)
+      : forkGraph!(branch?.history);
     const { runtime, instances: emitted } = session;
     const ref = stepRef(current);
     const attempts: (DispatchResult & {
@@ -440,12 +481,10 @@ export function createWhatIfScenario(
     })[] = [];
     if (branch) {
       for (const step of dependencies) {
-        const source = sourceOfStep(step);
-        const { result: outcome } = session.dispatchStep(
-          source,
-          step.ref === branch.source.ref
-            ? { ...source.values, ...branch.values }
-            : undefined,
+        if (scene && step.sequence < current.sequence) continue;
+        const outcome = session.dispatch(
+          step,
+          step.ref === branch.source.ref ? branch.values : undefined,
         );
         if (followsCurrent(step)) {
           attempts.push({
@@ -460,11 +499,7 @@ export function createWhatIfScenario(
         }
       }
     } else {
-      const source = sourceOfStep(current);
-      const { result } = session.dispatchStep(
-        source,
-        hypothesis.values && { ...source.values, ...hypothesis.values },
-      );
+      const result = session.dispatch(current, hypothesis.values);
       if (!result.ok)
         throw new WhatIfDispatchError(
           current,

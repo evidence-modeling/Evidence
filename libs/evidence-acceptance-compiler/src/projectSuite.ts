@@ -50,7 +50,7 @@ import { deriveDomainNegativeFlows } from './deriveDomainNegativeFlows.js';
 import { networkCoverageOf } from './networkCoverage.js';
 import { createHypermediaNavigation } from './hypermediaRequirements.js';
 import { deriveNegativeFlows } from './deriveNegativeFlows.js';
-import { ruleCases } from './ruleCounterexample.js';
+import { ruleCases, sceneRuleCases } from './ruleCounterexample.js';
 import { deriveHttpFlows } from './deriveHttpFlows.js';
 import { compilerFail, projectStory } from './storyCompiler.js';
 import { bindCompiledExample } from './compiledExamples.js';
@@ -379,26 +379,30 @@ export function projectAcceptanceTests(
   const businessReadiness: StoryReadinessReport[] = [];
   const scenes: AcceptanceFlow[] = [];
   const denials: AcceptanceFlow[] = [];
-  const mixed = new Set(
-    model.readStories.flatMap((s) => s.fulfillmentStoryRef ?? []),
+  const rules = !readinessOnly && validation.valid ? ruleCases(model, set) : [];
+  const casesByRoute = Map.groupBy(
+    rules,
+    ({ target }) => byId.get(target.rootId)!.route,
   );
+  const mixed = new Set<string>();
   if (scenePlans.length && validation.valid) {
     const { bindings } = bindReadStories(model, routes);
-    // Flat and mixed stories already have a standalone rejection replay below.
-    const sceneRules = readinessOnly
-      ? []
-      : ruleCases(model).filter(({ example }) => {
-          const plan = byId.get(example.storyId);
-          return (
-            plan?.route === 'scenes' &&
-            (plan.source.type === 'fulfillment_story' ||
-              plan.source.type === 'business_story') &&
-            !mixed.has(example.storyId)
-          );
-        });
+    const sceneRules = casesByRoute.get('scenes') ?? [];
     for (const plan of scenePlans) {
+      if (
+        plan.source.type === 'fulfillment_story' &&
+        plan.rows.some(
+          ({ step }) => 'operation' in step && step.operation === 'issue',
+        ) &&
+        plan.rows.some(
+          ({ step }) =>
+            'operation' in step &&
+            (step.operation === 'read' || step.operation === 'list'),
+        )
+      )
+        mixed.add(plan.storyId);
       const entry = compileSceneFlow(
-        plan.source,
+        plan,
         {
           model,
           set,
@@ -410,13 +414,7 @@ export function projectAcceptanceTests(
           asyncPoll: execution.acceptance.asyncPoll,
           examples,
           negative: includeDerivedNegative && !readinessOnly,
-          sceneRules: sceneRules.filter(
-            ({ example }) =>
-              plan.storyId === example.storyId ||
-              plan.occurrences.some(
-                ({ storyRef }) => storyRef === example.storyId,
-              ),
-          ),
+          sceneRules: sceneRuleCases(plan, sceneRules, byId),
         },
         storyInputs?.[plan.storyId],
         authorizeEntitlement,
@@ -507,6 +505,7 @@ export function projectAcceptanceTests(
             .filter(({ fullyReady }) => !fullyReady)
             .map(({ storyId }) => storyId),
         ),
+        casesByRoute.get('graph') ?? [],
       ),
       ...(includeDerivedNegative
         ? deriveHttpFlows(
@@ -523,6 +522,7 @@ export function projectAcceptanceTests(
         execution.auth.scheme !== 'none',
         execution.acceptance.ownership.rejectionStatus,
         includeDerivedNegative,
+        casesByRoute.get('aggregate') ?? [],
       ),
     );
   for (const flow of new Set([...flows, ...domains.map((d) => d.flow)]))

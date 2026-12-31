@@ -75,7 +75,7 @@ export function exampleInputs(
   };
 }
 
-interface StoryReplay {
+export interface StoryReplay {
   readonly runtime: FulfillmentRuntime;
   readonly instances: ReadonlyMap<string, string>;
   seedFixture(fixture: ResolvedStoryFixture): void;

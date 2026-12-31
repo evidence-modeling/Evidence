@@ -5,6 +5,7 @@ import {
 import {
   aggregateTree,
   storyExecutionPlans,
+  type StoryExecutionRow,
   resolveParticipantAccess,
 } from '@evidence/model-core';
 import { errorDiagnostic } from '../diagnostics.js';
@@ -16,54 +17,53 @@ import { domainBinding, bindReadStories } from './readStoryBinding.js';
 import type { DeliveryRoute } from './routes.js';
 import { bindStoryFlowsToRoutes, type BoundStoryStep } from './storyBinding.js';
 
-type Instance = {
-  businessStoryId: string;
-  sceneId: string;
-  bindings: Record<string, string>;
-};
 type Dependency = Extract<
   OperationUse,
   { origin: 'required_dependency' }
 >['dependency'];
 
+/** Only actual operations, not every step of a referenced template (a prefix can stop early). */
 function sceneInstances(model: DomainModelDocument) {
-  const instances = new Map<string, Instance[]>();
-  const append = (storyId: string, instance: Instance) => {
-    const group = instances.get(storyId);
-    if (group) group.push(instance);
-    else instances.set(storyId, [instance]);
-  };
+  const instances = new Map<string, StoryExecutionRow[]>();
   if (!model.businessStories?.length) return instances;
-  for (const { source, authored, occurrences } of storyExecutionPlans(model)) {
-    if (
-      !authored ||
-      source.type !== 'business_story' ||
-      source.assembly?.status === 'NEEDS_REBIND'
-    )
-      continue;
-    for (const { storyRef, sceneId, bindings } of occurrences)
-      append(storyRef, { businessStoryId: source.id, sceneId, bindings });
+  for (const plan of storyExecutionPlans(model)) {
+    if (!plan.authored || plan.source.type !== 'business_story') continue;
+    for (const row of plan.rows) {
+      const key = row.storyId + '#' + row.stepId;
+      const group = instances.get(key);
+      if (group) group.push(row);
+      else instances.set(key, [row]);
+    }
   }
   return instances;
 }
 
 function contextualize(
   use: OperationUse,
-  { businessStoryId, sceneId, bindings }: Instance,
+  row: StoryExecutionRow,
 ): OperationUse {
-  const resolve = (ref: string) => {
-    if (ref.startsWith('input.')) {
-      const bound = bindings[ref.slice(6)] ?? ref;
-      return `${businessStoryId}/${bound}`;
-    }
-    return `${businessStoryId}/${ref.includes('#') ? ref : `${sceneId}#${ref}`}`;
-  };
+  const { rootId: businessStoryId, ref, step } = row;
+  const sceneId =
+    'workObjectRef' in step ? ref.slice(0, ref.indexOf('#')) : row.sceneId;
+  function target(key: string) {
+    if (use.origin === 'explicit' || use.dependency === 'strong-etag')
+      return row.targetRef ?? row.parentRef;
+    if (key === row.stepId) return ref;
+    if (!key.includes('#')) return sceneId + '#' + key;
+    if (key.startsWith(row.storyId + '#'))
+      return sceneId + key.slice(row.storyId.length);
+    return key;
+  }
+  const targetRef = use.targetRef && target(use.targetRef);
   return {
     ...use,
     businessStoryId,
     sceneId,
-    ...(use.targetRef && { targetRef: resolve(use.targetRef) }),
-    ...(use.entitlementRef && { entitlementRef: resolve(use.entitlementRef) }),
+    ...(targetRef && { targetRef: businessStoryId + '/' + targetRef }),
+    ...(row.entitlementRef &&
+      use.entitlementRef && {
+        entitlementRef: businessStoryId + '/' + row.entitlementRef,
+      }),
   };
 }
 
@@ -119,7 +119,7 @@ export function compileOperationUses(
   function add(route: DeliveryRoute, use: OperationUse) {
     active.add(route.entityRef);
     const entries = byRoute.get(route.id) ?? [];
-    const scenes = instances.get(use.storyId);
+    const scenes = instances.get(use.storyId + '#' + use.stepId);
     if (scenes)
       for (const scene of scenes) entries.push(contextualize(use, scene));
     else entries.push(use);

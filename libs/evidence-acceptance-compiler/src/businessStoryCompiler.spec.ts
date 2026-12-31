@@ -8,7 +8,11 @@ import {
   storyCatalog,
   storySources,
 } from '@evidence/model-core';
-import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
+import {
+  catalogIds,
+  createCatalogModel,
+  fixtureRuleOfKind,
+} from '@evidence/model-core/testing';
 import type {
   BusinessStory,
   DomainModelDocument,
@@ -177,6 +181,58 @@ it('keeps an overridden payment inside its caller without publishing a second pa
   });
 });
 
+it('checks the write inside a query prerequisite without publishing another root or replaying the query in its rejection', () => {
+  const model = createCatalogModel();
+  const set = storySources(model);
+  const lookup = {
+    ...inspect,
+    inputs: {},
+    prerequisites: [{ storyId: 'publish', stepId: 'release' }],
+    steps: [
+      {
+        ...inspect.steps[0]!,
+        targetRef: 'publish#release',
+      },
+    ],
+  };
+  set.domainStories.push(lookup);
+  applyStorySources(model, set);
+  const rule = fixtureRuleOfKind(
+    model.rules.find(({ id }) => id === 'has-content'),
+    'invariant',
+  );
+  const example = {
+    id: 'early',
+    title: '缺少章节就出版',
+    storyId: lookup.id,
+    atStepId: 'publish#release',
+    basedOn: ['publish#new'],
+  };
+  rule.counterexamples = [example];
+  const { flows } = compile(model, lookup.id);
+  expect(flows.map(({ origin }) => origin)).toEqual([
+    'authored',
+    'rule_counterexample',
+  ]);
+  const [root, branch] = flows;
+  expect(root!.steps.at(-1)).toMatchObject({
+    provenance: { stepRef: 'lookup' },
+    assertions: { '$["status"]': 'published' },
+  });
+  const writes = root!.steps.filter((step) => step.stepKind === 'domain_write');
+  expect(branch!.counterexample).toMatchObject({
+    sourceFlowId: lookup.id,
+    sourceStepRef: writes.at(-1)!.ref,
+  });
+  expect(branch!.steps.at(-1)).toMatchObject({
+    ifMatchFrom: writes[0]!.ref,
+    status: 409,
+    assertions: { '$.failedRuleRef': rule.id },
+  });
+  example.atStepId = 'lookup';
+  expect(() => compile(model, lookup.id)).toThrow('require a successful write');
+});
+
 it('binds the first of two live roots by scene and checks its observed state', () => {
   const model = createCatalogModel();
   const set = storySources(model);
@@ -211,6 +267,94 @@ it('binds the first of two live roots by scene and checks its observed state', (
   expect(() => projectAcceptanceTests(model, undefined, story.id)).toThrow(
     /lookup.*不一致/,
   );
+});
+
+it('rewinds only the selected nested release and uses its own earlier aggregate version', () => {
+  const model = createCatalogModel();
+  const [template] = storyCatalog(storySources(model));
+  const chapter = {
+    type: 'story' as const,
+    id: 'edition',
+    title: '出版一版',
+    inputs: {},
+    scenes: [
+      {
+        id: 'prepare',
+        title: '出版',
+        steps: [
+          {
+            kind: 'reference' as const,
+            id: 'book',
+            storyRef: template!.id,
+            bindings: {},
+          },
+        ],
+      },
+    ],
+  };
+  applyStoryCatalog(model, [
+    template!,
+    chapter,
+    {
+      ...chapter,
+      id: 'series',
+      scenes: [
+        {
+          id: 'editions',
+          title: '连续出版',
+          steps: ['first', 'second'].map((id) => ({
+            kind: 'reference' as const,
+            id,
+            storyRef: chapter.id,
+            bindings: {},
+          })),
+        },
+      ],
+    },
+  ]);
+  const rule = fixtureRuleOfKind(
+    model.rules.find(({ id }) => id === 'has-content'),
+    'invariant',
+  );
+  const example = {
+    id: 'early',
+    title: '第二版缺少章节',
+    storyId: 'series',
+    atStepId: 'second.book#release',
+    basedOn: ['new'],
+  };
+  rule.counterexamples = [example];
+  const project = () => compile(model, example.storyId);
+  const suite = project();
+  const cases = suite.flows.filter(({ counterexample }) => counterexample);
+  expect(
+    cases.map(({ counterexample }) => counterexample!.sourceStepRef),
+  ).toEqual(['series/second.book#release']);
+  const branch = cases[0]!.steps.filter(
+    (step) => step.provenance?.purpose !== 'discovery',
+  );
+  expect(branch.slice(0, -1).map(({ ref }) => ref)).toEqual([
+    'series/first.book#new',
+    'series/first.book#add',
+    'series/first.book#release',
+    'series/second.book#new',
+  ]);
+  expect(branch.at(-1)).toMatchObject({
+    status: 409,
+    ifMatchFrom: 'series/second.book#new',
+    dependencies: ['series/second.book#new'],
+    assertions: { '$.failedRuleRef': rule.id },
+  });
+  expect(Object.values(branch.at(-1)!.parameters)).toEqual(
+    Object.keys(branch.at(-2)!.captures),
+  );
+  expect(suite.flows[0]!.steps.at(-1)!.status).toBe(200);
+  example.basedOn = ['first.book#new'];
+  expect(project).toThrow('missing prefix dependency');
+  example.basedOn = ['add'];
+  expect(project).toThrow('runtime accepted the counterexample');
+  example.atStepId = 'release';
+  expect(project).toThrow('ambiguous step');
 });
 
 it('reports missing business fixtures and binds a supplied input to the HTTP path', () => {
@@ -249,6 +393,80 @@ it('reports missing business fixtures and binds a supplied input to the HTTP pat
   expect(Object.values(flow.steps[0]!.parameters)).toEqual(
     Object.keys(flow.domainSeeds[0]!.captures),
   );
+  validateAcceptancePlan(buildAcceptancePlan(model, suite));
+});
+
+it('uses the bound seed and its own strong validator for a rejection before the first write', () => {
+  const model = createCatalogModel();
+  const set = storySources(model);
+  set.domainStories.push({
+    ...inspect,
+    id: 'review',
+    steps: [
+      {
+        id: 'mark',
+        operation: 'update',
+        actorRef: admin,
+        activity: '修改出版状态',
+        entityRef: publisher,
+        targetRef: 'input.book',
+        values: { status: 'review' },
+      },
+    ],
+  });
+  set.businessStories.push({
+    ...story,
+    inputs: { edition: publisher },
+    scenes: [
+      { ...publish, storyRef: 'review', bindings: { book: 'input.edition' } },
+    ],
+  });
+  applyStorySources(model, set);
+  const rule = fixtureRuleOfKind(
+    model.rules.find(({ id }) => id === 'has-content'),
+    'invariant',
+  );
+  rule.counterexamples = [
+    {
+      id: 'without-content',
+      storyId: story.id,
+      atStepId: 'catalog#mark',
+      title: '还未添加章节',
+      basedOn: ['input.book'],
+      inputs: { status: 'published' },
+    },
+  ];
+  const delivery = buildDelivery(model);
+  const suite = projectAcceptanceTests(
+    model,
+    delivery.routes,
+    story.id,
+    delivery.openapi,
+    {
+      delivery,
+      storyInputs: {
+        [story.id]: {
+          edition: {
+            type: publisher,
+            id: 'seed-book',
+            data: { status: 'draft' },
+            owner: 'primary',
+          },
+        },
+      },
+    },
+  );
+  const branch = suite.flows.find(({ counterexample }) => counterexample)!;
+  const [discovery, rejection] = branch.steps;
+  expect(discovery).toMatchObject({
+    stepKind: 'aggregate_read',
+    dependencies: [`${story.id}#input.edition`],
+  });
+  expect(rejection).toMatchObject({
+    status: 409,
+    ifMatchFrom: discovery!.ref,
+    assertions: { '$.failedRuleRef': rule.id },
+  });
   validateAcceptancePlan(buildAcceptancePlan(model, suite));
 });
 
@@ -567,6 +785,73 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
   expect(steps[1]!.inputs).not.toHaveProperty('book');
   expect(steps.at(-1)!.factBindings).toEqual({ payment: steps[3]!.ref });
   expect(steps.at(-1)!.assertions).toMatchObject({ '$["status"]': 'paid' });
+  // Insert a newer write to the same instance after the receipt. A trial at
+  // the receipt must use the old aggregate, but still see the actual payment.
+  set.domainStories.push({
+    ...inspect,
+    id: 'audit',
+    steps: [
+      {
+        operation: 'update',
+        id: 'check',
+        entityRef: publisher,
+        actorRef: admin,
+        targetRef: 'input.book',
+        activity: '核对订单',
+        values: { status: 'audited' },
+      },
+    ],
+  });
+  set.businessStories[0]!.scenes.splice(2, 0, {
+    ...publish,
+    storyRef: 'audit',
+    id: 'audit',
+    bindings: { book: 'catalog#new' },
+  });
+  applyStorySources(model, set);
+  const example = {
+    id: 'cannot-undo-payment',
+    title: '已有收款凭证时不能否认付款',
+    storyId: 'verify-payment',
+    atStepId: 'verify',
+    basedOn: ['input.receipt'],
+    inputs: { status: 'denied' },
+  };
+  model.rules.push({
+    type: 'rule',
+    id: 'payment-recorded',
+    kind: 'precondition',
+    label: '核对收款凭证',
+    description: '已有收款凭证时不能否认付款',
+    contextRef: context,
+    trigger: { event: 'before_write', subjectRef: publisher },
+    bindings: { payment: { ref: confirmation.evidenceRef } },
+    expression:
+      "next.status != 'denied' || payment == null || previous.status != 'draft'",
+    resultType: 'bool',
+    counterexamples: [example],
+  });
+  const branch = compile(model, story.id).flows.find(
+    (flow) => flow.counterexample,
+  )!;
+  expect(branch.counterexample?.sourceStepRef).toBe(`${story.id}/paid#verify`);
+  expect(
+    branch.steps.some(({ ref }) => ref === `${story.id}/audit#check`),
+  ).toBe(false);
+  expect(branch.steps.at(-1)).toMatchObject({
+    status: 409,
+    inputs: { status: 'denied' },
+    factBindings: { payment: steps[3]!.ref },
+    ifMatchFrom: steps[0]!.ref,
+    assertions: { '$.failedRuleRef': 'payment-recorded' },
+  });
+  example.basedOn = ['audit#check'];
+  expect(() => compile(model, story.id)).toThrow(
+    'runtime accepted the counterexample',
+  );
+  example.basedOn = ['input.book'];
+  expect(() => compile(model, story.id)).toThrow('missing prefix dependency');
+  example.basedOn = ['input.receipt'];
   const full = compile(model);
   expect(full.incompleteStories).toEqual([]);
   expect(

@@ -6,6 +6,7 @@ import {
   type ObserveModelingStage,
 } from './workbenchTrace.js';
 import { compileSource } from '@evidence/compiler';
+import { storyExecutionRef } from '@evidence/model-core';
 import {
   ModelingMcpRequestError,
   type ModelingPort,
@@ -1752,61 +1753,28 @@ export async function openModelingWorkspace(
         const sources = refs.sourceStories(doc, current.base);
         const plan = sources.root(flowId);
         if (!plan) return;
-        const path = sources.path(flowId);
-        if (path) {
-          const item =
-            stepRef === undefined ? undefined : path.steps.get(stepRef);
-          if (stepRef !== undefined && !item) return;
-          const journey =
-            path.flow.type === 'business_story' && path.flow.assembly;
-          return {
-            base: current.base,
-            ref: item
-              ? refs.issue('step', item.key)
-              : refs.issue(journey ? 'journey' : 'story', flowId),
-            title: path.flow.title,
-          };
+        const flow = plan.source;
+        const journey = flow.type === 'business_story' && flow.assembly;
+        const target = stepRef && storyExecutionRef(plan, stepRef);
+        const row =
+          target === undefined
+            ? undefined
+            : plan.rows.find(({ ref }) => ref === target);
+        if (stepRef !== undefined && !row) return;
+        let key = row?.instanceId;
+        if (row && 'workObjectRef' in row.step) {
+          const trace = refs
+            .storyIndex(doc, current.base)
+            .flows.find((f) => f.flowId === flowId && f.source === 'authored');
+          if (!trace) return;
+          key = occurrenceKey(trace, row.ref);
         }
-        const flow = refs
-          .storyIndex(doc, current.base)
-          .flows.find((f) => f.flowId === flowId && f.source === 'authored');
-        if (!flow) return;
-        let step = flow.steps.find((s) => s.ref === stepRef);
-        if (!step && flow.journey && stepRef?.startsWith('root#')) {
-          const business = plan.source;
-          if (business.type !== 'business_story') return;
-          const root = business.assembly?.rootStoryRef;
-          if (
-            !business.scenes.some(
-              (scene) =>
-                scene.kind === 'fulfillment' &&
-                scene.id === 'root' &&
-                scene.storyRef === root,
-            )
-          )
-            return;
-          const slot = stepRef.slice(5);
-          const binding = business.assembly?.roleBindings?.find(
-            ({ slotStepRef }) =>
-              slotStepRef === slot || slotStepRef === `${root}#${slot}`,
-          );
-          step = flow.steps.find((s) =>
-            binding
-              ? s.storyId === binding.providerStoryId &&
-                s.stepId === binding.returnStepId &&
-                s.callStack?.length === 1 &&
-                s.callStack[0]?.parentStoryId === root &&
-                s.callStack[0]?.slotStepId === slot
-              : s.origin === 'local' && s.storyId === root && s.stepId === slot,
-          );
-        }
-        if (stepRef !== undefined && !step) return;
         return {
           base: current.base,
-          ref: step
-            ? refs.issue('step', occurrenceKey(flow, step.ref))
-            : refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
-          title: flow.flowTitle,
+          ref: key
+            ? refs.issue('step', key)
+            : refs.issue(journey ? 'journey' : 'story', flowId),
+          title: flow.title,
         };
       });
     },

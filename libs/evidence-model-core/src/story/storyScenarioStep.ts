@@ -1,49 +1,94 @@
 import type { StorySet } from '@evidence/schema';
 import type { DomainGraph } from '../model/graph.js';
-import { resolveStoryTraces } from '../trace/storyResolver.js';
-import type { FlowScenarioTrace } from '../trace/types.js';
+import { computeStepHash } from '../trace/storyResolver.js';
+import type { FlowScenarioTrace, FlowStepTrace } from '../trace/types.js';
+import { digestOf } from '../validation/modelDigest.js';
 import {
   storyExecutionPlan,
   type StoryExecutionPlan,
 } from './executionPlan.js';
 import { storySources } from './storySources.js';
 
-/** Resolve an isolated graph inside a scene without ever making its private
- * instance an addressable root. The caller retains the outer occurrence key. */
+/** Project an occurrence, not its template. Resource bindings are executed by
+ * the scene session; only evidence dependencies belong in the receipt trace. */
 export function storyScenarioStep(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
   sources?: StorySet,
 ) {
-  const { document } = graph;
   const plans = new Map<string, StoryExecutionPlan | undefined>();
-  let nested: readonly FlowScenarioTrace[] | undefined;
   function plan(id: string) {
     if (!plans.has(id)) {
-      sources ??= storySources(document);
-      plans.set(id, storyExecutionPlan(document, id, sources));
+      sources ??= storySources(graph.document);
+      plans.set(id, storyExecutionPlan(graph.document, id, sources));
     }
     return plans.get(id);
   }
-  return (flowId: string, stepRef: string) => {
-    const split = stepRef.indexOf('#');
-    if (split < 1) return;
-    const root = plan(flowId);
-    if (!root?.authored || root.route !== 'scenes') return;
-    const alias = stepRef.slice(0, split);
-    const call = root.occurrences.find(({ sceneId }) => sceneId === alias);
-    if (!call || call.storyRef === flowId || Object.keys(call.bindings).length)
+  return (
+    flowId: string,
+    stepRef: string,
+    root = plan(flowId),
+    observed?: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+  ) => {
+    if (!root?.authored || root.storyId !== flowId || root.diagnostics.length)
       return;
-    const target = plan(call.storyRef);
-    // External bindings require the full scene engine, not a detached graph.
-    if (target?.route !== 'graph') return;
-    const candidates = target.authored
-      ? flows
-      : (nested ??= resolveStoryTraces(document, undefined, graph));
-    const flow = candidates.find(({ flowId }) => flowId === call.storyRef);
-    const ref = call.storyRef + stepRef.slice(split);
-    const step = flow?.steps.find((s) => s.origin === 'local' && s.ref === ref);
-    if (!flow || !step) return;
+    if (root.route === 'graph') {
+      const matches = flows.filter((flow) => flow.flowId === flowId);
+      if (matches.length !== 1) return;
+      const flow = matches[0]!;
+      const steps = flow.steps.filter((step) => step.ref === stepRef);
+      if (steps.length !== 1) return;
+      return { flow, step: steps[0]!, title: root.title };
+    }
+    if (root.route !== 'scenes') return;
+    const steps: FlowStepTrace[] = [];
+    const issued = new Set<string>();
+    for (const row of root.rows) {
+      const { step, ref, storyId, stepId, entityRef } = row;
+      if (!('operation' in step) || step.operation !== 'issue') continue;
+      const entity = graph.getEntity(entityRef);
+      if (entity?.category !== 'evidence') continue;
+      const source = row.issue;
+      const input = {
+        entityId: entityRef,
+        entityKind: entity.kind,
+        actorRef: step.actorRef,
+        activity: step.activity,
+        targetActorRef: step.targetActorRef ?? source?.targetActorRef,
+        asOf: step.asOf,
+        basedOn: row.dependencies.filter((ref) => issued.has(ref)),
+        values: observed?.get(ref) ?? source?.values ?? step.values ?? {},
+      };
+      steps.push({
+        ...input,
+        storyId,
+        stepId,
+        ref,
+        origin: source?.origin ?? 'local',
+        sequence: steps.length + 1,
+        stepHash: computeStepHash(input),
+        entityLabel: entity.label,
+        contextRef: entity.contextRef,
+        responsibleRoleRef: entity.responsibleRoleRef,
+        gaps: [],
+      });
+      issued.add(ref);
+    }
+    const step = steps.find(({ ref }) => ref === stepRef);
+    if (!step) return;
+    const flow: FlowScenarioTrace = {
+      flowId,
+      flowTitle: root.title,
+      source: 'authored',
+      kind: 'primary',
+      involvedContextRefs: [
+        ...new Set(steps.flatMap((s) => s.contextRef ?? [])),
+      ],
+      involvedRoleRefs: [...new Set(steps.map((s) => s.actorRef))],
+      steps,
+      fixtures: [],
+      traceDigest: digestOf(steps.map((s) => [s.ref, s.stepHash])),
+    };
     return { flow, step, title: root.title };
   };
 }

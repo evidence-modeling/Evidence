@@ -128,6 +128,15 @@ it.each([
     },
   ],
   [
+    'story.simulate',
+    {
+      sessionId: 'session',
+      revision: 7,
+      flowId: 'journey',
+      changes: { stepRef: 'second.pay#step', triggerId: 'missing_evidence' },
+    },
+  ],
+  [
     'story.compare',
     {
       sessionId: 'session',

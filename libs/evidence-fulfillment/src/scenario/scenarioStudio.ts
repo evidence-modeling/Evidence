@@ -8,7 +8,6 @@ import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import {
   dispatchGapDetail,
   evaluateGraphScenario,
-  resolveGraphScenario,
   type ScenarioEvaluation,
   type ScenarioOptions,
 } from './graphScenario.js';
@@ -26,12 +25,7 @@ export function evaluateScenario(
   const plan = storyExecutionPlan(model, flowId, set);
   if (!plan || plan.narrativeOnly) return [];
   if (plan.route === 'graph')
-    return evaluateGraphScenario(
-      model,
-      plan,
-      resolveGraphScenario(model, plan),
-      options,
-    );
+    return evaluateGraphScenario(model, plan, plan.graph!, options);
 
   const observations: ScenarioEvaluation[] = [];
   const run = rehearsePlan(

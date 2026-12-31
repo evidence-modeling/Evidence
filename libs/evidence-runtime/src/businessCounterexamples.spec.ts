@@ -236,6 +236,13 @@ it('persists an exact What-If input independently of the expected value and reru
       name: '到期未收到年度结算凭证',
       expected: { kind: 'rule', ruleId, value: false } as const,
     };
+    await expect(
+      saveBusinessCounterexample(root, reader, {
+        ...draft,
+        triggerId: 'missing_evidence',
+      }),
+    ).rejects.toThrow('EXECUTABLE_HYPOTHESIS_REQUIRED');
+    expect(listBusinessCounterexamples(root)).toEqual([]);
     const saved = await saveBusinessCounterexample(root, reader, draft);
     expect(listBusinessCounterexamples(root)).toEqual([saved]);
     expect(saved).toMatchObject({

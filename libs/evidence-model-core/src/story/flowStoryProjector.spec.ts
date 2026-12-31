@@ -638,6 +638,31 @@ it('links a document number only to an unambiguous preceding business document',
   expect(scenes[3]?.documentCard.submittedFields[0]?.value).toBe('CT-088');
 });
 
+it('does not turn a sibling’s key in observed data into a receipt link', () => {
+  const first = stepFixture({ ref: 'first#signed', entityLabel: '第一份合同' });
+  const second = stepFixture({
+    sequence: 2,
+    ref: 'second#signed',
+    entityLabel: '第二份合同',
+  });
+  const observed = stepFixture({
+    sequence: 3,
+    ref: 'second#request',
+    basedOn: [second.ref],
+    values: { comment: first.ref, contract: second.ref },
+  });
+  const fields = projectStoryFacts(
+    flowFixture([first, second, observed]),
+    undefined,
+    true,
+    (step, ref) => step.basedOn.includes(ref),
+  ).scenes[2]!.documentCard.submittedFields;
+  expect(fields.find(({ name }) => name === 'comment')?.source).toBeUndefined();
+  expect(fields.find(({ name }) => name === 'contract')?.source).toMatchObject({
+    receiptRef: second.ref,
+  });
+});
+
 it('keeps calculated and carried-over values with their modeled provenance', () => {
   const model = modelFixture();
   const supplierId = 'supplier-profile';

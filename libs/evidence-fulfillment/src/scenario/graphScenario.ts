@@ -1,12 +1,9 @@
 import {
   type RuleExecutionOutcome,
   createDomainGraph,
-  resolveStory,
-  resolveJourney,
   indexStoryBindings,
   storyEvidenceLocation,
   type ResolvedStoryFixture,
-  type ResolvedStoryLineage,
   type ResolvedStoryStep,
   type StoryExecutionPlan,
   type StoryBindingDiagnostic,
@@ -66,15 +63,6 @@ export interface ScenarioEvaluation {
   };
   bindingDiagnostic?: StoryBindingDiagnostic;
   nextAffordances: DynamicAffordance[];
-}
-
-export function resolveGraphScenario(
-  model: DomainModelDocument,
-  { source, storyId }: StoryExecutionPlan,
-): ResolvedStoryLineage {
-  return source.type === 'business_story'
-    ? resolveJourney(model, storyId)
-    : resolveStory(model, storyId);
 }
 
 export interface ScenarioOptions {

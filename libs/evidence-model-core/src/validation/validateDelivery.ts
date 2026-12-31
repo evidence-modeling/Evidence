@@ -3,6 +3,7 @@ import {
   isFulfillmentRequest,
   isStoryNavigationRead,
   type Delivery,
+  type DomainModelDocument,
   type StorySet,
 } from '@evidence/schema';
 import { deliveryIssue, type DeliveryFact } from '../model/delivery.js';
@@ -12,12 +13,12 @@ import {
   type IssueContext,
   type ModelIndex,
 } from './modelIndex.js';
-import type { SourceIndex } from './validateStorySources.js';
+import { storyExecutionPlans } from '../story/executionPlan.js';
 
 /** A system template declares the input types. Only a concrete scene supplies its provenance. */
 export function validateDelivery(
+  document: DomainModelDocument,
   sources: StorySet,
-  systems: SourceIndex,
   index: ModelIndex,
   ctx: IssueContext,
 ) {
@@ -93,77 +94,65 @@ export function validateDelivery(
   }
   if (!declarations.size) return;
   const linked = new Set<string>();
-  for (const [i, business] of sources.businessStories.entries()) {
+  for (const [i, plan] of storyExecutionPlans(document, sources).entries()) {
+    const business = plan.source;
+    if (business.type !== 'business_story' || !plan.authored) continue;
     const prior = new Map<string, DeliveryFact>();
     const versions = new Map<DeliveryFact, { current: DeliveryFact }>();
     for (const [name, type] of Object.entries(business.inputs))
       prior.set(`input.${name}`, { id: `input.${name}`, type });
-    for (const [j, scene] of business.scenes.entries()) {
-      if (scene.kind === 'narrative') continue;
-      const story = systems.get(scene.storyRef);
-      if (!story) continue;
-      linked.add(story.id);
-      const local = new Map<string, DeliveryFact>();
-      for (const [name, ref] of Object.entries(scene.bindings)) {
-        const input = prior.get(ref);
-        if (input) local.set(`input.${name}`, input);
+    for (const row of plan.rows) {
+      const { step, ref: id, entityRef: type } = row;
+      linked.add(row.storyId);
+      const operation = 'workObjectRef' in step ? 'issue' : step.operation;
+      if (expectedStoryRejectionStatus(step) || operation === 'list') continue;
+      const uses = new Map<string, DeliveryFact>();
+      for (const [name, ref] of Object.entries(row.uses)) {
+        const value = prior.get(ref);
+        if (value) uses.set(name, value);
       }
-      const prefix = `${story.id}#`;
-      const resolve = (ref: string) =>
-        local.get(ref.startsWith(prefix) ? ref.slice(prefix.length) : ref);
-      for (const step of story.steps) {
-        if (expectedStoryRejectionStatus(step) || step.operation === 'list')
-          continue;
-        const id = `${scene.id}#${step.id}`;
-        const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
-        const uses = new Map<string, DeliveryFact>();
-        if ('uses' in step)
-          for (const [name, ref] of Object.entries(step.uses ?? {})) {
-            const value = resolve(ref);
-            if (value) uses.set(name, value);
-          }
-        const basedOn: DeliveryFact[] = [];
-        if (step.operation === 'issue')
-          for (const ref of step.basedOn ?? []) {
-            const value = resolve(ref);
-            if (value) basedOn.push(value);
-          }
-        const output: DeliveryFact = {
-          id,
-          type,
-          operation: step.operation,
-          asOf: step.asOf,
-          uses,
-          basedOn,
-        };
-        const target =
-          'targetRef' in step && step.targetRef && !isStoryNavigationRead(step)
-            ? resolve(step.targetRef)
-            : undefined;
-        // Updates change the existing resource across every alias. A receipt must still
-        // bind the actual write output, not an input with the same ID or a stale version.
-        if (target && step.operation !== 'read') {
-          const version = versions.get(target) ?? { current: target };
-          version.current.operation = undefined;
-          version.current = output;
-          versions.set(target, version);
-          versions.set(output, version);
-        }
-        if (step.operation === 'delete') continue;
-        const fact = step.operation === 'read' && target ? target : output;
-        prior.set(id, fact);
-        local.set(step.id, fact);
-        const delivery = step.operation === 'issue' && declarations.get(type);
-        if (!delivery) continue;
-        const message = deliveryIssue(delivery, fact);
-        if (message)
-          addIssue(
-            ctx,
-            'businessStory.invalid',
-            ['businessStories', i, 'scenes', j, 'bindings'],
-            `${id}: ${message}`,
-            business.id,
-          );
+      const basedOn: DeliveryFact[] = [];
+      for (const ref of row.basedOn) {
+        const value = prior.get(ref);
+        if (value) basedOn.push(value);
+      }
+      const output: DeliveryFact = {
+        id,
+        type,
+        operation,
+        asOf: step.asOf,
+        uses,
+        basedOn,
+      };
+      const target =
+        row.targetRef && 'operation' in step && !isStoryNavigationRead(step)
+          ? prior.get(row.targetRef)
+          : undefined;
+      // Aliases follow a changed resource, but only its latest actual write can certify delivery.
+      if (target && operation !== 'read') {
+        const version = versions.get(target) ?? { current: target };
+        version.current.operation = undefined;
+        version.current = output;
+        versions.set(target, version);
+        versions.set(output, version);
+      }
+      if (!row.output) continue;
+      const fact = operation === 'read' && target ? target : output;
+      prior.set(id, fact);
+      const delivery = operation === 'issue' && declarations.get(type);
+      if (!delivery) continue;
+      const message = deliveryIssue(delivery, fact);
+      if (message) {
+        const j = business.scenes.findIndex(({ id }) => id === row.sceneId);
+        addIssue(
+          ctx,
+          'businessStory.invalid',
+          j < 0
+            ? ['businessStories', i, 'assembly']
+            : ['businessStories', i, 'scenes', j, 'bindings'],
+          `${id}: ${message}`,
+          business.id,
+        );
       }
     }
   }

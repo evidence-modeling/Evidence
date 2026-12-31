@@ -1,7 +1,7 @@
 import {
+  evaluateGraphScenario,
   evaluateScenario,
-  rehearseAggregate,
-  rehearseStory,
+  rehearsePlan,
   type ScenarioEvaluation,
   type StoryRehearsalOptions,
   type StoryRehearsalResult,
@@ -11,7 +11,6 @@ import {
   deriveStoryStepInputs,
   matchesRuleBinding,
   storyExecutionPlans,
-  storyReplaySource,
   storyStepInstanceId,
   storyStepObservations,
   strictValidateDomainModel,
@@ -41,7 +40,7 @@ import {
 } from '@evidence/schema';
 import type { StoryInputField } from '@evidence/model-core/change-plan';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
-import { SourceStories, sourceStepKey } from './sourceStories.js';
+import { SourceStories } from './sourceStories.js';
 
 /** Only a trusted host can supply a policy. This is not part of a model or tool request. */
 export type EntitlementPolicy = StoryRehearsalOptions['authorizeEntitlement'];
@@ -96,16 +95,16 @@ export function replayFlowsFor(
   const bound = new Set<string>();
   const stories = [];
   const journeys = [];
-  for (const { authored, source, occurrences } of plans) {
+  for (const plan of plans) {
+    const { authored, source } = plan;
     if (!authored || source.type !== 'business_story') continue;
     if (
       !affected.has(source.id) &&
-      (!helpers.size ||
-        !occurrences.some(({ storyRef }) => helpers.has(storyRef)))
+      (!helpers.size || !plan.rows.some(({ storyId }) => helpers.has(storyId)))
     )
       continue;
     const { id, title } = source;
-    for (const { storyRef } of occurrences) bound.add(storyRef);
+    for (const { storyId } of plan.rows) bound.add(storyId);
     if (source.assembly) journeys.push({ kind: 'journey' as const, id, title });
     else stories.push({ kind: 'story' as const, id, title });
   }
@@ -184,6 +183,7 @@ function replayPrefix(
   doc: DomainModelDocument,
   flow: FlowScenarioTrace,
   graph: DomainGraph,
+  seeds: readonly ResolvedStoryFixture[],
   steps: readonly ResolvedStoryStep[],
   omitted: ReadonlySet<string>,
   options?: {
@@ -221,9 +221,8 @@ function replayPrefix(
     !graph.isAutomaticExpiryRecord(source.workObjectRef)
       ? { ...source.values, id: storyStepInstanceId(source.ref, source.values) }
       : source.values;
-  const fixtures: StoryFixtureAST[] = flow.fixtures.flatMap((fixture) => {
-    if (omitted.has(fixture.ref)) return [];
-    const source = storyReplaySource(fixture)!;
+  const fixtures: StoryFixtureAST[] = seeds.flatMap((source) => {
+    if (omitted.has(source.ref)) return [];
     return [
       {
         id: localId(source.ref),
@@ -290,6 +289,29 @@ function replayPrefix(
   );
 }
 
+function observationValue(output: StoryRehearsalResult['result']) {
+  if (output === undefined) return;
+  const value =
+    'kind' in output
+      ? { ...output.data, status: output.status }
+      : 'id' in output
+        ? { ...output.data, id: output.id }
+        : output.map(({ data, id }) => ({ ...data, id }));
+  return isJsonValue(value) ? value : undefined;
+}
+
+function collectObservation(
+  sources: Source[],
+  ref: ModelingRef,
+  { result, provenance }: StoryRehearsalResult,
+) {
+  const value = observationValue(result);
+  if (value !== undefined)
+    sources.push({ ref, field: 'result', value, provenance });
+  else if (result === undefined)
+    sources.push({ ref, field: 'operation', value: 'delete', provenance });
+}
+
 const denied = (reason: string) => ({ status: 'denied' as const, reason });
 
 /** Private keys stay inside this snapshot; never add candidate handles to the live reference table. */
@@ -337,24 +359,17 @@ export function rehearse(
   doc: DomainModelDocument,
   args: Request,
   refs: RehearsalRefs,
-  readIndex: () => StoryIndex = () => createStoryIndex(doc),
+  readIndex?: () => StoryIndex,
   authorizeEntitlement?: EntitlementPolicy,
 ): ModelingResponse {
-  return runRehearsal(
-    doc,
-    args,
-    refs,
-    () => (strictValidateDomainModel(doc).valid ? readIndex() : undefined),
-    'live',
-    authorizeEntitlement,
-  );
+  return runRehearsal(doc, args, refs, readIndex, 'live', authorizeEntitlement);
 }
 
 function runRehearsal(
   doc: DomainModelDocument,
   args: Request,
   refs: RehearsalRefs,
-  readIndex: () => StoryIndex | undefined,
+  readIndex: (() => StoryIndex | undefined) | undefined,
   visibility: 'snapshot' | 'live',
   authorizeEntitlement?: EntitlementPolicy,
 ): RehearsalResponse {
@@ -389,7 +404,7 @@ function runRehearsal(
     result(
       {
         passed: false,
-        compiledCount: 0,
+        compiledCount: steps.reduce((n, step) => n + Number(step.passed), 0),
         totalCount: steps.length,
         gaps: [{ code, message, ref: blockingRef }],
         sources: [],
@@ -397,10 +412,18 @@ function runRehearsal(
       { steps, blockingRef },
     );
 
-  const index = readIndex();
+  // A standalone caller may pass a mutable draft. Only reuse plans alongside
+  // a host-provided index for the same immutable snapshot.
+  const index =
+    visibility === 'live' && !strictValidateDomainModel(doc).valid
+      ? undefined
+      : readIndex
+        ? readIndex()
+        : createStoryIndex(doc);
   if (!index) return blocked('invalid_model', '模型未通过校验，无法执行演练。');
   const sourcesIndex =
-    refs.sourceStories?.(doc, args.base) ?? new SourceStories(doc);
+    (readIndex && refs.sourceStories?.(doc, args.base)) ??
+    new SourceStories(doc);
   const occurrence =
     args.ref.kind === 'step' || args.ref.kind === 'example'
       ? sourcesIndex.occurrence(key)
@@ -409,13 +432,15 @@ function runRehearsal(
     occurrence?.path ??
     (args.ref.kind === 'step' ? undefined : sourcesIndex.path(key));
   if (path) {
-    const { flow } = path;
+    const { flow, plan } = path;
     if (
       (args.ref.kind === 'journey' || args.ref.kind === 'story') &&
       (args.ref.kind === 'journey') !==
         (flow.type === 'business_story' && !!flow.assembly)
     )
       return denied('演练引用不可用。');
+    const diagnostic = plan.diagnostics[0];
+    if (diagnostic) return blocked(diagnostic.code, diagnostic.message);
     const omit: string[] = [];
     if (args.mode === 'what_if') {
       for (const change of args.changes) {
@@ -444,12 +469,16 @@ function runRehearsal(
       through: occurrence?.item.ref,
       // Use the same transport slots as acceptance only for explicitly simulated stories.
       useActorSlots:
-        flow.type === 'business_story' && flow.provenance === 'simulation',
+        plan.route !== 'graph' &&
+        flow.type === 'business_story' &&
+        flow.provenance === 'simulation',
       authorizeEntitlement,
     } as const;
     type Read = NonNullable<Replay['data']['steps'][number]['read']>;
     const reads = new Map<string, Read>();
     const rejections: RehearsalGap[] = [];
+    const refOf = (sceneId: string, stepId: string) =>
+      refs.issue('step', path.steps.get(`${sceneId}#${stepId}`)!.key);
     const observe: StoryRehearsalOptions['onStep'] = (
       { step, scene, target, parent, entitlement },
       result,
@@ -469,10 +498,10 @@ function runRehearsal(
         rejections.push({
           code: 'execution_failed',
           message: `HTTP ${denial.status}。${denial.message}`,
-          ref: refs.issue(
-            'step',
-            flow.id === scene.id ? ref : sourceStepKey(flow.id, ref),
-          ),
+          ref:
+            flow.id === scene.id
+              ? refs.issue('step', ref)
+              : refOf(scene.id, step.id),
           dispatchRejection: true,
           ruleRef: denial.failedRuleRef,
           dispatchKey: JSON.stringify([
@@ -510,24 +539,22 @@ function runRehearsal(
               : { kind: 'collection', count: result.length },
       });
     };
-    const replay = rehearseStory(
+    const replay = rehearsePlan(
       doc,
       {
         ...options,
         omit,
         onStep:
-          args.mode === 'replay' &&
-          (collectSources || visibility === 'snapshot')
+          plan.route !== 'graph' && args.mode === 'replay'
             ? observe
             : undefined,
       },
       sourcesIndex.set,
+      plan,
     );
     includesSimulation ||=
       replay.provenance === 'simulation' ||
       ('provenance' in flow && flow.provenance === 'simulation');
-    const refOf = (sceneId: string, stepId: string) =>
-      refs.issue('step', sourceStepKey(flow.id, `${sceneId}#${stepId}`));
     const gaps: RehearsalGap[] = replay.gaps.map(
       ({ code, message, sceneId, stepId }) => ({
         code,
@@ -548,23 +575,13 @@ function runRehearsal(
         ...(read && { read }),
       };
     });
-    const valueOf = (output: StoryRehearsalResult['result']) => {
-      if (output === undefined) return;
-      const value =
-        'kind' in output
-          ? { ...output.data, status: output.status }
-          : 'id' in output
-            ? { ...output.data, id: output.id }
-            : output.map(({ data, id }) => ({ ...data, id }));
-      return isJsonValue(value) ? value : undefined;
-    };
     const sources: Source[] = [];
     const diff: Diff = [];
     if (args.mode === 'what_if') {
       if (gaps.some(({ code }) => code === 'unsupported_what_if'))
         return denied('只能省略所选演练范围内的签发凭证。');
       if (gaps.some(({ code }) => code === 'missing_evidence')) {
-        const baseline = rehearseStory(doc, options, sourcesIndex.set);
+        const baseline = rehearsePlan(doc, options, sourcesIndex.set, plan);
         for (const item of baseline.results) {
           const id = `${item.sceneId}#${item.stepId}`;
           const ref = refOf(item.sceneId, item.stepId);
@@ -588,8 +605,8 @@ function runRehearsal(
             });
             continue;
           }
-          const before = valueOf(item.result);
-          const after = valueOf(actual.result);
+          const before = observationValue(item.result);
+          const after = observationValue(actual.result);
           if (
             before !== undefined &&
             after !== undefined &&
@@ -599,24 +616,8 @@ function runRehearsal(
         }
       }
     } else if (collectSources) {
-      for (const {
-        sceneId,
-        stepId,
-        result: output,
-        provenance,
-      } of replay.results) {
-        const value = valueOf(output);
-        const ref = refOf(sceneId, stepId);
-        if (value !== undefined)
-          sources.push({ ref, field: 'result', value, provenance });
-        else if (output === undefined)
-          sources.push({
-            ref,
-            field: 'operation',
-            value: 'delete',
-            provenance,
-          });
-      }
+      for (const item of replay.results)
+        collectObservation(sources, refOf(item.sceneId, item.stepId), item);
     }
     const passed = replay.status === 'passed' && !rejections.length;
     return result(
@@ -665,31 +666,32 @@ function runRehearsal(
       : denied('演练引用不可用。');
   }
   const selected = flow;
-  const owner = sourcesIndex.root(selected.flowId)!.source;
-  const journey = owner.type === 'business_story' ? owner.assembly : undefined;
-  if (!selected.steps.length) return blocked('no_steps', '没有可执行的步骤。');
-  const traces =
-    target && target.sequence < selected.steps.length
-      ? selected.steps.slice(0, target.sequence)
-      : selected.steps;
-  includesSimulation ||=
-    traces.some(({ provenance }) => provenance === 'simulation') ||
-    selected.fixtures.some(({ provenance }) => provenance === 'simulation');
+  const plan = sourcesIndex.root(selected.flowId)!;
+  const diagnostic = plan.diagnostics[0];
+  if (diagnostic) return blocked(diagnostic.code, diagnostic.message);
+  const lineage = plan.graph!;
+  if (!lineage.steps.length) return blocked('no_steps', '没有可执行的步骤。');
+  const boundary = target
+    ? lineage.steps.findIndex(({ ref }) => ref === target.ref)
+    : lineage.steps.length - 1;
+  if (boundary < 0) return denied('演练引用不可用。');
+  const original =
+    boundary + 1 === lineage.steps.length
+      ? lineage.steps
+      : lineage.steps.slice(0, boundary + 1);
+  const prerequisiteCount = plan.rows.length - lineage.steps.length;
+  const rows =
+    !prerequisiteCount && original === lineage.steps
+      ? plan.rows
+      : plan.rows.slice(prerequisiteCount, prerequisiteCount + original.length);
   const stepRef = (ref: string) =>
     refs.issue('step', occurrenceKey(selected, ref));
-  if (journey && journey.status === 'NEEDS_REBIND')
-    return blocked(
-      'unavailable_journey',
-      '旅程需要重新绑定后才能演练。',
-      traces.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
-    );
   if (selected.fragment)
     return blocked(
       'unbound_story',
       '故事需要在绑定了前提和证据角色的旅程中演练。',
-      traces.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
+      rows.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
     );
-  const original = traces.map((step) => storyReplaySource(step)!);
   const sourceRef = (ref: string) =>
     refs.issue('source', occurrenceKey(selected, ref));
   const varied = new Map<string, ResolvedStoryStep>();
@@ -706,7 +708,7 @@ function runRehearsal(
     const ancestors = target && new Set([target.ref]);
     if (ancestors) {
       const dependencies = new Map<string, readonly string[]>([
-        ...traces.map(({ ref, basedOn }) => [ref, basedOn] as const),
+        ...rows.map(({ ref, dependencies }) => [ref, dependencies] as const),
         ...selected.fixtures.map(
           ({ ref, dependsOn }) => [ref, dependsOn] as const,
         ),
@@ -783,11 +785,11 @@ function runRehearsal(
     for (const ref of omitted) {
       const evidence = byRef.get(ref);
       if (!evidence) continue;
-      const consumers = traces.filter(
-        (trace) => trace.basedOn.includes(ref) && !omitted.has(trace.ref),
+      const consumers = rows.filter(
+        (row) => row.dependencies.includes(ref) && !omitted.has(row.ref),
       );
-      for (const trace of consumers) {
-        const consumer = byRef.get(trace.ref)!;
+      for (const row of consumers) {
+        const consumer = byRef.get(row.ref)!;
         if (!collectionMember(graph, consumer, evidence)) continue;
         let edges = detached.get(consumer.ref);
         if (!edges) detached.set(consumer.ref, (edges = new Set()));
@@ -803,53 +805,78 @@ function runRehearsal(
     for (const fixture of selected.fixtures)
       if (fixture.dependsOn.some((ref) => affected.has(ref)))
         affected.add(fixture.ref);
-    for (const step of traces)
-      if (step.basedOn.some((ref) => affected.has(ref))) affected.add(step.ref);
+    for (const step of rows)
+      if (step.dependencies.some((ref) => affected.has(ref)))
+        affected.add(step.ref);
   }
 
-  if (journey?.prerequisites?.length) {
-    for (const id of journey.prerequisites) {
-      const prerequisite = doc.domainStories!.find((story) => story.id === id)!;
-      try {
-        rehearseAggregate(doc, prerequisite);
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.startsWith(`${id}#`))
-          throw error;
-        const failingStep = error.message.split(':', 1)[0]!;
-        return blocked(
-          'domain_prerequisite_failed',
-          error.message,
-          traces.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
-          stepRef(failingStep),
-        );
-      }
+  const sources: Source[] = [];
+  const prerequisites: Replay['data']['steps'] = [];
+  if (prerequisiteCount) {
+    const prefix = rehearsePlan(
+      doc,
+      { storyId: plan.storyId, through: plan.rows[prerequisiteCount - 1]!.ref },
+      sourcesIndex.set,
+      plan,
+    );
+    const observed = new Map(
+      prefix.results.map((item) => [`${item.sceneId}#${item.stepId}`, item]),
+    );
+    for (let i = 0; i < prerequisiteCount; i++) {
+      const row = plan.rows[i]!;
+      const ref = refs.issue('step', row.instanceId);
+      const item = observed.get(row.ref);
+      prerequisites.push({ ref, passed: !!item });
+      if (item && collectSources) collectObservation(sources, ref, item);
+    }
+    if (!prefix.passed) {
+      const gap = prefix.gaps[0]!;
+      return blocked(
+        'domain_prerequisite_failed',
+        gap.message,
+        [
+          ...prerequisites,
+          ...rows.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
+        ],
+        prerequisites.find((step) => !step.passed)?.ref,
+      );
     }
   }
 
   let simulatedRefs: Set<string> | undefined;
-  if (collectSources) {
-    for (const { ref, provenance } of traces)
-      if (provenance) (simulatedRefs ??= new Set()).add(ref);
-    for (const { ref, provenance } of selected.fixtures)
-      if (provenance) (simulatedRefs ??= new Set()).add(ref);
-  }
+  for (const { ref, provenance } of selected.steps)
+    if (provenance) (simulatedRefs ??= new Set()).add(ref);
+  for (const { ref, provenance } of selected.fixtures)
+    if (provenance) (simulatedRefs ??= new Set()).add(ref);
+  includesSimulation ||=
+    !!simulatedRefs &&
+    (rows.some(({ ref }) => simulatedRefs.has(ref)) ||
+      selected.fixtures.some(({ provenance }) => provenance === 'simulation'));
   const baseline =
-    traces === selected.steps
+    original === lineage.steps
       ? new Map(
-          evaluateScenario(doc, selected.flowId, {
+          evaluateGraphScenario(doc, plan, lineage, {
             includeGapDetails: visibility === 'snapshot',
             simulatedRefs,
           }).map((item) => [item.ref, item]),
         )
-      : replayPrefix(doc, selected, graph, original, new Set(), {
-          simulatedRefs,
-        });
+      : replayPrefix(
+          doc,
+          selected,
+          graph,
+          lineage.fixtures,
+          original,
+          new Set(),
+          {
+            simulatedRefs,
+          },
+        );
   const steps = varied.size
     ? original.map((step) => varied.get(step.ref) ?? step)
     : original;
   const outcomes =
     varied.size || omitted.size
-      ? replayPrefix(doc, selected, graph, steps, omitted, {
+      ? replayPrefix(doc, selected, graph, lineage.fixtures, steps, omitted, {
           detached,
           affected,
           simulatedRefs,
@@ -857,7 +884,6 @@ function runRehearsal(
       : baseline;
   const diff: Diff = [];
   const gaps: RehearsalGap[] = [];
-  const sources: Source[] = [];
   const addDiff = (
     ref: ModelingRef,
     field: string,
@@ -895,9 +921,9 @@ function runRehearsal(
   const earlier = new Map<string, ResolvedStoryStep>();
   const supplied = new Set<string>();
   let blockingRef: ModelingRef | undefined;
-  let compiledCount = 0;
+  let compiledCount = prerequisites.length;
   const verdicts = steps.flatMap((step, i) => {
-    const { provenance } = traces[i]!;
+    const provenance = simulatedRefs?.has(step.ref) ? 'simulation' : undefined;
     const ref = stepRef(step.ref);
     const actual = outcomes.get(step.ref);
     if (optionalOmissions.has(step.ref)) {
@@ -942,7 +968,7 @@ function runRehearsal(
               }
             : undefined,
         );
-      const dependencies = traces[i]!.basedOn.filter(
+      const dependencies = rows[i]!.dependencies.filter(
         (parent) => !detached.get(step.ref)?.has(parent),
       );
       if (
@@ -1125,11 +1151,14 @@ function runRehearsal(
     {
       passed: !blockingRef,
       compiledCount,
-      totalCount: verdicts.length,
+      totalCount: prerequisites.length + verdicts.length,
       gaps,
       sources,
     },
-    { steps: verdicts, ...(blockingRef && { blockingRef }) },
+    {
+      steps: prerequisites.length ? [...prerequisites, ...verdicts] : verdicts,
+      ...(blockingRef && { blockingRef }),
+    },
     diff,
   );
 }

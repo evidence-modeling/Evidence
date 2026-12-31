@@ -10,7 +10,20 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  storyCatalog,
+  storySources,
+} from '@evidence/model-core';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  parseRequest,
+  parseResult,
+  state,
+  type Method,
+} from '@evidence/protocol';
+import { createRuntimeHost } from '@evidence/runtime';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   initializeWorkspace,
@@ -303,6 +316,218 @@ describe('story command dispatch', () => {
     const bindings = await story('show', 'payment');
     expect(bindings).toContain('checkout/first#requested');
     expect(bindings).toContain('checkout/second#requested');
+  });
+
+  it('matches desktop RPC on an omitted receipt, timeout and breach in the selected bound call', async () => {
+    const model = createRehearsablePaymentModel();
+    const set = storySources(model);
+    const payment = set.fulfillmentStories[0]!;
+    const [sign, request, confirm] = payment.steps;
+    if (
+      sign?.operation !== 'issue' ||
+      request?.operation !== 'issue' ||
+      confirm?.operation !== 'issue'
+    )
+      throw Error('Expected three issues');
+    delete sign.values!.id;
+    delete request.values!.id;
+    set.fulfillmentStories.push({ ...payment, id: 'agreement', steps: [sign] });
+    payment.inputs = { contract: sign.evidenceRef };
+    payment.steps = [
+      { ...request, basedOn: ['input.contract'], sequence: 1 },
+      { ...confirm, sequence: 2 },
+    ];
+    model.rules.push({
+      type: 'rule',
+      id: 'rule.bound-timeout',
+      kind: 'breach',
+      label: '第二笔付款逾期',
+      description: '仅对约定数量为三的合同判断违约。',
+      contextRef: payment.contextRef,
+      trigger: { event: 'on_deadline', subjectRef: request.evidenceRef },
+      bindings: { agreement: { ref: sign.evidenceRef } },
+      expression: 'agreement.quantity == 3',
+      resultType: 'bool',
+    });
+    applyStoryCatalog(model, [
+      ...storyCatalog(set),
+      {
+        type: 'story',
+        id: 'purchase',
+        title: '采购',
+        inputs: {},
+        scenes: [
+          {
+            id: 'main',
+            title: '付款',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'order',
+                storyRef: 'agreement',
+                bindings: {},
+              },
+              {
+                kind: 'reference',
+                id: 'pay',
+                storyRef: 'payment',
+                bindings: { contract: 'order#sign' },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'story',
+        id: 'pair',
+        title: '两次采购',
+        inputs: {},
+        scenes: [
+          {
+            id: 'both',
+            title: '两次付款',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'first',
+                storyRef: 'purchase',
+                bindings: {},
+              },
+              {
+                kind: 'reference',
+                id: 'second',
+                storyRef: 'purchase',
+                bindings: {},
+                overrides: {
+                  steps: {
+                    'order.sign': { values: { quantity: 3 } },
+                    'pay.request': {
+                      values: { expired_at: '2026-01-03T01:00:00Z' },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    await writeModelDirectory(path.join(root, '.evidence/model'), model);
+    const host = createRuntimeHost(() => undefined, { automated: true });
+    const call = async (method: Method, params: unknown) => {
+      const request = parseRequest(method, params);
+      return parseResult(await host.handle(request), request);
+    };
+    try {
+      const { sessionId, revision } = state.parse(
+        await call('workspace.open', { root, readOnly: true }),
+      );
+      const compare = async (
+        flowId: string,
+        stepRef: string,
+        triggerId?: string,
+      ) => {
+        const { sourceDigest, ...cli } = JSON.parse(
+          await story(
+            'simulate',
+            flowId,
+            '--step',
+            stepRef,
+            ...(triggerId ? ['--trigger', triggerId] : []),
+          ),
+        );
+        expect(sourceDigest).toBeTruthy();
+        const query = { sessionId, revision, flowId };
+        const rpc = await call('story.simulate', {
+          ...query,
+          changes: { stepRef, ...(triggerId && { triggerId }) },
+        });
+        expect(rpc.data).toEqual(cli);
+        expect(await call('story.step', { ...query, stepRef })).toMatchObject({
+          data: { triggers: cli.triggers },
+        });
+        return cli;
+      };
+      const stepRef = 'second.pay#request';
+      const { triggers } = await compare('pair', stepRef);
+      const timeout = `${request.evidenceRef}:missing_confirmation`;
+      expect(triggers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'missing_evidence', stepRef }),
+          expect.objectContaining({
+            id: timeout,
+            hypothesis: { asOf: '2026-01-04T01:00:00.000Z' },
+          }),
+        ]),
+      );
+      for (const [ref, result] of [
+        ['first.pay#request', false],
+        [stepRef, true],
+      ] as const) {
+        const trial = await compare('pair', ref, timeout);
+        expect(trial.evaluation).toMatchObject({
+          observation: 'simulation',
+          breached: true,
+          ruleOutcomes: expect.arrayContaining([
+            expect.objectContaining({ ruleId: 'rule.bound-timeout', result }),
+          ]),
+        });
+      }
+      const late = await compare(
+        'pair',
+        stepRef,
+        `${request.evidenceRef}:late_confirmation`,
+      );
+      expect(late.evaluation.structuralBreach).toMatchObject({
+        kind: 'late_confirmation',
+        deadline: '2026-01-03T01:00:00Z',
+      });
+      const omitted = await compare('pair', stepRef, 'missing_evidence');
+      expect(omitted.evaluation.gaps).toContainEqual(
+        expect.objectContaining({
+          code: 'missing_evidence',
+          sceneId: 'second.pay',
+          stepId: 'request',
+        }),
+      );
+      expect(omitted.evaluation.results).toContainEqual(
+        expect.objectContaining({ sceneId: 'first.pay', stepId: 'confirm' }),
+      );
+      for (const ref of ['request', 'pay#request', 'payment#request']) {
+        await expect(
+          call('story.simulate', {
+            sessionId,
+            revision,
+            flowId: 'pair',
+            changes: { stepRef: ref },
+          }),
+        ).rejects.toThrow('STEP_NOT_FOUND');
+        expect(
+          await dispatch(
+            ['story', 'simulate', 'pair', '--step', ref],
+            context(),
+          ),
+        ).toBe(1);
+        expect(errors.pop()).toContain('STEP_NOT_FOUND');
+      }
+      expect((await compare('pair', stepRef)).triggers).toEqual(triggers);
+      expect((await compare('payment', 'payment#request')).triggers).toEqual(
+        [],
+      );
+      const graph = await compare(
+        'agreement',
+        'agreement#sign',
+        'missing_evidence',
+      );
+      expect(graph.evaluation.gaps).toContainEqual(
+        expect.objectContaining({
+          code: 'missing_evidence',
+          stepId: 'agreement#sign',
+        }),
+      );
+    } finally {
+      await host.shutdown(true);
+    }
   });
 
   it('locates real graph calls, overrides and operation bindings in the same view', async () => {

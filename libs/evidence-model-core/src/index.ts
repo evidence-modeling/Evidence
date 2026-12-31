@@ -55,9 +55,14 @@ export {
   storyExecutionPlan,
   storyExecutionRef,
   storyExecutionPlans,
-  storyExecutionSteps,
   type StoryExecutionPlan,
+  type StoryExecutionRow,
 } from './story/executionPlan.js';
+export {
+  StoryProgramError,
+  type PlannedIssue,
+} from './story/executionProgram.js';
+export { traceReceiptDerivation } from './story/storyReceiptRuleTrace.js';
 export { storyScenarioStep } from './story/storyScenarioStep.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {

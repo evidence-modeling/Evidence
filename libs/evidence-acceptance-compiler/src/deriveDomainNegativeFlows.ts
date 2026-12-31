@@ -65,12 +65,10 @@ export function deriveDomainNegativeFlows(
   auth: boolean,
   ownershipRejectionStatus: OwnershipRejectionStatus,
   includeDerived = true,
+  rulesToCheck = ruleCases(model),
 ) {
   if (!compiled.length) return [];
-  const examples = Map.groupBy(
-    ruleCases(model),
-    ({ example }) => example.storyId,
-  );
+  const examples = Map.groupBy(rulesToCheck, ({ example }) => example.storyId);
   if (!includeDerived && !examples.size) return [];
   const rules = new Map(model.rules.map((rule) => [rule.id, rule]));
   const seen = new Set<string>();
@@ -102,7 +100,7 @@ export function deriveDomainNegativeFlows(
     }
     const byRef = Map.groupBy(
       examples.get(story.id) ?? [],
-      ({ targetRef }) => targetRef,
+      ({ target }) => target.ref,
     );
     const original = replay();
     let moved: ReturnType<typeof replay> | undefined;

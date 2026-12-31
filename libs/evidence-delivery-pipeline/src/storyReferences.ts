@@ -7,9 +7,10 @@ import {
 import { rehearsePlan, type StoryRehearsal } from '@evidence/fulfillment';
 import {
   authoredStories,
-  occurrenceScene,
+  createDomainGraph,
   projectModelStories,
   type StoryExecutionPlan,
+  type StoryExecutionRow,
   storyExecutionPlans,
   storySources,
   type FlowReadinessInput,
@@ -22,14 +23,10 @@ import {
   type Story,
   type StoryOperation,
   type DomainModelDocument,
-  type DomainStory,
-  type FulfillmentStory,
 } from '@evidence/schema';
 import { storyReplayPolicy } from './simulationReadPolicy.js';
+import { collectStoryReceipts } from './storyReceipts.js';
 import { renderStoryReport } from './storyReporter.js';
-
-type SystemStory = DomainStory | FulfillmentStory;
-type Step = SystemStory['steps'][number];
 
 export interface StoryOperationBinding {
   operationId: string;
@@ -103,8 +100,6 @@ export function projectStoryReports(
   execution?: StoryExecutionInputs,
 ): StoryReports {
   const set = storySources(model);
-  const systems = [...set.domainStories, ...set.fulfillmentStories];
-  const byId = new Map<string, SystemStory>(systems.map((s) => [s.id, s]));
   const plans = new Map(
     storyExecutionPlans(model, set)
       .filter(
@@ -117,31 +112,26 @@ export function projectStoryReports(
   );
   const bindings = operationBindings(delivery);
   const policy = storyReplayPolicy(() => delivery);
-  const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
-  const label = (id: string) => entities.get(id)?.label ?? id;
-  const describe = (storyId: string, step: Step) => {
-    const target = 'entityRef' in step ? step.entityRef : step.evidenceRef;
-    return {
-      storyId,
-      sourceStepId: step.id,
-      operation: storyOperation(step.operation),
-      activity: step.activity,
-      ...(step.operation === 'issue' &&
-        step.narration && { narration: step.narration }),
-      actorLabel: label(step.actorRef),
-      entityLabel: label(target),
-      entityKind: entities.get(target)?.kind,
-    };
-  };
+  const domain = createDomainGraph(model);
+  const label = (id: string) => domain.getEntity(id)?.label ?? id;
+  const describe = ({
+    storyId,
+    stepId,
+    step,
+    entityRef,
+  }: StoryExecutionRow): StepDetail => ({
+    storyId,
+    sourceStepId: stepId,
+    operation: storyOperation('operation' in step ? step.operation : 'issue'),
+    activity: step.activity,
+    ...('narration' in step && step.narration && { narration: step.narration }),
+    actorLabel: label(step.actorRef),
+    entityLabel: label(entityRef),
+    entityKind: domain.getEntity(entityRef)?.kind,
+  });
   const acceptance = new Map(readiness.map((r) => [r.storyId, r]));
-  const issuances = new Set(model.stories.map((story) => story.id));
   const projected = new Map<string, Map<string, StoryScene>>();
-  const hasReceipts = Array.from(plans.values()).some(
-    (plan) =>
-      plan.route === 'graph' ||
-      plan.occurrences.some((call) => issuances.has(call.storyRef)),
-  );
-  if (hasReceipts) {
+  if (Array.from(plans.values()).some((plan) => plan.route === 'graph')) {
     const { projections } = projectModelStories(model, {
       readiness,
       allFlows: true,
@@ -158,9 +148,10 @@ export function projectStoryReports(
   const replay = (plan: StoryExecutionPlan): Replay => {
     const { source } = plan;
     const graph = plan.route === 'graph';
-    const issued = new Set<string>();
-    // A provider or fork prefix can author a different step from the scene template.
-    const observed = new Map<string, StepDetail>();
+    const rows = new Map(plan.rows.map((row) => [row.ref, row]));
+    const observed = graph
+      ? undefined
+      : collectStoryReceipts(domain, plan, rows, acceptance.get(source.id));
     const run = rehearsePlan(
       model,
       {
@@ -168,78 +159,17 @@ export function projectStoryReports(
         inputs: execution?.storyInputs?.[source.id],
         authorizeEntitlement: execution?.authorizeEntitlement,
         ...policy(plan),
-        onStep: graph
-          ? undefined
-          : ({ scene, step }, _result, { issue, storyId }) => {
-              if (step.operation === 'issue' && _result && 'id' in _result)
-                issued.add(canonicalStepRef(scene.id, step.id));
-              const detail: StepDetail = describe(
-                issue?.step.storyId ?? storyId,
-                step,
-              );
-              if (issue) {
-                detail.sourceStepId = issue.step.id;
-                detail.sourceRef = issue.step.ref;
-              }
-              observed.set(canonicalStepRef(scene.id, step.id), detail);
-            },
+        onStep: observed?.onStep,
       },
       set,
       plan,
     );
-    const scenes = new Map(
-      source.type === 'business_story'
-        ? source.scenes.map((scene) => [scene.id, scene])
-        : [],
+    const facts = observed?.project(run) ?? projected.get(source.id);
+    const completed = new Set(
+      run.results.flatMap(({ sceneId, stepId, result }) =>
+        result && 'id' in result ? [canonicalStepRef(sceneId, stepId)] : [],
+      ),
     );
-    // Materialized calls use the receipt facts for their own lineage. Remap
-    // links and ordinals inside that call, even when two calls share a template.
-    const facts = graph
-      ? projected.get(source.id)
-      : new Map<string, StoryScene>();
-    if (!graph && facts && source.type === 'business_story') {
-      const root = source.assembly?.rootStoryRef;
-      const bound =
-        root && plan.occurrences.find((o) => o.storyRef === root)?.sceneId;
-      const groups = new Map<
-        string,
-        Map<string, { ref: string; sequence: number; scene: StoryScene }>
-      >();
-      for (const [i, { sceneId, stepId }] of run.steps.entries()) {
-        const ref = canonicalStepRef(sceneId, stepId);
-        const op = observed.get(ref);
-        if (op?.operation.action !== 'create' || !issued.has(ref)) continue;
-        const call = scenes.get(sceneId);
-        if (
-          !call ||
-          call.kind !== 'fulfillment' ||
-          Object.keys(call.bindings).length
-        )
-          continue;
-        const projection = projected.get(
-          sceneId === bound ? source.id : call.storyRef,
-        );
-        const original =
-          op.sourceRef ?? canonicalStepRef(op.storyId, op.sourceStepId);
-        const scene = projection?.get(original);
-        if (
-          !scene ||
-          scene.storyId !== op.storyId ||
-          scene.stepId !== op.sourceStepId
-        )
-          continue;
-        const group = groups.get(sceneId) ?? new Map();
-        group.set(original, { ref, sequence: i + 1, scene });
-        groups.set(sceneId, group);
-      }
-      for (const group of groups.values()) {
-        const indices = new Map(
-          Array.from(group.values(), (v) => [v.scene.stepIndex, v]),
-        );
-        for (const op of group.values())
-          facts.set(op.ref, occurrenceScene(op.scene, op, indices, group));
-      }
-    }
     return {
       ...run,
       ...(source.type === 'business_story'
@@ -259,40 +189,29 @@ export function projectStoryReports(
         : { contextLabel: label(source.contextRef) }),
       steps: run.steps.map(({ sceneId, stepId }) => {
         const ref = canonicalStepRef(sceneId, stepId);
-        const receipt = facts?.get(ref);
-        const scene = scenes.get(sceneId);
-        const storyId =
-          receipt?.storyId ??
-          (scene && scene.kind !== 'narrative' ? scene.storyRef : sceneId);
-        let detail = observed.get(ref);
-        if (!detail) {
-          const step = byId
-            .get(storyId)
-            ?.steps.find((step) => step.id === (receipt?.stepId ?? stepId));
-          if (step) detail = describe(storyId, step);
-        }
-        let links: StoryOperationBinding[] | undefined;
-        if (detail) {
-          links =
-            bindings.get(
-              canonicalStepRef(detail.storyId, detail.sourceStepId),
-            ) ?? [];
-          // A template lists all uses; an invocation must not borrow a sibling's binding.
-          if (source.type === 'business_story') {
-            links = links.filter(
-              ({ use }) =>
-                !use.businessStoryId ||
-                (use.businessStoryId === source.id &&
-                  (!scene || use.sceneId === scene.id)),
-            );
-          }
-        }
+        const row = rows.get(ref);
+        if (!row) return { sceneId, stepId, ref };
+        const receipt = completed.has(ref) ? facts?.get(ref) : undefined;
+        const sourceRef = observed?.sourceRefs.get(ref);
+        const owner =
+          'workObjectRef' in row.step
+            ? row.ref.slice(0, row.ref.indexOf('#'))
+            : row.sceneId;
+        let links =
+          bindings.get(canonicalStepRef(row.storyId, row.stepId)) ?? [];
+        // A template lists all uses; an invocation must not borrow a sibling's binding.
+        if (source.type === 'business_story')
+          links = links.filter(
+            ({ use }) =>
+              use.businessStoryId === source.id && use.sceneId === owner,
+          );
         return {
           sceneId,
           stepId,
           ref,
-          ...detail,
-          ...(links && { bindings: links }),
+          ...describe(row),
+          ...(sourceRef && { sourceRef }),
+          bindings: links,
           ...(receipt && { receipt }),
         };
       }),

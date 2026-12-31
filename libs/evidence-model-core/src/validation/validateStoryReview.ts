@@ -1,10 +1,9 @@
 import {
-  expectedStoryRejectionStatus,
   isEvidenceEntity,
   type DomainModelDocument,
   type StorySet,
 } from '@evidence/schema';
-import { storyTarget } from '../story/executionPlan.js';
+import { storyExecutionPlans, storyTarget } from '../story/executionPlan.js';
 import {
   addIssue,
   entityOf,
@@ -27,17 +26,11 @@ export function validateStoryReview(
   )
     return;
   if (!sources) return; // A source projection error has already been reported.
-  const roots = new Set(
-    (
-      document.storyCatalog?.sources ?? [
-        ...sources.domainStories,
-        ...sources.fulfillmentStories,
-        ...sources.businessStories,
-      ]
-    ).map(({ id }) => id),
+  const roots = new Map(
+    storyExecutionPlans(document, sources)
+      .filter((plan) => plan.authored)
+      .map((plan) => [plan.storyId, plan]),
   );
-  const scenes = new Map(sources.businessStories.map((s) => [s.id, s.scenes]));
-  const issuers = new Map(document.stories.map((story) => [story.id, story]));
   const check = (
     ok: boolean,
     ref: string,
@@ -59,28 +52,31 @@ export function validateStoryReview(
     id: string,
     kind: 'assumption' | 'field' | 'proof',
   ) => {
+    const plan = roots.get(storyId);
     const known =
-      roots.has(storyId) &&
-      (kind !== 'proof' || issuers.has(storyId) || scenes.has(storyId));
+      !!plan &&
+      (kind !== 'proof' ||
+        plan.rows.some(
+          ({ step, output }) =>
+            !!output && ('workObjectRef' in step || step.operation === 'issue'),
+        ));
     check(known, storyId, [...path, 'storyId'], id);
     if (!known || stepId === undefined) return;
     // Legacy assumptions may name a scene itself, including a narrative.
     if (
       kind === 'assumption' &&
-      scenes.get(storyId)?.some((scene) => scene.id === stepId)
+      plan.source.type === 'business_story' &&
+      plan.source.scenes.some((scene) => scene.id === stepId)
     )
       return;
     const target = storyTarget(document, storyId, stepId, sources);
     let valid = !!target;
     if (target && kind === 'proof') {
       // A lookup, rejected operation or unbound evidence role issues no proof.
-      const step = issuers
-        .get(target.storyId)
-        ?.steps.find((s) => s.id === target.stepId);
       valid =
-        !!step &&
-        isEvidenceEntity(entityOf(index, step.workObjectRef)) &&
-        expectedStoryRejectionStatus(step) === undefined;
+        !!target.output &&
+        ('workObjectRef' in target.step || target.step.operation === 'issue') &&
+        isEvidenceEntity(entityOf(index, target.entityRef));
     }
     check(valid, stepId, [...path, 'stepId'], id);
   };

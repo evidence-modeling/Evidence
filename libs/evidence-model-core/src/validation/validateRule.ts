@@ -11,7 +11,7 @@ import {
 } from '@evidence/schema';
 import { isTerminalHandoff } from '../queries/storyWorkObject.js';
 import { deriveStoryStepInputs } from '../queries/storyLineage.js';
-import { storyExecutionPlan, storyTarget } from '../story/executionPlan.js';
+import { storyTarget } from '../story/executionPlan.js';
 import {
   addIssue,
   entityOf,
@@ -157,17 +157,6 @@ export const validateRules = (
             'rule.counterexample.unresolved',
             [...path, 'counterexamples', index, 'atStepId'],
             `Counterexamples require a successful write, not '${atStepId}'.`,
-            rule.id,
-          );
-        else if (
-          'entityRef' in step &&
-          storyExecutionPlan(document, storyId, sources)?.route !== 'aggregate'
-        )
-          addIssue(
-            ctx,
-            'rule.counterexample.unresolved',
-            [...path, 'counterexamples', index, 'atStepId'],
-            `Resource counterexamples require a standalone domain write; '${atStepId}' only runs within a scene.`,
             rule.id,
           );
       }

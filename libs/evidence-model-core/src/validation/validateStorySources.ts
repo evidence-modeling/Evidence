@@ -129,7 +129,7 @@ export function validateStorySources(
     }
   }
 
-  if (parsed.success) validateDelivery(sources, systems, index, ctx);
+  if (parsed.success) validateDelivery(document, sources, index, ctx);
   const hasDenials =
     sources.domainStories.some(({ steps }) =>
       steps.some(({ deniedActorRefs }) => deniedActorRefs?.length),

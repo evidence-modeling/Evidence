@@ -14,8 +14,7 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import {
-  resolveJourneyLineage,
-  storyLineageSteps,
+  storyReferenceOrigin,
   createDomainGraph,
   storyStepInstanceId,
 } from '@evidence/model-core';
@@ -70,28 +69,16 @@ function slug(text: string): string {
   return encodeURIComponent(text);
 }
 
-function indexRuleCases(
-  model: DomainModelDocument,
-  flow: AcceptanceFlow,
-  cases: RuleCase[],
-) {
-  const targets = cases.some(({ example }) => example.basedOn?.length)
-    ? model.businessStories?.some(
-        (story) => story.assembly && story.id === flow.id,
-      )
-      ? resolveJourneyLineage(model, flow.id).steps
-      : storyLineageSteps(
-          new Map(model.stories.map((story) => [story.id, story])),
-          flow.id,
-        )
-    : undefined;
+function indexRuleCases(flow: AcceptanceFlow, cases: RuleCase[]) {
   const checkpoints = new Set<number>();
   const byRef = Map.groupBy(
     cases.map((item) => {
-      const { example, targetRef } = item;
-      const target = targets?.find(({ ref }) => ref === targetRef);
-      const resolve =
-        target?.resolveRef ?? ((ref: string) => canonicalStepRef(flow.id, ref));
+      const { example, target } = item;
+      const origin =
+        'workObjectRef' in target.step && storyReferenceOrigin(target.step);
+      const resolve = origin
+        ? origin.resolve
+        : (ref: string) => canonicalStepRef(flow.id, ref);
       const dependencies = example.basedOn?.map(resolve);
       // An HTTP client cannot hide a later payment or approval from the server.
       // Replay only through the last selected fact, or just the seeds for an empty prefix.
@@ -105,7 +92,7 @@ function indexRuleCases(
         prefixLength,
       };
     }),
-    ({ targetRef }) => targetRef,
+    ({ target }) => target.ref,
   );
   return { byRef, checkpoints };
 }
@@ -125,6 +112,7 @@ export function deriveNegativeFlows(
   skipped: SkippedDerivation[] = [],
   testRole = true,
   partialStoryIds: ReadonlySet<string> = new Set(),
+  rulesToCheck = ruleCases(model),
 ): AcceptanceFlow[] {
   const covered = new Set<string>();
   const pending = (
@@ -134,7 +122,7 @@ export function deriveNegativeFlows(
   ) => includeDerived && !covered.has(signature(route, rule, field));
   const graph = createDomainGraph(model);
   const counterexamples = Map.groupBy(
-    ruleCases(model),
+    rulesToCheck,
     ({ example }) => example.storyId,
   );
   const derived: AcceptanceFlow[] = [];
@@ -168,7 +156,7 @@ export function deriveNegativeFlows(
   for (const flow of authored) {
     const cases = counterexamples.get(flow.id) ?? [];
     if (!includeDerived && !cases.length) continue;
-    const { byRef, checkpoints } = indexRuleCases(model, flow, cases);
+    const { byRef, checkpoints } = indexRuleCases(flow, cases);
     let runtime = createRuntime({
       clock: () => flow.steps[0]!.asOf,
       idGenerator: (key, n) => `${key}-${n}`,

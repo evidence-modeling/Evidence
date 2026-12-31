@@ -1,4 +1,6 @@
 import type {
+  AggregateResult,
+  StoryRehearsalOptions,
   DeliverySource,
   DispatchCommand,
   DispatchResult,
@@ -7,8 +9,9 @@ import type {
 import {
   storyStepInstanceId,
   type BusinessStoryStepContext,
+  type StoryExecutionPlan,
+  type StoryExecutionRow,
 } from '@evidence/model-core';
-import { canonicalStepRef } from '@evidence/schema';
 import { compilerFail } from './storyCompilationDiagnostics.js';
 import type { RuleCase } from './ruleCounterexample.js';
 import type { StoryLineage } from './storyCompilationLineage.js';
@@ -18,18 +21,49 @@ import type { AcceptanceStep, DomainSeed } from './types.js';
 /** A template with required inputs cannot be replayed alone. Probe its bound
  * occurrence before dispatch, including the domain facts of preceding scenes. */
 export function sceneCounterexamples(
+  plan: StoryExecutionPlan,
   rules: readonly RuleCase[],
   steps: AcceptanceStep[],
   lineage: StoryLineage,
   byInstance: ReadonlyMap<string, AcceptanceStep | DomainSeed>,
   capture: CaptureStoryValue,
+  roots: ReadonlyMap<string, string>,
+  parents: ReadonlyMap<string, string>,
+  routeOf: (
+    context: BusinessStoryStepContext,
+  ) => AcceptanceStep['route'] | undefined,
 ) {
-  const byTarget = Map.groupBy(
-    rules,
-    ({ example, targetRef }) => `${example.storyId}/${targetRef}`,
-  );
+  const business = plan.source.type === 'business_story';
+  const stepRef = (ref: string) => (business ? `${plan.storyId}/${ref}` : ref);
+  const outputRef = (key: string) =>
+    key.startsWith('input.') && !key.includes('#')
+      ? `${plan.storyId}#${key}`
+      : stepRef(key);
+  const byTarget = Map.groupBy(rules, ({ target }) => stepRef(target.ref));
+  const planned = new Map(plan.rows.map((row) => [stepRef(row.ref), row]));
+  const versionRoots = new Map<string, string>();
+  function preceding(target: StoryExecutionRow, key: string) {
+    const name = key.startsWith(`${target.storyId}#`)
+      ? key.slice(target.storyId.length + 1)
+      : key;
+    const source = name.includes('#')
+      ? name
+      : name.startsWith('input.')
+        ? (target.bindings[name.slice(6)] ?? name)
+        : `${target.sceneId}#${name}`;
+    const ref = outputRef(source);
+    if (!lineage.emitted.has(ref))
+      return compilerFail(
+        target.instanceId,
+        `unknown preceding dependency '${key}'`,
+      );
+    return ref;
+  }
   // Only a changed basis can select a prefix earlier than the current command.
-  const snapshots = rules.some(({ example }) => example.basedOn !== undefined)
+  const snapshots = rules.some(
+    ({ example, target }) =>
+      !('entityRef' in target.step) && example.basedOn !== undefined,
+  )
     ? new Map<string | undefined, FulfillmentRuntime>()
     : undefined;
   const results: {
@@ -37,46 +71,108 @@ export function sceneCounterexamples(
     rule: RuleCase;
     prefix: number;
     patch: Partial<AcceptanceStep>;
-    result: DispatchResult;
+    result: DispatchResult | AggregateResult;
   }[] = [];
+  const beforeDomainWrite: StoryRehearsalOptions['beforeDomainWrite'] = (
+    context,
+    preview,
+  ) => {
+    const ref = stepRef(`${context.scene.id}#${context.step.id}`);
+    const cases = byTarget.get(ref);
+    if (!cases) return;
+    for (const rule of cases) {
+      const { target, example } = rule;
+      const patch: Partial<AcceptanceStep> = {};
+      let prefix = steps.length;
+      let through: string | null | undefined;
+      if (example.basedOn !== undefined) {
+        const basis = example.basedOn.map((key) => preceding(target, key));
+        prefix = steps.findLastIndex((step) => basis.includes(step.ref)) + 1;
+      }
+      if (prefix < steps.length) {
+        through = prefix ? planned.get(steps[prefix - 1]!.ref)!.ref : null;
+        // Reconstruct the latest producer and strong version *at the cut*,
+        // never the last producer of a type in the completed scenario.
+        const carrier = context.target ?? context.parent;
+        const root = carrier && roots.get(carrier.id);
+        const producers = new Map<string, AcceptanceStep | DomainSeed>();
+        const selected = new Set(lineage.seeds.keys());
+        for (const seed of lineage.seeds.values())
+          producers.set(lineage.emitted.get(seed.ref)!, seed);
+        patch.ifMatchFrom = undefined;
+        for (let i = 0; i < prefix; i++) {
+          const item = steps[i]!;
+          selected.add(item.ref);
+          const id = lineage.emitted.get(item.ref);
+          if (id) producers.set(id, item);
+          if (root && versionRoots.get(item.ref) === root)
+            patch.ifMatchFrom = item.ref;
+        }
+        for (const key of target.dependencies)
+          if (!selected.has(outputRef(key)))
+            return compilerFail(ref, `missing prefix dependency '${key}'`);
+        const producer = (id: string) =>
+          producers.get(id) ??
+          compilerFail(ref, `unbound prefix instance '${id}'`);
+        const dependencies = new Set<string>();
+        if (carrier) dependencies.add(producer(carrier.id).ref);
+        if (patch.ifMatchFrom) dependencies.add(patch.ifMatchFrom);
+        const parameters: Record<string, string> = {};
+        const route =
+          routeOf(context) ??
+          compilerFail(ref, 'Missing selected resource operation');
+        for (const [, name] of route.path.matchAll(/\{([^{}]+)\}/g)) {
+          let id = carrier?.id;
+          while (
+            id &&
+            lineage.entityOf(producer(id).ref) !==
+              route.parameterEntityRefs[name!]
+          )
+            id = parents.get(id);
+          if (!id)
+            return compilerFail(ref, `cannot bind path parameter '${name}'`);
+          const from = producer(id);
+          parameters[name!] = capture(from, '$.id');
+          dependencies.add(from.ref);
+        }
+        if (context.uses)
+          patch.factBindings = Object.fromEntries(
+            Object.entries(context.uses).map(([key, instance]) => {
+              const from = producer(instance.id).ref;
+              dependencies.add(from);
+              return [key, from];
+            }),
+          );
+        patch.parameters = parameters;
+        patch.dependencies = [...dependencies];
+      }
+      const result = preview(example.inputs, through);
+      results.push({ ref, rule, prefix, patch, result });
+    }
+  };
   return {
     results,
-    checkpoint(runtime: FulfillmentRuntime, source?: AcceptanceStep) {
+    beforeDomainWrite: rules.some(({ target }) => 'entityRef' in target.step)
+      ? beforeDomainWrite
+      : undefined,
+    checkpoint(
+      runtime: FulfillmentRuntime,
+      source?: AcceptanceStep,
+      rootId?: string,
+    ) {
       snapshots?.set(source?.ref, runtime.fork());
+      if (source && rootId) versionRoots.set(source.ref, rootId);
     },
     probe(
       ref: string,
-      storyId: string,
       context: BusinessStoryStepContext,
       command: DispatchCommand,
       runtime: FulfillmentRuntime,
       delivery: DeliverySource,
       route: AcceptanceStep['route'],
     ) {
-      // A caller owns exactly one occurrence; a bound template owns the local
-      // step in every call. Probe both if the author specified both targets.
-      const occurrence = byTarget.get(ref);
-      const template = byTarget.get(`${storyId}/${storyId}#${context.step.id}`);
-      const cases =
-        occurrence && template
-          ? [...occurrence, ...template]
-          : (occurrence ?? template);
+      const cases = byTarget.get(ref);
       if (!cases) return;
-      const local = (key: string) => {
-        const name = key.startsWith(`${storyId}#`)
-          ? key.slice(storyId.length + 1)
-          : key;
-        const input =
-          name.startsWith('input.') && context.inputs[name.slice(6)];
-        const source = input
-          ? byInstance.get(input.id)?.ref
-          : name.includes('#') && ref.includes('/')
-            ? `${ref.slice(0, ref.indexOf('/'))}/${name}`
-            : canonicalStepRef(ref.slice(0, ref.lastIndexOf('#')), name);
-        if (!source || !lineage.emitted.has(source))
-          return compilerFail(ref, `unknown preceding dependency '${key}'`);
-        return source;
-      };
       for (const rule of cases) {
         const { example } = rule;
         let base = runtime;
@@ -84,7 +180,9 @@ export function sceneCounterexamples(
         let { basedOn, parentInstanceIds } = command;
         const patch: Partial<AcceptanceStep> = {};
         if (example.basedOn !== undefined) {
-          const refs = example.basedOn.map(local);
+          const refs = example.basedOn.map((key) =>
+            preceding(rule.target, key),
+          );
           basedOn = refs.map((key) => lineage.emitted.get(key)!);
           const bindings = [
             ...Object.values(context.uses ?? {}),

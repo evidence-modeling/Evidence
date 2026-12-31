@@ -660,7 +660,8 @@ export function buildDeterministicWhatIfTriggers(
         structuralWhatIfTrigger(graph, step.entityId, 'missing_confirmation'),
       ];
     }) ?? [];
-  if (!step.asOf || !Object.keys(step.values).length) return structural();
+  if (!step.asOf || (!trace.scene && !Object.keys(step.values).length))
+    return structural();
   const decisions = [...whatIfRulesForStep(graph, step.entityId, rules)].sort(
     (a, b) => Number(b.kind === 'breach') - Number(a.kind === 'breach'),
   );

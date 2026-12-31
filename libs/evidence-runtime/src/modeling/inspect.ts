@@ -358,8 +358,9 @@ export async function inspect(
         storyIndex().flows.find(
           (f) => f.flowId === key && f.source === 'authored',
         );
-      if (path)
-        for (const item of path.steps.values()) {
+      const system = path ?? sources?.path(key, true);
+      if (system)
+        for (const item of system.steps.values()) {
           rows.set(item.key, {
             key: item.key,
             kind: 'step',
