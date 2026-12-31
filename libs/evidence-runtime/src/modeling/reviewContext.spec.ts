@@ -591,8 +591,10 @@ it('Q04 binds a remedy to an existing breach rule without granting authority to 
   const before = createRehearsablePaymentModel();
   const requestId = issueScene(before.stories[0]!).steps[1]!.objectRef;
   const pair = createDomainGraph(before).fulfillmentPair(requestId)!;
+  const completion = pair.completionRules[0];
+  if (completion?.kind !== 'completion') throw Error('Missing completion rule');
   const rule = {
-    ...pair.completionRules[0]!,
+    ...completion,
     kind: 'breach' as const,
     id: 'rule.unpaid',
   };
@@ -628,7 +630,9 @@ it.each(['read', 'reject', 'approve', 'outside', 'outside_rule'] as const)(
       const completion = document.rules.find(
         (rule) =>
           rule.kind === 'completion' && rule.trigger?.requestRef === request,
-      )!;
+      );
+      if (completion?.kind !== 'completion')
+        throw Error('Missing completion rule');
       document.rules.push({
         ...completion,
         kind: 'breach',
