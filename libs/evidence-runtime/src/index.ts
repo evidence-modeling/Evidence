@@ -7,6 +7,7 @@ export * from './storyService.js';
 export * from './chainDebugService.js';
 export * from './stories.js';
 export * from './simulation.js';
+export { simulationOptions } from './sceneSimulation.js';
 export * from './artifactPipelineService.js';
 export * from './syncDesktopArtifacts.js';
 export * from './readDelivery.js';

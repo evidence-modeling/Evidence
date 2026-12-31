@@ -12,6 +12,7 @@ import type {
 import { savedFlows, simulationIssues } from './businessReplay.js';
 import { hasAmount, minorUnits } from './procurement.js';
 import { replayPrefix } from './replayPrefix.js';
+import { changedSecondCall, proposedPublicRead } from './referenceRevision.js';
 
 function shareRecalculates(document: DomainModelDocument, percent: number) {
   for (const { graph, main, values } of savedFlows(document)) {
@@ -89,7 +90,7 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
   if (first.before.document.entities.length)
     issues.push('Expected an isolated empty workspace');
   for (const [index, { mode, before, after, events }] of revisions.entries()) {
-    const reject = index === 1 && id === 'RV08';
+    const reject = index === 1 && (id === 'RV08' || id === 'RV10');
     const discuss = index === 1 && (id === 'RV06' || id === 'RV07');
     const write = !reject && !discuss;
     const last = events.at(-1);
@@ -158,7 +159,8 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
             e.operationId === proposal.proposal?.operationId &&
             e.sequence < proposal.sequence &&
             e.requiredApprovals.length &&
-            e.diff.length,
+            e.diff.length &&
+            (id !== 'RV10' || proposedPublicRead(initial, e)),
         ) ||
         !events.some(
           (e) =>
@@ -179,6 +181,10 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
     .every((e) => isContractEntity(after.getEntity(e.id)));
   if (!retained) issues.push('Original agreement lost or rebuilt');
   switch (id) {
+    case 'RV09':
+      if (!changedSecondCall(initial, final))
+        issues.push('Only the second call may switch to the other article');
+      break;
     case 'RV01': {
       const quote = (document: DomainModelDocument) =>
         savedFlows(document).flatMap(({ graph, ofKind, values }) =>

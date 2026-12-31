@@ -1,4 +1,4 @@
-import { rehearseStory } from '@evidence/fulfillment';
+import { instance, replayBusiness } from './replayBusiness.js';
 import { createDomainGraph, storySources } from '@evidence/model-core';
 import {
   isContractEntity,
@@ -53,6 +53,9 @@ export const businessId = z.enum([
   'FM23',
   'FM24',
   'FM25',
+  'FM26',
+  'FM27',
+  'FM28',
   'TR07',
   'TR08',
   'HP05',
@@ -61,7 +64,8 @@ export const businessId = z.enum([
 export type BusinessId = z.infer<typeof businessId>;
 
 export function businessIssues(id: BusinessId, document: DomainModelDocument) {
-  const failures = simulationIssues(document);
+  const replays = replayBusiness(document);
+  const failures = simulationIssues(document, replays);
   const graph = createDomainGraph(document);
   const sources = storySources(document);
   const domains = sources.domainStories.flatMap((s) => s.steps);
@@ -277,39 +281,30 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     case 'FM08':
     case 'FM15':
       check(
-        sources.businessStories.some((story) => {
+        replays.some(({ results }) => {
           const created = new Map<string, string>();
-          let matched = false;
-          rehearseStory(document, {
-            kind: 'business',
-            storyId: story.id,
-            onStep({ step, target }, result) {
-              if (!('entityRef' in step) || !result || !('id' in result))
-                return;
-              const entity = step.entityRef;
-              if (
-                step.operation === 'create' &&
-                (id === 'FM15' ||
-                  hasAmount(
-                    graph,
-                    entity,
-                    result.data ?? {},
-                    id === 'FM08' ? 3900 : 8000,
-                  ) ||
-                  (id === 'FM01' && declaredPrice(graph, entity, 8000)))
-              )
-                created.set(result.id, entity);
-              if (!target || created.get(target.id) !== entity) return;
-              if (
-                id === 'FM08'
-                  ? step.operation === 'update' &&
-                    hasAmount(graph, entity, result.data ?? {}, 4900)
-                  : step.operation === 'read' && step.scope === 'public'
-              )
-                matched = true;
-            },
+          return results.some((step) => {
+            const result = instance(step);
+            if (!result) return false;
+            if (
+              step.operation === 'create' &&
+              (id === 'FM15' ||
+                hasAmount(
+                  graph,
+                  result.type,
+                  result.data ?? {},
+                  id === 'FM08' ? 3900 : 8000,
+                ) ||
+                (id === 'FM01' && declaredPrice(graph, result.type, 8000)))
+            )
+              created.set(result.id, result.type);
+            if (!step.target || created.get(step.target) !== result.type)
+              return false;
+            return id === 'FM08'
+              ? step.operation === 'update' &&
+                  hasAmount(graph, result.type, result.data ?? {}, 4900)
+              : step.operation === 'read' && step.scope === 'public';
           });
-          return matched;
         }),
         id === 'FM08'
           ? 'no verified change from CNY 39 to 49 on the same resource'
@@ -462,6 +457,74 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     case 'FM24':
       failures.push(
         ...fulfillmentTopologyIssues(document, { minCompensationPairs: 1 }),
+      );
+      break;
+    case 'FM26': {
+      const steps = replays.flatMap((r) => r.results);
+      const [create, update] = steps;
+      const original = create && instance(create);
+      const revised = update && instance(update);
+      check(
+        replays.length === 1 &&
+          steps.length === 2 &&
+          !contracts.length &&
+          create?.operation === 'create' &&
+          update?.operation === 'update' &&
+          original &&
+          revised &&
+          original.id === update.target &&
+          revised.id === original.id &&
+          Object.entries(original.data ?? {}).some(
+            ([key, value]) => value === 12 && revised.data?.[key] === 9,
+          ),
+        'expected stock 12 → 9 on one stored instance',
+      );
+      break;
+    }
+    case 'FM27': {
+      const steps = replays.flatMap((r) => r.results);
+      const [query] = steps;
+      check(
+        steps.length === 1 &&
+          !contracts.length &&
+          query?.operation === 'list' &&
+          query.scope === 'public' &&
+          query.status === 200 &&
+          Array.isArray(query.result),
+        'expected only a successful public collection query',
+      );
+      break;
+    }
+    case 'FM28':
+      check(
+        replays.some(({ results }) =>
+          results.some((receipt) => {
+            const proof = instance(receipt);
+            const entity = proof && graph.getEntity(proof.type);
+            const delivery = entity?.category === 'evidence' && entity.delivery;
+            if (!delivery || receipt.operation !== 'issue') return false;
+            return results.some((write) => {
+              const resource = instance(write);
+              const request = write.uses?.[delivery.requestUse];
+              return (
+                write.operation === 'create' &&
+                resource?.type === delivery.resourceRef &&
+                receipt.uses?.[delivery.resultUse] === resource.id &&
+                request &&
+                receipt.parentInstanceIds?.includes(request) &&
+                results.some((r) => {
+                  const issued = instance(r);
+                  return (
+                    r.operation === 'issue' &&
+                    issued?.type === delivery.requestRef &&
+                    issued.id === request
+                  );
+                })
+              );
+            });
+          }),
+        ),
+        'delivery must consume the actual resource created for this request',
       );
       break;
     case 'HP05':

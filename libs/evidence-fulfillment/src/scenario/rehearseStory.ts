@@ -41,6 +41,8 @@ export interface StoryRehearsalOptions extends OfflineStoryOptions {
     templateIds: ReadonlyMap<string, string>,
     runtime: FulfillmentRuntime,
   ) => void;
+  /** Observe the graph engine without switching it to scene execution. */
+  onGraphStep?: (run: ReturnType<typeof evaluateGraphScenario>[number]) => void;
   /** Observe the fully materialized orchestration step during acceptance compilation. */
   onStep?: (
     context: BusinessStoryStepContext,
@@ -533,6 +535,7 @@ function graphReplay(
       });
       break;
     }
+    options.onGraphStep?.(run);
     for (const message of run.gaps)
       result.gaps.push({ code: 'execution_failed', message, sceneId, stepId });
     for (const outcome of run.rules)

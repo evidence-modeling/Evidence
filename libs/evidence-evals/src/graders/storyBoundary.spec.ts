@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  storyCatalog,
+  storySources,
+} from '@evidence/model-core';
 import type {
   BusinessStory,
   FulfillmentStory,
@@ -12,6 +16,7 @@ import { createInMemoryMcpClient } from '../harness/inMemoryMcpClient.js';
 import { caseChecks, type CaseChecks } from './caseChecks.js';
 import { gradeSensors } from './sensorAssertions.js';
 import { storyBoundaryFindings } from './storyBoundary.js';
+import { businessIssues } from './businessMatrix.js';
 
 const cases = parse(
   readFileSync(
@@ -150,11 +155,7 @@ function scene(
 async function sample(fixture: 'subscription' | 'agreement' = 'subscription') {
   const before = await loadEvalDocument({ fixture });
   const original = storySources(before);
-  applyStorySources(before, {
-    businessStories: [],
-    domainStories: [],
-    fulfillmentStories: [],
-  });
+  applyStoryCatalog(before, []);
   const document = structuredClone(before);
   const ref = (key: string) => document.entities.find((e) => e.key === key)!.id;
   const business: BusinessStory = {
@@ -171,7 +172,7 @@ async function sample(fixture: 'subscription' | 'agreement' = 'subscription') {
     fulfillmentStories: [],
   };
   function grade(id: Scenario) {
-    applyStorySources(document, sources);
+    applyStoryCatalog(document, storyCatalog(sources));
     return storyBoundaryFindings(before, document, check(id).storyBoundary!);
   }
   return { before, original, document, ref, business, sources, grade };
@@ -193,7 +194,7 @@ it('rejects hidden negotiation, expiry and denied reads even if the story claims
     type: 'domain_story',
     title: '浏览',
     id: 'browse',
-    rootEntityRef: entityRef,
+    rootEntityRef: ref('party.publisher'),
     contextRef: ref('context.publishing'),
     inputs: { column: entityRef },
     steps: [read],
@@ -252,7 +253,7 @@ it('keeps the no-purchase decision after the public list and detail, without a p
     type: 'domain_story',
     title: '选课',
     id: 'catalog',
-    rootEntityRef: column,
+    rootEntityRef: ref('party.publisher'),
     contextRef: ref('context.publishing'),
     inputs: { column },
     steps: [
@@ -274,7 +275,7 @@ it('keeps the no-purchase decision after the public list and detail, without a p
 });
 
 it('checks the persisted update amount rather than the activity description', async () => {
-  const { document, ref, business, sources, grade } = await sample();
+  const { before, document, ref, business, sources, grade } = await sample();
   const column = '697cb02f-0566-439e-81c5-1361419aa340';
   const contextRef = ref('context.publishing');
   document.entities.push({
@@ -296,6 +297,11 @@ it('checks the persisted update amount rather than the activity description', as
       },
     ],
   });
+  const publisher = document.entities.find((e) => e.id === contextRef);
+  if (publisher?.category !== 'context')
+    throw Error('Missing publishing domain');
+  publisher.rootRefs = [...(publisher.rootRefs ?? []), column];
+  before.entities = structuredClone(document.entities);
   const values = { price_minor: 4900 };
   sources.domainStories.push({
     type: 'domain_story',
@@ -340,7 +346,7 @@ it('requires the decision between trial and subscription, bound to the column ac
     type: 'domain_story',
     title: '试读',
     id: 'trial',
-    rootEntityRef: column,
+    rootEntityRef: ref('party.publisher'),
     contextRef: ref('context.publishing'),
     inputs,
     steps: [
@@ -474,13 +480,17 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
       passed: true,
     });
     const { document } = await host.snapshot();
-    const grade = () =>
-      storyBoundaryFindings(
+    const sources = storySources(document);
+    const grade = () => {
+      applyStoryCatalog(document, storyCatalog(sources));
+      return storyBoundaryFindings(
         before.document,
         document,
         check('grantAccess').storyBoundary!,
       );
+    };
     expect(grade()).toEqual([]);
+    expect(businessIssues('FM28', document)).toEqual([]);
     const resource = document.entities.find((e) => e.label === '系统设计专栏');
     const policy = resource?.category === 'participant' && resource.access?.[0];
     if (!policy || !('entitlementTypeRef' in policy))
@@ -489,7 +499,7 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
     policy.condition = 'entitlement.account == actor';
     expect(grade()).toMatchObject([{ verdict: 'fail' }]);
     policy.condition = condition;
-    const business = document.businessStories![0]!;
+    const business = sources.businessStories[0]!;
     const confirm = business.scenes.at(-1)!;
     if (confirm.kind !== 'fulfillment') throw Error('Expected confirmation');
     const grantStory = document.domainStories?.[0];
@@ -504,6 +514,9 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
       reason:
         'grantAccess: confirmation must use the resource granted for this request',
     });
+    expect(businessIssues('FM28', document)).toContainEqual(
+      expect.stringMatching(/actual resource/),
+    );
     confirm.bindings.access = 'grant#enabled';
     business.inputs.another_request = request.entityRef;
     // Keep the right entitlement, but process or certify a different request.

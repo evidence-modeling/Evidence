@@ -21,6 +21,8 @@ export const revisionId = z.enum([
   'RV06',
   'RV07',
   'RV08',
+  'RV09',
+  'RV10',
 ]);
 export type RevisionId = z.infer<typeof revisionId>;
 export type RevisionEvidence = ReviewEvidence & { mode: 'R' | 'W' };
@@ -51,6 +53,7 @@ const edits: Partial<Record<RevisionId, string[]>> = {
   RV03: ['story', 'rule', 'entity', 'relationship'],
   RV04: ['story', 'rule', 'role', 'context', 'entity', 'relationship'],
   RV05: ['story', 'rule', 'role', 'entity', 'relationship'],
+  RV09: ['story'],
 };
 function simulatedEdit(
   id: RevisionId,
@@ -115,7 +118,7 @@ export function runRevisionTurns(
         signal?.throwIfAborted();
         const mode =
           index === 1 && (id === 'RV06' || id === 'RV07') ? 'R' : 'W';
-        const reject = index === 1 && id === 'RV08';
+        const reject = index === 1 && (id === 'RV08' || id === 'RV10');
         if (index > 0 && (revisions.at(-1)?.mode !== mode || reject)) {
           await handle.workbench.close();
           handle = await workspace.workbench({

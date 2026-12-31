@@ -18,27 +18,18 @@ import {
   quantity,
 } from './procurement.js';
 import { replayPrefix } from './replayPrefix.js';
+import { replayBusiness } from './replayBusiness.js';
 
-export function simulationIssues(document: DomainModelDocument) {
+export function simulationIssues(
+  document: DomainModelDocument,
+  rehearsals: ReturnType<typeof rehearseStory>[] = replayBusiness(document),
+) {
   const issues: string[] = [];
   if (!strictValidateDomainModel(document).valid)
     issues.push('Invalid stored model');
   const sources = storySources(document);
-  const composed = new Set(
-    sources.businessStories.flatMap((b) =>
-      b.scenes.flatMap((s) => (s.kind === 'narrative' ? [] : [s.storyRef])),
-    ),
-  );
-  const stories = [
-    ...sources.businessStories,
-    ...sources.fulfillmentStories.filter((s) => !composed.has(s.id)),
-  ];
-  if (!stories.length) issues.push('No persisted rehearsal');
-  for (const story of stories) {
-    const replay = rehearseStory(document, {
-      storyId: story.id,
-      kind: story.type === 'business_story' ? 'business' : 'fulfillment',
-    });
+  if (!rehearsals.length) issues.push('No persisted rehearsal');
+  for (const replay of rehearsals) {
     if (
       !replay.passed ||
       !replay.results.length ||
@@ -46,7 +37,7 @@ export function simulationIssues(document: DomainModelDocument) {
       replay.results.some((r) => r.provenance !== 'simulation')
     )
       issues.push(
-        `${story.id}: expected a successful simulated rehearsal (${replay.gaps.map((g) => g.code).join(', ')})`,
+        `${replay.storyId}: expected a successful simulated rehearsal (${replay.gaps.map((g) => g.code).join(', ')})`,
       );
   }
   if (

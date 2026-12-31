@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStoryCatalog,
+  applyStorySources,
+  authoredStories,
+  storyCatalog,
+  storySources,
+} from '@evidence/model-core';
 import { ModelingGetStateResponseSchema } from '@evidence/protocol/modeling';
 import type { WorkbenchPromptFactory } from '@evidence/runtime';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -9,6 +15,7 @@ import { it, expect, vi } from 'vitest';
 import businessCases from '../../promptfoo/businessCases.mjs';
 import { restorationPrograms } from '../../tests/fixtures/draftRestorationPrograms.js';
 import { businessId, businessIssues } from '../graders/businessMatrix.js';
+import { replayBusiness } from '../graders/replayBusiness.js';
 import { caseChecks } from '../graders/caseChecks.js';
 import { priceBehavior } from '../graders/businessReplay.js';
 import { batchDeliveryFindings } from '../graders/procurement.js';
@@ -168,6 +175,17 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
       expect(judged.pass, judged.reason).toBe(true);
       const messages = grader.mock.calls[0]![0];
       const answer = JSON.parse(JSON.parse(messages)[1].content).answer;
+      expect(JSON.parse(answer)[0].businessReplay).toMatchObject([
+        {
+          provenance: 'simulation',
+          steps: expect.arrayContaining([
+            expect.objectContaining({
+              operation: 'issue',
+              parentInstanceIds: expect.any(Array),
+            }),
+          ]),
+        },
+      ]);
       expect(answer).toContain('parentInstanceIds');
       expect(answer).not.toContain('"activity":');
       expect(messages).not.toContain(context.providerResponse.output);
@@ -200,8 +218,9 @@ it('accepts a real saved simulation but not a narrative, unreviewed inference or
       expect.stringMatching(/rehearsal/),
     );
     const fake = structuredClone(after.document);
-    fake.businessStories?.forEach((s) => (s.provenance = 'record'));
-    for (const story of fake.stories) delete story.provenance;
+    const promoted = authoredStories(fake);
+    for (const story of promoted) story.provenance = 'record';
+    applyStoryCatalog(fake, promoted);
     expect(businessIssues('NL09', fake)).not.toEqual([]);
     const invented = structuredClone(after.document);
     const role = invented.entities.find((e) => e.category === 'role')!;
@@ -271,8 +290,47 @@ Call(story,flow,{id:"catalog"})`);
   )!;
   if (update.operation !== 'update') throw Error('Expected an update');
   update.targetRef = 'other';
-  applyStorySources(doc, sources);
+  applyStoryCatalog(doc, storyCatalog(sources));
   expect(businessIssues('FM08', doc)).not.toEqual([]);
+});
+
+it('grades an independent resource by observed stock, not an update label', async () => {
+  const program = `const d = Context("仓储",{kind:"domain"})
+const clerk = Role(d,"库管",{kind:"party"})
+const item = Resource("物料",{domain:d,fields:{stock:Integer()},access:[{operation:"create",scope:"global",roles:[clerk]},{operation:"update",scope:"global",roles:[clerk]}]})
+const flow = Story("库存调整",{context:d,root:item,provenance:"simulation"})
+Create(flow,item,{id:"start",actor:clerk,activity:"入库",values:{stock:12}})
+Update(flow,item,{id:"adjust",target:"start",actor:clerk,activity:"改为九件",values:{stock:9}})`;
+  expect(businessIssues('FM26', await saved(program))).toEqual([]);
+  expect(
+    businessIssues('FM26', await saved(program.replace('stock:9', 'stock:8'))),
+  ).toContainEqual(expect.stringMatching(/stock/));
+});
+
+it('keeps an empty public query executable and rejects missing simulation provenance', async () => {
+  const doc = await saved(`const d = Context("目录",{kind:"domain"})
+const visitor = Role(d,"访客",{kind:"party"})
+const item = Resource("课程",{domain:d,access:[{operation:"list",scope:"public"}]})
+const flow = Story("浏览",{context:d,root:item,provenance:"simulation"})
+Read(flow,item,{cardinality:"many",id:"all",actor:visitor,activity:"浏览",scope:"public"})`);
+  expect(businessIssues('FM27', doc)).toEqual([]);
+  const set = storySources(doc);
+  const list = set.domainStories[0]!;
+  list.origin = 'authored';
+  // Exercise the standalone query index as well as the saved catalog above.
+  const query = createEmptyDomainModel(doc.manifest);
+  query.entities = doc.entities;
+  query.relationships = doc.relationships;
+  applyStorySources(query, set);
+  expect(replayBusiness(query)).toMatchObject([
+    { route: 'query', results: [{ status: 200, result: [] }] },
+  ]);
+  expect(businessIssues('FM27', query)).toEqual([]);
+  delete list.provenance;
+  applyStoryCatalog(doc, storyCatalog(set));
+  expect(businessIssues('FM27', doc)).toContainEqual(
+    expect.stringMatching(/simulated/),
+  );
 });
 
 const parties = `const d = Context("原料",{kind:"domain"})
@@ -398,6 +456,19 @@ const signed = Create(flow,order,{id:"sign",actor:b,target:s,activity:"下单",a
 const asked = Create(flow,ship,{id:"ship",actor:b,target:s,activity:"要求发货",asOf:"2026-09-01T10:10:00Z",basedOn:[signed]})
 Create(flow,sent,{id:"sent",actor:s,target:b,activity:"发货",asOf:"2026-09-01T12:00:00Z",basedOn:[asked]})`;
 
+it('keeps graph evidence linked to the actual parent in the same run', async () => {
+  const doc = await saved(shipping);
+  const [flow] = replayBusiness(doc);
+  expect(flow?.route).toBe('graph');
+  const [contract, request, receipt] = flow!.results;
+  const signed = contract!.result;
+  const asked = request!.result;
+  if (!signed || !('id' in signed) || !asked || !('id' in asked))
+    throw Error('Expected issued contract and request');
+  expect(request!.parentInstanceIds).toContain(signed.id);
+  expect(receipt!.parentInstanceIds).toContain(asked.id);
+});
+
 const refund = `const c = FindContext("供货")
 const order = FindEvidence(c,"订单")
 const ship = FindEvidence(c,"发货请求")
@@ -461,6 +532,69 @@ const scripted: WorkbenchPromptFactory = ({ port }) => ({
     return { status: 'completed' };
   },
 });
+const articles = `const d = Context("内容",{kind:"domain"})
+const editor = Role(d,"编辑",{kind:"party"})
+const visitor = Role(d,"访客",{kind:"party"})
+const article = Resource("文章",{domain:d,fields:{title:Text()},access:[{operation:"create",scope:"global",roles:[editor]},{operation:"read",scope:"public"}]})
+const publish = Story("发布",{context:d,root:article})
+Create(publish,article,{id:"a",actor:editor,activity:"登记甲",values:{title:"甲"}})
+Create(publish,article,{id:"b",actor:editor,activity:"登记乙",values:{title:"乙"}})
+const view = Story("查看",{context:d,root:article,inputs:{article:article}})
+Read(view,article,{id:"detail",actor:visitor,activity:"查看详情",scope:"public",target:"input.article"})
+const b = Story("两次查看",{provenance:"simulation"})
+Call(b,publish,{id:"publish"})
+Call(b,view,{id:"first",bindings:{article:"publish#a"}})
+Call(b,view,{id:"second",bindings:{article:"publish#a"}})`;
+
+it.each(['first', 'second'])(
+  'grades the actual binding after editing the %s call',
+  async (id) => {
+    const edit = `Call(FindStory("两次查看"),FindStory("查看"),{id:"${id}",bindings:{article:"publish#b"}})`;
+    const response = await runRevisionTurns('RV09', [articles, edit], scripted);
+    const grade = businessAssert('', {
+      vars: { businessCase: 'RV09' },
+      providerResponse: response,
+    });
+    expect(grade.pass, grade.reason).toBe(id === 'second');
+    if (id === 'first') expect(grade.reason).toContain('Only the second call');
+  },
+);
+
+it('requires a veto on the referenced article access change, not another approval handle', async () => {
+  const original = `const d = Context("档案",{kind:"domain"})
+const editor = Role(d,"编辑",{kind:"party"})
+const admin = Role(d,"管理员",{kind:"party"})
+const article = Resource("文章",{domain:d,fields:{title:Text()},access:[{operation:"create",scope:"global",roles:[editor]}]})
+const archive = Resource("档案记录",{domain:d,roles:[admin],fields:{note:Text()}})
+const publish = Story("内部发文",{context:d,root:article})
+Create(publish,article,{id:"a",actor:editor,activity:"登记文章",values:{title:"甲"}})
+const file = Story("归档",{context:d,root:archive,inputs:{article:article}})
+Create(file,archive,{id:"file",actor:admin,activity:"登记档案",uses:{article:"input.article"},values:{note:"留档"}})
+const b = Story("发文归档",{provenance:"simulation"})
+Call(b,publish,{id:"publish"})
+Call(b,file,{id:"archive",bindings:{article:"publish#a"}})`;
+  const edit = `const editor = FindRole(FindContext("档案"),"编辑")
+Change(FindProduct("文章"),{access:[{operation:"create",scope:"global",roles:[editor]},{operation:"read",scope:"public"}]})`;
+  const response = await runRevisionTurns('RV10', [original, edit], scripted);
+  const revisions = response.metadata?.revisions as RevisionEvidence[];
+  const grade = () =>
+    businessAssert('', {
+      vars: { businessCase: 'RV10' },
+      providerResponse: response,
+    });
+  expect(grade().pass, grade().reason).toBe(true);
+  const turn = revisions[1]!;
+  expect(turn.after).toEqual(turn.before);
+  const checked = turn.events.find((e) => e.kind === 'draft.checked')!;
+  checked.requiredApprovals = [
+    {
+      ...checked.requiredApprovals[0]!,
+      ref: { kind: 'entity', id: randomUUID() },
+    },
+  ];
+  expect(grade().reason).toContain('host veto');
+});
+
 it.each(['RV06', 'RV07', 'RV08'] as const)(
   'runs %s with host-enforced discussion or veto and rejects a changed snapshot',
   async (id) => {
