@@ -314,6 +314,8 @@ it('keeps a lost response after sibling POSTs finish in a four-way singleton rac
       resultUnknown: true,
     });
     expect(receipt).not.toHaveProperty('observation');
+    await expect(session.reset()).rejects.toThrow('结果未知');
+    expect(session.snapshot().caseReceipts[race.id]).toEqual(receipt);
     await expect(session.invoke({ stepRef, caseId: race.id })).rejects.toThrow(
       '结果未知',
     );
