@@ -204,12 +204,12 @@ it('matches rule contents by reference, distinguishes operation bindings, and ke
   ).toMatchObject({ classification: 'changed', reasons: ['operation'] });
 });
 
-it('keeps the alignment order and exact journey instance references with a missing side', () => {
-  const first = { ...base, stepRef: 'journey/a#step-1' };
-  const second = { ...base, stepRef: 'journey/b#step-1' };
-  const journey = {
+it('keeps the alignment order and exact story instance references with a missing side', () => {
+  const first = { ...base, stepRef: 'checkout/a#step-1' };
+  const second = { ...base, stepRef: 'checkout/b#step-1' };
+  const composed = {
     ...baseFlow,
-    journey: true as const,
+    composed: true as const,
     steps: [first, second].map((item) => ({
       ...baseFlow.steps[0]!,
       ref: item.stepRef,
@@ -222,7 +222,7 @@ it('keeps the alignment order and exact journey instance references with a missi
   );
   const rows = projectVariationComparison({
     rows: aligned,
-    baseFlow: journey,
+    baseFlow: composed,
     variantFlow,
     document,
     bindings: [],

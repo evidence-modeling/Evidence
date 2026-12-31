@@ -15,9 +15,9 @@ import {
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type { ChainSession } from '../state/useChainSession';
 import type { ActiveChainTarget } from '../state/chainPlan';
-import type { BusinessStoryProjection } from '@evidence/model-core';
+import type { StoryProjection } from '@evidence/model-core';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import type { AggregateStory } from '@evidence/schema';
+import type { ResourceProgram } from '@evidence/schema';
 import { indexDeliveryOccurrences } from '@evidence/acceptance-compiler';
 import { uniqueMatch } from '@evidence/model-core';
 import { resolveDeliveryStepDebug } from '../../model/acceptanceCases';
@@ -170,7 +170,7 @@ export function ChainStepDrawer({
   targets: liveTargets = [],
   selectStep,
   domain,
-  domainStory,
+  lifecycle,
   stale,
   projection,
   entityLabel,
@@ -201,12 +201,9 @@ export function ChainStepDrawer({
   targets?: readonly ActiveChainTarget[];
   selectStep: (flowId: string, stepRef: string) => void;
   domain?: boolean;
-  domainStory?: AggregateStory;
+  lifecycle?: ResourceProgram;
   stale: boolean;
-  projection?: Pick<
-    BusinessStoryProjection,
-    'flowId' | 'prefixProgress' | 'gapSlots'
-  >;
+  projection?: Pick<StoryProjection, 'flowId' | 'prefixProgress' | 'gapSlots'>;
   entityLabel: EntityLabel;
   onGenerateScenario?: ChainGuidance['onGenerateScenario'];
   onRehearsalPrefix?: ChainGuidance['onRehearsalPrefix'];
@@ -368,7 +365,7 @@ export function ChainStepDrawer({
               routeId: step.routeId,
               caseId,
             },
-            domainStory ? [domainStory] : undefined,
+            lifecycle ? [lifecycle] : undefined,
           );
           return target?.negativeCase ? [target.negativeCase] : [];
         })
@@ -390,7 +387,7 @@ export function ChainStepDrawer({
             sequence: target.sequence,
             routeId: glossaryPreview?.routeId,
           },
-          domainStory ? [domainStory] : undefined,
+          lifecycle ? [lifecycle] : undefined,
         )
       : undefined;
   const sampleEntity = sample?.domain?.entityRef ?? binding?.workObjectRef;

@@ -21,7 +21,7 @@ import {
 import {
   canonicalStepRef,
   groupDefinedBy,
-  type AggregateStory,
+  type ResourceProgram,
   type DomainModelDocument,
 } from '@evidence/schema';
 import type {
@@ -160,22 +160,22 @@ export function resolveDeliveryStepDebug(
     sequence?: number;
     caseId?: string;
   },
-  domainStories?: readonly AggregateStory[],
+  lifecycles?: readonly ResourceProgram[],
 ) {
   if (analysis.revision !== revision) return;
   const { stepRef, mode, caseId } = selection;
   const index = indexDeliveryOccurrences(analysis);
-  const domainMatches = domainStories?.filter(({ id }) => id === flowId);
-  const domainStory = uniqueMatch(domainMatches);
+  const domainMatches = lifecycles?.filter(({ id }) => id === flowId);
+  const lifecycle = uniqueMatch(domainMatches);
   const flows = index.flows.get(flowId);
   if (
     (domainMatches?.length ?? 0) > 1 ||
     (flows?.length ?? 0) > 1 ||
-    (domainStory && flows?.length)
+    (lifecycle && flows?.length)
   )
     return;
-  const domain = domainStory && domainAcceptanceBindings(index, domainStory);
-  const binding = domainStory
+  const domain = lifecycle && domainAcceptanceBindings(index, lifecycle);
+  const binding = lifecycle
     ? uniqueMatch(domain?.get(stepRef))
     : index.storyCall(flowId, stepRef)?.step;
   const routeId = binding?.routeId;
@@ -217,14 +217,14 @@ export function resolveDeliveryStepDebug(
     }
     intent = { mode, stepRef, sequence: binding.sequence, routeId };
   }
-  const domainStep = domainStory?.steps[binding.sequence - 1];
+  const domainStep = lifecycle?.steps[binding.sequence - 1];
   return {
     intent,
     negativeCase,
     domain:
-      domainStory && domainStep
+      lifecycle && domainStep
         ? {
-            contextRef: domainStory.contextRef,
+            contextRef: lifecycle.contextRef,
             entityRef: domainStep.entityRef,
           }
         : undefined,
@@ -385,7 +385,7 @@ export function acceptanceCasesOf(
     const compiledSteps = index.compiledSteps.get(id);
     const projection = operations.get(id);
     const authored = projection?.steps;
-    const domainStory =
+    const lifecycle =
       projection?.kind === 'system' &&
       authored &&
       [...authored.values()].every(({ step }) => 'entityRef' in step)
@@ -395,7 +395,7 @@ export function acceptanceCasesOf(
       ? undefined
       : domainAcceptanceBindings(
           index,
-          domainStory,
+          lifecycle,
           id === storyId ? domainSteps : undefined,
         );
     if (domain?.size) domainBindings.set(id, domain);

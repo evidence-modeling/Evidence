@@ -1,17 +1,17 @@
-import type { DomainStorySource } from '@evidence/desktop-feature-story';
+import type { LifecycleSource } from '@evidence/desktop-feature-story';
 import type { DomainGraph, FlowScenarioTrace } from '@evidence/model-core';
 import { isAttributeSourceReference } from '@evidence/schema';
 
-export function domainStorySources(
+export function lifecycleSources(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
   contextRef: string,
   entityRef?: string,
-): DomainStorySource[] {
-  const sources: DomainStorySource[] = [];
+): LifecycleSource[] {
+  const sources: LifecycleSource[] = [];
   const entityFields = graph.getEntity(entityRef ?? '')?.attributes ?? [];
   for (const flow of flows) {
-    if (flow.source !== 'authored' || flow.journey) continue;
+    if (flow.source !== 'authored' || flow.composed) continue;
     for (const step of flow.steps) {
       if (step.origin !== 'local') continue;
       const attributes = graph.getEntity(step.entityId)?.attributes ?? [];

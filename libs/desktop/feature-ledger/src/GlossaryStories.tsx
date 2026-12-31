@@ -27,7 +27,7 @@ export function occurrenceTitle(occurrence: StoryOccurrence): string {
   return [
     occurrence.preview
       ? FLOW_SECTION_LABELS.structural
-      : occurrence.read && !query && !occurrence.journey
+      : occurrence.read && !query && !occurrence.composed
         ? undefined
         : FLOW_SECTION_LABELS.stories,
     occurrence.flowTitle,
@@ -61,7 +61,7 @@ export function storyOccurrenceCount(
 ): number {
   const steps = new Set<string>();
   for (const occurrence of occurrences) {
-    if (!occurrence.journey && !occurrence.preview) {
+    if (!occurrence.composed && !occurrence.preview) {
       steps.add(
         JSON.stringify([
           occurrence.storyId ?? occurrence.flowId,

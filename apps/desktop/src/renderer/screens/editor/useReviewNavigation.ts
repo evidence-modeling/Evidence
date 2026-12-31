@@ -75,7 +75,7 @@ export function useReviewNavigation({
       uniqueMatch(
         flow.steps.filter(
           (entry) =>
-            (flow.journey || entry.origin === 'local') &&
+            (flow.composed || entry.origin === 'local') &&
             (sequence === undefined || entry.sequence === sequence) &&
             (stepId === undefined || entry.ref === target?.ref),
         ),

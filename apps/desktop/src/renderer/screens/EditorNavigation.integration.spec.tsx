@@ -9,8 +9,12 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
-import { storyExecutionIndex, issueScene } from '@evidence/model-core/testing';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  queryPrograms,
+} from '@evidence/model-core';
+import { issueScene } from '@evidence/model-core/testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { EditorScreen } from './EditorScreen';
@@ -109,7 +113,7 @@ describe('EditorScreen stage navigation', () => {
     const stories = within(
       storyNavigation().getByRole('region', { name: '故事' }),
     );
-    const title = storyExecutionIndex(model).readStories[0]!.title;
+    const title = queryPrograms(model)[0]!.title;
     fireEvent.click(stories.getByRole('button', { name: title }));
     const panel = within(
       await screen.findByRole('region', { name: '故事时间线' }),

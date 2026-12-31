@@ -57,25 +57,24 @@ export function useWorkbenchStage({
     revision: state.persistenceRevision,
     document: state.document,
   };
-  const domainStories = sources.domainStories.filter(
+  const lifecycles = sources.lifecycles.filter(
     (item) => item.contextRef === domain?.contextRef,
   );
   const lifecycle =
-    domainStories.find((item) => item.id === domain?.domainStoryId) ??
-    domainStories[0];
+    lifecycles.find((item) => item.id === domain?.lifecycleId) ?? lifecycles[0];
   const activeStory = playback.localFlows.find(
     ({ flowId }) => flowId === selectedFlowId,
   );
 
   useLayoutEffect(() => {
     if (
-      !domain?.domainStoryId ||
-      domainStories.some(({ id }) => id === domain.domainStoryId)
+      !domain?.lifecycleId ||
+      lifecycles.some(({ id }) => id === domain.lifecycleId)
     )
       return;
-    surfaces.selectDomainStory();
+    surfaces.selectLifecycle();
     setAnnouncement('原故事已删除，已返回所属边界。');
-  }, [domain, domainStories, surfaces]);
+  }, [domain, lifecycles, surfaces]);
 
   return {
     glossaryPreview,
@@ -85,8 +84,8 @@ export function useWorkbenchStage({
     boundary,
     comparison,
     comparisonSource,
-    domainStories,
-    allDomainStories: sources.domainStories,
+    lifecycles,
+    allLifecycles: sources.lifecycles,
     lifecycle,
     activeStory,
   };

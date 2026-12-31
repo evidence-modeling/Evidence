@@ -53,7 +53,7 @@ export function supportingStorySources(
         .map(({ targetRef }) => targetRef),
     ]);
   const steps = flows.flatMap((flow) =>
-    flow.source === 'authored' && !flow.journey
+    flow.source === 'authored' && !flow.composed
       ? flow.steps.flatMap((step) => {
           const entity = entities.get(step.entityId);
           if (step.origin !== 'local' || !isEvidenceEntity(entity)) return [];

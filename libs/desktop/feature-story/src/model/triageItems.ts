@@ -26,7 +26,7 @@ export function buildTriage(
   const reviewable = flows.map((flow) => ({
     ...flow,
     steps: flow.steps.filter(
-      ({ origin }) => flow.journey || origin === 'local',
+      ({ origin }) => flow.composed || origin === 'local',
     ),
   }));
   const review =

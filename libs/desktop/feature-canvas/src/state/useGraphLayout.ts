@@ -33,7 +33,7 @@ const placeGraph = (
   }
 };
 
-/** Lens, selection and playback updates must not recompute journey geometry. */
+/** Lens, selection and playback updates must not recompute graph geometry. */
 export const useGraphLayout = (
   graph: DomainGraph,
   generation = 0,

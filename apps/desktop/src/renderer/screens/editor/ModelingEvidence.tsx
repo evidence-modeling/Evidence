@@ -95,7 +95,6 @@ const refText: Partial<Record<ModelingRef['kind'], string>> = {
   role: '角色',
   rule: '规则',
   story: '故事',
-  journey: '故事',
   step: '步骤',
   example: '案例',
   assumption: '假设',
@@ -593,7 +592,7 @@ function StoryChecks({
         const status = modelingVerificationStatus(run);
         return (
           <li key={index}>
-            {phase} · {run.kind === 'journey' && '组合故事'}「{run.title}」 ·{' '}
+            {phase} · {run.composition && '组合故事'}「{run.title}」 ·{' '}
             <span className={verificationTone[status]}>
               {verificationLabel[status]}
             </span>

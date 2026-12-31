@@ -3,7 +3,7 @@ import {
   type StoryExecutionPlan,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
-import type { DomainStoryAST, Story } from '@evidence/schema';
+import type { IssuanceProgram, Story } from '@evidence/schema';
 import type { StorySearchFilter } from '../../model/storySearch';
 import type { FlowNavigatorTreeRow } from './FlowNavigatorStoryTree';
 
@@ -12,8 +12,8 @@ export type SourceStory = Story;
 // Keep execution targets for expansion, never as additional destinations.
 export function storyNavigation(
   plans: readonly StoryExecutionPlan[] | undefined,
-  stories: readonly DomainStoryAST[],
-  journeys: readonly FlowScenarioTrace[],
+  stories: readonly IssuanceProgram[],
+  composedFlows: readonly FlowScenarioTrace[],
   structural: readonly FlowScenarioTrace[],
   filter: StorySearchFilter,
 ) {
@@ -49,7 +49,7 @@ export function storyNavigation(
     add({ story: root, draft: isOrphanDraft ? lineageStatus : undefined });
     for (const branch of branches) add({ story: branch.story, branch });
   }
-  const independent = journeys.filter(
+  const independent = composedFlows.filter(
     (trace) =>
       available(trace.flowId) &&
       !projected.has(trace.flowId) &&
@@ -61,7 +61,7 @@ export function storyNavigation(
         (trace) =>
           available(trace.flowId) &&
           !projected.has(trace.flowId) &&
-          !trace.journey,
+          !trace.composed,
       );
   return {
     authored,

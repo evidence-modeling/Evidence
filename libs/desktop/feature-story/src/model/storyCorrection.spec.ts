@@ -1,8 +1,12 @@
 import { expect, it } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
-  storySources,
+  applyStoryCatalog,
+  authoredStories,
+  storyExecutionPlan,
+  storyTarget,
+} from '@evidence/model-core';
+import {
   catalogIds,
   createCatalogModel,
   issueScene,
@@ -45,13 +49,14 @@ function fixture() {
     { kind: 'reference', id: 'both', storyRef: root.id, bindings: {} },
   ]);
   applyStoryCatalog(document, [original!, order, root, user]);
-  const step = storySources(document).fulfillmentStories[0]!.steps[1]!;
-  if (step.operation !== 'issue') throw Error('Expected delivery request');
-  const sceneId = 'next.batch.purchase';
+  const key = `next.batch.purchase#${issueScene(original!).steps[1]!.id}`;
+  const { step, sceneId, entityRef } = storyTarget(document, root.id, key)!;
+  if (!('operation' in step) || step.operation !== 'issue')
+    throw Error('Expected delivery request');
   const line = {
-    key: `${sceneId}#${step.id}`,
+    key,
     text: step.activity,
-    operation: { sceneId, step, entityId: step.evidenceRef },
+    operation: { sceneId, step, entityId: entityRef },
   };
   return { document, line, root, order };
 }
@@ -92,15 +97,15 @@ it('changes only the selected nested call, retaining earlier samples and preview
       },
     },
   ]);
-  const calls = storySources(result.document).businessStories.find(
-    ({ id }) => id === root.id,
-  )!;
-  expect(calls.scenes[0]).toMatchObject({ text: '先签约' });
-  expect(calls.scenes[2]).toMatchObject({ text: '签两份合同' });
+  const { timeline } = storyExecutionPlan(result.document, root.id)!;
+  expect(timeline.filter(({ text }) => text !== undefined)).toMatchObject([
+    { id: 'first.terms', text: '先签约' },
+    { id: 'next.batch.terms', text: '签两份合同' },
+  ]);
   const other = createModelSession({ document }).dispatch(
     source.command,
   ).document;
-  expect(storySources(other).fulfillmentStories[0]!.steps[1]).toMatchObject({
+  expect(issueScene(other.stories[0]!).steps[1]).toMatchObject({
     values: { expired_at: timestamp },
   });
 });
@@ -158,16 +163,13 @@ it('edits a mixed inline operation without creating a second override for the sa
     },
   ]);
   applyStoryCatalog(document, [caller, mixed]);
-  const set = storySources(document);
-  const call = set.businessStories.find(({ id }) => id === caller.id)!
-    .scenes[1]!;
-  if (call.kind === 'narrative') throw Error('Expected inline operation');
-  const step = set.domainStories.find(({ id }) => id === call.storyRef)!
-    .steps[0]!;
+  const key = 'register.add#add';
+  const { step, sceneId, entityRef } = storyTarget(document, caller.id, key)!;
+  if (!('operation' in step)) throw Error('Expected inline operation');
   const plan = storyCorrection(document, caller.id, {
-    key: 'register.add#add',
+    key,
     text: step.activity,
-    operation: { sceneId: call.id, step, entityId: catalogIds.publisher },
+    operation: { sceneId, step, entityId: entityRef },
   });
   const change = plan.preview(plan.targets[0]!, 'instance', '登记出版单位');
   const result = createModelSession({ document }).dispatch(
@@ -225,8 +227,7 @@ it('protects recorded content even when a simulated caller proposes a correction
     override.command,
   ).document;
   expect(authoredStories(after)).toContainEqual(recorded);
-  expect(
-    storySources(after).businessStories.find(({ id }) => id === caller.id)
-      ?.scenes[0],
-  ).toMatchObject({ text: '次日签约' });
+  expect(storyExecutionPlan(after, caller.id)?.timeline).toMatchObject([
+    { id: 'day.fact', text: '次日签约' },
+  ]);
 });

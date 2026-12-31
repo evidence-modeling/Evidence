@@ -141,7 +141,7 @@ export function useWorkbenchComparison({
   const structuralSources =
     activeStory?.source === 'structural' && story.step
       ? (playback.entityToStories.get(story.step.entityId) ?? []).filter(
-          ({ journey }) => !journey,
+          ({ composed }) => !composed,
         )
       : [];
   const lifecycleContext = stepContext ?? activeStory?.primaryContextRef;
@@ -151,7 +151,7 @@ export function useWorkbenchComparison({
     isContextEntity(state.graph.getEntity(lifecycleContext))
       ? lifecycleContext
       : selectedContext &&
-          sources.domainStories.some(
+          sources.lifecycles.some(
             ({ contextRef }) => contextRef === selectedContext,
           )
         ? selectedContext

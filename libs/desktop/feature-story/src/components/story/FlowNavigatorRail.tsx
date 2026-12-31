@@ -1,7 +1,7 @@
-import type { AggregateStory } from '@evidence/schema';
+import type { ResourceProgram } from '@evidence/schema';
 import type { DeliveryStoryFlow } from '@evidence/desktop-contracts/delivery';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ContextKind, DomainStoryAST } from '@evidence/schema';
+import type { ContextKind, IssuanceProgram } from '@evidence/schema';
 import {
   DiscussionInboxSection,
   TriageInboxSection,
@@ -37,9 +37,9 @@ import {
   type FlowNavigatorDisclosure,
 } from './FlowNavigatorStoryTree';
 import {
-  FlowNavigatorJourneyActs,
-  FlowNavigatorJourneyRows,
-} from './FlowNavigatorJourneyRows';
+  FlowNavigatorCompositionActs,
+  FlowNavigatorCompositionRows,
+} from './FlowNavigatorCompositionRows';
 import { FlowNavigatorSupportingRows } from './FlowNavigatorSupportingRows';
 import {
   FlowNavigatorSections,
@@ -64,12 +64,12 @@ type FlowNavigatorRailProps = {
   closeOverlay?: React.ReactNode;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage?: readonly DeliveryStoryFlow[];
-  stories: readonly DomainStoryAST[];
+  stories: readonly IssuanceProgram[];
   structuralFlows?: readonly FlowScenarioTrace[];
-  journeys?: readonly FlowScenarioTrace[];
+  composedFlows?: readonly FlowScenarioTrace[];
   contextLabels?: ReadonlyMap<string, string>;
   contextKinds?: ReadonlyMap<string, ContextKind>;
-  domainStories?: readonly AggregateStory[];
+  lifecycles?: readonly ResourceProgram[];
   supportingServices?: readonly SupportingService[];
   onOpenSupportingCredential?: (
     serviceId: string,
@@ -78,8 +78,8 @@ type FlowNavigatorRailProps = {
   onOpenWhatIf?: () => void;
   onAskStep?: () => void;
   activeDomainRef?: string;
-  activeDomainStoryId?: string;
-  onOpenDomain?: (contextRef: string, domainStoryId?: string) => void;
+  activeLifecycleId?: string;
+  onOpenDomain?: (contextRef: string, lifecycleId?: string) => void;
   terminalWorkObjectRefs?: ReadonlySet<string>;
   triageItems?: readonly TriageItem[];
   triageControls?: React.ComponentProps<typeof TriageInboxSection>['controls'];
@@ -116,14 +116,14 @@ export function FlowNavigatorRail({
   coverage,
   flowProgress,
   structuralFlows = noTraces,
-  journeys = noTraces,
+  composedFlows = noTraces,
   contextLabels,
   contextKinds,
-  domainStories = [],
+  lifecycles = [],
   onOpenWhatIf,
   onAskStep,
   activeDomainRef,
-  activeDomainStoryId,
+  activeLifecycleId,
   onOpenDomain,
   supportingServices = [],
   onOpenSupportingCredential,
@@ -163,7 +163,7 @@ export function FlowNavigatorRail({
     () => new Map<string, string[]>(),
   );
   const [reopened, setReopened] = useState<string>();
-  const [journeyOverrides, setJourneyOverrides] = useState(
+  const [compositionOverrides, setCompositionOverrides] = useState(
     new Map<string, boolean>(),
   );
   const storyTitles = useMemo(
@@ -201,11 +201,11 @@ export function FlowNavigatorRail({
       storyNavigation(
         sources?.plans,
         stories,
-        journeys,
+        composedFlows,
         structuralFlows,
         browseFilter,
       ),
-    [sources?.plans, stories, journeys, structuralFlows, browseFilter],
+    [sources?.plans, stories, composedFlows, structuralFlows, browseFilter],
   );
   const supportingDomains = [...(contextKinds ?? [])].flatMap(([id, kind]) =>
     kind === 'domain' && showAll && onOpenDomain
@@ -213,7 +213,7 @@ export function FlowNavigatorRail({
           {
             id,
             label: contextLabels?.get(id) ?? id,
-            stories: domainStories.filter(
+            stories: lifecycles.filter(
               (story) =>
                 story.contextRef === id && !navigation.byId.has(story.id),
             ),
@@ -244,7 +244,7 @@ export function FlowNavigatorRail({
     !location ||
     location.source === 'initial' ||
     location.source === 'tree';
-  const currentJourney = journeys.find(
+  const currentComposition = composedFlows.find(
     ({ flowId }) => flowId === selectedStoryId,
   );
   const sourceControls = sources && {
@@ -280,8 +280,10 @@ export function FlowNavigatorRail({
   }
   const currentStep =
     activeStep == null
-      ? currentJourney?.steps[0]
-      : currentJourney?.steps.find(({ sequence }) => sequence === activeStep);
+      ? currentComposition?.steps[0]
+      : currentComposition?.steps.find(
+          ({ sequence }) => sequence === activeStep,
+        );
   const currentAct = currentStep && storyActKeyOf(currentStep);
   const selectedSteps = steps.length > 0 && (
     <section
@@ -342,9 +344,9 @@ export function FlowNavigatorRail({
     </section>
   );
   const renderActs = (trace: FlowScenarioTrace) => {
-    const selected = currentJourney === trace;
+    const selected = currentComposition === trace;
     return (
-      <FlowNavigatorJourneyActs
+      <FlowNavigatorCompositionActs
         trace={trace}
         storyTitles={storyTitles}
         activeActKey={selected ? currentAct : undefined}
@@ -366,7 +368,7 @@ export function FlowNavigatorRail({
     setCollapsedSource(expanded ? undefined : sourcePosition);
     setContextOverrides(new Map());
     setExpandedBranches(new Map());
-    setJourneyOverrides(new Map());
+    setCompositionOverrides(new Map());
     setReopened(undefined);
     controls.onPreviewStep(null);
   };
@@ -395,10 +397,10 @@ export function FlowNavigatorRail({
     focusedReading,
     showingResults,
     contextOverrides,
-    journeyOverrides,
+    compositionOverrides,
   ]);
   const currentTitle =
-    currentSource?.title ?? currentJourney?.flowTitle ?? steps[0]?.group;
+    currentSource?.title ?? currentComposition?.flowTitle ?? steps[0]?.group;
   if (focusedReading && currentTitle) {
     return (
       <div
@@ -427,8 +429,8 @@ export function FlowNavigatorRail({
               byId={navigation.byId}
               focusedReading
             />
-          ) : currentJourney ? (
-            renderActs(currentJourney)
+          ) : currentComposition ? (
+            renderActs(currentComposition)
           ) : (
             selectedSteps
           )}
@@ -535,17 +537,17 @@ export function FlowNavigatorRail({
                   stories={navigation.authored}
                 />
               )}
-              <FlowNavigatorJourneyRows
-                journeys={navigation.independent}
+              <FlowNavigatorCompositionRows
+                composedFlows={navigation.independent}
                 selectedStoryId={selectedStoryId}
                 onSelectFlow={(id) => {
                   setReopened(id);
                   controls.onSelectFlow(id);
                 }}
                 disclosure={disclosure}
-                journeyOverrides={journeyOverrides}
-                setJourneyOpen={(id, open) =>
-                  setJourneyOverrides((current) =>
+                compositionOverrides={compositionOverrides}
+                setCompositionOpen={(id, open) =>
+                  setCompositionOverrides((current) =>
                     new Map(current).set(id, open),
                   )
                 }
@@ -625,7 +627,7 @@ export function FlowNavigatorRail({
               supportingDomains={supportingDomains}
               visibleServices={visibleServices}
               activeDomainRef={activeDomainRef}
-              activeDomainStoryId={activeDomainStoryId}
+              activeLifecycleId={activeLifecycleId}
               onOpenDomain={onOpenDomain}
               onOpenSupportingCredential={onOpenSupportingCredential}
               disclosure={disclosure}

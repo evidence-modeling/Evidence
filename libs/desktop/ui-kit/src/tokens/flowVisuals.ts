@@ -1,4 +1,4 @@
-import type { ContextKind, DomainStoryAST, StoryKind } from '@evidence/schema';
+import type { ContextKind, IssuanceProgram, StoryKind } from '@evidence/schema';
 import type { BadgeProps } from '../components/badge/Badge.js';
 
 type FlowBadge = { label: string; variant: NonNullable<BadgeProps['variant']> };
@@ -9,7 +9,7 @@ export const FLOW_SECTION_LABELS = {
 } as const;
 
 export const STORY_ROLE_BADGES = {
-  journey: { label: FLOW_SECTION_LABELS.stories, variant: 'info' },
+  composition: { label: FLOW_SECTION_LABELS.stories, variant: 'info' },
   pre_contract: { label: '签约前', variant: 'outline' },
   primary: { label: '主线', variant: 'outline' },
   fragment: { label: '片段', variant: 'outline' },
@@ -18,7 +18,7 @@ export const STORY_ROLE_BADGES = {
 } as const satisfies Record<string, FlowBadge>;
 
 export function storyRoleOf(
-  story: DomainStoryAST,
+  story: IssuanceProgram,
   contextKind?: ContextKind,
   terminalWorkObjectRefs?: ReadonlySet<string>,
 ): keyof typeof STORY_ROLE_BADGES {

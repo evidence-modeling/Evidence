@@ -345,11 +345,11 @@ describe('GlossaryReader', () => {
       instanceLabel: '补充订单',
       sample: { value: false, source: 'assertion' },
     };
-    const journey: GlossaryOccurrence = {
+    const composed: GlossaryOccurrence = {
       ...base,
-      flowId: 'journey',
+      flowId: 'checkout',
       flowTitle: '采购履约',
-      journey: true,
+      composed: true,
       actTitle: '签约幕',
     };
     const preview: GlossaryOccurrence = {
@@ -371,7 +371,7 @@ describe('GlossaryReader', () => {
     const onChainDebug = vi.fn();
     const { props } = setup(term, {
       occurrences: new Map([
-        [termKey(term), [base, second, journey, preview, read]],
+        [termKey(term), [base, second, composed, preview, read]],
       ]),
       occurrence: second,
       onViewStory,
@@ -380,7 +380,7 @@ describe('GlossaryReader', () => {
         occurrence.read || occurrence.stepKey === second.stepKey,
       onChainDebug,
       canDebug: ({ flowId, stepKey }) =>
-        (flowId !== 'journey' && stepKey !== base.stepKey) ||
+        (flowId !== 'checkout' && stepKey !== base.stepKey) ||
         flowId === 'generated' ||
         flowId === 'read',
     });

@@ -228,6 +228,7 @@ story.operation story.order story.overrides story.prefix story.prerequisite stor
 story.stepNotFound story.value story.variationKind story.workObject type.arithmetic type.boolean type.effect type.entity type.fact type.field type.flow type.integer type.list
 type.money type.record type.rule type.story type.text
 story.input.required story.observation.required story.permissionConflict story.reference story.reviewReference story.shape
+story.call story.resource story.query story.composition
 base.stale change.conflict change.new confirmation.intermediate contract.roles field.empty limit.collection limit.depth limit.operations limit.statements
 name.duplicateField relationship.endpoint relationship.notFound representation.assignment representation.notFound representation.unconfirmed request.basis request.roles
 resource.parent role.context role.foreign rule.invalid rule.notFound story.empty syntax.binary syntax.expression syntax.identifier syntax.import syntax.number syntax.token type.evidence

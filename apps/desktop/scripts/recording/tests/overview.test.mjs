@@ -48,7 +48,7 @@ function inputs() {
         late: { readOnly: true },
         E12: { complete: true },
       },
-      journeys: ['a', 'b', 'c'],
+      storyIds: ['a', 'b', 'c'],
       assertions: [{ label: 'export --verify', status: 'passed' }],
     },
   ];
@@ -70,7 +70,7 @@ test('refuse broken candidate, stale snapshot, missing cuts, unverified replays 
     (r) => (r[3].receipts = {}),
     (r) => (r[3].assertions = []),
     (r) => (r[2].source.parentRun = 'other'),
-    (r) => r[3].journeys.pop(),
+    (r) => r[3].storyIds.pop(),
     (r) => r.pop(),
   ]) {
     const runs = inputs();

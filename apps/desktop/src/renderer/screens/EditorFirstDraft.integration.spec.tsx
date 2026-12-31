@@ -8,10 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorSnapshot } from '@evidence/model-session/view';
-import {
-  replaceStoryCompositions,
-  resolveStoryTraces,
-} from '@evidence/model-core';
+import { resolveStoryTraces } from '@evidence/model-core';
 import type {
   ModelingWorkbenchEvent,
   ModelingWorkbenchStart,
@@ -20,13 +17,12 @@ import {
   installDesktopApi,
   projectSummary,
 } from '@evidence/desktop-testing/desktopApi';
-import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import {
+  composedStory,
+  createDesktopStoryFixture,
+} from '@evidence/desktop-testing/story';
 import { issueScene } from '@evidence/model-core/testing';
-import type {
-  DomainModelDocument,
-  Story,
-  DomainJourneyAST,
-} from '@evidence/schema';
+import type { DomainModelDocument, Story } from '@evidence/schema';
 import { EditorScreen } from './EditorScreen';
 import {
   chooseWorkbenchAction,
@@ -63,22 +59,15 @@ function fixture() {
       { id: 'main', title: '结算主线', steps: [issueScene(main).steps[0]!] },
     ],
   };
-  const journey: DomainJourneyAST = {
-    type: 'journey',
-    id: 'checkout',
-    title: '采购结算旅程',
-    rootStoryId: root.id,
-    prerequisiteBindings: [],
-    roleBindings: [],
-  };
-  return { document, main, root, journey };
+  const checkout = composedStory('checkout', '采购结算故事', root);
+  return { document, main, root, checkout };
 }
 
 async function openDraft(
   draft = true,
   setup?: (document: DomainModelDocument) => void,
 ) {
-  const { document, main, root, journey } = fixture();
+  const { document, main, root, checkout } = fixture();
   setup?.(document);
   const api = installDesktopApi({
     openResult: {
@@ -124,23 +113,14 @@ async function openDraft(
         emit({ type: 'modeling', sessionId: start.handle, data: { event } });
     });
   };
-  const save = (
-    checkpointId: string,
-    stories: readonly Story[],
-    journeys: DomainJourneyAST[] = [],
-  ) => {
+  const save = (checkpointId: string, stories: Story[]) => {
     const { document } = api.agentMock.liveModel()!;
-    const fixture = {
-      ...document,
-      stories: [...stories],
-    };
-    replaceStoryCompositions(fixture, journeys);
     act(() => {
       api.agentMock.commitPatch(
         commandPatch(document, {
           operator: 'upsert_stories',
           input: {
-            storySources: { upsert: fixture.stories },
+            storySources: { upsert: stories },
           },
         }),
         undefined,
@@ -148,12 +128,12 @@ async function openDraft(
       );
     });
   };
-  return { api, main, root, journey, step, view, send, record, save };
+  return { api, main, root, checkout, step, view, send, record, save };
 }
 
 function receipt(
   start: TestStart,
-  target: Story | DomainJourneyAST,
+  target: Story,
   stepRef: string,
   revision = 1,
 ) {
@@ -212,7 +192,7 @@ async function openNavigator() {
   return within(await screen.findByRole('navigation', { name: '故事导航' }));
 }
 
-async function expectSelectedJourney(title: string) {
+async function expectSelectedComposition(title: string) {
   const rail = await openNavigator();
   const sources = within(await rail.findByRole('region', { name: '故事' }));
   expect(
@@ -266,12 +246,12 @@ describe('first saved draft story', () => {
     ]);
   });
 
-  it('opens a composed journey at the exact committed occurrence when the document arrives first', async () => {
-    const { api, main, root, journey, save, step, send, record } =
+  it('opens a composed story at the exact committed occurrence when the document arrives first', async () => {
+    const { api, main, root, checkout, save, step, send, record } =
       await openDraft();
-    const start = await send('组合采购和结算旅程');
+    const start = await send('组合采购和结算故事');
     const checkpointId = crypto.randomUUID();
-    save(checkpointId, [main, root], [journey]);
+    save(checkpointId, [main, root, checkout]);
     await waitFor(() =>
       expect(step).toHaveBeenCalledWith(
         expect.objectContaining({ flowId: main.id }),
@@ -279,7 +259,7 @@ describe('first saved draft story', () => {
     );
     const document = api.agentMock.liveModel()!.document;
     const composed = resolveStoryTraces(document).find(
-      ({ flowId }) => flowId === journey.id,
+      ({ flowId }) => flowId === checkout.id,
     )!;
     const matches = composed.steps.filter(
       ({ storyId, stepId }) =>
@@ -287,7 +267,7 @@ describe('first saved draft story', () => {
     );
     expect(matches).toHaveLength(2);
     const stepRef = matches[1]!.ref;
-    const { started, commit, finished } = receipt(start, journey, stepRef);
+    const { started, commit, finished } = receipt(start, checkout, stepRef);
     commit.checkpoint.id = checkpointId;
     commit.changes.unshift({ kind: 'story', id: 'also-created-story' });
     commit.locations!['also-created-story'] = {
@@ -299,10 +279,10 @@ describe('first saved draft story', () => {
 
     await waitFor(() =>
       expect(step).toHaveBeenCalledWith(
-        expect.objectContaining({ flowId: journey.id, stepRef }),
+        expect.objectContaining({ flowId: checkout.id, stepRef }),
       ),
     );
-    const sources = await expectSelectedJourney(journey.title);
+    const sources = await expectSelectedComposition(checkout.title);
     expect(
       screen
         .getByRole('region', { name: '业务故事' })
@@ -313,12 +293,12 @@ describe('first saved draft story', () => {
     fireEvent.click(manual);
     record(start, commit, finished);
     expect(manual).toHaveAttribute('aria-current', 'page');
-    const next = await send('更新结算旅程名称');
+    const next = await send('更新结算故事名称');
     expect(next.selection?.flowId).toBe(main.id);
-    expect(screen.getByText('组合采购和结算旅程')).toBeVisible();
-    const renamed = { ...journey, title: '更新后的采购结算旅程' };
+    expect(screen.getByText('组合采购和结算故事')).toBeVisible();
+    const renamed = { ...checkout, title: '更新后的采购结算故事' };
     const edit = receipt(next, renamed, stepRef, 2);
-    save(edit.commit.checkpoint.id, [], [renamed]);
+    save(edit.commit.checkpoint.id, [renamed]);
     record(next, edit.started, edit.commit, edit.finished);
     expect(
       await sources.findByRole('button', {
@@ -450,7 +430,7 @@ describe('first saved draft story', () => {
   });
 
   it('lands after an earlier entity-only save in the draft', async () => {
-    const { api, main, root, journey, save, send, record } = await openDraft();
+    const { api, main, root, checkout, save, send, record } = await openDraft();
     const start = await send('保存库存并编排采购与结算的故事');
     const earlier = receipt(start, main, 'unused');
     const { document } = api.agentMock.liveModel()!;
@@ -471,26 +451,30 @@ describe('first saved draft story', () => {
       steps: undefined,
     });
 
-    const firstStory = receipt(start, journey, 'unresolved', 2);
+    const firstStory = receipt(start, checkout, 'unresolved', 2);
     record(
       start,
       { ...firstStory.commit, sequence: 3 },
       { ...firstStory.finished, sequence: 4 },
     );
-    save(firstStory.commit.checkpoint.id, [main, root], [journey]);
-    await expectSelectedJourney(journey.title);
+    save(firstStory.commit.checkpoint.id, [main, root, checkout]);
+    await expectSelectedComposition(checkout.title);
   });
 
-  it('uses the uniquely added journey from the checkpoint if its flow location is unavailable', async () => {
-    const { main, root, journey, save, send, record } = await openDraft();
-    const start = await send('新建完整旅程');
-    const { started, commit, finished } = receipt(start, journey, 'unresolved');
+  it('uses the uniquely added composition from the checkpoint if its flow location is unavailable', async () => {
+    const { main, root, checkout, save, send, record } = await openDraft();
+    const start = await send('新建完整故事');
+    const { started, commit, finished } = receipt(
+      start,
+      checkout,
+      'unresolved',
+    );
     delete commit.locations;
     delete commit.steps;
     record(start, started, commit, finished);
-    save(commit.checkpoint.id, [main, root], [journey]);
+    save(commit.checkpoint.id, [main, root, checkout]);
 
-    await expectSelectedJourney(journey.title);
+    await expectSelectedComposition(checkout.title);
   });
 
   it('keeps the first-save handoff available after a failed modeling turn', async () => {

@@ -149,7 +149,7 @@ export function RouteEvidencePane({
   comparable,
   activeStoryId,
   activeStepId,
-  journeyStep,
+  compositionStep,
   acceptanceStatus,
   negativeCase,
   exactInstance,
@@ -164,7 +164,7 @@ export function RouteEvidencePane({
   node: FlowReviewNode;
   stale: boolean;
   comparable: boolean;
-  journeyStep?: DeliveryStoryStepBinding;
+  compositionStep?: DeliveryStoryStepBinding;
   acceptanceStatus?: keyof typeof ACCEPTANCE_STATUS_LABELS;
   exactInstance?: boolean;
   exampleLabel?: string;
@@ -180,23 +180,26 @@ export function RouteEvidencePane({
       aria-label="场景示例与变更"
       className="min-w-0 bg-background p-3.5 text-xs [overflow-wrap:anywhere] @min-[60rem]/delivery-main:p-4"
     >
-      {journeyStep && (
+      {compositionStep && (
         <section
           aria-label="业务依据"
           className="mb-3 grid gap-1 border-b border-border pb-3"
         >
           <h3 className="font-semibold">业务依据</h3>
           <p>
-            第 {journeyStep.sequence} 步 · {journeyStep.activity}《
-            {journeyStep.workObjectLabel}》
+            第 {compositionStep.sequence} 步 · {compositionStep.activity}《
+            {compositionStep.workObjectLabel}》
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
-            {journeyStep.prerequisiteAlias && (
-              <Badge variant="outline">{journeyStep.prerequisiteAlias}</Badge>
+            {compositionStep.prerequisiteAlias && (
+              <Badge variant="outline">
+                {compositionStep.prerequisiteAlias}
+              </Badge>
             )}
             {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
             <span className="text-muted-foreground">
-              {journeyStep.actorLabel} · HTTP {journeyStep.expectedStatus}
+              {compositionStep.actorLabel} · HTTP{' '}
+              {compositionStep.expectedStatus}
             </span>
           </div>
         </section>

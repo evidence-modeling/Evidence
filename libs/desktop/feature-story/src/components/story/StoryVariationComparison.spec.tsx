@@ -15,7 +15,7 @@ import type {
 import {
   parseModelSourceFiles,
   projectModelStories,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type DocumentCardField,
 } from '@evidence/model-core';
 import { chooseOption } from '@evidence/desktop-testing/select';
@@ -58,7 +58,7 @@ const documentWithCandidates = () => {
     };
     const projected = storySnapshot([trace]).projection;
     const scene = projected.scenes[0]!;
-    const projection: BusinessStoryProjection = {
+    const projection: StoryProjection = {
       ...projected,
       scenes: [
         {

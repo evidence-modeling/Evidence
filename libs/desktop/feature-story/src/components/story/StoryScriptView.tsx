@@ -20,7 +20,7 @@ import {
 } from 'react';
 import {
   storyProjectionStepKey,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type FlowGapSlot,
   type StoryProjectionDiff,
   type StoryScene,
@@ -151,7 +151,7 @@ export function StoryScriptView({
   systemFields,
   onSystemFieldsChange,
 }: {
-  projection?: BusinessStoryProjection;
+  projection?: StoryProjection;
   authored?: AuthoredTimeline;
   storytelling?: Storytelling;
   sourceStepRefs?: ReadonlySet<string>;
@@ -350,7 +350,7 @@ export function StoryScriptView({
   const stepLabel = (scene: StoryScene) => {
     const act = actByStep.get(scene.stepIndex);
     const prior =
-      scene.origin !== 'local' && !projection?.journey
+      scene.origin !== 'local' && !projection?.composed
         ? projection?.prerequisiteFacts?.find(
             ({ storyId, alias }) =>
               storyId === scene.storyId && alias === scene.prerequisiteAlias,
@@ -575,7 +575,7 @@ export function StoryScriptView({
               onTraceHop={onTraceHop}
               onComment={
                 reviewable &&
-                (!authored || projection?.journey || scene.origin === 'local')
+                (!authored || projection?.composed || scene.origin === 'local')
                   ? onComment
                   : undefined
               }

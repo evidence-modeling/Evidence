@@ -210,6 +210,7 @@ export function StoryBranch({
               <label htmlFor={`${id}-next`}>接续故事</label>
               <SelectField
                 id={`${id}-next`}
+                aria-describedby={compatible ? undefined : `${id}-next-hint`}
                 className="min-w-0"
                 value={fields.continuation || '-'}
                 onValueChange={(value) => {
@@ -226,7 +227,7 @@ export function StoryBranch({
                 }}
               >
                 <SelectItem value="-">
-                  {rule ? '选择履约故事' : '仅记录分支叙述'}
+                  {rule ? '选择接续故事' : '仅记录分支叙述'}
                 </SelectItem>
                 {available.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
@@ -236,10 +237,10 @@ export function StoryBranch({
                 ))}
               </SelectField>
               {!compatible && (
-                <p className="text-muted-foreground">
+                <p id={`${id}-next-hint`} className="text-muted-foreground">
                   {available.length
-                    ? '请选择同一业务边界内的履约故事。'
-                    : '此业务边界内没有可接续的履约故事。可取消绑定规则，仅记录叙述。'}
+                    ? '请选择在同一业务边界内出具凭证的故事。'
+                    : '此业务边界内没有可接续的故事。选择「不绑定规则」可只记录分支叙述。'}
                 </p>
               )}
             </div>

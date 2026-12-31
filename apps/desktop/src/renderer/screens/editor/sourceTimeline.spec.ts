@@ -93,7 +93,7 @@ it('keeps receipt links and engineering fields in the repeated scene across non-
   ]);
 });
 
-it('uses only the concrete return of an assembled role slot, never the unbound slot or a missing journey', () => {
+it('uses only the concrete return of an assembled role slot, never the unbound slot or a missing composition', () => {
   const { model } = createFinanceReplayFixture('shared');
   const { state, sources } = read(model, 'accounting');
   const scene = sourceTimeline(sources, state).get('root#finance-slot');
@@ -106,7 +106,7 @@ it('uses only the concrete return of an assembled role slot, never the unbound s
   });
   const unbound = read(model, 'caller');
   expect(sourceTimeline(unbound.sources, unbound.state).size).toBe(0);
-  const flows = state.flows.filter((flow) => !flow.journey);
+  const flows = state.flows.filter((flow) => !flow.composed);
   expect(sourceTimeline(sources, { ...state, flows }).size).toBe(0);
 });
 

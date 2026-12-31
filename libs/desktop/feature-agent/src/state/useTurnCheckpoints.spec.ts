@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { createDesktopFixture } from '@evidence/desktop-testing';
-import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import {
+  composedStory,
+  createDesktopStoryFixture,
+} from '@evidence/desktop-testing/story';
 import type { TurnCheckpoint } from '@evidence/model-session/view';
 import { checkpointFlowId } from './useTurnCheckpoints';
 
@@ -20,36 +23,22 @@ const checkpoint = (overrides: Partial<TurnCheckpoint> = {}): TurnCheckpoint =>
     ...overrides,
   }) as TurnCheckpoint;
 
-it('prefers a new journey, then its story, then a modified story', () => {
+it('prefers a new composition, then its root, then a modified story', () => {
   const afterDocument = createDesktopStoryFixture();
   const root = afterDocument.stories[0]!;
-  afterDocument.stories.push({
-    type: 'story',
-    id: 'journey',
-    title: '完整采购',
-    inputs: {},
-    composition: { rootStoryRef: root.id },
-    scenes: [
-      {
-        id: 'main',
-        title: root.title,
-        steps: [
-          { kind: 'reference', id: 'root', storyRef: root.id, bindings: {} },
-        ],
-      },
-    ],
-  });
+  const checkout = composedStory('checkout', '完整采购', root);
+  afterDocument.stories.push(checkout);
   expect(
     checkpointFlowId(
       checkpoint({
         changes: {
           ...checkpoint().changes,
-          addedStoryIds: [root.id, 'journey'],
+          addedStoryIds: [root.id, checkout.id],
         },
         afterDocument,
       }),
     ),
-  ).toBe('journey');
+  ).toBe(checkout.id);
   const independent = createDesktopStoryFixture();
   const story = independent.stories[0]!.id;
   expect(

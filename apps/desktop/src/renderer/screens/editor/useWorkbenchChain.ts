@@ -81,7 +81,7 @@ export function useWorkbenchChain({
           state.persistenceRevision,
           flowId,
           selection,
-          stage.allDomainStories,
+          stage.allLifecycles,
         )
       : undefined;
   const openStepDebug = (
@@ -151,7 +151,7 @@ export function useWorkbenchChain({
   const lastExecutionChainOwner = useRef<string>(undefined);
   const chainAvailable =
     (!selectedFlowId || !!activeStory) &&
-    (!domain?.domainStoryId || domain.domainStoryId === lifecycle?.id);
+    (!domain?.lifecycleId || domain.lifecycleId === lifecycle?.id);
   useLayoutEffect(() => {
     if (surfaces.chainDebugOpen && chainAvailable) {
       lastVisibleChainOwner.current = chainOwner;
@@ -199,7 +199,7 @@ export function useWorkbenchChain({
       (expectedEntityId !== undefined && step.entityId !== expectedEntityId)
     )
       return false;
-    if (activeStory.journey || step.origin === 'local') {
+    if (activeStory.composed || step.origin === 'local') {
       if (!playback.commitStep(flowId, stepRef, { focus: true })) return false;
     } else if (expectedEntityId === undefined) return false;
     focusNode(step.entityId);

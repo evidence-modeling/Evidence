@@ -23,7 +23,7 @@ import {
   createRehearsablePaymentModel,
   issueScene,
 } from '@evidence/model-core/testing';
-import { canonicalStepRef, type ReadStoryAST } from '@evidence/schema';
+import { canonicalStepRef, type QueryProgram } from '@evidence/schema';
 import Papa from 'papaparse';
 
 import { serializeLedgerCsv } from './domainLedgerCsv';
@@ -636,8 +636,7 @@ describe('procurement business glossary', () => {
         reason: 'basedOn',
       },
     ]);
-    const readStory: ReadStoryAST = {
-      type: 'read_story',
+    const readStory: QueryProgram = {
       id: 'inspect-order',
       title: '查阅订单',
       origin: 'authored',
@@ -654,7 +653,7 @@ describe('procurement business glossary', () => {
     };
     const replay = {
       ...direct,
-      journey: true as const,
+      composed: true as const,
       flowId: 'test-replay',
       steps: [
         {
@@ -683,15 +682,7 @@ describe('procurement business glossary', () => {
       .filter(({ flowId }) => flowId === replay.flowId);
     expect(
       replayLocations.map(
-        ({
-          snapshot,
-          flowId,
-          stepKey,
-          storyId,
-          authorStepRef,
-          journeyId,
-          sourceKind,
-        }) =>
+        ({ snapshot, flowId, stepKey, storyId, authorStepRef, sourceKind }) =>
           storyStepLocationSchema.parse(
             JSON.parse(
               JSON.stringify({
@@ -700,7 +691,6 @@ describe('procurement business glossary', () => {
                 stepKey,
                 storyId,
                 authorStepRef,
-                journeyId,
                 sourceKind,
               }),
             ),
@@ -712,7 +702,6 @@ describe('procurement business glossary', () => {
           modelId: graph.document.manifest.id,
         }),
         flowId: replay.flowId,
-        journeyId: replay.flowId,
         stepKey,
         storyId: direct.flowId,
         authorStepRef: sign.ref,

@@ -17,11 +17,11 @@ import { installDesktopApi } from '@evidence/desktop-testing/desktopApi';
 import {
   applyStoryCatalog,
   authoredStories,
+  issuanceFacts,
   resolveStoryTraces,
   storyExecutionPlan,
 } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   createCatalogModel,
   createFinanceReplayFixture,
   fixtureRuleOfKind,
@@ -246,7 +246,7 @@ it('excludes a deleted parent, its child and rejected writes, but preserves live
 
 it('uses a modeled breach, checks its clock and does not duplicate the normal tail', async () => {
   const document = createDesktopStoryFixture();
-  const parent = storyExecutionIndex(document).issueStories[0]!;
+  const parent = issuanceFacts(document)[0]!;
   const asOf = '2026-11-12T09:00:00Z';
   const anchor = { storyId: parent.id, stepId: parent.steps[1]!.id, asOf };
   const model = createModelSession({ document }).dispatch({
@@ -273,7 +273,7 @@ it('uses a modeled breach, checks its clock and does not duplicate the normal ta
     },
   }).document;
   const { save } = branchAt(model, 'procurement', 'procurement#step-2');
-  const remedy = storyExecutionIndex(model).issueStories.find(
+  const remedy = issuanceFacts(model).find(
     ({ kind }) => kind === 'breach_branch',
   )!;
   const fields = {
@@ -394,6 +394,11 @@ it('requires new approval after a revision change and creates a separate simulat
     expect(screen.getByText(/分叉位置 · .*第 2 步/)).toBeVisible();
     const trigger = screen.getByRole('combobox', { name: '触发规则' });
     chooseOption(trigger, /完成 ·/);
+    const next = screen.getByRole('combobox', { name: '接续故事' });
+    expect(next).toHaveTextContent('选择接续故事');
+    expect(next).toHaveAccessibleDescription(
+      '此业务边界内没有可接续的故事。选择「不绑定规则」可只记录分支叙述。',
+    );
     expect(screen.getByRole('button', { name: '预览分支' })).toBeDisabled();
     chooseOption(trigger, '不绑定规则');
     expect(screen.getByText(/仅叙述，不新增/)).toBeVisible();

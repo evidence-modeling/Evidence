@@ -4,9 +4,9 @@ import type {
   LiveDeliveryPreview,
 } from '@evidence/desktop-contracts/delivery';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
-import { StorySourceList, type DomainStorySource } from './StorySourceList';
+import { StorySourceList, type LifecycleSource } from './StorySourceList';
 import type { BoundaryIndependence, DomainGraph } from '@evidence/model-core';
-import type { AggregateStory, DomainStoryStep } from '@evidence/schema';
+import type { ResourceProgram, ResourceOperation } from '@evidence/schema';
 import { canonicalStepRef } from '@evidence/schema';
 import {
   Badge,
@@ -31,7 +31,7 @@ const operations = {
   replace: { label: '替换', method: 'PUT' },
   delete: { label: '删除', method: 'DELETE' },
 } satisfies Record<
-  DomainStoryStep['operation'],
+  ResourceOperation['operation'],
   {
     label: string;
     method: DeliveryReviewRoute['method'];
@@ -68,13 +68,13 @@ export function DomainBoundaryZoomView({
   contextRef: string;
   parentTitle?: string;
   boundary: BoundaryIndependence;
-  stories: readonly AggregateStory[];
+  stories: readonly ResourceProgram[];
   activeStoryId?: string;
   activeRef?: string;
   label: (ref: string) => string;
   onBack: () => void;
-  onSelectStory: (story: AggregateStory) => void;
-  onSelectStep: (story: AggregateStory, step: DomainStoryStep) => void;
+  onSelectStory: (story: ResourceProgram) => void;
+  onSelectStep: (story: ResourceProgram, step: ResourceOperation) => void;
   engineering: boolean;
   graph: DomainGraph;
   routes?: LiveDeliveryPreview['candidateRoutes'];
@@ -88,8 +88,8 @@ export function DomainBoundaryZoomView({
   onOpenRelated: (contextRef: string) => void;
   onGoBack?: () => void;
   onGoForward?: () => void;
-  sources: readonly DomainStorySource[];
-  onOpenSource: (source: DomainStorySource) => void;
+  sources: readonly LifecycleSource[];
+  onOpenSource: (source: LifecycleSource) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -97,8 +97,8 @@ export function DomainBoundaryZoomView({
   }, [contextRef]);
   const story = stories.find(({ id }) => id === activeStoryId) ?? stories[0];
   const renderEngineering = (
-    story: AggregateStory,
-    step: DomainStoryStep,
+    story: ResourceProgram,
+    step: ResourceOperation,
     sequence: number,
   ) => {
     const operation = operations[step.operation];

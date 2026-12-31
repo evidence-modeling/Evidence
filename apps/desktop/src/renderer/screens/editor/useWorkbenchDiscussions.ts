@@ -116,7 +116,7 @@ export function useWorkbenchDiscussions({
       activeStory?.source === 'authored'
         ? new Set(
             activeStory.steps.flatMap(({ ref, origin }) =>
-              activeStory.journey || origin === 'local' ? [ref] : [],
+              activeStory.composed || origin === 'local' ? [ref] : [],
             ),
           )
         : undefined,
@@ -202,7 +202,7 @@ export function useWorkbenchDiscussions({
       if (flow?.source !== 'authored') continue;
       for (const step of flow.steps) {
         if (
-          (!flow.journey && step.origin !== 'local') ||
+          (!flow.composed && step.origin !== 'local') ||
           !refs.has(flow.flowId + '/' + step.ref)
         )
           continue;

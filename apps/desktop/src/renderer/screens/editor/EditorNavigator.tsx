@@ -80,11 +80,11 @@ export function EditorNavigator({
           flowProgress={debug.flowProgress}
           terminalWorkObjectRefs={triage.terminalWorkObjectRefs}
           coverage={hub.currentAnalysis?.storyFlows}
-          stories={sources.issueStories}
-          journeys={triage.journeys}
+          stories={sources.issuance}
+          composedFlows={triage.composedFlows}
           contextLabels={triage.contextLabels}
           contextKinds={triage.contextKinds}
-          domainStories={sources.domainStories}
+          lifecycles={sources.lifecycles}
           supportingServices={search.supportingServices}
           onOpenSupportingCredential={(serviceId, credentialId) =>
             search.setSupportSource({ serviceId, credentialId })
@@ -102,7 +102,7 @@ export function EditorNavigator({
           }}
           location={storyLocation}
           activeDomainRef={stage.domain?.contextRef}
-          activeDomainStoryId={stage.domain?.domainStoryId}
+          activeLifecycleId={stage.domain?.lifecycleId}
           onOpenDomain={(contextRef, storyId) => {
             story.resetSceneTrial();
             surfaces.openDomain(contextRef, storyId);

@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import {
+  composedStory,
+  createDesktopStoryFixture,
+} from '@evidence/desktop-testing/story';
 import { issueScene } from '@evidence/model-core/testing';
 import { previewDelivery } from '@evidence/runtime';
-import { upsertStoryComposition } from '@evidence/model-core';
 import {
   createReadyChainStoryFixture,
   readyProject,
+  selectCanvasFlow,
   showBusiness,
   showEngineering,
 } from '../../../tests/editorScreenFixture';
@@ -36,17 +39,12 @@ it('executes the chosen root instead of another presentation of the same operati
       },
     ],
   });
-  upsertStoryComposition(doc, {
-    type: 'journey',
-    id: 'checkout',
-    title: '采购结算',
-    rootStoryId: root.id,
-    prerequisiteBindings: [],
-    roleBindings: [],
-  });
+  doc.stories.push(composedStory('checkout', '采购结算', root));
   const api = readyProject(doc);
   const verify = vi.spyOn(api.story, 'verify');
   render(<EditorScreen rootPath="/models/procurement" />);
+  await selectCanvasFlow(/^采购记录$/);
+  showBusiness();
   const reading = within(
     await screen.findByRole('region', { name: '故事时间线' }),
   );

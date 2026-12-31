@@ -31,7 +31,7 @@ import {
 function includesScope(flow: FlowScenarioTrace, scope: string | null) {
   return (
     scope === null ||
-    (flow.journey
+    (flow.composed
       ? flow.involvedContextRefs.includes(scope)
       : flow.primaryContextRef === scope)
   );
@@ -40,7 +40,7 @@ function includesScope(flow: FlowScenarioTrace, scope: string | null) {
 export const useEditorPlayback = (
   state: EditorSessionState,
   surfaces: EditorSurfaces,
-  { issueStories, plans }: SourceStories,
+  { issuance, plans }: SourceStories,
   contextKinds: ReadonlyMap<string, ContextKind>,
   terminalWorkObjectRefs: ReadonlySet<string>,
   analysis: StoryPlaybackOptions['analysis'],
@@ -287,7 +287,7 @@ export const useEditorPlayback = (
     () => new Set(story.blockedScenes.keys()),
     [story.blockedScenes],
   );
-  const triggeredRuleCount = story.journeyPreview?.triggeredRuleIds.length ?? 0;
+  const triggeredRuleCount = story.stepPreview?.triggeredRuleIds.length ?? 0;
   const simulation = useMemo<FlowSimulationSnapshot>(
     () => ({
       activeStep: activeFlowStep,
@@ -350,7 +350,7 @@ export const useEditorPlayback = (
       if (flow.source !== 'authored') continue;
       let stepNumber = 0;
       for (const step of flow.steps) {
-        if (!flow.journey && step.origin !== 'local') continue;
+        if (!flow.composed && step.origin !== 'local') continue;
         const refs = index.get(step.entityId) ?? [];
         refs.push({
           flowId: flow.flowId,
@@ -358,7 +358,7 @@ export const useEditorPlayback = (
           sequence: step.sequence,
           stepId: step.ref,
           stepNumber: ++stepNumber,
-          journey: flow.journey,
+          composed: flow.composed,
         });
         index.set(step.entityId, refs);
       }
@@ -420,7 +420,7 @@ export const useEditorPlayback = (
       const fact = selectedFlow.steps.find(
         (step) => step.sequence === sequence,
       );
-      if (!selectedFlow.journey && fact && fact.origin !== 'local') {
+      if (!selectedFlow.composed && fact && fact.origin !== 'local') {
         const owner = localFlows.find(({ flowId }) => flowId === fact.storyId);
         const authored = owner?.steps.find(
           ({ origin, stepId }) => origin === 'local' && stepId === fact.stepId,
@@ -461,15 +461,15 @@ export const useEditorPlayback = (
     : -1;
   const activeActAlias = story.activeAct?.alias;
   const navigationFlows = useMemo(() => {
-    const byId = new Map(issueStories.map((story) => [story.id, story]));
-    return localFlows.map(({ flowId, flowTitle, journey, source, steps }) => {
+    const byId = new Map(issuance.map((story) => [story.id, story]));
+    return localFlows.map(({ flowId, flowTitle, composed, source, steps }) => {
       const authored = byId.get(flowId);
       return {
         flowId,
         title: flowTitle,
-        journey,
+        composed,
         source,
-        actCount: journey ? new Set(steps.map(storyActKeyOf)).size : undefined,
+        actCount: composed ? new Set(steps.map(storyActKeyOf)).size : undefined,
         badge:
           authored &&
           storyRoleOf(
@@ -479,7 +479,7 @@ export const useEditorPlayback = (
           ),
       };
     });
-  }, [localFlows, issueStories, contextKinds, terminalWorkObjectRefs]);
+  }, [localFlows, issuance, contextKinds, terminalWorkObjectRefs]);
   const controls: FlowPlaybackControls = {
     cameraMode: cameraFollowMode,
     activeActLabel:
@@ -496,7 +496,7 @@ export const useEditorPlayback = (
         : undefined,
     loading: story.loading,
     error: story.error ?? story.stepError,
-    journeyPreview: story.journeyPreview,
+    stepPreview: story.stepPreview,
     onCameraModeChange: setCameraFollowMode,
     onSelectFork: selectFork,
     onRetry: story.retry,

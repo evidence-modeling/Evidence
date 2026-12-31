@@ -838,7 +838,7 @@ export async function checkDirectOrder(editor, context, temp) {
   await chain.getByRole('tab', { name: '正向联调', selected: true }).waitFor();
   await chain.getByRole('button', { name: '关闭', exact: true }).click();
   await chain.waitFor({ state: 'detached' });
-  await checkEngineeringJourney(page, review, rail, openDelivery);
+  await checkEngineeringStory(page, review, rail, openDelivery);
   // A shorter viewport keeps the final row outside TanStack's overscan range.
   await resizeWorkbench(page, 1180, 650);
   await page.keyboard.press('ControlOrMeta+1');
@@ -935,7 +935,7 @@ async function checkChainSplit(page, chain) {
   }
 }
 
-async function checkEngineeringJourney(page, review, rail, openDelivery) {
+async function checkEngineeringStory(page, review, rail, openDelivery) {
   await enterEngineering(page);
   const search = rail.getByRole('searchbox', {
     name: '搜索故事、角色、字段或金额',

@@ -6,6 +6,8 @@ const source = 'stories/story--subscribe-core.json';
 const issued = {
   id: 'paid-1',
   kind: 'operation',
+  actorRef: 'publisher',
+  activity: '确认到账',
   operation: { action: 'create' },
   objectRef: 'payment',
 };
@@ -46,8 +48,17 @@ const before = {
     id: 'payment',
     attributes: [{ name: 'amount' }],
   },
-  journey: {
+  checkout: {
     type: 'story',
+    id: 'checkout',
+    title: '订阅结算',
+    inputs: {},
+    scenes: scenes({
+      kind: 'reference',
+      id: 'root',
+      storyRef: 'subscribe-core',
+      bindings: {},
+    }),
     composition: { rootStoryRef: 'subscribe-core' },
   },
   [source]: {
@@ -63,9 +74,9 @@ test('check the same receipt and preserve other readers through schema defaults'
   const allowed = { ...subscriber, deniedActorRefs: ['agent'] };
   const after = {
     ...before,
-    journey: {
-      ...before.journey,
-      composition: { ...before.journey.composition, prerequisiteBindings: [] },
+    checkout: {
+      ...before.checkout,
+      composition: { ...before.checkout.composition, prerequisiteBindings: [] },
     },
     payment: {
       ...before.payment,
@@ -111,9 +122,9 @@ test('check the same receipt and preserve other readers through schema defaults'
   assert.throws(() =>
     verifyBoundary(before, {
       ...after,
-      journey: {
-        ...before.journey,
-        composition: { ...before.journey.composition, rootStoryRef: 'other' },
+      checkout: {
+        ...before.checkout,
+        composition: { ...before.checkout.composition, rootStoryRef: 'other' },
       },
     }),
   );

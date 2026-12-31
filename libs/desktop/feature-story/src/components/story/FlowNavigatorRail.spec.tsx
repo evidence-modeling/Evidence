@@ -1,4 +1,3 @@
-import { readingPlans } from '../../../test-support/readingPlans';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import {
   act,
@@ -17,11 +16,12 @@ import {
   createDomainGraph,
   createWorkspaceSearchRecords,
   type FlowPrefixProgress,
+  issuanceFacts,
+  selectStoryPlans,
 } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { buildStorySearchIndex } from '../../model/storySearch';
 import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
-import type { DomainStoryAST, StorySet } from '@evidence/schema';
+import type { IssuanceProgram, Story } from '@evidence/schema';
 import { FlowNavigatorRail } from './FlowNavigatorRail';
 
 function showFilters() {
@@ -33,8 +33,8 @@ function showFilters() {
 describe('FlowNavigatorRail', () => {
   it('shows branches at their resolved parent sequences and dispatches flow, preview and step selections', () => {
     const doc = createDesktopStoryFixture();
-    const main = storyExecutionIndex(doc).issueStories[0]!;
-    const branch: DomainStoryAST = {
+    const main = issuanceFacts(doc)[0]!;
+    const branch: IssuanceProgram = {
       ...main,
       id: 'late',
       title: '逾期交货',
@@ -121,35 +121,29 @@ describe('FlowNavigatorRail', () => {
 
   it('keeps one navigation identity and one story group in both lenses', () => {
     const document = createDesktopStoryFixture();
-    const set = {
-      businessStories: [
-        {
-          id: 'business',
-          type: 'business_story' as const,
-          title: '采购业务',
-          provenance: 'record' as const,
-          inputs: {},
-          scenes: [
-            {
-              kind: 'narrative',
-              sectionId: 'intro',
-              id: 'intro',
-              title: '采购',
-              text: '采购业务',
-            },
-          ],
-        },
-      ],
-      domainStories: [],
-      fulfillmentStories: [],
-    } satisfies StorySet;
+    const stories: Story[] = [
+      {
+        id: 'purchase',
+        type: 'story',
+        title: '采购业务',
+        provenance: 'record',
+        inputs: {},
+        scenes: [
+          {
+            id: 'intro',
+            title: '采购',
+            steps: [{ kind: 'narrative', id: 'intro', text: '采购业务' }],
+          },
+        ],
+      },
+    ];
     const common = {
-      stories: storyExecutionIndex(document).issueStories,
+      stories: issuanceFacts(document),
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
       sources: {
-        plans: readingPlans(createDesktopStoryFixture(), set),
+        plans: selectStoryPlans({ ...document, stories }),
         open: vi.fn(() => true),
       },
     };
@@ -164,14 +158,12 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('keeps keyboard navigation and groups cross-contract branches under their own context', async () => {
-    const [main] = storyExecutionIndex(
-      createDesktopStoryFixture(),
-    ).issueStories;
+    const [main] = issuanceFacts(createDesktopStoryFixture());
     const branch = (
       id: string,
-      parent: DomainStoryAST,
+      parent: IssuanceProgram,
       rule?: string,
-    ): DomainStoryAST => ({
+    ): IssuanceProgram => ({
       ...main!,
       id,
       title: id,
@@ -307,8 +299,7 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('filters unready short stories by route coverage or frontier without leaking a ready parent', () => {
-    const main = storyExecutionIndex(createDesktopStoryFixture())
-      .issueStories[0]!;
+    const main = issuanceFacts(createDesktopStoryFixture())[0]!;
     const preContract = {
       ...main,
       id: 'pre',
@@ -321,7 +312,7 @@ describe('FlowNavigatorRail', () => {
       title: '支撑故事',
       inputs: [{ id: 'input', entityRef: main.steps[0]!.workObjectRef }],
     };
-    const branch: DomainStoryAST = {
+    const branch: IssuanceProgram = {
       ...main,
       id: 'late',
       title: '违约故事',
@@ -430,53 +421,54 @@ describe('FlowNavigatorRail', () => {
 
   it('keeps engineering filters local while preserving a shared search across lenses', () => {
     const doc = createDesktopStoryFixture();
-    const set: StorySet = {
-      businessStories: [
-        {
-          type: 'business_story',
-          id: 'purchase',
-          title: '采购说明',
-          inputs: {},
-          provenance: 'simulation',
-          scenes: [
-            {
-              kind: 'narrative',
-              sectionId: 'intent',
-              id: 'intro',
-              title: '意向',
-              text: '计划采购',
-            },
-          ],
-        },
-      ],
-      domainStories: [
-        {
-          type: 'domain_story',
-          id: 'catalog',
-          contextRef: 'profile',
-          rootEntityRef: 'item',
-          title: '采购目录',
-          inputs: {},
-          steps: [
-            {
-              id: 'lookup',
-              operation: 'list',
-              actorRef: 'staff',
-              entityRef: 'item',
-              activity: '查阅目录',
-              scope: 'public',
-            },
-          ],
-        },
-      ],
-      fulfillmentStories: [],
-    };
+    const item = doc.entities.find(({ key }) => key === 'thing.inventory')!;
+    const stories: Story[] = [
+      {
+        type: 'story',
+        id: 'purchase',
+        title: '采购说明',
+        inputs: {},
+        provenance: 'simulation',
+        scenes: [
+          {
+            id: 'intent',
+            title: '意向',
+            steps: [{ kind: 'narrative', id: 'intro', text: '计划采购' }],
+          },
+        ],
+      },
+      {
+        type: 'story',
+        id: 'catalog',
+        rootEntityRef: item.id,
+        title: '采购目录',
+        inputs: {},
+        scenes: [
+          {
+            id: 'main',
+            title: '采购目录',
+            steps: [
+              {
+                kind: 'operation',
+                id: 'lookup',
+                operation: { action: 'read', cardinality: 'many' },
+                actorRef: 'staff',
+                objectRef: item.id,
+                activity: '查阅目录',
+                scope: 'public',
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const plans = selectStoryPlans({ ...doc, stories });
     const props = {
       sources: {
-        plans: readingPlans(createDesktopStoryFixture(), set),
+        plans,
         open: vi.fn(),
       },
-      stories: storyExecutionIndex(doc).issueStories,
+      stories: issuanceFacts(doc),
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
@@ -487,7 +479,7 @@ describe('FlowNavigatorRail', () => {
         engineering={engineering}
         searchIndex={buildStorySearchIndex({
           engineering,
-          sources: readingPlans(createDesktopStoryFixture(), set),
+          sources: plans,
           records: createWorkspaceSearchRecords(createDomainGraph(doc), [
             storyFlow(),
           ]),
@@ -530,7 +522,7 @@ describe('FlowNavigatorRail', () => {
 
   it('places the active steps directly after their story and locates by step key', () => {
     const doc = createDesktopStoryFixture();
-    const main = storyExecutionIndex(doc).issueStories[0]!;
+    const main = issuanceFacts(doc)[0]!;
     const sibling = { ...main, id: 'another', title: '后续业务故事' };
     const trace = storyFlow(main.id);
     const onLocate = vi.fn();
@@ -571,18 +563,18 @@ describe('FlowNavigatorRail', () => {
     });
   });
 
-  it('keeps repeated story instances in their own act while focusing a journey', () => {
+  it('keeps repeated story instances in their own act while focusing a composed story', () => {
     const story = storyFlow();
     const flow = {
       ...story,
-      flowId: 'repeated-journey',
+      flowId: 'repeated-story',
       flowTitle: '两期结算',
-      journey: true as const,
+      composed: true as const,
       steps: ['august', 'september'].map((month, index) => ({
         ...story.steps[0]!,
         sequence: index + 1,
         prerequisiteAlias: month,
-        ref: `journey/${month}#sign`,
+        ref: `checkout/${month}#sign`,
       })),
     };
     const onLocate = vi.fn();
@@ -591,7 +583,7 @@ describe('FlowNavigatorRail', () => {
         engineering
         focusedReading
         stories={[]}
-        journeys={[flow]}
+        composedFlows={[flow]}
         searchIndex={buildStorySearchIndex({
           records: createWorkspaceSearchRecords(
             createDomainGraph(createDesktopStoryFixture()),
@@ -613,28 +605,28 @@ describe('FlowNavigatorRail', () => {
     fireEvent.click(steps.getByRole('button', { current: 'step' }));
     expect(onLocate).toHaveBeenLastCalledWith({
       flowId: flow.flowId,
-      stepKey: 'journey/september#sign',
+      stepKey: 'checkout/september#sign',
       source: 'tree',
     });
     fireEvent.click(screen.getByRole('button', { name: /august/ }));
     expect(onLocate).toHaveBeenLastCalledWith({
       flowId: flow.flowId,
-      stepKey: 'journey/august#sign',
+      stepKey: 'checkout/august#sign',
       source: 'act',
     });
   });
 
-  it('opens the thirtieth match by its qualified journey step key', () => {
+  it('opens the thirtieth match by its qualified story step key', () => {
     const story = storyFlow();
     const flow = {
       ...story,
-      flowId: 'repeated-journey',
-      flowTitle: '多幕旅程',
-      journey: true as const,
+      flowId: 'repeated-story',
+      flowTitle: '多幕故事',
+      composed: true as const,
       steps: Array.from({ length: 32 }, (_, index) => ({
         ...story.steps[0]!,
         sequence: index + 1,
-        ref: 'journey/act-' + (index + 1) + '#sign',
+        ref: 'checkout/act-' + (index + 1) + '#sign',
         entityLabel: '同名凭证',
       })),
     };
@@ -643,7 +635,7 @@ describe('FlowNavigatorRail', () => {
       <FlowNavigatorRail
         engineering
         stories={[]}
-        journeys={[flow]}
+        composedFlows={[flow]}
         searchIndex={buildStorySearchIndex({
           records: createWorkspaceSearchRecords(
             createDomainGraph(createDesktopStoryFixture()),
@@ -683,96 +675,106 @@ describe('FlowNavigatorRail', () => {
       expect.objectContaining({
         destination: {
           kind: 'flow',
-          location: { flowId: flow.flowId, stepKey: 'journey/act-30#sign' },
+          location: { flowId: flow.flowId, stepKey: 'checkout/act-30#sign' },
         },
       }),
     );
   });
 
   function sourceNavigationFixture() {
-    const graph = storyExecutionIndex(createDesktopStoryFixture())
-      .issueStories[0]!;
-    const set: StorySet = {
-      businessStories: [
-        {
-          id: 'sale',
-          type: 'business_story',
-          title: '销售',
-          provenance: 'record',
-          inputs: {},
-          scenes: [
-            {
-              id: 'intent',
-              sectionId: 'confirm',
-              title: '确认购买',
-              kind: 'narrative',
-              text: '顾客决定下单',
-            },
-            {
-              id: 'place',
-              sectionId: 'confirm',
-              title: '确认购买',
-              kind: 'fulfillment',
-              storyRef: graph.id,
-              bindings: {},
-            },
-            {
-              id: 'finish',
-              sectionId: 'after',
-              title: '后续回访',
-              kind: 'narrative',
-              text: '顾客很满意',
-            },
-          ],
-        },
-      ],
-      domainStories: [
-        {
-          type: 'domain_story',
-          id: 'customer',
-          title: '顾客档案',
-          contextRef: 'profile',
-          rootEntityRef: 'customer',
-          inputs: {},
-          steps: [
-            {
-              operation: 'list',
-              id: 'find',
-              actorRef: 'staff',
-              activity: '查询顾客',
-              entityRef: 'customer',
-              scope: 'authorized',
-            },
-          ],
-        },
-      ],
-      fulfillmentStories: [
-        {
-          type: 'fulfillment_story',
-          id: graph.id,
-          title: graph.title,
-          contextRef: graph.primaryContextRef,
-          inputs: {},
-          steps: [
-            {
-              operation: 'issue',
-              id: 'sign',
-              actorRef: 'buyer',
-              activity: '下单',
-              evidenceRef: 'contract',
-            },
-            {
-              operation: 'issue',
-              id: 'confirm',
-              actorRef: 'seller',
-              activity: '确认订单',
-              evidenceRef: 'receipt',
-            },
-          ],
-        },
-      ],
-    };
-    return { graph, plans: readingPlans(createDesktopStoryFixture(), set) };
+    const doc = createDesktopStoryFixture();
+    const graph = issuanceFacts(doc)[0]!;
+    const customer = doc.entities.find(
+      ({ key }) => key === 'participant.buyer',
+    )!;
+    const catalog = doc.entities.find(({ key }) => key === 'context.catalog')!;
+    if (catalog.category !== 'context') throw Error('Expected catalog');
+    catalog.rootRefs!.push(customer.id);
+    const stories: Story[] = [
+      {
+        id: 'sale',
+        type: 'story',
+        title: '销售',
+        provenance: 'record',
+        inputs: {},
+        scenes: [
+          {
+            id: 'confirm',
+            title: '确认购买',
+            steps: [
+              { id: 'intent', kind: 'narrative', text: '顾客决定下单' },
+              {
+                id: 'place',
+                kind: 'reference',
+                storyRef: graph.id,
+                bindings: {},
+              },
+            ],
+          },
+          {
+            id: 'after',
+            title: '后续回访',
+            steps: [{ id: 'finish', kind: 'narrative', text: '顾客很满意' }],
+          },
+        ],
+      },
+      {
+        type: 'story',
+        id: 'customer',
+        title: '顾客档案',
+        rootEntityRef: customer.id,
+        inputs: {},
+        scenes: [
+          {
+            id: 'main',
+            title: '顾客档案',
+            steps: [
+              {
+                kind: 'operation',
+                operation: { action: 'read', cardinality: 'many' },
+                id: 'find',
+                actorRef: 'staff',
+                activity: '查询顾客',
+                objectRef: customer.id,
+                scope: 'authorized',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'story',
+        id: graph.id,
+        title: graph.title,
+        contextRef: graph.primaryContextRef,
+        inputs: {},
+        scenes: [
+          {
+            id: 'main',
+            title: graph.title,
+            steps: [
+              {
+                kind: 'operation',
+                operation: { action: 'create' },
+                id: 'sign',
+                actorRef: graph.steps[0]!.actorRef,
+                activity: '下单',
+                objectRef: graph.steps[0]!.workObjectRef,
+              },
+              {
+                kind: 'operation',
+                operation: { action: 'create' },
+                id: 'confirm',
+                actorRef: graph.steps[2]!.actorRef,
+                activity: '确认订单',
+                objectRef: graph.steps[2]!.workObjectRef,
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    return { graph, plans: selectStoryPlans({ ...doc, stories }), catalog };
   }
 
   it('expands calls in reading order with exact narrative and operation targets in both lenses', () => {
@@ -787,7 +789,7 @@ describe('FlowNavigatorRail', () => {
     const props = {
       stories: [graph],
       sources,
-      journeys: [{ ...storyFlow(), journey: true as const }],
+      composedFlows: [{ ...storyFlow(), composed: true as const }],
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
@@ -843,10 +845,10 @@ describe('FlowNavigatorRail', () => {
     expect(open).toHaveBeenCalledWith('sale', 'confirm', 'place#confirm');
   });
 
-  it('selects canonical system steps once and reopens the destination after collapsing all', () => {
+  it('selects canonical operation steps once and reopens the destination after collapsing all', () => {
     const { graph, plans } = sourceNavigationFixture();
-    const domain = plans[1]!.source;
-    const fulfillment = plans[2]!.source;
+    const customer = plans[1]!.source;
+    const purchase = plans[2]!.source;
     const open = vi.fn(() => true);
     const props = {
       engineering: true,
@@ -871,53 +873,53 @@ describe('FlowNavigatorRail', () => {
     const { rerender } = render(
       <FlowNavigatorRail
         {...props}
-        sources={{ plans, open, current: domain }}
+        sources={{ plans, open, current: customer }}
       />,
     );
     const rail = within(screen.getByRole('navigation', { name: '故事导航' }));
-    const domainRow = rail.getByRole('button', {
-      name: domain.title,
+    const customerRow = rail.getByRole('button', {
+      name: customer.title,
       expanded: true,
       current: 'page',
     });
-    const fulfillmentRow = rail.getByRole('button', {
-      name: fulfillment.title,
+    const purchaseRow = rail.getByRole('button', {
+      name: purchase.title,
       expanded: false,
     });
     fireEvent.click(rail.getByRole('button', { name: '01 查询顾客' }));
-    expect(open).toHaveBeenCalledWith(domain.id, undefined, 'customer#find');
+    expect(open).toHaveBeenCalledWith(customer.id, undefined, 'customer#find');
     rerender(
       <FlowNavigatorRail
         {...props}
-        sources={{ plans, open, current: domain, stepRef: 'customer#find' }}
+        sources={{ plans, open, current: customer, stepRef: 'customer#find' }}
       />,
     );
-    expect(domainRow).not.toHaveAttribute('aria-current');
+    expect(customerRow).not.toHaveAttribute('aria-current');
     expect(rail.getByRole('button', { current: 'step' })).toHaveAccessibleName(
       '01 查询顾客',
     );
     expect(rail.queryByRole('region', { name: '当前流程步骤' })).toBeNull();
     fireEvent.click(rail.getByRole('button', { name: '折叠全部' }));
-    expect(domainRow).toHaveAttribute('aria-expanded', 'false');
+    expect(customerRow).toHaveAttribute('aria-expanded', 'false');
     expect(rail.queryByRole('list', { name: '故事步骤' })).toBeNull();
-    fireEvent.click(fulfillmentRow);
-    expect(open).toHaveBeenLastCalledWith(fulfillment.id);
-    const sources = { plans, open, current: fulfillment };
+    fireEvent.click(purchaseRow);
+    expect(open).toHaveBeenLastCalledWith(purchase.id);
+    const sources = { plans, open, current: purchase };
     rerender(<FlowNavigatorRail {...props} sources={sources} />);
-    expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'true');
-    const stepRef = `${fulfillment.id}#confirm`;
+    expect(purchaseRow).toHaveAttribute('aria-expanded', 'true');
+    const stepRef = `${purchase.id}#confirm`;
     fireEvent.click(rail.getByRole('button', { name: '02 确认订单' }));
-    expect(open).toHaveBeenLastCalledWith(fulfillment.id, undefined, stepRef);
+    expect(open).toHaveBeenLastCalledWith(purchase.id, undefined, stepRef);
     rerender(
       <FlowNavigatorRail {...props} sources={{ ...sources, stepRef }} />,
     );
     expect(rail.getByRole('button', { current: 'step' })).toHaveAccessibleName(
       '02 确认订单',
     );
-    fireEvent.click(fulfillmentRow);
-    expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(fulfillmentRow);
-    expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(purchaseRow);
+    expect(purchaseRow).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(purchaseRow);
+    expect(purchaseRow).toHaveAttribute('aria-expanded', 'true');
     expect(open).toHaveBeenCalledTimes(3);
     expect(props.onSelectFlow).not.toHaveBeenCalled();
     fireEvent.click(rail.getByRole('button', { name: '展开全部' }));
@@ -934,9 +936,9 @@ describe('FlowNavigatorRail', () => {
     );
     fireEvent.click(rail.getByRole('button', { name: '01 下单' }));
     expect(open).toHaveBeenLastCalledWith(
-      fulfillment.id,
+      purchase.id,
       undefined,
-      `${fulfillment.id}#sign`,
+      `${purchase.id}#sign`,
     );
     rerender(
       <FlowNavigatorRail
@@ -946,14 +948,14 @@ describe('FlowNavigatorRail', () => {
         focusedReading
       />,
     );
-    expect(screen.getByText(fulfillment.title)).toBeVisible();
+    expect(screen.getByText(purchase.title)).toBeVisible();
     expect(
       screen.getByRole('button', { current: 'step' }),
     ).toHaveAccessibleName('02 确认订单');
   });
 
   it('preserves manual groups across lenses', () => {
-    const { graph, plans } = sourceNavigationFixture();
+    const { graph, plans, catalog } = sourceNavigationFixture();
     const rail = (engineering: boolean) => (
       <FlowNavigatorRail
         engineering={engineering}
@@ -967,7 +969,7 @@ describe('FlowNavigatorRail', () => {
         selectedStoryId={null}
         onSelectFlow={vi.fn()}
         onPreviewStep={vi.fn()}
-        contextKinds={new Map([['profile', 'domain']])}
+        contextKinds={new Map([[catalog.id, 'domain']])}
         onOpenDomain={vi.fn()}
       />
     );
@@ -991,12 +993,12 @@ describe('FlowNavigatorRail', () => {
     ).toBeVisible();
   });
 
-  it('keeps unowned journeys and derived previews reachable beside stories', () => {
+  it('keeps composed flows without source rows and derived previews reachable beside stories', () => {
     const select = vi.fn();
-    const journey = {
+    const composed = {
       ...storyFlow('independent'),
-      journey: true as const,
-      flowTitle: '独立旅程',
+      composed: true as const,
+      flowTitle: '独立故事',
     };
     const derived = {
       ...storyFlow('derived'),
@@ -1007,7 +1009,7 @@ describe('FlowNavigatorRail', () => {
       <FlowNavigatorRail
         engineering
         stories={[]}
-        journeys={[journey]}
+        composedFlows={[composed]}
         structuralFlows={[derived]}
         selectedStoryId={null}
         onSelectFlow={select}
@@ -1015,7 +1017,7 @@ describe('FlowNavigatorRail', () => {
       />,
     );
     fireEvent.click(
-      screen.getByRole('button', { name: /独立旅程/, pressed: false }),
+      screen.getByRole('button', { name: /独立故事/, pressed: false }),
     );
     expect(select).toHaveBeenLastCalledWith('independent');
     fireEvent.click(screen.getByRole('button', { name: '结构推导' }));
@@ -1023,35 +1025,28 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('navigates from a narrative match and clears the search only after opening', () => {
-    const set: StorySet = {
-      businessStories: [
-        {
-          id: 'sale',
-          type: 'business_story',
-          title: '销售',
-          provenance: 'record',
-          inputs: {},
-          scenes: [
-            {
-              id: 'visit',
-              kind: 'narrative',
-              sectionId: 'after',
-              title: '回访',
-              text: '客户满意',
-            },
-          ],
-        },
-      ],
-      domainStories: [],
-      fulfillmentStories: [],
-    };
+    const doc = createDesktopStoryFixture();
+    doc.stories = [
+      {
+        id: 'sale',
+        type: 'story',
+        title: '销售',
+        provenance: 'record',
+        inputs: {},
+        scenes: [
+          {
+            id: 'after',
+            title: '回访',
+            steps: [{ id: 'visit', kind: 'narrative', text: '客户满意' }],
+          },
+        ],
+      },
+    ];
+    const plans = selectStoryPlans(doc);
     const index = buildStorySearchIndex({
-      sources: readingPlans(createDesktopStoryFixture(), set),
+      sources: plans,
       engineering: false,
-      records: createWorkspaceSearchRecords(
-        createDomainGraph(createDesktopStoryFixture()),
-        [],
-      ),
+      records: createWorkspaceSearchRecords(createDomainGraph(doc), []),
       progress: new Map(),
       diagnostics: new Map(),
       inbox: [],
@@ -1065,7 +1060,7 @@ describe('FlowNavigatorRail', () => {
       <FlowNavigatorRail
         stories={[]}
         sources={{
-          plans: readingPlans(createDesktopStoryFixture(), set),
+          plans,
           open: vi.fn(),
         }}
         selectedStoryId={null}
@@ -1116,7 +1111,7 @@ describe('FlowNavigatorRail', () => {
 
   it('reveals steps vertically without moving the rail inline for a long step label', () => {
     const doc = createDesktopStoryFixture();
-    const story = storyExecutionIndex(doc).issueStories[0]!;
+    const story = issuanceFacts(doc)[0]!;
     const flow = storyFlow(story.id);
     const label = 'receipt'.repeat(70);
     const trace = {

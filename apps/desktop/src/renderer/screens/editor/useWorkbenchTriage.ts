@@ -58,7 +58,7 @@ export function useWorkbenchTriage({
     nextInInbox,
     nextAssumption,
     pendingAssumptionCount,
-    journeys,
+    composedFlows,
     structuralFlows,
   } = useStoryNavigation(
     state.document,
@@ -135,7 +135,7 @@ export function useWorkbenchTriage({
       flow &&
       new Set(
         flow.steps.flatMap((step) =>
-          flow.journey || step.origin === 'local' ? [step.ref] : [],
+          flow.composed || step.origin === 'local' ? [step.ref] : [],
         ),
       );
     const rows: Array<
@@ -179,7 +179,7 @@ export function useWorkbenchTriage({
     nextInInbox,
     nextAssumption,
     pendingAssumptionCount,
-    journeys,
+    composedFlows,
     structuralFlows,
   };
 }

@@ -9,7 +9,7 @@ import {
   relationshipCapabilities,
   rehearsalPrefixPrompt,
   rehearsalRangeOf,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type StoryScene,
   type DomainGraph,
 } from '@evidence/model-core';
@@ -214,7 +214,7 @@ function scopedActionsFor(
   graph: DomainGraph,
   focus: AgentTurnFocus,
   engineeringLens: boolean,
-  story?: BusinessStoryProjection,
+  story?: StoryProjection,
   scene?: StoryScene,
 ): readonly CanvasAction[] {
   if (focus.kind === 'what_if') return whatIfSuggestions;
@@ -340,7 +340,7 @@ export function canvasActionsFor(
   graph: DomainGraph,
   focus: AgentTurnFocus,
   engineeringLens: boolean,
-  story?: BusinessStoryProjection,
+  story?: StoryProjection,
   scene?: StoryScene,
 ): readonly CanvasAction[] {
   const suggestions = scopedActionsFor(
@@ -369,7 +369,7 @@ export function gapSlotPrompt(
     entityId,
     kind,
     suggestedPrompt,
-  }: BusinessStoryProjection['gapSlots'][number],
+  }: StoryProjection['gapSlots'][number],
 ) {
   return `请先查看业务流 ${JSON.stringify(flowId)} 第 ${stepSequence} 步凭证 ${JSON.stringify(entityId)} 的当前缺口（${kind}）。${suggestedPrompt}`;
 }

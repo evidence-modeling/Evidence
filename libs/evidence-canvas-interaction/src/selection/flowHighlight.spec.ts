@@ -1,7 +1,7 @@
+import { fixtureIssuance } from '@evidence/model-core/testing';
 import { assert, describe, expect, it } from 'vitest';
 import {
   createDomainGraph,
-  migrateExecutionStories,
   storyLineageSteps,
   resolveStorySteps,
   resolveStoryTraces,
@@ -9,7 +9,7 @@ import {
 import {
   createEmptyDomainModel,
   type DomainModelDocument,
-  type DomainStoryAST,
+  type IssuanceProgram,
   type RelationshipAST,
   type StoryStepAST,
 } from '@evidence/schema';
@@ -91,7 +91,7 @@ function story(
   doc: DomainModelDocument,
   id: string,
   refs: string[],
-  extra: Partial<DomainStoryAST> = {},
+  extra: Partial<IssuanceProgram> = {},
 ) {
   const steps = refs.map(
     (workObjectRef, i): StoryStepAST => ({
@@ -105,8 +105,7 @@ function story(
       values: {},
     }),
   );
-  const flow: DomainStoryAST = {
-    type: 'story',
+  const flow: IssuanceProgram = {
     kind: 'primary',
     primaryContextRef: doc.manifest.entryContextRefs[0]!,
     id,
@@ -118,7 +117,7 @@ function story(
 }
 
 // The trace predates moving payment processing into its own canvas context.
-function receiptTrace(doc: DomainModelDocument, flow: DomainStoryAST) {
+function receiptTrace(doc: DomainModelDocument, flow: IssuanceProgram) {
   return resolveStoryTraces({
     ...doc,
     entities: doc.entities.map((entity) =>
@@ -126,7 +125,7 @@ function receiptTrace(doc: DomainModelDocument, flow: DomainStoryAST) {
         ? { ...entity, contextRef: flow.primaryContextRef }
         : entity,
     ),
-    stories: migrateExecutionStories(doc, { stories: [flow] }),
+    stories: [fixtureIssuance(flow)],
   })[0]!;
 }
 function bankPlaceholderId(doc: DomainModelDocument) {
@@ -144,7 +143,7 @@ function bankPlaceholderId(doc: DomainModelDocument) {
 
 function projectFlow(
   doc: DomainModelDocument,
-  flow: DomainStoryAST,
+  flow: IssuanceProgram,
   ...fold: string[]
 ) {
   const graph = createDomainGraph(doc);
@@ -415,7 +414,7 @@ describe('computeFlowHighlight', () => {
       kind: 'breach_branch',
       forkedFrom: { storyId: main.id, stepId: main.steps[0]!.id },
     });
-    doc.stories = migrateExecutionStories(doc, { stories: [main, branch] });
+    doc.stories = [main, branch].map(fixtureIssuance);
     const result = highlight(doc, branch);
     expect(result.preconditions).toEqual([
       { ref: 'main#house', label: '房屋', detail: '示例路 18 号' },
@@ -506,7 +505,7 @@ describe('computeFlowHighlight', () => {
       forkedFrom: { storyId: 'main', stepId: 's2' },
     });
     branch.steps[0]!.basedOn = ['main#s2'];
-    doc.stories = migrateExecutionStories(doc, { stories: [main, branch] });
+    doc.stories = [main, branch].map(fixtureIssuance);
     const result = highlight(doc, branch);
     expect(result.orderedSteps.map((b) => b.role)).toEqual([
       'shared',

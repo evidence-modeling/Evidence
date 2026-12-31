@@ -5,7 +5,7 @@ import type {
   FlowPrefixProgress,
   FlowScenarioTrace,
 } from '@evidence/model-core';
-import type { AggregateStory } from '@evidence/schema';
+import type { ResourceProgram } from '@evidence/schema';
 
 export interface ActiveChainTarget {
   sequence: number;
@@ -26,10 +26,10 @@ export function chainPlanOf({
   analysis: LiveDeliveryPreview | null;
   rootPath: string;
   revision: number;
-  story?: Pick<FlowScenarioTrace, 'flowId' | 'steps' | 'journey'>;
+  story?: Pick<FlowScenarioTrace, 'flowId' | 'steps' | 'composed'>;
   stepRef?: string;
   domain?: {
-    story?: Pick<AggregateStory, 'id' | 'steps'>;
+    story?: Pick<ResourceProgram, 'id' | 'steps'>;
     stepRef?: string;
   };
 }) {
@@ -39,11 +39,11 @@ export function chainPlanOf({
   const flowId = domain ? domain.story?.id : storyFlow?.storyId;
   const activeWork =
     story?.steps.find(({ ref }) => ref === stepRef) ??
-    story?.steps.find(({ origin }) => story.journey || origin === 'local');
-  const domainStory = domain?.story;
-  const domainTargets = domainStory?.steps.map(
+    story?.steps.find(({ origin }) => story.composed || origin === 'local');
+  const lifecycle = domain?.story;
+  const domainTargets = lifecycle?.steps.map(
     (step, index): ActiveChainTarget => ({
-      ref: domainStory.id + '#' + step.id,
+      ref: lifecycle.id + '#' + step.id,
       entityId: step.entityRef,
       sequence: index + 1,
     }),
@@ -56,7 +56,7 @@ export function chainPlanOf({
     (domain
       ? domainTargets
       : story?.steps.filter(
-          ({ origin }) => story.journey || origin === 'local',
+          ({ origin }) => story.composed || origin === 'local',
         )) ?? [];
   const readiness = analysis?.storyReadiness.find(
     ({ storyId }) => storyId === flowId,

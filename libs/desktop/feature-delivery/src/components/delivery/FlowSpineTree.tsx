@@ -54,7 +54,7 @@ function StorySteps({ nav }: { nav: Navigation }) {
   const { story, steps } = nav.result;
   const stepsByRef = indexStorySteps(story?.steps ?? steps);
   const actNumbers = new Map<DeliveryStoryStepBinding, number>();
-  if (story?.journey) {
+  if (story?.composed) {
     let act = 0;
     let previous: DeliveryStoryStepBinding | undefined;
     for (const step of story.steps) {
@@ -573,7 +573,7 @@ export function FlowSpineTree({
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <h2 className="text-sm font-semibold">
-          {result.story?.journey
+          {result.story?.composed
             ? '故事 API 步骤'
             : result.story
               ? '业务流骨架'

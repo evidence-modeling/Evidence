@@ -303,7 +303,7 @@ export const StoryDrawer = ({
   const [localWhatIfStep, setLocalWhatIfStep] = useState<string>();
   const title = authored?.title ?? flowTitle ?? projection?.storyTitle;
   const kind =
-    graphActive && storyBadge && storyBadge !== 'journey'
+    graphActive && storyBadge && storyBadge !== 'composition'
       ? STORY_ROLE_BADGES[storyBadge]
       : undefined;
   const act = graphActive ? playback.activeAct : undefined;
@@ -789,7 +789,7 @@ export const StoryDrawer = ({
             currentScene &&
             !playback.stale &&
             !playback.loading &&
-            (projection?.journey || currentScene.origin === 'local')
+            (projection?.composed || currentScene.origin === 'local')
               ? () => commentPanel.openComment?.(currentScene)
               : undefined
           }

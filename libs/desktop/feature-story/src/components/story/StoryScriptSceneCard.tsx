@@ -2,7 +2,7 @@ import { BookOpen, MessageSquare } from 'lucide-react';
 import { Button, Card, DisclosureContent, cn } from '@evidence/desktop-ui-kit';
 import {
   storyProjectionStepKey,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type FlowGapSlot,
   type StoryProjectionDiff,
   type StoryScene,
@@ -29,7 +29,7 @@ type SceneCardProps = {
   last: boolean;
   id: string;
   flowId: string;
-  source: BusinessStoryProjection['source'];
+  source: StoryProjection['source'];
   frontier?: number;
   current: boolean;
   open: boolean;

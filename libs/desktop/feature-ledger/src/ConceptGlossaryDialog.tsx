@@ -319,8 +319,6 @@ function GlossaryDialogSession({
                 entry.authorStepRef === savedOccurrence.authorStepRef) &&
               (!savedOccurrence.storyId ||
                 entry.storyId === savedOccurrence.storyId) &&
-              (!savedOccurrence.journeyId ||
-                entry.journeyId === savedOccurrence.journeyId) &&
               (!savedOccurrence.sourceKind ||
                 entry.sourceKind === savedOccurrence.sourceKind) &&
               (savedOccurrence.reason === undefined ||

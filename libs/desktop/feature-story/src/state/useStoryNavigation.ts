@@ -54,9 +54,9 @@ export function useStoryNavigation(
   );
   const nextAssumption =
     nextTriageItem(pendingAssumptions, reviewJump) ?? pendingAssumptions[0];
-  const { journeys, structuralFlows } = useMemo(
+  const { composedFlows, structuralFlows } = useMemo(
     () => ({
-      journeys: flows.filter(({ journey }) => journey),
+      composedFlows: flows.filter(({ composed }) => composed),
       structuralFlows: flows.filter(({ source }) => source === 'structural'),
     }),
     [flows],
@@ -75,7 +75,7 @@ export function useStoryNavigation(
     nextInInbox,
     nextAssumption,
     pendingAssumptionCount: pendingAssumptions.length,
-    journeys,
+    composedFlows,
     structuralFlows,
   };
 }

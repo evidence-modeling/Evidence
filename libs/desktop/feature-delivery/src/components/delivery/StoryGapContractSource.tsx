@@ -123,7 +123,7 @@ export function StoryGapContractSource({
     !authored?.scene &&
     document &&
     queryPrograms(document).find(
-      (story) => !story.fulfillmentStoryRef && story.id === authored?.system.id,
+      (story) => !story.issuanceRef && story.id === authored?.system.id,
     );
   const compiled = activeStory
     ? uniqueMatch(occurrences.compiled.get(activeStory))

@@ -183,7 +183,7 @@ export function reviewAcceptanceStep(
         storyId: step.storyId,
         stepRef: step.stepId,
         sourceKind: step.origin,
-        ...(flow?.journey && { journeyId: flowId }),
+        ...(flow?.composed && { rootStoryId: flowId }),
       },
     }),
     navigation: { kind: 'entry' as const, path },

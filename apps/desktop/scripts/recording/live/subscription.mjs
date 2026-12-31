@@ -3,7 +3,7 @@ import { closeAlternatives, focusStep, openBreach } from '../actions/story.mjs';
 import {
   assertLateConfirmation,
   checkDeadlineExport,
-  selectJourney,
+  selectComposedStory,
 } from '../actions/subscription.mjs';
 import { verifyExport } from '../runtime/acceptance.mjs';
 import { openEditor } from '../runtime/desktop.mjs';
@@ -50,12 +50,17 @@ export async function focusSubscription({
       manifest.assertions.push({ name, actual });
     },
   };
-  await selectJourney(d, 'journey-subscribe-third-party', '第三方代付订阅', {
-    'subscribe-core#paid-1': [
-      'subscribe-core#bill-1',
-      'subscribe-core/@payment-proof-slot/third-party-pay#transfer',
-    ],
-  });
+  await selectComposedStory(
+    d,
+    'journey-subscribe-third-party',
+    '第三方代付订阅',
+    {
+      'subscribe-core#paid-1': [
+        'subscribe-core#bill-1',
+        'subscribe-core/@payment-proof-slot/third-party-pay#transfer',
+      ],
+    },
+  );
   // With AI configured the field review button displays the value, while
   // the provenance button is a separate action.
   async function verifyDocument(title, state, fields) {

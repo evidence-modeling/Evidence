@@ -33,7 +33,7 @@ import type { EntityStoryRef } from '@evidence/model-core';
 type SwitchableFlow = {
   flowId: string;
   title: string;
-  journey?: true;
+  composed?: true;
   source?: 'authored' | 'structural';
   badge?: keyof typeof STORY_ROLE_BADGES;
   actCount?: number;
@@ -64,7 +64,7 @@ export interface FlowPlaybackControls {
   };
   loading?: boolean;
   error?: string;
-  journeyPreview?: {
+  stepPreview?: {
     flowKind: RelationshipFlowKind;
     triggeredRuleIds: readonly string[];
     rules: readonly { id: string; label: string; error?: string }[];
@@ -169,8 +169,8 @@ export function FlowActiveBanner({
     flow.source === 'structural'
       ? FLOW_SECTION_LABELS.structural
       : STORY_ROLE_BADGES[
-          currentFlow?.journey
-            ? 'journey'
+          currentFlow?.composed
+            ? 'composition'
             : (currentFlow?.badge ?? FLOW_KIND_TO_ROLE[kind])
         ].label;
   const title = flow.storyTitle;
@@ -413,19 +413,19 @@ export function FlowActiveBanner({
                 重新跟随
               </Button>
             )}
-            {playback.journeyPreview && (
+            {playback.stepPreview && (
               <>
                 <span
                   role="group"
                   aria-label="当前规则推演"
-                  data-journey-flow={playback.journeyPreview.flowKind}
+                  data-step-flow={playback.stepPreview.flowKind}
                   title="根据本步样例事实自动推演业务规则"
                   className="rounded border px-1.5 py-0.5"
                 >
-                  {RELATIONSHIP_FLOW_LABELS[playback.journeyPreview.flowKind]} ·
+                  {RELATIONSHIP_FLOW_LABELS[playback.stepPreview.flowKind]} ·
                   规则推演
                 </span>
-                {playback.journeyPreview.triggeredRuleIds.map((id) => (
+                {playback.stepPreview.triggeredRuleIds.map((id) => (
                   <span
                     key={id}
                     role="status"
@@ -433,12 +433,11 @@ export function FlowActiveBanner({
                     className="rounded bg-destructive-subtle px-1.5 text-destructive"
                   >
                     ⚠{' '}
-                    {playback.journeyPreview?.rules.find(
-                      (rule) => rule.id === id,
-                    )?.label ?? '触发业务规则'}
+                    {playback.stepPreview?.rules.find((rule) => rule.id === id)
+                      ?.label ?? '触发业务规则'}
                   </span>
                 ))}
-                {playback.journeyPreview.rules
+                {playback.stepPreview.rules
                   .filter((rule) => rule.error)
                   .map((rule) => (
                     <span key={rule.id} role="status">

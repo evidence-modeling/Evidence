@@ -9,7 +9,7 @@ import {
   DialogTitle,
   toast,
 } from '@evidence/desktop-ui-kit';
-import { domainStorySources } from './domainStorySources';
+import { lifecycleSources } from './lifecycleSources';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -73,7 +73,7 @@ export function EditorStoryOverlays({
               ? () => surfaces.moveDomain('future')
               : undefined
           }
-          sources={domainStorySources(
+          sources={lifecycleSources(
             state.graph,
             playback.localFlows,
             domain.contextRef,
@@ -106,9 +106,9 @@ export function EditorStoryOverlays({
               });
           }}
           boundary={stage.boundary}
-          stories={stage.domainStories}
-          activeStoryId={domain.domainStoryId}
-          onSelectStory={(item) => surfaces.selectDomainStory(item.id)}
+          stories={stage.lifecycles}
+          activeStoryId={domain.lifecycleId}
+          onSelectStory={(item) => surfaces.selectLifecycle(item.id)}
           activeRef={debug.domainStepRef}
           label={(id) => state.graph.getEntity(id)?.label ?? id}
           onBack={surfaces.exitDomain}
@@ -177,7 +177,7 @@ export function EditorStoryOverlays({
                 );
                 const step = flow?.steps.find(({ ref }) => ref === stepRef);
                 if (!step || !flow) return false;
-                if (!flow.journey && step.origin !== 'local') {
+                if (!flow.composed && step.origin !== 'local') {
                   const owner = playback.localFlows.find(
                     ({ flowId }) => flowId === step.storyId,
                   );

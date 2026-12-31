@@ -11,17 +11,17 @@ import {
   indexEntityStoryTargets,
 } from './EntityStoryLocation';
 
-it('locates the selected act when the same authored step appears twice in one journey', async () => {
-  const flow = storyFlow('subscription-journey');
+it('locates the selected act when the same authored step appears twice in one composed story', async () => {
+  const flow = storyFlow('subscription');
   const signing = flow.steps[0]!;
   const first = {
     ...signing,
-    ref: 'subscription-journey/first#sign',
+    ref: 'subscription/first#sign',
     instanceLabel: '第一幕',
   };
   const second = {
     ...signing,
-    ref: 'subscription-journey/second#sign',
+    ref: 'subscription/second#sign',
     instanceLabel: '第二幕',
     sequence: 2,
   };
@@ -30,7 +30,7 @@ it('locates the selected act when the same authored step appears twice in one jo
     [
       {
         ...flow,
-        journey: true,
+        composed: true,
         source: 'authored',
         steps: [first, second],
       },

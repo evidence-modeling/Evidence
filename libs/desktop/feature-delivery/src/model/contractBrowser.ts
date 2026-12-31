@@ -207,7 +207,7 @@ function matchesQuery(
     route?.operationUses
       ?.map(
         (use) =>
-          `${use.storyId}#${use.stepId} ${use.businessStoryId ?? ''} ${use.sceneId ?? ''} ${use.operation}`,
+          `${use.storyId}#${use.stepId} ${use.rootStoryId ?? ''} ${use.sceneId ?? ''} ${use.operation}`,
       )
       .join(' '),
     root ? 'GET / 发现服务与可用操作' : '',
@@ -281,8 +281,7 @@ export function visibleContractRows(
         ? view.storyId !== sourceStory
         : !row.route?.operationUses?.some(
             (use) =>
-              use.storyId === view.storyId ||
-              use.businessStoryId === view.storyId,
+              use.storyId === view.storyId || use.rootStoryId === view.storyId,
           ) &&
           !row.route?.activatedByStories?.includes(view.storyId) &&
           !routeCalls.some(({ flow }) => flow.storyId === view.storyId))

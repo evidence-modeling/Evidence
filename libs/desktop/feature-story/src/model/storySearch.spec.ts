@@ -1,4 +1,3 @@
-import { readingPlans } from '../../test-support/readingPlans';
 import {
   createDomainGraph,
   createWorkspaceSearchRecords,
@@ -13,7 +12,7 @@ import {
   createDesktopStoryFixture,
   storyFlow,
 } from '@evidence/desktop-testing/story';
-import { canonicalStepRef, type StorySet } from '@evidence/schema';
+import { canonicalStepRef } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { buildStorySearchIndex, searchStories } from './storySearch';
 
@@ -24,14 +23,14 @@ const searchOptions = {
   contexts: new Map(),
 };
 
-it('ranks exact field names ahead of instance matches and keeps repeated journey destinations distinct on edit', () => {
+it('ranks exact field names ahead of instance matches and keeps repeated story destinations distinct on edit', () => {
   const doc = createDesktopFixture();
   const contract = doc.entities.find(({ key }) => key === 'evidence.contract')!;
   const flow = storyFlow();
   const step = flow.steps[0]!;
-  const journey = {
+  const composed = {
     ...flow,
-    journey: true as const,
+    composed: true as const,
     steps: [
       {
         ...step,
@@ -51,13 +50,13 @@ it('ranks exact field names ahead of instance matches and keeps repeated journey
     ],
   };
   const records = createWorkspaceSearchRecords(createDomainGraph(doc), [
-    journey,
+    composed,
   ]);
   const index = buildStorySearchIndex({ ...searchOptions, records });
   const destination = (stepKey: string, fieldName?: string) => ({
     kind: 'flow',
     location: {
-      flowId: journey.flowId,
+      flowId: composed.flowId,
       stepKey,
       ...(fieldName && { fieldName }),
     },
@@ -93,7 +92,9 @@ it('ranks exact field names ahead of instance matches and keeps repeated journey
   };
   const revised = buildStorySearchIndex({
     ...searchOptions,
-    records: createWorkspaceSearchRecords(createDomainGraph(edited), [journey]),
+    records: createWorkspaceSearchRecords(createDomainGraph(edited), [
+      composed,
+    ]),
   });
   expect(
     searchStories(revised, '签署时间').map(({ destination }) => destination),
@@ -159,37 +160,39 @@ it('indexes declared minor units but not ordinary integers or private text as so
       meaning: '订购数量',
     },
   ];
-  const sources: StorySet = {
-    businessStories: [],
-    domainStories: [],
-    fulfillmentStories: [
-      {
-        id: 'payment',
-        title: '付款',
-        type: 'fulfillment_story',
-        contextRef: 'purchase',
-        inputs: {},
-        steps: [
-          {
-            id: 'settle',
-            actorRef: 'buyer',
-            operation: 'issue',
-            activity: '支付货款',
-            evidenceRef: contract.id,
-            values: {
-              paid: 1280012,
-              count: 654321,
-              signed_at: 'not-for-search',
+  doc.stories = [
+    {
+      id: 'payment',
+      title: '付款',
+      type: 'story',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '付款',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'settle',
+              actorRef: 'buyer',
+              operation: { action: 'create' },
+              activity: '支付货款',
+              objectRef: contract.id,
+              values: {
+                paid: 1280012,
+                count: 654321,
+                signed_at: 'not-for-search',
+              },
             },
-          },
-        ],
-      },
-    ],
-  };
+          ],
+        },
+      ],
+    },
+  ];
   const index = buildStorySearchIndex({
     ...searchOptions,
     records: createWorkspaceSearchRecords(createDomainGraph(doc), []),
-    sources: readingPlans(createDesktopFixture(), sources),
+    sources: selectStoryPlans(doc),
   });
   const [payment] = searchStories(index, '12800.12');
   expect(payment?.label).toContain('12,800.12');
@@ -206,93 +209,107 @@ it('indexes declared minor units but not ordinary integers or private text as so
 it('scopes repeated mixed scenes by alias alongside standalone sources in both lenses', () => {
   const doc = createDesktopFixture();
   const flow = storyFlow();
-  const sources: StorySet = {
-    businessStories: [
-      {
-        type: 'business_story',
-        id: 'orders',
-        title: '多次订购',
-        inputs: {},
-        provenance: 'simulation',
-        scenes: [
-          {
-            kind: 'narrative',
-            id: 'intro',
-            sectionId: 'first',
-            title: '首单',
-            text: '双方达成协议',
-          },
-          {
-            kind: 'fulfillment',
-            id: 'trial',
-            sectionId: 'first',
-            title: '首单',
-            storyRef: 'purchase',
-            bindings: {},
-          },
-          {
-            kind: 'fulfillment',
-            id: 'again',
-            sectionId: 'next',
-            title: '复购',
-            storyRef: 'purchase',
-            bindings: {},
-          },
-        ],
-      },
-    ],
-    domainStories: [
-      {
-        type: 'domain_story',
-        id: 'profile',
-        title: '客户档案',
-        inputs: {},
-        contextRef: 'customer-service',
-        rootEntityRef: 'customer',
-        steps: [
-          {
-            id: 'lookup',
-            operation: 'list',
-            scope: 'public',
-            activity: '列出客户',
-            actorRef: 'worker',
-            entityRef: 'customer',
-          },
-        ],
-      },
-    ],
-    fulfillmentStories: [
-      {
-        type: 'fulfillment_story',
-        id: 'purchase',
-        title: '签约与查询',
-        inputs: {},
-        contextRef: 'purchasing',
-        steps: [
-          {
-            id: 'sign',
-            operation: 'issue',
-            activity: '订立合同',
-            actorRef: 'buyer',
-            evidenceRef: 'contract',
-            values: { signed_at: '2026-11-12T00:00:00Z' },
-          },
-          {
-            id: 'lookup',
-            operation: 'read',
-            scope: 'authorized',
-            activity: '查看合同',
-            actorRef: 'buyer',
-            evidenceRef: 'contract',
-            targetRef: 'sign',
-          },
-        ],
-      },
-    ],
-  };
+  const customer = doc.entities.find(({ key }) => key === 'participant.buyer')!;
+  const catalog = doc.entities.find(({ key }) => key === 'context.catalog')!;
+  if (catalog.category !== 'context') throw Error('Expected catalog');
+  catalog.rootRefs!.push(customer.id);
+  const contract = flow.steps[0]!;
+  doc.stories = [
+    {
+      type: 'story',
+      id: 'orders',
+      title: '多次订购',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
+        {
+          id: 'first',
+          title: '首单',
+          steps: [
+            { kind: 'narrative', id: 'intro', text: '双方达成协议' },
+            {
+              kind: 'reference',
+              id: 'trial',
+              storyRef: 'purchase',
+              bindings: {},
+            },
+          ],
+        },
+        {
+          id: 'next',
+          title: '复购',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'again',
+              storyRef: 'purchase',
+              bindings: {},
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'profile',
+      title: '客户档案',
+      inputs: {},
+      rootEntityRef: customer.id,
+      scenes: [
+        {
+          id: 'main',
+          title: '客户档案',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'lookup',
+              operation: { action: 'read', cardinality: 'many' },
+              scope: 'public',
+              activity: '列出客户',
+              actorRef: 'worker',
+              objectRef: customer.id,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'purchase',
+      title: '签约与查询',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '签约与查询',
+          steps: [
+            {
+              kind: 'operation',
+              id: 'sign',
+              operation: { action: 'create' },
+              activity: '订立合同',
+              actorRef: contract.actorRef,
+              objectRef: contract.entityId,
+              values: { signed_at: '2026-11-12T00:00:00Z' },
+            },
+            {
+              kind: 'operation',
+              id: 'lookup',
+              operation: { action: 'read', cardinality: 'one' },
+              scope: 'authorized',
+              activity: '查看合同',
+              actorRef: contract.actorRef,
+              objectRef: contract.entityId,
+              targetRef: 'sign',
+            },
+          ],
+        },
+      ],
+    },
+  ];
   const options = {
     ...searchOptions,
-    sources: readingPlans(createDesktopFixture(), sources),
+    sources: selectStoryPlans(doc),
     records: createWorkspaceSearchRecords(createDomainGraph(doc), [flow]),
   };
   const business = buildStorySearchIndex({ ...options, engineering: false });

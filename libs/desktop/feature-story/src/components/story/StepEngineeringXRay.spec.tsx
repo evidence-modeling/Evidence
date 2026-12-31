@@ -6,8 +6,11 @@ import {
   within,
 } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { createDomainGraph, projectStoryFacts } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
+import {
+  createDomainGraph,
+  issuanceFacts,
+  projectStoryFacts,
+} from '@evidence/model-core';
 import { fieldFor } from '@evidence/fulfillment';
 import { reviewRoute } from '@evidence/desktop-testing/liveDelivery';
 import {
@@ -19,7 +22,7 @@ import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug
 
 it('shows the projected rejection for each counterexample on the story step', () => {
   const model = createDesktopStoryFixture();
-  const story = storyExecutionIndex(model).issueStories[0]!;
+  const story = issuanceFacts(model)[0]!;
   const step = story.steps[0]!;
   for (const kind of ['eligibility', 'precondition', 'invariant'] as const) {
     model.rules.push({

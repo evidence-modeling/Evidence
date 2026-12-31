@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { journeyLinks, prepaidDeadline } from '../actions/subscription.mjs';
+import { storyLinks, prepaidDeadline } from '../actions/subscription.mjs';
 import { readAcceptancePlan } from '../runtime/workspace.mjs';
 
 test('a royalty request must use two distinct earlier payment confirmations', () => {
@@ -19,7 +19,7 @@ test('a royalty request must use two distinct earlier payment confirmations', ()
       { occurrenceId: first },
       ...(late ? [request, source] : [source, request]),
     ];
-    return journeyLinks({ data: { flows: [{ id, steps }] } }, id, expected);
+    return storyLinks({ data: { flows: [{ id, steps }] } }, id, expected);
   };
   assert.deepEqual(check([first, second]).links, expected);
   assert.throws(() => check([first, first]), assert.AssertionError);

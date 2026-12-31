@@ -317,7 +317,7 @@ function chainBridgeFixture() {
     id: crypto.randomUUID(),
     rootPath: '/fixture',
     revision: 7,
-    flowId: 'journey',
+    flowId: 'checkout',
     target: { mode: 'stub' } as const,
   };
   const input = { id: start.id, stepRef: 'story#step' };
@@ -559,7 +559,7 @@ it('keeps counterexample persistence and replay on the selected workspace revisi
   const { story } = workspaceQueries(agent, bridge);
   const scope = { rootPath, revision: 7 };
   const example = {
-    flowId: 'journey',
+    flowId: 'checkout',
     stepRef: 'story#request',
     triggerId: 'timeout',
     name: '付款超时',
@@ -607,7 +607,7 @@ it('forwards only story locators and discards a receipt from a different revisio
   const input = {
     rootPath,
     revision: 7,
-    flowId: 'journey',
+    flowId: 'checkout',
     stepRef: 'story#step',
   };
   const extra = {
@@ -630,7 +630,7 @@ it('forwards only story locators and discards a receipt from a different revisio
       'workspace:invoke',
       'old-handle',
       'story.step',
-      { revision: 7, flowId: 'journey', stepRef: 'story#step' },
+      { revision: 7, flowId: 'checkout', stepRef: 'story#step' },
     ],
     [
       'workspace:invoke',
@@ -638,7 +638,7 @@ it('forwards only story locators and discards a receipt from a different revisio
       'story.simulate',
       {
         revision: 7,
-        flowId: 'journey',
+        flowId: 'checkout',
         changes: { stepRef: 'story#step', triggerId: 'timeout' },
       },
     ],
@@ -648,7 +648,7 @@ it('forwards only story locators and discards a receipt from a different revisio
       'story.compare',
       {
         revision: 7,
-        flowId: 'journey',
+        flowId: 'checkout',
         variantId: 'alternative',
         checkpointId: 'checkpoint',
       },
@@ -657,7 +657,7 @@ it('forwards only story locators and discards a receipt from a different revisio
       'workspace:invoke',
       'old-handle',
       'story.read',
-      { revision: 7, flowId: 'journey' },
+      { revision: 7, flowId: 'checkout' },
     ],
   ]);
   invoke.mockResolvedValueOnce({ revision: 8, data: {} });
@@ -680,7 +680,7 @@ it('forwards only story locators and discards a receipt from a different revisio
   old.resolve({ revision: 7, data: { revision: 7, modelDigest: 'old' } });
   oldStory.resolve({
     revision: 7,
-    data: { flow: { flowId: 'journey' }, projection: { flowId: 'journey' } },
+    data: { flow: { flowId: 'checkout' }, projection: { flowId: 'checkout' } },
   });
   await expect(pendingStory).rejects.toThrow('STALE_RESPONSE');
   await expect(pending).resolves.toMatchObject({

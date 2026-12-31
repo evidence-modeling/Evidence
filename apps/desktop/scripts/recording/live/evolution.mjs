@@ -17,7 +17,7 @@ import {
   readAcceptancePlan,
   treeDigest,
 } from '../runtime/workspace.mjs';
-import { selectJourney } from '../actions/subscription.mjs';
+import { selectComposedStory } from '../actions/subscription.mjs';
 import { focusSubscription } from './subscription.mjs';
 import { verifyExport } from '../runtime/acceptance.mjs';
 import { configure, model, button } from './settings.mjs';
@@ -69,7 +69,7 @@ try {
       Object.values(files).filter(
         (item) => item.type === 'story' && item.composition,
       );
-    const priorJourneys = new Set(assembled(baseline).map((item) => item.id));
+    const priorStoryIds = new Set(assembled(baseline).map((item) => item.id));
     m.receipts = {};
     const saved = async () => {
       await page
@@ -169,7 +169,12 @@ try {
           '读者说 39 元已经扣了。请按材料说明谁出账、谁能证明实际付款、什么时候才开通。先别改模型。',
         );
         assert.equal(await treeDigest(source), m.before);
-        await selectJourney(d, 'journey-subscribe-prepaid', '预付账户订阅', {});
+        await selectComposedStory(
+          d,
+          'journey-subscribe-prepaid',
+          '预付账户订阅',
+          {},
+        );
         const { restore } = await focus(true);
         await turn(
           'late',
@@ -215,13 +220,13 @@ try {
       return;
     }
     const selected = assembled(after).filter(
-      (j) =>
-        !priorJourneys.has(j.id) ||
+      ({ id }) =>
+        !priorStoryIds.has(id) ||
         ['journey-subscribe-prepaid', 'journey-subscribe-third-party'].includes(
-          j.id,
+          id,
         ),
     );
-    m.journeys = selected.map((j) => j.id);
+    m.storyIds = selected.map(({ id }) => id);
     await save();
     try {
       assert.equal(selected.length, 3);
@@ -229,8 +234,9 @@ try {
         'journey-subscribe-prepaid',
         'journey-subscribe-third-party',
       ])
-        assert(m.journeys.includes(id));
-      for (const j of selected) await selectJourney(d, j.id, j.title, {});
+        assert(m.storyIds.includes(id));
+      for (const { id, title } of selected)
+        await selectComposedStory(d, id, title, {});
       await deliveryButton(page, '交付 · 模型检查通过').click();
       await page
         .getByRole('dialog', { name: '交付中心', exact: true })

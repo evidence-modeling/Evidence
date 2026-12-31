@@ -74,9 +74,9 @@ export function indexFindingsByStep(
     if (finding.blocking && finding.story)
       add(finding.story.flowId, finding.story.sequence, finding);
   }
-  for (const { flowId, steps, journey } of flows)
+  for (const { flowId, steps, composed } of flows)
     for (const step of steps) {
-      if (!journey && step.origin !== 'local') continue;
+      if (!composed && step.origin !== 'local') continue;
       for (const finding of byEntity.get(step.entityId) ?? [])
         add(flowId, step.sequence, finding);
     }

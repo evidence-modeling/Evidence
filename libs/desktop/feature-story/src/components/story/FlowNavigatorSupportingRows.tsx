@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { cn, DisclosureContent } from '@evidence/desktop-ui-kit';
-import type { AggregateStory } from '@evidence/schema';
+import type { ResourceProgram } from '@evidence/schema';
 import type { SupportingService } from '../../model/supportingStorySources';
 import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
 import { rowClass, chevronClass } from './flowNavigatorRailStyles';
@@ -8,14 +8,14 @@ import { rowClass, chevronClass } from './flowNavigatorRailStyles';
 type FlowNavigatorSupportingDomain = {
   id: string;
   label: string;
-  stories: readonly AggregateStory[];
+  stories: readonly ResourceProgram[];
 };
 
 export function FlowNavigatorSupportingRows({
   supportingDomains,
   visibleServices,
   activeDomainRef,
-  activeDomainStoryId,
+  activeLifecycleId,
   onOpenDomain,
   onOpenSupportingCredential,
   disclosure,
@@ -28,8 +28,8 @@ export function FlowNavigatorSupportingRows({
   supportingDomains: readonly FlowNavigatorSupportingDomain[];
   visibleServices: readonly SupportingService[];
   activeDomainRef?: string;
-  activeDomainStoryId?: string;
-  onOpenDomain?: (contextRef: string, domainStoryId?: string) => void;
+  activeLifecycleId?: string;
+  onOpenDomain?: (contextRef: string, lifecycleId?: string) => void;
   onOpenSupportingCredential?: (
     serviceId: string,
     credentialId: string,
@@ -79,7 +79,7 @@ export function FlowNavigatorSupportingRows({
                       'block truncate aria-pressed:bg-accent',
                     )}
                     title={story.title}
-                    aria-pressed={activeDomainStoryId === story.id}
+                    aria-pressed={activeLifecycleId === story.id}
                     onClick={() => onOpenDomain(id, story.id)}
                   >
                     {story.title}

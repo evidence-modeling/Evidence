@@ -238,7 +238,7 @@ export function EditorDelivery({
         stories={[...health.storyProgress.values()].filter(
           ({ id }) =>
             !currentAnalysis?.storyFlows.find(({ storyId }) => storyId === id)
-              ?.journey,
+              ?.composed,
         )}
         sync={health.deliverySync}
         acceptance={health.acceptance}

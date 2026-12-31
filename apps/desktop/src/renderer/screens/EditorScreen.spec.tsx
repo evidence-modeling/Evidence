@@ -8,13 +8,13 @@ import {
   within,
 } from '@testing-library/react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import {
+  composedStory,
+  createDesktopStoryFixture,
+} from '@evidence/desktop-testing/story';
 import { issueScene } from '@evidence/model-core/testing';
 import * as canvasInteraction from '@evidence/canvas-interaction';
-import {
-  upsertStoryComposition,
-  type SensorReport,
-} from '@evidence/model-core';
+import type { SensorReport } from '@evidence/model-core';
 import {
   candidateRoute,
   forbiddenRoleDefense,
@@ -527,7 +527,7 @@ describe('EditorScreen', () => {
     expect(api.calls.persistence).toHaveLength(0);
   });
 
-  it('keeps journey geometry, selection and camera when toggling the glossary', async () => {
+  it('keeps graph geometry, selection and camera when toggling the glossary', async () => {
     preferReducedMotion();
     const api = readyProject();
     const { container } = render(
@@ -874,7 +874,7 @@ describe('EditorScreen', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the repeated journey step from its finding and respects the acceptance frontier', async () => {
+  it('opens the repeated story step from its finding and respects the acceptance frontier', async () => {
     const document = createReadyChainStoryFixture();
     const story = document.stories[0]!;
     delete issueScene(story).steps[1]!.asOf;
@@ -890,16 +890,8 @@ describe('EditorScreen', () => {
         { id: 'main', title: '结算', steps: [issueScene(story).steps[0]!] },
       ],
     };
-    document.stories.push(root);
     const flowId = 'checkout';
-    upsertStoryComposition(document, {
-      type: 'journey',
-      id: flowId,
-      title: '采购结算旅程',
-      rootStoryId: root.id,
-      prerequisiteBindings: [],
-      roleBindings: [],
-    });
+    document.stories.push(root, composedStory(flowId, '采购结算故事', root));
     const api = readyProject(document);
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
       async (input) => ({
@@ -925,7 +917,7 @@ describe('EditorScreen', () => {
     await readyCanvas();
     const delivery = within(await openDeliveryFromToolbar());
     const finding =
-      await delivery.findByText(/「采购结算旅程」第 5 步 缺少演练时间/);
+      await delivery.findByText(/「采购结算故事」第 5 步 缺少演练时间/);
     const row = within(finding.closest('li')!);
     fireEvent.click(row.getByRole('button', { name: '联调此步' }));
     const chain = within(

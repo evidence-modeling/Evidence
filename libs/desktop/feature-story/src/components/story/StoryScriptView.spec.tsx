@@ -176,7 +176,7 @@ it('keeps prose, annotations and receipts together in reading order', () => {
   expect(onActiveStep).not.toHaveBeenCalled();
 });
 
-it('keeps repeated journey activities with their own cast and step occurrence', () => {
+it('keeps repeated story activities with their own cast and step occurrence', () => {
   const onSentenceFocus = vi.fn();
   const step = (stepIndex: number) => ({
     ...scene,
@@ -211,7 +211,7 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
       projection: {
         ...projection,
         source: 'authored',
-        journey: true,
+        composed: true,
         scenes: [step(1), step(2)],
         acts,
       },
@@ -241,7 +241,7 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
   });
 });
 
-it('follows a direct and indirect receipt trail to the exact journey occurrence and returns to the open trail', () => {
+it('follows a direct and indirect receipt trail to the exact story occurrence and returns to the open trail', () => {
   const flow = storyFlow();
   const contract = flow.steps[0]!;
   const request = flow.steps[1]!;
@@ -260,14 +260,14 @@ it('follows a direct and indirect receipt trail to the exact journey occurrence 
   };
   const second = { ...request, sequence: 3, basedOn: [first.ref] };
   const third = { ...confirmation, sequence: 4, basedOn: [second.ref] };
-  const journey = projectStoryFacts({
+  const composed = projectStoryFacts({
     ...flow,
-    journey: true,
+    composed: true,
     steps: [first, other, second, third],
   });
   const onActiveStep = vi.fn(() => true);
   const show = (activeStep: number) =>
-    view({ projection: journey, activeStep, onActiveStep });
+    view({ projection: composed, activeStep, onActiveStep });
   const { rerender } = render(show(second.sequence));
   const toggle = () => screen.getByRole('button', { name: '业务追溯' });
   fireEvent.click(toggle());
@@ -954,27 +954,27 @@ it('looks up the selected field and credential at the exact prerequisite occurre
   const before = {
     ...projected,
     stepIndex: 1,
-    stepRef: 'journey/factory-a/procurement#step-2',
+    stepRef: 'checkout/factory-a/procurement#step-2',
     origin: 'prerequisite' as const,
   };
   const after = {
     ...before,
     stepIndex: 2,
-    stepRef: 'journey/factory-b/procurement#step-2',
+    stepRef: 'checkout/factory-b/procurement#step-2',
   };
-  const journey = {
+  const composed = {
     ...projection,
-    flowId: 'journey',
-    journey: true as const,
+    flowId: 'checkout',
+    composed: true as const,
     scenes: [before, after],
   };
   const onViewConcept = vi.fn();
   const props: React.ComponentProps<typeof StoryScriptView> = {
-    projection: journey,
+    projection: composed,
     activeStep: after.stepIndex,
     location: {
       ...location,
-      flowId: journey.flowId,
+      flowId: composed.flowId,
       stepKey: after.stepRef,
       fieldName: 'expired_at',
     },
@@ -983,7 +983,7 @@ it('looks up the selected field and credential at the exact prerequisite occurre
     onSystemFieldsChange: vi.fn(),
   };
   const { rerender } = render(view(props));
-  const occurrence = { flowId: journey.flowId, stepKey: after.stepRef };
+  const occurrence = { flowId: composed.flowId, stepKey: after.stepRef };
   const receipt = screen.getByRole('button', {
     name: `查词典 · 凭证示例 · ${after.documentCard.title}`,
   });

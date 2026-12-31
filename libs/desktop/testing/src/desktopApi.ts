@@ -20,7 +20,7 @@ import {
   rehearseStory,
 } from '@evidence/fulfillment';
 import {
-  previewJourneyStep,
+  previewCompositionStep,
   createDomainGraph,
   createStoryIndex,
   storyScenarioStep,
@@ -838,7 +838,7 @@ export const installDesktopApi = ({
       async step({ flowId, stepRef }) {
         const { document, flow, step } = storyStep(flowId, stepRef);
         return {
-          preview: previewJourneyStep(document, flow, step),
+          preview: previewCompositionStep(document, flow, step),
           triggers: buildDeterministicWhatIfTriggers(
             createDomainGraph(document),
             flow,

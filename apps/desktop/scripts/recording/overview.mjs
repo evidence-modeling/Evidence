@@ -117,7 +117,7 @@ const edits = [
     'channel-proof',
     3,
     7,
-    '新旅程中，云桥出具同一笔 39 元的划款回执。',
+    '新故事中，云桥出具同一笔 39 元的划款回执。',
     'Yunqiao supplies a receipt for the same ¥39 bill.',
   ],
   [
@@ -185,7 +185,7 @@ export function validateSources(inputs, preview) {
     'Invalid subscription lineage',
   );
   assert(
-    new Set(live.journeys).size === 3 &&
+    new Set(live.storyIds).size === 3 &&
       live.assertions.some(
         (a) => a.label === 'export --verify' && a.status === 'passed',
       ),

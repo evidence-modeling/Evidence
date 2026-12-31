@@ -10,7 +10,7 @@ import {
   assertLateConfirmation,
   checkDeadlineExport,
   documentStep,
-  selectJourney,
+  selectComposedStory,
 } from '../actions/subscription.mjs';
 
 const thirdParty = 'journey-subscribe-third-party';
@@ -94,7 +94,7 @@ function paymentRoute(id, title, channel, proof, captions) {
   return captions.map(([shotId, seconds, zh, en], group) =>
     shot(shotId, seconds, zh, en, async (d) => {
       if (!group)
-        await selectJourney(d, id, title, {
+        await selectComposedStory(d, id, title, {
           ...(id === thirdParty ? transfer : deduction),
           'subscribe-core#open': ['subscribe-core#paid-1'],
           'subscribe-core#grant': ['subscribe-core#open'],
@@ -268,7 +268,7 @@ const whatIf = [
     ],
     async (d) => {
       await checkDeadlineExport(d);
-      await selectJourney(d, thirdParty, '第三方代付订阅', transfer);
+      await selectComposedStory(d, thirdParty, '第三方代付订阅', transfer);
       await documentStep(d, ...bill, {
         stepRef: 'root#bill-1',
         pauses: { 发起时间: 2400, 截止时间: 2400 },
@@ -395,7 +395,7 @@ const monthlyRoyalty = [
       'Another ¥39 arrives on August 12, bringing the total to ¥78.',
     ],
     async (d) => {
-      await selectJourney(d, royalty, '订阅收入与月度稿酬结算', {
+      await selectComposedStory(d, royalty, '订阅收入与月度稿酬结算', {
         'monthly-author-royalty#request-royalty': [
           'author-contract-onboarding#sign-author',
           'author-contract-onboarding#pay-advance',
@@ -528,7 +528,7 @@ const discontinuedRefund = [
       'The chapter was due on August 14 at 09:00 UTC.',
     ],
     async (d) => {
-      await selectJourney(d, refund, '作者违约与读者退款', {
+      await selectComposedStory(d, refund, '作者违约与读者退款', {
         'author-breach-penalty#breach-penalty': [
           'author-contract-onboarding#sign-author',
           'author-contract-onboarding#request-ch1',
@@ -726,7 +726,7 @@ const discontinuedRefund = [
   ),
 ];
 
-function scene(id, evidence, journeys, shots) {
+function scene(id, evidence, storyIds, shots) {
   return {
     id,
     demo: 'column-subscription',
@@ -736,7 +736,7 @@ function scene(id, evidence, journeys, shots) {
         task: 'R2',
         snapshot: 'S0',
         evidence: [evidence],
-        journeys,
+        storyIds,
         target: ['本地推演', '仅清单'],
       };
       await checkHandoffs(d);

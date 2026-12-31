@@ -1,10 +1,7 @@
 import { toFlowPrefixProgress } from '@evidence/acceptance-compiler';
 import type { ChainSnapshot } from '@evidence/desktop-contracts/chainDebug';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import type {
-  BusinessStoryProjection,
-  FlowPrefixProgress,
-} from '@evidence/model-core';
+import type { StoryProjection, FlowPrefixProgress } from '@evidence/model-core';
 import type { ActiveChainTarget } from './chainPlan';
 
 export type ChainReadiness =
@@ -27,10 +24,7 @@ export function activeChainStepOf({
   target?: ActiveChainTarget;
   domain?: boolean;
   snapshot?: ChainSnapshot;
-  projection?: Pick<
-    BusinessStoryProjection,
-    'flowId' | 'prefixProgress' | 'gapSlots'
-  >;
+  projection?: Pick<StoryProjection, 'flowId' | 'prefixProgress' | 'gapSlots'>;
   stale: boolean;
 }) {
   const activeFlow = !domain

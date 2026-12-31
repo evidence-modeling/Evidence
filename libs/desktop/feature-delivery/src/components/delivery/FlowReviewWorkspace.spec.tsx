@@ -242,7 +242,7 @@ it('requires reselection when a chosen derived check is removed even with anothe
   expect(screen.getByText('其他访客')).toBeVisible();
 });
 
-it('reviews repeated journey calls by act and updates evidence without changing the route', () => {
+it('reviews repeated story calls by act and updates evidence without changing the route', () => {
   const analysis = flowReviewPreview();
   const [purchase, refund] = analysis.storyFlows;
   const [sign, ship] = purchase!.steps;
@@ -254,9 +254,9 @@ it('reviews repeated journey calls by act and updates evidence without changing 
       sequence: offset + step.sequence,
       origin: 'prerequisite' as const,
     }));
-  const journey = {
+  const composed = {
     ...purchase!,
-    journey: true as const,
+    composed: true as const,
     storyId: 'checkout',
     title: '采购与退款',
     steps: [
@@ -267,13 +267,13 @@ it('reviews repeated journey calls by act and updates evidence without changing 
   };
   const { spine, inspector, evidence } = show(null, false, {
     ...analysis,
-    storyFlows: [...analysis.storyFlows, journey],
+    storyFlows: [...analysis.storyFlows, composed],
     reviewRoutes: analysis.reviewRoutes.map((route) =>
       route.id === ship!.routeId
         ? {
             ...route,
             examples: ['sub1', 'sub2'].map((alias) => ({
-              flowId: journey.storyId,
+              flowId: composed.storyId,
               occurrenceId: `${alias}#${ship!.stepId}`,
               storyId: purchase!.storyId,
               stepId: ship!.stepId,
@@ -281,7 +281,7 @@ it('reviews repeated journey calls by act and updates evidence without changing 
               expectedStatus: ship!.expectedStatus,
               value: {},
               responseBody: {},
-              label: `${journey.storyId}/${alias}#${ship!.stepId}`,
+              label: `${composed.storyId}/${alias}#${ship!.stepId}`,
               description: `${alias} 的发货示例`,
             })),
           }

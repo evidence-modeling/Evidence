@@ -37,7 +37,6 @@ interface ReadingPosition {
     | 'snapshot'
     | 'storyId'
     | 'authorStepRef'
-    | 'journeyId'
     | 'sourceKind'
   >;
   frame: number;
@@ -106,7 +105,6 @@ function newReading(
     snapshot: occurrence.snapshot,
     storyId: occurrence.storyId,
     authorStepRef: occurrence.authorStepRef,
-    journeyId: occurrence.journeyId,
     sourceKind: occurrence.sourceKind,
   };
   return { term, occurrence: location, frame, compareOpen: false };

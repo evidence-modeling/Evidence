@@ -1,10 +1,7 @@
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
+import { applyStoryCatalog } from '@evidence/model-core';
+import { composedStory } from '@evidence/desktop-testing/story';
 import {
-  applyStoryCatalog,
-  upsertStoryComposition,
-} from '@evidence/model-core';
-import {
-  storyExecutionIndex,
   catalogIds,
   createCatalogModel,
   createRehearsablePaymentModel,
@@ -48,30 +45,24 @@ function readiness(
 }
 
 describe('change review across model snapshots', () => {
-  it('follows a removed rule through its historical object, story and journey dependencies', () => {
+  it('follows a removed rule through its historical object, story and composition dependencies', () => {
     const before = createRehearsablePaymentModel();
-    upsertStoryComposition(before, {
-      type: 'journey',
-      id: 'payment-journey',
-      title: '完整付款',
-      rootStoryId: 'payment',
-      prerequisiteBindings: [],
-      roleBindings: [],
-    });
+    const payment = before.stories.find(({ id }) => id === 'payment')!;
+    before.stories.push(composedStory('settlement', '完整付款', payment));
     const after = structuredClone(before);
     after.rules = after.rules.filter(({ id }) => id !== 'rule.contract-total');
     const impact = reviewModelChanges(before, after);
     expect(impact.find(({ id }) => id === 'rule.contract-total')?.change).toBe(
       'removed',
     );
-    const journey = impact.find(({ id }) => id === 'payment-journey');
-    expect(journey).toMatchObject({
+    const composition = impact.find(({ id }) => id === 'settlement');
+    expect(composition).toMatchObject({
       kind: 'story',
       change: 'affected',
     });
-    expect(journey?.reason?.map(({ id }) => id)).toEqual([
+    expect(composition?.reason?.map(({ id }) => id)).toEqual([
       'rule.contract-total',
-      storyExecutionIndex(before).issueStories[0]!.steps[0]!.workObjectRef,
+      issueScene(payment).steps[0]!.objectRef,
       'payment',
     ]);
   });

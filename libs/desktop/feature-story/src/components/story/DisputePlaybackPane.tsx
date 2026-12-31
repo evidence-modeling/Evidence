@@ -1,10 +1,8 @@
 import { useId } from 'react';
 import { Badge, Button, Textarea } from '@evidence/desktop-ui-kit';
-import type { BusinessStoryProjection } from '@evidence/model-core';
+import type { StoryProjection } from '@evidence/model-core';
 
-export type ProjectedDispute = NonNullable<
-  BusinessStoryProjection['disputes']
->[number];
+export type ProjectedDispute = NonNullable<StoryProjection['disputes']>[number];
 
 export function DisputePlaybackPane({
   disputes,

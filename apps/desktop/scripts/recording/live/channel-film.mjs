@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { cp, readFile, copyFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { selectJourney, documentStep } from '../actions/subscription.mjs';
+import { selectComposedStory, documentStep } from '../actions/subscription.mjs';
 import { focusStep } from '../actions/story.mjs';
 import { openRenameForm } from '../../../tests/parity/rename.mjs';
 import { verifyExport } from '../runtime/acceptance.mjs';
@@ -55,12 +55,12 @@ export function channel(before, after) {
       item.composition?.rootStoryRef === 'subscribe-core',
   );
   assert.equal(routes.length, 3);
-  const journeys = [
+  const stories = [
     ...old.map(byId),
     routes.find((item) => !old.includes(item.id)),
   ];
-  const journey = journeys[2];
-  const binding = journey.composition.roleBindings.find(
+  const added = stories[2];
+  const binding = added.composition.roleBindings.find(
     (b) => b.slotStepRef === 'subscribe-core#payment-proof-slot',
   );
   const provider = byId(binding.providerStoryId);
@@ -76,7 +76,7 @@ export function channel(before, after) {
   assert(proof && issued(proof));
   const receipt = byId(proof.objectRef);
   assert.equal(receipt.kind, 'fulfillment_confirmation');
-  assert.match(journey.title + provider.title + receipt.label, /云桥/);
+  assert.match(added.title + provider.title + receipt.label, /云桥/);
   const role = Object.values(original).find(
     (i) => i.key === 'role.payment-proof',
   );
@@ -120,7 +120,7 @@ export function channel(before, after) {
   const title = (s) =>
     byId(s.actorRef).label + s.activity + '《' + byId(s.objectRef).label + '》';
   return {
-    journeys,
+    stories,
     mandate: title(mandate),
     order: title(order),
     proof: title(proof),
@@ -134,14 +134,17 @@ const linked = {
   'subscribe-core#grant': ['subscribe-core#open'],
 };
 async function tour(d, plan) {
-  const { journeys, receipt, proof, proofRef } = plan;
+  const { stories, receipt, proof, proofRef } = plan;
   const select = async (index) => {
-    const j = journeys[index];
+    const story = stories[index];
     const sources =
       index === 2
         ? { 'subscribe-core#paid-1': ['subscribe-core#bill-1', proofRef] }
         : {};
-    await selectJourney(d, j.id, j.title, { ...linked, ...sources });
+    await selectComposedStory(d, story.id, story.title, {
+      ...linked,
+      ...sources,
+    });
   };
   await d.take(cues[2], async () => {
     for (const index of [0, 1]) {
@@ -287,8 +290,8 @@ async function checkpoint(d, plan) {
     await waitForLabel(label);
     page.setDefaultNavigationTimeout(60000);
     await d.reopen();
-    const j = plan.journeys[2];
-    await selectJourney(d, j.id, j.title, linked);
+    const story = plan.stories[2];
+    await selectComposedStory(d, story.id, story.title, linked);
     await waitForLabel(label);
     await copyFile(
       path.join(from, file),
@@ -383,7 +386,7 @@ export async function runChannel(source, mode) {
             parentRun: parent.runId,
             parentDigest: parent.before,
             parentStatus: parent.status,
-            journeys: plan.journeys.map((j) => j.id),
+            storyIds: plan.stories.map(({ id }) => id),
             target: ['本地推演', '仅清单'],
           },
         });

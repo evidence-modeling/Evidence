@@ -35,7 +35,7 @@ type Location = Pick<GlossaryOccurrence, 'flowId' | 'stepKey'> &
   Partial<
     Pick<
       GlossaryOccurrence,
-      'snapshot' | 'storyId' | 'authorStepRef' | 'journeyId' | 'sourceKind'
+      'snapshot' | 'storyId' | 'authorStepRef' | 'sourceKind'
     >
   >;
 type Comparison = Extract<GlossaryOrigin, { kind: 'comparison' }>;
@@ -249,7 +249,6 @@ export function useGlossaryNavigation({
       },
       flowId,
       step,
-      flow.journey,
     );
     return matchesStoryLocation(current, location) ? step : undefined;
   };

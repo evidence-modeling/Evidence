@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { ContextKind, DomainStoryAST } from '@evidence/schema';
+import type { ContextKind, IssuanceProgram } from '@evidence/schema';
 import type {
   FlattenedBreachStory,
   StoryFlowGroup,
@@ -35,7 +35,7 @@ type FlowNavigatorSelection = {
 export type FlowNavigatorCoverage = { bound: number; total: number };
 export type FlowNavigatorDisclosure = { expanded: boolean };
 export type FlowNavigatorTreeRow = {
-  story: DomainStoryAST;
+  story: IssuanceProgram;
   branch?: FlattenedBreachStory;
   draft?: StoryFlowGroup['lineageStatus'];
 };

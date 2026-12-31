@@ -11,11 +11,11 @@ import {
   applyStoryAnalysis,
   collectBlockedStorySteps,
   createDomainGraph,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type DomainGraph,
   type FlowScenarioTrace,
   type FlowStepTrace,
-  type JourneyStepPreview,
+  type CompositionStepPreview,
   type StoryActSummary,
   type StoryFlowAnalysis,
   type StoryScene,
@@ -52,7 +52,7 @@ const UNKNOWN_ANALYSIS = { kind: 'unknown' } as const;
 const EMPTY_SCENES: readonly StoryScene[] = [];
 const localStepsOf = (flow: FlowScenarioTrace | undefined) =>
   (flow?.steps ?? []).filter(
-    ({ origin }) => flow?.journey || origin === 'local',
+    ({ origin }) => flow?.composed || origin === 'local',
   );
 
 export type StoryAnalysisStatus =
@@ -90,8 +90,8 @@ export interface StoryPlaybackController {
   scenes: readonly StoryScene[];
   forksByStep: Map<number, StoryFork[]> | undefined;
   forkedFrom: FlowScenarioTrace['forkedFrom'];
-  journeyPreview: JourneyStepPreview | null;
-  projection: BusinessStoryProjection | undefined;
+  stepPreview: CompositionStepPreview | null;
+  projection: StoryProjection | undefined;
   analysis: StoryAnalysisStatus;
   loading: boolean;
   error: string | undefined;
@@ -316,7 +316,7 @@ export const useStoryPlayback = ({
     ready && !detail.isFetching && !detail.isError ? detail.data : undefined;
   const stepError =
     ready && detail.error !== null ? storyReadError(detail.error) : undefined;
-  const journeyPreview = detailData?.preview ?? null;
+  const stepPreview = detailData?.preview ?? null;
 
   const moveTo = useCallback(
     (nextIndex: number) => {
@@ -359,7 +359,7 @@ export const useStoryPlayback = ({
       isFulfillmentRequest(graph.getEntity(candidate.entityId)),
     );
     const alternatives = requests.filter(
-      (candidate) => flow.journey || candidate.origin === 'local',
+      (candidate) => flow.composed || candidate.origin === 'local',
     );
     if (isFulfillmentRequest(graph.getEntity(step.entityId)))
       return { linked: [], alternatives };
@@ -409,7 +409,7 @@ export const useStoryPlayback = ({
       const locate = (flow: FlowScenarioTrace) => {
         const at = flow.steps.find(
           (candidate) =>
-            (flow.journey || candidate.origin === 'local') &&
+            (flow.composed || candidate.origin === 'local') &&
             candidate.entityId === entityId,
         );
         if (!at) return false;
@@ -560,7 +560,7 @@ export const useStoryPlayback = ({
     if (!targetFlow) return;
     const steps = localStepsOf(targetFlow);
     let start: FlowStepTrace | undefined = steps[0];
-    if (atStep && (targetFlow.journey || atStep.origin === 'local')) {
+    if (atStep && (targetFlow.composed || atStep.origin === 'local')) {
       start = steps.find(({ ref }) => ref === atStep.ref);
       if (!start) return;
     }
@@ -611,7 +611,7 @@ export const useStoryPlayback = ({
     scenes,
     forksByStep,
     forkedFrom: flow?.forkedFrom,
-    journeyPreview,
+    stepPreview,
     projection,
     analysis: analysisStatus,
     loading,

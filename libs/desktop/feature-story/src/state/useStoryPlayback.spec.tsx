@@ -268,7 +268,7 @@ describe('story playback', () => {
     hook.rerender({ ...props, stepSequence: 3 });
     expect(hook.result.current.canNext).toBe(false);
     hook.rerender({ ...props, stepSequence: null });
-    expect(hook.result.current.journeyPreview).toBeNull();
+    expect(hook.result.current.stepPreview).toBeNull();
   });
 
   it('drops old navigation when the editor revisits a step or reopens the same workspace path', async () => {
@@ -636,7 +636,7 @@ describe('story playback', () => {
         {
           ...flow,
           source: 'authored',
-          journey: true,
+          composed: true,
           steps: [
             agreement,
             ...['first', 'second'].flatMap((alias, index) => {
@@ -820,18 +820,18 @@ describe('story playback', () => {
     const first = {
       ...flow.steps[1]!,
       origin: 'delegated' as const,
-      ref: `journey/@first/${flow.steps[1]!.ref}`,
+      ref: `checkout/@first/${flow.steps[1]!.ref}`,
     };
     const second = {
       ...first,
-      ref: `journey/@second/${flow.steps[1]!.ref}`,
+      ref: `checkout/@second/${flow.steps[1]!.ref}`,
       sequence: 4,
     };
     read.mockResolvedValue(
       storySnapshot([
         {
           ...flow,
-          journey: true,
+          composed: true,
           steps: [flow.steps[0]!, first, flow.steps[2]!, second],
         },
       ]),

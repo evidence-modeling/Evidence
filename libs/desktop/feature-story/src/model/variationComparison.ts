@@ -7,7 +7,7 @@ import {
   storyProjectionStepKey,
   summarizeStoryReceiptFields,
   uniqueMatch,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type DocumentCardField,
   type FlowScenarioTrace,
   type FlowStepTrace,
@@ -212,15 +212,15 @@ export function comparisonSummary(
 }
 
 function alignBusinessSteps(
-  base: BusinessStoryProjection,
-  variant: BusinessStoryProjection,
+  base: StoryProjection,
+  variant: StoryProjection,
   baseFlow: FlowScenarioTrace,
   variantFlow: FlowScenarioTrace,
 ) {
   const strongAlignment = alignStoryVariations(base, variant);
   type Alignment = (typeof strongAlignment)[number];
   const keyedScenes = (
-    projection: BusinessStoryProjection,
+    projection: StoryProjection,
     flow: FlowScenarioTrace,
   ) => {
     const steps = indexStorySteps(flow.steps);
@@ -386,8 +386,8 @@ export function projectBusinessVariationComparison({
   document,
   bindings,
 }: {
-  base: BusinessStoryProjection;
-  variant: BusinessStoryProjection;
+  base: StoryProjection;
+  variant: StoryProjection;
   baseFlow: FlowScenarioTrace;
   variantFlow: FlowScenarioTrace;
   document: DomainModelDocument;

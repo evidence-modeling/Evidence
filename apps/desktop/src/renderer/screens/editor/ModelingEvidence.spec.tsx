@@ -292,8 +292,9 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
 it('keeps a combination’s draft, saved checks and replay verdicts separate', () => {
   const draft = preview(1, 10, 'publish', '转账');
   const saved = commit(2, 11, 'publish');
-  const journey = {
-    kind: 'journey' as const,
+  const composed = {
+    kind: 'story' as const,
+    composition: true as const,
     title: '订阅与开通',
     totalCount: 2,
     compiledCount: 1,
@@ -301,7 +302,7 @@ it('keeps a combination’s draft, saved checks and replay verdicts separate', (
   };
   draft.rehearsals = [
     {
-      ...journey,
+      ...composed,
       verificationStatus: 'incomplete',
       gaps: [
         { code: 'execution_failed', message: '缺少金额', introduced: false },
@@ -309,7 +310,7 @@ it('keeps a combination’s draft, saved checks and replay verdicts separate', (
     },
   ];
   saved.rehearsals = [
-    { ...journey, verificationStatus: 'failed' },
+    { ...composed, verificationStatus: 'failed' },
     {
       kind: 'story',
       title: '商量订阅',

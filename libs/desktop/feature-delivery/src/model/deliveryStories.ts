@@ -75,8 +75,8 @@ function operationStep({ step }: StoryExecutionRow) {
 
 export function operationInstanceRef(use: Use) {
   if (use.instanceId) return use.instanceId;
-  return use.businessStoryId && use.sceneId
-    ? `${use.businessStoryId}/${canonicalStepRef(use.sceneId, use.stepId)}`
+  return use.rootStoryId && use.sceneId
+    ? `${use.rootStoryId}/${canonicalStepRef(use.sceneId, use.stepId)}`
     : canonicalStepRef(use.storyId, use.stepId);
 }
 

@@ -8,8 +8,11 @@ import {
   computeFulfillmentLayout,
   isContextNodeType,
 } from '@evidence/canvas-interaction';
-import { createDomainGraph, resolveStorySteps } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
+import {
+  createDomainGraph,
+  issuanceFacts,
+  resolveStorySteps,
+} from '@evidence/model-core';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -122,7 +125,7 @@ describe('convertLayoutToReactFlow', () => {
 
   it('lets the flow own the highlight, edge layering and the two levels of dimming', () => {
     const doc = createDesktopStoryFixture();
-    const story = storyExecutionIndex(doc).issueStories[0]!;
+    const story = issuanceFacts(doc)[0]!;
     const flowHighlight = computeFlowHighlight({
       graph,
       layout,
@@ -173,7 +176,7 @@ describe('convertLayoutToReactFlow', () => {
   });
   it('keeps the names of buyer and beneficiary separate when both play the same party type', () => {
     const doc = createDesktopStoryFixture();
-    const story = storyExecutionIndex(doc).issueStories[0]!;
+    const story = issuanceFacts(doc)[0]!;
     const flowHighlight = computeFlowHighlight({
       graph,
       layout,
@@ -229,7 +232,7 @@ describe('convertLayoutToReactFlow', () => {
   });
   it('keeps current side roles lit and carries temporal progress independently of selection', () => {
     const doc = createDesktopStoryFixture();
-    const story = storyExecutionIndex(doc).issueStories[0]!;
+    const story = issuanceFacts(doc)[0]!;
     const flow = computeFlowHighlight({
       graph,
       layout,
@@ -308,7 +311,7 @@ describe('convertLayoutToReactFlow', () => {
     ]);
   });
 
-  it('uses journey local positions directly and keeps free nodes absolute', () => {
+  it('uses group-relative positions directly and keeps free nodes absolute', () => {
     const { nodes } = convert();
     const placed = layout.nodeById.get('35f8cb1d-50ea-5a11-a3d0-20b967bfd12a')!;
     const node = nodes.find(

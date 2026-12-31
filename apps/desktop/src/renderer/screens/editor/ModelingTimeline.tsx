@@ -193,7 +193,6 @@ const operatorGroups: Record<NonNullable<Item['operator']>, string> = {
   rename: '业务字段与名称',
   author_sources: '故事编排',
   story: '故事编排',
-  journey: '故事编排',
   spawn_variation: '故事编排',
   invert_dependency: '业务关系与授权',
   rule: '业务规则',

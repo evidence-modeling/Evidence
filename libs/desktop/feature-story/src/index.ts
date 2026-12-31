@@ -12,7 +12,7 @@ export { useStoryQueryScope } from './state/storyQueries';
 export { disputeStepIn } from './state/disputeStepIn';
 export { modeledStoryOutcomes, storyForks } from './state/storyForks';
 export { DomainBoundaryZoomView } from './components/story/DomainBoundaryZoomView';
-export type { DomainStorySource } from './components/story/StorySourceList';
+export type { LifecycleSource } from './components/story/StorySourceList';
 export { SupportingSourceDialog } from './components/story/SupportingSourceDialog';
 export { FlowNavigatorRail } from './components/story/FlowNavigatorRail';
 export { BusinessAnswerChoices } from './components/story/TriageInboxSection';

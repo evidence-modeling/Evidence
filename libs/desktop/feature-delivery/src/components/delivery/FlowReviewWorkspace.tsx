@@ -290,16 +290,17 @@ export function FlowReviewWorkspace({
   const readinessByFlow = new Map(
     analysis.storyReadiness?.map((item) => [item.storyId, item]),
   );
-  const selectedJourney = result.story?.journey ? result.story : undefined;
-  const journeyStep = selectedJourney ? selectedStep : undefined;
+  const selectedComposition = result.story?.composed ? result.story : undefined;
+  const compositionStep = selectedComposition ? selectedStep : undefined;
   const acceptanceStatus =
-    selectedJourney &&
-    journeyStep &&
+    selectedComposition &&
+    compositionStep &&
     readinessByFlow
-      .get(selectedJourney.storyId)
+      .get(selectedComposition.storyId)
       ?.steps.find(
         ({ stepKey, stepSequence }) =>
-          stepKey === journeyStep.ref && stepSequence === journeyStep.sequence,
+          stepKey === compositionStep.ref &&
+          stepSequence === compositionStep.sequence,
       )?.status;
   return (
     <Tabs
@@ -335,8 +336,8 @@ export function FlowReviewWorkspace({
                 const active =
                   mode === 'routes' && flow.storyId === result.story?.storyId;
                 const progress = readinessByFlow.get(flow.storyId);
-                const role = flow.journey
-                  ? 'journey'
+                const role = flow.composed
+                  ? 'composition'
                   : flow.template
                     ? 'fragment'
                     : FLOW_KIND_TO_ROLE[flow.kind];
@@ -358,9 +359,9 @@ export function FlowReviewWorkspace({
                     onClick={() => selectStory(flow.storyId)}
                   >
                     {parent && <span aria-hidden="true">↳</span>}
-                    {flow.journey ? (
-                      <Badge variant={STORY_ROLE_BADGES.journey.variant}>
-                        {STORY_ROLE_BADGES.journey.label}
+                    {flow.composed ? (
+                      <Badge variant={STORY_ROLE_BADGES[role].variant}>
+                        {STORY_ROLE_BADGES[role].label}
                       </Badge>
                     ) : (
                       <FlowDot role={FLOW_KIND_TO_ROLE[flow.kind]} />
@@ -490,7 +491,7 @@ export function FlowReviewWorkspace({
                   node={selected}
                   activeStoryId={result.story?.storyId ?? null}
                   activeStepId={selectedStep?.ref ?? null}
-                  journeyStep={journeyStep}
+                  compositionStep={compositionStep}
                   acceptanceStatus={acceptanceStatus}
                   stale={stale}
                   comparable={analysis.diff !== null}

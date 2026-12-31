@@ -3,7 +3,7 @@ import {
   createDomainGraph,
   projectBoundaryIndependence,
 } from '@evidence/model-core';
-import type { AggregateStory } from '@evidence/schema';
+import type { ResourceProgram } from '@evidence/schema';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { reviewRoute } from '@evidence/desktop-testing/liveDelivery';
 import { expect, it, vi } from 'vitest';
@@ -15,10 +15,9 @@ const makeStory = (
   id: string,
   title: string,
   amount: number,
-): AggregateStory => ({
+): ResourceProgram => ({
   id,
   title,
-  type: 'domain_story',
   contextRef: 'sales',
   rootEntityRef: 'contract',
   steps: [
@@ -125,7 +124,7 @@ it('shows only the selected story and uses stable story and step references', as
 });
 
 it('shows distinct collection and item reads of the same resource and only their actual routes', () => {
-  const story: AggregateStory = {
+  const story: ResourceProgram = {
     ...direct,
     id: 'browse',
     title: '了解专栏',

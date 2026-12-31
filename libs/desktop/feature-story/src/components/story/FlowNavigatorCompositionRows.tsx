@@ -9,7 +9,7 @@ import {
 } from './flowNavigatorRailStyles';
 import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
 
-export function FlowNavigatorJourneyActs({
+export function FlowNavigatorCompositionActs({
   trace,
   storyTitles,
   activeActKey,
@@ -79,33 +79,33 @@ export function FlowNavigatorJourneyActs({
   );
 }
 
-export function FlowNavigatorJourneyRows({
-  journeys: visibleJourneys,
+export function FlowNavigatorCompositionRows({
+  composedFlows: visibleCompositions,
   selectedStoryId,
   onSelectFlow,
   disclosure,
-  journeyOverrides,
-  setJourneyOpen,
+  compositionOverrides,
+  setCompositionOpen,
   filtered,
   renderActs,
 }: {
   selectedStoryId: string | null;
   onSelectFlow: (flowId: string) => void;
-  journeys: readonly FlowScenarioTrace[];
+  composedFlows: readonly FlowScenarioTrace[];
   disclosure?: FlowNavigatorDisclosure;
-  journeyOverrides: ReadonlyMap<string, boolean>;
-  setJourneyOpen: (flowId: string, open: boolean) => void;
+  compositionOverrides: ReadonlyMap<string, boolean>;
+  setCompositionOpen: (flowId: string, open: boolean) => void;
   filtered: boolean;
   renderActs: (trace: FlowScenarioTrace) => ReactNode;
 }) {
-  if (!visibleJourneys.length) return null;
+  if (!visibleCompositions.length) return null;
   return (
     <div data-no-motion={filtered || undefined} className="mb-2">
-      {visibleJourneys.map((trace) => {
+      {visibleCompositions.map((trace) => {
         const selected = selectedStoryId === trace.flowId;
         const actCount = new Set(trace.steps.map(storyActKeyOf)).size;
         const open =
-          journeyOverrides.get(trace.flowId) ??
+          compositionOverrides.get(trace.flowId) ??
           disclosure?.expanded ??
           selected;
         return (
@@ -121,7 +121,7 @@ export function FlowNavigatorJourneyRows({
                 )}
                 aria-pressed={selected}
                 onClick={() => {
-                  setJourneyOpen(trace.flowId, true);
+                  setCompositionOpen(trace.flowId, true);
                   onSelectFlow(trace.flowId);
                 }}
               >
@@ -141,7 +141,7 @@ export function FlowNavigatorJourneyRows({
                 size="icon-xs"
                 aria-label={`${trace.flowTitle} · ${open ? '收起' : '展开'}分幕`}
                 aria-expanded={open}
-                onClick={() => setJourneyOpen(trace.flowId, !open)}
+                onClick={() => setCompositionOpen(trace.flowId, !open)}
               >
                 <ChevronRight
                   aria-hidden="true"

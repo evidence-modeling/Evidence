@@ -2,20 +2,42 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { channel, cues } from './channel-film.mjs';
 
+const subscription = {
+  type: 'story',
+  inputs: {},
+  scenes: [
+    {
+      id: 'root',
+      title: '订阅',
+      steps: [
+        {
+          kind: 'reference',
+          id: 'root',
+          storyRef: 'subscribe-core',
+          bindings: {},
+        },
+      ],
+    },
+  ],
+};
 const before = {
   third: {
+    ...subscription,
     id: 'journey-subscribe-third-party',
-    type: 'story',
+    title: '第三方代付订阅',
     composition: { rootStoryRef: 'subscribe-core' },
   },
   prepaid: {
+    ...subscription,
     id: 'journey-subscribe-prepaid',
-    type: 'story',
+    title: '预付账户订阅',
     composition: { rootStoryRef: 'subscribe-core' },
   },
   core: {
     id: 'subscribe-core',
     type: 'story',
+    title: '订阅',
+    inputs: {},
     contextRef: 'origin',
     scenes: [
       {
@@ -24,6 +46,8 @@ const before = {
         steps: [
           {
             id: 'bill-1',
+            actorRef: 'publisher',
+            activity: '出账',
             kind: 'operation',
             operation: { action: 'create' },
             objectRef: 'bill',
@@ -40,9 +64,9 @@ const before = {
 const after = {
   ...before,
   new: {
+    ...subscription,
     id: 'another-id',
     title: '云桥',
-    type: 'story',
     composition: {
       rootStoryRef: 'subscribe-core',
       roleBindings: [
@@ -58,6 +82,8 @@ const after = {
   provider: {
     id: 'provider',
     type: 'story',
+    title: '渠道代付',
+    inputs: {},
     contextRef: 'other',
     scenes: [
       {

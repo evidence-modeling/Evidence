@@ -137,14 +137,14 @@ export function useSourceStories(
     >,
   filter?: { flowId: string; revision: number; refs: ReadonlySet<string> },
 ) {
-  const { plans, issueStories, domainStories, root, error } = useMemo(() => {
+  const { plans, issuance, lifecycles, root, error } = useMemo(() => {
     try {
       const plans = selectStoryPlans(state.document);
       const roots = selectStoryPlans(state.document, { rootsOnly: true });
       return {
         plans,
-        issueStories: issuanceFacts(state.document),
-        domainStories: resourcePrograms(state.document),
+        issuance: issuanceFacts(state.document),
+        lifecycles: resourcePrograms(state.document),
         root: (
           roots.find(({ source }) => source.composition) ??
           roots.find(({ source }) => source.kind === 'primary') ??
@@ -156,8 +156,8 @@ export function useSourceStories(
       if (!(cause instanceof Error)) throw cause;
       return {
         plans: [],
-        issueStories: [],
-        domainStories: [],
+        issuance: [],
+        lifecycles: [],
         error: cause.message,
       };
     }
@@ -412,8 +412,8 @@ export function useSourceStories(
   }
   return {
     plans,
-    issueStories,
-    domainStories,
+    issuance,
+    lifecycles,
     byId,
     plan,
     graphBacked: plan?.route === 'graph',

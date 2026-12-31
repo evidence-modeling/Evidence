@@ -4,7 +4,7 @@ import { freightCheck } from '../runtime/acceptance.mjs';
 
 const baseline = 'on-time-settlement';
 const late = 'late-settlement';
-const journey = 'journey-late-delivery-settlement';
+const settlement = 'journey-late-delivery-settlement';
 const cues = [
   {
     id: baseline,
@@ -144,7 +144,7 @@ export default {
       task: 'R2',
       evidence: ['E11'],
       snapshot: 'F0',
-      flows: [baseline, 'late-waybill-fulfillment', late, journey],
+      flows: [baseline, 'late-waybill-fulfillment', late, settlement],
       target: ['本地推演', '混合'],
       scope:
         '验证货主签收后的按期与延迟结算。运单和撮合使用显式指定的上游服务。撮合服务商回传回执与运费支付方签发结算单使用直接入口。',
@@ -198,7 +198,9 @@ export default {
         return { paid: 800 };
       });
     });
-    await d.check('CLI · ' + journey, () => freightCheck(d, journey, 80000));
+    await d.check('CLI · ' + settlement, () =>
+      freightCheck(d, settlement, 80000),
+    );
     await d.take(cues[5], async () => {
       await d.check('桌面 · 运费发票', async () => {
         const receipt = await document(

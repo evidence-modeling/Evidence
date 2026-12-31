@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import {
   createStoryReceiptTrace,
   storyProjectionStepKey,
-  type BusinessStoryProjection,
+  type StoryProjection,
   type StoryScene,
 } from '@evidence/model-core';
 import { StoryReceiptTrace } from './StoryReceiptTrace';
@@ -17,7 +17,7 @@ export function useStoryScriptReceiptNavigation({
   onActiveStep,
   expandStep,
 }: {
-  projection?: BusinessStoryProjection;
+  projection?: StoryProjection;
   timeline: RefObject<HTMLDivElement | null>;
   currentKey?: string;
   expandedStep?: number;

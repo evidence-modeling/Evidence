@@ -1,6 +1,6 @@
 import { Button } from '@evidence/desktop-ui-kit';
 
-export interface DomainStorySource {
+export interface LifecycleSource {
   flowId: string;
   stepRef: string;
   label: string;
@@ -8,7 +8,7 @@ export interface DomainStorySource {
   candidate?: boolean;
 }
 
-export function StorySourceList<T extends DomainStorySource>({
+export function StorySourceList<T extends LifecycleSource>({
   sources,
   onOpenSource,
 }: {

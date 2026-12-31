@@ -152,7 +152,7 @@ export interface ConvertLayoutInput {
  *
  * Kept a pure function with one input object: the mapping is the part worth
  * testing — parent organisation, world coordinates, edge binding — and a hook
- * Local journey positions map directly to parentId; routes stay in world space.
+ * Local node positions map directly to parentId; routes stay in world space.
  */
 export const convertLayoutToReactFlow = ({
   layout,

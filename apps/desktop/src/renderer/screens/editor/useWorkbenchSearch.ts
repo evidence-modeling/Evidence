@@ -90,7 +90,7 @@ export function useWorkbenchSearch({
         diagnostics: findingsByStep,
         inbox,
         contexts: contextLabels,
-        supporting: sources.domainStories.filter(
+        supporting: sources.lifecycles.filter(
           ({ contextRef }) => contextKinds.get(contextRef) === 'domain',
         ),
         supportingServices,
@@ -98,7 +98,7 @@ export function useWorkbenchSearch({
     [
       sources.plans,
       sources.plan,
-      sources.domainStories,
+      sources.lifecycles,
       engineering,
       searchRecords,
       flowProgress,

@@ -3,9 +3,8 @@ import {
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import { authoredStories } from '@evidence/model-core';
+import { authoredStories, queryPrograms } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   createPaymentSource,
   issueScene,
   createProcurementModel,
@@ -27,7 +26,7 @@ it('maintains an explicit query index in one undo step and respects an authored 
     },
   });
   const before = session.getDocument();
-  expect(storyExecutionIndex(before).readStories).toEqual([]);
+  expect(queryPrograms(before)).toEqual([]);
   session.dispatch({
     operator: 'upsert_stories',
     input: {
@@ -66,7 +65,7 @@ it('maintains an explicit query index in one undo step and respects an authored 
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
   expect(session.redo()).toBe(true);
-  const read = storyExecutionIndex(session.getDocument()).readStories[0]!;
+  const read = queryPrograms(session.getDocument())[0]!;
   const deniedActorRefs = [steps[1]!.actorRef];
   const sources = authoredStories(session.getDocument());
   const authored = sources.find((s) => s.id === read.id)!;
@@ -89,7 +88,7 @@ it('maintains an explicit query index in one undo step and respects an authored 
   });
   const edited = session.getDocument();
   expect(authoredStories(edited)).toContainEqual(authored);
-  expect(storyExecutionIndex(edited).sources.fulfillmentStories).toContainEqual(
+  expect(queryPrograms(edited)).toContainEqual(
     expect.objectContaining({
       id: read.id,
       steps: [expect.objectContaining({ deniedActorRefs })],
@@ -112,7 +111,7 @@ it('maintains an explicit query index in one undo step and respects an authored 
     operator: 'delete_stories',
     input: { storyIds: [read.id] },
   });
-  expect(storyExecutionIndex(session.getDocument()).readStories).toEqual([]);
+  expect(queryPrograms(session.getDocument())).toEqual([]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toEqual(edited);
 });

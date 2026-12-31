@@ -11,7 +11,7 @@ import {
 import {
   canonicalStepRef,
   isContractEntity,
-  type DomainStoryAST,
+  type IssuanceProgram,
   type RelationshipAST,
   type StoryForkAnchor,
   type StoryKind,
@@ -356,7 +356,7 @@ export function computeFlowHighlight({
   graph: DomainGraph;
   layout: DomainGraphLayout;
   projection?: CollapsedContextProjection;
-  story: DomainStoryAST;
+  story: IssuanceProgram;
   resolvedSteps: readonly ResolvedStoryStep[];
   trace?: FlowScenarioTrace;
   localOnly?: boolean;
@@ -569,7 +569,7 @@ export function computeFlowHighlight({
         ...badge,
         workObjectRef: source.workObjectRef,
         workObjectLabel: objectLabel,
-        inherited: !trace?.journey && source.origin !== 'local',
+        inherited: !trace?.composed && source.origin !== 'local',
         nodeId: targets.values().next().value ?? null,
         collapsedContextId: owner,
       };

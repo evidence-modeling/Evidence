@@ -382,7 +382,7 @@ export const StoryReviewStage = ({
         flow?.source === 'authored'
           ? flow.steps.filter(
               ({ storyId, stepId, entityId, origin }) =>
-                (flow.journey || origin === 'local') &&
+                (flow.composed || origin === 'local') &&
                 storyId === comment.storyId &&
                 stepId === comment.stepId &&
                 entityId === comment.workObjectRef,

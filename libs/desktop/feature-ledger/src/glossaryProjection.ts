@@ -76,7 +76,7 @@ export function glossaryStorySources(
       for (const [key, entries] of locations) {
         let updated: GlossaryOccurrence[] | undefined;
         for (const [index, entry] of entries.entries()) {
-          if (entry.preview || entry.journey || entry.read) continue;
+          if (entry.preview || entry.composed || entry.read) continue;
           const ordinal = issuePositions.get(
             entry.flowId + '/' + entry.stepKey,
           );

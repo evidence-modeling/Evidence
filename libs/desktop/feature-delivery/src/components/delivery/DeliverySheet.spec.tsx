@@ -4,10 +4,8 @@ import {
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import { applyStoryCatalog } from '@evidence/model-core';
+import { applyStoryCatalog, queryPrograms } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
-  storySources,
   catalogIds,
   createCatalogModel,
   createProcurementModel,
@@ -915,8 +913,8 @@ it('manages an inline operation only through its authored story', () => {
 
 it('follows the second invocation of one system operation across Bruno and its route', async () => {
   const document = createCatalogModel();
-  const set = storySources(document);
-  const publish = set.domainStories[0]!;
+  const original = [...document.stories];
+  const publish = original[0]!;
   const call = {
     kind: 'reference' as const,
     storyRef: publish.id,
@@ -1014,12 +1012,10 @@ it('follows the second invocation of one system operation across Bruno and its r
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
   });
-  const remaining = storySources(session.getDocument());
-  expect(remaining.businessStories).toEqual([]);
-  expect(remaining.domainStories).toEqual(set.domainStories);
+  expect(session.getDocument().stories).toEqual(original);
 });
 
-it('previews query-only fulfillment story removal and commits only on confirmation', async () => {
+it('previews query-only story removal and commits only on confirmation', async () => {
   const model = createProcurementModel();
   const source = createPaymentSource();
   const { steps } = issueScene(source);
@@ -1075,15 +1071,13 @@ it('previews query-only fulfillment story removal and commits only on confirmati
   remove();
   expect(await screen.findByText('下线接口 · 1')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
-  expect(storyExecutionIndex(session.getDocument()).readStories).toHaveLength(
-    1,
-  );
+  expect(queryPrograms(session.getDocument())).toHaveLength(1);
   remove();
   const confirm = await screen.findByRole('button', { name: '确认删除' });
   await act(async () => {
     fireEvent.click(confirm);
   });
-  expect(storyExecutionIndex(session.getDocument()).readStories).toEqual([]);
+  expect(queryPrograms(session.getDocument())).toEqual([]);
   expect(session.getDocument().stories).toEqual([source]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toEqual(model);
@@ -1131,7 +1125,7 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
       },
     ],
   });
-  const read = storyExecutionIndex(document).readStories[0]!;
+  const read = queryPrograms(document)[0]!;
   const detail = read.steps.find((s) => s.readKind === 'canonical_detail')!;
   const checks = read.steps.filter(
     (s) =>
@@ -1201,7 +1195,7 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
   const label = document.entities.find((e) => e.id === detail.actorRef)!.label;
   fireEvent.click(roles.getByRole('checkbox', { name: label }));
   const edited = session.getDocument();
-  const updated = storyExecutionIndex(edited).readStories[0]!;
+  const updated = queryPrograms(edited)[0]!;
   expect(updated.origin).toBe('authored');
   expect(
     updated.steps.find((s) => s.id === checks[1]!.id)?.deniedActorRefs,
@@ -1632,13 +1626,13 @@ it('asks for a new case if the requested OpenAPI counterexample disappeared', ()
   expect(screen.queryByLabelText('预期 ProblemDetails')).toBeNull();
 });
 
-it('opens from the current journey step and preserves a selected case on tool return', () => {
+it('opens from the current story step and preserves a selected case on tool return', () => {
   const source = previewWithRefundAcceptance();
   const hub = controller({
     analysis: {
       ...source,
       storyFlows: source.storyFlows.map((flow) =>
-        flow.storyId === 'late' ? { ...flow, journey: true } : flow,
+        flow.storyId === 'late' ? { ...flow, composed: true } : flow,
       ),
     },
   });

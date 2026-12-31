@@ -1,8 +1,5 @@
 import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
-import {
-  uniqueMatch,
-  type BusinessStoryProjection,
-} from '@evidence/model-core';
+import { uniqueMatch, type StoryProjection } from '@evidence/model-core';
 import type { StoryReviewFocus } from '@evidence/desktop-contracts/agentIpc';
 import type {
   ModelingWorkbenchReview,
@@ -72,7 +69,7 @@ export function flowSelection(
 export function rehearsalReviewScope(
   flows: EditorSessionState['flows'],
   revision: number,
-  projection: BusinessStoryProjection | undefined,
+  projection: StoryProjection | undefined,
   flowId: string,
   sequence: number,
 ): ReviewPromptScope {
@@ -128,7 +125,7 @@ export function commentReviewScope(
     const step = uniqueMatch(
       flow.steps.filter(
         (step) =>
-          (flow.journey || step.origin === 'local') &&
+          (flow.composed || step.origin === 'local') &&
           step.storyId === item.storyId &&
           step.stepId === item.stepId &&
           step.entityId === item.workObjectRef &&

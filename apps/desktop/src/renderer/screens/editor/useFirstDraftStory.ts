@@ -3,7 +3,7 @@ import type { FlowScenarioTrace } from '@evidence/model-core';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
-import type { ContextKind, DomainStoryAST } from '@evidence/schema';
+import type { ContextKind, IssuanceProgram } from '@evidence/schema';
 import { storyRoleOf } from '@evidence/desktop-ui-kit';
 
 type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
@@ -11,7 +11,7 @@ type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
 function committedStory(
   receipt: Commit,
   snapshot: EditorSnapshot,
-  issueStories: readonly DomainStoryAST[],
+  issuance: readonly IssuanceProgram[],
   flows: readonly FlowScenarioTrace[],
   contextKinds: ReadonlyMap<string, ContextKind>,
 ): StoryLocation | undefined {
@@ -19,14 +19,13 @@ function committedStory(
     ({ turnId }) => turnId === receipt.checkpoint.id,
   );
   if (!checkpoint || checkpoint.beforeDocument.stories.length) return;
-  for (const role of ['journey', 'primary', 'pre_contract'] as const) {
-    const kind = role === 'journey' ? 'journey' : 'story';
-    const added = checkpoint.changes.addedStoryIds;
+  const added = checkpoint.changes.addedStoryIds;
+  for (const role of ['composition', 'primary', 'pre_contract'] as const) {
     const flowOf = (id: string) => {
       if (!added.includes(id)) return;
       if (
-        kind === 'story' &&
-        !issueStories.some(
+        role !== 'composition' &&
+        !issuance.some(
           (story) =>
             story.id === id &&
             storyRoleOf(story, contextKinds.get(story.primaryContextRef)) ===
@@ -35,17 +34,17 @@ function committedStory(
       )
         return;
       return flows.find(
-        ({ flowId, source, journey }) =>
+        ({ flowId, source, composed }) =>
           flowId === id &&
           source === 'authored' &&
-          !!journey === (kind === 'journey'),
+          !!composed === (role === 'composition'),
       );
     };
     let unresolved = false;
     let flow: FlowScenarioTrace | undefined;
     let exact: string | undefined;
     for (const change of receipt.changes) {
-      if (change.kind !== kind) continue;
+      if (change.kind !== 'story') continue;
       const location = receipt.locations?.[change.id];
       if (!location) {
         unresolved = true;
@@ -80,16 +79,16 @@ function committedStory(
       }
     }
     if (!flow) continue;
-    const { flowId, steps, journey } = flow;
+    const { flowId, steps, composed } = flow;
     let stepKey = steps.find(
-      ({ ref, origin }) => ref === exact && (journey || origin === 'local'),
+      ({ ref, origin }) => ref === exact && (composed || origin === 'local'),
     )?.ref;
     if (!stepKey) {
       for (const { location } of receipt.steps ?? []) {
         if (location.kind !== 'step' || location.flowId !== flowId) continue;
         stepKey = steps.find(
           ({ ref, origin }) =>
-            ref === location.stepRef && (journey || origin === 'local'),
+            ref === location.stepRef && (composed || origin === 'local'),
         )?.ref;
         if (stepKey) break;
       }
@@ -125,7 +124,7 @@ export function useFirstDraftStory({
   connected,
   canOpenStory,
   snapshot,
-  issueStories,
+  issuance,
   flows,
   contextKinds,
   locate,
@@ -137,7 +136,7 @@ export function useFirstDraftStory({
   connected: boolean;
   canOpenStory: boolean;
   snapshot: EditorSnapshot;
-  issueStories: readonly DomainStoryAST[];
+  issuance: readonly IssuanceProgram[];
   flows: readonly FlowScenarioTrace[];
   contextKinds: ReadonlyMap<string, ContextKind>;
   locate(location: StoryLocation): boolean;
@@ -149,9 +148,7 @@ export function useFirstDraftStory({
       if (
         !consumed.current &&
         receipt.base.revision > initialRevision &&
-        receipt.changes.some(
-          ({ kind }) => kind === 'story' || kind === 'journey',
-        )
+        receipt.changes.some(({ kind }) => kind === 'story')
       )
         setPending(receipt);
     },
@@ -179,7 +176,7 @@ export function useFirstDraftStory({
     const location = committedStory(
       pending,
       snapshot,
-      issueStories,
+      issuance,
       flows,
       contextKinds,
     );
@@ -191,7 +188,7 @@ export function useFirstDraftStory({
     flows,
     handle,
     initialHandle,
-    issueStories,
+    issuance,
     locate,
     pending,
     snapshot,

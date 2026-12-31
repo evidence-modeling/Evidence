@@ -118,7 +118,7 @@ export function EditorChainDrawer({
           debug.openChain(mode);
         }}
         domain={!!stage.domain}
-        domainStory={stage.lifecycle}
+        lifecycle={stage.lifecycle}
         stale={
           stage.glossaryPreview ? !checks.deliveryDebugAnalysis : story.stale
         }

@@ -59,8 +59,8 @@ export function storyNavigationModel(
     index: indexStoryFlowSteps(flows, ({ flowId }) => flowId),
     primary:
       flows.find(
-        ({ kind, source, journey }) =>
-          kind === 'primary' && source === 'authored' && !journey,
+        ({ kind, source, composed }) =>
+          kind === 'primary' && source === 'authored' && !composed,
       ) ?? flows[0],
     document,
   };
@@ -76,7 +76,7 @@ export function exactStoryStep(
 ) {
   if (stepKey === undefined) return;
   const step = uniqueMatch(model.index.byStep.get(flow.flowId)?.get(stepKey));
-  return step && (flow.journey || step.origin === 'local') ? step : undefined;
+  return step && (flow.composed || step.origin === 'local') ? step : undefined;
 }
 
 type View = {
@@ -166,7 +166,7 @@ const opensReview = ({ item, engineering, source }: StoryLocation) =>
   );
 
 function defaultStep(model: NavigationModel, flow: FlowScenarioTrace) {
-  const steps = flow.journey
+  const steps = flow.composed
     ? flow.steps
     : flow.steps.filter(({ origin }) => origin === 'local');
   const review =

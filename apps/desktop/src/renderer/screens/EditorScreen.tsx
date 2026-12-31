@@ -244,7 +244,7 @@ const EditorWorkspace = ({
     state.runtimeConnected && !checks.externalConflict && !state.reloadError;
   const onModelCommitted = useFirstDraftStory({
     enabled: project.draft === true && snapshot.document.stories.length === 0,
-    issueStories: sources.issueStories,
+    issuance: sources.issuance,
     initialRevision: snapshot.revision,
     initialHandle: persistenceId,
     handle: state.persistenceId,

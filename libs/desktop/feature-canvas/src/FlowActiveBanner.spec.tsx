@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { createDomainGraph, resolveStorySteps } from '@evidence/model-core';
-import { storyExecutionIndex } from '@evidence/model-core/testing';
+import {
+  createDomainGraph,
+  issuanceFacts,
+  resolveStorySteps,
+} from '@evidence/model-core';
 import {
   computeFlowHighlight,
   computeFulfillmentLayout,
@@ -10,7 +13,7 @@ import {
 import { FlowActiveBanner } from './FlowActiveBanner';
 
 const document = createDesktopStoryFixture();
-const story = storyExecutionIndex(document).issueStories[0]!;
+const story = issuanceFacts(document)[0]!;
 const graph = createDomainGraph(document);
 const flow = computeFlowHighlight({
   graph,
@@ -87,7 +90,7 @@ describe('FlowActiveBanner', () => {
   });
 });
 
-it('offers history shortcuts, breadcrumbs and a searchable journey switcher', () => {
+it('offers history shortcuts, breadcrumbs and a searchable story switcher', () => {
   const back = vi.fn();
   const forward = vi.fn();
   const crumb = vi.fn();
@@ -115,7 +118,7 @@ it('offers history shortcuts, breadcrumbs and a searchable journey switcher', ()
             {
               flowId: 'checkout',
               title: '采购验收',
-              journey: true,
+              composed: true,
               actCount: 2,
             },
           ],
@@ -166,7 +169,7 @@ it('coordinates simulation controls, local CEL results and parent return', () =>
       flows: [],
       selectFlow: vi.fn(),
     },
-    journeyPreview: {
+    stepPreview: {
       flowKind: 'breach_compensation' as const,
       triggeredRuleIds: ['late'],
       rules: [

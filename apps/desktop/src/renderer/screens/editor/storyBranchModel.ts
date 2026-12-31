@@ -347,7 +347,8 @@ export function branchStory(
   const { base, others, line, rows, fork } = context;
   const { next, modeled, rule, rejection, compatible, missing } =
     branchSelection(context, fields);
-  if (!compatible) throw Error('请为触发规则选择同一业务边界内的履约故事。');
+  if (!compatible)
+    throw Error('请为触发规则选择在同一业务边界内出具凭证的故事。');
   if (missing) throw Error(`请先绑定输入「${missing.name}」。`);
   if (fields.continuation && !next) throw Error('接续故事已变化，请重新选择。');
   if (next && rejection) throw Error('负向验收不接续其他故事。');

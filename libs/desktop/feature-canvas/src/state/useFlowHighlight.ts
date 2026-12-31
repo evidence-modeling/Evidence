@@ -50,9 +50,9 @@ export function useFlowHighlight({
     return {
       trace,
       resolvedSteps,
-      localOnly: !trace.journey && trace.source === 'authored',
+      localOnly: !trace.composed && trace.source === 'authored',
       story: {
-        type: 'story' as const,
+        forkedFrom: trace.forkedFrom,
         kind: trace.kind,
         id: trace.flowId,
         title: trace.flowTitle,

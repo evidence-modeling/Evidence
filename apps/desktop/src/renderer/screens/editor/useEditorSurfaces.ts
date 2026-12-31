@@ -22,7 +22,7 @@ type DomainStage = {
   kind: 'domain_zoom';
   parentFlowId: string | null;
   contextRef: string;
-  domainStoryId?: string;
+  lifecycleId?: string;
   stepRef?: string;
 };
 
@@ -221,11 +221,11 @@ export const useEditorSurfaces = (
       focus: focus instanceof HTMLElement ? focus : null,
     };
   };
-  const openDomain = (contextRef: string, domainStoryId?: string) => {
+  const openDomain = (contextRef: string, lifecycleId?: string) => {
     if (
       domainFocus &&
       domainFocus.contextRef === contextRef &&
-      domainFocus.domainStoryId === domainStoryId
+      domainFocus.lifecycleId === lifecycleId
     )
       return;
     if (domainFocus) {
@@ -239,7 +239,7 @@ export const useEditorSurfaces = (
       kind: 'domain_zoom',
       contextRef,
       parentFlowId: selectedFlowId,
-      domainStoryId,
+      lifecycleId,
     });
     session.select(contextRef);
   };
@@ -291,13 +291,13 @@ export const useEditorSurfaces = (
     restoreStageOrigin();
   };
   const selectDomainStep = (
-    domainStoryId: string,
+    lifecycleId: string,
     entityRef: string,
     stepRef: string,
   ) => {
     setStageView((current) =>
       current.kind === 'domain_zoom'
-        ? { ...current, domainStoryId, stepRef }
+        ? { ...current, lifecycleId, stepRef }
         : current,
     );
     session.select(entityRef);
@@ -475,9 +475,9 @@ export const useEditorSurfaces = (
       setStageView(stage);
       if (stage.kind === 'domain_zoom') session.select(stage.contextRef);
     },
-    selectDomainStory: (domainStoryId?: string) => {
+    selectLifecycle: (lifecycleId?: string) => {
       if (!domainFocus) return;
-      setStageView({ ...domainFocus, domainStoryId, stepRef: undefined });
+      setStageView({ ...domainFocus, lifecycleId, stepRef: undefined });
       session.select(domainFocus.contextRef);
     },
     exitDomain,

@@ -5,7 +5,7 @@ import { assertInterrupted, focusStep, selectStory } from './story.mjs';
 
 // The desk abbreviates references to document names. Check the exact source
 // steps separately, without presenting the exported plan as an HTTP result.
-export function journeyLinks({ data }, id, expected) {
+export function storyLinks({ data }, id, expected) {
   const flows = data.flows.filter((flow) => flow.id === id);
   assert.equal(flows.length, 1, id);
   const { steps } = flows[0];
@@ -29,9 +29,9 @@ export function journeyLinks({ data }, id, expected) {
   return { target: ['仅清单'], id, links };
 }
 
-export async function selectJourney(d, id, title, expected) {
+export async function selectComposedStory(d, id, title, expected) {
   await d.check(title + ' · 验收清单依据', async () =>
-    journeyLinks(await readAcceptancePlan(d.workspace), id, expected),
+    storyLinks(await readAcceptancePlan(d.workspace), id, expected),
   );
   await d.check(title, async () => {
     await selectStory(d, id, title);

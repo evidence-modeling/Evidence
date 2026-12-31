@@ -1,3 +1,4 @@
+import type { Story } from '@evidence/schema';
 import type { FlowScenarioTrace } from '@evidence/model-core';
 import type { StoryProjectResult } from '@evidence/desktop-contracts/story';
 import { createDesktopFixture } from './modelFixture.js';
@@ -131,6 +132,26 @@ export const createDesktopStoryFixture = ({ withFixture = false } = {}) => {
   });
   return document;
 };
+
+export function composedStory(id: string, title: string, root: Story): Story {
+  return {
+    type: 'story',
+    id,
+    title,
+    inputs: {},
+    provenance: 'simulation',
+    composition: { rootStoryRef: root.id },
+    scenes: [
+      {
+        id: 'root',
+        title: root.title,
+        steps: [
+          { kind: 'reference', id: 'root', storyRef: root.id, bindings: {} },
+        ],
+      },
+    ],
+  };
+}
 
 export const storySnapshot = (
   flows: readonly FlowScenarioTrace[] = [storyFlow()],

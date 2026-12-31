@@ -1377,12 +1377,12 @@ describe('StoryDrawer', () => {
   });
 });
 
-it('keeps all journey acts visible while focusing a different step', async () => {
+it('keeps all acts of a composed story visible while focusing a different step', async () => {
   const flow = storyFlow();
   await setup({
     initialFlow: {
       ...flow,
-      journey: true,
+      composed: true,
       steps: flow.steps.map((step, index) =>
         index < 2
           ? {

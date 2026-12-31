@@ -327,7 +327,7 @@ export function StoryGapContractDetails({
           comparable={!!analysis.diff}
           activeStoryId={sourceLocation?.flowId ?? null}
           activeStepId={sourceLocation?.stepKey ?? null}
-          journeyStep={call?.step}
+          compositionStep={call?.step}
           acceptanceStatus={readiness?.status}
           negativeCase={negative}
           exactInstance={!!sourceLocation}

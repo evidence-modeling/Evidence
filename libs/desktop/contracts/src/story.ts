@@ -4,8 +4,8 @@ import type {
   StoryRehearsal,
 } from '@evidence/fulfillment';
 import type {
-  BusinessStoryProjection,
-  JourneyStepPreview,
+  StoryProjection,
+  CompositionStepPreview,
   StoryProjectionResult,
 } from '@evidence/model-core';
 import type {
@@ -53,8 +53,8 @@ export interface StoryReadInput extends WorkspaceRevisionQuery {
 export type StoryProjectResult = Readonly<StoryProjectionResult>;
 
 export interface Comparison {
-  before?: BusinessStoryProjection;
-  after?: BusinessStoryProjection;
+  before?: StoryProjection;
+  after?: StoryProjection;
 }
 export interface StoryStepInput extends StoryReadInput {
   readonly stepRef: string;
@@ -70,7 +70,7 @@ export interface EvidenceStoryApi {
     input: WorkspaceRevisionQuery & { baseline: StoryReviewBaseline },
   ): Promise<StoryChangeReviewResult>;
   step(input: StoryStepInput): Promise<{
-    preview: JourneyStepPreview;
+    preview: CompositionStepPreview;
     triggers: readonly WhatIfTrigger[];
   }>;
   simulate(input: StoryStepInput & { triggerId: string }): Promise<{

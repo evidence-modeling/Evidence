@@ -9,12 +9,12 @@ import {
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  composedStory,
   createDesktopStoryFixture,
   deliveryTimeoutRule,
 } from '@evidence/desktop-testing/story';
-import { upsertStoryComposition } from '@evidence/model-core';
+import { issuanceFacts } from '@evidence/model-core';
 import {
-  storyExecutionIndex,
   catalogIds,
   createCatalogModel,
   issueScene,
@@ -93,7 +93,7 @@ function openAlternatives() {
   return within(timeline().getByRole('region', { name: '还有其他情况' }));
 }
 
-async function locateCanvasRequest() {
+async function locateCanvasRequest(name = /第 2 步 交付请求/) {
   const canvas = within(
     screen.getByRole('complementary', { name: '伴随四色图' }),
   );
@@ -101,9 +101,7 @@ async function locateCanvasRequest() {
   const action = canvas.getByRole('button', { name: '定位关联故事' });
   if (action.hasAttribute('aria-haspopup')) {
     fireEvent.keyDown(action, { key: 'Enter' });
-    fireEvent.click(
-      await screen.findByRole('menuitem', { name: /第 2 步 交付请求/ }),
-    );
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
   } else fireEvent.click(action);
 }
 
@@ -343,54 +341,40 @@ describe('Editor story timeline', () => {
     expect(api.calls.persistence).toEqual([]);
   });
 
-  it('distinguishes repeated journey occurrences in navigation, verification and both lenses', async () => {
+  it('distinguishes repeated story occurrences in navigation, verification and both lenses', async () => {
     const document = createDesktopStoryFixture();
     const source = document.stories[0]!;
     const root = {
       ...source,
       id: 'settlement',
       title: '结算',
-      prerequisites: [
-        { storyId: source.id, alias: 'sub1' },
-        { storyId: source.id, alias: 'sub2' },
-      ],
       scenes: [
         { id: 'main', title: '结算', steps: [issueScene(source).steps[0]!] },
       ],
     };
-    document.stories.push(root);
-    upsertStoryComposition(document, {
-      type: 'journey',
-      id: 'checkout',
-      title: '采购结算旅程',
-      rootStoryId: root.id,
-      prerequisiteBindings: [],
-      roleBindings: [],
-    });
-    // The execution plan can have hidden prerequisites. This journey tells
-    // both occurrences explicitly, using their distinct call-site aliases.
-    document.stories
-      .find(({ id }) => id === 'checkout')!
-      .scenes.unshift(
-        ...root.prerequisites.map(({ storyId, alias }) => ({
-          id: alias,
-          title: alias,
-          steps: [
-            {
-              kind: 'reference' as const,
-              id: alias,
-              storyRef: storyId,
-              bindings: {},
-            },
-          ],
-        })),
-      );
+    const checkout = composedStory('checkout', '采购结算故事', root);
+    // Call the same source twice, once per alias, before the settlement.
+    checkout.scenes.unshift(
+      ...['sub1', 'sub2'].map((alias) => ({
+        id: alias,
+        title: alias,
+        steps: [
+          {
+            kind: 'reference' as const,
+            id: alias,
+            storyRef: source.id,
+            bindings: {},
+          },
+        ],
+      })),
+    );
+    document.stories.push(root, checkout);
     const api = readyProject(document);
     const verify = vi.spyOn(api.story, 'verify');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await selectCanvasFlow(/采购结算旅程/);
-    const journey = navigation().getByRole('button', {
-      name: '采购结算旅程',
+    await selectCanvasFlow(/采购结算故事/);
+    const checkoutButton = navigation().getByRole('button', {
+      name: '采购结算故事',
       expanded: true,
     });
     expect(
@@ -415,10 +399,10 @@ describe('Editor story timeline', () => {
       ),
     );
     fireEvent.click(navigation().getByRole('button', { name: '折叠全部' }));
-    expect(journey).toHaveAttribute('aria-expanded', 'false');
+    expect(checkoutButton).toHaveAttribute('aria-expanded', 'false');
     expect(navigation().queryByRole('list', { name: '故事步骤' })).toBeNull();
     expect(activeStep()).toHaveAccessibleName(/采购协议/);
-    fireEvent.click(journey);
+    fireEvent.click(checkoutButton);
     expectStep(4, /采购协议/);
     chooseWorkbenchAction('收起流程导航');
     await waitFor(() =>
@@ -472,8 +456,8 @@ describe('Editor story timeline', () => {
       async ({ flowId }): Promise<ChainSnapshot> => ({
         flowId,
         caseReceipts: {},
-        steps: storyExecutionIndex(document)
-          .issueStories.find(({ id }) => id === flowId)!
+        steps: issuanceFacts(document)
+          .find(({ id }) => id === flowId)!
           .steps.map((step) => ({
             ref: `${flowId}#${step.id}`,
             routeId: step.id,
@@ -615,7 +599,7 @@ describe('Editor story timeline', () => {
     await readyEngineeringCanvas();
     await selectCanvasFlow();
     await screen.findByRole('heading', { name: '采购履约流' });
-    await locateCanvasRequest();
+    await locateCanvasRequest(/采购履约流 · 第 2 步 交付请求/);
     await showEngineering();
     expectStep(2, /交付请求/);
     const central = timeline().getByRole('region', { name: '工程契约 X 光' });

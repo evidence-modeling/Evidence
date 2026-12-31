@@ -143,7 +143,7 @@ function appendDetails(
     for (const { step, ordinal } of records.occurrencesOf(flow)) {
       const act = storyActKeyOf(step);
       if (!acts.has(act)) acts.set(act, acts.size + 1);
-      const actLabel = flow.journey ? `幕 ${acts.get(act)}` : '';
+      const actLabel = flow.composed ? `幕 ${acts.get(act)}` : '';
       const actor = [
         step.actorRef,
         step.targetActorRef,

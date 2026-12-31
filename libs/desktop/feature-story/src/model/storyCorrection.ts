@@ -4,7 +4,7 @@ import {
   storyExecutionPlan,
   storyTarget,
   uniqueMatch,
-  type BusinessStoryStepContext,
+  type StoryOperationContext,
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import { storyUsers, type OperatorCommand } from '@evidence/model-session/view';
@@ -29,7 +29,7 @@ type Line = {
     story?: { id: string };
     resolvedBasis?: readonly string[];
     entityId: string;
-    step: BusinessStoryStepContext['step'];
+    step: StoryOperationContext['step'];
   };
 };
 type Target = { label: string; id: string } & (

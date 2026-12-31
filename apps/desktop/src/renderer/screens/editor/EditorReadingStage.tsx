@@ -252,7 +252,7 @@ export function EditorReadingStage({
           const matches =
             flow?.steps.filter(
               ({ storyId, stepId, entityId, origin }) =>
-                (flow.journey || origin === 'local') &&
+                (flow.composed || origin === 'local') &&
                 storyId === comment.storyId &&
                 stepId === comment.stepId &&
                 entityId === comment.workObjectRef,
@@ -403,7 +403,7 @@ export function EditorReadingStage({
         storyBadge={
           playback.controls.navigation?.flows.find(
             ({ flowId }) => flowId === selectedFlowId,
-          )?.badge ?? (story.projection?.journey ? 'journey' : undefined)
+          )?.badge ?? (story.projection?.composed ? 'composition' : undefined)
         }
         structuralSources={
           comparisonNav.structuralSources.length > 0 && (
@@ -446,16 +446,16 @@ export function EditorReadingStage({
           )
         }
         walkNotice={
-          playback.controls.journeyPreview?.rules.some(
+          playback.controls.stepPreview?.rules.some(
             ({ id, error }) =>
               error ||
-              playback.controls.journeyPreview?.triggeredRuleIds.includes(id),
+              playback.controls.stepPreview?.triggeredRuleIds.includes(id),
           ) && (
             <div className="flex flex-wrap items-center gap-1 border-b border-warning-border bg-warning-subtle px-4 py-1 text-xs">
-              {playback.controls.journeyPreview?.rules.map(
+              {playback.controls.stepPreview?.rules.map(
                 ({ id, label, error }) =>
                   error ||
-                  playback.controls.journeyPreview?.triggeredRuleIds.includes(
+                  playback.controls.stepPreview?.triggeredRuleIds.includes(
                     id,
                   ) ? (
                     <span key={id} role="status" className="text-warning">
