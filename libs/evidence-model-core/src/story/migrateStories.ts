@@ -27,7 +27,7 @@ import {
 } from './storySourceFulfillment.js';
 import { orderStories } from './storySourceQueries.js';
 import { StorySourceProjectionError } from './storySourceProjectionError.js';
-import { copyStories } from './lowerCatalog.js';
+import { copyStories } from './copyStories.js';
 
 type System = (
   | StorySet['domainStories']

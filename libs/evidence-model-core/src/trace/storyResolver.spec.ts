@@ -1,6 +1,8 @@
 import type { StoryContent } from '@evidence/schema';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
+import { storyStepLocation } from './storyLocations.js';
 import {
+  createFinanceReplayFixture,
   createPaymentSource,
   createPaymentStory,
   createProcurementModel,
@@ -192,6 +194,49 @@ it.each([
   },
 );
 
+it('retains a readable draft after a rejected issue without carrying its values', () => {
+  const model = createRehearsablePaymentModel();
+  const [sign, request] = issueScene(model.stories[0]!).steps;
+  sign!.expect = { '$.status': 403 };
+  const due = model.entities
+    .find((entity) => entity.id === request!.objectRef)!
+    .attributes!.find((field) => field.name === 'requested_minor_units')!;
+  due.source = {
+    kind: 'reference',
+    entityRef: sign!.objectRef,
+    attribute: 'total_minor_units',
+  };
+  delete request!.values[due.name];
+  const [flow] = resolveStoryTraces(model);
+  expect(flow!.steps[0]).toMatchObject({
+    ref: 'payment#request',
+    sequence: 2,
+    basedOn: ['payment#sign'],
+  });
+  expect(flow!.steps[0]!.values).not.toHaveProperty(due.name);
+});
+
+it('locates the authored role slot separately from the delegated return', () => {
+  const { model } = createFinanceReplayFixture('shared');
+  const flow = resolveStoryTraces(model).find(
+    (f) => f.flowId === 'accounting',
+  )!;
+  const returned = flow.steps.find((step) => step.stepId === 'return')!;
+  expect(
+    storyStepLocation(
+      { modelId: model.manifest.id, modelDigest: flow.traceDigest },
+      flow.flowId,
+      returned,
+      flow.journey,
+    ),
+  ).toMatchObject({
+    flowId: 'accounting',
+    storyId: 'finance',
+    stepKey: 'caller/@accounting-call/finance#return',
+    authorStepRef: 'root#finance-slot',
+  });
+});
+
 it('pins the fingerprints of evidence steps', () => {
   const model = createProcurementModel();
   model.stories.push(createPaymentSource());
@@ -258,7 +303,9 @@ it('includes inherited fixtures in the trace and its digest while numbering only
       pathParameters: { variantId: { stepRef: 'branch#variant' } },
     },
   ]);
-  const [trace] = resolveStoryTraces(model);
+  const trace = resolveStoryTraces(model).find(
+    (flow) => flow.flowId === 'branch',
+  )!;
   expect(trace.fixtures).toMatchObject([
     {
       storyId: 'payment',
@@ -287,7 +334,9 @@ it('includes inherited fixtures in the trace and its digest while numbering only
   model.stories.find(({ id }) => id === 'payment')!.fixtures![0]!.values = {
     name: '新版',
   };
-  const [updated] = resolveStoryTraces(model);
+  const updated = resolveStoryTraces(model).find(
+    (flow) => flow.flowId === 'branch',
+  )!;
   expect(updated.traceDigest).not.toBe(trace.traceDigest);
   expect(updated.steps).toEqual(trace.steps);
   expect(trace.fixtures[0].values).toEqual({});
@@ -477,5 +526,5 @@ it('marks only explicit journeys with a reachable breach as exceptions and incom
   ).toEqual(['case-remedy']);
   expect(
     traces.filter((flow) => flow.fragment).map((flow) => flow.flowId),
-  ).toEqual(['caller', 'provider', 'summary']);
+  ).toEqual(['provider', 'caller', 'summary']);
 });

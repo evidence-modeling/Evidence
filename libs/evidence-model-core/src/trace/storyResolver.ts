@@ -1,4 +1,5 @@
-import { journeyBindings } from '../story/storySourceBusiness.js';
+import type { StoryExecutionPlan } from '../story/executionPlan.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import {
   issueFacts,
   mapPathRefs,
@@ -8,6 +9,7 @@ import { operationOwners } from '../story/storyOperations.js';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import {
   equalJsonData,
+  expectedStoryRejectionStatus,
   type DomainModelDocument,
   type DomainStoryAST,
   type StoryFixtureAST,
@@ -24,13 +26,9 @@ import {
   storyLineage,
   storyRehearsalValues,
   type StoryCallFrame,
-  buildStoryDependencyGraph,
   type StoryFactOrigin,
 } from '../queries/storyLineage.js';
-import {
-  expandJourney,
-  resolveJourneyLineage,
-} from '../queries/journeyLineage.js';
+import { resolveJourneyLineage } from '../queries/journeyLineage.js';
 import { createDomainGraph, type DomainGraph } from '../model/graph.js';
 import { projectRehearsalFacts } from './rehearsalFacts.js';
 import { storyStepInstanceId } from './storyStepInstanceId.js';
@@ -406,10 +404,51 @@ export function simulationRefs({ fixtures, steps }: ResolvedStoryLineage) {
   return simulated;
 }
 
+/** Only evidence appears on the receipt surface, but its keys and parents
+ * belong to the full execution, not a second replay of the source template. */
+export function planIssueLineage(
+  plan: StoryExecutionPlan,
+): ResolvedStoryLineage {
+  if (plan.graph) return plan.graph;
+  const steps: ResolvedStoryStep[] = [];
+  for (const row of plan.rows) {
+    const { step, issue, storyId, stepId, ref } = row;
+    if ('workObjectRef' in step || step.operation !== 'issue') continue;
+    const resolved: ResolvedStoryStep = {
+      ...(issue ?? {
+        activity: step.activity,
+        asOf: step.asOf,
+        targetActorRef: step.targetActorRef,
+        narration: step.narration,
+        expect: step.expect,
+        deniedActorRefs: step.deniedActorRefs,
+        values: step.values ?? {},
+        origin: 'local',
+      }),
+      storyId,
+      id: stepId,
+      ref,
+      actorRef: row.actorRef,
+      workObjectRef: row.entityRef,
+      sequence: steps.length + 1,
+      basedOn: [...new Set([...row.basedOn, ...Object.values(row.uses)])],
+      pathParameters: row.pathParameters,
+      ...(row.instanceLabel && { instanceLabel: row.instanceLabel }),
+      ...(step.uses && { uses: row.uses }),
+      ...((step.provenance || row.provenance === 'simulation') && {
+        provenance: 'simulation',
+      }),
+    };
+    steps.push(resolved);
+  }
+  return { steps, fixtures: steps.length ? [...plan.program().fixtures] : [] };
+}
+
 export function resolveStoryTraces(
   model: DomainModelDocument,
   report?: Pick<FmCheckReport, 'gaps'>,
   domainGraph = createDomainGraph(model),
+  rootId?: string,
 ): FlowScenarioTrace[] {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   // Whole-model traces must surface invalid targets, not silently omit them
@@ -420,54 +459,57 @@ export function resolveStoryTraces(
     model.relationships,
     entities,
   );
-  for (const story of model.stories)
-    for (const scene of story.scenes)
-      for (const step of scene.steps)
-        if (step.kind === 'operation') ownerOf(story, step);
-  const stories = issueFacts(model, entities);
+  const plans = selectStoryPlans(model, { rootId });
+  const stories = new Map(model.stories.map((story) => [story.id, story]));
   const stepGaps = indexAuthoredTraceGaps(domainGraph, report);
-  const ordered = [...stories.values()].sort((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-  );
-  const graph = buildStoryDependencyGraph(ordered);
-  const entries = ordered.map((story) => ({
-    story,
-    flowId: story.id,
-    title: story.title,
-    journey: false,
-    resolved: expand(
-      storyLineage(stories, story.id, graph),
-      entities,
-      model.rules,
-    ),
-  }));
-  for (const journey of model.stories) {
-    if (!journey.composition) continue;
-    const story = stories.get(journey.composition.rootStoryRef);
-    if (!story) continue;
-    try {
-      entries.push({
-        story,
-        flowId: journey.id,
-        title: journey.title,
-        journey: true,
-        resolved: expand(
-          expandJourney(
-            model,
-            journeyBindings(journey.composition, stories),
-            stories,
-            entities,
-          ),
-          entities,
-          model.rules,
-        ),
-      });
-    } catch {
-      // Invalid drafts still expose their individual stories for editing.
-    }
-  }
-  return entries.map(({ story, flowId, title, journey, resolved }) => {
-    const simulation = story.provenance === 'simulation';
+  const entries = plans.flatMap((plan) => {
+    const { source, storyId: flowId } = plan;
+    let resolved: ResolvedStoryLineage;
+    if (plan.diagnostics.length) {
+      for (const scene of source.scenes)
+        for (const step of scene.steps)
+          if (step.kind === 'operation') ownerOf(source, step);
+      // A rejected write has no receipt. A local draft can still show what
+      // was authored after it, with the original (now unavailable) references.
+      // Never infer a failed call's expansion or expose this as review evidence.
+      if (
+        !plan.composite &&
+        plan.diagnostics.every(({ code }) => code === 'unresolved_binding') &&
+        source.scenes[0]!.steps.some(
+          (step) =>
+            step.kind === 'operation' &&
+            step.operation.action === 'create' &&
+            expectedStoryRejectionStatus(step) !== undefined &&
+            isStoryWorkObject(entities.get(step.objectRef)),
+        )
+      ) {
+        resolved = resolveStory(model, flowId);
+        resolved.steps = resolved.steps.filter(
+          (step) => expectedStoryRejectionStatus(step) === undefined,
+        );
+      } else {
+        if (rootId !== undefined)
+          throw new Error(
+            plan.diagnostics.map(({ message }) => message).join('\n'),
+          );
+        return [];
+      }
+    } else resolved = planIssueLineage(plan);
+    if (!resolved.steps.length) return [];
+    const story = source.composition
+      ? stories.get(source.composition.rootStoryRef)!
+      : source;
+    return [{ story, plan, resolved }];
+  });
+  return entries.map(({ story, plan, resolved }) => {
+    const { source, storyId: flowId, title } = plan;
+    const journey = !!source.composition;
+    const aliases = new Map<string, string>();
+    for (const row of plan.rows)
+      if (row.alias !== `${row.storyId}#${row.stepId}`)
+        aliases.set(row.ref, row.alias);
+    const simulation =
+      source.provenance === 'simulation' || story.provenance === 'simulation';
     const simulated = simulation ? undefined : simulationRefs(resolved);
     const rehearsal = projectRehearsalFacts(domainGraph, resolved, true);
     const fixtures = resolved.fixtures.map((fixture): FlowFixtureTrace => {
@@ -534,6 +576,7 @@ export function resolveStoryTraces(
         sequence: step.sequence,
         storyId: step.storyId,
         stepId: step.id,
+        ...(aliases.has(step.ref) && { alias: aliases.get(step.ref) }),
         ...(step.callStack && { callStack: step.callStack }),
         ref: step.ref,
         origin: step.origin,
@@ -562,15 +605,20 @@ export function resolveStoryTraces(
         provenance: 'simulation' as const,
       }),
       ...(journey && { journey: true }),
-      ...(journey && resolved.exception && { exception: true }),
+      ...(journey &&
+        (resolved.exception ||
+          steps.some((step) => stories.get(step.storyId)?.forkedFrom)) && {
+          exception: true,
+        }),
       ...(!journey &&
-        steps.some(
-          (step) =>
-            stories.get(step.storyId)?.inputs?.length ||
+        (Object.keys(source.inputs).length ||
+          steps.some((step) =>
             isStoryEvidenceSlot(entities.get(step.entityId)),
-        ) && { fragment: true }),
-      kind: story.kind,
-      primaryContextRef: story.primaryContextRef,
+          )) && { fragment: true }),
+      kind: story.kind ?? 'primary',
+      primaryContextRef:
+        story.contextRef ??
+        steps.find(({ origin }) => origin === 'local')?.contextRef,
       prerequisites: story.prerequisites?.map((edge) => ({ ...edge })),
       forkedFrom: story.forkedFrom && { ...story.forkedFrom },
       involvedContextRefs: unique(steps.map((s) => s.contextRef)),
@@ -595,7 +643,7 @@ export function resolveStoryTraces(
             values,
           ],
         ),
-        steps: steps.map((s) => [s.ref, s.stepHash]),
+        steps: steps.map((s) => [s.storyId, s.stepId, s.ref, s.stepHash]),
       }),
     };
   });

@@ -3,16 +3,17 @@ import {
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
-import { installStories } from './storySources.js';
-import { copyStories } from './lowerCatalog.js';
-export { compileStoryCatalog } from './lowerCatalog.js';
+import { assertAuthoredStoryLinks } from './operationFacts.js';
+import { copyStories } from './copyStories.js';
 export { migrateStorySet } from './migrateStories.js';
 
 export function applyStoryCatalog(
   document: DomainModelDocument,
   stories: readonly Story[],
 ) {
-  installStories(document, copyStories(StoryCatalogSchema.parse(stories)));
+  const next = copyStories(StoryCatalogSchema.parse(stories));
+  assertAuthoredStoryLinks({ ...document, stories: next });
+  document.stories = next;
 }
 
 /** Return an editable, detached copy, including opaque JSON inside steps. */

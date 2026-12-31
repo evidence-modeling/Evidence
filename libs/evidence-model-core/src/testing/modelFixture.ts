@@ -14,6 +14,7 @@ import {
 } from '@evidence/schema';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import { migrateExecutionStories } from '../story/migrateStories.js';
+export { storyExecutionIndex, storySources } from './legacyStoryFixture.js';
 
 type WithoutType<T> = T extends { type: string } ? Omit<T, 'type'> : never;
 

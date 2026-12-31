@@ -1,5 +1,4 @@
 import type { DomainModelDocument } from '@evidence/schema';
-import { storyExecutionIndex } from '../story/storySources.js';
 import type { BusinessStoryProjection, StoryScene } from '../story/types.js';
 import type { FlowScenarioTrace } from '../trace/types.js';
 
@@ -106,20 +105,11 @@ export function variationExamples(
   baseFlowId: string,
 ) {
   const base = flows.find(({ flowId }) => flowId === baseFlowId);
-  const { issueStories, businessStories } = storyExecutionIndex(document);
-  const compositions = businessStories.filter((s) => s.assembly);
+  const sources = new Map(document.stories.map((story) => [story.id, story]));
   const baseStoryId =
-    compositions.find(({ id }) => id === baseFlowId)?.assembly?.rootStoryRef ??
-    baseFlowId;
-  if (
-    base?.source !== 'authored' ||
-    !issueStories.some(({ id }) => id === baseStoryId)
-  )
-    return [];
+    sources.get(baseFlowId)?.composition?.rootStoryRef ?? baseFlowId;
+  if (base?.source !== 'authored' || !sources.has(baseStoryId)) return [];
   const tag = `variation:${baseStoryId}`;
-  const related = new Set<string>();
-  for (const flows of [issueStories, compositions])
-    for (const { id, tags } of flows) if (tags?.includes(tag)) related.add(id);
   const journeyUses = (flow: FlowScenarioTrace, storyId: string) =>
     flow.steps.some((step) => step.storyId === storyId);
   const journeys = flows.filter(
@@ -127,8 +117,7 @@ export function variationExamples(
       flow.journey &&
       flow.flowId !== baseFlowId &&
       (journeyUses(flow, baseStoryId) ||
-        compositions.find(({ id }) => id === flow.flowId)?.assembly
-          ?.rootStoryRef === baseStoryId),
+        sources.get(flow.flowId)?.composition?.rootStoryRef === baseStoryId),
   );
   const canCompare = (flow: FlowScenarioTrace) => {
     if (
@@ -139,7 +128,7 @@ export function variationExamples(
     )
       return false;
     return (
-      related.has(flow.flowId) ||
+      sources.get(flow.flowId)?.tags?.includes(tag) ||
       journeys.includes(flow) ||
       (!flow.fragment &&
         flow.primaryContextRef === base.primaryContextRef &&

@@ -1,16 +1,15 @@
 import {
-  canonicalStepRef,
   compareText,
   decisionRequestRef,
   digestCanonicalJson,
   isFulfillmentRequest,
   ownerContextOf,
 } from '@evidence/schema';
-import { indexStoryReview } from '../story/storyReview.js';
 import {
-  storyExecutionIndex,
-  type StoryExecutionIndex,
-} from '../story/storySources.js';
+  indexStoryReview,
+  type StoryReviewIndex,
+} from '../story/storyReview.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import type { DomainGraph } from './graph.js';
 import { inspectModelHealth } from './modelHealth.js';
 import type { RequestException } from './requestExceptions.js';
@@ -83,12 +82,8 @@ export interface BusinessQuestion {
 }
 
 /** Review owns the same decision only while it is pending, not every field on a step. */
-function pendingReview(
-  graph: DomainGraph,
-  { issueStories }: StoryExecutionIndex,
-) {
+function pendingReview(graph: DomainGraph, review: StoryReviewIndex) {
   const { document } = graph;
-  const review = indexStoryReview(document, graph);
   const disputed = new Set<string>();
   for (const dispute of document.disputes ?? []) {
     if (dispute.status === 'accepted') continue;
@@ -122,7 +117,7 @@ function pendingReview(
             ? step
               ? [step]
               : []
-            : (issueStories.find(({ id }) => id === storyId)?.steps ?? []);
+            : (review.lineageOf(storyId)?.steps ?? []);
           if (!steps.length) return false;
           if (ruleIds?.length)
             return !!exception.ruleId && ruleIds.includes(exception.ruleId);
@@ -149,8 +144,9 @@ function pendingReview(
 export function deriveBusinessQuestions(
   graph: DomainGraph,
 ): BusinessQuestion[] {
-  const execution = storyExecutionIndex(graph.document);
-  const inReview = pendingReview(graph, execution);
+  const plans = selectStoryPlans(graph.document);
+  const review = indexStoryReview(graph.document, graph);
+  const inReview = pendingReview(graph, review);
   const questions: BusinessQuestion[] = [];
   for (const {
     id,
@@ -184,13 +180,13 @@ export function deriveBusinessQuestions(
     const context = contextRef ? graph.getEntity(contextRef) : undefined;
     const steps: BusinessQuestionStep[] = [];
     const facts = [];
-    for (const story of execution.issueStories) {
-      for (const step of story.steps) {
+    for (const { storyId, title } of plans) {
+      for (const step of review.lineageOf(storyId)?.steps ?? []) {
         if (!refs.includes(step.workObjectRef)) continue;
-        const stepRef = canonicalStepRef(story.id, step.id);
+        const stepRef = step.ref;
         steps.push({
-          storyId: story.id,
-          storyTitle: story.title,
+          storyId,
+          storyTitle: title,
           entityId: step.workObjectRef,
           stepId: step.id,
           stepRef,

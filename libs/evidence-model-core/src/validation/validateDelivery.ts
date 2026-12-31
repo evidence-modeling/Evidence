@@ -4,7 +4,6 @@ import {
   isStoryNavigationRead,
   type Delivery,
   type DomainModelDocument,
-  type StorySet,
 } from '@evidence/schema';
 import { deliveryIssue, type DeliveryFact } from '../model/delivery.js';
 import {
@@ -13,12 +12,13 @@ import {
   type IssueContext,
   type ModelIndex,
 } from './modelIndex.js';
-import { storyExecutionPlans } from '../story/executionPlan.js';
+import type { StoryExecutionPlan } from '../story/executionPlan.js';
+import { storyStepPath } from './storyIssueLocation.js';
 
 /** A system template declares the input types. Only a concrete scene supplies its provenance. */
 export function validateDelivery(
   document: DomainModelDocument,
-  sources: StorySet,
+  plans: readonly StoryExecutionPlan[],
   index: ModelIndex,
   ctx: IssueContext,
 ) {
@@ -93,8 +93,8 @@ export function validateDelivery(
     }
   }
   if (!declarations.size) return;
-  const linked = new Set<string>();
-  for (const [i, plan] of storyExecutionPlans(document).entries()) {
+  const linked = new Map<string, Set<string>>();
+  for (const [i, plan] of plans.entries()) {
     const business = plan.source;
     if (!plan.composite) continue;
     const prior = new Map<string, DeliveryFact>();
@@ -103,12 +103,6 @@ export function validateDelivery(
       prior.set(`input.${name}`, { id: `input.${name}`, type });
     for (const row of plan.rows) {
       const { step, ref: id, entityRef: type } = row;
-      linked.add(row.storyId);
-      const projected = sources.businessStories
-        .find((s) => s.id === business.id)
-        ?.scenes.find((scene) => scene.id === row.sceneId);
-      if (projected && projected.kind !== 'narrative')
-        linked.add(projected.storyRef);
       const operation = 'workObjectRef' in step ? 'issue' : step.operation;
       if (expectedStoryRejectionStatus(step) || operation === 'list') continue;
       const uses = new Map<string, DeliveryFact>();
@@ -146,35 +140,48 @@ export function validateDelivery(
       prior.set(id, fact);
       const delivery = operation === 'issue' && declarations.get(type);
       if (!delivery) continue;
+      let confirmations = linked.get(row.storyId);
+      if (!confirmations) linked.set(row.storyId, (confirmations = new Set()));
+      confirmations.add(row.stepId);
       const message = deliveryIssue(delivery, fact);
       if (message) {
-        const j = plan.timeline.findIndex(({ id }) => id === row.sceneId);
+        const alias = row.alias.slice(0, row.alias.indexOf('#'));
+        const call = plan.timeline.find((entry) => entry.id === alias);
+        const site = call && storyStepPath(business, call.path[0]!);
         addIssue(
           ctx,
           'businessStory.invalid',
-          j < 0
-            ? ['businessStories', i, 'assembly']
-            : ['businessStories', i, 'scenes', j, 'bindings'],
+          site
+            ? [
+                'stories',
+                i,
+                ...site,
+                row.storyId === business.id ? 'uses' : 'bindings',
+              ]
+            : ['stories', i, 'composition'],
           `${id}: ${message}`,
           business.id,
         );
       }
     }
   }
-  for (const [i, story] of sources.fulfillmentStories.entries()) {
-    if (linked.has(story.id)) continue;
-    for (const [j, step] of story.steps.entries())
-      if (
-        step.operation === 'issue' &&
-        declarations.has(step.evidenceRef) &&
-        !expectedStoryRejectionStatus(step)
-      )
-        addIssue(
-          ctx,
-          'story.reference',
-          ['fulfillmentStories', i, 'steps', j, 'uses'],
-          'A successful delivery confirmation needs a business scene binding its request and resource write.',
-          story.id,
-        );
+  for (const [i, story] of document.stories.entries()) {
+    const confirmations = linked.get(story.id);
+    for (const [j, scene] of story.scenes.entries())
+      for (const [k, step] of scene.steps.entries())
+        if (
+          step.kind === 'operation' &&
+          step.operation.action === 'create' &&
+          declarations.has(step.objectRef) &&
+          !confirmations?.has(step.id) &&
+          !expectedStoryRejectionStatus(step)
+        )
+          addIssue(
+            ctx,
+            'story.reference',
+            ['stories', i, 'scenes', j, 'steps', k, 'uses'],
+            'A successful delivery confirmation needs a business scene binding its request and resource write.',
+            story.id,
+          );
   }
 }

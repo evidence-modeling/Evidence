@@ -1,24 +1,26 @@
-import { isPartyRole, type DomainModelDocument } from '@evidence/schema';
+import {
+  isPartyRole,
+  type DomainModelDocument,
+  type ReadStoryAST,
+} from '@evidence/schema';
 import { createReadStoryResolver } from '../queries/readStorySources.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
-import type { SourceIndex } from './validateStorySources.js';
-import type { StoryExecutionIndex } from '../story/storySources.js';
+import { programPath } from './storyIssueLocation.js';
 
 export function validateReadStories(
   model: DomainModelDocument,
   ctx: IssueContext,
-  systems: SourceIndex,
-  { readStories }: StoryExecutionIndex,
+  programs: readonly ReadStoryAST[],
 ) {
   const entities = new Map(model.entities.map((e) => [e.id, e]));
-  const resolveReadStory = createReadStoryResolver(model, systems);
-  for (const [i, story] of readStories.entries()) {
+  const resolveReadStory = createReadStoryResolver(model);
+  for (const story of programs) {
     const issue = (path: (string | number)[], message: string) =>
       addIssue(
         ctx,
         'readStory.invalid',
-        ['readStories', i, ...path],
+        programPath(model, story, path),
         message,
         story.id,
       );
@@ -38,11 +40,9 @@ export function validateReadStories(
     const { steps, prerequisiteIssues } = resolveReadStory(story);
     for (const { index, prefix, reason } of prerequisiteIssues) {
       if (reason === 'needsRebind') continue;
-      const owner = systems.get(story.id);
+      const owner = model.stories.find(({ id }) => id === story.id);
       const isFork =
-        owner?.type === 'fulfillment_story' &&
-        owner.forkedFrom &&
-        index === (owner.prerequisites?.length ?? 0);
+        owner?.forkedFrom && index === (owner.prerequisites?.length ?? 0);
       issue(
         isFork ? ['forkedFrom'] : ['prerequisites', index],
         `Invalid prerequisite ${prefix}.`,

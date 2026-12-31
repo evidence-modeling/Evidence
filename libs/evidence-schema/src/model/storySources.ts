@@ -644,6 +644,59 @@ function walkSteps(
   }
 }
 
+/** Validate one root's operation calls. A caller owns the resource lifetime:
+ * two different bindings can point to the same object (or its deleted parent).
+ * Inputs and outputs are actual qualified references, never generated stories. */
+export function operationLinkScope(
+  inputs: Record<string, string>,
+  providers: SystemStories,
+  compositions: ReadonlySet<string>,
+) {
+  const visible = initialInputs(inputs);
+  return (
+    operations: SystemStory,
+    alias: string,
+    bindings: Readonly<Record<string, string>>,
+    inline: boolean,
+    issue: Issue,
+  ) => {
+    const refs: Instances = inline ? visible : new Map();
+    if (!inline) {
+      for (const [name, ref] of Object.entries(bindings)) {
+        const value = visible.get(ref);
+        if (!value || isDeleted(value)) {
+          issue(
+            ['bindings', name],
+            value
+              ? `${ref} refers to a deleted instance`
+              : `Unknown binding: ${ref}`,
+          );
+          return;
+        }
+        refs.set(`input.${name}`, value);
+      }
+    }
+    const dependencies = dependencyOutputs(
+      operations,
+      providers,
+      issue,
+      compositions,
+    );
+    const outputs: Instances = new Map();
+    walkSteps(
+      operations,
+      refs,
+      (path, message) => issue(['steps', ...path], message),
+      {
+        outputs,
+        storyIssue: issue,
+        resolveDependency: importDependencies(dependencies),
+      },
+    );
+    for (const [id, output] of outputs) visible.set(`${alias}#${id}`, output);
+  };
+}
+
 function validateSteps(story: SystemStory, ctx: IssueSink) {
   walkSteps(story, initialInputs(story.inputs), report(ctx, ['steps']), {
     storyIssue: report(ctx),

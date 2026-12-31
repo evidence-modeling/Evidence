@@ -4,7 +4,8 @@ import {
   migrateExecutionStories,
   parseLegacyModelSourceFiles,
   replaceStoryCompositions,
-  storyExecutionIndex,
+  issuanceFacts,
+  queryPrograms,
   StorySourceProjectionError,
   type ModelSourceFile,
   type ModelSourceParseResult,
@@ -37,7 +38,8 @@ function migrateMemberReads(
 ) {
   const { document, issues, sourcePaths } = parsed;
   const resolve = createReadStoryResolver(document);
-  const { issueStories, readStories } = storyExecutionIndex(document);
+  const issueStories = issuanceFacts(document);
+  const readStories = queryPrograms(document);
   const sources = new Map(document.stories.map((story) => [story.id, story]));
   let addresses: ReturnType<HistoricalRoutes> | undefined;
   for (const story of readStories) {

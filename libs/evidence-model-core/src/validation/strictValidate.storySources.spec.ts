@@ -1,6 +1,6 @@
 import type { Story, OperationStep } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { queryPrograms } from '../story/operationFacts.js';
 import {
   createRehearsablePaymentModel,
   fixtureEntity,
@@ -249,6 +249,149 @@ describe('strict validation of story sources', () => {
     ]);
   });
 
+  it('checks nested override clocks and fields at the exact dotted call, including derived writes', () => {
+    const model = fixture();
+    const template = model.stories[0]!;
+    const post = model.stories[2]!;
+    model.stories.push({
+      type: 'story',
+      id: 'twice',
+      title: '分次入账',
+      inputs: { account },
+      scenes: [
+        {
+          id: 'main',
+          title: '入账',
+          steps: ['pay', 'pay.final'].map((id, i) => ({
+            kind: 'reference',
+            id,
+            storyRef: post.id,
+            bindings: { account: 'input.account' },
+            ...(i && {
+              overrides: {
+                steps: {
+                  'payment.sign': { values: { quantity: 'invalid' } },
+                  'payment.request': { asOf: '2001-01-01T00:00:00Z' },
+                  'register.register': { values: { calculated: 2 } },
+                },
+              },
+            }),
+          })),
+        },
+      ],
+    });
+    const paths = strictValidateDomainModel(model).issues.map(
+      ({ path }) => path,
+    );
+    expect(paths.sort()).toEqual([
+      'stories[3].scenes[0].steps[1].overrides.steps.payment.request.asOf',
+      'stories[3].scenes[0].steps[1].overrides.steps.payment.sign.values.quantity',
+      'stories[3].scenes[0].steps[1].overrides.steps.register.register.values.calculated',
+    ]);
+    expect(operations(template)[0]).not.toMatchObject({
+      values: { quantity: 'invalid' },
+    });
+  });
+
+  it('resolves inline resource references across scenes without borrowing a sibling call', () => {
+    const model = fixture();
+    const payment = model.stories[0]!;
+    const accounting = model.stories[1]!;
+    const [write] = operations(accounting);
+    model.stories.push({
+      type: 'story',
+      id: 'branch',
+      title: '两个账户',
+      inputs: {},
+      scenes: [
+        {
+          id: 'start',
+          title: '开户',
+          steps: [
+            ...['one', 'two'].map(
+              (id): OperationStep => ({
+                kind: 'operation',
+                id,
+                operation: { action: 'create' },
+                activity: '开户',
+                objectRef: account,
+                actorRef: owner,
+              }),
+            ),
+            {
+              kind: 'reference',
+              id: 'payment',
+              storyRef: payment.id,
+              bindings: {},
+            },
+          ],
+        },
+        {
+          id: 'registration',
+          title: '登记',
+          steps: [
+            {
+              ...write!,
+              parentRef: 'two#two',
+              uses: { receipt: 'payment#read-receipt' },
+            } as OperationStep,
+            {
+              kind: 'operation',
+              id: 'remove',
+              operation: { action: 'delete' },
+              activity: '删除',
+              objectRef: item,
+              actorRef: owner,
+              targetRef: 'register#register',
+            },
+          ],
+        },
+      ],
+    });
+    expect(strictValidateDomainModel(model).issues).toEqual([]);
+    const register = model.stories[3]!.scenes[1]!.steps[0]!;
+    Object.assign(register, { parentRef: 'one#two' });
+    expect(strictValidateDomainModel(model).valid).toBe(false);
+  });
+
+  it('requires the remaining inputs once an override starts filling an empty draft', () => {
+    const model = createRehearsablePaymentModel();
+    const template = model.stories[0]!;
+    const sign = operations(template)[0]!;
+    if (!('values' in sign)) throw Error('Expected a contract sample');
+    delete sign.asOf;
+    sign.values = {};
+    template.scenes[0]!.steps = [sign];
+    expect(strictValidateDomainModel(model).valid).toBe(true);
+    model.stories.push({
+      type: 'story',
+      id: 'partial',
+      title: '补填签署时刻',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '签署',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'contract',
+              storyRef: template.id,
+              bindings: {},
+              overrides: { steps: { sign: { asOf: '2026-01-01T00:00:00Z' } } },
+            },
+          ],
+        },
+      ],
+    });
+    expect(strictValidateDomainModel(model).issues).toContainEqual(
+      expect.objectContaining({
+        code: 'story.input.required',
+        path: 'stories[1].scenes[0].steps[0].overrides.steps.sign.values.quantity',
+      }),
+    );
+  });
+
   it('pins inline denial errors to the original scene and step after prose', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
@@ -407,6 +550,24 @@ describe('strict validation of story sources', () => {
     );
   });
 
+  it('rejects resource-only fields on issuance rather than ignoring its foreign actor slot or parent', () => {
+    const model = createRehearsablePaymentModel();
+    Object.assign(operations(model.stories[0]!)[1]!, {
+      actorSlot: 'foreign',
+      parentRef: 'sign',
+    });
+    expect(strictValidateDomainModel(model).issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'stories[0].scenes[0].steps[1].actorSlot',
+        }),
+        expect.objectContaining({
+          path: 'stories[0].scenes[0].steps[1].parentRef',
+        }),
+      ]),
+    );
+  });
+
   it('rejects issuance by a different party in the same fulfillment context', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
@@ -476,7 +637,7 @@ describe('strict validation of story sources', () => {
   it('rejects an injected orphan mixed query index without throwing during validation', () => {
     const model = fixture();
     const read = {
-      ...storyExecutionIndex(model).readStories[0]!,
+      ...queryPrograms(model)[0]!,
       fulfillmentStoryRef: 'missing-owner',
     };
     expect(

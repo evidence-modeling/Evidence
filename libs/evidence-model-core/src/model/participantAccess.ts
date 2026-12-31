@@ -10,7 +10,7 @@ import type {
   EntityAST,
 } from '@evidence/schema';
 import { isPartyRole } from '@evidence/schema';
-import type { BusinessStoryInstance } from '../story/businessStoryPlan.js';
+import type { BusinessStoryInstance } from '../story/executeStoryRows.js';
 
 export const participantWrites = [
   'create',

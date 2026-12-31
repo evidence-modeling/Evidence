@@ -4,7 +4,7 @@ import {
   ownerContextOf,
 } from '@evidence/schema';
 import type { DomainGraph } from '../model/graph.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { resourcePrograms } from '../story/operationFacts.js';
 import {
   CONTEXT_MAP_LINK_LABELS,
   deriveContextMapGraph,
@@ -19,12 +19,13 @@ export function projectBoundaryIndependence(
     ({ sourceRef, targetRef }) =>
       sourceRef === contextRef || targetRef === contextRef,
   );
-  const writesBack = storyExecutionIndex(graph.document).domainStories.some(
+  const writesBack = resourcePrograms(graph.document).some(
     (story) =>
       story.contextRef === contextRef &&
       story.steps.some(
         (step) =>
           step.operation !== 'read' &&
+          step.operation !== 'list' &&
           ownerContextOf(graph.getEntity(step.entityRef)) !== contextRef,
       ),
   );
@@ -82,8 +83,7 @@ export function zoomableContextForStep(graph: DomainGraph, entityId: string) {
         refs.add(ownerContextOf(graph.getEntity(binding.ref)));
   }
   const counts = new Map<string, number>();
-  const { domainStories } = storyExecutionIndex(graph.document);
-  for (const { contextRef, steps } of domainStories)
+  for (const { contextRef, steps } of resourcePrograms(graph.document))
     counts.set(contextRef, (counts.get(contextRef) ?? 0) + steps.length);
   const ref = [...refs]
     .filter((ref): ref is string => {

@@ -17,7 +17,9 @@ import {
   authoredStories,
   migrateStorySet,
 } from './storyCatalog.js';
-import { storySources } from './storySources.js';
+import { storySources } from '../testing/legacyStoryFixture.js';
+import { selectStoryPlans } from './selectStoryPlans.js';
+import { authoredStoryLinkIssues, resourcePrograms } from './operationFacts.js';
 
 it('rejects a missing, forward or collection-valued binding instead of guessing the nearest matching type', () => {
   const model = createCatalogModel();
@@ -105,6 +107,83 @@ function root(id: string, steps: Story['scenes'][number]['steps']): Story {
   };
 }
 
+it('scopes changes to callers, without treating nested instances as independent template edits', () => {
+  const model = createCatalogModel();
+  const wrap = root('wrap', [call('inner', 'publish')]);
+  const pair = root('pair', [call('left', 'wrap'), call('right', 'wrap')]);
+  const other = root('other', [call('another', 'wrap')]);
+  model.stories.push(pair, other, wrap);
+  const plans = storyExecutionPlans(model);
+  const ids = (options: Parameters<typeof selectStoryPlans>[1]) =>
+    selectStoryPlans(plans, options).map((plan) => plan.storyId);
+  expect(ids({ rootsOnly: true })).toEqual(['pair', 'other']);
+  expect(ids({ affected: new Set(['publish']), rootsOnly: true })).toEqual([
+    'pair',
+    'other',
+  ]);
+  expect(ids({ affected: new Set(['pair/right.inner#add']) })).toEqual([
+    'pair',
+  ]);
+  expect(ids({ affected: new Set(['pair/inner#add']) })).toEqual([]);
+  expect(ids({ affected: new Set(['wrap/inner#add']) })).toEqual(['wrap']);
+  expect(ids({ rootId: 'wrap' })).toEqual(['wrap']);
+  expect(ids({ rootId: 'unknown' })).toEqual([]);
+  other.prerequisites = [{ storyId: 'publish' }];
+  expect(
+    selectStoryPlans(model, {
+      rootId: 'other',
+      includePrerequisites: true,
+    }).map((plan) => plan.storyId),
+  ).toEqual(['publish', 'other']);
+  model.stories.push(
+    root('cycle', [call('one', 'again')]),
+    root('again', [call('two', 'cycle')]),
+  );
+  expect(
+    selectStoryPlans(model, { rootsOnly: true })
+      .filter((plan) =>
+        plan.diagnostics.some((issue) => issue.code === 'reference_cycle'),
+      )
+      .map((plan) => plan.storyId),
+  ).toEqual(['cycle', 'again']);
+});
+
+it('tracks live outputs across calls and invalidates derived resource facts after edits', () => {
+  const model = createCatalogModel();
+  const { publisher, admin } = catalogIds;
+  const remove = {
+    ...root('remove', [
+      {
+        kind: 'operation',
+        id: 'delete',
+        operation: { action: 'delete' },
+        activity: 'delete',
+        actorRef: admin,
+        objectRef: publisher,
+        targetRef: 'input.item',
+      },
+    ]),
+    inputs: { item: publisher },
+  };
+  const order = root('order', [
+    call('create', 'publish'),
+    call('first', 'remove', { item: 'create#new' }),
+    call('again', 'remove', { item: 'create#release' }),
+  ]);
+  model.stories.push(remove, order);
+  expect(authoredStoryLinkIssues(model)).toEqual([
+    {
+      path: ['stories', 2, 'scenes', 0, 'steps', 2, 'bindings', 'item'],
+      message: expect.stringContaining('deleted instance'),
+    },
+  ]);
+  const before = resourcePrograms(model);
+  const step = model.stories[0]!.scenes[0]!.steps[0]!;
+  if (!('values' in step)) throw Error('Expected resource write');
+  step.values!.status = 'pending';
+  expect(before[0]!.steps[0]!.values.status).toBe('draft');
+  expect(resourcePrograms(model)[0]!.steps[0]!.values.status).toBe('pending');
+});
 it('keys nested calls by their actual root, keeps the exact write and rejects ambiguous shortcuts', () => {
   const model = createCatalogModel();
   const [publish] = authoredStories(model);

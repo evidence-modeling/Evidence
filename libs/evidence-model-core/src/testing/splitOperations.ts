@@ -7,13 +7,13 @@ import {
   type Story,
   type StoryContent,
 } from '@evidence/schema';
-import { StorySourceProjectionError } from './storySourceProjectionError.js';
+import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
 import {
   operationOwners,
   leafOwner,
   emitsInstance,
   type ResolveOwner,
-} from './storyOperations.js';
+} from '../story/storyOperations.js';
 
 /** Resolve the type before flattening. A nested step name must be unique or qualified by its call path. */
 function outputType(

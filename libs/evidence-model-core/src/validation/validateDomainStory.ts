@@ -4,7 +4,7 @@ import {
   isRuleClockBinding,
   isStoryNavigationRead,
   isStoryValueOfType,
-  storyDependencyOutputs,
+  type AggregateStory,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
@@ -14,14 +14,14 @@ import {
   type indexDomainHierarchies,
   type RootedParticipant,
 } from '../queries/domainHierarchy.js';
-import { addIssue, type IssueContext } from './modelIndex.js';
+import { addIssue, type InlineScope, type IssueContext } from './modelIndex.js';
 import {
   hasParticipantWrite,
   resolveParticipantAccess,
 } from '../model/participantAccess.js';
 import { isStoryInputResource } from './storyInputResource.js';
-import type { SourceIndex } from './validateStorySources.js';
-import type { StoryExecutionIndex } from '../story/storySources.js';
+import { operationDependencies } from '../story/operationFacts.js';
+import { programPath } from './storyIssueLocation.js';
 
 interface DomainInstance {
   entityRef: string;
@@ -41,7 +41,7 @@ function isLive(instance: DomainInstance | undefined): boolean {
   return true;
 }
 
-interface DomainValidationGraph {
+export interface DomainValidationGraph {
   entities: ReadonlyMap<string, EntityAST>;
   rooted: ReadonlyMap<string, RootedParticipant>;
   derivations: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -159,17 +159,38 @@ export function validateDomainGraph(
   return { entities, rooted, derivations, clockRules };
 }
 
+export function resourceSampleIssue(
+  resource: EntityAST,
+  derived: ReadonlyMap<string, string> | undefined,
+  name: string,
+  value: unknown,
+) {
+  const attribute = resource.attributes?.find((item) => item.name === name);
+  const ruleRef = derived?.get(name) ?? attribute?.derivedByRuleRef;
+  if (ruleRef !== undefined)
+    return `Derived field '${name}' is computed by '${ruleRef}', not a story input.`;
+  if (!attribute || !isStoryValueOfType(value, attribute.valueType))
+    return `Unknown or invalid field '${name}'.`;
+  return undefined;
+}
+
 export function validateDomainStories(
   { entities, rooted, derivations, clockRules }: DomainValidationGraph,
   ctx: IssueContext,
-  sources: SourceIndex,
-  { domainStories, businessStories }: StoryExecutionIndex,
+  model: DomainModelDocument,
+  programs: readonly AggregateStory[],
+  scopes: ReadonlyMap<string, InlineScope>,
 ) {
   const domainIds = new Set<string>();
-  for (const [i, story] of domainStories.entries()) {
-    const path = ['aggregateStories', i];
+  for (const story of programs) {
     const issue = (at: (number | string)[], message: string) =>
-      addIssue(ctx, 'domainStory.invalid', [...path, ...at], message, story.id);
+      addIssue(
+        ctx,
+        'domainStory.invalid',
+        programPath(model, story, at),
+        message,
+        story.id,
+      );
     domainIds.add(story.id);
     const context = entities.get(story.contextRef);
     if (
@@ -179,8 +200,19 @@ export function validateDomainStories(
     )
       issue(['rootEntityRef'], 'Expected a root in this domain context.');
     const prior = new Map<string, DomainInstance>();
-    const projected = sources.get(story.id);
-    if (story.prerequisites?.length && projected) {
+    const inline = scopes.get(story.id);
+    // References and operations from other contexts are not in this resource
+    // program. Their qualified outputs are visible only through resolved rows.
+    if (inline)
+      for (const row of inline.outputs.values()) {
+        if (
+          row.storyId === story.id &&
+          row.rootEntityRef === story.rootEntityRef
+        )
+          continue;
+        prior.set(row.ref, { entityRef: row.entityRef });
+      }
+    if (story.prerequisites?.length) {
       interface ImportedInstance {
         readonly ref: string;
         readonly type: string;
@@ -198,10 +230,7 @@ export function validateDomainStories(
         }
         return instance;
       }
-      for (const [alias, instance] of storyDependencyOutputs(
-        projected,
-        sources,
-      ))
+      for (const [alias, instance] of operationDependencies(model, story.id))
         prior.set(alias, intern(instance));
     }
     for (const [j, input] of (story.inputs ?? []).entries()) {
@@ -257,11 +286,15 @@ export function validateDomainStories(
       const addressesParent = creates || step.operation === 'list';
       const key = addressesParent ? 'parentStepRef' : 'targetStepRef';
       const needed = addressesParent ? participant.parentRef : entity.id;
+      const row = inline?.local.get(step.id);
       const lookup = (ref: string) =>
         prior.get(
-          ref.startsWith(`${story.id}#`) ? ref.slice(story.id.length + 1) : ref,
+          !row && ref.startsWith(`${story.id}#`)
+            ? ref.slice(story.id.length + 1)
+            : ref,
         );
-      const ref = step[key];
+      const ref =
+        (addressesParent ? row?.parentRef : row?.targetRef) ?? step[key];
       const source = ref ? lookup(ref) : undefined;
       if (
         !query &&
@@ -306,7 +339,7 @@ export function validateDomainStories(
           'Expected a live input or earlier step for the addressed participant.',
         );
       for (const [name, ref] of Object.entries(step.uses ?? {}))
-        if (!isLive(lookup(ref)))
+        if (!isLive(lookup(row?.uses[name] ?? ref)))
           issue(
             ['steps', j, 'uses', name],
             `Expected a live input or earlier step at '${ref}'.`,
@@ -318,23 +351,8 @@ export function validateDomainStories(
       } else {
         const derived = derivations.get(entity.id);
         for (const [name, value] of values) {
-          const attribute = entity.attributes?.find(
-            (item) => item.name === name,
-          );
-          const ruleRef = derived?.get(name) ?? attribute?.derivedByRuleRef;
-          if (ruleRef !== undefined)
-            issue(
-              ['steps', j, 'values', name],
-              `Derived field '${name}' is computed by '${ruleRef}', not a story input.`,
-            );
-          else if (
-            !attribute ||
-            !isStoryValueOfType(value, attribute.valueType)
-          )
-            issue(
-              ['steps', j, 'values', name],
-              `Unknown or invalid field '${name}'.`,
-            );
+          const message = resourceSampleIssue(entity, derived, name, value);
+          if (message) issue(['steps', j, 'values', name], message);
         }
         const clockRule = clockRules.get(entity.id);
         if (step.asOf === undefined && clockRule !== undefined)
@@ -351,7 +369,7 @@ export function validateDomainStories(
           !navigates || source?.entityRef === participant.parentRef
             ? source
             : undefined;
-        prior.set(step.id, {
+        prior.set(row?.ref ?? step.id, {
           entityRef: entity.id,
           parent,
           owner: parent
@@ -361,20 +379,20 @@ export function validateDomainStories(
               : undefined,
         });
       } else if (step.operation !== 'list' && source?.entityRef === entity.id) {
-        prior.set(step.id, source);
+        prior.set(row?.ref ?? step.id, source);
       }
     }
   }
-  for (const [i, story] of businessStories.entries())
-    for (const [j, id] of (story.assembly?.prerequisites ?? []).entries())
+  for (const [i, story] of model.stories.entries())
+    for (const [j, id] of (story.composition?.prerequisites ?? []).entries())
       if (
         !domainIds.has(id) ||
-        story.assembly!.prerequisites!.indexOf(id) !== j
+        story.composition!.prerequisites!.indexOf(id) !== j
       )
         addIssue(
           ctx,
           'domainStory.invalid',
-          ['businessStories', i, 'assembly', 'prerequisites', j],
+          ['stories', i, 'composition', 'prerequisites', j],
           'Expected a distinct domain story ID.',
           story.id,
         );

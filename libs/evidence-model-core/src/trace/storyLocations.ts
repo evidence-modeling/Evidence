@@ -4,6 +4,7 @@ import type { FlowScenarioTrace, StoryStepLocation } from './types.js';
 type StoryStep = {
   storyId: string;
   stepId: string;
+  alias?: string;
   ref: string;
   origin: StoryStepLocation['sourceKind'];
 };
@@ -19,7 +20,7 @@ export function storyStepLocation(
     flowId,
     stepKey: step.ref,
     storyId: step.storyId,
-    authorStepRef: canonicalStepRef(step.storyId, step.stepId),
+    authorStepRef: step.alias ?? canonicalStepRef(step.storyId, step.stepId),
     ...(journey && { journeyId: flowId }),
     sourceKind: step.origin,
   };
@@ -120,14 +121,28 @@ export function matchesStoryLocation(
 type ReadBinding = {
   ref: string;
   storyId: string;
+  sourceStoryId?: string;
   stepId: string;
+  instanceId?: string;
   routeId: string;
 };
 export function readStoryRoute<T extends { method: string }>(
   binding: ReadBinding,
   routes: ReadonlyMap<string, T>,
 ) {
-  if (canonicalStepRef(binding.storyId, binding.stepId) !== binding.ref) return;
+  const { storyId, sourceStoryId, stepId, ref, instanceId } = binding;
+  if (instanceId !== undefined) {
+    if (
+      instanceId !== `${storyId}/${ref}` ||
+      ref.indexOf('#') <= 0 ||
+      ref.slice(ref.indexOf('#') + 1) !== stepId
+    )
+      return;
+  } else if (
+    (sourceStoryId !== undefined && sourceStoryId !== storyId) ||
+    canonicalStepRef(storyId, stepId) !== ref
+  )
+    return;
   const route = routes.get(binding.routeId);
   return route?.method === 'GET' ? route : undefined;
 }

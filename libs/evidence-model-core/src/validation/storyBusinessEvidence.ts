@@ -1,4 +1,4 @@
-import { storyExecutionPlans } from '../story/executionPlan.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { nearestSourceFact } from '../trace/storyLocations.js';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
 import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
@@ -8,7 +8,7 @@ export function storyBusinessEvidenceErrors(
   model: DomainModelDocument,
 ): string[] {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
-  return storyExecutionPlans(model).flatMap((plan) => {
+  return selectStoryPlans(model).flatMap((plan) => {
     if (plan.narrativeOnly || plan.diagnostics.length) return [];
     const facts = new Map<
       string,

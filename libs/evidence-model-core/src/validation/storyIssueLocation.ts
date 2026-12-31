@@ -1,6 +1,5 @@
 import type { DomainModelDocument, Story } from '@evidence/schema';
-import type { StoryExecutionIndex } from '../story/storySources.js';
-import type { IssueContext, Path } from './modelIndex.js';
+import type { Path } from './modelIndex.js';
 
 /** Resolve validation array offsets against the snapshot that produced them. */
 export function storyIssueLocation(model: DomainModelDocument, path: string) {
@@ -29,136 +28,46 @@ const stepFields: Record<string, string> = {
   targetStepRef: 'targetRef',
 };
 
-/** A flattened call can represent a nested reference or one inline operation. */
-function callPath(
-  story: Story,
-  alias: string,
-  sectionId: string,
-  field: Path,
-  stepId?: string,
-): Path {
-  const scene = story.scenes.findIndex(({ id }) => id === sectionId);
-  const steps = story.scenes[scene]!.steps;
-  // A local alias may itself contain dots. A shorter sibling must not steal
-  // diagnostics from that step or one of its nested calls.
-  let position = -1;
-  for (const [i, { id }] of steps.entries()) {
-    if (id === alias) {
-      position = i;
-      break;
-    }
-    if (
-      alias.startsWith(`${id}.`) &&
-      id.length > (steps[position]?.id.length ?? 0)
-    )
-      position = i;
+/** Step IDs are unique across the original scenes, including after prose. */
+export function storyStepPath(source: Story, id: string): Path | undefined {
+  for (const [i, scene] of source.scenes.entries()) {
+    const j = scene.steps.findIndex((step) => step.id === id);
+    if (j >= 0) return ['scenes', i, 'steps', j];
   }
-  const base = ['scenes', scene, 'steps', position];
-  const step = steps[position]!;
-  if (step.kind === 'operation') return stepId ? [...base, ...field] : base;
-  if (!stepId) return [...base, ...field];
-  if (step.kind === 'reference' && step.overrides) {
-    const key = alias.slice(step.id.length + 1);
-    const qualified = key ? `${key}.${stepId}` : stepId;
-    const patches = step.overrides.steps;
-    if (patches?.[qualified] || patches?.[stepId])
-      return [
-        ...base,
-        'overrides',
-        'steps',
-        patches[qualified] ? qualified : stepId,
-        ...field,
-      ];
-    return [...base, 'overrides'];
-  }
-  return base;
+  return undefined;
 }
 
-/** Execution partitions use different offsets and field names. Only source paths leave validation. */
-export function executionIssueContext(
+/** Algorithm-local offsets and field names never leave validation. */
+export function programPath(
   model: DomainModelDocument,
-  execution: StoryExecutionIndex,
-  ctx: IssueContext,
-): IssueContext {
-  let positions: Map<string, number> | undefined;
-  return {
-    addIssue(issue) {
-      const [group, position, ...fields] = issue.path;
-      if (typeof position !== 'number') return ctx.addIssue(issue);
-      const record =
-        group === 'issueStories' ||
-        group === 'readStories' ||
-        group === 'businessStories'
-          ? execution[group][position]
-          : group === 'aggregateStories'
-            ? execution.domainStories[position]
-            : group === 'domainStories' || group === 'fulfillmentStories'
-              ? execution.sources[group][position]
-              : undefined;
-      if (!record) return ctx.addIssue(issue);
-      positions ??= new Map(model.stories.map(({ id }, i) => [id, i]));
-      const at = positions.get(record.id);
-      const emit = (index: number, path: PropertyKey[]) =>
-        ctx.addIssue({
-          ...issue,
-          path: ['stories', index, ...path],
-          params: { ...issue.params, objectId: model.stories[index]!.id },
-        });
-      const [field, index, ...rest] = fields;
-      const step =
-        field === 'steps' && typeof index === 'number' && 'steps' in record
-          ? record.steps[index]
-          : undefined;
-      if (
-        step &&
-        typeof rest[0] === 'string' &&
-        Object.hasOwn(stepFields, rest[0])
-      )
-        rest[0] = stepFields[rest[0]]!;
-      if (at === undefined) {
-        // Compiler-created leaves are owned by a call site, not by a source file.
-        for (const business of execution.businessStories) {
-          const call = business.scenes.find(
-            (s) => s.kind !== 'narrative' && s.storyRef === record.id,
-          );
-          if (!call) continue;
-          const owner = positions.get(business.id)!;
-          return emit(
-            owner,
-            callPath(
-              model.stories[owner]!,
-              call.id,
-              call.sectionId,
-              rest as Path,
-              step?.id,
-            ),
-          );
-        }
-        return ctx.addIssue({ ...issue, path: ['stories'] });
-      }
-      const source = model.stories[at]!;
-      if (step) {
-        const offset = source.scenes[0]!.steps.findIndex(
-          ({ id }) => id === step.id,
-        );
-        return emit(at, ['scenes', 0, 'steps', offset, ...rest]);
-      }
-      if (
-        field === 'scenes' &&
-        typeof index === 'number' &&
-        'scenes' in record
-      ) {
-        const call = record.scenes[index]!;
-        return emit(
-          at,
-          callPath(source, call.id, call.sectionId, rest as Path),
-        );
-      }
-      if (field === 'inputs' && typeof index === 'number')
-        return emit(at, ['inputs', Object.keys(source.inputs)[index]!]);
-      if (field === 'assembly') fields[0] = 'composition';
-      if (field === 'primaryContextRef') fields[0] = 'contextRef';
-      return emit(at, fields);
-    },
-  };
+  program: {
+    id: string;
+    steps: readonly { id: string }[];
+    inputs?: readonly { id: string; sourceId?: string }[];
+  },
+  path: Path,
+): Path {
+  const index = model.stories.findIndex(({ id }) => id === program.id);
+  const source = model.stories[index]!;
+  const [field, position, ...rest] = path;
+  const at = ['stories', index];
+  if (field === 'steps' && typeof position === 'number') {
+    const step = program.steps[position];
+    if (!step) return at;
+    const location = storyStepPath(source, step.id);
+    if (!location) return at;
+    if (typeof rest[0] === 'string' && Object.hasOwn(stepFields, rest[0]))
+      rest[0] = stepFields[rest[0]]!;
+    if (rest[0] === 'sourceStepRef' && 'readKind' in step)
+      rest[0] = String(step.readKind).endsWith('_collection')
+        ? 'parentRef'
+        : 'targetRef';
+    return [...at, ...location, ...rest];
+  }
+  if (field === 'inputs' && typeof position === 'number') {
+    const input = program.inputs?.[position];
+    return input ? [...at, 'inputs', input.sourceId ?? input.id] : at;
+  }
+  if (field === 'primaryContextRef') return [...at, 'contextRef'];
+  return [...at, ...path];
 }

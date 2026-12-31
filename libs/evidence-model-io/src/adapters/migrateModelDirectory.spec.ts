@@ -10,13 +10,12 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { serializeDomainModel, storyCompositions } from '@evidence/model-core';
 import {
-  serializeDomainModel,
-  storyCompositions,
   storyExecutionIndex,
   storySources,
-} from '@evidence/model-core';
-import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   commitModelDirectory,
   migrateModelDirectory,
@@ -480,7 +479,7 @@ it('rejects changed semantics even when the supplied backup digest matches its b
   const rollback = await migrateModelDirectory(root, { rollback: true });
   expect(rollback).toMatchObject({
     status: 'blocked',
-    issues: [{ path: 'businessStories.review' }],
+    issues: [{ path: 'stories.review' }],
   });
   expect(await readModelRootBytes(root)).toEqual(before);
 });

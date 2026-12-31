@@ -36,15 +36,11 @@ export {
 export {
   applyStorySources,
   migrateExecutionStories,
-  storyExecutionIndex,
-  type StoryExecutionIndex,
-  storySources,
-  StorySourceProjectionError,
-} from './story/storySources.js';
+} from './story/migrateStories.js';
+export { StorySourceProjectionError } from './story/storySourceProjectionError.js';
 export {
   applyStoryCatalog,
   authoredStories,
-  compileStoryCatalog,
   migrateStorySet,
 } from './story/storyCatalog.js';
 export {
@@ -54,9 +50,20 @@ export {
   upsertStoryComposition,
 } from './story/storySourceBusiness.js';
 export {
+  selectStoryPlans,
+  type StoryPlanSelection,
+} from './story/selectStoryPlans.js';
+export {
+  assertAuthoredStoryLinks,
+  issuanceFacts,
+  operationDependencies,
+  resourcePrograms,
+  queryPrograms,
+} from './story/operationFacts.js';
+export {
   storyTarget,
+  storyPlanTarget,
   storyExecutionPlan,
-  storyExecutionRef,
   storyExecutionPlans,
   type StoryExecutionPlan,
   type StoryExecutionRow,
@@ -133,6 +140,7 @@ export {
 } from './adapters/modelSourceFiles.js';
 
 export {
+  planIssueLineage,
   resolveStoryTraces,
   resolveStorySteps,
   resolveStoryFixtures,
@@ -209,23 +217,13 @@ export {
   type StoryStepDiff,
 } from './story/storyProjectionDiff.js';
 export {
-  compileBusinessStory,
-  executeBusinessStory,
-  executeBusinessStorySync,
   executeStoryRowsSync,
-  executeSystemStoryScene,
-  executeSystemStorySceneSync,
-  type BusinessStoryExecution,
-  type BusinessStoryHandler,
   type BusinessStoryInstance,
-  type BusinessStoryPlan,
   type BusinessStoryRejection,
   type BusinessStoryStepContext,
   type BusinessStoryStepResult,
   type BusinessStorySyncHandler,
-  type CompiledBusinessStoryScene,
-  type CompiledSystemStoryScene,
-} from './story/businessStoryPlan.js';
+} from './story/executeStoryRows.js';
 export { storyRoleLabel } from './story/storyRoleLabel.js';
 export {
   createStoryReceiptTrace,

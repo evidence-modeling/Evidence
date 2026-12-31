@@ -3,20 +3,21 @@ import {
   type Assumption,
   type DisputePlayback,
   type DomainModelDocument,
-  type DomainStoryAST,
+  type Story,
   type StoryStepAST,
   type StoryProvenance,
 } from '@evidence/schema';
 import { createDomainGraph } from '../model/graph.js';
 import { projectRehearsalFacts } from '../trace/rehearsalFacts.js';
 import {
-  resolveJourney,
-  resolveStory,
+  planIssueLineage,
   simulationRefs,
+  type ResolvedStoryLineage,
 } from '../trace/storyResolver.js';
 import type { FlowStepTrace } from '../trace/types.js';
-import { storyTarget } from './executionPlan.js';
-import { storyExecutionIndex } from './storySources.js';
+import { storyPlanTarget, type StoryExecutionRow } from './executionPlan.js';
+import { uniqueMatch } from '../trace/storyLocations.js';
+import { selectStoryPlans } from './selectStoryPlans.js';
 
 export function pendingAssumptionsOf(model: DomainModelDocument) {
   return (model.assumptions ?? [])
@@ -43,14 +44,14 @@ type Occurrence = Pick<FlowStepTrace, 'ref' | 'storyId' | 'stepId'>;
 type Link = { storyId: string; stepId: string };
 
 export interface StoryReviewIndex {
-  target(storyId: string, stepId: string): ReturnType<typeof storyTarget>;
+  target(storyId: string, stepId: string): StoryExecutionRow | undefined;
   fact(
     storyId: string,
     stepId: string,
   ):
     | {
         ref: string;
-        story: DomainStoryAST;
+        story: Story;
         step: StoryStepAST;
         lineageId: string;
         lineageRef: string;
@@ -63,9 +64,7 @@ export interface StoryReviewIndex {
     storyId: string,
     stepId: string,
   ): StoryProvenance | undefined;
-  lineageOf(
-    storyId: string,
-  ): ReturnType<typeof resolveStory> | null | undefined;
+  lineageOf(storyId: string): ResolvedStoryLineage | null | undefined;
 }
 
 /** An occurrence ref is unique only within its root, not across the catalog. */
@@ -73,39 +72,37 @@ export function indexStoryReview(
   model: DomainModelDocument,
   graph = createDomainGraph(model),
 ): StoryReviewIndex {
-  const { issueStories, businessStories, sources } = storyExecutionIndex(model);
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
-  const targets = new Map<string, ReturnType<typeof storyTarget>>();
+  const plans = Map.groupBy(selectStoryPlans(model), (plan) => plan.storyId);
+  const planFor = (id: string) => uniqueMatch(plans.get(id));
+  const lineages = new Map<string, ResolvedStoryLineage | null>();
+  const lineageOf = (storyId: string) => {
+    if (!lineages.has(storyId)) {
+      const plan = planFor(storyId);
+      lineages.set(
+        storyId,
+        plan && !plan.diagnostics.length ? planIssueLineage(plan) : null,
+      );
+    }
+    return lineages.get(storyId);
+  };
+  const targets = new Map<string, StoryExecutionRow | undefined>();
   const target = (storyId: string, stepId: string) => {
     const key = `${storyId}#${stepId}`;
-    if (!targets.has(key))
-      targets.set(key, storyTarget(model, storyId, stepId));
+    if (!targets.has(key)) {
+      const plan = planFor(storyId);
+      targets.set(key, plan && storyPlanTarget(plan, stepId));
+    }
     return targets.get(key);
   };
   const fact = (storyId: string, stepId: string) => {
     const occurrence = target(storyId, stepId);
     if (!occurrence) return;
-    const story = stories.get(occurrence.storyId);
+    const { ref } = occurrence;
+    const step = lineageOf(storyId)?.steps.find((step) => step.ref === ref);
+    if (!step) return;
+    const story = planFor(step.storyId)?.source;
     if (!story) return;
-    // The source supplies field definitions, not the sample for a particular call.
-    const { ref, step } = occurrence;
-    if ('workObjectRef' in step)
-      return { ref, story, step, lineageId: storyId, lineageRef: ref };
-    if (step.operation !== 'issue') return;
-    const issued = story.steps.find((s) => s.id === occurrence.stepId);
-    if (!issued) return;
-    return {
-      ref,
-      story,
-      step: occurrence.issue ?? {
-        ...issued,
-        values: step.values ?? {},
-        asOf: step.asOf,
-        activity: step.activity,
-      },
-      lineageId: story.id,
-      lineageRef: `${story.id}#${issued.id}`,
-    };
+    return { ref, story, step, lineageId: storyId, lineageRef: ref };
   };
   const matches: StoryReviewIndex['matches'] = (flowId, step, link) => {
     if (link.storyId !== flowId && link.storyId !== step.storyId) return false;
@@ -133,13 +130,7 @@ export function indexStoryReview(
     if (!byStory.size) return [];
     const occurrence = target(storyId, stepId);
     if (!occurrence) return [];
-    const { step, ref } = occurrence;
-    const entityId =
-      'workObjectRef' in step
-        ? step.workObjectRef
-        : 'evidenceRef' in step
-          ? step.evidenceRef
-          : step.entityRef;
+    const { entityRef: entityId } = occurrence;
     const recordsFor = (id: string) =>
       (byStory.get(id) ?? []).filter((assumption) => {
         const links = assumption.targetRefs.filter(
@@ -155,11 +146,12 @@ export function indexStoryReview(
                   stepId: link.stepId,
                 }) ||
                 (id === storyId &&
-                  ref.startsWith(link.stepId + '#') &&
-                  sources.businessStories.some(
-                    (s) =>
-                      s.id === id &&
-                      s.scenes.some((scene) => scene.id === link.stepId),
+                  occurrence.path[0] === link.stepId &&
+                  planFor(id)?.source.scenes.some(({ steps }) =>
+                    steps.some(
+                      (step) =>
+                        step.kind === 'reference' && step.id === link.stepId,
+                    ),
                   ))
               );
             if (!link.entityIds?.length && !link.ruleIds?.length) return true;
@@ -182,23 +174,6 @@ export function indexStoryReview(
     string,
     ReturnType<typeof projectRehearsalFacts> | null
   >();
-  const lineages = new Map<string, ReturnType<typeof resolveStory> | null>();
-  const lineageOf = (storyId: string) => {
-    if (!lineages.has(storyId)) {
-      try {
-        lineages.set(
-          storyId,
-          stories.has(storyId)
-            ? resolveStory(model, storyId)
-            : resolveJourney(model, storyId),
-        );
-      } catch {
-        // A draft with unbound prerequisites may still have authored samples.
-        lineages.set(storyId, null);
-      }
-    }
-    return lineages.get(storyId);
-  };
   const simulatedByStory = new Map<string, Set<string> | undefined>();
   const sampleProvenance: StoryReviewIndex['sampleProvenance'] = (
     storyId,
@@ -208,13 +183,9 @@ export function indexStoryReview(
     if (!found) return;
     const { story, step, lineageId, lineageRef } = found;
     if (
-      story.provenance ||
+      story.provenance === 'simulation' ||
       step.provenance ||
-      stories.get(storyId)?.provenance ||
-      (lineageId !== storyId &&
-        businessStories.some(
-          (s) => s.id === storyId && s.provenance === 'simulation',
-        ))
+      planFor(storyId)?.source.provenance === 'simulation'
     )
       return 'simulation';
     if (!simulatedByStory.has(lineageId)) {

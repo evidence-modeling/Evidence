@@ -1,15 +1,25 @@
-import { type DomainModelDocument, isContextEntity } from '@evidence/schema';
+import {
+  AggregateStorySchema,
+  DomainStoryASTSchema,
+  type DomainModelDocument,
+  isContextEntity,
+  ReadStorySchema,
+} from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
 import {
-  storyExecutionIndex,
-  type StoryExecutionIndex,
-  StorySourceProjectionError,
-} from '../story/storySources.js';
-import { executionIssueContext } from './storyIssueLocation.js';
+  authoredStoryLinkIssues,
+  issuanceFacts,
+  queryPrograms,
+  resourcePrograms,
+} from '../story/operationFacts.js';
+import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
+import { programPath } from './storyIssueLocation.js';
 import { validateEntities } from './validateEntity.js';
 import {
   addIssue,
   entityOf,
+  inlineScopes,
   type IssueContext,
   type ModelIndex,
 } from './modelIndex.js';
@@ -27,10 +37,8 @@ import {
   validateEvidenceGraph,
 } from './validateEvidenceGraph.js';
 import { validateStories, validateUnlinkedSamples } from './validateStory.js';
-import {
-  indexSystemStorySources,
-  validateStorySources,
-} from './validateStorySources.js';
+import { validateStorySources } from './validateStorySources.js';
+import { validateDelivery } from './validateDelivery.js';
 
 /** Graph-level FM checks run only after every input has a typed Zod AST. */
 export function refineDomainModel(
@@ -158,9 +166,15 @@ export function refineDomainModel(
     ids.add(story.id);
   }
   const domainGraph = validateDomainGraph(document, ctx, hierarchyOf);
-  let execution: StoryExecutionIndex;
+  let links;
+  let facts;
+  let resources;
+  let queries;
   try {
-    execution = storyExecutionIndex(document);
+    links = authoredStoryLinkIssues(document);
+    facts = issuanceFacts(document);
+    resources = resourcePrograms(document);
+    queries = queryPrograms(document);
   } catch (error) {
     if (error instanceof StorySourceProjectionError) {
       addIssue(
@@ -176,32 +190,49 @@ export function refineDomainModel(
       addIssue(ctx, 'story.shape', ['stories'], error.message);
     } else throw error;
     validateUnlinkedSamples(document, index, ctx);
-    validateRules(document, index, ctx, undefined);
+    validateRules(document, index, ctx, false);
     validateDerivedAttributes(index, ctx);
     return;
   }
-  const { sources } = execution;
-  validateRules(document, index, ctx, sources);
+  validateRules(document, index, ctx);
   validateDerivedAttributes(index, ctx);
-  const systems = indexSystemStorySources(sources);
-  const executionCtx = executionIssueContext(document, execution, ctx);
-  validateDomainStories(domainGraph, executionCtx, systems, execution);
-  validateReadStories(document, executionCtx, systems, execution);
+  const plans = selectStoryPlans(document);
+  const scopes = inlineScopes(plans);
+  validateDomainStories(domainGraph, ctx, document, resources, scopes);
+  validateReadStories(document, ctx, queries);
   validateStories(
     document,
-    execution,
+    facts,
+    queries,
+    plans,
+    scopes,
+    domainGraph,
     index.outgoing,
-    executionCtx,
-    warnings && executionIssueContext(document, execution, warnings),
+    ctx,
+    warnings,
   );
-  validateJourneys(document, execution, index.outgoing, executionCtx);
-  validateStorySources(
-    document,
-    execution,
-    systems,
-    index,
-    hierarchyOf,
-    executionCtx,
-  );
+  validateJourneys(document, facts, index.outgoing, ctx);
+  // Operation algorithms enforce extra invariants such as unique issuance
+  // sequence numbers and valid storytelling anchors.
+  for (const [programs, schema, code] of [
+    [facts, DomainStoryASTSchema, 'story.shape'],
+    [resources, AggregateStorySchema, 'domainStory.invalid'],
+    [queries, ReadStorySchema, 'readStory.invalid'],
+  ] as const) {
+    for (const program of programs) {
+      const parsed = schema.safeParse(program);
+      if (parsed.success) continue;
+      for (const issue of parsed.error.issues) {
+        const path = issue.path.filter((part) => typeof part !== 'symbol');
+        const at = programPath(document, program, path);
+        if (issue.code === 'unrecognized_keys') {
+          for (const key of issue.keys)
+            addIssue(ctx, code, [...at, key], issue.message, program.id);
+        } else addIssue(ctx, code, at, issue.message, program.id);
+      }
+    }
+  }
+  validateStorySources(document, plans, scopes, links, index, domainGraph, ctx);
+  validateDelivery(document, plans, index, ctx);
   validateStoryReview(document, index, ctx, ids);
 }

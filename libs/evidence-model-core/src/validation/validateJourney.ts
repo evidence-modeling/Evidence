@@ -1,4 +1,4 @@
-import type { DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument, DomainStoryAST } from '@evidence/schema';
 import {
   expandJourney,
   JourneyLineageError,
@@ -6,23 +6,22 @@ import {
 import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
 import { validateStoryInstanceValues } from './validateStory.js';
 import { storyCompositions } from '../story/storySourceBusiness.js';
-import type { StoryExecutionIndex } from '../story/storySources.js';
 
 export function validateJourneys(
   document: DomainModelDocument,
-  { businessStories, issueStories }: StoryExecutionIndex,
+  facts: readonly DomainStoryAST[],
   outgoing: ModelIndex['outgoing'],
   ctx: IssueContext,
 ): void {
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
-  const positions = new Map(businessStories.map((s, i) => [s.id, i]));
+  const positions = new Map(document.stories.map((s, i) => [s.id, i]));
   for (const journey of storyCompositions(document)) {
     const index = positions.get(journey.id)!;
     if (
       journey.status === 'NEEDS_REBIND' &&
-      issueStories.some((s) => s.id === journey.rootStoryId)
+      facts.some((s) => s.id === journey.rootStoryId)
     )
       continue;
     try {
@@ -36,7 +35,7 @@ export function validateJourneys(
           addIssue(
             ctx,
             code,
-            ['businessStories', index, 'assembly', 'rootStoryRef', ...path],
+            ['stories', index, 'composition', 'rootStoryRef', ...path],
             message,
             journey.id,
           ),
@@ -47,9 +46,9 @@ export function validateJourneys(
         ctx,
         'journey.binding',
         [
-          'businessStories',
+          'stories',
           index,
-          'assembly',
+          'composition',
           ...error.path.map((key) =>
             key === 'rootStoryId' ? 'rootStoryRef' : key,
           ),

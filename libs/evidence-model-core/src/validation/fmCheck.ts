@@ -1,6 +1,5 @@
 import { isRecord, type DomainModelDocument } from '@evidence/schema';
 import { strictValidateDomainModel } from './strictValidate.js';
-import { storyExecutionIndex } from '../story/storySources.js';
 import { completenessGaps, selectScope, ScopeSelectionError } from './scope.js';
 import { storyBusinessEvidenceErrors } from './storyBusinessEvidence.js';
 import { storyIssueLocation } from './storyIssueLocation.js';
@@ -227,6 +226,12 @@ export const buildFmCheckReport = (request: FmCheckRequest): FmCheckOutcome => {
     ...(inputChanged ? ['Model inputs changed during validation'] : []),
   ]);
   const consistent = errors.length === 0;
+  let testExampleCount = 0;
+  if (validation.valid)
+    for (const story of target.stories)
+      for (const scene of story.scenes)
+        for (const step of scene.steps)
+          if (step.kind === 'operation') testExampleCount++;
   const complete =
     scopeRefs === undefined ? null : gaps.length === 0 && consistent;
   return {
@@ -245,12 +250,7 @@ export const buildFmCheckReport = (request: FmCheckRequest): FmCheckOutcome => {
       modelDigest: digest,
       inputChanged,
       modelValidated,
-      testExampleCount: validation.valid
-        ? storyExecutionIndex(target).issueStories.reduce(
-            (count, story) => count + story.steps.length,
-            0,
-          )
-        : 0,
+      testExampleCount,
       errors,
       advisories: [
         ...auditDomainRoleNaming(model),

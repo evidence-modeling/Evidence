@@ -13,6 +13,7 @@ import { resolveStoryTraces } from '../trace/storyResolver.js';
 import {
   createProcurementModel,
   createPaymentSource,
+  createRehearsablePaymentModel,
   issueScene,
 } from '../testing/modelFixture.js';
 import {
@@ -21,6 +22,7 @@ import {
   projectStoryFacts,
 } from './flowStoryProjector.js';
 import { applyStoryAnalysis } from './storyAnalysis.js';
+import { indexStoryReview } from './storyReview.js';
 import { replaceStoryCompositions } from './storySourceBusiness.js';
 import { summarizeStoryReceipt } from './storyReceiptSummary.js';
 import { createStoryReceiptTrace } from './storyReceiptTrace.js';
@@ -30,6 +32,102 @@ import {
   computeStoryProjectionDiff,
   storyProjectionStepKey,
 } from './storyProjectionDiff.js';
+
+it('keeps nested evidence, computed values and readiness on the selected call', () => {
+  const model = createRehearsablePaymentModel();
+  const payment = model.stories[0]!;
+  const [sign, request] = issueScene(payment).steps;
+  const amount = model.entities
+    .find((entity) => entity.id === request!.objectRef)!
+    .attributes!.find((field) => field.name === 'requested_minor_units')!;
+  amount.source = {
+    kind: 'reference',
+    entityRef: sign!.objectRef,
+    attribute: 'total_minor_units',
+  };
+  delete request!.values.requested_minor_units;
+  const call = (id: string, storyRef: string) => ({
+    kind: 'reference' as const,
+    id,
+    storyRef,
+    bindings: {},
+  });
+  model.stories.push(
+    {
+      type: 'story',
+      id: 'installment',
+      title: '分期',
+      inputs: {},
+      scenes: [
+        { id: 'main', title: '付款', steps: [call('inner', payment.id)] },
+      ],
+    },
+    {
+      type: 'story',
+      id: 'split',
+      title: '两期',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '结款',
+          steps: [
+            call('deposit', 'installment'),
+            {
+              ...call('balance', 'installment'),
+              overrides: {
+                label: '尾款',
+                steps: { sign: { values: { quantity: 5 } } },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  );
+  const review = indexStoryReview(model);
+  expect(review.fact('split', 'request')).toBeUndefined();
+  expect(
+    review.sampleValue('split', 'deposit.inner#request', amount.name),
+  ).toBe(200);
+  expect(
+    review.sampleValue('split', 'split/balance.inner#request', amount.name),
+  ).toBe(500);
+  const index = createStoryIndex(model);
+  expect(index.step('split', 'balance.inner#request').step).toMatchObject({
+    storyId: payment.id,
+    stepId: 'request',
+    instanceLabel: '尾款',
+    basedOn: ['balance.inner#sign'],
+    receiptFields: {
+      requested_minor_units: { source: { ref: 'balance.inner#sign' } },
+    },
+  });
+  const { selected } = projectModelStories(model, {
+    targetFlowId: 'split',
+    readiness: [
+      {
+        storyId: 'split',
+        compiledPrefixLength: 0,
+        modelingReadyPrefixLength: 0,
+        steps: [
+          {
+            stepSequence: 1,
+            stepKey: 'balance.inner#request',
+            status: 'frontier',
+            ownGaps: [],
+          },
+        ],
+      },
+    ],
+  });
+  const scenes = selected!.projection.scenes;
+  expect(
+    scenes
+      .filter((scene) => scene.acceptanceStatus === 'frontier')
+      .map((scene) => scene.stepRef),
+  ).toEqual(['balance.inner#request']);
+});
 
 it('traces only exact receipt dependencies in either direction through imported steps and fixtures', () => {
   const first = stepFixture({

@@ -4,6 +4,7 @@ import type { FlowScenarioTrace, FlowStepTrace } from '../trace/types.js';
 import { digestOf } from '../validation/modelDigest.js';
 import {
   storyExecutionPlan,
+  storyPlanTarget,
   type StoryExecutionPlan,
 } from './executionPlan.js';
 
@@ -24,21 +25,26 @@ export function storyScenarioStep(
     root = plan(flowId),
     observed?: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
   ) => {
-    if (!root || root.storyId !== flowId || root.diagnostics.length) return;
-    if (root.route === 'graph') {
-      const matches = flows.filter((flow) => flow.flowId === flowId);
-      if (matches.length !== 1) return;
-      const flow = matches[0]!;
-      const steps = flow.steps.filter((step) => step.ref === stepRef);
+    if (!root || root.storyId !== flowId) return;
+    const target = storyPlanTarget(root, stepRef);
+    if (
+      !target ||
+      ('operation' in target.step && target.step.operation !== 'issue')
+    )
+      return;
+    const matches = flows.filter((flow) => flow.flowId === flowId);
+    if (matches.length > 1) return;
+    const trace = matches[0];
+    if (trace && !observed) {
+      const steps = trace.steps.filter((step) => step.ref === target.ref);
       if (steps.length !== 1) return;
-      return { flow, step: steps[0]!, title: root.title };
+      return { flow: trace, step: steps[0]!, title: root.title };
     }
-    if (root.route !== 'scenes') return;
     const steps: FlowStepTrace[] = [];
     const issued = new Set<string>();
     for (const row of root.rows) {
       const { step, ref, storyId, stepId, entityRef } = row;
-      if (!('operation' in step) || step.operation !== 'issue') continue;
+      if ('operation' in step && step.operation !== 'issue') continue;
       const entity = graph.getEntity(entityRef);
       if (entity?.category !== 'evidence') continue;
       const source = row.issue;
@@ -67,19 +73,19 @@ export function storyScenarioStep(
       });
       issued.add(ref);
     }
-    const step = steps.find(({ ref }) => ref === stepRef);
+    const step = steps.find(({ ref }) => ref === target.ref);
     if (!step) return;
     const flow: FlowScenarioTrace = {
       flowId,
       flowTitle: root.title,
       source: 'authored',
-      kind: 'primary',
+      kind: trace?.kind ?? root.source.kind ?? 'primary',
       involvedContextRefs: [
         ...new Set(steps.flatMap((s) => s.contextRef ?? [])),
       ],
       involvedRoleRefs: [...new Set(steps.map((s) => s.actorRef))],
       steps,
-      fixtures: [],
+      fixtures: trace?.fixtures ?? [],
       traceDigest: digestOf(steps.map((s) => [s.ref, s.stepHash])),
     };
     return { flow, step, title: root.title };

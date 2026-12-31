@@ -13,7 +13,7 @@ import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.
 import { buildKeyDataLedger } from '../keyData/keyDataLedger.js';
 import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 import type { DomainGraph } from './graph.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { issuanceFacts } from '../story/operationFacts.js';
 import {
   requestExceptions,
   type RequestException,
@@ -316,7 +316,7 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
   }
 
   const covered = new Set(
-    storyExecutionIndex(graph.document).issueStories.flatMap((story) =>
+    issuanceFacts(graph.document).flatMap((story) =>
       story.steps.map((step) => step.workObjectRef),
     ),
   );

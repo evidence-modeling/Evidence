@@ -7,10 +7,10 @@ import {
   parseSourceDocument,
   resolveParticipantAccess,
   serializeDomainModel,
-  storySources,
-  storyExecutionIndex,
   strictValidateDomainModel,
 } from '../index.js';
+import { queryPrograms } from '../story/operationFacts.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
 import type { DomainModelDocument, ParticipantAccess } from '@evidence/schema';
 
@@ -177,28 +177,22 @@ it('checks list privileges in query indexes, keeps their entitlement, and allows
     ],
   });
   const compiled = parseSourceDocument(model);
-  expect(storySources(compiled).domainStories).toContainEqual({
-    type: 'domain_story',
-    id: 'browse',
-    title: '浏览',
-    origin: 'authored',
-    contextRef: catalogIds.context,
-    rootEntityRef: publisher,
-    inputs: { parent: publisher, grant: publisher },
-    steps: [
-      {
-        id: 'list',
-        activity: '浏览',
-        operation: 'list',
-        entityRef: chapter,
-        entitlementRef: 'input.grant',
-        parentRef: 'input.parent',
-        actorRef: ops,
-        scope: 'authorized',
-      },
-    ],
-  });
-  const indexed = storyExecutionIndex(compiled).readStories[0]!;
+  const [plan] = selectStoryPlans(compiled, { rootId: 'browse' });
+  expect(plan!.source).toEqual(model.stories.find(({ id }) => id === 'browse'));
+  expect(plan!.rows).toMatchObject([
+    {
+      storyId: 'browse',
+      stepId: 'list',
+      contextRef: catalogIds.context,
+      rootEntityRef: publisher,
+      entityRef: chapter,
+      entitlementRef: 'input.grant',
+      parentRef: 'input.parent',
+      actorRef: ops,
+      step: { operation: 'list', activity: '浏览', scope: 'authorized' },
+    },
+  ]);
+  const indexed = queryPrograms(compiled).find(({ id }) => id === 'browse')!;
   expect(indexed.steps[0]!.entitlementRef).toBe('input.grant');
   const forged = structuredClone(indexed);
   delete forged.steps[0]!.entitlementRef;

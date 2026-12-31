@@ -5,7 +5,7 @@ import {
   timeAttributeOf,
   type DomainModelDocument,
   type RuleAST,
-  type DomainStoryAST,
+  type Story,
 } from '@evidence/schema';
 
 import {
@@ -44,7 +44,7 @@ import {
   type StoryReviewIndex,
 } from './storyReview.js';
 import { describeConfirmationRole } from './storyExpectation.js';
-import { storyExecutionIndex } from './storySources.js';
+import { indexStorySteps, uniqueMatch } from '../trace/storyLocations.js';
 import { collectStepSupportingContext } from './storyNarrationContext.js';
 import type {
   BusinessStoryProjection,
@@ -79,30 +79,29 @@ export interface StoryIndex {
 export function createStoryIndex(model: DomainModelDocument): StoryIndex {
   const graph = createDomainGraph(model);
   const flows = resolveModelStoryTraces(graph);
-  const byId = new Map<string, FlowScenarioTrace>();
-  for (const flow of flows)
-    if (!byId.has(flow.flowId)) byId.set(flow.flowId, flow);
-  const stepsByFlow = new Map<FlowScenarioTrace, Map<string, FlowStepTrace>>();
+  const byId = Map.groupBy(flows, (flow) => flow.flowId);
+  const stepsByFlow = new Map<
+    FlowScenarioTrace,
+    ReadonlyMap<string, readonly FlowStepTrace[]>
+  >();
   const project = storyProjector(graph);
   return {
     graph,
     flows,
     read(flowId) {
-      const flow = byId.get(flowId);
+      const flow = uniqueMatch(byId.get(flowId));
       if (!flow) throw new Error('STORY_NOT_FOUND');
       return project(flow);
     },
     step(flowId, stepRef) {
-      const flow = byId.get(flowId);
+      const flow = uniqueMatch(byId.get(flowId));
       if (!flow) throw new Error('STEP_NOT_FOUND');
       let steps = stepsByFlow.get(flow);
       if (!steps) {
-        steps = new Map();
-        for (const step of flow.steps)
-          if (!steps.has(step.ref)) steps.set(step.ref, step);
+        steps = indexStorySteps(flow.steps);
         stepsByFlow.set(flow, steps);
       }
-      const step = steps.get(stepRef);
+      const step = uniqueMatch(steps.get(stepRef));
       if (!step) throw new Error('STEP_NOT_FOUND');
       return { flow, step };
     },
@@ -131,16 +130,12 @@ export function projectModelStories(
     throw new Error(findings.errors.join('\n'));
   const graph = createDomainGraph(model);
   const review = createStoryFlowReviewer(graph, findings, readiness);
-  const flows = resolveModelStoryTraces(graph)
-    .filter(
-      ({ flowId }) => targetFlowId === undefined || flowId === targetFlowId,
-    )
-    .map((flow) => {
-      const analysis = review(flow);
-      return flow.source === 'structural'
-        ? completeStructuralStoryTrace(flow, analysis)
-        : { ...flow, ...analysis };
-    });
+  const flows = resolveModelStoryTraces(graph, targetFlowId).map((flow) => {
+    const analysis = review(flow);
+    return flow.source === 'structural'
+      ? completeStructuralStoryTrace(flow, analysis)
+      : { ...flow, ...analysis };
+  });
   const primary =
     flows.find(({ flowId }) => flowId === preferredFlowId) ??
     flows.find(
@@ -160,7 +155,6 @@ export function projectModelStories(
 
 function storyProjector(graph: DomainGraph) {
   const model = graph.document;
-  const { issueStories } = storyExecutionIndex(model);
   let rulesByTrigger: Map<string | undefined, RuleAST[]> | undefined;
   let examplesAt: CounterexampleIndex | undefined;
   let review: StoryReviewIndex | undefined;
@@ -173,29 +167,28 @@ function storyProjector(graph: DomainGraph) {
     const projection = projectStoryFactsWithGraph(
       flow,
       graph,
-      issueStories,
+      model.stories,
       rulesByTrigger,
       examplesAt,
     );
-    if (!model.assumptions?.length && !model.disputes?.length) {
-      const storyIds = new Set(flow.steps.map(({ storyId }) => storyId));
-      const variations = issueStories
-        .filter((story) =>
-          story.tags?.some(
-            (tag) =>
-              tag.startsWith('variation:') &&
-              storyIds.has(tag.slice('variation:'.length)),
-          ),
-        )
-        .map(({ id, title }) => ({ id, title }));
+    const storyIds = new Set(flow.steps.map(({ storyId }) => storyId));
+    storyIds.add(flow.flowId);
+    const variations = model.stories
+      .filter((story) =>
+        story.tags?.some(
+          (tag) =>
+            tag.startsWith('variation:') &&
+            storyIds.has(tag.slice('variation:'.length)),
+        ),
+      )
+      .map(({ id, title }) => ({ id, title }));
+    if (!model.assumptions?.length && !model.disputes?.length)
       return {
         flow,
-        projection: {
-          ...projection,
-          ...(variations.length && { variations }),
-        },
+        projection: variations.length
+          ? { ...projection, variations }
+          : projection,
       };
-    }
     const storyReview = (review ??= indexStoryReview(model, graph));
     const assumptions = new Map(
       flow.steps.flatMap((step) =>
@@ -244,6 +237,7 @@ function storyProjector(graph: DomainGraph) {
       flow,
       projection: {
         ...projection,
+        ...(variations.length && { variations }),
         assumptions: [...assumptions.values()],
         disputes,
       },
@@ -251,7 +245,6 @@ function storyProjector(graph: DomainGraph) {
   };
 }
 
-const stepRef = (step: FlowStepTrace) => step.ref;
 const roleRef = ({
   id,
   label,
@@ -360,7 +353,7 @@ export const storyActKeyOf = ({ ref }: Pick<FlowStepTrace, 'ref'>) =>
   ref.slice(0, ref.indexOf('#'));
 
 function actNarrative(
-  story: DomainStoryAST | undefined,
+  story: Story | undefined,
   steps: readonly FlowStepTrace[],
   scenes: ReadonlyMap<number, StoryScene>,
 ) {
@@ -405,9 +398,9 @@ function projectJourneyActs(
   ordered: readonly FlowStepTrace[],
   scenes: ReadonlyMap<number, StoryScene>,
   downstream: ReadonlyMap<FlowStepTrace, FlowStepTrace[]>,
-  issueStories: readonly DomainStoryAST[] | undefined,
+  sources: readonly Story[] | undefined,
 ): StoryActSummary[] {
-  const stories = new Map(issueStories?.map((story) => [story.id, story]));
+  const stories = new Map(sources?.map((story) => [story.id, story]));
   return [...Map.groupBy(ordered, storyActKeyOf)].map(([actKey, steps]) => {
     const first = steps[0]!;
     const handoffTargets = new Set<string>();
@@ -458,7 +451,7 @@ export const projectStoryFacts = (
   projectStoryFactsWithGraph(
     trace,
     model && createDomainGraph(model),
-    model && storyExecutionIndex(model).issueStories,
+    model?.stories,
     model && Map.groupBy(model.rules, (rule) => rule.trigger?.subjectRef),
     undefined,
     trace.prefixProgress ?? {
@@ -472,7 +465,7 @@ export const projectStoryFacts = (
 function projectStoryFactsWithGraph(
   trace: FlowScenarioTrace,
   graph: DomainGraph | undefined,
-  issueStories: readonly DomainStoryAST[] | undefined,
+  sources: readonly Story[] | undefined,
   rulesByTrigger:
     | ReadonlyMap<string | undefined, readonly RuleAST[]>
     | undefined,
@@ -493,6 +486,7 @@ function projectStoryFactsWithGraph(
   const ordered = [...trace.steps].sort((a, b) => a.sequence - b.sequence);
   const sequences = new Set<number>();
   const exact = new Map<string, FlowStepTrace>();
+  let ambiguous: Set<string> | undefined;
   for (const step of ordered) {
     if (
       !Number.isSafeInteger(step.sequence) ||
@@ -501,7 +495,8 @@ function projectStoryFactsWithGraph(
     )
       throw new Error('Story trace requires unique positive step sequences.');
     sequences.add(step.sequence);
-    exact.set(stepRef(step), step);
+    if (exact.delete(step.ref)) (ambiguous ??= new Set()).add(step.ref);
+    else if (!ambiguous?.has(step.ref)) exact.set(step.ref, step);
   }
   const resolve = (ref: string) => exact.get(ref);
   const isBreach = trace.kind === 'breach_branch';
@@ -510,12 +505,11 @@ function projectStoryFactsWithGraph(
   const reason =
     fork?.reason?.trim() ||
     (fork?.triggerRuleRef && graph?.getRule(fork.triggerRuleRef)?.label);
-  const parentStory =
-    fork && issueStories?.find(({ id }) => id === fork.storyId);
+  const parentStory = fork && sources?.find(({ id }) => id === fork.storyId);
   const forkOrdinal =
     parentStory &&
-    [...parentStory.steps]
-      .sort((a, b) => a.sequence - b.sequence)
+    parentStory.scenes
+      .flatMap(({ steps }) => steps.filter((step) => step.kind === 'operation'))
       .findIndex(({ id }) => id === fork.stepId);
   const branchContext = anchor
     ? `由第 ${forkOrdinal !== undefined && forkOrdinal >= 0 ? forkOrdinal + 1 : anchor.sequence} 步《${anchor.entityLabel}》触发${reason ? `：${reason}` : ''}`
@@ -573,7 +567,7 @@ function projectStoryFactsWithGraph(
     if (!keys.length) return;
     summaries.set(alias ?? storyId, {
       storyId,
-      title: issueStories?.find(({ id }) => id === storyId)?.title ?? storyId,
+      title: sources?.find(({ id }) => id === storyId)?.title ?? storyId,
       ...(alias && { alias }),
       ...(last?.instanceLabel && { instanceLabel: last.instanceLabel }),
       receipts: [...new Set(keys.map(({ entityLabel }) => entityLabel))],
@@ -900,13 +894,13 @@ function projectStoryFactsWithGraph(
       ({ origin }) => includeInherited || trace.journey || origin === 'local',
     );
   const acts = trace.journey
-    ? projectJourneyActs(ordered, priorScenes, downstream, issueStories)
+    ? projectJourneyActs(ordered, priorScenes, downstream, sources)
     : undefined;
   return {
     ...(trace.journey && { journey: trace.journey, acts }),
     ...(!trace.journey &&
       source === 'authored' && {
-        storytelling: issueStories?.find((story) => story.id === trace.flowId)
+        storytelling: sources?.find((story) => story.id === trace.flowId)
           ?.storytelling,
       }),
     source,

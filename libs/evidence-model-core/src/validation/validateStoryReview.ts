@@ -1,5 +1,6 @@
 import { isEvidenceEntity, type DomainModelDocument } from '@evidence/schema';
-import { storyExecutionPlans, storyTarget } from '../story/executionPlan.js';
+import { storyTarget } from '../story/executionPlan.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import {
   addIssue,
   entityOf,
@@ -21,7 +22,7 @@ export function validateStoryReview(
   )
     return;
   const roots = new Map(
-    storyExecutionPlans(document).map((plan) => [plan.storyId, plan]),
+    selectStoryPlans(document).map((plan) => [plan.storyId, plan]),
   );
   const check = (
     ok: boolean,

@@ -1,5 +1,4 @@
 import {
-  assertStoryExecutionLinks,
   type AggregateStory,
   type BusinessStory,
   type DomainModelDocument,
@@ -8,16 +7,11 @@ import {
   type Story,
   type StorySet,
 } from '@evidence/schema';
-import { compileDomainStory } from './storySourceDomain.js';
-import { compileFulfillmentStory } from './storySourceFulfillment.js';
-import { copyStories, lowerCatalog } from './lowerCatalog.js';
-import { isQuery } from './storySourceQueries.js';
-
-export { StorySourceProjectionError } from './storySourceProjectionError.js';
-export {
-  applyStorySources,
-  migrateExecutionStories,
-} from './migrateStories.js';
+import { compileDomainStory } from '../story/storySourceDomain.js';
+import { compileFulfillmentStory } from '../story/storySourceFulfillment.js';
+import { copyStories } from '../story/copyStories.js';
+import { lowerCatalog } from './lowerCatalog.js';
+import { isQuery } from '../story/storySourceQueries.js';
 
 export interface StoryExecutionIndex {
   readonly sources: StorySet;
@@ -167,18 +161,7 @@ export function storyExecutionIndex(
   return index;
 }
 
-/** Validate a replacement before publishing either the source or its index. */
-export function installStories(
-  document: DomainModelDocument,
-  stories: Story[],
-) {
-  const index = buildIndex(document, stories);
-  assertStoryExecutionLinks(index.sources);
-  document.stories = stories;
-  remember(document, index);
-}
-
-/** Independent copy for callers preparing an execution variant. */
+/** Detached legacy input for historical fixture cases only. */
 export function storySources(document: DomainModelDocument): StorySet {
   return structuredClone(storyExecutionIndex(document).sources);
 }

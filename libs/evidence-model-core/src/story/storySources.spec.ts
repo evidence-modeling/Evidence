@@ -20,9 +20,11 @@ import {
 import {
   applyStorySources,
   migrateExecutionStories,
+} from './migrateStories.js';
+import {
   storyExecutionIndex,
   storySources,
-} from './storySources.js';
+} from '../testing/legacyStoryFixture.js';
 import { migrateStorySet } from './storyCatalog.js';
 
 describe('story source compilation', () => {

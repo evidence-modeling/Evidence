@@ -73,6 +73,8 @@ export interface FlowStepTrace extends StepFingerprintInput {
   /** Identity in the authoring story, including for inherited steps. */
   readonly storyId: string;
   readonly stepId: string;
+  /** Authored call site when different from the local source ID. */
+  readonly alias?: string;
   readonly ref: string;
   readonly origin: StoryFactOrigin;
   readonly provenance?: StoryProvenance;

@@ -40,8 +40,21 @@ import {
   type OwnedStoryStep,
 } from '../queries/storyLineage.js';
 import type { ValidationCode } from './errors.js';
-import type { StoryExecutionIndex } from '../story/storySources.js';
-import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
+import { programPath } from './storyIssueLocation.js';
+import type {
+  StoryExecutionPlan,
+  StoryExecutionRow,
+} from '../story/executionPlan.js';
+import {
+  resourceSampleIssue,
+  type DomainValidationGraph,
+} from './validateDomainStory.js';
+import {
+  addIssue,
+  type InlineScope,
+  type IssueContext,
+  type ModelIndex,
+} from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
 import { signingContextsOf } from './validateRelationship.js';
 
@@ -341,17 +354,166 @@ export function validateUnlinkedSamples(
   }
 }
 
+function validateSample(
+  entity: EntityAST,
+  values: StoryStepAST['values'],
+  asOf: string | undefined,
+  template: boolean,
+  rules: readonly RuleAST[],
+  entities: ReadonlyMap<string, EntityAST>,
+  outgoing: ModelIndex['outgoing'],
+  report: Report,
+  warn?: Report,
+) {
+  const inputs = deriveStoryStepInputs(
+    entity,
+    rules,
+    outgoing.get(entity.id) ?? [],
+    entities,
+  );
+  const observations = storyStepObservations(
+    entity,
+    rules,
+    observationGraph(entities, outgoing),
+  );
+  const draft = !asOf && !Object.keys(values).length;
+  for (const { kind, name, message } of validateStoryStepValues(
+    inputs,
+    values,
+    observations,
+  )) {
+    const code =
+      kind === 'missing-observation'
+        ? 'story.observation.required'
+        : kind === 'missing'
+          ? 'story.input.required'
+          : 'story.value';
+    // Tracing a confirmation and recording its simulated receipt are separate edits.
+    const pendingReceipt =
+      kind === 'missing-observation' &&
+      entity.attributes?.some(
+        (field) => field.name === name && field.source?.kind === 'reference',
+      );
+    if (kind !== 'invalid' && (draft || template || pendingReceipt))
+      warn?.(code, ['values', name], message);
+    else report(code, ['values', name], message);
+  }
+}
+
+/** A reference changes samples and clocks, never the operation's type or actor.
+ * The call path is an array: dots in an authored alias are not separators. */
+function validateReferenceSamples(
+  document: DomainModelDocument,
+  plans: readonly StoryExecutionPlan[],
+  { entities, derivations }: DomainValidationGraph,
+  templates: ReadonlySet<string>,
+  outgoing: ModelIndex['outgoing'],
+  ctx: IssueContext,
+  warnings?: IssueContext,
+) {
+  for (const [i, plan] of plans.entries()) {
+    const story = plan.source;
+    let byCall: Map<string, StoryExecutionRow[]> | undefined;
+    for (const [j, scene] of story.scenes.entries()) {
+      for (const [k, call] of scene.steps.entries()) {
+        if (call.kind !== 'reference' || !call.overrides?.steps) continue;
+        const patches = call.overrides.steps;
+        byCall ??= Map.groupBy(plan.rows, (row) => row.path[0]!);
+        const prior = new Map<string, StoryExecutionRow>();
+        const clocks = new Map<string, string>();
+        for (const row of byCall.get(call.id) ?? []) {
+          if (row.issue && row.issue.origin !== 'local') continue;
+          const qualified = [...row.path.slice(1), row.stepId].join('.');
+          const key = Object.hasOwn(patches, qualified)
+            ? qualified
+            : row.stepId;
+          const patch = patches[key];
+          const reportAt =
+            (name: string, sink: IssueContext): Report =>
+            (code, field, message) =>
+              addIssue(
+                sink,
+                code,
+                [
+                  'stories',
+                  i,
+                  'scenes',
+                  j,
+                  'steps',
+                  k,
+                  'overrides',
+                  'steps',
+                  name,
+                  ...field,
+                ],
+                message,
+                story.id,
+              );
+          if (patch?.asOf) clocks.set(row.ref, key);
+          for (const ref of [
+            ...row.basedOn,
+            ...Object.values(row.pathParameters ?? {}).map((p) => p.stepRef),
+          ]) {
+            const source = prior.get(ref);
+            const changed = clocks.get(row.ref) ?? clocks.get(ref);
+            if (changed && source && !isEarlier(source.step, row.step))
+              reportAt(changed, ctx)(
+                'story.dependency',
+                ['asOf'],
+                `${row.alias} must not precede ${source.alias}.`,
+              );
+          }
+          prior.set(row.ref, row);
+          if (!patch?.values && !patch?.asOf) continue;
+          const entity = entities.get(row.entityRef)!;
+          const report = reportAt(key, ctx);
+          if (entity.category === 'participant') {
+            if (!patch.values) continue;
+            for (const [name, value] of Object.entries(patch.values)) {
+              const message = resourceSampleIssue(
+                entity,
+                derivations.get(entity.id),
+                name,
+                value,
+              );
+              if (message)
+                report('domainStory.invalid', ['values', name], message);
+            }
+          } else if (row.action.action === 'create') {
+            validateSample(
+              entity,
+              row.issue?.values ??
+                ('values' in row.step ? row.step.values : undefined) ??
+                {},
+              row.step.asOf,
+              templates.has(row.storyId),
+              document.rules,
+              entities,
+              outgoing,
+              report,
+              warnings && reportAt(key, warnings),
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
 export function validateStories(
   document: DomainModelDocument,
-  { issueStories, readStories }: StoryExecutionIndex,
+  facts: readonly DomainStoryAST[],
+  reads: readonly ReadStoryAST[],
+  plans: readonly StoryExecutionPlan[],
+  scopes: ReadonlyMap<string, InlineScope>,
+  graph: DomainValidationGraph,
   outgoing: ModelIndex['outgoing'],
   ctx: IssueContext,
   warnings?: IssueContext,
 ): void {
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
-  const entities = new Map(
-    document.entities.map((entity) => [entity.id, entity]),
-  );
+  const templates = new Set<string>();
+  const stories = new Map(facts.map((story) => [story.id, story]));
+  const { entities } = graph;
   const rules = new Map(document.rules.map((rule) => [rule.id, rule]));
   const remedySources = new Set(
     document.relationships
@@ -386,26 +548,18 @@ export function validateStories(
     targets.set(edge.targetRef, links);
     remedyTargets.set(edge.sourceRef, targets);
   }
-  const dependencyGraph = buildStoryDependencyGraph(issueStories);
+  const dependencyGraph = buildStoryDependencyGraph(facts);
   let channelParties: Map<string, RoleEntityAST[]> | undefined;
-  const queriesByOwner = new Map(
-    readStories.flatMap((read) =>
-      read.fulfillmentStoryRef === undefined
-        ? []
-        : [
-            [
-              read.fulfillmentStoryRef,
-              new Map(read.steps.map((step) => [step.id, step])),
-            ] as const,
-          ],
-    ),
-  );
-  for (const [position, story] of issueStories.entries()) {
+  const queriesByOwner = Map.groupBy(reads, (read) => read.fulfillmentStoryRef);
+  for (const story of facts) {
+    // An inline story can have more than one issuing context. Replay this
+    // context's own operations, never a sibling group's copy of the same ID.
+    stories.set(story.id, story);
     const report: Report = (code, path, message) =>
       addIssue(
         ctx,
         code,
-        ['issueStories', position, ...path],
+        programPath(document, story, path),
         message,
         story.id,
       );
@@ -415,12 +569,18 @@ export function validateStories(
         addIssue(
           warnings,
           code,
-          ['issueStories', position, ...path],
+          programPath(document, story, path),
           message,
           story.id,
         ));
     const trigger = story.forkedFrom?.triggerRuleRef;
-    const queries = queriesByOwner.get(story.id);
+    const read = queriesByOwner
+      .get(story.id)
+      ?.find(
+        (program) => program.primaryContextRef === story.primaryContextRef,
+      );
+    const queries = read && new Map(read.steps.map((step) => [step.id, step]));
+    const inline = scopes.get(story.id);
     const context = entities.get(story.primaryContextRef);
     if (!isContractContext(context) && !isPreContractContext(context))
       report(
@@ -514,6 +674,7 @@ export function validateStories(
         !!stories.get(storyId)?.inputs?.length ||
         isStoryEvidenceSlot(entities.get(step.workObjectRef)),
     );
+    if (template) templates.add(story.id);
     const stepRefs = new Set(lineage.steps.map(({ ref }) => ref));
     const preceding = new Map<string, StoryStepAST | StoryFixtureAST>();
     for (const { origin, fixture, ref, resolveRef } of lineage.fixtures) {
@@ -621,16 +782,25 @@ export function validateStories(
               entity.kind === 'contract' &&
               isPreContractContext(entities.get(role.contextRef))
             ) {
+              const row = inline?.local.get(step.id);
               const causes = [
-                ...step.basedOn,
-                ...Object.values(step.pathParameters ?? {}).map(
-                  ({ stepRef }) => stepRef,
-                ),
+                ...(row?.basedOn ?? step.basedOn),
+                ...Object.values(
+                  row?.pathParameters ?? step.pathParameters ?? {},
+                ).map(({ stepRef }) => stepRef),
               ];
               for (const cause of causes) {
                 const ref = resolveRef(cause);
-                const basis =
-                  preceding.get(ref)?.workObjectRef ?? inputEntities.get(ref);
+                const basis = row
+                  ? (inline?.outputs.get(cause)?.entityRef ??
+                    (cause.startsWith('input.')
+                      ? story.inputs?.find(
+                          (input) =>
+                            (input.sourceId ?? input.id) === cause.slice(6),
+                        )?.entityRef
+                      : undefined))
+                  : (preceding.get(ref)?.workObjectRef ??
+                    inputEntities.get(ref));
                 const proposal =
                   basis === undefined ? undefined : entities.get(basis);
                 if (
@@ -675,41 +845,19 @@ export function validateStories(
                 'expected a party or delegate authorized to issue this evidence',
               );
           }
-          const inputs = deriveStoryStepInputs(
+          validateSample(
             entity,
-            document.rules,
-            outgoing.get(entity.id) ?? [],
-            entities,
-          );
-          const observations = storyStepObservations(
-            entity,
-            document.rules,
-            observationGraph(entities, outgoing),
-          );
-          const draft = !step.asOf && !Object.keys(step.values).length;
-          for (const { kind, name, message } of validateStoryStepValues(
-            inputs,
             step.values,
-            observations,
-          )) {
-            const code =
-              kind === 'missing-observation'
-                ? 'story.observation.required'
-                : kind === 'missing'
-                  ? 'story.input.required'
-                  : 'story.value';
-            // Tracing an existing confirmation and recording the simulated
-            // receipt are separate edits. Compilation still requires the sample.
-            const pendingReceipt =
-              kind === 'missing-observation' &&
-              entity.attributes?.some(
-                (field) =>
-                  field.name === name && field.source?.kind === 'reference',
-              );
-            if (kind !== 'invalid' && (draft || template || pendingReceipt))
-              warn?.(code, [...path, 'values', name], message);
-            else issue(code, ['values', name], message);
-          }
+            step.asOf,
+            template,
+            document.rules,
+            entities,
+            outgoing,
+            issue,
+            warn &&
+              ((code, field, message) =>
+                warn(code, [...path, ...field], message)),
+          );
           if (entity.contextRef !== story.primaryContextRef)
             issue(
               'story.reference',
@@ -718,6 +866,23 @@ export function validateStories(
             );
         }
         const check = (ref: string, location: (string | number)[]) => {
+          const row = inline?.local.get(step.id);
+          if (row) {
+            const actual =
+              location[0] === 'basedOn'
+                ? row.basedOn[Number(location[1])]
+                : row.pathParameters?.[String(location[1])]?.stepRef;
+            const earlier = actual && inline?.outputs.get(actual);
+            if (earlier) {
+              if (!isEarlier(earlier.step, step))
+                issue(
+                  'story.dependency',
+                  location,
+                  `'${ref}' must not be later than this business clock`,
+                );
+              return;
+            }
+          }
           const resolved = resolveRef(ref);
           if (inputEntities.has(resolved)) return;
           const source = preceding.get(resolved);
@@ -780,7 +945,16 @@ export function validateStories(
       }
     }
   }
-  for (const [position, story] of readStories.entries()) {
+  validateReferenceSamples(
+    document,
+    plans,
+    graph,
+    templates,
+    outgoing,
+    ctx,
+    warnings,
+  );
+  for (const story of reads) {
     if (
       story.fulfillmentStoryRef !== undefined ||
       story.rootEntityRef !== undefined
@@ -790,7 +964,7 @@ export function validateStories(
       addIssue(
         ctx,
         code,
-        ['readStories', position, ...path],
+        programPath(document, story, path),
         message,
         story.id,
       );

@@ -92,6 +92,7 @@ export function operationCalls(
   index: OperationIndex,
   root: Story,
   through?: string,
+  mode: 'execution' | 'links' = 'execution',
 ) {
   const calls: OperationCall[] = [];
   const timeline: StoryTimelineEntry[] = [];
@@ -122,7 +123,7 @@ export function operationCalls(
         path,
       );
     active.add(source.id);
-    if (source.composition?.status === 'NEEDS_REBIND')
+    if (mode === 'execution' && source.composition?.status === 'NEEDS_REBIND')
       throw new StoryProgramError(
         'unavailable_journey',
         '故事需要重新绑定后才能演练。',
@@ -204,7 +205,7 @@ export function operationCalls(
           source.id,
           path,
         );
-      if (assembly && !references?.length) {
+      if (assembly && !references?.length && mode === 'execution') {
         const target = index.lookup(assembly.rootStoryRef);
         if (Object.keys(target.inputs).length)
           throw new StoryProgramError(
@@ -290,13 +291,22 @@ export function operationCalls(
             scope.set(source.id + '#' + step.id, endpoint);
             continue;
           }
-          if (!index.stories.has(step.storyRef))
+          if (!index.stories.has(step.storyRef)) {
+            if (mode === 'links')
+              throw StorySourceProjectionError.atStep(
+                `${source.id}#${step.id}: Unknown story: ${step.storyRef}`,
+                model.stories,
+                source,
+                step,
+                'storyRef',
+              );
             throw new StoryProgramError(
               'story_unavailable',
               'Unknown story: ' + step.storyRef,
               source.id,
               site,
             );
+          }
           const target = index.lookup(step.storyRef);
           const inputs = bind(step, target, scope, model.stories, source);
           const start = calls.length,

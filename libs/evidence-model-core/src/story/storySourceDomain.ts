@@ -17,7 +17,7 @@ import { StorySourceProjectionError } from './storySourceProjectionError.js';
 
 type AggregateStep = DomainStory['steps'][number];
 
-function compileDomainStep(step: AggregateStep): DomainStoryStep {
+export function compileDomainStep(step: AggregateStep): DomainStoryStep {
   const query = isQuery(step);
   const {
     operation,

@@ -120,17 +120,9 @@ describe('journey step preview', () => {
 
   it('replays every golden step without CEL errors or changing model facts', () => {
     const before = JSON.stringify(model);
-    expect(flows.map((f) => f.flowId)).toEqual([
-      'defect-escalation',
-      'defect-escalation-ctx-main-procurement',
-      'escrow-release',
-      'escrow-signing',
-      'happy-path',
-      'late-delivery',
-      'late-delivery-ctx-main-procurement',
-      'procurement-signing',
-      'procurement-signing-ctx-sourcing',
-    ]);
+    expect(flows.map((f) => f.flowId)).toEqual(
+      model.stories.map((story) => story.id),
+    );
     for (const flow of flows)
       for (const step of flow.steps) {
         const result = previewJourneyStep(model, flow, step);

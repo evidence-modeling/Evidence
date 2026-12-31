@@ -10,14 +10,11 @@ import {
   type StoryContent,
   type OperationStep,
 } from '@evidence/schema';
-import { resolveStep } from './storyOperations.js';
+import { resolveStep } from '../story/storyOperations.js';
 import { splitOperations } from './splitOperations.js';
 import { flattenReferences } from './flattenReferences.js';
 
-/** JSON payloads inside steps may be opaque schema values or draft proxies. */
-export function copyStories(stories: readonly Story[]): Story[] {
-  return JSON.parse(JSON.stringify(stories)) as Story[];
-}
+import { copyStories } from '../story/copyStories.js';
 
 /** The partitions below are compiler inputs, not story types selected by the author. */
 export function compileStoryCatalog(

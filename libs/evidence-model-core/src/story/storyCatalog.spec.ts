@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { StoryCatalogSchema, type EntityAST } from '@evidence/schema';
 import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
 import { createFinanceReplayFixture } from '../testing/modelFixture.js';
-import { storyExecutionIndex, storySources } from './storySources.js';
+import { storySources } from '../testing/legacyStoryFixture.js';
+import { issuanceFacts, resourcePrograms } from './operationFacts.js';
 import { storyExecutionPlans } from './executionPlan.js';
 import { createStoryIndex } from './flowStoryProjector.js';
 import { diffDomainModels } from '../diff/modelDiff.js';
@@ -14,9 +15,9 @@ import {
 import {
   applyStoryCatalog,
   authoredStories,
-  compileStoryCatalog,
   migrateStorySet,
 } from './storyCatalog.js';
+import { compileStoryCatalog } from '../testing/lowerCatalog.js';
 import { createCatalogModel, catalogIds } from '../testing/aggregateFixture.js';
 
 it('does not recover originals from execution indexes or alias caller-owned JSON', () => {
@@ -28,15 +29,15 @@ it('does not recover originals from execution indexes or alias caller-owned JSON
   first.expect = sample;
   applyStoryCatalog(model, [payment]);
   sample.invoice.quantity = 9;
-  const index = storyExecutionIndex(model);
+  const facts = issuanceFacts(model);
   expect(() => {
-    index.issueStories[0]!.title = 'shadow';
+    facts[0]!.title = 'shadow';
   }).toThrow(TypeError);
-  expect(storyExecutionIndex(model)).toBe(index);
+  expect(issuanceFacts(model)).toBe(facts);
   const copy = authoredStories(model)[0]!.scenes[0]!.steps[0]!;
   if (copy.kind !== 'operation') throw Error('Missing operation');
   (copy.expect!.invoice as { quantity: number }).quantity = 3;
-  expect(storySources(model).fulfillmentStories[0]?.title).toBe(payment.title);
+  expect(issuanceFacts(model)[0]?.title).toBe(payment.title);
   expect(authoredStories(model)[0]?.scenes[0]?.steps[0]).toMatchObject({
     expect: { invoice: { quantity: 1 } },
   });
@@ -57,17 +58,17 @@ it('does not recover originals from execution indexes or alias caller-owned JSON
 
 it('invalidates cached execution on nested edits and ownership changes without replacing the document', () => {
   const model = createCatalogModel();
-  const before = storyExecutionIndex(model);
+  const before = resourcePrograms(model);
   const step = model.stories[0]!.scenes[0]!.steps[0]!;
   if (step.kind !== 'operation' || !('values' in step))
     throw Error('Missing create');
   step.values!.status = 'pending';
-  const next = storyExecutionIndex(model);
-  expect(next.domainStories[0]!.steps[0]!.values.status).toBe('pending');
-  expect(before.domainStories[0]!.steps[0]!.values.status).toBe('draft');
-  expect(storyExecutionIndex(model)).toBe(next);
+  const next = resourcePrograms(model);
+  expect(next[0]!.steps[0]!.values.status).toBe('pending');
+  expect(before[0]!.steps[0]!.values.status).toBe('draft');
+  expect(resourcePrograms(model)).toBe(next);
   model.relationships.splice(0, 1);
-  expect(() => storyExecutionIndex(model)).toThrow(/aggregate/);
+  expect(() => resourcePrograms(model)).toThrow(/aggregate/);
 });
 it('keeps payment instances local without serializing generated overrides as new definitions', () => {
   const { model } = createFinanceReplayFixture('shared');
@@ -100,15 +101,7 @@ it('keeps payment instances local without serializing generated overrides as new
   ]);
   applyStoryCatalog(model, sources);
   expect(authoredStories(model)).toStrictEqual(sources);
-  const calls = storySources(model).businessStories[0]!.scenes;
-  const instances = calls.map(
-    (scene) =>
-      scene.kind === 'fulfillment' &&
-      storyExecutionIndex(model).issueStories.find(
-        (s) => s.id === scene.storyRef,
-      )?.steps[0]?.values.quantity,
-  );
-  expect(instances).toEqual([1, 2]);
+  expect(issuanceFacts(model).map(({ id }) => id)).toEqual([payment.id]);
   const snapshot = compiledDocument(model);
   expect(snapshot.stories).toStrictEqual([payment, sources[0]]);
   expect(Object.keys(snapshot).sort()).toEqual([
@@ -124,11 +117,18 @@ it('keeps payment instances local without serializing generated overrides as new
     'deposit',
     'balance',
   ]);
+  const flows = createStoryIndex(model).flows.filter(
+    (f) => f.source === 'authored',
+  );
+  expect(flows.map((f) => f.flowId)).toEqual(['split', 'payment']);
   expect(
-    createStoryIndex(model)
-      .flows.filter((f) => f.source === 'authored')
-      .map((f) => f.flowId),
-  ).toEqual(['payment']);
+    flows[0]!.steps
+      .filter((step) => step.stepId === pay.id)
+      .map((step) => [step.ref, step.values.quantity]),
+  ).toEqual([
+    ['deposit#' + pay.id, 1],
+    ['balance#' + pay.id, 2],
+  ]);
   const quantities = (document: typeof model) =>
     storyExecutionPlans(document)
       .find((p) => p.storyId === 'split')!
@@ -200,10 +200,10 @@ it('keeps authored prose and inline operations together when editing a projected
   ]);
   applyStoryCatalog(model, stories);
   expect(authoredStories(model)).toStrictEqual(stories);
-  const index = storyExecutionIndex(model);
-  expect(index.domainStories[0]?.steps[0]?.operation).toBe('create');
-  expect(index.businessStories[0]?.scenes[0]).toMatchObject({
-    kind: 'narrative',
+  const [plan] = storyExecutionPlans(model);
+  expect(plan?.rows[0]?.action.action).toBe('create');
+  expect(plan?.timeline[0]).toMatchObject({
+    id: 'intro',
     text: '先登记出版社。',
   });
 });

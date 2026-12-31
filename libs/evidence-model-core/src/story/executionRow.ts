@@ -6,7 +6,7 @@ import {
 } from '@evidence/schema';
 import { StoryProgramError } from './storyProgramError.js';
 import type { ResolvedStoryStep } from '../trace/storyResolver.js';
-import type { BusinessStoryStepContext } from './businessStoryPlan.js';
+import type { BusinessStoryStepContext } from './executeStoryRows.js';
 import type { OperationCall } from './operationCalls.js';
 export type Operation = BusinessStoryStepContext['step'];
 
@@ -16,6 +16,7 @@ export interface StoryExecutionRow {
   path: readonly string[];
   sectionId: string;
   title: string;
+  instanceLabel?: string;
   contextRef?: string;
   rootEntityRef?: string;
   provenance?: Story['provenance'];
@@ -137,6 +138,9 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
     alias,
     sectionId: call.sectionId,
     title: call.title,
+    ...(call.leaf.title !== call.source.title && {
+      instanceLabel: call.leaf.title,
+    }),
     contextRef: call.contextRef,
     rootEntityRef: call.leaf.rootEntityRef,
     provenance: call.provenance,

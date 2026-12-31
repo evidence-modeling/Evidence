@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtureModel } from '../../tests/support/fixtures.js';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { issueScene } from '../testing/modelFixture.js';
 import {
   resolveJourney,
@@ -156,13 +156,13 @@ describe('journey lineage', () => {
       steps: [terms],
     });
     const snapshot = structuredClone(checkout);
-    expect(storyExecutionIndex(document).businessStories[0]?.scenes[0]).toEqual(
-      {
-        ...terms,
-        sectionId: 'contract',
-        title: '合同条款',
-      },
-    );
+    const [plan] = selectStoryPlans(document, { rootId: checkout.id });
+    expect(plan?.timeline[0]).toMatchObject({
+      id: terms.id,
+      text: terms.text,
+      sectionId: 'contract',
+      title: '合同条款',
+    });
     const { steps } = resolveJourneyLineage(document, checkout.id);
     expect(steps[0]?.step.values.unit_price_minor_units).toBe(50);
     expect(

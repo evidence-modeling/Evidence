@@ -7,7 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
 import { createProcurementModel } from '../testing/modelFixture.js';
-import { splitOperations } from './splitOperations.js';
+import { splitOperations } from '../testing/splitOperations.js';
 
 const { publisher, chapter, context, admin } = catalogIds;
 const { entities, relationships } = createCatalogModel();

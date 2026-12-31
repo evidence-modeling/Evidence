@@ -14,7 +14,7 @@ import {
 import { digestOf } from '../validation/modelDigest.js';
 import type { FmCheckReport } from '../validation/fmCheck.js';
 import { flowGapSlot, modelingGapKind } from '../story/flowProgress.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { issuanceFacts } from '../story/operationFacts.js';
 import { computeStepHash } from './storyResolver.js';
 import type { FlowScenarioTrace, FlowStepTrace } from './types.js';
 
@@ -60,7 +60,7 @@ export function resolveStructuralStoryTraces(
   const contexts = model.entities
     .filter(isContractContext)
     .sort((a, b) => compareText(a.id, b.id));
-  const { issueStories } = storyExecutionIndex(model);
+  const issueStories = issuanceFacts(model);
   const covered = new Set(
     issueStories.map(({ primaryContextRef }) => primaryContextRef),
   );

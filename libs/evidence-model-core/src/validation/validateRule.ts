@@ -1,6 +1,5 @@
 import {
   type DomainModelDocument,
-  type StorySet,
   expectedStoryRejectionStatus,
   ownerContextOf,
   isContextEntity,
@@ -26,7 +25,7 @@ export const validateRules = (
   document: DomainModelDocument,
   index: ModelIndex,
   ctx: IssueContext,
-  sources: StorySet | undefined,
+  checkTargets = true,
 ): void => {
   const resolve = (id: string) => entityOf(index, id);
   const outgoing = (id: string) => index.outgoing.get(id) ?? [];
@@ -129,8 +128,8 @@ export const validateRules = (
     let callerInputs: Set<string> | undefined;
     for (const [index, example] of (rule.counterexamples ?? []).entries()) {
       const { storyId, atStepId, inputs } = example;
-      const target = sources && storyTarget(document, storyId, atStepId);
-      if (sources && !target) {
+      const target = checkTargets && storyTarget(document, storyId, atStepId);
+      if (checkTargets && !target) {
         const known = document.stories.some((story) => story.id === storyId);
         addIssue(
           ctx,

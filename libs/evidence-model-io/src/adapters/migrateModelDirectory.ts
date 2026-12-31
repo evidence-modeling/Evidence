@@ -6,7 +6,7 @@ import {
   MODEL_MANIFEST_PATH,
   parseModelSourceFiles,
   serializeDomainModel,
-  storyExecutionIndex,
+  selectStoryPlans,
   strictValidateDomainModel,
   type ModelSourceFile,
   type ModelSourceParseResult,
@@ -238,37 +238,23 @@ function compare(
   ] as const)
     if (!equalJsonData(before[key], after[key]))
       issues.push({ path: key, message: `Migration changed ${key}.` });
-  const originalIndex = storyExecutionIndex(before);
-  const migratedIndex = storyExecutionIndex(after);
-  for (const key of [
-    'businessStories',
-    'domainStories',
-    'issueStories',
-    'readStories',
-  ] as const) {
-    const byId = new Map(
-      originalIndex[key].map((story) => [story.id, story] as const),
-    );
-    for (const story of migratedIndex[key]) {
-      const original = byId.get(story.id);
-      if (
-        !original ||
-        !equalJsonData(
-          { ...original, sourceOrder: undefined },
-          { ...story, sourceOrder: undefined },
-        )
-      )
-        issues.push({
-          path: `${key}.${story.id}`,
-          message: 'Migration changed story semantics.',
-        });
-      byId.delete(story.id);
-    }
-    for (const id of byId.keys())
-      issues.push({ path: `${key}.${id}`, message: 'Migration lost a story.' });
+  const plans = new Map(
+    selectStoryPlans(before).map((plan) => [plan.storyId, plan]),
+  );
+  for (const plan of selectStoryPlans(after)) {
+    const original = plans.get(plan.storyId);
+    if (
+      !original ||
+      !equalJsonData(original.rows, plan.rows) ||
+      !equalJsonData(original.timeline, plan.timeline) ||
+      !equalJsonData(original.diagnostics, plan.diagnostics)
+    )
+      issues.push({
+        path: `stories.${plan.storyId}`,
+        message: 'Migration changed story semantics.',
+      });
   }
   if (issues.length) return issues;
-  // Lowering deliberately drops authored details such as explicit provenance.
   const originals = new Map(before.stories.map((story) => [story.id, story]));
   for (const story of after.stories) {
     if (!equalJsonData(originals.get(story.id), story))

@@ -6,12 +6,14 @@ import {
   executeBusinessStory,
   executeBusinessStorySync,
   executeSystemStorySceneSync,
+} from './businessStoryPlan.js';
+import {
   type BusinessStoryInstance,
   type BusinessStoryRejection,
   type BusinessStoryStepContext,
   type BusinessStoryStepResult,
   type BusinessStorySyncHandler,
-} from './businessStoryPlan.js';
+} from './executeStoryRows.js';
 
 const instance = (type: string, id: string): BusinessStoryInstance => ({
   id,

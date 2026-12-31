@@ -57,23 +57,20 @@ export interface StoryExecutionPlan {
   program(through?: string): Program;
 }
 
-/** A projection alias names only the declared return, not every visit to the provider. */
-export function storyExecutionRef(
-  plan: StoryExecutionPlan,
-  ref: string,
-): string {
-  if (plan.route !== 'graph' || !plan.source.composition) return ref;
-  const row = plan.rows.find((row) => row.alias === ref);
-  return row?.ref ?? ref;
-}
-
 export function storyTarget(
   model: DomainModelDocument,
   storyId: string,
   stepId: string,
 ): StoryExecutionRow | undefined {
   const plan = storyExecutionPlan(model, storyId);
-  if (!plan || plan.diagnostics.length) return;
+  return plan && storyPlanTarget(plan, stepId);
+}
+
+export function storyPlanTarget(
+  plan: StoryExecutionPlan,
+  stepId: string,
+): StoryExecutionRow | undefined {
+  if (plan.diagnostics.length) return;
   let found: StoryExecutionRow | undefined;
   for (const row of plan.rows) {
     if (

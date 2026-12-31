@@ -1,7 +1,6 @@
 import {
   DomainModelManifestSchema,
   DomainModelDocumentSyntaxSchema,
-  assertStoryExecutionLinks,
   EntityIdSchema,
   EntityKeySchema,
   createEmptyDomainModel,
@@ -18,13 +17,11 @@ import {
 } from '@evidence/schema';
 import { ZodError } from 'zod';
 import { migrateParticipantAccess } from './migrateParticipantAccess.js';
-import {
-  applyStorySources,
-  storyExecutionIndex,
-  StorySourceProjectionError,
-} from '../story/storySources.js';
+import { applyStorySources } from '../story/migrateStories.js';
+import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
+import { assertAuthoredStoryLinks } from '../story/operationFacts.js';
 import { applyStoryCatalog } from '../story/storyCatalog.js';
-import { copyStories } from '../story/lowerCatalog.js';
+import { copyStories } from '../story/copyStories.js';
 import {
   DomainModelDocumentSchema,
   strictValidateDomainModel,
@@ -216,7 +213,7 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
   const document = DomainModelDocumentSchema.parse(source);
   // JsonObjectSchema checks opaque samples without cloning them.
   document.stories = copyStories(document.stories);
-  assertStoryExecutionLinks(storyExecutionIndex(document).sources);
+  assertAuthoredStoryLinks(document);
   return document;
 }
 

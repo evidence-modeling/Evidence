@@ -10,6 +10,7 @@ import {
   resolveStructuralStoryTraces,
   structuralStoryFindings,
 } from '../trace/structuralWalkthrough.js';
+import { uniqueMatch } from '../trace/storyLocations.js';
 import type { FlowScenarioTrace, FlowStepTrace } from '../trace/types.js';
 import {
   buildFmCheckReport,
@@ -31,12 +32,7 @@ import {
   storyDocumentReferences,
 } from './storyDocument.js';
 import { projectStoryBusinessChanges } from './storyBusinessChanges.js';
-import { storyExecutionIndex } from './storySources.js';
-import type {
-  BusinessStoryProjection,
-  StoryBusinessChange,
-  StoryStateChangeObservation,
-} from './types.js';
+import type { BusinessStoryProjection, StoryBusinessChange } from './types.js';
 
 export interface StoryFlowAnalysis {
   readonly flowId: string;
@@ -53,16 +49,16 @@ export interface StoryFlowAnalysis {
 
 export function resolveModelStoryTraces(
   graph: DomainGraph,
+  rootId?: string,
 ): FlowScenarioTrace[] {
-  const flows = resolveStoryTraces(graph.document, undefined, graph);
-  const helpers = storyExecutionIndex(graph.document).generated;
-  if (!helpers.length)
-    return [...flows, ...resolveStructuralStoryTraces(graph)];
-  const generated = new Set(helpers);
-  return [
-    ...flows.filter(({ flowId }) => !generated.has(flowId)),
-    ...resolveStructuralStoryTraces(graph),
-  ];
+  const flows = resolveStoryTraces(graph.document, undefined, graph, rootId);
+  if (rootId !== undefined) {
+    if (flows.length || !rootId.startsWith('structural:')) return flows;
+    return resolveStructuralStoryTraces(graph).filter(
+      ({ flowId }) => flowId === rootId,
+    );
+  }
+  return [...flows, ...resolveStructuralStoryTraces(graph)];
 }
 
 export function buildStoryFindings(model: DomainModelDocument) {
@@ -86,7 +82,7 @@ export function createStoryFlowReviewer(
   readiness: readonly FlowReadinessInput[],
   includeReadiness = true,
 ) {
-  const byStory = new Map(readiness.map((item) => [item.storyId, item]));
+  const byStory = Map.groupBy(readiness, (item) => item.storyId);
   const stepGaps = indexAuthoredTraceGaps(graph, report);
   const dataGaps = Map.groupBy(
     buildKeyDataLedger(graph.document).decisionOwed,
@@ -96,21 +92,25 @@ export function createStoryFlowReviewer(
     if (flow.source === 'structural')
       return structuralStoryFindings(flow, graph, report, dataGaps);
 
-    const rehearsal = byStory.get(flow.flowId);
+    const rehearsal = uniqueMatch(byStory.get(flow.flowId));
     const compiled = includeReadiness ? rehearsal : undefined;
-    let observedByStepRef:
-      | Map<string, readonly StoryStateChangeObservation[]>
-      | undefined;
-    for (const { stepKey, stateChanges, status } of rehearsal?.steps ?? [])
-      if (stepKey && stateChanges?.length && status === 'compiled')
-        (observedByStepRef ??= new Map()).set(stepKey, stateChanges);
+    const results =
+      rehearsal &&
+      Map.groupBy(rehearsal.steps, (step) => step.stepKey ?? step.stepSequence);
     const gapSlots: FlowGapSlot[] = [];
     const steps = flow.steps.map((step) => {
-      const result = compiled?.steps[step.sequence - 1];
+      const exact = uniqueMatch(results?.get(step.ref));
+      // Legacy unkeyed readiness only describes the source's own steps.
+      const result =
+        compiled &&
+        (exact ??
+          (step.ref === `${flow.flowId}#${step.stepId}`
+            ? uniqueMatch(results?.get(step.sequence))
+            : undefined));
       const businessChanges = projectStoryBusinessChanges(
         graph,
         step.ref,
-        observedByStepRef?.get(step.ref),
+        exact?.status === 'compiled' ? exact.stateChanges : undefined,
       );
       const gaps = stepGaps(step.entityId);
       for (const gap of gaps)
@@ -224,8 +224,7 @@ export function analyzeStoryFlows(
     graph,
     findings,
     readiness,
-    storyExecutionIndex(model).issueStories.length > 0 &&
-      findings.strictlyValid,
+    findings.strictlyValid,
   );
   return flows.map((flow) => {
     const { prefixProgress, gapSlots, steps } = review(flow);

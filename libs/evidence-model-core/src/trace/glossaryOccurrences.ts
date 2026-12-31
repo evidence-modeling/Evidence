@@ -22,7 +22,9 @@ import {
   semanticTermsOf,
 } from '../model/semanticResult.js';
 import { indexCounterexamples } from '../story/counterexampleIndex.js';
-import { storyExecutionIndex } from '../story/storySources.js';
+import { queryPrograms } from '../story/operationFacts.js';
+import { selectStoryPlans } from '../story/selectStoryPlans.js';
+import { storyReplaySource } from './storyResolver.js';
 import { digestOf } from '../validation/modelDigest.js';
 import { storyEntityOccurrences, storyStepLocation } from './storyLocations.js';
 import type { FlowScenarioTrace, StoryStepLocation } from './types.js';
@@ -143,8 +145,7 @@ export interface WorkspaceSearchRecords {
 export function createWorkspaceSearchRecords(
   graph: DomainGraph,
   flows: readonly FlowScenarioTrace[],
-  readStories: readonly ReadStoryAST[] = storyExecutionIndex(graph.document)
-    .readStories,
+  readStories: readonly ReadStoryAST[] = queryPrograms(graph.document),
 ): WorkspaceSearchRecords {
   const terms = semanticTermsOf(graph);
   const occurrences = new Map<
@@ -163,10 +164,7 @@ export function createWorkspaceSearchRecords(
   let titles: Map<string, string> | undefined;
   const storyTitle = (id: string) =>
     (titles ??= new Map(
-      storyExecutionIndex(graph.document).issueStories.map(({ id, title }) => [
-        id,
-        title,
-      ]),
+      graph.document.stories.map(({ id, title }) => [id, title]),
     )).get(id);
   let projection: GlossaryProjection | undefined;
   let stories: GlossaryStoryIndex | undefined;
@@ -231,9 +229,15 @@ function buildGlossaryOccurrences(
     modelDigest: digestOf(graph.document),
   };
   const declared = new Map(
-    storyExecutionIndex(graph.document).issueStories.map((story) => [
+    graph.document.stories.map((story) => [
       story.id,
-      new Map(story.steps.map((step) => [step.id, step.values])),
+      new Map(
+        story.scenes.flatMap(({ steps }) =>
+          steps.flatMap((step) =>
+            'values' in step ? [[step.id, step.values] as const] : [],
+          ),
+        ),
+      ),
     ]),
   );
   const examplesAt = indexCounterexamples(graph);
@@ -320,7 +324,9 @@ function buildGlossaryOccurrences(
         append(byEntity, entityId, occurrence);
         add(termKey(objectRef(entityId)), occurrence, captions, original);
       }
-      const actual = declared.get(step.storyId)?.get(step.stepId);
+      const actual =
+        storyReplaySource(step)?.values ??
+        declared.get(step.storyId)?.get(step.stepId);
       const rulesSeen = new Set<string>();
       for (const attribute of entity.attributes ?? []) {
         const name = attribute.name;
@@ -381,42 +387,79 @@ function buildGlossaryOccurrences(
       }
     }
   }
-  for (const readStory of readStories) {
-    for (const step of readStory.steps) {
-      const entity = terms.entity(step.targetEntityRef);
-      if (!entity) continue;
-      const occurrence: GlossaryOccurrence = {
-        ...storyStepLocation(snapshot, readStory.id, {
-          storyId: readStory.id,
-          stepId: step.id,
-          ref: canonicalStepRef(readStory.id, step.id),
-          origin: 'read',
-        }),
-        entityId: entity.id,
-        read: true,
-        evidenceKind: 'read-only',
-        flowTitle: readStory.title,
-        ordinal: step.sequence,
-        entityLabel: entity.label,
-      };
-      const captions = lowerTerms([
-        occurrence.stepKey,
-        `第 ${step.sequence} 步 ${entity.label}`,
-        readStory.id,
-        readStory.title,
-        readStory.description,
-        step.halRel,
-        step.sourceStepRef,
-        ...entityTerms(terms.entity(step.actorRef)),
-      ]);
-      append(byEntity, entity.id, occurrence);
-      add(termKey(objectRef(entity.id)), occurrence, captions);
-      const receiptTerms =
-        receiptSearchTerms.get(entity.id) ?? new Set<string>();
-      for (const caption of captions) receiptTerms.add(caption);
-      receiptSearchTerms.set(entity.id, receiptTerms);
+  const plans = readStories.length ? selectStoryPlans(graph.document) : [];
+  const readsBySource = new Map<
+    string,
+    { story: ReadStoryAST; step: ReadStoryAST['steps'][number] }
+  >();
+  for (const story of readStories)
+    for (const step of story.steps)
+      readsBySource.set(canonicalStepRef(story.id, step.id), { story, step });
+  function addRead(
+    readStory: ReadStoryAST,
+    step: ReadStoryAST['steps'][number],
+    flowId: string,
+    flowTitle: string,
+    ordinal: number,
+    ref: string,
+    alias?: string,
+  ) {
+    const entity = terms.entity(step.targetEntityRef);
+    if (!entity) return;
+    const occurrence: GlossaryOccurrence = {
+      ...storyStepLocation(snapshot, flowId, {
+        storyId: readStory.id,
+        stepId: step.id,
+        ref,
+        alias,
+        origin: 'read',
+      }),
+      entityId: entity.id,
+      read: true,
+      evidenceKind: 'read-only',
+      flowTitle,
+      ordinal,
+      entityLabel: entity.label,
+    };
+    const captions = lowerTerms([
+      occurrence.stepKey,
+      `第 ${ordinal} 步 ${entity.label}`,
+      flowId,
+      flowTitle,
+      readStory.id,
+      readStory.title,
+      readStory.description,
+      step.halRel,
+      step.sourceStepRef,
+      ...entityTerms(terms.entity(step.actorRef)),
+    ]);
+    append(byEntity, entity.id, occurrence);
+    add(termKey(objectRef(entity.id)), occurrence, captions);
+    const receiptTerms = receiptSearchTerms.get(entity.id) ?? new Set<string>();
+    for (const caption of captions) receiptTerms.add(caption);
+    receiptSearchTerms.set(entity.id, receiptTerms);
+  }
+  for (const plan of plans) {
+    for (const [position, row] of plan.rows.entries()) {
+      if (row.action.action !== 'read') continue;
+      const read = readsBySource.get(canonicalStepRef(row.storyId, row.stepId));
+      if (read)
+        addRead(
+          read.story,
+          read.step,
+          plan.storyId,
+          plan.title,
+          position + 1,
+          row.ref,
+          row.alias,
+        );
     }
   }
+  // The glossary also accepts detached, explicitly supplied read definitions.
+  const known = new Set(plans.map((plan) => plan.storyId));
+  for (const [key, { story, step }] of readsBySource)
+    if (!known.has(story.id))
+      addRead(story, step, story.id, story.title, step.sequence, key);
   return {
     byEntity,
     byTerm,

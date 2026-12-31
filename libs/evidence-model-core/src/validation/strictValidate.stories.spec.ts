@@ -13,7 +13,7 @@ import {
   type ReadStoryAST,
   type ReadStoryStep,
 } from '@evidence/schema';
-import { migrateExecutionStories } from '../story/storySources.js';
+import { migrateExecutionStories } from '../story/migrateStories.js';
 import { issueScene } from '../testing/modelFixture.js';
 import { dedupeIssues } from './errors.js';
 import { mapZodIssues } from './mapZodIssues.js';

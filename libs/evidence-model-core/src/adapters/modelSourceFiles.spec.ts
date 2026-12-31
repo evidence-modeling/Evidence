@@ -6,15 +6,15 @@ import {
   MODEL_NON_SOURCE_TREES,
   applyStorySources,
   authoredStories,
-  storyExecutionIndex,
+  issuanceFacts,
   modelSourcePaths,
   parseModelSourceFiles,
   parseSourceDocument,
   serializeDomainModel,
-  storySources,
   stringifyModelJson,
 } from '../index.js';
 import {
+  storySources,
   createPaymentSource,
   createPaymentStory,
   issueScene,
@@ -50,7 +50,7 @@ describe('bundled model sources', () => {
   it('compiles the payment story from source and refuses a second authority', () => {
     const loaded = parseSourceDocument(source);
     expect(loaded.stories).toEqual(source.stories);
-    expect(storyExecutionIndex(loaded).issueStories[0]?.id).toBe('payment');
+    expect(issuanceFacts(loaded)[0]?.id).toBe('payment');
     for (const key of [
       'businessStories',
       'domainStories',
@@ -320,7 +320,7 @@ describe('parseModelSourceFiles', () => {
     const parsed = parseModelSourceFiles(files);
     expect(parsed.issues).toEqual([]);
     expect(storySources(parsed.document)).toEqual(sources);
-    expect(storyExecutionIndex(parsed.document).issueStories[0]).toMatchObject({
+    expect(issuanceFacts(parsed.document)[0]).toMatchObject({
       type: 'story',
       id: 'payment',
       steps: [

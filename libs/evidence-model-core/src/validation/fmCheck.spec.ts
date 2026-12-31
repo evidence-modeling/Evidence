@@ -1,4 +1,5 @@
 import { createProcurementModel } from '../testing/modelFixture.js';
+import { createCatalogModel } from '../testing/aggregateFixture.js';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -90,6 +91,38 @@ const check = async (
 };
 
 describe('buildFmCheckReport', () => {
+  it('counts authored operations once, not prose or repeated calls', () => {
+    const model = createCatalogModel();
+    model.stories.push({
+      type: 'story',
+      id: 'editions',
+      title: '分两版出版',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '出版',
+          steps: [
+            { kind: 'narrative', id: 'intro', text: '两版分别出版。' },
+            {
+              kind: 'reference',
+              id: 'first',
+              storyRef: 'publish',
+              bindings: {},
+            },
+            {
+              kind: 'reference',
+              id: 'second',
+              storyRef: 'publish',
+              bindings: {},
+            },
+          ],
+        },
+      ],
+    });
+    expect(buildFmCheckReport({ model }).report.testExampleCount).toBe(3);
+  });
+
   it('reports consistency only when no scope is asked for', async () => {
     const { report } = await check('valid-traceable-subscription');
 

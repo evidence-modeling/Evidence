@@ -5,7 +5,7 @@ import {
   type StoryContent,
 } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
-import { flattenReferences } from './flattenReferences.js';
+import { flattenReferences } from '../testing/flattenReferences.js';
 
 const actorRef = '00000000-0000-4000-8000-000000000001';
 const pay: OperationStep = {

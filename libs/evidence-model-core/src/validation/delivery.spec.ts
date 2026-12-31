@@ -133,6 +133,7 @@ it('accepts repeated templates and rejects another occurrence of the same reques
     expect.objectContaining({
       code: 'businessStory.invalid',
       objectId: 'deliver',
+      path: 'stories[3].scenes[2].steps[0].bindings',
     }),
   );
   bindings.right = 'input.a';

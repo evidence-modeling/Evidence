@@ -1,219 +1,174 @@
 import {
   expectedStoryRejectionStatus,
-  AggregateStorySchema,
-  DomainStoryASTSchema,
-  ReadStorySchema,
-  storyExecutionLinkIssues,
   isContractContext,
   isPartyRole,
   isPreContractContext,
   isStoryNavigationRead,
-  storyDependencyOutputs,
-  type ContextEntityAST,
+  resolveOperationSemantics,
   type DomainModelDocument,
-  type StorySet,
+  type Story,
 } from '@evidence/schema';
-import {
-  rootedAggregateRefs,
-  type DomainHierarchy,
-} from '../queries/domainHierarchy.js';
+import type { DomainValidationGraph } from './validateDomainStory.js';
+import { operationDependencies } from '../story/operationFacts.js';
+import type { StoryExecutionPlan } from '../story/executionPlan.js';
 import { signingContextsOf } from './validateRelationship.js';
 import type { ValidationCode } from './errors.js';
 import {
   addIssue,
   entityOf,
+  type InlineScope,
   type IssueContext,
   type ModelIndex,
   type Path,
 } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
-import { validateDelivery } from './validateDelivery.js';
 import { resolveParticipantAccess } from '../model/participantAccess.js';
-import type { StoryExecutionIndex } from '../story/storySources.js';
 
-type SystemStory = StorySet['domainStories' | 'fulfillmentStories'][number];
-type SystemStep = SystemStory['steps'][number];
-type Report = (path: Path, message: string, code?: ValidationCode) => void;
-
-export type SourceIndex = ReadonlyMap<string, SystemStory>;
-
-export function indexSystemStorySources(sources: StorySet): SourceIndex {
-  const byId = new Map<string, SystemStory>();
-  for (const story of sources.domainStories) byId.set(story.id, story);
-  for (const story of sources.fulfillmentStories) byId.set(story.id, story);
-  return byId;
-}
-
-function stepEntity(step: SystemStep): string {
-  return 'entityRef' in step ? step.entityRef : step.evidenceRef;
+/** Link checks run on calls too. Only an issuance's own lineage validator can
+ * distinguish an unfinished sample from a future, rejected or expired fact. */
+function linkCode(
+  story: Story,
+  path: Path,
+  index: ModelIndex,
+): ValidationCode | undefined {
+  const step =
+    path[2] === 'scenes'
+      ? story.scenes[Number(path[3])]?.steps[Number(path[5])]
+      : undefined;
+  if (step?.kind === 'reference' || path[2] === 'composition')
+    return 'businessStory.invalid';
+  if (step?.kind === 'operation') {
+    if (entityOf(index, step.objectRef)?.category === 'participant')
+      return 'domainStory.invalid';
+    if (
+      step.operation.action === 'create' &&
+      (path[6] === 'basedOn' || path[6] === 'pathParameters')
+    )
+      return;
+  }
+  return 'story.shape';
 }
 
 export function validateStorySources(
   document: DomainModelDocument,
-  execution: StoryExecutionIndex,
-  systems: SourceIndex,
+  plans: readonly StoryExecutionPlan[],
+  scopes: ReadonlyMap<string, InlineScope>,
+  links: readonly { path: Path; message: string }[],
   index: ModelIndex,
-  hierarchyOf: (context: ContextEntityAST) => DomainHierarchy,
+  { rooted }: DomainValidationGraph,
   ctx: IssueContext,
 ): void {
-  const { sources, domainStories, businessStories, issueStories, readStories } =
-    execution;
-  // Syntax on the authored scenes alone cannot check execution-only invariants
-  // such as duplicate issuance sequence numbers and storytelling anchors.
-  for (const [group, stories, schema, code] of [
-    ['issueStories', issueStories, DomainStoryASTSchema, 'story.shape'],
-    [
-      'aggregateStories',
-      domainStories,
-      AggregateStorySchema,
-      'domainStory.invalid',
-    ],
-    ['readStories', readStories, ReadStorySchema, 'readStory.invalid'],
-  ] as const) {
-    for (const [i, story] of stories.entries()) {
-      const parsed = schema.safeParse(story);
-      if (parsed.success) continue;
-      for (const issue of parsed.error.issues) {
-        const path = issue.path.filter((part) => typeof part !== 'symbol');
-        if (issue.code === 'unrecognized_keys') {
-          for (const key of issue.keys)
-            addIssue(
-              ctx,
-              code,
-              [group, i, ...path, key],
-              issue.message,
-              story.id,
-            );
-        } else
-          addIssue(ctx, code, [group, i, ...path], issue.message, story.id);
-      }
-    }
+  for (const { path, message } of links) {
+    const story = document.stories[Number(path[1])]!;
+    const code = linkCode(story, path, index);
+    if (code) addIssue(ctx, code, path, message, story.id);
   }
-  for (const [i, business] of businessStories.entries()) {
-    const path = ['businessStories', i];
-    for (const [name, ref] of Object.entries(business.inputs))
-      if (!isStoryInputResource(entityOf(index, ref)))
-        addIssue(
-          ctx,
-          'businessStory.invalid',
-          [...path, 'inputs', name],
-          `Unknown resource or evidence '${ref}'.`,
-          business.id,
-        );
-  }
-  const aggregateIds = new Set(domainStories.map(({ id }) => id));
-  for (const { path, message } of storyExecutionLinkIssues(sources)) {
-    const [collection, i, group, , field] = path;
-    if (
-      typeof i !== 'number' ||
-      (collection !== 'domainStories' &&
-        collection !== 'businessStories' &&
-        collection !== 'fulfillmentStories')
-    )
-      continue;
-    // The expanded lineage validator distinguishes unresolved draft samples
-    // (warnings) from references to future or rejected steps (errors).
-    if (
-      collection === 'fulfillmentStories' &&
-      group === 'steps' &&
-      (field === 'basedOn' || field === 'pathParameters')
-    )
-      continue;
-    const code =
-      collection === 'businessStories'
-        ? 'businessStory.invalid'
-        : collection === 'domainStories'
-          ? 'domainStory.invalid'
-          : 'story.shape';
-    addIssue(ctx, code, path, message, sources[collection][i]!.id);
-  }
-  validateDelivery(document, sources, index, ctx);
-  const hasDenials =
-    sources.domainStories.some(({ steps }) =>
-      steps.some(({ deniedActorRefs }) => deniedActorRefs?.length),
-    ) ||
-    sources.fulfillmentStories.some(({ steps }) =>
-      steps.some(({ deniedActorRefs }) => deniedActorRefs?.length),
-    );
+  const hasDenials = document.stories.some(({ scenes }) =>
+    scenes.some(({ steps }) =>
+      steps.some(
+        (step) => step.kind === 'operation' && step.deniedActorRefs?.length,
+      ),
+    ),
+  );
   let signsByContract: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   const permissions = new Map<
     string,
     {
       allowed: Set<string>;
-      denied: Map<string, { report: Report; path: Path }>;
+      denied: Map<string, { storyId: string; path: Path }>;
     }
   >();
-  for (const collection of ['domainStories', 'fulfillmentStories'] as const) {
-    for (const [i, story] of sources[collection].entries()) {
-      const report: Report = (path, message, code) =>
+  for (const [i, plan] of plans.entries()) {
+    const story = plan.source;
+    let contractOperation = false;
+    const local = new Map<string, string>();
+    for (const [name, ref] of Object.entries(story.inputs)) {
+      local.set(`input.${name}`, ref);
+      if (plan.composite && !isStoryInputResource(entityOf(index, ref)))
         addIssue(
           ctx,
-          code ??
-            (collection === 'domainStories'
-              ? 'domainStory.invalid'
-              : 'story.reference'),
-          [collection, i, ...path],
-          message,
+          'businessStory.invalid',
+          ['stories', i, 'inputs', name],
+          `Unknown resource or evidence '${ref}'.`,
           story.id,
         );
-      const context = entityOf(index, story.contextRef);
-      const indexedDomain =
-        story.type === 'domain_story' && !aggregateIds.has(story.id);
-      const domainHierarchy =
-        indexedDomain &&
-        context?.category === 'context' &&
-        context.kind === 'domain'
-          ? hierarchyOf(context)
-          : undefined;
-      const hierarchy = domainHierarchy?.roots.some(
-        ({ id }) => indexedDomain && id === story.rootEntityRef,
-      )
-        ? rootedAggregateRefs(domainHierarchy)
+    }
+    for (const fixture of story.fixtures ?? [])
+      local.set(fixture.id, fixture.workObjectRef);
+    const inherited =
+      story.prerequisites?.length || story.forkedFrom
+        ? operationDependencies(document, story.id)
         : undefined;
-      if (indexedDomain && !hierarchy)
-        report(['rootEntityRef'], 'Expected a root in this domain context.');
-      if (
-        story.type === 'fulfillment_story' &&
-        !isContractContext(context) &&
-        !isPreContractContext(context)
-      )
-        report(['contextRef'], 'Expected a Contract or Pre-contract Context.');
-
-      const inherited =
-        story.prerequisites?.length ||
-        (story.type === 'fulfillment_story' && story.forkedFrom)
-          ? storyDependencyOutputs(story, systems)
-          : undefined;
-      const local = new Map<string, string>();
-      for (const [name, ref] of Object.entries(story.inputs))
-        local.set(`input.${name}`, ref);
-      if (story.type === 'fulfillment_story')
-        for (const fixture of story.fixtures ?? [])
-          local.set(fixture.id, fixture.workObjectRef);
-      const ownPrefix = `${story.id}#`;
-      const resolve = (ref: string) => {
-        if (ref.startsWith(ownPrefix))
-          return local.get(ref.slice(ownPrefix.length));
-        return local.get(ref) ?? inherited?.get(ref)?.type;
-      };
-      for (const [j, step] of story.steps.entries()) {
-        const at = (...path: Path): Path => ['steps', j, ...path];
-        const resourceRef = stepEntity(step);
-        const resource = entityOf(index, resourceRef);
-        const resourceIsInRoot =
-          indexedDomain &&
-          hierarchy?.get(resourceRef)?.rootRef === story.rootEntityRef;
-        if (indexedDomain && hierarchy && !resourceIsInRoot)
-          report(at('entityRef'), 'Expected a participant in this aggregate.');
+    const ownPrefix = `${story.id}#`;
+    const resolve = (ref: string) => {
+      if (ref.startsWith(ownPrefix))
+        return local.get(ref.slice(ownPrefix.length));
+      return local.get(ref) ?? inherited?.get(ref)?.type;
+    };
+    // A composite can address earlier calls, not just its own local operations.
+    // Match the operation by source identity and consume its resolved references.
+    const inline = scopes.get(story.id);
+    if (inline)
+      for (const row of inline.outputs.values())
+        local.set(row.ref, row.entityRef);
+    for (const [j, scene] of story.scenes.entries()) {
+      for (const [k, step] of scene.steps.entries()) {
+        if (step.kind !== 'operation') continue;
+        const at = (...path: Path): Path => [
+          'stories',
+          i,
+          'scenes',
+          j,
+          'steps',
+          k,
+          ...path,
+        ];
+        const resourceRef = step.objectRef;
+        const resource = entityOf(index, resourceRef)!;
+        const operation = resolveOperationSemantics(resource, step.operation);
+        const query = 'scope' in step;
+        const participant = resource.category === 'participant';
+        const report = (path: Path, message: string, code?: ValidationCode) =>
+          addIssue(
+            ctx,
+            code ?? (participant ? 'domainStory.invalid' : 'story.reference'),
+            path,
+            message,
+            story.id,
+          );
+        const contextRef =
+          step.contextRef ??
+          story.contextRef ??
+          ('contextRef' in resource ? resource.contextRef : undefined);
+        const context = entityOf(index, contextRef);
         const actor = entityOf(index, step.actorRef);
-        const query = step.operation === 'read' || step.operation === 'list';
+        if (isContractContext(context)) contractOperation = true;
+        const row = inline?.local.get(step.id);
         const denied = step.deniedActorRefs ?? [];
-        if (query && story.type === 'fulfillment_story') {
-          const anchor =
-            step.operation === 'read' ? step.targetRef : step.parentRef;
+        if (operation === 'issue') {
+          if (step.actorSlot !== undefined)
+            report(
+              at('actorSlot'),
+              'Evidence issuance cannot select a resource owner slot.',
+              'story.shape',
+            );
+          if ('parentRef' in step && step.parentRef !== undefined)
+            report(
+              at('parentRef'),
+              'Use basedOn or uses to identify the basis of an issuance.',
+              'story.shape',
+            );
+        }
+        if (query && !participant) {
+          if (!isContractContext(context) && !isPreContractContext(context))
+            report(
+              at('contextRef'),
+              'Expected a Contract or Pre-contract Context.',
+            );
+          const anchor = operation === 'read' ? step.targetRef : step.parentRef;
           let linkedContract = false;
           if (
-            resource?.category === 'evidence' &&
+            resource.category === 'evidence' &&
             resource.kind === 'contract' &&
             anchor !== undefined &&
             isPreContractContext(context)
@@ -236,11 +191,11 @@ export function validateStorySources(
               signsByContract.get(resource.id)?.has(context.id) === true;
           }
           if (
-            resource?.category !== 'evidence' ||
-            (resource.contextRef !== story.contextRef && !linkedContract)
+            resource.category !== 'evidence' ||
+            (resource.contextRef !== contextRef && !linkedContract)
           )
             report(
-              at('evidenceRef'),
+              at('objectRef'),
               'Expected evidence owned by this context or a contract linked through its signing channel.',
             );
           const contract = isContractContext(context)
@@ -248,7 +203,7 @@ export function validateStorySources(
             : undefined;
           if (
             !isPartyRole(actor) ||
-            actor.contextRef !== story.contextRef ||
+            actor.contextRef !== contextRef ||
             (contract?.category === 'evidence' &&
               !contract.roleRefs?.includes(actor.id))
           )
@@ -256,7 +211,7 @@ export function validateStorySources(
               at('actorRef'),
               'Expected a party role authorized to read in this context.',
             );
-        } else if (query && indexedDomain && !isPartyRole(actor)) {
+        } else if (query && !isPartyRole(actor)) {
           report(
             at('actorRef'),
             'Expected a party role for this domain query.',
@@ -264,7 +219,7 @@ export function validateStorySources(
         }
         const entitlementType =
           query && step.entitlementRef
-            ? resolve(step.entitlementRef)
+            ? resolve(row?.entitlementRef ?? step.entitlementRef)
             : undefined;
         if (query && step.entitlementRef) {
           const entitlement = entityOf(index, entitlementType);
@@ -280,12 +235,13 @@ export function validateStorySources(
         }
         if (
           query &&
-          resource?.category === 'participant' &&
+          participant &&
+          (operation === 'read' || operation === 'list') &&
           expectedStoryRejectionStatus(step) !== 403
         ) {
           const grant = resolveParticipantAccess(
             resource,
-            step.operation,
+            operation,
             step.actorRef,
             entitlementType,
           );
@@ -295,23 +251,26 @@ export function validateStorySources(
               'This operation, caller, scope and entitlement must match one access declaration.',
             );
         }
-        if (step.operation === 'read') {
-          if (step.targetRef !== undefined) {
-            const target = resolve(step.targetRef);
-            if (
-              target === undefined ||
-              (!isStoryNavigationRead(step) && target !== resourceRef)
-            )
-              report(
-                at('targetRef'),
-                `Expected an earlier single resource for '${step.targetRef}'.`,
-              );
-          }
+        if (query && operation === 'read' && step.targetRef !== undefined) {
+          const target = resolve(row?.targetRef ?? step.targetRef);
+          if (
+            target === undefined ||
+            (!isStoryNavigationRead({
+              operation,
+              halRel: step.halRel,
+              readKind: step.readKind,
+            }) &&
+              target !== resourceRef)
+          )
+            report(
+              at('targetRef'),
+              `Expected an earlier single resource for '${step.targetRef}'.`,
+            );
         }
         let parentType: string | undefined;
-        if (step.operation === 'list') {
+        if (query && operation === 'list') {
           if (step.parentRef !== undefined)
-            parentType = resolve(step.parentRef);
+            parentType = resolve(row?.parentRef ?? step.parentRef);
           if (step.parentRef !== undefined && parentType === undefined)
             report(
               at('parentRef'),
@@ -322,16 +281,16 @@ export function validateStorySources(
             step.readKind === 'contextual_collection' &&
             (step.halRel !== undefined || !!story.prerequisites?.length);
           if (
-            resourceIsInRoot &&
+            participant &&
             !contextualNavigation &&
-            parentType !== hierarchy?.get(resourceRef)?.parentRef
+            parentType !== rooted.get(resourceRef)?.parentRef
           )
             report(
               at('parentRef'),
               'Expected the collection parent from this aggregate.',
             );
           if (
-            story.type === 'fulfillment_story' &&
+            !participant &&
             parentType !== undefined &&
             parentType !== resourceRef &&
             !(
@@ -352,42 +311,29 @@ export function validateStorySources(
                   edge.targetRef === resourceRef &&
                   (edge.kind === 'references' || edge.kind === 'signs'),
               )
-          ) {
+          )
             report(
               at('parentRef'),
               'Expected a resource related to this evidence collection.',
             );
-          }
         }
-        if (story.type === 'fulfillment_story' && step.operation === 'issue') {
+        if (operation === 'issue' && 'uses' in step) {
           for (const [name, ref] of Object.entries(step.uses ?? {}))
-            if (resolve(ref) === undefined)
+            if (resolve(row?.uses[name] ?? ref) === undefined)
               report(
                 at('uses', name),
                 `Expected an earlier single resource at '${ref}'.`,
               );
         }
         const rejects = expectedStoryRejectionStatus(step) !== undefined;
-        if (
-          !rejects &&
-          step.operation !== 'list' &&
-          step.operation !== 'delete'
-        )
+        if (!rejects && operation !== 'list' && operation !== 'delete')
           local.set(step.id, resourceRef);
-
-        if (
-          !hasDenials ||
-          ('actorSlot' in step && step.actorSlot === 'foreign')
-        )
-          continue;
-        if (
-          resource?.category === 'participant' &&
-          step.operation !== 'issue'
-        ) {
-          for (const [k, role] of denied.entries()) {
+        if (!hasDenials || step.actorSlot === 'foreign') continue;
+        if (participant && operation !== 'issue') {
+          for (const [n, role] of denied.entries()) {
             const grant = resolveParticipantAccess(
               resource,
-              step.operation,
+              operation,
               role,
               entitlementType,
             );
@@ -399,16 +345,16 @@ export function validateStorySources(
                 !grant.condition)
             )
               report(
-                at('deniedActorRefs', k),
+                at('deniedActorRefs', n),
                 `Role '${role}' has unconditional access to this operation and scope.`,
                 'story.permissionConflict',
               );
           }
         }
         const key = JSON.stringify([
-          story.contextRef,
+          contextRef,
           resourceRef,
-          step.operation,
+          operation,
           query ? step.scope : undefined,
           parentType,
           entitlementType,
@@ -419,21 +365,31 @@ export function validateStorySources(
           permissions.set(key, permission);
         }
         if (!rejects) permission.allowed.add(step.actorRef);
-        for (const [k, role] of denied.entries())
+        for (const [n, role] of denied.entries())
           if (role !== step.actorRef && !permission.denied.has(role))
             permission.denied.set(role, {
-              report,
-              path: at('deniedActorRefs', k),
+              storyId: story.id,
+              path: at('deniedActorRefs', n),
             });
       }
     }
+    if (story.forkedFrom && !contractOperation)
+      addIssue(
+        ctx,
+        'story.fork',
+        ['stories', i, 'forkedFrom'],
+        'A breach branch requires a local operation in a Contract Context.',
+        story.id,
+      );
   }
   for (const { allowed, denied } of permissions.values())
-    for (const [role, { report, path }] of denied)
+    for (const [role, { storyId, path }] of denied)
       if (allowed.has(role))
-        report(
+        addIssue(
+          ctx,
+          'story.permissionConflict',
           path,
           `Conflicting permission: role '${role}' is both allowed and denied for this operation and scope.`,
-          'story.permissionConflict',
+          storyId,
         );
 }

@@ -1,6 +1,6 @@
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
 
-import { storyExecutionIndex } from '../story/storySources.js';
+import { issuanceFacts } from '../story/operationFacts.js';
 import { upsertStoryComposition } from '../story/storySourceBusiness.js';
 import {
   createCatalogModel,
@@ -29,7 +29,7 @@ describe('diffDomainModels', () => {
     const base = clone();
     base.stories.push(createPaymentSource());
     const target = structuredClone(base);
-    expect(storyExecutionIndex(target).issueStories[0]!.id).toBe('payment');
+    expect(issuanceFacts(target)[0]!.id).toBe('payment');
     expect(diffDomainModels(base, target).stories).toMatchObject([
       { id: 'payment', changeType: 'unchanged', changedStepIds: [] },
     ]);

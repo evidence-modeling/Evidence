@@ -4,8 +4,8 @@ import {
   indexOperations,
   applyOverrides,
   type Scope,
-} from './referenceScope.js';
-import { StorySourceProjectionError } from './storySourceProjectionError.js';
+} from '../story/referenceScope.js';
+import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
 
 type Reference = Extract<StoryContent, { kind: 'reference' }>;
 interface Call {

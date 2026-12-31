@@ -8,10 +8,11 @@ import {
 import {
   storyReferenceOrigin,
   type ResolvedStoryLineage,
+  type ResolvedStoryFixture,
   type ResolvedStoryStep,
 } from '../trace/storyResolver.js';
 import { storyStepInstanceId } from '../trace/storyStepInstanceId.js';
-import type { BusinessStoryInstance } from './businessStoryPlan.js';
+import type { BusinessStoryInstance } from './executeStoryRows.js';
 import type { IssueFacts } from './issueFacts.js';
 import {
   executionRow,
@@ -33,12 +34,18 @@ export interface PlannedIssue {
   instanceId?: string;
 }
 
+interface ProgramFixture extends ResolvedStoryFixture {
+  sceneId: string;
+  sourceRef: string;
+}
+
 export interface Program {
   inputs: Record<string, BusinessStoryInstance & { parentId?: string }>;
   declarations: Record<string, string>;
   rows: readonly OperationRow[];
   issues: ReadonlyMap<string, PlannedIssue>;
   simulatedSeeds: ReadonlySet<string>;
+  fixtures: readonly ProgramFixture[];
 }
 
 export function materializeStoryProgram(
@@ -52,6 +59,7 @@ export function materializeStoryProgram(
 ): Program {
   const issues = new Map<string, PlannedIssue>();
   const simulatedSeeds = new Set<string>();
+  const fixtures: ProgramFixture[] = [];
   const inputs: Record<string, BusinessStoryInstance & { parentId?: string }> =
     {};
   const entities = index.nodes;
@@ -147,6 +155,13 @@ export function materializeStoryProgram(
           `缺少领域前提 '${parent}'。`,
         );
       fixtureIds.set(fixture.ref, id);
+      fixtures.push({
+        ...fixture,
+        sceneId,
+        sourceRef: fixture.ref,
+        ref: `input.${name}`,
+        dependsOn: fixture.dependsOn.map((key) => refs.get(key)!),
+      });
       refs.set(fixture.ref, `input.${name}`);
       types.set(`input.${name}`, fixture.workObjectRef);
       declarations[name] = fixture.workObjectRef;
@@ -213,9 +228,8 @@ export function materializeStoryProgram(
           ('evidenceRef' in step ? step.evidenceRef : step.entityRef),
       );
     }
-    const local = (ref: string) =>
-      refs.get(ref) ??
-      (Object.hasOwn(declarations, ref) ? `input.${ref}` : ref);
+    // Bare names refer to local outputs, never to an input with the same name.
+    const local = (ref: string) => refs.get(ref) ?? ref;
     const convert = (step: ResolvedStoryStep): Operation => {
       const id = refs.get(step.ref)!;
       const authored = operations.find(
@@ -343,7 +357,24 @@ export function materializeStoryProgram(
       // Expand a provider's lineage before truncating; a suffix cannot contribute outputs.
     }
     const issuesHere = steps.some((step) => step.operation === 'issue');
-    const sources = new Map<string, OperationRow | null>();
+    const sources = new Map<string, string | null>();
+    function offer(
+      provider: string,
+      key: string,
+      alias: string | undefined,
+      sourceRef: string,
+      ref: string,
+    ) {
+      const name = sourceRef.slice(sourceRef.indexOf('#') + 1);
+      if (sourceRef.startsWith(provider + '#')) {
+        sources.set(key + '#' + name, ref);
+        if (story.prerequisites?.length === 1) sources.set(name, ref);
+      } else if (!alias && !sourceRef.includes('/')) {
+        // An alias creates a private subtree. Only unaliased ancestors
+        // publish qualified outputs to this query, never bare step IDs.
+        sources.set(sourceRef, sources.has(sourceRef) ? null : ref);
+      }
+    }
     if (!issuesHere && story.prerequisites?.length) {
       if (providers.has(story.id))
         fail('prerequisite_cycle', 'Cyclic prerequisite ' + story.id);
@@ -361,26 +392,62 @@ export function materializeStoryProgram(
             'Missing prerequisite inputs: ' + provider.id,
           );
         const nested = operationCalls(model, index, provider).calls;
+        const prefix = source === story ? key : id + '.' + key;
+        if (
+          provider.composition &&
+          !prerequisite.stepId &&
+          steps.every(
+            (step) => step.operation === 'read' || step.operation === 'list',
+          )
+        ) {
+          // A composition can establish query context, but cannot expose a
+          // provider's private output as a step of the composition itself.
+          for (const child of nested) {
+            const qualify = (ref: string) =>
+              ref.startsWith('input.') ? ref : prefix + '.' + ref;
+            schedule({
+              ...child,
+              path: [...path, key, ...child.path],
+              reference: { id: prefix + '.' + child.reference.id },
+              bindings: Object.fromEntries(
+                Object.entries(child.bindings).map(([slot, ref]) => [
+                  slot,
+                  qualify(ref),
+                ]),
+              ),
+            });
+            if (reached) return;
+          }
+          continue;
+        }
         if (nested.length !== 1 || nested[0]!.inline)
           fail(
             'query_prerequisite_unavailable',
             'Expected one operation scope: ' + provider.id,
           );
         const earlier = nested[0]!;
-        const prefix = source === story ? key : id + '.' + key;
         const start = rows.length;
+        const seedStart = fixtures.length;
         schedule(
           { ...earlier, path: [...path, key], reference: { id: prefix } },
           prerequisite.stepId,
         );
         if (reached) return;
+        for (let i = seedStart; i < fixtures.length; i++) {
+          const seed = fixtures[i]!;
+          offer(provider.id, key, prerequisite.alias, seed.sourceRef, seed.ref);
+        }
         for (let i = start; i < rows.length; i++) {
           const row = rows[i]!;
           if (row.sceneId !== prefix || row.output?.cardinality !== 'one')
             continue;
-          const name = row.step.id;
-          sources.set(key + '#' + name, row);
-          sources.set(name, sources.has(name) ? null : row);
+          offer(
+            provider.id,
+            key,
+            prerequisite.alias,
+            row.issue?.ref ?? `${provider.id}#${row.step.id}`,
+            row.ref,
+          );
         }
       }
       providers.delete(story.id);
@@ -410,13 +477,13 @@ export function materializeStoryProgram(
       if (ref.startsWith('input.') || outputs.has(id + '#' + ref)) return ref;
       if (!sources.has(ref))
         fail('query_prerequisite_unavailable', 'Unknown query source: ' + ref);
-      const row = sources.get(ref);
-      if (!row)
+      const sourceRef = sources.get(ref);
+      if (!sourceRef)
         return fail('ambiguous_prerequisite', 'Ambiguous query source: ' + ref);
       let name: string;
       do name = 'query-source-' + ++next;
       while (Object.hasOwn(call.bindings, name));
-      call.bindings[name] = row.ref;
+      call.bindings[name] = sourceRef;
       return 'input.' + name;
     }
     for (let step of steps) {
@@ -495,5 +562,5 @@ export function materializeStoryProgram(
     for (const name of Object.keys(source.inputs))
       if (!used.has(name)) delete declarations[name];
   }
-  return { rows, declarations, issues, inputs, simulatedSeeds };
+  return { rows, declarations, issues, inputs, simulatedSeeds, fixtures };
 }
