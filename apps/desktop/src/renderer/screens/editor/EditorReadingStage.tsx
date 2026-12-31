@@ -1,5 +1,4 @@
-import { SourceStoryCards } from './SourceStoryCards';
-import { StoryHttpCoverage } from './StoryHttpCoverage';
+import { useSourceStoryCards } from './SourceStoryCards';
 import type { SourceStories } from './useSourceStories';
 import type { ReactNode } from 'react';
 import { stepFindings } from './DeliveryStepContext';
@@ -77,72 +76,9 @@ type ReadingProps = {
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
 };
 
-export function EditorReadingStage(props: ReadingProps) {
-  const {
-    sources,
-    stage,
-    surfaces,
-    state,
-    hub,
-    modeling,
-    debug,
-    health,
-    glossaryNav,
-    sourceStepRefs,
-    nextQuestion,
-  } = props;
-  const { glossaryOpen, deliveryOpen: isDeliveryOpen } = surfaces;
-  const reviewing =
-    props.annotations.commentListOpen ||
-    (surfaces.sourceCursor === null &&
-      (props.reviews.atReviewedStep ||
-        surfaces.tool.visit?.source === 'comments' ||
-        (props.reviews.reviewReturn &&
-          surfaces.storyLocation?.source === 'receipt')));
-  return (
-    <div
-      data-workbench-story-reading=""
-      tabIndex={-1}
-      hidden={!!stage.domain}
-      inert={!!stage.comparison || glossaryOpen || isDeliveryOpen}
-      aria-hidden={
-        !!stage.comparison || glossaryOpen || isDeliveryOpen || undefined
-      }
-      className="h-full min-h-0"
-    >
-      {sources.current && !reviewing ? (
-        <SourceStoryCards
-          key={sources.current.id}
-          sources={sources}
-          state={state}
-          surfaces={surfaces}
-          hub={hub}
-          modeling={modeling}
-          repairs={props.repairs}
-          canvas={props.canvas}
-          checks={props.checks}
-          stepInfo={props.stepInfo}
-          debug={debug}
-          health={health}
-          onViewConcept={glossaryNav.glossary.view}
-          sourceStepRefs={sourceStepRefs}
-          clearSourceFilter={props.search.clearSourceFilter}
-          returnControl={
-            props.returnPath.target?.kind === 'story' &&
-            props.returnPath.target.assumptionId
-              ? undefined
-              : props.returnPath.toolReturnButton
-          }
-          nextQuestion={nextQuestion}
-        />
-      ) : (
-        <ProjectedStoryReview {...props} />
-      )}
-    </div>
-  );
-}
-
-function ProjectedStoryReview({
+export function EditorReadingStage({
+  sources,
+  search,
   projection,
   ai,
   surfaces,
@@ -220,491 +156,521 @@ function ProjectedStoryReview({
       },
     };
   };
+  const authored = useSourceStoryCards({
+    sources,
+    state,
+    surfaces,
+    hub,
+    modeling,
+    repairs,
+    canvas,
+    checks,
+    stepInfo,
+    debug,
+    health,
+    onViewConcept: glossaryNav.glossary.view,
+    clearSourceFilter: search.clearSourceFilter,
+    sourceStepRefs,
+  });
+  const { glossaryOpen, deliveryOpen } = surfaces;
   return (
-    <StoryReviewStage
-      nextQuestion={nextQuestion}
-      onSentenceFocus={onSentenceFocus}
-      sourceStepRefs={sourceStepRefs}
-      changeReview={
-        storyHandle
-          ? {
-              openingDocument: projection.baselineDocument,
-              checkpoints: modeling.checkpoints.history,
-              review: window.evidenceAPI.story.reviewChanges,
-              counterexamples: (
-                <BusinessRegressionSet
-                  api={window.evidenceAPI.story}
-                  rootPath={state.rootPath}
-                  revision={state.persistenceRevision}
-                />
-              ),
-            }
-          : undefined
+    <div
+      data-workbench-story-reading=""
+      tabIndex={-1}
+      hidden={!!stage.domain}
+      inert={!!stage.comparison || glossaryOpen || deliveryOpen}
+      aria-hidden={
+        !!stage.comparison || glossaryOpen || deliveryOpen || undefined
       }
-      onViewConcept={glossaryNav.glossary.view}
-      glossaryOpen={
-        surfaces.glossaryOpen ||
-        tool.leavingGlossary ||
-        tool.visit?.source === 'glossary'
-      }
-      source={stage.comparisonSource}
-      graph={state.graph}
-      edits={state.session}
-      revision={state.persistenceRevision}
-      reviewComments={reviewComments}
-      onStageComments={(batch) =>
-        batch.focus.flowId === selectedFlowId && !!stepInfo.liveStoryProjection
-          ? modeling.stageStoryComments(batch)
-          : { accepted: false, reason: '故事已变化，请重新核对意见。' }
-      }
-      commentFlowLabels={
-        new Map(state.flows.map(({ flowId, flowTitle }) => [flowId, flowTitle]))
-      }
-      fieldReviewRequest={annotations.fieldReviewRequest}
-      onActiveFieldChange={annotations.setActiveField}
-      onTraceHop={annotations.setTraceHop}
-      onVisitField={(fieldName) => {
-        if (selectedFlowId && returnPath.currentRef)
-          tool.open({
-            source: 'fields',
-            target: {
-              kind: 'story',
-              flowId: selectedFlowId,
-              stepRef: returnPath.currentRef,
-              fieldName,
-            },
-          });
-      }}
-      commentListPosition={annotations.commentPosition}
-      onLocateComment={({ flowId, comment, stepKey }, position) => {
-        const flow = state.flows.find((item) => item.flowId === flowId);
-        const matches =
-          flow?.steps.filter(
-            ({ storyId, stepId, entityId, origin }) =>
-              (flow.journey || origin === 'local') &&
-              storyId === comment.storyId &&
-              stepId === comment.stepId &&
-              entityId === comment.workObjectRef,
-          ) ?? [];
-        const step = stepKey
-          ? matches.find((match) => match.ref === stepKey)
-          : matches.length === 1
-            ? matches[0]
-            : undefined;
-        if (!step) return false;
-        const located = playback.locate({
-          flowId,
-          stepKey: step.ref,
-          fieldName: comment.fieldName,
-          source: 'receipt',
-        });
-        if (located) {
-          annotations.setCommentPosition(position);
-          tool.open({
-            source: 'comments',
-            target: {
-              kind: 'story',
-              flowId,
-              stepRef: step.ref,
-              fieldName: comment.fieldName,
-            },
-          });
+      className="h-full min-h-0"
+    >
+      <StoryReviewStage
+        authored={authored}
+        nextQuestion={nextQuestion}
+        onSentenceFocus={onSentenceFocus}
+        sourceStepRefs={sourceStepRefs}
+        changeReview={
+          storyHandle
+            ? {
+                openingDocument: projection.baselineDocument,
+                checkpoints: modeling.checkpoints.history,
+                review: window.evidenceAPI.story.reviewChanges,
+                counterexamples: (
+                  <BusinessRegressionSet
+                    api={window.evidenceAPI.story}
+                    rootPath={state.rootPath}
+                    revision={state.persistenceRevision}
+                  />
+                ),
+              }
+            : undefined
         }
-        return located;
-      }}
-      onQuestion={(scene, fieldName) => {
-        const scope = fieldScope(scene, fieldName);
-        if (!scope?.review) return;
-        const step = { storyId: scene.storyId, stepId: scene.stepId };
-        review.open({
-          label: scope.label,
-          target: { kind: 'step', ...step, fieldName },
-          ...scope.selection,
-          reviewTarget: scope.review.target,
-        });
-        modeling.focusComposer();
-      }}
-      onDisputeRequest={(scene, fieldName) => {
-        const scope = fieldScope(scene, fieldName, true);
-        return scope
-          ? modeling.runReviewPrompt(
-              '请从对方当事人立场质询所选字段。沿现有凭证举证；明确区分原始凭证、模拟样例与尚缺的证据。不要编造凭证。',
-              'W',
-              scope,
-            )
-          : Promise.resolve(false);
-      }}
-      onDiscussReview={
-        review.aiAvailable
-          ? (assumption, scene) => {
-              if (!liveFlow || (scene && !sceneSelection(scene))) return;
-              review.open(assumptionSubject(assumption, scene));
-              modeling.focusComposer();
-            }
-          : undefined
-      }
-      onAdoptAssumption={
-        review.aiAvailable
-          ? (assumption, choice, scene) => {
-              if (!liveFlow || (scene && !sceneSelection(scene)))
-                return Promise.resolve(false);
-              const subject = assumptionSubject(assumption, scene);
-              review.open(subject);
-              return review.applyAssumption(subject, assumption, choice);
-            }
-          : undefined
-      }
-      onDeferAssumption={reviews.deferAssumption}
-      applyingAssumption={review.applyingAssumption}
-      onDiscussDispute={
-        review.aiAvailable
-          ? (dispute, scene) => {
-              const selection = sceneSelection(scene);
-              if (!selection) return;
-              review.open({
-                label: `核对举证 · ${dispute.title}`,
-                target: { kind: 'dispute', id: dispute.id },
-                ...selection,
-              });
-              modeling.focusComposer();
-            }
-          : undefined
-      }
-      onDisputeSource={(id, scene, source) => {
-        if (!selectedFlowId) return;
-        const stepKey = state.flows
-          .find(({ flowId }) => flowId === selectedFlowId)
-          ?.steps.find(({ sequence }) => sequence === scene.stepIndex)?.ref;
-        if (stepKey)
-          reviews.locateReviewSource(source, {
-            flowId: selectedFlowId,
-            stepKey,
-            item: { kind: 'dispute', id },
-            source: 'review',
+        onViewConcept={glossaryNav.glossary.view}
+        glossaryOpen={
+          surfaces.glossaryOpen ||
+          tool.leavingGlossary ||
+          tool.visit?.source === 'glossary'
+        }
+        source={stage.comparisonSource}
+        graph={state.graph}
+        edits={state.session}
+        revision={state.persistenceRevision}
+        reviewComments={reviewComments}
+        onStageComments={(batch) =>
+          batch.focus.flowId === selectedFlowId &&
+          !!stepInfo.liveStoryProjection
+            ? modeling.stageStoryComments(batch)
+            : { accepted: false, reason: '故事已变化，请重新核对意见。' }
+        }
+        commentFlowLabels={
+          new Map(
+            state.flows.map(({ flowId, flowTitle }) => [flowId, flowTitle]),
+          )
+        }
+        fieldReviewRequest={annotations.fieldReviewRequest}
+        onActiveFieldChange={annotations.setActiveField}
+        onTraceHop={annotations.setTraceHop}
+        onVisitField={(fieldName) => {
+          if (selectedFlowId && returnPath.currentRef)
+            tool.open({
+              source: 'fields',
+              target: {
+                kind: 'story',
+                flowId: selectedFlowId,
+                stepRef: returnPath.currentRef,
+                fieldName,
+              },
+            });
+        }}
+        commentListPosition={annotations.commentPosition}
+        onLocateComment={({ flowId, comment, stepKey }, position) => {
+          const flow = state.flows.find((item) => item.flowId === flowId);
+          const matches =
+            flow?.steps.filter(
+              ({ storyId, stepId, entityId, origin }) =>
+                (flow.journey || origin === 'local') &&
+                storyId === comment.storyId &&
+                stepId === comment.stepId &&
+                entityId === comment.workObjectRef,
+            ) ?? [];
+          const step = stepKey
+            ? matches.find((match) => match.ref === stepKey)
+            : matches.length === 1
+              ? matches[0]
+              : undefined;
+          if (!step) return false;
+          const located = playback.locate({
+            flowId,
+            stepKey: step.ref,
+            fieldName: comment.fieldName,
+            source: 'receipt',
           });
-      }}
-      onReviewDispute={review.actOnDispute}
-      onSupplementDispute={
-        review.aiAvailable
-          ? (id, scene, facts) => {
-              review.exit(false);
-              void review.actOnDispute(
-                id,
-                'supplement',
-                sceneSelection(scene),
-                facts,
-              );
-            }
-          : undefined
-      }
-      disputeFeedback={review.disputeFeedback}
-      disputeDrafts={review.disputeDrafts}
-      disputeAiAvailable={review.aiAvailable}
-      onLocateDispute={(id, scene) => {
-        if (!selectedFlowId) return;
-        const stepKey = state.flows
-          .find(({ flowId }) => flowId === selectedFlowId)
-          ?.steps.find(({ sequence }) => sequence === scene.stepIndex)?.ref;
-        if (stepKey)
-          playback.locate({
-            flowId: selectedFlowId,
-            stepKey,
-            item: { kind: 'dispute', id },
-            source: 'review',
+          if (located) {
+            annotations.setCommentPosition(position);
+            tool.open({
+              source: 'comments',
+              target: {
+                kind: 'story',
+                flowId,
+                stepRef: step.ref,
+                fieldName: comment.fieldName,
+              },
+            });
+          }
+          return located;
+        }}
+        onQuestion={(scene, fieldName) => {
+          const scope = fieldScope(scene, fieldName);
+          if (!scope?.review) return;
+          const step = { storyId: scene.storyId, stepId: scene.stepId };
+          review.open({
+            label: scope.label,
+            target: { kind: 'step', ...step, fieldName },
+            ...scope.selection,
+            reviewTarget: scope.review.target,
           });
-      }}
-      allowModelAction={surfaces.allowModelAction}
-      checkpoint={modeling.checkpoints.latest}
-      onRevertRename={
-        modeling.checkpoints.canRevert ? modeling.checkpoints.revert : undefined
-      }
-      selectedFlowId={selectedFlowId}
-      selectFlowStep={(flowId, stepRef) =>
-        playback.commitStep(flowId, stepRef, { focus: true })
-      }
-      activeFlowStep={surfaces.activeFlowStep}
-      stepFocusVersion={surfaces.stepFocusVersion}
-      engineering={checks.engineering}
-      onOpenEngineering={surfaces.showEngineering}
-      onOpenBusiness={surfaces.showReview}
-      storyBadge={
-        playback.controls.navigation?.flows.find(
-          ({ flowId }) => flowId === selectedFlowId,
-        )?.badge ?? (story.projection?.journey ? 'journey' : undefined)
-      }
-      structuralSources={
-        comparisonNav.structuralSources.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {comparisonNav.structuralSources.map(
-              ({ flowId, title, sequence, stepId, stepNumber }) => (
+          modeling.focusComposer();
+        }}
+        onDisputeRequest={(scene, fieldName) => {
+          const scope = fieldScope(scene, fieldName, true);
+          return scope
+            ? modeling.runReviewPrompt(
+                '请从对方当事人立场质询所选字段。沿现有凭证举证；明确区分原始凭证、模拟样例与尚缺的证据。不要编造凭证。',
+                'W',
+                scope,
+              )
+            : Promise.resolve(false);
+        }}
+        onDiscussReview={
+          review.aiAvailable
+            ? (assumption, scene) => {
+                if (!liveFlow || (scene && !sceneSelection(scene))) return;
+                review.open(assumptionSubject(assumption, scene));
+                modeling.focusComposer();
+              }
+            : undefined
+        }
+        onAdoptAssumption={
+          review.aiAvailable
+            ? (assumption, choice, scene) => {
+                if (!liveFlow || (scene && !sceneSelection(scene)))
+                  return Promise.resolve(false);
+                const subject = assumptionSubject(assumption, scene);
+                review.open(subject);
+                return review.applyAssumption(subject, assumption, choice);
+              }
+            : undefined
+        }
+        onDeferAssumption={reviews.deferAssumption}
+        applyingAssumption={review.applyingAssumption}
+        onDiscussDispute={
+          review.aiAvailable
+            ? (dispute, scene) => {
+                const selection = sceneSelection(scene);
+                if (!selection) return;
+                review.open({
+                  label: `核对举证 · ${dispute.title}`,
+                  target: { kind: 'dispute', id: dispute.id },
+                  ...selection,
+                });
+                modeling.focusComposer();
+              }
+            : undefined
+        }
+        onDisputeSource={(id, scene, source) => {
+          if (!selectedFlowId) return;
+          const stepKey = state.flows
+            .find(({ flowId }) => flowId === selectedFlowId)
+            ?.steps.find(({ sequence }) => sequence === scene.stepIndex)?.ref;
+          if (stepKey)
+            reviews.locateReviewSource(source, {
+              flowId: selectedFlowId,
+              stepKey,
+              item: { kind: 'dispute', id },
+              source: 'review',
+            });
+        }}
+        onReviewDispute={review.actOnDispute}
+        onSupplementDispute={
+          review.aiAvailable
+            ? (id, scene, facts) => {
+                review.exit(false);
+                void review.actOnDispute(
+                  id,
+                  'supplement',
+                  sceneSelection(scene),
+                  facts,
+                );
+              }
+            : undefined
+        }
+        disputeFeedback={review.disputeFeedback}
+        disputeDrafts={review.disputeDrafts}
+        disputeAiAvailable={review.aiAvailable}
+        onLocateDispute={(id, scene) => {
+          if (!selectedFlowId) return;
+          const stepKey = state.flows
+            .find(({ flowId }) => flowId === selectedFlowId)
+            ?.steps.find(({ sequence }) => sequence === scene.stepIndex)?.ref;
+          if (stepKey)
+            playback.locate({
+              flowId: selectedFlowId,
+              stepKey,
+              item: { kind: 'dispute', id },
+              source: 'review',
+            });
+        }}
+        allowModelAction={surfaces.allowModelAction}
+        checkpoint={modeling.checkpoints.latest}
+        onRevertRename={
+          modeling.checkpoints.canRevert
+            ? modeling.checkpoints.revert
+            : undefined
+        }
+        selectedFlowId={selectedFlowId}
+        selectFlowStep={(flowId, stepRef) =>
+          playback.commitStep(flowId, stepRef, { focus: true })
+        }
+        activeFlowStep={surfaces.activeFlowStep}
+        stepFocusVersion={surfaces.stepFocusVersion}
+        engineering={checks.engineering}
+        onOpenEngineering={surfaces.showEngineering}
+        onOpenBusiness={surfaces.showReview}
+        storyBadge={
+          playback.controls.navigation?.flows.find(
+            ({ flowId }) => flowId === selectedFlowId,
+          )?.badge ?? (story.projection?.journey ? 'journey' : undefined)
+        }
+        structuralSources={
+          comparisonNav.structuralSources.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {comparisonNav.structuralSources.map(
+                ({ flowId, title, sequence, stepId, stepNumber }) => (
+                  <Button
+                    key={JSON.stringify([flowId, sequence])}
+                    size="xs"
+                    variant="ghost"
+                    onClick={() =>
+                      reviews.openStep(
+                        flowId,
+                        sequence,
+                        stepId,
+                        checks.engineering,
+                        'receipt',
+                      )
+                    }
+                  >
+                    查看作者故事 · {title} · 第 {stepNumber} 步
+                  </Button>
+                ),
+              )}
+            </div>
+          )
+        }
+        walkControls={
+          canvas.navigation.flowHighlight && (
+            <FlowActiveBanner
+              inStory
+              flow={canvas.navigation.flowHighlight}
+              activeStep={surfaces.activeFlowStep}
+              previewStep={null}
+              onSelectStep={playback.chooseStep}
+              onClear={surfaces.escapeFlow}
+              shortcuts={false}
+              playback={playback.controls}
+            />
+          )
+        }
+        walkNotice={
+          playback.controls.journeyPreview?.rules.some(
+            ({ id, error }) =>
+              error ||
+              playback.controls.journeyPreview?.triggeredRuleIds.includes(id),
+          ) && (
+            <div className="flex flex-wrap items-center gap-1 border-b border-warning-border bg-warning-subtle px-4 py-1 text-xs">
+              {playback.controls.journeyPreview?.rules.map(
+                ({ id, label, error }) =>
+                  error ||
+                  playback.controls.journeyPreview?.triggeredRuleIds.includes(
+                    id,
+                  ) ? (
+                    <span key={id} role="status" className="text-warning">
+                      {error ? '规则暂无法判定：' : '触发业务规则：'}
+                      {label}
+                    </span>
+                  ) : null,
+              )}
+            </div>
+          )
+        }
+        openDomain={surfaces.openDomain}
+        domainOpen={!!stage.domain}
+        focusWhatIf={surfaces.focusWhatIf}
+        openWhatIf={storyActions.openWhatIf}
+        clearWhatIfFocus={surfaces.clearWhatIfFocus}
+        aiConfigured={ai?.aiConfigured}
+        onConfigureAi={ai?.openSettings}
+        modelActionsBlocked={modelActionsBlocked || checks.externalConflict}
+        dispatchIntent={modeling.dispatchIntent}
+        gapSlotPrompt={gapSlotPrompt}
+        onRehearsalPrefix={(scope) => {
+          review.exit(false);
+          void modeling.dispatchIntent(
+            {
+              focus: { kind: 'canvas' },
+              prompt: rehearsalPrompt(
+                scope.flowId,
+                scope.fromStep,
+                scope.toStep,
+              ),
+              rehearsal: scope,
+              sketch: false,
+            },
+            '',
+            rehearsalReviewScope(
+              playback.localFlows,
+              state.persistenceRevision,
+              story.projection,
+              scope.flowId,
+              scope.toStep,
+            ),
+          );
+        }}
+        onGapReview={(slot, intent) => {
+          const step = liveFlow?.steps.find(
+            ({ sequence, entityId }) =>
+              sequence === slot.stepSequence && entityId === slot.entityId,
+          );
+          if (liveFlow && !step) return;
+          review.exit(false);
+          void modeling.dispatchIntent(intent, '', {
+            label: slot.label,
+            selection:
+              liveFlow && step
+                ? { flowId: liveFlow.flowId, stepRef: step.ref }
+                : undefined,
+            review: {
+              revision: state.persistenceRevision,
+              target: step
+                ? { kind: 'gap', id: slot.slotId, entityIds: [slot.entityId] }
+                : { kind: 'entity', id: slot.entityId },
+            },
+          });
+        }}
+        story={story}
+        analysis={hub.currentAnalysis}
+        quickMutate={canvas.quickMutate}
+        engineeringReadOnly={checks.externalConflict || hub.delivery.stale}
+        engineeringIssues={checks.sensors.issues}
+        onFieldDraft={modeling.stageComposerDraft}
+        onOpenDiagnostics={stepInfo.openStepDiagnostics}
+        onOpenDeliveryRoute={(routeId) => {
+          hub.setDeliveryTarget({
+            routeId,
+            storyId: selectedFlowId ?? undefined,
+            stepRef: story.step?.ref,
+          });
+          hub.setDeliveryTab('openapi');
+          showDeliveryWorkspace();
+        }}
+        deliveryProgress={
+          selectedFlowId ? health.storyProgress.get(selectedFlowId) : undefined
+        }
+        onDiscussWhatIf={(focus) => {
+          review.exit(false);
+          state.session.clearSelection();
+          const evaluation = story.activeEvaluation;
+          const effects = [...story.blockedScenes.values()].map(
+            ({ activity }) => activity.workObject.entityLabel,
+          );
+          const evidence =
+            evaluation?.trigger.expectedItems.map(({ label }) => label) ?? [];
+          modeling.stageComposerDraft({
+            focus,
+            prompt: [
+              `请围绕申请「${story.step?.entityLabel ?? focus.entityId}」（${focus.storyId}#${focus.stepId}）续写异常分支。`,
+              focus.triggerSummary && `假设：${focus.triggerSummary}`,
+              evidence.length > 0 && `所需凭证：${evidence.join('、')}。`,
+              evaluation &&
+                (effects.length > 0
+                  ? `受影响环节：${effects.join('、')}。`
+                  : '本次推演未发现受影响的后续步骤。'),
+              '请先核对已有分支，明确责任方、触发条件、处置动作和补救凭证。保留正常履约流程。',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          });
+        }}
+        resolveChainDebug={debug.resolveStepDebug}
+        onOpenChainDebug={
+          checks.externalConflict ? undefined : debug.openStepDebug
+        }
+        stageActions={
+          <>
+            {comparisonNav.openComparison &&
+              (!authored || authored.id === selectedFlowId) &&
+              story.projection?.flowId === selectedFlowId && (
                 <Button
-                  key={JSON.stringify([flowId, sequence])}
                   size="xs"
                   variant="ghost"
-                  onClick={() =>
-                    reviews.openStep(
-                      flowId,
-                      sequence,
-                      stepId,
-                      checks.engineering,
-                      'receipt',
-                    )
-                  }
+                  aria-label="对比变化点"
+                  onClick={() => comparisonNav.openComparison?.()}
                 >
-                  查看作者故事 · {title} · 第 {stepNumber} 步
+                  <BookOpen aria-hidden="true" className="size-3.5" />
+                  双例对照
                 </Button>
-              ),
-            )}
-          </div>
-        )
-      }
-      walkControls={
-        canvas.navigation.flowHighlight && (
-          <FlowActiveBanner
-            inStory
-            flow={canvas.navigation.flowHighlight}
-            activeStep={surfaces.activeFlowStep}
-            previewStep={null}
-            onSelectStep={playback.chooseStep}
-            onClear={surfaces.escapeFlow}
-            shortcuts={false}
-            playback={playback.controls}
-          />
-        )
-      }
-      walkNotice={
-        playback.controls.journeyPreview?.rules.some(
-          ({ id, error }) =>
-            error ||
-            playback.controls.journeyPreview?.triggeredRuleIds.includes(id),
-        ) && (
-          <div className="flex flex-wrap items-center gap-1 border-b border-warning-border bg-warning-subtle px-4 py-1 text-xs">
-            {playback.controls.journeyPreview?.rules.map(
-              ({ id, label, error }) =>
-                error ||
-                playback.controls.journeyPreview?.triggeredRuleIds.includes(
-                  id,
-                ) ? (
-                  <span key={id} role="status" className="text-warning">
-                    {error ? '规则暂无法判定：' : '触发业务规则：'}
-                    {label}
-                  </span>
-                ) : null,
-            )}
-          </div>
-        )
-      }
-      openDomain={surfaces.openDomain}
-      domainOpen={!!stage.domain}
-      focusWhatIf={surfaces.focusWhatIf}
-      openWhatIf={storyActions.openWhatIf}
-      clearWhatIfFocus={surfaces.clearWhatIfFocus}
-      aiConfigured={ai?.aiConfigured}
-      onConfigureAi={ai?.openSettings}
-      modelActionsBlocked={modelActionsBlocked || checks.externalConflict}
-      dispatchIntent={modeling.dispatchIntent}
-      gapSlotPrompt={gapSlotPrompt}
-      onRehearsalPrefix={(scope) => {
-        review.exit(false);
-        void modeling.dispatchIntent(
-          {
-            focus: { kind: 'canvas' },
-            prompt: rehearsalPrompt(scope.flowId, scope.fromStep, scope.toStep),
-            rehearsal: scope,
-            sketch: false,
-          },
-          '',
-          rehearsalReviewScope(
-            playback.localFlows,
-            state.persistenceRevision,
-            story.projection,
-            scope.flowId,
-            scope.toStep,
-          ),
-        );
-      }}
-      onGapReview={(slot, intent) => {
-        const step = liveFlow?.steps.find(
-          ({ sequence, entityId }) =>
-            sequence === slot.stepSequence && entityId === slot.entityId,
-        );
-        if (liveFlow && !step) return;
-        review.exit(false);
-        void modeling.dispatchIntent(intent, '', {
-          label: slot.label,
-          selection:
-            liveFlow && step
-              ? { flowId: liveFlow.flowId, stepRef: step.ref }
-              : undefined,
-          review: {
-            revision: state.persistenceRevision,
-            target: step
-              ? { kind: 'gap', id: slot.slotId, entityIds: [slot.entityId] }
-              : { kind: 'entity', id: slot.entityId },
-          },
-        });
-      }}
-      story={story}
-      analysis={hub.currentAnalysis}
-      quickMutate={canvas.quickMutate}
-      engineeringReadOnly={checks.externalConflict || hub.delivery.stale}
-      engineeringIssues={checks.sensors.issues}
-      onFieldDraft={modeling.stageComposerDraft}
-      onOpenDiagnostics={stepInfo.openStepDiagnostics}
-      onOpenDeliveryRoute={(routeId) => {
-        hub.setDeliveryTarget({
-          routeId,
-          storyId: selectedFlowId ?? undefined,
-          stepRef: story.step?.ref,
-        });
-        hub.setDeliveryTab('openapi');
-        showDeliveryWorkspace();
-      }}
-      deliveryProgress={
-        selectedFlowId ? health.storyProgress.get(selectedFlowId) : undefined
-      }
-      onDiscussWhatIf={(focus) => {
-        review.exit(false);
-        state.session.clearSelection();
-        const evaluation = story.activeEvaluation;
-        const effects = [...story.blockedScenes.values()].map(
-          ({ activity }) => activity.workObject.entityLabel,
-        );
-        const evidence =
-          evaluation?.trigger.expectedItems.map(({ label }) => label) ?? [];
-        modeling.stageComposerDraft({
-          focus,
-          prompt: [
-            `请围绕申请「${story.step?.entityLabel ?? focus.entityId}」（${focus.storyId}#${focus.stepId}）续写异常分支。`,
-            focus.triggerSummary && `假设：${focus.triggerSummary}`,
-            evidence.length > 0 && `所需凭证：${evidence.join('、')}。`,
-            evaluation &&
-              (effects.length > 0
-                ? `受影响环节：${effects.join('、')}。`
-                : '本次推演未发现受影响的后续步骤。'),
-            '请先核对已有分支，明确责任方、触发条件、处置动作和补救凭证。保留正常履约流程。',
-          ]
-            .filter(Boolean)
-            .join('\n'),
-        });
-      }}
-      resolveChainDebug={debug.resolveStepDebug}
-      onOpenChainDebug={
-        checks.externalConflict ? undefined : debug.openStepDebug
-      }
-      stageActions={
-        <>
-          {checks.engineering &&
-            liveFlow &&
-            story.projection?.flowId === liveFlow.flowId &&
-            !story.stale && (
-              <StoryHttpCoverage
-                analysis={hub.currentAnalysis}
-                storyId={liveFlow.flowId}
-              />
-            )}
-          {comparisonNav.openComparison &&
-            story.projection?.flowId === selectedFlowId && (
+              )}
+            {reviewReturn && storyLocation?.source === 'receipt' && (
               <Button
                 size="xs"
-                variant="ghost"
-                aria-label="对比变化点"
-                onClick={() => comparisonNav.openComparison?.()}
+                variant="outline"
+                onClick={() => {
+                  playback.locate(reviewReturn);
+                  reviews.setReviewReturn(undefined);
+                }}
               >
-                <BookOpen aria-hidden="true" className="size-3.5" />
-                双例对照
+                返回审阅位置
               </Button>
             )}
-          {reviewReturn && storyLocation?.source === 'receipt' && (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => {
-                playback.locate(reviewReturn);
-                reviews.setReviewReturn(undefined);
-              }}
-            >
-              返回审阅位置
-            </Button>
-          )}
-          {((returnPath.target?.kind === 'story' &&
-            !returnPath.target.assumptionId) ||
-            returnPath.target?.kind === 'conversation') &&
-            returnPath.toolReturnButton}
-        </>
-      }
-      reviewJump={checks.externalConflict ? undefined : storyLocation}
-      onReviewLocated={reviews.onReviewLocated}
-      assumptionStepKeys={
-        new Map(
-          triage.storyTriage?.flatMap(({ kind, id, stepKey }) =>
-            kind === 'assumption' ? [[id, stepKey]] : [],
-          ),
-        )
-      }
-      nextTriage={triage.nextInStory}
-      stepBlockLabel={(sequence) => {
-        const items =
-          hub.currentAnalysis && selectedFlowId
-            ? health.findingsByStep.get(selectedFlowId)?.get(sequence)
-            : undefined;
-        if (
-          items?.some(
-            ({ blocking, category }) => blocking && category === 'rule',
+            {((returnPath.target?.kind === 'story' &&
+              !returnPath.target.assumptionId) ||
+              returnPath.target?.kind === 'conversation') &&
+              returnPath.toolReturnButton}
+          </>
+        }
+        reviewJump={checks.externalConflict ? undefined : storyLocation}
+        onReviewLocated={reviews.onReviewLocated}
+        assumptionStepKeys={
+          new Map(
+            triage.storyTriage?.flatMap(({ kind, id, stepKey }) =>
+              kind === 'assumption' ? [[id, stepKey]] : [],
+            ),
           )
-        )
-          return '规则校验失败';
-        if (
-          items?.some(
-            ({ blocking, category }) => blocking && category === 'example',
+        }
+        nextTriage={triage.nextInStory}
+        stepBlockLabel={(sequence) => {
+          const items =
+            hub.currentAnalysis && selectedFlowId
+              ? health.findingsByStep.get(selectedFlowId)?.get(sequence)
+              : undefined;
+          if (
+            items?.some(
+              ({ blocking, category }) => blocking && category === 'rule',
+            )
           )
-        )
-          return '示例缺口';
-        return undefined;
-      }}
-      renderDiagnostics={({ stepIndex }, blocking) => {
-        const items =
-          hub.currentAnalysis && selectedFlowId
-            ? health.findingsByStep
-                .get(selectedFlowId)
-                ?.get(stepIndex)
-                ?.filter((item) => item.blocking === blocking)
-            : undefined;
-        return items?.length ? (
-          <StepDiagnostics
-            items={stepFindings(items)}
-            inline={blocking}
-            onRepair={(finding) =>
-              repairs.handleHealthAction('repair', finding)
-            }
-            busy={modelActionsBlocked}
-          />
-        ) : null;
-      }}
-      triageCount={
-        triage.storyTriage?.filter(({ processed }) => !processed).length ?? 0
-      }
-      reviewedCount={
-        triage.storyTriage?.filter(({ processed }) => processed).length ?? 0
-      }
-      onOpenReviewList={() =>
-        triage.setReviewList({ flowId: stage.activeStory?.flowId })
-      }
-      questionCount={storyQuestionCount}
-      otherTriageCount={triage.otherInStory}
-      commentListOpen={annotations.commentListOpen}
-      onCommentListClose={() => annotations.setCommentListOpen(false)}
-      onSelectTriageItem={reviews.openTriageItem}
-      revealOnGraph={canvas.revealOnGraph}
-      onOpenPrerequisite={(storyId, stepId) => {
-        const step = playback.localFlows
-          .find(({ flowId }) => flowId === storyId)
-          ?.steps.find(
-            (candidate) =>
-              candidate.origin === 'local' && candidate.stepId === stepId,
-          );
-        if (step) playback.navigateStory(storyId, step.sequence, '前置事实');
-      }}
-    />
+            return '规则校验失败';
+          if (
+            items?.some(
+              ({ blocking, category }) => blocking && category === 'example',
+            )
+          )
+            return '示例缺口';
+          return undefined;
+        }}
+        renderDiagnostics={({ stepIndex }, blocking) => {
+          const items =
+            hub.currentAnalysis && selectedFlowId
+              ? health.findingsByStep
+                  .get(selectedFlowId)
+                  ?.get(stepIndex)
+                  ?.filter((item) => item.blocking === blocking)
+              : undefined;
+          return items?.length ? (
+            <StepDiagnostics
+              items={stepFindings(items)}
+              inline={blocking}
+              onRepair={(finding) =>
+                repairs.handleHealthAction('repair', finding)
+              }
+              busy={modelActionsBlocked}
+            />
+          ) : null;
+        }}
+        triageCount={
+          triage.storyTriage?.filter(({ processed }) => !processed).length ?? 0
+        }
+        reviewedCount={
+          triage.storyTriage?.filter(({ processed }) => processed).length ?? 0
+        }
+        onOpenReviewList={() =>
+          triage.setReviewList({ flowId: stage.activeStory?.flowId })
+        }
+        questionCount={storyQuestionCount}
+        otherTriageCount={triage.otherInStory}
+        commentListOpen={annotations.commentListOpen}
+        onCommentListClose={() => annotations.setCommentListOpen(false)}
+        onSelectTriageItem={reviews.openTriageItem}
+        revealOnGraph={canvas.revealOnGraph}
+        onOpenPrerequisite={(storyId, stepId) => {
+          const step = playback.localFlows
+            .find(({ flowId }) => flowId === storyId)
+            ?.steps.find(
+              (candidate) =>
+                candidate.origin === 'local' && candidate.stepId === stepId,
+            );
+          if (step) playback.navigateStory(storyId, step.sequence, '前置事实');
+        }}
+      />
+    </div>
   );
 }

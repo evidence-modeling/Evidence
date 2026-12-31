@@ -61,7 +61,7 @@ const tools: Record<ModelingRequest['name'], string> = {
   rehearse: '回放业务流程',
 };
 const descriptions = {
-  previewed: '预检通过，未保存',
+  previewed: '预检完成，未保存',
   committed: '已保存',
   unchanged: '没有需要保存的变更',
   needs_facts: '等待补充事实',
@@ -91,8 +91,17 @@ function summary(result: object, outcome: string) {
   if (reason) return descriptions[reason];
   const count = field(result, 'compiledCount'),
     total = field(result, 'totalCount');
-  if (typeof count === 'number' && typeof total === 'number')
-    return `${count} / ${total} 步 · ${field(result, 'passed') ? '通过' : '存在缺口'}`;
+  if (typeof count === 'number' && typeof total === 'number') {
+    const status = field(result, 'verificationStatus');
+    if (status === 'narrative_only') return '仅叙述';
+    const label =
+      status === 'failed'
+        ? '验证失败'
+        : status === 'passed'
+          ? '验证通过'
+          : '验证未完成';
+    return total ? `${count} / ${total} 步 · ${label}` : label;
+  }
   const data = field(result, 'data');
   const items = field(data, 'items');
   if (Array.isArray(items)) {
@@ -170,13 +179,16 @@ export async function withToolActivity<T extends object>(
     const value = field(result, 'status');
     const outcome =
       value === 'ok'
-        ? field(result, 'passed') === false
-          ? 'gaps'
-          : 'ok'
+        ? field(result, 'verificationStatus') === 'narrative_only'
+          ? 'narrative_only'
+          : field(result, 'passed') === false
+            ? 'gaps'
+            : 'ok'
         : (allowed(descriptions, value) ??
           (signal?.aborted ? 'cancelled' : 'failed'));
     const success = [
       'ok',
+      'narrative_only',
       'previewed',
       'committed',
       'unchanged',

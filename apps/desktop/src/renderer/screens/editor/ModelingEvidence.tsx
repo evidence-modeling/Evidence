@@ -16,6 +16,11 @@ import {
   type AttributeAST,
 } from '@evidence/schema';
 import type { ModelingReceipt } from './modelingReceipts';
+import {
+  modelingVerificationStatus,
+  verificationLabel,
+  verificationTone,
+} from './storyVerificationStatus';
 import type {
   ModelingConversationState,
   ModelingTurn,
@@ -571,6 +576,36 @@ function Locate({
   );
 }
 
+function StoryChecks({
+  runs,
+  phase,
+}: {
+  runs: Preview['rehearsals'] | Commit['rehearsals'];
+  phase: '预检' | '保存后';
+}) {
+  if (!runs?.length) return null;
+  return (
+    <ul
+      className="grid gap-1 text-xs wrap-anywhere"
+      aria-label={`${phase}验证`}
+    >
+      {runs.map((run, index) => {
+        const status = modelingVerificationStatus(run);
+        return (
+          <li key={index}>
+            {phase} · {run.kind === 'journey' && '组合故事'}「{run.title}」 ·{' '}
+            <span className={verificationTone[status]}>
+              {verificationLabel[status]}
+            </span>
+            {run.totalCount > 0 &&
+              ` · ${run.compiledCount}/${run.totalCount} 步`}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function PreviewDetails({
   preview,
   stepAttribute,
@@ -609,6 +644,7 @@ function Precheck({
 }) {
   return (
     <div className="rounded-lg border border-border px-3 py-2">
+      <StoryChecks runs={preview.rehearsals} phase="预检" />
       <Disclosure label={unknown ? '查看待查证变更' : '预检差异 · 未保存'}>
         <p className="text-muted-foreground">
           依据版本 v{preview.base.revision} · {preview.diff.length} 项差异
@@ -668,7 +704,7 @@ function Rehearsal({
         className="flex min-w-0 flex-col gap-1 text-xs"
         aria-label="演练结果"
       >
-        <p className="font-medium text-warning">模型回放未执行</p>
+        <p className="font-medium text-warning">模型回放未执行 · 验证未完成</p>
         <p className="text-muted-foreground">
           {notRun}
           {saved && '已有的保存回执仍然有效。'}
@@ -685,6 +721,7 @@ function Rehearsal({
     );
   const stale = rehearsal.base.revision !== scope.revision;
   const whatIf = rehearsal.mode === 'what_if';
+  const status = modelingVerificationStatus(rehearsal);
   const ruleChanges: Change[] = [];
   const differences: Change[] = [];
   for (const diff of rehearsal.differences ?? []) {
@@ -700,22 +737,14 @@ function Rehearsal({
       className="flex min-w-0 flex-col gap-1 text-xs"
       aria-label="演练结果"
     >
-      <p
-        className={
-          rehearsal.passed
-            ? 'font-medium text-success'
-            : 'font-medium text-warning'
-        }
-      >
-        {whatIf
-          ? `假设推演 · 不写回模型 · ${rehearsal.passed ? '通过' : '存在缺口'}`
-          : rehearsal.passed
-            ? '模型回放通过'
-            : '模型回放未通过'}
+      <p className={`font-medium ${verificationTone[status]}`}>
+        {whatIf ? '假设推演 · 不写回模型' : '模型回放'} ·{' '}
+        {verificationLabel[status]}
         {rehearsal.totalCount > 0 &&
           ` · ${rehearsal.compiledCount}/${rehearsal.totalCount} 步`}
       </p>
-      {!whatIf || rehearsal.provenance === 'simulation' ? (
+      {status !== 'narrative_only' &&
+      (!whatIf || rehearsal.provenance === 'simulation') ? (
         <p className="text-muted-foreground">
           {rehearsal.provenance === 'simulation' &&
             `${whatIf ? '推演' : '回放'}包含模拟样例，不能据此确认实际业务记录。`}
@@ -723,7 +752,7 @@ function Rehearsal({
         </p>
       ) : null}
       {stale && <p className="text-warning">模型有新版本，待重新核算。</p>}
-      {!rehearsal.passed && firstGap && <p>{firstGap.message}</p>}
+      {firstGap && <p>{firstGap.message}</p>}
       {failure && failureLocation && (
         <div className="flex flex-wrap gap-2">
           <Locate
@@ -801,11 +830,9 @@ function Rehearsal({
         <p className="text-muted-foreground">
           依据版本 v{rehearsal.base.revision}
         </p>
-        {(rehearsal.passed ? rehearsal.gaps : otherGaps).map(
-          ({ message }, index) => (
-            <p key={index}>{message}</p>
-          ),
-        )}
+        {otherGaps.map(({ message }, index) => (
+          <p key={index}>{message}</p>
+        ))}
         {differences.map((change, index) => {
           const location =
             !stale && change.ref.kind === 'step'
@@ -876,7 +903,12 @@ function Saved({
   const firstTitle =
     primaryLocation?.location.title ?? preview?.impact[0]?.summary;
   const undoable = canUndo && !stale && checkpoint.kind === 'checkpoint';
-  const failedCheck = commit.checks.some(({ passed }) => !passed);
+  const failedCheck = commit.checks.some(
+    ({ passed, code }) => !passed && code !== 'rehearsal.replay',
+  );
+  const verificationUnavailable = commit.checks.some(
+    ({ code }) => code === 'verification.unavailable',
+  );
   const stepAttribute = stale ? undefined : scope.stepAttribute;
   const { stories, operations } = commit.storyChanges ?? {};
   const storySummary = [
@@ -943,6 +975,18 @@ function Saved({
           )}
         </div>
       )}
+      <StoryChecks runs={commit.rehearsals} phase="保存后" />
+      {!commit.rehearsals?.length &&
+        commit.checks.map(({ code, passed, message }, index) => {
+          if (code !== 'rehearsal.replay' || passed) return null;
+          const status =
+            message === 'no_steps' ? 'narrative_only' : 'incomplete';
+          return (
+            <p key={index} className={`text-xs ${verificationTone[status]}`}>
+              保存后 · {verificationLabel[status]}
+            </p>
+          );
+        })}
       {failedCheck && (
         <p
           role={
@@ -952,7 +996,9 @@ function Saved({
           }
           className="text-xs text-warning"
         >
-          已保存，但保存后检查未通过。请展开查看检查结果。
+          {verificationUnavailable
+            ? '已保存，验证未完成。请展开查看检查结果。'
+            : '已保存，但保存后检查未通过。请展开查看检查结果。'}
         </p>
       )}
       <Disclosure label={preview ? '查看差异' : '查看已保存变更'}>
@@ -981,7 +1027,10 @@ function Saved({
           </div>
         )}
         {preview ? (
-          <PreviewDetails preview={preview} stepAttribute={stepAttribute} />
+          <>
+            <StoryChecks runs={preview.rehearsals} phase="预检" />
+            <PreviewDetails preview={preview} stepAttribute={stepAttribute} />
+          </>
         ) : (
           <ul className="flex flex-col gap-1 pl-3" aria-label="变更对象">
             {commit.changes.map((ref) => (
@@ -1001,7 +1050,11 @@ function Saved({
                 className={!passed ? 'text-warning' : undefined}
               >
                 {Object.hasOwn(checkText, code) ? checkText[code] : code}：
-                {passed ? '通过' : '未通过'}
+                {code === 'rehearsal.replay' && message === 'no_steps'
+                  ? verificationLabel.narrative_only
+                  : passed
+                    ? '通过'
+                    : '未通过'}
                 {message && ` · ${message}`}
               </li>
             ))}

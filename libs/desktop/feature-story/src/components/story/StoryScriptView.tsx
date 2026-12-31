@@ -14,6 +14,8 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type RefObject,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 import {
@@ -28,11 +30,12 @@ import { narrativeLines, type StorySentenceFocus } from './storySentences';
 import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
 import { ProjectedSceneCard } from './StoryScriptSceneCard';
+import { StoryOperationCard } from './StoryOperationCard';
 import { StoryTimeline } from './StoryDrawerFrame';
 import { useStoryScriptFieldTracing } from './useStoryScriptFieldTracing';
 import { useStoryScriptReceiptNavigation } from './useStoryScriptReceiptNavigation';
 
-const sentenceButtons = '[data-story-step-toggle], [data-story-activity]';
+const sentenceButtons = '[data-story-step-toggle], button[data-story-activity]';
 
 function adjacentSentence(event: KeyboardEvent<HTMLDivElement>) {
   const { key, target } = event;
@@ -75,9 +78,36 @@ export interface StoryEngineeringNavigation {
   onViewConcept?: (field: string) => void;
 }
 
+export interface AuthoredTimeline {
+  id: string;
+  title: string;
+  simulated: boolean;
+  heading: RefObject<HTMLHeadingElement | null>;
+  scroller: RefObject<HTMLDivElement | null>;
+  count: number;
+  verify: ReactNode;
+  acceptance: ReactNode;
+  analysis: ReactNode;
+  verification: ReactNode;
+  executionRefs: ReadonlyMap<string, string>;
+  rows: {
+    key: string;
+    heading?: ReactNode;
+    content?: ReactNode;
+    executionRef?: string;
+    operation?: ComponentProps<typeof StoryOperationCard> & {
+      receipt?: StoryScene;
+      storyEnd: boolean;
+    };
+  }[];
+  select: (key: string, field?: string) => boolean;
+  expand: () => void;
+}
+
 export function StoryScriptView({
+  authored,
   projection,
-  storytelling = projection.storytelling,
+  storytelling = projection?.storytelling,
   sourceStepRefs,
   onSentenceFocus,
   activeStep,
@@ -98,7 +128,7 @@ export function StoryScriptView({
   onActiveStep,
   onComment,
   diff,
-  assumptions = projection.assumptions,
+  assumptions = projection?.assumptions,
   assumptionStepKeys,
   onResolveAssumption,
   onDiscussReview,
@@ -121,7 +151,8 @@ export function StoryScriptView({
   systemFields,
   onSystemFieldsChange,
 }: {
-  projection: BusinessStoryProjection;
+  projection?: BusinessStoryProjection;
+  authored?: AuthoredTimeline;
   storytelling?: Storytelling;
   sourceStepRefs?: ReadonlySet<string>;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
@@ -184,11 +215,37 @@ export function StoryScriptView({
   const timeline = useRef<HTMLDivElement>(null);
   const activeSummary = useRef<HTMLButtonElement>(null);
   const [collapsed, setCollapsed] = useState<number>();
-  const expandStep = useCallback(() => setCollapsed(undefined), []);
-  const { scenes, acts } = projection;
+  const expandProjection = useCallback(() => setCollapsed(undefined), []);
+  const expandStep = authored?.expand ?? expandProjection;
+  const flowId = authored?.id ?? projection!.flowId;
+  const acts = projection?.acts;
+  const projected =
+    authored &&
+    projection &&
+    new Map(
+      projection.scenes.map((scene) => [storyProjectionStepKey(scene), scene]),
+    );
+  // The graph uses execution refs; the timeline and its scroll anchor keep the author's occurrence key.
+  const rows = authored?.rows.map(({ key, operation, executionRef }) => {
+    const receipt = operation?.receipt;
+    const review =
+      receipt && executionRef ? projected?.get(executionRef) : undefined;
+    return { key, operation, scene: review ?? receipt, reviewable: !!review };
+  });
+  const scenes = rows
+    ? rows.flatMap((row) => row.scene ?? [])
+    : (projection?.scenes ?? []);
+  const selected = rows?.find((row) => row.operation?.current);
+  const selectStep = (sequence: number) => {
+    if (!authored) return onActiveStep?.(sequence);
+    const row = rows?.find((item) => item.scene?.stepIndex === sequence);
+    return !!row && authored.select(row.key);
+  };
   const [activity, setActivity] = useState<string>();
   const lines =
-    !sourceStepRefs && (storytelling || acts?.some((act) => act.storytelling))
+    !authored &&
+    !sourceStepRefs &&
+    (storytelling || acts?.some((act) => act.storytelling))
       ? narrativeLines(scenes, storytelling ?? {}, acts)
       : [];
   const following = new Map<number, ReactNode[]>();
@@ -258,15 +315,19 @@ export function StoryScriptView({
       .get(scene)
       ?.some(({ status }) => status === 'ai_assumed'),
   )?.stepIndex;
-  const currentStep =
-    jumpStep ?? activeStep ?? pendingStep ?? scenes[0]?.stepIndex;
-  const expandedStep =
-    jumpStep === undefined && collapsed === currentStep
-      ? undefined
-      : currentStep;
-  const currentScene = scenes.find(
-    ({ stepIndex }) => stepIndex === currentStep,
-  );
+  const currentStep = authored
+    ? selected?.scene?.stepIndex
+    : (jumpStep ?? activeStep ?? pendingStep ?? scenes[0]?.stepIndex);
+  const expandedStep = (
+    authored
+      ? !selected?.operation?.open
+      : jumpStep === undefined && collapsed === currentStep
+  )
+    ? undefined
+    : currentStep;
+  const currentScene = authored
+    ? selected?.scene
+    : scenes.find(({ stepIndex }) => stepIndex === currentStep);
   const currentKey = currentScene && storyProjectionStepKey(currentScene);
   const prose = activity && lines.find((line) => line.key === activity);
   const sentence =
@@ -283,14 +344,14 @@ export function StoryScriptView({
   }, [currentKey, stepFocusVersion, fieldReviewRequest, location?.nonce]);
   useLayoutEffect(() => {
     if (!onSentenceFocus || !stepRef || !text) return;
-    onSentenceFocus({ flowId: projection.flowId, stepRef, text });
+    onSentenceFocus({ flowId, stepRef, text });
     return () => onSentenceFocus(undefined);
-  }, [onSentenceFocus, projection.flowId, stepRef, text]);
+  }, [onSentenceFocus, flowId, stepRef, text]);
   const stepLabel = (scene: StoryScene) => {
     const act = actByStep.get(scene.stepIndex);
     const prior =
-      scene.origin !== 'local' && !projection.journey
-        ? projection.prerequisiteFacts?.find(
+      scene.origin !== 'local' && !projection?.journey
+        ? projection?.prerequisiteFacts?.find(
             ({ storyId, alias }) =>
               storyId === scene.storyId && alias === scene.prerequisiteAlias,
           )
@@ -313,11 +374,11 @@ export function StoryScriptView({
       expandedStep,
       engineering,
       stepLabel,
-      onActiveStep,
+      onActiveStep: selectStep,
       expandStep,
     });
   const sceneTracing = useStoryScriptFieldTracing({
-    flowId: projection.flowId,
+    flowId,
     scenes,
     timeline,
     currentScene,
@@ -328,7 +389,17 @@ export function StoryScriptView({
     location,
     fieldReviewRequest,
     onActiveFieldChange,
-    onActiveStep,
+    onActiveStep: selectStep,
+    controlled: authored && {
+      field: selected?.operation?.contract.selectedField,
+      stepKey: selected?.key,
+      select: (key, field) => {
+        const row = rows?.find(
+          (item) => item.scene && storyProjectionStepKey(item.scene) === key,
+        );
+        if (row) authored.select(row.key, field);
+      },
+    },
     onVisitField,
     onOpenEngineering,
     onOpenBusiness,
@@ -336,7 +407,7 @@ export function StoryScriptView({
     onSystemFieldsChange,
   });
   const scrollToActiveStep = useEffectEvent(() => {
-    if (jumpStep === undefined && !location)
+    if (!authored && jumpStep === undefined && !location)
       activeSummary.current?.scrollIntoView?.({
         block: 'nearest',
         behavior: 'instant',
@@ -355,7 +426,7 @@ export function StoryScriptView({
         <AssumptionCard
           key={JSON.stringify([
             item.id,
-            projection.flowId,
+            flowId,
             target && storyProjectionStepKey(target),
             reviewRevision,
           ])}
@@ -385,6 +456,12 @@ export function StoryScriptView({
       onKeyDown={(event) => {
         const next = adjacentSentence(event);
         if (!next || next === event.target) return;
+        if (authored) {
+          event.preventDefault();
+          next.click();
+          next.focus();
+          return;
+        }
         const activityKey = next.dataset.storyActivity;
         if (activityKey) setActivity(activityKey);
         else {
@@ -400,25 +477,46 @@ export function StoryScriptView({
         next.focus();
       }}
     >
-      {projection.provenance === 'simulation' && (
+      {projection?.provenance === 'simulation' && (
         <p className="text-sm text-muted-foreground">
           本故事包含模拟样例，不代表实际业务记录。
         </p>
       )}
       {cards()}
       {before}
-      {scenes.map((scene, index) => {
-        const key = storyProjectionStepKey(scene);
-        if (sourceStepRefs && !sourceStepRefs.has(key)) return null;
+      {(
+        rows ??
+        scenes.map((scene) => ({
+          scene,
+          key: storyProjectionStepKey(scene),
+          reviewable: true,
+        }))
+      ).map((row, index) => {
+        const { scene, key, reviewable } = row;
+        const entry = authored?.rows[index];
+        const operation = entry?.operation;
+        if (!scene)
+          return (
+            <Fragment key={key}>
+              {entry?.heading}
+              {operation ? (
+                <StoryOperationCard {...operation} />
+              ) : (
+                entry?.content
+              )}
+            </Fragment>
+          );
+        if (!entry && sourceStepRefs && !sourceStepRefs.has(key)) return null;
         const act = actByStep.get(scene.stepIndex);
         const previousAct = actByStep.get(scenes[index - 1]?.stepIndex);
-        const open = expandedStep === scene.stepIndex;
+        const open = operation?.open ?? expandedStep === scene.stepIndex;
         const needsDecision = assumptionsByScene
           .get(scene)
           ?.some(({ status }) => status === 'ai_assumed');
         return (
           <Fragment key={key}>
-            {act && act !== previousAct && (
+            {entry?.heading}
+            {!entry && act && act !== previousAct && (
               <h3 className="truncate pt-2 text-sm font-semibold">
                 {act.storyTitle}
                 {act.alias && (engineering || !act.instanceLabel)
@@ -429,22 +527,28 @@ export function StoryScriptView({
             )}
             <ProjectedSceneCard
               scene={scene}
-              index={index}
+              operation={operation}
+              index={operation ? operation.sequence - 1 : index}
               last={
                 index === scenes.length - 1 ||
                 actByStep.get(scenes[index + 1]?.stepIndex) !== act ||
                 !!following.get(scene.stepIndex)?.length
               }
-              id={`${contentId}-${scene.stepIndex}`}
-              flowId={projection.flowId}
-              source={projection.source}
-              frontier={projection.prefixProgress?.frontierStepSequence}
+              id={`${contentId}-${operation?.sequence ?? scene.stepIndex}`}
+              flowId={flowId}
+              source={projection?.source ?? 'authored'}
+              frontier={projection?.prefixProgress?.frontierStepSequence}
               current={currentStep === scene.stepIndex}
               open={open}
               summaryRef={
                 activeStep === scene.stepIndex ? activeSummary : undefined
               }
               onToggle={() => {
+                if (operation) {
+                  resetReceiptNavigation();
+                  operation.onToggle();
+                  return;
+                }
                 if (
                   !open &&
                   activeStep !== scene.stepIndex &&
@@ -469,16 +573,23 @@ export function StoryScriptView({
               hasConceptField={hasConceptField}
               glossaryOpen={glossaryOpen}
               onTraceHop={onTraceHop}
-              onComment={onComment}
-              onQuestion={onQuestion}
-              onDispute={onDispute}
-              onRename={onRename}
+              onComment={
+                reviewable &&
+                (!authored || projection?.journey || scene.origin === 'local')
+                  ? onComment
+                  : undefined
+              }
+              onQuestion={reviewable ? onQuestion : undefined}
+              onDispute={reviewable ? onDispute : undefined}
+              onRename={
+                reviewable && (!operation || open) ? onRename : undefined
+              }
               engineering={engineering}
               renderEngineering={renderEngineering}
               stepBlockLabel={stepBlockLabel}
-              renderDiagnostics={renderDiagnostics}
-              renderDisputes={renderDisputes}
-              renderWhatIf={renderWhatIf}
+              renderDiagnostics={authored ? undefined : renderDiagnostics}
+              renderDisputes={reviewable ? renderDisputes : undefined}
+              renderWhatIf={authored ? undefined : renderWhatIf}
               onGapSlot={onGapSlot}
               exampleGapRange={exampleGapRange}
               systemFields={systemFields}

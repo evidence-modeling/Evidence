@@ -236,10 +236,10 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   });
   const older = within(screen.getByRole('region', { name: '已保存版本 10' }));
   const latest = within(screen.getByRole('region', { name: '已保存版本 11' }));
-  expect(older.getByText('模型回放通过 · 4/4 步')).toBeVisible();
+  expect(older.getByText('模型回放 · 验证通过 · 4/4 步')).toBeVisible();
   expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
   expect(older.queryByText(/个故事|个操作/u)).toBeNull();
-  expect(latest.getByText('模型回放未通过 · 3/4 步')).toBeVisible();
+  expect(latest.getByText('模型回放 · 验证未完成 · 3/4 步')).toBeVisible();
   expect(
     latest.getByText(
       '回放包含模拟样例，不能据此确认实际业务记录。仅核对模型，不是 HTTP 验收。',
@@ -289,7 +289,95 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   expect(locate).toHaveBeenNthCalledWith(3, sourceEvent, payment, source.field);
 });
 
-it('shows a saved check failure without turning a check into a replay result', () => {
+it('keeps a combination’s draft, saved checks and replay verdicts separate', () => {
+  const draft = preview(1, 10, 'publish', '转账');
+  const saved = commit(2, 11, 'publish');
+  const journey = {
+    kind: 'journey' as const,
+    title: '订阅与开通',
+    totalCount: 2,
+    compiledCount: 1,
+    passed: false,
+  };
+  draft.rehearsals = [
+    {
+      ...journey,
+      verificationStatus: 'incomplete',
+      gaps: [
+        { code: 'execution_failed', message: '缺少金额', introduced: false },
+      ],
+    },
+  ];
+  saved.rehearsals = [
+    { ...journey, verificationStatus: 'failed' },
+    {
+      kind: 'story',
+      title: '商量订阅',
+      verificationStatus: 'narrative_only',
+      compiledCount: 0,
+      totalCount: 0,
+      passed: false,
+    },
+  ];
+  saved.checks = [
+    { code: 'rehearsal.replay', passed: false, message: 'execution_failed' },
+    { code: 'rehearsal.replay', passed: false, message: 'no_steps' },
+  ];
+  setup({
+    previews: [draft],
+    commits: [saved],
+    rehearsals: [
+      {
+        ...envelope(3, 11),
+        kind: 'rehearsal.finished',
+        mode: 'replay',
+        verificationStatus: 'failed',
+        passed: false,
+        compiledCount: 1,
+        totalCount: 2,
+        gaps: [{ code: 'execution_failed', message: '实收金额不符' }],
+      },
+    ],
+  });
+  const checks = screen.getByRole('list', { name: '保存后验证' });
+  expect(checks).toHaveTextContent('组合故事「订阅与开通」 · 验证失败');
+  expect(checks).toHaveTextContent('「商量订阅」 · 仅叙述');
+  expect(screen.getByRole('region', { name: '演练结果' })).toHaveTextContent(
+    '模型回放 · 验证失败 · 1/2 步',
+  );
+  fireEvent.click(screen.getByText('查看差异'));
+  expect(screen.getByRole('list', { name: '预检验证' })).toHaveTextContent(
+    '组合故事「订阅与开通」 · 验证未完成',
+  );
+});
+
+it('never treats zero coverage or a retained incomplete run as a pass', () => {
+  const run = {
+    kind: 'rehearsal.finished' as const,
+    mode: 'replay' as const,
+    passed: true,
+    compiledCount: 0,
+    totalCount: 0,
+    gaps: [],
+  };
+  setup({
+    rehearsals: [
+      { ...run, ...envelope(1, 11) },
+      { ...run, ...envelope(2, 11), totalCount: 2, compiledCount: 1 },
+      {
+        ...run,
+        ...envelope(3, 11),
+        passed: false,
+        gaps: [{ code: 'no_steps', message: '只有叙述。' }],
+      },
+    ],
+  });
+  expect(screen.queryByText(/验证通过|验证失败|0\/0 步/)).toBeNull();
+  expect(screen.getAllByText(/验证未完成/)).toHaveLength(2);
+  expect(screen.getByText('模型回放 · 仅叙述')).toBeVisible();
+});
+
+it('does not infer a failed replay from a legacy save check', () => {
   const saved = commit(2, 11, 'save-with-checks');
   saved.storyChanges = { stories: 1, operations: 0 };
   saved.checks = [
@@ -300,9 +388,8 @@ it('shows a saved check failure without turning a check into a replay result', (
   expect(screen.getByText('已保存版本 11')).toBeVisible();
   expect(screen.getByText('变更 1 个故事')).toBeVisible();
   expect(screen.queryByText(/个操作|模型回放/u)).toBeNull();
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    '已保存，但保存后检查未通过',
-  );
+  expect(screen.getByText('保存后 · 验证未完成')).toBeVisible();
+  expect(screen.queryByText(/验证失败|验证通过/)).toBeNull();
   fireEvent.click(screen.getByText('查看已保存变更'));
   expect(screen.getByRole('list', { name: '保存后检查' })).toHaveTextContent(
     '保存检查 · 受影响故事演练：未通过',
@@ -337,13 +424,11 @@ it.each([
       screen.getByRole('region', { name: '已保存版本 11' }),
     );
     const replay = within(receipt.getByRole('region', { name: '演练结果' }));
-    expect(replay.getByText('模型回放未执行')).toBeVisible();
+    expect(replay.getByText('模型回放未执行 · 验证未完成')).toBeVisible();
     expect(
       replay.getByText(`${explanation}已有的保存回执仍然有效。`),
     ).toBeVisible();
-    expect(
-      replay.queryByText(/模型回放未通过|0\/0 步/u),
-    ).not.toBeInTheDocument();
+    expect(replay.queryByText(/验证失败|0\/0 步/u)).not.toBeInTheDocument();
     expect(replay.getByText(code)).not.toBeVisible();
     expect(replay.getByText(`· ${message}`)).not.toBeVisible();
     fireEvent.click(replay.getByText('查看技术详情'));
@@ -412,7 +497,7 @@ it('keeps a simulated what-if separate from model replay and from saving', () =>
   });
   const result = within(screen.getByRole('region', { name: '演练结果' }));
   expect(
-    result.getByText('假设推演 · 不写回模型 · 存在缺口 · 1/2 步'),
+    result.getByText('假设推演 · 不写回模型 · 验证未完成 · 1/2 步'),
   ).toBeVisible();
   expect(
     result.getByText('推演包含模拟样例，不能据此确认实际业务记录。'),

@@ -35,6 +35,11 @@ export interface StorySceneFieldTracing {
 }
 
 type FieldTracingOptions = {
+  controlled?: {
+    stepKey?: string;
+    field?: string;
+    select: (key: string, field?: string) => void;
+  };
   flowId: string;
   scenes: readonly StoryScene[];
   timeline: RefObject<HTMLDivElement | null>;
@@ -55,6 +60,7 @@ type FieldTracingOptions = {
 };
 
 export function useStoryScriptFieldTracing({
+  controlled,
   flowId,
   scenes,
   timeline,
@@ -91,11 +97,15 @@ export function useStoryScriptFieldTracing({
     [],
   );
   const fieldAt = (key: string) =>
-    selected?.key === key && selected.nonce === location?.nonce
-      ? selected.field
-      : location?.stepKey === key && location.flowId === flowId
-        ? location.fieldName
-        : undefined;
+    controlled
+      ? currentKey === key
+        ? controlled.field
+        : undefined
+      : selected?.key === key && selected.nonce === location?.nonce
+        ? selected.field
+        : location?.stepKey === key && location.flowId === flowId
+          ? location.fieldName
+          : undefined;
   const activeField =
     currentScene && currentKey !== undefined
       ? storyReviewFieldName(currentScene, fieldAt(currentKey))
@@ -115,6 +125,7 @@ export function useStoryScriptFieldTracing({
     setRequestedFieldStep(currentKey);
     if (currentKey !== undefined) expandStep();
   }, [currentKey, fieldReviewRequest, expandStep]);
+  const stepKey = controlled?.stepKey ?? currentKey;
   useLayoutEffect(() => {
     if (
       !receiptFocus ||
@@ -127,7 +138,7 @@ export function useStoryScriptFieldTracing({
       timeline.current?.querySelectorAll<HTMLElement>(
         '[data-story-step-key]',
       ) ?? [],
-    ).find((element) => element.dataset.storyStepKey === receiptFocus.key);
+    ).find((element) => element.dataset.storyStepKey === stepKey);
     const field = Array.from(
       step?.querySelectorAll<HTMLElement>(
         '[data-story-lens="business"] [data-story-field]',
@@ -147,6 +158,7 @@ export function useStoryScriptFieldTracing({
     engineering,
     expandedStep,
     receiptFocus,
+    stepKey,
     timeline,
   ]);
   const receiptForHop = (hop?: StoryFieldHop) => {
@@ -168,7 +180,8 @@ export function useStoryScriptFieldTracing({
   };
   const selectReceiptField = (receipt: StoryScene, field: string) => {
     const receiptKey = storyProjectionStepKey(receipt);
-    setSelected({ key: receiptKey, field, nonce: location?.nonce });
+    if (controlled) controlled.select(receiptKey, field);
+    else setSelected({ key: receiptKey, field, nonce: location?.nonce });
     if (receipt.documentCard.systemFields.some(({ name }) => name === field))
       onSystemFieldsChange({
         sceneKey: JSON.stringify([flowId, receiptKey]),
@@ -188,11 +201,9 @@ export function useStoryScriptFieldTracing({
         setRequestedFieldStep(key);
       },
       selectField: (field) => {
-        setSelected({
-          key,
-          field: selectedField === field ? undefined : field,
-          nonce: location?.nonce,
-        });
+        const next = selectedField === field ? undefined : field;
+        if (controlled) controlled.select(key, next);
+        else setSelected({ key, field: next, nonce: location?.nonce });
       },
       selectReceiptField: (field) => selectReceiptField(scene, field),
       viewSource:
@@ -208,7 +219,8 @@ export function useStoryScriptFieldTracing({
         onOpenEngineering &&
         ((field) => {
           onVisitField?.(field);
-          setSelected({ key, field, nonce: location?.nonce });
+          if (controlled) controlled.select(key, field);
+          else setSelected({ key, field, nonce: location?.nonce });
           setTrace({ key, field });
           onOpenEngineering();
         }),

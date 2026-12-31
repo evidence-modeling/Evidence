@@ -15,11 +15,15 @@ import { StoryFieldReview } from './StoryFieldReview';
 import { PictogramSentenceRow } from './PictogramSentenceRow';
 import { StoryLensSlot } from './StoryLensSlot';
 import { BusinessChangesTable, StorySceneSheet } from './StorySceneSheet';
-import type { StoryEngineeringNavigation } from './StoryScriptView';
+import type {
+  AuthoredTimeline,
+  StoryEngineeringNavigation,
+} from './StoryScriptView';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
 import type { StorySceneFieldTracing } from './useStoryScriptFieldTracing';
 
 type SceneCardProps = {
+  operation?: AuthoredTimeline['rows'][number]['operation'];
   scene: StoryScene;
   index: number;
   last: boolean;
@@ -69,6 +73,7 @@ type SceneCardProps = {
 };
 
 export function ProjectedSceneCard({
+  operation,
   scene,
   index,
   last,
@@ -166,8 +171,8 @@ export function ProjectedSceneCard({
     onViewConcept: viewConcept,
   };
   const actions = open && (
-    <div className="flex min-w-0 flex-wrap items-center gap-1 [&>button]:touch-target">
-      {viewConcept && (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 [&>button]:touch-target">
+      {!operation && viewConcept && (
         <Button
           type="button"
           size="xs"
@@ -181,6 +186,7 @@ export function ProjectedSceneCard({
       )}
       <StoryFieldReview
         scene={scene}
+        triggerLabel={operation ? '审阅此步' : undefined}
         engineering={!!engineering}
         selectedField={tracing.activeField}
         onViewConcept={viewConcept}
@@ -207,15 +213,16 @@ export function ProjectedSceneCard({
         </Button>
       )}
       {renderDiagnostics?.(scene, false)}
+      {operation?.actions}
     </div>
   );
   return (
     <StoryScriptSceneCard
       index={index}
-      last={last}
-      current={current}
-      sequence={scene.stepIndex}
-      stepKey={key}
+      last={operation?.last ?? last}
+      current={operation?.current ?? current}
+      sequence={operation?.sequence ?? scene.stepIndex}
+      stepKey={operation?.stepKey ?? key}
       id={id}
       open={open}
       summary={
@@ -223,6 +230,8 @@ export function ProjectedSceneCard({
           scene={scene}
           open={open}
           contentId={id}
+          label={operation?.label}
+          current={operation?.current}
           needsDecision={needsDecision}
           blockLabel={
             stepBlockLabel?.(scene.stepIndex) ??
@@ -233,7 +242,7 @@ export function ProjectedSceneCard({
           onRename={onRename}
           editActivity={source === 'authored'}
           engineering={engineering}
-          buttonRef={summaryRef}
+          buttonRef={operation?.summaryRef ?? summaryRef}
           onToggle={onToggle}
         />
       }
@@ -292,52 +301,78 @@ export function ProjectedSceneCard({
       trace={engineeringTrace}
       onTraceComplete={tracing.onTraceComplete}
       business={
-        <StorySceneSheet
-          scene={scene}
-          compact
-          receiptTrace={receiptTrace(scene)}
-          sharedModelingGaps
-          diff={diff?.modifiedSteps.get(key)}
-          added={diff?.addedStepKeys.has(key)}
-          selectedField={selectedField}
-          onSelectField={selectField}
-          onSelectTraceField={engineering ? undefined : selectReceiptField}
-          onTraceHop={onTraceHop}
-          traceSourceAction={tracing.traceSourceAction}
-          onTraceQuestion={
-            onQuestion &&
-            ((field, hop) => {
-              const source = tracing.receiptForHop(hop);
-              if (source && hop) onQuestion(source, hop.fieldName);
-              else onQuestion(scene, field);
-            })
-          }
-          onTraceReview={onDispute && tracing.requestReview}
-          onViewConcept={viewConcept && (() => viewConcept())}
-          onTrace={tracing.traceSelectedField}
-          onGapSlot={onGapSlot}
-          exampleGapRange={exampleGapRange}
-          systemFieldsExpanded={
-            (selectedField === revealField &&
-              scene.documentCard.systemFields.some(
-                ({ name }) => name === revealField,
-              )) ||
-            (systemFields?.get(sceneKey) ?? !!diff?.modifiedSteps.get(key))
-          }
-          onSystemFieldsExpandedChange={(open) =>
-            onSystemFieldsChange({ sceneKey, open })
-          }
-        />
+        <div role="group" aria-label="本步字段" className="grid min-w-0 gap-2">
+          <StorySceneSheet
+            scene={scene}
+            storyEnd={operation?.storyEnd}
+            compact
+            receiptTrace={receiptTrace(scene)}
+            sharedModelingGaps
+            diff={diff?.modifiedSteps.get(key)}
+            added={diff?.addedStepKeys.has(key)}
+            selectedField={selectedField}
+            onSelectField={selectField}
+            onSelectTraceField={engineering ? undefined : selectReceiptField}
+            onTraceHop={onTraceHop}
+            traceSourceAction={tracing.traceSourceAction}
+            onTraceQuestion={
+              onQuestion &&
+              ((field, hop) => {
+                const source = tracing.receiptForHop(hop);
+                if (source && hop) onQuestion(source, hop.fieldName);
+                else onQuestion(scene, field);
+              })
+            }
+            onTraceReview={onDispute && tracing.requestReview}
+            onViewConcept={viewConcept && (() => viewConcept())}
+            onTrace={
+              operation && (engineering || !selectedField)
+                ? undefined
+                : tracing.traceSelectedField
+            }
+            onGapSlot={onGapSlot}
+            exampleGapRange={exampleGapRange}
+            systemFieldsExpanded={
+              ((operation || selectedField === revealField) &&
+                scene.documentCard.systemFields.some(
+                  ({ name }) => name === selectedField,
+                )) ||
+              (systemFields?.get(sceneKey) ?? !!diff?.modifiedSteps.get(key))
+            }
+            onSystemFieldsExpandedChange={(open) => {
+              if (
+                operation &&
+                !open &&
+                selectedField &&
+                scene.documentCard.systemFields.some(
+                  ({ name }) => name === selectedField,
+                )
+              )
+                selectField(selectedField);
+              onSystemFieldsChange({ sceneKey, open });
+            }}
+          />
+          {operation?.business}
+        </div>
       }
       contract={
         open && (
           <>
-            {renderEngineering?.(scene, engineeringNavigation) ?? (
+            {operation ? (
               <StepEngineeringXRay
-                scene={scene}
-                inLens
                 {...engineeringNavigation}
+                {...operation.contract}
+                inLens
+                visible={engineering}
               />
+            ) : (
+              (renderEngineering?.(scene, engineeringNavigation) ?? (
+                <StepEngineeringXRay
+                  scene={scene}
+                  inLens
+                  {...engineeringNavigation}
+                />
+              ))
             )}
             {engineering && engineeringIdentifier && (
               <p className="shrink-0 px-1 text-xs wrap-anywhere text-muted-foreground">
@@ -353,7 +388,7 @@ export function ProjectedSceneCard({
       actions={
         open &&
         (renderWhatIf?.(scene, actions) || (
-          <footer className="flex min-h-[41px] items-center border-t border-border px-3">
+          <footer className="flex min-h-[41px] flex-wrap items-center border-t border-border px-3">
             {actions}
           </footer>
         ))

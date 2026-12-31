@@ -160,7 +160,13 @@ export function describeRead(
         .map(({ ref, passed }, i) =>
           row(
             title(ref) ?? `第 ${i + 1} 步`,
-            passed ? '通过' : '未通过',
+            passed
+              ? '通过'
+              : result.data.blockingRef?.id !== ref.id
+                ? '未核验'
+                : result.verificationStatus === 'failed'
+                  ? '验证失败'
+                  : '验证未完成',
             'check',
           ),
         ),

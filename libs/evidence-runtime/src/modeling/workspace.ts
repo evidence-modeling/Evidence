@@ -251,7 +251,8 @@ export class Workspace {
       }
       finishCommit?.(result);
       measuredCommit = true;
-      result.checks = checks(
+      const rehearsals = checkPublication(
+        result.checks,
         actual.document,
         predicted,
         op.replayFlows ?? op.affected,
@@ -260,7 +261,9 @@ export class Workspace {
         this.authorizeEntitlement,
       );
       book.record({ ...entry, pending: false });
-      return result;
+      // Like the story diff, titles belong to the authorized session, not the
+      // durable save journal, which can be reopened with narrower permissions.
+      return rehearsals ? { ...result, rehearsals } : result;
     } catch (error) {
       if (!measuredCommit)
         finishCommit?.({
@@ -313,7 +316,10 @@ export class Workspace {
   }
 }
 
-function checks(
+type Commit = Extract<Result, { status: 'committed' }>;
+
+function checkPublication(
+  results: Commit['checks'],
   document: DomainModelDocument,
   base: ModelingBase,
   replayFlows: string[],
@@ -321,15 +327,14 @@ function checks(
   operationId?: string,
   authorizeEntitlement?: EntitlementPolicy,
 ) {
-  const results: Extract<Result, { status: 'committed' }>['checks'] = [
-    { code: 'persistence.reread', passed: true },
-  ];
+  let rehearsals: Commit['rehearsals'];
+  results.push({ code: 'persistence.reread', passed: true });
   try {
     const snapshot = createSnapshotReplay(document, base, authorizeEntitlement);
     results.push({ code: 'model.strict', passed: snapshot.valid });
-    if (!replayFlows.length) return results;
+    if (!replayFlows.length) return;
     const flows = replayFlowsFor(snapshot.sources, new Set(replayFlows));
-    for (const { id, kind } of flows) {
+    for (const { id, kind, title } of flows) {
       const replay = measureStage(
         observe,
         'rehearse',
@@ -341,6 +346,15 @@ function checks(
           },
       );
       const { passed } = replay;
+      const run = replay.status === 'ok' ? replay : undefined;
+      (rehearsals ??= []).push({
+        kind,
+        title,
+        passed,
+        verificationStatus: run?.verificationStatus ?? 'incomplete',
+        compiledCount: run?.compiledCount ?? 0,
+        totalCount: run?.totalCount ?? 0,
+      });
       results.push({
         code: 'rehearsal.replay',
         passed,
@@ -355,5 +369,5 @@ function checks(
   } catch {
     results.push({ code: 'verification.unavailable', passed: false });
   }
-  return results;
+  return rehearsals;
 }

@@ -539,6 +539,7 @@ it.each([
         checkpoint: commit.checkpoint,
       });
       expect(retained).not.toHaveProperty('storyChanges');
+      expect(retained).not.toHaveProperty('rehearsals');
       allowReplay = true;
       expect(
         workbench
@@ -553,6 +554,7 @@ it.each([
       const notRun = events[replay]!;
       expect(notRun).toMatchObject({
         mode: 'replay',
+        verificationStatus: 'incomplete',
         passed: false,
         compiledCount: 0,
         totalCount: 0,
@@ -581,6 +583,7 @@ it.each([
     expect(events[replay]).toMatchObject({
       mode: 'replay',
       base: commit.base,
+      verificationStatus: 'passed',
       passed: true,
       compiledCount: 1,
       totalCount: 1,
@@ -836,6 +839,13 @@ Call(purchase, flow, {id:"buy"})`,
       stories: 3,
       operations: 2,
     },
+    rehearsals: expect.arrayContaining([
+      expect.objectContaining({
+        title: '小林购课',
+        verificationStatus: 'passed',
+        totalCount: 3,
+      }),
+    ]),
   });
   expect(
     events.find((e) => e.kind === 'task.activity' && e.status === 'completed'),
@@ -885,7 +895,7 @@ it('previews separately, repairs an actual invalid working draft and shares hand
     events.find((e) => e.kind === 'task.activity' && e.status === 'completed'),
   ).toMatchObject({
     outcome: 'previewed',
-    detail: '预检通过，未保存',
+    detail: '预检完成，未保存',
     items: [
       { category: 'write', operator: 'create', detail: '课程业务' },
       { category: 'write', detail: '溪桥课堂' },
@@ -2723,7 +2733,7 @@ it('completes a duplicate write activity without republishing the checked result
     async () => {
       recordActivity(() => ({
         label: '候选修改',
-        detail: '预检通过，未保存',
+        detail: '预检完成，未保存',
         items: [{ label: 'private candidate', category: 'write' }],
         operationId: randomUUID(),
       }));

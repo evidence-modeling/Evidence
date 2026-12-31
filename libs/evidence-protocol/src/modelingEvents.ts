@@ -12,6 +12,8 @@ import {
   ModelingDiagnosticSchema,
   ModelingPreviewSchema,
   ModelingReadObservationSchema,
+  consistentVerification,
+  modelingVerification,
 } from './modelingResponses.js';
 
 export const MODELING_WORKBENCH_VERSION = 1;
@@ -213,31 +215,35 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
           }),
         )
         .optional(),
+      rehearsals: commit.shape.rehearsals,
       checks: commit.shape.checks,
     }),
-    z.strictObject({
-      ...envelope,
-      kind: z.literal('rehearsal.finished'),
-      mode: z.enum(['replay', 'what_if']),
-      provenance: z.literal('simulation').optional(),
-      passed: z.boolean(),
-      compiledCount: z.int().nonnegative(),
-      totalCount: z.int().nonnegative(),
-      firstFailure: ModelingRefSchema.optional(),
-      reads: z
-        .array(
-          z.strictObject({
-            ref: ModelingRefSchema,
-            read: ModelingReadObservationSchema,
-          }),
-        )
-        .optional(),
-      gaps: preview.shape.gaps,
-      differences: preview.shape.diff.optional(),
-      stepLocations: z
-        .record(modelingHandle, ModelingSourceLocationSchema)
-        .optional(),
-    }),
+    z
+      .strictObject({
+        ...envelope,
+        kind: z.literal('rehearsal.finished'),
+        mode: z.enum(['replay', 'what_if']),
+        provenance: z.literal('simulation').optional(),
+        ...modelingVerification,
+        firstFailure: ModelingRefSchema.optional(),
+        reads: z
+          .array(
+            z.strictObject({
+              ref: ModelingRefSchema,
+              read: ModelingReadObservationSchema,
+            }),
+          )
+          .optional(),
+        gaps: preview.shape.gaps,
+        differences: preview.shape.diff.optional(),
+        stepLocations: z
+          .record(modelingHandle, ModelingSourceLocationSchema)
+          .optional(),
+      })
+      .refine(
+        (run) =>
+          consistentVerification(run) && (!run.passed || !run.firstFailure),
+      ),
     z.strictObject({
       ...envelope,
       kind: z.literal('task.finished'),

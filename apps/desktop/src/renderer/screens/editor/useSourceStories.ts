@@ -284,14 +284,9 @@ export function useSourceStories(
   const graphFlow = graphId
     ? state.flows?.find(({ flowId }) => flowId === graphId)
     : undefined;
-  // Review and diagnostic jumps need the graph's dedicated target and return path.
+  // A review or diagnostic jump selects the same authored occurrence as the rail.
   const graphSource =
-    graphId &&
-    graphFlow?.source !== 'structural' &&
-    !location?.item &&
-    location?.source !== 'review' &&
-    location?.source !== 'diagnostic' &&
-    !generated.has(graphId)
+    graphId && graphFlow?.source !== 'structural' && !generated.has(graphId)
       ? byId.get(graphId)
       : undefined;
   const chosen = cursor && !generated.has(cursor.id) && byId.get(cursor.id);
@@ -563,14 +558,14 @@ export type SourceStories = ReturnType<typeof useSourceStories>;
 
 export function operationBindings(
   analysis: LiveDeliveryPreview | null,
-  source: Source,
+  source: Source | undefined,
   refs: ReadonlyMap<string, string> | undefined,
 ) {
   const index = new Map<
     string,
     { route: DeliveryReviewRoute; use: Binding }[]
   >();
-  if (!analysis || !refs) return index;
+  if (!analysis || !source || !refs) return index;
   for (const route of analysis.reviewRoutes) {
     for (const use of route.operationUses ?? []) {
       const business = source.type === 'business_story';

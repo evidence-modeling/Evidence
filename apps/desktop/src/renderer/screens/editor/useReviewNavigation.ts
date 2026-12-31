@@ -51,26 +51,9 @@ export function useReviewNavigation({
     afterNonce?: number;
   }>();
   const [reviewReturn, setReviewReturn] = useState<StoryLocation>();
-  const [locatedReview, setLocatedReview] = useState<{
-    nonce: number;
-    stepFocusVersion: number;
-    flowId: string;
-    stepKey?: string;
-  }>();
-  const locatedReviewNonce = locatedReview?.nonce;
-  // A save invalidates the jump request, not the review the reader is still on.
-  const atReviewedStep =
-    locatedReview?.stepFocusVersion === surfaces.stepFocusVersion &&
-    locatedReview.flowId === selectedFlowId &&
-    locatedReview.stepKey === story.step?.ref;
+  const [locatedReviewNonce, setLocatedReviewNonce] = useState<number>();
   const onReviewLocated = (nonce: number) => {
-    if (storyLocation?.nonce !== nonce) return;
-    setLocatedReview({
-      nonce,
-      stepFocusVersion: surfaces.stepFocusVersion,
-      flowId: storyLocation.flowId,
-      stepKey: storyLocation.stepKey,
-    });
+    if (storyLocation?.nonce === nonce) setLocatedReviewNonce(nonce);
   };
 
   const openStep = (
@@ -265,7 +248,6 @@ export function useReviewNavigation({
   return {
     reviewReturn,
     setReviewReturn,
-    atReviewedStep,
     onReviewLocated,
     openStep,
     openTriageItem,

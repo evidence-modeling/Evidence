@@ -213,22 +213,6 @@ const EditorWorkspace = ({
         (!sources.focused ||
           (!!sources.executionRef &&
             sources.executionRef === story.step?.ref))));
-  const openReview = (open?: () => void) =>
-    graphReading && open
-      ? () => {
-          if (
-            source &&
-            !playback.locate({
-              flowId: source.id,
-              stepKey: sources.executionRef ?? story.step?.ref,
-              fieldName: sources.field?.name,
-              source: 'review',
-            })
-          )
-            return;
-          open();
-        }
-      : undefined;
   const reviews = useReviewNavigation({
     surfaces,
     state,
@@ -434,7 +418,7 @@ const EditorWorkspace = ({
       },
       actions: {
         'triage.inbox': triage.openTriageInbox,
-        'story.comments': openReview(storyActions.openComments),
+        'story.comments': graphReading ? storyActions.openComments : undefined,
         'story.what-if':
           !source && graphReading ? storyActions.openWhatIf : undefined,
         'triage.next': openNextTriage
@@ -480,9 +464,7 @@ const EditorWorkspace = ({
           (story.scene.documentCard.submittedFields.length ||
             story.scene.documentCard.systemFields.length ||
             story.scene.timing.rawIso)
-            ? openReview(() =>
-                annotations.requestFieldReview((count) => count + 1),
-              )
+            ? () => annotations.requestFieldReview((count) => count + 1)
             : undefined,
         'story.diagnostics': graphReading
           ? stepInfo.openStepDiagnostics
@@ -816,6 +798,7 @@ const EditorWorkspace = ({
                   onSentenceFocus={setSentenceFocus}
                   nextQuestion={
                     (!source ||
+                      source.id === currentFlow?.flowId ||
                       (source.type === 'business_story' &&
                         source.scenes.some(
                           (scene) =>

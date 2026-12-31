@@ -189,7 +189,7 @@ it('prefers the authored root to automatic graph selection, but honors an explic
   expect(result.current.field).toBeUndefined();
 });
 
-it('maps graph returns back to their unique authored slot and leaves review jumps on the graph', () => {
+it('maps graph, review and diagnostic returns to the same unique authored slot', () => {
   const { model: document } = createFinanceReplayFixture('shared');
   const session = createModelSession({ document });
   const graph = session.getGraph();
@@ -235,8 +235,9 @@ it('maps graph returns back to their unique authored slot and leaves review jump
   expect(setSourceCursor).toHaveBeenCalledWith(
     expect.objectContaining({ id: flow.flowId, stepRef: 'root#finance-slot' }),
   );
-  rerender('review');
-  expect(result.current.current).toBeUndefined();
-  rerender('diagnostic');
-  expect(result.current.current).toBeUndefined();
+  for (const origin of ['review', 'diagnostic'] as const) {
+    rerender(origin);
+    expect(result.current.stepRef).toBe('root#finance-slot');
+    expect(result.current.executionRef).toBe(returned.ref);
+  }
 });

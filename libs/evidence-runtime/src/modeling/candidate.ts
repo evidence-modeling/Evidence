@@ -266,6 +266,7 @@ export function rehearseCandidate(
       kind,
       title,
       passed: result.passed,
+      verificationStatus: replay?.verificationStatus ?? 'incomplete',
       compiledCount: replay?.compiledCount ?? 0,
       totalCount: replay?.totalCount ?? 0,
       gaps: [],

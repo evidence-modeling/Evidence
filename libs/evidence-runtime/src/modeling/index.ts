@@ -313,13 +313,13 @@ export async function openModelingWorkspace(
   ) {
     if (
       result.status !== 'committed' ||
-      !result.storyChanges ||
+      (!result.storyChanges && !result.rehearsals) ||
       (contexts ?? liveGrant()?.contexts) === 'all'
     )
       return result;
     // Operation receipts remain readable by their owner after a grant narrows,
     // but story metadata is only visible with story access.
-    const { storyChanges: _, ...receipt } = result;
+    const { storyChanges: _changes, rehearsals: _runs, ...receipt } = result;
     return receipt;
   }
   function savedReceipt(current: OpenState, id: string, fingerprint?: string) {
@@ -329,11 +329,15 @@ export async function openModelingWorkspace(
     // Disk confirms the save; only this session can supply the matching diff.
     if (
       cached?.status === 'committed' &&
-      cached.storyChanges &&
+      (cached.storyChanges || cached.rehearsals) &&
       cached.checkpoint.id === saved.checkpoint.id &&
       sameModelingBase(cached.base, saved.base)
     )
-      return { ...saved, storyChanges: cached.storyChanges };
+      return {
+        ...saved,
+        ...(cached.storyChanges && { storyChanges: cached.storyChanges }),
+        ...(cached.rehearsals && { rehearsals: cached.rehearsals }),
+      };
     return saved;
   }
   function previous(
@@ -1434,7 +1438,8 @@ export async function openModelingWorkspace(
       }
       const wire = modelingProtocol.serializeResponse(
         request,
-        result.status === 'committed' && 'storyChanges' in result
+        result.status === 'committed' &&
+          ('storyChanges' in result || 'rehearsals' in result)
           ? visibleReceipt(result)
           : result,
       );

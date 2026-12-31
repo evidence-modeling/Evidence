@@ -1113,7 +1113,7 @@ describe('modeling conversation', () => {
           view: 'repair',
           status: 'completed',
           outcome: 'previewed',
-          detail: '预检通过，未保存',
+          detail: '预检完成，未保存',
         },
       ]);
       expect(region.getByText('正在检查模型变更…')).toBeVisible();
@@ -1162,8 +1162,8 @@ describe('modeling conversation', () => {
       expect(
         history.getByText(
           saved
-            ? '核对业务模型 · 预检通过'
-            : '核对业务模型 · 预检通过 · 尚未保存',
+            ? '核对业务模型 · 预检完成'
+            : '核对业务模型 · 预检完成 · 尚未保存',
         ),
       ).toBeVisible();
       if (saved) expect(history.queryByText(/未保存/)).toBeNull();

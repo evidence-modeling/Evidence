@@ -20,6 +20,7 @@ import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from './delivery.js';
 
 export type {
+  StoryRehearsal,
   BusinessCounterexample,
   WhatIfTriggerEvaluation,
   BusinessExpectation,

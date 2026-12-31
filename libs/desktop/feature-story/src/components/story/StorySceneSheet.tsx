@@ -870,12 +870,14 @@ export const StorySceneSheet = ({
       </Card>
       {onSelectField && (scene.expectation || storyEnd || onTrace) && (
         <div className="flex min-h-control-xs flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <p className="flex min-w-0 items-center gap-2 wrap-anywhere">
-            <Route aria-hidden="true" className="size-3.5 shrink-0" />
-            {scene.expectation
-              ? `下一步：${scene.expectation.assignedToRoleLabel}办理《${scene.expectation.expectedWorkObject}》`
-              : '故事已结束'}
-          </p>
+          {(scene.expectation || storyEnd) && (
+            <p className="flex min-w-0 items-center gap-2 wrap-anywhere">
+              <Route aria-hidden="true" className="size-3.5 shrink-0" />
+              {scene.expectation
+                ? `下一步：${scene.expectation.assignedToRoleLabel}办理《${scene.expectation.expectedWorkObject}》`
+                : '故事已结束'}
+            </p>
+          )}
           {onTrace && (
             <Button
               size="xs"

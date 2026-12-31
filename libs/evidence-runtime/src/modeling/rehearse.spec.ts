@@ -353,6 +353,7 @@ it('keeps graph prerequisites in the journey and permits an exact prefix ending 
   } as const;
   const replay = rehearse(model, { base, mode: 'replay', ref }, refs);
   expect(replay).toMatchObject({
+    verificationStatus: 'passed',
     passed: true,
     compiledCount: 6,
     totalCount: 6,
@@ -452,6 +453,7 @@ it('surfaces missing instance data and does not count ordinary narrative as vali
     rehearse(model, { base, mode: 'replay', ref: contract }, refs),
   ).toMatchObject({
     status: 'ok',
+    verificationStatus: 'incomplete',
     passed: false,
     compiledCount: 0,
     totalCount: 1,
@@ -471,6 +473,7 @@ it('surfaces missing instance data and does not count ordinary narrative as vali
     rehearse(model, { base, mode: 'replay', ref: narrative }, refs),
   ).toMatchObject({
     status: 'ok',
+    verificationStatus: 'narrative_only',
     passed: false,
     compiledCount: 0,
     totalCount: 0,

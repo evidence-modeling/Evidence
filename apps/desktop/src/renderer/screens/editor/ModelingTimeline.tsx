@@ -32,7 +32,8 @@ const activityOutcomes: Record<string, [string, ToolCardStatus]> = {
   ok: ['已核对', 'ok'],
   answered: ['已核验', 'ok'],
   passed: ['检查通过', 'ok'],
-  previewed: ['预检通过，未保存', 'ok'],
+  previewed: ['预检完成，未保存', 'ok'],
+  narrative_only: ['仅叙述', 'warn'],
   committed: ['已保存', 'ok'],
   unchanged: ['没有需要保存的变更', 'ok'],
   needs_facts: ['缺少业务事实', 'warn'],
@@ -88,9 +89,9 @@ function activityDetail(
   if (result?.check === 'repaired') return '已自动修正';
   if (result?.write === 'unknown') return '保存结果待查证';
   if (activity.outcome === 'previewed') {
-    if (result?.write === 'pending') return '预检通过 · 尚未保存';
-    if (result?.write === 'cancelled') return '预检通过 · 已停止';
-    return '预检通过';
+    if (result?.write === 'pending') return '预检完成 · 尚未保存';
+    if (result?.write === 'cancelled') return '预检完成 · 已停止';
+    return '预检完成';
   }
   if (
     activity.outcome === 'committed' &&

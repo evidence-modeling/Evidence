@@ -381,6 +381,48 @@ describe('source story reading', () => {
     expect(requests.starts[0]?.selection?.stepRef).toBeUndefined();
   });
 
+  it('does not reuse a mismatched observation or keep a green receipt after a failed refresh', async () => {
+    const { api } = project();
+    const step = { sceneId: 'original', stepId: 'step-1' };
+    const run = {
+      storyId: 'order',
+      status: 'passed' as const,
+      observation: 'simulation' as const,
+      passed: true,
+      steps: [step],
+      results: [{ ...step, result: undefined }],
+      gaps: [],
+    };
+    vi.spyOn(api.story, 'verify')
+      .mockResolvedValueOnce({
+        ...run,
+        results: [{ ...step, sceneId: 'again', result: undefined }],
+      })
+      .mockResolvedValueOnce(run)
+      .mockRejectedValueOnce(new Error('无法读取模型'))
+      .mockResolvedValueOnce({
+        ...run,
+        passed: false,
+        status: 'failed',
+        results: [],
+        gaps: [{ code: 'assertion_failed', message: '数量与预期不符' }],
+      });
+    const reading = within(
+      await screen.findByRole('region', { name: '故事时间线' }),
+    );
+    const verify = reading.getByRole('button', { name: '验证流程' });
+    fireEvent.click(verify);
+    expect(await reading.findByText(/验证未完成/)).toBeVisible();
+    fireEvent.click(verify);
+    expect(await reading.findByText(/验证通过/)).toBeVisible();
+    fireEvent.click(verify);
+    expect(await reading.findByText(/验证未完成：无法读取模型/)).toBeVisible();
+    expect(reading.queryByText(/验证通过/)).toBeNull();
+    fireEvent.click(reading.getByRole('button', { name: '重试' }));
+    expect(await reading.findByText(/验证失败/)).toBeVisible();
+    expect(reading.getByText('数量与预期不符')).toBeVisible();
+  });
+
   it('runs the selected occurrence once across both lenses and verifies the whole story separately', async () => {
     const { api, requests } = project();
     const verify = vi.spyOn(api.story, 'verify');
@@ -416,6 +458,9 @@ describe('source story reading', () => {
     expect(reading.queryByRole('button', { name: '查看依据' })).toBeNull();
     fireEvent.click(reading.getByRole('button', { name: '验证流程' }));
     expect(await reading.findByText(/故事只有叙述/)).toBeVisible();
+    expect(reading.getByRole('region', { name: '流程验证' })).toHaveTextContent(
+      '仅叙述',
+    );
     await showEngineering();
     expect(screen.queryByRole('button', { name: '查看验收' })).toBeNull();
     expect(screen.getByText('这句是叙述，没有对应操作。')).toBeVisible();

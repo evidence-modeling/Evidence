@@ -133,14 +133,42 @@ const draft = {
   editId: ModelingEditIdSchema,
   editVersion: ModelingEditVersionSchema,
 };
+// Older durable events contain only the boolean; status is independent of
+// transport success and cannot be reconstructed from a localized gap message.
+export const modelingVerification = {
+  verificationStatus: z
+    .enum(['passed', 'failed', 'incomplete', 'narrative_only'])
+    .optional(),
+  passed: z.boolean(),
+  compiledCount: count,
+  totalCount: count,
+};
+const storySummary = z.strictObject({
+  kind: z.enum(['story', 'journey']),
+  title: modelingText,
+  ...modelingVerification,
+});
+export function consistentVerification({
+  verificationStatus,
+  passed,
+  compiledCount,
+  totalCount,
+  gaps,
+}: Pick<z.infer<typeof storySummary>, keyof typeof modelingVerification> & {
+  gaps?: unknown[];
+}) {
+  return (
+    compiledCount <= totalCount &&
+    (verificationStatus === undefined ||
+      passed === (verificationStatus === 'passed')) &&
+    (verificationStatus !== 'narrative_only' || totalCount === 0) &&
+    (!passed ||
+      (totalCount > 0 && compiledCount === totalCount && !gaps?.length))
+  );
+}
 // No live handles or source values: this snapshot cannot be cited or navigated.
-const candidateRehearsal = z
-  .strictObject({
-    kind: z.enum(['story', 'journey']),
-    title: modelingText,
-    passed: z.boolean(),
-    compiledCount: count,
-    totalCount: count,
+const candidateRehearsal = storySummary
+  .extend({
     gaps: z.array(
       z.strictObject({
         code: modelingText,
@@ -150,11 +178,8 @@ const candidateRehearsal = z
       }),
     ),
   })
-  .refine(
-    ({ passed, compiledCount, totalCount, gaps }) =>
-      compiledCount <= totalCount &&
-      (passed ? compiledCount === totalCount && !gaps.length : gaps.length > 0),
-  );
+  .refine(consistentVerification)
+  .refine(({ passed, gaps }) => passed || gaps.length > 0);
 export const ModelingPreviewSchema = z.strictObject({
   ...notCommitted,
   status: z.literal('previewed'),
@@ -200,6 +225,7 @@ export const ModelingCommitSchema = z.strictObject({
     })
     .optional(),
   checkpoint: ModelingCheckpointRefSchema,
+  rehearsals: z.array(storySummary.refine(consistentVerification)).optional(),
   checks: z.array(
     z.strictObject({
       code: modelingText,
@@ -391,9 +417,7 @@ export const ModelingInspectResponseSchema = readResponse(
 const rehearsal = {
   ...ok,
   provenance: z.literal('simulation').optional(),
-  passed: z.boolean(),
-  compiledCount: count,
-  totalCount: count,
+  ...modelingVerification,
   gaps: z.array(ModelingGapSchema),
   sources: z.array(source),
 };
@@ -446,11 +470,9 @@ export const ModelingRehearseResponseSchema = z.union([
         }),
       }),
     ])
-    .superRefine(({ compiledCount, totalCount, passed, data }, ctx) => {
-      if (
-        compiledCount > totalCount ||
-        (passed && compiledCount !== totalCount)
-      ) {
+    .superRefine((run, ctx) => {
+      const { passed, data, totalCount } = run;
+      if (!consistentVerification(run)) {
         ctx.addIssue({
           code: 'custom',
           path: ['compiledCount'],
@@ -459,7 +481,9 @@ export const ModelingRehearseResponseSchema = z.union([
       }
       if (
         passed &&
-        (data.blockingRef || data.steps.some((step) => !step.passed))
+        (data.blockingRef ||
+          data.steps.length !== totalCount ||
+          data.steps.some((step) => !step.passed))
       ) {
         ctx.addIssue({
           code: 'custom',

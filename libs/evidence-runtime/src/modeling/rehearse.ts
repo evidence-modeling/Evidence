@@ -3,6 +3,7 @@ import {
   evaluateScenario,
   rehearsePlan,
   type ScenarioEvaluation,
+  type StoryRehearsal,
   type StoryRehearsalOptions,
   type StoryRehearsalResult,
 } from '@evidence/fulfillment';
@@ -282,7 +283,7 @@ function replayPrefix(
       storyCatalog: undefined,
     },
     runId,
-    replaySimulatedRefs && { simulatedRefs: replaySimulatedRefs },
+    { includeGapDetails: true, simulatedRefs: replaySimulatedRefs },
   );
   return new Map(
     results.map((result) => [authoredRefs.get(result.ref)!, result]),
@@ -380,13 +381,14 @@ function runRehearsal(
   const result = (
     summary: Pick<
       SnapshotReplayResult,
-      'passed' | 'compiledCount' | 'totalCount' | 'gaps' | 'sources'
-    >,
+      'compiledCount' | 'totalCount' | 'gaps' | 'sources'
+    > & { verificationStatus: StoryRehearsal['status'] },
     data: Replay['data'],
     diff: Diff = [],
   ): RehearsalResponse => {
     const common = {
       status: 'ok',
+      passed: summary.verificationStatus === 'passed',
       base: args.base,
       ...(includesSimulation && { provenance: 'simulation' as const }),
       ...summary,
@@ -400,10 +402,11 @@ function runRehearsal(
     message: string,
     steps: Replay['data']['steps'] = [],
     blockingRef: ModelingRef = args.ref,
+    verificationStatus: 'failed' | 'incomplete' = 'incomplete',
   ) =>
     result(
       {
-        passed: false,
+        verificationStatus,
         compiledCount: steps.reduce((n, step) => n + Number(step.passed), 0),
         totalCount: steps.length,
         gaps: [{ code, message, ref: blockingRef }],
@@ -619,10 +622,10 @@ function runRehearsal(
       for (const item of replay.results)
         collectObservation(sources, refOf(item.sceneId, item.stepId), item);
     }
-    const passed = replay.status === 'passed' && !rejections.length;
+    const verificationStatus = rejections.length ? 'failed' : replay.status;
     return result(
       {
-        passed,
+        verificationStatus,
         compiledCount: replay.results.length - rejections.length,
         totalCount: steps.length,
         gaps,
@@ -630,7 +633,10 @@ function runRehearsal(
       },
       {
         steps,
-        ...(!passed && { blockingRef: gaps[0]?.ref ?? args.ref }),
+        ...(verificationStatus !== 'passed' &&
+          verificationStatus !== 'narrative_only' && {
+            blockingRef: gaps[0]?.ref ?? args.ref,
+          }),
       },
       diff,
     );
@@ -839,6 +845,7 @@ function runRehearsal(
           ...rows.map(({ ref }) => ({ ref: stepRef(ref), passed: false })),
         ],
         prerequisites.find((step) => !step.passed)?.ref,
+        prefix.status === 'failed' ? 'failed' : 'incomplete',
       );
     }
   }
@@ -856,7 +863,7 @@ function runRehearsal(
     original === lineage.steps
       ? new Map(
           evaluateGraphScenario(doc, plan, lineage, {
-            includeGapDetails: visibility === 'snapshot',
+            includeGapDetails: true,
             simulatedRefs,
           }).map((item) => [item.ref, item]),
         )
@@ -921,6 +928,7 @@ function runRehearsal(
   const earlier = new Map<string, ResolvedStoryStep>();
   const supplied = new Set<string>();
   let blockingRef: ModelingRef | undefined;
+  let blockedStatus: 'failed' | 'incomplete' = 'incomplete';
   let compiledCount = prerequisites.length;
   const verdicts = steps.flatMap((step, i) => {
     const provenance = simulatedRefs?.has(step.ref) ? 'simulation' : undefined;
@@ -945,6 +953,7 @@ function runRehearsal(
         ...(visibility === 'snapshot' && details),
       });
     const gapCount = gaps.length;
+    let evaluated = false;
     if (omitted.has(step.ref))
       addGap('missing_evidence', '此凭证在隔离演练中缺失。');
     else if (!step.asOf) addGap('missing_as_of', '尚未设定本步的演练时点。');
@@ -981,6 +990,7 @@ function runRehearsal(
       )
         addGap('causal_clock', '演练时点早于前置凭证。');
       if (actual) {
+        evaluated = gaps.length === gapCount;
         for (const [index, message] of actual.gaps.entries()) {
           const detail = actual.gapDetails?.[index];
           if (detail?.kind === 'fixture') {
@@ -1130,7 +1140,19 @@ function runRehearsal(
       actual.status < 300 &&
       gaps.length === gapCount;
     if (passed) compiledCount++;
-    else blockingRef ??= ref;
+    else if (!blockingRef) {
+      // Only the first blocker determines the verdict. Missing fixtures or
+      // bindings can cause subsequent operations to fail as a consequence.
+      blockingRef = ref;
+      const cause = actual?.gapDetails?.[0];
+      if (
+        evaluated &&
+        cause?.kind !== 'fixture' &&
+        !cause?.incomplete &&
+        !actual?.bindingDiagnostic
+      )
+        blockedStatus = 'failed';
+    }
     return [{ ref, passed }];
   });
   for (let i = selected.fixtures.length - 1; collectSources && i >= 0; i--) {
@@ -1149,7 +1171,8 @@ function runRehearsal(
   }
   return result(
     {
-      passed: !blockingRef,
+      verificationStatus:
+        blockingRef || !compiledCount ? blockedStatus : 'passed',
       compiledCount,
       totalCount: prerequisites.length + verdicts.length,
       gaps,

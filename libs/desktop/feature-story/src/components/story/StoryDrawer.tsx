@@ -34,6 +34,7 @@ import { StorySandboxPane } from './StorySandboxPane';
 import {
   StoryScriptView,
   type StoryEngineeringNavigation,
+  type AuthoredTimeline,
 } from './StoryScriptView';
 import type { Assumption } from '@evidence/schema';
 import type {
@@ -87,6 +88,7 @@ export function useStoryDrawerViewState() {
 }
 
 interface StoryDrawerProps {
+  authored?: AuthoredTimeline;
   onSentenceFocus?: ComponentProps<typeof StoryScriptView>['onSentenceFocus'];
   nextQuestion?: ReactNode;
   viewState?: ReturnType<typeof useStoryDrawerViewState>;
@@ -197,6 +199,7 @@ interface StoryDrawerProps {
 }
 
 export const StoryDrawer = ({
+  authored,
   onSentenceFocus,
   nextQuestion,
   viewState,
@@ -279,16 +282,13 @@ export const StoryDrawer = ({
     systemFields,
     setSystemFields,
   } = viewState ?? localView;
-  const {
-    step,
-    scene: currentScene,
-    activeFlowId,
-    projection,
-    analysis,
-  } = playback;
+  const { step, scene: currentScene, activeFlowId, analysis } = playback;
+  const graphActive = !authored || authored.id === activeFlowId;
+  const projection = graphActive ? playback.projection : undefined;
   const activeStep = activeReviewStep ?? step?.sequence;
   const reading = useStoryDrawerReadingPosition({
     playback,
+    authored,
     activeStep,
     collapsed,
     scrollPositions,
@@ -301,12 +301,12 @@ export const StoryDrawer = ({
     disputes,
   });
   const [localWhatIfStep, setLocalWhatIfStep] = useState<string>();
-  const title = flowTitle ?? projection?.storyTitle;
+  const title = authored?.title ?? flowTitle ?? projection?.storyTitle;
   const kind =
-    storyBadge && storyBadge !== 'journey'
+    graphActive && storyBadge && storyBadge !== 'journey'
       ? STORY_ROLE_BADGES[storyBadge]
       : undefined;
-  const act = playback.activeAct;
+  const act = graphActive ? playback.activeAct : undefined;
   const contextCrumb = (
     <>
       <BookOpen aria-hidden="true" className="size-3.5 shrink-0" />
@@ -315,6 +315,7 @@ export const StoryDrawer = ({
           ? FLOW_SECTION_LABELS.structural
           : FLOW_SECTION_LABELS.stories}
       </span>
+      {authored?.simulated && <span>· 模拟故事</span>}
       {(act?.contextLabel ?? projection?.primaryContextLabel) && (
         <>
           <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
@@ -377,215 +378,242 @@ export const StoryDrawer = ({
     });
   return (
     <StoryDrawerFrame
-      aria-busy={playback.loading}
+      aria-busy={graphActive && playback.loading}
       data-story-analysis={analysis.kind}
       inert={collapsed}
     >
-      {(title || stageActions || changeReview) && (
-        <StoryDrawerHeader>
-          <div className="flex min-w-0 items-center">
-            {walkControls ? (
-              <Popover key={activeFlowId}>
-                <PopoverTrigger asChild>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="min-w-0 justify-start px-0 text-xs"
-                    aria-label="流程上下文与走查历史"
-                  >
-                    {contextCrumb}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="start"
-                  className="w-auto max-w-[min(90vw,34rem)]"
-                >
-                  {walkControls}
-                </PopoverContent>
-              </Popover>
-            ) : (
-              <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                {contextCrumb}
-              </div>
-            )}
-          </div>
-          <div className="flex min-h-8 min-w-0 items-center gap-2">
-            <h1
-              tabIndex={-1}
-              className="min-w-0 truncate text-[22px] leading-tight font-bold"
-              title={title}
-            >
-              {title}
-            </h1>
-            {kind && (
-              <Badge
-                variant={kind.variant}
-                className={
-                  storyBadge === 'primary'
-                    ? 'rounded border-transparent bg-accent text-[11px] text-primary'
-                    : undefined
-                }
-              >
-                {kind.label}
-              </Badge>
-            )}
-            {title &&
-              (engineering || analysisPending || analysisError || examples) && (
-                <div
-                  role="group"
-                  aria-label="流程分析"
-                  aria-description={
-                    examples ? '示例数据齐备不代表规则通过。' : undefined
-                  }
-                  className="ms-auto flex min-w-0 items-center gap-2 overflow-x-auto text-xs whitespace-nowrap tabular-nums text-muted-foreground"
-                >
-                  {analysisPending ? (
-                    <span role="progressbar" aria-label="正在分析流程">
-                      正在分析流程…
-                    </span>
-                  ) : analysisError ? (
-                    <span
-                      role={analysisError.retry ? 'alert' : undefined}
-                      title={analysisError.message}
+      <section
+        aria-label="故事时间线"
+        data-story-id={authored?.id ?? flowId}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {(title || stageActions || changeReview) && (
+          <StoryDrawerHeader>
+            <div className="flex min-w-0 items-center">
+              {graphActive && walkControls ? (
+                <Popover key={activeFlowId}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="min-w-0 justify-start px-0 text-xs"
+                      aria-label="流程上下文与走查历史"
                     >
-                      流程分析失败
-                    </span>
-                  ) : (
-                    <>
-                      {examples && (
-                        <span title="示例数据齐备不代表规则通过。">
-                          示例数据齐备{' '}
-                          <strong className="font-semibold text-foreground">
-                            {examples.exampleReady}/{examples.total}
-                          </strong>{' '}
-                          步
-                        </span>
-                      )}
-                      {engineering &&
-                        (compiledCount !== undefined ? (
-                          <span>
-                            已编译{' '}
+                      {contextCrumb}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className="w-auto max-w-[min(90vw,34rem)]"
+                  >
+                    {walkControls}
+                  </PopoverContent>
+                </Popover>
+              ) : (
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  {contextCrumb}
+                </div>
+              )}
+              {authored && <div className="ms-auto">{authored.verify}</div>}
+            </div>
+            <div className="flex min-h-8 min-w-0 items-center gap-2">
+              <h1
+                ref={authored?.heading}
+                tabIndex={-1}
+                className="min-w-0 truncate text-[22px] leading-tight font-bold"
+                title={title}
+              >
+                {title}
+              </h1>
+              {kind && (
+                <Badge
+                  variant={kind.variant}
+                  className={
+                    storyBadge === 'primary'
+                      ? 'rounded border-transparent bg-accent text-[11px] text-primary'
+                      : undefined
+                  }
+                >
+                  {kind.label}
+                </Badge>
+              )}
+              {authored?.acceptance}
+              {!authored &&
+                title &&
+                (engineering ||
+                  analysisPending ||
+                  analysisError ||
+                  examples) && (
+                  <div
+                    role="group"
+                    aria-label="流程分析"
+                    aria-description={
+                      examples ? '示例数据齐备不代表规则通过。' : undefined
+                    }
+                    className="ms-auto flex min-w-0 items-center gap-2 overflow-x-auto text-xs whitespace-nowrap tabular-nums text-muted-foreground"
+                  >
+                    {analysisPending ? (
+                      <span role="progressbar" aria-label="正在分析流程">
+                        正在分析流程…
+                      </span>
+                    ) : analysisError ? (
+                      <span
+                        role={analysisError.retry ? 'alert' : undefined}
+                        title={analysisError.message}
+                      >
+                        流程分析失败
+                      </span>
+                    ) : (
+                      <>
+                        {examples && (
+                          <span title="示例数据齐备不代表规则通过。">
+                            示例数据齐备{' '}
                             <strong className="font-semibold text-foreground">
-                              {compiledCount}/{compiledTotal}
+                              {examples.exampleReady}/{examples.total}
                             </strong>{' '}
                             步
                           </span>
-                        ) : (
-                          <span>编译未核对</span>
-                        ))}
-                    </>
-                  )}
-                  {analysisError?.retry && (
+                        )}
+                        {engineering &&
+                          (compiledCount !== undefined ? (
+                            <span>
+                              已编译{' '}
+                              <strong className="font-semibold text-foreground">
+                                {compiledCount}/{compiledTotal}
+                              </strong>{' '}
+                              步
+                            </span>
+                          ) : (
+                            <span>编译未核对</span>
+                          ))}
+                      </>
+                    )}
+                    {analysisError?.retry && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        aria-description={analysisError.message}
+                        onClick={analysisError.retry}
+                      >
+                        重试流程分析
+                      </Button>
+                    )}
+                  </div>
+                )}
+            </div>
+            <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <div
+                  role={authored ? 'group' : undefined}
+                  aria-label={authored ? '流程分析' : undefined}
+                  className="flex flex-wrap items-center gap-x-2 tabular-nums"
+                >
+                  <span>
+                    {authored?.count === 0
+                      ? '仅叙述，尚无可验收的操作'
+                      : `共 ${authored?.count ?? playback.stepCount} 步`}
+                  </span>
+                  {authored?.analysis}
+                </div>
+                {graphActive && reviewStrip}
+                {controlledCommentList === undefined &&
+                  commentPanel.queue.length > 0 && (
                     <Button
                       size="xs"
-                      variant="outline"
-                      aria-description={analysisError.message}
-                      onClick={analysisError.retry}
+                      variant="ghost"
+                      className="tabular-nums"
+                      onClick={commentPanel.openList}
                     >
-                      重试流程分析
+                      修改意见 {commentPanel.queue.length}
                     </Button>
                   )}
-                </div>
-              )}
-          </div>
-          <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">共 {playback.stepCount} 步</span>
-              {reviewStrip}
-              {controlledCommentList === undefined &&
-                commentPanel.queue.length > 0 && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="tabular-nums"
-                    onClick={commentPanel.openList}
-                  >
-                    修改意见 {commentPanel.queue.length}
-                  </Button>
-                )}
+              </div>
+              <div className="ms-auto flex flex-wrap items-center justify-end gap-1">
+                {stageActions}
+                {changeReview && <ChangeReviewPanel {...changeReview} />}
+              </div>
             </div>
-            <div className="ms-auto flex flex-wrap items-center justify-end gap-1">
-              {stageActions}
-              {changeReview && <ChangeReviewPanel {...changeReview} />}
-            </div>
-          </div>
-        </StoryDrawerHeader>
-      )}
-      {walkNotice}
-      {playback.loading || playback.stepLoading ? (
-        <div className="px-3 py-1 text-xs text-muted-foreground" role="status">
-          {playback.loading ? '正在读取故事…' : '正在读取步骤预览…'}
-        </div>
-      ) : playback.error || playback.stepError ? (
-        <div className="flex flex-wrap items-center gap-1 border-b border-warning-border bg-warning-subtle px-4 py-1 text-xs">
-          <span role="alert">
-            {playback.error ? '故事读取失败：' : '步骤预览读取失败：'}
-            <span>{playback.error ?? playback.stepError}</span>
-          </span>
-          <Button size="xs" variant="outline" onClick={playback.retry}>
-            重新读取
-          </Button>
-        </div>
-      ) : null}
-      {reading.anchorLost && (
-        <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
-          原阅读步骤已删除，请重新选择。
-        </p>
-      )}
-      {reading.locationStatus && (
-        <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
-          {reading.locationStatus}
-        </p>
-      )}
-      <StoryDrawerBody ref={reading.scrollRoot} onScroll={reading.onScroll}>
-        {playback.projection?.source === 'structural' ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">
-              {FLOW_SECTION_LABELS.structural}（仅预览）
-            </Badge>
-            {structuralSources}
-          </div>
-        ) : (
-          (rehearsal ||
-            (progress?.frontierCategory === 'modeling' &&
-              frontier !== undefined)) && (
-            <div className="flex flex-wrap items-center gap-2">
-              {progress?.frontierCategory === 'modeling' &&
-                frontier !== undefined && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => reading.jumpToScene(frontier)}
-                  >
-                    聚焦{ACCEPTANCE_STATUS_LABELS.frontier.label}（第 {frontier}{' '}
-                    步）
-                  </Button>
-                )}
-              {rehearsal && flowId && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={!onRehearsalPrefix}
-                    aria-description="将写入模拟示例，不代表真实记录"
-                    onClick={() =>
-                      onRehearsalPrefix?.({ flowId, ...rehearsal })
-                    }
-                  >
-                    补全前 {rehearsal.toStep} 步示例单据
-                  </Button>
-                  <span className="text-xs text-muted-foreground">
-                    将写入模拟示例，不代表真实记录
-                  </span>
-                </div>
-              )}
-            </div>
-          )
+            {authored?.verification}
+          </StoryDrawerHeader>
         )}
-        {playback.projection?.kind === 'breach_branch' &&
-          playback.projection.branchContext && (
+        {graphActive && walkNotice}
+        {graphActive &&
+          (playback.loading || playback.stepLoading ? (
+            <div
+              className="px-3 py-1 text-xs text-muted-foreground"
+              role="status"
+            >
+              {playback.loading ? '正在读取故事…' : '正在读取步骤预览…'}
+            </div>
+          ) : playback.error || playback.stepError ? (
+            <div className="flex flex-wrap items-center gap-1 border-b border-warning-border bg-warning-subtle px-4 py-1 text-xs">
+              <span role="alert">
+                {playback.error ? '故事读取失败：' : '步骤预览读取失败：'}
+                <span>{playback.error ?? playback.stepError}</span>
+              </span>
+              <Button size="xs" variant="outline" onClick={playback.retry}>
+                重新读取
+              </Button>
+            </div>
+          ) : null)}
+        {reading.anchorLost && (
+          <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+            原阅读步骤已删除，请重新选择。
+          </p>
+        )}
+        {reading.locationStatus && (
+          <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+            {reading.locationStatus}
+          </p>
+        )}
+        <StoryDrawerBody ref={reading.scrollRoot} onScroll={reading.onScroll}>
+          {projection?.source === 'structural' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline">
+                {FLOW_SECTION_LABELS.structural}（仅预览）
+              </Badge>
+              {structuralSources}
+            </div>
+          ) : (
+            (rehearsal ||
+              (progress?.frontierCategory === 'modeling' &&
+                frontier !== undefined)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {progress?.frontierCategory === 'modeling' &&
+                  frontier !== undefined && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => reading.jumpToScene(frontier)}
+                    >
+                      聚焦{ACCEPTANCE_STATUS_LABELS.frontier.label}（第{' '}
+                      {frontier} 步）
+                    </Button>
+                  )}
+                {rehearsal && flowId && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={!onRehearsalPrefix}
+                      aria-description="将写入模拟示例，不代表真实记录"
+                      onClick={() =>
+                        onRehearsalPrefix?.({ flowId, ...rehearsal })
+                      }
+                    >
+                      补全前 {rehearsal.toStep} 步示例单据
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      将写入模拟示例，不代表真实记录
+                    </span>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+          {projection?.kind === 'breach_branch' && projection.branchContext && (
             <div
               role="note"
               aria-label="违约处置分支说明"
@@ -594,136 +622,147 @@ export const StoryDrawer = ({
               <strong className="shrink-0 font-semibold">
                 <span aria-hidden="true">⑂ </span>违约处置分支
               </strong>
-              <span className="wrap-anywhere">
-                {playback.projection.branchContext}
-              </span>
+              <span className="wrap-anywhere">{projection.branchContext}</span>
             </div>
           )}
-        {!projection?.acts?.length && projection?.prerequisiteFacts?.length ? (
-          <details
-            key={`prerequisites:${activeFlowId}`}
-            open={
-              prerequisites !== undefined &&
-              prerequisites.flowId === activeFlowId &&
-              prerequisites.open
-            }
-            onToggle={(event) => {
-              const { open } = event.currentTarget;
-              setPrerequisites({ flowId: activeFlowId, open });
-            }}
-            className="rounded-lg border border-border bg-surface px-2.5 py-1.5"
-          >
-            <summary className="cursor-pointer font-semibold">
-              此前已完成的步骤
-            </summary>
-            <ul className="mt-1 list-disc space-y-1 ps-4">
-              {projection.prerequisiteFacts.map(
-                ({ storyId, title, alias, instanceLabel, receipts, steps }) => (
-                  <li key={alias ?? storyId} className="wrap-anywhere">
-                    {title}
-                    {alias ? `（${alias}）` : ''}
-                    {instanceLabel ? ` · ${instanceLabel}` : ''} ·{' '}
-                    {steps?.length && onOpenPrerequisite
-                      ? steps.map(({ stepId, label }) => (
-                          <Button
-                            key={stepId}
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => onOpenPrerequisite(storyId, stepId)}
-                          >
-                            {label} ↗
-                          </Button>
-                        ))
-                      : receipts.join('、')}
-                  </li>
-                ),
-              )}
-            </ul>
-          </details>
-        ) : null}
-        {projection && (
-          <StoryScriptView
-            key={projection.flowId}
-            projection={projection}
-            sourceStepRefs={sourceStepRefs}
-            onSentenceFocus={
-              collapsed || playback.stale || playback.loading
-                ? undefined
-                : onSentenceFocus
-            }
-            activeStep={activeStep}
-            stepFocusVersion={stepFocusVersion}
-            onOpenEngineering={onOpenEngineering}
-            onOpenBusiness={onOpenBusiness}
-            disputeCounts={disputesByStep}
-            jumpStep={
-              reading.jumpSequence ?? (focusWhatIf ? step?.sequence : undefined)
-            }
-            location={reading.location}
-            revealField={reading.revealField}
-            onActiveStep={(sequence) =>
-              !playback.blockedScenes.has(sequence) &&
-              !!reading.selectStep(sequence)
-            }
-            fieldReviewRequest={fieldReviewRequest}
-            onActiveFieldChange={onActiveFieldChange}
-            onVisitField={onVisitField}
-            onTraceHop={onTraceHop}
-            onViewConcept={onViewConcept}
-            hasConceptField={hasConceptField}
-            glossaryOpen={glossaryOpen}
-            onComment={commentPanel.openComment}
-            diff={diff}
-            assumptions={assumptions}
-            assumptionStepKeys={assumptionStepKeys}
-            onResolveAssumption={onResolveAssumption}
-            onDiscussReview={onDiscussReview}
-            onAdoptAssumption={onAdoptAssumption}
-            onDeferAssumption={onDeferAssumption}
-            applyingAssumption={applyingAssumption}
-            reviewRevision={reviewRevision}
-            busy={busy}
-            engineering={engineering}
-            renderEngineering={renderEngineering}
-            stepBlockLabel={stepBlockLabel}
-            renderDiagnostics={renderDiagnostics}
-            onRename={onRename}
-            onDispute={onDispute}
-            onQuestion={aiConfigured ? onQuestion : undefined}
-            renderDisputes={renderInlineDisputes}
-            onGapSlot={gapAction}
-            exampleGapRange={rehearsal}
-            systemFields={systemFields}
-            onSystemFieldsChange={setSystemFields}
-            renderWhatIf={(scene, actions) =>
-              step?.sequence === scene.stepIndex && (
-                <StorySandboxPane
-                  key={step.ref}
-                  actions={actions}
-                  playback={playback}
-                  engineering={engineering}
-                  focusRequested={focusWhatIf || localWhatIfStep === step.ref}
-                  onFocused={() => {
-                    setLocalWhatIfStep(undefined);
-                    onWhatIfFocused?.();
-                  }}
-                  aiConfigured={aiConfigured}
-                  onConfigureAi={onConfigureAi}
-                  onOpenBranchEntity={onOpenBranchEntity}
-                  onDiscussWhatIf={onDiscussWhatIf}
-                  onPlayBranch={playback.selectFlow}
-                  onOpenRequest={(request) => {
-                    playback.jumpToStep(request.sequence);
-                    if (onOpenWhatIf) onOpenWhatIf();
-                    else setLocalWhatIfStep(request.ref);
-                  }}
-                />
-              )
-            }
-          />
-        )}
-        {nextQuestion}
-      </StoryDrawerBody>
+          {!projection?.acts?.length &&
+          projection?.prerequisiteFacts?.length ? (
+            <details
+              key={`prerequisites:${activeFlowId}`}
+              open={
+                prerequisites !== undefined &&
+                prerequisites.flowId === activeFlowId &&
+                prerequisites.open
+              }
+              onToggle={(event) => {
+                const { open } = event.currentTarget;
+                setPrerequisites({ flowId: activeFlowId, open });
+              }}
+              className="rounded-lg border border-border bg-surface px-2.5 py-1.5"
+            >
+              <summary className="cursor-pointer font-semibold">
+                此前已完成的步骤
+              </summary>
+              <ul className="mt-1 list-disc space-y-1 ps-4">
+                {projection.prerequisiteFacts.map(
+                  ({
+                    storyId,
+                    title,
+                    alias,
+                    instanceLabel,
+                    receipts,
+                    steps,
+                  }) => (
+                    <li key={alias ?? storyId} className="wrap-anywhere">
+                      {title}
+                      {alias ? `（${alias}）` : ''}
+                      {instanceLabel ? ` · ${instanceLabel}` : ''} ·{' '}
+                      {steps?.length && onOpenPrerequisite
+                        ? steps.map(({ stepId, label }) => (
+                            <Button
+                              key={stepId}
+                              size="xs"
+                              variant="ghost"
+                              onClick={() =>
+                                onOpenPrerequisite(storyId, stepId)
+                              }
+                            >
+                              {label} ↗
+                            </Button>
+                          ))
+                        : receipts.join('、')}
+                    </li>
+                  ),
+                )}
+              </ul>
+            </details>
+          ) : null}
+          {(authored || projection) && (
+            <StoryScriptView
+              key={authored?.id ?? projection?.flowId}
+              authored={authored}
+              projection={projection}
+              sourceStepRefs={sourceStepRefs}
+              onSentenceFocus={
+                authored || collapsed || playback.stale || playback.loading
+                  ? undefined
+                  : onSentenceFocus
+              }
+              activeStep={activeStep}
+              stepFocusVersion={stepFocusVersion}
+              onOpenEngineering={onOpenEngineering}
+              onOpenBusiness={onOpenBusiness}
+              disputeCounts={disputesByStep}
+              jumpStep={
+                reading.jumpSequence ??
+                (focusWhatIf ? step?.sequence : undefined)
+              }
+              location={reading.location}
+              revealField={reading.revealField}
+              onActiveStep={(sequence) =>
+                !playback.blockedScenes.has(sequence) &&
+                !!reading.selectStep(sequence)
+              }
+              fieldReviewRequest={fieldReviewRequest}
+              onActiveFieldChange={onActiveFieldChange}
+              onVisitField={onVisitField}
+              onTraceHop={onTraceHop}
+              onViewConcept={onViewConcept}
+              hasConceptField={hasConceptField}
+              glossaryOpen={glossaryOpen}
+              onComment={commentPanel.openComment}
+              diff={graphActive ? diff : undefined}
+              assumptions={graphActive ? assumptions : undefined}
+              assumptionStepKeys={assumptionStepKeys}
+              onResolveAssumption={onResolveAssumption}
+              onDiscussReview={onDiscussReview}
+              onAdoptAssumption={onAdoptAssumption}
+              onDeferAssumption={onDeferAssumption}
+              applyingAssumption={applyingAssumption}
+              reviewRevision={reviewRevision}
+              busy={busy}
+              engineering={engineering}
+              renderEngineering={renderEngineering}
+              stepBlockLabel={stepBlockLabel}
+              renderDiagnostics={renderDiagnostics}
+              onRename={onRename}
+              onDispute={onDispute}
+              onQuestion={aiConfigured ? onQuestion : undefined}
+              renderDisputes={renderInlineDisputes}
+              onGapSlot={gapAction}
+              exampleGapRange={rehearsal}
+              systemFields={systemFields}
+              onSystemFieldsChange={setSystemFields}
+              renderWhatIf={(scene, actions) =>
+                step?.sequence === scene.stepIndex && (
+                  <StorySandboxPane
+                    key={step.ref}
+                    actions={actions}
+                    playback={playback}
+                    engineering={engineering}
+                    focusRequested={focusWhatIf || localWhatIfStep === step.ref}
+                    onFocused={() => {
+                      setLocalWhatIfStep(undefined);
+                      onWhatIfFocused?.();
+                    }}
+                    aiConfigured={aiConfigured}
+                    onConfigureAi={onConfigureAi}
+                    onOpenBranchEntity={onOpenBranchEntity}
+                    onDiscussWhatIf={onDiscussWhatIf}
+                    onPlayBranch={playback.selectFlow}
+                    onOpenRequest={(request) => {
+                      playback.jumpToStep(request.sequence);
+                      if (onOpenWhatIf) onOpenWhatIf();
+                      else setLocalWhatIfStep(request.ref);
+                    }}
+                  />
+                )
+              }
+            />
+          )}
+          {nextQuestion}
+        </StoryDrawerBody>
+      </section>
       {checkpointControl && (
         <div className="shrink-0 border-t border-border bg-surface px-3 py-2">
           {checkpointControl}

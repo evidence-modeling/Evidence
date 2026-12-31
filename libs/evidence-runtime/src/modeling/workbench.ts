@@ -329,10 +329,10 @@ export async function openModelingWorkbench(
       if (
         event.kind !== 'model.committed' ||
         grant.contexts === 'all' ||
-        !event.storyChanges
+        (!event.storyChanges && !event.rehearsals)
       )
         return event;
-      const { storyChanges: _, ...receipt } = event;
+      const { storyChanges: _changes, rehearsals: _runs, ...receipt } = event;
       return receipt;
     }
     const { version, taskId, turnId, sequence, base } = event;
@@ -379,6 +379,7 @@ export async function openModelingWorkbench(
       case 'model.committed': {
         const {
           storyChanges: _story,
+          rehearsals: _rehearsals,
           locations: _locations,
           steps: _steps,
           checks,
@@ -418,6 +419,7 @@ export async function openModelingWorkbench(
           base,
           kind: 'rehearsal.finished',
           mode: 'replay',
+          verificationStatus: 'incomplete',
           passed: false,
           compiledCount: 0,
           totalCount: 0,
@@ -721,6 +723,7 @@ export async function openModelingWorkbench(
           checkpoint: result.checkpoint,
           changes: result.changes,
           ...(result.storyChanges && { storyChanges: result.storyChanges }),
+          ...(result.rehearsals && { rehearsals: result.rehearsals }),
           checks: result.checks,
         });
         return;
@@ -860,6 +863,7 @@ export async function openModelingWorkbench(
             kind: 'rehearsal.finished',
             mode: result.mode,
             ...(result.provenance && { provenance: result.provenance }),
+            verificationStatus: result.verificationStatus,
             passed: result.passed,
             compiledCount: result.compiledCount,
             totalCount: result.totalCount,
@@ -900,6 +904,7 @@ export async function openModelingWorkbench(
             passed: false,
             compiledCount: 0,
             totalCount: 0,
+            verificationStatus: 'incomplete',
             gaps: [{ code: `replay.${result.status}`, message: result.reason }],
           });
         }

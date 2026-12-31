@@ -14,10 +14,12 @@ import type { Assumption } from '@evidence/schema';
 import type { StoryLocationRequest } from '../../model/storyLocation';
 import type { StoryPlaybackController } from '../../state/useStoryPlayback';
 import { revealContractField } from './StoryLensSlot';
+import type { AuthoredTimeline } from './StoryScriptView';
 
 type SetSystemFields = (state: { sceneKey: string; open: boolean }) => void;
 
 type ReadingPositionOptions = {
+  authored?: AuthoredTimeline;
   playback: StoryPlaybackController;
   activeStep?: number;
   collapsed: boolean;
@@ -35,6 +37,7 @@ const noScenes: readonly StoryScene[] = [];
 
 export function useStoryDrawerReadingPosition({
   playback,
+  authored,
   activeStep,
   collapsed,
   scrollPositions,
@@ -50,7 +53,8 @@ export function useStoryDrawerReadingPosition({
     flowId: string;
     stepRef: string;
   }>();
-  const scrollRoot = useRef<HTMLDivElement | null>(null);
+  const localRoot = useRef<HTMLDivElement | null>(null);
+  const scrollRoot = authored?.scroller ?? localRoot;
   const rememberReadingOffset = useRef<() => void>(undefined);
   const consumedJumpRef = useRef<number>(undefined);
   const readingAnchor = useRef<{
@@ -60,15 +64,22 @@ export function useStoryDrawerReadingPosition({
     projection: StoryPlaybackController['projection'];
   }>(undefined);
   const [lostAnchor, setLostAnchor] = useState<string>();
-  const scrollKey = playback.activeFlowId ?? '';
-  const { step, activeFlowId, projection, loading, stale, jumpToStep } =
-    playback;
-  const positionKey = JSON.stringify([activeFlowId, step?.ref]);
+  const { step, activeFlowId, loading, stale, jumpToStep } = playback;
+  const scrollKey = authored?.id ?? activeFlowId ?? '';
+  const projection =
+    activeFlowId === scrollKey ? playback.projection : undefined;
+  const selected = authored?.rows.find((row) => row.operation?.current);
+  const executionRefs = authored?.executionRefs;
+  const selectedSequence = selected?.operation?.sequence;
+  const positionKey = JSON.stringify([scrollKey, selected?.key ?? step?.ref]);
   const scenes = projection?.scenes ?? noScenes;
   // Automatic landing and whole-story selection pick a cursor, not evidence.
   const request =
     reviewJump &&
-    reviewJump.flowId === activeFlowId &&
+    reviewJump.flowId === scrollKey &&
+    (!authored ||
+      reviewJump.item ||
+      ['history', 'diagnostic', 'receipt'].includes(reviewJump.source)) &&
     !reviewJump.storyOnly &&
     reviewJump.source !== 'initial' &&
     reviewJump.source !== 'draft_landing'
@@ -76,12 +87,14 @@ export function useStoryDrawerReadingPosition({
       : undefined;
   useLayoutEffect(() => {
     const root = scrollRoot.current;
-    if (!root || !projection || projection.flowId !== scrollKey) return;
+    if (!root || (!executionRefs && projection?.flowId !== scrollKey)) return;
     const previous = readingAnchor.current;
     if (previous?.flow !== scrollKey)
       root.scrollTop = scrollPositions.current.get(positionKey) ?? 0;
     const anchor =
-      root.querySelector<HTMLElement>(`[data-story-step="${activeStep}"]`) ??
+      root.querySelector<HTMLElement>(
+        `[data-story-step="${selectedSequence ?? activeStep}"]`,
+      ) ??
       root.querySelector<HTMLElement>('[data-story-step][aria-current="step"]');
     const navigationPending =
       request && request.nonce !== consumedJumpRef.current;
@@ -100,7 +113,8 @@ export function useStoryDrawerReadingPosition({
         scrollPositions.current.set(positionKey, root.scrollTop);
       } else if (
         !matching &&
-        !projection.scenes.some(
+        !executionRefs?.has(previous.key) &&
+        !projection?.scenes.some(
           (scene) => storyProjectionStepKey(scene) === previous.key,
         )
       ) {
@@ -142,6 +156,9 @@ export function useStoryDrawerReadingPosition({
     };
   }, [
     activeStep,
+    selectedSequence,
+    scrollRoot,
+    executionRefs,
     projection,
     request,
     scrollKey,
@@ -196,9 +213,15 @@ export function useStoryDrawerReadingPosition({
       return;
     const root = scrollRoot.current;
     if (!root) return;
+    const targetRow =
+      reviewScene &&
+      selected?.executionRef === storyProjectionStepKey(reviewScene)
+        ? selected
+        : undefined;
     const scene = root.querySelector<HTMLElement>(
-      `[data-story-step="${jumpSequence}"]`,
+      `[data-story-step="${targetRow?.operation?.sequence ?? jumpSequence}"]`,
     );
+    if (executionRefs && reviewScene && !targetRow?.operation?.open) return;
     if (jumpSequence !== undefined && !scene) return;
     const fromHistory = pendingReview?.source === 'history';
     if (fromHistory && reviewScene) {
@@ -218,8 +241,13 @@ export function useStoryDrawerReadingPosition({
             element.dataset.storyFieldAlias === field) &&
           !element.closest('[inert]'),
       );
-      if (target?.closest('[data-story-lens="engineering"]'))
+      if (target?.closest('[data-story-lens="engineering"]')) {
         revealContractField(target);
+        if (targetRow)
+          target =
+            target.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
+            target;
+      }
       if (!target) status = '此字段已变化，已保留在当前步骤。';
     } else if (item) {
       const attribute =
@@ -305,6 +333,9 @@ export function useStoryDrawerReadingPosition({
     loading,
     stale,
     jumpSequence,
+    selected,
+    executionRefs,
+    scrollRoot,
     pendingStep,
     pendingReview,
     onReviewLocated,
@@ -314,7 +345,7 @@ export function useStoryDrawerReadingPosition({
     scrollPositions,
   ]);
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
-    if (projection?.flowId === scrollKey)
+    if (authored || projection?.flowId === scrollKey)
       scrollPositions.current.set(positionKey, event.currentTarget.scrollTop);
     rememberReadingOffset.current?.();
   };

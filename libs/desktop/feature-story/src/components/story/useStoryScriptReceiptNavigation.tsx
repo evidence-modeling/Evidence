@@ -17,7 +17,7 @@ export function useStoryScriptReceiptNavigation({
   onActiveStep,
   expandStep,
 }: {
-  projection: BusinessStoryProjection;
+  projection?: BusinessStoryProjection;
   timeline: RefObject<HTMLDivElement | null>;
   currentKey?: string;
   expandedStep?: number;
@@ -26,7 +26,7 @@ export function useStoryScriptReceiptNavigation({
   onActiveStep?: (sequence: number) => boolean | void;
   expandStep: () => void;
 }) {
-  const { scenes } = projection;
+  const scenes = projection?.scenes ?? [];
   const [receiptTraceKey, setReceiptTraceKey] = useState<string>();
   const [receiptNavigation, setReceiptNavigation] = useState<{
     origin: string;
@@ -40,7 +40,10 @@ export function useStoryScriptReceiptNavigation({
   const tracingReceipts =
     receiptTraceKey !== undefined || receiptNavigation !== undefined;
   const receiptLinks = useMemo(
-    () => (tracingReceipts ? createStoryReceiptTrace(projection) : undefined),
+    () =>
+      tracingReceipts && projection
+        ? createStoryReceiptTrace(projection)
+        : undefined,
     [projection, tracingReceipts],
   );
   const activeReceiptNavigation =
@@ -117,6 +120,7 @@ export function useStoryScriptReceiptNavigation({
     setReceiptTraceFocus({ key: origin, target: 'toggle' });
   };
   const receiptTrace = (scene: StoryScene) => {
+    if (!projection) return;
     const key = storyProjectionStepKey(scene);
     return (
       <StoryReceiptTrace

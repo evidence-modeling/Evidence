@@ -44,6 +44,7 @@ import {
 } from '@evidence/model-core';
 
 export const StoryReviewStage = ({
+  authored,
   source,
   sourceStepRefs,
   graph,
@@ -133,6 +134,7 @@ export const StoryReviewStage = ({
   engineeringReadOnly,
   engineeringIssues,
 }: {
+  authored?: ComponentProps<typeof StoryDrawer>['authored'];
   source: StoryComparisonSource;
   graph: DomainGraph;
   edits: Pick<EditorClient, 'requestEdit' | 'getDocument' | 'revision'>;
@@ -242,7 +244,9 @@ export const StoryReviewStage = ({
 }) => {
   const { document } = source;
   const occurrences =
-    analysis && engineering ? indexDeliveryOccurrences(analysis) : undefined;
+    !authored && analysis && engineering
+      ? indexDeliveryOccurrences(analysis)
+      : undefined;
   const projectedAssumptions = story.projection?.assumptions;
   const assumptions = useMemo(() => {
     const byId = new Map(document.assumptions?.map((item) => [item.id, item]));
@@ -401,6 +405,7 @@ export const StoryReviewStage = ({
   };
   return (
     <StoryDrawer
+      authored={authored}
       onSentenceFocus={onSentenceFocus}
       engineering={engineering}
       stepBlockLabel={stepBlockLabel}

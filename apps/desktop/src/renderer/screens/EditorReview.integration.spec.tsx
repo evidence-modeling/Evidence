@@ -155,6 +155,44 @@ async function setup(model = createDesktopStoryFixture()) {
 
 afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
 
+it('keeps the same story card and verification controls when reviewing a receipt or opening comments', async () => {
+  const { api } = await setup();
+  const timeline = await screen.findByRole('region', { name: '故事时间线' });
+  const toggle = within(timeline).getByRole('button', {
+    current: 'step',
+    expanded: true,
+  });
+  const step = toggle.closest<HTMLElement>('[data-story-step]');
+  assert(step);
+  const scroll = step.closest('[data-story-scroll]');
+  assert(scroll);
+  await selectReviewItem(firstName);
+  const assumption = await screen.findByRole('article', { name: firstName });
+  await waitFor(() => expect(assumption).toHaveFocus());
+  expect(step).toContainElement(assumption);
+  for (const name of ['审阅此步', '这里不对', '还有其他情况'])
+    expect(within(step).getByRole('button', { name })).toBeVisible();
+  expect(
+    within(timeline).getByRole('button', { name: '验证流程' }),
+  ).toBeEnabled();
+  await selectStoryTool('修改意见');
+  const comments = await screen.findByRole('dialog', { name: '修改意见' });
+  fireEvent.click(within(comments).getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(comments).not.toBeInTheDocument());
+  await showEngineering();
+  expect(
+    within(timeline)
+      .getByRole('region', { name: '工程契约 X 光' })
+      .closest('[data-story-step]'),
+  ).toBe(step);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(step.closest('[data-story-scroll]')).toBe(scroll);
+  expect(
+    within(timeline).getByRole('button', { name: '查看依据' }),
+  ).toBeVisible();
+  expect(api.calls.persistence).toHaveLength(0);
+});
+
 it('sends questions read-only and applies an explicit natural-language correction in a distinct W task', async () => {
   const { api, requests, card, composer, input, finish, revision, selection } =
     await setup();

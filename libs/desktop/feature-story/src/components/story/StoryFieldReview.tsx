@@ -61,6 +61,7 @@ type FieldActionId = keyof typeof actionLabels;
 type FieldAction = { id: FieldActionId; field: string };
 
 export function StoryFieldReview({
+  triggerLabel = '字段审阅',
   scene,
   engineering = false,
   selectedField,
@@ -76,6 +77,7 @@ export function StoryFieldReview({
   onDispute,
 }: {
   scene: StoryScene;
+  triggerLabel?: string;
   engineering?: boolean;
   selectedField?: string;
   openRequested?: boolean;
@@ -165,7 +167,7 @@ export function StoryFieldReview({
           variant="ghost"
           className="text-primary"
         >
-          <FileText aria-hidden="true" className="size-3.5" /> 字段审阅
+          <FileText aria-hidden="true" className="size-3.5" /> {triggerLabel}
         </Button>
       </PopoverTrigger>
       <PopoverContent

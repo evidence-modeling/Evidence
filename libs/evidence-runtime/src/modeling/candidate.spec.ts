@@ -238,6 +238,7 @@ it.each(['root', 'nested'])(
         expect.objectContaining({
           kind: 'journey',
           title: journey.title,
+          verificationStatus: 'passed',
           passed: true,
           gaps: [],
         }),
@@ -639,6 +640,9 @@ it('allows approval of an evidence rename while displaying the same actor reject
   });
   expect(await approve()).toMatchObject({
     status: 'committed',
+    rehearsals: expect.arrayContaining([
+      expect.objectContaining({ verificationStatus: 'failed', passed: false }),
+    ]),
     checks: expect.arrayContaining([
       { code: 'persistence.reread', passed: true },
       { code: 'rehearsal.replay', passed: false, message: 'execution_failed' },
@@ -753,6 +757,7 @@ Reorder(s, [s.alternate, s.sign])`;
     {
       kind: 'story',
       title: payment.title,
+      verificationStatus: 'incomplete',
       passed: false,
       compiledCount: 0,
       totalCount: 2,
@@ -814,6 +819,7 @@ Change(s,{label:"复核签约"})`;
       {
         kind: 'story',
         title: '复核签约',
+        verificationStatus: 'failed',
         passed: false,
         compiledCount: 0,
         totalCount: 1,

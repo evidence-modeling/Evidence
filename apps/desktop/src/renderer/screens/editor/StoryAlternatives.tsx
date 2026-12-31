@@ -191,13 +191,7 @@ function Outcome({
     ? collectBlockedStorySteps(flow, step, result)
     : [];
   const outcomes = modeledStoryOutcomes(state.graph, state.flows, step);
-  const branches = new Map(
-    outcomes.flatMap(({ fork }) =>
-      fork ? [[fork.flowId, fork] as const] : [],
-    ),
-  );
-  for (const child of storyForks(state.flows, flow).get(step.sequence) ?? [])
-    branches.set(child.flow.flowId, child.flow);
+  const branches = storyForks(state.flows, flow).get(step.sequence) ?? [];
   const failures = result.attempts?.filter((item) => !item.ok) ?? [];
   const verdict =
     result.trigger.mode === 'structural'
@@ -254,23 +248,29 @@ function Outcome({
           {disposition}
         </p>
       ))}
-      {[...branches.values()].map(({ flowId, flowTitle, steps }) => (
-        <Button
-          key={flowId}
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-auto justify-self-start whitespace-normal wrap-anywhere"
-          onClick={() =>
-            open(
-              flowId,
-              undefined,
-              steps.find((item) => item.origin === 'local')?.ref,
-            )
-          }
-        >
-          查看分支「{flowTitle}」
-        </Button>
+      {branches.map(({ flow: { flowId, flowTitle, forkedFrom }, step }) => (
+        <div key={flowId} className="grid min-w-0 gap-1">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-auto justify-self-start whitespace-normal wrap-anywhere"
+            onClick={() => open(flowId, undefined, step.ref)}
+          >
+            查看分支「{flowTitle}」
+          </Button>
+          <p className="text-muted-foreground empty:hidden">
+            {[
+              forkedFrom?.reason,
+              forkedFrom?.triggerRuleRef &&
+                (state.graph.getRule(forkedFrom.triggerRuleRef)?.label ??
+                  forkedFrom.triggerRuleRef),
+              forkedFrom?.asOf,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
       ))}
       {result.missingRemedy && <p>{result.missingRemedy}</p>}
     </div>

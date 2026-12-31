@@ -8,9 +8,9 @@ import {
   variationExamples,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
-import { isFulfillmentRequest, type Story } from '@evidence/schema';
+import { isFulfillmentRequest } from '@evidence/schema';
 import type { EditorSessionState } from '../../state/useEditorSession';
-import type { SourceLine, SourceStories } from './useSourceStories';
+import type { SourceStories } from './useSourceStories';
 
 export type AlternativeState = Pick<
   EditorSessionState,
@@ -75,6 +75,7 @@ export function alternativeScope(
         choices.push({ ref, label: operation.label, position });
     }
     if (
+      index > at ||
       !nested ||
       !operation.canOmit ||
       !isFulfillmentRequest(graph.getEntity(operation.entityId))
@@ -101,7 +102,11 @@ export function alternativeScope(
       const choice = { ref: step.ref, label: step.entityLabel, position };
       if (through !== undefined && step.sequence <= through)
         choices.push(choice);
-      if (step.entityKind === 'fulfillment_request')
+      if (
+        step.entityKind === 'fulfillment_request' &&
+        through !== undefined &&
+        step.sequence <= through
+      )
         requests.push({ ...choice, flow, step });
       labels.set(step.ref, `${position} · ${step.entityLabel}`);
     }
@@ -147,49 +152,4 @@ export function alternativeCatalog({ document, flows }: Model, flowId: string) {
       base.forkedFrom?.storyId === id,
   );
   return { base, others, variants };
-}
-
-/** A new simulated scenario is separate from the selected occurrence and its
- * source, even if the original is a real-world record. No inferred rule. */
-export function branchStory(
-  base: Story,
-  line: SourceLine,
-  condition: string,
-  disposition: string,
-  next?: Story,
-): Story {
-  const title = condition.trim();
-  return {
-    type: 'story',
-    id: `variant-${crypto.randomUUID()}`,
-    title,
-    inputs: {},
-    provenance: 'simulation',
-    tags: [`variation:${base.id}`],
-    description: `「${base.title}」${line.group} · ${line.key}`,
-    scenes: [
-      {
-        id: 'alternative',
-        title,
-        steps: [
-          {
-            kind: 'narrative',
-            id: 'condition',
-            text: `在「${line.text}」这一步，如果${title}`,
-          },
-          { kind: 'narrative', id: 'disposition', text: disposition.trim() },
-          ...(next
-            ? [
-                {
-                  kind: 'reference' as const,
-                  id: 'continuation',
-                  storyRef: next.id,
-                  bindings: {},
-                },
-              ]
-            : []),
-        ],
-      },
-    ],
-  };
 }

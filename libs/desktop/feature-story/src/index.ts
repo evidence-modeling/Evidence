@@ -18,15 +18,9 @@ export { FlowNavigatorRail } from './components/story/FlowNavigatorRail';
 export { BusinessAnswerChoices } from './components/story/TriageInboxSection';
 export type { StoryEngineeringNavigation } from './components/story/StoryScriptView';
 export { StoryReviewStage } from './components/story/StoryReviewStage';
-export {
-  StoryDrawerFrame,
-  StoryDrawerHeader,
-  StoryDrawerBody,
-  StoryTimeline,
-} from './components/story/StoryDrawerFrame';
+export type { AuthoredTimeline } from './components/story/StoryScriptView';
 export { sourceFieldPermission } from './model/sourceFieldPermission';
 export { sourceContract } from './model/sourceContract';
-export { StoryOperationCard } from './components/story/StoryOperationCard';
 export { StoryVariationComparison } from './components/story/StoryVariationComparison';
 export { useStoryNavigation } from './state/useStoryNavigation';
 export {

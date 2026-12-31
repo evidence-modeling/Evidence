@@ -1,11 +1,10 @@
 import {
-  Fragment,
+  useCallback,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
 import { Button } from '@evidence/desktop-ui-kit';
 import { StoryVerification, useStoryVerification } from './StoryVerification';
@@ -13,11 +12,7 @@ import { StoryCorrection } from './StoryCorrection';
 import { StoryAlternatives } from './StoryAlternatives';
 import { BookOpen } from 'lucide-react';
 import {
-  StoryDrawerBody,
-  StoryDrawerFrame,
-  StoryDrawerHeader,
-  StoryTimeline,
-  StoryOperationCard,
+  type AuthoredTimeline,
   sourceContract,
   sourceFieldPermission,
 } from '@evidence/desktop-feature-story';
@@ -74,14 +69,12 @@ const dependencies = {
   fixture: '预置资源',
 };
 
-export function SourceStoryCards({
+export function useSourceStoryCards({
   sources,
   state,
   surfaces,
   hub,
   modeling,
-  nextQuestion,
-  returnControl,
   repairs,
   canvas,
   checks,
@@ -98,8 +91,6 @@ export function SourceStoryCards({
   surfaces: EditorSurfaces;
   hub: WorkbenchDelivery;
   modeling: EditorModeling;
-  nextQuestion: ReactNode;
-  returnControl: ReactNode;
   repairs: WorkbenchRepairs;
   canvas: WorkbenchCanvas;
   checks: WorkbenchChecks;
@@ -108,8 +99,8 @@ export function SourceStoryCards({
   clearSourceFilter: () => void;
   debug: WorkbenchChain;
   health: WorkbenchHealth;
-}) {
-  const source = sources.current!;
+}): AuthoredTimeline | undefined {
+  const source = sources.current;
   const engineering = surfaces.canvasLens === 'engineering';
   const analysis = hub.currentAnalysis;
   const lines = sourceStepRefs
@@ -129,15 +120,18 @@ export function SourceStoryCards({
   const [panel, setPanel] = useState<{
     key: string;
     revision: number;
+    storyId: string;
     action: Action;
   }>();
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const expandStep = useCallback(() => setCollapsed(false), []);
   const active = sources.focused;
   const current = active ?? lines.find((line) => line.operation) ?? lines[0];
   const action =
     panel &&
+    panel.storyId === source?.id &&
     panel.key === current?.key &&
     panel.revision === state.persistenceRevision
       ? panel.action
@@ -151,9 +145,16 @@ export function SourceStoryCards({
   const lineRef = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const location = surfaces.storyLocation;
+  const locating =
+    !!location &&
+    location.flowId === source?.id &&
+    (!!location.item ||
+      ['history', 'diagnostic', 'receipt'].includes(location.source));
   const cursor = sources.cursor;
   useLayoutEffect(() => {
     setCollapsed(false);
+    if (locating || !source) return;
     if (
       surfaces.storyLocation?.source === 'draft_landing' &&
       window.document.activeElement?.matches('[data-canvas-composer]')
@@ -180,18 +181,21 @@ export function SourceStoryCards({
     )
       lineRef.current?.focus();
     else if (!active && cursor) heading.current?.focus();
-  }, [cursor, active, surfaces.storyLocation]);
+  }, [cursor, active, surfaces.storyLocation, source?.id]);
   const fieldName = sources.field?.name;
   useLayoutEffect(() => {
     if (
       !active ||
+      (locating && !action) ||
       fieldName ||
       collapsed ||
-      surfaces.storyLocation?.source === 'draft_landing'
+      location?.source === 'draft_landing'
     )
       return;
     const viewport = scroller.current;
-    const card = lineRef.current?.closest<HTMLElement>('[data-story-step]');
+    const card = lineRef.current?.closest<HTMLElement>(
+      '[data-story-step], [data-story-activity]',
+    );
     if (!viewport || !card) return;
     function reveal(portElement: HTMLElement, targetElement: HTMLElement) {
       const port = portElement.getBoundingClientRect();
@@ -218,9 +222,23 @@ export function SourceStoryCards({
     return () => {
       current = false;
     };
-  }, [active, action, fieldName, collapsed, panelId, verification.prefix.data]);
+  }, [
+    active,
+    action,
+    fieldName,
+    collapsed,
+    locating,
+    location?.source,
+    panelId,
+    verification.prefix.data,
+  ]);
   useLayoutEffect(() => {
-    if (!fieldName || !cursor?.fieldName || cursor.fieldName !== fieldName)
+    if (
+      locating ||
+      !fieldName ||
+      !cursor?.fieldName ||
+      cursor.fieldName !== fieldName
+    )
       return;
     const selected = Array.from(
       scroller.current?.querySelectorAll<HTMLElement>('[data-story-field]') ??
@@ -232,7 +250,7 @@ export function SourceStoryCards({
     (
       selected?.querySelector<HTMLElement>('button[aria-pressed]') ?? selected
     )?.focus();
-  }, [cursor, fieldName]);
+  }, [cursor, fieldName, locating]);
   function choose(line?: SourceLine) {
     setPanel(undefined);
     if (line && sourceStepRefs && !sourceStepRefs.has(line.key))
@@ -261,33 +279,36 @@ export function SourceStoryCards({
     trigger.current = button;
     setPanel({
       key: line.key,
+      storyId: sourceId,
       revision: state.persistenceRevision,
       action: next,
     });
   }
   const refs = useMemo(
     () =>
-      engineering && analysis
+      engineering && analysis && source
         ? deliverySourceRefs(analysis, state.document, source.id)
         : undefined,
-    [engineering, analysis, state.document, source.id],
+    [engineering, analysis, state.document, source],
   );
   const bindings = useMemo(
     () => operationBindings(analysis, source, refs),
     [analysis, source, refs],
   );
   const cases = analysis?.acceptanceFlows?.find(
-    (flow) => flow.id === source.id && flow.steps.length,
+    (flow) => flow.id === source?.id && flow.steps.length,
   );
   const samples = useMemo(
     () => new Map(cases?.steps.map((step) => [step.ref, step])),
     [cases],
   );
+  if (!source) return;
+  const sourceId = source.id;
   function inspect(routeId?: string, ref?: string) {
     hub.setDeliveryTarget({
       requestId: ++hub.deliveryRequest.current,
       ...(ref || !routeId
-        ? { storyId: source.id, stepRef: ref, routeId }
+        ? { storyId: sourceId, stepRef: ref, routeId }
         : { routeId }),
     });
     hub.setDeliveryTab(routeId ? 'openapi' : 'bruno');
@@ -477,33 +498,40 @@ export function SourceStoryCards({
       </>
     );
   }
-  function row(line: SourceLine, next?: SourceLine) {
+  function row(
+    line: SourceLine,
+    next?: SourceLine,
+  ): AuthoredTimeline['rows'][number] {
+    const key = line.key;
     const op = line.operation;
     const selected = current === line;
     if (!op)
-      return (
-        <div
-          data-story-activity={line.key}
-          className="ms-[14px] grid gap-1 border-s-2 border-border ps-6 text-sm leading-6"
-        >
-          <button
-            type="button"
-            data-story-step-toggle=""
-            ref={selected ? lineRef : undefined}
-            aria-current={selected ? 'step' : undefined}
-            className="rounded py-1 text-start wrap-anywhere hover:bg-accent focus-visible:outline-primary aria-current:bg-accent"
-            onClick={() => choose(line)}
+      return {
+        key,
+        content: (
+          <div
+            data-story-activity={line.key}
+            className="ms-[14px] grid gap-1 border-s-2 border-border ps-6 text-sm leading-6"
           >
-            {line.text}
-          </button>
-          <span className="text-xs text-muted-foreground">
-            这句是叙述，没有对应操作。
-          </span>
-          {selected && (
-            <div className="flex flex-wrap gap-1">{cardActions(line)}</div>
-          )}
-        </div>
-      );
+            <button
+              type="button"
+              data-story-step-toggle=""
+              ref={selected ? lineRef : undefined}
+              aria-current={selected ? 'step' : undefined}
+              className="rounded py-1 text-start wrap-anywhere hover:bg-accent focus-visible:outline-primary aria-current:bg-accent"
+              onClick={() => choose(line)}
+            >
+              {line.text}
+            </button>
+            <span className="text-xs text-muted-foreground">
+              这句是叙述，没有对应操作。
+            </span>
+            {selected && (
+              <div className="flex flex-wrap gap-1">{cardActions(line)}</div>
+            )}
+          </div>
+        ),
+      };
     const scene = scenes.get(line.key);
     const entity = graph.getEntity(op.entityId);
     const acceptanceRef = refs?.get(line.key) ?? line.key;
@@ -511,7 +539,7 @@ export function SourceStoryCards({
       engineering && analysis
         ? sourceContract(
             analysis,
-            source.id,
+            sourceId,
             acceptanceRef,
             op.entityId,
             op.step.id,
@@ -538,11 +566,11 @@ export function SourceStoryCards({
     const findings =
       analysis &&
       health.findingsByStep
-        .get(source.id)
+        .get(sourceId)
         ?.get(delivery?.sequence ?? op.sequence);
     const editable =
       scene?.origin === 'local' &&
-      op.story.id === source.id &&
+      op.story.id === sourceId &&
       !!analysis &&
       !hub.delivery.stale &&
       !checks.externalConflict &&
@@ -550,145 +578,139 @@ export function SourceStoryCards({
     const ownerTitle = sources.generated.has(op.story.id)
       ? line.group
       : op.story.title;
-    return (
-      <StoryOperationCard
-        receipt={scene}
-        sequence={op.sequence}
-        last={!next?.operation || next.sectionId !== line.sectionId}
-        storyEnd={line === allLines.at(-1)}
-        stepKey={line.key}
-        actor={op.actor}
-        object={op.label}
-        verb={operations[op.step.operation]}
-        evidence={entity?.category === 'evidence'}
-        label={
-          engineering
-            ? [line.text, ownerTitle, technicalLabel].join(' ')
-            : line.text
-        }
-        current={selected}
-        open={open}
-        summaryRef={selected ? lineRef : undefined}
-        onToggle={() => {
+    return {
+      key,
+      executionRef: verification.byLine.get(key),
+      operation: {
+        receipt: scene,
+        sequence: op.sequence,
+        last: !next?.operation || next.sectionId !== line.sectionId,
+        storyEnd: line === allLines.at(-1),
+        stepKey: key,
+        actor: op.actor,
+        object: op.label,
+        verb: operations[op.step.operation],
+        evidence: entity?.category === 'evidence',
+        label: engineering
+          ? [line.text, ownerTitle, technicalLabel].join(' ')
+          : line.text,
+        current: selected,
+        open,
+        summaryRef: selected ? lineRef : undefined,
+        onToggle: () => {
           if (line === active) {
             setCollapsed(!collapsed);
             setPanel(undefined);
           } else choose(line);
-        }}
-        engineering={engineering}
-        business={
-          open && (
-            <>
-              {!scene && (
-                <div className="grid gap-2 rounded-md border border-border bg-background p-3 text-[13px] leading-6 wrap-anywhere">
-                  <p>{line.text}</p>
-                  {op.step.asOf && (
-                    <time
-                      className="text-xs text-muted-foreground"
-                      dateTime={op.step.asOf}
-                    >
-                      {formatBusinessTimestamp(op.step.asOf) ?? op.step.asOf}
-                    </time>
-                  )}
-                  {status !== undefined && (
-                    <p className="text-warning">预期被拒绝，不代表实际结果</p>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-1 empty:hidden">
-                {entity?.attributes?.map((attr) => {
-                  if (
-                    receiptFields?.submittedFields.some(
-                      ({ name }) => name === attr.name,
-                    ) ||
-                    receiptFields?.systemFields.some(
-                      ({ name }) => name === attr.name,
-                    )
-                  )
-                    return null;
-                  const value =
-                    'values' in op.step
-                      ? op.step.values?.[attr.name]
-                      : undefined;
-                  const display =
-                    value === undefined
-                      ? undefined
-                      : attr.valueType === 'timestamp' &&
-                          typeof value === 'string'
-                        ? formatBusinessTimestamp(value)
-                        : formatBusinessQuantity(attr, value);
-                  return (
-                    <Button
-                      type="button"
-                      key={attr.name}
-                      size="xs"
-                      variant="ghost"
-                      data-story-field={attr.name}
-                      aria-pressed={attr.name === field?.name}
-                      onClick={() => selectField(attr.name)}
-                      className="h-auto min-w-0 whitespace-normal wrap-anywhere aria-pressed:bg-accent"
-                    >
-                      {attr.label}{' '}
-                      {display ??
-                        (typeof value === 'string'
-                          ? value
-                          : JSON.stringify(value))}
-                    </Button>
-                  );
-                })}
+        },
+        engineering,
+        business: open && (
+          <>
+            {!scene && (
+              <div className="grid gap-2 rounded-md border border-border bg-background p-3 text-[13px] leading-6 wrap-anywhere">
+                <p>{line.text}</p>
+                {op.step.asOf && (
+                  <time
+                    className="text-xs text-muted-foreground"
+                    dateTime={op.step.asOf}
+                  >
+                    {formatBusinessTimestamp(op.step.asOf) ?? op.step.asOf}
+                  </time>
+                )}
+                {status !== undefined && (
+                  <p className="text-warning">预期被拒绝，不代表实际结果</p>
+                )}
               </div>
-              {field && (
-                <p className="text-xs leading-5 text-muted-foreground">
-                  {field.meaning}
-                </p>
-              )}
-            </>
-          )
-        }
-        actions={
-          open && (
-            <>
+            )}
+            <div className="flex flex-wrap gap-1 empty:hidden">
+              {entity?.attributes?.map((attr) => {
+                if (
+                  receiptFields?.submittedFields.some(
+                    ({ name }) => name === attr.name,
+                  ) ||
+                  receiptFields?.systemFields.some(
+                    ({ name }) => name === attr.name,
+                  )
+                )
+                  return null;
+                const value =
+                  'values' in op.step ? op.step.values?.[attr.name] : undefined;
+                const display =
+                  value === undefined
+                    ? undefined
+                    : attr.valueType === 'timestamp' &&
+                        typeof value === 'string'
+                      ? formatBusinessTimestamp(value)
+                      : formatBusinessQuantity(attr, value);
+                return (
+                  <Button
+                    type="button"
+                    key={attr.name}
+                    size="xs"
+                    variant="ghost"
+                    data-story-field={attr.name}
+                    aria-pressed={attr.name === field?.name}
+                    onClick={() => selectField(attr.name)}
+                    className="h-auto min-w-0 whitespace-normal wrap-anywhere aria-pressed:bg-accent"
+                  >
+                    {attr.label}{' '}
+                    {display ??
+                      (typeof value === 'string'
+                        ? value
+                        : JSON.stringify(value))}
+                  </Button>
+                );
+              })}
+            </div>
+            {field && (
+              <p className="text-xs leading-5 text-muted-foreground">
+                {field.meaning}
+              </p>
+            )}
+          </>
+        ),
+        actions: open && (
+          <>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => onViewConcept(op.entityId, field?.name)}
+            >
+              <BookOpen aria-hidden="true" className="size-3.5" />
+              概念词典
+            </Button>
+            {findings &&
+              [true, false].map((blocking) => {
+                const items = stepFindings(
+                  findings.filter((item) => item.blocking === blocking),
+                );
+                return items.length ? (
+                  <StepDiagnostics
+                    key={String(blocking)}
+                    items={items}
+                    inline={blocking}
+                    busy={modeling.modelActionsBlocked}
+                    onRepair={(item) =>
+                      repairs.handleHealthAction('repair', item)
+                    }
+                  />
+                ) : null;
+              })}
+            {cardActions(line)}
+            {engineering && route && (
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={() => onViewConcept(op.entityId, field?.name)}
+                onClick={() => inspect(route.id, acceptanceRef)}
               >
-                <BookOpen aria-hidden="true" className="size-3.5" />
-                概念词典
+                查看契约
               </Button>
-              {findings &&
-                [true, false].map((blocking) => {
-                  const items = stepFindings(
-                    findings.filter((item) => item.blocking === blocking),
-                  );
-                  return items.length ? (
-                    <StepDiagnostics
-                      key={String(blocking)}
-                      items={items}
-                      inline={blocking}
-                      busy={modeling.modelActionsBlocked}
-                      onRepair={(item) =>
-                        repairs.handleHealthAction('repair', item)
-                      }
-                    />
-                  ) : null;
-                })}
-              {cardActions(line)}
-              {engineering && route && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => inspect(route.id, acceptanceRef)}
-                >
-                  查看契约
-                </Button>
-              )}
-            </>
-          )
-        }
-        contract={{
+            )}
+          </>
+        ),
+        contract: {
           sourceValues:
             !scene && 'values' in op.step ? op.step.values : undefined,
           scene: {
@@ -704,7 +726,7 @@ export function SourceStoryCards({
             },
           },
           graph,
-          flowId: source.id,
+          flowId: sourceId,
           operation:
             op.step.operation === 'issue' ? undefined : op.step.operation,
           binding:
@@ -727,8 +749,9 @@ export function SourceStoryCards({
           onViewConcept: (name) => onViewConcept(op.entityId, name),
           onOpenDeliveryRoute: (id) => inspect(id, acceptanceRef),
           resolveDebug: (intent) =>
-            debug.resolveStepDebug(source.id, intent)?.intent,
-          onOpenDebug: (intent) => debug.openStepDebug(source.id, intent),
+            debug.resolveStepDebug(sourceId, intent)?.intent,
+          onOpenDebug: (intent) => debug.openStepDebug(sourceId, intent),
+          onOpenDomain: surfaces.openDomain,
           operationDetails: open && engineering && (
             <>
               {action !== 'basis' && (
@@ -743,112 +766,86 @@ export function SourceStoryCards({
                 )}
             </>
           ),
-        }}
-      />
-    );
+        },
+      },
+    };
   }
-  return (
-    <StoryDrawerFrame aria-label="业务故事">
-      <section
-        aria-label="故事时间线"
-        data-story-id={source.id}
-        className="flex min-h-0 flex-1 flex-col"
+  return {
+    id: sourceId,
+    title: source.title,
+    simulated,
+    heading,
+    scroller,
+    count: sources.steps.length,
+    verify: (
+      <Button
+        type="button"
+        size="xs"
+        disabled={!verification.available || verification.whole.isFetching}
+        onClick={() => void verification.whole.refetch()}
       >
-        <StoryDrawerHeader>
-          <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="me-auto flex min-w-0 items-center gap-1.5 truncate">
-              <BookOpen aria-hidden="true" className="size-3.5" />
-              故事
-              {simulated && ' · 模拟故事'}
+        验证流程
+      </Button>
+    ),
+    acceptance: engineering && cases && (
+      <Button size="xs" variant="outline" onClick={() => inspect()}>
+        查看验收
+      </Button>
+    ),
+    analysis: (
+      <>
+        {progress?.exampleReady !== undefined && (
+          <span>
+            示例数据齐备{' '}
+            <strong>
+              {progress.exampleReady}/{progress.total}
+            </strong>{' '}
+            步
+          </span>
+        )}
+        {engineering && sources.steps.length > 0 && (
+          <>
+            <StoryHttpCoverage
+              analysis={analysis}
+              storyId={source.id}
+              steps={sources.steps}
+              bindings={bindings}
+            />
+            <span>
+              {compilation?.modelingReadyPrefixLength !== undefined
+                ? `已编译 ${compilation.compiledCount}/${compilation.totalCount} 步`
+                : '编译未核对'}
             </span>
-            <Button
-              type="button"
-              size="xs"
-              disabled={
-                !verification.available || verification.whole.isFetching
-              }
-              onClick={() => void verification.whole.refetch()}
-            >
-              验证流程
-            </Button>
-          </div>
-          <div className="flex min-h-8 items-center gap-2">
-            <h1
-              ref={heading}
-              tabIndex={-1}
-              title={source.title}
-              className="me-auto min-w-0 truncate text-[22px] leading-tight font-bold"
-            >
-              {source.title}
-            </h1>
-            {returnControl}
-            {engineering && cases && (
-              <Button size="xs" variant="outline" onClick={() => inspect()}>
-                查看验收
-              </Button>
-            )}
-          </div>
-          <div
-            role="group"
-            aria-label="流程分析"
-            className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums"
-          >
-            <span className="me-auto">
-              {sources.steps.length
-                ? `共 ${sources.steps.length} 步`
-                : '仅叙述，尚无可验收的操作'}
+          </>
+        )}
+      </>
+    ),
+    verification: (
+      <StoryVerification
+        verification={verification}
+        engineering={engineering}
+        choose={choose}
+      />
+    ),
+    executionRefs: verification.byLine,
+    rows: lines.map((line, index) => ({
+      ...row(line, lines[index + 1]),
+      heading: lines[index - 1]?.sectionId !== line.sectionId &&
+        line.group !== source.title && (
+          <h2 className="flex gap-2 pt-1 text-sm font-semibold text-primary">
+            <span className="tabular-nums">
+              {String(sequence.get(line.sectionId)).padStart(2, '0')}
             </span>
-            {progress?.exampleReady !== undefined && (
-              <span>
-                示例数据齐备{' '}
-                <strong>
-                  {progress.exampleReady}/{progress.total}
-                </strong>{' '}
-                步
-              </span>
-            )}
-            {engineering && sources.steps.length > 0 && (
-              <>
-                <StoryHttpCoverage
-                  analysis={analysis}
-                  storyId={source.id}
-                  steps={sources.steps}
-                  bindings={bindings}
-                />
-                <span>
-                  {compilation?.modelingReadyPrefixLength !== undefined
-                    ? `已编译 ${compilation.compiledCount}/${compilation.totalCount} 步`
-                    : '编译未核对'}
-                </span>
-              </>
-            )}
-          </div>
-          <StoryVerification
-            verification={verification}
-            engineering={engineering}
-            choose={choose}
-          />
-        </StoryDrawerHeader>
-        <StoryDrawerBody ref={scroller}>
-          <StoryTimeline>
-            {lines.map((line, index) => (
-              <Fragment key={line.key}>
-                {lines[index - 1]?.sectionId !== line.sectionId &&
-                  line.group !== source.title && (
-                    <h2 className="flex gap-2 pt-1 text-sm font-semibold text-primary">
-                      <span className="tabular-nums">
-                        {String(sequence.get(line.sectionId)).padStart(2, '0')}
-                      </span>
-                      {line.group}
-                    </h2>
-                  )}
-                {row(line, lines[index + 1])}
-              </Fragment>
-            ))}
-          </StoryTimeline>
-          {nextQuestion}
-        </StoryDrawerBody>
-      </section>
-    </StoryDrawerFrame>
-  );
+            {line.group}
+          </h2>
+        ),
+    })),
+    expand: expandStep,
+    select: (key, field) => {
+      const target = allLines.find((line) => line.key === key);
+      if (!target) return false;
+      sources.focusLine(target, field);
+      return true;
+    },
+  };
 }

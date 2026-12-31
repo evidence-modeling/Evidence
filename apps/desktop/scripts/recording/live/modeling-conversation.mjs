@@ -1374,7 +1374,7 @@ async function perform({
         );
         const detail =
           activity.outcome === 'previewed' && inspectPlan
-            ? '预检通过'
+            ? '预检完成'
             : activity.outcome === 'needs_approval' && inspectPlan
               ? '已确认保存'
               : (activity.detail ?? (inspectPlan ? '已保存' : '已核对'));

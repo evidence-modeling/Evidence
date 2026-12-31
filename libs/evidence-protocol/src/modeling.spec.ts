@@ -666,6 +666,9 @@ describe('modeling protocol', () => {
     expect(preview(report).ok).toBe(true);
     for (const invalid of [
       { ...report, passed: true },
+      { ...report, verificationStatus: 'passed' },
+      { ...report, verificationStatus: 'narrative_only' },
+      { ...report, passed: true, totalCount: 0, gaps: [] },
       { ...report, compiledCount: 2 },
       { ...report, sources: [] },
       { ...report, gaps: [{ ...report.gaps[0], ref: entity }] },
@@ -907,6 +910,21 @@ describe('modeling protocol', () => {
     expect(
       protocol.serializeResponse(request, { ...result, passed: true }),
     ).toMatchObject({ ok: false, error: { code: 'invalid_response' } });
+    const passed = {
+      ...result,
+      verificationStatus: 'passed',
+      passed: true,
+      totalCount: 1,
+      data: { steps: [{ ref: example, passed: true }] },
+    };
+    expect(protocol.serializeResponse(request, passed).ok).toBe(true);
+    for (const invalid of [
+      { ...passed, verificationStatus: 'incomplete' },
+      { ...passed, gaps: [{ code: 'missing', message: '缺少样本' }] },
+      { ...passed, data: { steps: [] } },
+      { ...passed, compiledCount: 0, totalCount: 0, data: { steps: [] } },
+    ])
+      expect(protocol.serializeResponse(request, invalid).ok).toBe(false);
     expect(
       protocol.serializeResponse(request, {
         ...result,
