@@ -116,17 +116,17 @@ it('signs the same renovation contract from a revised design, a standalone packa
     ['standard-package', '/packages/{packageId}/renovations'],
     ['direct-signing', '/renovations'],
   ] as const) {
-    const journey = flow(id);
-    const sign = step(journey, `${id}#sign`);
+    const scenario = flow(id);
+    const sign = step(scenario, `${id}#sign`);
     expect(sign.route).toMatchObject({
       path,
       itemPath: '/renovations/{contractId}',
     });
-    expect(step(journey, `${id}#started`).assertions['$["crew_code"]']).toBe(
+    expect(step(scenario, `${id}#started`).assertions['$["crew_code"]']).toBe(
       'crew-07',
     );
     expect(
-      journey.steps.findLast(({ route }) => route.method === 'POST')
+      scenario.steps.findLast(({ route }) => route.method === 'POST')
         ?.assertions['$["accepted_scope"]'],
     ).toBe(sign.inputs.work_scope);
   }
@@ -275,18 +275,20 @@ it('carries a captured signoff across fulfillment branches and into settlement',
     ['on-time-settlement', 'waybill-fulfillment'],
     ['late-settlement', 'late-waybill-fulfillment'],
   ] as const) {
-    const journey = flow(id);
-    const settle = step(journey, `${id}#settle`);
+    const scenario = flow(id);
+    const settle = step(scenario, `${id}#settle`);
     expect(settle.inputs.signoff_id).toBe(
-      step(journey, `${upstream}#signed`).generatedId,
+      step(scenario, `${upstream}#signed`).generatedId,
     );
     const net = settle.assertions['$["payable_minor"]'];
     expect(typeof net).toBe('number');
-    expect(step(journey, `${id}#paid`).assertions['$["paid_minor"]']).toBe(net);
+    expect(step(scenario, `${id}#paid`).assertions['$["paid_minor"]']).toBe(
+      net,
+    );
     expect(
-      step(journey, `${id}#issued`).assertions['$["invoiced_minor"]'],
+      step(scenario, `${id}#issued`).assertions['$["invoiced_minor"]'],
     ).toBe(net);
-    expect(journey.steps.every(({ status }) => status < 400)).toBe(true);
+    expect(scenario.steps.every(({ status }) => status < 400)).toBe(true);
   }
   for (const [rule, target, status] of [
     ['input.forbidden_field', 'paid', 422],

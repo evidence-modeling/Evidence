@@ -478,7 +478,7 @@ export function projectAcceptanceTests(
     const composition = byId.get(flow.id)?.source.composition;
     if (!composition) continue;
     const bindings = new Set(compositionBindingKeys(composition));
-    const parentJourney = plans.find(
+    const parentPlan = plans.find(
       ({ source }) =>
         source.composition?.rootStoryRef === parent &&
         executable.has(source.id) &&
@@ -486,7 +486,7 @@ export function projectAcceptanceTests(
           bindings.has(binding),
         ),
     );
-    if (parentJourney) flow.parentFlowId = parentJourney.storyId;
+    if (parentPlan) flow.parentFlowId = parentPlan.storyId;
     else delete flow.parentFlowId;
   }
   for (const entry of compiled)

@@ -2227,7 +2227,7 @@ it('publishes the source-defined chapter POST without an authored operation or f
   );
 }, 90_000);
 
-it('enumerates independent reads, seed-based domain stories and optional non-POST writes', async () => {
+it('enumerates independent reads, seeded resource operations and optional non-POST writes', async () => {
   const fixture = await loadExample('column-subscription');
   const model = fixture.document;
   const plan = buildAcceptancePlan(
@@ -2237,7 +2237,7 @@ it('enumerates independent reads, seed-based domain stories and optional non-POS
     fixture.deliveryPolicy,
   );
   const projected = new Set(fixture.snapshot.routes.map(({ id }) => id));
-  // Expose one real optional aggregate operation without adding a new journey.
+  // Expose one real optional aggregate operation without adding a story.
   const optional = buildDeliveryRoutes(model).find(
     ({ id, method, domainWrite }) =>
       domainWrite && method === 'PUT' && !projected.has(id),

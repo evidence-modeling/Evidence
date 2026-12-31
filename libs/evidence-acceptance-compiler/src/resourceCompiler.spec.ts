@@ -724,7 +724,7 @@ it('recalculates ID-dependent values across independent prerequisites sharing on
 });
 
 it.each(['root', 'chapter', 'unrelated'] as const)(
-  'only binds journey fixtures to live instances after deleting the %s',
+  'only binds composition fixtures to live instances after deleting the %s',
   (deleted) => {
     const { publisher, chapter, context, admin } = catalogIds;
     const model = createCatalogModel();
@@ -786,7 +786,7 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
     );
     const path = '/publishers/publisher-fixture/chapters/chapter-fixture';
     const seed = {
-      ref: 'journey#chapter',
+      ref: 'lookup#chapter',
       entityRef: chapter,
       path,
       dependsOn: [],
@@ -803,7 +803,7 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
     };
     const flow = {
       ...prerequisite.flow,
-      id: 'journey',
+      id: 'lookup',
       steps: [read],
       domainSeeds: [seed],
     };

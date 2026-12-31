@@ -23,7 +23,6 @@ export function protocolContract(
   auth: DeliveryProjectionPolicy['auth'],
   acceptance: WorkspaceAcceptanceConfig,
   curieHrefTemplate = EVIDENCE_CURIE.href,
-  topologyPublished = true,
 ) {
   const rejections = Object.values(RULE_REJECTION_CONTRACT);
   return {
@@ -115,10 +114,7 @@ export function protocolContract(
       atomicity:
         'Commit evidence and the resulting parent requestState together, enforcing any singleton slot atomically. Failed checks and capability calls leave no partial writes.',
       contextBoundaries:
-        'Business flows only read domain resources. Domain stories use selected aggregate writes with the latest strong ETag in If-Match after root creation. Signing does not write back to the channel.' +
-        (topologyPublished
-          ? ' Use topology.json to identify business seams without changing public addresses.'
-          : ''),
+        'Only explicit resource operations can modify an aggregate. After root creation, send the latest strong ETag in If-Match for each write. Signing does not write back to the channel. See the manifest for context ownership.',
       httpCaching:
         'Follow the GET operation’s OpenAPI headers. Never use public caching for role-scoped or state-dependent navigation; authorize before checking If-None-Match.',
       flowIsolation:

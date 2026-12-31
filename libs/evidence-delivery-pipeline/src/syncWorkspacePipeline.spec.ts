@@ -109,7 +109,7 @@ it('refuses to clear a complete foreign implementation tree during no-story auto
   }
 });
 
-it('keeps the acceptance plan when only domain stories remain', async () => {
+it('keeps the acceptance plan for stories with only resource operations', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'evidence-domain-autosync-'));
   try {
     const document = createCatalogModel();

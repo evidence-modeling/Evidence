@@ -198,7 +198,7 @@ export function renderBruno(
   const files: Record<string, string> = {
     'bruno.json': `${JSON.stringify({ version: '1', name: `${projection.modelId} acceptance`, type: 'collection', scripts: { flow: 'sequential' } }, null, 2)}\n`,
     'collection.bru': jsonToCollectionBru({
-      docs: 'Generated from domain stories. Do not edit. Test environment only.',
+      docs: 'Generated from story operations. Do not edit. Test environment only.',
       headers: [pair('Accept', `${mediaType}, ${PROBLEM_MEDIA_TYPE}`)],
       tests: contractChecks,
       ...(layout.some(({ flow }) =>

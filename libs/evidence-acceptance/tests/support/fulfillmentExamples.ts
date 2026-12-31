@@ -158,7 +158,7 @@ export async function loadExample(name: string, config?: WorkspaceConfig) {
     config ?? readWorkspaceConfig(exampleRoot(name)),
   );
   const { delivery, acceptance } = resolvedConfig;
-  // A delegated receipt only has a concrete value in the compiled journey.
+  // A delegated receipt only has a concrete value in the compiled flow.
   const { delivery: snapshot, value: projection } = buildDeliveryWithExamples(
     document,
     { policy: delivery },

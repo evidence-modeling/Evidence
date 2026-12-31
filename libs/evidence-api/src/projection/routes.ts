@@ -159,7 +159,7 @@ function examplesOf(
     const occurrence = (ref: string) =>
       plan.composite && !plan.graph ? `${plan.storyId}/${ref}` : ref;
     // Graph prerequisites publish the original HTTP example in their own
-    // flow. The journey may remap its ID to an existing fixture for replay.
+    // flow. Replay may remap the ID to an existing fixture in the composition.
     if (!plan.graph && plan.rows.some((row) => 'entityRef' in row.step)) {
       const resources = new Map(plan.rows.map((row) => [row.ref, row]));
       rehearsePlan(

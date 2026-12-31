@@ -39,7 +39,12 @@ it('seeds the publishing aggregate before crediting the originating transfer rec
     });
     expect(read?.examples).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ label: seed.ref, value: seed.values }),
+        expect.objectContaining({
+          flowId: paid.id,
+          occurrenceId: seed.ref,
+          label: `${paid.id}/${seed.ref}`,
+          value: seed.values,
+        }),
       ]),
     );
   }
@@ -132,11 +137,11 @@ it('seeds the publishing aggregate before crediting the originating transfer rec
 
 it('accepts confirmation at the request deadline and treats a late confirmation as breached', async () => {
   const { flow, evaluate } = await loadExample('column-subscription');
-  const journey = flow('journey-discontinued-refund');
-  const request = step(journey, 'author-contract-onboarding#request-ch1');
+  const refund = flow('journey-discontinued-refund');
+  const request = step(refund, 'author-contract-onboarding#request-ch1');
   const deadline = request.assertions['$["expired_at"]'];
   if (typeof deadline !== 'string') throw Error('Missing request deadline');
-  const penalty = step(journey, 'author-breach-penalty#breach-penalty');
+  const penalty = step(refund, 'author-breach-penalty#breach-penalty');
   expect(penalty.dependencies).toContain(request.ref);
   const req = {
     ...request.inputs,

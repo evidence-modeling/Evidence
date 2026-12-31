@@ -276,8 +276,8 @@ export interface CompiledResourceProgram {
   canRead: (step: ResourceProgram['steps'][number]) => boolean;
 }
 
-/** In a journey the created IDs replace matching fixture identities. Keep the
- * original concrete URI so a scoped business run can use its own seed data. */
+/** Prerequisite writes replace matching fixture IDs. Keep the original URI
+ * so a scoped run can still use its own seed data. */
 export function prependResourcePrograms(
   model: DomainModelDocument,
   flow: AcceptanceFlow,
@@ -348,7 +348,10 @@ export function prependResourcePrograms(
             ),
           );
     if (options.length !== 1)
-      return compilerFail(seed.ref, 'Ambiguous domain story fixture');
+      return compilerFail(
+        seed.ref,
+        'Multiple prerequisite instances match this fixture',
+      );
     const selected = options[0]!;
     matched.set(seed.ref, selected);
     if (typeof seed.values.id === 'string') {
@@ -427,7 +430,10 @@ export function prependResourcePrograms(
       if (read.route.parameterEntityRefs[name!] === source.step.route.entityRef)
         read.parameters[name!] = Object.keys(source.step.captures)[0]!;
       if (!read.parameters[name!])
-        return compilerFail(read.ref, 'Incomplete domain story prerequisite');
+        return compilerFail(
+          read.ref,
+          'Missing path parameter from the resource prerequisite',
+        );
     }
     read.dependencies = [...new Set([...read.dependencies, source.latest])];
   }

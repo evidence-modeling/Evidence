@@ -70,7 +70,7 @@ it('compiles two payment implementations at the same slot without exporting the 
   }
 });
 
-it('preserves distinct occurrences for two calls to one route and the same author step in two journeys', async () => {
+it('preserves distinct occurrences for two calls to one route and the same authored step in two compositions', async () => {
   const { document } = await example();
   const delivery = buildDelivery(document);
   const projection = projectAcceptanceTests(

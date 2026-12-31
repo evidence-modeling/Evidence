@@ -391,8 +391,10 @@ it('validates negative provenance within the named authored flow', async () => {
   const derivation = derived.derivation!;
   const counterexample = checked.counterexample!;
   const source = flows.find(({ id }) => id === derivation.sourceFlowId)!;
-  const journey = flows.find(({ id }) => id === counterexample.sourceFlowId)!;
-  for (const { steps } of [journey, read]) {
+  const counterexampleSource = flows.find(
+    ({ id }) => id === counterexample.sourceFlowId,
+  )!;
+  for (const { steps } of [counterexampleSource, read]) {
     expect(
       steps.filter(
         ({ occurrenceId }) => occurrenceId === counterexample.sourceStepRef,

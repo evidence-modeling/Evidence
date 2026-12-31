@@ -34,7 +34,7 @@ export function matchesNegativeExecution(
 ): boolean {
   const rule = flow.derivation?.rule;
   if (flow.steps.at(-1) !== step) return false;
-  // Aggregate discovery and journey prerequisite commands are added after the
+  // Aggregate discovery and prerequisite commands are added after the
   // negative branches are compiled. Match the original executable prefix.
   let start = 0;
   if (source.provenance.rootStoryId !== undefined) {

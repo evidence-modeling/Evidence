@@ -684,14 +684,7 @@ function sharedImplementationEvidence(
       {
         kind: 'ImplementationProtocol',
         source,
-        data: {
-          ...protocol,
-          backend: {
-            ...protocol.backend,
-            contextBoundaries:
-              'Business flows only read domain resources. Domain stories use selected aggregate writes with the latest strong ETag in If-Match after root creation. Signing does not write back to the channel. See the manifest for Context ownership.',
-          },
-        },
+        data: protocol,
       },
       'IMPLEMENTATION_PROTOCOL_SHAPE',
     ),

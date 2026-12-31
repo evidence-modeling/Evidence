@@ -266,28 +266,28 @@ it('keeps reused aggregate IDs, fixture sources and delegated calls specific to 
     .find((route) => route.id === original.route.id)!
     .examples.find((example) => example.occurrenceId === publisher)!;
   expect(publicExample.value).toEqual(fact(original).value);
-  for (const journey of [paid, prepaid]) {
-    const preflight = journey.steps.find(
+  for (const subscription of [paid, prepaid]) {
+    const preflight = subscription.steps.find(
       (step) => step.stepKind === 'domain_read',
     )!;
     expect(fact(preflight)).toEqual({
       origin: expect.objectContaining({
         kind: 'fixture',
-        rootStoryId: journey.id,
+        rootStoryId: subscription.id,
       }),
-      value: journey.domainSeeds[0]!.values,
+      value: subscription.domainSeeds[0]!.values,
     });
-    const delegated = journey.steps.find(
+    const delegated = subscription.steps.find(
       (step) => step.provenance.sourceKind === 'delegated' && step.generatedId,
     )!;
     expect(fact(delegated).origin.callStack?.length).toBeGreaterThan(0);
-    expect(fact(delegated).origin.rootStoryId).toBe(journey.id);
+    expect(fact(delegated).origin.rootStoryId).toBe(subscription.id);
     expect(fact(delegated).value.id).toBe(delegated.generatedId);
     const advertised = delivery.routes
       .find((route) => route.id === delegated.route.id)!
       .examples.find(
         (example) =>
-          example.flowId === journey.id &&
+          example.flowId === subscription.id &&
           example.occurrenceId === delegated.occurrenceId,
       );
     expect(advertised?.value.id).toBe(delegated.generatedId);
