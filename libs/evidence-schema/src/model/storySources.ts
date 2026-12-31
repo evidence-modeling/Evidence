@@ -130,8 +130,15 @@ const fulfillmentStep = z.discriminatedUnion('operation', [
 ]);
 
 type Issue = (path: (string | number)[], message: string) => void;
+type IssueSink = {
+  addIssue(issue: {
+    code: 'custom';
+    path: (string | number)[];
+    message: string;
+  }): void;
+};
 const report =
-  (ctx: z.RefinementCtx, prefix: (string | number)[] = []): Issue =>
+  (ctx: IssueSink, prefix: (string | number)[] = []): Issue =>
   (path, message) =>
     ctx.addIssue({ code: 'custom', path: [...prefix, ...path], message });
 
@@ -637,7 +644,7 @@ function walkSteps(
   }
 }
 
-function validateSteps(story: SystemStory, ctx: z.RefinementCtx) {
+function validateSteps(story: SystemStory, ctx: IssueSink) {
   walkSteps(story, initialInputs(story.inputs), report(ctx, ['steps']), {
     storyIssue: report(ctx),
   });
@@ -675,147 +682,166 @@ function indexStories<T extends { id: string }>(stories: T[], issue: Issue) {
   return index;
 }
 
-export const StorySetSchema = z
-  .strictObject({
-    businessStories: z.array(BusinessStorySchema),
-    domainStories: z.array(DomainStorySchema),
-    fulfillmentStories: z.array(FulfillmentStorySchema),
-  })
-  .superRefine((set, ctx) => {
-    indexStories(set.businessStories, report(ctx, ['businessStories']));
-    const domains = indexStories(
-      set.domainStories,
-      report(ctx, ['domainStories']),
-    );
-    const fulfillments = indexStories(
-      set.fulfillmentStories,
-      report(ctx, ['fulfillmentStories']),
-    );
-    const systems = new Map<string, SystemStory>(domains);
-    for (const [id, story] of fulfillments) systems.set(id, story);
-    const assemblies = new Set<string>();
-    for (const business of set.businessStories)
-      if (business.assembly) assemblies.add(business.id);
-    const resolved = new Map<
-      SystemStory,
-      ReadonlyMap<string, DependencyOutput>
-    >();
-    for (const collection of ['domainStories', 'fulfillmentStories'] as const) {
-      for (const [index, story] of set[collection].entries()) {
-        const fork = 'forkedFrom' in story && story.forkedFrom;
-        if (!story.prerequisites?.length && !fork) continue;
-        const issue = report(ctx, [collection, index]);
-        const outputs = dependencyOutputs(story, systems, issue, assemblies);
-        if (set.businessStories.length) resolved.set(story, outputs);
-        walkSteps(
-          story,
-          initialInputs(story.inputs),
-          (path, message) => issue(['steps', ...path], message),
-          { resolveDependency: importDependencies(outputs) },
-        );
-      }
-    }
+const legacyStorySet = z.strictObject({
+  businessStories: z.array(BusinessStorySchema),
+  domainStories: z.array(DomainStorySchema),
+  fulfillmentStories: z.array(FulfillmentStorySchema),
+});
 
-    // Inputs can carry either kind as data, but entity declarations cannot change systems.
-    const evidenceTypes = new Set<string>();
-    for (const story of set.fulfillmentStories) {
-      for (const step of story.steps) evidenceTypes.add(step.evidenceRef);
+function validateLinks(set: StorySet, ctx: IssueSink) {
+  indexStories(set.businessStories, report(ctx, ['businessStories']));
+  const domains = indexStories(
+    set.domainStories,
+    report(ctx, ['domainStories']),
+  );
+  const fulfillments = indexStories(
+    set.fulfillmentStories,
+    report(ctx, ['fulfillmentStories']),
+  );
+  const systems = new Map<string, SystemStory>(domains);
+  for (const [id, story] of fulfillments) systems.set(id, story);
+  const assemblies = new Set<string>();
+  for (const business of set.businessStories)
+    if (business.assembly) assemblies.add(business.id);
+  const resolved = new Map<
+    SystemStory,
+    ReadonlyMap<string, DependencyOutput>
+  >();
+  for (const collection of ['domainStories', 'fulfillmentStories'] as const) {
+    for (const [index, story] of set[collection].entries()) {
+      const fork = 'forkedFrom' in story && story.forkedFrom;
+      if (!story.prerequisites?.length && !fork) continue;
+      const issue = report(ctx, [collection, index]);
+      const outputs = dependencyOutputs(story, systems, issue, assemblies);
+      if (set.businessStories.length) resolved.set(story, outputs);
+      walkSteps(
+        story,
+        initialInputs(story.inputs),
+        (path, message) => issue(['steps', ...path], message),
+        { resolveDependency: importDependencies(outputs) },
+      );
     }
-    const checkEntity = (ref: string, path: (string | number)[]) => {
-      if (evidenceTypes.has(ref)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['domainStories', ...path],
-          message: `${ref} is fulfillment evidence, not a domain entity`,
-        });
-      }
-    };
-    for (const [storyIndex, story] of set.domainStories.entries()) {
-      checkEntity(story.rootEntityRef, [storyIndex, 'rootEntityRef']);
-      for (const [stepIndex, step] of story.steps.entries()) {
-        checkEntity(step.entityRef, [
-          storyIndex,
-          'steps',
-          stepIndex,
-          'entityRef',
-        ]);
-      }
-    }
+  }
 
-    for (const [businessIndex, business] of set.businessStories.entries()) {
-      const businessInputs = initialInputs(business.inputs);
-      const priorScenes = new Map<string, Instances>();
-      for (const [sceneIndex, scene] of business.scenes.entries()) {
-        if (scene.kind === 'narrative') continue;
-        const issue = report(ctx, [
-          'businessStories',
-          businessIndex,
-          'scenes',
-          sceneIndex,
-        ]);
-        const stories = scene.kind === 'domain' ? domains : fulfillments;
-        const story = stories.get(scene.storyRef);
-        if (!story) {
-          issue(['storyRef'], `Unknown ${scene.kind} story: ${scene.storyRef}`);
+  // Inputs can carry either kind as data, but entity declarations cannot change systems.
+  const evidenceTypes = new Set<string>();
+  for (const story of set.fulfillmentStories) {
+    for (const step of story.steps) evidenceTypes.add(step.evidenceRef);
+  }
+  const checkEntity = (ref: string, path: (string | number)[]) => {
+    if (evidenceTypes.has(ref)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['domainStories', ...path],
+        message: `${ref} is fulfillment evidence, not a domain entity`,
+      });
+    }
+  };
+  for (const [storyIndex, story] of set.domainStories.entries()) {
+    checkEntity(story.rootEntityRef, [storyIndex, 'rootEntityRef']);
+    for (const [stepIndex, step] of story.steps.entries()) {
+      checkEntity(step.entityRef, [
+        storyIndex,
+        'steps',
+        stepIndex,
+        'entityRef',
+      ]);
+    }
+  }
+
+  for (const [businessIndex, business] of set.businessStories.entries()) {
+    const businessInputs = initialInputs(business.inputs);
+    const priorScenes = new Map<string, Instances>();
+    for (const [sceneIndex, scene] of business.scenes.entries()) {
+      if (scene.kind === 'narrative') continue;
+      const issue = report(ctx, [
+        'businessStories',
+        businessIndex,
+        'scenes',
+        sceneIndex,
+      ]);
+      const stories = scene.kind === 'domain' ? domains : fulfillments;
+      const story = stories.get(scene.storyRef);
+      if (!story) {
+        issue(['storyRef'], `Unknown ${scene.kind} story: ${scene.storyRef}`);
+        continue;
+      }
+
+      const refs: Instances = new Map();
+      for (const [name, ref] of Object.entries(scene.bindings)) {
+        const path = ['bindings', name];
+        if (!Object.hasOwn(story.inputs, name)) {
+          issue(path, `Unexpected binding: ${name}`);
           continue;
         }
-
-        const refs: Instances = new Map();
-        for (const [name, ref] of Object.entries(scene.bindings)) {
-          const path = ['bindings', name];
-          if (!Object.hasOwn(story.inputs, name)) {
-            issue(path, `Unexpected binding: ${name}`);
-            continue;
-          }
-          const separator = ref.indexOf('#');
-          const value =
-            separator === -1
-              ? businessInputs.get(ref)
-              : priorScenes
-                  .get(ref.slice(0, separator))
-                  ?.get(ref.slice(separator + 1));
-          if (!value)
-            issue(
-              path,
-              `${ref} must reference a business input or an earlier single-instance scene output`,
-            );
-          else if (isDeleted(value))
-            issue(path, `${ref} refers to a deleted instance`);
-          else if (value.type !== story.inputs[name])
-            issue(
-              path,
-              `${ref} has type ${value.type}; expected ${story.inputs[name]}`,
-            );
-          else refs.set(`input.${name}`, value);
-        }
-        const names = Object.keys(story.inputs);
-        for (const name of names) {
-          if (!Object.hasOwn(scene.bindings, name))
-            issue(['bindings', name], `Missing binding: ${name}`);
-        }
-        if (refs.size !== names.length) continue;
-
-        // A valid story template can receive two bindings to the same resource.
-        const outputs: Instances = new Map();
-        const dependencies = resolved.get(story);
-        walkSteps(
-          story,
-          refs,
-          (path, message) =>
-            issue(['storyRef'], `steps.${path.join('.')}: ${message}`),
-          {
-            outputs,
-            ...(dependencies && {
-              resolveDependency: importDependencies(dependencies),
-            }),
-          },
-        );
-        priorScenes.set(scene.id, outputs);
+        const separator = ref.indexOf('#');
+        const value =
+          separator === -1
+            ? businessInputs.get(ref)
+            : priorScenes
+                .get(ref.slice(0, separator))
+                ?.get(ref.slice(separator + 1));
+        if (!value)
+          issue(
+            path,
+            `${ref} must reference a business input or an earlier single-instance scene output`,
+          );
+        else if (isDeleted(value))
+          issue(path, `${ref} refers to a deleted instance`);
+        else if (value.type !== story.inputs[name])
+          issue(
+            path,
+            `${ref} has type ${value.type}; expected ${story.inputs[name]}`,
+          );
+        else refs.set(`input.${name}`, value);
       }
+      const names = Object.keys(story.inputs);
+      for (const name of names) {
+        if (!Object.hasOwn(scene.bindings, name))
+          issue(['bindings', name], `Missing binding: ${name}`);
+      }
+      if (refs.size !== names.length) continue;
+
+      // A valid story template can receive two bindings to the same resource.
+      const outputs: Instances = new Map();
+      const dependencies = resolved.get(story);
+      walkSteps(
+        story,
+        refs,
+        (path, message) =>
+          issue(['storyRef'], `steps.${path.join('.')}: ${message}`),
+        {
+          outputs,
+          ...(dependencies && {
+            resolveDependency: importDependencies(dependencies),
+          }),
+        },
+      );
+      priorScenes.set(scene.id, outputs);
     }
+  }
+}
+
+export const StorySetSchema = legacyStorySet.superRefine(validateLinks);
+
+/** Check live outputs after lowering, without re-parsing execution records as source files. */
+export function assertStoryExecutionLinks(set: StorySet) {
+  for (const group of [set.domainStories, set.fulfillmentStories])
+    for (const story of group)
+      validateSteps(story, {
+        addIssue({ path, message }) {
+          throw new Error(`${story.id}: ${path.join('.')}: ${message}`);
+        },
+      });
+  validateLinks(set, {
+    addIssue({ path: [collection, index, ...path], message }) {
+      const owner = set[collection as keyof StorySet][Number(index)]!;
+      throw new Error(`${owner.id}: ${path.join('.')}: ${message}`);
+    },
   });
+}
 
 export type BusinessStory = z.infer<typeof BusinessStorySchema>;
 export type DomainStory = z.infer<typeof DomainStorySchema>;
 export type FulfillmentStory = z.infer<typeof FulfillmentStorySchema>;
-export type StorySet = z.infer<typeof StorySetSchema>;
+export type StorySet = z.infer<typeof legacyStorySet>;

@@ -1,5 +1,6 @@
 import {
   StoryCatalogSchema,
+  assertStoryExecutionLinks,
   resolveOperationSemantics,
   type EntityAST,
   type DomainModelDocument,
@@ -45,7 +46,12 @@ export function compileStoryCatalog(
   stories: readonly Story[],
   model: Pick<DomainModelDocument, 'entities' | 'relationships'>,
 ): StorySet {
-  return lowerCatalog(copyStories(StoryCatalogSchema.parse(stories)), model);
+  const set = lowerCatalog(
+    copyStories(StoryCatalogSchema.parse(stories)),
+    model,
+  );
+  assertStoryExecutionLinks(set);
+  return set;
 }
 export function lowerCatalog(
   stories: readonly Story[],

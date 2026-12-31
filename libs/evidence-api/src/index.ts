@@ -3,6 +3,7 @@ export {
   type RemovalDecision,
 } from './publish/storyRemoval.js';
 export { resolveEffectiveRoutes } from './projection/storyRouteActivation.js';
+export { storyReplayPolicy } from './projection/storyReplayPolicy.js';
 export { HAL_MEDIA_TYPE } from './hypermedia/format.js';
 
 export { projectCandidateReviewRoutes } from './projection/reviewRoutes.js';

@@ -42,13 +42,10 @@ function contextualize(
   use: OperationUse,
   row: StoryExecutionRow,
 ): OperationUse {
-  const { rootId: businessStoryId, ref, step } = row;
-  const sceneId =
-    'workObjectRef' in step ? ref.slice(0, ref.indexOf('#')) : row.sceneId;
+  const { rootId: businessStoryId, sceneId } = row;
   function target(key: string) {
     if (use.origin === 'explicit' || use.dependency === 'strong-etag')
       return row.targetRef ?? row.parentRef;
-    if (key === row.stepId) return ref;
     if (!key.includes('#')) return sceneId + '#' + key;
     if (key.startsWith(row.storyId + '#'))
       return sceneId + key.slice(row.storyId.length);

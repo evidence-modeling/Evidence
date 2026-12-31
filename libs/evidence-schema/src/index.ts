@@ -195,6 +195,7 @@ export {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
   storyDependencyOutputs,
+  assertStoryExecutionLinks,
   type BusinessStory,
   type DomainStory,
   type FulfillmentStory,

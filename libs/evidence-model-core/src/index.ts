@@ -43,6 +43,7 @@ export {
   authoredStories,
   compileStoryCatalog,
   storyCatalog,
+  storyIndexMismatch,
 } from './story/storyCatalog.js';
 export {
   isGeneratedStoryComposition,

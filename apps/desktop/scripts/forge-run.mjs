@@ -57,7 +57,11 @@ if (command === 'package' && values.unsigned) {
     platform === 'darwin' || platform === 'mas'
       ? path.join(output, pkg.productName + '.app', 'Contents', 'Resources')
       : path.join(output, 'resources');
-  for (const asset of ['app.asar', 'cli-host/dist/cli.js']) {
+  for (const asset of [
+    'app.asar',
+    'cli-host/dist/cli.js',
+    'cli-host/schemas/story-catalog.schema.json',
+  ]) {
     const file = statSync(path.join(resources, asset));
     if (!file.isFile() || !file.size)
       throw Error('Invalid check build asset ' + asset);

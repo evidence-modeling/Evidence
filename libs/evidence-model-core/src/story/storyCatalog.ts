@@ -1,5 +1,7 @@
 import {
   StoryCatalogSchema,
+  assertStoryExecutionLinks,
+  equalJsonData,
   storyOperation,
   type DomainModelDocument,
   type StorySet,
@@ -76,7 +78,14 @@ export function applyStoryCatalog(
 ) {
   const parsed = copyStories(StoryCatalogSchema.parse(stories));
   const compiled = lowerCatalog(copyStories(parsed), document);
-  const ids = new Set(parsed.map(({ id }) => id));
+  assertStoryExecutionLinks(compiled);
+  const generated = generatedIds(parsed, compiled);
+  compileExecutionIndexes(document, compiled);
+  document.storyCatalog = { sources: parsed, generated };
+}
+
+function generatedIds(stories: readonly Story[], compiled: StorySet) {
+  const ids = new Set(stories.map(({ id }) => id));
   const generated: string[] = [];
   for (const group of [
     compiled.businessStories,
@@ -84,8 +93,31 @@ export function applyStoryCatalog(
     compiled.fulfillmentStories,
   ])
     for (const { id } of group) if (!ids.has(id)) generated.push(id);
-  compileExecutionIndexes(document, compiled);
-  document.storyCatalog = { sources: parsed, generated };
+  return generated;
+}
+
+/** Never accept a compiled permission or instance that disagrees with its source. */
+export function storyIndexMismatch(
+  document: DomainModelDocument,
+  compiled: StorySet,
+) {
+  const catalog = document.storyCatalog;
+  if (!catalog) return;
+  assertStoryExecutionLinks(compiled);
+  const expected = { ...document };
+  compileExecutionIndexes(expected, compiled);
+  for (const key of [
+    'stories',
+    'readStories',
+    'businessStories',
+    'domainStories',
+  ] as const)
+    if (!equalJsonData(expected[key], document[key])) return key;
+  if (
+    !equalJsonData(generatedIds(catalog.sources, compiled), catalog.generated)
+  )
+    return 'generated';
+  return undefined;
 }
 
 /** Editable copy. Execution-only inputs (e.g. legacy import) have no authored catalog. */

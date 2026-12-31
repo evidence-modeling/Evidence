@@ -20,8 +20,8 @@ import {
   needsCatalogDeletion,
   readCatalog,
   saveCatalog,
-  storyUsers,
 } from './authoredCatalog.js';
+import { storyUsers } from '../session/storySnapshot.js';
 
 export interface StoryDeleteImpact {
   storyId: string;

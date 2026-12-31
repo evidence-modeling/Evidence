@@ -5,7 +5,7 @@ import {
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import { freeze } from 'immer';
-import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
+import { assertStorySnapshot } from './storySnapshot.js';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { ModelSessionEvent } from './types.js';
 import {

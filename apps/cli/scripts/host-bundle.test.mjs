@@ -124,6 +124,7 @@ it('ships the complete offline starter inventory and rejects missing resources',
       'dist/starter-models/freight-transport.json',
       'dist/starter-models/NOTICE.txt',
       'schemas/acceptance-plan.schema.json',
+      'schemas/story-catalog.schema.json',
       'schemas/default-product-inventory.json',
       'src/developmentReplayCore.ts',
     ]) {

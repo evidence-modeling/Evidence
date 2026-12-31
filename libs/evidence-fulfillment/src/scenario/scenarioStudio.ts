@@ -2,6 +2,7 @@ import {
   storyEvidenceEdges,
   storyEvidenceLocation,
   storyExecutionPlan,
+  type StoryExecutionPlan,
   storySources,
 } from '@evidence/model-core';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
@@ -11,7 +12,7 @@ import {
   type ScenarioEvaluation,
   type ScenarioOptions,
 } from './graphScenario.js';
-import { rehearsePlan } from './rehearseStory.js';
+import { rehearsePlan, type StoryRehearsalOptions } from './rehearseStory.js';
 
 export type { ScenarioEvaluation } from './graphScenario.js';
 
@@ -19,7 +20,14 @@ export type { ScenarioEvaluation } from './graphScenario.js';
 export function evaluateScenario(
   model: DomainModelDocument,
   flowId: string,
-  options?: ScenarioOptions,
+  options?: ScenarioOptions & {
+    readPolicy?: (
+      plan: StoryExecutionPlan,
+    ) => Pick<
+      StoryRehearsalOptions,
+      'canRead' | 'onPrepared' | 'useActorSlots'
+    >;
+  },
 ): readonly ScenarioEvaluation[] {
   const set = storySources(model);
   const plan = storyExecutionPlan(model, flowId, set);
@@ -30,7 +38,11 @@ export function evaluateScenario(
   const observations: ScenarioEvaluation[] = [];
   const run = rehearsePlan(
     model,
-    { storyId: flowId, simulatedRefs: options?.simulatedRefs },
+    {
+      storyId: flowId,
+      simulatedRefs: options?.simulatedRefs,
+      ...options?.readPolicy?.(plan),
+    },
     set,
     plan,
     ({ scene, step }, { dispatch, status, response }, issue) => {

@@ -6,6 +6,7 @@ import {
   implementationByteDigest,
   type ImplementationArtifacts,
 } from '../../implementationArtifacts.js';
+import { serializeImplementationManifest } from '../../implementationManifest.js';
 import { renderBrunoSliceHandoff } from './handoff.js';
 import type { BrunoToolBinding } from './packedBrunoBindings.js';
 
@@ -100,7 +101,9 @@ it('rejects a missing prerequisite and a mapping that exchanges case identities'
   const manifest = structuredClone(publication.manifest);
   manifest.data.products['bruno.collection']!.files[bindingPath] =
     implementationByteDigest(acceptanceFiles[bindingPath]!);
-  implementationFiles['manifest.json'] = JSON.stringify(manifest);
+  implementationFiles['manifest.json'] = JSON.stringify(
+    serializeImplementationManifest(manifest),
+  );
   expect(() => renderBrunoSliceHandoff(sliceKey, input)).toThrow(
     `HANDOFF_SLICE_BINDING: ${sliceKey}`,
   );

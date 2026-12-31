@@ -1,5 +1,5 @@
 import { JsonPatchSchema, type JsonPatchOperation } from './jsonPatchSchema.js';
-import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
+import { assertStorySnapshot } from './storySnapshot.js';
 import {
   enablePatches,
   original,

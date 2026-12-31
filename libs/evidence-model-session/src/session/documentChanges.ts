@@ -6,7 +6,7 @@ import {
 
 import { authoredStories } from '@evidence/model-core';
 import type { EntityIdentity } from '../mutations/entityMutations.js';
-import { storyUsers } from '../mutations/authoredCatalog.js';
+import { storyUsers } from './storySnapshot.js';
 
 export interface DocumentChanges {
   assumptionDelta: {

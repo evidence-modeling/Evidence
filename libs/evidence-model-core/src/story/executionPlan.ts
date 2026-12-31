@@ -275,20 +275,43 @@ function schedule(
     );
   const rows: StoryExecutionRow[] = [];
   if (plan.graph) {
+    // Link only direct calls to their presentation aliases. Nested providers
+    // keep their complete graph paths, even when they share a template.
+    const aliases = new Map(
+      plan.occurrences.map((o) => [o.storyRef, o.sceneId]),
+    );
     if (source.type === 'business_story') {
       for (const id of source.assembly?.prerequisites ?? []) {
         const domain = set.domainStories.find((s) => s.id === id);
         if (!domain) continue;
         for (const step of domain.steps)
           rows.push(
-            executionRow(rootId, id, id, step.id, id + '#' + step.id, step, {}),
+            executionRow(
+              rootId,
+              aliases.get(id) ?? id,
+              id,
+              step.id,
+              id + '#' + step.id,
+              step,
+              {},
+            ),
           );
       }
     }
-    for (const step of plan.graph.steps)
+    for (const step of plan.graph.steps) {
+      const path = step.ref.slice(0, step.ref.indexOf('#'));
       rows.push(
-        executionRow(rootId, rootId, step.storyId, step.id, step.ref, step, {}),
+        executionRow(
+          rootId,
+          aliases.get(path) ?? path,
+          step.storyId,
+          step.id,
+          step.ref,
+          step,
+          {},
+        ),
       );
+    }
   } else return plan.program().rows;
   return uniqueRows(rootId, rows);
 }

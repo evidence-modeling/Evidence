@@ -44,6 +44,8 @@ import {
 } from '@evidence/api/delivery';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import {
+  applyStoryCatalog,
+  authoredStories,
   createDomainGraph,
   digestOf,
   semanticQueryOf,
@@ -2127,13 +2129,14 @@ it('publishes the source-defined chapter POST without an authored operation or f
     readWorkspaceConfig(root),
   );
   const chapterRef = '1cf8db91-ce91-5b3e-9972-f491fb8b9e31';
-  const model = {
-    ...document,
-    domainStories: [],
-    businessStories: document.businessStories?.filter(
-      ({ id }) => id !== 'journey-subscribe-third-party',
+  const model = { ...document };
+  applyStoryCatalog(
+    model,
+    authoredStories(document).filter(
+      ({ id }) =>
+        id !== 'column-lifecycle' && id !== 'journey-subscribe-third-party',
     ),
-  };
+  );
   const { delivery, plan } = compileEditedModel(
     model,
     { auth: policy.auth, acceptance },

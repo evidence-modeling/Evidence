@@ -351,7 +351,7 @@ it.each([true, false])(
         ...planFor([], journey),
         commands: [
           {
-            command: { op: 'remove', kind: 'journey', ref: journey.id },
+            command: { op: 'remove', kind: 'story', ref: journey.id },
             origin,
           },
         ],

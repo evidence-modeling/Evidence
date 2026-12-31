@@ -9,11 +9,8 @@ import {
 } from '@evidence/fulfillment';
 import type { StoryExecutionPlan } from '@evidence/model-core';
 import type { DomainModelDocument, StorySet } from '@evidence/schema';
-import { buildDelivery } from '@evidence/api';
-import {
-  simulationReadPolicy,
-  storyReplayPolicy,
-} from '@evidence/delivery-pipeline';
+import { buildDelivery, storyReplayPolicy } from '@evidence/api';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import {
   readWorkspaceConfig,
   resolveWorkspaceConfig,

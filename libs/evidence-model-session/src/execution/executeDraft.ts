@@ -2,7 +2,7 @@ import { current, produceWithPatches, type Draft } from 'immer';
 import { assertValidDomainModel } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { reopenChangedEvidence } from '../mutations/storyReviewMutations.js';
-import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
+import { assertStorySnapshot } from '../session/storySnapshot.js';
 import {
   documentChanges,
   type DocumentChanges,

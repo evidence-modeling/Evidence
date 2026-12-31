@@ -113,7 +113,13 @@ describe('built evidence story binary', () => {
   it('projects business facts deterministically without AI or source writes', async () => {
     const narration = '买卖双方签订采购协议，该单据作为申请付款的依据。';
     await editModel((document) => {
-      document.stories[0]!.steps[0]!.narration = narration;
+      const sources = authoredStories(document);
+      const signed = sources.find((s) => s.id === 'payment')!.scenes[0]!
+        .steps[0]!;
+      if (signed.kind !== 'operation' || signed.operation.action !== 'create')
+        throw new Error('Missing payment signing operation');
+      Object.assign(signed, { narration });
+      applyStoryCatalog(document, sources);
     });
     const args = ['--format', 'json'];
     const result = await invoke(args);

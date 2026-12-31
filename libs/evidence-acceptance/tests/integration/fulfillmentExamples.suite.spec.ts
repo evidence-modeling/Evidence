@@ -6,7 +6,13 @@ import {
   evaluateScenario,
   evaluateWhatIfTrigger,
 } from '@evidence/fulfillment';
-import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
+import { storyReplayPolicy } from '@evidence/api';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  createDomainGraph,
+  resolveStoryTraces,
+} from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
   compileAcceptancePlan,
@@ -35,9 +41,10 @@ it.each([
     const { document, snapshot, flows, projection, deliveryPolicy, config } =
       await loadExample(name);
     const graph = createDomainGraph(document);
+    const readPolicy = storyReplayPolicy(() => snapshot);
     for (const story of flows.filter(({ origin }) => origin === 'authored')) {
-      const gaps = evaluateScenario(document, story.id).flatMap((step) =>
-        step.gaps.map((gap) => `${step.ref}: ${gap}`),
+      const gaps = evaluateScenario(document, story.id, { readPolicy }).flatMap(
+        (step) => step.gaps.map((gap) => `${step.ref}: ${gap}`),
       );
       expect(gaps).toEqual([]);
     }
@@ -140,18 +147,30 @@ it.each([
 
 it('keeps canonical evidence captures stable when the domain anchor and contract are renamed', async () => {
   const { document } = await loadExample('home-renovation');
-  const custom = document.stories.find(({ id }) => id === 'custom-design')!;
-  const channel = document.stories.find(
+  const sources = authoredStories(document);
+  const custom = sources.find(({ id }) => id === 'custom-design')!;
+  const channel = sources.find(
     ({ id }) => id === 'custom-design-custom-design-bidding',
   )!;
-  const [brief, proposal] = channel.steps;
-  const [sign, start] = custom.steps;
-  const house = brief!.pathParameters!.houseId!;
-  const briefId = { stepRef: brief!.id, jsonpath: '$.id' };
-  proposal!.pathParameters = { briefId };
-  start!.pathParameters = {
-    contractId: { stepRef: sign!.id, jsonpath: '$.id' },
-  };
+  const [brief, proposal] = channel.scenes[0]!.steps;
+  const [sign, start] = custom.scenes[0]!.steps;
+  if (
+    !brief ||
+    !('pathParameters' in brief) ||
+    !proposal ||
+    sign?.kind !== 'operation' ||
+    !start
+  )
+    throw Error('Missing design or contract operation');
+  const house = brief.pathParameters!.houseId!;
+  const briefId = { stepRef: brief.id, jsonpath: '$.id' };
+  Object.assign(proposal, { pathParameters: { briefId } });
+  Object.assign(start, {
+    pathParameters: {
+      contractId: { stepRef: sign.id, jsonpath: '$.id' },
+    },
+  });
+  applyStoryCatalog(document, sources);
   const session = createModelSession({ document });
   const rename = (entityId: string, key: string) =>
     session.dispatch({
@@ -170,23 +189,23 @@ it('keeps canonical evidence captures stable when the domain anchor and contract
     const projected = projectAcceptanceTests(renamed).flows.find(
       ({ id }) => id === custom.id,
     )!;
-    const offer = step(projected, `${channel.id}#${proposal!.id}`);
+    const offer = step(projected, `${channel.id}#${proposal.id}`);
     expect(offer.route.path).toBe(`/design-briefs/{${childParam}}/designs`);
     expect(
-      step(projected, `${channel.id}#${brief!.id}`).captures[
+      step(projected, `${channel.id}#${brief.id}`).captures[
         offer.parameters[childParam]!
       ],
     ).toBe('$.id');
   }
-  const renamed = rename(sign!.workObjectRef, 'contract.remodel');
+  const renamed = rename(sign.objectRef, 'contract.remodel');
   expect(
     renamed.stories.find(({ id }) => id === custom.id)!.steps[1]!
       .pathParameters,
-  ).toEqual({ contractId: { stepRef: sign!.id, jsonpath: '$.id' } });
+  ).toEqual({ contractId: { stepRef: sign.id, jsonpath: '$.id' } });
   const projected = projectAcceptanceTests(renamed).flows.find(
     ({ id }) => id === custom.id,
   )!;
-  expect(step(projected, `${custom.id}#${start!.id}`).route.path).toContain(
+  expect(step(projected, `${custom.id}#${start.id}`).route.path).toContain(
     '/remodels/{contractId}/',
   );
 });

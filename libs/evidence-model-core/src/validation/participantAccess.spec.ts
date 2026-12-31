@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import {
+  applyStoryCatalog,
+  authoredStories,
   decideParticipantRead,
   parseModelSourceFiles,
   parseSourceDocument,
@@ -179,12 +181,23 @@ it('checks list privileges in query indexes, keeps their entitlement, and allows
   expect(storySources(compiled).domainStories).toContainEqual(
     set.domainStories[1],
   );
-  const list = compiled.readStories[0]!.steps[0]!;
+  const indexed = compiled.readStories[0]!.steps[0]!;
+  expect(indexed.entitlementRef).toBe('input.grant');
+  delete indexed.entitlementRef;
+  expect(strictValidateDomainModel(compiled).issues).toContainEqual(
+    expect.objectContaining({ code: 'story.shape', path: '$.readStories' }),
+  );
+  const sources = authoredStories(compiled);
+  const list = sources.find((s) => s.id === 'browse')!.scenes[0]!.steps[0]!;
+  if (!('entitlementRef' in list)) throw Error('Missing list entitlement');
   delete list.entitlementRef;
+  applyStoryCatalog(compiled, sources);
   expect(strictValidateDomainModel(compiled).valid).toBe(false);
   list.expect = { '$.status': 403 };
+  applyStoryCatalog(compiled, sources);
   expect(strictValidateDomainModel(compiled).issues).toEqual([]);
   list.actorRef = chapter;
+  applyStoryCatalog(compiled, sources);
   expect(strictValidateDomainModel(compiled).valid).toBe(false);
 });
 

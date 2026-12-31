@@ -136,8 +136,12 @@ try {
     const expected =
       name === 'column-subscription'
         ? stories.find(({ id }) => id === 'journey-subscribe-prepaid')
-        : stories.find(({ replay }) =>
-            replay.steps.some(({ receipt }) => receipt?.stepRef),
+        : stories.find(({ id, replay }) =>
+            // A query can replay another story's receipts as prerequisites.
+            // story.read projects the issuing flow, not that query's prefix.
+            replay.steps.some(
+              ({ receipt, storyId }) => storyId === id && receipt?.stepRef,
+            ),
           );
     assert(expected, `Missing replay with receipts for ${name}`);
     if (name === 'procurement') {

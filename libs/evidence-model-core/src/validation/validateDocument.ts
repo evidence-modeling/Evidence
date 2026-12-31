@@ -4,6 +4,7 @@ import {
   isContextEntity,
 } from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
+import { storyIndexMismatch } from '../story/storyCatalog.js';
 import {
   storySources,
   StorySourceProjectionError,
@@ -159,6 +160,14 @@ export function refineDomainModel(
   let sources: StorySet | undefined;
   try {
     sources = storySources(document);
+    const mismatch = storyIndexMismatch(document, sources);
+    if (mismatch)
+      addIssue(
+        ctx,
+        'story.shape',
+        mismatch === 'generated' ? ['storyCatalog', mismatch] : [mismatch],
+        'Story execution index differs from the authored catalog.',
+      );
   } catch (error) {
     if (document.storyCatalog && error instanceof Error) {
       addIssue(ctx, 'story.shape', ['storyCatalog', 'sources'], error.message);

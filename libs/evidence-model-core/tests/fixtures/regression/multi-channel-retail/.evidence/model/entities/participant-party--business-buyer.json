@@ -22,5 +22,17 @@
       "valueType": "string",
       "required": true
     }
+  ],
+  "access": [
+    {
+      "operation": "list",
+      "scope": "authorized",
+      "roleRefs": ["59a508ab-7eb2-532e-996f-6de929a06d52"]
+    },
+    {
+      "operation": "read",
+      "scope": "authorized",
+      "roleRefs": ["59a508ab-7eb2-532e-996f-6de929a06d52"]
+    }
   ]
 }

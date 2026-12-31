@@ -1,5 +1,9 @@
 import type { StoryExecutionInputs } from '@evidence/acceptance-compiler';
-import { operationRelsOf, type DeliveryBundle } from '@evidence/api';
+import {
+  operationRelsOf,
+  storyReplayPolicy,
+  type DeliveryBundle,
+} from '@evidence/api';
 import {
   openApiOperationPointer,
   type OperationUse,
@@ -24,7 +28,7 @@ import {
   type StoryOperation,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { storyReplayPolicy } from './simulationReadPolicy.js';
+
 import { collectStoryReceipts } from './storyReceipts.js';
 import { renderStoryReport } from './storyReporter.js';
 
@@ -193,17 +197,13 @@ export function projectStoryReports(
         if (!row) return { sceneId, stepId, ref };
         const receipt = completed.has(ref) ? facts?.get(ref) : undefined;
         const sourceRef = observed?.sourceRefs.get(ref);
-        const owner =
-          'workObjectRef' in row.step
-            ? row.ref.slice(0, row.ref.indexOf('#'))
-            : row.sceneId;
         let links =
           bindings.get(canonicalStepRef(row.storyId, row.stepId)) ?? [];
         // A template lists all uses; an invocation must not borrow a sibling's binding.
         if (source.type === 'business_story')
           links = links.filter(
             ({ use }) =>
-              use.businessStoryId === source.id && use.sceneId === owner,
+              use.businessStoryId === source.id && use.sceneId === row.sceneId,
           );
         return {
           sceneId,

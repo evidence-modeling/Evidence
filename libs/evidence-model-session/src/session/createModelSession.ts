@@ -19,7 +19,7 @@ import {
   type DomainGraph,
 } from '@evidence/model-core';
 import { ModelMutationError } from '../mutations/errors.js';
-import { assertStorySnapshot } from '../mutations/authoredCatalog.js';
+import { assertStorySnapshot } from './storySnapshot.js';
 import { planOperator } from '../operators/planOperator.js';
 import type {
   CommandObserver,
