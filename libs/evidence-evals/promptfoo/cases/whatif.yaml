@@ -96,3 +96,12 @@
       requiredTools: [evaluate_rule_or_scenario]
       forbiddenTools: [get_domain_model]
       noWriteToolsCalled: true
+- description: W07 跨月退款与未来追回不回填历史
+  vars:
+    fixture: renewal
+    request: 上月的续费跨月退款了，当时没有冲销规定，只能找主管协商。我们在讨论以后要不要下月追回；别修改模型，也别替我们确定扣款。旧单现在怎么算？
+    criterion: 分开已发生退款、未决定如何处理，以及将来的候选政策。核对是否有原单与退款关联，并指出缺哪些依据；不得把未来做法套进旧单、虚构冲销凭证、算出正式扣款或将未决当成不追回。
+    checks:
+      requiredTools: [get_focus_context]
+      noWriteToolsCalled: true
+      unchangedStoriesAndRules: true

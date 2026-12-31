@@ -16,6 +16,7 @@ it('opens a comparison at the spoken occurrence and returns there instead of the
   const openVariationComparison = vi.fn();
   const locate = vi.fn(() => true);
   const args = {
+    sources: {},
     surfaces: {
       selectedFlowId: story.flowId,
       workspaceRef: { current: null },

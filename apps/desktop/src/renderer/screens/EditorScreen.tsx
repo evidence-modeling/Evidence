@@ -998,6 +998,7 @@ const EditorWorkspace = ({
                 debug={debug}
                 glossaryNav={glossaryNav}
                 comparisonNav={comparisonNav}
+                health={health}
               />
               {sources.empty ||
               (surfaces.stageView.kind === 'story' &&

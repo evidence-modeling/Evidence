@@ -550,6 +550,29 @@ it('lets independent story reads complete out of order within one bound revision
   await expect(slow).resolves.toEqual(result('slow').data);
 });
 
+it('rejects a completed scenario from a stale revision or rebound window', async () => {
+  const response = Promise.withResolvers<unknown>();
+  const bridge = workspaceBridge(
+    () => response.promise,
+    () => () => undefined,
+  );
+  const agent = agentClient(bridge);
+  agent.bind('/fixture', 'opening', 5);
+  const { story } = workspaceQueries(agent, bridge);
+  await expect(
+    story.rehearse({ rootPath: '/fixture', revision: 4, flowId: 'payment' }),
+  ).rejects.toThrow('REVISION_CONFLICT');
+  const trial = story.rehearse({
+    rootPath: '/fixture',
+    revision: 5,
+    flowId: 'payment',
+    changes: [{ kind: 'missing_evidence', stepRef: 'payment#confirmed' }],
+  });
+  agent.bind('/other', 'replacement', 5);
+  response.resolve({ revision: 5, data: { status: 'ok', mode: 'replay' } });
+  await expect(trial).rejects.toThrow('STALE_RESPONSE');
+});
+
 it('keeps counterexample persistence and replay on the selected workspace revision', async () => {
   const invoke = vi.fn().mockResolvedValue({ revision: 7, data: {} });
   const bridge = workspaceBridge(invoke, () => vi.fn());

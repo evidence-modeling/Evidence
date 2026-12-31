@@ -272,14 +272,23 @@ export function createEditorProjection<Port extends EditorPort>(
       if (revision !== state.revision) throw Error('REVISION_CONFLICT');
       return value;
     },
-    notify(seq: number, revision: number) {
+    notify(seq: number, revision: number, sourceDigest?: string) {
       const current = binding;
       if (!current.connected) return Promise.resolve();
       return enqueue(current, async () => {
         if (!isCurrent(current) || seq <= state.seq) return;
         if (seq !== state.seq + 1 || revision > state.revision)
           await refresh(current);
-        else state = { ...state, seq };
+        else
+          state = {
+            ...state,
+            seq,
+            ...(sourceDigest &&
+              revision >= state.persistedRevision && {
+                persistedRevision: revision,
+                sourceDigest,
+              }),
+          };
       });
     },
     submit(intent: EditorIntent, expectedRevision?: number) {

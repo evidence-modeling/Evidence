@@ -123,6 +123,8 @@ Read `conclusion`, `coverage.executed`, and `disposition.allowContinue` under `v
 
 Run the regression and DoD gates in the order evolution repository, and the scoped HTTP test in the freight dispatch repository. [Engineering workflows](/en/guide/examples#engineering-workflows)
 
+A passing model replay or local case regression is not target HTTP acceptance. An operation with no runnable assertions, a target response that fails an assertion, and a target that has not been run are distinct states; none is a target pass. Use the failed operation, expected and actual responses, and report version to return to the story. Check the implementation, data, and rule before deciding what to change.
+
 ## OpenAPI contract fuzzing
 
 `verify contract-fuzz` checks response conformance on an authorized test deployment against the workspace's published, self-contained OpenAPI contract. To run it locally, put the Schemathesis 4.35.0 `st` executable on `PATH`.

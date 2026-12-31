@@ -1374,9 +1374,9 @@ describe('Editor story timeline', () => {
     const comparison = within(
       await screen.findByRole('region', { name: '双例同屏对照' }),
     );
-    expect(comparison.getByRole('combobox')).toHaveTextContent(
-      alternative.title,
-    );
+    expect(
+      comparison.getByRole('combobox', { name: '选择对照故事' }),
+    ).toHaveTextContent(alternative.title);
     expect(
       await comparison.findByRole('radio', { name: '单侧步骤 1' }),
     ).toBeVisible();

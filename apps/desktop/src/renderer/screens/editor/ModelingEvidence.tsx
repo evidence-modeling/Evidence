@@ -16,6 +16,7 @@ import {
   type AttributeAST,
 } from '@evidence/schema';
 import type { ModelingReceipt } from './modelingReceipts';
+import { changedScenarioOutput, scenarioSummary } from './scenarioResults';
 import {
   modelingVerificationStatus,
   verificationLabel,
@@ -720,6 +721,7 @@ function Rehearsal({
     );
   const stale = rehearsal.base.revision !== scope.revision;
   const whatIf = rehearsal.mode === 'what_if';
+  if (whatIf && stale && !saved) return null;
   const status = modelingVerificationStatus(rehearsal);
   const ruleChanges: Change[] = [];
   const differences: Change[] = [];
@@ -738,7 +740,9 @@ function Rehearsal({
     >
       <p className={`font-medium ${verificationTone[status]}`}>
         {whatIf ? '假设推演 · 不写回模型' : '模型回放'} ·{' '}
-        {verificationLabel[status]}
+        {whatIf
+          ? scenarioSummary(rehearsal, changedScenarioOutput(differences))
+          : verificationLabel[status]}
         {rehearsal.totalCount > 0 &&
           ` · ${rehearsal.compiledCount}/${rehearsal.totalCount} 步`}
       </p>

@@ -29,6 +29,7 @@ export const workspaceMethods = [
   'debug.stop',
   'story.read',
   'story.verify',
+  'story.rehearse',
   'story.simulate',
   'story.counterexamples',
   'story.saveCounterexample',

@@ -637,10 +637,12 @@ export const EditorAiComposer = ({
     readingDiscussion,
     sentenceSupplement: chat.sentenceSupplement,
     sendMode,
+    sendDisabled,
     modeling,
     context,
     requestModelingPrompt,
     session: state.session,
+    rootPath: state.rootPath,
   };
   const current = useRef(adapterState);
   current.current = adapterState;
@@ -697,9 +699,34 @@ export const EditorAiComposer = ({
         if (!text) throw new MessageNotSentError();
         if (!aiConfigured)
           throw new MessageNotSentError('请先配置 AI 模型服务。');
-        const send = current.current;
+        let send = current.current;
         const draft = send.modeling.composerDraft;
         const { context } = send;
+        if (context?.comparisonStories) {
+          const holdout = await window.evidenceAPI.projects
+            .discussion(send.rootPath, { kind: 'read' })
+            .then(({ snapshot }) =>
+              snapshot.comparisonCases?.some(
+                ({ use, storyId }) =>
+                  use === 'holdout' &&
+                  context.comparisonStories!.includes(storyId),
+              ),
+            )
+            .catch(() => true);
+          const latest = current.current;
+          if (
+            holdout ||
+            latest.sendDisabled ||
+            latest.sendMode !== send.sendMode ||
+            latest.modeling.composerDraft !== draft ||
+            latest.context !== context ||
+            latest.session.revision() !== context.review?.revision
+          )
+            throw new MessageNotSentError(
+              '案例、选区或保存版本已变化；保留独立例不用于修订。',
+            );
+          send = latest;
+        }
         if (context?.batchId) {
           let started = false;
           const result = send.modeling.submitStoryComments(

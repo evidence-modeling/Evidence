@@ -42,6 +42,29 @@ describe('read-only projection', () => {
     expect(projection.view.getDocument().manifest.name).toBe('v30');
     expect(submit).toHaveBeenCalledTimes(30);
   });
+  it('advances the saved digest without changing the open document on a same-revision persistence event', async () => {
+    const queued = {
+      ...snapshot(4, 7),
+      persistedRevision: 3,
+      sourceDigest: 'saved-v3',
+    };
+    const read = vi.fn(async () => queued);
+    const projection = createEditorProjection(queued, {
+      snapshot: read,
+      submit: vi.fn(),
+    });
+    const open = projection.view.getDocument();
+    await projection.notify(8, 4, 'saved-v4');
+    await projection.notify(9, 3, 'older-notification');
+    expect(projection.state()).toMatchObject({
+      seq: 9,
+      revision: 4,
+      persistedRevision: 4,
+      sourceDigest: 'saved-v4',
+    });
+    expect(projection.view.getDocument()).toBe(open);
+    expect(read).not.toHaveBeenCalled();
+  });
   it('recovers event gaps once, drops stale or duplicate snapshots and never replays an unknown write', async () => {
     const submit = vi.fn(async () => {
       throw Error('UNKNOWN');

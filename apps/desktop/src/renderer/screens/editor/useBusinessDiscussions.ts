@@ -390,7 +390,7 @@ export function useBusinessDiscussions(
           await window.evidenceAPI.projects.discussion(rootPath, {
             kind: 'export',
           });
-        if (!archive) return;
+        if (!archive && !snapshot.comparisonCases?.length) return;
         const url = URL.createObjectURL(
           new Blob([JSON.stringify({ ...archive, snapshot }, null, 2)], {
             type: 'application/json',
@@ -406,6 +406,15 @@ export function useBusinessDiscussions(
       }
     },
     migrationConflict: value.migrationConflict,
+    comparisonCases: value.comparisonCases,
+    retainComparisonCase: (
+      item: Extract<
+        DiscussionCommand,
+        { kind: 'retainComparisonCase' }
+      >['item'],
+    ) => apply({ kind: 'retainComparisonCase', base: value.revision, item }),
+    useComparisonCase: (id: string, revision: number) =>
+      apply({ kind: 'useComparisonCase', base: value.revision, id, revision }),
     pending,
     later,
     answered,

@@ -51,6 +51,8 @@ export interface EditorSessionState {
   persistence: PersistenceState;
   persistenceId: string;
   persistenceRevision: number;
+  persistedRevision: number;
+  sourceDigest: string;
   runtimeConnected: boolean;
   reloadError: string | null;
   syncFailed: boolean;
@@ -186,6 +188,8 @@ export const useEditorSession = (
         };
       },
       persistenceRevision: revision,
+      persistedRevision: projection.state().persistedRevision,
+      sourceDigest: projection.state().sourceDigest,
       runtimeConnected: connected,
       reloadError,
       syncFailed: syncError != null,

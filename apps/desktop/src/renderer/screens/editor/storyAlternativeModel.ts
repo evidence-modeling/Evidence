@@ -4,7 +4,6 @@ import {
   storyScenarioStep,
   type FlowScenarioTrace,
   type FlowStepTrace,
-  variationExamples,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
 import { isFulfillmentRequest } from '@evidence/schema';
@@ -130,21 +129,12 @@ export function alternativeScope(
   };
 }
 
-export function alternativeCatalog({ document, flows }: Model, flowId: string) {
+export function alternativeCatalog(
+  { document }: Pick<Model, 'document'>,
+  flowId: string,
+) {
   const catalog = document.stories;
   const base = catalog.find((story) => story.id === flowId);
   if (!base) throw Error('当前故事已不存在，请重新选择。');
-  const related = new Set(
-    variationExamples(document, flows, flowId).map(({ id }) => id),
-  );
-  const others = catalog.filter((story) => story !== base);
-  const variants = others.filter(
-    ({ id, tags, forkedFrom }) =>
-      related.has(id) ||
-      tags?.includes(`variation:${flowId}`) ||
-      base.tags?.includes(`variation:${id}`) ||
-      forkedFrom?.storyId === flowId ||
-      base.forkedFrom?.storyId === id,
-  );
-  return { base, others, variants };
+  return { base, others: catalog.filter((story) => story !== base) };
 }

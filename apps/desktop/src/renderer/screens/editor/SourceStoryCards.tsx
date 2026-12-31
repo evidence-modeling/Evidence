@@ -84,7 +84,9 @@ export function useSourceStoryCards({
   debug,
   health,
   onViewConcept,
+  openComparison,
 }: {
+  openComparison?: (stepRef?: string) => void;
   onViewConcept: (id: string, field?: string) => void;
   sources: SourceStories;
   state: EditorSessionState;
@@ -494,7 +496,15 @@ export function useSourceStoryCards({
             {action === 'correction' && (
               <StoryCorrection {...props} onSaved={verification.onSaved} />
             )}
-            {action === 'alternatives' && <StoryAlternatives {...props} />}
+            {action === 'alternatives' && (
+              <StoryAlternatives
+                {...props}
+                onCompare={
+                  openComparison &&
+                  (() => openComparison(line.operation?.row.ref))
+                }
+              />
+            )}
           </div>
         )}
       </>

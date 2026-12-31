@@ -3,6 +3,7 @@ import {
   ModelingBaseSchema,
   ModelingOperationRefSchema,
   ModelingRefSchema,
+  modelingText,
 } from './modelingRequests.js';
 import {
   ModelingSourceLocationSchema,
@@ -59,6 +60,23 @@ const occurrenceRef = z
   .max(2048)
   .refine((value) => value === value.trim());
 const omittedSteps = z.array(occurrenceRef).min(1).max(32).optional();
+const scenarioChange = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('input'),
+    stepRef: occurrenceRef,
+    field: modelingText,
+    value: z.json(),
+  }),
+  z.strictObject({
+    kind: z.literal('time'),
+    stepRef: occurrenceRef,
+    asOf: z.iso.datetime({ offset: true }),
+  }),
+  z.strictObject({
+    kind: z.literal('missing_evidence'),
+    stepRef: occurrenceRef,
+  }),
+]);
 const empty = z.strictObject({});
 const task = { ...session, taskId: id };
 const workbenchClient = { ...session, clientId: z.uuid() };
@@ -203,6 +221,10 @@ export const parameters = {
       stepRef: occurrenceRef,
       triggerId: id.optional(),
     }),
+  }),
+  'story.rehearse': z.strictObject({
+    ...flow,
+    changes: z.array(scenarioChange).min(1).max(32).optional(),
   }),
   'story.counterexamples': z.strictObject(query),
   'story.saveCounterexample': z.strictObject({

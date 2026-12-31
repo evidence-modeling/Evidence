@@ -123,6 +123,8 @@ evidence verify acceptance --workspace "$MODEL_DIR" --gate dod --baseline-worksp
 
 可在订单演进仓库运行回归与增量完成门禁，在货运仓库运行分服务 HTTP 验收。[工程工作流专题](/guide/examples#工程工作流专题)
 
+模型故事回放或案例回归通过后，仍需查目标 HTTP 验收：操作没有可运行断言、断言与目标实际响应不符、目标尚未运行是三个不同状态，均不能计为目标通过。用失败操作、预期、实际响应和报告版本回到对应故事；先核对实现、数据与规则，不据响应自动改规则。
+
 ## OpenAPI 契约模糊测试
 
 `verify contract-fuzz` 使用工作区发布的自包含 OpenAPI 对已授权的测试部署检查响应契约。直接运行时需将 Schemathesis 4.35.0 的 `st` 加入 `PATH`。

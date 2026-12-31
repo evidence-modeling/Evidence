@@ -92,6 +92,8 @@ On the relevant card, open **还有其他情况 → 比较故事变体**. Choose
 - **Different channel**: If only negotiations change, describe inquiry and quotation separately. If two receipts can prove the same fulfillment, check that the recipient accepts the new one, review the impact and get business approval.
 - **Different response**: Choose **补充分支** and describe the condition and who acts. Model a third party separately only if it has its own agreement, responsibilities and evidence. Reference the actual handoff. Verify both stories after saving.
 
+To verify a result, not just demonstrate it, [record the independent expectation before running the comparison](./story-and-whatif#record-an-expectation-before-running-the-second-example). Keep an example held out until it is explicitly used for revision and becomes a regression case.
+
 ## Check replay, hypotheses and delivery separately
 
 - Choose **验证流程** for the whole story. **查看依据** on an operation shows verification only through that occurrence. Check the execution range and first gap. Narration alone cannot pass.

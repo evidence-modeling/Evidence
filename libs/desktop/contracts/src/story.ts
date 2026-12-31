@@ -15,6 +15,7 @@ import type {
   Params,
   SaveBusinessCounterexample,
 } from '@evidence/protocol';
+import type { ModelingResponse } from '@evidence/protocol/modeling';
 import type { WorkspaceRevisionQuery } from './ipc.js';
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from './delivery.js';
@@ -59,7 +60,19 @@ export interface Comparison {
 export interface StoryStepInput extends StoryReadInput {
   readonly stepRef: string;
 }
+export type ScenarioChange = NonNullable<
+  Params<'story.rehearse'>['changes']
+>[number];
+export type ScenarioRun = Extract<
+  ModelingResponse,
+  { mode: 'replay' | 'what_if' } | { status: 'denied' | 'stale' }
+>;
+
 export interface EvidenceStoryApi {
+  rehearse(
+    input: WorkspaceRevisionQuery &
+      Pick<Params<'story.rehearse'>, 'flowId' | 'changes'>,
+  ): Promise<ScenarioRun>;
   verify(
     input: StoryReadInput & { through?: string; omit?: string[] },
   ): Promise<StoryRehearsal>;

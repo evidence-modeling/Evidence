@@ -175,6 +175,7 @@ export function EditorReadingStage({
     onViewConcept: glossaryNav.glossary.view,
     clearSourceFilter: search.clearSourceFilter,
     sourceStepRefs,
+    openComparison: comparisonNav.openComparison,
   });
   const { glossaryOpen, deliveryOpen } = surfaces;
   return (
@@ -571,19 +572,17 @@ export function EditorReadingStage({
         }
         stageActions={
           <>
-            {comparisonNav.openComparison &&
-              (!authored || authored.id === selectedFlowId) &&
-              story.projection?.flowId === selectedFlowId && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-label="对比变化点"
-                  onClick={() => comparisonNav.openComparison?.()}
-                >
-                  <BookOpen aria-hidden="true" className="size-3.5" />
-                  双例对照
-                </Button>
-              )}
+            {comparisonNav.openComparison && (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-label="对比变化点"
+                onClick={() => comparisonNav.openComparison?.()}
+              >
+                <BookOpen aria-hidden="true" className="size-3.5" />
+                双例对照
+              </Button>
+            )}
             {reviewReturn && storyLocation?.source === 'receipt' && (
               <Button
                 size="xs"

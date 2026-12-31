@@ -724,6 +724,7 @@ it.each([
     fireEvent.click(region().getByRole('button', { name: '补写第二例' }));
     expect(props.onDraft).toHaveBeenCalledExactlyOnceWith(expect.any(Object), {
       kind: 'variation',
+      ...(!clearFocus && { mentionedStoryId: 'variant' }),
       revision: 1,
       stepRef,
     });

@@ -127,7 +127,7 @@ it('pairs fields by credential and name, moves a changed source once, and distin
   expect(
     row!.fields.map(({ label, differences }) => [label, differences]),
   ).toEqual([
-    ['amount', ['value', 'unit']],
+    ['amount', ['unit']],
     ['moved', ['origin']],
     ['legacy', ['display']],
     ['oneSided', ['presence']],

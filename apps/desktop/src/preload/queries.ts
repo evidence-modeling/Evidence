@@ -24,6 +24,13 @@ export function workspaceQueries(
     return binding.revision;
   }
   const story: EvidenceDesktopApi['story'] = {
+    rehearse: ({ rootPath, revision, flowId, changes }) =>
+      query(
+        rootPath,
+        'story.rehearse',
+        { revision, flowId, changes },
+        revision,
+      ),
     verify: ({ rootPath, revision, flowId, through, omit }) =>
       query(
         rootPath,

@@ -1,4 +1,14 @@
 import { canonicalStepRef } from '@evidence/schema';
+import { useQueries } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { resolveStoryTraces } from '@evidence/model-core';
+import {
+  ambiguousConditions,
+  caseResult,
+  scenarioInputIdentity,
+  scenarioReplayQuery,
+  sharedScenarioCalls,
+} from './scenarioResults';
 import {
   DomainBoundaryZoomView,
   StoryVariationComparison,
@@ -10,6 +20,9 @@ import {
   toast,
 } from '@evidence/desktop-ui-kit';
 import { lifecycleSources } from './lifecycleSources';
+import { ComparisonChecks } from './ComparisonChecks';
+import { StoryVariantComparison } from './StoryVariantComparison';
+import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -22,6 +35,18 @@ import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 import type { WorkbenchComparison } from './useWorkbenchComparison';
+
+function ExecutionDetails(
+  props: React.ComponentProps<typeof StoryVariantComparison>,
+) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer">查看执行明细与原文</summary>
+      {open && <StoryVariantComparison {...props} />}
+    </details>
+  );
+}
 
 export function EditorStoryOverlays({
   surfaces,
@@ -36,6 +61,7 @@ export function EditorStoryOverlays({
   debug,
   glossaryNav,
   comparisonNav,
+  health,
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
@@ -49,10 +75,87 @@ export function EditorStoryOverlays({
   debug: WorkbenchChain;
   glossaryNav: WorkbenchHandoff;
   comparisonNav: WorkbenchComparison;
+  health: WorkbenchHealth;
 }) {
   const { tool } = surfaces;
   const { modelActionsBlocked } = modeling;
   const { domain, comparison } = stage;
+  const hasCases = !!health.discussions.comparisonCases?.length || !!comparison;
+  const authoredFlows = useMemo(
+    () =>
+      hasCases
+        ? resolveStoryTraces(state.document, undefined, state.graph)
+        : [],
+    [hasCases, state.document, state.graph],
+  );
+  const available =
+    state.runtimeConnected &&
+    !checks.externalConflict &&
+    !checks.pendingPersistence &&
+    !state.reloadError &&
+    state.persistedRevision === state.persistenceRevision &&
+    state.persistence.kind === 'persisted';
+  const regressionCases =
+    health.discussions.comparisonCases?.filter(
+      ({ sourceDigest }) => sourceDigest !== state.sourceDigest,
+    ) ?? [];
+  const callers = sharedScenarioCalls(authoredFlows, regressionCases);
+  const regressionFlows = [
+    ...new Set([
+      ...regressionCases.map(({ storyId }) => storyId),
+      ...callers.map(({ flow }) => flow.flowId),
+    ]),
+  ];
+  const regressionRuns = useQueries({
+    queries: regressionFlows.map((flowId) =>
+      scenarioReplayQuery(state, flowId, available && health.discussions.ready),
+    ),
+  });
+  const needsReview =
+    available &&
+    health.discussions.ready &&
+    !regressionRuns.some(({ isFetching }) => isFetching) &&
+    regressionCases.filter((item) => {
+      const flow = authoredFlows.find(({ flowId }) => flowId === item.storyId);
+      const result = regressionRuns[regressionFlows.indexOf(item.storyId)];
+      return (
+        state.sourceDigest !== item.sourceDigest &&
+        (result?.isError ||
+          (result?.data &&
+            (!flow ||
+              health.discussions.comparisonCases?.some((other) =>
+                ambiguousConditions(item, other),
+              ) ||
+              scenarioInputIdentity(flow, item.stepRef) !==
+                item.inputIdentity ||
+              caseResult(result.data, item).label !== '符合独立预期')))
+      );
+    }).length;
+  const callersWithoutExpectation = callers.filter(
+    ({ flow, step }) =>
+      !regressionCases.some(
+        ({ storyId, stepRef }) =>
+          storyId === flow.flowId && stepRef === step.ref,
+      ),
+  ).length;
+  useEffect(() => {
+    if (
+      available &&
+      health.discussions.ready &&
+      (needsReview || callersWithoutExpectation) &&
+      !comparison
+    )
+      toast.info(
+        `v${state.persistenceRevision} 有 ${needsReview} 条预期待核对、${callersWithoutExpectation} 次共享调用没有预期。可在「双例对照」查看。`,
+      );
+  }, [
+    available,
+    health.discussions.ready,
+    needsReview,
+    callersWithoutExpectation,
+    comparison,
+    state.persistenceRevision,
+  ]);
   return (
     <>
       {domain && stage.boundary && (
@@ -149,6 +252,40 @@ export function EditorStoryOverlays({
             <DialogTitle className="sr-only">双例同屏对照</DialogTitle>
             <StoryVariationComparison
               onViewConcept={glossaryNav.glossary.view}
+              renderChecks={(base, variant) => {
+                const key = JSON.stringify([
+                  state.persistenceId,
+                  base.flowId,
+                  variant?.flowId,
+                ]);
+                const before = state.document.stories.find(
+                  ({ id }) => id === base.flowId,
+                );
+                const after =
+                  variant &&
+                  state.document.stories.find(
+                    ({ id }) => id === variant.flowId,
+                  );
+                return (
+                  <div key={key} className="grid gap-2">
+                    <ComparisonChecks
+                      state={state}
+                      base={base}
+                      variant={variant}
+                      authoredFlows={authoredFlows}
+                      discussions={health.discussions}
+                      available={available}
+                    />
+                    {available && before && after && (
+                      <ExecutionDetails
+                        state={state}
+                        base={before}
+                        variant={after}
+                      />
+                    )}
+                  </div>
+                );
+              }}
               source={stage.comparisonSource}
               flows={playback.localFlows}
               baseStoryId={comparison.baseStoryId}
@@ -212,7 +349,28 @@ export function EditorStoryOverlays({
                 }
                 return located;
               }}
-              onDraft={(intent, { revision, stepRef, ...target }) => {
+              onDraft={(
+                intent,
+                { revision, stepRef, mentionedStoryId, ...target },
+              ) => {
+                const includedStory =
+                  target.comparisonFlowId ?? mentionedStoryId;
+                const comparisonStories = [
+                  comparison.baseStoryId,
+                  ...(includedStory ? [includedStory] : []),
+                ];
+                if (
+                  !health.discussions.ready ||
+                  health.discussions.comparisonCases?.some(
+                    ({ use, storyId }) =>
+                      use === 'holdout' && comparisonStories.includes(storyId),
+                  )
+                ) {
+                  toast.error(
+                    '先核对本机案例。保留独立例不用于修订；如需采用，请先转为回归例。',
+                  );
+                  return;
+                }
                 const base = playback.localFlows.find(
                   ({ flowId, source }) =>
                     flowId === comparison.baseStoryId && source === 'authored',
@@ -240,6 +398,7 @@ export function EditorStoryOverlays({
                   intent,
                   {
                     label: '双例同屏对照',
+                    comparisonStories,
                     selection: { flowId: base.flowId, stepRef },
                     review: { revision, target },
                     ...(intent.readOnly && { readOnly: true as const }),

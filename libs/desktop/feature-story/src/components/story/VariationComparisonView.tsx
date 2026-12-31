@@ -114,6 +114,7 @@ export function VariationComparisonView({
   loading,
   error,
   busy,
+  checks,
   evolutionUnavailable,
   engineering,
   restoreState,
@@ -137,6 +138,7 @@ export function VariationComparisonView({
   loading: boolean;
   error?: string;
   busy: boolean;
+  checks?: React.ReactNode;
   evolutionUnavailable: boolean;
   engineering: boolean;
   restoreState?: VariationComparisonRestoreState;
@@ -765,6 +767,7 @@ export function VariationComparisonView({
         </div>
       </header>
       <div className="flex w-full flex-1 flex-col gap-2 px-3 pb-2 @min-[480px]:px-5 [&_button]:scroll-mt-(--comparison-header-height) [&_button]:scroll-mb-(--comparison-footer-height)">
+        {checks}
         {examples.length === 0 && (
           <Empty>
             <EmptyTitle>暂无可对照的第二例</EmptyTitle>

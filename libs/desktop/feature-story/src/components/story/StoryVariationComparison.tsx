@@ -36,6 +36,7 @@ export function StoryVariationComparison({
   onSelect,
   onVisit,
   onViewConcept,
+  renderChecks,
   onDraft,
 }: {
   source: StoryComparisonSource;
@@ -56,9 +57,17 @@ export function StoryVariationComparison({
   onViewConcept?: React.ComponentProps<
     typeof VariationComparisonView
   >['onViewConcept'];
+  renderChecks?: (
+    base: FlowScenarioTrace,
+    variant?: FlowScenarioTrace,
+  ) => React.ReactNode;
   onDraft: (
     intent: CanvasAiIntent,
-    selection: { revision: number; stepRef?: string } & (
+    selection: {
+      revision: number;
+      stepRef?: string;
+      mentionedStoryId?: string;
+    } & (
       | {
           kind: 'variation';
           comparisonFlowId?: string;
@@ -71,22 +80,32 @@ export function StoryVariationComparison({
     ),
   ) => void;
 }) {
-  const examples = useMemo(
-    () => variationExamples(source.document, flows, baseStoryId),
-    [source.document, flows, baseStoryId],
-  );
+  const { related, examples } = useMemo(() => {
+    const related = variationExamples(source.document, flows, baseStoryId);
+    const seen = new Set([baseStoryId, ...related.map(({ id }) => id)]);
+    const others = flows.filter(
+      ({ flowId, source }) => source === 'authored' && !seen.has(flowId),
+    );
+    return {
+      related,
+      examples: [
+        ...related,
+        ...others.map(({ flowId: id, flowTitle: title }) => ({ id, title })),
+      ],
+    };
+  }, [source.document, flows, baseStoryId]);
   const restored =
     restoreState?.baseStoryId === baseStoryId ? restoreState : undefined;
   const viewKey = JSON.stringify([source.handle, source.rootPath, baseStoryId]);
   const [defaultCandidate, setDefaultCandidate] = useState({
     viewKey,
-    id: examples[0]?.id,
+    id: related[0]?.id,
   });
   if (
     defaultCandidate.viewKey !== viewKey ||
-    (defaultCandidate.id === undefined && examples[0])
+    (defaultCandidate.id === undefined && related[0])
   )
-    setDefaultCandidate({ viewKey, id: examples[0]?.id });
+    setDefaultCandidate({ viewKey, id: related[0]?.id });
   const selectedId =
     variantStoryId ?? restored?.variantStoryId ?? defaultCandidate.id;
   const selectedExample = examples.find(({ id }) => id === selectedId);
@@ -150,6 +169,7 @@ export function StoryVariationComparison({
       error={error}
       onRetry={source.handle === undefined ? undefined : comparison.retry}
       busy={busy}
+      checks={baseFlow && renderChecks?.(baseFlow, variantFlow)}
       evolutionUnavailable={evolutionUnavailable}
       engineering={engineering}
       restoreState={
@@ -204,6 +224,10 @@ export function StoryVariationComparison({
           {
             revision: source.revision,
             stepRef,
+            ...(action.kind === 'variation' &&
+              stepRef &&
+              comparisonStepRef &&
+              variantId && { mentionedStoryId: variantId }),
             ...(action.kind === 'comparison'
               ? {
                   ...action,

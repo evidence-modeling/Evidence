@@ -5,9 +5,16 @@ import { z } from 'zod';
 import { createLocalConfig } from '@evidence/desktop-native/config';
 import { nextIntakeQuestion } from '../businessIntake';
 import type {
+  ComparisonCaseInput,
   DiscussionResult,
   DiscussionSnapshot,
 } from '@evidence/desktop-contracts/discussions';
+
+const sameComparisonInput = (a: ComparisonCaseInput, b: ComparisonCaseInput) =>
+  a.storyId === b.storyId &&
+  a.stepRef === b.stepRef &&
+  a.inputIdentity === b.inputIdentity &&
+  a.period === b.period;
 
 const identity = z.strictObject({
   id: z.string().min(1),
@@ -71,11 +78,42 @@ const clue = clueInput.extend({
   result: discussionReceiptSchema.optional(),
   followUp: z.string().optional(),
 });
+const caseText = z.string().trim().min(1).max(2048);
+const comparisonInput = z.strictObject({
+  baseStoryId: caseText,
+  storyId: caseText,
+  stepRef: caseText,
+  entityId: caseText,
+  field: caseText,
+  valueType: caseText,
+  inputSource: caseText,
+  inputIdentity: z.string().min(1).max(262144),
+  attribution: caseText,
+  subject: caseText,
+  period: caseText,
+  currency: caseText,
+  unit: caseText,
+  trigger: caseText,
+  completion: caseText,
+  revision,
+  sourceDigest: caseText,
+  use: z.enum(['holdout', 'regression']),
+  expected: z.union([z.string().max(2048), z.number(), z.boolean(), z.null()]),
+});
 const snapshot = z.strictObject({
   version: z.literal(2),
   revision,
   decisions: z.array(decision),
   clues: z.array(clue),
+  comparisonCases: z
+    .array(
+      comparisonInput.extend({
+        id: z.uuid(),
+        recordedAt: z.iso.datetime(),
+        usedAtRevision: revision.optional(),
+      }),
+    )
+    .optional(),
   selected: z.uuid().optional(),
   migrationConflict: z.literal(true).optional(),
   imported: z.array(z.string()).optional(),
@@ -97,6 +135,17 @@ const command = z.discriminatedUnion('kind', [
     clue: clueInput,
   }),
   z.strictObject({ kind: z.literal('select'), base: revision, id: z.uuid() }),
+  z.strictObject({
+    kind: z.literal('retainComparisonCase'),
+    base: revision,
+    item: comparisonInput,
+  }),
+  z.strictObject({
+    kind: z.literal('useComparisonCase'),
+    base: revision,
+    id: z.uuid(),
+    revision,
+  }),
   z.strictObject({
     kind: z.literal('associate'),
     base: revision,
@@ -167,9 +216,11 @@ export function localDiscussions(userData: string) {
             decision,
             text,
           }));
+        const { comparisonCases: _cases, ...rollbackSnapshot } = current;
         return {
           snapshot: current,
           archive: {
+            rollbackSnapshot,
             legacyKey:
               'evidence.businessDiscussions.v1:' +
               JSON.stringify([root, modelId]),
@@ -306,6 +357,94 @@ export function localDiscussions(userData: string) {
             return { snapshot: current };
           return {
             snapshot: save(key, { ...current, selected: operation.id }),
+          };
+        }
+        case 'retainComparisonCase': {
+          const cases = current.comparisonCases ?? [];
+          const mentioned = operation.item;
+          const priorUse = cases.find(
+            (entry) =>
+              entry.use === 'regression' &&
+              sameComparisonInput(entry, mentioned),
+          );
+          const item =
+            priorUse && mentioned.use === 'holdout'
+              ? { ...mentioned, use: priorUse.use }
+              : mentioned;
+          const {
+            revision: _revision,
+            sourceDigest: _digest,
+            ...criterion
+          } = item;
+          const promote =
+            item.use === 'regression' &&
+            cases.some(
+              (entry) =>
+                entry.use === 'holdout' && sameComparisonInput(entry, item),
+            );
+          const retained = promote
+            ? cases.map((entry) =>
+                entry.use === 'holdout' && sameComparisonInput(entry, item)
+                  ? {
+                      ...entry,
+                      use: 'regression' as const,
+                      usedAtRevision: item.revision,
+                    }
+                  : entry,
+              )
+            : cases;
+          if (
+            retained.some(
+              ({
+                id: _id,
+                recordedAt: _at,
+                usedAtRevision: _used,
+                revision: _priorRevision,
+                sourceDigest: _priorDigest,
+                ...prior
+              }) => JSON.stringify(prior) === JSON.stringify(criterion),
+            )
+          )
+            return {
+              snapshot: promote
+                ? save(key, { ...current, comparisonCases: retained })
+                : current,
+            };
+          return {
+            snapshot: save(key, {
+              ...current,
+              comparisonCases: [
+                ...retained,
+                {
+                  ...item,
+                  id: randomUUID(),
+                  recordedAt: new Date().toISOString(),
+                  ...(priorUse?.usedAtRevision !== undefined && {
+                    usedAtRevision: priorUse.usedAtRevision,
+                  }),
+                },
+              ],
+            }),
+          };
+        }
+        case 'useComparisonCase': {
+          const item = current.comparisonCases?.find(
+            ({ id }) => id === operation.id,
+          );
+          if (item?.use !== 'holdout') return { snapshot: current };
+          return {
+            snapshot: save(key, {
+              ...current,
+              comparisonCases: current.comparisonCases!.map((entry) =>
+                entry.use === 'holdout' && sameComparisonInput(entry, item)
+                  ? {
+                      ...entry,
+                      use: 'regression',
+                      usedAtRevision: operation.revision,
+                    }
+                  : entry,
+              ),
+            }),
           };
         }
         case 'associate': {

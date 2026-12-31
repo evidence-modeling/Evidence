@@ -25,6 +25,8 @@ import {
   type AlternativeScope,
 } from './storyAlternativeModel';
 import { StoryAlternativeVariants } from './StoryAlternativeVariants';
+import { ScenarioTrial } from './ScenarioTrial';
+import { scenarioSummary } from './scenarioResults';
 
 type Props = {
   state: AlternativeState;
@@ -32,6 +34,7 @@ type Props = {
   line: SourceLine;
   modeling: EditorModeling;
   onClose: () => void;
+  onCompare?: () => void;
 };
 type Trial = {
   scope: AlternativeScope;
@@ -129,8 +132,12 @@ function Omission({ state, scope, isCurrent }: Trial) {
           <div role="status">
             <p className="text-muted-foreground">模型模拟，未请求服务</p>
             <p className="font-medium">
-              {executed ? '已移除所选凭证' : '未能移除全部凭证'} · 已执行{' '}
-              {result.results.length}/{result.steps.length} 步
+              {executed ? '已移除所选凭证' : '未能移除全部凭证'} ·{' '}
+              {scenarioSummary({
+                ...result,
+                verificationStatus: result.status,
+              })}{' '}
+              · 已执行 {result.results.length}/{result.steps.length} 步
             </p>
             {executed && !gaps.length && (
               <p>除移除的凭证外，未发现其他缺口。</p>
@@ -415,7 +422,7 @@ function Breach({
   );
 }
 
-function Panel({ state, sources, line, onClose, modeling }: Props) {
+function Panel({ state, sources, line, onClose, onCompare, modeling }: Props) {
   const { document, graph, flows } = state;
   const { lines, current } = sources;
   const scope = useMemo(
@@ -432,7 +439,7 @@ function Panel({ state, sources, line, onClose, modeling }: Props) {
       ? '凭证缺失'
       : scope?.requests.length
         ? '超时与违约'
-        : '比较故事变体',
+        : '补充分支',
   );
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -468,19 +475,29 @@ function Panel({ state, sources, line, onClose, modeling }: Props) {
       }}
     >
       <div className="flex flex-wrap items-center gap-1">
-        {actions.map((label) => (
-          <Button
-            key={label}
-            type="button"
-            size="xs"
-            variant="ghost"
-            aria-pressed={action === label}
-            className="aria-pressed:bg-accent aria-pressed:text-primary"
-            onClick={() => setAction(label)}
-          >
-            {label}
-          </Button>
-        ))}
+        {actions
+          .filter((label) => label !== '比较故事变体' || onCompare)
+          .map((label) => (
+            <Button
+              key={label}
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={
+                label === '比较故事变体' && onCompare
+                  ? undefined
+                  : action === label
+              }
+              className="aria-pressed:bg-accent aria-pressed:text-primary"
+              onClick={
+                label === '比较故事变体' && onCompare
+                  ? onCompare
+                  : () => setAction(label)
+              }
+            >
+              {label}
+            </Button>
+          ))}
         <Button
           type="button"
           size="icon-xs"
@@ -492,6 +509,17 @@ function Panel({ state, sources, line, onClose, modeling }: Props) {
           <X aria-hidden />
         </Button>
       </div>
+      {available &&
+        scope &&
+        state.flows
+          .filter(({ flowId }) => flowId === scope.plan.storyId)
+          .map((flow) => (
+            <ScenarioTrial
+              key={`${state.persistenceId}:${state.persistenceRevision}:${flow.flowId}`}
+              state={state}
+              flow={flow}
+            />
+          ))}
       {!scope ? (
         <p role="alert">未找到当前故事或步骤，请重新选择。</p>
       ) : !available ? (
@@ -507,15 +535,14 @@ function Panel({ state, sources, line, onClose, modeling }: Props) {
           isCurrent={isCurrent}
           open={sources.open}
         />
-      ) : (
+      ) : action === '补充分支' ? (
         <StoryAlternativeVariants
           state={state}
           flowId={scope.plan.storyId}
           line={line}
-          create={action === '补充分支'}
           isCurrent={isCurrent}
         />
-      )}
+      ) : null}
     </section>
   );
 }

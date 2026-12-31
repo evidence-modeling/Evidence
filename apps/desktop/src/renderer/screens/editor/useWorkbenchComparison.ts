@@ -45,20 +45,29 @@ export function useWorkbenchComparison({
     workspaceRef.current?.querySelector<HTMLElement>('[data-story-scroll]');
   const inStoryStage = surfaces.stageView.kind === 'story';
   const readingStory = inStoryStage && !!activeStory;
+  const sourceStory =
+    sources.current &&
+    playback.localFlows.find(
+      ({ flowId, source }) =>
+        source === 'authored' && flowId === sources.current?.id,
+    );
+  const baseStory =
+    sourceStory ??
+    (activeStory?.source === 'authored' ? activeStory : undefined);
   const openComparison =
-    readingStory && !activeOverlay && activeStory.source === 'authored'
+    inStoryStage && !activeOverlay && baseStory
       ? (stepRef?: string) => {
           story.resetSceneTrial();
           tool.clear();
           setComparisonState(undefined);
           comparisonOrigin.current = {
             location: {
-              flowId: activeStory.flowId,
+              flowId: baseStory.flowId,
               stepKey:
                 stepRef ??
-                (sources.current?.id === activeStory.flowId
+                (sources.current?.id === baseStory.flowId
                   ? sources.executionRef
-                  : activeStory.steps.find(
+                  : baseStory.steps.find(
                       ({ sequence }) => sequence === surfaces.activeFlowStep,
                     )?.ref),
               fieldName:
@@ -73,7 +82,7 @@ export function useWorkbenchComparison({
             lens: surfaces.canvasLens,
             scroll: getStoryScroll()?.scrollTop ?? 0,
           };
-          surfaces.openVariationComparison(activeStory.flowId);
+          surfaces.openVariationComparison(baseStory.flowId);
         }
       : undefined;
   const [comparisonScroll, setComparisonScroll] = useState<{

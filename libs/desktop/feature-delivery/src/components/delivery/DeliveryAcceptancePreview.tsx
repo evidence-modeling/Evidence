@@ -367,15 +367,19 @@ export function DeliveryAcceptancePreview({
             <div>
               <dt className="font-medium">目标 HTTP 验收</dt>
               <dd className="text-muted-foreground">
-                {receiptsBySource.backend
-                  ? `${receiptsBySource.backend} 条服务实测回执`
-                  : '无当前后端回执'}
+                {compiledCount === 0
+                  ? '没有可运行的 HTTP 断言 · 未验证'
+                  : receiptsBySource.backend
+                    ? `${receiptsBySource.backend} 条服务实测回执`
+                    : '无当前后端回执'}
               </dd>
-              {!receiptsBySource.backend && onDebugStep && (
-                <dd className="text-muted-foreground">
-                  在联调环境选择测试后端，发送请求后查看回执。
-                </dd>
-              )}
+              {compiledCount !== 0 &&
+                !receiptsBySource.backend &&
+                onDebugStep && (
+                  <dd className="text-muted-foreground">
+                    在联调环境选择测试后端，发送请求后查看回执。
+                  </dd>
+                )}
             </div>
           </dl>
           <div className="min-w-0">

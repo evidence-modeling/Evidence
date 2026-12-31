@@ -194,6 +194,21 @@ function snapshot(caseIds: string[]): ChainSnapshot {
   };
 }
 
+it('does not imply target success or suggest an HTTP run when no assertions can run', () => {
+  const analysis = acceptanceFixture();
+  render(
+    <DeliveryAcceptancePreview
+      analysis={{ ...analysis, acceptanceFlows: [] }}
+      storyId="purchase"
+      expanded
+      onExpanded={() => undefined}
+      onDebugStep={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('没有可运行的 HTTP 断言 · 未验证')).toBeVisible();
+  expect(screen.queryByText(/在联调环境选择测试后端/)).not.toBeInTheDocument();
+});
+
 it('filters by flow and case type, counts repeated invocations, and exposes compilation gaps', async () => {
   function Preview() {
     const [storyId, onSelectStory] = useState<string | null>(null);

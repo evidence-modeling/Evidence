@@ -848,20 +848,29 @@ function runRehearsal(
                     detail.failedRuleRef
                   ? undefined
                   : message;
-            addGap('execution_failed', message, {
-              ruleRef: detail.failedRuleRef,
-              ...((detail.code === 'role.forbidden' ||
-                detail.code === 'guard.rejected' ||
-                detail.code === 'invariant.violated') && {
-                dispatchRejection: true,
-              }),
-              dispatchKey: JSON.stringify([
-                detail.code,
-                actual.status,
-                detail.capabilityRef,
-                cause,
-              ]),
-            });
+            addGap(
+              visibility === 'live' &&
+                detail.failedRuleRef &&
+                (detail.code === 'guard.rejected' ||
+                  detail.code === 'invariant.violated')
+                ? 'rule_rejected'
+                : 'execution_failed',
+              message,
+              {
+                ruleRef: detail.failedRuleRef,
+                ...((detail.code === 'role.forbidden' ||
+                  detail.code === 'guard.rejected' ||
+                  detail.code === 'invariant.violated') && {
+                  dispatchRejection: true,
+                }),
+                dispatchKey: JSON.stringify([
+                  detail.code,
+                  actual.status,
+                  detail.capabilityRef,
+                  cause,
+                ]),
+              },
+            );
           } else addGap('execution_failed', message);
         }
         for (const rule of actual.rules)

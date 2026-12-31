@@ -30,6 +30,110 @@ const old = [
   { id: 'other', fingerprint: 'active', decision: 'later' },
 ];
 
+it('keeps independent conditions and old expectations through reopen, revision conflicts and rollback export', () => {
+  const host = localDiscussions(directory);
+  const migrated = host.process(origin, model, {
+    kind: 'read',
+    legacy: JSON.stringify(old),
+  }).snapshot;
+  const item = {
+    baseStoryId: 'A',
+    storyId: 'C',
+    stepRef: 'C#settle',
+    entityId: 'receipt',
+    field: 'commission',
+    valueType: 'int',
+    inputIdentity: 'saved-inputs',
+    sourceDigest: 'saved-source',
+    inputSource: 'C 回单',
+    attribution: '独立结算记录第 2 页',
+    subject: 'C 续费',
+    currency: 'CNY',
+    unit: '元',
+    period: '2026-01',
+    trigger: '实收',
+    completion: '结算单',
+    revision: 3,
+    use: 'holdout',
+    expected: 800,
+  };
+  const first = host.process(origin, model, {
+    kind: 'retainComparisonCase',
+    base: migrated.revision,
+    item,
+  }).snapshot;
+  const saved = first.comparisonCases![0]!;
+  expect(
+    host.process(origin, model, {
+      kind: 'useComparisonCase',
+      id: saved.id,
+      revision: 4,
+      base: migrated.revision,
+    }),
+  ).toMatchObject({ stale: true });
+  const reopened = localDiscussions(directory);
+  expect(
+    reopened.process(origin, model, { kind: 'read' }).snapshot.comparisonCases,
+  ).toEqual([saved]);
+  expect(
+    reopened.process(sameName, model, { kind: 'read' }).snapshot
+      .comparisonCases,
+  ).toBeUndefined();
+  const holdout = reopened.process(sameName, model, {
+    kind: 'retainComparisonCase',
+    base: 0,
+    item,
+  }).snapshot;
+  const promoted = reopened.process(sameName, model, {
+    kind: 'retainComparisonCase',
+    base: holdout.revision,
+    item: { ...item, use: 'regression', revision: 4 },
+  }).snapshot;
+  expect(promoted.comparisonCases).toEqual([
+    { ...holdout.comparisonCases![0], use: 'regression', usedAtRevision: 4 },
+  ]);
+  const used = reopened.process(origin, model, {
+    kind: 'useComparisonCase',
+    id: saved.id,
+    revision: 4,
+    base: first.revision,
+  }).snapshot;
+  expect(
+    reopened.process(origin, model, {
+      kind: 'retainComparisonCase',
+      base: used.revision,
+      item: { ...item, revision: 5 },
+    }).snapshot.comparisonCases,
+  ).toEqual(used.comparisonCases);
+  const alias = reopened.process(origin, model, {
+    kind: 'retainComparisonCase',
+    base: used.revision,
+    item: { ...item, baseStoryId: 'new-main', attribution: 'another document' },
+  }).snapshot;
+  expect(alias.comparisonCases?.at(-1)).toMatchObject({
+    use: 'regression',
+    usedAtRevision: 4,
+  });
+  const next = reopened.process(origin, model, {
+    kind: 'retainComparisonCase',
+    base: alias.revision,
+    item: { ...item, period: '2026-02', expected: 900 },
+  }).snapshot;
+  expect(next.comparisonCases).toMatchObject([
+    { expected: 800, period: '2026-01', use: 'regression', usedAtRevision: 4 },
+    { expected: 800, period: '2026-01', use: 'regression', usedAtRevision: 4 },
+    { expected: 900, period: '2026-02', use: 'holdout' },
+  ]);
+  const exported = reopened.process(origin, model, { kind: 'export' });
+  expect(exported.archive?.rollbackSnapshot).not.toHaveProperty(
+    'comparisonCases',
+  );
+  expect(exported.archive?.rollbackSnapshot.decisions).toEqual(
+    migrated.decisions,
+  );
+  expect(exported.snapshot).toEqual(next);
+});
+
 it('retains changed discovery evidence without reusing the old answer', () => {
   const host = localDiscussions(directory);
   const target = {

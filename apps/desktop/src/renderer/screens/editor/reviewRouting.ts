@@ -22,6 +22,7 @@ export type ReviewPromptScope = {
   requireCurrentSelection?: true;
   sentenceDiscussion?: true;
   intakeContext?: string;
+  comparisonStories?: readonly string[];
 };
 export type ReviewPromptRequest = ReviewPromptScope & {
   originalText?: string;

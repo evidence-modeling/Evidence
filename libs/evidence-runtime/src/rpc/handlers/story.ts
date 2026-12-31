@@ -6,7 +6,11 @@ import {
   saveBusinessCounterexample,
 } from '../../businessCounterexamples.js';
 import { verifyStory } from '../../simulation.js';
+import { rehearse } from '../../modeling/rehearse.js';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import { reviewStoryChanges } from '../../storyChangeReview.js';
+import { workspaceFingerprint } from '../../workspaces.js';
+import { EditorError } from '../../editor.js';
 import type { SessionHandlers } from '../request.js';
 
 export const storyHandlers = {
@@ -67,6 +71,37 @@ export const storyHandlers = {
     call.view(
       call.stories().simulation(flowId, changes.stepRef, changes.triggerId),
     ),
+  'story.rehearse': async (call, { params: { flowId, changes } }) => {
+    const { document, revision, persistedRevision, sourceDigest } =
+      call.snapshot;
+    if (revision !== persistedRevision)
+      throw new EditorError('REVISION_CONFLICT', revision);
+    if ((await workspaceFingerprint(call.root)) !== sourceDigest)
+      throw new EditorError('SOURCE_CHANGED', revision);
+    call.signal?.throwIfAborted();
+    call.assertCurrentRevision();
+    const base = { revision, digest: sourceDigest };
+    const ref = { kind: 'story', id: flowId } as const;
+    return call.view(
+      rehearse(
+        document,
+        changes
+          ? {
+              base,
+              ref,
+              mode: 'what_if',
+              changes: changes.map(({ stepRef, ...change }) => ({
+                ...change,
+                ref: { kind: 'step', id: `${flowId}/${stepRef}` },
+              })),
+            }
+          : { base, ref, mode: 'replay' },
+        { resolve: ({ id }) => id, issue: (kind, id) => ({ kind, id }) },
+        undefined,
+        simulationReadPolicy(call.root),
+      ),
+    );
+  },
   'story.counterexamples': (call) =>
     call.view({ cases: listBusinessCounterexamples(call.root) }),
   'story.saveCounterexample': async (call, { params }) => {

@@ -115,18 +115,20 @@ function fieldDifferences(
   const b = right.field;
   if (left.status !== 'recorded' || right.status !== 'recorded' || !a || !b)
     return differences;
+  const sameUnit = a.unit === b.unit;
   const hasRawValues = a.rawValue !== undefined && b.rawValue !== undefined;
   const differentValues =
-    hasRawValues && !equalJsonData(a.rawValue, b.rawValue);
+    sameUnit && hasRawValues && !equalJsonData(a.rawValue, b.rawValue);
   if (differentValues) differences.push('value');
-  if (!hasRawValues && a.value !== b.value) differences.push('display');
+  if (sameUnit && !hasRawValues && a.value !== b.value)
+    differences.push('display');
   if (a.origin !== b.origin) differences.push('origin');
   if (
     a.isReference !== b.isReference ||
     (differentValues && (a.isReference || b.isReference))
   )
     differences.push('reference');
-  if (a.unit !== b.unit) differences.push('unit');
+  if (!sameUnit) differences.push('unit');
   return differences;
 }
 

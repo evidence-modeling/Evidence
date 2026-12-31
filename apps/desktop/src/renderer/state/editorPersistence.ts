@@ -89,6 +89,7 @@ const observe = fromCallback<Event, Binding>(({ input, sendBack }) => {
       sessionId: string;
       seq: number;
       revision: number;
+      sourceDigest?: string;
     };
     if (event.sessionId !== handle) return;
     if (event.type === 'disconnected') sendBack({ type: 'DISCONNECT', handle });
@@ -101,7 +102,19 @@ const observe = fromCallback<Event, Binding>(({ input, sendBack }) => {
         )
           read();
       }, failed);
-    } else void projection.notify(event.seq, event.revision).catch(failed);
+    } else {
+      const digest =
+        event.type === 'persisted' ? event.sourceDigest : undefined;
+      void projection.notify(event.seq, event.revision, digest).then(() => {
+        if (
+          digest &&
+          projection.handle === handle &&
+          projection.client.revision() === event.revision &&
+          projection.state().sourceDigest === digest
+        )
+          sendBack({ type: 'DOCUMENT' });
+      }, failed);
+    }
   });
   read();
   void projection.refresh().catch(failed);

@@ -86,6 +86,14 @@ Select a card and open **还有其他情况** (Explore alternatives). The first 
 - **Separate overdue non-delivery from late confirmation**: `missing_confirmation` (`on_deadline`) establishes only that no confirmation arrived by the deadline—never invent penalty totals without actual late confirmation data; `late_confirmation` (`on_emit`) computes deductions from the actual confirmation timestamp and values.
 - **Never fabricate CEL for unmodeled business calendars**: When terms specify "three business days" without a modeled calendar or start event, retain the business condition for clarification instead of converting it to `72h`.
 
+### Record an expectation before running the second example
+
+In **双例同屏对照**, open **核对预期与回归**. Select the exact step occurrence and result field for the primary or comparison story. Record the expected value from a person or source, then identify the inputs, business object and owner, applicable period, currency, unit, trigger, and evidence of completion. Equal amounts do not identify the same transaction. You can run without an independent expectation, but the result is marked as not checked against one.
+
+Keep an example held out if it must remain independent of model changes. To use it in a revision, explicitly convert it to a regression case, then use the regular preview and approval flow. Saved regression cases replay on subsequent saved revisions. If policy changes, add a new expectation with its own conditions instead of replacing the old one. Local records can be exported and are not passed to the modeling task.
+
+Use **试一个假设** to change a saved input, time, or evidence assumption where supported. Results are simulations; an unchanged output applies only to the tested change, not all real-world cases.
+
 ## Review acceptance by story
 
 1. Open Delivery Center (`Cmd/Ctrl+E`) to review positive and negative cases by story, or choose **查看依据** and then **查看此步验收** on an operation card in engineering view. When a sequence is reused, check inputs and expectations by story ID and the exact step reference for that occurrence. Narration sends no HTTP requests.

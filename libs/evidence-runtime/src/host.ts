@@ -61,6 +61,7 @@ export const capabilities: Method[] = [
   'story.step',
   'story.read',
   'story.verify',
+  'story.rehearse',
   'story.simulate',
   'story.counterexamples',
   'story.saveCounterexample',

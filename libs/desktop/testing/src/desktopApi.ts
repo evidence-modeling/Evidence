@@ -576,11 +576,17 @@ export const installDesktopApi = ({
           clues: [],
           decisions: [],
         };
-        if (action.kind === 'export')
+        if (action.kind === 'export') {
+          const { comparisonCases: _cases, ...rollbackSnapshot } = current;
           return {
             snapshot: current,
-            archive: { legacyKey: '', rollback: current.decisions },
+            archive: {
+              legacyKey: '',
+              rollback: current.decisions,
+              rollbackSnapshot,
+            },
           };
+        }
         if (action.kind === 'read' && action.legacy === undefined)
           return { snapshot: current };
         if (action.kind !== 'read' && action.base !== current.revision)
@@ -604,6 +610,27 @@ export const installDesktopApi = ({
           }
           case 'select':
             snapshot.selected = action.id;
+            break;
+          case 'retainComparisonCase':
+            snapshot.comparisonCases = [
+              ...(current.comparisonCases ?? []),
+              {
+                ...action.item,
+                id: crypto.randomUUID(),
+                recordedAt: new Date().toISOString(),
+              },
+            ];
+            break;
+          case 'useComparisonCase':
+            snapshot.comparisonCases = current.comparisonCases?.map((item) =>
+              item.id === action.id && item.use === 'holdout'
+                ? {
+                    ...item,
+                    use: 'regression',
+                    usedAtRevision: action.revision,
+                  }
+                : item,
+            );
             break;
           case 'associate':
             snapshot.clues = current.clues.map((clue) =>
@@ -903,6 +930,7 @@ export const installDesktopApi = ({
           evaluation: evaluateWhatIfTrigger(graph, flow, step, trigger),
         };
       },
+      rehearse: async () => ({ status: 'denied', reason: '未配置演练用例' }),
       counterexamples: async () => [],
       saveCounterexample: async () => {
         throw Error('BUSINESS_COUNTEREXAMPLES_UNAVAILABLE');

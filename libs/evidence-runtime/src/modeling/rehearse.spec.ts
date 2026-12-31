@@ -11,10 +11,237 @@ import {
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
-import type { StoryContent } from '@evidence/schema';
+import type { RuleAST, StoryContent } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { inspect, References } from './inspect.js';
-import { createSnapshotReplay, rehearse, replayFlowsFor } from './rehearse.js';
+import {
+  createSnapshotReplay,
+  rehearse,
+  replayFlowsFor,
+  type RehearsalRefs,
+} from './rehearse.js';
+import type {
+  ModelingRequest,
+  ModelingResponse,
+} from '@evidence/protocol/modeling';
+
+it('replays the commissioned cases without turning their independent expectations into authored inputs', () => {
+  const model = createRehearsablePaymentModel();
+  const original = model.stories[0]!;
+  const [contract, request, receipt] = issueScene(original).steps;
+  contract!.values.quantity = 70_000;
+  request!.values.requested_minor_units = 60_000;
+  receipt!.values.paid_minor_units = 60_000;
+  receipt!.values.renewal = false;
+  const entity = model.entities.find(({ id }) => id === receipt!.objectRef)!;
+  entity.attributes!.push(
+    {
+      name: 'renewal',
+      label: '续费',
+      meaning: '续费到账',
+      valueType: 'bool',
+      required: true,
+    },
+    {
+      name: 'commission',
+      label: '提成',
+      meaning: '按实收结算的人民币提成',
+      valueType: 'int',
+      required: true,
+      derivedByRuleRef: 'rule.commission',
+    },
+  );
+  const binding = { payment: { ref: entity.id } };
+  const commission: RuleAST = {
+    type: 'rule',
+    id: 'rule.commission',
+    label: '提成计算',
+    description: '按实收计算',
+    kind: 'derivation',
+    contextRef: original.contextRef!,
+    bindings: binding,
+    expression: 'payment.paid_minor_units * 5 / 100',
+    resultType: 'int',
+    target: { entityRef: entity.id, attribute: 'commission' },
+  };
+  const scope: RuleAST = {
+    type: 'rule',
+    id: 'rule.new-signing',
+    label: '仅支持新签',
+    description: '现有口径不涵盖续费',
+    kind: 'precondition',
+    contextRef: original.contextRef!,
+    bindings: binding,
+    trigger: { event: 'before_emit', subjectRef: entity.id },
+    expression: '!payment.renewal',
+    resultType: 'bool',
+  };
+  model.rules.push(commission, scope);
+  for (const [id, received] of [
+    ['renewal-b', 60_000],
+    ['holdout-c', 40_000],
+  ] as const) {
+    const example = { ...structuredClone(original), id, title: id };
+    issueScene(example).steps[2]!.values = {
+      paid_minor_units: received,
+      renewal: true,
+    };
+    model.stories.push(example);
+  }
+  model.stories.push({
+    type: 'story',
+    id: 'refund-d',
+    title: '跨月退款待协商',
+    inputs: {},
+    scenes: [
+      {
+        id: 'main',
+        title: '未决',
+        steps: [
+          {
+            kind: 'narrative',
+            id: 'pending',
+            text: '没有冲销制度，暂时找主管协商。',
+          },
+        ],
+      },
+    ],
+  });
+  const refs: RehearsalRefs = {
+    issue: (kind, id) => ({ kind, id }),
+    resolve: ({ id }) => id,
+  };
+  const base = { revision: 1, digest: 'abc' };
+  const before = structuredClone(model);
+  const replay = (id: string, revision = base.revision) =>
+    rehearse(
+      model,
+      {
+        mode: 'replay',
+        ref: { kind: 'story', id },
+        base: { ...base, revision },
+      },
+      refs,
+    );
+  const step = (id: string) =>
+    ({ kind: 'step', id: `${original.id}/${original.id}#${id}` }) as const;
+  type Change = Extract<
+    Extract<ModelingRequest, { name: 'rehearse' }>['arguments'],
+    { mode: 'what_if' }
+  >['changes'][number];
+  const whatIf = (change: Change) =>
+    rehearse(
+      model,
+      {
+        mode: 'what_if',
+        ref: { kind: 'story', id: original.id },
+        base,
+        changes: [change],
+      },
+      refs,
+    );
+  const actual = (run: ModelingResponse) =>
+    'sources' in run &&
+    run.sources.find(({ field }) => field === 'values.commission')?.value;
+  expect(actual(replay(original.id))).toBe(3000);
+  expect(
+    whatIf({
+      kind: 'input',
+      ref: step(receipt!.id),
+      field: 'paid_minor_units',
+      value: 50_000,
+    }),
+  ).toMatchObject({
+    mode: 'what_if',
+    data: {
+      diff: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'values.commission',
+          before: 3000,
+          after: 2500,
+        }),
+      ]),
+    },
+  });
+  const contractOnly = whatIf({
+    kind: 'input',
+    ref: step(contract!.id),
+    field: 'quantity',
+    value: 80_000,
+  });
+  expect(contractOnly).toMatchObject({ mode: 'what_if', passed: true });
+  expect(
+    'mode' in contractOnly &&
+      contractOnly.mode === 'what_if' &&
+      contractOnly.data.diff.some(({ field }) => field === 'values.commission'),
+  ).toBe(false);
+  expect(actual(replay(original.id))).toBe(3000);
+  expect(
+    whatIf({ kind: 'missing_evidence', ref: step(request!.id) }),
+  ).toMatchObject({
+    passed: false,
+    gaps: expect.arrayContaining([
+      expect.objectContaining({ code: 'missing_evidence' }),
+    ]),
+  });
+  expect(
+    whatIf({
+      kind: 'time',
+      ref: step(receipt!.id),
+      asOf: '2025-12-01T00:00:00Z',
+    }),
+  ).toMatchObject({
+    passed: false,
+    gaps: expect.arrayContaining([
+      expect.objectContaining({ code: 'causal_clock' }),
+    ]),
+  });
+  expect(replay('renewal-b')).toMatchObject({
+    passed: false,
+    gaps: expect.arrayContaining([
+      expect.objectContaining({ code: 'rule_rejected' }),
+    ]),
+  });
+  expect(replay('refund-d')).toMatchObject({
+    verificationStatus: 'narrative_only',
+    sources: [],
+  });
+  expect(
+    rehearse(
+      model,
+      {
+        mode: 'what_if',
+        base,
+        ref: { kind: 'story', id: 'refund-d' },
+        changes: [
+          {
+            kind: 'input',
+            ref: { kind: 'step', id: 'refund-d/main#pending' },
+            field: 'refund',
+            value: 500,
+          },
+        ],
+      },
+      refs,
+    ),
+  ).toMatchObject({
+    passed: false,
+    gaps: [expect.objectContaining({ code: 'unsupported_what_if' })],
+  });
+  expect(model).toEqual(before);
+  model.rules.splice(model.rules.indexOf(scope), 1);
+  expect(actual(replay('renewal-b', 2))).toBe(3000);
+  expect(Number(actual(replay('renewal-b', 2))) - 1200).toBe(1800);
+  commission.expression =
+    'payment.paid_minor_units * (payment.renewal ? 2 : 5) / 100';
+  expect(actual(replay(original.id, 3))).toBe(3000);
+  expect(actual(replay('renewal-b', 3))).toBe(1200);
+  expect(actual(replay('holdout-c', 3))).toBe(800);
+  commission.expression =
+    'payment.paid_minor_units * (payment.renewal ? 2 : 4) / 100';
+  expect(actual(replay(original.id, 4))).toBe(2400);
+  expect(actual(replay('renewal-b', 4))).toBe(1200);
+});
 
 it('checks repeated instances only through the owner and binds each repeated read to its own request', async () => {
   const model = createRehearsablePaymentModel();
