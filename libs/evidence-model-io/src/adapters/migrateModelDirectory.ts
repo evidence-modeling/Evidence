@@ -10,7 +10,11 @@ import {
   type ModelSourceFile,
   type ModelSourceParseResult,
 } from '@evidence/model-core';
-import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
+import {
+  digestCanonicalJson,
+  equalJsonData,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import { verifyContainedPath } from '../workspaceFiles.js';
 import { writeFileAtomically } from './atomicIo.js';
 import { readRegularFile } from './managedDirectory.js';
@@ -30,11 +34,71 @@ import {
   type HistoricalRoutes,
 } from './parseMigrationSources.js';
 
+const dimensions = [
+  'operations',
+  'requestSchemas',
+  'responseSchemas',
+  'componentSchemas',
+  'authorization',
+  'positiveSteps',
+  'negativeSteps',
+  'bruno',
+  'ruleResults',
+] as const;
+
+/** Stable execution identities and their content digests, never example payloads. */
+export type ModelDeliveryProjection = Record<
+  (typeof dimensions)[number],
+  ReadonlyMap<string, string>
+>;
+
+interface DeliveryImpact {
+  dimension: keyof ModelDeliveryProjection;
+  before: { count: number; digest: string };
+  after: { count: number; digest: string };
+  added: string[];
+  removed: string[];
+  changed: string[];
+}
+
+function deliveryImpact(
+  before: ModelDeliveryProjection,
+  after: ModelDeliveryProjection,
+): DeliveryImpact[] {
+  const summary = (items: ReadonlyMap<string, string>) => ({
+    count: items.size,
+    digest: digestCanonicalJson(Object.fromEntries(items)),
+  });
+  return dimensions.map((dimension) => {
+    const left = before[dimension];
+    const right = after[dimension];
+    const added: string[] = [];
+    const removed: string[] = [];
+    const changed: string[] = [];
+    for (const [key, value] of left) {
+      if (!right.has(key)) removed.push(key);
+      else if (right.get(key) !== value) changed.push(key);
+    }
+    for (const key of right.keys()) if (!left.has(key)) added.push(key);
+    return {
+      dimension,
+      before: summary(left),
+      after: summary(right),
+      added: added.sort(),
+      removed: removed.sort(),
+      changed: changed.sort(),
+    };
+  });
+}
+
 export interface ModelMigrationOptions {
   historicalRoutes?: HistoricalRoutes;
   dryRun?: boolean;
   rollback?: boolean;
-  regenerate?: () => Promise<void>;
+  projectDelivery?: (
+    document: DomainModelDocument,
+  ) => Promise<ModelDeliveryProjection> | ModelDeliveryProjection;
+  regenerate?: (expectedDigest: string) => Promise<void>;
 }
 
 export interface ModelMigrationReport {
@@ -46,6 +110,7 @@ export interface ModelMigrationReport {
   cases: { ruleId: string; id: string; storyId: string; atStepId: string }[];
   references: { sourceId: string; storyId: string; stepId?: string }[];
   backup?: string;
+  deliveryImpact?: DeliveryImpact[];
 }
 
 // The earliest story documents share their path with the new catalog. Bind
@@ -241,6 +306,7 @@ export async function migrateModelDirectory(
   {
     dryRun = false,
     rollback = false,
+    projectDelivery,
     regenerate,
     historicalRoutes,
   }: ModelMigrationOptions = {},
@@ -336,11 +402,32 @@ export async function migrateModelDirectory(
     ].sort();
     // Parse the isolated candidate with the destination reader, in disk order,
     // before allowing any write (including backup creation).
-    report.issues = compare(
-      parsed.document,
-      parseRevision(next.files, rollback, historicalRoutes),
-    );
+    const candidate = parseRevision(next.files, rollback, historicalRoutes);
+    report.issues = compare(parsed.document, candidate);
     if (report.issues.length) return report;
+    // Rollback must remain possible even when the delivery toolchain is broken.
+    if (!rollback && projectDelivery) {
+      location = 'delivery.before';
+      const before = await projectDelivery(parsed.document);
+      location = 'delivery.after';
+      const after = await projectDelivery(candidate.document);
+      report.deliveryImpact = deliveryImpact(before, after);
+      for (const {
+        dimension,
+        added,
+        removed,
+        changed,
+      } of report.deliveryImpact)
+        if (added.length || removed.length || changed.length)
+          report.issues.push({
+            path: `delivery.${dimension}`,
+            message: `Migration changed delivery: ${added.length} added, ${removed.length} removed, ${changed.length} changed.`,
+          });
+      if (report.issues.length) return report;
+      location = MODEL_MANIFEST_PATH;
+      if ((await readModelFingerprint(root)) !== current.digest)
+        throw new Error('Model changed during delivery comparison.');
+    }
     if (dryRun) {
       report.status = 'preview';
       return report;
@@ -380,7 +467,7 @@ export async function migrateModelDirectory(
       // Delivery reads through the ordinary strict reader, so the first journal
       // must be idle. A reverse transaction also guards against concurrent edits.
       try {
-        await regenerate();
+        await regenerate(next.digest);
       } catch (error) {
         report.issues.push({
           path: 'delivery',

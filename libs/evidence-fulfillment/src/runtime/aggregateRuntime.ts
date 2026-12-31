@@ -8,6 +8,7 @@ import {
   deriveValues,
   matchesRuleBinding,
   type DomainGraph,
+  type RuleExecutionOutcome,
   type RuleFact,
 } from '@evidence/model-core';
 import {
@@ -368,7 +369,11 @@ function bindAggregateRuntime(
         graph.getEntity,
       );
   }
-  function apply(command: AggregateCommand, commit: boolean): AggregateResult {
+  function apply(
+    command: AggregateCommand,
+    commit: boolean,
+    outcomes?: RuleExecutionOutcome[],
+  ): AggregateResult {
     const { operation, entityRef, address, actingRoleRef, actor, ifMatch } =
       command;
     if (
@@ -553,7 +558,7 @@ function bindAggregateRuntime(
           { entityRef, emittedAt: command.asOf ?? null },
           facts,
           values,
-          [],
+          outcomes ?? [],
         );
         if (issue)
           return failed(
@@ -625,11 +630,19 @@ function bindAggregateRuntime(
             }
         activation[alias] = match ?? null;
       }
+      let value: unknown;
       try {
-        return evaluateCelExpression(rule.expression, activation) === true;
-      } catch {
+        value = evaluateCelExpression(rule.expression, activation);
+      } catch (error) {
+        outcomes?.push({
+          ruleRef: rule.id,
+          label: rule.label,
+          error: error instanceof Error ? error.message : String(error),
+        });
         return false;
       }
+      outcomes?.push({ ruleRef: rule.id, label: rule.label, value });
+      return value === true;
     };
     // Copy the path to the write. The store only sees a new root once all rules pass.
     const tree = current && { ...current.root };
@@ -829,7 +842,8 @@ function bindAggregateRuntime(
     return address;
   }
   return {
-    execute: (command: AggregateCommand) => apply(command, true),
+    execute: (command: AggregateCommand, outcomes?: RuleExecutionOutcome[]) =>
+      apply(command, true, outcomes),
     preview: (command: AggregateCommand) => apply(command, false),
     hasWriteRules(entityRef: string, event: 'before_write' | 'on_write') {
       return event === 'before_write'

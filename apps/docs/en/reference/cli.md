@@ -126,6 +126,8 @@ evidence check
 evidence export --verify
 ```
 
+`deliveryImpact` projects the original sources and the converted candidate under the same current delivery policy. Review the before/after counts, digests and added, removed or changed keys for OpenAPI methods and paths, request, response and shared schemas, access grants, positive and negative HTTP acceptance steps, Bruno files and observed rule results. Differences and projection errors block migration before backup. An empty result does not prove a rule ran. This check does not verify a historical release or run live HTTP tests.
+
 `--dry-run` writes nothing. `preview` means the conversion is ready; `current` means the model is already current. `migrated` means the CLI switched to `storyFormat: 2` and regenerated delivery. `blocked` exits `1`; resolve the reported issues rather than changing the marker by hand.
 
 `evidence migrate --rollback` restores the model from the migration backup and reports `rolled_back` on success. It cannot be combined with `--dry-run` and does not restore old deliverables. See [workspace migration](./workspace-layout#migrate-an-existing-workspace) for supported inputs, backup location and rollback guards.

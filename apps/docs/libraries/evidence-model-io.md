@@ -102,7 +102,7 @@ void updateModelName(process.cwd(), 'Commodity Order v2');
 
 - **共享配置（`.evidence/config.json`）**：`DEFAULT_WORKSPACE_CONFIG`、`WORKSPACE_ACCEPTANCE_LIMITS`（`timeoutMs`: `500..120000`、`concurrency`: `1..32`）、`parseWorkspaceConfig`、`readWorkspaceConfig`、`resolveWorkspaceConfig`、`writeWorkspaceConfig`；类型含 `WorkspaceConfig`、`ResolvedWorkspaceConfig`、`WorkspaceDeliveryConfig`、`WorkspaceAcceptanceConfig`。
 - **故事源**：读取、写入和监听使用 `.evidence/model/stories/story--<slug>.json`，`model.json` 必须声明 `storyFormat: 2`。单项与集合查询都是 `read` 操作，通过 `cardinality` 区分，不另存查询源文件。
-- **迁移**：`migrateModelDirectory(modelDir, { dryRun: true })` 预览转换，`modelDir` 指向 `.evidence/model/`。宿主负责取得写租约。实际迁移可传 `regenerate` 回调重新生成交付物，失败时尝试回退模型。`{ rollback: true }` 按备份和完整模型摘要恢复旧源，不恢复交付物。一般工作区用 [CLI 迁移](../reference/workspace-layout#迁移已有工作区)，由 CLI 管理租约和重新发布。
+- **迁移**：`migrateModelDirectory(modelDir, { dryRun: true })` 预览源文件转换，`modelDir` 指向 `.evidence/model/`。像 CLI 一样传入 `projectDelivery: migrationDeliveryProjector(root)`（来自 `@evidence/runtime`）才会生成 `deliveryImpact`，投影失败或出现差异会阻断转换。宿主负责取得写租约。实际迁移可传 `regenerate` 回调重新生成交付物，失败时尝试回退模型。`{ rollback: true }` 按备份和完整模型摘要恢复旧源，不恢复交付物。一般工作区用 [CLI 迁移](../reference/workspace-layout#迁移已有工作区)，由 CLI 管理租约和重新发布。
 
 ### 3.4 受管工作流同步
 

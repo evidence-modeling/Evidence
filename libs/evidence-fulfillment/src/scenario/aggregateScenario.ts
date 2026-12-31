@@ -1,4 +1,8 @@
-import { createDomainGraph, type RuleFact } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  type RuleExecutionOutcome,
+  type RuleFact,
+} from '@evidence/model-core';
 import {
   fixedProblem,
   type ProblemCode,
@@ -63,6 +67,11 @@ export function rehearseAggregate(
   story: AggregateStory,
   creationIds?: ReadonlyMap<string, string>,
   canRead?: (step: DomainStoryStep) => boolean,
+  observeRules?: (
+    storyId: string,
+    ref: string,
+    outcomes: readonly RuleExecutionOutcome[],
+  ) => void,
 ): AggregateRehearsalEvent[] {
   const graph = createDomainGraph(model);
   const runtime = prepareAggregateRuntime(model, { graph })();
@@ -140,7 +149,12 @@ export function rehearseAggregate(
             ...(!query && version && { ifMatch: version }),
           };
     function execute(): AggregateResult | Collection {
-      if (!query) return runtime.execute(command!);
+      if (!query) {
+        const outcomes: RuleExecutionOutcome[] | undefined = observeRules && [];
+        const result = runtime.execute(command!, outcomes);
+        if (outcomes?.length) observeRules!(story.id, ref, outcomes);
+        return result;
+      }
       if (canRead && !canRead(step))
         return { ok: false, ...fixedProblem('role.forbidden') };
       const filters = Object.entries(step.queryParams ?? {}).filter(

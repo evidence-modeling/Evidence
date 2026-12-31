@@ -174,6 +174,7 @@ export async function projectDeliverables(
         {
           delivery: candidate,
           storyInputs: options.storyInputs,
+          observeRules: options.observeRules,
           authorizeEntitlement: options.authorizeEntitlement,
           readinessOnly: !options.tests || previewsOnly,
           isolatePrefixes: previewsOnly,

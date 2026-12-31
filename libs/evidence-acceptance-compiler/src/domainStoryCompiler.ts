@@ -27,6 +27,7 @@ import type {
   AcceptanceFlow,
   AcceptanceStep,
   CompiledExample,
+  RuleObserver,
 } from './types.js';
 
 function domainAssertions(
@@ -129,6 +130,7 @@ export function compileDomainStory(
   story: AggregateStory,
   routes: readonly DeliveryRoute[],
   schemaOf: (key: string) => string | undefined,
+  observeRules?: RuleObserver,
 ) {
   const selected = new Map(
     story.steps.map((step) => [
@@ -147,7 +149,13 @@ export function compileDomainStory(
       route.allowedPartyRoleRefs.includes(step.actingRoleRef)
     );
   };
-  const trace = rehearseAggregate(model, story, undefined, canRead);
+  const trace = rehearseAggregate(
+    model,
+    story,
+    undefined,
+    canRead,
+    observeRules,
+  );
   const byStep = new Map(story.steps.map((step) => [step.id, step]));
   const ref = (id: string) => `${story.id}#${id}`;
   const variable = (id: string) => `domain_${ref(id)}`;

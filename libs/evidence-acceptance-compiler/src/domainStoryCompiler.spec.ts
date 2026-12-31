@@ -432,8 +432,19 @@ it('runs a resource counterexample only in its selected scene and verifies the r
       inputs: { status: 'published' },
     },
   ];
-  const cases = projectAcceptanceTests(model).flows.filter(
-    (flow) => flow.counterexample,
+  const observed: string[] = [];
+  const cases = projectAcceptanceTests(model, undefined, undefined, undefined, {
+    observeRules(story, ref, outcomes) {
+      for (const outcome of outcomes)
+        if (outcome.ruleRef === rule.id && outcome.value === true)
+          observed.push(`${story}/${ref}`);
+    },
+  }).flows.filter((flow) => flow.counterexample);
+  expect(observed).toEqual(
+    expect.arrayContaining([
+      'publish/publish#new',
+      'release-order/release-order/book#new',
+    ]),
   );
   expect(cases).toMatchObject([
     {

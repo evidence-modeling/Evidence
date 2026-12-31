@@ -11,7 +11,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseSuite, resolveFlow } from '@evidence/acceptance';
 import { storySources } from '@evidence/model-core';
-import { initializeWorkspace, readModelDirectory } from '@evidence/model-io';
+import {
+  initializeWorkspace,
+  migrateModelDirectory,
+  readModelDirectory,
+  type ModelMigrationReport,
+} from '@evidence/model-io';
+import { migrationDeliveryProjector } from '@evidence/runtime';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { dispatch } from '../router.js';
 
@@ -91,8 +97,27 @@ it('previews without writing, publishes from the new model once and restores the
     root,
     '.evidence/model/stories/story--payment.json',
   );
-  expect(await run('--dry-run', '--json')).toBe(0);
-  expect(JSON.parse(output.pop()!)).toMatchObject({
+  expect(await run('--dry-run', '--json'), output.join('\n')).toBe(0);
+  const preview: ModelMigrationReport = JSON.parse(output.pop()!);
+  const impact = new Map(
+    preview.deliveryImpact?.map((item) => [item.dimension, item]),
+  );
+  for (const dimension of [
+    'operations',
+    'requestSchemas',
+    'responseSchemas',
+    'authorization',
+    'positiveSteps',
+    'negativeSteps',
+    'bruno',
+    'ruleResults',
+  ] as const) {
+    const item = impact.get(dimension)!;
+    expect(item.before.count, dimension).toBeGreaterThan(0);
+    expect(item.after).toEqual(item.before);
+    expect(item).toMatchObject({ added: [], removed: [], changed: [] });
+  }
+  expect(preview).toMatchObject({
     status: 'preview',
     stories: ['payment'],
     rules: ['rule.total-amount'],
@@ -114,6 +139,7 @@ it('previews without writing, publishes from the new model once and restores the
   expect(JSON.parse(output.pop()!)).toMatchObject({
     status: 'migrated',
     backup: expect.any(String),
+    deliveryImpact: preview.deliveryImpact,
   });
   expect(JSON.parse(readFileSync(manifest, 'utf8')).storyFormat).toBe(2);
   expect(JSON.parse(readFileSync(destination, 'utf8'))).toMatchObject({
@@ -137,6 +163,38 @@ it('previews without writing, publishes from the new model once and restores the
   expect(readFileSync(manifest)).toEqual(originalManifest);
   expect(existsSync(destination)).toBe(false);
   expect(errors).toEqual([]);
+});
+
+it('blocks a changed calculation, HTTP expectations and Bruno requests before backup', async () => {
+  const model = path.dirname(manifest);
+  const project = migrationDeliveryProjector(root);
+  const original = readFileSync(source);
+  const result = await migrateModelDirectory(model, {
+    projectDelivery(document) {
+      if (document.manifest.storyFormat !== 2) return project(document);
+      const rules = document.rules.map((rule) => ({
+        ...rule,
+        expression: `(${rule.expression}) + 1.0`,
+      }));
+      return project({ ...document, rules });
+    },
+  });
+  expect(result.status).toBe('blocked');
+  expect(result.issues.map(({ path }) => path)).toEqual(
+    expect.arrayContaining([
+      'delivery.ruleResults',
+      'delivery.positiveSteps',
+      'delivery.bruno',
+    ]),
+  );
+  expect(
+    result.deliveryImpact?.find((row) => row.dimension === 'ruleResults')
+      ?.changed,
+  ).toContainEqual(expect.stringContaining('rule.total-amount'));
+  expect(existsSync(path.join(model, '.model.backup-stories-v1.json'))).toBe(
+    false,
+  );
+  expect(readFileSync(source)).toEqual(original);
 });
 
 it('preserves the GET shape of archived collections and nested singleton samples', async () => {
@@ -164,6 +222,8 @@ it('preserves the GET shape of archived collections and nested singleton samples
     })),
   });
   const original = readFileSync(file);
+  expect(await run('--dry-run'), output.join('\n')).toBe(0);
+  expect(output.pop()).toContain('authorization:');
   expect(await run('--json'), output.join('\n')).toBe(0);
   const migrated = await readModelDirectory(model);
   const [all, requests, receipt] = migrated.document.readStories[0]!.steps;

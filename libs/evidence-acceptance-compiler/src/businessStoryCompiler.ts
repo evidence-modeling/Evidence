@@ -52,6 +52,7 @@ import type {
   CompiledExample,
   DomainSeed,
   HypermediaRequirements,
+  RuleObserver,
 } from './types.js';
 
 type Source = StorySet[keyof StorySet][number];
@@ -59,6 +60,7 @@ type Observer = NonNullable<StoryRehearsalOptions['onStep']>;
 type Producer = AcceptanceStep | DomainSeed;
 
 export interface StoryExecutionInputs {
+  observeRules?: RuleObserver;
   storyInputs?: Readonly<
     Record<string, Readonly<Record<string, RehearsalSeed>>>
   >;
@@ -66,6 +68,7 @@ export interface StoryExecutionInputs {
 }
 
 interface SceneCompilation {
+  observeRules?: RuleObserver;
   model: DomainModelDocument;
   set: StorySet;
   routes: readonly DeliveryRoute[];
@@ -184,6 +187,7 @@ export function compileSceneFlow(
     examples,
     negative,
     sceneRules,
+    observeRules,
   }: SceneCompilation,
   inputs?: Readonly<Record<string, RehearsalSeed>>,
   authorizeEntitlement?: StoryRehearsalOptions['authorizeEntitlement'],
@@ -386,6 +390,12 @@ export function compileSceneFlow(
     const { effects, issue } = observation;
     const { command } = effects;
     const ref = refOf(context);
+    observeRules?.(
+      source.id,
+      ref,
+      effects.dispatch?.ruleOutcomes ?? effects.domainRules ?? [],
+      effects.clockTransitions,
+    );
     const query = step.operation === 'read' || step.operation === 'list';
     const domain = 'entityRef' in step;
     const route =
@@ -662,6 +672,7 @@ export function compileSceneFlow(
       onPrepared,
       beforeIssue,
       beforeDomainWrite: probes?.beforeDomainWrite,
+      collectDomainRules: !!observeRules,
       onStep,
       authorizeEntitlement,
       useActorSlots: true,

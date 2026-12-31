@@ -308,6 +308,30 @@ it('does not infer a format from unversioned scenes or a misfiled journey', asyn
   expect(await readModelRootBytes(root)).toEqual(before);
 });
 
+it('does not write a backup on projection failure or require a projector to recover', async () => {
+  const before = await readModelRootBytes(root);
+  const names = await readdir(root);
+  const projectDelivery = () => {
+    throw Error('projection unavailable');
+  };
+  for (const dryRun of [true, false]) {
+    expect(
+      await migrateModelDirectory(root, { dryRun, projectDelivery }),
+    ).toMatchObject({
+      status: 'blocked',
+      issues: [{ path: 'delivery.before', message: 'projection unavailable' }],
+    });
+    expect(await readdir(root)).toEqual(names);
+    expect(await readModelRootBytes(root)).toEqual(before);
+  }
+  expect((await migrateModelDirectory(root)).status).toBe('migrated');
+  expect(
+    (await migrateModelDirectory(root, { rollback: true, projectDelivery }))
+      .status,
+  ).toBe('rolled_back');
+  expect(await readModelRootBytes(root)).toEqual(before);
+});
+
 it('rolls back a failed delivery and allows retry without replacing the immutable backup', async () => {
   const before = await readModelRootBytes(root);
   const failed = await migrateModelDirectory(root, {

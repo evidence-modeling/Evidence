@@ -3,6 +3,7 @@ import {
   type BusinessStoryInstance,
   type BusinessStoryRejection,
   type BusinessStoryStepContext,
+  type RuleExecutionOutcome,
   type RuleFact,
 } from '@evidence/model-core';
 import {
@@ -48,6 +49,7 @@ export interface OfflineStepEffects {
   dispatch?: DispatchResult;
   command?: DispatchCommand;
   domainInputs?: Values;
+  domainRules?: RuleExecutionOutcome[];
   clockTransitions?: readonly RequestTransition[];
   dispatchedTransitions?: readonly RequestTransition[];
 }
@@ -68,6 +70,7 @@ export interface RehearsalSeed extends BusinessStoryInstance {
 }
 
 export interface OfflineStoryOptions {
+  collectDomainRules?: boolean;
   /** Use the projected operation's caller set when rehearsing HTTP acceptance. */
   canRead?: (context: BusinessStoryStepContext) => boolean;
   /** A trusted principal resolver takes precedence over all story and slot inputs. */
@@ -962,7 +965,8 @@ export function createOfflineStorySession(
       return trial.writeResource(context, asOf, {}, inputs).applied;
     });
     for (const input of Object.values(uses ?? {})) publishDomain(input);
-    const applied = aggregate.execute(command);
+    if (options.collectDomainRules) effects.domainRules = [];
+    const applied = aggregate.execute(command, effects.domainRules);
     if (applied.ok && step.operation === 'create') {
       if (!address.length) created.add(applied.id);
       addresses.set(applied.id, [...address, applied.id]);

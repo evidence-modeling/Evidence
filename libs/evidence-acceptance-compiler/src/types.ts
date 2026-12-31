@@ -1,14 +1,27 @@
 import type {
   CapabilityCallResult,
   RequestLifecycleState,
+  RequestTransition,
 } from '@evidence/fulfillment';
 import type { StoryKind } from '@evidence/schema';
 import type {
   WorkspaceAcceptanceConfig,
   DeliveryProjectionPolicy,
 } from '@evidence/delivery-contracts';
-import type { StoryCallFrame, StoryFactOrigin } from '@evidence/model-core';
+import type {
+  RuleExecutionOutcome,
+  StoryCallFrame,
+  StoryFactOrigin,
+} from '@evidence/model-core';
 import type { DeliveryContract, DeliveryRoute } from '@evidence/api/delivery';
+
+/** A prefix can be tried more than once. The last observation owns the occurrence. */
+export type RuleObserver = (
+  storyId: string,
+  ref: string,
+  outcomes: readonly RuleExecutionOutcome[],
+  clockTransitions?: readonly RequestTransition[],
+) => void;
 
 export type StepNavigation =
   | { kind: 'entry'; path: string }

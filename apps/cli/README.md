@@ -32,7 +32,13 @@ evidence migrate --dry-run --json
 ```
 
 Review `status`, `issues`, changed files, stories, rules, counterexamples and
-review references. Preview does not write. The importer checks unversioned
+review references. `deliveryImpact` compares both sources under the current
+export policy: OpenAPI operations and schemas, access grants, positive and
+negative HTTP steps, Bruno files and observed rule results. Each row lists
+counts, digests and added, removed or changed keys. Differences or projection
+errors block migration before backup. This is not a comparison against a
+previously published release or a live HTTP test. Preview does not write.
+The importer checks unversioned
 models with separate story directories and older archives with top-level
 steps, read stories or journeys. Mixed formats, unmarked scene files and
 ambiguous bindings can block migration. Resolve blockers in the original

@@ -163,6 +163,7 @@ export function projectAcceptanceTests(
     includeStoryStateChanges = false,
     storyInputs,
     authorizeEntitlement,
+    observeRules,
     delivery,
     execution = {
       auth: DEFAULT_WORKSPACE_CONFIG.delivery.auth,
@@ -319,7 +320,9 @@ export function projectAcceptanceTests(
         ({ objectId }) => objectId === undefined || refs.has(objectId),
       );
     })
-    .map((story) => compileDomainStory(model, story, routes, responseSchemaOf));
+    .map((story) =>
+      compileDomainStory(model, story, routes, responseSchemaOf, observeRules),
+    );
   const domainById = new Map(domains.map((entry) => [entry.story.id, entry]));
   const compiled = selected
     .sort((a, b) => compareText(a.storyId, b.storyId))
@@ -352,6 +355,7 @@ export function projectAcceptanceTests(
             seedRoutes,
             execution.acceptance.asyncPoll,
             readinessOnly && includeStoryStateChanges,
+            observeRules,
           );
         },
         (entityId) => readRoutes.has(entityId),
@@ -415,6 +419,7 @@ export function projectAcceptanceTests(
           examples,
           negative: includeDerivedNegative && !readinessOnly,
           sceneRules: sceneRuleCases(plan, sceneRules, byId),
+          observeRules,
         },
         storyInputs?.[plan.storyId],
         authorizeEntitlement,

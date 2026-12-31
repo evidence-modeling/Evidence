@@ -1,6 +1,10 @@
 import { buildRouteAddresses } from '@evidence/fulfillment';
 import { migrateModelDirectory } from '@evidence/model-io';
-import { planAndDeliver, withWorkspaceLease } from '@evidence/runtime';
+import {
+  migrationDeliveryProjector,
+  planAndDeliver,
+  withWorkspaceLease,
+} from '@evidence/runtime';
 import type { CommandContext, CommandOptions } from '../context.js';
 import { getWorkspace } from '../model.js';
 
@@ -17,18 +21,19 @@ export async function migrateCommand(
   if (dryRun && rollback)
     throw Error('--dry-run and --rollback are mutually exclusive');
   const { root, model } = getWorkspace(context, options);
+  const projection = {
+    historicalRoutes: buildRouteAddresses,
+    projectDelivery: migrationDeliveryProjector(root),
+  };
   const report = dryRun
-    ? await migrateModelDirectory(model, {
-        dryRun: true,
-        historicalRoutes: buildRouteAddresses,
-      })
+    ? await migrateModelDirectory(model, { dryRun: true, ...projection })
     : await withWorkspaceLease([root], () =>
         migrateModelDirectory(model, {
           rollback: rollback === true,
-          historicalRoutes: buildRouteAddresses,
-          async regenerate() {
+          ...projection,
+          async regenerate(expectedDigest) {
             // Hold the same lease across the switch and publication.
-            await planAndDeliver(root, {}, () => true);
+            await planAndDeliver(root, {}, () => true, expectedDigest);
           },
         }),
       );
@@ -59,6 +64,19 @@ export async function migrateCommand(
               `${sourceId} → ${storyId}${stepId ? `#${stepId}` : ''}`,
           ),
         ),
+        ...(report.deliveryImpact
+          ? group(
+              'Delivery impact',
+              report.deliveryImpact.flatMap(
+                ({ dimension, before, after, added, removed, changed }) => [
+                  `${dimension}: ${before.count} → ${after.count} (${before.digest === after.digest ? 'unchanged' : 'changed'})`,
+                  ...added.map((key) => `  + ${key}`),
+                  ...removed.map((key) => `  - ${key}`),
+                  ...changed.map((key) => `  ~ ${key}`),
+                ],
+              ),
+            )
+          : []),
         ...group(
           'Blockers',
           report.issues.map(({ path, message }) => `${path}: ${message}`),

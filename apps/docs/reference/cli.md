@@ -126,6 +126,8 @@ evidence check
 evidence export --verify
 ```
 
+`deliveryImpact` 在同一份当前交付配置下，对照旧源和转换后的候选模型。逐项查看 OpenAPI 动词与路径、请求和响应及共享 Schema、授权矩阵、正负 HTTP 验收步骤、Bruno 文件和实际观测到的规则结果。每项列出前后数量、摘要及新增、移除、变化的标识。出现差异或投影失败会在写备份前阻断。零条结果不代表规则已执行；这也不代替原版本发布物复验或真实 HTTP 验收。
+
 `--dry-run` 不写文件。`preview` 表示可迁移，`current` 表示已是当前格式。`migrated` 表示模型已切换到 `storyFormat: 2`，并已重新生成交付物。`blocked` 退出 `1`，请按报告修复，不要手改格式标记。
 
 `evidence migrate --rollback` 按原备份回退模型，成功返回 `rolled_back`。不能与 `--dry-run` 合用，也不会恢复旧版交付物。适用范围、备份路径和回退条件见[工作区迁移](./workspace-layout#迁移已有工作区)。

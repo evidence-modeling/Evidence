@@ -46,6 +46,7 @@ import type {
   AcceptanceStep,
   CompiledExample,
   HypermediaRequirements,
+  RuleObserver,
 } from './types.js';
 
 export {
@@ -96,6 +97,7 @@ function projectStoryInternal(
   seedRoutes: ReadonlyMap<string, DeliveryRoute>,
   asyncPoll: WorkspaceAcceptanceConfig['asyncPoll'],
   includeStoryStateChanges = false,
+  observeRules?: RuleObserver,
 ): {
   flow: AcceptanceFlow;
   examples: ReadonlyMap<string, CompiledExample>;
@@ -212,6 +214,9 @@ function projectStoryInternal(
       if (call.instance.requestState)
         changes?.recordProducer(instanceId, ref, route.entityRef);
       transitionedRequests = call.transitionedRequests;
+      observeRules?.(story.storyId, ref, call.ruleOutcomes, clockTransitions);
+    } else if (clockTransitions.length) {
+      observeRules?.(story.storyId, ref, [], clockTransitions);
     }
     changes?.collect(
       item,
