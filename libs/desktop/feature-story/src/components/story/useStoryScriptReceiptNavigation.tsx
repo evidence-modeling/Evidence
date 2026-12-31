@@ -1,4 +1,10 @@
-import { useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type RefObject,
+} from 'react';
 import {
   createStoryReceiptTrace,
   storyProjectionStepKey,
@@ -13,8 +19,10 @@ export function useStoryScriptReceiptNavigation({
   currentKey,
   expandedStep,
   engineering,
+  selectedField,
   stepLabel,
   onActiveStep,
+  onReturnToStep,
   expandStep,
 }: {
   projection?: StoryProjection;
@@ -22,20 +30,25 @@ export function useStoryScriptReceiptNavigation({
   currentKey?: string;
   expandedStep?: number;
   engineering?: boolean;
+  selectedField?: string;
   stepLabel: (scene: StoryScene) => string;
   onActiveStep?: (sequence: number) => boolean | void;
+  onReturnToStep: (scene: StoryScene, field?: string) => boolean | void;
   expandStep: () => void;
 }) {
   const scenes = projection?.scenes ?? [];
   const [receiptTraceKey, setReceiptTraceKey] = useState<string>();
   const [receiptNavigation, setReceiptNavigation] = useState<{
     origin: string;
+    field?: string;
+    scrollTop?: number;
     target: string;
     timeline: string;
   }>();
   const [receiptTraceFocus, setReceiptTraceFocus] = useState<{
     key: string;
     target: 'heading' | 'toggle';
+    scrollTop?: number;
   }>();
   const tracingReceipts =
     receiptTraceKey !== undefined || receiptNavigation !== undefined;
@@ -70,9 +83,11 @@ export function useStoryScriptReceiptNavigation({
         : '[data-story-receipt-trace-toggle]',
     );
     if (!target) return;
-    target.scrollIntoView?.({ block: 'nearest' });
+    if (receiptTraceFocus.scrollTop === undefined)
+      target.scrollIntoView?.({ block: 'nearest' });
     target.focus({ preventScroll: true });
-    setReceiptTraceFocus(undefined);
+    if (receiptTraceFocus.scrollTop === undefined)
+      setReceiptTraceFocus(undefined);
   }, [
     currentKey,
     engineering,
@@ -81,6 +96,21 @@ export function useStoryScriptReceiptNavigation({
     receiptTraceFocus,
     timeline,
   ]);
+  useEffect(() => {
+    if (
+      receiptTraceFocus?.target !== 'toggle' ||
+      receiptTraceFocus.key !== currentKey ||
+      expandedStep === undefined ||
+      engineering ||
+      receiptTraceFocus.scrollTop === undefined
+    )
+      return;
+    const scroll = timeline.current?.closest<HTMLElement>(
+      '[data-story-scroll]',
+    );
+    if (scroll) scroll.scrollTop = receiptTraceFocus.scrollTop;
+    setReceiptTraceFocus(undefined);
+  }, [currentKey, engineering, expandedStep, receiptTraceFocus, timeline]);
   const followReceipt = (target: string) => {
     if (!currentKey || !receiptLinks?.scene(target)) return;
     if (target === activeReceiptNavigation?.origin) {
@@ -98,8 +128,13 @@ export function useStoryScriptReceiptNavigation({
       return;
     expandStep();
     setReceiptTraceKey(undefined);
+    const origin = activeReceiptNavigation ?? {
+      origin: currentKey,
+      field: selectedField,
+      scrollTop: timeline.current?.closest('[data-story-scroll]')?.scrollTop,
+    };
     setReceiptNavigation({
-      origin: activeReceiptNavigation?.origin ?? currentKey,
+      ...origin,
       target,
       timeline: local && onActiveStep ? target : currentKey,
     });
@@ -107,17 +142,16 @@ export function useStoryScriptReceiptNavigation({
   };
   const returnToReceipt = () => {
     if (!activeReceiptNavigation) return;
-    const { origin } = activeReceiptNavigation;
+    const { origin, field, scrollTop } = activeReceiptNavigation;
     const original = scenes.find(
       (scene) => storyProjectionStepKey(scene) === origin,
     );
     if (!original) return;
-    if (origin !== currentKey && onActiveStep?.(original.stepIndex) === false)
-      return;
+    if (onReturnToStep(original, field) === false) return;
     expandStep();
     setReceiptNavigation(undefined);
     setReceiptTraceKey(origin);
-    setReceiptTraceFocus({ key: origin, target: 'toggle' });
+    setReceiptTraceFocus({ key: origin, target: 'toggle', scrollTop });
   };
   const receiptTrace = (scene: StoryScene) => {
     if (!projection) return;

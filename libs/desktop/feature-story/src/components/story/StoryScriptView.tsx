@@ -364,17 +364,6 @@ export function StoryScriptView({
       .filter(Boolean)
       .join(' · ');
   };
-  const { previewReceipt, receiptTrace, resetReceiptNavigation } =
-    useStoryScriptReceiptNavigation({
-      projection,
-      timeline,
-      currentKey,
-      expandedStep,
-      engineering,
-      stepLabel,
-      onActiveStep: selectStep,
-      expandStep,
-    });
   const sceneTracing = useStoryScriptFieldTracing({
     flowId,
     scenes,
@@ -417,6 +406,31 @@ export function StoryScriptView({
   useEffect(() => {
     if (activeStep !== undefined) scrollToActiveStep();
   }, [activeStep, stepFocusVersion]);
+  const { previewReceipt, receiptTrace, resetReceiptNavigation } =
+    useStoryScriptReceiptNavigation({
+      projection,
+      timeline,
+      currentKey,
+      expandedStep,
+      engineering,
+      selectedField:
+        currentScene && sceneTracing(currentScene, true).selectedField,
+      stepLabel,
+      onActiveStep: selectStep,
+      onReturnToStep: (scene, field) => {
+        if (authored) {
+          const key = storyProjectionStepKey(scene);
+          const row = rows?.find(
+            (item) => item.scene && storyProjectionStepKey(item.scene) === key,
+          );
+          return !!row && authored.select(row.key, field);
+        }
+        if (scene !== currentScene && selectStep(scene.stepIndex) === false)
+          return false;
+        if (field) sceneTracing(scene, true).selectReceiptField(field);
+      },
+      expandStep,
+    });
   const cards = (target?: StoryScene) =>
     assumptionsByScene
       .get(target)

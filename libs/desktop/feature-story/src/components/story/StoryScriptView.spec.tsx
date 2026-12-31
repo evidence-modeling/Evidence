@@ -258,7 +258,12 @@ it('follows a direct and indirect receipt trail to the exact story occurrence an
     instanceLabel: '甲组',
     values: { ref: 'PO-41' },
   };
-  const second = { ...request, sequence: 3, basedOn: [first.ref] };
+  const second = {
+    ...request,
+    sequence: 3,
+    basedOn: [first.ref],
+    values: { ...request.values, quantity: 8 },
+  };
   const third = { ...confirmation, sequence: 4, basedOn: [second.ref] };
   const composed = projectStoryFacts({
     ...flow,
@@ -266,9 +271,16 @@ it('follows a direct and indirect receipt trail to the exact story occurrence an
     steps: [first, other, second, third],
   });
   const onActiveStep = vi.fn(() => true);
-  const show = (activeStep: number) =>
-    view({ projection: composed, activeStep, onActiveStep });
+  const show = (activeStep: number) => (
+    <div data-story-scroll="" aria-label="阅读区">
+      {view({ projection: composed, activeStep, onActiveStep })}
+    </div>
+  );
   const { rerender } = render(show(second.sequence));
+  const reading = screen.getByLabelText('阅读区');
+  const quantity = () => screen.getByRole('button', { name: /quantity.*8/i });
+  fireEvent.click(quantity());
+  reading.scrollTop = 188;
   const toggle = () => screen.getByRole('button', { name: '业务追溯' });
   fireEvent.click(toggle());
   const upstream = within(screen.getByRole('region', { name: '上游依据' }));
@@ -283,6 +295,7 @@ it('follows a direct and indirect receipt trail to the exact story occurrence an
   fireEvent.click(exactSource);
   expect(onActiveStep).toHaveBeenLastCalledWith(first.sequence);
   rerender(show(first.sequence));
+  reading.scrollTop = 16;
   const relatedReceipt = within(
     screen.getByRole('article', { name: '业务单据' }),
   );
@@ -300,6 +313,8 @@ it('follows a direct and indirect receipt trail to the exact story occurrence an
   rerender(show(second.sequence));
   expect(toggle()).toHaveFocus();
   expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  expect(quantity()).toHaveAttribute('aria-pressed', 'true');
+  expect(reading.scrollTop).toBe(188);
 });
 
 it('opens a prior story receipt read only without substituting the same-named local occurrence', () => {
