@@ -15,7 +15,6 @@ export function useStoryScriptReceiptNavigation({
   engineering,
   stepLabel,
   onActiveStep,
-  onInteraction,
   expandStep,
 }: {
   projection: BusinessStoryProjection;
@@ -25,7 +24,6 @@ export function useStoryScriptReceiptNavigation({
   engineering?: boolean;
   stepLabel: (scene: StoryScene) => string;
   onActiveStep?: (sequence: number) => boolean | void;
-  onInteraction?: () => void;
   expandStep: () => void;
 }) {
   const { scenes } = projection;
@@ -89,7 +87,6 @@ export function useStoryScriptReceiptNavigation({
     const local = scenes.find(
       (scene) => storyProjectionStepKey(scene) === target,
     );
-    onInteraction?.();
     if (
       local &&
       target !== currentKey &&
@@ -112,7 +109,6 @@ export function useStoryScriptReceiptNavigation({
       (scene) => storyProjectionStepKey(scene) === origin,
     );
     if (!original) return;
-    onInteraction?.();
     if (origin !== currentKey && onActiveStep?.(original.stepIndex) === false)
       return;
     expandStep();
@@ -129,7 +125,6 @@ export function useStoryScriptReceiptNavigation({
         structural={projection.source === 'structural'}
         open={receiptTraceKey === key}
         onOpenChange={(open) => {
-          onInteraction?.();
           setReceiptTraceKey(open ? key : undefined);
         }}
         links={(direction) => receiptLinks?.links(key, direction) ?? []}

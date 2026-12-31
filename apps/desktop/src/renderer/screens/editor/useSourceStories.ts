@@ -1,5 +1,13 @@
-import { useMemo, useState } from 'react';
-import { storySources, StorySourceProjectionError } from '@evidence/model-core';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  storyExecutionPlan,
+  storyExecutionRef,
+  storySources,
+  StorySourceProjectionError,
+  uniqueMatch,
+  type FlowScenarioTrace,
+  type StoryExecutionPlan,
+} from '@evidence/model-core';
 import { expectedStoryRejectionStatus } from '@evidence/schema';
 import type {
   BusinessStory,
@@ -34,8 +42,11 @@ export interface SourceLine {
     entityId: string;
     label: string;
     canOmit: boolean;
+    resolvedBasis?: readonly string[];
   };
 }
+
+const noLines: SourceLine[] = [];
 
 function indexStories(set: StorySet) {
   const byId = new Map<string, Source>();
@@ -52,6 +63,8 @@ function sourceLines(
   source: Source | undefined,
   byId: ReadonlyMap<string, Source>,
   graph: EditorSessionState['graph'],
+  trace?: FlowScenarioTrace,
+  plan?: StoryExecutionPlan,
 ) {
   const lines: SourceLine[] = [];
   let sequence = 0;
@@ -61,8 +74,9 @@ function sourceLines(
     sectionId: string,
     group: string,
     bindings?: Readonly<Record<string, string>>,
+    steps: readonly Step[] = story.steps,
   ) {
-    for (const step of story.steps) {
+    for (const step of steps) {
       const entityId = 'entityRef' in step ? step.entityRef : step.evidenceRef;
       const label = graph.getEntity(entityId)?.label ?? '未关联对象';
       const actor = graph.getEntity(step.actorRef)?.label ?? '未关联角色';
@@ -95,6 +109,71 @@ function sourceLines(
       });
     }
   }
+  // A generated presentation names only its root. Expand hidden calls in
+  // execution order; keep the root slot's public key for returned evidence.
+  if (
+    source &&
+    trace?.source === 'authored' &&
+    plan?.route === 'graph' &&
+    trace.steps.some((s) => s.origin !== 'local')
+  ) {
+    const root =
+      source.type === 'business_story'
+        ? source.assembly?.rootStoryRef
+        : source.id;
+    if (source.type === 'business_story')
+      for (const scene of source.scenes) {
+        if (scene.kind !== 'domain') continue;
+        const target = byId.get(scene.storyRef);
+        if (target?.type === 'domain_story')
+          append(
+            target,
+            scene.id,
+            scene.sectionId,
+            scene.title,
+            scene.bindings,
+          );
+      }
+    const slots = new Map<string, string>();
+    const definition = root && byId.get(root);
+    if (
+      source.type === 'business_story' &&
+      definition &&
+      definition.type !== 'business_story'
+    ) {
+      for (const step of definition.steps)
+        slots.set(storyExecutionRef(plan, 'root#' + step.id), step.id);
+    }
+    const keys = new Map<string, string>();
+    for (const fact of trace.steps) {
+      const owner = byId.get(fact.storyId);
+      if (owner?.type !== 'fulfillment_story') continue;
+      const step = owner.steps.find((s) => s.id === fact.stepId);
+      if (!step || step.operation !== 'issue') continue;
+      const slot = slots.get(fact.ref);
+      const sceneId = slot
+        ? 'root'
+        : fact.ref.slice(0, fact.ref.lastIndexOf('#'));
+      const group = slot
+        ? source.title
+        : (fact.instanceLabel ?? fact.prerequisiteAlias ?? owner.title);
+      append(owner, sceneId, sceneId, group, undefined, [
+        {
+          ...step,
+          activity: fact.activity,
+          values: fact.values,
+          asOf: fact.asOf,
+          narration: fact.narration,
+        },
+      ]);
+      const line = lines.at(-1)!;
+      const op = line.operation!;
+      if (slot) line.key = op.ref = 'root#' + slot;
+      op.resolvedBasis = fact.basedOn.map((ref) => keys.get(ref) ?? ref);
+      keys.set(fact.ref, line.key);
+    }
+    return lines;
+  }
   if (source?.type === 'business_story') {
     for (const scene of source.scenes) {
       const { id, sectionId, title: group } = scene;
@@ -121,9 +200,10 @@ export function useSourceStories(
   state: Pick<
     EditorSessionState,
     'document' | 'graph' | 'persistenceRevision'
-  > & {
-    session: Pick<EditorSessionState['session'], 'clearSelection'>;
-  },
+  > &
+    Partial<Pick<EditorSessionState, 'flows'>> & {
+      session: Pick<EditorSessionState['session'], 'clearSelection'>;
+    },
   surfaces: Pick<
     EditorSurfaces,
     | 'sourceCursor'
@@ -134,7 +214,10 @@ export function useSourceStories(
     | 'showEngineering'
     | 'exitStageView'
     | 'clearStoryLocation'
-  >,
+  > &
+    Partial<
+      Pick<EditorSurfaces, 'storyLocation' | 'activeFlowStep' | 'selectFlow'>
+    >,
   filter?: { flowId: string; revision: number; refs: ReadonlySet<string> },
 ) {
   const { set, error } = useMemo(() => {
@@ -153,55 +236,128 @@ export function useSourceStories(
     }
   }, [state.document]);
   const byId = useMemo(() => indexStories(set), [set]);
+  const generated = useMemo(
+    () => new Set(state.document.storyLayout?.generated),
+    [state.document.storyLayout],
+  );
+  // Inline operations still need their compiled targets when expanding calls.
+  // Only the authored roots can own a cursor.
+  const root = useMemo(
+    () =>
+      set.businessStories.find(({ id }) => !generated.has(id)) ??
+      set.fulfillmentStories.find(
+        ({ id, kind }) => kind === 'primary' && !generated.has(id),
+      ) ??
+      set.fulfillmentStories.find(({ id }) => !generated.has(id)) ??
+      set.domainStories.find(({ id }) => !generated.has(id)),
+    [set, generated],
+  );
   const {
     sourceCursor: cursor,
-    canvasLens,
     stageView,
     setSourceCursor,
+    storyLocation,
+    activeFlowStep,
   } = surfaces;
-  const engineering = canvasLens === 'engineering';
-  const chosen = cursor && byId.get(cursor.id);
-  const current =
-    stageView.kind !== 'story' || cursor === null
+  // Initial graph auto-selection is only a fallback. An explicit deep link
+  // (including one arriving before the first source choice) has a real target.
+  const graphTarget =
+    cursor === null ||
+    (cursor === undefined &&
+      !!storyLocation &&
+      !storyLocation.storyOnly &&
+      !!storyLocation.stepKey);
+  const graphId =
+    stageView.kind === 'story' && graphTarget ? stageView.flowId : null;
+  const location =
+    graphId && storyLocation?.flowId === graphId ? storyLocation : undefined;
+  const graphFlow = graphId
+    ? state.flows?.find(({ flowId }) => flowId === graphId)
+    : undefined;
+  // Review and diagnostic jumps need the graph's dedicated target and return path.
+  const graphSource =
+    graphId &&
+    graphFlow?.source !== 'structural' &&
+    !location?.item &&
+    location?.source !== 'review' &&
+    location?.source !== 'diagnostic' &&
+    !generated.has(graphId)
+      ? byId.get(graphId)
+      : undefined;
+  const chosen = cursor && !generated.has(cursor.id) && byId.get(cursor.id);
+  const candidate =
+    stageView.kind === 'domain_zoom'
       ? undefined
-      : chosen && (engineering || chosen.type === 'business_story')
-        ? chosen
-        : set.businessStories[0];
-  const lines = useMemo(
-    () => sourceLines(current, byId, state.graph),
-    [current, byId, state.graph],
+      : graphTarget
+        ? graphSource
+        : chosen || root;
+  const plan = useMemo(
+    () =>
+      candidate
+        ? storyExecutionPlan(state.document, candidate.id, set)
+        : undefined,
+    [candidate, state.document, set],
   );
+  const expanded = useMemo(
+    () =>
+      sourceLines(
+        candidate,
+        byId,
+        state.graph,
+        state.flows?.find((flow) => flow.flowId === candidate?.id),
+        plan,
+      ),
+    [candidate, byId, state.graph, state.flows, plan],
+  );
+  const graphCursor = useMemo<NonNullable<typeof cursor> | undefined>(() => {
+    if (!graphSource) return;
+    const id = graphSource.id;
+    if (location?.storyOnly) return { id };
+    const ref =
+      location?.stepKey ??
+      graphFlow?.steps.find(({ sequence }) => sequence === activeFlowStep)?.ref;
+    if (!ref) return activeFlowStep == null ? { id } : undefined;
+    const target =
+      expanded.find((line) => line.key === ref) ??
+      (plan &&
+        uniqueMatch(
+          expanded.filter(
+            (line) =>
+              line.operation && storyExecutionRef(plan, line.key) === ref,
+          ),
+        ));
+    if (!target) return;
+    const fieldName = location?.fieldName;
+    if (
+      fieldName &&
+      (!target.operation ||
+        !state.graph.attribute(target.operation.entityId, fieldName))
+    )
+      return;
+    return { id, sectionId: target.sectionId, stepRef: target.key, fieldName };
+  }, [
+    graphSource,
+    graphFlow,
+    activeFlowStep,
+    location,
+    expanded,
+    plan,
+    state.graph,
+  ]);
+  const current = graphSource && !graphCursor ? undefined : candidate;
+  const lines = current ? expanded : noLines;
   const steps = useMemo(
     () => lines.flatMap((line) => line.operation ?? []),
     [lines],
   );
-  const requested = cursor && cursor.id === current?.id ? cursor : undefined;
-  const selected =
+  const requested = cursor && cursor.id === current?.id ? cursor : graphCursor;
+  const line =
     requested &&
     lines.find((line) =>
       requested.stepRef
         ? line.key === requested.stepRef
         : line.sectionId === requested.sectionId,
     );
-  // Keep the occurrence (not just the reused system step) across lenses.
-  // Reading is independent of the explicit editing and approval selection.
-  const [reading, setReading] = useState<{
-    cursor: typeof cursor;
-    flowId: string;
-    revision: number;
-    key?: string;
-    fieldName?: string;
-  }>();
-  const point =
-    reading &&
-    reading.cursor === cursor &&
-    reading.flowId === current?.id &&
-    reading.revision === state.persistenceRevision
-      ? reading
-      : undefined;
-  const line = point
-    ? lines.find((candidate) => candidate.key === point.key)
-    : selected;
   const focused =
     line &&
     filter &&
@@ -211,7 +367,15 @@ export function useSourceStories(
       ? undefined
       : line;
   const operation = focused?.operation;
-  const fieldName = point ? point.fieldName : requested?.fieldName;
+  // Remember a position, not a second selection. The projected source object
+  // changes with the document, so a new revision never inherits stale keys.
+  const positions = useRef(new WeakMap<Source, string>());
+  useLayoutEffect(() => {
+    if (!current) return;
+    if (line) positions.current.set(current, line.key);
+    else positions.current.delete(current);
+  }, [current, line]);
+  const fieldName = requested?.fieldName;
   const field =
     operation && fieldName
       ? state.graph.attribute(operation.entityId, fieldName)
@@ -224,94 +388,103 @@ export function useSourceStories(
       fieldLabel: field?.label,
       fieldName: field?.name,
     };
+  // Commit both positions in the user action. A graph change clears the source
+  // cursor, so write the occurrence (including its field) last in the same batch.
+  function selectSource(
+    source: Source,
+    next: NonNullable<typeof cursor>,
+    clearSelection: boolean,
+  ) {
+    const flow = state.flows?.find(
+      (flow) => flow.flowId === source.id && flow.source === 'authored',
+    );
+    const ref = next.stepRef;
+    const execution =
+      flow && ref && source.type === 'business_story' && source.assembly
+        ? source === current
+          ? plan
+          : storyExecutionPlan(state.document, source.id, set)
+        : undefined;
+    const key = execution && ref ? storyExecutionRef(execution, ref) : ref;
+    const sequence =
+      key && flow
+        ? (uniqueMatch(flow.steps.filter((step) => step.ref === key))
+            ?.sequence ?? null)
+        : null;
+    if (
+      flow &&
+      surfaces.selectFlow &&
+      (stageView.kind !== 'story' ||
+        stageView.flowId !== source.id ||
+        activeFlowStep !== sequence)
+    ) {
+      surfaces.selectFlow(source.id, sequence);
+    } else {
+      if (stageView.kind !== 'story') surfaces.exitStageView();
+      surfaces.clearStoryLocation();
+      if (clearSelection) state.session.clearSelection();
+    }
+    setSourceCursor(next);
+  }
   function focusLine(next?: SourceLine, attribute?: string) {
     if (!current) return;
-    setReading({
-      cursor,
-      flowId: current.id,
-      revision: state.persistenceRevision,
-      key: next?.key,
-      fieldName: attribute,
-    });
+    selectSource(
+      current,
+      {
+        id: current.id,
+        sectionId: next?.sectionId,
+        stepRef: next?.key,
+        fieldName: attribute,
+      },
+      false,
+    );
   }
-  const stepRef = selected?.operation?.ref;
-  const empty =
-    stageView.kind === 'story' &&
-    !engineering &&
-    !current &&
-    cursor !== null &&
-    (!!error ||
-      set.domainStories.length > 0 ||
-      set.fulfillmentStories.length > 0);
+  const stepRef = operation?.ref;
+  const empty = stageView.kind === 'story' && cursor !== null && !!error;
   const selection = useMemo(
     () =>
       current ? { flowId: current.id, stepRef } : empty ? null : undefined,
     [current, stepRef, empty],
   );
-  const rehearsalSteps = useMemo(() => {
-    if (!focused) return steps;
-    const boundary = focused.operation?.sequence;
-    if (!boundary) return [];
-    return steps.map((step) =>
-      step.sequence > boundary && step.canOmit
-        ? { ...step, canOmit: false }
-        : step,
-    );
-  }, [steps, focused]);
-  function navigate(
-    next: NonNullable<typeof cursor>,
-    fromDelivery: boolean,
-    restorePoint?: { key?: string; fieldName?: string },
-  ) {
-    const { id, sectionId: section, stepRef: ref } = next;
+  function navigate(next: NonNullable<typeof cursor>, fromDelivery: boolean) {
+    const { id, sectionId, stepRef, fieldName } = next;
     const source = byId.get(id);
-    if (
-      !source ||
-      (!engineering && !fromDelivery && source.type !== 'business_story')
-    )
-      return false;
-    if (ref || section || restorePoint?.key) {
+    if (!source || generated.has(id)) return false;
+    if (stepRef || sectionId || fieldName) {
       const candidates =
-        source === current ? lines : sourceLines(source, byId, state.graph);
+        source === current
+          ? lines
+          : sourceLines(
+              source,
+              byId,
+              state.graph,
+              state.flows?.find((flow) => flow.flowId === source.id),
+              storyExecutionPlan(state.document, source.id, set),
+            );
+      const target = candidates.find(
+        (line) =>
+          (!stepRef || line.key === stepRef) &&
+          (!sectionId || line.sectionId === sectionId),
+      );
       if (
-        (ref || section) &&
-        !candidates.some(
-          (line) =>
-            (!ref || line.key === ref) &&
-            (!section || line.sectionId === section),
-        )
+        !target ||
+        (fieldName &&
+          (!target.operation ||
+            !state.graph.attribute(target.operation.entityId, fieldName)))
       )
         return false;
-      if (restorePoint?.key) {
-        const original = candidates.find(({ key }) => key === restorePoint.key);
-        if (
-          !original ||
-          (restorePoint.fieldName &&
-            (!original.operation ||
-              !state.graph.attribute(
-                original.operation.entityId,
-                restorePoint.fieldName,
-              )))
-        )
-          return false;
-      }
+      next = {
+        id,
+        sectionId: target.sectionId,
+        stepRef: target.key,
+        fieldName,
+      };
     }
     if (fromDelivery) {
       surfaces.closeDeliveryForAction();
       surfaces.showEngineering();
     }
-    if (stageView.kind !== 'story') surfaces.exitStageView();
-    surfaces.clearStoryLocation();
-    state.session.clearSelection();
-    setReading(
-      restorePoint && {
-        ...restorePoint,
-        cursor: next,
-        flowId: id,
-        revision: state.persistenceRevision,
-      },
-    );
-    setSourceCursor(next);
+    selectSource(source, next, true);
     return true;
   }
   function open(
@@ -323,6 +496,18 @@ export function useSourceStories(
   ) {
     return navigate({ id, sectionId, stepRef, fieldName }, fromDelivery);
   }
+  function reopen(id: string) {
+    const source = byId.get(id);
+    if (!source) return false;
+    const previous = positions.current.get(source);
+    const branch =
+      source.type === 'fulfillment_story' && source.kind === 'breach_branch'
+        ? state.flows
+            ?.find((flow) => flow.flowId === id)
+            ?.steps.find((step) => step.origin === 'local')?.ref
+        : undefined;
+    return open(id, undefined, previous ?? branch);
+  }
   function restore(
     origin: typeof requested,
     flowId: string,
@@ -330,25 +515,34 @@ export function useSourceStories(
     fieldName?: string,
   ) {
     if (origin && origin.id !== flowId) return false;
-    return navigate(origin ?? { id: flowId }, false, { key, fieldName });
+    return navigate(
+      key
+        ? { id: flowId, stepRef: key, fieldName }
+        : (origin ?? { id: flowId }),
+      false,
+    );
   }
   return {
     set,
+    generated,
+    plan,
+    graphBacked: plan?.route === 'graph',
     error,
     empty,
     selection,
     focused,
     field,
     sentenceFocus,
-    rehearsalSteps,
     focusLine,
     current,
     sectionId: focused?.sectionId,
-    stepRef: operation?.ref,
-    selected,
+    stepRef,
+    executionRef: stepRef && plan ? storyExecutionRef(plan, stepRef) : stepRef,
+    selected: focused,
     lines,
     steps,
     open,
+    reopen,
     restore,
     cursor: requested,
   };

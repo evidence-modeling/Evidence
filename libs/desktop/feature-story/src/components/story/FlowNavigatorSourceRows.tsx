@@ -1,55 +1,124 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type KeyboardEvent } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { cn, DisclosureContent } from '@evidence/desktop-ui-kit';
 import {
-  canonicalStepRef,
-  type BusinessStory,
-  type DomainStory,
-  type FulfillmentStory,
-  type StorySet,
-} from '@evidence/schema';
-import { businessSections } from '../../model/storySearchSources';
+  cn,
+  DisclosureContent,
+  ignoredCommandKey,
+} from '@evidence/desktop-ui-kit';
+import { canonicalStepRef, type StorySet } from '@evidence/schema';
+import type { SourceStory } from './flowNavigatorNodeModel';
 import {
   chevronClass,
   rowClass,
   selectionClass,
 } from './flowNavigatorRailStyles';
 
-type SourceStory = BusinessStory | DomainStory | FulfillmentStory;
-
 export type NavigatorSources = {
   set: StorySet;
+  generated?: ReadonlySet<string>;
   current?: SourceStory;
+  lines?: readonly {
+    key: string;
+    text: string;
+    sectionId: string;
+    operation?: { step: { activity: string } };
+  }[];
   sectionId?: string;
   stepRef?: string;
   open: (id: string, sectionId?: string, stepRef?: string) => boolean;
 };
 
+type SourceIndex = ReadonlyMap<string, SourceStory>;
+
+function moveFocus(event: KeyboardEvent<HTMLElement>) {
+  const target = event.nativeEvent.composedPath()[0];
+  if (
+    event.defaultPrevented ||
+    ignoredCommandKey(event.nativeEvent) ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    !(target instanceof HTMLButtonElement) ||
+    !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)
+  )
+    return;
+  const rows = event.currentTarget.querySelectorAll<HTMLButtonElement>(
+    'button:not([inert] *, [hidden] *, :disabled)',
+  );
+  const index = Array.prototype.indexOf.call(rows, target);
+  if (index < 0) return;
+  const next =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? rows.length - 1
+        : index + (event.key === 'ArrowDown' ? 1 : -1);
+  const button = rows[next];
+  if (!button || button === target || button.checkVisibility?.() === false)
+    return;
+  event.preventDefault();
+  button.focus();
+}
+
 export function FlowNavigatorSections({
   story,
   sources,
+  byId,
+  focusedReading,
 }: {
   story: SourceStory;
   sources: NavigatorSources;
+  byId: SourceIndex;
+  focusedReading?: boolean;
 }) {
-  const business = story.type === 'business_story';
-  const items = business ? businessSections(story) : story.steps;
-  const activeKey = business
-    ? (sources.sectionId ?? story.scenes[0]?.sectionId)
-    : sources.stepRef;
-  const selected = sources.current?.id === story.id;
+  const items: { key: string; title: string; sectionId?: string }[] = [];
+  function append(
+    target: SourceStory | undefined,
+    id: string,
+    sectionId?: string,
+  ) {
+    if (!target || target.type === 'business_story') return;
+    for (const step of target.steps) {
+      items.push({
+        key: canonicalStepRef(id, step.id),
+        title: step.activity,
+        sectionId,
+      });
+    }
+  }
+  if (sources.lines && sources.current?.id === story.id) {
+    for (const line of sources.lines)
+      items.push({
+        key: line.key,
+        sectionId: line.sectionId,
+        title: line.operation?.step.activity ?? line.text,
+      });
+  } else if (story.type === 'business_story') {
+    for (const scene of story.scenes) {
+      if (scene.kind === 'narrative' || !byId.has(scene.storyRef)) {
+        items.push({
+          key: scene.id,
+          title: scene.kind === 'narrative' ? scene.text : scene.title,
+          sectionId: scene.sectionId,
+        });
+      } else append(byId.get(scene.storyRef), scene.id, scene.sectionId);
+    }
+  } else append(story, story.id);
+  const activeKey =
+    sources.current?.id === story.id
+      ? (sources.stepRef ??
+        (sources.sectionId &&
+          items.find((item) => item.sectionId === sources.sectionId)?.key))
+      : undefined;
   return (
     <ol
-      aria-label={business ? '故事分幕' : '故事步骤'}
+      aria-label="故事步骤"
+      onKeyDown={focusedReading ? moveFocus : undefined}
       className="ms-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 border-s border-border ps-1.5"
     >
-      {items.map((item, index) => {
-        const section = 'sectionId' in item;
-        const key = section
-          ? item.sectionId
-          : canonicalStepRef(story.id, item.id);
-        const title = section ? item.title : item.activity;
-        const active = selected && key === activeKey;
+      {items.map(({ key, title, sectionId }, index) => {
+        const active = key === activeKey;
         const number = String(index + 1).padStart(2, '0');
         return (
           <li key={key}>
@@ -64,11 +133,7 @@ export function FlowNavigatorSections({
               aria-current={active ? 'step' : undefined}
               aria-label={`${number} ${title}`}
               title={title}
-              onClick={() =>
-                section
-                  ? sources.open(story.id, key)
-                  : sources.open(story.id, undefined, key)
-              }
+              onClick={() => sources.open(story.id, sectionId, key)}
             >
               <span className="shrink-0 text-[11px] tabular-nums">
                 {number}
@@ -82,87 +147,67 @@ export function FlowNavigatorSections({
   );
 }
 
-export type SourceControls = {
+type SourceControls = {
   sources: NavigatorSources;
+  byId: SourceIndex;
   expandAll: boolean;
   currentExpanded: boolean;
   onToggleCurrent: () => void;
 };
 
-export function SourceRow({
+function SourceRow({
   story,
-  controls: { sources, expandAll, currentExpanded, onToggleCurrent },
-  projection,
-  projectionSelected,
-  acts,
+  controls: { sources, byId, expandAll, currentExpanded, onToggleCurrent },
 }: {
   story: SourceStory;
   controls: SourceControls;
-  projection?: ReactNode;
-  projectionSelected?: boolean;
-  acts?: ReactNode;
 }) {
   const sectionListId = useId();
   const selected = sources.current?.id === story.id;
-  const expanded =
-    selected || acts ? currentExpanded : expandAll && !projectionSelected;
+  const expanded = selected ? currentExpanded : expandAll;
   const current =
-    selected &&
-    (!expanded || (story.type !== 'business_story' && !sources.stepRef));
+    selected && (!expanded || (!sources.stepRef && !sources.sectionId));
   return (
-    <>
-      <div className="flex min-w-0 items-center">
-        <button
-          type="button"
-          className={cn(
-            rowClass,
-            'flex min-h-9 flex-1 items-center gap-2 border border-transparent text-[13px]',
-            selected && 'font-semibold',
-            (current || acts) && selectionClass,
-          )}
-          title={story.title}
-          aria-current={current ? 'page' : undefined}
-          aria-expanded={expanded}
-          aria-controls={sectionListId}
-          onClick={selected ? onToggleCurrent : () => sources.open(story.id)}
-        >
-          <ChevronRight
-            className={cn(chevronClass, expanded && 'rotate-90')}
-            aria-hidden="true"
-          />
-          <span className="min-w-0 truncate">{story.title}</span>
-        </button>
-        {projection}
-      </div>
+    <li>
+      <button
+        type="button"
+        className={cn(
+          rowClass,
+          'flex min-h-9 items-center gap-2 border border-transparent text-[13px]',
+          selected && 'font-semibold',
+          current && selectionClass,
+        )}
+        title={story.title}
+        aria-current={current ? 'page' : undefined}
+        aria-expanded={expanded}
+        aria-controls={sectionListId}
+        onClick={selected ? onToggleCurrent : () => sources.open(story.id)}
+      >
+        <ChevronRight
+          className={cn(chevronClass, expanded && 'rotate-90')}
+          aria-hidden="true"
+        />
+        <span className="min-w-0 truncate">{story.title}</span>
+      </button>
       <DisclosureContent id={sectionListId} open={expanded} unmount>
-        {acts ?? <FlowNavigatorSections story={story} sources={sources} />}
+        <FlowNavigatorSections story={story} sources={sources} byId={byId} />
       </DisclosureContent>
-    </>
+    </li>
   );
 }
 
 export function FlowNavigatorSourceRows({
   stories,
   controls,
-  activeJourney,
-  acts,
 }: {
   stories: readonly SourceStory[];
   controls: SourceControls;
-  activeJourney?: string;
-  acts?: ReactNode;
 }) {
   if (!stories.length) return null;
   return (
-    <ul>
+    <ul onKeyDown={moveFocus}>
       {stories.map((story) => (
-        <li key={story.id}>
-          <SourceRow
-            story={story}
-            controls={controls}
-            acts={story.id === activeJourney ? acts : undefined}
-          />
-        </li>
+        <SourceRow key={story.id} story={story} controls={controls} />
       ))}
     </ul>
   );

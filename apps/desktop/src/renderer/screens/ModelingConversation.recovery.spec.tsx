@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, assert, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,7 +34,6 @@ import {
   captureRuntimeEvents,
   spyModelingRequests,
 } from '../../../tests/modelingFixture';
-import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 import {
   useModelingConversation,
@@ -47,22 +46,23 @@ type LocalEvent = ModelingWorkbenchEvent extends infer Event
     : never
   : never;
 
-it('replays the selected business story read-only from its operations menu', async () => {
-  const model = createDesktopStoryFixture();
-  const story = model.stories[0]!;
-  const api = readyProject(model);
+it('keeps story actions out of chat and requires edit permission for EML', async () => {
+  const api = readyProject(createDesktopStoryFixture());
   const modeling = spyModelingRequests(api);
   render(<EditorScreen rootPath="/models/procurement" />);
-  const prose = await openProcurementReview();
-  expect(screen.getByRole('radio', { name: '业务视角' })).toBeChecked();
-  fireEvent.click(prose.getByText('故事操作', { selector: 'summary' }));
-  fireEvent.click(prose.getByRole('button', { name: '回放当前选区' }));
-  await waitFor(() => expect(modeling.starts).toHaveLength(1));
-  expect(modeling.starts[0]).toMatchObject({
-    mode: 'R',
-    selection: { flowId: story.id },
-    action: { kind: 'replay' },
+  const composer = within(
+    await screen.findByRole('region', { name: 'AI 指令' }),
+  );
+  expect(composer.queryByRole('button', { name: '工具' })).toBeNull();
+  await showEngineering();
+  fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
+    key: 'Enter',
   });
+  const eml = await screen.findByRole('menuitem', { name: 'EML 工作稿' });
+  expect(eml).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.queryAllByRole('menuitem', { name: /回放|推演/u })).toEqual([]);
+  fireEvent.keyDown(eml, { key: 'Escape' });
+  expect(modeling.starts).toHaveLength(0);
   expect(api.calls.persistence).toHaveLength(0);
 });
 
@@ -76,7 +76,6 @@ async function setup(
       notify: (event: ModelingWorkbenchEvent) => void,
     ) => Promise<void>;
     editor?: WorkspaceEditor;
-    selectFlow?: boolean;
     submitEml?: boolean;
     startFailure?: 'unknown' | 'refused' | 'failed-event' | 'interrupted';
     snapshot?: 'blocked-read' | 'reject';
@@ -153,11 +152,10 @@ async function setup(
     };
   }
   render(<EditorScreen rootPath="/models/procurement" />);
-  if (mode === 'W' || options.program || options.selectFlow)
-    await showEngineering();
-  else await screen.findByRole('region', { name: '业务故事' });
-  if (options.selectFlow) await selectCanvasFlow();
-  const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+  if (mode === 'W' || options.program) await showEngineering();
+  const composer = within(
+    await screen.findByRole('region', { name: 'AI 指令' }),
+  );
   const input =
     mode === 'R'
       ? screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…')
@@ -565,7 +563,7 @@ it.each(['preview', 'apply'] as const)(
   },
 );
 
-it.each(['directly', 'after replay', 'after what-if'] as const)(
+it.each(['directly', 'from tools', 'after switching permissions'] as const)(
   'prechecks a revised complete EML draft %s in a fresh task without submitting',
   async (path) => {
     const root = await mkdtemp(join(tmpdir(), 'evidence-eml-recovery-'));
@@ -590,7 +588,6 @@ Assign(editor,writer)`;
         const { composer, starts } = await setup('W', undefined, {
           program,
           editor,
-          selectFlow: path !== 'directly',
           async runEml(start, notify) {
             if (!task || currentTaskId !== start.taskId) {
               await task?.close();
@@ -621,35 +618,14 @@ Assign(editor,writer)`;
           composer.queryByRole('button', { name: '自己填写' }),
         ).not.toBeInTheDocument();
         if (path !== 'directly') {
-          const tools = composer.getByRole('button', {
-            name: '工具',
-          });
-          fireEvent.keyDown(tools, { key: 'Enter' });
-          const replay = path === 'after replay';
-          fireEvent.click(
-            await screen.findByRole('menuitem', {
-              name: replay ? '回放当前选区' : '假设推演',
-            }),
-          );
-          if (!replay) {
-            const editor = within(
-              composer.getByRole('region', { name: '假设推演' }),
-            );
-            const [step] = editor.getAllByRole('checkbox');
-            assert(step, 'Expected a step eligible for a what-if rehearsal');
-            fireEvent.click(step);
-            fireEvent.click(
-              editor.getByRole('button', { name: '进行假设推演' }),
-            );
+          if (path === 'after switching permissions') {
+            fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
+            expect(composer.queryByText('继续编辑工作稿')).toBeNull();
+            fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
           }
-          await waitFor(() => {
-            expect(starts[1]).toMatchObject({
-              taskId: starts[0]?.taskId,
-              action: { kind: replay ? 'replay' : 'what_if' },
-            });
-            expect(tools).toBeEnabled();
+          fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
+            key: 'Enter',
           });
-          fireEvent.keyDown(tools, { key: 'Enter' });
           fireEvent.click(
             await screen.findByRole('menuitem', { name: 'EML 工作稿' }),
           );
@@ -658,7 +634,7 @@ Assign(editor,writer)`;
             composer.getByRole('button', { name: '继续编辑工作稿' }),
           );
         }
-        const beforePrecheck = starts.length;
+        expect(starts).toHaveLength(1);
         const input = composer.getByRole('textbox', { name: 'EML 工作稿' });
         const preview = composer.getByRole('button', {
           name: '预检（未保存）',
@@ -670,11 +646,11 @@ Assign(editor,writer)`;
         fireEvent.change(input, { target: { value: revised } });
         expect(apply).toBeDisabled();
         fireEvent.click(apply);
-        expect(starts).toHaveLength(beforePrecheck);
+        expect(starts).toHaveLength(1);
 
         fireEvent.click(preview);
         expect(await composer.findByText('预检差异 · 未保存')).toBeVisible();
-        expect(starts).toHaveLength(beforePrecheck + 1);
+        expect(starts).toHaveLength(2);
         expect(starts.at(-1)?.taskId).not.toBe(starts[0]?.taskId);
         expect(starts.at(-1)?.action).toEqual({
           kind: 'eml',

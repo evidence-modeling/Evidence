@@ -85,7 +85,7 @@ const cues = [
 ];
 
 const totalCase = '提交只读字段「total_amount」';
-const confirmationStep = /出具《货款支付确认》/;
+const confirmationStep = /出具货款支付确认/;
 
 async function inspectConfirmation(d, chain, target) {
   await chain

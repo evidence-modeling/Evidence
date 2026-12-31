@@ -1,12 +1,16 @@
 import {
   Fragment,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { Button, toast } from '@evidence/desktop-ui-kit';
+import { Button } from '@evidence/desktop-ui-kit';
+import { StoryVerification, useStoryVerification } from './StoryVerification';
+import { StoryCorrection } from './StoryCorrection';
+import { StoryAlternatives } from './StoryAlternatives';
 import { BookOpen } from 'lucide-react';
 import {
   StoryDrawerBody,
@@ -14,16 +18,22 @@ import {
   StoryDrawerHeader,
   StoryTimeline,
   StoryOperationCard,
-  StoryRetellingControls,
+  sourceContract,
+  sourceFieldPermission,
 } from '@evidence/desktop-feature-story';
 import {
   formatBusinessQuantity,
   formatBusinessTimestamp,
-  uniqueMatch,
 } from '@evidence/model-core';
 import { StoryHttpCoverage } from './StoryHttpCoverage';
 import { sourceTimeline } from './sourceTimeline';
 import type { WorkbenchChain } from './useWorkbenchChain';
+import { StepDiagnostics } from './StepDiagnostics';
+import { stepFindings } from './DeliveryStepContext';
+import type { WorkbenchRepairs } from './createWorkbenchRepairs';
+import type { WorkbenchStep } from './useWorkbenchStep';
+import type { WorkbenchCanvas } from './useWorkbenchCanvas';
+import type { WorkbenchChecks } from './useWorkbenchChecks';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import { expectedStoryRejectionStatus } from '@evidence/schema';
 import {
@@ -70,26 +80,30 @@ export function SourceStoryCards({
   surfaces,
   hub,
   modeling,
-  storyMenuItems,
-  storyToolEditor,
   nextQuestion,
+  returnControl,
+  repairs,
+  canvas,
+  checks,
+  stepInfo,
   sourceStepRefs,
   clearSourceFilter,
   debug,
   health,
   onViewConcept,
-  onOpenProjection,
 }: {
   onViewConcept: (id: string, field?: string) => void;
-  onOpenProjection: (id: string) => void;
   sources: SourceStories;
   state: EditorSessionState;
   surfaces: EditorSurfaces;
   hub: WorkbenchDelivery;
   modeling: EditorModeling;
-  storyMenuItems: ReactNode;
-  storyToolEditor: ReactNode;
   nextQuestion: ReactNode;
+  returnControl: ReactNode;
+  repairs: WorkbenchRepairs;
+  canvas: WorkbenchCanvas;
+  checks: WorkbenchChecks;
+  stepInfo: WorkbenchStep;
   sourceStepRefs?: ReadonlySet<string>;
   clearSourceFilter: () => void;
   debug: WorkbenchChain;
@@ -111,22 +125,100 @@ export function SourceStoryCards({
       ),
     [source, allLines, document, graph, flows],
   );
-  const [expanded, setExpanded] = useState(false);
+  type Action = 'basis' | 'correction' | 'alternatives';
+  const [panel, setPanel] = useState<{
+    key: string;
+    revision: number;
+    action: Action;
+  }>();
+  const panelId = useId();
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const active = sources.focused;
-  const current = active ?? lines.find((line) => line.operation);
-  const activeIndex = active ? lines.indexOf(active) : -1;
+  const current = active ?? lines.find((line) => line.operation) ?? lines[0];
+  const action =
+    panel &&
+    panel.key === current?.key &&
+    panel.revision === state.persistenceRevision
+      ? panel.action
+      : undefined;
+  if (panel && !action) setPanel(undefined);
+  const verification = useStoryVerification(
+    state,
+    sources,
+    action === 'basis' ? current : undefined,
+  );
   const lineRef = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const cursor = sources.cursor;
   useLayoutEffect(() => {
-    setExpanded(false);
     setCollapsed(false);
-    if (active && !cursor?.fieldName) lineRef.current?.focus();
+    if (
+      surfaces.storyLocation?.source === 'draft_landing' &&
+      window.document.activeElement?.matches('[data-canvas-composer]')
+    )
+      return;
+    if (
+      engineering &&
+      surfaces.storyLocation?.engineering &&
+      !cursor?.fieldName &&
+      active
+    ) {
+      const contract = scroller.current?.querySelector<HTMLElement>(
+        '[aria-current="step"] [data-engineering-contract]',
+      );
+      if (contract) {
+        contract.focus();
+        return;
+      }
+    }
+    if (
+      active &&
+      !cursor?.fieldName &&
+      trigger.current !== window.document.activeElement
+    )
+      lineRef.current?.focus();
     else if (!active && cursor) heading.current?.focus();
-  }, [cursor, active]);
+  }, [cursor, active, surfaces.storyLocation]);
   const fieldName = sources.field?.name;
+  useLayoutEffect(() => {
+    if (
+      !active ||
+      fieldName ||
+      collapsed ||
+      surfaces.storyLocation?.source === 'draft_landing'
+    )
+      return;
+    const viewport = scroller.current;
+    const card = lineRef.current?.closest<HTMLElement>('[data-story-step]');
+    if (!viewport || !card) return;
+    function reveal(portElement: HTMLElement, targetElement: HTMLElement) {
+      const port = portElement.getBoundingClientRect();
+      const target = targetElement.getBoundingClientRect();
+      if (target.top < port.top || target.height >= port.height)
+        portElement.scrollTop += target.top - port.top;
+      else if (target.bottom > port.bottom)
+        portElement.scrollTop += target.bottom - port.bottom + 6;
+    }
+    const target = action ? window.document.getElementById(panelId) : card;
+    if (!target) return;
+    const animations =
+      card.querySelector('[data-motion-disclosure]')?.getAnimations?.() ?? [];
+    if (!animations.length) {
+      reveal(viewport, target);
+      return;
+    }
+    let current = true;
+    void Promise.allSettled(
+      animations.map((animation) => animation.finished),
+    ).then(() => {
+      if (current) reveal(viewport, target);
+    });
+    return () => {
+      current = false;
+    };
+  }, [active, action, fieldName, collapsed, panelId, verification.prefix.data]);
   useLayoutEffect(() => {
     if (!fieldName || !cursor?.fieldName || cursor.fieldName !== fieldName)
       return;
@@ -142,32 +234,36 @@ export function SourceStoryCards({
     )?.focus();
   }, [cursor, fieldName]);
   function choose(line?: SourceLine) {
+    setPanel(undefined);
     if (line && sourceStepRefs && !sourceStepRefs.has(line.key))
       clearSourceFilter();
     setCollapsed(false);
+    trigger.current = null;
     if (line !== active) sources.focusLine(line);
+    else if (line) lineRef.current?.focus();
     if (!line) heading.current?.focus();
   }
-  function discuss(line: SourceLine, prompt: string) {
-    if (modeling.composerDraft) {
-      toast.info('请先处理输入中的现有草稿，再讨论这句话。');
+  function closePanel() {
+    setPanel(undefined);
+    trigger.current?.focus();
+    trigger.current = null;
+  }
+  function togglePanel(
+    next: Action,
+    line: SourceLine,
+    button: HTMLButtonElement,
+  ) {
+    if (action === next) {
+      closePanel();
       return;
     }
-    const result = modeling.stageComposerDraft(
-      {
-        focus: { kind: 'canvas' },
-        readOnly: true,
-        prompt: `${prompt}「${line.text}」${sources.field ? `中的「${sources.field.label}」` : ''}：`,
-      },
-      {
-        label: line.group,
-        readOnly: true,
-        sentenceDiscussion: true,
-        selection: { flowId: source.id, stepRef: line.operation?.ref },
-      },
-    );
-    if (!result.accepted) toast.error(result.reason);
-    else if (line !== active) sources.focusLine(line);
+    if (line !== active) sources.focusLine(line);
+    trigger.current = button;
+    setPanel({
+      key: line.key,
+      revision: state.persistenceRevision,
+      action: next,
+    });
   }
   const refs = useMemo(
     () =>
@@ -204,28 +300,7 @@ export function SourceStoryCards({
   const simulated =
     'provenance' in source && source.provenance === 'simulation';
 
-  const title =
-    source.type === 'business_story'
-      ? '业务故事'
-      : source.type === 'domain_story'
-        ? '领域故事'
-        : '履约故事';
   const progress = health.storyProgress.get(source.id);
-  const projection = useMemo(() => {
-    if (!engineering || source.type === 'domain_story') return;
-    // Presentations can share a root. Only the assembly owns the journey ID.
-    const journey = source.type === 'business_story';
-    if (
-      journey &&
-      (!source.assembly || source.assembly.status === 'NEEDS_REBIND')
-    )
-      return;
-    const flow = uniqueMatch(
-      flows.filter(({ flowId }) => flowId === source.id),
-    );
-    if (flow?.source !== 'authored' || !!flow.journey !== journey) return;
-    return journey ? '装配旅程' : '履约投影';
-  }, [engineering, flows, source]);
   const compilation = engineering
     ? debug.flowProgress.get(source.id)
     : undefined;
@@ -246,9 +321,9 @@ export function SourceStoryCards({
         <div className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-xs text-muted-foreground">
             {technical
-              ? op.story.type === 'domain_story'
-                ? '领域资源'
-                : '履约凭证'
+              ? graph.getEntity(op.entityId)?.category === 'evidence'
+                ? '凭证'
+                : '资源'
               : '这一步'}
           </span>
           <button
@@ -281,8 +356,9 @@ export function SourceStoryCards({
         {technical && (
           <>
             <p>
-              {operations[op.step.operation]} · {op.story.title} ·{' '}
-              <code>{op.ref}</code>
+              {operations[op.step.operation]} ·{' '}
+              {sources.generated.has(op.story.id) ? line.group : op.story.title}{' '}
+              · <code>{op.ref}</code>
             </p>
             <SourceOperationDetails
               operation={op}
@@ -343,23 +419,61 @@ export function SourceStoryCards({
       </div>
     );
   }
-  function corrections(line: SourceLine) {
+  function cardActions(line: SourceLine) {
+    const props = { state, sources, line, modeling, onClose: closePanel };
     return (
       <>
+        {!!line.operation && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-controls={action === 'basis' ? panelId : undefined}
+            aria-expanded={action === 'basis'}
+            onClick={(e) => togglePanel('basis', line, e.currentTarget)}
+          >
+            {action === 'basis' ? '收起依据' : '查看依据'}
+          </Button>
+        )}
         <Button
+          type="button"
           size="xs"
           variant="ghost"
-          onClick={() => discuss(line, '这里不对，我想纠正')}
+          aria-controls={action === 'correction' ? panelId : undefined}
+          aria-expanded={action === 'correction'}
+          onClick={(e) => togglePanel('correction', line, e.currentTarget)}
         >
           这里不对
         </Button>
         <Button
+          type="button"
           size="xs"
           variant="ghost"
-          onClick={() => discuss(line, '还有其他情况，关于')}
+          aria-controls={action === 'alternatives' ? panelId : undefined}
+          aria-expanded={action === 'alternatives'}
+          onClick={(e) => togglePanel('alternatives', line, e.currentTarget)}
         >
           还有其他情况
         </Button>
+        {action && (
+          <div id={panelId} key={line.key} className="min-w-0 basis-full pb-3">
+            {action === 'basis' && line.operation && (
+              <>
+                {basis(line, line.operation, engineering)}
+                <StoryVerification
+                  verification={verification}
+                  engineering={engineering}
+                  choose={choose}
+                  step={line.operation.sequence}
+                />
+              </>
+            )}
+            {action === 'correction' && (
+              <StoryCorrection {...props} onSaved={verification.onSaved} />
+            )}
+            {action === 'alternatives' && <StoryAlternatives {...props} />}
+          </div>
+        )}
       </>
     );
   }
@@ -374,6 +488,7 @@ export function SourceStoryCards({
         >
           <button
             type="button"
+            data-story-step-toggle=""
             ref={selected ? lineRef : undefined}
             aria-current={selected ? 'step' : undefined}
             className="rounded py-1 text-start wrap-anywhere hover:bg-accent focus-visible:outline-primary aria-current:bg-accent"
@@ -384,16 +499,28 @@ export function SourceStoryCards({
           <span className="text-xs text-muted-foreground">
             这句是叙述，没有对应操作。
           </span>
-          {selected && !engineering && <div>{corrections(line)}</div>}
+          {selected && (
+            <div className="flex flex-wrap gap-1">{cardActions(line)}</div>
+          )}
         </div>
       );
     const scene = scenes.get(line.key);
     const entity = graph.getEntity(op.entityId);
-    const route = bindings
-      .get(line.key)
-      ?.find(({ use }) => use.origin === 'explicit')?.route;
-    const acceptanceRef = refs?.get(line.key);
-    const system = op.story.type === 'domain_story' ? '领域' : '履约';
+    const acceptanceRef = refs?.get(line.key) ?? line.key;
+    const delivery =
+      engineering && analysis
+        ? sourceContract(
+            analysis,
+            source.id,
+            acceptanceRef,
+            op.entityId,
+            op.step.id,
+          )
+        : undefined;
+    const route =
+      delivery?.binding.route ??
+      bindings.get(line.key)?.find(({ use }) => use.origin === 'explicit')
+        ?.route;
     const status = expectedStoryRejectionStatus(op.step);
     const open = selected && !collapsed;
     const field = selected ? sources.field : undefined;
@@ -408,6 +535,21 @@ export function SourceStoryCards({
           ? '契约分析未完成'
           : '等待契约分析';
     const receiptFields = scene?.documentCard;
+    const findings =
+      analysis &&
+      health.findingsByStep
+        .get(source.id)
+        ?.get(delivery?.sequence ?? op.sequence);
+    const editable =
+      scene?.origin === 'local' &&
+      op.story.id === source.id &&
+      !!analysis &&
+      !hub.delivery.stale &&
+      !checks.externalConflict &&
+      !modeling.modelActionsBlocked;
+    const ownerTitle = sources.generated.has(op.story.id)
+      ? line.group
+      : op.story.title;
     return (
       <StoryOperationCard
         receipt={scene}
@@ -421,17 +563,17 @@ export function SourceStoryCards({
         evidence={entity?.category === 'evidence'}
         label={
           engineering
-            ? [line.text, system + ' · ' + op.story.title, technicalLabel].join(
-                ' ',
-              )
+            ? [line.text, ownerTitle, technicalLabel].join(' ')
             : line.text
         }
         current={selected}
         open={open}
         summaryRef={selected ? lineRef : undefined}
         onToggle={() => {
-          if (selected) setCollapsed(!collapsed);
-          else choose(line);
+          if (line === active) {
+            setCollapsed(!collapsed);
+            setPanel(undefined);
+          } else choose(line);
         }}
         engineering={engineering}
         business={
@@ -500,7 +642,6 @@ export function SourceStoryCards({
                   {field.meaning}
                 </p>
               )}
-              {expanded && basis(line, op, false)}
             </>
           )
         }
@@ -516,20 +657,24 @@ export function SourceStoryCards({
                 <BookOpen aria-hidden="true" className="size-3.5" />
                 概念词典
               </Button>
-              {!engineering && (
-                <>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    aria-expanded={expanded}
-                    onClick={() => setExpanded(!expanded)}
-                  >
-                    {expanded ? '收起依据' : '查看依据'}
-                  </Button>
-                  {corrections(line)}
-                </>
-              )}
+              {findings &&
+                [true, false].map((blocking) => {
+                  const items = stepFindings(
+                    findings.filter((item) => item.blocking === blocking),
+                  );
+                  return items.length ? (
+                    <StepDiagnostics
+                      key={String(blocking)}
+                      items={items}
+                      inline={blocking}
+                      busy={modeling.modelActionsBlocked}
+                      onRepair={(item) =>
+                        repairs.handleHealthAction('repair', item)
+                      }
+                    />
+                  ) : null;
+                })}
+              {cardActions(line)}
               {engineering && route && (
                 <Button
                   type="button"
@@ -553,7 +698,7 @@ export function SourceStoryCards({
             storyId: scene?.storyId ?? op.story.id,
             stepId: scene?.stepId ?? op.step.id,
             stepRef: acceptanceRef ?? line.key,
-            stepIndex: op.sequence,
+            stepIndex: delivery?.sequence ?? op.sequence,
             activity: scene?.activity ?? {
               workObject: { entityId: op.entityId },
             },
@@ -562,7 +707,20 @@ export function SourceStoryCards({
           flowId: source.id,
           operation:
             op.step.operation === 'issue' ? undefined : op.step.operation,
-          binding: route ? { route, selectedForExport: true } : undefined,
+          binding:
+            delivery?.binding ??
+            (route ? { route, selectedForExport: true } : undefined),
+          negativeCases: delivery?.negativeCases,
+          diagnostics: checks.sensors.issues,
+          readOnly: !editable,
+          canReviseField: scene
+            ? sourceFieldPermission(document, scene, op.entityId)
+            : undefined,
+          onDraft: editable ? modeling.stageComposerDraft : undefined,
+          lockRequestInput: editable
+            ? canvas.quickMutate?.lockRequestInput
+            : undefined,
+          onOpenDiagnostics: stepInfo.openStepDiagnostics,
           revision: analysis?.revision,
           selectedField: field?.name,
           onSelectField: selectField,
@@ -573,7 +731,9 @@ export function SourceStoryCards({
           onOpenDebug: (intent) => debug.openStepDebug(source.id, intent),
           operationDetails: open && engineering && (
             <>
-              {basis(line, op, true)}
+              {action !== 'basis' && (
+                <code className="text-xs text-muted-foreground">{op.ref}</code>
+              )}
               {field &&
                 route?.method !== 'GET' &&
                 route?.fields.some((item) => item.name === field.name) && (
@@ -588,26 +748,29 @@ export function SourceStoryCards({
     );
   }
   return (
-    <StoryDrawerFrame
-      aria-label={source.type === 'business_story' ? title : title + '详情'}
-    >
+    <StoryDrawerFrame aria-label="业务故事">
       <section
-        aria-label="业务故事复述"
+        aria-label="故事时间线"
+        data-story-id={source.id}
         className="flex min-h-0 flex-1 flex-col"
       >
         <StoryDrawerHeader>
           <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span className="me-auto flex min-w-0 items-center gap-1.5 truncate">
               <BookOpen aria-hidden="true" className="size-3.5" />
-              {title}
+              故事
               {simulated && ' · 模拟故事'}
             </span>
-            <StoryRetellingControls
-              lines={lines}
-              index={activeIndex}
-              go={choose}
-              storyMenuItems={storyMenuItems}
-            />
+            <Button
+              type="button"
+              size="xs"
+              disabled={
+                !verification.available || verification.whole.isFetching
+              }
+              onClick={() => void verification.whole.refetch()}
+            >
+              验证流程
+            </Button>
           </div>
           <div className="flex min-h-8 items-center gap-2">
             <h1
@@ -618,16 +781,7 @@ export function SourceStoryCards({
             >
               {source.title}
             </h1>
-            {projection && (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => onOpenProjection(source.id)}
-              >
-                {projection}
-              </Button>
-            )}
+            {returnControl}
             {engineering && cases && (
               <Button size="xs" variant="outline" onClick={() => inspect()}>
                 查看验收
@@ -669,14 +823,17 @@ export function SourceStoryCards({
               </>
             )}
           </div>
+          <StoryVerification
+            verification={verification}
+            engineering={engineering}
+            choose={choose}
+          />
         </StoryDrawerHeader>
         <StoryDrawerBody ref={scroller}>
-          {storyToolEditor}
           <StoryTimeline>
             {lines.map((line, index) => (
               <Fragment key={line.key}>
-                {source.type === 'business_story' &&
-                  lines[index - 1]?.sectionId !== line.sectionId &&
+                {lines[index - 1]?.sectionId !== line.sectionId &&
                   line.group !== source.title && (
                     <h2 className="flex gap-2 pt-1 text-sm font-semibold text-primary">
                       <span className="tabular-nums">

@@ -68,6 +68,31 @@ export interface StoryExecutionPlan {
   }[];
 }
 
+/** Translate a presentation occurrence only when the engine runs the expanded graph. */
+export function storyExecutionRef(
+  plan: StoryExecutionPlan,
+  ref: string,
+): string {
+  if (plan.route !== 'graph' || plan.source.type !== 'business_story')
+    return ref;
+  const split = ref.indexOf('#');
+  if (split < 0) return ref;
+  const occurrence = plan.occurrences.find(
+    (o) => o.sceneId === ref.slice(0, split),
+  );
+  if (!occurrence) return ref;
+  const id = ref.slice(split + 1);
+  const owner = occurrence.storyRef;
+  const binding = plan.source.assembly?.roleBindings?.find(
+    ({ slotStepRef }) =>
+      slotStepRef === `${owner}#${id}` ||
+      (occurrence.sceneId === 'root' && slotStepRef === id),
+  );
+  return binding
+    ? `${owner}/@${binding.alias ?? id}/${binding.providerStoryId}#${binding.returnStepId}`
+    : `${owner}#${id}`;
+}
+
 function planner(model: DomainModelDocument) {
   const generated = new Set(model.storyLayout?.generated);
   const queries = new Set(

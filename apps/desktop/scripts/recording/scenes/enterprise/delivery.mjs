@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { enterEngineering } from '../../runtime/desktop.mjs';
 import {
   cuesFor,
   openFlow,
@@ -238,7 +239,7 @@ export default {
     const source = storyApi.getByRole('region', exact('契约来源'));
     const boundary = storyApi.getByRole('region', exact('契约边界审核'));
     await d.take(e1, async () => {
-      await d.click(d.story.getByRole('button', exact('查看契约')));
+      await enterEngineering(d.page);
       const engineering = d.story.getByRole('region', exact('工程契约 X 光'));
       await d.check('验收字段的前序引用', () => sources(engineering));
       await d.click(engineering.getByRole('button', exact('OpenAPI 契约')));

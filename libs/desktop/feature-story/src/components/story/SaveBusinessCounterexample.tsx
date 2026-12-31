@@ -17,6 +17,7 @@ import { storyReadError } from '../../state/storyQueries';
 import { TrialDisclosure, TrialError } from './StoryTrialControls';
 import {
   BusinessHypothesisInput,
+  describeBusinessExpectation,
   businessCounterexamplesKey,
   type BusinessRegressionProps,
 } from './BusinessRegressionSet';
@@ -31,24 +32,40 @@ export function SaveBusinessCounterexample({
   entityLabel,
   trigger,
   evaluation,
+  omission,
+  isCurrent,
 }: BusinessRegressionProps & {
   flowId: string;
   flowTitle: string;
   stepRef: string;
   entityLabel: string;
-  trigger: WhatIfTrigger;
-  evaluation: WhatIfTriggerEvaluation | undefined;
-}) {
+  isCurrent?: () => boolean;
+} & (
+    | {
+        trigger: WhatIfTrigger;
+        evaluation: WhatIfTriggerEvaluation | undefined;
+        omission?: never;
+      }
+    | {
+        trigger?: never;
+        evaluation?: never;
+        omission: {
+          refs: string[];
+          expected: Extract<BusinessExpectation, { kind: 'omission' }>;
+        };
+      }
+  )) {
   const formId = useId();
   const client = useQueryClient();
-  const [name, setName] = useState(trigger.label);
+  const label = trigger?.label ?? `缺少${entityLabel}`;
+  const [name, setName] = useState(label.slice(0, 160));
   const [selection, setSelection] = useState('');
   const rules = new Map<string, string>(
     evaluation?.ruleOutcomes.map(({ ruleId, label }) => [ruleId, label]),
   );
   for (const { ruleId, label } of evaluation?.unevaluatedRules ?? [])
     rules.set(ruleId, label);
-  if (trigger.targetedRuleId && !rules.has(trigger.targetedRuleId))
+  if (trigger?.targetedRuleId && !rules.has(trigger.targetedRuleId))
     rules.set(trigger.targetedRuleId, trigger.targetedRuleId);
   const rejections = new Map<
     string,
@@ -95,18 +112,24 @@ export function SaveBusinessCounterexample({
       expected: { kind: 'rejection' as const, entityRef, ruleId },
     })),
   ];
-  const expected = options.find((option) => option.id === selection)?.expected;
+  const expected =
+    omission?.expected ??
+    options.find((option) => option.id === selection)?.expected;
   const { mutate: saveCase, ...save } = useMutation({
-    mutationFn: (expected: BusinessExpectation) =>
-      api.saveCounterexample({
+    mutationFn: (expected: BusinessExpectation) => {
+      if (isCurrent && !isCurrent())
+        throw Error('模型或选区已变化，请重新推演。');
+      return api.saveCounterexample({
         rootPath,
         revision,
         flowId,
         stepRef,
-        triggerId: trigger.id,
+        triggerId: trigger?.id ?? 'missing_evidence',
+        ...(omission && { omit: omission.refs }),
         name: name.trim(),
         expected,
-      }),
+      });
+    },
     onSuccess: () =>
       client.invalidateQueries({
         queryKey: businessCounterexamplesKey(rootPath),
@@ -117,7 +140,7 @@ export function SaveBusinessCounterexample({
       <div className="flex flex-wrap items-center justify-between gap-1">
         <TrialDisclosure>保存业务反例</TrialDisclosure>
         <span className="text-control-xs text-muted-foreground">
-          来源 · {trigger.label}
+          来源 · {label}
         </span>
       </div>
       <CollapsibleContent asChild>
@@ -133,11 +156,21 @@ export function SaveBusinessCounterexample({
             <div className="wrap-anywhere">
               <p className="font-medium">来源 · What-If 推演</p>
               <p>
-                {flowTitle} · {entityLabel} · {trigger.label}
+                {flowTitle} · {label}
               </p>
-              <p className="text-muted-foreground">{trigger.triggerSummary}</p>
+              {trigger && (
+                <p className="text-muted-foreground">
+                  {entityLabel} · {trigger.triggerSummary}
+                </p>
+              )}
             </div>
-            <BusinessHypothesisInput input={trigger.hypothesis} />
+            {trigger ? (
+              <BusinessHypothesisInput input={trigger.hypothesis} />
+            ) : (
+              <p className="wrap-anywhere">
+                移除凭证 · {omission.refs.join('、')}
+              </p>
+            )}
           </div>
           <div className="grid gap-3 @sm/trial:grid-cols-2">
             <div className="flex w-full min-w-0 flex-col gap-1">
@@ -158,27 +191,36 @@ export function SaveBusinessCounterexample({
               />
             </div>
             <div className="flex w-full min-w-0 flex-col gap-1">
-              <label htmlFor={`${formId}-expected`} className="font-medium">
-                预期业务结果
-              </label>
-              <SelectField
-                id={`${formId}-expected`}
-                placeholder="选择预期"
-                className="w-full min-w-0"
-                required
-                value={selection}
-                disabled={save.isPending}
-                onValueChange={(value) => {
-                  setSelection(value);
-                  save.reset();
-                }}
-              >
-                {options.map(({ id, label }) => (
-                  <SelectItem key={id} value={id}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectField>
+              {omission ? (
+                <p className="wrap-anywhere">
+                  预期业务结果 ·{' '}
+                  {describeBusinessExpectation(omission.expected)}
+                </p>
+              ) : (
+                <>
+                  <label htmlFor={`${formId}-expected`} className="font-medium">
+                    预期业务结果
+                  </label>
+                  <SelectField
+                    id={`${formId}-expected`}
+                    placeholder="选择预期"
+                    className="w-full min-w-0"
+                    required
+                    value={selection}
+                    disabled={save.isPending}
+                    onValueChange={(value) => {
+                      setSelection(value);
+                      save.reset();
+                    }}
+                  >
+                    {options.map(({ id, label }) => (
+                      <SelectItem key={id} value={id}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectField>
+                </>
+              )}
             </div>
           </div>
           {save.isError ? (

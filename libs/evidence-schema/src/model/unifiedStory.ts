@@ -73,6 +73,15 @@ export const OperationStepSchema = z.union([
   z.strictObject({ ...common, operation: remove, targetRef, uses: write.uses }),
 ]);
 export type OperationStep = z.infer<typeof OperationStepSchema>;
+// Prose belongs to authored references, not to journey prerequisite bindings.
+const instanceSteps = StoryInstanceOverridesSchema.shape.steps.unwrap();
+export const StoryReferenceOverridesSchema =
+  StoryInstanceOverridesSchema.extend({
+    narratives: z.record(id, text).optional(),
+    steps: z
+      .record(id, instanceSteps.valueType.extend({ text: text.optional() }))
+      .optional(),
+  });
 export const StoryContentSchema = z.union([
   z.strictObject({ kind: z.literal('narrative'), id, text }),
   z.strictObject({
@@ -80,7 +89,7 @@ export const StoryContentSchema = z.union([
     id,
     storyRef: DomainIdSchema,
     bindings: StoryLocalBindingsSchema,
-    overrides: StoryInstanceOverridesSchema.optional(),
+    overrides: StoryReferenceOverridesSchema.optional(),
   }),
   OperationStepSchema,
 ]);

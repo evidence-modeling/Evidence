@@ -110,7 +110,7 @@ export function buildWorkbenchMenu({
       )
     : [];
 
-  return { deliveryProgress, storyToolGroups, contextualCommands };
+  return { deliveryProgress, contextualCommands };
 }
 
 export type WorkbenchMenu = ReturnType<typeof buildWorkbenchMenu>;

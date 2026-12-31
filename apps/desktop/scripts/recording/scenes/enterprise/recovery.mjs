@@ -113,17 +113,20 @@ export default {
     );
 
     await d.check('临时还本故事的前置到账链接指向同一补款凭证', async () => {
-      const prerequisite = d.story.getByText('此前已完成的步骤', {
-        exact: true,
-      });
-      await d.click(prerequisite);
       await d.click(
-        d.story.getByRole('button', {
-          name: '逾期欠款到账确认 ↗',
-          exact: true,
-        }),
+        d.story.getByRole('button', { name: '查看依据', exact: true }),
       );
-      const arrears = await sheet(d, 'bridge-financing.arrears#credit');
+      await d.click(
+        d.story
+          .getByRole('group', { name: '本句依据' })
+          .getByRole('button', { name: / · 逾期欠款到账确认$/ }),
+      );
+      const arrears = d.story
+        .locator('[data-story-step][aria-current="step"]')
+        .getByRole('article', { name: '业务单据' });
+      await arrears
+        .getByRole('heading', { name: /《逾期欠款到账确认》/ })
+        .waitFor();
       return fields(arrears, {
         入账流水号: 'SIM-BRIDGE-ARREARS',
         '实收（分）': 60000000,

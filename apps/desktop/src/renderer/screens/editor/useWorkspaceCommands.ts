@@ -12,11 +12,17 @@ import type { EditorModeling } from './useEditorModeling';
 import type { CanvasNavigation } from './useCanvasNavigation';
 import type { DeliveryTab } from '@evidence/desktop-feature-delivery';
 import type { EditorPlayback } from './useEditorPlayback';
+import type { SourceLine } from './useSourceStories';
 
 interface WorkspaceCommandPorts {
   graphReading: boolean;
   actions: CommandActions;
-  interruptRehearsal: () => void;
+  sourceSteps?: {
+    lines: readonly SourceLine[];
+    current?: SourceLine;
+    focus: (line: SourceLine) => void;
+    filter?: ReadonlySet<string>;
+  };
   checkAgain: () => void;
   checking: boolean;
   openDeliveryArtifact: (tab: DeliveryTab) => void;
@@ -75,6 +81,25 @@ export const useWorkspaceCommands = (
           : undefined));
   const readingStory =
     surfaces.stageView.kind === 'story' && ports.graphReading;
+  const source = ports.sourceSteps;
+  function adjacent(direction: -1 | 1) {
+    if (!source || surfaces.stageView.kind !== 'story') return;
+    const { lines, current, filter, focus } = source;
+    const index = current
+      ? lines.indexOf(current)
+      : lines.findIndex(
+          (line) => (!filter || filter.has(line.key)) && !!line.operation,
+        );
+    for (
+      let i = index + direction;
+      i >= 0 && i < lines.length;
+      i += direction
+    ) {
+      const line = lines[i]!;
+      if (!filter || filter.has(line.key)) return () => focus(line);
+    }
+    return undefined;
+  }
   const commands = buildCommands({
     ...ports.actions,
     'model.flush':
@@ -128,12 +153,16 @@ export const useWorkspaceCommands = (
     'view.zoom-out': () => requestZoom('out'),
     'view.zoom-fit': () => requestZoom('fit'),
     'view.zoom-reset': () => requestZoom('reset'),
-    'story.previous-step':
-      readingStory && playback.story.canPrevious
+    'story.previous-step': source
+      ? adjacent(-1)
+      : readingStory && playback.story.canPrevious
         ? playback.story.previous
         : undefined,
-    'story.next-step':
-      readingStory && playback.story.canNext ? playback.story.next : undefined,
+    'story.next-step': source
+      ? adjacent(1)
+      : readingStory && playback.story.canNext
+        ? playback.story.next
+        : undefined,
     'story.back': ports.graphReading
       ? playback.controls.navigation?.back
       : undefined,
@@ -143,7 +172,6 @@ export const useWorkspaceCommands = (
   });
   useEditorShortcuts(commands, {
     handoffModal: surfaces.tool.handoffModal,
-    interruptRehearsal: ports.interruptRehearsal,
     temporaryPaneOpen,
   });
 

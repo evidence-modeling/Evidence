@@ -40,7 +40,6 @@ type SceneCardProps = {
   disputeCount?: number;
   diff?: StoryProjectionDiff;
   revealField?: string;
-  onInteraction?: () => void;
   onOpenBusiness?: () => void;
   onViewConcept?: ViewStoryConcept;
   hasConceptField?: (entityId: string, fieldName: string) => boolean;
@@ -90,7 +89,6 @@ export function ProjectedSceneCard({
   disputeCount,
   diff,
   revealField,
-  onInteraction,
   onOpenBusiness,
   onViewConcept,
   hasConceptField,
@@ -161,7 +159,6 @@ export function ProjectedSceneCard({
       onOpenBusiness &&
       ((field) => {
         if (field) selectReceiptField(field);
-        else onInteraction?.();
         onOpenBusiness();
       }),
     onComment: onComment && ((field) => onComment(scene, field)),
@@ -169,10 +166,7 @@ export function ProjectedSceneCard({
     onViewConcept: viewConcept,
   };
   const actions = open && (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-1 [&>button]:touch-target"
-      onFocusCapture={onInteraction}
-    >
+    <div className="flex min-w-0 flex-wrap items-center gap-1 [&>button]:touch-target">
       {viewConcept && (
         <Button
           type="button"
@@ -314,7 +308,6 @@ export function ProjectedSceneCard({
             onQuestion &&
             ((field, hop) => {
               const source = tracing.receiptForHop(hop);
-              onInteraction?.();
               if (source && hop) onQuestion(source, hop.fieldName);
               else onQuestion(scene, field);
             })

@@ -8,7 +8,10 @@ import {
   flowReviewPreview,
   reviewRoute,
 } from '@evidence/desktop-testing/liveDelivery';
-import { storyFlow } from '@evidence/desktop-testing/story';
+import {
+  createDesktopStoryFixture,
+  storyFlow,
+} from '@evidence/desktop-testing/story';
 import { canonicalStepRef, type StorySet } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { buildStorySearchIndex, searchStories } from './storySearch';
@@ -59,9 +62,7 @@ it('ranks exact field names ahead of instance matches and keeps repeated journey
     },
   });
   expect(
-    searchStories(index, '签署时间', 'fulfillment').map(
-      ({ destination }) => destination,
-    ),
+    searchStories(index, '签署时间').map(({ destination }) => destination),
   ).toEqual([
     destination('act-one#sign', 'signed_at'),
     destination('act-two#sign', 'signed_at'),
@@ -73,7 +74,7 @@ it('ranks exact field names ahead of instance matches and keeps repeated journey
   expect(
     searchStories(index, 'ACT-TWO#SIGN').map(({ destination }) => destination),
   ).toEqual([destination('act-two#sign')]);
-  expect(searchStories(index, '签署时间', 'domain')).toEqual([]);
+  expect(searchStories(index, '签署时间', 'breach')).toEqual([]);
   const edited = {
     ...doc,
     entities: doc.entities.map((entity) =>
@@ -189,7 +190,7 @@ it('indexes declared minor units but not ordinary integers or private text as so
     records: createWorkspaceSearchRecords(createDomainGraph(doc), []),
     sources,
   });
-  const [payment] = searchStories(index, '12800.12', 'fulfillment');
+  const [payment] = searchStories(index, '12800.12');
   expect(payment?.label).toContain('12,800.12');
   expect(payment?.destination).toEqual({
     kind: 'source',
@@ -201,7 +202,7 @@ it('indexes declared minor units but not ordinary integers or private text as so
   expect(searchStories(index, 'not-for-search')).toEqual([]);
 });
 
-it('scopes repeated mixed scenes by alias without exposing independent sources in business search', () => {
+it('scopes repeated mixed scenes by alias alongside standalone sources in both lenses', () => {
   const doc = createDesktopFixture();
   const flow = storyFlow();
   const sources: StorySet = {
@@ -309,6 +310,7 @@ it('scopes repeated mixed scenes by alias without exposing independent sources i
       sectionId: 'next',
       stepRef: 'again#lookup',
     },
+    { kind: 'source', id: 'purchase', stepRef: 'purchase#lookup' },
   ]);
   expect(
     searchStories(business, 'signed_at').map((row) => row.destination),
@@ -327,23 +329,88 @@ it('scopes repeated mixed scenes by alias without exposing independent sources i
       stepRef: 'again#sign',
       fieldName: 'signed_at',
     },
+    {
+      kind: 'source',
+      id: 'purchase',
+      stepRef: 'purchase#sign',
+      fieldName: 'signed_at',
+    },
   ]);
   expect(searchStories(business, '首单').map((row) => row.destination)).toEqual(
     [{ kind: 'source', id: 'orders', sectionId: 'first' }],
   );
-  expect(searchStories(business, '列出客户')).toEqual([]);
-  expect(searchStories(business, flow.flowTitle)).toEqual([]);
   const engineering = buildStorySearchIndex({ ...options, engineering: true });
+  for (const index of [business, engineering]) {
+    expect(
+      searchStories(index, '列出客户').map((row) => row.destination),
+    ).toEqual([{ kind: 'source', id: 'profile', stepRef: 'profile#lookup' }]);
+    expect(
+      searchStories(index, '查看合同').map((row) => row.destination),
+    ).toEqual(
+      searchStories(business, '查看合同').map((row) => row.destination),
+    );
+  }
+  const hidden = buildStorySearchIndex({
+    ...options,
+    generated: new Set(['purchase']),
+  });
   expect(
-    searchStories(engineering, '列出客户', 'domain').map(
-      (row) => row.destination,
-    ),
-  ).toEqual([{ kind: 'source', id: 'profile', stepRef: 'profile#lookup' }]);
-  expect(
-    searchStories(engineering, '查看合同', 'fulfillment').map(
-      (row) => row.destination,
-    ),
-  ).toEqual([{ kind: 'source', id: 'purchase', stepRef: 'purchase#lookup' }]);
+    searchStories(hidden, '查看合同').map((row) => row.destination),
+  ).toEqual([
+    {
+      kind: 'source',
+      id: 'orders',
+      sectionId: 'first',
+      stepRef: 'trial#lookup',
+    },
+    {
+      kind: 'source',
+      id: 'orders',
+      sectionId: 'next',
+      stepRef: 'again#lookup',
+    },
+  ]);
+});
+
+it('merges projected fields, readiness and titles into one selectable authored occurrence', () => {
+  const document = createDesktopStoryFixture();
+  const flow = storyFlow();
+  // Its technical name also appears in CEL rules on other receipts.
+  const receipt = document.entities.find(
+    ({ id }) => id === flow.steps[1]!.entityId,
+  )!;
+  const field = receipt.attributes!.find(({ name }) => name === 'expired_at')!;
+  field.label = '约定交货截止时间';
+  const options = {
+    ...searchOptions,
+    sources: storySources(document),
+    records: createWorkspaceSearchRecords(createDomainGraph(document), [flow]),
+    progress: new Map([
+      [
+        flow.flowId,
+        { compiledCount: 1, totalCount: 3, frontierStepSequence: 2 },
+      ],
+    ]),
+  };
+  for (const engineering of [false, true]) {
+    const index = buildStorySearchIndex({ ...options, engineering });
+    const step = {
+      kind: 'source',
+      id: flow.flowId,
+      stepRef: 'procurement#step-2',
+    };
+    expect(
+      searchStories(index, flow.flowTitle).map((row) => row.destination),
+    ).toEqual([{ kind: 'source', id: flow.flowId }]);
+    expect(
+      searchStories(index, field.label).map((row) => row.destination),
+    ).toEqual([{ ...step, fieldName: 'expired_at' }]);
+    if (engineering) {
+      expect(
+        searchStories(index, '', 'all', true).map((row) => row.destination),
+      ).toEqual([step]);
+    }
+  }
 });
 
 it('allows draft read story search and exposes only uniquely bound GET destinations', () => {

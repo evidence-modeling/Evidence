@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { fields, ready, openFlow } from '../actions/enterprise.mjs';
-import { focusStep, selectStory, waitForStory } from '../actions/story.mjs';
+import {
+  alternatives,
+  closeAlternatives,
+  focusStep,
+  openBreach,
+  selectStory,
+  waitForStory,
+} from '../actions/story.mjs';
 
 const cues = [
   [
@@ -31,12 +38,7 @@ const deadline = '2026年7月8日 10:00 UTC+08:00';
 const first = '2026年7月1日 09:00 UTC+08:00';
 const button = (scope, name) =>
   scope.getByRole('button', { name, exact: true });
-const impact = (d) => d.story.getByRole('region', { name: '后续故事中断' });
-const branch = (d) =>
-  button(
-    d.story.getByRole('region', { name: '已约定的异常处置' }),
-    `查看分支「${partial}」`,
-  );
+const branch = (d) => button(alternatives(d), `查看分支「${partial}」`);
 
 async function sheet(d, name, state, stepRef) {
   const story = stepRef
@@ -86,26 +88,29 @@ async function paid(d) {
 async function simulate(d, trial) {
   const card = await sheet(d, request, '已请款');
   await fields(card, { 截止时间: deadline });
-  await d.click(button(d.story, '如果违约或超时'));
-  const trigger = button(d.story, shortfall);
+  const panel = await openBreach(d);
+  const trigger = panel.getByRole('button', { name: shortfall });
   await trigger
     .getByText(new RegExp(`降至 ${trial}，重算后未达约定`))
     .waitFor();
   await d.hold(1800);
   await d.mark(trigger, '实收款不足试算');
   await d.click(trigger);
-  const result = impact(d);
-  const decision = result
-    .getByRole('list', { name: '执行规则判定' })
-    .getByRole('listitem');
+  const decision = panel.getByText('到期足额完成 · 不成立', { exact: true });
+  const result = panel
+    .getByRole('status')
+    .filter({ hasText: '到期足额完成 · 不成立' });
   await decision.scrollIntoViewIfNeeded();
   await d.mark(decision, '到期足额判定');
-  assert.match(await decision.innerText(), /^到期足额完成 · 判定未成立/);
+  await result.getByText('判定违约', { exact: true }).waitFor();
   // Both confirmations contribute to the recomputation. There is no payment
   // instruction after the deadline review in this story.
-  await result.getByText('本流程后续步骤不受影响', { exact: true }).waitFor();
   assert.equal(await result.getByRole('list', { name: '中断步骤' }).count(), 0);
-  assert.ok(await button(d.story, review).isEnabled());
+  assert.ok(
+    await d.story
+      .locator('[data-story-step-key$="#review"] [data-story-step-toggle]')
+      .isEnabled(),
+  );
   return {
     trial,
     decision: await decision.innerText(),
@@ -114,11 +119,8 @@ async function simulate(d, trial) {
 }
 
 async function restore(d) {
-  await d.click(button(d.story, '恢复正常流'));
-  await impact(d).waitFor({ state: 'detached' });
-  await d.story
-    .getByRole('button', { name: shortfall, pressed: false })
-    .waitFor();
+  await closeAlternatives(d);
+  await sheet(d, request, '已请款');
 }
 
 async function bill(d, card, label, value, source) {
@@ -138,7 +140,7 @@ async function bill(d, card, label, value, source) {
 
 async function normal(d) {
   await openFlow(d, 'full-payment', full);
-  assert.equal(await impact(d).count(), 0);
+  assert.equal(await alternatives(d).count(), 0);
 }
 
 export default {
@@ -178,10 +180,7 @@ export default {
       await d.check('从原请款查看已建分支', async () => {
         await d.click(branch(d));
         await waitForStory(d, 'partial-payment', partial);
-        await d.story
-          .getByRole('note', { name: '违约处置分支说明' })
-          .getByText(/由第 1 步《销售回款请求》触发/)
-          .waitFor();
+        await sheet(d, request, '已请款');
         return ready(d);
       });
       await credit(

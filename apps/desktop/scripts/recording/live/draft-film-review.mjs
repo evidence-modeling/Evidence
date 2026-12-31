@@ -3,11 +3,7 @@ import { cp, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { focusStep, selectStory } from '../actions/story.mjs';
-import {
-  openEditor,
-  showStoryDetails,
-  withDesktop,
-} from '../runtime/desktop.mjs';
+import { openEditor, withDesktop } from '../runtime/desktop.mjs';
 import { director } from '../runtime/director.mjs';
 import { createRun, output, summary } from '../runtime/manifest.mjs';
 import { checkEncoder } from '../runtime/media.mjs';
@@ -20,15 +16,9 @@ import scene from './draft-film.mjs';
 import { verifyWindow, verifyOrder } from './draft-film-checks.mjs';
 
 async function inspect(d, title, expand) {
-  const step = d.story.getByRole('button', { name: title });
-  await step.waitFor();
-  const name = await step.getAttribute('aria-label');
-  await focusStep(d, name);
+  await focusStep(d, title);
   const sheet = d.story
-    .locator('[aria-current="step"]')
-    .filter({
-      has: d.page.getByRole('button', { name, exact: true, expanded: true }),
-    })
+    .locator('[data-story-step][aria-current="step"]')
     .getByRole('article', { name: '业务单据' });
   await sheet.waitFor();
   if (expand) {
@@ -135,7 +125,6 @@ async function record(runId, id) {
           'Expected one saved story issuing the procurement order',
         );
         await selectStory(d, orders[0].id, orders[0].title);
-        await showStoryDetails(page);
         await action(d, dir);
       } catch (e) {
         await page
@@ -165,17 +154,17 @@ async function record(runId, id) {
       });
       await d.take(cues[2], () =>
         d.check('系统核定订单总价', async () =>
-          verifyOrder(await inspect(d, /^采购方.*《采购订单》$/, true)),
+          verifyOrder(await inspect(d, /^采购方.*采购订单/, true)),
         ),
       );
       await d.take(cues[3], () =>
         d.check('自交付申请发起计算 72 小时', async () =>
-          verifyWindow(await inspect(d, /^采购方.*《交付申请》$/, true)),
+          verifyWindow(await inspect(d, /^采购方.*交付申请/, true)),
         ),
       );
       await d.take(cues[4], () =>
         d.check('交付回执所载发货单编号和实交数量', async () => {
-          const text = await inspect(d, /^供货方.*《交付回执》$/, false);
+          const text = await inspect(d, /^供货方.*交付回执/, false);
           assert.match(text, /实交件数\n3\n/);
           assert.match(text, /发货单编号\n[\w-]+\n/);
           return text;
@@ -234,7 +223,7 @@ async function record(runId, id) {
       });
       await d.take(cues[7], () =>
         d.check('确认后总价未变', async () =>
-          verifyOrder(await inspect(d, /^采购方.*《采购订单》$/, true)),
+          verifyOrder(await inspect(d, /^采购方.*采购订单/, true)),
         ),
       );
       await d.page.screenshot({

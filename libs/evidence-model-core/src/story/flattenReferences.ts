@@ -1,10 +1,9 @@
 import {
   digestBytes,
   expectedStoryRejectionStatus,
-  StoryInstanceOverridesSchema,
+  StoryReferenceOverridesSchema,
   type Story,
   type StoryContent,
-  type StoryInstanceOverrides,
 } from '@evidence/schema';
 import {
   shiftStoryTimestamp,
@@ -12,7 +11,8 @@ import {
 } from '../queries/storyLineage.js';
 
 type Reference = Extract<StoryContent, { kind: 'reference' }>;
-type Patch = NonNullable<StoryInstanceOverrides['steps']>[string];
+type Overrides = NonNullable<Reference['overrides']>;
+type Patch = NonNullable<Overrides['steps']>[string];
 interface Call {
   reference: Reference;
   leaf: Story;
@@ -112,11 +112,31 @@ function applyOverrides(
   start: number,
   alias: string,
   operations: Scope,
-  overrides: StoryInstanceOverrides,
+  overrides: Overrides,
   instance: (call: Call) => Story,
+  contents: StoryContent[],
+  from: number,
 ) {
-  const { label, cast, steps, timeShift } =
-    StoryInstanceOverridesSchema.parse(overrides);
+  const { narratives, label, cast, steps, timeShift } =
+    StoryReferenceOverridesSchema.parse(overrides);
+  if (narratives) {
+    const pending = new Map(Object.entries(narratives));
+    for (let i = from; i < contents.length && pending.size; i++) {
+      const line = contents[i]!;
+      if (line.kind !== 'narrative') continue;
+      const path = line.id.slice(alias.length + 1);
+      const text = pending.get(path);
+      if (text !== undefined) {
+        contents[i] = { ...line, text };
+        pending.delete(path);
+      }
+    }
+    if (pending.size)
+      throw new Error(
+        `Unknown narrative '${alias}.${pending.keys().next().value}'`,
+      );
+    if (!label && !cast && !steps && !timeShift) return;
+  }
   const shift = timeShift ? timeShiftMilliseconds(timeShift) : 0;
   const patches = new Map<string, Patch>();
   for (const [name, patch] of Object.entries(steps ?? {})) {
@@ -146,6 +166,11 @@ function applyOverrides(
       }
       const ref = `${call.reference.id}#${step.id}`;
       const patch = patches.get(ref);
+      if (patch?.text !== undefined) {
+        if (step.operation.action === 'create' && !leaf.rootEntityRef)
+          Object.assign(step, { narration: patch.text });
+        else step.activity = patch.text;
+      }
       if (patch?.asOf) step.asOf = patch.asOf;
       else if (shift && step.asOf)
         step.asOf = shiftStoryTimestamp(step.asOf, shift);
@@ -254,6 +279,7 @@ export function flattenReferences(stories: readonly Story[]): Story[] {
             );
           const inputs = bind(step, target, scope);
           const start = calls.length;
+          const from = steps.length;
           if (leaves.has(target.id)) {
             const bindings = Object.fromEntries(
               Array.from(inputs, ([key, source]) => [
@@ -281,6 +307,8 @@ export function flattenReferences(stories: readonly Story[]): Story[] {
               operations,
               step.overrides,
               instance,
+              steps,
+              from,
             );
           for (const [name, endpoint] of operations) {
             scope.set(`${step.id}#${name}`, endpoint);

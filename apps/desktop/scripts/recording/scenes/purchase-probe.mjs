@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {
   assertInterrupted,
+  closeAlternatives,
   focusStep,
+  openBreach,
   selectStory,
 } from '../actions/story.mjs';
 
@@ -9,7 +11,8 @@ async function deliveredQuantity(d) {
   await selectStory(d, 'direct-order', '直接签约');
   await focusStep(d, '供货方出具《商品交付回执》');
   await d.story
-    .getByRole('heading', { name: '《商品交付回执》 · direct-order-deliver' })
+    .locator('[data-story-receipt-key="direct-order#deliver"]')
+    .getByRole('heading', { name: '《商品交付回执》', exact: true })
     .waitFor();
   const quantity = await d.story
     .getByRole('button', { name: '实际交付件数 3', exact: true })
@@ -33,18 +36,15 @@ export default {
     await d.check('交付回执原始件数', () => deliveredQuantity(d));
     await focusStep(d, '采购方提交《商品交付申请》');
     await d.story
-      .getByRole('heading', { name: '《商品交付申请》 · direct-order-ship' })
+      .locator('[data-story-receipt-key="direct-order#ship"]')
+      .getByRole('heading', { name: '《商品交付申请》', exact: true })
       .waitFor();
-    await d.click(d.story.getByRole('button', { name: '如果违约或超时' }));
+    const panel = await openBreach(d);
     const name = '「实际交付件数」不足';
-    const card = d.story.getByRole('button', { name, exact: true });
+    const card = panel.getByRole('button', { name });
     await d.check('少交假设', async () => {
       await card.scrollIntoViewIfNeeded();
-      const description = await card.evaluate(
-        (el) =>
-          document.getElementById(el.getAttribute('aria-describedby'))
-            ?.innerText,
-      );
+      const description = await card.innerText();
       assert.match(description, /只有 2，少于约定的 3/);
       return description;
     });
@@ -59,7 +59,7 @@ export default {
         await d.hold(3000);
         await d.click(card);
         await d.check('中断的后续步骤', async () => {
-          await d.story.getByRole('button', { name, pressed: true }).waitFor();
+          await panel.getByRole('button', { name, pressed: true }).waitFor();
           return assertInterrupted(d, [
             '第 5 步 · 商品交付回执',
             '第 6 步 · 发票开具申请',
@@ -73,12 +73,13 @@ export default {
       },
       10000,
     );
-    await d.check('恢复正常流', async () => {
-      await d.click(d.story.getByRole('button', { name: '恢复正常流' }));
+    await d.check('退出推演，核对原交付申请', async () => {
+      await closeAlternatives(d);
       await d.story
-        .getByRole('region', { name: '后续故事中断' })
-        .waitFor({ state: 'detached' });
-      await d.story.getByRole('button', { name, pressed: false }).waitFor();
+        .locator(
+          '[data-story-step-key="direct-order#ship"][aria-current="step"]',
+        )
+        .waitFor();
     });
     await d.reopen();
     await d.check('重开后的交付件数', () => deliveredQuantity(d));

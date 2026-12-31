@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  checkEmptyBusinessRail,
+  storyTitles,
   resizeWorkbench,
   switchLensByShortcut,
 } from './workbench-layout.mjs';
@@ -113,7 +113,7 @@ export async function checkPaneMotion(page, stage, reduced) {
       const rail = box('#flow-navigator');
       const graph = box('#workbench-canvas');
       const nav = box(
-        '#flow-navigator [aria-label="业务流"], #flow-navigator [aria-label="业务故事"]',
+        '#flow-navigator [role="navigation"][aria-label="故事导航"]',
       );
       const canvas = box('[data-region="canvas-viewport"]');
       const tools = box('[aria-label="画布工具"]');
@@ -447,11 +447,13 @@ export async function checkDockExit(page, dock, reduced) {
 }
 
 export async function checkStoryMotion(page, reduced) {
-  // The starter model has no authored story: animate the structural preview,
-  // without advertising it as a business story in the navigator.
-  await checkEmptyBusinessRail(page);
+  // The starter model has only a structural preview, not an authored receipt.
+  await storyTitles(page)
+    .getByRole('region', { name: '自动推导流程' })
+    .getByRole('button', { pressed: true })
+    .waitFor();
   const story = await showStoryDetails(page);
-  await story.getByText('按模型推演 · 仅预览', { exact: true }).waitFor();
+  await story.getByText('自动推导流程（仅预览）', { exact: true }).waitFor();
   const rows = story.locator('[data-story-step]');
   const toggle = (i) => rows.nth(i).locator('[data-story-step-toggle]');
   const initial = await rows.evaluateAll((items) =>

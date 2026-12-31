@@ -147,7 +147,7 @@ export function StoryOperationCard({
           {...contract}
           inLens
           visible={engineering}
-          readOnly
+          readOnly={contract.readOnly ?? true}
         />
       }
       actions={

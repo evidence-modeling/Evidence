@@ -1,24 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { focusStep, openJourneyProjection, waitForStory } from './story.mjs';
-import {
-  deliveryButton,
-  openFulfillmentNavigation,
-} from '../runtime/desktop.mjs';
+import { focusStep, selectStory } from './story.mjs';
+import { deliveryButton } from '../runtime/desktop.mjs';
 export { cuesFor } from './enterprise-cues.mjs';
-
-const parents = {
-  'bank-borrowing.receipt': '银行借款约定',
-  'bridge-financing.draw': '临时银行借款约定',
-  'bridge-financing.materials': '原料赊购约定',
-  'bridge-financing.payroll': '薪酬约定',
-  'bridge-financing.arrears': '整批设备销售约定',
-  'bridge-financing': '临时银行借款约定',
-  'debt-and-dividend.debt-due': '利润分配约定',
-  'debt-and-dividend.no-resolution': '利润分配约定',
-  'equipment-sales.accepted-delivery': '整批设备销售约定',
-  'full-payment': '整批设备销售约定',
-};
 
 export function sourceFor(d, story, ids, kind) {
   const types = Object.fromEntries(
@@ -71,21 +55,9 @@ async function synchronized(d) {
 }
 
 export async function openFlow(d, id, title) {
-  const agreement = parents[id];
-  if (agreement) {
-    const rail = await openFulfillmentNavigation(d.page);
-    const group = rail.getByRole('button', {
-      name: new RegExp(`^${agreement} [0-9]+$`),
-    });
-    if ((await group.getAttribute('aria-expanded')) !== 'true')
-      await d.click(group);
-    const item = rail.getByRole('treeitem', { name: ` · ${title} · ` });
-    await d.click(item);
-  } else await openJourneyProjection(d, title);
-  await waitForStory(d, id, title);
+  await selectStory(d, id, title);
   await d.check(title, () => ready(d));
-  // The initial editor shell can appear before the selected story is projected.
-  // Only open the delivery center after that first projection, outside footage.
+  // Open the delivery center outside footage after the first analysis.
   if (!d.manifest.synchronizedAt) {
     await synchronized(d);
     d.manifest.synchronizedAt = new Date().toISOString();
@@ -94,11 +66,7 @@ export async function openFlow(d, id, title) {
 
 export async function sheet(d, ref) {
   const story = d.story.locator(`[data-story-step-key="${ref}"]`);
-  const name = await story
-    .locator('[data-story-step-toggle]')
-    .getAttribute('aria-label');
-  assert(name, ref);
-  await focusStep({ page: d.page, story }, name);
+  await focusStep({ page: d.page, story });
   const card = story.getByRole('article', { name: '业务单据' });
   await card.waitFor();
   return card;

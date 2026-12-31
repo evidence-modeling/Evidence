@@ -34,6 +34,7 @@ function project(
   const { scenes } = projectStoryFacts(
     steps.length === flow.steps.length ? flow : { ...flow, steps },
     state.document,
+    true,
   );
   const byRef = groupDefinedBy(scenes, storyProjectionStepKey);
   const returns = new Map<string, StoryScene>();
@@ -57,7 +58,31 @@ function project(
       if (scene) returns.set(slot, scene);
     }
   }
-  return ({ story, step, entityId, sceneId }) => {
+  return ({
+    story,
+    step,
+    entityId,
+    sceneId,
+    resolvedBasis,
+    ref: occurrence,
+  }) => {
+    if (resolvedBasis) {
+      const match =
+        uniqueMatch(byRef.get(occurrence)) ??
+        (assembly && sceneId === 'root'
+          ? (returns.get(
+              canonicalStepRef(assembly.rootStoryRef, occurrence.slice(5)),
+            ) ??
+            uniqueMatch(
+              byRef.get(canonicalStepRef(assembly.rootStoryRef, step.id)),
+            ))
+          : undefined);
+      return match?.storyId === story.id &&
+        match.stepId === step.id &&
+        match.activity.workObject.entityId === entityId
+        ? match
+        : undefined;
+    }
     const ref = canonicalStepRef(story.id, step.id);
     const entity = state.graph.getEntity(entityId);
     if (isStoryEvidenceSlot(entity)) {
@@ -180,10 +205,13 @@ export function sourceTimeline(
       !expectedStoryRejectionStatus(line.operation.step),
   );
   const groups = groupDefinedBy(issues, ({ operation }) =>
-    assembly ? current.id : operation.sceneId,
+    assembly || operation.resolvedBasis ? current.id : operation.sceneId,
   );
   for (const group of groups.values()) {
-    const flowId = assembly ? current.id : group[0]!.operation.story.id;
+    const flowId =
+      assembly || group[0]!.operation.resolvedBasis
+        ? current.id
+        : group[0]!.operation.story.id;
     const flow = uniqueMatch(flows.get(flowId));
     if (!flow || flow.source === 'structural' || !!flow.journey !== !!assembly)
       continue;

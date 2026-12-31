@@ -130,6 +130,46 @@ describe('flattenReferences', () => {
     });
   });
 
+  it('keeps nested prose and operation corrections local to the selected call', () => {
+    const intro = story('intro', [
+      { kind: 'narrative', id: 'note', text: '原说明' },
+    ]);
+    const order = story('order', [
+      call('terms', 'intro'),
+      call('deposit', 'payment'),
+    ]);
+    const root = story('root', [
+      call('first', 'order'),
+      {
+        ...call('second', 'order'),
+        overrides: {
+          narratives: { 'terms.note': '新说明' },
+          steps: { 'deposit.pay': { text: '预付定金' } },
+        },
+      },
+    ]);
+    const [flat, , , , local] = flattenReferences([
+      root,
+      intro,
+      order,
+      payment,
+    ]);
+    expect(flat!.scenes[0]!.steps).toMatchObject([
+      { text: '原说明' },
+      { storyRef: payment.id },
+      { text: '新说明' },
+      { storyRef: local!.id },
+    ]);
+    expect(local!.scenes[0]!.steps[0]).toMatchObject({ narration: '预付定金' });
+    expect(pay).not.toHaveProperty('narration');
+    const wrong = story('wrong', [
+      {
+        ...call('terms', 'intro'),
+        overrides: { narratives: { missing: '更正' } },
+      },
+    ]);
+    expect(() => flattenReferences([wrong, intro])).toThrow(/terms.missing/);
+  });
   it('requires a qualified return when two calls expose the same operation', () => {
     const pair = story('pair', [
       call('first', 'payment'),

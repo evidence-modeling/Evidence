@@ -140,6 +140,13 @@ it('does not hold the workspace queue while a preview is stalled, including acro
     await expect(
       call('story.read', { ...query, flowId: 'payment' }),
     ).rejects.toThrow('REVISION_CONFLICT');
+    await expect(
+      call('story.verify', {
+        ...query,
+        flowId: 'payment',
+        through: 'payment#signed',
+      }),
+    ).rejects.toThrow('REVISION_CONFLICT');
     const update = call('delivery.preview', {
       sessionId,
       revision: revision + 1,

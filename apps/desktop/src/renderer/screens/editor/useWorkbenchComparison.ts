@@ -12,6 +12,7 @@ import type { WorkbenchOverlay } from './useWorkbenchOverlay';
 import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 
 export function useWorkbenchComparison({
+  sources,
   surfaces,
   state,
   playback,
@@ -20,6 +21,7 @@ export function useWorkbenchComparison({
   overlay,
   glossaryNav,
 }: {
+  sources: import('./useSourceStories').SourceStories;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   playback: EditorPlayback;
@@ -54,9 +56,11 @@ export function useWorkbenchComparison({
               flowId: activeStory.flowId,
               stepKey:
                 stepRef ??
-                activeStory.steps.find(
-                  ({ sequence }) => sequence === surfaces.activeFlowStep,
-                )?.ref,
+                (sources.current?.id === activeStory.flowId
+                  ? sources.executionRef
+                  : activeStory.steps.find(
+                      ({ sequence }) => sequence === surfaces.activeFlowStep,
+                    )?.ref),
               fieldName:
                 stepRef === undefined
                   ? (getStoryScroll()?.querySelector<HTMLElement>(

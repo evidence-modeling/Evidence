@@ -5,7 +5,13 @@ import {
   WhatIfDispatchError,
   type WhatIfTriggerEvaluation,
 } from '@evidence/fulfillment';
-import { whatIfRulesForStep } from '@evidence/model-core';
+import {
+  storyExecutionPlan,
+  storyExecutionSteps,
+  storySources,
+  whatIfRulesForStep,
+} from '@evidence/model-core';
+import { verifyStory } from './simulation.js';
 import {
   readWorkspaceJson,
   workspacePaths,
@@ -41,13 +47,85 @@ export async function writeBusinessCounterexamples(
   await writeWorkspaceFile(root, regressionPath(root), `${content}\n`);
 }
 
+function omissionTrial(
+  root: string,
+  reader: StoryReader,
+  flowId: string,
+  refs: string[],
+) {
+  const { graph, flows } = reader.index;
+  const model = graph.document;
+  const set = storySources(model);
+  const plan = storyExecutionPlan(model, flowId, set);
+  if (!plan?.authored) throw Error('FLOW_NOT_FOUND');
+  const entities = new Map<string, string>();
+  if (plan.route === 'graph') {
+    const flow = flows.find((candidate) => candidate.flowId === flowId);
+    for (const step of flow?.steps ?? []) entities.set(step.ref, step.entityId);
+  } else {
+    for (const { ref, step } of storyExecutionSteps(plan.source, set))
+      if (step.operation === 'issue') entities.set(ref, step.evidenceRef);
+  }
+  const omit = refs.map((stepRef) => {
+    const entityRef = entities.get(stepRef);
+    if (!entityRef) throw Error('STEP_NOT_FOUND');
+    return { stepRef, entityRef };
+  });
+  const replay = verifyStory(root, model, flowId, undefined, refs, set, plan);
+  const gaps = replay.gaps.filter(({ code }) => code !== 'missing_evidence');
+  if (!omit.length || replay.gaps.length - gaps.length !== omit.length)
+    throw Error(gaps[0]?.message ?? 'EXECUTABLE_HYPOTHESIS_REQUIRED');
+  return {
+    flowTitle: plan.title,
+    omit,
+    actual: {
+      kind: 'omission',
+      gaps: gaps.map(({ message: _, ...gap }) => gap),
+    } as const,
+  };
+}
+
 export async function saveBusinessCounterexample(
   root: string,
   reader: StoryReader,
-  { flowId, stepRef, triggerId, name, expected }: SaveBusinessCounterexample,
+  {
+    flowId,
+    stepRef,
+    triggerId,
+    name,
+    expected,
+    omit,
+  }: SaveBusinessCounterexample,
 ) {
   const { graph } = reader.index;
-  const { flow, step } = reader.index.step(flowId, stepRef);
+  if (omit || expected.kind === 'omission') {
+    if (!omit || omit[0] !== stepRef || triggerId !== 'missing_evidence')
+      throw Error('EXECUTABLE_HYPOTHESIS_REQUIRED');
+    const trial = omissionTrial(root, reader, flowId, omit);
+    if (!equalJsonData(expected, trial.actual))
+      throw Error('OMISSION_RESULT_CHANGED');
+    const labels = trial.omit.map(
+      ({ entityRef }) => graph.getEntity(entityRef)?.label ?? entityRef,
+    );
+    return persistCase(root, {
+      name,
+      source: {
+        kind: 'what_if',
+        flowId,
+        flowTitle: trial.flowTitle,
+        stepRef,
+        entityRef: trial.omit[0]!.entityRef,
+        entityLabel: labels[0]!,
+        triggerId,
+        category: 'missing_evidence',
+        label: '凭证缺失',
+        summary: `不提供${labels.join('、')}`,
+      },
+      input: { omit: trial.omit },
+      expected,
+    });
+  }
+  const { title, step } = reader.scenario(flowId, stepRef);
   const trigger = reader
     .step(flowId, stepRef)
     .triggers.find(({ id }) => id === triggerId);
@@ -72,13 +150,12 @@ export async function saveBusinessCounterexample(
       throw Error('EXPECTED_REJECTION_RULE_NOT_FOUND');
   }
 
-  const cases = listBusinessCounterexamples(root);
-  const snapshot = {
+  return persistCase(root, {
     name,
     source: {
       kind: 'what_if',
       flowId,
-      flowTitle: flow.flowTitle,
+      flowTitle: title,
       stepRef,
       entityRef: step.entityId,
       entityLabel: step.entityLabel,
@@ -90,7 +167,11 @@ export async function saveBusinessCounterexample(
     },
     input: trigger.hypothesis,
     expected,
-  } as const;
+  });
+}
+
+async function persistCase(root: string, snapshot: object) {
+  const cases = listBusinessCounterexamples(root);
   const existing = cases.find((saved) =>
     equalJsonData(saved, { ...snapshot, id: saved.id }),
   );
@@ -107,6 +188,7 @@ export async function saveBusinessCounterexample(
 type Attempt = NonNullable<WhatIfTriggerEvaluation['attempts']>[number];
 
 function replayCase(
+  root: string,
   reader: StoryReader,
   { id, source, input, expected }: BusinessCounterexample,
 ): BusinessRegressionResult {
@@ -133,8 +215,17 @@ function replayCase(
       : undefined;
 
   try {
+    if (source.category === 'missing_evidence') {
+      const refs = input.omit?.map(({ stepRef }) => stepRef);
+      if (!refs || refs[0] !== source.stepRef || expected.kind !== 'omission')
+        return failed('未找到原推演的凭证。');
+      const trial = omissionTrial(root, reader, source.flowId, refs);
+      if (!equalJsonData(trial.omit, input.omit))
+        return failed('来源步骤对应的凭证已变更。');
+      return compare(trial.actual);
+    }
     const { graph } = reader.index;
-    const { flow, step } = reader.index.step(source.flowId, source.stepRef);
+    const { flow, step } = reader.scenario(source.flowId, source.stepRef);
     if (
       step.entityId !== source.entityRef ||
       step.entityKind !== 'fulfillment_request'
@@ -219,8 +310,9 @@ export function runBusinessCounterexamples(
   id?: string,
 ) {
   const cases = listBusinessCounterexamples(root);
-  if (id === undefined) return cases.map((item) => replayCase(reader, item));
+  if (id === undefined)
+    return cases.map((item) => replayCase(root, reader, item));
   const selected = cases.find((item) => item.id === id);
   if (!selected) throw Error('BUSINESS_COUNTEREXAMPLE_NOT_FOUND');
-  return [replayCase(reader, selected)];
+  return [replayCase(root, reader, selected)];
 }

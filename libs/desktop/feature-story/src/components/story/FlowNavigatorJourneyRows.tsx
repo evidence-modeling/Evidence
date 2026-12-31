@@ -31,7 +31,7 @@ export function FlowNavigatorJourneyActs({
   }
   return (
     <ol
-      aria-label="装配分幕"
+      aria-label="故事分幕"
       className="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
     >
       {[...acts].map(([actKey, steps], index) => {

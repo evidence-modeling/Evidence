@@ -24,6 +24,13 @@ export function workspaceQueries(
     return binding.revision;
   }
   const story: EvidenceDesktopApi['story'] = {
+    verify: ({ rootPath, revision, flowId, through, omit }) =>
+      query(
+        rootPath,
+        'story.verify',
+        { revision, flowId, through, omit },
+        revision,
+      ),
     compare: ({ rootPath, revision, flowId, variantId, checkpointId }) =>
       query(
         rootPath,
@@ -57,11 +64,20 @@ export function workspaceQueries(
       triggerId,
       name,
       expected,
+      omit,
     }) =>
       query(
         rootPath,
         'story.saveCounterexample',
-        { revision, flowId, stepRef, triggerId, name, expected },
+        {
+          revision,
+          flowId,
+          stepRef,
+          triggerId,
+          name,
+          expected,
+          ...(omit && { omit }),
+        },
         revision,
       ),
     runCounterexamples: ({ rootPath, revision, id }) =>

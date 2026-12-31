@@ -7,7 +7,6 @@ import {
   History,
   Inbox,
   ListChecks,
-  ListFilter,
   MessageSquare,
   Network,
   Redo2,
@@ -134,12 +133,6 @@ export const commandDefinitions = {
     category: 'view',
     icon: Timer,
     keywords: ['what if', '如果违约或超时', '异常推演'],
-  },
-  'story.tools': {
-    title: '故事工具',
-    category: 'view',
-    icon: ListFilter,
-    keywords: ['story tools'],
   },
   'view.compare': {
     title: '对比故事变化点',

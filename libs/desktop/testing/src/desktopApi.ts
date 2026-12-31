@@ -17,11 +17,13 @@ import { liveDeliveryPreview } from './liveDelivery';
 import {
   buildDeterministicWhatIfTriggers,
   evaluateWhatIfTrigger,
+  rehearseStory,
 } from '@evidence/fulfillment';
 import {
   previewJourneyStep,
   createDomainGraph,
   createStoryIndex,
+  storyScenarioStep,
   projectModelStories,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
@@ -311,8 +313,14 @@ export const installDesktopApi = ({
       'flows' in source
         ? source.flows?.find((candidate) => candidate.flowId === flowId)
         : undefined;
-    if (!flow)
-      return { document, ...createStoryIndex(document).step(flowId, stepRef) };
+    if (!flow) {
+      const index = createStoryIndex(document);
+      const nested = storyScenarioStep(index.graph, index.flows)(
+        flowId,
+        stepRef,
+      );
+      return { document, ...(nested ?? index.step(flowId, stepRef)) };
+    }
     const step = flow.steps.find(({ ref }) => ref === stepRef);
     if (!step) throw Error('STEP_NOT_FOUND');
     return { document, flow, step };
@@ -793,6 +801,13 @@ export const installDesktopApi = ({
       },
     },
     story: {
+      async verify({ flowId, through, omit }) {
+        return rehearseStory(readStorySource().document, {
+          storyId: flowId,
+          through,
+          omit,
+        });
+      },
       async compare({ checkpointId, flowId, variantId }) {
         const { document } = readStorySource();
         const project = (doc: typeof document, targetFlowId: string) =>

@@ -23,7 +23,12 @@ export function businessBasis(op: Operation, lines: readonly SourceLine[]) {
   const add = (ref?: string) => {
     if (ref) refs.add(occurrence(op, ref));
   };
-  if (step.operation === 'issue') step.basedOn?.forEach(add);
+  if (step.operation === 'issue') {
+    if (op.resolvedBasis) for (const ref of op.resolvedBasis) refs.add(ref);
+    else step.basedOn?.forEach(add);
+    for (const binding of Object.values(step.pathParameters ?? {}))
+      add(binding.stepRef);
+  }
   if ('uses' in step) Object.values(step.uses ?? {}).forEach(add);
   if ('parentRef' in step) add(step.parentRef);
   if ('targetRef' in step) add(step.targetRef);
@@ -123,7 +128,7 @@ export function SourceOperationDetails({
     );
   };
   if (op.bindings) {
-    rows.push(['系统故事', <code>{story.id}</code>]);
+    rows.push(['来源故事', <code>{story.id}</code>]);
     for (const [name, ref] of Object.entries(op.bindings)) {
       rows.push([`输入 · ${name}`, reference(ref)]);
     }
@@ -187,8 +192,11 @@ export function SourceOperationDetails({
   for (const [name, ref] of Object.entries(('uses' in step && step.uses) || {}))
     rows.push([`事实 · ${name}`, reference(occurrence(op, ref))]);
   if (step.operation === 'issue')
-    for (const ref of step.basedOn ?? [])
-      rows.push(['履约依据', reference(occurrence(op, ref))]);
+    for (const ref of op.resolvedBasis ?? step.basedOn ?? [])
+      rows.push([
+        '凭证依据',
+        reference(op.resolvedBasis ? ref : occurrence(op, ref)),
+      ]);
   function outputs(source: Operation) {
     if (source.step.operation !== 'issue') return;
     for (const field of graph.getEntity(source.entityId)?.attributes ?? []) {
@@ -257,7 +265,7 @@ export function SourceOperationDetails({
       {(query || links.length > 0) && (
         <p className="border-t border-border pt-2 text-muted-foreground">
           模型声明与样例，不代表实际{query ? '授权' : '交付'}
-          。请回放当前选区核对{query ? '读取结果' : '交付约束'}。
+          。下方验证结果来自模型模拟。
         </p>
       )}
     </section>

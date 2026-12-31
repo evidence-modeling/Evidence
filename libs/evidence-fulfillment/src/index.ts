@@ -4,6 +4,7 @@ export {
 } from './scenario/aggregateScenario.js';
 export {
   rehearseStory,
+  rehearsePlan,
   type StoryRehearsal,
   type StoryRehearsalGap,
   type StoryRehearsalKind,

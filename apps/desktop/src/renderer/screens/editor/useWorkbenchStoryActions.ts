@@ -1,4 +1,3 @@
-import { useLayoutEffect } from 'react';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { EditorPlayback } from './useEditorPlayback';
@@ -25,14 +24,8 @@ export function useWorkbenchStoryActions({
   stepInfo: WorkbenchStep;
 }) {
   const { workspaceRef, layout } = surfaces;
-  const {
-    setCommentListOpen,
-    interruptRehearsal,
-    storyToolsOwner,
-    setStoryToolsOwner,
-    setCommentPosition,
-    showLocatedStory,
-  } = annotations;
+  const { setCommentListOpen, setCommentPosition, showLocatedStory } =
+    annotations;
   const { story } = playback;
   const { activeStory } = stage;
   const { activeOverlay } = overlay;
@@ -54,17 +47,6 @@ export function useWorkbenchStoryActions({
       : undefined;
   const storyToolsFlowId =
     readingStory && !activeOverlay ? activeStory?.flowId : undefined;
-  const openStoryTools = storyToolsFlowId
-    ? () => {
-        setStoryToolsOwner(storyToolsFlowId);
-        interruptRehearsal();
-      }
-    : undefined;
-  const storyToolsOpen =
-    !!storyToolsFlowId && storyToolsOwner === storyToolsFlowId;
-  useLayoutEffect(() => {
-    if (!storyToolsOpen && storyToolsOwner) setStoryToolsOwner(undefined);
-  }, [storyToolsOpen, storyToolsOwner, setStoryToolsOwner]);
   const focusCommandTrigger = () =>
     workspaceRef.current
       ?.querySelector<HTMLElement>('[data-workbench-trigger="commands"]')
@@ -74,8 +56,6 @@ export function useWorkbenchStoryActions({
     openComments,
     openWhatIf,
     storyToolsFlowId,
-    openStoryTools,
-    storyToolsOpen,
     focusCommandTrigger,
   };
 }

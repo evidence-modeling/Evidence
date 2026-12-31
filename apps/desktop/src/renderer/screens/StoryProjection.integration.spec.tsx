@@ -5,14 +5,13 @@ import { previewDelivery } from '@evidence/runtime';
 import { upsertStoryComposition } from '@evidence/model-core';
 import {
   createReadyChainStoryFixture,
-  expandNavigatorGroup,
   readyProject,
   showBusiness,
   showEngineering,
 } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
 
-it('opens the assembly only from its own business story, not another presentation of the same root', async () => {
+it('executes the chosen root instead of another presentation of the same operation', async () => {
   const doc = createDesktopStoryFixture();
   const root = doc.stories[0]!;
   doc.businessStories = [
@@ -42,29 +41,45 @@ it('opens the assembly only from its own business story, not another presentatio
     prerequisiteBindings: [],
     roleBindings: [],
   });
-  readyProject(doc);
+  const api = readyProject(doc);
+  const verify = vi.spyOn(api.story, 'verify');
   render(<EditorScreen rootPath="/models/procurement" />);
   const reading = within(
-    await screen.findByRole('region', { name: '业务故事复述' }),
+    await screen.findByRole('region', { name: '故事时间线' }),
   );
   expect(reading.getByRole('heading', { name: '采购记录' })).toBeVisible();
+  fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
+  await vi.waitFor(() =>
+    expect(verify).toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: 'notes', through: 'purchase#step-1' }),
+    ),
+  );
   await showEngineering();
-  expect(reading.queryByRole('button', { name: '装配旅程' })).toBeNull();
-  const rail = within(screen.getByRole('region', { name: '业务故事导航' }));
+  const rail = within(screen.getByRole('navigation', { name: '故事导航' }));
   fireEvent.click(rail.getByRole('button', { name: '采购结算' }));
-  expect(screen.getByRole('button', { name: '装配旅程' })).toBeEnabled();
+  const source = within(
+    await screen.findByRole('region', { name: '故事时间线' }),
+  );
+  fireEvent.click(source.getByRole('button', { name: '查看依据' }));
+  await vi.waitFor(() =>
+    expect(verify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        flowId: 'checkout',
+        through: 'procurement#step-1',
+      }),
+    ),
+  );
   showBusiness();
-  const source = within(screen.getByRole('region', { name: '业务故事复述' }));
-  expect(source.queryByRole('button', { name: '装配旅程' })).toBeNull();
+  expect(
+    source.getByRole('heading', { name: '采购结算', level: 1 }),
+  ).toBeVisible();
   expect(source.getByRole('group', { name: '流程分析' })).not.toHaveTextContent(
     /HTTP 绑定|编译/,
   );
-  await showEngineering();
-  fireEvent.click(source.getByRole('button', { name: '装配旅程' }));
-  expect(await rail.findByRole('list', { name: '装配分幕' })).toBeVisible();
+  expect(verify).toHaveBeenCalledTimes(2);
 });
 
-it('shows HTTP coverage separately from compilation and opens only a matching fulfillment projection', async () => {
+it('distinguishes HTTP coverage from compilation and keeps the selected source across lenses', async () => {
   const doc = createReadyChainStoryFixture();
   delete doc.stories[0]!.steps[1]!.values.expired_at;
   const api = readyProject(doc);
@@ -79,20 +94,16 @@ it('shows HTTP coverage separately from compilation and opens only a matching fu
   );
   render(<EditorScreen rootPath="/models/procurement" />);
   await showEngineering();
-  expandNavigatorGroup('履约故事');
-  const rail = within(screen.getByRole('region', { name: '履约故事' }));
+  const rail = within(screen.getByRole('navigation', { name: '故事导航' }));
   fireEvent.click(rail.getByRole('button', { name: '查阅采购合同' }));
   expect(screen.queryByRole('button', { name: '履约投影' })).toBeNull();
   fireEvent.click(rail.getByRole('button', { name: '采购履约流' }));
-  const source = within(screen.getByRole('region', { name: '履约故事详情' }));
+  const source = within(screen.getByRole('region', { name: '故事时间线' }));
   expect(await source.findByText('HTTP 绑定 3/3 步')).toBeVisible();
   expect(source.getByText('已编译 1/3 步')).toBeVisible();
-  fireEvent.click(source.getByRole('button', { name: '履约投影' }));
-  expect(
-    await rail.findByRole('treeitem', { name: /采购履约流/, selected: true }),
-  ).toBeVisible();
-  const projection = within(screen.getByRole('region', { name: '业务故事' }));
-  expect(await projection.findByText('HTTP 绑定 3/3 步')).toBeVisible();
+  const request = source.getByRole('button', { name: /发起交付请求/ });
+  fireEvent.click(request);
   showBusiness();
-  expect(projection.queryByText(/HTTP 绑定/)).toBeNull();
+  expect(source.queryByText(/HTTP 绑定/)).toBeNull();
+  expect(request).toHaveAttribute('aria-current', 'step');
 });

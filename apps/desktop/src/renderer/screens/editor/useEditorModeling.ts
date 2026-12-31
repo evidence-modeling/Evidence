@@ -38,6 +38,7 @@ export interface ComposerDraft {
   focus?: AgentTurnFocus;
   context?: ReviewPromptScope;
   selection?: ReviewPromptScope['selection'];
+  sourceField?: string;
   revision: number;
   mode: ModelingTaskMode;
 }
@@ -55,6 +56,7 @@ export const useEditorModeling = (
   reviewComments: StoryReviewComments,
   requestModelingPrompt: RequestModelingPrompt,
   sourceSelection?: ReviewPromptScope['selection'] | null,
+  sourceField?: string,
 ) => {
   const { session, persistenceId, persistence } = state;
   const {
@@ -162,6 +164,7 @@ export const useEditorModeling = (
   const isCurrent = (draft: ComposerDraft) =>
     draft.workspace === persistenceId &&
     draft.revision === state.persistenceRevision &&
+    draft.sourceField === sourceField &&
     sameReviewSelection(draft.selection, selection);
   const draftOffer =
     offer &&
@@ -311,6 +314,7 @@ export const useEditorModeling = (
               : 'W',
           context,
           selection: viewSelection,
+          sourceField,
           revision: session.revision(),
         },
       });
@@ -324,6 +328,7 @@ export const useEditorModeling = (
       persistenceId,
       scopeForIntent,
       selection,
+      sourceField,
       session,
     ],
   );
@@ -357,6 +362,7 @@ export const useEditorModeling = (
           revision,
           context: { ...context, batchId: batch.id },
           selection,
+          sourceField,
           text: prompt,
           mode: 'W',
         },
@@ -369,6 +375,7 @@ export const useEditorModeling = (
       modelActionsBlocked,
       persistenceId,
       selection,
+      sourceField,
       session,
       state.flows,
       state.persistenceRevision,

@@ -22,7 +22,7 @@ import {
   withDesktop,
   openEditor,
   enterBusiness,
-  openFulfillmentNavigation,
+  storyTitles,
   checkBuild,
   isolatedEnvironment,
 } from '../../scripts/recording/runtime/desktop.mjs';
@@ -77,8 +77,15 @@ async function measureStories(dashboard, root, sampleIndex) {
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     const story = page.getByRole('region', { name: '业务故事', exact: true });
-    const direct = page.getByRole('treeitem', { name: /^主线 · 直接签约/ });
-    const quoted = page.getByRole('treeitem', { name: /经询价报价签约(?!：)/ });
+    const titles = storyTitles(page);
+    const direct = titles.getByRole('button', {
+      name: '直接签约',
+      exact: true,
+    });
+    const quoted = titles.getByRole('button', {
+      name: '经询价报价签约',
+      exact: true,
+    });
     const step = (id) =>
       story.locator(
         `[data-story-step-key="${id}#sign"] [data-story-step-toggle]`,
@@ -88,9 +95,13 @@ async function measureStories(dashboard, root, sampleIndex) {
         .waitFor({ state: 'visible', timeout: 30000 })
         .then(() => performance.now());
     const [tree, first, analyzed] = await Promise.all([
-      openFulfillmentNavigation(page).then(() => visible(direct)),
+      visible(direct),
       visible(step('direct-order')),
-      visible(story.and(page.locator('[data-story-analysis="ready"]'))),
+      visible(
+        story
+          .getByRole('group', { name: '流程分析' })
+          .getByText(/^示例数据齐备/),
+      ),
     ]);
     const switchAt = performance.now();
     await quoted.click();
@@ -202,22 +213,23 @@ try {
             exact: true,
           });
           const d = { page, story, click: (button) => button.click() };
-          const flows = await openFulfillmentNavigation(page);
-          await flows
-            .getByRole('treeitem', { name: /主线 · payment/ })
+          await storyTitles(page)
+            .getByRole('button', { name: 'payment', exact: true })
             .waitFor();
           const opened = performance.now();
           await selectStory(d, 'payment', 'payment');
           await focusStep(d, '买方出具《货款支付确认》');
           await story
+            .locator('[data-story-receipt-key="payment#confirmed"]')
             .getByRole('heading', {
-              name: '《货款支付确认》 · confirmation-001',
+              name: '《货款支付确认》',
+              exact: true,
             })
             .waitFor();
           const shown = performance.now();
           // The graph shows only the current step. Reused workspaces may already
           // have a renamed contract, so locate the signing step by its action.
-          await focusStep(d, /^买方签署《.+》$/);
+          await focusStep(d, /^买方签署.+/);
           const node = page.locator('[data-node-id="' + id + '"]');
           const form = await openRenameForm(page, node);
           const label = '付款协议' + i;

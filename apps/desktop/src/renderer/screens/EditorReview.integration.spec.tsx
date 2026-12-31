@@ -72,6 +72,25 @@ function publishEvents(
   );
 }
 
+async function selectReviewItem(name: string) {
+  const inbox = within(await screen.findByRole('region', { name: '收件箱' }));
+  const pending = inbox.getByRole('button', { name: /^待确认 / });
+  if (pending.getAttribute('aria-expanded') === 'false')
+    fireEvent.click(pending);
+  fireEvent.click(await inbox.findByRole('button', { name: new RegExp(name) }));
+}
+
+async function selectStep(sequence: number) {
+  const step = () =>
+    screen
+      .getByRole('region', { name: '业务故事' })
+      .querySelector(`[data-story-step="${sequence}"]`);
+  const toggle = step()?.querySelector('[data-story-step-toggle]');
+  assert(toggle, `Expected a step toggle for step ${sequence}`);
+  fireEvent.click(toggle);
+  await waitFor(() => expect(step()).toHaveAttribute('aria-current', 'step'));
+}
+
 async function setup(model = createDesktopStoryFixture()) {
   const story = model.stories[0]!;
   const step = story.steps[0]!;
@@ -139,9 +158,10 @@ afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
 it('sends questions read-only and applies an explicit natural-language correction in a distinct W task', async () => {
   const { api, requests, card, composer, input, finish, revision, selection } =
     await setup();
+  await selectReviewItem(firstName);
   const assumption = await card(firstName);
   fireEvent.click(assumption.getByRole('button', { name: '继续讨论' }));
-  expect(composer.getByTitle(`待确认 · ${firstName}`)).toBeVisible();
+  expect(composer.getByText(`待确认 · ${firstName}`)).toBeVisible();
   const question = '周五之后交付会触发什么条件？';
   fireEvent.change(input, { target: { value: question } });
   fireEvent.click(composer.getByRole('button', { name: '仅发送问题' }));
@@ -187,6 +207,7 @@ it('sends questions read-only and applies an explicit natural-language correctio
 it('isolates unsent corrections when switching assumptions and restores the original on return', async () => {
   const { requests, card, composer, input, selection, revision } =
     await setup();
+  await selectReviewItem(firstName);
   fireEvent.click(
     (await card(firstName)).getByRole('button', { name: '继续讨论' }),
   );
@@ -226,6 +247,7 @@ it('isolates unsent corrections when switching assumptions and restores the orig
 
 it('defers an item without removing its release block or making a model edit', async () => {
   const { api, card, requests } = await setup();
+  await selectReviewItem(firstName);
   fireEvent.click(
     (await card(firstName)).getByRole('button', { name: '稍后处理' }),
   );
@@ -366,10 +388,8 @@ it.each(['W', 'R'] as const)(
     fireEvent.click(derive);
     if (mode === 'W') {
       expect(input).toHaveValue(original);
-      expect(composer.getByRole('radio', { name: '仅讨论' })).toHaveAttribute(
-        'aria-checked',
-        'true',
-      );
+      expect(composer.getByText('仅讨论，不修改模型')).toBeVisible();
+      expect(composer.queryByRole('radio', { name: '编辑模型' })).toBeNull();
       fireEvent.click(composer.getByRole('button', { name: '保留原文' }));
       expect(composer.queryByRole('button', { name: '退出审阅' })).toBeNull();
       expect(input).toHaveValue(original);
@@ -514,12 +534,24 @@ it('keeps manual inbox and dispute review available without offering unavailable
   expect(inbox.getByRole('button', { name: '完整清单' })).toBeEnabled();
   expect(inbox.queryByRole('button', { name: /和 AI 审阅|向 AI/ })).toBeNull();
   expect(inbox.getByRole('button', { name: '配置 AI' })).toBeEnabled();
+  await selectReviewItem('付款确认');
   const gap = within(await screen.findByRole('article', { name: '付款确认' }));
   expect(gap.getByRole('button', { name: '归档凭证' })).toBeEnabled();
   expect(gap.queryByText('补充凭证')).toBeNull();
   expect(gap.queryByText('授权 AI 补证')).toBeNull();
   expect(gap.queryByText('和 AI 核对')).toBeNull();
   expect(gap.getByRole('button', { name: '配置 AI' })).toBeEnabled();
+  await selectStoryTool('修改意见');
+  const comments = within(
+    await screen.findByRole('dialog', { name: '修改意见' }),
+  );
+  expect(
+    await comments.findByRole('button', { name: '添加修改意见' }),
+  ).toBeEnabled();
+  expect(
+    comments.queryByRole('button', { name: '生成 AI 修订草稿' }),
+  ).toBeNull();
+  fireEvent.click(comments.getByRole('button', { name: '关闭' }));
   const dispute = within(
     await screen.findByRole('article', { name: '交付记录' }),
   );
@@ -537,6 +569,7 @@ it('supplements only the selected gap and keeps the supplied facts on failure', 
   const model = disputeFixture();
   const { card, requests, revision, selection, finish, composer, input } =
     await setup(model);
+  await selectReviewItem('付款确认');
   const dispute = await card('付款确认');
   fireEvent.click(dispute.getByText('补充凭证'));
   const facts = '签收人王女士，核验归档回单 874。';
@@ -602,6 +635,7 @@ it.each([false, true])(
     const step = story.steps[0]!;
     const { api, requests, card, composer, input, publish } =
       await setup(model);
+    await selectReviewItem(firstName);
     fireEvent.click(
       (await card(firstName)).getByRole('button', { name: '继续讨论' }),
     );
@@ -704,9 +738,11 @@ it('keeps submitted opinions without a commit receipt, then removes only the com
     createReadyChainStoryFixture(),
   );
   const opinion = '交付日期按签字后的第二个工作日计算。';
-  fireEvent.click(await screen.findByRole('button', { name: '添加修改意见' }));
+  await selectStoryTool('修改意见');
+  const list = within(await screen.findByRole('dialog', { name: '修改意见' }));
+  fireEvent.click(await list.findByRole('button', { name: '添加修改意见' }));
   const reading = within(screen.getByRole('region', { name: '业务故事' }));
-  fireEvent.change(reading.getByRole('textbox'), {
+  fireEvent.change(await reading.findByRole('textbox'), {
     target: { value: opinion },
   });
   fireEvent.click(reading.getByRole('button', { name: '保存修改意见' }));
@@ -763,6 +799,7 @@ it('keeps submitted opinions without a commit receipt, then removes only the com
 
 it('retries a failed review question under its original read-only target', async () => {
   const { requests, card, composer, input, publish } = await setup();
+  await selectReviewItem(firstName);
   fireEvent.click(
     (await card(firstName)).getByRole('button', { name: '继续讨论' }),
   );
@@ -876,9 +913,8 @@ it('starts a new task with only the EML text after a new conversation and remove
 it('does not restore a pending EML approval on returning to its step', async () => {
   const { api, requests, composer, publish, revision } = await setup();
   const decide = vi.spyOn(api.projects, 'decideModeling');
+  await selectStep(2);
   fireEvent.click(await composer.findByRole('radio', { name: '编辑模型' }));
-  fireEvent.click(await screen.findByRole('button', { name: '下一步' }));
-  const reading = within(screen.getByRole('region', { name: '业务故事' }));
   fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
     key: 'Enter',
   });
@@ -909,8 +945,8 @@ it('does not restore a pending EML approval on returning to its step', async () 
   ]);
   const approve = { name: '批准本次修改' };
   expect(await composer.findByRole('button', approve)).toBeEnabled();
-  fireEvent.click(reading.getByRole('button', { name: '上一步' }));
-  fireEvent.click(reading.getByRole('button', { name: '下一步' }));
+  await selectStep(1);
+  await selectStep(2);
   expect(composer.getByRole('button', approve)).toBeDisabled();
   expect(composer.getByRole('button', { name: '拒绝本次修改' })).toBeEnabled();
   expect(composer.getByText(/拒绝本次修改，再重新预检/)).toBeVisible();
@@ -919,6 +955,7 @@ it('does not restore a pending EML approval on returning to its step', async () 
 
 it('keeps an approval actionable after collapsing and reopening the conversation', async () => {
   const { api, requests, card, composer, revision, publish } = await setup();
+  await selectReviewItem(firstName);
   const decide = vi
     .spyOn(api.projects, 'decideModeling')
     .mockResolvedValue(undefined as never);
@@ -965,6 +1002,7 @@ it('keeps an approval actionable after collapsing and reopening the conversation
 
 it('undoes a saved review in the checkpoint owner even after moving to another story step', async () => {
   const { requests, card, composer, publish, revision } = await setup();
+  await selectReviewItem(firstName);
   fireEvent.click(
     (await card(firstName)).getByRole('button', {
       name: `采用「${alternative}」`,
@@ -988,8 +1026,7 @@ it('undoes a saved review in the checkpoint owner even after moving to another s
       verified: false,
     },
   ]);
-  const reading = within(screen.getByRole('region', { name: '业务故事' }));
-  fireEvent.click(reading.getByRole('button', { name: '下一步' }));
+  await selectStep(2);
   fireEvent.click(
     await composer.findByRole('button', { name: '撤销本次修改' }),
   );

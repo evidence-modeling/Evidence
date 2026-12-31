@@ -1,6 +1,5 @@
-import type { ComponentProps } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { shortcutLabel } from '@evidence/desktop-ui-kit';
-import type { StoryToolsMenu } from '@evidence/desktop-feature-story';
 import {
   commandDefinitions,
   type CommandId,
@@ -12,8 +11,20 @@ type StoryToolId = {
     ? Id
     : never;
 }[CommandId];
-type StoryToolGroups = ComponentProps<typeof StoryToolsMenu>['groups'];
-type StoryToolAction = StoryToolGroups[number]['actions'][number];
+interface StoryToolAction {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  hint?: string;
+  shortcut?: string;
+  unavailable?: string;
+  run: () => void;
+}
+type StoryToolGroups = readonly {
+  id: string;
+  label: string;
+  actions: readonly StoryToolAction[];
+}[];
 
 const debugReasons = {
   ready: undefined,

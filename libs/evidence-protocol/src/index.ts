@@ -29,7 +29,7 @@ export {
   type SaveBusinessCounterexample,
 } from './storyCounterexamples.js';
 
-export const VERSION = { major: 5, minor: 0 } as const;
+export const VERSION = { major: 6, minor: 0 } as const;
 export const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 export const MAX_HEADER_BYTES = 1024;
 export const HANDSHAKE_TIMEOUT_MS = 5000;
@@ -53,6 +53,12 @@ const query = {
   asOf: z.iso.datetime().optional(),
 };
 const flow = { ...query, flowId: id };
+const occurrenceRef = z
+  .string()
+  .min(1)
+  .max(2048)
+  .refine((value) => value === value.trim());
+const omittedSteps = z.array(occurrenceRef).min(1).max(32).optional();
 const empty = z.strictObject({});
 const task = { ...session, taskId: id };
 const workbenchClient = { ...session, clientId: z.uuid() };
@@ -185,13 +191,19 @@ export const parameters = {
     deleteJourneys: z.boolean().optional(),
     cascade: z.boolean().optional(),
   }),
-  'story.step': z.strictObject({ ...flow, stepRef: id }),
+  'story.step': z.strictObject({ ...flow, stepRef: occurrenceRef }),
   'story.read': z.strictObject({ ...session, revision: counter, flowId: id }),
+  'story.verify': z.strictObject({
+    ...flow,
+    through: occurrenceRef.optional(),
+    omit: omittedSteps,
+  }),
   'story.simulate': z.strictObject({ ...flow, changes: jsonObject }),
   'story.counterexamples': z.strictObject(query),
   'story.saveCounterexample': z.strictObject({
     ...flow,
-    stepRef: id,
+    stepRef: occurrenceRef,
+    omit: omittedSteps,
     triggerId: id,
     name: businessCounterexampleName,
     expected: businessExpectationSchema,

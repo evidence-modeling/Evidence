@@ -60,6 +60,7 @@ export const capabilities: Method[] = [
   'story.deleteImpact',
   'story.step',
   'story.read',
+  'story.verify',
   'story.simulate',
   'story.counterexamples',
   'story.saveCounterexample',

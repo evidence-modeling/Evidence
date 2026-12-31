@@ -26,10 +26,7 @@ import { searchStories, type StorySearchResult } from '../../model/storySearch';
 import { headingClass } from './flowNavigatorRailStyles';
 
 const filters = {
-  all: '全部类型',
-  business: '业务故事',
-  domain: '领域故事',
-  fulfillment: '履约故事',
+  all: '全部故事',
   breach: STORY_ROLE_BADGES.breach.label,
 } as const;
 type Filter = keyof typeof filters;
@@ -112,7 +109,10 @@ export function useFlowNavigatorSearch({
   const openResult = (result: StorySearchResult) => {
     setActiveResultId(result.id);
     const opened = onOpenSearchResult?.(result);
-    if (!engineering && opened) changeQuery('');
+    if (opened && result.destination.kind === 'source') {
+      changeQuery('');
+      setOnlyUnready(false);
+    }
   };
   useLayoutEffect(() => {
     if (!activeResult) return;
@@ -274,7 +274,7 @@ export function FlowNavigatorSearchControls({
       {engineering && filtersOpen && (
         <div id={filtersId} className="grid min-w-0 grid-cols-2 gap-2">
           <SelectField
-            aria-label="流程类型"
+            aria-label="故事范围"
             value={filter}
             size="sm"
             className="h-[30px] border-border"
@@ -314,11 +314,7 @@ export function FlowNavigatorSearchResults({
   engineering,
 }: SearchResults & { hasFlows: boolean; engineering: boolean }) {
   return (
-    <div
-      id={resultsId}
-      role="group"
-      aria-label={engineering ? '流程搜索结果' : '故事搜索结果'}
-    >
+    <div id={resultsId} role="group" aria-label="故事搜索结果">
       {updating && (
         <p role="status" className={headingClass}>
           {engineering ? '正在更新字段与路由索引' : '正在更新搜索结果'}
@@ -365,13 +361,7 @@ export function FlowNavigatorSearchResults({
       {!resultGroups.size && (
         <Empty>
           <EmptyTitle role={updating ? undefined : 'status'}>
-            {hasFlows
-              ? engineering
-                ? '没有匹配的业务流'
-                : '没有匹配的业务故事'
-              : engineering
-                ? '暂无业务流'
-                : '暂无业务故事'}
+            {hasFlows ? '没有匹配的故事' : '暂无故事'}
           </EmptyTitle>
         </Empty>
       )}

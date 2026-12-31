@@ -23,7 +23,7 @@ import type {
 
 type Chat = Pick<
   ModelingConversationState,
-  'locate' | 'begin' | 'task' | 'mode' | 'sameSelection' | 'unavailable'
+  'locate' | 'begin' | 'task' | 'unavailable'
 > & {
   scope: Pick<
     ModelingConversationState['scope'],
@@ -62,7 +62,7 @@ const fieldText: Record<string, string> = {
   title: '标题',
   asOf: '业务时点',
   steps: '步骤',
-  scenes: '业务故事分幕',
+  scenes: '故事分幕',
   queries: '查询操作',
   operation: '操作',
   sequence: '步骤顺序',
@@ -90,7 +90,7 @@ const refText: Partial<Record<ModelingRef['kind'], string>> = {
   role: '角色',
   rule: '规则',
   story: '故事',
-  journey: '业务故事',
+  journey: '故事',
   step: '步骤',
   example: '案例',
   assumption: '假设',
@@ -654,15 +654,13 @@ function replayNotRun(rehearsal: Replay) {
 function Rehearsal({
   chat,
   rehearsal,
-  canExit,
   saved = false,
 }: {
   chat: Chat;
   rehearsal: Replay;
-  canExit: boolean;
   saved?: boolean;
 }) {
-  const { scope, begin, unavailable, sameSelection } = chat;
+  const { scope } = chat;
   const notRun = replayNotRun(rehearsal);
   if (notRun)
     return (
@@ -846,18 +844,6 @@ function Rehearsal({
           </Disclosure>
         )}
       </Disclosure>
-      {canExit && whatIf && rehearsal.taskId === chat.task?.id && (
-        <div>
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={unavailable || !sameSelection}
-            onClick={() => begin({ kind: 'replay' })}
-          >
-            退出推演，查看正式模型
-          </Button>
-        </div>
-      )}
     </section>
   );
 }
@@ -866,13 +852,11 @@ function Saved({
   chat,
   receipt,
   canUndo,
-  newestReplay,
   latest,
 }: {
   chat: Chat;
   receipt: Extract<ModelingReceipt, { kind: 'save' }>;
   canUndo: boolean;
-  newestReplay: Replay | undefined;
   latest: boolean;
 }) {
   const { commit, preview, replays, sources } = receipt;
@@ -894,12 +878,9 @@ function Saved({
   const undoable = canUndo && !stale && checkpoint.kind === 'checkpoint';
   const failedCheck = commit.checks.some(({ passed }) => !passed);
   const stepAttribute = stale ? undefined : scope.stepAttribute;
-  const { businessStories, domainStories, fulfillmentStories, operations } =
-    commit.storyChanges ?? {};
+  const { stories, operations } = commit.storyChanges ?? {};
   const storySummary = [
-    businessStories && `${businessStories} 个业务故事`,
-    domainStories && `${domainStories} 个领域故事`,
-    fulfillmentStories && `${fulfillmentStories} 个履约故事`,
+    stories && `${stories} 个故事`,
     operations && `${operations} 个操作`,
   ]
     .filter(Boolean)
@@ -1032,7 +1013,6 @@ function Saved({
           key={rehearsal.sequence}
           chat={chat}
           rehearsal={rehearsal}
-          canExit={latest && rehearsal === newestReplay}
           saved
         />
       ))}
@@ -1050,7 +1030,6 @@ export function ModelingEvidence({
   receipt,
 }: EvidenceProps) {
   const { task } = chat;
-  const newestReplay = turn.rehearsals.at(-1);
   switch (receipt.kind) {
     case 'precheck':
       return (
@@ -1072,18 +1051,13 @@ export function ModelingEvidence({
             receipt.commit.taskId === task.id &&
             task.mode === 'W'
           }
-          newestReplay={newestReplay}
           latest={latest}
         />
       );
     case 'replay':
       return (
         <div className="rounded-lg border border-border px-3 py-2">
-          <Rehearsal
-            chat={chat}
-            rehearsal={receipt.rehearsal}
-            canExit={latest && receipt.rehearsal === newestReplay}
-          />
+          <Rehearsal chat={chat} rehearsal={receipt.rehearsal} />
         </div>
       );
     case 'sources':

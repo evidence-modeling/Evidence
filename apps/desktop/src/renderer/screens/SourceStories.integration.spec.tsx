@@ -11,7 +11,6 @@ import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { previewDelivery } from '@evidence/runtime';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import {
-  expandNavigatorGroup,
   readyProject,
   showEngineering,
   showBusiness,
@@ -105,19 +104,13 @@ describe('source story reading', () => {
   it('groups related resources without exposing system titles and keeps a repeated scene distinct in read-only discussion', async () => {
     const { api, requests } = project();
     const rail = within(
-      await screen.findByRole('navigation', { name: '业务故事' }),
+      await screen.findByRole('navigation', { name: '故事导航' }),
     );
-    const acts = within(rail.getByRole('list', { name: '故事分幕' }));
-    expect(
-      acts
-        .getAllByRole('button')
-        .map((item) => item.getAttribute('aria-label')),
-    ).toEqual(['01 第一次订购', '02 追加订购']);
-    expect(rail.queryByText('采购履约流')).toBeNull();
-    expect(rail.queryByText('检索出版方')).toBeNull();
-    const reading = within(
-      screen.getByRole('region', { name: '业务故事复述' }),
-    );
+    const acts = within(rail.getByRole('list', { name: '故事步骤' }));
+    expect(acts.getAllByRole('button')).toHaveLength(7);
+    expect(rail.getByRole('button', { name: '采购履约流' })).toBeVisible();
+    expect(rail.getByRole('button', { name: '检索出版方' })).toBeVisible();
+    const reading = within(screen.getByRole('region', { name: '故事时间线' }));
     const [first, again] = reading.getAllByRole('button', {
       name: /签署采购协议/,
     });
@@ -134,7 +127,7 @@ describe('source story reading', () => {
     fireEvent.click(confirmed!);
     expect(reading.queryByText('故事已结束')).toBeNull();
     fireEvent.click(again!);
-    expect(acts.getByRole('button', { name: /追加订购/ })).toHaveAttribute(
+    expect(acts.getAllByRole('button')[4]).toHaveAttribute(
       'aria-current',
       'step',
     );
@@ -174,7 +167,7 @@ describe('source story reading', () => {
   it('follows only the signed agreement for the repeated request in business view', async () => {
     const { api, requests } = project();
     const reading = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
     const [, request] = reading.getAllByRole('button', {
       name: /发起交付请求/,
@@ -276,9 +269,11 @@ describe('source story reading', () => {
   it('discusses the verified dictionary field without sending the previous flow selection', async () => {
     const { api, requests } = project();
     const reading = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
-    fireEvent.click(screen.getByRole('button', { name: /02 追加订购/ }));
+    fireEvent.click(
+      reading.getAllByRole('button', { name: /签署采购协议/ })[1]!,
+    );
     fireEvent.click(reading.getByRole('button', { name: /^签署时间/ }));
     fireEvent.click(reading.getByRole('button', { name: '概念词典' }));
     const glossary = within(
@@ -309,7 +304,7 @@ describe('source story reading', () => {
   it('uses the current graph sentence for discussion without granting an edit', async () => {
     const { requests } = project();
     const reading = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
     fireEvent.click(
       reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
@@ -339,7 +334,7 @@ describe('source story reading', () => {
   it('does not reuse a source field or graph step when moving to prose', async () => {
     const { requests } = project();
     const reading = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
     fireEvent.click(
       reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
@@ -386,50 +381,41 @@ describe('source story reading', () => {
     expect(requests.starts[0]?.selection?.stepRef).toBeUndefined();
   });
 
-  it.each(['回放当前选区', '假设推演'])(
-    'limits %s to the second occurrence through the selected sentence, read-only',
-    async (name) => {
-      const { api, requests } = project();
-      const reading = within(
-        await screen.findByRole('region', { name: '业务故事复述' }),
-      );
-      const [, again] = reading.getAllByRole('button', {
-        name: /签署采购协议/,
-      });
-      fireEvent.click(again!);
-      fireEvent.click(reading.getByText('故事操作', { selector: 'summary' }));
-      fireEvent.click(reading.getByRole('button', { name }));
-      if (name === '假设推演') {
-        const tool = within(await screen.findByRole('region', { name }));
-        expect(tool.getAllByRole('checkbox')).toHaveLength(4);
-        fireEvent.click(tool.getByRole('checkbox', { name: '5. 采购协议' }));
-        fireEvent.click(tool.getByRole('button', { name: '进行假设推演' }));
-      }
-      await waitFor(() =>
-        expect(requests.starts[0]).toMatchObject({
-          mode: 'R',
-          selection: { flowId: 'order', stepRef: 'again#step-1' },
-          action:
-            name === '假设推演'
-              ? { kind: 'what_if', omit: ['again#step-1'] }
-              : { kind: 'replay' },
-        }),
-      );
-      expect(api.calls.persistence).toHaveLength(0);
-    },
-  );
+  it('runs the selected occurrence once across both lenses and verifies the whole story separately', async () => {
+    const { api, requests } = project();
+    const verify = vi.spyOn(api.story, 'verify');
+    const reading = within(
+      await screen.findByRole('region', { name: '故事时间线' }),
+    );
+    const [, again] = reading.getAllByRole('button', { name: /签署采购协议/ });
+    fireEvent.click(again!);
+    fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
+    expect(
+      await reading.findByRole('region', { name: '本步验证' }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(verify).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: 'order', through: 'again#step-1' }),
+      ),
+    );
+    await showEngineering();
+    expect(again).toHaveAttribute('aria-current', 'step');
+    expect(verify).toHaveBeenCalledOnce();
+    fireEvent.click(reading.getByRole('button', { name: '验证流程' }));
+    await waitFor(() => expect(verify).toHaveBeenCalledTimes(2));
+    expect(verify.mock.calls[1]![0].through).toBeUndefined();
+    expect(await reading.findByText(/已执行 .*7 步/)).toBeVisible();
+    expect(requests.starts).toHaveLength(0);
+    expect(api.calls.persistence).toHaveLength(0);
+  });
   it('keeps narrative prose readable without enabling replay, simulation or acceptance', async () => {
     const { api, requests } = project();
     fireEvent.click(await screen.findByRole('button', { name: '先商量一下' }));
-    const reading = within(
-      screen.getByRole('region', { name: '业务故事复述' }),
-    );
+    const reading = within(screen.getByRole('region', { name: '故事时间线' }));
     expect(reading.getByText('我们还没有决定购买数量。')).toBeVisible();
-    fireEvent.click(reading.getByText('故事操作', { selector: 'summary' }));
-    expect(
-      reading.getByRole('button', { name: '回放当前选区' }),
-    ).toBeDisabled();
-    expect(reading.getByRole('button', { name: '假设推演' })).toBeDisabled();
+    expect(reading.queryByRole('button', { name: '查看依据' })).toBeNull();
+    fireEvent.click(reading.getByRole('button', { name: '验证流程' }));
+    expect(await reading.findByText(/故事只有叙述/)).toBeVisible();
     await showEngineering();
     expect(screen.queryByRole('button', { name: '查看验收' })).toBeNull();
     expect(screen.getByText('这句是叙述，没有对应操作。')).toBeVisible();
@@ -501,7 +487,7 @@ describe('source story reading', () => {
     readyProject(doc);
     render(<EditorScreen rootPath="/models/catalog" />);
     const reading = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
     expect(reading.queryByText('entitlement.id == actor')).toBeNull();
     fireEvent.click(reading.getByRole('button', { name: /试读正文/ }));
@@ -516,9 +502,10 @@ describe('source story reading', () => {
     ).toHaveAttribute('data-story-step-key', 'repeat#new');
     await showEngineering();
     const engineering = within(
-      screen.getByRole('region', { name: '业务故事复述' }),
+      screen.getByRole('region', { name: '故事时间线' }),
     );
     fireEvent.click(engineering.getByRole('button', { name: /试读正文/ }));
+    fireEvent.click(engineering.getByRole('button', { name: '查看依据' }));
     const details = within(
       engineering.getByRole('region', { name: '操作依据' }),
     );
@@ -530,53 +517,34 @@ describe('source story reading', () => {
     expect(engineering.getByText('repeat#new')).toBeVisible();
   });
 
-  it('keeps the business stories visible while engineering groups open independently', async () => {
+  it('keeps one authored catalog across lenses', async () => {
     project();
-    const business = within(
-      await screen.findByRole('navigation', { name: '业务故事' }),
+    const nav = within(
+      await screen.findByRole('navigation', { name: '故事导航' }),
     );
-    expect(business.queryByRole('button', { name: '筛选故事' })).toBeNull();
-    const groups = [
-      ['领域故事', '检索出版方'],
-      ['履约故事', '采购履约流'],
-      ['支撑域', '目录'],
-    ] as const;
-    const groupName = /^(领域故事|履约故事|支撑域) \d+$/;
-    expect(business.queryByRole('button', { name: groupName })).toBeNull();
-
+    for (const title of ['采购图书', '检索出版方', '采购履约流', '先商量一下'])
+      expect(nav.getByRole('button', { name: title })).toBeVisible();
     await showEngineering();
-    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
-    expect(rail.getByRole('button', { name: '采购图书' })).toBeVisible();
-    expect(
-      rail.getAllByRole('button', { name: groupName, expanded: false }),
-    ).toHaveLength(groups.length);
-    for (const [group, story] of groups) {
-      const name = new RegExp(`^${group} \\d+$`);
-      expect(rail.queryByRole('button', { name: story })).toBeNull();
-      expandNavigatorGroup(group);
-      expect(rail.getByRole('button', { name, expanded: true })).toBeVisible();
-      const section = within(rail.getByRole('region', { name: group }));
-      expect(section.getByRole('button', { name: story })).toBeVisible();
-    }
-    expect(rail.getByRole('button', { name: '采购图书' })).toBeVisible();
+    expect(nav.getByRole('button', { name: '采购图书' })).toBeVisible();
+    expect(nav.queryByText(/^(领域故事|履约故事|业务故事)$/)).toBeNull();
   });
-
   it('opens fulfillment steps in place and allows the default card to collapse', async () => {
     project();
-    await screen.findByRole('navigation', { name: '业务故事' });
+    await screen.findByRole('navigation', { name: '故事导航' });
     await showEngineering();
-    expandNavigatorGroup('履约故事');
-    const rail = within(
-      await screen.findByRole('region', { name: '履约故事' }),
-    );
+    const rail = within(await screen.findByRole('region', { name: '故事' }));
     fireEvent.click(rail.getByRole('button', { name: '采购履约流' }));
     const timeline = within(
-      await screen.findByRole('region', { name: '履约故事详情' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
     const first = timeline.getByRole('button', {
       name: /签署采购协议/,
       expanded: true,
     });
+    fireEvent.click(first);
+    expect(rail.getByRole('button', { current: 'step' })).toHaveAccessibleName(
+      /01 签署/,
+    );
     fireEvent.click(first);
     expect(first).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(rail.getByRole('button', { name: /^02 / }));
@@ -593,7 +561,7 @@ describe('source story reading', () => {
     expect(timeline.queryByRole('button', { name: '详细过程' })).toBeNull();
   });
 
-  it('uses the activated domain binding and drops the technical selection on return to business', async () => {
+  it('uses the activated domain binding and retains the selected operation on return to business', async () => {
     const doc = createCatalogModel();
     const api = readyProject(doc);
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
@@ -607,26 +575,22 @@ describe('source story reading', () => {
     );
     render(<EditorScreen rootPath="/models/catalog" />);
     await showEngineering();
-    expandNavigatorGroup('领域故事');
-    const systems = within(
-      await screen.findByRole('region', { name: '领域故事' }),
-    );
+    const systems = within(await screen.findByRole('region', { name: '故事' }));
     fireEvent.click(systems.getByRole('button', { name: '出版' }));
     const reading = within(
-      await screen.findByRole('region', { name: '领域故事详情' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
     const [create] = await reading.findAllByRole('button', { name: /POST \// });
     expect(create).toHaveAttribute('aria-expanded', 'true');
     expect(reading.getByText('publish#new')).toBeVisible();
+    fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
     expect(reading.getByText('明确需求')).toBeVisible();
     showBusiness();
     expect(
-      await screen.findByRole('heading', { name: '还没有业务故事' }),
+      reading.getByRole('heading', { name: '出版', level: 1 }),
     ).toBeVisible();
-    expect(screen.queryByRole('region', { name: '领域故事详情' })).toBeNull();
-    expect(
-      screen.getByRole('region', { name: 'AI 指令' }),
-    ).not.toHaveTextContent('出版');
+    expect(create).toHaveAttribute('aria-current', 'step');
+    expect(reading.queryByText('明确需求')).toBeNull();
     expect(api.calls.persistence).toHaveLength(0);
   });
 });

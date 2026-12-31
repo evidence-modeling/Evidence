@@ -638,9 +638,24 @@
                               },
                               "values": {
                                 "type": "object"
+                              },
+                              "text": {
+                                "type": "string",
+                                "pattern": "\\S"
                               }
                             },
                             "additionalProperties": false
+                          }
+                        },
+                        "narratives": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "pattern": "\\S"
                           }
                         }
                       },

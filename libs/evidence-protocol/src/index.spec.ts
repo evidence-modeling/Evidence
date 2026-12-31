@@ -13,13 +13,13 @@ const request = {
   jsonrpc: '2.0',
   id: 0,
   method: 'initialize',
-  params: { version: { major: 5, minor: 0 }, buildId: 'demo' },
+  params: { version: { major: 6, minor: 0 }, buildId: 'demo' },
 };
 const response = {
   jsonrpc: '2.0',
   id: 0,
   result: {
-    version: { major: 5, minor: 0 },
+    version: { major: 6, minor: 0 },
     buildId: 'demo',
     capabilities: ['shutdown'],
     maxFrameBytes: MAX_FRAME_BYTES,

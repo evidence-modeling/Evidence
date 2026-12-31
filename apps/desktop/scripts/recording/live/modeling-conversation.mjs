@@ -9,8 +9,10 @@ import {
   withDesktop,
   enterEngineering,
   enterBusiness,
-  expandNavigatorGroup,
-  openFulfillmentNavigation,
+  selectStoryTitle,
+  storyTitles,
+  storyTimeline,
+  verifyStory,
 } from '../runtime/desktop.mjs';
 import { checkEncoder, encode } from '../runtime/media.mjs';
 import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
@@ -39,9 +41,9 @@ const partyLabel = '青禾物流';
 const domainLabel = '样本检测';
 const labLabel = '山岚检测中心';
 const scenarios = {
-  xiqiao: '从空白工程讲述溪桥课堂，核对故事原件、回放和交付',
+  xiqiao: '从空白工程讲述溪桥课堂，核对故事原件、流程验证和交付',
   blank:
-    '从仅有 model.json 的空白工程建立观测设备租赁模型，重新打开并回放签约故事',
+    '从仅有 model.json 的空白工程建立观测设备租赁模型，重新打开并验证签约流程',
   'new-domain': '新增独立领域和主体，核对保存回执和磁盘原件',
   choices: '核对业务选项只填入输入框，编辑后不自动发送',
   renovation: '在装修工程中核对当前原件的施工范围以及模型自定义字段名',
@@ -50,8 +52,8 @@ const scenarios = {
   'same-selection-total': '在第 2 步查数量、单价，再原选区追问总价',
   'quantity-proposal': '核对仅改数量的预检、审批边界和未写入状态',
   'party-proposal': '核对新增独立主体的预检、审批边界和未写入状态',
-  'edit-replay': '只将第 2 步数量从 10 改成 12；验证保存及正式全流程回放',
-  'updated-total': '独立完成改量、保存和回放，再追问当前总额',
+  'edit-replay': '只将第 2 步数量从 10 改成 12；核对保存后验证完整流程',
+  'updated-total': '独立完成改量、保存和流程验证，再追问当前总额',
   'add-party': '新增独立业务主体青禾物流；验证现有故事及其他模型对象不变',
   clarify: '给出缺少字段和值的修改指令；必须追问，不得保存',
 };
@@ -403,18 +405,16 @@ async function watch(page, report) {
     } else return;
     wake?.();
   });
-  const subscribe = () =>
-    page.evaluate(() => {
-      window.__evidenceRecordingUnsubscribe =
-        window.evidenceAPI.projects.onRuntimeEvent((raw) => {
-          // Streaming drafts aren't terminal evidence. Never send their text over CDP.
-          const kind = raw.type === 'modeling' && raw.data?.event?.kind;
-          if (kind === 'assistant.draft') return;
-          if (kind || raw.type === 'disconnected' || raw.type === 'failed')
-            void window.__evidenceRecordingEvent(raw).catch(() => undefined);
-        });
-    });
-  await subscribe();
+  await page.evaluate(() => {
+    window.__evidenceRecordingUnsubscribe =
+      window.evidenceAPI.projects.onRuntimeEvent((raw) => {
+        // Streaming drafts aren't terminal evidence. Never send their text over CDP.
+        const kind = raw.type === 'modeling' && raw.data?.event?.kind;
+        if (kind === 'assistant.draft') return;
+        if (kind || raw.type === 'disconnected' || raw.type === 'failed')
+          void window.__evidenceRecordingEvent(raw).catch(() => undefined);
+      });
+  });
   function wait(index, predicate, timeout, signal, label, taskId) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
@@ -462,7 +462,6 @@ async function watch(page, report) {
   return {
     records,
     wait,
-    subscribe,
     turn: (event) => alias(turns, event.turnId),
     async stop() {
       if (!page.isClosed())
@@ -790,26 +789,25 @@ const fullReplay = (event) =>
   event.totalCount === 3;
 
 async function selectSavedStory(page, disk, classroom) {
-  if (classroom) {
-    const { story, operations } = xiqiao(disk);
-    await enterBusiness(page);
-    const nav = page.getByRole('region', { name: '业务故事导航' });
-    await button(nav, story.title).click();
-    const reading = page.getByRole('region', { name: '业务故事复述' });
-    await reading.locator('[data-story-timeline]').waitFor();
-    await enterEngineering(page);
-    return { id: story.id, steps: operations.length };
-  }
-  await enterEngineering(page);
-  const lease = [...disk.sources.values()].find(
-    (s) => s.title === '社团租用望远镜',
+  const trace = classroom ? xiqiao(disk) : undefined;
+  const story =
+    trace?.story ??
+    [...disk.sources.values()].find((s) => s.title === '社团租用望远镜');
+  await enterBusiness(page);
+  const timeline = await selectStoryTitle(page, story.title);
+  requireResult(
+    (await timeline.getAttribute('data-story-id')) === story.id,
+    '重开后选中的故事与原件不一致。',
   );
-  const nav = await expandNavigatorGroup(page, '履约故事');
-  await button(nav, lease.title).click();
-  const detail = page.getByRole('region', { name: '履约故事详情' });
-  await detail.getByRole('heading', { name: lease.title, level: 1 }).waitFor();
-  await detail.getByRole('button', { name: /签.*POST \// }).waitFor();
-  return { id: lease.id, steps: operationsOf(lease).length };
+  const steps = (trace?.operations ?? operationsOf(story)).length;
+  requireResult(
+    (await timeline.locator('[data-story-step]').count()) === steps,
+    '重开后故事操作与原件数量不一致。',
+  );
+  await enterEngineering(page);
+  if (!classroom)
+    await timeline.getByRole('button', { name: /签.*POST \// }).waitFor();
+  return { id: story.id, steps };
 }
 
 async function coldOpen(output, report, signal) {
@@ -897,13 +895,34 @@ async function perform({
   ].includes(config.scenario);
   const proposalOnly = config.scenario.endsWith('-proposal');
   report.stage = 'select';
-  if (defaultSelection) await enterEngineering(page);
-  else {
-    const flows = await openFulfillmentNavigation(page);
-    const step = flows
-      .getByRole('region', { name: '当前流程步骤', exact: true })
-      .getByRole('button', { name: /^货款支付申请/ });
-    await step.click();
+  await enterEngineering(page);
+  if (defaultSelection && !blank) {
+    const first = storyTimeline(page).locator(
+      '[data-story-step="1"][aria-current="step"]',
+    );
+    await first.waitFor();
+    if (!renovation)
+      requireResult(
+        (await first.getAttribute('data-story-step-key')) === `${flow}#signed`,
+        '默认展开的不是采购协议签署步骤。',
+      );
+    // An initially expanded receipt need not yet have keyboard or AI focus.
+    await storyTitles(page)
+      .getByRole('list', { name: '故事步骤' })
+      .getByRole('button', { name: /^01 / })
+      .click();
+  } else if (!defaultSelection) {
+    const payment = initial.sources.get(flow);
+    const timeline = await selectStoryTitle(page, payment.title);
+    await storyTitles(page)
+      .getByRole('list', { name: '故事步骤', exact: true })
+      .getByRole('button', { name: /^02 发起/ })
+      .click();
+    await timeline
+      .locator(
+        `[data-story-step-key="${requested}"][aria-current="step"] [aria-expanded="true"][data-story-step-toggle]`,
+      )
+      .waitFor();
   }
   const expand = button(region, '展开对话');
   if (await expand.isVisible()) await expand.click();
@@ -922,9 +941,23 @@ async function perform({
   await focus.waitFor();
   await screenshot('selection');
 
+  async function verifySavedFlow(id, steps) {
+    report.stage = 'verify-story';
+    const timeline = storyTimeline(page);
+    requireResult(
+      (await timeline.getAttribute('data-story-id')) === id,
+      '验证前故事选区已改变。',
+    );
+    await verifyStory(page, steps, config.timeout);
+    const after = await inspectDisk();
+    requireResult(after.digest === disk.digest, '验证流程不应改动磁盘模型。');
+    report.storyVerification = { steps, passed: true, digest: after.digest };
+    await screenshot('verified');
+  }
+
   async function turn(
     name,
-    { mode = 'R', expected, write, action, clarify = false, previous } = {},
+    { mode = 'R', expected, write, clarify = false, previous } = {},
   ) {
     report.stage = name;
     const receipt = { name, mode };
@@ -943,16 +976,13 @@ async function perform({
       });
       if ((await radio.getAttribute('aria-checked')) !== 'true')
         await radio.click();
-      if (action) await action();
-      else {
-        await region
-          .getByRole('textbox', { name: '业务场景', exact: true })
-          .fill(prompts[name]);
-        await delay(1100);
-        signal.throwIfAborted();
-        await button(region, '发送').click();
-        report.submittedPrompts++;
-      }
+      await region
+        .getByRole('textbox', { name: '业务场景', exact: true })
+        .fill(prompts[name]);
+      await delay(1100);
+      signal.throwIfAborted();
+      await button(region, '发送').click();
+      report.submittedPrompts++;
       started = await journal.wait(
         first,
         (e) => e.kind === 'task.started',
@@ -1106,7 +1136,7 @@ async function perform({
               !messages().some((e) => e.kind === 'model.committed'),
             '未批准的修改不应产生正式回执。',
           );
-          return { started, replay: false };
+          return { started };
         }
         requireResult(
           config.approve,
@@ -1501,7 +1531,7 @@ async function perform({
       receipt.disk.matches,
       write
         ? '磁盘差异不是预期的唯一保存结果。'
-        : '只读、回放或歧义场景改动了磁盘模型。',
+        : '只读、验证或歧义场景改动了磁盘模型。',
     );
     requireResult(
       write ? receipt.singleVerifiedCommit : receipt.noWrite,
@@ -1518,12 +1548,7 @@ async function perform({
         '未从对应步骤的当前原件得到正确答案。',
       );
     if (clarify) requireResult(receipt.askedForFacts, '未追问缺失业务事实。');
-    if (action)
-      requireResult(
-        finished.status === 'completed' && receipt.formalReplay,
-        '正式全流程回放未通过。',
-      );
-    return { started, replay: receipt.formalReplay };
+    return { started };
   }
 
   switch (config.scenario) {
@@ -1592,38 +1617,7 @@ async function perform({
       requireResult(report.reopened, '重新打开后模型或故事事实发生了变化。');
       const selected = await selectSavedStory(page, reopened, classroom);
       await screenshot('reopened');
-      report.stage = 'replay';
-      await enterEngineering(page);
-      await journal.subscribe();
-      const first = journal.records.length;
-      if (await expand.isVisible()) await expand.click();
-      await button(region, '工具').click();
-      // Selecting a source title selects its entire story, not a step prefix.
-      await page
-        .getByRole('menuitem', { name: '回放当前选区', exact: true })
-        .click();
-      const end = await journal.wait(
-        first,
-        (e) => e.kind === 'task.finished',
-        config.timeout,
-        signal,
-        'blank replay',
-      );
-      const turnEvents = journal.records
-        .slice(first)
-        .filter((e) => e.taskId === end.taskId && e.turnId === end.turnId);
-      const start = turnEvents.find((e) => e.kind === 'task.started');
-      const replay = turnEvents.find((e) => e.kind === 'rehearsal.finished');
-      report.reopenedReplay =
-        start?.selection?.flowId === selected.id &&
-        !start.selection.stepRef &&
-        end.status === 'completed' &&
-        end.verified &&
-        !end.saved &&
-        replay?.mode === 'replay' &&
-        replay.passed &&
-        replay.totalCount === selected.steps &&
-        replay.compiledCount === selected.steps;
+      await verifySavedFlow(selected.id, selected.steps);
       if (classroom) {
         report.stage = 'delivery';
         await page.keyboard.press('ControlOrMeta+E');
@@ -1638,19 +1632,9 @@ async function perform({
         await verifyPublication(workspace);
         report.delivery = await checkXiqiaoDelivery(workspace, disk);
       }
-      report.stage = 'replay';
-      requireResult(report.reopenedReplay, '重新打开后故事模型回放未通过。');
-      await thread
-        .getByRole('region', { name: '演练结果' })
-        .getByText(`模型回放通过 · ${selected.steps}/${selected.steps} 步`, {
-          exact: true,
-        })
-        .first()
-        .waitFor();
-      await screenshot('replayed');
       requireResult(
         report.turns.every((t) => t.status === 'completed' && t.answerVisible),
-        '模型已保存并回放，但建模回答未正常完成。',
+        '模型已保存并验证流程，但建模回答未正常完成。',
       );
       break;
     }
@@ -1677,15 +1661,7 @@ async function perform({
         expected: { total_amount: 500 },
         previous: started,
       });
-      await turn('replay', {
-        previous: started,
-        action: async () => {
-          await button(region, '工具').click();
-          await page
-            .getByRole('menuitem', { name: '回放全流程', exact: true })
-            .click();
-        },
-      });
+      await verifySavedFlow(flow, 3);
       break;
     }
     case 'quantity-proposal':
@@ -1693,20 +1669,11 @@ async function perform({
       break;
     case 'edit-replay':
     case 'updated-total': {
-      const { started, replay } = await turn('edit', {
+      const { started } = await turn('edit', {
         mode: 'W',
         write: 'quantity',
       });
-      if (!replay)
-        await turn('replay', {
-          mode: 'W',
-          action: async () => {
-            await button(region, '工具').click();
-            await page
-              .getByRole('menuitem', { name: '回放全流程', exact: true })
-              .click();
-          },
-        });
+      await verifySavedFlow(flow, 3);
       if (config.scenario === 'updated-total')
         await turn('updated', {
           mode: 'W',

@@ -1,6 +1,7 @@
 import type {
   WhatIfTrigger,
   WhatIfTriggerEvaluation,
+  StoryRehearsal,
 } from '@evidence/fulfillment';
 import type {
   BusinessStoryProjection,
@@ -20,6 +21,7 @@ import type { LiveDeliveryPreview } from './delivery.js';
 
 export type {
   BusinessCounterexample,
+  WhatIfTriggerEvaluation,
   BusinessExpectation,
   BusinessRegressionResult,
 };
@@ -57,6 +59,9 @@ export interface StoryStepInput extends StoryReadInput {
   readonly stepRef: string;
 }
 export interface EvidenceStoryApi {
+  verify(
+    input: StoryReadInput & { through?: string; omit?: string[] },
+  ): Promise<StoryRehearsal>;
   compare(
     input: StoryReadInput & { variantId?: string; checkpointId?: string },
   ): Promise<Comparison>;

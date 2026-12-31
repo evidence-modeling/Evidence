@@ -3,5 +3,5 @@ import { openCanvasFlowReview } from './editorScreenFixture';
 
 export async function openProcurementReview() {
   await openCanvasFlowReview();
-  return within(await screen.findByRole('region', { name: '业务故事复述' }));
+  return within(await screen.findByRole('region', { name: '故事时间线' }));
 }

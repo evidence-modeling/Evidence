@@ -30,10 +30,11 @@ import {
   checkBreakpoints,
   checkDraft,
   checkDirectOrder,
-  checkEmptyBusinessRail,
   checkTouchTargets,
   openChainCommand,
-  openFulfillmentNavigation,
+  selectStoryTitle,
+  storyNavigation,
+  storyTitles,
   resizeWorkbench,
   enterEngineering,
   enterBusiness,
@@ -388,13 +389,18 @@ async function checkAssumptionMotion(editor, context) {
         '0s',
       );
     }
-    if (reducedMotion === 'reduce') {
-      await review
-        .getByRole('button', { name: '故事工具', exact: true })
+    const viaInbox = reducedMotion === 'reduce';
+    if (viaInbox) {
+      await page.keyboard.press('ControlOrMeta+K');
+      const palette = page.getByRole('dialog', { name: '快速命令' });
+      await palette.getByRole('combobox').fill('审阅收件箱');
+      await palette
+        .getByRole('option', { name: /收件箱 · 待确认与待讨论/ })
         .click();
-      await page.getByRole('menuitem', { name: '审阅记录' }).click();
     } else await confirmed.click();
-    const records = page.getByRole('dialog', { name: '本故事审阅清单' });
+    const records = page.getByRole('dialog', {
+      name: viaInbox ? '审阅收件箱' : '本故事审阅清单',
+    });
     await records.getByRole('heading', { name: '审阅记录' }).waitFor();
     await records.getByRole('button', { name: '定位' }).click();
     const card = review.locator(
@@ -404,10 +410,8 @@ async function checkAssumptionMotion(editor, context) {
     await card.getByText(/已确认.*不计折扣/).waitFor();
     await card.getByRole('button', { name: '重新审阅' }).click();
     await enterEngineering(page);
-    await more.click();
     await pending.waitFor();
     await blockedDelivery.waitFor();
-    await page.keyboard.press('Escape');
   }
   // Reopening updates the inbox before the write finishes. The editor guards
   // beforeunload until the save status clears.
@@ -718,7 +722,11 @@ async function run() {
       .count(),
     0,
   );
-  const businessRail = await checkEmptyBusinessRail(editor);
+  const businessRail = storyNavigation(editor);
+  await storyTitles(editor)
+    .getByRole('region', { name: '自动推导流程' })
+    .getByRole('button', { pressed: true })
+    .waitFor();
   await businessRail
     .getByRole('button', { name: '待确认 0', exact: true, expanded: false })
     .waitFor();
@@ -1238,13 +1246,16 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
   );
 
   // Renderer and delivery waits are independent of the stdio session timeout.
-  const flows = await openFulfillmentNavigation(editor);
-  const story = flows.getByRole('treeitem', {
-    name: /^主线 · 签署采购协议 · /,
-  });
-  await story.click();
   await enterBusiness(editor);
-  const navigation = await checkEmptyBusinessRail(editor);
+  const navigation = storyNavigation(editor);
+  const story = storyTitles(editor).getByRole('button', {
+    name: '签署采购协议',
+    exact: true,
+  });
+  const timeline = await selectStoryTitle(editor, '签署采购协议');
+  await timeline
+    .locator(`[data-story-step-key="${storyId}#signed"][aria-current="step"]`)
+    .waitFor();
   checkpoint('editor synchronized the signing story');
   const inbox = editor.getByRole('dialog', { name: '审阅收件箱' });
   const openInbox = () =>
@@ -1362,7 +1373,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
 
   // Removing the last story retires published routes. The old synced manifest
   // must survive this blocked revision and cannot itself prove recovery.
-  await openFulfillmentNavigation(editor);
   await story.waitFor();
   const [removal] = await Promise.all([
     nextDelivery('blocked', saved.revision),
@@ -1382,7 +1392,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
     nextDelivery('synced', removal.revision),
     editor.keyboard.press('ControlOrMeta+Shift+Z'),
   ]);
-  await openFulfillmentNavigation(editor);
   await story.waitFor();
   checkpoint(
     'signing story redone and delivery synced at revision ' + restored.revision,

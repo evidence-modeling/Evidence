@@ -70,7 +70,7 @@ export async function showEngineering() {
   return screen.findByRole('radio', { name: '工程视角', checked: true });
 }
 
-export function expandNavigatorGroup(name: '领域故事' | '履约故事' | '支撑域') {
+export function expandNavigatorGroup(name: '支撑域' | '故事') {
   const toggle = screen.getByRole('button', {
     name: new RegExp(`^${name} \\d+$`),
   });
@@ -96,26 +96,25 @@ export async function readyEngineeringCanvas() {
 
 async function canvasFlow(name: RegExp) {
   await showEngineering();
-  if (!screen.queryByRole('complementary', { name: '业务流' }))
+  if (!screen.queryByRole('navigation', { name: '故事导航' }))
     chooseWorkbenchAction('展开流程导航');
-  const drawer = within(screen.getByRole('complementary', { name: '业务流' }));
-  expandNavigatorGroup('履约故事');
-  const graph = within(
-    await drawer.findByRole('region', { name: '履约详情导航' }),
+  const drawer = within(
+    await screen.findByRole('navigation', { name: '故事导航' }),
   );
-  return { drawer, row: await graph.findByRole('treeitem', { name }) };
+  return { drawer, row: await drawer.findByRole('button', { name }) };
 }
 
 export const selectCanvasFlow = async (name = /采购履约流/) => {
   const { drawer, row } = await canvasFlow(name);
-  if (row.getAttribute('aria-selected') !== 'true') fireEvent.click(row);
+  if (row.getAttribute('aria-expanded') !== 'true') fireEvent.click(row);
   return drawer;
 };
 
 export async function drillIntoCanvasFlow(name = /采购履约流/) {
-  // The initial highlight is not an explicit drill-down into the graph.
-  const { row } = await canvasFlow(name);
-  fireEvent.click(row);
+  const { row, drawer } = await canvasFlow(name);
+  if (row.getAttribute('aria-expanded') !== 'true') fireEvent.click(row);
+  const steps = within(await drawer.findByRole('list', { name: '故事步骤' }));
+  fireEvent.click(steps.getAllByRole('button')[0]!);
 }
 
 export async function openCanvasFlowReview(name?: RegExp) {
@@ -126,14 +125,7 @@ export async function openCanvasFlowReview(name?: RegExp) {
 // Requires a selected story. Use readyCanvas when testing an empty workbench.
 export async function showStoryDetails() {
   const region = await screen.findByRole('region', { name: '业务故事' });
-  const story = within(region);
-  if (region.closest('[data-workbench-lens="engineering"]')) return story;
-  const reading = within(
-    await story.findByRole('region', { name: '业务故事复述' }),
-  );
-  const endRetelling = reading.queryByRole('button', { name: '结束复述' });
-  if (endRetelling) fireEvent.click(endRetelling);
-  return story;
+  return within(region);
 }
 
 export const selectWorkbenchTab = (
@@ -143,12 +135,16 @@ export const selectWorkbenchTab = (
 };
 
 export async function selectStoryTool(name: string) {
-  const trigger = await screen.findByRole('button', {
-    name: '故事工具',
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  const dialog = within(
+    await screen.findByRole('dialog', { name: '快速命令' }),
+  );
+  fireEvent.change(dialog.getByLabelText('搜索命令或业务对象'), {
+    target: { value: name },
   });
-  fireEvent.keyDown(trigger, { key: 'Enter' });
-  const menu = await screen.findByRole('menu');
-  fireEvent.click(within(menu).getByRole('menuitem', { name }));
+  fireEvent.click(
+    await dialog.findByRole('option', { name: new RegExp(name) }),
+  );
 }
 
 export const openChainWorkbench = async () => {

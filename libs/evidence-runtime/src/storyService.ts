@@ -1,9 +1,13 @@
 import {
   createStoryIndex,
   previewJourneyStep,
+  storyScenarioStep,
   strictValidateDomainModel,
 } from '@evidence/model-core';
-import { buildDeterministicWhatIfTriggers } from '@evidence/fulfillment';
+import {
+  buildDeterministicWhatIfTriggers,
+  evaluateWhatIfTrigger,
+} from '@evidence/fulfillment';
 import { buildDelivery } from '@evidence/api';
 import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
@@ -65,17 +69,46 @@ export class StoryReader {
   readonly index;
   readonly read;
   readonly step;
+  readonly scenario;
 
   constructor(document: DomainModelDocument) {
     const index = createStoryIndex(document);
     this.index = index;
     this.read = recent(12, (flowId: string) => index.read(flowId));
-    this.step = recent(48, (flowId: string, stepRef: string) => {
+    const nested = storyScenarioStep(index.graph, index.flows);
+    const roots = new Set(index.flows.map(({ flowId }) => flowId));
+    this.scenario = recent(48, (flowId: string, stepRef: string) => {
+      if (!roots.has(flowId)) {
+        const target = nested(flowId, stepRef);
+        if (target) return target;
+      }
       const { flow, step } = index.step(flowId, stepRef);
+      return { flow, step, title: flow.flowTitle };
+    });
+    this.step = recent(48, (flowId: string, stepRef: string) => {
+      const { flow, step } = this.scenario(flowId, stepRef);
       return {
         preview: previewJourneyStep(document, flow, step, index.graph),
         triggers: buildDeterministicWhatIfTriggers(index.graph, flow, step),
       };
     });
+  }
+
+  simulate(flowId: string, stepRef: string, triggerId: string) {
+    const { flow, step } = this.scenario(flowId, stepRef);
+    const { triggers } = this.step(flowId, stepRef);
+    const trigger = triggers.find(({ id }) => id === triggerId);
+    if (!trigger) throw Error('TRIGGER_NOT_FOUND');
+    const evaluation = evaluateWhatIfTrigger(
+      this.index.graph,
+      flow,
+      step,
+      trigger,
+      { collectRuleErrors: true },
+    );
+    return {
+      triggers,
+      evaluation: { ...evaluation, observation: 'simulation' as const },
+    };
   }
 }

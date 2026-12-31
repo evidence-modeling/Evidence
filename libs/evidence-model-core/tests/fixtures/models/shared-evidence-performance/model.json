@@ -1,5 +1,6 @@
 {
   "type": "fm_model",
+  "storyFormat": 2,
   "id": "shared-evidence-performance",
   "name": "季度与年度共享收入凭证",
   "ruleLanguage": "CEL",

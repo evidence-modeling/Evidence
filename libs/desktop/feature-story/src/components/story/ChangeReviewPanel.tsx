@@ -55,7 +55,6 @@ interface ChangeReviewProps extends ChangeReviewSources {
   handle?: string;
   revision: number;
   document: DomainModelDocument;
-  onOpen: () => void;
 }
 
 const impactGroups = {
@@ -400,7 +399,7 @@ function ChangeReviewBody({
   handle,
   review,
   counterexamples,
-}: Omit<ChangeReviewProps, 'openingDocument' | 'checkpoints' | 'onOpen'> & {
+}: Omit<ChangeReviewProps, 'openingDocument' | 'checkpoints'> & {
   options: readonly ChangeReviewBaselineOption[];
 }) {
   const [selected, setSelected] = useState(options[0]!.key);
@@ -580,7 +579,6 @@ function ChangeReviewBody({
 }
 
 export function ChangeReviewPanel({
-  onOpen,
   openingDocument,
   checkpoints = emptyCheckpoints,
   ...source
@@ -591,13 +589,7 @@ export function ChangeReviewPanel({
     [open, openingDocument, checkpoints],
   );
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (next) onOpen();
-        setOpen(next);
-      }}
-    >
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button size="xs" variant="outline">
           <GitCompareArrows data-icon="inline-start" />

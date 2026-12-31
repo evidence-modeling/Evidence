@@ -2,7 +2,6 @@ import type { GlossaryOrigin } from './editor/useToolReturn';
 import { remoteProjection } from '../state/remoteProjection';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@evidence/model-session/view';
-import { isEvidenceEntity } from '@evidence/schema';
 import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
 import { WorkbenchSaveStatus } from '../components/WorkbenchSaveStatus';
 import { CommandPalette } from '../components/command/CommandPalette';
@@ -136,7 +135,6 @@ const EditorWorkspace = ({
   }>();
   const sources = useSourceStories(state, surfaces, sourceFilter);
   const source = sources.current;
-  const graphReading = !source && !sources.empty;
   const storyHandle =
     state.runtimeConnected && state.persistence.kind !== 'conflict'
       ? state.persistenceId
@@ -154,6 +152,7 @@ const EditorWorkspace = ({
     reviewComments,
     requestModelingPrompt,
     sources.selection,
+    sources.field?.name,
   );
   const { modelActionsBlocked } = modeling;
   const [conversationFocused, setConversationFocused] = useState(false);
@@ -207,6 +206,29 @@ const EditorWorkspace = ({
             : { kind: 'unknown' },
   );
   const { story } = playback;
+  const graphReading =
+    !sources.empty &&
+    (!source ||
+      (source.id === selectedFlowId &&
+        (!sources.focused ||
+          (!!sources.executionRef &&
+            sources.executionRef === story.step?.ref))));
+  const openReview = (open?: () => void) =>
+    graphReading && open
+      ? () => {
+          if (
+            source &&
+            !playback.locate({
+              flowId: source.id,
+              stepKey: sources.executionRef ?? story.step?.ref,
+              fieldName: sources.field?.name,
+              source: 'review',
+            })
+          )
+            return;
+          open();
+        }
+      : undefined;
   const reviews = useReviewNavigation({
     surfaces,
     state,
@@ -239,6 +261,8 @@ const EditorWorkspace = ({
     enabled:
       project.draft === true &&
       !snapshot.document.businessStories?.length &&
+      !snapshot.document.domainStories?.length &&
+      !snapshot.document.readStories.length &&
       snapshot.document.stories.length === 0,
     initialRevision: snapshot.revision,
     initialHandle: persistenceId,
@@ -246,12 +270,19 @@ const EditorWorkspace = ({
     connected: modelingConnected,
     canOpenStory:
       surfaces.stageView.kind === 'story' &&
+      !surfaces.sourceCursor &&
       !surfaces.glossaryOpen &&
       !surfaces.deliveryOpen,
     snapshot: projection.state(),
     flows: playback.localFlows,
     contextKinds: triage.contextKinds,
-    locate: playback.locate,
+    locate: (location) =>
+      playback.localFlows.some(
+        (flow) => flow.flowId === location.flowId && flow.source === 'authored',
+      )
+        ? playback.locate(location)
+        : sources.open(location.flowId, undefined, location.stepKey) ||
+          sources.open(location.flowId),
   });
   const stage = useWorkbenchStage({ surfaces, state, storyHandle, playback });
   const debug = useWorkbenchChain({
@@ -311,6 +342,7 @@ const EditorWorkspace = ({
     debug,
   });
   const comparisonNav = useWorkbenchComparison({
+    sources,
     surfaces,
     state,
     playback,
@@ -369,15 +401,6 @@ const EditorWorkspace = ({
         }
       : undefined;
   const target = workbenchSelection?.stepRef;
-  const dependencies = target ? new Set([target]) : undefined;
-  if (!source && dependencies && currentFlow) {
-    // Story steps are ordered; only the selected evidence and its causes can be omitted.
-    for (let i = currentFlow.steps.length - 1; i >= 0; i--) {
-      const step = currentFlow.steps[i]!;
-      if (dependencies.has(step.ref))
-        for (const parent of step.basedOn) dependencies.add(parent);
-    }
-  }
   const commandsUI = useWorkspaceCommands(
     session,
     surfaces,
@@ -388,7 +411,14 @@ const EditorWorkspace = ({
       graphReading,
       checkAgain: health.checkAgain,
       checking: health.checking,
-      interruptRehearsal: annotations.interruptRehearsal,
+      sourceSteps: source
+        ? {
+            lines: sources.lines,
+            current: sources.focused,
+            focus: sources.focusLine,
+            filter: sourceStepRefs,
+          }
+        : undefined,
       openDeliveryArtifact: hub.openDeliveryArtifact,
       openGlossary: glossaryNav.glossary.openDefault,
       closeGlossary: glossaryNav.glossary.close,
@@ -402,9 +432,9 @@ const EditorWorkspace = ({
       },
       actions: {
         'triage.inbox': triage.openTriageInbox,
-        'story.comments': graphReading ? storyActions.openComments : undefined,
-        'story.what-if': graphReading ? storyActions.openWhatIf : undefined,
-        'story.tools': graphReading ? storyActions.openStoryTools : undefined,
+        'story.comments': openReview(storyActions.openComments),
+        'story.what-if':
+          !source && graphReading ? storyActions.openWhatIf : undefined,
         'triage.next': openNextTriage
           ? () => {
               void openNextTriage();
@@ -448,7 +478,9 @@ const EditorWorkspace = ({
           (story.scene.documentCard.submittedFields.length ||
             story.scene.documentCard.systemFields.length ||
             story.scene.timing.rawIso)
-            ? () => annotations.requestFieldReview((count) => count + 1)
+            ? openReview(() =>
+                annotations.requestFieldReview((count) => count + 1),
+              )
             : undefined,
         'story.diagnostics': graphReading
           ? stepInfo.openStepDiagnostics
@@ -490,7 +522,6 @@ const EditorWorkspace = ({
     debug,
     glossaryNav,
     comparisonNav,
-    storyActions,
     commandsUI,
   });
   const repairs = createWorkbenchRepairs({
@@ -608,6 +639,7 @@ const EditorWorkspace = ({
             connected: modelingConnected,
             selection: workbenchSelection,
             sourceTitle: source?.title,
+            sourceGraphBacked: sources.graphBacked,
             onModelCommitted,
             stepNumber: source
               ? sources.selected?.operation?.sequence
@@ -639,15 +671,12 @@ const EditorWorkspace = ({
                 : undefined;
             },
             steps: source
-              ? sources.rehearsalSteps
+              ? sources.steps
               : (currentFlow?.steps.map(
                   ({ ref, sequence, entityId, entityLabel }) => ({
                     ref,
                     sequence,
                     label: entityLabel,
-                    canOmit:
-                      (!dependencies || dependencies.has(ref)) &&
-                      isEvidenceEntity(state.graph.getEntity(entityId)),
                   }),
                 ) ?? []),
             projects: window.evidenceAPI.projects,
@@ -730,7 +759,7 @@ const EditorWorkspace = ({
           sendRef={sendRef}
           initialPrompt={initialPrompt}
           startAiDraft={startAiDraft}
-          renderStage={({ composer, storyMenuItems, storyToolEditor }) => (
+          renderStage={({ composer }) => (
             <StoryFirstStage
               inert={overlay.activeOverlay !== null}
               threadOpen={modeling.threadOpen}
@@ -772,26 +801,17 @@ const EditorWorkspace = ({
                   className="mx-auto grid h-full max-w-xl content-center gap-2 px-6 text-center"
                 >
                   <h1 className="text-lg font-semibold">
-                    {sources.error ? '故事来源需要核对' : '还没有业务故事'}
+                    {sources.error ? '故事来源需要核对' : '还没有故事'}
                   </h1>
                   <p className="text-sm text-muted-foreground">
                     {sources.error ??
                       '从一次具体的经历讲起。谁遇到了什么事，后来发生了什么？'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={surfaces.showEngineering}
-                    className="justify-self-center rounded px-3 py-2 text-sm text-primary hover:bg-accent"
-                  >
-                    在工程视角查看操作
-                  </button>
                 </section>
               ) : (
                 <EditorReadingStage
                   sources={sources}
                   onSentenceFocus={setSentenceFocus}
-                  storyMenuItems={storyMenuItems}
-                  storyToolEditor={storyToolEditor}
                   nextQuestion={
                     (!source ||
                       (source.type === 'business_story' &&
@@ -830,13 +850,10 @@ const EditorWorkspace = ({
                   checks={checks}
                   debug={debug}
                   health={health}
-                  overlay={overlay}
                   glossaryNav={glossaryNav}
                   comparisonNav={comparisonNav}
                   stepInfo={stepInfo}
                   storyActions={storyActions}
-                  commandsUI={commandsUI}
-                  menu={menu}
                   returnPath={returnPath}
                   repairs={repairs}
                 />

@@ -2,11 +2,16 @@ import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  applyStorySources,
+  resolveStoryTraces,
+  storySources,
+} from '@evidence/model-core';
+import { createFinanceReplayFixture } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { useSourceStories } from './useSourceStories';
 
-it('restores the exact source occurrence separately from the original editing selection and rejects a changed field', () => {
+it('uses one occurrence for reading, edits and replay across lenses and rejects a changed field on restore', () => {
   const document = createDesktopStoryFixture();
   const set = storySources(document);
   set.businessStories.push({
@@ -42,6 +47,7 @@ it('restores the exact source occurrence separately from the original editing se
     session,
   };
   type Surfaces = Parameters<typeof useSourceStories>[1];
+  let canvasLens: Surfaces['canvasLens'] = 'engineering';
   const { result, rerender } = renderHook(
     (filter?: Parameters<typeof useSourceStories>[2]) => {
       const [sourceCursor, setSourceCursor] =
@@ -51,7 +57,7 @@ it('restores the exact source occurrence separately from the original editing se
         {
           sourceCursor,
           setSourceCursor,
-          canvasLens: 'engineering',
+          canvasLens,
           stageView: { kind: 'story', flowId: 'procurement' },
           closeDeliveryForAction: vi.fn(),
           showEngineering: vi.fn(),
@@ -66,8 +72,9 @@ it('restores the exact source occurrence separately from the original editing se
     result.current.open('twice', 'first', 'first#step-1');
   });
   const original = result.current.cursor;
-  const selection = { flowId: 'twice', stepRef: 'first#step-1' };
+  expect(result.current.selection?.stepRef).toBe('first#step-1');
   const key = 'again#step-2';
+  const selection = { flowId: 'twice', stepRef: key };
   act(() =>
     result.current.focusLine(
       result.current.lines.find((line) => line.key === key),
@@ -75,6 +82,11 @@ it('restores the exact source occurrence separately from the original editing se
     ),
   );
   expect(result.current.selection).toEqual(selection);
+  canvasLens = 'business';
+  rerender();
+  expect(result.current.cursor?.stepRef).toBe(key);
+  expect(result.current.selected).toBe(result.current.focused);
+  expect(result.current.field?.name).toBe('expired_at');
   act(() => {
     result.current.open('procurement');
   });
@@ -82,6 +94,11 @@ it('restores the exact source occurrence separately from the original editing se
     false,
   );
   expect(result.current.current?.id).toBe('procurement');
+  act(() => {
+    result.current.reopen('twice');
+  });
+  expect(result.current.selection).toEqual(selection);
+  expect(result.current.field).toBeUndefined();
   act(() => {
     expect(result.current.restore(original, 'twice', key, 'expired_at')).toBe(
       true,
@@ -102,6 +119,124 @@ it('restores the exact source occurrence separately from the original editing se
   });
   expect(result.current.sentenceFocus).toMatchObject({ text: '等待通知。' });
   expect(result.current.stepRef).toBeUndefined();
-  expect(result.current.rehearsalSteps).toEqual([]);
-  expect(result.current.selection).toEqual(selection);
+  expect(result.current.selection).toEqual({ flowId: 'twice' });
+  expect(result.current.cursor?.stepRef).toBe('end');
+});
+
+it('prefers the authored root to automatic graph selection, but honors an explicit initial field link', () => {
+  const document = createDesktopStoryFixture();
+  const set = storySources(document);
+  set.businessStories.push({
+    type: 'business_story',
+    id: 'purchase',
+    title: '采购设备',
+    inputs: {},
+    provenance: 'simulation',
+    scenes: [
+      {
+        id: 'place',
+        sectionId: 'order',
+        title: '下单',
+        kind: 'fulfillment',
+        storyRef: 'procurement',
+        bindings: {},
+      },
+    ],
+  });
+  applyStorySources(document, set);
+  const session = createModelSession({ document });
+  const graph = session.getGraph();
+  const state = {
+    document,
+    graph,
+    session,
+    persistenceRevision: 1,
+    flows: resolveStoryTraces(document, undefined, graph),
+  };
+  const surfaces: Parameters<typeof useSourceStories>[1] = {
+    sourceCursor: undefined,
+    setSourceCursor: vi.fn(),
+    canvasLens: 'business',
+    stageView: { kind: 'story', flowId: 'procurement' },
+    closeDeliveryForAction: vi.fn(),
+    showEngineering: vi.fn(),
+    exitStageView: vi.fn(),
+    clearStoryLocation: vi.fn(),
+  };
+  const { result, rerender } = renderHook(() =>
+    useSourceStories(state, surfaces),
+  );
+  expect(result.current.current?.id).toBe('purchase');
+  expect(result.current.selected).toBeUndefined();
+  surfaces.storyLocation = {
+    source: 'initial',
+    flowId: 'procurement',
+    stepKey: 'procurement#step-2',
+    fieldName: 'expired_at',
+    nonce: 1,
+    workspace: 'local',
+  };
+  rerender();
+  expect(result.current.current?.id).toBe('procurement');
+  expect(result.current.stepRef).toBe('procurement#step-2');
+  expect(result.current.field?.name).toBe('expired_at');
+  surfaces.canvasLens = 'engineering';
+  rerender();
+  expect(result.current.field?.name).toBe('expired_at');
+  surfaces.sourceCursor = { id: 'purchase', stepRef: 'place#step-1' };
+  rerender();
+  expect(result.current.stepRef).toBe('place#step-1');
+  expect(result.current.field).toBeUndefined();
+});
+
+it('maps graph returns back to their unique authored slot and leaves review jumps on the graph', () => {
+  const { model: document } = createFinanceReplayFixture('shared');
+  const session = createModelSession({ document });
+  const graph = session.getGraph();
+  const flows = resolveStoryTraces(document, undefined, graph);
+  const flow = flows.find(({ flowId }) => flowId === 'accounting')!;
+  const returned = flow.steps.find(
+    ({ storyId, stepId }) => storyId === 'finance' && stepId === 'return',
+  )!;
+  const selectFlow = vi.fn();
+  const setSourceCursor = vi.fn();
+  const { result, rerender } = renderHook(
+    (source: 'graph' | 'review' | 'diagnostic') =>
+      useSourceStories(
+        { document, graph, flows, persistenceRevision: 1, session },
+        {
+          sourceCursor: null,
+          setSourceCursor,
+          selectFlow,
+          canvasLens: 'business',
+          stageView: { kind: 'story', flowId: flow.flowId },
+          storyLocation: {
+            flowId: flow.flowId,
+            stepKey: returned.ref,
+            source,
+            nonce: 1,
+            workspace: 'local',
+          },
+          closeDeliveryForAction: vi.fn(),
+          showEngineering: vi.fn(),
+          exitStageView: vi.fn(),
+          clearStoryLocation: vi.fn(),
+        },
+      ),
+    { initialProps: 'graph' as 'graph' | 'review' | 'diagnostic' },
+  );
+  expect(result.current.selection).toEqual({
+    flowId: 'accounting',
+    stepRef: 'root#finance-slot',
+  });
+  expect(result.current.executionRef).toBe(returned.ref);
+  act(() => result.current.focusLine(result.current.focused));
+  expect(selectFlow).toHaveBeenCalledWith(flow.flowId, returned.sequence);
+  expect(setSourceCursor).toHaveBeenCalledWith(
+    expect.objectContaining({ id: flow.flowId, stepRef: 'root#finance-slot' }),
+  );
+  rerender('review');
+  expect(result.current.current).toBeUndefined();
+  rerender('diagnostic');
+  expect(result.current.current).toBeUndefined();
 });

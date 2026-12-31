@@ -107,7 +107,7 @@ it('uses only the concrete return of an assembled role slot, never the unbound s
     stepRef: 'root#finance-slot',
     storyId: 'finance',
     stepId: 'return',
-    stepIndex: 1,
+    stepIndex: 7,
     origin: 'delegated',
   });
   const unbound = read(model, 'caller');

@@ -1,6 +1,7 @@
 /** Runtime exports for browser projections. Operator implementations stay out of this graph. */
 export type * from './index.js';
 export { ModelMutationError } from './mutations/errors.js';
+export { storyUsers } from './mutations/authoredCatalog.js';
 export {
   matchesCanvasFocus,
   selectionOperators,

@@ -33,7 +33,6 @@ it('compares the selected version and ignores a slower result for the previous s
       rootPath="/payment"
       revision={4}
       review={review}
-      onOpen={() => undefined}
     />,
     { wrapper: storyQueryTestProvider() },
   );

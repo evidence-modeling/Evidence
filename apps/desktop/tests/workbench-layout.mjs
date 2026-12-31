@@ -9,40 +9,42 @@ import {
   deliveryButton,
   enterBusiness,
   enterEngineering,
-  expandNavigatorGroup,
-  openFulfillmentNavigation,
-  showStoryDetails,
+  selectStoryTitle,
+  storyNavigation,
+  storyTimeline,
+  storyTitles,
+  verifyStory,
   workbenchAction,
   workbenchMenu,
 } from '../scripts/recording/runtime/desktop.mjs';
 
-export { enterBusiness, enterEngineering, openFulfillmentNavigation };
+export {
+  enterBusiness,
+  enterEngineering,
+  storyNavigation,
+  storyTitles,
+  selectStoryTitle,
+};
 
-export async function checkEmptyBusinessRail(page) {
-  const rail = page.getByRole('navigation', { name: '业务故事' });
-  await rail.getByText('暂无业务故事', { exact: true }).waitFor();
-  assert.equal(await rail.getByRole('treeitem').count(), 0);
-  assert.equal(await rail.getByRole('region', { name: '履约故事' }).count(), 0);
-  return rail;
+async function checkEmptyBusinessRail(page) {
+  const rail = storyNavigation(page);
+  await rail.getByText('暂无故事', { exact: true }).waitFor();
+  assert.equal(await storyTitles(page).count(), 0);
+  assert.equal(await rail.getByRole('list', { name: '故事步骤' }).count(), 0);
 }
 
-async function directOrderGraph(page) {
+async function directOrder(page) {
   await enterBusiness(page);
-  await checkEmptyBusinessRail(page);
-  const review = page.getByRole('region', { name: '业务故事', exact: true });
-  await review.getByRole('heading', { name: '还没有业务故事' }).waitFor();
-  assert.equal(
-    await review.getByRole('region', { name: '业务故事复述' }).count(),
-    0,
-  );
-  await review.getByRole('button', { name: '在工程视角查看操作' }).click();
-  const stories = await expandNavigatorGroup(page, '履约故事');
-  await stories
-    .getByRole('button', { name: '直接签约', exact: true })
+  const review = await selectStoryTitle(page, '直接签约');
+  await review
+    .locator(
+      '[data-story-step-key="direct-order#sign"][aria-current="step"] [data-story-step-toggle][aria-expanded="true"]',
+    )
     .waitFor();
-  return stories
-    .getByRole('region', { name: '履约详情导航', exact: true })
-    .getByRole('treeitem', { name: /^主线 · 直接签约 · / });
+  await review
+    .getByRole('button', { name: '订单总价 ¥45.00', exact: true })
+    .waitFor();
+  return review;
 }
 
 // Check rendered geometry against the active theme, not the default pixel
@@ -77,59 +79,45 @@ export async function checkControl(locator, size, icon = false) {
   return result.actual;
 }
 
-export async function checkStoryDisclosure(page, story) {
-  const name = '如果违约或超时';
-  const trigger = story.getByRole('button', { name, exact: true });
-  const panel = story.getByRole('region', { name, exact: true });
-  const colors = async () =>
-    trigger.evaluate(async (el) => {
-      await Promise.all(
-        el.getAnimations().map((animation) => animation.finished),
-      );
-      const style = getComputedStyle(el);
-      const context = document.createElement('canvas').getContext('2d');
-      const color = (value) => {
-        context.fillStyle = value;
-        return context.fillStyle;
-      };
-      const token = (key) => color(style.getPropertyValue(`--color-${key}`));
-      return {
-        background: color(style.backgroundColor),
-        text: color(style.color),
-        hover: token('muted'),
-        active: token('accent'),
-        primary: token('primary'),
-      };
-    });
+async function checkStoryDisclosure(page, story) {
+  const trigger = story.getByRole('button', {
+    name: '还有其他情况',
+    exact: true,
+  });
+  const panel = story.getByRole('region', {
+    name: '还有其他情况',
+    exact: true,
+  });
   const closed = await trigger.boundingBox();
-  await trigger.hover();
-  const hovered = await colors();
-  assert.equal(hovered.background, hovered.hover);
-  await page.mouse.down();
-  try {
-    const pressed = await colors();
-    assert.equal(pressed.background, pressed.active);
-    assert.equal(pressed.text, pressed.primary);
-  } finally {
-    await page.mouse.up();
-  }
-  await panel.waitFor();
-  await trigger.hover();
-  const expanded = await colors();
-  assert.equal(expanded.background, expanded.active);
-  assert.equal(expanded.text, expanded.primary);
+  await trigger.press('Enter');
+  await panel.and(page.locator(':focus')).waitFor();
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
   assert.equal((await trigger.boundingBox()).width, closed.width);
-  await trigger.press('Tab');
-  await page.keyboard.press('Shift+Tab');
+  await panel
+    .getByRole('button', { name: '凭证缺失', pressed: true })
+    .waitFor();
+  await page.keyboard.press('Escape');
+  await panel.waitFor({ state: 'detached' });
+  await trigger.and(page.locator(':focus-visible')).waitFor();
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+  await story.getByRole('button', { name: '这里不对' }).click();
+  const correction = story.getByRole('form', { name: '提出纠正' });
+  const text = correction.getByRole('textbox', { name: '步骤叙述' });
+  const original = await text.inputValue();
+  const draft = '采购方直接订购 3 件商品，每件 15 元。';
+  await text.fill(draft);
+  await correction.getByRole('button', { name: '预览变更' }).click();
+  const preview = story.getByRole('form', { name: '预览变更' });
+  await preview.getByText(`原内容：${original}`, { exact: true }).waitFor();
+  await preview.getByText(`修改为：${draft}`, { exact: true }).waitFor();
   assert(
-    await trigger.evaluate(
-      (el) =>
-        el.matches(':focus-visible') &&
-        getComputedStyle(el).boxShadow !== 'none',
-    ),
+    await preview.getByRole('button', { name: '确认修改并保存' }).isDisabled(),
   );
-  await page.keyboard.press('Enter');
-  await panel.waitFor({ state: 'hidden' });
+  await preview.getByRole('button', { name: '取消' }).click();
+  await preview.waitFor({ state: 'detached' });
+  await story
+    .getByRole('button', { name: original, exact: true, expanded: true })
+    .waitFor();
 }
 
 export async function checkTouchTargets(page, ...groups) {
@@ -313,9 +301,8 @@ function assertLensGeometry(before, after, engineering, context) {
           : undefined,
     })),
   });
-  // The business retelling controls and engineering header have different
-  // heights. Retain scroll and selection across layouts, and demand exact
-  // geometry when returning to the business layout.
+  // Engineering adds header metadata. Retain scroll and selection across
+  // layouts and demand exact geometry on return to the business layout.
   assert.deepEqual(
     engineering ? relative(after) : after,
     engineering ? relative(before) : before,
@@ -453,10 +440,14 @@ async function checkInitialReceipt(review) {
     await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     evidence,
   );
-  // The retelling toolbar uses part of the initial viewport. The next step
-  // must still be keyboard-focusable and scroll fully into the reading area.
-  const toggle = steps.nth(1).locator('[data-story-step-toggle]');
+  // A step outside the initial viewport must scroll fully into the reading area.
+  const toggle = steps.last().locator('[data-story-step-toggle]');
   const scroll = await scroller.evaluate((el) => el.scrollTop);
+  const last = await toggle.boundingBox();
+  assert(
+    last.y + last.height > port.y + port.height,
+    JSON.stringify({ last, port }),
+  );
   await toggle.focus();
   await toggle.and(review.locator(':focus')).waitFor();
   const heading = await toggle.boundingBox();
@@ -511,33 +502,54 @@ export async function checkDirectOrder(editor, context, temp) {
     .waitFor({ state: 'attached' });
   assert.equal((await graphPane.boundingBox()).width, 0);
   await (await workbenchAction(page, '展开伴随图')).click();
-  const story = await directOrderGraph(page);
-  const rail = page.getByRole('complementary', { name: '业务流' });
+  const review = await directOrder(page);
+  const rail = storyNavigation(page);
+  const list = storyTitles(page).getByRole('list', { name: '故事步骤' });
+  await list.getByRole('button', { name: /^01 签署/ }).click();
+  await review
+    .locator('[data-story-step-toggle][aria-current="step"]')
+    .press('ArrowRight');
+  await list
+    .getByRole('button', { name: /^02 发出/ })
+    .and(page.locator('[aria-current="step"]'))
+    .waitFor();
+  await review
+    .locator(
+      '[data-story-step-key="direct-order#bill"] [data-story-step-toggle][aria-expanded="true"]',
+    )
+    .press('ArrowLeft');
+  await list
+    .getByRole('button', { name: /^01 签署/ })
+    .and(page.locator('[aria-current="step"]'))
+    .waitFor();
+  await enterEngineering(page);
   const search = rail.getByRole('searchbox', {
     name: '搜索故事、角色、字段或金额',
   });
   const filters = rail.getByRole('button', { name: '筛选故事', exact: true });
   const unready = rail.getByRole('button', { name: '仅未就绪' });
-  const type = rail.getByRole('combobox', { name: '流程类型' });
   await checkControl(search, 'md');
-  assert.equal(await type.isVisible(), false);
   assert.equal(await unready.isVisible(), false);
   await filters.click();
-  for (const filter of [type, unready])
-    assert.equal((await filter.boundingBox()).height, 30);
+  assert.equal((await unready.boundingBox()).height, 30);
   await checkControl(
     rail.getByRole('button', { name: '折叠全部' }),
     'xs',
     true,
   );
   await search.fill('no-matching-flow');
-  await rail.getByText('没有匹配的业务流').waitFor();
+  await rail.getByText('没有匹配的故事').waitFor();
   await search.fill('直接签约');
   await search.press('Tab');
   assert(await filters.evaluate((el) => el === document.activeElement));
+  const scope = rail.getByRole('combobox', { name: '故事范围' });
   await filters.press('Tab');
-  assert(await type.evaluate((el) => el === document.activeElement));
-  await type.press('Tab');
+  assert(await scope.evaluate((el) => el === document.activeElement));
+  await scope.press('Enter');
+  await page.getByRole('listbox').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('listbox').waitFor({ state: 'hidden' });
+  await scope.press('Tab');
   assert(await unready.evaluate((el) => el === document.activeElement));
   await unready.press('Space');
   await rail.getByRole('button', { name: '仅未就绪', pressed: true }).waitFor();
@@ -545,16 +557,9 @@ export async function checkDirectOrder(editor, context, temp) {
   await rail
     .getByRole('button', { name: '仅未就绪', pressed: false })
     .waitFor();
-  await type.press('Enter');
-  await page.getByRole('listbox').waitFor();
-  await page.keyboard.press('Escape');
-  await page.getByRole('listbox').waitFor({ state: 'hidden' });
   await rail.getByRole('button', { name: '清除筛选' }).click();
   assert.equal(await search.inputValue(), '');
-  await expandNavigatorGroup(page, '履约故事');
-  await story.click();
-  const review = page.getByRole('region', { name: '业务故事', exact: true });
-  await review.getByText('直接签约', { exact: true }).first().waitFor();
+  await selectStoryTitle(page, '直接签约');
   const confirmations = rail.getByRole('region', {
     name: '待确认',
     exact: true,
@@ -571,8 +576,6 @@ export async function checkDirectOrder(editor, context, temp) {
     deliveryButton(page, '交付 · 模型检查通过').click();
   await checkControl(workbenchMenu(page), 'sm', true);
   await enterBusiness(page);
-  await showStoryDetails(page);
-  await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
   await checkInitialReceipt(review);
   await checkStoryDisclosure(page, review);
   for (const [width, height] of [
@@ -581,16 +584,11 @@ export async function checkDirectOrder(editor, context, temp) {
     [390, 760],
   ]) {
     await resizeWorkbench(page, width, height);
-    const operations = review.getByText('故事操作', { exact: true });
-    const trigger = review.getByRole('button', {
-      name: '故事工具',
-      exact: true,
-    });
-    if (!(await trigger.isVisible())) await operations.click();
-    await trigger.click();
-    const menu = page.getByRole('menu');
-    await menu.getByRole('menuitem', { name: '双例同屏对照' }).waitFor();
-    assert.equal(await menu.getByRole('group').count(), 4);
+    await page.keyboard.press('ControlOrMeta+K');
+    const menu = page.getByRole('dialog', { name: '快速命令' });
+    await menu.getByRole('combobox').fill('对比故事变化点');
+    const compare = menu.getByRole('option', { name: /对比故事变化点/ });
+    await compare.waitFor();
     const bounds = await menu.boundingBox();
     assert(
       bounds.x >= 0 &&
@@ -598,8 +596,9 @@ export async function checkDirectOrder(editor, context, temp) {
         bounds.y + bounds.height <= height + 1,
       JSON.stringify(bounds),
     );
-    await snapshot(page, 'tools-' + width);
-    await menu.getByRole('menuitem', { name: '双例同屏对照' }).click();
+    await snapshot(page, 'commands-' + width);
+    await compare.click();
+    await menu.waitFor({ state: 'detached' });
     const comparison = page.getByRole('region', { name: '双例同屏对照' });
     const originalPrice = comparison.getByRole('button', {
       name: '直接签约 · 每件单价 · 查看字段',
@@ -628,8 +627,7 @@ export async function checkDirectOrder(editor, context, temp) {
     await price.scrollIntoViewIfNeeded();
     await snapshot(page, 'comparison-' + width);
     await comparison.getByRole('button', { name: '返回全景履约故事' }).click();
-    await operations.waitFor();
-    await showStoryDetails(page);
+    await review.getByRole('heading', { level: 1, name: '直接签约' }).waitFor();
   }
   for (const width of [1279, 1280, 1359, 1360, 1121, 920, 820, 768, 390, 320]) {
     await resizeWorkbench(page, width, 760);
@@ -832,12 +830,10 @@ export async function checkDirectOrder(editor, context, temp) {
   await routes.click();
   await focus.click();
   await sheet.waitFor({ state: 'detached' });
-  await openFulfillmentNavigation(page);
-  await story.click();
+  await selectStoryTitle(page, '直接签约');
   await enterEngineering(page);
-  await review.getByRole('region', { name: '工程契约 X 光' }).first().waitFor();
-  await review.getByRole('button', { name: '故事工具', exact: true }).click();
-  await page.getByRole('menuitem', { name: '链式联调' }).click();
+  await review.getByRole('region', { name: '工程契约 X 光' }).waitFor();
+  await openChainCommand(page);
   const chain = page.getByRole('dialog', { name: '链式联调' });
   await chain.getByRole('tab', { name: '正向联调', selected: true }).waitFor();
   await chain.getByRole('button', { name: '关闭', exact: true }).click();
@@ -950,12 +946,11 @@ async function checkEngineeringJourney(page, review, rail, openDelivery) {
     .getByRole('button', { name: /^订单总价 total_amount_minor/ })
     .click();
   await enterBusiness(page);
-  await showStoryDetails(page);
   const total = review.locator(
-    '[data-story-field="total_amount_minor"][aria-current="true"]',
+    '[data-story-lens="business"] [data-story-field="total_amount_minor"][aria-current="true"]',
   );
   await total.getByRole('button', { name: /45\.00/, pressed: true }).waitFor();
-  await review.getByRole('button', { name: '追溯字段' }).click();
+  await enterEngineering(page);
   const contract = review.getByRole('region', { name: '工程契约 X 光' });
   await contract
     .getByRole('row')
@@ -1100,9 +1095,7 @@ async function checkEngineeringJourney(page, review, rail, openDelivery) {
     .waitFor();
   await page.keyboard.press('Escape');
   await hub.waitFor({ state: 'detached' });
-  await contract
-    .getByRole('button', { name: '在业务凭证查看 total_amount_minor' })
-    .click();
+  await enterBusiness(page);
   await total.getByRole('button', { name: /45\.00/, pressed: true }).waitFor();
   console.log(
     'Traced the order total through the contract, Stub 201 and 422, receipts and Bruno back to the same field',
@@ -1289,33 +1282,37 @@ export async function checkSourceStory(editor, context, temp) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await resizeWorkbench(page, 1440, 900);
   await enterBusiness(page);
-  const rail = page.getByRole('navigation', { name: '业务故事' });
-  const stories = rail.getByRole('region', { name: '业务故事导航' });
-  const review = page.getByRole('region', { name: '业务故事', exact: true });
-  for (const name of ['会员自动续期', '首期订购与权益开通']) {
-    await stories.getByRole('button', { name, exact: true }).click();
-    await review.getByRole('heading', { name, level: 1 }).waitFor();
-  }
-  assert.equal(await rail.getByRole('treeitem').count(), 0);
-  assert.equal(await rail.getByRole('region', { name: '履约故事' }).count(), 0);
-  await stories
-    .getByRole('list', { name: '故事分幕' })
-    .getByRole('button', { name: '01 会员首期充值和权益开通' })
-    .waitFor();
-  const closed = stories.locator('[data-motion-disclosure][data-state=closed]');
-  const heights = await closed.evaluateAll((items) =>
-    items.map((el) => el.getBoundingClientRect().height),
+  const rail = storyNavigation(page);
+  const stories = storyTitles(page);
+  for (const name of ['会员自动续期', '首期订购与权益开通'])
+    await selectStoryTitle(page, name);
+  assert.equal(
+    await rail.getByRole('region', { name: '故事', exact: true }).count(),
+    1,
   );
-  assert.deepEqual(
-    heights,
-    [0],
-    'The inactive story takes no space below its heading',
+  const steps = stories.getByRole('list', { name: '故事步骤', exact: true });
+  // Membership plus three renewal-enrollment receipts precede the charge.
+  const chargeRow = steps.getByRole('button', { name: '05 发出', exact: true });
+  await chargeRow.click();
+  await chargeRow.and(page.locator('[aria-current="step"]')).waitFor();
+  const inactive = stories.getByRole('button', {
+    name: '会员自动续期',
+    expanded: false,
+  });
+  assert.equal(
+    await inactive.evaluate(
+      (button) =>
+        document
+          .getElementById(button.getAttribute('aria-controls'))
+          .getBoundingClientRect().height,
+    ),
+    0,
   );
-  const reading = review.getByRole('region', { name: '业务故事复述' });
+  const reading = storyTimeline(page);
   const charge = reading.getByRole('button', {
     name: /^会员服务商依《视频会员订阅协议》向个人会员发出《充值申请》，请付首期会员费30元/,
+    expanded: true,
   });
-  await charge.click();
   assert.equal(await charge.getAttribute('aria-current'), 'step');
   const fields = reading.getByRole('group', { name: '本步字段' });
   const selectedField = fields
@@ -1326,18 +1323,19 @@ export async function checkSourceStory(editor, context, temp) {
   const selectedName = await selectedField.evaluate(
     (el) => el.closest('[data-story-field]').dataset.storyField,
   );
-  const headings = () =>
-    reading
-      .locator('[data-story-step-toggle]')
-      .evaluateAll((rows) =>
-        rows.map((row) => row.getBoundingClientRect().top),
-      );
+  const before = await lensGeometry(reading);
+  assert.equal(before.active, '5');
+  assert.equal(before.headings[4].step, 'root#charge');
+  assert.equal(before.headings[6].step, 'root#debit-proof');
   const basis = reading.getByRole('group', { name: '本句依据' });
   assert.equal(await basis.count(), 0);
   await reading.getByRole('button', { name: '查看依据' }).click();
   await basis.getByRole('button', { name: '充值申请', exact: true }).waitFor();
   await basis.getByText('会员服务商 · 发出', { exact: true }).waitFor();
-  await basis.getByRole('button', { name: '会员权益开通回执' }).waitFor();
+  await reading
+    .getByRole('region', { name: '本步验证' })
+    .getByText(/^截至第 5 步 · 验证通过/)
+    .waitFor();
   assert.doesNotMatch(await reading.innerText(), /root#charge|POST \//);
   const screenshot = process.env.EVIDENCE_STORY_SCREENSHOT;
   if (screenshot) {
@@ -1345,19 +1343,19 @@ export async function checkSourceStory(editor, context, temp) {
     await page.screenshot({ path: screenshot, animations: 'disabled' });
   }
 
-  const before = await headings();
+  await reading.getByRole('button', { name: '收起依据' }).click();
+  const closed = await lensGeometry(reading);
   await enterEngineering(page);
-  const fulfillments = await expandNavigatorGroup(page, '履约故事');
-  await fulfillments
-    .getByRole('button', { name: '会员首期充值和权益开通', exact: true })
-    .waitFor();
+  await chargeRow.and(page.locator('[aria-current="step"]')).waitFor();
   await reading
     .getByRole('button', {
-      name: /发出《充值申请》.*履约 · 会员首期充值和权益开通.*POST \//,
+      name: /发出《充值申请》.*会员首期充值和权益开通.*POST \//,
     })
     .and(page.locator('[aria-current="step"]'))
     .waitFor();
-  assert.deepEqual(await headings(), before);
+  assertLensGeometry(closed, await lensGeometry(reading), true, {
+    step: 'root#charge',
+  });
   assert.equal(
     await reading
       .locator(
@@ -1368,9 +1366,13 @@ export async function checkSourceStory(editor, context, temp) {
     selectedName,
   );
   await enterBusiness(page);
+  assertLensGeometry(closed, await lensGeometry(reading), false, {
+    step: 'root#charge',
+  });
   assert.equal(await selectedField.innerText(), selectedText);
   assert.equal(await selectedField.getAttribute('aria-pressed'), 'true');
   await enterEngineering(page);
+  await reading.getByRole('button', { name: '查看依据', exact: true }).click();
   await basis.getByText('root#charge', { exact: true }).waitFor();
   await basis.getByText('明确需求', { exact: true }).waitFor();
   const endpoint = 'POST /memberships/{contractId}/recharges';
@@ -1390,12 +1392,20 @@ export async function checkSourceStory(editor, context, temp) {
     .getByRole('button', { name: '定位故事步骤', exact: true })
     .click();
   await sheet.waitFor({ state: 'detached' });
-  await basis.getByText('root#charge', { exact: true }).waitFor();
   await reading
-    .getByRole('button', {
-      name: /^取得.*履约 · 会员首期充值和权益开通.*POST \//,
-    })
-    .click();
+    .locator('[data-story-step-key="root#charge"][aria-current="step"]')
+    .waitFor();
+  await steps.getByRole('button', { name: '06 提交', exact: true }).click();
+  await reading
+    .locator(
+      '[data-story-step-key$="/first-auto-debit#debit"][aria-current="step"]',
+    )
+    .waitFor();
+  await steps.getByRole('button', { name: '07 出具', exact: true }).click();
+  await reading
+    .locator('[data-story-step-key="root#debit-proof"][aria-current="step"]')
+    .waitFor();
+  await reading.getByRole('button', { name: '查看依据', exact: true }).click();
   await basis.getByText('root#debit-proof', { exact: true }).waitFor();
   await basis.getByRole('button', { name: /查看此步验收 · 预期/ }).click();
   await sheet
@@ -1405,6 +1415,7 @@ export async function checkSourceStory(editor, context, temp) {
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'detached' });
   await enterBusiness(page);
+  await chargeRow.click();
   await charge.waitFor();
   await Promise.all([
     page.waitForEvent('close'),
@@ -1430,12 +1441,10 @@ export async function checkQuestions(editor, context, temp, requests) {
   page.setDefaultTimeout(8000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await resizeWorkbench(page, 1440, 900);
-  const story = await directOrderGraph(page);
-  await story.click();
-  await enterBusiness(page);
-  await checkEmptyBusinessRail(page);
-  const review = await showStoryDetails(page);
-  await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
+  const review = await directOrder(page);
+  await storyTitles(page)
+    .getByRole('button', { name: /^01 签署/ })
+    .click();
   const composer = page.getByRole('region', { name: 'AI 指令', exact: true });
   const thread = page.getByRole('region', {
     name: '画布 AI 对话',
@@ -1463,10 +1472,9 @@ export async function checkQuestions(editor, context, temp, requests) {
     await page.getByRole('complementary', { name: '建模任务' }).count(),
     0,
   );
-  // The asynchronous diagnostics add a wrapping action to the first receipt.
   await review
-    .locator('[data-story-step="1"]')
-    .getByRole('button', { name: /诊断建议/ })
+    .getByRole('group', { name: '流程分析' })
+    .getByText(/^示例数据齐备/)
     .waitFor();
   for (const width of [1440, 1180, 1279, 1280, 1359, 1360, 820, 390, 320]) {
     await resizeWorkbench(page, width, width === 1440 ? 900 : 760);
@@ -1558,28 +1566,30 @@ export async function checkQuestions(editor, context, temp, requests) {
       .getByRole('menuitem', { name: 'EML 工作稿', exact: true })
       .isDisabled(),
   );
-  await page
-    .getByRole('menuitem', { name: '回放当前选区', exact: true })
+  await page.keyboard.press('Escape');
+  await verifyStory(page, 7);
+  await review
+    .getByRole('button', { name: '还有其他情况', exact: true })
     .click();
-  await rehearsal.getByText(/^模型回放通过 · [1-9]\d*\/[1-9]\d* 步$/).waitFor();
-  await composer.getByRole('button', { name: '工具', exact: true }).click();
-  await page.getByRole('menuitem', { name: '假设推演', exact: true }).click();
-  const omit = thread.getByRole('region', { name: '假设推演', exact: true });
+  const omit = review.getByRole('region', {
+    name: '还有其他情况',
+    exact: true,
+  });
+  await omit.getByRole('button', { name: '凭证缺失', pressed: true }).waitFor();
   assert.equal(await omit.getByRole('checkbox').count(), 1);
-  await omit.getByRole('checkbox', { name: /^1\. 商品订单合同/ }).check();
-  await omit.getByRole('button', { name: '进行假设推演' }).click();
-  await rehearsal
-    .last()
-    .getByText(/假设推演 · 不写回模型 · 存在缺口/)
+  await omit.getByRole('checkbox', { name: '第 1 步 · 商品订单合同' }).check();
+  await omit.getByRole('button', { name: '推演凭证缺失' }).click();
+  const trial = omit.getByRole('status').filter({ hasText: '已移除所选凭证' });
+  await trial
+    .getByText('已移除所选凭证 · 已执行 0/7 步', { exact: true })
     .waitFor();
-  await rehearsal
-    .last()
-    .getByRole('button', { name: '退出推演，查看正式模型' })
-    .click();
-  await rehearsal
-    .last()
-    .getByText(/^模型回放通过 · [1-9]\d*\/[1-9]\d* 步$/)
+  await trial
+    .getByText(/^第 2 步 · 货款支付申请 · /)
+    .first()
     .waitFor();
+  await omit.getByRole('button', { name: '关闭其他情况' }).click();
+  await omit.waitFor({ state: 'detached' });
+  await verifyStory(page, 7);
   assert.deepEqual(requests, [
     { hypothetical: false, readOnly: true, prior: false },
     { hypothetical: true, readOnly: true, prior: false },
@@ -1593,6 +1603,6 @@ export async function checkQuestions(editor, context, temp, requests) {
   ]);
   await editor.bringToFront();
   console.log(
-    'Canvas AI conversation passed at nine widths: sourced follow-up, isolated recalculation and formal replay',
+    'Canvas AI conversation passed at nine widths: sourced follow-up, isolated recalculation and whole-story verification',
   );
 }

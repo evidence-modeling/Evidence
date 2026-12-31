@@ -1,3 +1,4 @@
+import { sourceFieldPermission } from '../../model/sourceFieldPermission';
 import {
   useStoryComparisonState,
   type StoryComparisonSource,
@@ -16,7 +17,6 @@ import type {
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type { SensorIssue } from '@evidence/model-core';
 import { StoryDrawer } from './StoryDrawer';
-import type { StorySentence } from './StoryRetelling';
 import type { ChangeReviewSources } from './ChangeReviewPanel';
 import type { StoryLocationRequest } from '../../model/storyLocation';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
@@ -110,8 +110,6 @@ export const StoryReviewStage = ({
   onOpenReviewList,
   analysis,
   stageActions,
-  storyMenuItems,
-  storyToolEditor,
   nextQuestion,
   changeReview,
   commentListOpen,
@@ -124,11 +122,6 @@ export const StoryReviewStage = ({
   storyBadge,
   onOpenEngineering,
   onOpenBusiness,
-  onStartRehearsal,
-  rehearsalUnavailable,
-  rehearsalSuspended,
-  rehearsalInterruption,
-  interactionInterruption,
   quickMutate,
   resolveChainDebug,
   onOpenChainDebug,
@@ -136,7 +129,6 @@ export const StoryReviewStage = ({
   onOpenDeliveryRoute,
   deliveryProgress,
   onFieldDraft,
-  onCompareStories,
   onSentenceFocus,
   engineeringReadOnly,
   engineeringIssues,
@@ -218,8 +210,6 @@ export const StoryReviewStage = ({
   onOpenReviewList: () => void;
   analysis: LiveDeliveryPreview | null;
   stageActions?: ReactNode;
-  storyMenuItems?: ReactNode;
-  storyToolEditor?: ReactNode;
   nextQuestion?: ReactNode;
   changeReview?: ChangeReviewSources;
   commentListOpen?: boolean;
@@ -236,11 +226,6 @@ export const StoryReviewStage = ({
   >;
   onOpenEngineering?: () => void;
   onOpenBusiness?: () => void;
-  onStartRehearsal?: () => void;
-  rehearsalUnavailable?: boolean;
-  rehearsalSuspended?: boolean;
-  rehearsalInterruption?: number;
-  interactionInterruption?: number;
   quickMutate?: CanvasQuickMutatorActions;
   resolveChainDebug?: (
     flowId: string,
@@ -251,7 +236,6 @@ export const StoryReviewStage = ({
   onOpenDeliveryRoute?: (routeId: string) => void;
   deliveryProgress?: ComponentProps<typeof StoryDrawer>['deliveryProgress'];
   onFieldDraft?: (intent: FieldRevisionDraftIntent) => void;
-  onCompareStories?: (line: StorySentence) => void;
   onSentenceFocus?: ComponentProps<typeof StoryDrawer>['onSentenceFocus'];
   engineeringReadOnly?: boolean;
   engineeringIssues?: readonly SensorIssue[];
@@ -418,67 +402,6 @@ export const StoryReviewStage = ({
   return (
     <StoryDrawer
       onSentenceFocus={onSentenceFocus}
-      onCompareStories={
-        story.projection?.source === 'authored' &&
-        !story.stale &&
-        !story.loading &&
-        !modelActionsBlocked &&
-        story.projection.flowId === selectedFlowId
-          ? onCompareStories
-          : undefined
-      }
-      onCorrect={
-        modelActionsBlocked ||
-        story.stale ||
-        !story.projection ||
-        story.projection.source !== 'authored' ||
-        story.projection.journey
-          ? undefined
-          : async (correction) => {
-              if (!allowModelAction() || !story.projection) return false;
-              try {
-                const saved = await edits.requestEdit(
-                  {
-                    operator: 'upsert_stories',
-                    input: {
-                      stories: [
-                        {
-                          kind: 'fulfillment',
-                          storyId: story.projection.flowId,
-                          ...('activity' in correction
-                            ? {
-                                storytelling: {
-                                  activities: [correction.activity],
-                                },
-                              }
-                            : {
-                                steps: {
-                                  upsert: [
-                                    {
-                                      id: correction.stepId,
-                                      narration: correction.narration,
-                                    },
-                                  ],
-                                },
-                              }),
-                        },
-                      ],
-                    },
-                  },
-                  { expectedRevision: revision },
-                );
-                if (saved) toast.success('已保存故事纠正');
-                return saved;
-              } catch (error) {
-                toast.error(
-                  error instanceof Error
-                    ? error.message
-                    : '未能保存纠正，请重新核对。',
-                );
-                return false;
-              }
-            }
-      }
       engineering={engineering}
       stepBlockLabel={stepBlockLabel}
       renderDiagnostics={renderDiagnostics}
@@ -528,28 +451,7 @@ export const StoryReviewStage = ({
               modelActionsBlocked ||
               !analysis
             }
-            canReviseField={({ name, ruleRef }) =>
-              !document.disputes?.some(
-                ({ status, fieldTarget }) =>
-                  status !== 'accepted' &&
-                  fieldTarget?.fieldName === name &&
-                  fieldTarget.targetStepRef.storyId === scene.storyId &&
-                  fieldTarget.targetStepRef.stepId === scene.stepId,
-              ) &&
-              !document.assumptions?.some(
-                ({ status, targetRefs }) =>
-                  status === 'ai_assumed' &&
-                  targetRefs.some(
-                    (target) =>
-                      (ruleRef && target.ruleIds?.includes(ruleRef)) ||
-                      target.entityIds?.includes(entityRef) ||
-                      (target.storyId === scene.storyId &&
-                        (!target.stepId || target.stepId === scene.stepId) &&
-                        !target.entityIds?.length &&
-                        !target.ruleIds?.length),
-                  ),
-              )
-            }
+            canReviseField={sourceFieldPermission(document, scene, entityRef)}
             lockRequestInput={quickMutate?.lockRequestInput}
             onDraft={onFieldDraft}
             resolveDebug={
@@ -569,8 +471,6 @@ export const StoryReviewStage = ({
         );
       }}
       stageActions={stageActions}
-      storyMenuItems={storyMenuItems}
-      storyToolEditor={storyToolEditor}
       nextQuestion={nextQuestion}
       changeReview={
         changeReview && {
@@ -599,11 +499,6 @@ export const StoryReviewStage = ({
       storyBadge={storyBadge}
       onOpenEngineering={onOpenEngineering}
       onOpenBusiness={onOpenBusiness}
-      onStartRehearsal={onStartRehearsal}
-      rehearsalUnavailable={rehearsalUnavailable}
-      rehearsalSuspended={rehearsalSuspended}
-      rehearsalInterruption={rehearsalInterruption}
-      interactionInterruption={interactionInterruption}
       activeReviewStep={activeFlowStep ?? undefined}
       sourceStepRefs={sourceStepRefs}
       stepFocusVersion={stepFocusVersion}

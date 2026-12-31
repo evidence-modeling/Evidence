@@ -9,22 +9,17 @@ import {
   gapSlotPrompt,
 } from '@evidence/desktop-feature-canvas';
 import { BookOpen } from 'lucide-react';
-import {
-  storyProjectionStepKey,
-  variationExamples,
-  type StoryScene,
-} from '@evidence/model-core';
+import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
 import type { Assumption } from '@evidence/schema';
 import { rehearsalReviewScope, type ReviewPromptScope } from './reviewRouting';
 import { rehearsalPrompt } from './rehearsalPrompt';
 import {
   BusinessRegressionSet,
-  StoryToolsMenu,
   StoryReviewStage,
   type StorySentenceFocus,
   type useStoryReviewComments,
 } from '@evidence/desktop-feature-story';
-import { Button, toast } from '@evidence/desktop-ui-kit';
+import { Button } from '@evidence/desktop-ui-kit';
 import type { remoteProjection } from '../../state/remoteProjection';
 import type { useAiConfiguration } from '../../state/AiConfiguration';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -42,13 +37,10 @@ import type { WorkbenchCanvas } from './useWorkbenchCanvas';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
-import type { WorkbenchOverlay } from './useWorkbenchOverlay';
 import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 import type { WorkbenchComparison } from './useWorkbenchComparison';
 import type { WorkbenchStep } from './useWorkbenchStep';
 import type { WorkbenchStoryActions } from './useWorkbenchStoryActions';
-import type { useWorkspaceCommands } from './useWorkspaceCommands';
-import type { WorkbenchMenu } from './buildWorkbenchMenu';
 import type { WorkbenchReturn } from './useWorkbenchReturn';
 import type { WorkbenchRepairs } from './createWorkbenchRepairs';
 
@@ -73,19 +65,14 @@ type ReadingProps = {
   checks: WorkbenchChecks;
   debug: WorkbenchChain;
   health: WorkbenchHealth;
-  overlay: WorkbenchOverlay;
   glossaryNav: WorkbenchHandoff;
   comparisonNav: WorkbenchComparison;
   stepInfo: WorkbenchStep;
   storyActions: WorkbenchStoryActions;
-  commandsUI: ReturnType<typeof useWorkspaceCommands>;
-  menu: WorkbenchMenu;
   returnPath: WorkbenchReturn;
   repairs: WorkbenchRepairs;
   sourceStepRefs?: ReadonlySet<string>;
   storyQuestionCount: number;
-  storyMenuItems?: ReactNode;
-  storyToolEditor?: ReactNode;
   nextQuestion?: ReactNode;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
 };
@@ -102,11 +89,16 @@ export function EditorReadingStage(props: ReadingProps) {
     health,
     glossaryNav,
     sourceStepRefs,
-    storyMenuItems,
-    storyToolEditor,
     nextQuestion,
   } = props;
   const { glossaryOpen, deliveryOpen: isDeliveryOpen } = surfaces;
+  const reviewing =
+    props.annotations.commentListOpen ||
+    (surfaces.sourceCursor === null &&
+      (props.reviews.atReviewedStep ||
+        surfaces.tool.visit?.source === 'comments' ||
+        (props.reviews.reviewReturn &&
+          surfaces.storyLocation?.source === 'receipt')));
   return (
     <div
       data-workbench-story-reading=""
@@ -118,25 +110,29 @@ export function EditorReadingStage(props: ReadingProps) {
       }
       className="h-full min-h-0"
     >
-      {sources.current ? (
+      {sources.current && !reviewing ? (
         <SourceStoryCards
-          key={JSON.stringify([sources.current.id, state.persistenceRevision])}
+          key={sources.current.id}
           sources={sources}
           state={state}
           surfaces={surfaces}
           hub={hub}
           modeling={modeling}
+          repairs={props.repairs}
+          canvas={props.canvas}
+          checks={props.checks}
+          stepInfo={props.stepInfo}
           debug={debug}
           health={health}
           onViewConcept={glossaryNav.glossary.view}
-          onOpenProjection={(id) => {
-            if (props.playback.selectFlow(id))
-              props.annotations.showLocatedStory();
-          }}
           sourceStepRefs={sourceStepRefs}
           clearSourceFilter={props.search.clearSourceFilter}
-          storyMenuItems={storyMenuItems}
-          storyToolEditor={storyToolEditor}
+          returnControl={
+            props.returnPath.target?.kind === 'story' &&
+            props.returnPath.target.assumptionId
+              ? undefined
+              : props.returnPath.toolReturnButton
+          }
           nextQuestion={nextQuestion}
         />
       ) : (
@@ -147,7 +143,6 @@ export function EditorReadingStage(props: ReadingProps) {
 }
 
 function ProjectedStoryReview({
-  sources,
   projection,
   ai,
   surfaces,
@@ -160,41 +155,27 @@ function ProjectedStoryReview({
   hub,
   stage,
   triage,
-  search,
   reviews,
   playback,
   canvas,
   checks,
   debug,
   health,
-  overlay,
   glossaryNav,
   comparisonNav,
   stepInfo,
   storyActions,
-  commandsUI,
-  menu,
   returnPath,
   repairs,
   sourceStepRefs,
   storyQuestionCount,
-  storyMenuItems,
-  storyToolEditor,
   nextQuestion,
   onSentenceFocus,
 }: ReadingProps) {
-  const {
-    glossaryOpen,
-    selectedFlowId,
-    deliveryOpen: isDeliveryOpen,
-    tool,
-    storyLocation,
-    closeChainDebug,
-    showDeliveryWorkspace,
-  } = surfaces;
+  const { selectedFlowId, tool, storyLocation, showDeliveryWorkspace } =
+    surfaces;
   const { modelActionsBlocked } = modeling;
   const { story } = playback;
-  const { paletteOpen, shortcutsOpen } = commandsUI;
   const { reviewReturn } = reviews;
   const liveFlow = playback.localFlows.find(
     ({ flowId, source }) => flowId === selectedFlowId && source === 'authored',
@@ -241,41 +222,9 @@ function ProjectedStoryReview({
   };
   return (
     <StoryReviewStage
-      storyMenuItems={storyMenuItems}
-      storyToolEditor={storyToolEditor}
       nextQuestion={nextQuestion}
       onSentenceFocus={onSentenceFocus}
       sourceStepRefs={sourceStepRefs}
-      onCompareStories={(line) => {
-        const scene = line.scene ?? line.anchorScene;
-        const selection = scene && sceneSelection(scene);
-        if (!scene || !selection || !stepInfo.liveStoryProjection) return;
-        if (
-          comparisonNav.openComparison &&
-          variationExamples(
-            state.document,
-            playback.localFlows,
-            selection.flowId,
-          ).length > 0
-        ) {
-          comparisonNav.openComparison(selection.stepRef);
-          return;
-        }
-        if (modeling.composerDraft) {
-          toast.info('请先处理输入中的现有草稿，再讨论这个故事分支。');
-          return;
-        }
-        review.open({
-          label: `还有其他情况 · ${line.text}`,
-          target: {
-            kind: 'step',
-            storyId: scene.storyId,
-            stepId: scene.stepId,
-          },
-          ...selection,
-        });
-        modeling.focusComposer();
-      }}
       changeReview={
         storyHandle
           ? {
@@ -294,7 +243,7 @@ function ProjectedStoryReview({
       }
       onViewConcept={glossaryNav.glossary.view}
       glossaryOpen={
-        glossaryOpen ||
+        surfaces.glossaryOpen ||
         tool.leavingGlossary ||
         tool.visit?.source === 'glossary'
       }
@@ -478,29 +427,6 @@ function ProjectedStoryReview({
       engineering={checks.engineering}
       onOpenEngineering={surfaces.showEngineering}
       onOpenBusiness={surfaces.showReview}
-      onStartRehearsal={() => {
-        modeling.closeCanvasAi(false);
-        closeChainDebug();
-      }}
-      rehearsalUnavailable={
-        !!stage.domain ||
-        !!stage.comparison ||
-        !!triage.reviewList ||
-        !!search.supportCredential ||
-        annotations.commentListOpen ||
-        !!overlay.activeOverlay ||
-        isDeliveryOpen ||
-        glossaryOpen ||
-        paletteOpen ||
-        shortcutsOpen
-      }
-      rehearsalSuspended={
-        modeling.threadOpen ||
-        surfaces.chainDebugOpen ||
-        !!stage.glossaryPreview
-      }
-      rehearsalInterruption={storyLocation?.nonce}
-      interactionInterruption={annotations.rehearsalInteraction}
       storyBadge={
         playback.controls.navigation?.flows.find(
           ({ flowId }) => flowId === selectedFlowId,
@@ -705,29 +631,10 @@ function ProjectedStoryReview({
             !returnPath.target.assumptionId) ||
             returnPath.target?.kind === 'conversation') &&
             returnPath.toolReturnButton}
-          {stage.activeStory && (
-            <StoryToolsMenu
-              flowTitle={stage.activeStory.flowTitle}
-              stepLabel={
-                story.scene &&
-                `第 ${story.scene.localStepIndex ?? story.scene.stepIndex} 步`
-              }
-              evidence={story.scene?.activity.workObject.entityLabel}
-              open={storyActions.storyToolsOpen}
-              disabled={!storyActions.openStoryTools}
-              onOpenChange={(open) => {
-                if (open) storyActions.openStoryTools?.();
-                else annotations.setStoryToolsOwner(undefined);
-              }}
-              restoreFocus={storyActions.focusCommandTrigger}
-              ownerKey={JSON.stringify([selectedFlowId, story.step?.ref])}
-              groups={menu.storyToolGroups}
-            />
-          )}
         </>
       }
       reviewJump={checks.externalConflict ? undefined : storyLocation}
-      onReviewLocated={reviews.setLocatedReviewNonce}
+      onReviewLocated={reviews.onReviewLocated}
       assumptionStepKeys={
         new Map(
           triage.storyTriage?.flatMap(({ kind, id, stepKey }) =>

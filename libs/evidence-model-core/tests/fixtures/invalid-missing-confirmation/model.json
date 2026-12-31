@@ -1,5 +1,6 @@
 {
   "type": "fm_model",
+  "storyFormat": 2,
   "id": "platform-subscription",
   "name": "内容订阅履约模型",
   "ruleLanguage": "CEL",

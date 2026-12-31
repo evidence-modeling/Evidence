@@ -14,25 +14,15 @@ export const useEditorShortcuts = (
   commands: readonly CommandItem[],
   {
     handoffModal,
-    interruptRehearsal,
     temporaryPaneOpen,
   }: {
     handoffModal: (action: () => void) => void;
-    interruptRehearsal: () => void;
     temporaryPaneOpen: boolean;
   },
 ): void => {
   useCommandHotkeys(
     commands.flatMap((command) => {
-      const interruptsRehearsal =
-        command.scope === 'story' ||
-        command.scope === 'history' ||
-        command.scope === 'dismiss';
-      if (
-        command.id === 'view.settings' ||
-        !command.keys ||
-        (command.disabled && !interruptsRehearsal)
-      )
+      if (command.id === 'view.settings' || !command.keys || command.disabled)
         return [];
       return [
         {
@@ -97,8 +87,6 @@ export const useEditorShortcuts = (
                 return;
               if (command.scope === 'canvas' && (!inCanvas || local)) return;
             }
-            // The key pauses rehearsal even when focus or a navigation boundary rules out moving.
-            if (interruptsRehearsal) interruptRehearsal();
             if (
               command.disabled ||
               (command.scope === 'story' && (!inStory || inDrawer)) ||

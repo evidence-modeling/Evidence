@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { enterBusiness } from '../runtime/desktop.mjs';
+import { storyTitles } from '../runtime/desktop.mjs';
 import { readAcceptancePlan } from '../runtime/workspace.mjs';
-import { focusStep, openJourneyProjection, waitForStory } from './story.mjs';
+import { assertInterrupted, focusStep, selectStory } from './story.mjs';
 
 // The desk abbreviates references to document names. Check the exact source
 // steps separately, without presenting the exported plan as an HTTP result.
@@ -34,21 +34,28 @@ export async function selectJourney(d, id, title, expected) {
     journeyLinks(await readAcceptancePlan(d.workspace), id, expected),
   );
   await d.check(title, async () => {
-    await openJourneyProjection(d, title);
-    await waitForStory(d, id, title);
-    try {
-      const steps = d.story.locator('[data-story-step]');
-      await steps.first().waitFor();
-      const count = await steps.count();
-      const progress = d.story
-        .getByRole('group', { name: '流程分析', exact: true })
-        .getByText(/^示例数据齐备/);
-      await progress.getByText(count + '/' + count, { exact: true }).waitFor();
-      return { id, status: await progress.innerText() };
-    } finally {
-      await enterBusiness(d.page);
-    }
+    await selectStory(d, id, title);
+    const progress = d.story.getByRole('group', {
+      name: '流程分析',
+      exact: true,
+    });
+    await progress.getByText(/^示例数据齐备/).waitFor();
+    const status = await progress.innerText();
+    assert.match(status, /示例数据齐备\s*([1-9]\d*)\/\1\s*步/);
+    const count = await d.story.locator('[data-story-step]').count();
+    await progress.getByText(`共 ${count} 步`, { exact: true }).waitFor();
+    return { id, status };
   });
+}
+
+// The ten publication operations precede the ten payment and access operations.
+export function assertLateConfirmation(d) {
+  return assertInterrupted(d, [
+    '第 13 步 · 代付委托书',
+    '第 18 步 · 订阅款到账确认',
+    '第 19 步 · 专栏开通申请',
+    '第 20 步 · 阅读权限开通回执',
+  ]);
 }
 
 // Inspect the active document, including collapsed calculated and referenced fields.
@@ -57,30 +64,41 @@ export async function documentStep(
   name,
   state,
   fields = {},
-  { stepRef, heading, position, pauses = {} } = {},
+  { stepRef, role, position, pauses = {} } = {},
 ) {
-  let document;
+  let receipt;
   await d.check(name, async () => {
     const scope = stepRef
       ? d.story.locator(`[data-story-step-key="${stepRef}"]`)
       : d.story;
     await focusStep({ page: d.page, story: scope }, name);
-    const card = d.story.locator('[aria-current="step"]').filter({
-      has: d.page.getByRole('button', { name, exact: true, expanded: true }),
-    });
+    const card = d.story.locator('[data-story-step][aria-current="step"]');
     const sheet = card.getByRole('article', { name: '业务单据' });
     const title = sheet.getByRole('heading', { level: 4 });
-    document = (await title.textContent()).replace(/^凭证示例/, '');
+    const document = await title.innerText();
     assert.ok(document.startsWith(name.slice(name.indexOf('《'))), document);
-    if (heading) assert.ok(document.includes(heading), document);
-    if (position) {
-      const [current, total] = position.split('/');
-      await d.story
-        .getByRole('group', { name: '故事演练' })
-        .getByText(current.padStart(2, '0') + ' / ' + total.padStart(2, '0'), {
-          exact: true,
-        })
+    receipt = await sheet.getAttribute('data-story-receipt-key');
+    assert.ok(receipt);
+    assert.equal(
+      receipt,
+      stepRef ?? (await card.getAttribute('data-story-step-key')),
+    );
+    if (role)
+      await sheet
+        .getByText(role, { exact: true })
+        .and(sheet.locator('dd'))
         .waitFor();
+    if (position) {
+      const [current, total] = position.split('/').map(Number);
+      assert.equal(await card.getAttribute('data-story-step'), String(current));
+      assert.equal(await d.story.locator('[data-story-step]').count(), total);
+      const rows = storyTitles(d.page)
+        .getByRole('list', { name: '故事步骤' })
+        .getByRole('button');
+      const row = rows.nth(current - 1);
+      // The first receipt opens before the user has selected a navigator row.
+      if (current === 1) await d.click(row);
+      await row.and(d.page.locator('[aria-current="step"]')).waitFor();
     }
     await sheet.getByText(state, { exact: true }).waitFor();
     const expand = sheet.getByRole('button', { name: '展开核对', exact: true });
@@ -107,9 +125,9 @@ export async function documentStep(
       .allInnerTexts();
     if (!Object.keys(pauses).length)
       await d.hold(Object.keys(fields).length ? 2000 : 800);
-    return { document, state, position, fields: observed, warnings };
+    return { document, receipt, state, position, fields: observed, warnings };
   });
-  return document;
+  return receipt;
 }
 
 // Only an exported negative case. No request to the subscription backend.

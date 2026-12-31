@@ -131,21 +131,17 @@ function setup(overrides: Partial<Turn>, currentTask = taskId) {
           ref: paymentLocation.stepRef,
           sequence: 3,
           label: '付款确认',
-          canOmit: true,
         },
         {
           ref: deliveryLocation.stepRef,
           sequence: 4,
           label: '开通阅读',
-          canOmit: true,
         },
       ],
     },
     locate,
     begin,
     task: { id: currentTask, mode: 'W' as const },
-    mode: 'W' as const,
-    sameSelection: true,
     unavailable: false,
   };
   render(
@@ -169,17 +165,12 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   const current = commit(5, 11, 'payment-two');
   current.changes.push(
     { kind: 'story', id: 'story-handle' },
-    { kind: 'story', id: 'another-business-story' },
-    { kind: 'story', id: 'domain-story' },
-    { kind: 'story', id: 'fulfillment-story' },
+    { kind: 'story', id: 'subscription-story' },
+    { kind: 'story', id: 'payment-story' },
+    { kind: 'story', id: 'delivery-story' },
     { kind: 'relationship', id: 'relation-handle' },
   );
-  current.storyChanges = {
-    businessStories: 2,
-    domainStories: 1,
-    fulfillmentStories: 1,
-    operations: 6,
-  };
+  current.storyChanges = { stories: 4, operations: 6 };
   const failure: Turn['rehearsals'][number] = {
     ...envelope(6, 11),
     kind: 'rehearsal.finished',
@@ -247,7 +238,7 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   const latest = within(screen.getByRole('region', { name: '已保存版本 11' }));
   expect(older.getByText('模型回放通过 · 4/4 步')).toBeVisible();
   expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
-  expect(older.queryByText(/业务故事|领域故事|履约故事|个操作/u)).toBeNull();
+  expect(older.queryByText(/个故事|个操作/u)).toBeNull();
   expect(latest.getByText('模型回放未通过 · 3/4 步')).toBeVisible();
   expect(
     latest.getByText(
@@ -255,11 +246,7 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
     ),
   ).toBeVisible();
   expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
-  expect(
-    latest.getByText(
-      '变更 2 个业务故事 · 1 个领域故事 · 1 个履约故事 · 6 个操作',
-    ),
-  ).toBeVisible();
+  expect(latest.getByText('变更 4 个故事 · 6 个操作')).toBeVisible();
   expect(latest.getByText('6 个模型对象变更')).not.toBeVisible();
   expect(latest.queryByText('另一基线缺少签收记录。')).not.toBeInTheDocument();
   expect(screen.getByText('另一基线缺少签收记录。')).toBeVisible();
@@ -304,20 +291,15 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
 
 it('shows a saved check failure without turning a check into a replay result', () => {
   const saved = commit(2, 11, 'save-with-checks');
-  saved.storyChanges = {
-    businessStories: 1,
-    domainStories: 0,
-    fulfillmentStories: 0,
-    operations: 0,
-  };
+  saved.storyChanges = { stories: 1, operations: 0 };
   saved.checks = [
     { code: 'persistence.reread', passed: true },
     { code: 'rehearsal.replay', passed: false },
   ];
   setup({ commits: [saved] });
   expect(screen.getByText('已保存版本 11')).toBeVisible();
-  expect(screen.getByText('变更 1 个业务故事')).toBeVisible();
-  expect(screen.queryByText(/个操作|领域故事|履约故事|模型回放/u)).toBeNull();
+  expect(screen.getByText('变更 1 个故事')).toBeVisible();
+  expect(screen.queryByText(/个操作|模型回放/u)).toBeNull();
   expect(screen.getByRole('alert')).toHaveTextContent(
     '已保存，但保存后检查未通过',
   );
@@ -414,7 +396,7 @@ it('shows an observed 403 even when the simulation passed its negative example',
 });
 
 it('keeps a simulated what-if separate from model replay and from saving', () => {
-  const { begin } = setup({
+  setup({
     rehearsals: [
       {
         ...envelope(1, 11),
@@ -437,10 +419,7 @@ it('keeps a simulated what-if separate from model replay and from saving', () =>
   ).toBeVisible();
   expect(result.queryByText(/模型回放|HTTP 验收/u)).not.toBeInTheDocument();
   expect(screen.queryByText(/已保存版本/u)).not.toBeInTheDocument();
-  fireEvent.click(
-    result.getByRole('button', { name: '退出推演，查看正式模型' }),
-  );
-  expect(begin).toHaveBeenCalledExactlyOnceWith({ kind: 'replay' });
+  expect(result.queryByRole('button', { name: /退出推演/u })).toBeNull();
 });
 
 it('localizes a timestamp source and keeps its raw value and citation available', () => {
@@ -587,7 +566,7 @@ it('keeps a source plan provisional while publication is unknown', () => {
             {
               category: 'write',
               operator: 'author_sources',
-              label: '编排领域故事',
+              label: '编排故事',
               detail: '开通权益',
             },
           ],
@@ -597,7 +576,7 @@ it('keeps a source plan provisional while publication is unknown', () => {
   );
   expect(screen.getByText(/写入结果待查证/u)).toBeVisible();
   const group = screen.getByRole('list', { name: '故事编排' });
-  expect(group).toHaveTextContent('拟编排领域故事 · 开通权益');
+  expect(group).toHaveTextContent('拟编排故事 · 开通权益');
   expect(group).toHaveTextContent('author_sources');
   expect(screen.queryByText(/已保存/u)).not.toBeInTheDocument();
 });

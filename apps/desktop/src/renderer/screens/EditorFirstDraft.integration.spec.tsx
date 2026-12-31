@@ -27,7 +27,6 @@ import { EditorScreen } from './EditorScreen';
 import {
   chooseWorkbenchAction,
   commandPatch,
-  expandNavigatorGroup,
   openCanvasFlowReview,
   readyCanvas,
   showBusiness,
@@ -198,16 +197,14 @@ function receipt(
 
 async function openNavigator() {
   await showEngineering();
-  if (!screen.queryByRole('complementary', { name: '业务流' }))
+  if (!screen.queryByRole('navigation', { name: '故事导航' }))
     chooseWorkbenchAction('展开流程导航');
-  return within(await screen.findByRole('complementary', { name: '业务流' }));
+  return within(await screen.findByRole('navigation', { name: '故事导航' }));
 }
 
 async function expectSelectedJourney(title: string) {
   const rail = await openNavigator();
-  const sources = within(
-    await rail.findByRole('region', { name: '业务故事导航' }),
-  );
+  const sources = within(await rail.findByRole('region', { name: '故事' }));
   expect(
     await sources.findByRole('button', { name: title, expanded: true }),
   ).toHaveAttribute('title', title);
@@ -243,11 +240,13 @@ describe('first saved draft story', () => {
     expect(input).toHaveValue('接下来核对付款');
     expect(input).toHaveFocus();
     const rail = await openNavigator();
-    expandNavigatorGroup('履约故事');
-    const tree = within(rail.getByRole('region', { name: '履约详情导航' }));
+    const tree = within(rail.getByRole('region', { name: '故事' }));
     expect(
-      await tree.findByRole('treeitem', { name: /采购履约流/ }),
-    ).toHaveAttribute('aria-selected', 'true');
+      await tree.findByRole('button', { name: '采购履约流', expanded: true }),
+    ).toBeVisible();
+    expect(tree.getByRole('button', { current: 'step' })).toHaveAccessibleName(
+      /02 发起/,
+    );
     const snapshot = (await api.projects.request(
       start.handle,
       'workspace.snapshot',
@@ -294,20 +293,16 @@ describe('first saved draft story', () => {
       ),
     );
     const sources = await expectSelectedJourney(journey.title);
-    const acts = within(await sources.findByRole('list', { name: '装配分幕' }));
-    expect(acts.getByRole('button', { name: /^2\..*again/ })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
     expect(
-      acts.getByRole('button', { name: /^1\..*prior/ }),
-    ).not.toHaveAttribute('aria-current');
-    expandNavigatorGroup('履约故事');
-    const tree = within(screen.getByRole('region', { name: '履约详情导航' }));
-    const manual = await tree.findByRole('treeitem', { name: /采购履约流/ });
+      screen
+        .getByRole('region', { name: '业务故事' })
+        .querySelector('[aria-current="step"][data-story-step-key]'),
+    ).toHaveAttribute('data-story-step-key', stepRef);
+    const tree = within(screen.getByRole('region', { name: '故事' }));
+    const manual = await tree.findByRole('button', { name: '采购履约流' });
     fireEvent.click(manual);
     record(start, commit, finished);
-    expect(manual).toHaveAttribute('aria-selected', 'true');
+    expect(manual).toHaveAttribute('aria-current', 'page');
     const next = await send('更新结算旅程名称');
     expect(next.selection?.flowId).toBe(main.id);
     expect(screen.getByText('组合采购和结算旅程')).toBeVisible();
@@ -321,7 +316,7 @@ describe('first saved draft story', () => {
         expanded: false,
       }),
     ).toHaveAttribute('title', renamed.title);
-    expect(manual).toHaveAttribute('aria-selected', 'true');
+    expect(manual).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps a manually selected step when the first receipt arrives after the document', async () => {
@@ -333,9 +328,7 @@ describe('first saved draft story', () => {
     await openCanvasFlowReview();
     const story = await showStoryDetails();
     const stage = screen.getByRole('region', { name: '业务故事' });
-    const next = await story.findByRole('button', { name: '下一步' });
-    await waitFor(() => expect(next).toBeEnabled());
-    fireEvent.click(next);
+    fireEvent.click(await story.findByRole('button', { name: /发起交付请求/ }));
     await waitFor(() =>
       expect(stage.querySelector('[data-story-step="2"]')).toHaveAttribute(
         'aria-current',

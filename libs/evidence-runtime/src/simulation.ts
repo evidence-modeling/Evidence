@@ -7,11 +7,39 @@ import {
 import {
   buildDeterministicWhatIfTriggers,
   evaluateWhatIfTrigger,
+  rehearsePlan,
   rehearseStory,
 } from '@evidence/fulfillment';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import { storyReadinessFor } from './storyService.js';
 import { simulationReadPolicy } from '@evidence/delivery-pipeline';
+
+export function verifyStory(
+  root: string,
+  document: DomainModelDocument,
+  flowId: string,
+  through?: string,
+  omit?: string[],
+  set = storySources(document),
+  plan = storyExecutionPlan(document, flowId, set),
+) {
+  if (!plan?.authored) throw Error('FLOW_NOT_FOUND');
+  return rehearsePlan(
+    document,
+    {
+      storyId: flowId,
+      through,
+      omit,
+      authorizeEntitlement: simulationReadPolicy(root),
+      useActorSlots:
+        plan.route === 'scenes' &&
+        plan.source.type === 'business_story' &&
+        plan.source.provenance === 'simulation',
+    },
+    set,
+    plan,
+  );
+}
 
 export function projectFlow(
   root: string,

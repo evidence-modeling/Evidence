@@ -9,18 +9,17 @@ import {
   type DeliveryOccurrenceIndex,
 } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import type { StorySet } from '@evidence/schema';
-import { appendSourceStories, searchableAmount } from './storySearchSources';
+import type { DomainModelDocument, StorySet } from '@evidence/schema';
+import {
+  appendSourceStories,
+  searchableAmount,
+  type SourceSearchIndex,
+} from './storySearchSources';
 import type { StoryLocation } from './storyLocation';
 import type { TriageItem } from './triageItems';
 import type { SupportingService } from './supportingStorySources';
 
-export type StorySearchFilter =
-  | 'all'
-  | 'business'
-  | 'domain'
-  | 'fulfillment'
-  | 'breach';
+export type StorySearchFilter = 'all' | 'breach';
 
 export interface StorySearchResult {
   id: string;
@@ -28,7 +27,6 @@ export interface StorySearchResult {
   groupId: string;
   label: string;
   detail?: string;
-  type: StorySearchFilter;
   breach?: boolean;
   unready?: boolean;
   terms: readonly string[];
@@ -57,6 +55,8 @@ export interface StorySearchResult {
 
 type SearchOptions = {
   sources?: StorySet;
+  document?: DomainModelDocument;
+  generated?: ReadonlySet<string>;
   engineering?: boolean;
   records: WorkspaceSearchRecords;
   progress: ReadonlyMap<string, FlowPrefixProgress>;
@@ -84,9 +84,17 @@ export function buildStorySearchIndex(options: SearchOptions) {
   const rows: StorySearchResult[] = [];
   const delivery =
     engineering && analysis ? indexDeliveryOccurrences(analysis) : undefined;
-  if (sources)
-    appendSourceStories(rows, sources, records, engineering, delivery);
-  if (engineering) appendDetails(rows, options, delivery);
+  const sourceIndex =
+    sources &&
+    appendSourceStories(
+      rows,
+      sources,
+      records,
+      options.generated,
+      delivery,
+      engineering ? options.document : undefined,
+    );
+  appendDetails(rows, options, sourceIndex, delivery);
   for (const row of rows) {
     row.terms = row.terms.map((term) => term.toLowerCase());
     row.fieldTerms = row.fieldTerms?.map((term) => term.toLowerCase());
@@ -98,6 +106,8 @@ function appendDetails(
   rows: StorySearchResult[],
   {
     records,
+    engineering = true,
+    generated,
     progress,
     diagnostics,
     inbox,
@@ -105,13 +115,16 @@ function appendDetails(
     supporting,
     supportingServices = [],
   }: SearchOptions,
+  sourceIndex?: SourceSearchIndex,
   delivery?: DeliveryOccurrenceIndex,
 ) {
   const stepsByLocation = new Map<string, StorySearchResult>();
   for (const flow of records.flows) {
     const { flowId, flowTitle } = flow;
+    if (generated?.has(flowId)) continue;
+    const root = sourceIndex?.roots.get(flowId);
+    if (root && !engineering) continue;
     const structure = flow.source === 'structural';
-    const type = structure ? 'all' : 'fulfillment';
     const breach = flow.kind === 'breach_branch' || !!flow.exception;
     const group = flowTitle;
     const context = flow.primaryContextRef ?? '';
@@ -124,17 +137,20 @@ function appendDetails(
       flow.forkedFrom?.triggerRuleRef ?? '',
     ];
     const prefix = progress.get(flowId) ?? flow.prefixProgress;
-    rows.push({
-      id: JSON.stringify([flowId]),
-      type,
-      breach,
-      group,
-      groupId: flowId,
-      label: flowTitle,
-      detail: structure ? '自动推导 · 仅预览' : '履约详情',
-      terms,
-      destination: { kind: 'flow', location: { flowId } },
-    });
+    if (root) {
+      root.terms = [...root.terms, ...terms];
+      root.breach ||= breach;
+    } else
+      rows.push({
+        id: JSON.stringify([flowId]),
+        breach,
+        group,
+        groupId: flowId,
+        label: flowTitle,
+        detail: structure ? '自动推导 · 仅预览' : undefined,
+        terms,
+        destination: { kind: 'flow', location: { flowId } },
+      });
     const acts = new Map<string, number>();
     for (const { step, ordinal } of records.occurrencesOf(flow)) {
       const act = storyActKeyOf(step);
@@ -195,9 +211,10 @@ function appendDetails(
       };
       const location = { flowId, stepKey: step.ref };
       const id = [flowId, step.ref];
+      const key = storyLocationKey(flowId, step.ref);
+      const source = sourceIndex?.steps.get(key);
       const stepResult: StorySearchResult = {
-        id: storyLocationKey(flowId, step.ref),
-        type,
+        id: key,
         breach,
         group,
         groupId: flowId,
@@ -207,7 +224,9 @@ function appendDetails(
         unready: !structure && !!reason,
         terms: [
           label,
-          records.storyTitle(step.storyId) ?? '',
+          step.storyId !== flowId && !generated?.has(step.storyId)
+            ? (records.storyTitle(step.storyId) ?? '')
+            : '',
           [actLabel, step.prerequisiteAlias].filter(Boolean).join(' '),
           step.stepId,
           step.ref,
@@ -228,30 +247,49 @@ function appendDetails(
         ],
         destination: { kind: 'flow', location },
       };
-      rows.push(stepResult);
-      stepsByLocation.set(stepResult.id, stepResult);
+      // Enrich the authored occurrence, instead of creating a second graph
+      // destination for the same title, operation or field.
+      if (source) {
+        source.terms = [...source.terms, ...stepResult.terms];
+        source.unready = stepResult.unready;
+        source.breach ||= breach;
+        source.detail = [source.detail, detail].filter(Boolean).join(' · ');
+      } else if (!root) rows.push(stepResult);
+      stepsByLocation.set(key, source ?? stepResult);
       if (route) {
         const label = `${route.method.toUpperCase()} ${route.path}`;
         rows.push({
-          ...stepResult,
+          ...(source ?? stepResult),
           id: JSON.stringify([...id, 'route']),
+          unready: false,
           label,
           detail: [stepInfo.label, detail].filter(Boolean).join(' · '),
           terms: [label, route.id, route.operationId, route.summary],
-          destination: {
-            kind: 'flow',
-            location: { ...location, engineering: true },
-          },
+          destination: source
+            ? {
+                kind: 'route',
+                id: flowId,
+                routeId: route.id,
+                stepRef: step.ref,
+              }
+            : { kind: 'flow', location: { ...location, engineering: true } },
         });
       }
+      if (root && !source) continue;
       for (const name of Object.keys(step.values)) {
-        if (name === 'id' || name === 'ref') continue;
+        if (
+          name === 'id' ||
+          name === 'ref' ||
+          sourceIndex?.fields.has(JSON.stringify([...id, name]))
+        )
+          continue;
         const attribute = records.field(step.entityId, name);
         const label = attribute?.label ?? name;
         const amount = searchableAmount(attribute, step.values[name]);
         rows.push({
-          ...stepResult,
+          ...(source ?? stepResult),
           id: JSON.stringify([...id, 'field', name]),
+          unready: false,
           label,
           detail: [
             label === name ? undefined : name,
@@ -265,14 +303,15 @@ function appendDetails(
             ? [label, name, amount, amount.replaceAll(',', '')]
             : [label, name],
           fieldTerms: [label, name],
-          destination: {
-            kind: 'flow',
-            location: { ...location, fieldName: name },
-          },
+          destination:
+            source?.destination.kind === 'source'
+              ? { ...source.destination, fieldName: name }
+              : { kind: 'flow', location: { ...location, fieldName: name } },
         });
       }
     }
   }
+  if (!engineering) return;
   for (const { flowId, stepKey, title, kind, id } of inbox) {
     const step = stepsByLocation.get(storyLocationKey(flowId, stepKey));
     if (!step) continue;
@@ -293,23 +332,24 @@ function appendDetails(
     if (!stories?.length) continue;
     rows.push({
       id: JSON.stringify(['domain', id]),
-      type: 'all',
       group: '支撑域',
       groupId: 'domain',
       label,
       terms: [id, label],
       destination: { kind: 'domain', id },
     });
-    for (const story of stories)
+    for (const story of stories) {
+      if (sourceIndex?.roots.has(story.id) || generated?.has(story.id))
+        continue;
       rows.push({
         id: JSON.stringify(['domain', id, story.id]),
-        type: 'all',
         group: label,
         groupId: id,
         label: story.title,
         terms: [story.id, story.title, label],
         destination: { kind: 'domain', id, storyId: story.id },
       });
+    }
   }
   for (const service of supportingServices) {
     for (const credential of service.credentials) {
@@ -331,7 +371,6 @@ function appendDetails(
       rows.push({
         ...group,
         id: JSON.stringify(id),
-        type: 'all',
         label: viaLabel,
         detail: '凭证来源 · 只读',
         terms,
@@ -349,7 +388,6 @@ function appendDetails(
         rows.push({
           ...group,
           id: JSON.stringify([...id, flowId, stepRef, fieldName]),
-          type: step.type,
           breach: step.breach,
           label,
           detail: viaLabel + (candidate ? ' · 候选字段' : ''),
@@ -377,20 +415,11 @@ export function searchStories(
   const sourceFields: StorySearchResult[] = [];
   const other: StorySearchResult[] = [];
   for (const row of index) {
-    if (
-      filter !== 'all' &&
-      (filter === 'breach' ? !row.breach : row.type !== filter)
-    )
-      continue;
+    if (filter === 'breach' && !row.breach) continue;
     if (onlyUnready && !row.unready) continue;
     if (text) {
       if (!row.terms.some((term) => term.includes(text))) continue;
-    } else if (
-      row.destination.kind !== 'flow' ||
-      row.destination.location.fieldName ||
-      row.destination.location.engineering
-    )
-      continue;
+    }
     if (!row.fieldTerms?.includes(text)) other.push(row);
     else if (row.destination.kind === 'source') sourceFields.push(row);
     else fields.push(row);

@@ -50,13 +50,14 @@ export type ConversationScope = {
   revision: number;
   selection?: ModelingWorkbenchSelection;
   sourceTitle?: string;
+  sourceGraphBacked?: boolean;
+  sourceField?: string;
   readingSelection?: ModelingWorkbenchSelection;
   stepNumber?: number;
   steps: readonly {
     ref: string;
     sequence: number;
     label: string;
-    canOmit: boolean;
   }[];
   stepAttribute(entityId: string, name: string): AttributeAST | undefined;
   sourceAttribute(
@@ -86,6 +87,7 @@ const savedTask = z.strictObject({
 });
 type Task = z.infer<typeof savedTask> & {
   viewSelection?: ModelingWorkbenchSelection;
+  sourceField?: string;
   unscoped?: boolean;
   graphKey?: string;
   context?: ReviewPromptScope;
@@ -162,7 +164,7 @@ function continuationScope(
   };
 }
 
-type Action = ModelingWorkbenchAction;
+type Action = Exclude<ModelingWorkbenchAction, { kind: 'replay' | 'what_if' }>;
 type EmlDraft = Pick<Extract<Action, { kind: 'eml' }>, 'program' | 'intent'>;
 type Request = {
   id: string;
@@ -171,7 +173,7 @@ type Request = {
   originalText?: string;
   business?: boolean;
 };
-function describe(action: Action, steps: ConversationScope['steps']) {
+function describe(action: Action) {
   switch (action.kind) {
     case 'prompt':
       return action.text;
@@ -183,13 +185,6 @@ function describe(action: Action, steps: ConversationScope['steps']) {
       return action.intent === 'preview' ? '修正并重新预检' : '修正并申请提交';
     case 'undo':
       return '撤销本次修改';
-    case 'replay':
-      return action.wholeFlow ? '回放全流程' : '回放当前选区';
-    case 'what_if':
-      return `假设推演 · 移除${steps
-        .filter((s) => action.omit.includes(s.ref))
-        .map((s) => `第 ${s.sequence} 步 ${s.label}`)
-        .join('、')}`;
   }
 }
 
@@ -363,6 +358,7 @@ export function useModelingConversation(
     revision,
     selection,
     readingSelection,
+    sourceField,
     projects,
     onLocate,
     storyFiltered,
@@ -370,7 +366,6 @@ export function useModelingConversation(
     onModelCommitted,
     reviewKey: viewedReview,
     graphKey,
-    steps,
   } = scope;
 
   const [requests, setRequests] = useState<(Request & { mayWrite: boolean })[]>(
@@ -404,7 +399,8 @@ export function useModelingConversation(
   const sourceReadOnly = Boolean(
     scope.sourceTitle &&
       readingSelection &&
-      (!readingSelection.stepRef ||
+      (!scope.sourceGraphBacked ||
+        !readingSelection.stepRef ||
         !sameReviewSelection(selection, readingSelection)),
   );
   const [mode, setMode] = useState(initialMode);
@@ -422,6 +418,7 @@ export function useModelingConversation(
     selection?.flowId,
     selection?.stepRef,
     sourceReadOnly,
+    sourceField,
     viewedReview,
     graphKey,
   ]);
@@ -444,7 +441,14 @@ export function useModelingConversation(
   // Going back to an earlier selection restores text, not the old precheck.
   useLayoutEffect(() => {
     submittedEml.current = undefined;
-  }, [handle, selection?.flowId, selection?.stepRef, graphKey, viewedReview]);
+  }, [
+    handle,
+    selection?.flowId,
+    selection?.stepRef,
+    sourceField,
+    graphKey,
+    viewedReview,
+  ]);
   const streamRef = useRef<ModelingEventStream>({
     taskId: task?.id ?? '',
     sequence: 0,
@@ -466,6 +470,7 @@ export function useModelingConversation(
     turnId: string;
     revision: number;
     selection: ConversationScope['selection'];
+    sourceField?: string;
     graphKey?: string;
     reviewKey?: string;
     mode: Task['mode'];
@@ -812,16 +817,17 @@ export function useModelingConversation(
     !!proposal ||
     unknown ||
     missingReceipt;
-  const sameSelection = sameReviewSelection(
-    task?.context || task?.unscoped ? task.viewSelection : task?.selection,
-    selection,
-  );
+  const sameSelection =
+    task?.sourceField === sourceField &&
+    sameReviewSelection(
+      task?.context || task?.unscoped ? task.viewSelection : task?.selection,
+      selection,
+    );
   const readingMatches =
     !sourceReadOnly &&
     (!readingSelection ||
       sameReviewSelection(task?.selection, readingSelection));
   // Returning to a selection can restore its text, never an old write grant.
-  // The reading cursor alone does not retarget a read-only sentence discussion.
   const grantChanged =
     !!task &&
     (task.mode !== mode ||
@@ -959,6 +965,7 @@ export function useModelingConversation(
     recoveryDraft.revision === revision &&
     recoveryDraft.mode === mode &&
     sameReviewSelection(recoveryDraft.selection, selection) &&
+    recoveryDraft.sourceField === sourceField &&
     recoveryDraft.reviewKey === viewedReview &&
     recoveryDraft.graphKey === graphKey &&
     connected;
@@ -1017,7 +1024,12 @@ export function useModelingConversation(
     readAfterSave = !engineering &&
       (requestedMode === 'W' || action.kind === 'undo'),
   ) {
-    if (sourceReadOnly && (requestedMode === 'W' || action.kind === 'undo'))
+    // Reading a field cannot authorize an ordinary edit or an EML submission.
+    // A dedicated review command carries its own revision-bound target.
+    if (
+      (sourceReadOnly || (sourceField && !context?.review)) &&
+      (requestedMode === 'W' || action.kind === 'undo')
+    )
       return false;
     // Don't start an edit whose approval would already be out of scope.
     if (
@@ -1032,6 +1044,7 @@ export function useModelingConversation(
       (emlFactsOwner?.factsRevision !== undefined ||
         (emlEditor?.restored && !emlPrechecked));
     if (action.kind === 'eml') {
+      if (requestedMode !== 'W') return false;
       if (action.intent === 'preview') {
         if (!canPrecheckEml(action.program)) return false;
       } else {
@@ -1103,14 +1116,11 @@ export function useModelingConversation(
     setStartFailure(undefined);
     setDecision(undefined);
     discardBusinessEdit();
-    const rehearsal = action.kind === 'replay' || action.kind === 'what_if';
     const requestedSelection = context
       ? context.selection
       : unscoped
         ? undefined
-        : rehearsal && scope.sourceTitle && readingSelection?.stepRef
-          ? readingSelection
-          : selection;
+        : selection;
     const nextContext = continuationScope(context);
     const reviewKey = reviewScopeKey(nextContext);
     const nextTask =
@@ -1137,6 +1147,7 @@ export function useModelingConversation(
             mode: requestedMode,
             selection: requestedSelection,
             viewSelection: selection,
+            sourceField,
             unscoped,
             graphKey,
             context: nextContext,
@@ -1144,22 +1155,29 @@ export function useModelingConversation(
           });
     starting.current = true;
     const turnId = crypto.randomUUID();
-    // Never reuse quoted story prose or review context as a write request.
+    // Only the user's own words can be proposed for a fresh write. A quoted
+    // source is context, never an instruction, even on an editable step.
     if (
       !engineering &&
       requestedMode === 'R' &&
       action.kind === 'prompt' &&
       action.business &&
       !action.review &&
-      !context &&
       !viewedReview &&
       !graphKey &&
-      requestedSelection
+      !sourceReadOnly &&
+      !sourceField &&
+      requestedSelection &&
+      (!context ||
+        (scope.sourceGraphBacked &&
+          context.sentenceDiscussion &&
+          context.originalText &&
+          sameReviewSelection(requestedSelection, selection)))
     ) {
       businessInquiry.current = {
         taskId: nextTask.id,
         turnId,
-        text: action.text,
+        text: context?.originalText ?? action.text,
         selection: requestedSelection,
         revision,
         scopeKey: businessScopeKey,
@@ -1172,11 +1190,7 @@ export function useModelingConversation(
       const onCommitted = emlEditor?.onCommitted;
       if (intent === 'apply' && onCommitted)
         onEmlCommitted = () => onCommitted(program);
-    } else if (
-      nextTask !== task ||
-      (action.kind !== 'replay' && action.kind !== 'what_if')
-    ) {
-      // Read-only tools in the same task leave its EML evidence gate intact.
+    } else {
       submittedEml.current = undefined;
     }
     const mayWrite =
@@ -1196,7 +1210,7 @@ export function useModelingConversation(
     const request = {
       id: turnId,
       kind: action.kind,
-      label: describe(action, steps),
+      label: describe(action),
       originalText: context?.originalText,
       mayWrite,
       ...(action.kind === 'prompt' &&
@@ -1297,6 +1311,7 @@ export function useModelingConversation(
       turnId: latest,
       revision,
       selection,
+      sourceField,
       graphKey,
       reviewKey: viewedReview,
       mode,
@@ -1475,7 +1490,6 @@ export function useModelingConversation(
     businessEdit,
     confirmBusinessEdit,
     discardBusinessEdit,
-    rehearsalUnavailable: unavailable || unverifiedWorkspace,
     recovery,
     recover,
     emlNeedsFacts,

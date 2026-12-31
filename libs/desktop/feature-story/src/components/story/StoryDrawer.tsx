@@ -42,7 +42,6 @@ import type {
 } from './DisputePlaybackPane';
 import { StoryCommentList } from './StoryCommentList';
 import { ChangeReviewPanel } from './ChangeReviewPanel';
-import { useStoryRehearsal } from '../../state/useStoryRehearsal';
 import {
   type QueuedComment,
   type StageStoryComments,
@@ -55,7 +54,6 @@ import {
   StoryDrawerCommentEditor,
   useStoryDrawerComments,
 } from './StoryDrawerComments';
-import { StoryDrawerRehearsalControls } from './StoryDrawerRehearsalControls';
 import {
   StoryDrawerBody,
   StoryDrawerFrame,
@@ -89,11 +87,7 @@ export function useStoryDrawerViewState() {
 }
 
 interface StoryDrawerProps {
-  onCorrect?: ComponentProps<typeof StoryScriptView>['onCorrect'];
-  onCompareStories?: ComponentProps<typeof StoryScriptView>['onCompareStories'];
   onSentenceFocus?: ComponentProps<typeof StoryScriptView>['onSentenceFocus'];
-  storyMenuItems?: ReactNode;
-  storyToolEditor?: ReactNode;
   nextQuestion?: ReactNode;
   viewState?: ReturnType<typeof useStoryDrawerViewState>;
   playback: StoryPlaybackController;
@@ -188,7 +182,7 @@ interface StoryDrawerProps {
   renderDiagnostics?: (scene: StoryScene, blocking: boolean) => ReactNode;
   reviewStrip?: ReactNode;
   stageActions?: ReactNode;
-  changeReview?: Omit<ComponentProps<typeof ChangeReviewPanel>, 'onOpen'>;
+  changeReview?: ComponentProps<typeof ChangeReviewPanel>;
   commentListOpen?: boolean;
   onCommentListClose?: () => void;
   commentListPosition?: StoryCommentListPosition;
@@ -198,21 +192,12 @@ interface StoryDrawerProps {
   storyBadge?: keyof typeof STORY_ROLE_BADGES;
   onOpenEngineering?: () => void;
   onOpenBusiness?: () => void;
-  onStartRehearsal?: () => void;
-  rehearsalUnavailable?: boolean;
-  rehearsalSuspended?: boolean;
-  rehearsalInterruption?: number;
-  interactionInterruption?: number;
   onGapSlot?: (slot: FlowGapSlot) => void;
   onRehearsalPrefix?: (scope: RehearsalScope) => void;
 }
 
 export const StoryDrawer = ({
-  onCorrect,
-  onCompareStories,
   onSentenceFocus,
-  storyMenuItems,
-  storyToolEditor,
   nextQuestion,
   viewState,
   playback,
@@ -282,11 +267,6 @@ export const StoryDrawer = ({
   storyBadge,
   onOpenEngineering,
   onOpenBusiness,
-  onStartRehearsal,
-  rehearsalUnavailable = false,
-  rehearsalSuspended = false,
-  rehearsalInterruption,
-  interactionInterruption,
   reviewStrip,
   onGapSlot,
   onRehearsalPrefix,
@@ -299,20 +279,14 @@ export const StoryDrawer = ({
     systemFields,
     setSystemFields,
   } = viewState ?? localView;
-  const { step, activeFlowId, projection, analysis } = playback;
+  const {
+    step,
+    scene: currentScene,
+    activeFlowId,
+    projection,
+    analysis,
+  } = playback;
   const activeStep = activeReviewStep ?? step?.sequence;
-  const [revealVersion, setRevealVersion] = useState(0);
-  const transport = useStoryRehearsal({
-    playback,
-    engineering,
-    suspended: rehearsalSuspended,
-    unavailable: collapsed || busy || rehearsalUnavailable,
-    interruption: rehearsalInterruption,
-    interactionInterruption,
-    cursorVersion: stepFocusVersion,
-    onStart: onStartRehearsal,
-    reveal: () => setRevealVersion((version) => version + 1),
-  });
   const reading = useStoryDrawerReadingPosition({
     playback,
     activeStep,
@@ -326,10 +300,6 @@ export const StoryDrawer = ({
     assumptions,
     disputes,
   });
-  const jumpToScene = (sequence: number) => {
-    transport.stop();
-    reading.jumpToScene(sequence);
-  };
   const [localWhatIfStep, setLocalWhatIfStep] = useState<string>();
   const title = flowTitle ?? projection?.storyTitle;
   const kind =
@@ -405,8 +375,7 @@ export const StoryDrawer = ({
       disputeFeedback,
       disputeDrafts,
       onOpenPrerequisite,
-      jumpToScene,
-      onInteraction: transport.stop,
+      jumpToScene: reading.jumpToScene,
     });
   return (
     <StoryDrawerFrame
@@ -416,7 +385,7 @@ export const StoryDrawer = ({
     >
       {(title || stageActions || changeReview) && (
         <StoryDrawerHeader>
-          <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center">
             {walkControls ? (
               <Popover key={activeFlowId}>
                 <PopoverTrigger asChild>
@@ -425,7 +394,6 @@ export const StoryDrawer = ({
                     variant="ghost"
                     className="min-w-0 justify-start px-0 text-xs"
                     aria-label="流程上下文与走查历史"
-                    onClick={transport.stop}
                   >
                     {contextCrumb}
                   </Button>
@@ -442,10 +410,6 @@ export const StoryDrawer = ({
                 {contextCrumb}
               </div>
             )}
-            <StoryDrawerRehearsalControls
-              playback={playback}
-              transport={transport}
-            />
           </div>
           <div className="flex min-h-8 min-w-0 items-center gap-2">
             <h1
@@ -544,9 +508,7 @@ export const StoryDrawer = ({
             </div>
             <div className="ms-auto flex flex-wrap items-center justify-end gap-1">
               {stageActions}
-              {changeReview && (
-                <ChangeReviewPanel {...changeReview} onOpen={transport.stop} />
-              )}
+              {changeReview && <ChangeReviewPanel {...changeReview} />}
             </div>
           </div>
         </StoryDrawerHeader>
@@ -596,7 +558,7 @@ export const StoryDrawer = ({
                     type="button"
                     size="xs"
                     variant="outline"
-                    onClick={() => jumpToScene(frontier)}
+                    onClick={() => reading.jumpToScene(frontier)}
                   >
                     聚焦{ACCEPTANCE_STATUS_LABELS.frontier.label}（第 {frontier}{' '}
                     步）
@@ -681,20 +643,18 @@ export const StoryDrawer = ({
             </ul>
           </details>
         ) : null}
-        {storyToolEditor}
         {projection && (
           <StoryScriptView
             key={projection.flowId}
             projection={projection}
             sourceStepRefs={sourceStepRefs}
-            onCorrect={onCorrect}
-            onCompareStories={onCompareStories}
-            onSentenceFocus={onSentenceFocus}
-            storyMenuItems={storyMenuItems}
+            onSentenceFocus={
+              collapsed || playback.stale || playback.loading
+                ? undefined
+                : onSentenceFocus
+            }
             activeStep={activeStep}
             stepFocusVersion={stepFocusVersion}
-            revealVersion={revealVersion}
-            onInteraction={transport.stop}
             onOpenEngineering={onOpenEngineering}
             onOpenBusiness={onOpenBusiness}
             disputeCounts={disputesByStep}
@@ -703,18 +663,15 @@ export const StoryDrawer = ({
             }
             location={reading.location}
             revealField={reading.revealField}
-            onActiveStep={(sequence) => !!reading.selectStep(sequence)}
+            onActiveStep={(sequence) =>
+              !playback.blockedScenes.has(sequence) &&
+              !!reading.selectStep(sequence)
+            }
             fieldReviewRequest={fieldReviewRequest}
             onActiveFieldChange={onActiveFieldChange}
             onVisitField={onVisitField}
             onTraceHop={onTraceHop}
-            onViewConcept={
-              onViewConcept &&
-              ((entityId, attribute, location) => {
-                transport.stop();
-                onViewConcept(entityId, attribute, location);
-              })
-            }
+            onViewConcept={onViewConcept}
             hasConceptField={hasConceptField}
             glossaryOpen={glossaryOpen}
             onComment={commentPanel.openComment}
@@ -734,14 +691,7 @@ export const StoryDrawer = ({
             renderDiagnostics={renderDiagnostics}
             onRename={onRename}
             onDispute={onDispute}
-            onQuestion={
-              aiConfigured && onQuestion
-                ? (scene, fieldName) => {
-                    transport.stop();
-                    onQuestion(scene, fieldName);
-                  }
-                : undefined
-            }
+            onQuestion={aiConfigured ? onQuestion : undefined}
             renderDisputes={renderInlineDisputes}
             onGapSlot={gapAction}
             exampleGapRange={rehearsal}
@@ -754,7 +704,6 @@ export const StoryDrawer = ({
                   actions={actions}
                   playback={playback}
                   engineering={engineering}
-                  onInteraction={transport.stop}
                   focusRequested={focusWhatIf || localWhatIfStep === step.ref}
                   onFocused={() => {
                     setLocalWhatIfStep(undefined);
@@ -766,7 +715,6 @@ export const StoryDrawer = ({
                   onDiscussWhatIf={onDiscussWhatIf}
                   onPlayBranch={playback.selectFlow}
                   onOpenRequest={(request) => {
-                    transport.stop();
                     playback.jumpToStep(request.sequence);
                     if (onOpenWhatIf) onOpenWhatIf();
                     else setLocalWhatIfStep(request.ref);
@@ -798,7 +746,16 @@ export const StoryDrawer = ({
           flowLabels={commentFlowLabels}
           flowId={flowId}
           queue={commentPanel.queue}
-          onStageComments={onStageComments}
+          onStageComments={aiConfigured ? onStageComments : undefined}
+          onAdd={
+            commentPanel.openComment &&
+            currentScene &&
+            !playback.stale &&
+            !playback.loading &&
+            (projection?.journey || currentScene.origin === 'local')
+              ? () => commentPanel.openComment?.(currentScene)
+              : undefined
+          }
           position={commentListPosition}
           validate={validateComments}
           onLocate={onLocateComment}

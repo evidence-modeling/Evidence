@@ -13,6 +13,7 @@ import {
   useId,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -23,19 +24,45 @@ import {
   type StoryScene,
 } from '@evidence/model-core';
 import type { Assumption, Storytelling } from '@evidence/schema';
-import {
-  StoryRetelling,
-  narrativeLines,
-  type Correction,
-  type StorySentence,
-  type StorySentenceFocus,
-} from './StoryRetelling';
+import { narrativeLines, type StorySentenceFocus } from './storySentences';
 import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
 import { ProjectedSceneCard } from './StoryScriptSceneCard';
 import { StoryTimeline } from './StoryDrawerFrame';
 import { useStoryScriptFieldTracing } from './useStoryScriptFieldTracing';
 import { useStoryScriptReceiptNavigation } from './useStoryScriptReceiptNavigation';
+
+const sentenceButtons = '[data-story-step-toggle], [data-story-activity]';
+
+function adjacentSentence(event: KeyboardEvent<HTMLDivElement>) {
+  const { key, target } = event;
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.nativeEvent.isComposing ||
+    !(target instanceof HTMLElement) ||
+    (key !== 'ArrowDown' &&
+      key !== 'ArrowUp' &&
+      key !== 'Home' &&
+      key !== 'End')
+  )
+    return;
+  // A review jump may focus the card itself, never intercept its field controls.
+  const current = target.hasAttribute('data-story-step')
+    ? target.querySelector('[data-story-step-toggle]')
+    : target;
+  if (!current?.matches(sentenceButtons)) return;
+  const buttons =
+    event.currentTarget.querySelectorAll<HTMLButtonElement>(sentenceButtons);
+  const index = Array.prototype.indexOf.call(buttons, current);
+  if (index < 0) return;
+  if (key === 'Home') return buttons[0];
+  if (key === 'End') return buttons[buttons.length - 1];
+  return buttons[index + (key === 'ArrowDown' ? 1 : -1)];
+}
 
 export interface StoryEngineeringNavigation {
   visible: boolean;
@@ -52,9 +79,6 @@ export function StoryScriptView({
   projection,
   storytelling = projection.storytelling,
   sourceStepRefs,
-  onCorrect,
-  onCompareStories,
-  storyMenuItems,
   onSentenceFocus,
   activeStep,
   stepFocusVersion,
@@ -62,8 +86,6 @@ export function StoryScriptView({
   location,
   onOpenEngineering,
   onOpenBusiness,
-  revealVersion,
-  onInteraction,
   disputeCounts,
   revealField,
   fieldReviewRequest,
@@ -102,9 +124,6 @@ export function StoryScriptView({
   projection: BusinessStoryProjection;
   storytelling?: Storytelling;
   sourceStepRefs?: ReadonlySet<string>;
-  onCorrect?: (value: Correction) => Promise<boolean>;
-  onCompareStories?: (line: StorySentence) => void;
-  storyMenuItems?: ReactNode;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
   activeStep?: number;
   stepFocusVersion?: number;
@@ -112,8 +131,6 @@ export function StoryScriptView({
   location?: StoryLocation & { nonce: number };
   onOpenEngineering?: () => void;
   onOpenBusiness?: () => void;
-  revealVersion?: number;
-  onInteraction?: () => void;
   disputeCounts?: ReadonlyMap<number, readonly unknown[]>;
   revealField?: string;
   fieldReviewRequest?: number;
@@ -169,9 +186,11 @@ export function StoryScriptView({
   const [collapsed, setCollapsed] = useState<number>();
   const expandStep = useCallback(() => setCollapsed(undefined), []);
   const { scenes, acts } = projection;
-  const scope =
-    !sourceStepRefs && scenes.length ? (storytelling ?? {}) : undefined;
-  const lines = scope ? narrativeLines(scenes, scope, acts) : [];
+  const [activity, setActivity] = useState<string>();
+  const lines =
+    !sourceStepRefs && (storytelling || acts?.some((act) => act.storytelling))
+      ? narrativeLines(scenes, storytelling ?? {}, acts)
+      : [];
   const following = new Map<number, ReactNode[]>();
   const before: ReactNode[] = [];
   let segment = before;
@@ -198,28 +217,24 @@ export function StoryScriptView({
       following.set(line.scene.stepIndex, segment);
     } else {
       segment.push(
-        <div
+        <button
           key={line.key}
-          className="ms-[14px] border-s-2 border-border ps-6 text-sm leading-6"
+          type="button"
+          data-story-activity={line.key}
+          aria-current={activity === line.key ? 'true' : undefined}
+          className="ms-[14px] rounded-sm py-1 ps-7 text-start text-sm leading-6 wrap-anywhere hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary active:bg-accent aria-[current=true]:bg-accent"
+          onClick={() => setActivity(line.key)}
         >
           {line.text}
           {line.annotation && (
-            <p className="text-xs text-muted-foreground">{line.annotation}</p>
+            <span className="block text-xs text-muted-foreground">
+              {line.annotation}
+            </span>
           )}
-        </div>,
+        </button>,
       );
     }
   }
-  const [locate, setLocate] = useState<number>();
-  useLayoutEffect(() => {
-    if (locate === undefined) return;
-    const element = timeline.current?.querySelector<HTMLElement>(
-      `[data-story-step="${locate}"]`,
-    );
-    element?.scrollIntoView?.({ block: 'nearest' });
-    element?.focus({ preventScroll: true });
-    setLocate(undefined);
-  }, [locate]);
   const actByStep = new Map(
     acts?.flatMap((act) => act.stepIndexes.map((step) => [step, act] as const)),
   );
@@ -253,6 +268,24 @@ export function StoryScriptView({
     ({ stepIndex }) => stepIndex === currentStep,
   );
   const currentKey = currentScene && storyProjectionStepKey(currentScene);
+  const prose = activity && lines.find((line) => line.key === activity);
+  const sentence =
+    currentKey && (!sourceStepRefs || sourceStepRefs.has(currentKey))
+      ? currentScene?.narrative.prose
+      : undefined;
+  const stepRef =
+    prose && prose.anchorScene
+      ? storyProjectionStepKey(prose.anchorScene)
+      : currentKey;
+  const text = prose ? prose.text : sentence;
+  useLayoutEffect(() => {
+    setActivity(undefined);
+  }, [currentKey, stepFocusVersion, fieldReviewRequest, location?.nonce]);
+  useLayoutEffect(() => {
+    if (!onSentenceFocus || !stepRef || !text) return;
+    onSentenceFocus({ flowId: projection.flowId, stepRef, text });
+    return () => onSentenceFocus(undefined);
+  }, [onSentenceFocus, projection.flowId, stepRef, text]);
   const stepLabel = (scene: StoryScene) => {
     const act = actByStep.get(scene.stepIndex);
     const prior =
@@ -281,7 +314,6 @@ export function StoryScriptView({
       engineering,
       stepLabel,
       onActiveStep,
-      onInteraction,
       expandStep,
     });
   const sceneTracing = useStoryScriptFieldTracing({
@@ -298,7 +330,6 @@ export function StoryScriptView({
     onActiveFieldChange,
     onActiveStep,
     onVisitField,
-    onInteraction,
     onOpenEngineering,
     onOpenBusiness,
     expandStep,
@@ -313,76 +344,68 @@ export function StoryScriptView({
   });
   useLayoutEffect(() => {
     setCollapsed(undefined);
-  }, [currentStep, jumpStep, stepFocusVersion, revealVersion]);
+  }, [currentStep, jumpStep, stepFocusVersion]);
   useEffect(() => {
     if (activeStep !== undefined) scrollToActiveStep();
-  }, [activeStep, stepFocusVersion, revealVersion]);
+  }, [activeStep, stepFocusVersion]);
   const cards = (target?: StoryScene) =>
-    assumptionsByScene.get(target)?.map((item) => (
-      <AssumptionCard
-        key={JSON.stringify([
-          item.id,
-          projection.flowId,
-          target && storyProjectionStepKey(target),
-          reviewRevision,
-        ])}
-        assumption={item}
-        disabled={busy}
-        applying={applyingAssumption === item.id}
-        changed={diff?.changedAssumptionIds.includes(item.id)}
-        onResolve={
-          onResolveAssumption &&
-          ((action) => onResolveAssumption({ id: item.id, action }))
-        }
-        onAdopt={
-          onAdoptAssumption &&
-          ((choice) => {
-            onInteraction?.();
-            return onAdoptAssumption(item, choice, target);
-          })
-        }
-        onDefer={
-          onDeferAssumption &&
-          (() => {
-            onInteraction?.();
-            onDeferAssumption(item);
-          })
-        }
-        onDiscuss={
-          onDiscussReview &&
-          (() => {
-            onInteraction?.();
-            onDiscussReview(item, target);
-          })
-        }
-      />
-    ));
+    assumptionsByScene
+      .get(target)
+      ?.map((item) => (
+        <AssumptionCard
+          key={JSON.stringify([
+            item.id,
+            projection.flowId,
+            target && storyProjectionStepKey(target),
+            reviewRevision,
+          ])}
+          assumption={item}
+          disabled={busy}
+          applying={applyingAssumption === item.id}
+          changed={diff?.changedAssumptionIds.includes(item.id)}
+          onResolve={
+            onResolveAssumption &&
+            ((action) => onResolveAssumption({ id: item.id, action }))
+          }
+          onAdopt={
+            onAdoptAssumption &&
+            ((choice) => onAdoptAssumption(item, choice, target))
+          }
+          onDefer={onDeferAssumption && (() => onDeferAssumption(item))}
+          onDiscuss={onDiscussReview && (() => onDiscussReview(item, target))}
+        />
+      ));
   return (
-    <StoryTimeline ref={timeline}>
+    <StoryTimeline
+      ref={timeline}
+      onFocusCapture={(event) => {
+        if (activity && !event.target.hasAttribute('data-story-activity'))
+          setActivity(undefined);
+      }}
+      onKeyDown={(event) => {
+        const next = adjacentSentence(event);
+        if (!next || next === event.target) return;
+        const activityKey = next.dataset.storyActivity;
+        if (activityKey) setActivity(activityKey);
+        else {
+          const step = Number(
+            next.closest<HTMLElement>('[data-story-step]')?.dataset.storyStep,
+          );
+          if (step !== currentStep && onActiveStep?.(step) === false) return;
+          resetReceiptNavigation();
+          expandStep();
+          setActivity(undefined);
+        }
+        event.preventDefault();
+        next.focus();
+      }}
+    >
       {projection.provenance === 'simulation' && (
         <p className="text-sm text-muted-foreground">
           本故事包含模拟样例，不代表实际业务记录。
         </p>
       )}
       {cards()}
-      {scope && (
-        <StoryRetelling
-          key={`${currentStep}:${revealVersion}:${fieldReviewRequest}`}
-          flowId={projection.flowId}
-          preview={projection.source === 'structural'}
-          onCompareStories={onCompareStories}
-          storyMenuItems={storyMenuItems}
-          onSentenceFocus={onSentenceFocus}
-          lines={lines}
-          onInteraction={onInteraction}
-          onCorrect={onCorrect}
-          onLocate={(stepIndex) => {
-            setCollapsed(undefined);
-            onActiveStep?.(stepIndex);
-            setLocate(stepIndex);
-          }}
-        />
-      )}
       {before}
       {scenes.map((scene, index) => {
         const key = storyProjectionStepKey(scene);
@@ -422,11 +445,15 @@ export function StoryScriptView({
                 activeStep === scene.stepIndex ? activeSummary : undefined
               }
               onToggle={() => {
-                onInteraction?.();
+                if (
+                  !open &&
+                  activeStep !== scene.stepIndex &&
+                  onActiveStep?.(scene.stepIndex) === false
+                )
+                  return;
+                setActivity(undefined);
                 resetReceiptNavigation();
                 setCollapsed(open ? scene.stepIndex : undefined);
-                if (!open && activeStep !== scene.stepIndex)
-                  onActiveStep?.(scene.stepIndex);
               }}
               tracing={sceneTracing(scene, open)}
               preview={open && !engineering ? previewReceipt : undefined}
@@ -437,7 +464,6 @@ export function StoryScriptView({
               disputeCount={disputeCounts?.get(scene.stepIndex)?.length}
               diff={diff}
               revealField={revealField}
-              onInteraction={onInteraction}
               onOpenBusiness={onOpenBusiness}
               onViewConcept={onViewConcept}
               hasConceptField={hasConceptField}

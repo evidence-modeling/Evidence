@@ -61,6 +61,26 @@ it('projects the saved workspace, runs steps in a window-owned chain, and reject
     const { flow, projection } = await story.read(input);
     expect(flow.steps.length).toBeGreaterThan(1);
     expect(projection.scenes[0]?.stepRef).toBe('payment#signed');
+    const prefix = await story.verify({ ...input, through: 'payment#signed' });
+    expect(prefix).toMatchObject({
+      observation: 'simulation',
+      passed: true,
+      results: [{ stepId: 'payment#signed' }],
+    });
+    const omitted = await story.verify({
+      ...input,
+      omit: ['payment#requested'],
+    });
+    expect(omitted.passed).toBe(false);
+    expect(omitted.gaps.length).toBeGreaterThan(0);
+    expect(await story.verify(input)).toMatchObject({
+      status: 'passed',
+      results: [
+        { stepId: 'payment#signed' },
+        { stepId: 'payment#requested' },
+        { stepId: 'payment#confirmed' },
+      ],
+    });
     expect(
       await story.step({
         rootPath: root,

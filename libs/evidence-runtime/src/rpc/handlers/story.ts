@@ -5,7 +5,7 @@ import {
   runBusinessCounterexamples,
   saveBusinessCounterexample,
 } from '../../businessCounterexamples.js';
-import { simulateStory } from '../../simulation.js';
+import { simulateStory, verifyStory } from '../../simulation.js';
 import { reviewStoryChanges } from '../../storyChangeReview.js';
 import type { SessionHandlers } from '../request.js';
 
@@ -59,6 +59,10 @@ export const storyHandlers = {
     call.view(call.stories().step(params.flowId, params.stepRef)),
   'story.read': (call, { params }) =>
     call.view(call.stories().read(params.flowId)),
+  'story.verify': (call, { params: { flowId, through, omit } }) =>
+    call.view(
+      verifyStory(call.root, call.snapshot.document, flowId, through, omit),
+    ),
   'story.simulate': (call, { params: { flowId, changes } }) => {
     const { stepRef, triggerId } = changes;
     if (
@@ -66,6 +70,8 @@ export const storyHandlers = {
       (triggerId !== undefined && typeof triggerId !== 'string')
     )
       throw Error('INVALID_PARAMS');
+    if (triggerId && triggerId !== 'missing_evidence')
+      return call.view(call.stories().simulate(flowId, stepRef, triggerId));
     return call.view(
       simulateStory(
         call.root,

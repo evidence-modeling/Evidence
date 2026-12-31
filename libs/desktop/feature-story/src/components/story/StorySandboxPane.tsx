@@ -12,7 +12,6 @@ export const StorySandboxPane = ({
   engineering,
   actions,
   focusRequested,
-  onInteraction,
   onFocused,
   aiConfigured,
   onOpenBranchEntity,
@@ -23,7 +22,6 @@ export const StorySandboxPane = ({
 }: {
   actions?: ReactNode;
   focusRequested: boolean;
-  onInteraction?: () => void;
   onFocused?: () => void;
   playback: StoryPlaybackController;
   engineering?: boolean;
@@ -93,7 +91,6 @@ export const StorySandboxPane = ({
     <Collapsible
       open={open}
       onOpenChange={(next) => {
-        onInteraction?.();
         if (next && whatIfRequestTarget) {
           onOpenRequest(whatIfRequestTarget);
           return;

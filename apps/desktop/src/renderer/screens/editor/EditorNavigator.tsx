@@ -68,9 +68,11 @@ export function EditorNavigator({
           engineering={surfaces.canvasLens === 'engineering'}
           sources={{
             set: sources.set,
+            generated: sources.generated,
             current: sources.current,
+            lines: sources.lines,
             sectionId: sources.sectionId,
-            stepRef: sources.stepRef,
+            stepRef: sources.focused?.key,
             open: search.openSource,
           }}
           searchRef={overlay.searchRef}

@@ -5,15 +5,12 @@ import { useEditorShortcuts } from './useEditorShortcuts';
 
 const setup = (actions: Record<string, () => void>) => {
   const commands = buildCommands(actions);
-  const interruptRehearsal = vi.fn();
   renderHook(() =>
     useEditorShortcuts(commands, {
       handoffModal: (action) => action(),
-      interruptRehearsal,
       temporaryPaneOpen: false,
     }),
   );
-  return interruptRehearsal;
 };
 
 describe('useEditorShortcuts', () => {
@@ -74,7 +71,7 @@ describe('useEditorShortcuts', () => {
 
   it('steps once in story reading while leaving input and local controls alone', () => {
     const next = vi.fn();
-    const interruptRehearsal = setup({ 'story.next-step': next });
+    setup({ 'story.next-step': next });
     render(
       <>
         <div data-workbench-story-reading data-testid="story">
@@ -101,7 +98,6 @@ describe('useEditorShortcuts', () => {
       key: 'ArrowRight',
     });
     expect(next).toHaveBeenCalledOnce();
-    expect(interruptRehearsal).toHaveBeenCalledOnce();
   });
 
   it('gives Escape to a temporary pane before clearing the selection', () => {
@@ -114,7 +110,6 @@ describe('useEditorShortcuts', () => {
         }),
         {
           handoffModal: (action) => action(),
-          interruptRehearsal: vi.fn(),
           temporaryPaneOpen: true,
         },
       ),
@@ -134,13 +129,12 @@ describe('useEditorShortcuts', () => {
     'routes %s through one unified action',
     (key, options, command) => {
       const action = vi.fn();
-      const interruptRehearsal = setup({ [command]: action });
+      setup({ [command]: action });
       render(<div data-workbench-story-reading data-testid="story" />);
 
       fireEvent.keyDown(screen.getByTestId('story'), { key, ...options });
 
       expect(action).toHaveBeenCalledOnce();
-      expect(interruptRehearsal).toHaveBeenCalledOnce();
     },
   );
 });

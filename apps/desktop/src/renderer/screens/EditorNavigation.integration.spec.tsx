@@ -21,6 +21,7 @@ import {
   deferred,
   expandNavigatorGroup,
   findGlossary,
+  openCanvasFlowReview,
   openGlossaryList,
   openWorkbenchMenu,
   readyCanvas,
@@ -34,31 +35,18 @@ import {
 } from '../../../tests/editorScreenFixture';
 import { spyModelingRequests } from '../../../tests/modelingFixture';
 
-async function openGraphReview() {
-  await showEngineering();
-  expandNavigatorGroup('履约故事');
-  const rail = within(
-    await screen.findByRole('region', { name: '履约详情导航' }),
-  );
-  const selected = await rail.findByRole('treeitem', { selected: true });
-  fireEvent.click(selected);
-  showBusiness();
+function storyNavigation() {
+  return within(screen.getByRole('navigation', { name: '故事导航' }));
 }
 
-async function openStoryOperations() {
-  await openGraphReview();
-  const story = within(await screen.findByRole('region', { name: '业务故事' }));
-  const retelling = within(
-    await story.findByRole('region', { name: '业务故事复述' }),
-  );
-  const operations = retelling.getByText('故事操作', { selector: 'summary' });
-  if (!operations.closest('details')?.open) fireEvent.click(operations);
-  return story;
+function currentStep() {
+  return screen
+    .getByRole('region', { name: '业务故事' })
+    .querySelector<HTMLElement>('[data-story-step][aria-current="step"]');
 }
 
 async function locateFromBusinessInbox(title: string) {
-  const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
-  const trigger = rail.getByRole('button', { name: '完整清单' });
+  const trigger = storyNavigation().getByRole('button', { name: '完整清单' });
   trigger.focus();
   fireEvent.click(trigger);
   const inbox = await screen.findByRole('dialog', { name: '审阅收件箱' });
@@ -113,24 +101,24 @@ describe('EditorScreen stage navigation', () => {
     );
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await screen.findByRole('heading', { name: '还没有业务故事' });
-    expect(
-      screen.queryByRole('heading', { name: model.stories[0]!.title }),
-    ).toBeNull();
+    await screen.findByRole('heading', { name: model.stories[0]!.title });
     await showEngineering();
-    expandNavigatorGroup('履约故事');
-    const reads = within(
-      await screen.findByRole('region', { name: '履约故事' }),
+    const stories = within(
+      storyNavigation().getByRole('region', { name: '故事' }),
     );
     const title = model.readStories[0]!.title;
-    fireEvent.click(reads.getByRole('button', { name: title }));
+    fireEvent.click(stories.getByRole('button', { name: title }));
     const panel = within(
-      await screen.findByRole('region', { name: '履约故事详情' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
-    expect(panel.getByRole('heading', { level: 1, name: title })).toBeVisible();
     expect(
-      await panel.findByRole('button', { name: /GET \//, expanded: true }),
+      await panel.findByRole('heading', { level: 1, name: title }),
     ).toBeVisible();
+    const read = await panel.findByRole('button', { name: /GET \// });
+    if (read.getAttribute('aria-expanded') === 'false') fireEvent.click(read);
+    expect(read).toHaveAttribute('aria-expanded', 'true');
+    expect(read).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(panel.getByRole('button', { name: '查看依据' }));
     const basis = within(panel.getByRole('group', { name: '本句依据' }));
     expect(basis.getByText('明确需求')).toBeVisible();
     fireEvent.click(basis.getByRole('button', { name: /GET \// }));
@@ -149,7 +137,7 @@ describe('EditorScreen stage navigation', () => {
     const api = readyProject(createReadyChainStoryFixture());
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openStoryOperations();
+    await openCanvasFlowReview();
     await selectStoryTool('字段审阅');
     const fields = within(
       await screen.findByRole('dialog', { name: '字段审阅' }),
@@ -170,7 +158,7 @@ describe('EditorScreen stage navigation', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('T1 opens the story tools from one contextual menu and restores focus', async () => {
+  it('T1 hands off from quick commands to review, delivery and glossary dialogs and restores focus', async () => {
     const model = createReadyChainStoryFixture();
     const api = readyProject(model);
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
@@ -184,65 +172,45 @@ describe('EditorScreen stage navigation', () => {
     );
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
-    const operations = await openStoryOperations();
-    const trigger = operations.getByRole('button', { name: '故事工具' });
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    const menu = await screen.findByRole('menu');
-    expect(menu).toHaveTextContent(model.stories[0]!.title);
-    expect(menu).toHaveTextContent('第 1 步');
-    expect(
-      within(menu)
-        .getAllByRole('menuitem')
-        .map((item) => item.querySelector('[id$="-label"]')?.textContent),
-    ).toEqual([
-      '核对本步',
-      '审阅记录',
-      '修改意见',
-      '字段审阅',
-      '双例同屏对照',
-      '聚合生命周期',
-      '假设违约或超时',
-      '交付诊断',
-      '链式联调',
-      '交付中心',
-      '概念词典',
-      '快速命令',
-    ]);
-    fireEvent.keyDown(menu, { key: 'Escape' });
-    await waitFor(() => expect(trigger).toHaveFocus());
-
-    for (const [tool, title] of [
-      ['审阅记录', '本故事审阅清单'],
-      ['修改意见', '修改意见'],
-      ['交付诊断', '交付中心'],
-      ['概念词典', '业务概念词典'],
-      ['快速命令', '快速命令'],
-    ]) {
-      await selectStoryTool(tool);
+    await openCanvasFlowReview();
+    const trigger = screen.getByRole('button', { name: '打开快速命令' });
+    trigger.focus();
+    for (const [command, title] of [
+      [/^审阅记录/, '本故事审阅清单'],
+      [/^交付诊断/, '交付中心'],
+      [/^打开概念词典/, '业务概念词典'],
+      [/^修改意见/, '修改意见'],
+    ] as const) {
+      fireEvent.click(trigger);
+      const palette = await screen.findByRole('dialog', { name: '快速命令' });
+      const option = await within(palette).findByRole('option', {
+        name: command,
+      });
+      await waitFor(() =>
+        expect(option).not.toHaveAttribute('aria-disabled', 'true'),
+      );
+      fireEvent.click(option);
       const dialog = await screen.findByRole('dialog', { name: title });
-      if (tool === '快速命令') fireEvent.keyDown(dialog, { key: 'Escape' });
-      else
-        fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+      expect(palette).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(dialog).toContainElement(document.activeElement as HTMLElement),
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
       await waitFor(() => expect(trigger).toHaveFocus());
-    }
-    for (const [tool, title] of [
-      ['双例同屏对照', '双例同屏对照'],
-      ['聚合生命周期', '领域生命周期'],
-    ]) {
-      await selectStoryTool(tool);
-      const stage = within(await screen.findByRole('region', { name: title }));
-      fireEvent.click(stage.getByRole('button', { name: /返回全景履约故事/ }));
-      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(currentStep()).toHaveAttribute(
+        'data-story-step-key',
+        'procurement#step-1',
+      );
     }
 
     await showEngineering();
-    const engineeringTrigger = await screen.findByRole('button', {
-      name: '故事工具',
+    trigger.focus();
+    fireEvent.click(trigger);
+    const chainItem = await screen.findByRole('option', {
+      name: /^打开链式联调/,
     });
-    fireEvent.keyDown(engineeringTrigger, { key: 'Enter' });
-    const chainItem = await screen.findByRole('menuitem', { name: '链式联调' });
     await waitFor(() =>
-      expect(chainItem).toHaveAttribute('aria-disabled', 'false'),
+      expect(chainItem).not.toHaveAttribute('aria-disabled', 'true'),
     );
     fireEvent.click(chainItem);
     const drawer = within(
@@ -253,35 +221,37 @@ describe('EditorScreen stage navigation', () => {
     ).toBeVisible();
     expect(invoke).not.toHaveBeenCalled();
     fireEvent.click(drawer.getByRole('button', { name: '关闭' }));
-    await waitFor(() => expect(engineeringTrigger).toHaveFocus());
+    await waitFor(() => expect(trigger).toHaveFocus());
     expect(api.calls.persistence).toHaveLength(0);
   });
 
-  it('pauses rehearsal when quick commands hand off to story tools and cancels back to the story', async () => {
+  it('clears command search before dismissing it and restores focus to the selected occurrence', async () => {
     readyProject(createDesktopStoryFixture());
     render(<EditorScreen rootPath="/models/procurement" />);
-    const operations = await openStoryOperations();
-    const play = operations.getByRole('button', { name: '开始演练' });
-    await waitFor(() => expect(play).toBeEnabled());
-    fireEvent.click(play);
-    expect(screen.getByRole('button', { name: '暂停演练' })).toBeEnabled();
-
-    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    await openCanvasFlowReview();
+    const timeline = within(
+      await screen.findByRole('region', { name: '故事时间线' }),
+    );
+    const request = timeline.getByRole('button', {
+      name: /交付请求/,
+      expanded: false,
+    });
+    fireEvent.click(request);
+    await waitFor(() => expect(request).toHaveFocus());
+    fireEvent.keyDown(request, { key: 'k', metaKey: true });
     const input = await screen.findByLabelText('搜索命令或业务对象');
-    fireEvent.change(input, { target: { value: '故事工具' } });
-    await screen.findByRole('option', { name: '故事工具' });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    const menu = await screen.findByRole('menu');
+    fireEvent.change(input, { target: { value: '双例同屏对照' } });
+    await screen.findByRole('option', { name: '对比故事变化点' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(request).toHaveFocus());
+    expect(request).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      storyNavigation().getByRole('button', { current: 'step', name: /^02 / }),
+    ).toBeVisible();
     expect(screen.queryByRole('dialog', { name: '快速命令' })).toBeNull();
-    await waitFor(() =>
-      expect(menu).toContainElement(document.activeElement as HTMLElement),
-    );
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '故事工具' })).toHaveFocus(),
-    );
-    expect(menu).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '开始演练' })).toBeEnabled();
   });
 
   it.each([
@@ -292,7 +262,7 @@ describe('EditorScreen stage navigation', () => {
     async (query, command, region) => {
       readyProject(createDesktopStoryFixture());
       render(<EditorScreen rootPath="/models/procurement" />);
-      await openGraphReview();
+      await openCanvasFlowReview();
       const trigger = screen.getByRole('button', { name: '打开快速命令' });
       trigger.focus();
       fireEvent.click(trigger);
@@ -307,17 +277,17 @@ describe('EditorScreen stage navigation', () => {
       trigger.focus();
       fireEvent.click(trigger);
       const palette = await screen.findByRole('dialog', { name: '快速命令' });
-      for (const name of ['故事工具', '修改意见', '假设违约或超时', command]) {
+      for (const name of ['修改意见', '假设违约或超时', command]) {
         expect(within(palette).getByRole('option', { name })).toHaveAttribute(
           'aria-disabled',
           'true',
         );
       }
       const search = within(palette).getByLabelText('搜索命令或业务对象');
-      fireEvent.change(search, { target: { value: '故事工具' } });
+      fireEvent.change(search, { target: { value: query } });
       fireEvent.keyDown(search, { key: 'Enter' });
       expect(palette).toBeVisible();
-      expect(screen.queryByRole('menu')).toBeNull();
+      expect(view).toBeInTheDocument();
       fireEvent.keyDown(search, { key: 'Escape' });
       fireEvent.keyDown(search, { key: 'Escape' });
       await waitFor(() => expect(trigger).toHaveFocus());
@@ -328,58 +298,52 @@ describe('EditorScreen stage navigation', () => {
     },
   );
 
-  it('T2 locates the request from the receipt through quick commands and stages a contextual draft without sending', async () => {
+  it('T2 simulates a timeout on the originating request without losing the selected receipt or overwriting a draft', async () => {
     const model = createDesktopStoryFixture();
     const api = readyProject(model);
+    const modeling = spyModelingRequests(api);
     const simulate = vi.spyOn(api.story, 'simulate');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openStoryOperations();
+    await openCanvasFlowReview();
     const stage = await showStoryDetails();
-    fireEvent.click(
-      await stage.findByRole('button', { name: /^采购方确认《交付确认》$/ }),
-    );
-    fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    const commandInput = await screen.findByLabelText('搜索命令或业务对象');
-    fireEvent.change(commandInput, { target: { value: '假设违约或超时' } });
-    fireEvent.keyDown(commandInput, { key: 'Enter' });
-    const trial = await stage.findByRole('region', { name: '如果违约或超时' });
-    await waitFor(() =>
-      expect(
-        stage.getByRole('button', { name: '如果违约或超时' }),
-      ).toHaveFocus(),
-    );
-    expect(screen.queryByRole('dialog', { name: '快速命令' })).toBeNull();
+    const receipt = stage.getByRole('button', {
+      name: /交付确认/,
+      expanded: false,
+    });
+    fireEvent.click(receipt);
+    const input = screen.getByRole('textbox', { name: '业务场景' });
+    const original = '先梳理正常流中的验收凭证';
+    fireEvent.change(input, { target: { value: original } });
+    const trigger = stage.getByRole('button', { name: '还有其他情况' });
+    fireEvent.click(trigger);
+    const trial = await stage.findByRole('region', { name: '还有其他情况' });
+    await waitFor(() => expect(trial).toHaveFocus());
+    fireEvent.click(within(trial).getByRole('button', { name: '超时与违约' }));
+    expect(
+      within(trial).getByRole('combobox', { name: '履约申请' }),
+    ).toHaveTextContent('交付请求');
     expect(simulate).not.toHaveBeenCalled();
-    expect(stage.getByRole('article', { name: '业务单据' })).toHaveTextContent(
-      '交付请求',
-    );
     fireEvent.click(
       await within(trial).findByRole('button', {
-        name: /到期仍未|未收到履约确认/,
+        name: /^到期仍未/,
       }),
     );
-    await within(trial).findByRole('button', { name: '恢复正常流' });
-    await waitFor(() =>
-      expect(within(trial).queryByText('正在推演…')).toBeNull(),
-    );
+    expect(await within(trial).findByText(/超过履约期限/)).toBeVisible();
     const story = model.stories[0]!;
     expect(simulate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         flowId: story.id,
         stepRef: `${story.id}#${story.steps[1]!.id}`,
+        triggerId: expect.stringMatching(/:missing_confirmation$/),
       }),
     );
-    const input = screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…');
-    const original = '先梳理正常流中的验收凭证';
-    fireEvent.change(input, { target: { value: original } });
-    fireEvent.click(
-      within(trial).getByRole('button', { name: '和 AI 一起续写异常分支' }),
-    );
+    fireEvent.keyDown(trial, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+    expect(trial).not.toBeInTheDocument();
+    expect(receipt).toHaveAttribute('aria-current', 'step');
+    expect(receipt).toHaveAttribute('aria-expanded', 'true');
     expect(input).toHaveValue(original);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
-    });
-    expect((input as HTMLTextAreaElement).value).toContain('交付请求');
+    expect(modeling.starts).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });
 
@@ -389,7 +353,7 @@ describe('EditorScreen stage navigation', () => {
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
-    await selectStoryTool('双例同屏对照');
+    await selectStoryTool('对比故事变化点');
     const comparison = within(
       await screen.findByRole('region', { name: '双例同屏对照' }),
     );
@@ -428,7 +392,7 @@ describe('EditorScreen stage navigation', () => {
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
     await screen.findByRole('heading', { name: '直接签约' });
-    await selectStoryTool('双例同屏对照');
+    await selectStoryTool('对比故事变化点');
     const comparison = within(
       await screen.findByRole('region', { name: '双例同屏对照' }),
     );
@@ -470,6 +434,19 @@ describe('EditorScreen stage navigation', () => {
     expect(
       await screen.findByRole('heading', { name: '经询价报价签约' }),
     ).toBeVisible();
+    const selectedPrice = await screen.findByRole('button', {
+      name: '每件单价',
+      pressed: true,
+    });
+    await waitFor(() => expect(selectedPrice).toHaveFocus());
+    expect(selectedPrice.closest('[data-story-field]')).toHaveAttribute(
+      'data-story-field',
+      'unit_price_minor',
+    );
+    expect(selectedPrice.closest('[data-story-step]')).toHaveAttribute(
+      'data-story-step-key',
+      'order-from-quotation#sign',
+    );
     fireEvent.click(
       await screen.findByRole('button', { name: '返回双例同屏对照' }),
     );
@@ -544,8 +521,8 @@ describe('EditorScreen stage navigation', () => {
       const api = readyProject(document);
       const modeling = spyModelingRequests(api);
       render(<EditorScreen rootPath="/models/procurement" />);
-      await openStoryOperations();
-      await selectStoryTool('双例同屏对照');
+      await openCanvasFlowReview(/^直接签约$/);
+      await selectStoryTool('对比故事变化点');
       const comparison = within(
         await screen.findByRole('region', { name: '双例同屏对照' }),
       );
@@ -594,8 +571,8 @@ describe('EditorScreen stage navigation', () => {
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     const compare = vi.spyOn(api.story, 'compare');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openStoryOperations();
-    await selectStoryTool('双例同屏对照');
+    await openCanvasFlowReview(/^直接签约$/);
+    await selectStoryTool('对比故事变化点');
     const view = await screen.findByRole('region', { name: '双例同屏对照' });
     const label = '经询价报价签约 · 查词典 · 每件单价';
     const source = await within(view).findByRole('button', { name: label });
@@ -656,14 +633,11 @@ describe('EditorScreen stage navigation', () => {
     const api = readyProject(document);
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openStoryOperations();
-    const review = within(screen.getByRole('region', { name: '业务故事' }));
-    const step = () =>
-      review
-        .getByLabelText('故事阅读区')
-        .querySelector('[aria-current="step"]');
-    await showStoryDetails();
-    await waitFor(() => expect(step()).toHaveAttribute('data-story-step', '1'));
+    await openCanvasFlowReview(/^直接签约$/);
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'direct-order#sign',
+    );
     await selectStoryTool('字段审阅');
     const audit = within(
       await screen.findByRole('dialog', { name: '字段审阅' }),
@@ -690,7 +664,7 @@ describe('EditorScreen stage navigation', () => {
     });
     await showEngineering();
     const xray = within(
-      await review.findByRole('region', { name: '工程契约 X 光' }),
+      await screen.findByRole('region', { name: '工程契约 X 光' }),
     );
     const lookup = await xray.findByRole('button', {
       name: '查词典 · 订单总价',
@@ -707,7 +681,10 @@ describe('EditorScreen stage navigation', () => {
     expect(
       globalThis.document.querySelector('[data-workbench-lens="engineering"]'),
     ).toBeTruthy();
-    expect(step()).toHaveAttribute('data-story-step', '1');
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'direct-order#sign',
+    );
     expect(invoke).not.toHaveBeenCalled();
     expect(api.calls.persistence).toHaveLength(0);
   });
@@ -734,13 +711,15 @@ describe('EditorScreen stage navigation', () => {
         ['再次发起', 'late#3'],
       ] as const) {
         const summary = await story.findByRole('button', {
-          name: new RegExp(`${activity}《交付请求》$`),
+          name: new RegExp(activity),
+          expanded: false,
         });
-        const step = within(
-          summary.closest(`[data-story-step-key="${stepRef}"]`)! as HTMLElement,
-        );
-        if (summary.getAttribute('aria-expanded') !== 'true')
-          fireEvent.click(summary);
+        fireEvent.click(summary);
+        expect(summary).toHaveAttribute('aria-current', 'step');
+        const selected = currentStep();
+        assert(selected);
+        expect(selected).toHaveAttribute('data-story-step-key', stepRef);
+        const step = within(selected);
         const xray = within(
           await step.findByRole('region', { name: '工程契约 X 光' }),
         );
@@ -779,8 +758,7 @@ describe('EditorScreen stage navigation', () => {
     );
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openStoryOperations();
-    await showStoryDetails();
+    await openCanvasFlowReview(/^直接签约$/);
     const start = vi.spyOn(api.chainDebug, 'startSession');
     const draft = '先问清两次签约的已付金额';
     fireEvent.change(
@@ -789,20 +767,12 @@ describe('EditorScreen stage navigation', () => {
         target: { value: draft },
       },
     );
-    const currentStep = () =>
-      screen
-        .getByLabelText('故事阅读区')
-        .querySelector('[aria-current="step"]');
     await waitFor(() =>
       expect(currentStep()).toHaveAttribute(
         'data-story-step-key',
         'direct-order#sign',
       ),
     );
-    const play = screen.getByRole('button', { name: '开始演练' });
-    await waitFor(() => expect(play).toBeEnabled());
-    fireEvent.click(play);
-    expect(screen.getByRole('button', { name: '暂停演练' })).toBeEnabled();
     fireEvent.keyDown(window, { key: 'e', metaKey: true });
     const delivery = within(
       await screen.findByRole('dialog', { name: '交付中心' }),
@@ -869,9 +839,6 @@ describe('EditorScreen stage navigation', () => {
       ).toHaveFocus(),
     );
     closeWorkbenchDialog('交付中心');
-    expect(
-      await screen.findByRole('button', { name: '开始演练' }),
-    ).toBeEnabled();
     expect(currentStep()).toHaveAttribute(
       'data-story-step-key',
       'direct-order#sign',
@@ -890,7 +857,7 @@ describe('EditorScreen stage navigation', () => {
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
     await screen.findByRole('heading', { name: '直接签约' });
-    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
+    const rail = storyNavigation();
     expandNavigatorGroup('支撑域');
     const supporting = within(rail.getByRole('region', { name: '支撑域' }));
     const expectField = async (name: string, sequence: string) => {
@@ -902,7 +869,11 @@ describe('EditorScreen stage navigation', () => {
         review.querySelector(
           'tr[data-story-field="' + name + '"][aria-current="true"]',
         );
-      await waitFor(() => expect(field()).toHaveFocus());
+      await waitFor(() =>
+        expect(
+          field()?.querySelector('button[aria-pressed="true"]'),
+        ).toHaveFocus(),
+      );
       expect(field()?.closest('[data-story-step]')).toHaveAttribute(
         'data-story-step',
         sequence,
@@ -974,7 +945,7 @@ describe('EditorScreen stage navigation', () => {
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
     await screen.findByRole('heading', { name: '直接签约' });
-    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
+    const rail = storyNavigation();
     fireEvent.change(rail.getByRole('searchbox'), {
       target: { value: '支付凭证' },
     });
@@ -1046,12 +1017,9 @@ describe('EditorScreen stage navigation', () => {
     const disputeTitle = model.disputes[0]!.title;
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openGraphReview();
+    await openCanvasFlowReview(/^采购履约流$/);
     const top = within(screen.getByRole('banner', { name: '工作台顶栏' }));
-    const businessNav = within(
-      screen.getByRole('navigation', { name: '业务故事' }),
-    );
-    const review = within(screen.getByRole('region', { name: '业务故事' }));
+    const businessNav = storyNavigation();
     const confirmation = await businessNav.findByRole('button', {
       name: '待确认 2',
       expanded: false,
@@ -1060,9 +1028,6 @@ describe('EditorScreen stage navigation', () => {
     await showEngineering();
     expect(confirmation).toHaveAttribute('aria-expanded', 'true');
     expect(top.getByRole('button', { name: '待核实假设 1' })).toBeVisible();
-    expect(
-      await review.findByRole('button', { name: /本故事待确认 1 项/ }),
-    ).toBeVisible();
     showBusiness();
     expect(confirmation).toHaveAccessibleName('待确认 2');
     const commandTrigger = top.getByRole('button', { name: '打开快速命令' });
@@ -1092,10 +1057,14 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() => expect(commandTrigger).toHaveFocus());
 
     fireEvent.click(top.getByRole('button', { name: '待核实假设 1' }));
-    const assumption = await review.findByRole('article', {
+    const assumption = await screen.findByRole('article', {
       name: '签署即生效',
     });
     await waitFor(() => expect(assumption).toHaveFocus());
+    const review = within(screen.getByRole('region', { name: '业务故事' }));
+    expect(
+      review.getByRole('button', { name: /本故事待确认 1 项/ }),
+    ).toBeVisible();
     expect(review.queryByRole('navigation', { name: '争议待核对' })).toBeNull();
     fireEvent.click(
       within(assumption).getByRole('button', { name: '确认业务口径' }),
@@ -1115,21 +1084,23 @@ describe('EditorScreen stage navigation', () => {
       key: 'Escape',
     });
     await showEngineering();
-    const rail = within(
-      await screen.findByRole('complementary', { name: '业务流' }),
+    const inbox = within(
+      storyNavigation().getByRole('region', { name: '待确认' }),
     );
-    const inbox = within(rail.getByRole('region', { name: '待确认' }));
     expect(
       await review.findByRole('button', { name: /已审阅 1\/1/ }),
     ).toBeVisible();
     expect(inbox.queryByRole('button', { name: /签署即生效/ })).toBeNull();
     fireEvent.click(inbox.getByRole('button', { name: /核对另一条采购流/ }));
-    await screen.findByRole('navigation', { name: '业务故事' });
+    await screen.findByRole('navigation', { name: '故事导航' });
     expect(top.getByRole('button', { name: '更多工作台操作' })).toBeVisible();
     expect(
-      await review.findByRole('heading', { name: alternate.title }),
+      await screen.findByRole('heading', { name: alternate.title }),
     ).toBeVisible();
-    const card = await review.findByRole('article', {
+    const alternateReview = within(
+      screen.getByRole('region', { name: '业务故事' }),
+    );
+    const card = await alternateReview.findByRole('article', {
       name: disputeTitle,
     });
     const step = card.closest('[data-story-step]')!;
@@ -1140,7 +1111,7 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await locateFromBusinessInbox(disputeTitle);
-    const reopened = await review.findByRole('article', {
+    const reopened = await alternateReview.findByRole('article', {
       name: disputeTitle,
     });
     await waitFor(() => expect(reopened).toHaveFocus());
@@ -1149,19 +1120,17 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.click(within(reopened).getByRole('button', { name: '确认举证' }));
     await waitFor(() => {
       expect(
-        review.getByRole('article', { name: disputeTitle }),
+        alternateReview.getByRole('article', { name: disputeTitle }),
       ).toHaveAttribute('data-pending', 'false');
       expect(
-        review.queryByRole('navigation', { name: '争议待核对' }),
+        alternateReview.queryByRole('navigation', { name: '争议待核对' }),
       ).toBeNull();
     });
     await showEngineering();
     expect(
-      await review.findByRole('button', { name: /已审阅 1\/1/ }),
+      await alternateReview.findByRole('button', { name: /已审阅 1\/1/ }),
     ).toBeVisible();
-    const engineeringRail = within(
-      await screen.findByRole('complementary', { name: '业务流' }),
-    );
+    const engineeringRail = storyNavigation();
     expect(
       engineeringRail.getByRole('region', { name: '待确认' }),
     ).toHaveTextContent('暂无待确认项');
@@ -1170,7 +1139,7 @@ describe('EditorScreen stage navigation', () => {
       await screen.findByRole('dialog', { name: '本故事审阅清单' }),
     );
     fireEvent.click(records.getByRole('button', { name: '定位' }));
-    const processed = await review.findByRole('article', {
+    const processed = await alternateReview.findByRole('article', {
       name: disputeTitle,
     });
     await waitFor(() => expect(processed).toHaveFocus());
@@ -1212,11 +1181,8 @@ describe('EditorScreen stage navigation', () => {
         return read(input);
       });
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openGraphReview();
-    const review = within(
-      await screen.findByRole('region', { name: '业务故事' }),
-    );
-    const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
+    await openCanvasFlowReview();
+    const rail = storyNavigation();
     const scroller = rail.getByRole('region', {
       name: '收件箱',
     }).parentElement!;
@@ -1224,8 +1190,7 @@ describe('EditorScreen stage navigation', () => {
       rail.getByRole('button', { name: /^待确认 /, expanded: false }),
     );
     await locateFromBusinessInbox('付款口径');
-    const payment = () =>
-      review.getByRole('heading', { name: '付款口径' }).closest('article');
+    const payment = () => screen.getByRole('article', { name: '付款口径' });
     await waitFor(() => expect(payment()).toHaveFocus());
     scroller.scrollTop = 120;
     await locateFromBusinessInbox('交付口径');
@@ -1243,9 +1208,7 @@ describe('EditorScreen stage navigation', () => {
     await locateFromBusinessInbox('同一步另一项口径');
     await waitFor(() =>
       expect(
-        review
-          .getByRole('heading', { name: '同一步另一项口径' })
-          .closest('article'),
+        screen.getByRole('article', { name: '同一步另一项口径' }),
       ).toHaveFocus(),
     );
     await locateFromBusinessInbox('付款口径');
@@ -1260,9 +1223,7 @@ describe('EditorScreen stage navigation', () => {
     expect(scroller).toBeInTheDocument();
     expect(scroller.scrollTop).toBe(120);
     await showEngineering();
-    const engineeringRail = within(
-      await screen.findByRole('complementary', { name: '业务流' }),
-    );
+    const engineeringRail = storyNavigation();
     const inbox = within(
       engineeringRail.getByRole('region', { name: '待确认' }),
     );
@@ -1273,7 +1234,7 @@ describe('EditorScreen stage navigation', () => {
     expect(
       inbox.getByRole('button', { name: /同一步另一项口径/ }),
     ).not.toHaveAttribute('aria-current');
-    expect(review.queryByRole('heading', { name: '交付口径' })).toBeNull();
+    expect(screen.queryByRole('article', { name: '交付口径' })).toBeNull();
   });
 
   it('selects and reveals the money field on the requested source occurrence across lenses', async () => {
@@ -1311,19 +1272,17 @@ describe('EditorScreen stage navigation', () => {
     const api = readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
-    const rail = within(
-      await screen.findByRole('complementary', { name: '业务流' }),
-    );
+    const rail = storyNavigation();
     expect(rail.queryByRole('combobox', { name: '流程类型' })).toBeNull();
     expect(rail.queryByRole('button', { name: '仅未就绪' })).toBeNull();
     fireEvent.click(rail.getByRole('button', { name: '筛选故事' }));
     expect(rail.getByRole('button', { name: '仅未就绪' })).toBeVisible();
-    const type = rail.getByRole('combobox', { name: '流程类型' });
-    chooseOption(type, '履约故事');
-    await waitFor(() => expect(type).toHaveFocus());
-    expect(rail.getByRole('treeitem', { name: /采购履约流/ })).toBeVisible();
-    chooseOption(type, '业务故事');
-    await waitFor(() => expect(type).toHaveFocus());
+    expect(rail.queryByRole('combobox', { name: '流程类型' })).toBeNull();
+    const stories = within(rail.getByRole('region', { name: '故事' }));
+    expect(stories.getByRole('button', { name: story.title })).toBeVisible();
+    expect(
+      stories.getByRole('button', { name: '两笔采购', expanded: true }),
+    ).toBeVisible();
     const search = rail.getByRole('searchbox');
     search.focus();
     fireEvent.change(search, { target: { value: '12800.12' } });
@@ -1341,20 +1300,25 @@ describe('EditorScreen stage navigation', () => {
       '12,800.12',
     );
     expect(chosen().closest('tr')).toHaveTextContent('1280012');
-    expect(screen.getByText('again#step-1')).toBeVisible();
-    expect(screen.queryByText('first#step-1')).toBeNull();
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'again#step-1',
+    );
+    fireEvent.click(screen.getByRole('button', { name: '查看依据' }));
+    const basis = screen.getByRole('group', { name: '本句依据' });
+    expect(basis).toHaveTextContent('again#step-1');
+    expect(basis).not.toHaveTextContent('first#step-1');
     showBusiness();
     expect(chosen()).toHaveAccessibleName(/^付款金额/);
     expect(chosen()).toHaveTextContent('12,800.12');
     expect(chosen()).not.toHaveTextContent('minorUnits');
-    const business = within(
-      screen.getByRole('navigation', { name: '业务故事' }),
-    );
+    const business = storyNavigation();
     fireEvent.change(business.getByRole('searchbox'), {
       target: { value: '付款金额' },
     });
+    const repeated = within(business.getByRole('region', { name: '两笔采购' }));
     fireEvent.click(
-      business.getByRole('button', { name: /付款金额.*第 1 步/ }),
+      repeated.getByRole('button', { name: /付款金额.*第 1 步/ }),
     );
     expect(
       screen
@@ -1368,29 +1332,27 @@ describe('EditorScreen stage navigation', () => {
       }),
     ).toHaveFocus();
     await showEngineering();
-    const engineering = within(
-      screen.getByRole('complementary', { name: '业务流' }),
-    );
-    if (!engineering.queryByRole('combobox', { name: '流程类型' }))
-      fireEvent.click(engineering.getByRole('button', { name: '筛选故事' }));
-    const selector = engineering.getByRole('combobox', { name: '流程类型' });
-    chooseOption(selector, '全部类型');
-    await waitFor(() => expect(selector).toHaveFocus());
+    const engineering = storyNavigation();
     fireEvent.change(engineering.getByRole('searchbox'), {
       target: { value: 'expired_at' },
     });
     const source = within(
-      engineering.getByRole('region', { name: `${story.title} · 履约故事` }),
+      engineering.getByRole('region', { name: story.title }),
     );
-    fireEvent.click(source.getByRole('button', { name: /第 2 步/ }));
+    fireEvent.click(source.getByRole('button', { name: /截止时间.*第 2 步/ }));
     const detail = within(
-      await screen.findByRole('region', { name: '履约故事详情' }),
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
-    const field = detail.getByRole('button', {
+    await detail.findByRole('heading', { name: story.title });
+    const field = await detail.findByRole('button', {
       pressed: true,
       name: '截止时间',
     });
-    expect(field).toHaveFocus();
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      `${story.id}#${story.steps[1]!.id}`,
+    );
     expect(field.closest('tr')).toHaveTextContent('expired_at');
     expect(field.closest('tr')).toHaveTextContent(
       String(story.steps[1]!.values.expired_at),
@@ -1411,52 +1373,58 @@ describe('EditorScreen stage navigation', () => {
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
     await showEngineering();
-    const rail = within(
-      await screen.findByRole('complementary', { name: '业务流' }),
+    const rail = storyNavigation();
+    const review = within(
+      await screen.findByRole('region', { name: '故事时间线' }),
     );
-    expandNavigatorGroup('履约故事');
-    const review = within(screen.getByRole('region', { name: '业务故事' }));
-    if (!review.queryByRole('heading', { name: primary.title }))
-      fireEvent.click(
-        rail.getByRole('treeitem', { name: new RegExp(primary.title) }),
-      );
     await review.findByRole('heading', { name: primary.title });
     const search = rail.getByRole('searchbox');
     fireEvent.change(search, { target: { value: 'expired_at' } });
     fireEvent.keyDown(search, { key: 'Enter' });
     const field = () =>
-      screen
-        .getByRole('region', { name: '业务故事' })
-        .querySelector(
-          '[data-story-lens="engineering"] [data-story-field="expired_at"][aria-current="true"]',
-        );
+      screen.queryByRole('button', { name: '截止时间', pressed: true });
     await waitFor(() => expect(field()).toHaveFocus());
+    expect(field()?.closest('[data-story-field]')).toHaveAttribute(
+      'data-story-field',
+      'expired_at',
+    );
     expect(field()?.closest('[data-story-step]')).toHaveAttribute(
       'data-story-step',
       '2',
     );
 
-    fireEvent.keyDown(search, { key: 'Escape' });
-    fireEvent.click(rail.getByRole('treeitem', { name: /另一个采购故事/ }));
-    await review.findByRole('heading', { name: alternate.title });
-    fireEvent.click(
-      rail.getByRole('treeitem', { name: new RegExp(primary.title) }),
+    expect(search).toHaveValue('');
+    const stories = within(rail.getByRole('region', { name: '故事' }));
+    fireEvent.click(stories.getByRole('button', { name: alternate.title }));
+    await screen.findByRole('heading', { name: alternate.title });
+    expect(currentStep()).toHaveAttribute('data-story-step', '1');
+    fireEvent.click(stories.getByRole('button', { name: primary.title }));
+    await screen.findByRole('heading', { name: primary.title });
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'procurement#step-2',
     );
-    await waitFor(() =>
-      expect(
-        review
-          .getByLabelText('故事阅读区')
-          .querySelector('[data-story-step][aria-current="step"]'),
-      ).toHaveAttribute('data-story-step', '2'),
-    );
+    expect(
+      stories.getByRole('button', { name: /^02 /, current: 'step' }),
+    ).toBeVisible();
     expect(field()).toBeNull();
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     fireEvent.change(await screen.findByLabelText('搜索命令或业务对象'), {
       target: { value: 'expired_at' },
     });
     const results = within(screen.getByRole('group', { name: '流程与步骤' }));
-    fireEvent.click(results.getByRole('option', { name: /expired_at/ }));
+    fireEvent.click(
+      results.getByRole('option', { name: /截止时间.*采购履约流.*第 2 步/ }),
+    );
     await waitFor(() => expect(field()).toHaveFocus());
+    expect(field()?.closest('[data-story-field]')).toHaveAttribute(
+      'data-story-field',
+      'expired_at',
+    );
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'procurement#step-2',
+    );
   });
 
   it('opens one glossary above the same canvas and remains available with the graph closed', async () => {
@@ -1692,12 +1660,12 @@ describe('EditorScreen stage navigation', () => {
     readyProject();
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyCanvas();
-    expect(screen.getByRole('navigation', { name: '业务故事' })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: '故事导航' })).toBeVisible();
     fireEvent.keyDown(window, { key: 'b', metaKey: true });
-    expect(screen.queryByRole('navigation', { name: '业务故事' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '故事导航' })).toBeNull();
     chooseWorkbenchAction('展开流程导航');
     expect(
-      await screen.findByRole('navigation', { name: '业务故事' }),
+      await screen.findByRole('navigation', { name: '故事导航' }),
     ).toBeVisible();
   });
 
@@ -1774,16 +1742,10 @@ describe('EditorScreen stage navigation', () => {
     });
     const api = readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openStoryOperations();
-    await showStoryDetails();
+    await openCanvasFlowReview();
     const graph = await openBusinessCompanion();
-    const readingStep = () =>
-      screen
-        .getByRole('region', { name: '业务故事' })
-        .querySelector('[aria-current="step"]');
-
     await waitFor(() =>
-      expect(readingStep()).toHaveAttribute('data-story-step', '1'),
+      expect(currentStep()).toHaveAttribute('data-story-step', '1'),
     );
     const entire = await graph.findByRole('radio', {
       name: '整个故事',
@@ -1795,19 +1757,19 @@ describe('EditorScreen stage navigation', () => {
     });
     fireEvent.click(next);
     await waitFor(() =>
-      expect(readingStep()).toHaveAttribute('data-story-step', '2'),
+      expect(currentStep()).toHaveAttribute('data-story-step', '2'),
     );
     fireEvent.click(
       await graph.findByRole('button', { name: /定位第 3 步：交付确认/ }),
     );
     await waitFor(() =>
-      expect(readingStep()).toHaveAttribute('data-story-step', '3'),
+      expect(currentStep()).toHaveAttribute('data-story-step', '3'),
     );
     fireEvent.click(
       await graph.findByRole('button', { name: /定位第 1 步：/ }),
     );
     await waitFor(() =>
-      expect(readingStep()).toHaveAttribute('data-story-step', '1'),
+      expect(currentStep()).toHaveAttribute('data-story-step', '1'),
     );
 
     fireEvent.click(entire);
@@ -1815,7 +1777,7 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.keyDown(request, { key: 'Enter' });
     expect(request).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() =>
-      expect(readingStep()).toHaveAttribute('data-story-step', '2'),
+      expect(currentStep()).toHaveAttribute('data-story-step', '2'),
     );
     expect(request).toHaveAttribute('aria-current', 'step');
     expect(request).toHaveAttribute('data-evidence-path', 'true');
@@ -1830,7 +1792,7 @@ describe('EditorScreen stage navigation', () => {
       screen.getByRole('heading', { name: '第二条采购故事' }),
     ).toBeVisible();
     await waitFor(() =>
-      expect(readingStep()).toHaveAttribute('data-story-step', '2'),
+      expect(currentStep()).toHaveAttribute('data-story-step', '2'),
     );
     expect(api.calls.persistence).toHaveLength(0);
   });
@@ -1981,13 +1943,11 @@ describe('EditorScreen stage navigation', () => {
     expect(
       await screen.findByRole('heading', { name: '第二条采购故事' }),
     ).toBeVisible();
-    const story = within(screen.getByRole('region', { name: '业务故事' }));
     await waitFor(() =>
-      expect(
-        story
-          .getByLabelText('故事阅读区')
-          .querySelector('[aria-current="step"]'),
-      ).toHaveAttribute('data-story-step', '2'),
+      expect(currentStep()).toHaveAttribute(
+        'data-story-step-key',
+        'second-procurement#step-2',
+      ),
     );
     fireEvent.click(
       await screen.findByRole('button', { name: '返回概念词典' }),

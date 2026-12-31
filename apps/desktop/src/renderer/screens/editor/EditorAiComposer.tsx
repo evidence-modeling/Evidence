@@ -27,6 +27,7 @@ import {
   cn,
   toast,
 } from '@evidence/desktop-ui-kit';
+import { authoredStories } from '@evidence/model-core';
 import { CanvasConversationDock } from '@evidence/desktop-feature-canvas';
 import type { StorySentenceFocus } from '@evidence/desktop-feature-story';
 import {
@@ -69,13 +70,7 @@ import {
   modelingRenderers,
 } from './ModelingConversation';
 import { modelingDataNames } from './modelingParts';
-import {
-  ModelingTools,
-  StoryRehearsalMenuItems,
-  StoryWhatIfEditor,
-  ToolEditor,
-  type Tool,
-} from './ModelingTools';
+import { EmlEditor, ModelingTools } from './ModelingTools';
 import {
   ingestionFileAccept,
   readIngestionFile,
@@ -271,24 +266,16 @@ function useEmlEditor(key: string) {
   };
 }
 
-type ComposerStageSlots = {
-  composer: ReactNode;
-  storyMenuItems: ReactNode;
-  storyToolEditor: ReactNode;
-};
-type ComposerStageProps = Omit<ComposerStageSlots, 'composer'> & {
-  renderStage?: (slots: ComposerStageSlots) => ReactNode;
-};
+type RenderStage = (slots: { composer: ReactNode }) => ReactNode;
 
 function ComposerStage({
   renderStage,
-  storyMenuItems,
-  storyToolEditor,
   children,
-}: ComposerStageProps & { children: ReactNode }) {
-  return renderStage
-    ? renderStage({ composer: children, storyMenuItems, storyToolEditor })
-    : children;
+}: {
+  renderStage?: RenderStage;
+  children: ReactNode;
+}) {
+  return renderStage ? renderStage({ composer: children }) : children;
 }
 
 export const EditorAiComposer = ({
@@ -319,7 +306,7 @@ export const EditorAiComposer = ({
   };
   initialPrompt?: string;
   startAiDraft?: boolean;
-  renderStage?: (slots: ComposerStageSlots) => ReactNode;
+  renderStage?: RenderStage;
 }) => {
   const ai = useAiConfiguration();
   const showEngineeringControls = surfaces.canvasLens === 'engineering';
@@ -334,15 +321,16 @@ export const EditorAiComposer = ({
     state.persistenceId,
     state.runtimeConnected,
   );
-  const [engineeringTool, setTool] = useState<Tool>();
-  const tool = showEngineeringControls ? engineeringTool : undefined;
+  const [emlOpen, setEmlOpen] = useState(false);
+  const showEml = showEngineeringControls && emlOpen;
+  const sourceField = sentenceFocus?.fieldName;
   const emlScope = JSON.stringify([
     scope.selection?.flowId ?? surfaces.selectedFlowId,
     scope.selection ? scope.selection.stepRef : surfaces.activeFlowStep,
+    sourceField,
   ]);
   const eml = useEmlEditor(emlScope);
   const { program, setProgram } = eml;
-  const [storyToolOpen, setStoryToolOpen] = useState(false);
   const [storyFocusCleared, setStoryFocusCleared] = useState(false);
   const [acceptedAnswerId, setAcceptedAnswerId] = useState<string>();
   const draft = modeling.composerDraft;
@@ -363,13 +351,13 @@ export const EditorAiComposer = ({
     explicitContext?.selection?.flowId,
     explicitContext?.selection?.stepRef,
     explicitKey,
+    target?.kind,
     target?.id,
   ]);
   const [draftScope, setDraftScope] = useState(selectionKey);
   if (selectionKey !== draftScope) {
     setDraftScope(selectionKey);
-    setTool(undefined);
-    setStoryToolOpen(false);
+    setEmlOpen(false);
     setStoryFocusCleared(false);
   }
   const [showHistory, setShowHistory] = useState(false);
@@ -378,6 +366,7 @@ export const EditorAiComposer = ({
     {
       ...scope,
       graphKey,
+      sourceField,
       reviewKey: explicitKey,
       readingSelection: sentenceFocus && {
         flowId: sentenceFocus.flowId,
@@ -386,8 +375,7 @@ export const EditorAiComposer = ({
     },
     'R',
     () => {
-      closeTool();
-      setStoryToolOpen(false);
+      closeEml();
       setShowHistory(false);
       modeling.openCanvasAi();
     },
@@ -418,10 +406,15 @@ export const EditorAiComposer = ({
       context?.selection?.stepRef,
       reviewScopeKey(context),
     ]);
-  const blankModel =
+  const needsCatalog =
     !scope.sourceTitle &&
-    state.document.entities.length === 0 &&
-    state.document.stories.length === 0;
+    (!!scope.selection || !state.document.entities.length);
+  const stories = useMemo(
+    () => (needsCatalog ? authoredStories(state.document) : undefined),
+    [needsCatalog, state.document],
+  );
+  const blankModel =
+    state.document.entities.length === 0 && stories?.length === 0;
   const historyVisible =
     !chat.task || showHistory || (!chat.busy && !chat.messages.length);
   const archive = useMemo(
@@ -437,10 +430,11 @@ export const EditorAiComposer = ({
     !showEngineeringControls && blankModel && !context && !draft;
   const readOnly =
     chat.sourceReadOnly ||
+    (!!sourceField && !draft?.context?.review && !context?.batchId) ||
     discussion ||
     context?.review?.target.kind === 'assumption';
-  // A task can be writable because of a one-off command (including a restored
-  // task). Only an explicit choice here authorizes ordinary business prompts.
+  // The active task may own a one-off or restored grant. Ordinary prompts
+  // require an explicit choice for this lens and this selection instead.
   const canPropose =
     !showEngineeringControls &&
     !firstStory &&
@@ -448,28 +442,28 @@ export const EditorAiComposer = ({
     !context?.batchId &&
     !graphContext &&
     !storyFocusCleared &&
-    !sentenceFocus &&
+    (!sentenceFocus || scope.sourceGraphBacked) &&
     !chat.sentenceSupplement;
   const permissionScope = canPropose
     ? 'business'
-    : showEngineeringControls && graphContext && !draft && !readOnly
-      ? 'graph'
+    : showEngineeringControls && !readOnly && !context?.batchId
+      ? (draft ?? 'engineering')
       : undefined;
   const [editPermission, setEditPermission] =
     useState<typeof permissionScope>();
   if (
     editPermission &&
     (editPermission !== permissionScope ||
-      selectionKey !== draftScope ||
+      (selectionKey !== draftScope && !draft) ||
       mode === 'R' ||
-      !aiConfigured ||
+      (!aiConfigured && !showEngineeringControls) ||
       !online)
   )
     setEditPermission(undefined);
   const sendMode =
-    readOnly || (permissionScope ? !editPermission : !showEngineeringControls)
-      ? 'R'
-      : mode;
+    editPermission && editPermission === permissionScope ? mode : 'R';
+  const canEditEml =
+    showEngineeringControls && !sourceField && sendMode === 'W';
   const businessHint = firstStory
     ? '先讨论只读，不会修改模型。生成第一版故事会把原文发送给 AI。'
     : sendMode === 'W'
@@ -529,8 +523,8 @@ export const EditorAiComposer = ({
     return true;
   };
   useImperativeHandle(sendRef, () => requestModelingPrompt);
-  // Sentence focus is a read-only hint for a new ordinary question. It must
-  // not change the composer scope, current task, recovery or any write grant.
+  // Quote the selected sentence only for an ordinary read, never for an edit,
+  // a recovery or a reply to a pending question.
   const readingStep =
     sentenceFocus &&
     sendMode === 'R' &&
@@ -581,20 +575,13 @@ export const EditorAiComposer = ({
   };
   const current = useRef(adapterState);
   current.current = adapterState;
-  function openTool(next: Tool) {
+  function openEml() {
     modeling.openCanvasAi();
     setShowHistory(false);
-    setTool(next);
+    setEmlOpen(true);
   }
-  function openStoryWhatIf() {
-    modeling.openCanvasAi();
-    setShowHistory(false);
-    setTool(undefined);
-    setStoryToolOpen(true);
-  }
-  function closeTool() {
-    setTool(undefined);
-    setStoryToolOpen(false);
+  function closeEml() {
+    setEmlOpen(false);
   }
   function changeMode(value: Mode) {
     if (modeling.draftOffer) modeling.discardDraftOffer();
@@ -603,7 +590,7 @@ export const EditorAiComposer = ({
     if (value !== sendMode && value === mode) chat.dismissReview();
     setEditPermission(value === 'W' ? permissionScope : undefined);
     setMode(value);
-    closeTool();
+    closeEml();
     setShowHistory(false);
   }
   function clearReview(restoreFocus = false) {
@@ -612,10 +599,10 @@ export const EditorAiComposer = ({
     chat.dismissReview();
   }
   function reset() {
-    closeTool();
+    closeEml();
     setShowHistory(false);
     eml.restart();
-    setEditPermission(undefined);
+    if (editPermission !== 'engineering') setEditPermission(undefined);
     clearReview();
     chat.reset();
   }
@@ -715,10 +702,7 @@ export const EditorAiComposer = ({
     if (entityId) return state.graph.getEntity(entityId)?.label;
     const flowId = scope.selection?.flowId;
     if (!flowId) return;
-    const flow = state.document.stories.find(({ id }) => id === flowId);
-    if (flow) return flow.title;
-    return state.document.businessStories?.find(({ id }) => id === flowId)
-      ?.title;
+    return stories?.find(({ id }) => id === flowId)?.title;
   })();
   const shownFocusLabel = storyFocusCleared
     ? undefined
@@ -739,22 +723,7 @@ export const EditorAiComposer = ({
       adapter={adapter}
       dataPartNames={historyVisible ? undefined : modelingDataNames}
     >
-      <ComposerStage
-        renderStage={renderStage}
-        storyMenuItems={
-          !showEngineeringControls && (
-            <StoryRehearsalMenuItems chat={chat} openWhatIf={openStoryWhatIf} />
-          )
-        }
-        storyToolEditor={
-          !showEngineeringControls && storyToolOpen ? (
-            <StoryWhatIfEditor
-              chat={chat}
-              close={() => setStoryToolOpen(false)}
-            />
-          ) : null
-        }
-      >
+      <ComposerStage renderStage={renderStage}>
         <div
           role="region"
           aria-label="AI 指令"
@@ -792,19 +761,17 @@ export const EditorAiComposer = ({
                   session={{
                     hasMessages: messages.length > 0,
                     onClose: () => {
-                      closeTool();
+                      closeEml();
                       scope.onSourceFilter();
                       modeling.closeCanvasAi();
                     },
-                    content: tool ? (
-                      <ToolEditor
-                        key={tool}
+                    content: showEml ? (
+                      <EmlEditor
                         chat={chat}
-                        readOnly={sendMode === 'R'}
-                        tool={tool}
+                        readOnly={!canEditEml}
                         program={program}
                         setProgram={setProgram}
-                        close={closeTool}
+                        close={closeEml}
                       />
                     ) : (
                       <Thread
@@ -820,9 +787,9 @@ export const EditorAiComposer = ({
                           ...(!historyVisible &&
                             modelingRenderers(
                               chat,
-                              surfaces.canvasLens === 'engineering',
-                              program && sendMode === 'W' && chat.sameSelection
-                                ? () => openTool('eml')
+                              showEngineeringControls,
+                              canEditEml && program && chat.sameSelection
+                                ? openEml
                                 : undefined,
                             )),
                           renderThreadFooter: () => (
@@ -929,7 +896,7 @@ export const EditorAiComposer = ({
                               <DropdownMenuItem
                                 disabled={chat.busy || !!chat.proposal}
                                 onSelect={() => {
-                                  closeTool();
+                                  closeEml();
                                   setShowHistory(!showHistory);
                                 }}
                               >
@@ -1004,7 +971,11 @@ export const EditorAiComposer = ({
                   }
                   chat.discardInputOffer();
                   chat.dismissReview();
-                  setEditPermission(undefined);
+                  setEditPermission(
+                    showEngineeringControls && modeling.draftOffer.mode === 'W'
+                      ? modeling.draftOffer
+                      : undefined,
+                  );
                   setMode(
                     showEngineeringControls ||
                       modeling.draftOffer.context?.batchId
@@ -1069,12 +1040,12 @@ export const EditorAiComposer = ({
                 formLabel="AI 指令"
                 aria-label="业务场景"
                 aria-describedby={
-                  aiConfigured && (canPropose || firstStory)
+                  readOnly || (aiConfigured && (canPropose || firstStory))
                     ? permissionId
                     : undefined
                 }
                 sendLabel={discussion ? '仅发送问题' : '发送'}
-                sendDisabled={sendDisabled || !!tool}
+                sendDisabled={sendDisabled || showEml}
                 data-canvas-composer=""
                 placeholder={
                   assumption
@@ -1083,7 +1054,7 @@ export const EditorAiComposer = ({
                 }
                 disabled={blocked}
                 onFocus={() => {
-                  closeTool();
+                  closeEml();
                   modeling.openCanvasAi();
                 }}
                 beforeSend={
@@ -1129,9 +1100,9 @@ export const EditorAiComposer = ({
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
               {showEngineeringControls && (
                 <ModelingTools
-                  chat={chat}
-                  mode={sendMode}
-                  openTool={openTool}
+                  unavailable={chat.unavailable}
+                  mode={canEditEml ? 'W' : 'R'}
+                  openEml={openEml}
                 />
               )}
               {shownFocusLabel && (!threadOpen || !showEngineeringControls) && (
@@ -1190,7 +1161,10 @@ export const EditorAiComposer = ({
                   !canPropose &&
                   !firstStory &&
                   !context?.batchId) ? (
-                  <span className="text-xs text-muted-foreground">
+                  <span
+                    id={permissionId}
+                    className="text-xs text-muted-foreground"
+                  >
                     仅讨论，不修改模型
                   </span>
                 ) : context?.batchId ? (
@@ -1232,7 +1206,10 @@ export const EditorAiComposer = ({
             </div>
             {!aiConfigured && (
               <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-                <span>配置 AI 模型后即可提问，工具仍可使用。</span>
+                <span>
+                  配置 AI 模型后即可提问。
+                  {canEditEml && !chat.unavailable && '仍可编辑 EML 工作稿。'}
+                </span>
                 <Button
                   type="button"
                   variant="outline"

@@ -47,7 +47,6 @@ import {
   commandPatch,
   createReadyChainStoryFixture,
   deferred,
-  expandNavigatorGroup,
   findGlossary,
   readyCanvas,
   readyEngineeringCanvas,
@@ -167,11 +166,8 @@ describe('EditorScreen', () => {
     });
     const scope = screen.getByLabelText('业务边界');
     chooseOption(scope, /商品目录/);
-    const drawer = within(
-      screen.getByRole('complementary', { name: '业务流' }),
-    );
-    expandNavigatorGroup('履约故事');
-    fireEvent.click(drawer.getByRole('treeitem', { name: /采购履约流/ }));
+    const drawer = within(screen.getByRole('navigation', { name: '故事导航' }));
+    fireEvent.click(drawer.getByRole('button', { name: /01 签署/ }));
     await waitFor(() => expect(scope).toHaveTextContent('全部'));
     const canvas = container.querySelector<HTMLElement>(
       '[data-region="canvas-viewport"]',
@@ -186,7 +182,7 @@ describe('EditorScreen', () => {
       within(canvas).getByRole('button', { name: '步骤 3' }),
     ).toBeVisible();
     chooseOption(scope, /商品采购/);
-    fireEvent.click(drawer.getByRole('treeitem', { name: /逾期交付/ }));
+    fireEvent.click(drawer.getByRole('button', { name: '逾期交付' }));
     expect(range).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('业务边界')).toHaveTextContent(/商品采购/);
     expect(line()).toHaveAttribute('data-flow-role', 'breach');
@@ -203,39 +199,38 @@ describe('EditorScreen', () => {
     expect(drawer.queryByText('流程步骤')).toBeNull();
     chooseWorkbenchAction('收起流程导航');
     await waitFor(() =>
-      expect(
-        screen.queryByRole('complementary', { name: '业务流' }),
-      ).toBeNull(),
+      expect(screen.queryByRole('navigation', { name: '故事导航' })).toBeNull(),
     );
     const story = within(screen.getByRole('region', { name: '业务故事' }));
     const banner = await story.findByRole('heading', {
       name: '逾期交付',
       level: 1,
     });
-    const transport = story.getByRole('group', { name: '故事演练' });
     expect(banner).toHaveTextContent('逾期交付');
-    await waitFor(() => expect(transport).toHaveTextContent('01 / 01'));
-    expect(
-      within(transport).getByRole('button', { name: '上一步' }),
-    ).toBeDisabled();
-    expect(within(canvas).queryByRole('button', { name: '上一步' })).toBeNull();
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(transport).toHaveTextContent('01 / 01');
+    const transport = story.getByRole('group', { name: '流程分析' });
+    expect(transport).toHaveTextContent('共 3 步');
+    fireEvent.click(story.getByRole('button', { name: /记录逾期/ }));
+    expect(story.getByRole('button', { name: /记录逾期/ })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
     fireEvent.keyDown(window, { key: '3', ctrlKey: true });
     const reopened = within(
-      screen.getByRole('complementary', { name: '业务流' }),
+      screen.getByRole('navigation', { name: '故事导航' }),
     );
-    expandNavigatorGroup('履约故事');
     expect(
-      reopened.getByRole('treeitem', { name: /逾期交付/ }),
-    ).toHaveAttribute('aria-selected', 'true');
-    expect(reopened.queryByRole('treeitem', { name: /拒绝交付/ })).toBeNull();
+      reopened.getByRole('button', { name: '逾期交付', expanded: true }),
+    ).toBeVisible();
+    expect(
+      reopened.getByRole('button', { current: 'step' }),
+    ).toHaveAccessibleName(/03 记录逾期/);
+    expect(reopened.queryByRole('button', { name: '拒绝交付' })).toBeNull();
     const node = canvas.querySelector(
       '[data-node-id="6f95bdde-3c9e-530c-a110-0eb3b699638a"]',
     )!;
     expect(node).not.toHaveTextContent('409');
     fireEvent.click(node);
-    expect(transport).toHaveTextContent('01 / 01');
+    expect(transport).toHaveTextContent('共 3 步');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(
       await story.findByRole('heading', { name: '逾期交付', level: 1 }),
@@ -250,11 +245,8 @@ describe('EditorScreen', () => {
     const api = readyProject(doc);
     const { container } = render(<EditorScreen rootPath="/models/flow-edit" />);
     await readyEngineeringCanvas();
-    const drawer = within(
-      screen.getByRole('complementary', { name: '业务流' }),
-    );
-    expandNavigatorGroup('履约故事');
-    fireEvent.click(drawer.getByRole('treeitem', { name: /采购履约流/ }));
+    const drawer = within(screen.getByRole('navigation', { name: '故事导航' }));
+    fireEvent.click(drawer.getByRole('button', { name: '采购履约流' }));
     expect(
       await screen.findByRole('heading', { name: '采购履约流', level: 1 }),
     ).toBeVisible();
@@ -267,12 +259,12 @@ describe('EditorScreen', () => {
       );
     });
     await waitFor(() =>
-      expect(drawer.queryByRole('treeitem', { name: /采购履约流/ })).toBeNull(),
+      expect(drawer.queryByRole('button', { name: '采购履约流' })).toBeNull(),
     );
     fireEvent.keyDown(window, { key: 'z', metaKey: true });
     expect(
-      await drawer.findByRole('treeitem', { name: /采购履约流/ }),
-    ).toHaveAttribute('aria-selected', 'true');
+      await drawer.findByRole('button', { name: '采购履约流' }),
+    ).toHaveAttribute('aria-current', 'page');
     expect(
       container.querySelector('[data-flow-id="procurement"]'),
     ).not.toBeNull();
@@ -301,11 +293,10 @@ describe('EditorScreen', () => {
     });
     fireEvent.click(screen.getByRole('option', { name: /库存/ }));
     await screen.findByText(/已定位.*库存/);
-    expandNavigatorGroup('履约故事');
     fireEvent.click(
-      within(screen.getByRole('complementary', { name: '业务流' })).getByRole(
-        'treeitem',
-        { name: /采购履约流/ },
+      within(screen.getByRole('navigation', { name: '故事导航' })).getByRole(
+        'button',
+        { name: '采购履约流' },
       ),
     );
     const camera = () =>
@@ -637,7 +628,7 @@ describe('EditorScreen', () => {
     expect(
       await screen.findByRole('radio', { name: '工程视角', checked: true }),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: '故事工具' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '打开快速命令' })).toBeVisible();
     const graph = container.querySelector<HTMLElement>(
       '[data-region="canvas-viewport"]',
     );
@@ -1332,6 +1323,7 @@ describe('EditorScreen', () => {
             reviewRoutes: [
               ...analysis.reviewRoutes.filter(({ id }) => id !== routeId),
               reviewRoute(routeId, 'request', {
+                entityRef: request.workObjectRef,
                 path,
                 summary: '提交交付请求',
                 allowedPartyRoleRefs: [request.actorRef],
@@ -2159,7 +2151,7 @@ describe('EditorScreen', () => {
     );
 
     expect(await readyCanvas()).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: '业务故事' })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: '故事导航' })).toBeVisible();
     expect(screen.queryByRole('group', { name: '画布工具' })).toBeNull();
     const intent = within(screen.getByRole('region', { name: 'AI 指令' }));
     expect(
@@ -2174,7 +2166,7 @@ describe('EditorScreen', () => {
       ),
     ).toBeVisible();
     expect(screen.getByRole('region', { name: '业务故事' })).toBeVisible();
-    expect(screen.getByRole('complementary', { name: '业务流' })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: '故事导航' })).toBeVisible();
     expect(api.calls.persistence).toHaveLength(0);
   });
 
@@ -2240,7 +2232,9 @@ describe('EditorScreen', () => {
       }),
     );
     const review = await showStoryDetails();
-    fireEvent.click(await review.findByRole('button', { name: '下一步' }));
+    fireEvent.click(
+      await review.findByRole('button', { name: /发起交付请求/ }),
+    );
     const suggestion = await review.findByRole('button', { name: /诊断建议/ });
     expect(suggestion.closest('[data-story-step]')).toHaveAttribute(
       'data-story-step',
@@ -2268,7 +2262,7 @@ describe('EditorScreen', () => {
     );
     await act(async () => {
       fireEvent.change(draft, { target: { value: '我的修复建议' } });
-      fireEvent.click(review.getByRole('button', { name: '上一步' }));
+      fireEvent.click(review.getByRole('button', { name: /签署采购协议/ }));
     });
     expect(draft).toHaveValue('我的修复建议');
     expect(screen.queryByRole('button', { name: '退出审阅' })).toBeNull();
@@ -2359,7 +2353,7 @@ describe('EditorScreen', () => {
     )!;
     fireEvent.click(node);
     const opener = screen.getByRole('button', {
-      name: '故事工具',
+      name: '打开快速命令',
     });
     opener.focus();
     const chain = await openChainWorkbench();
@@ -2381,9 +2375,9 @@ describe('EditorScreen', () => {
     expect(glossary).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: '3', metaKey: true });
-    expect(screen.queryByRole('navigation', { name: '业务故事' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '故事导航' })).toBeNull();
     fireEvent.keyDown(window, { key: '3', metaKey: true });
-    expect(screen.getByRole('navigation', { name: '业务故事' })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: '故事导航' })).toBeVisible();
   });
 
   it('keeps scope and view mode out of the document and undo history', async () => {
@@ -3403,7 +3397,7 @@ describe('EditorScreen sensors', () => {
     );
     await readyCanvas();
 
-    expect(screen.queryByRole('navigation', { name: '业务故事' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '故事导航' })).toBeNull();
     expect(
       screen.queryByRole('complementary', { name: '伴随四色图' }),
     ).toBeNull();
@@ -3430,7 +3424,7 @@ describe('EditorScreen sensors', () => {
     });
     await waitFor(() => expect(closeNav).toHaveFocus());
     await openCompanionGraph();
-    expect(screen.queryByRole('navigation', { name: '业务故事' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '故事导航' })).toBeNull();
     const closeGraph = screen.getByRole('button', { name: '关闭临时伴随图' });
     await waitFor(() => expect(closeGraph).toHaveFocus());
     expect(container.querySelector('#workbench-story')).toHaveAttribute(
@@ -3446,12 +3440,11 @@ describe('EditorScreen sensors', () => {
 
     await showEngineering();
     chooseWorkbenchAction('展开流程导航');
-    const rail = await screen.findByRole('complementary', { name: '业务流' });
-    expandNavigatorGroup('履约故事');
-    const title = within(rail).getByRole('treeitem', { name: /采购履约流/ });
+    const rail = await screen.findByRole('navigation', { name: '故事导航' });
+    const title = within(rail).getByRole('button', { name: /01 签署/ });
     act(() => title.focus());
     fireEvent.click(title);
-    expect(screen.queryByRole('complementary', { name: '业务流' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '故事导航' })).toBeNull();
     const heading = await screen.findByRole('heading', {
       name: '采购履约流',
       level: 1,

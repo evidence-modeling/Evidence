@@ -13,7 +13,6 @@ import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 import type { WorkbenchComparison } from './useWorkbenchComparison';
-import type { WorkbenchStoryActions } from './useWorkbenchStoryActions';
 import type { useWorkspaceCommands } from './useWorkspaceCommands';
 
 export function useWorkbenchReturn({
@@ -28,7 +27,6 @@ export function useWorkbenchReturn({
   debug,
   glossaryNav,
   comparisonNav,
-  storyActions,
   commandsUI,
 }: {
   surfaces: EditorSurfaces;
@@ -42,7 +40,6 @@ export function useWorkbenchReturn({
   debug: WorkbenchChain;
   glossaryNav: WorkbenchHandoff;
   comparisonNav: WorkbenchComparison;
-  storyActions: WorkbenchStoryActions;
   commandsUI: ReturnType<typeof useWorkspaceCommands>;
 }) {
   const {
@@ -58,7 +55,6 @@ export function useWorkbenchReturn({
   const { chainFlowId } = debug;
   const { glossary } = glossaryNav;
   const { inStoryStage } = comparisonNav;
-  const { storyToolsOpen } = storyActions;
   const { paletteOpen } = commandsUI;
   const target = tool.visit?.target;
   const assumptionId =
@@ -135,7 +131,6 @@ export function useWorkbenchReturn({
             !!reviewList ||
             commentListOpen ||
             paletteOpen ||
-            storyToolsOpen ||
             (target.kind === 'debug'
               ? !surfaces.chainDebugOpen || chainFlowId !== target.flowId
               : surfaces.chainDebugOpen ||

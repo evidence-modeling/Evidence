@@ -64,7 +64,7 @@ export function EditorCompanion({
 }) {
   const { showDelivery, workspaceRef, layout, tool } = surfaces;
   const { retryLayout } = session;
-  const source = canvas.readingSource;
+  const source = canvas.sources;
   const operation = source?.focused?.operation;
   function discussOperation() {
     if (!source?.current || !source.focused || !operation) return;
@@ -202,7 +202,7 @@ export function EditorCompanion({
             </div>
           )}
           <EditorCanvasStage
-            readingSource={source}
+            readingSource={canvas.readingSource}
             onViewConcept={glossaryNav.glossary.view}
             chain={{
               enabled: debug.chain.enabled,
@@ -254,12 +254,16 @@ export function EditorCompanion({
             diagnosticsAvailable={checks.sensors.report !== null}
             onRetryLayout={retryLayout}
             onGraphStep={stepInfo.selectGraphStep}
-            readingRouteLabel={source ? undefined : stepInfo.readingRouteLabel}
+            readingRouteLabel={
+              canvas.readingSource ? undefined : stepInfo.readingRouteLabel
+            }
             storyScenes={canvas.readingSource ? undefined : canvas.storyScenes}
-            activeField={source ? undefined : annotations.activeField}
-            traceHop={source ? undefined : annotations.traceHop}
+            activeField={
+              source.current ? source.field?.name : annotations.activeField
+            }
+            traceHop={source.current ? undefined : annotations.traceHop}
             readingScene={
-              !canvas.readingSource &&
+              !source.current &&
               !story.stale &&
               story.scene?.stepIndex === surfaces.activeFlowStep
                 ? story.scene

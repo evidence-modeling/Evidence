@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { StoryFieldHop } from '@evidence/model-core';
 import type { StoryReviewStage } from '@evidence/desktop-feature-story';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -10,16 +10,18 @@ export function useWorkbenchReading({
 }) {
   const { layout } = surfaces;
   const [commentListOpen, setCommentListOpen] = useState(false);
-  const [rehearsalInteraction, setRehearsalInteraction] = useState(0);
-  const interruptRehearsal = () =>
-    setRehearsalInteraction((version) => version + 1);
-  const [storyToolsOwner, setStoryToolsOwner] = useState<string>();
 
   const [commentPosition, setCommentPosition] =
     useState<
       React.ComponentProps<typeof StoryReviewStage>['commentListPosition']
     >();
-  const [fieldReviewRequest, requestFieldReview] = useState(0);
+  const [requestedFieldReview, requestFieldReview] = useState(0);
+  const [fieldReviewRequest, deliverFieldReview] = useState(0);
+  // The command can also mount the review view. Deliver the new request after
+  // that commit so later mounts still ignore previously handled requests.
+  useLayoutEffect(() => {
+    deliverFieldReview(requestedFieldReview);
+  }, [requestedFieldReview]);
   const [activeField, setActiveField] = useState<string>();
   const [traceHop, setTraceHop] = useState<StoryFieldHop>();
 
@@ -33,10 +35,6 @@ export function useWorkbenchReading({
   return {
     commentListOpen,
     setCommentListOpen,
-    rehearsalInteraction,
-    interruptRehearsal,
-    storyToolsOwner,
-    setStoryToolsOwner,
     commentPosition,
     setCommentPosition,
     fieldReviewRequest,

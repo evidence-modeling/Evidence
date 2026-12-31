@@ -47,7 +47,7 @@ import {
   type NavigatorSources,
 } from './FlowNavigatorSourceRows';
 import { rowClass, headingClass } from './flowNavigatorRailStyles';
-import { fulfillmentNavigation } from './flowNavigatorNodeModel';
+import { storyNavigation } from './flowNavigatorNodeModel';
 import { FlowNavigatorGroup } from './FlowNavigatorGroup';
 
 type FlowNavigatorRailProps = {
@@ -137,18 +137,12 @@ export function FlowNavigatorRail({
   ...controls
 }: FlowNavigatorRailProps) {
   const [disclosure, setDisclosure] = useState<FlowNavigatorDisclosure>();
-  const currentSource =
-    engineering || sources?.current?.type === 'business_story'
-      ? sources?.current
-      : undefined;
+  const currentSource = sources?.current;
   const selectedStoryId = currentSource ? null : controls.selectedStoryId;
   const sourcePosition = currentSource
     ? {
         id: currentSource.id,
-        key:
-          currentSource.type === 'business_story'
-            ? sources?.sectionId
-            : sources?.stepRef,
+        key: sources?.stepRef ?? sources?.sectionId,
       }
     : selectedStoryId
       ? { id: selectedStoryId, key: activeStep }
@@ -202,30 +196,19 @@ export function FlowNavigatorRail({
     [searchIndex, selectedStoryId],
   );
   const showAll = engineering && browseFilter === 'all';
-  const business =
-    browseFilter === 'all' || browseFilter === 'business'
-      ? (sources?.set.businessStories ?? [])
-      : [];
-  const domains =
-    showAll || browseFilter === 'domain'
-      ? (sources?.set.domainStories ?? [])
-      : [];
-  const showFulfillment =
-    showAll || browseFilter === 'fulfillment' || browseFilter === 'breach';
   const navigation = useMemo(
     () =>
-      engineering
-        ? fulfillmentNavigation(
-            sources?.set,
-            stories,
-            journeys,
-            structuralFlows,
-            browseFilter,
-          )
-        : undefined,
+      storyNavigation(
+        sources?.set,
+        sources?.generated,
+        stories,
+        journeys,
+        structuralFlows,
+        browseFilter,
+      ),
     [
-      engineering,
       sources?.set,
+      sources?.generated,
       stories,
       journeys,
       structuralFlows,
@@ -238,7 +221,12 @@ export function FlowNavigatorRail({
           {
             id,
             label: contextLabels?.get(id) ?? id,
-            stories: domainStories.filter((story) => story.contextRef === id),
+            stories: domainStories.filter(
+              (story) =>
+                story.contextRef === id &&
+                !navigation.byId.has(story.id) &&
+                !sources?.generated?.has(story.id),
+            ),
           },
         ]
       : [],
@@ -255,18 +243,11 @@ export function FlowNavigatorRail({
     }
     return counts;
   }, [coverage, engineering]);
-  const fulfillmentCount = showFulfillment && navigation ? navigation.count : 0;
   const supportCount = supportingDomains.length + visibleServices.length;
   const hasFlows = !!(
-    sources?.set.businessStories.length ||
-    (engineering &&
-      (stories.length ||
-        journeys.length ||
-        structuralFlows.length ||
-        sources?.set.domainStories.length ||
-        sources?.set.fulfillmentStories.length ||
-        supportingServices.length ||
-        [...(contextKinds?.values() ?? [])].includes('domain')))
+    navigation.count ||
+    supportCount ||
+    (filtered && searchIndex.length)
   );
   const followSelection =
     !!currentSource ||
@@ -276,34 +257,25 @@ export function FlowNavigatorRail({
   const currentJourney = journeys.find(
     ({ flowId }) => flowId === selectedStoryId,
   );
-  const assembledJourney =
-    currentJourney && navigation?.assembled.has(currentJourney.flowId)
-      ? currentJourney
-      : undefined;
   const sourceControls = sources && {
     sources,
+    byId: navigation.byId,
     expandAll: disclosure?.expanded === true,
     currentExpanded: !collapsedSource,
     onToggleCurrent: () =>
       setCollapsedSource(collapsedSource ? undefined : sourcePosition),
   };
-  const revealFulfillment =
-    currentSource?.type === 'fulfillment_story'
-      ? `${currentSource.id}:${sources?.stepRef ?? ''}`
-      : !assembledJourney &&
-          location &&
-          location.source !== 'initial' &&
-          location.flowId === selectedStoryId
-        ? location.nonce
-        : undefined;
-  const revealContext =
-    revealFulfillment !== undefined
-      ? (currentSource?.id ?? selectedStoryId)
-      : null;
-  const [lastReveal, setLastReveal] = useState(revealFulfillment);
-  if (lastReveal !== revealFulfillment) {
-    setLastReveal(revealFulfillment);
-    if (revealContext && navigation) {
+  const reveal =
+    location &&
+    location.source !== 'initial' &&
+    location.flowId === selectedStoryId
+      ? location.nonce
+      : undefined;
+  const revealContext = reveal !== undefined ? selectedStoryId : null;
+  const [lastReveal, setLastReveal] = useState(reveal);
+  if (lastReveal !== reveal) {
+    setLastReveal(reveal);
+    if (revealContext) {
       for (const [id, rows] of navigation.byContext) {
         if (!rows.some((row) => row.story.id === revealContext)) continue;
         if (
@@ -321,7 +293,7 @@ export function FlowNavigatorRail({
       ? currentJourney?.steps[0]
       : currentJourney?.steps.find(({ sequence }) => sequence === activeStep);
   const currentAct = currentStep && storyActKeyOf(currentStep);
-  const selectedSteps = engineering && steps.length > 0 && (
+  const selectedSteps = steps.length > 0 && (
     <section
       aria-label="当前流程步骤"
       className="ms-3 mt-1 mb-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-px border-s border-border ps-1.5"
@@ -436,21 +408,17 @@ export function FlowNavigatorRail({
     journeyOverrides,
   ]);
   const currentTitle =
-    currentSource?.title ??
-    (engineering ? (currentJourney?.flowTitle ?? steps[0]?.group) : undefined);
-  const railRole = engineering ? 'complementary' : 'navigation';
-  const railLabel = engineering ? '业务流' : '业务故事';
+    currentSource?.title ?? currentJourney?.flowTitle ?? steps[0]?.group;
   if (focusedReading && currentTitle) {
     return (
       <div
-        role={railRole}
-        aria-label={railLabel}
+        role="navigation"
+        aria-label="故事导航"
         className="flex h-full min-w-0 flex-col border-r border-border bg-surface"
       >
         <div className="flex items-center justify-between gap-1 border-b border-border p-2">
           <Button variant="ghost" size="sm" onClick={onExitFocus}>
-            <ListTree aria-hidden="true" />{' '}
-            {engineering ? '全部工程故事' : '全部故事'}
+            <ListTree aria-hidden="true" /> 全部故事
           </Button>
           {closeOverlay}
         </div>
@@ -463,7 +431,12 @@ export function FlowNavigatorRail({
             {currentTitle}
           </h2>
           {sources && currentSource ? (
-            <FlowNavigatorSections story={currentSource} sources={sources} />
+            <FlowNavigatorSections
+              story={currentSource}
+              sources={sources}
+              byId={navigation.byId}
+              focusedReading
+            />
           ) : currentJourney ? (
             renderActs(currentJourney)
           ) : (
@@ -475,8 +448,8 @@ export function FlowNavigatorRail({
   }
   return (
     <div
-      role={railRole}
-      aria-label={railLabel}
+      role="navigation"
+      aria-label="故事导航"
       className="flex h-full w-full min-w-0 flex-col border-r border-border bg-surface"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between gap-1 px-4">
@@ -563,138 +536,95 @@ export function FlowNavigatorRail({
           />
         )}
         <div hidden={showingResults}>
-          {sourceControls && business.length > 0 && (
-            <section aria-label="业务故事导航">
-              <h3 className={headingClass}>业务故事</h3>
-              <FlowNavigatorSourceRows
-                controls={sourceControls}
-                stories={business}
-                activeJourney={assembledJourney?.flowId}
-                acts={assembledJourney && renderActs(assembledJourney)}
+          {navigation.count > 0 && (
+            <section aria-label="故事">
+              <h3 className={headingClass}>故事</h3>
+              {sourceControls && (
+                <FlowNavigatorSourceRows
+                  controls={sourceControls}
+                  stories={navigation.authored}
+                />
+              )}
+              <FlowNavigatorJourneyRows
+                journeys={navigation.independent}
+                selectedStoryId={selectedStoryId}
+                onSelectFlow={(id) => {
+                  setReopened(id);
+                  controls.onSelectFlow(id);
+                }}
+                disclosure={disclosure}
+                journeyOverrides={journeyOverrides}
+                setJourneyOpen={(id, open) =>
+                  setJourneyOverrides((current) =>
+                    new Map(current).set(id, open),
+                  )
+                }
+                filtered={filtered}
+                renderActs={renderActs}
               />
+              <FlowNavigatorStoryTree
+                key={browseFilter === 'breach' ? 'branches' : 'stories'}
+                byContext={navigation.byContext}
+                expandedBranches={expandedBranches}
+                onExpandBranches={(context, ids) =>
+                  setExpandedBranches((previous) =>
+                    new Map(previous).set(context, ids),
+                  )
+                }
+                contextLabels={contextLabels}
+                contextKinds={contextKinds}
+                contextOverrides={contextOverrides}
+                onContextToggle={onContextToggle}
+                disclosure={disclosure}
+                selectedStoryId={selectedStoryId}
+                onSelectFlow={controls.onSelectFlow}
+                selectedSteps={selectedSteps}
+                coverage={countsByFlow}
+                flowProgress={flowProgress}
+                terminalWorkObjectRefs={terminalWorkObjectRefs}
+                followSelection={followSelection || !!revealContext}
+                revealedId={reopened}
+                filterActive={browseFilter !== 'all'}
+                filtered={filtered}
+              />
+              {navigation.derived.length > 0 && (
+                <section
+                  data-no-motion={filtered || undefined}
+                  aria-label={FLOW_SECTION_LABELS.structural}
+                >
+                  <h3 className={headingClass}>
+                    {FLOW_SECTION_LABELS.structural}
+                  </h3>
+                  {navigation.derived.map((trace) => (
+                    <div key={trace.flowId}>
+                      <button
+                        type="button"
+                        className={cn(
+                          rowClass,
+                          'flex items-center gap-2 aria-pressed:bg-accent',
+                        )}
+                        title={trace.flowTitle}
+                        aria-pressed={selectedStoryId === trace.flowId}
+                        onClick={() => {
+                          setReopened(trace.flowId);
+                          controls.onSelectFlow(trace.flowId);
+                        }}
+                      >
+                        <Workflow
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                        />
+                        <span className="min-w-0 truncate">
+                          {trace.flowTitle}
+                        </span>
+                      </button>
+                      {renderSteps(trace.flowId)}
+                    </div>
+                  ))}
+                </section>
+              )}
             </section>
           )}
-          <FlowNavigatorGroup
-            title="领域故事"
-            count={domains.length}
-            disclosure={disclosure}
-            reveal={
-              browseFilter === 'domain'
-                ? 'filter'
-                : currentSource?.type === 'domain_story'
-                  ? `${currentSource.id}:${sources?.stepRef ?? ''}`
-                  : undefined
-            }
-          >
-            {sourceControls && (
-              <FlowNavigatorSourceRows
-                stories={domains}
-                controls={sourceControls}
-              />
-            )}
-          </FlowNavigatorGroup>
-          <FlowNavigatorGroup
-            title="履约故事"
-            count={fulfillmentCount}
-            disclosure={disclosure}
-            reveal={
-              browseFilter === 'breach' || browseFilter === 'fulfillment'
-                ? browseFilter
-                : revealFulfillment
-            }
-          >
-            {navigation && (
-              <>
-                {sourceControls && (
-                  <FlowNavigatorSourceRows
-                    stories={navigation.standalone}
-                    controls={sourceControls}
-                  />
-                )}
-                <section aria-label="履约详情导航">
-                  <FlowNavigatorJourneyRows
-                    journeys={navigation.independent}
-                    selectedStoryId={selectedStoryId}
-                    onSelectFlow={(id) => {
-                      setReopened(id);
-                      controls.onSelectFlow(id);
-                    }}
-                    disclosure={disclosure}
-                    journeyOverrides={journeyOverrides}
-                    setJourneyOpen={(id, open) =>
-                      setJourneyOverrides((current) =>
-                        new Map(current).set(id, open),
-                      )
-                    }
-                    filtered={filtered}
-                    renderActs={renderActs}
-                  />
-                  <FlowNavigatorStoryTree
-                    key={browseFilter === 'breach' ? 'branches' : 'stories'}
-                    sourceControls={sourceControls}
-                    byContext={navigation.byContext}
-                    expandedBranches={expandedBranches}
-                    onExpandBranches={(context, ids) =>
-                      setExpandedBranches((previous) =>
-                        new Map(previous).set(context, ids),
-                      )
-                    }
-                    contextLabels={contextLabels}
-                    contextKinds={contextKinds}
-                    contextOverrides={contextOverrides}
-                    onContextToggle={onContextToggle}
-                    disclosure={disclosure}
-                    selectedStoryId={selectedStoryId}
-                    onSelectFlow={controls.onSelectFlow}
-                    selectedSteps={selectedSteps}
-                    coverage={countsByFlow}
-                    flowProgress={flowProgress}
-                    terminalWorkObjectRefs={terminalWorkObjectRefs}
-                    followSelection={followSelection || !!revealContext}
-                    revealedId={reopened}
-                    filterActive={browseFilter !== 'all'}
-                    filtered={filtered}
-                  />
-                </section>
-                {navigation.derived.length > 0 && (
-                  <section
-                    data-no-motion={filtered || undefined}
-                    aria-label={FLOW_SECTION_LABELS.structural}
-                  >
-                    <h3 className={headingClass}>
-                      {FLOW_SECTION_LABELS.structural}
-                    </h3>
-                    {navigation.derived.map((trace) => (
-                      <div key={trace.flowId}>
-                        <button
-                          type="button"
-                          className={cn(
-                            rowClass,
-                            'flex items-center gap-2 aria-pressed:bg-accent',
-                          )}
-                          title={trace.flowTitle}
-                          aria-pressed={selectedStoryId === trace.flowId}
-                          onClick={() => {
-                            setReopened(trace.flowId);
-                            controls.onSelectFlow(trace.flowId);
-                          }}
-                        >
-                          <Workflow
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                          />
-                          <span className="min-w-0 truncate">
-                            {trace.flowTitle}
-                          </span>
-                        </button>
-                        {renderSteps(trace.flowId)}
-                      </div>
-                    ))}
-                  </section>
-                )}
-              </>
-            )}
-          </FlowNavigatorGroup>
           <FlowNavigatorGroup
             title="支撑域"
             count={supportCount}
@@ -716,22 +646,13 @@ export function FlowNavigatorRail({
               filtered={filtered}
             />
           </FlowNavigatorGroup>
-          {!business.length &&
-            !domains.length &&
-            !fulfillmentCount &&
-            !supportCount && (
-              <Empty>
-                <EmptyTitle role="status">
-                  {hasFlows
-                    ? engineering
-                      ? '没有匹配的业务流'
-                      : '没有匹配的业务故事'
-                    : engineering
-                      ? '暂无业务流'
-                      : '暂无业务故事'}
-                </EmptyTitle>
-              </Empty>
-            )}
+          {!navigation.count && !supportCount && (
+            <Empty>
+              <EmptyTitle role="status">
+                {hasFlows ? '没有匹配的故事' : '暂无故事'}
+              </EmptyTitle>
+            </Empty>
+          )}
         </div>
       </div>
     </div>

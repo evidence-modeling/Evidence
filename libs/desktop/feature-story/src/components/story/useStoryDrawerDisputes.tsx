@@ -39,7 +39,6 @@ type DisputeOptions = {
   disputeDrafts?: ComponentProps<typeof DisputePlaybackPane>['drafts'];
   onOpenPrerequisite?: (storyId: string, stepId: string) => void;
   jumpToScene: (sequence: number) => void;
-  onInteraction: () => void;
 };
 
 export function useStoryDrawerDisputes({
@@ -58,7 +57,6 @@ export function useStoryDrawerDisputes({
   disputeDrafts,
   onOpenPrerequisite,
   jumpToScene,
-  onInteraction,
 }: DisputeOptions) {
   const [challenge, setChallenge] = useState<{
     flowId: string;
@@ -143,11 +141,7 @@ export function useStoryDrawerDisputes({
             onReview={onReviewDispute}
             onConfigureAi={onConfigureAi}
             onDiscuss={
-              onDiscussDispute &&
-              ((dispute) => {
-                onInteraction();
-                onDiscussDispute(dispute, item);
-              })
+              onDiscussDispute && ((dispute) => onDiscussDispute(dispute, item))
             }
             onSupplement={
               onSupplementDispute &&

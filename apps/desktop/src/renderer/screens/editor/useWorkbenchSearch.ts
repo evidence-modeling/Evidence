@@ -76,6 +76,8 @@ export function useWorkbenchSearch({
     () =>
       buildStorySearchIndex({
         sources: sources.set,
+        document: state.document,
+        generated: sources.generated,
         engineering,
         records: searchRecords,
         progress: flowProgress,
@@ -90,6 +92,7 @@ export function useWorkbenchSearch({
       }),
     [
       sources.set,
+      sources.generated,
       engineering,
       searchRecords,
       flowProgress,
@@ -99,7 +102,7 @@ export function useWorkbenchSearch({
       contextLabels,
       contextKinds,
       supportingServices,
-      state.document.domainStories,
+      state.document,
     ],
   );
   const openSource = (
@@ -108,7 +111,16 @@ export function useWorkbenchSearch({
     stepRef?: string,
     fieldName?: string,
   ) => {
-    if (!sources.open(id, sectionId, stepRef, false, fieldName)) return false;
+    const opened =
+      sectionId || stepRef || fieldName
+        ? sources.open(id, sectionId, stepRef, false, fieldName)
+        : sources.reopen(id);
+    if (!opened) return false;
+    if (surfaces.selectedScope) {
+      const flow = state.flows.find((flow) => flow.flowId === id);
+      if (flow && !flow.involvedContextRefs.includes(surfaces.selectedScope))
+        surfaces.setSelectedScope(null);
+    }
     clearSourceFilter();
     showLocatedStory();
     return true;

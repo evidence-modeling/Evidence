@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { enterBusiness, enterEngineering } from '../../runtime/desktop.mjs';
 import {
   cuesFor,
   expand,
@@ -99,9 +100,7 @@ export default {
           exact: true,
         });
         await d.click(amount);
-        await d.click(
-          step.getByRole('button', { name: '追溯字段', exact: true }),
-        );
+        await enterEngineering(d.page);
         const contract = step.getByRole('region', { name: '工程契约 X 光' });
         const formula = contract.getByRole('textbox', {
           name: '完工成本（分）的计算公式',
@@ -115,12 +114,8 @@ export default {
           '完工成本汇总',
         );
         await d.hold(2000);
-        await d.click(
-          contract.getByRole('button', {
-            name: '在业务凭证查看 production_cost_fen',
-            exact: true,
-          }),
-        );
+        await enterBusiness(d.page);
+        assert.equal(await amount.getAttribute('aria-pressed'), 'true');
         await d.mark(amount, '整批完工成本 80 万元');
         return { cost, source, calculation };
       }),

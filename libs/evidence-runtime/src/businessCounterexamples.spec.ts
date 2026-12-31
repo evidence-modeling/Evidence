@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { assert, expect, it } from 'vitest';
 import { readModelDirectory } from '@evidence/model-io';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
+import { createFinanceReplayFixture } from '@evidence/model-core/testing';
 import {
   parseRequest,
   parseResult,
@@ -16,6 +18,7 @@ import {
   saveBusinessCounterexample,
 } from './businessCounterexamples.js';
 import { StoryReader } from './storyService.js';
+import { verifyStory } from './simulation.js';
 import { createRuntimeHost } from './host.js';
 import { createWorkspace } from './workspaces.js';
 
@@ -89,6 +92,124 @@ it('loads saved cases from a project copy and rejects a stale replay revision', 
     ).rejects.toThrow('REVISION_CONFLICT');
   } finally {
     await host.shutdown(true);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('saves only observed omission gaps, replays the occurrence and refuses to retarget it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'omission-regression-'));
+  try {
+    await mkdir(join(root, '.evidence'));
+    const { model: document } = createFinanceReplayFixture('installments');
+    const flowId = 'remainder';
+    const reader = new StoryReader(document);
+    const ref = 'payment#request';
+    const result = verifyStory(root, document, flowId, undefined, [ref]);
+    const gaps = result.gaps
+      .filter(({ code }) => code !== 'missing_evidence')
+      .map(({ message: _, ...gap }) => gap);
+    const draft = {
+      flowId,
+      stepRef: ref,
+      triggerId: 'missing_evidence',
+      omit: [ref],
+      name: '缺少上游付款申请',
+      expected: { kind: 'omission' as const, gaps },
+    };
+    await expect(
+      saveBusinessCounterexample(root, reader, {
+        ...draft,
+        expected: { kind: 'omission', gaps: [{ code: 'invented' }] },
+      }),
+    ).rejects.toThrow('OMISSION_RESULT_CHANGED');
+    expect(listBusinessCounterexamples(root)).toEqual([]);
+    const saved = await saveBusinessCounterexample(root, reader, draft);
+    expect(saved.input.omit).toEqual([
+      { stepRef: ref, entityRef: reader.index.step(flowId, ref).step.entityId },
+    ]);
+    expect(runBusinessCounterexamples(root, reader, saved.id)).toEqual([
+      { id: saved.id, verdict: 'matched', actual: draft.expected },
+    ]);
+    const changed = structuredClone(document);
+    changed.stories = changed.stories.filter(({ id }) => id !== flowId);
+    expect(
+      runBusinessCounterexamples(root, new StoryReader(changed), saved.id),
+    ).toMatchObject([
+      { id: saved.id, verdict: 'execution_failed', stage: 'scenario' },
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps timeout inputs on the selected call, including an override hidden from the root catalog', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nested-regression-'));
+  try {
+    await mkdir(join(root, '.evidence'));
+    const { document } = await readModelDirectory(fixture);
+    applyStoryCatalog(document, [
+      ...authoredStories(document),
+      {
+        type: 'story',
+        id: 'pair',
+        title: '两组目标',
+        inputs: {},
+        provenance: 'simulation',
+        scenes: [
+          {
+            id: 'groups',
+            title: '分组',
+            steps: [
+              {
+                kind: 'reference',
+                id: 'first',
+                storyRef: flowId,
+                bindings: {},
+              },
+              {
+                kind: 'reference',
+                id: 'second',
+                storyRef: flowId,
+                bindings: {},
+                overrides: { label: '第二组' },
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    const reader = new StoryReader(document);
+    const stepRef = 'second#step-2';
+    const trigger = reader
+      .step('pair', stepRef)
+      .triggers.find((item) => item.category === 'missing_confirmation');
+    assert(trigger);
+    const { evaluation } = reader.simulate('pair', stepRef, trigger.id);
+    const decision = evaluation.ruleOutcomes.find(
+      (item) => item.ruleId === ruleId,
+    );
+    assert(decision);
+    const saved = await saveBusinessCounterexample(root, reader, {
+      flowId: 'pair',
+      stepRef,
+      triggerId: trigger.id,
+      name: '第二组年度超时',
+      expected: { kind: 'rule', ruleId, value: decision.result },
+    });
+    expect(saved.source).toMatchObject({
+      flowId: 'pair',
+      flowTitle: '两组目标',
+      stepRef,
+    });
+    expect(saved.input).toEqual(trigger.hypothesis);
+    expect(runBusinessCounterexamples(root, reader, saved.id)).toMatchObject([
+      { verdict: 'matched' },
+    ]);
+    const helper = document.storyLayout!.generated[0]!;
+    expect(() => reader.step(helper, `${helper}#step-2`)).toThrow(
+      'STEP_NOT_FOUND',
+    );
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

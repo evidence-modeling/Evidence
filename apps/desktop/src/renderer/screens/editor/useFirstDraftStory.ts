@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { FlowScenarioTrace } from '@evidence/model-core';
+import { authoredStories, type FlowScenarioTrace } from '@evidence/model-core';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
@@ -20,7 +20,9 @@ function committedStory(
   if (
     !checkpoint ||
     checkpoint.beforeDocument.stories.length ||
-    checkpoint.beforeDocument.businessStories?.some((s) => s.assembly)
+    checkpoint.beforeDocument.businessStories?.length ||
+    checkpoint.beforeDocument.domainStories?.length ||
+    checkpoint.beforeDocument.readStories.length
   )
     return;
   for (const role of ['journey', 'primary', 'pre_contract'] as const) {
@@ -102,6 +104,24 @@ function committedStory(
       }
     }
     return { flowId, stepKey, source: 'draft_landing' };
+  }
+  const authored = new Set(authoredStories(snapshot.document).map((s) => s.id));
+  for (const location of [
+    ...(receipt.steps ?? []).map((item) => item.location),
+    ...Object.values(receipt.locations ?? {}),
+  ]) {
+    if (
+      (location.kind === 'step' || location.kind === 'flow') &&
+      authored.has(location.flowId) &&
+      !flows.some(
+        (flow) => flow.flowId === location.flowId && flow.source === 'authored',
+      )
+    )
+      return {
+        flowId: location.flowId,
+        stepKey: location.kind === 'step' ? location.stepRef : undefined,
+        source: 'draft_landing',
+      };
   }
   return undefined;
 }

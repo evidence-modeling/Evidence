@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { checkHandoffs } from '../actions/handoffs.mjs';
-import { assertInterrupted } from '../actions/story.mjs';
+import { operationsOf, snapshot } from '../runtime/sources.mjs';
 import {
+  alternatives,
+  closeAlternatives,
+  openBreach,
+} from '../actions/story.mjs';
+import {
+  assertLateConfirmation,
   checkDeadlineExport,
   documentStep,
   selectJourney,
@@ -83,6 +89,7 @@ function paymentRoute(id, title, channel, proof, captions) {
     ],
     grant,
   ];
+  const publicationSteps = id === thirdParty ? 10 : 0;
   // Keep both routes in the same four beats, with every step verified in order.
   return captions.map(([shotId, seconds, zh, en], group) =>
     shot(shotId, seconds, zh, en, async (d) => {
@@ -101,8 +108,8 @@ function paymentRoute(id, title, channel, proof, captions) {
       for (let index = start; index < end; index++) {
         const [name, state, fields] = steps[index];
         await documentStep(d, name, state, fields, {
-          heading: name.endsWith(proof) ? '扮演《订阅到账依据》' : undefined,
-          position: index + 1 + '/' + steps.length,
+          role: name.endsWith(proof) ? '订阅到账依据' : undefined,
+          position: `${publicationSteps + index + 1}/${publicationSteps + steps.length}`,
         });
         if (index === start && group === 2) await d.hold(800);
       }
@@ -263,9 +270,16 @@ const whatIf = [
       await checkDeadlineExport(d);
       await selectJourney(d, thirdParty, '第三方代付订阅', transfer);
       await documentStep(d, ...bill, {
-        heading: 'author-onboarding-and-royalty-bill-1',
+        stepRef: 'root#bill-1',
         pauses: { 发起时间: 2400, 截止时间: 2400 },
       });
+      const core = (await snapshot(d.workspace, d.signal)).sources.get(
+        'subscribe-core',
+      );
+      assert.equal(
+        operationsOf(core).find((step) => step.id === 'bill-1').values.id,
+        'author-onboarding-and-royalty-bill-1',
+      );
     },
   ),
   shot(
@@ -288,8 +302,8 @@ const whatIf = [
     ],
     async (d) => {
       await documentStep(d, ...bill);
-      await d.click(d.story.getByRole('button', { name: '如果违约或超时' }));
-      const trigger = d.story.getByRole('button', { name: late, exact: true });
+      const panel = await openBreach(d);
+      const trigger = panel.getByRole('button', { name: late });
       await trigger
         .getByText(
           '订阅方在 2026年8月11日 09:00 之后才提交《订阅款到账确认》',
@@ -304,8 +318,8 @@ const whatIf = [
     'late-confirmation',
     11,
     [
-      '推演列出第 3 步代付委托书和第 8 步到账确认。',
-      '第 9 步开通申请和第 10 步开通回执也中断。',
+      '推演列出代付委托书和订阅款到账确认。',
+      '专栏开通申请和阅读权限开通回执也中断。',
     ],
     [
       'The simulation flags the mandate and payment confirmation.',
@@ -313,17 +327,12 @@ const whatIf = [
     ],
     async (d) => {
       await d.check('subscribe-core#bill-1 · late_confirmation', async () => {
-        await d.click(d.story.getByRole('button', { name: late, exact: true }));
-        await d.story
+        const panel = alternatives(d);
+        await d.click(panel.getByRole('button', { name: late }));
+        await panel
           .getByRole('button', { name: late, pressed: true })
           .waitFor();
-        const items = await assertInterrupted(d, [
-          '第 3 步 · 代付委托书',
-          '第 8 步 · 订阅款到账确认',
-          '第 9 步 · 专栏开通申请',
-          '第 10 步 · 阅读权限开通回执',
-        ]);
-        const panel = d.story.getByRole('region', { name: '后续故事中断' });
+        const items = await assertLateConfirmation(d);
         for (const item of [items[1], items[3]]) {
           const line = panel.getByRole('listitem').filter({ hasText: item });
           await line.scrollIntoViewIfNeeded();
@@ -337,23 +346,17 @@ const whatIf = [
   shot(
     'restore-flow',
     8,
-    [
-      '这里仅推演中断，没有执行退款。',
-      '点击恢复正常流，核对中断提示是否消失。',
-    ],
+    ['这里仅推演中断，没有执行退款。', '关闭其他情况，核对中断提示是否消失。'],
     [
       'This simulation issues no refund.',
       'Restore the normal flow and check the warning clears.',
     ],
     async (d) => {
       await d.hold(3000);
-      await d.check('恢复正常流', async () => {
-        await d.click(d.story.getByRole('button', { name: '恢复正常流' }));
+      await d.check('关闭其他情况，返回原始账单', async () => {
+        await closeAlternatives(d);
         await d.story
-          .getByRole('region', { name: '后续故事中断' })
-          .waitFor({ state: 'detached' });
-        await d.story
-          .getByRole('button', { name: late, pressed: false })
+          .locator('[data-story-step-key="root#bill-1"][aria-current="step"]')
           .waitFor();
       });
     },

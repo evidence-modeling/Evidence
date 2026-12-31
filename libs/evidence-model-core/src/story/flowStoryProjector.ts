@@ -447,6 +447,7 @@ function projectJourneyActs(
 export const projectStoryFacts = (
   trace: FlowScenarioTrace,
   model?: DomainModelDocument,
+  includeInherited = false,
 ): BusinessStoryProjection =>
   projectStoryFactsWithGraph(
     trace,
@@ -456,6 +457,7 @@ export const projectStoryFacts = (
       compiledCount: 0,
       totalCount: trace.steps.length,
     },
+    includeInherited,
   );
 
 function projectStoryFactsWithGraph(
@@ -465,6 +467,7 @@ function projectStoryFactsWithGraph(
     | ReadonlyMap<string | undefined, readonly RuleAST[]>
     | undefined,
   prefixProgress = trace.prefixProgress,
+  includeInherited = false,
 ): BusinessStoryProjection {
   const source = trace.source ?? 'authored';
   const gapSlots = trace.gapSlots ?? [];
@@ -525,7 +528,7 @@ function projectStoryFactsWithGraph(
   }
 
   const local = ordered.filter(
-    ({ origin }) => trace.journey || origin === 'local',
+    ({ origin }) => includeInherited || trace.journey || origin === 'local',
   );
   const localIndexes = new Map(
     local.map((step, index) => [step.sequence, index + 1]),
@@ -880,7 +883,9 @@ function projectStoryFactsWithGraph(
       );
       return scene;
     })
-    .filter(({ origin }) => trace.journey || origin === 'local');
+    .filter(
+      ({ origin }) => includeInherited || trace.journey || origin === 'local',
+    );
   const acts = trace.journey
     ? projectJourneyActs(ordered, priorScenes, downstream, graph)
     : undefined;

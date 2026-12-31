@@ -36,8 +36,7 @@ const composer = () => within(screen.getByRole('region', { name: 'AI 指令' }))
 function selectSecondSentence(
   prose: Awaited<ReturnType<typeof openProcurementReview>>,
 ) {
-  fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
-  fireEvent.click(prose.getByRole('button', { name: '下一句' }));
+  fireEvent.click(prose.getByRole('button', { name: /发起交付请求/ }));
 }
 
 function requestCall(api: DesktopApiMock, method: string) {
@@ -130,6 +129,10 @@ describe('modeling conversation', () => {
       await waitFor(() => expect(step).toHaveAttribute('aria-current', 'step'));
     };
     const openDraft = async () => {
+      expect(
+        region.getByRole('radio', { name: '仅讨论', checked: true }),
+      ).toBeVisible();
+      fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
       fireEvent.keyDown(region.getByRole('button', { name: '工具' }), {
         key: 'Enter',
       });
@@ -139,7 +142,6 @@ describe('modeling conversation', () => {
       return region.findByRole('textbox', { name: 'EML 工作稿' });
     };
     await selectStep(2);
-    fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
     const program = 'evidence 差异单\n  quantity: integer\n';
     fireEvent.change(await openDraft(), { target: { value: program } });
     await selectStep(3);
@@ -250,7 +252,10 @@ describe('modeling conversation', () => {
     const emit = captureRuntimeEvents(api);
     const requests = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openProcurementReview();
+    const prose = within(
+      await screen.findByRole('region', { name: '故事时间线' }),
+    );
+    fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
     const region = composer();
     const input = region.getByRole('textbox', { name: '业务场景' });
     const select = (name: string) =>
@@ -300,7 +305,11 @@ describe('modeling conversation', () => {
     ).toBeVisible();
     expect(input).toHaveAccessibleDescription(/只读/);
     const read = await send('把核对人改成仓管员');
-    expect(read).toMatchObject({ mode: 'R', action: { business: true } });
+    expect(read).toMatchObject({
+      mode: 'R',
+      selection: { flowId: 'procurement', stepRef: 'procurement#step-1' },
+      action: { business: true, text: expect.stringContaining('签署采购协议') },
+    });
     select('提出修改');
     expect(input).toHaveAccessibleDescription(/仍需核对变更/);
     expect(requests.starts).toHaveLength(1);
@@ -316,6 +325,49 @@ describe('modeling conversation', () => {
     const next = await send('请核对签收日期');
     expect(next.mode).toBe('W');
     expect(next.taskId).not.toBe(write.taskId);
+    selectSecondSentence(prose);
+    expect(
+      region.getByRole('radio', { name: '先讨论', checked: true }),
+    ).toBeVisible();
+    const second = await send('交付时间呢？');
+    expect(second).toMatchObject({
+      mode: 'R',
+      selection: { flowId: 'procurement', stepRef: 'procurement#step-2' },
+    });
+    expect(second.taskId).not.toBe(next.taskId);
+  });
+
+  it('revokes step edits when reading a field, even after returning to the same receipt', async () => {
+    const api = readyProject(createDesktopStoryFixture());
+    const { starts } = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    const prose = await openProcurementReview();
+    selectSecondSentence(prose);
+    const region = composer();
+    fireEvent.click(region.getByRole('radio', { name: '提出修改' }));
+    const field = prose.getByRole('button', { name: /^截止时间/ });
+    fireEvent.click(field);
+    expect(region.queryByRole('radio', { name: '提出修改' })).toBeNull();
+    fireEvent.click(field);
+    expect(
+      region.getByRole('radio', { name: '先讨论', checked: true }),
+    ).toBeVisible();
+    fireEvent.click(field);
+    await showEngineering();
+    expect(region.queryByRole('radio', { name: '编辑模型' })).toBeNull();
+    const input = region.getByRole('textbox', { name: '业务场景' });
+    expect(input).toHaveAccessibleDescription('仅讨论，不修改模型');
+    fireEvent.change(input, { target: { value: '请调整截止时间' } });
+    fireEvent.click(region.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(starts).toHaveLength(1));
+    expect(starts[0]).toMatchObject({
+      mode: 'R',
+      selection: { flowId: 'procurement', stepRef: 'procurement#step-2' },
+      action: {
+        kind: 'prompt',
+        text: expect.stringMatching(/截止时间.*expired_at/),
+      },
+    });
   });
 
   it('asks a read-only question about the selected second sentence without moving the workbench or losing the draft', async () => {
@@ -329,31 +381,30 @@ describe('modeling conversation', () => {
     const region = composer();
     const input = region.getByRole('textbox', { name: '业务场景' });
     fireEvent.change(input, { target: { value: '这一句呢？' } });
-    const expectFirstPlaybackStep = () => {
-      const transport = screen.getByRole('group', { name: '故事演练' });
-      expect(transport).toBeVisible();
-      expect(transport).toHaveTextContent('01 / 03');
-    };
-    expectFirstPlaybackStep();
+    const expectFirstStep = () =>
+      expect(
+        prose.getByRole('button', { name: /签署采购协议/ }),
+      ).toHaveAttribute('aria-current', 'step');
+    expectFirstStep();
     expect(region.getByText(/采购协议 · 第 1 步/)).toBeVisible();
 
     selectSecondSentence(prose);
-    const sentence = prose.getByText(/交付请求/, {
-      selector: 'p[aria-live="polite"]',
-    }).textContent;
+    const sentence = prose
+      .getByRole('button', { name: /发起交付请求/ })
+      .getAttribute('aria-label');
     expect(region.getByText(/交付请求 · 第 2 步/)).toBeVisible();
     expect(input).toHaveValue('这一句呢？');
-    expect(
-      prose.getByRole('combobox', { name: '选择复述句子' }),
-    ).toHaveTextContent('2 / 3');
+    expect(prose.getByRole('button', { name: /发起交付请求/ })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
     expect(screen.getByRole('article', { name: '业务单据' })).toBeVisible();
     expect(modeling.starts).toHaveLength(0);
 
-    fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
-    expectFirstPlaybackStep();
+    fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
+    expectFirstStep();
     expect(region.getByText(/采购协议 · 第 1 步/)).toBeVisible();
-    fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
-    fireEvent.click(prose.getByRole('button', { name: '下一句' }));
+    selectSecondSentence(prose);
     expect(input).toHaveValue('这一句呢？');
     fireEvent.click(region.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
@@ -377,6 +428,7 @@ describe('modeling conversation', () => {
       turnId,
       base: { revision: live.revision, digest: 'a'.repeat(64) },
     };
+    fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
     act(() => {
       const events: ModelingWorkbenchEvent[] = [
         { ...scope, sequence: 1, kind: 'task.started', mode: 'R', selection },
@@ -395,137 +447,156 @@ describe('modeling conversation', () => {
         emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
     });
     expect(await region.findByText('这句说的是交付请求。')).toBeVisible();
+    expectFirstStep();
     expect(region.queryByRole('button', { name: '按这条修改故事' })).toBeNull();
     expect(modeling.starts).toHaveLength(1);
   });
 
-  it('only lets the first step’s suggestion and approval proceed in its own scope', async () => {
-    const api = readyProject(createDesktopStoryFixture());
-    const emit = captureRuntimeEvents(api);
-    const modeling = spyModelingRequests(api);
-    const decide = vi
-      .spyOn(api.projects, 'decideModeling')
-      .mockResolvedValue(undefined as never);
-    render(<EditorScreen rootPath="/models/procurement" />);
-    const prose = await openProcurementReview();
-    const region = composer();
-    fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
-      target: { value: '把采购协议改成当面签署。' },
-    });
-    fireEvent.click(region.getByRole('button', { name: '发送' }));
-    await waitFor(() => expect(modeling.starts).toHaveLength(1));
-    expect(modeling.starts[0]).toMatchObject({
-      mode: 'R',
-      selection: { flowId: 'procurement', stepRef: 'procurement#step-1' },
-    });
-    const { taskId, turnId, selection } = modeling.starts[0]!;
-    const live = api.agentMock.liveModel()!;
-    const scope = {
-      version: 1 as const,
-      taskId,
-      turnId,
-      base: { revision: live.revision, digest: 'a'.repeat(64) },
-    };
-    act(() => {
-      const events: ModelingWorkbenchEvent[] = [
-        { ...scope, sequence: 1, kind: 'task.started', mode: 'R', selection },
-        {
-          ...scope,
-          sequence: 2,
-          kind: 'task.finished',
-          status: 'completed',
-          saved: false,
-          verified: true,
-          answer: '可以修改采购协议。',
-          intent: 'modify_story',
-        },
-      ];
-      for (const event of events)
-        emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
-    });
-    fireEvent.click(
-      await region.findByRole('button', { name: '按这条修改故事' }),
-    );
-    expect(region.getByRole('button', { name: '确认修改' })).toBeEnabled();
-    selectSecondSentence(prose);
-    expect(region.getByText(/范围：采购协议 · 第 1 步/)).toBeVisible();
-    expect(region.getByRole('button', { name: '确认修改' })).toBeDisabled();
-    expect(modeling.starts).toHaveLength(1);
-    fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
-    fireEvent.click(region.getByRole('button', { name: '确认修改' }));
-    await waitFor(() => expect(modeling.starts).toHaveLength(2));
-    const write = modeling.starts[1]!;
-    expect(write).toMatchObject({
-      mode: 'W',
-      selection,
-      action: { text: '把采购协议改成当面签署。' },
-    });
-    const proposalRef = { kind: 'proposal' as const, id: 'first-step' };
-    const digest = 'b'.repeat(64);
-    act(() => {
-      const boundary = { ...scope, taskId: write.taskId, turnId: write.turnId };
-      const events: ModelingWorkbenchEvent[] = [
-        {
-          ...boundary,
-          sequence: 1,
-          kind: 'task.started',
-          mode: 'W',
-          selection,
-        },
-        {
-          ...boundary,
-          sequence: 2,
-          kind: 'task.blocked',
-          reason: 'approval',
-          proposal: {
-            proposalRef,
-            operationId: crypto.randomUUID(),
-            digest,
-            base: scope.base,
-            expires: Date.now() + 60_000,
-            diff: [],
-            impact: [],
+  it.each(['suggestion', 'approval'])(
+    'invalidates the first step’s %s when the selected step changes',
+    async (stage) => {
+      const api = readyProject(createDesktopStoryFixture());
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      const decide = vi
+        .spyOn(api.projects, 'decideModeling')
+        .mockResolvedValue(undefined as never);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      const prose = within(
+        await screen.findByRole('region', { name: '故事时间线' }),
+      );
+      fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
+      const region = composer();
+      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+        target: { value: '把采购协议改成当面签署。' },
+      });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      expect(modeling.starts[0]).toMatchObject({
+        mode: 'R',
+        selection: { flowId: 'procurement', stepRef: 'procurement#step-1' },
+      });
+      const { taskId, turnId, selection } = modeling.starts[0]!;
+      const live = api.agentMock.liveModel()!;
+      const scope = {
+        version: 1 as const,
+        taskId,
+        turnId,
+        base: { revision: live.revision, digest: 'a'.repeat(64) },
+      };
+      act(() => {
+        const events: ModelingWorkbenchEvent[] = [
+          { ...scope, sequence: 1, kind: 'task.started', mode: 'R', selection },
+          {
+            ...scope,
+            sequence: 2,
+            kind: 'task.finished',
+            status: 'completed',
+            saved: false,
+            verified: true,
+            answer: '可以修改采购协议。',
+            intent: 'modify_story',
           },
-        },
-        {
-          ...boundary,
-          sequence: 3,
-          kind: 'task.finished',
-          status: 'blocked',
-          saved: false,
-          verified: false,
-        },
-      ];
-      for (const event of events)
-        emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
-    });
-    const approve = await region.findByRole('button', { name: '批准本次修改' });
-    expect(approve).toBeEnabled();
-    const selectSecond = () => selectSecondSentence(prose);
-    selectSecond();
-    expect(approve).toBeDisabled();
-    expect(
-      region.getByText('范围或权限已变化，请拒绝这项修改后重新发起请求。'),
-    ).toBeVisible();
-    fireEvent.click(approve);
-    expect(decide).not.toHaveBeenCalled();
-    fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
-    expect(approve).toBeDisabled();
-    fireEvent.click(approve);
-    expect(decide).not.toHaveBeenCalled();
-    selectSecond();
-    fireEvent.click(region.getByRole('button', { name: '拒绝本次修改' }));
-    await waitFor(() =>
-      expect(decide).toHaveBeenCalledExactlyOnceWith(
-        live.editorId,
-        write.taskId,
-        { proposalRef, digest, approved: false },
-      ),
-    );
-  });
+        ];
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      fireEvent.click(
+        await region.findByRole('button', { name: '按这条修改故事' }),
+      );
+      expect(region.getByRole('button', { name: '确认修改' })).toBeEnabled();
+      expect(region.getByText(/范围：采购协议 · 第 1 步/)).toBeVisible();
+      expect(modeling.starts).toHaveLength(1);
+      if (stage === 'suggestion') {
+        selectSecondSentence(prose);
+        expect(region.queryByRole('button', { name: '确认修改' })).toBeNull();
+        fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
+        expect(
+          region.queryByRole('button', { name: '按这条修改故事' }),
+        ).toBeNull();
+        expect(modeling.starts).toHaveLength(1);
+        return;
+      }
+      fireEvent.click(region.getByRole('button', { name: '确认修改' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(2));
+      const write = modeling.starts[1]!;
+      expect(write).toMatchObject({
+        mode: 'W',
+        selection,
+        action: { text: '把采购协议改成当面签署。' },
+      });
+      const proposalRef = { kind: 'proposal' as const, id: 'first-step' };
+      const digest = 'b'.repeat(64);
+      act(() => {
+        const boundary = {
+          ...scope,
+          taskId: write.taskId,
+          turnId: write.turnId,
+        };
+        const events: ModelingWorkbenchEvent[] = [
+          {
+            ...boundary,
+            sequence: 1,
+            kind: 'task.started',
+            mode: 'W',
+            selection,
+          },
+          {
+            ...boundary,
+            sequence: 2,
+            kind: 'task.blocked',
+            reason: 'approval',
+            proposal: {
+              proposalRef,
+              operationId: crypto.randomUUID(),
+              digest,
+              base: scope.base,
+              expires: Date.now() + 60_000,
+              diff: [],
+              impact: [],
+            },
+          },
+          {
+            ...boundary,
+            sequence: 3,
+            kind: 'task.finished',
+            status: 'blocked',
+            saved: false,
+            verified: false,
+          },
+        ];
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      const approve = await region.findByRole('button', {
+        name: '批准本次修改',
+      });
+      expect(approve).toBeEnabled();
+      selectSecondSentence(prose);
+      expect(approve).toBeDisabled();
+      expect(
+        region.getByText('范围或权限已变化，请拒绝这项修改后重新发起请求。'),
+      ).toBeVisible();
+      fireEvent.click(approve);
+      expect(decide).not.toHaveBeenCalled();
+      fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
+      expect(approve).toBeDisabled();
+      fireEvent.click(approve);
+      expect(decide).not.toHaveBeenCalled();
+      selectSecondSentence(prose);
+      fireEvent.click(region.getByRole('button', { name: '拒绝本次修改' }));
+      await waitFor(() =>
+        expect(decide).toHaveBeenCalledExactlyOnceWith(
+          live.editorId,
+          write.taskId,
+          { proposalRef, digest, approved: false },
+        ),
+      );
+    },
+  );
 
-  it.each(['候选回答', '自己填写'])(
-    'keeps the selected sentence’s task and read permission when supplementing via %s',
+  it.each(['候选回答', '自己填写', '切换步骤'])(
+    'binds a read-only supplement to its original step: %s',
     async (choice) => {
       const api = readyProject(createDesktopStoryFixture());
       const emit = captureRuntimeEvents(api);
@@ -577,19 +648,36 @@ describe('modeling conversation', () => {
         expect(input).toHaveValue('另一个问题');
         fireEvent.click(region.getByRole('button', { name: '替换原文' }));
       } else fireEvent.change(input, { target: { value: text } });
-      expect(input).toHaveValue(text);
-      fireEvent.click(prose.getByRole('button', { name: '上一句' }));
+      expect(
+        prose.getByRole('button', { name: /发起交付请求/ }),
+      ).toHaveAttribute('aria-current', 'step');
       expect(region.getByText(/交付请求 · 第 2 步/)).toBeVisible();
+      if (choice === '切换步骤') {
+        fireEvent.click(prose.getByRole('button', { name: /签署采购协议/ }));
+        expect(region.getByText(/采购协议 · 第 1 步/)).toBeVisible();
+      }
       expect(input).toHaveValue(text);
       expect(modeling.starts).toHaveLength(1);
       fireEvent.click(region.getByRole('button', { name: '发送' }));
       await waitFor(() => expect(modeling.starts).toHaveLength(2));
-      expect(modeling.starts[1]).toMatchObject({
-        taskId,
-        selection,
-        mode: 'R',
-        action: { kind: 'prompt', business: true, text },
-      });
+      if (choice === '切换步骤') {
+        expect(modeling.starts[1]?.taskId).not.toBe(taskId);
+        expect(modeling.starts[1]).toMatchObject({
+          mode: 'R',
+          selection: { flowId: 'procurement', stepRef: 'procurement#step-1' },
+          action: {
+            kind: 'prompt',
+            business: true,
+            text: expect.stringContaining('签署采购协议'),
+          },
+        });
+      } else
+        expect(modeling.starts[1]).toMatchObject({
+          taskId,
+          selection,
+          mode: 'R',
+          action: { kind: 'prompt', business: true, text },
+        });
       expect(modeling.starts[1]?.turnId).not.toBe(turnId);
     },
   );
@@ -599,8 +687,7 @@ describe('modeling conversation', () => {
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
     const prose = await openProcurementReview();
-    fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
-    fireEvent.click(prose.getByRole('button', { name: '下一句' }));
+    selectSecondSentence(prose);
     const region = composer();
     fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
       target: { value: '请介绍你能怎样帮我。' },

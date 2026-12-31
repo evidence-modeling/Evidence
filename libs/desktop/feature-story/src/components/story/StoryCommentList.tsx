@@ -14,6 +14,7 @@ export function StoryCommentList({
   flowId,
   queue,
   validate,
+  onAdd,
   onStageComments,
   onLocate,
   position,
@@ -24,6 +25,7 @@ export function StoryCommentList({
   flowLabels?: ReadonlyMap<string, string>;
   queue: readonly QueuedComment[];
   validate: ValidateComments;
+  onAdd?: () => void;
   onStageComments?: StageStoryComments;
   onLocate?: (
     item: QueuedComment,
@@ -41,7 +43,7 @@ export function StoryCommentList({
     editing && !queue.some(({ id }) => id === editing.item.id);
   const rows = settledEdit ? [...queue, editing.item] : queue;
   const [exit, setExit] = useState<
-    | { kind: 'draft'; onListExited?: () => void }
+    | { kind: 'draft' | 'add'; onListExited?: () => void }
     | { kind: 'locate'; position: StoryCommentListPosition }
   >();
   const [error, setError] = useState<string>();
@@ -94,7 +96,7 @@ export function StoryCommentList({
       open={!exit}
       onExited={() => {
         if (!exit) return;
-        if (exit.kind === 'draft') {
+        if (exit.kind !== 'locate') {
           onClose();
           exit.onListExited?.();
           return;
@@ -108,7 +110,11 @@ export function StoryCommentList({
         }
       }}
       title="修改意见"
-      description="核对原话、步骤和字段，生成当前故事的 AI 修订草稿。"
+      description={
+        onStageComments
+          ? '核对原话、步骤和字段，生成当前故事的 AI 修订草稿。'
+          : '核对当前故事的修改意见、步骤和字段。'
+      }
       busy={false}
       onClose={onClose}
     >
@@ -248,14 +254,26 @@ export function StoryCommentList({
           {error}
         </p>
       )}
-      <div className="flex justify-end">
-        <Button
-          size="xs"
-          disabled={!onStageComments || !queue.length || !!editing}
-          onClick={stage}
-        >
-          生成 AI 修订草稿
-        </Button>
+      <div className="flex flex-wrap justify-end gap-2">
+        {onAdd && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!!editing}
+            onClick={() => setExit({ kind: 'add', onListExited: onAdd })}
+          >
+            添加修改意见
+          </Button>
+        )}
+        {onStageComments && (
+          <Button
+            size="xs"
+            disabled={!queue.length || !!editing}
+            onClick={stage}
+          >
+            生成 AI 修订草稿
+          </Button>
+        )}
       </div>
     </WorkbenchDialog>
   );

@@ -44,13 +44,18 @@ export function useWorkbenchCanvas({
     [state.graph, playback.localFlows, projection.handle, liveModel.revision],
   );
 
+  const graphSource =
+    sources.current?.id === surfaces.selectedFlowId &&
+    (!sources.stepRef || sources.executionRef === playback.activeStepRef);
+  const readingSource =
+    !graphSource && (sources.current || sources.empty) ? sources : undefined;
   const navigation = useCanvasNavigation(
     state,
     surfaces,
     playback.simulation,
     playback.localFlows,
     playback.analyzedFlows,
-    sources.current || sources.empty
+    readingSource
       ? {
           nodeId:
             surfaces.cameraFollowMode === 'auto'
@@ -100,7 +105,8 @@ export function useWorkbenchCanvas({
 
   return {
     storyScenes,
-    readingSource: sources.current || sources.empty ? sources : undefined,
+    sources,
+    readingSource,
     searchRecords,
     navigation,
     entityStoryTargets,

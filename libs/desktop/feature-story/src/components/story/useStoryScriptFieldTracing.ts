@@ -48,7 +48,6 @@ type FieldTracingOptions = {
   onActiveFieldChange?: (fieldName?: string) => void;
   onActiveStep?: (sequence: number) => boolean | void;
   onVisitField?: (fieldName: string) => void;
-  onInteraction?: () => void;
   onOpenEngineering?: () => void;
   onOpenBusiness?: () => void;
   expandStep: () => void;
@@ -69,7 +68,6 @@ export function useStoryScriptFieldTracing({
   onActiveFieldChange,
   onActiveStep,
   onVisitField,
-  onInteraction,
   onOpenEngineering,
   onOpenBusiness,
   expandStep,
@@ -169,7 +167,6 @@ export function useStoryScriptFieldTracing({
     return hasField ? source : undefined;
   };
   const selectReceiptField = (receipt: StoryScene, field: string) => {
-    onInteraction?.();
     const receiptKey = storyProjectionStepKey(receipt);
     setSelected({ key: receiptKey, field, nonce: location?.nonce });
     if (receipt.documentCard.systemFields.some(({ name }) => name === field))
@@ -188,11 +185,9 @@ export function useStoryScriptFieldTracing({
       reviewRequested: requestedFieldStep === key,
       onReviewHandled: handleFieldReviewRequest,
       requestReview: () => {
-        onInteraction?.();
         setRequestedFieldStep(key);
       },
       selectField: (field) => {
-        onInteraction?.();
         setSelected({
           key,
           field: selectedField === field ? undefined : field,
@@ -213,7 +208,6 @@ export function useStoryScriptFieldTracing({
         onOpenEngineering &&
         ((field) => {
           onVisitField?.(field);
-          onInteraction?.();
           setSelected({ key, field, nonce: location?.nonce });
           setTrace({ key, field });
           onOpenEngineering();
@@ -221,7 +215,6 @@ export function useStoryScriptFieldTracing({
       traceSelectedField:
         onOpenEngineering &&
         (() => {
-          onInteraction?.();
           setTrace({ key, field: selectedField });
           onOpenEngineering();
         }),

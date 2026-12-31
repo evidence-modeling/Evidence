@@ -27,7 +27,6 @@ import {
 import { STORY_REFRESH_DELAY } from '../../state/storyQueries';
 import { storyQueryTestProvider } from '../../../test-support/storyQueryProvider';
 import { StoryDrawer } from './StoryDrawer';
-import { STORY_REHEARSAL_INTERVAL } from '../../state/useStoryRehearsal';
 import {
   useStoryReviewComments,
   type StageStoryComments,
@@ -274,9 +273,14 @@ const currentStep = () =>
     .getByRole('region', { name: '业务故事' })
     .querySelector('[aria-current="step"]');
 
+const currentHeading = () =>
+  currentStep()!.querySelector<HTMLButtonElement>('[data-story-step-toggle]')!;
+const nextStep = () =>
+  fireEvent.keyDown(currentHeading(), { key: 'ArrowDown' });
+
 describe('StoryDrawer', () => {
   it.each(['initial', 'draft_landing'] as const)(
-    'opens the selected receipt and keeps the timeline during retelling on %s navigation',
+    'continues from the selected receipt with the keyboard on %s navigation',
     async (source) => {
       const flow = storyFlow();
       await setup({
@@ -289,21 +293,38 @@ describe('StoryDrawer', () => {
           stepKey: flow.steps[0]!.ref,
         },
       });
-      const prose = within(
-        screen.getByRole('region', { name: '业务故事复述' }),
-      );
-      const receipt = screen.getByRole('article', { name: '业务单据' });
-      expect(receipt).toHaveTextContent(flow.steps[0]!.entityLabel);
-      fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
-      fireEvent.click(prose.getByRole('button', { name: '下一句' }));
-      expect(screen.getByRole('article', { name: '业务单据' })).toBe(receipt);
-      fireEvent.click(prose.getByRole('button', { name: '查看依据' }));
+      expect(
+        screen.getByRole('article', { name: '业务单据' }),
+      ).toHaveTextContent(flow.steps[0]!.entityLabel);
+      nextStep();
       await act(async () => vi.advanceTimersByTimeAsync(20));
+      expect(currentHeading()).toHaveFocus();
       expect(
         screen.getByRole('article', { name: '业务单据' }),
       ).toHaveTextContent(flow.steps[1]!.entityLabel);
+      fireEvent.keyDown(currentHeading(), { key: 'ArrowUp' });
+      expect(currentStep()).toHaveAttribute(
+        'data-story-step-key',
+        flow.steps[0]!.ref,
+      );
     },
   );
+  it('keeps structural preview context when continuing from a located card', async () => {
+    const { flow } = await setup({
+      initialFlow: { ...storyFlow(), source: 'structural' },
+    });
+    expect(screen.getByText(/（仅预览）/)).toBeVisible();
+    const first = currentStep() as HTMLElement;
+    first.focus();
+    await act(async () => fireEvent.keyDown(first, { key: 'ArrowDown' }));
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      flow.steps[1]!.ref,
+    );
+    expect(currentHeading()).toHaveFocus();
+    expect(screen.getByText(/（仅预览）/)).toBeVisible();
+  });
+
   it('focuses a requested receipt field only on a fresh navigation', async () => {
     const { flow, locate } = await setup();
     const step = flow.steps[1]!;
@@ -336,7 +357,7 @@ describe('StoryDrawer', () => {
     locate(source);
     expectSourceFocus();
 
-    const start = screen.getByRole('button', { name: '从头讲一遍' });
+    const start = currentHeading();
     act(() => start.focus());
     locate({ ...source });
     expect(start).toHaveFocus();
@@ -344,27 +365,10 @@ describe('StoryDrawer', () => {
     expectSourceFocus();
   });
 
-  it('keeps the selected step during retelling and ends retelling on rehearsal', async () => {
-    const { updateAnalysis } = await setup();
-    const anchor = currentStep();
-    fireEvent.click(screen.getByRole('button', { name: '从头讲一遍' }));
-    updateAnalysis(undefined);
-    expect(currentStep()).toBe(anchor);
-    expect(screen.getByRole('button', { name: '结束复述' })).toBeVisible();
-    expect(screen.queryByText('原阅读步骤已删除，请重新选择。')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '开始演练' }));
-    expect(screen.queryByRole('button', { name: '结束复述' })).toBeNull();
-    await act(async () =>
-      vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL),
-    );
-    expect(currentStep()).toBeVisible();
-  });
-  it('pauses rehearsal when the glossary opens and waits for an explicit restart', async () => {
+  it('keeps the selected step when consulting the glossary', async () => {
     const onViewConcept = vi.fn();
     const { flow } = await setup({ onViewConcept });
     const first = flow.steps[0]!;
-    fireEvent.click(screen.getByRole('button', { name: '开始演练' }));
-    expect(screen.getByRole('button', { name: '暂停演练' })).toBeVisible();
     fireEvent.click(
       screen.getByRole('button', {
         name: `查词典 · 凭证示例 · ${first.entityLabel}`,
@@ -375,40 +379,7 @@ describe('StoryDrawer', () => {
       undefined,
       { flowId: flow.flowId, stepKey: first.ref },
     );
-    expect(screen.getByRole('button', { name: '开始演练' })).toBeVisible();
-    await act(async () =>
-      vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL * 2),
-    );
     expect(currentStep()).toHaveAttribute('data-story-step-key', first.ref);
-  });
-
-  it('cancels autoplay from the pause button and can explicitly resume', async () => {
-    const { flow } = await setup();
-    const controls = screen.getByRole('group', { name: '故事演练' });
-    expect(controls).toHaveAccessibleDescription(
-      '按顺序查看故事步骤，不发送 HTTP 请求。',
-    );
-    const transport = within(controls);
-    const play = transport.getByRole('button', { name: '开始演练' });
-    expect(play).toHaveTextContent('开始演练');
-    fireEvent.click(play);
-    fireEvent.click(transport.getByRole('button', { name: '暂停演练' }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL * 2);
-    });
-    expect(currentStep()).toHaveAttribute(
-      'data-story-step-key',
-      flow.steps[0]!.ref,
-    );
-
-    fireEvent.click(transport.getByRole('button', { name: '开始演练' }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL);
-    });
-    expect(currentStep()).toHaveAttribute(
-      'data-story-step-key',
-      flow.steps[1]!.ref,
-    );
   });
 
   it('shows historical story steps without implying unmeasured readiness', async () => {
@@ -446,9 +417,7 @@ describe('StoryDrawer', () => {
       flow.steps[0]!.ref,
     );
     expect(screen.queryByRole('button', { name: /补全前/ })).toBeNull();
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: '下一步' })),
-    );
+    await act(async () => nextStep());
     const step = currentStep();
     expect(step).toHaveAttribute('data-story-step-key', flow.steps[1]?.ref);
     fireEvent.click(screen.getByRole('button', { name: '添加修改意见' }));
@@ -494,9 +463,7 @@ describe('StoryDrawer', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('流程分析失败');
     expect(screen.queryByText('编译未核对')).toBeNull();
     expect(screen.queryByRole('button', { name: /补全前/ })).toBeNull();
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: '下一步' })),
-    );
+    await act(async () => nextStep());
     expect(currentStep()).toHaveAttribute(
       'data-story-step-key',
       flow.steps[1]!.ref,
@@ -670,9 +637,7 @@ describe('StoryDrawer', () => {
     fireEvent.click(clarify);
     expect(onGapSlot).toHaveBeenCalledExactlyOnceWith(slot);
     await act(async () => vi.advanceTimersByTimeAsync(20));
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: '下一步' })),
-    );
+    await act(async () => nextStep());
     expect(screen.getByText('等待前序第 2 步补齐后再编译本步。')).toBeVisible();
   });
   it('proposes the whole ready rehearsal range without jumping to a step', async () => {
@@ -747,8 +712,7 @@ describe('StoryDrawer', () => {
         name: '2026年11月11日 08:00 UTC',
       }),
     ).toBeVisible();
-    const next = screen.getByRole('button', { name: /下一步/ });
-    await act(async () => fireEvent.click(next));
+    await act(async () => nextStep());
     expect(currentStep()).toHaveAttribute('data-story-step', '2');
     expect(currentStep()?.querySelector('time')).toHaveAttribute(
       'datetime',
@@ -765,7 +729,7 @@ describe('StoryDrawer', () => {
     expect(screen.getByRole('article', { name: '业务单据' })).toHaveTextContent(
       '交付请求',
     );
-    await act(async () => fireEvent.click(next));
+    await act(async () => nextStep());
     expect(
       screen.getByRole('button', {
         name: /确认.*交付确认/,
@@ -792,9 +756,8 @@ describe('StoryDrawer', () => {
       }),
     });
     expect(screen.queryByRole('region', { name: '如果违约或超时' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /下一步/ }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     fireEvent.click(screen.getByRole('button', { name: /^查看分支「/ }));
     expect(onPlayBranch).toHaveBeenCalledExactlyOnceWith(
       branch.flowId,
@@ -804,9 +767,8 @@ describe('StoryDrawer', () => {
 
   it('dispatches the selected What-If trigger to the shared conversation', async () => {
     const { onDiscussWhatIf } = await setup({ noRules: true });
-    fireEvent.click(screen.getByRole('button', { name: /下一步/ }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     const sandbox = within(
       screen.getByRole('region', { name: '如果违约或超时' }),
     );
@@ -871,9 +833,7 @@ describe('StoryDrawer', () => {
       receipt().queryByRole('heading', { name: /本次提交内容|系统自动核定/ }),
     ).toBeNull();
     expect(screen.queryByRole('note', { name: '违约处置分支说明' })).toBeNull();
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: '下一步' })),
-    );
+    await act(async () => nextStep());
     expect(receipt().getByText('尚无示例填报明细。')).toBeVisible();
   });
 
@@ -928,9 +888,7 @@ describe('StoryDrawer', () => {
       target: { entityRef: receiptEntity.id, attribute: 'net' },
     });
     await setup({ model, initialFlow: resolveStoryTraces(model)[0] });
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: '下一步' })),
-    );
+    await act(async () => nextStep());
     const receipt = within(screen.getByRole('article', { name: '业务单据' }));
     expect(
       receipt.getByRole('button', { name: '盈余实付分成金额 ¥8.40' }),
@@ -983,8 +941,7 @@ describe('StoryDrawer', () => {
         })),
       },
     });
-    const next = screen.getByRole('button', { name: '下一步' });
-    await act(async () => fireEvent.click(next));
+    await act(async () => nextStep());
     const card = within(screen.getByRole('article', { name: '业务单据' }));
     expect(
       card.getByRole('heading', { name: '本次提交内容（供应方填报）' }),
@@ -1012,7 +969,7 @@ describe('StoryDrawer', () => {
     );
     expect(card.getByText('合同金额')).toBeVisible();
     fireEvent.click(card.getByRole('button', { name: '收起' }));
-    await act(async () => fireEvent.click(next));
+    await act(async () => nextStep());
     const nextReceipt = within(
       screen.getByRole('article', { name: '业务单据' }),
     );
@@ -1025,17 +982,14 @@ describe('StoryDrawer', () => {
   it('offers What-If on each authored step and returns from the receipt to its request', async () => {
     await setup({ engineering: false });
     const name = whatIfName;
-    const next = screen.getByRole('button', { name: '下一步' });
     showWhatIf();
     expect(screen.getByRole('group', { name: '选择履约申请' })).toBeVisible();
-    fireEvent.click(next);
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     const sandbox = within(screen.getByRole('region', { name }));
     expect(sandbox.getByRole('button', { name: /^到期仍未/ })).toBeVisible();
-    fireEvent.click(next);
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     await act(async () => undefined);
     expect(currentStep()).toHaveAttribute('data-story-step', '2');
     expect(screen.getByRole('button', { name, expanded: true })).toHaveFocus();
@@ -1043,9 +997,8 @@ describe('StoryDrawer', () => {
 
   it('opens an unselected request for discussion and toggles a chosen hypothesis back to normal', async () => {
     const { onDiscussWhatIf } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     const panel = screen.getByRole('region', {
       name: '如果违约或超时',
     });
@@ -1073,7 +1026,6 @@ describe('StoryDrawer', () => {
     expect(
       within(panel).queryByRole('heading', { name: '后续故事中断' }),
     ).toBeNull();
-    expect(screen.getByRole('button', { name: '下一步' })).toBeEnabled();
     fireEvent.click(card);
     await act(async () => undefined);
     fireEvent.click(within(panel).getByRole('button', { name: '恢复正常流' }));
@@ -1105,9 +1057,8 @@ describe('StoryDrawer', () => {
       initialFlow: resolveStoryTraces(model)[0],
       withDeadline: false,
     });
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     expect(screen.getByText(/可以直接描述一种业务意外/)).toBeVisible();
     fireEvent.click(
       screen.getByRole('button', { name: '和 AI 一起续写异常分支' }),
@@ -1130,9 +1081,8 @@ describe('StoryDrawer', () => {
     });
     const drawer = within(screen.getByRole('region', { name: '业务故事' }));
     expect(drawer.queryByText(/配置.*模型/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     expect(
       drawer.getByText(/配置 AI后，即可和 AI 一起续写异常分支/),
     ).toBeVisible();
@@ -1150,23 +1100,25 @@ describe('StoryDrawer', () => {
     rule.bindings.contract = { ref: '35f8cb1d-50ea-5a11-a3d0-20b967bfd12a' };
     rule.expression = 'contract.signed_at <= request.expired_at';
     await setup({ model, aiConfigured: false });
-    fireEvent.click(screen.getByRole('button', { name: /下一步/ }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     fireEvent.click(screen.getByRole('button', { name: /^超时后才/ }));
     await act(async () => undefined);
     expect(
       screen.getByRole('region', { name: '后续故事中断' }),
     ).toHaveTextContent('第 3 步 · 交付确认');
     expect(screen.queryByText(rule.label)).toBeNull();
-    expect(screen.getByRole('button', { name: /下一步/ })).toBeDisabled();
+    const interrupted = currentHeading();
+    interrupted.focus();
+    nextStep();
+    expect(currentHeading()).toBe(interrupted);
+    expect(interrupted).toHaveFocus();
   });
 
   it('reopens the agreed handoff from an offline trigger and keeps its inherited anchor read-only', async () => {
     await setup({ model: modelWithHandoff(), aiConfigured: false });
-    fireEvent.click(screen.getByRole('button', { name: /下一步/ }));
-    await act(async () => undefined);
-    showWhatIf();
+    await act(async () => nextStep());
+    await act(async () => showWhatIf());
     expect(
       screen.getByRole('button', { name: /^到期仍未/, pressed: false }),
     ).toBeVisible();

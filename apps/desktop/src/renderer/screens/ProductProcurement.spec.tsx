@@ -120,7 +120,7 @@ describe('EditorScreen with product-procurement', () => {
     );
     expect(container.querySelectorAll(cardinalities)).toHaveLength(0);
     expect(screen.getByRole('region', { name: '业务故事' })).toBeVisible();
-    expect(screen.getByRole('button', { name: '故事工具' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '打开快速命令' })).toBeVisible();
   });
 
   it('shows selection actions for a canvas node without a drawer', async () => {

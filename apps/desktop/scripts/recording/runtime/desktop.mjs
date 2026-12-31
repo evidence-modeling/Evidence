@@ -128,19 +128,56 @@ export async function enterEngineering(page) {
   }
 }
 
-export async function expandNavigatorGroup(page, name) {
-  const toggle = page.getByRole('button', {
-    name: new RegExp(`^${name} \\d+$`),
+export const storyNavigation = (page) =>
+  page.getByRole('navigation', { name: '故事导航', exact: true });
+
+export const storyTitles = (page) =>
+  storyNavigation(page).getByRole('region', { name: '故事', exact: true });
+
+export const storyTimeline = (page) =>
+  page
+    .getByRole('region', { name: '业务故事', exact: true })
+    .getByRole('region', { name: '故事时间线', exact: true });
+
+export async function selectStoryTitle(
+  page,
+  title,
+  click = (target) => target.click(),
+) {
+  const entry = storyTitles(page).getByRole('button', {
+    name: title,
+    exact: true,
   });
-  if ((await toggle.getAttribute('aria-expanded')) === 'false')
-    await toggle.click();
-  return page.getByRole('region', { name, exact: true });
+  // Clicking the current title folds its steps rather than selecting it again.
+  if (
+    (await entry.getAttribute('aria-expanded')) !== 'true' ||
+    !(await storyTimeline(page)
+      .getByRole('heading', { level: 1, name: title, exact: true })
+      .isVisible())
+  )
+    await click(entry);
+  const timeline = storyTimeline(page);
+  await timeline
+    .getByRole('heading', { level: 1, name: title, exact: true })
+    .waitFor();
+  return timeline;
 }
 
-export async function openFulfillmentNavigation(page) {
-  await enterEngineering(page);
-  const stories = await expandNavigatorGroup(page, '履约故事');
-  return stories.getByRole('region', { name: '履约详情导航', exact: true });
+export async function verifyStory(page, count, timeout = 60000) {
+  const timeline = storyTimeline(page);
+  const verify = timeline.getByRole('button', {
+    name: '验证流程',
+    exact: true,
+  });
+  await verify.click();
+  await verify.and(page.locator(':enabled')).waitFor({ timeout });
+  await timeline
+    .getByRole('region', { name: '流程验证', exact: true })
+    .getByText(
+      `验证通过 · 已执行 ${count}/${count} 步 · 模型模拟，未请求服务`,
+      { exact: true },
+    )
+    .waitFor({ timeout });
 }
 
 export async function enterBusiness(page) {
@@ -156,15 +193,6 @@ export async function enterBusiness(page) {
 
 export async function showStoryDetails(page) {
   const story = page.getByRole('region', { name: '业务故事', exact: true });
-  await story.waitFor();
-  if (await workbenchLens(page, 'engineering').isVisible()) return story;
-  const prose = story.getByRole('region', { name: '业务故事复述' });
-  await prose.waitFor();
-  const endRetelling = prose.getByRole('button', {
-    name: '结束复述',
-    exact: true,
-  });
-  if (await endRetelling.isVisible()) await endRetelling.click();
   await story.locator('[data-story-timeline]').waitFor();
   return story;
 }

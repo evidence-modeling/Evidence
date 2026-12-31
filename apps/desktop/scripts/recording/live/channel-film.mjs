@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { selectJourney, documentStep } from '../actions/subscription.mjs';
 import { focusStep } from '../actions/story.mjs';
+import { openRenameForm } from '../../../tests/parity/rename.mjs';
 import { verifyExport } from '../runtime/acceptance.mjs';
 import {
   withDesktop,
@@ -163,14 +164,18 @@ async function tour(d, plan) {
     const sheet = d.story
       .locator('[aria-current="step"]')
       .getByRole('article', { name: '业务单据' });
-    await sheet
-      .getByRole('heading', { name: /扮演《订阅到账依据》/ })
-      .waitFor();
+    assert.equal(
+      await sheet.getAttribute('data-story-receipt-key'),
+      'root#payment-proof-slot',
+    );
+    await sheet.getByText('订阅到账依据', { exact: true }).waitFor();
     const expand = button(sheet, '展开核对');
     if (await expand.isVisible()) await d.click(expand);
     for (const name of ['paid_minor', 'bill_id']) {
       const label = receipt.attributes.find((a) => a.name === name).label;
-      const field = sheet.locator(`[data-story-field="${name}"] dd button`);
+      const field = sheet.locator(
+        `[data-story-field="${name}"] dd button[aria-pressed]`,
+      );
       await field.scrollIntoViewIfNeeded();
       await d.check(label, async () => {
         const value = (await field.innerText()).split(
@@ -190,13 +195,19 @@ async function tour(d, plan) {
     await documentStep(d, payment, '已登记', {
       到账金额: '¥39.00',
     });
-    await d.story
-      .locator('[aria-current="step"]')
-      .getByText('这一步以《订阅款申请》、《' + receipt.label + '》为依据。', {
-        exact: true,
-      })
-      .waitFor();
+    await d.click(button(d.story, '查看依据'));
+    const basis = d.story.getByRole('group', { name: '本句依据' });
+    const bill = basis.getByRole('button', { name: / · 订阅款申请$/ });
+    await bill.waitFor();
+    const role = basis
+      .getByRole('button')
+      .filter({ hasText: ` · ${receipt.label}` });
+    await role.scrollIntoViewIfNeeded();
     await d.hold(5100);
+    await d.click(bill);
+    await d.story
+      .locator('[data-story-step-key="root#bill-1"][aria-current="step"]')
+      .waitFor();
     await documentStep(d, '内容提供方发出《订阅款申请》', '已发出', {
       截止时间: '2026年8月11日 09:00 UTC',
     });
@@ -243,7 +254,14 @@ async function checkpoint(d, plan) {
   const label = plan.receipt.label,
     edited = label + '（复核）';
   const waitForLabel = async (name) => {
-    await button(d.story, '改名 ' + name).waitFor();
+    const proof = d.story.locator(
+      '[data-story-step-key="root#payment-proof-slot"]',
+    );
+    await focusStep({ page, story: proof });
+    await proof
+      .getByRole('heading', { level: 4 })
+      .filter({ hasText: `《${name}》` })
+      .waitFor();
     const end = performance.now() + 30000;
     while ((await read(path.join(from, file))).label !== name) {
       assert(performance.now() < end, 'Checkpoint did not reach disk');
@@ -252,10 +270,12 @@ async function checkpoint(d, plan) {
     await delivery(page);
   };
   await d.check('E09 独立副本术语改名及 Checkpoint 回退', async () => {
-    await button(d.story, '改名 ' + label).click();
-    const dialog = page.getByRole('dialog', { name: '修改统一语言术语' });
-    await dialog.getByLabel('新术语').fill(edited);
-    await button(dialog, '同步').click();
+    const node = page.locator(`[data-node-id="${plan.receipt.id}"]`);
+    const dialog = await openRenameForm(page, node);
+    await dialog.getByRole('textbox', { name: '对象名称' }).fill(edited);
+    await button(dialog, '保存').click();
+    await dialog.waitFor({ state: 'detached' });
+    await enterBusiness(page);
     await waitForLabel(edited);
     const changed = await treeDigest(from);
     assert.notEqual(changed, d.manifest.modelDigest);
@@ -263,7 +283,7 @@ async function checkpoint(d, plan) {
       path.join(from, file),
       path.join(d.runDir, 'evidence/renamed.json'),
     );
-    await button(page, '撤回术语改名').click();
+    await page.keyboard.press('ControlOrMeta+Z');
     await waitForLabel(label);
     page.setDefaultNavigationTimeout(60000);
     await d.reopen();

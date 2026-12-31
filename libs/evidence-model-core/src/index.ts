@@ -52,10 +52,12 @@ export {
 } from './story/storySourceBusiness.js';
 export {
   storyExecutionPlan,
+  storyExecutionRef,
   storyExecutionPlans,
   storyExecutionSteps,
   type StoryExecutionPlan,
 } from './story/executionPlan.js';
+export { storyScenarioStep } from './story/storyScenarioStep.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {
   indexStoryBindings,

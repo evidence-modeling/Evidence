@@ -36,15 +36,24 @@ export function describeBusinessExpectation(expected: BusinessExpectation) {
       return `规则 ${expected.ruleId} 返回 ${String(expected.value)}`;
     case 'rejection':
       return `规则 ${expected.ruleId} 拒收 ${expected.entityRef}`;
+    case 'omission':
+      return expected.gaps.length
+        ? expected.gaps
+            .map(({ sceneId, stepId, code }) =>
+              [sceneId, stepId, code].filter(Boolean).join(' · '),
+            )
+            .join('；')
+        : '除移除的凭证外，未发现其他缺口';
   }
 }
 
 export function BusinessHypothesisInput({
   input,
 }: {
-  input: WhatIfHypothesis;
+  input: WhatIfHypothesis & Pick<BusinessCounterexample['input'], 'omit'>;
 }) {
   const changes = [
+    ...(input.omit?.map(({ stepRef }) => `移除凭证 · ${stepRef}`) ?? []),
     ...(input.asOf ? [`推演时点 · ${input.asOf}`] : []),
     ...(input.confirmedAt ? [`确认时点 · ${input.confirmedAt}`] : []),
     ...(input.omitProofs ? ['省略佐证凭证'] : []),

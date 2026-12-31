@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { enterBusiness, enterEngineering } from '../../runtime/desktop.mjs';
 import {
   cuesFor,
   fields,
@@ -38,6 +39,8 @@ async function desktop(d) {
   await openFlow(d, flow, '财务核算全程');
   const signingStep = d.story.locator(`[data-story-step-key="${signing}"]`);
   await d.check('财务核算全程 · 第 113 步已编译', async () => {
+    await enterEngineering(d.page);
+    assert.equal(await signingStep.getAttribute('data-story-step'), '113');
     const ready = d.story
       .getByRole('group', { name: '流程分析', exact: true })
       .filter({ hasText: /已编译\s*113\/113\s*步/ });
@@ -53,6 +56,7 @@ async function desktop(d) {
     };
   });
 
+  await enterBusiness(d.page);
   await d.story
     .locator('[data-story-step-key="payment#credit"]')
     .scrollIntoViewIfNeeded();
