@@ -1,4 +1,3 @@
-import { Building2, FileText, UserRound } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { canonicalStepRef } from '@evidence/schema';
 import {
@@ -55,7 +54,6 @@ export function EntityNodeShell({
 }) {
   const {
     viewMode,
-    reading,
     routeLabels,
     onSelectNode,
     onViewConcept,
@@ -96,20 +94,9 @@ export function EntityNodeShell({
     : undefined;
   const flowDimmed = flowActive && dimmed;
   const token = presentation.token;
-  const readingReceipt = reading?.receiptId === entity.id;
   const summaryId = useId();
-  const showStorySummary =
-    !!storySummary?.length &&
-    (reading ? readingReceipt : viewMode !== 'standard');
-  const routeLabel =
-    readingReceipt && reading?.routeLabel
-      ? reading.routeLabel
-      : routeLabels?.get(entity.id);
-  const ReadingIcon = readingReceipt
-    ? FileText
-    : entity.category === 'participant'
-      ? Building2
-      : UserRound;
+  const showStorySummary = !!storySummary?.length && viewMode !== 'standard';
+  const routeLabel = routeLabels?.get(entity.id);
   const standard = viewMode === 'standard';
   const compact = descriptor.shape === 'pill';
   const pill = !standard && compact;
@@ -123,7 +110,7 @@ export function EntityNodeShell({
       fallbackSteps[0])
     : undefined;
   const sequenceBadge =
-    fallbackStep && !outOfScope && (!reading || fallbackSteps.length > 1) ? (
+    fallbackStep && !outOfScope ? (
       <FlowSequenceBadge
         steps={fallbackSteps}
         color={FLOW_HIGHLIGHT_STYLES[fallbackStep.role]}
@@ -140,7 +127,9 @@ export function EntityNodeShell({
   const currentStep =
     activeFlowStep !== null && sequences.includes(activeFlowStep)
       ? activeFlowStep
-      : sequences[0];
+      : sequences.length === 1
+        ? sequences[0]
+        : undefined;
   const storyRefs =
     flowActive && !outOfScope && onNavigateStory
       ? (entityToStories?.get(entity.id) ?? []).filter(
@@ -184,13 +173,9 @@ export function EntityNodeShell({
     ? FLOW_HIGHLIGHT_STYLES.dimOpacity
     : flowOpacity;
   const onSelect = (id: string, additive: boolean) => {
-    if (
-      (selectStoryOnActivate || readingReceipt) &&
-      storyStep !== undefined &&
-      !additive
-    ) {
+    if (selectStoryOnActivate && storyStep !== undefined && !additive) {
       onSelectFlowStep(storyStep);
-      if (!reading && capabilities.selectable) onSelectNode(id, false);
+      if (capabilities.selectable) onSelectNode(id, false);
       return;
     }
     if (!explicitStoryNavigation && currentStep !== undefined && !additive) {
@@ -241,13 +226,9 @@ export function EntityNodeShell({
     ? FLOW_HIGHLIGHT_STYLES.frozenStroke
     : status
       ? chainStatusStyle[status][1]
-      : readingReceipt
-        ? token.stroke
-        : reading
-          ? `color-mix(in srgb, ${token.stroke} 68%, transparent)`
-          : standard
-            ? 'var(--color-border-strong)'
-            : token.borderMuted;
+      : standard
+        ? 'var(--color-border-strong)'
+        : token.borderMuted;
   const activate = (event: { metaKey: boolean; ctrlKey: boolean }) => {
     const additive = event.metaKey || event.ctrlKey;
     onSelect(entity.id, additive);
@@ -257,11 +238,7 @@ export function EntityNodeShell({
     <div
       id={summaryId}
       data-node-story-summary=""
-      className={cn(
-        'min-w-0 self-stretch text-foreground tabular-nums',
-        reading && 'mt-2 border-t border-dashed pt-2 text-[13px]',
-      )}
-      style={reading ? { borderColor: token.borderMuted } : undefined}
+      className="min-w-0 self-stretch text-foreground tabular-nums"
     >
       {storySummary?.map(({ name, label, value }, index) => (
         <p
@@ -269,7 +246,7 @@ export function EntityNodeShell({
           className={cn(
             'flex justify-center',
             index === 0 && 'font-semibold',
-            !reading && 'text-[11px]',
+            'text-[11px]',
           )}
           title={`${label || name}：${value}`}
         >
@@ -306,31 +283,26 @@ export function EntityNodeShell({
       data-chain-status={status}
       data-participant-role={participantRole}
       data-node-shape={descriptor.shape === 'pill' ? 'card' : descriptor.shape}
-      data-pill={(pill && !reading) || undefined}
+      data-pill={pill || undefined}
       className={[
         'relative col-start-1 row-span-full row-start-1 flex cursor-pointer flex-col border text-left transition-[background-color,border-color,box-shadow,opacity] duration-(--duration-state) ease-(--ease-state) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none',
-        reading
-          ? 'text-center'
-          : standard
-            ? 'shadow-card-engineering'
-            : 'text-center shadow-card-business',
-        pill || reading ? 'justify-center' : '',
-        reading && 'hover:outline hover:outline-primary',
+        standard
+          ? 'shadow-card-engineering'
+          : 'text-center shadow-card-business',
+        pill ? 'justify-center' : '',
         selected ? selectionClass : '',
-        highlighted && !selected && !reading ? 'ring-2 ring-ring' : '',
-        dimmed && !reading ? 'opacity-20' : 'opacity-100',
+        highlighted && !selected ? 'ring-2 ring-ring' : '',
+        dimmed ? 'opacity-20' : 'opacity-100',
       ].join(' ')}
       style={{
-        opacity: reading
-          ? 1
-          : outOfScope || flowDimmed
+        opacity:
+          outOfScope || flowDimmed
             ? canJump && !outOfScope
               ? 'var(--story-portal-opacity, 0.2)'
               : FLOW_HIGHLIGHT_STYLES.dimOpacity
             : flowOpacity,
-        boxShadow: readingReceipt
-          ? `0 0 0 5px ${token.tint}`
-          : !reading && flowColor && !frozen && progress !== 'upcoming'
+        boxShadow:
+          flowColor && !frozen && progress !== 'upcoming'
             ? `0 0 0 2px ${flowColor}`
             : undefined,
         borderStyle:
@@ -346,19 +318,13 @@ export function EntityNodeShell({
         borderTopColor: borderColor,
         borderRightColor: borderColor,
         borderBottomColor: borderColor,
-        borderLeftColor:
-          !reading && standard && !frozen ? token.stroke : borderColor,
-        ...(reading && {
-          borderWidth: readingReceipt ? 1.5 : 1,
-          color: token.text,
-        }),
+        borderLeftColor: standard && !frozen ? token.stroke : borderColor,
         backgroundColor: standard ? 'var(--color-surface)' : token.businessFill,
-        borderRadius:
-          compact && !reading
-            ? standard
-              ? 10
-              : box.height / 2
-            : (presentation.radius ?? token.radius),
+        borderRadius: compact
+          ? standard
+            ? 10
+            : box.height / 2
+          : (presentation.radius ?? token.radius),
       }}
       onClick={(event) => interactive && activate(event)}
       onKeyDown={(event) => {
@@ -375,7 +341,7 @@ export function EntityNodeShell({
         }
       }}
     >
-      {ringColor && !reading && (
+      {ringColor && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[3px] rounded-[inherit] border-2"
@@ -385,7 +351,7 @@ export function EntityNodeShell({
           }}
         />
       )}
-      {ringColor && !reading && (
+      {ringColor && (
         <span
           className="absolute -top-2 left-1 rounded-full px-1.5 text-[10px] font-semibold text-white"
           style={{ backgroundColor: ringColor }}
@@ -396,10 +362,9 @@ export function EntityNodeShell({
       {flowOverlay &&
         (frozen ||
           flowOverlay.breached ||
-          (!reading &&
-            (flowOverlay.isStart ||
-              flowOverlay.isEnd ||
-              flowOverlay.isForkPoint))) && (
+          flowOverlay.isStart ||
+          flowOverlay.isEnd ||
+          flowOverlay.isForkPoint) && (
           <span
             className="absolute -top-2 right-1 z-1 flex gap-1 rounded-full border border-white px-1.5 text-[10px] font-semibold text-white"
             style={{
@@ -414,11 +379,11 @@ export function EntityNodeShell({
           >
             {flowOverlay.breached && <span>触发违约</span>}
             {frozen && <span>已冻结</span>}
-            {!reading && flowOverlay.isStart && <span>起</span>}
-            {!reading && flowOverlay.isForkPoint && (
+            {flowOverlay.isStart && <span>起</span>}
+            {flowOverlay.isForkPoint && (
               <span>从第 {flowOverlay.forkSequence} 步转入</span>
             )}
-            {!reading && flowOverlay.isEnd && <span>终</span>}
+            {flowOverlay.isEnd && <span>终</span>}
           </span>
         )}
       {!standard && routeLabels && (routeLabel || summary.rules.length > 0) && (
@@ -427,7 +392,7 @@ export function EntityNodeShell({
           title={[routeLabel, ...summary.rules].filter(Boolean).join(' · ')}
           className={cn(
             'pointer-events-none absolute z-1 rounded border border-border bg-surface px-1 font-mono text-[9px] text-secondary-foreground',
-            reading ? 'top-full right-1 mt-1' : '-right-1 -bottom-1',
+            '-right-1 -bottom-1',
           )}
         >
           {[
@@ -439,67 +404,45 @@ export function EntityNodeShell({
         </span>
       )}
       {responsibility}
-      {reading ? (
-        <div className="px-3">
-          <div
-            className={cn(
-              'flex items-center justify-center gap-1.5 text-[14px] font-semibold',
-              readingReceipt && 'text-base',
-            )}
-          >
-            <ReadingIcon aria-hidden="true" className="size-4 shrink-0" />
-            <span className="truncate" title={displayLabel}>
-              {displayLabel}
+      <NodeHeader
+        label={displayLabel}
+        kindLabel={entityKindLabel(entity)}
+        categoryLabel={token.label}
+        diagramType={presentation.diagramType}
+        standard={standard}
+      />
+      {!pill && (
+        <div
+          className={`flex min-h-0 flex-1 flex-col justify-center gap-0.5 overflow-hidden px-2 text-[9px] leading-tight ${standard ? '' : 'items-center'}`}
+        >
+          {standard && capabilities.inspectable && (
+            <span className="truncate font-mono text-[10px] text-muted-foreground tabular-nums">
+              {entity.name}
+              {compact ? ` · ${summary.totalAttributes} 字段` : ''}
             </span>
-          </div>
-          {receiptSummary}
-        </div>
-      ) : (
-        <>
-          <NodeHeader
-            label={displayLabel}
-            kindLabel={entityKindLabel(entity)}
-            categoryLabel={token.label}
-            diagramType={presentation.diagramType}
-            standard={standard}
-          />
-          {!pill && (
-            <div
-              className={`flex min-h-0 flex-1 flex-col justify-center gap-0.5 overflow-hidden px-2 text-[9px] leading-tight ${standard ? '' : 'items-center'}`}
-            >
-              {standard && capabilities.inspectable && (
-                <span className="truncate font-mono text-[10px] text-muted-foreground tabular-nums">
-                  {entity.name}
-                  {compact ? ` · ${summary.totalAttributes} 字段` : ''}
-                </span>
-              )}
-              {receiptSummary || (!compact && children)}
-              {!compact && badges}
-            </div>
           )}
-          {!compact &&
-            (step && status ? (
-              <div className="h-6 shrink-0" />
-            ) : standard && capabilities.inspectable ? (
-              <NodeTelemetryStrip
-                summary={summary}
-                routeLabel={routeLabels?.get(entity.id)}
-              />
-            ) : (
-              <div
-                data-node-business-strip=""
-                className="flex h-6 shrink-0 items-center px-2 text-[9px]"
-              >
-                {!standard && partyBadge && (
-                  <PartyBadge
-                    party={partyBadge}
-                    instanceName={data.storySigner}
-                  />
-                )}
-              </div>
-            ))}
-        </>
+          {receiptSummary || (!compact && children)}
+          {!compact && badges}
+        </div>
       )}
+      {!compact &&
+        (step && status ? (
+          <div className="h-6 shrink-0" />
+        ) : standard && capabilities.inspectable ? (
+          <NodeTelemetryStrip
+            summary={summary}
+            routeLabel={routeLabels?.get(entity.id)}
+          />
+        ) : (
+          <div
+            data-node-business-strip=""
+            className="flex h-6 shrink-0 items-center px-2 text-[9px]"
+          >
+            {!standard && partyBadge && (
+              <PartyBadge party={partyBadge} instanceName={data.storySigner} />
+            )}
+          </div>
+        ))}
     </div>
   );
   const node = (
@@ -563,7 +506,7 @@ export function EntityNodeShell({
       ) : (
         card
       )}
-      {storyCount > 0 && !reading && (
+      {storyCount > 0 && (
         <span
           className={cn(
             'pointer-events-none absolute right-1 bottom-1 rounded border border-border bg-surface px-1 text-[10px] text-muted-foreground',

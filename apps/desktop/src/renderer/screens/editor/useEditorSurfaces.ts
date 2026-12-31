@@ -1,11 +1,12 @@
 import type { StoryLocationRequest } from '@evidence/desktop-feature-story';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CameraFollowMode } from '@evidence/canvas-interaction';
 import type { ModelSelection } from '@evidence/model-session/view';
 import type { remoteProjection } from '../../state/remoteProjection';
 import { useToolReturn } from './useToolReturn';
 import { toast } from '@evidence/desktop-ui-kit';
 import { type CanvasViewportMemory } from '@evidence/desktop-feature-canvas';
+import { businessCanvasGraph } from '@evidence/canvas-interaction';
 import { useWorkspaceLayoutState } from '../../state/useWorkspaceLayoutState';
 import { useWorkbenchLens } from '../../state/useWorkbenchLens';
 
@@ -62,10 +63,15 @@ export const useEditorSurfaces = (
   >({});
   const restoring = useRef(true);
   const chainFallback = useRef<string>(undefined);
+  const model = session.getGraph();
+  const hasDrawableObjects = useMemo(
+    () => businessCanvasGraph(model).entities().length > 0,
+    [model],
+  );
   const layout = useWorkspaceLayoutState(
     lens.canvasLens,
     chainDebugOpen,
-    lens.startupLens,
+    hasDrawableObjects,
   );
   const { workspaceRef } = layout;
   const rememberFocus = useCallback((surface: keyof typeof origins.current) => {

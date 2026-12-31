@@ -591,7 +591,7 @@ const EditorWorkspace = ({
           overlay={overlay}
           storyActions={storyActions}
         />
-        {layout.sidebarDocked && !layout.focusedReading && (
+        {layout.sidebarDocked && !layout.companionExpanded && (
           <WorkbenchSplitter
             side="navigator"
             width={layout.navigatorWidth}
@@ -747,7 +747,7 @@ const EditorWorkspace = ({
           startAiDraft={startAiDraft}
           renderStage={({ composer }) => (
             <StoryFirstStage
-              inert={overlay.activeOverlay !== null}
+              inert={overlay.activeOverlay !== null || layout.companionExpanded}
               threadOpen={modeling.threadOpen}
               focused={conversationFocused}
               composer={
@@ -845,7 +845,7 @@ const EditorWorkspace = ({
             </StoryFirstStage>
           )}
         />
-        {layout.companionDocked && (
+        {layout.companionDocked && !layout.companionExpanded && (
           <WorkbenchSplitter
             side="companion"
             width={layout.companionWidth}

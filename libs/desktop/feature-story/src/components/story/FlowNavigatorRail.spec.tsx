@@ -563,7 +563,7 @@ describe('FlowNavigatorRail', () => {
     });
   });
 
-  it('keeps repeated story instances in their own act while focusing a composed story', () => {
+  it('keeps repeated story instances in their own act in the shared navigator', () => {
     const story = storyFlow();
     const flow = {
       ...story,
@@ -581,7 +581,6 @@ describe('FlowNavigatorRail', () => {
     render(
       <FlowNavigatorRail
         engineering
-        focusedReading
         stories={[]}
         composedFlows={[flow]}
         searchIndex={buildStorySearchIndex({
@@ -812,7 +811,7 @@ describe('FlowNavigatorRail', () => {
     expect(open).toHaveBeenLastCalledWith('sale', 'confirm', 'place#sign');
     fireEvent.click(rail.getByRole('button', { name: '顾客档案' }));
     expect(open).toHaveBeenLastCalledWith('customer');
-    rerender(<FlowNavigatorRail {...props} focusedReading />);
+    rerender(<FlowNavigatorRail {...props} engineering />);
     fireEvent.click(rail.getByRole('button', { name: '04 顾客很满意' }));
     expect(open).toHaveBeenLastCalledWith('sale', 'after', 'finish');
     rerender(<FlowNavigatorRail {...props} engineering />);
@@ -928,13 +927,13 @@ describe('FlowNavigatorRail', () => {
       '02 确认订单',
     );
     rerender(
-      <FlowNavigatorRail
-        {...props}
-        sources={{ ...sources, stepRef }}
-        focusedReading
-      />,
+      <FlowNavigatorRail {...props} sources={{ ...sources, stepRef }} />,
     );
-    fireEvent.click(rail.getByRole('button', { name: '01 下单' }));
+    fireEvent.click(
+      within(purchaseRow.closest('li')!).getByRole('button', {
+        name: '01 下单',
+      }),
+    );
     expect(open).toHaveBeenLastCalledWith(
       purchase.id,
       undefined,
@@ -945,7 +944,6 @@ describe('FlowNavigatorRail', () => {
         {...props}
         engineering={false}
         sources={{ ...sources, stepRef }}
-        focusedReading
       />,
     );
     expect(screen.getByText(purchase.title)).toBeVisible();

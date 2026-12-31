@@ -22,6 +22,8 @@ The dashboard and each project keep separate unsent text on this computer, outsi
 
 Import one file at a time (up to 20 MB). The combined text, including paragraph breaks, must fit within 65,536 characters after trimming leading and trailing whitespace. Oversized text stays editable. Keep a separate copy and send one step at a time.
 
+The companion graph shows the same complete model while you read. Selecting a story, step, or field changes what the graph emphasizes, not what it contains. You can browse existing objects even if there are no stories. Panning or zooming pauses automatic follow; resuming it moves the camera only if the target is offscreen. Click the background to clear local highlights without leaving the story. Use the expand and restore buttons in the graph header to get more space and return to your previous camera.
+
 ## Review decisions in the story
 
 Follow an item in **收件箱 → 待确认** (Inbox → Pending review) to the relevant step. Select **确认业务口径** to confirm the current choice, or adopt an alternative on the card. To ask about the impact first, select **继续讨论**. Asking “Would monthly billing affect equipment returns?” doesn't change the model. To apply a correction, enter “We return the equipment first and bill at month end” and select **按此修订**.

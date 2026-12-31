@@ -47,7 +47,6 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
     onQuickMutate,
     onDispatchIntent,
     viewMode,
-    reading,
     graph,
     edgeOrigins,
     onRevealCollapsedNode,
@@ -130,7 +129,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
 
   const midpoint = pointOnRoute(edge.points, 0.5);
   const trace =
-    !reading && !outOfScope && onRevealCollapsedNode
+    !outOfScope && onRevealCollapsedNode
       ? edgeOrigins?.get(edge.relationshipId)
       : undefined;
   const tracePoint = trace && (longestSegmentMidpoint(edge.points) ?? midpoint);
@@ -140,10 +139,9 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
   const contextLink = sideLink === 'context_link';
   const progress = flowOverlay?.progressState;
   const activeSegment =
-    !reading && !sideLink && (onEvidencePath ?? (!!flowOverlay && !stepMuted));
-  const route =
-    !reading && direction?.reversed ? [...edge.points].reverse() : edge.points;
-  const points = route.map((point) => `${point.x},${point.y}`).join(' ');
+    !sideLink && (onEvidencePath ?? (!!flowOverlay && !stepMuted));
+  const route = direction?.reversed ? [...edge.points].reverse() : edge.points;
+  const points = edge.points.map((point) => `${point.x},${point.y}`).join(' ');
   const badgePoint = flowOverlay?.badges.length
     ? longestSegmentMidpoint(edge.points)
     : undefined;
@@ -162,11 +160,8 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       : viewMode === 'standard' && !data.selected && !hovered
         ? EDGE_STYLES.engineeringStroke
         : EDGE_STYLES.stroke;
-  const stroke = reading
-    ? data.selected
-      ? 'var(--color-primary)'
-      : EDGE_STYLES.engineeringStroke
-    : data.selected && !flowActive
+  const stroke =
+    data.selected && !flowActive
       ? 'var(--color-primary)'
       : sideLink
         ? contextLink
@@ -204,14 +199,21 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
   const interactive = !outOfScope;
   const paintedStroke = reviewChange ? OVERLAY_COLOR[reviewChange] : stroke;
   const selectable = interactive && data.modeled;
-  const step =
-    selectStoryOnActivate && !reading
-      ? activeVisit && activeVisit.progressState !== 'blocked'
-        ? activeVisit.sequence
-        : flowOverlay?.badges.find(
-            ({ progressState }) => progressState !== 'blocked',
-          )?.sequence
-      : undefined;
+  let step: number | undefined;
+  if (selectStoryOnActivate) {
+    if (activeVisit && activeVisit.progressState !== 'blocked') {
+      step = activeVisit.sequence;
+    } else {
+      for (const badge of flowOverlay?.badges ?? []) {
+        if (badge.progressState === 'blocked') continue;
+        if (step !== undefined) {
+          step = undefined;
+          break;
+        }
+        step = badge.sequence;
+      }
+    }
+  }
   const pathClickable = interactive && step !== undefined;
   const actionable = selectable || pathClickable;
   const quick = selectable ? onQuickMutate : undefined;
@@ -253,7 +255,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       data-evidence-path={onEvidencePath || undefined}
       data-participant-link={sideLink}
       opacity={
-        reading || reviewChange || (flowActive && data.selected && interactive)
+        reviewChange || (flowActive && data.selected && interactive)
           ? 1
           : opacity
       }
@@ -362,40 +364,34 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
         stroke={paintedStroke}
         vectorEffect={flowOverlay ? 'non-scaling-stroke' : undefined}
         strokeWidth={
-          reading
-            ? 1.35
-            : data.selected && !flowActive
-              ? 3.5
-              : sideLink
-                ? 1.5
-                : highlighted || hovered
-                  ? EDGE_STYLES.activeWidth
-                  : EDGE_STYLES.width
+          data.selected && !flowActive
+            ? 3.5
+            : sideLink
+              ? 1.5
+              : highlighted || hovered
+                ? EDGE_STYLES.activeWidth
+                : EDGE_STYLES.width
         }
         strokeDasharray={
-          reading
-            ? edge.dashed
-              ? '4 4'
-              : undefined
-            : sideLink
-              ? EDGE_STYLES.dashed
-              : progress === 'blocked'
-                ? FLOW_HIGHLIGHT_STYLES.frozenDash
-                : flowOverlay?.draft ||
-                    (activeVisit?.acceptanceStatus &&
-                      activeVisit.acceptanceStatus !== 'compiled')
-                  ? EDGE_STYLES.dashed
-                  : activeVisit?.acceptanceStatus === 'compiled'
-                    ? undefined
-                    : progress === 'upcoming'
-                      ? EDGE_STYLES.dashed
-                      : progress === 'completed'
-                        ? undefined
-                        : direction
-                          ? flowStrokeDasharray(direction.role)
-                          : edge.dashed
-                            ? EDGE_STYLES.dashed
-                            : undefined
+          sideLink
+            ? EDGE_STYLES.dashed
+            : progress === 'blocked'
+              ? FLOW_HIGHLIGHT_STYLES.frozenDash
+              : flowOverlay?.draft ||
+                  (activeVisit?.acceptanceStatus &&
+                    activeVisit.acceptanceStatus !== 'compiled')
+                ? EDGE_STYLES.dashed
+                : activeVisit?.acceptanceStatus === 'compiled'
+                  ? undefined
+                  : progress === 'upcoming'
+                    ? EDGE_STYLES.dashed
+                    : progress === 'completed'
+                      ? undefined
+                      : direction
+                        ? flowStrokeDasharray(direction.role)
+                        : edge.dashed
+                          ? EDGE_STYLES.dashed
+                          : undefined
         }
         style={{
           pointerEvents: interactive ? 'stroke' : 'none',
@@ -407,7 +403,11 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       {activeSegment && activeVisit && progress === 'active' && (
         <polyline
           aria-hidden="true"
-          points={points}
+          points={
+            direction?.reversed
+              ? route.map(({ x, y }) => `${x},${y}`).join(' ')
+              : points
+          }
           fill="none"
           stroke="white"
           strokeWidth={1.25}
@@ -424,29 +424,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       {(flowOverlay || edge.arrow) && (
         <EndArrow points={route} color={paintedStroke} />
       )}
-      {reading && (
-        <text
-          x={
-            edge.dashed
-              ? edge.route.startPoint.x +
-                (edge.route.startPoint.x < 178 ? -12 : 12)
-              : edge.route.startPoint.x < 178
-                ? edge.route.startPoint.x - 16
-                : edge.route.endPoint.x + 16
-          }
-          y={
-            edge.dashed
-              ? midpoint.y - 10
-              : (edge.route.bendPoints[0]?.y ?? midpoint.y) - 5
-          }
-          textAnchor={edge.route.startPoint.x < 178 ? 'end' : 'start'}
-          className="fill-muted-foreground text-[12px] font-medium"
-          style={{ pointerEvents: 'none' }}
-        >
-          {edge.label}
-        </text>
-      )}
-      {!reading && !data.outOfScope && flowOverlay && badgePoint && (
+      {!data.outOfScope && flowOverlay && badgePoint && (
         <EdgeLabelRenderer>
           <div
             className="absolute z-[6]"

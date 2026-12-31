@@ -7,7 +7,6 @@ export type CanvasViewportFlow = ReactFlowInstance<
   CanvasFlowNode,
   CanvasFlowEdge
 >;
-export type CanvasBoard = 'reading' | 'detail' | 'model';
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 2;

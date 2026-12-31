@@ -636,10 +636,7 @@ describe('CanvasViewport', () => {
     const line = edge.querySelector('[data-edge-line]')!;
     expect(line).toHaveAttribute(
       'points',
-      [...route]
-        .reverse()
-        .map((p) => `${p.x},${p.y}`)
-        .join(' '),
+      route.map((p) => `${p.x},${p.y}`).join(' '),
     );
     expect(line).toHaveAttribute('stroke', '#2563eb');
     expect(line).not.toHaveAttribute('stroke-dasharray');
@@ -755,15 +752,12 @@ describe('CanvasViewport', () => {
       [2, [{ name: 'total', label: '应付总额', value: '¥1,200.00' }]],
     ]);
     const fieldPath = {
+      targetId: request.nodeId!,
       nodeIds: new Set([request.nodeId!, flow.orderedSteps[0]!.nodeId!]),
       edgeIds: new Set(['relation.delivery-references-contract']),
       contextIds: new Set<string>(),
     };
-    const view = (
-      active: number,
-      range: 'step' | 'story' = 'story',
-      receiptEvidencePath?: typeof fieldPath,
-    ) => (
+    const view = (active: number, receiptEvidencePath?: typeof fieldPath) => (
       <CanvasViewport
         graph={graph}
         document={doc}
@@ -771,7 +765,6 @@ describe('CanvasViewport', () => {
         selection={{ kind: 'none' }}
         viewMode="simplified"
         companionFlowControls
-        storyRange={range}
         storySummaries={summaries}
         receiptEvidencePath={receiptEvidencePath}
         flowHighlight={applySimulationToFlowHighlight(
@@ -825,7 +818,7 @@ describe('CanvasViewport', () => {
     expect(requestCard.closest('.react-flow__node')).toBe(requestNode);
     expect(viewportTransform(container)).toBe(initial);
 
-    rerender(view(3, 'story', fieldPath));
+    rerender(view(3, fieldPath));
     expect(edge).not.toHaveAttribute('data-evidence-path');
     expect(
       container.querySelector(
@@ -834,12 +827,71 @@ describe('CanvasViewport', () => {
     ).toHaveAttribute('data-evidence-path', 'true');
     expect(viewportTransform(container)).toBe(initial);
 
-    rerender(view(3, 'step'));
     rerender(view(3));
     expect(viewportTransform(container)).toBe(initial);
   });
 
-  it('follows a long story at reading size in a narrow companion and resumes after an explicit overview', async () => {
+  it('does not navigate to the previewed occurrence when a card is reused', () => {
+    const doc = createDesktopStoryFixture();
+    const story = issuanceFacts(doc)[0]!;
+    const flow = computeFlowHighlight({
+      graph,
+      layout,
+      story,
+      resolvedSteps: resolveStorySteps(doc, story.id),
+    })!;
+    const step = flow.orderedSteps[1]!;
+    const id = step.workObjectRef;
+    const nodeOverlays = new Map(flow.nodeOverlays);
+    nodeOverlays.set(id, {
+      ...nodeOverlays.get(id)!,
+      sequences: [step.sequence, 4],
+    });
+    const reused = {
+      ...flow,
+      nodeOverlays,
+      orderedSteps: [
+        ...flow.orderedSteps,
+        { ...step, sequence: 4, label: '4' },
+      ],
+    };
+    const navigate = vi.fn();
+    const select = vi.fn();
+    const view = (
+      activeFlowStep: number | null,
+      previewFlowStep: number | null,
+    ) => (
+      <CanvasViewport
+        graph={graph}
+        document={doc}
+        layout={layout}
+        selection={{ kind: 'none' }}
+        viewMode="simplified"
+        companionFlowControls
+        flowHighlight={reused}
+        activeFlowStep={activeFlowStep}
+        previewFlowStep={previewFlowStep}
+        onSelectFlowStep={navigate}
+        focusRequest={null}
+        zoomCommand={null}
+        onSelectNode={select}
+        onSelectEdge={vi.fn()}
+        onClearSelection={vi.fn()}
+      />
+    );
+    const { container, rerender } = render(view(null, null));
+    const card = container.querySelector(`[data-node-id="${id}"]`)!;
+    fireEvent.mouseEnter(card);
+    rerender(view(null, step.sequence));
+    fireEvent.click(card);
+    expect(select).toHaveBeenCalledWith(id, false);
+    expect(navigate).not.toHaveBeenCalled();
+    rerender(view(4, step.sequence));
+    fireEvent.click(card);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(4);
+  });
+
+  it('pans to offscreen steps and sources without changing zoom, and leaves visible targets alone', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(330);
@@ -877,11 +929,9 @@ describe('CanvasViewport', () => {
     const last = flow.orderedSteps.at(-1)!;
     const Harness = ({
       step,
-      range,
       tracing,
     }: {
       step: number | null;
-      range?: 'step';
       tracing?: boolean;
     }) => {
       const [cameraMode, setCameraMode] = useState<'auto' | 'manual'>('auto');
@@ -894,6 +944,7 @@ describe('CanvasViewport', () => {
           receiptEvidencePath={
             tracing
               ? {
+                  targetId: last.nodeId!,
                   nodeIds: new Set([first.nodeId!, last.nodeId!]),
                   edgeIds: new Set(),
                   contextIds: new Set(),
@@ -917,7 +968,6 @@ describe('CanvasViewport', () => {
           }
           viewMode="simplified"
           companionFlowControls
-          storyRange={range}
           flowHighlight={flow}
           activeFlowStep={step}
           frameRequest={
@@ -964,17 +1014,17 @@ describe('CanvasViewport', () => {
     const expectReceiptInView = (id: string) => {
       const { x, y, width, height } = extendedLayout.nodeById.get(id)!.worldBox;
       const camera = readCamera();
-      expect(camera.zoom).toBeGreaterThanOrEqual(0.9);
+      expect(camera.zoom).toBe(readingZoom);
       expect(x * camera.zoom + camera.x).toBeGreaterThanOrEqual(0);
       expect(y * camera.zoom + camera.y).toBeGreaterThanOrEqual(0);
       expect((x + width) * camera.zoom + camera.x).toBeLessThanOrEqual(320);
       expect((y + height) * camera.zoom + camera.y).toBeLessThanOrEqual(330);
     };
     const overview = viewportTransform(container);
-    expect(readCamera().zoom).toBeLessThan(0.75);
+    const readingZoom = readCamera().zoom;
+    expect(readingZoom).toBeLessThan(0.75);
     rerender(<Harness step={first.sequence} />);
     await waitFor(() => expectReceiptInView(first.nodeId!));
-    const readingZoom = readCamera().zoom;
     rerender(<Harness step={last.sequence} />);
     await waitFor(() => expectReceiptInView(last.nodeId!));
     rerender(<Harness step={last.sequence} tracing />);
@@ -983,9 +1033,6 @@ describe('CanvasViewport', () => {
     rerender(<Harness step={last.sequence} />);
     await waitFor(() => expectReceiptInView(last.nodeId!));
     expect(readCamera().zoom).toBe(readingZoom);
-    expect(
-      container.querySelector('[data-story-range="story"]'),
-    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '总览' }));
     await waitFor(() => expect(viewportTransform(container)).toBe(overview));
@@ -994,13 +1041,9 @@ describe('CanvasViewport', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新跟随' }));
     await waitFor(() => expectReceiptInView(first.nodeId!));
 
-    rerender(<Harness step={first.sequence} range="step" />);
-    expect(container.querySelector('[data-reading-step]')).toBeInTheDocument();
-    await waitFor(() => {
-      const camera = readCamera();
-      expect(Math.abs(camera.x)).toBeLessThan(320);
-      expect(camera.zoom).toBeGreaterThanOrEqual(0.75);
-    });
+    const camera = viewportTransform(container);
+    rerender(<Harness step={first.sequence} />);
+    expect(viewportTransform(container)).toBe(camera);
   });
 
   it('follows only the latest hidden step and skips unchanged reopens', () => {
@@ -1314,7 +1357,10 @@ describe('CanvasViewport', () => {
     const manualView = viewportTransform(container);
     width.mockReturnValue(800);
     fireEvent(window, new Event('resize'));
-    expect(viewportTransform(container)).toBe(manualView);
+    const beforeResizeX = Number(manualView.match(/translate\(([^p]+)px/)?.[1]);
+    expect(viewportTransform(container)).toBe(
+      manualView.replace(`${beforeResizeX}px`, `${beforeResizeX - 50}px`),
+    );
   });
 
   it('keeps context-to-role edges visible after React Flow measures their handles', () => {

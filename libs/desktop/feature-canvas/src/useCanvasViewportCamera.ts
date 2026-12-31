@@ -23,10 +23,8 @@ import type {
 import {
   nodeBox,
   reducedMotion,
-  type CanvasBoard,
   type CanvasViewportFlow,
 } from './canvasViewportGeometry';
-import type { ReadingStepLayout } from './state/readingStepLayout';
 import { useCanvasViewportFit } from './useCanvasViewportFit';
 import {
   useCanvasViewportRequests,
@@ -56,15 +54,13 @@ interface CanvasViewportCameraOptions {
   overviewToolbarRef: RefObject<HTMLDivElement | null>;
   layout: DomainGraphLayout;
   graph: DomainGraph;
-  reading: ReadingStepLayout | null;
-  stepScope: ContextScope | null;
-  contextScope: ContextScope | null;
   scope: ContextScope | null;
-  storyPath: { nodeIds: ReadonlySet<string> } | null | undefined;
+  followTargetId?: string;
+  expanded: boolean;
+  explicitLocation: boolean;
   sourceHopId?: string;
   flowHighlight: FlowHighlightResult | null;
   activeFlowStep: number | null;
-  storyRange: 'step' | 'story';
   companionFlowControls: boolean;
   cameraMode: CameraFollowMode;
   onCameraModeChange?: (mode: CameraFollowMode) => void;
@@ -87,15 +83,13 @@ export function useCanvasViewportCamera({
   overviewToolbarRef,
   layout,
   graph,
-  reading,
-  stepScope,
-  contextScope,
   scope,
-  storyPath,
+  followTargetId,
+  expanded,
+  explicitLocation,
   sourceHopId,
   flowHighlight,
   activeFlowStep,
-  storyRange,
   companionFlowControls,
   cameraMode,
   onCameraModeChange,
@@ -119,15 +113,9 @@ export function useCanvasViewportCamera({
     setViewport,
     viewportInitialized,
   } = viewport;
-  const board: CanvasBoard = reading
-    ? 'reading'
-    : stepScope
-      ? 'detail'
-      : 'model';
   const framedTurn = useRef<string | undefined>(undefined);
   const hasCompanionStep =
     companionFlowControls && flowHighlight !== null && activeFlowStep !== null;
-  const followCompanionStep = hasCompanionStep && cameraMode === 'auto';
   const previousCameraMode = useRef(cameraMode);
   const takeOverCamera = useCallback(() => {
     if (companionFlowControls) {
@@ -169,19 +157,15 @@ export function useCanvasViewportCamera({
     previousCameraMode.current = cameraMode;
   }, [cameraMode, getViewport, setViewport, viewportInitialized]);
 
-  const { readingFit, fitContentBounds, fitToContent } = useCanvasViewportFit({
+  const fitToContent = useCanvasViewportFit({
     viewport,
     layout,
-    reading,
-    stepScope,
-    contextScope,
     flowHighlight,
     activeFlowStep,
+    scope,
+    expanded,
     collapsedContexts,
     companionFlowControls,
-    followCompanionStep,
-    cameraMode,
-    board,
     canvasVisible,
     viewportSized,
     viewportWidth,
@@ -193,28 +177,19 @@ export function useCanvasViewportCamera({
 
   useCanvasViewportFollow({
     viewport,
-    canvasRef,
     flowHighlight,
     activeFlowStep,
     sourceHopId,
+    followTargetId,
+    explicitLocation,
     layout,
-    collapsedContexts,
-    stepScope,
-    storyPath,
     cameraMode,
-    board,
-    followCompanionStep,
     companionFlowControls,
-    frameRequest,
-    framedTurn,
     canvasVisible,
     viewportSized,
     viewportWidth,
     viewportHeight,
     getVisibleHeight,
-    readingFit,
-    fitContentBounds,
-    fitToContent,
   });
 
   const resettingZoom = useRef(false);
@@ -255,7 +230,7 @@ export function useCanvasViewportCamera({
     onConsumeFocusRequest,
     graph,
     layout,
-    contextScope,
+    contextScope: scope,
     canvasVisible,
     viewportSized,
     viewportWidth,
@@ -266,7 +241,6 @@ export function useCanvasViewportCamera({
     framedTurn,
     cameraMode,
     hasCompanionStep,
-    storyRange,
     domainFocused,
     zoomCommand,
     selection,

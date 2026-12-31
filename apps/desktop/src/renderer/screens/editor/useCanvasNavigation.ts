@@ -19,7 +19,6 @@ import {
   type ZoomDirection,
 } from '@evidence/desktop-feature-canvas';
 import type { EditorSessionState } from '../../state/useEditorSession';
-import type { CompanionGraphRange } from './CompanionGraphPane';
 import type { EditorSurfaces } from './useEditorSurfaces';
 
 const outsideScope = (selection: ModelSelection, scope: ContextMembership) =>
@@ -66,7 +65,7 @@ export const useCanvasNavigation = (
   simulation: FlowSimulationSnapshot,
   localFlows: readonly FlowScenarioTrace[],
   currentFlows: readonly FlowScenarioTrace[],
-  source?: { nodeId?: string },
+  readingSource = false,
 ) => {
   const {
     selectedScope,
@@ -80,15 +79,6 @@ export const useCanvasNavigation = (
     closeDelivery,
     closeGlossary,
   } = surfaces;
-  const [rangeChoice, setRangeChoice] = useState<{
-    flowId: string | null;
-    range: CompanionGraphRange;
-  }>();
-  const setStoryRange = useCallback(
-    (range: CompanionGraphRange) =>
-      setRangeChoice({ flowId: selectedFlowId, range }),
-    [selectedFlowId],
-  );
   const { graph, selection, session } = state;
   const selectedEdge =
     selection.kind === 'relationship'
@@ -99,10 +89,10 @@ export const useCanvasNavigation = (
     : selection.kind === 'entities'
       ? [selection.primaryId]
       : [];
-  const storyContext = source
-    ? ownerContextOf(source.nodeId ? graph.getEntity(source.nodeId) : undefined)
-    : localFlows.find(({ flowId }) => flowId === selectedFlowId)
-        ?.primaryContextRef;
+  const storyContext = !readingSource
+    ? localFlows.find(({ flowId }) => flowId === selectedFlowId)
+        ?.primaryContextRef
+    : undefined;
   const focusedContractId =
     [
       selectedScope,
@@ -123,10 +113,6 @@ export const useCanvasNavigation = (
     },
     [semantics, hiddenOwners, setContextCollapsed],
   );
-  useEffect(() => {
-    if (selection.kind === 'relationship') revealOwners(selection.edgeId);
-    else selectedNodeIdsOf(selection).forEach(revealOwners);
-  }, [selection, revealOwners]);
   const clearFoldedSelection = useCallback(
     (ids: ReadonlySet<string>) => {
       const current = session.getSelection();
@@ -156,13 +142,11 @@ export const useCanvasNavigation = (
   const flowHighlight = useFlowHighlight({
     graph: state.graph,
     canvas: state.canvas,
-    selectedFlowId: source ? null : selectedFlowId,
+    selectedFlowId: readingSource ? null : selectedFlowId,
     localFlows,
     currentFlows,
     simulation,
   });
-  const storyRange =
-    rangeChoice?.flowId === selectedFlowId ? rangeChoice.range : 'story';
   const [focusRequest, setFocusRequest] = useState<CanvasFocusRequest | null>(
     null,
   );
@@ -171,6 +155,7 @@ export const useCanvasNavigation = (
       setFocusRequest((request) => (request?.token === token ? null : request)),
     [],
   );
+  const [explicitSelection, setExplicitSelection] = useState<ModelSelection>();
   const [inquiryPreview, previewInquiry]: [
     InquiryFocus | null,
     (focus: InquiryFocus | null) => void,
@@ -180,7 +165,6 @@ export const useCanvasNavigation = (
     token: number;
   } | null>(null);
   useEffect(() => {
-    setRangeChoice(undefined);
     if (selectedFlowId) {
       setFocusRequest(null);
       setZoomCommand(null);
@@ -200,20 +184,12 @@ export const useCanvasNavigation = (
   const changeScope = useCallback(
     (contextId: string | null) => {
       const next = scopeFor(contextId);
-      setStoryRange('story');
       if (contextId) revealOwners(contextId);
       if (next && outsideScope(state.selection, next))
         state.session.clearSelection();
       setSelectedScope(next?.contextId ?? null);
     },
-    [
-      scopeFor,
-      state.selection,
-      state.session,
-      revealOwners,
-      setSelectedScope,
-      setStoryRange,
-    ],
+    [scopeFor, state.selection, state.session, revealOwners, setSelectedScope],
   );
   useEffect(() => {
     if (
@@ -223,13 +199,6 @@ export const useCanvasNavigation = (
       setSelectedScope(null);
   }, [selectedScope, membership, state.selection, setSelectedScope]);
   const tokenRef = useRef(0);
-  const sourceNodeId = source?.nodeId;
-  useEffect(() => {
-    if (!sourceNodeId) return;
-    const token = ++tokenRef.current;
-    setFocusRequest({ nodeIds: [sourceNodeId], token });
-    return () => consumeFocusRequest(token);
-  }, [sourceNodeId, consumeFocusRequest]);
   const [overviewActive, setOverviewActive] = useState(false);
   const [focusOrigin, setFocusOrigin] = useState<{
     viewport: CanvasViewTransform;
@@ -306,7 +275,6 @@ export const useCanvasNavigation = (
       focusElement = false,
       attributeName: string | null = null,
     ) => {
-      setStoryRange('story');
       revealOwners(nodeId);
       if (
         membership &&
@@ -315,6 +283,7 @@ export const useCanvasNavigation = (
       )
         setSelectedScope(null);
       state.session.selectAttribute(nodeId, attributeName);
+      setExplicitSelection(state.session.getSelection());
       tokenRef.current += 1;
       setFocusRequest({
         nodeId,
@@ -323,27 +292,20 @@ export const useCanvasNavigation = (
         focusElement,
       });
     },
-    [state.session, membership, revealOwners, setSelectedScope, setStoryRange],
+    [state.session, membership, revealOwners, setSelectedScope],
   );
 
   const focusEdge = useCallback(
     (edgeId: string) => {
       if (!semantics.getRelationship(edgeId)) return;
-      setStoryRange('story');
       revealOwners(edgeId);
       if (membership && !membership.edgeIds.has(edgeId)) setSelectedScope(null);
       state.session.selectEdge(edgeId);
+      setExplicitSelection(state.session.getSelection());
       tokenRef.current += 1;
       setFocusRequest({ edgeId, token: tokenRef.current });
     },
-    [
-      revealOwners,
-      membership,
-      setSelectedScope,
-      setStoryRange,
-      semantics,
-      state.session,
-    ],
+    [revealOwners, membership, setSelectedScope, semantics, state.session],
   );
 
   const openInquiryLocation = useCallback(() => {
@@ -373,8 +335,8 @@ export const useCanvasNavigation = (
         focusNode(nodeIds[0]);
         return;
       }
-      setStoryRange('story');
       session.selectNodes(nodeIds);
+      setExplicitSelection(session.getSelection());
       if (membership && outsideScope(session.getSelection(), membership))
         setSelectedScope(null);
       nodeIds.forEach(revealOwners);
@@ -390,7 +352,6 @@ export const useCanvasNavigation = (
       semantics,
       session,
       setSelectedScope,
-      setStoryRange,
     ],
   );
 
@@ -436,7 +397,6 @@ export const useCanvasNavigation = (
 
   return {
     flowHighlight,
-    storyRange,
     overviewActive,
     overviewActions: {
       collapseAll: canCollapseAll ? () => showAllContexts(true) : undefined,
@@ -446,13 +406,7 @@ export const useCanvasNavigation = (
       focusContract: focusedContractId ? focusContract : undefined,
       returnToOverview: focusOrigin ? returnToOverview : undefined,
     },
-    changeStoryRange: (range: CompanionGraphRange) => {
-      setStoryRange(range);
-      setSelectedScope(null);
-      setOverviewActive(false);
-    },
     locateChanges: (nodeIds: readonly string[]) => {
-      setStoryRange('story');
       setSelectedScope(null);
       nodeIds.forEach(revealOwners);
       setFocusRequest({ nodeIds, token: ++tokenRef.current });
@@ -466,6 +420,9 @@ export const useCanvasNavigation = (
     focusEdge,
     focusInquiry,
     inquiryPreview,
+    explicitSelection:
+      selection === explicitSelection ? explicitSelection : undefined,
+    clearExplicitSelection: () => setExplicitSelection(undefined),
     previewInquiry,
     focusIssue,
     resolveIssueTarget,

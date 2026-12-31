@@ -1,48 +1,29 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { getViewportForBounds, type Viewport } from '@xyflow/react';
 import type {
-  CameraFollowMode,
   ContextScope,
   DomainGraphLayout,
   FlowHighlightResult,
 } from '@evidence/canvas-interaction';
-
 import {
   FIT_PADDING,
   MAX_ZOOM,
   MIN_ZOOM,
   nodeBox,
   reducedMotion,
-  type CanvasBoard,
   type CanvasViewportFlow,
 } from './canvasViewportGeometry';
-import {
-  fitReadingStepOverview,
-  type ReadingStepLayout,
-} from './state/readingStepLayout';
-import { boundsOf } from './useReactFlowAdapter';
 import type { CanvasViewportMemory } from './CanvasViewport';
 
 interface CanvasViewportFitOptions {
-  viewport: Pick<
-    CanvasViewportFlow,
-    | 'fitBounds'
-    | 'getViewport'
-    | 'setViewport'
-    | 'setCenter'
-    | 'viewportInitialized'
-  >;
+  viewport: CanvasViewportFlow;
   layout: DomainGraphLayout;
-  reading: ReadingStepLayout | null;
-  stepScope: ContextScope | null;
-  contextScope: ContextScope | null;
+  scope: ContextScope | null;
   flowHighlight: FlowHighlightResult | null;
   activeFlowStep: number | null;
   collapsedContexts: string;
   companionFlowControls: boolean;
-  followCompanionStep: boolean;
-  cameraMode: CameraFollowMode;
-  board: CanvasBoard;
+  expanded: boolean;
   canvasVisible: boolean;
   viewportSized: boolean;
   viewportWidth: number;
@@ -53,227 +34,179 @@ interface CanvasViewportFitOptions {
 }
 
 export function useCanvasViewportFit({
-  viewport: {
-    fitBounds,
-    getViewport,
-    setViewport,
-    setCenter,
-    viewportInitialized,
-  },
+  viewport: { fitBounds, getViewport, setViewport, viewportInitialized },
   layout,
-  reading,
-  stepScope,
-  contextScope,
+  scope,
   flowHighlight,
   activeFlowStep,
   collapsedContexts,
   companionFlowControls,
-  followCompanionStep,
-  cameraMode,
-  board,
+  expanded,
   canvasVisible,
   viewportSized,
-  viewportWidth,
-  viewportHeight,
+  viewportWidth: width,
+  viewportHeight: height,
   viewportMemory,
   primaryId,
   setHoveredEdgeId,
 }: CanvasViewportFitOptions) {
-  const fitArea = useMemo(
-    () =>
-      reading?.layout.bounds ??
-      stepScope?.bounds ??
-      contextScope?.bounds ??
-      flowHighlight?.bounds ??
-      boundsOf(layout, null),
-    [reading, stepScope, contextScope, flowHighlight, layout],
-  );
-  const readingFit = useMemo(
-    () =>
-      reading
-        ? fitReadingStepOverview(
-            reading,
-            viewportWidth,
-            viewportHeight,
-            MIN_ZOOM,
-          )
-        : null,
-    [reading, viewportWidth, viewportHeight],
-  );
-  const fitContentBounds = useCallback(
-    (duration: number) => {
-      if (!canvasVisible || !viewportSized) return;
-      if (readingFit) {
-        void setViewport(readingFit, { duration });
-        return;
-      }
-      void fitBounds(fitArea, {
+  const bounds =
+    scope?.bounds ??
+    (!companionFlowControls ? flowHighlight?.bounds : null) ??
+    layout.bounds;
+  const fitToContent = useCallback(() => {
+    if (canvasVisible && viewportSized)
+      void fitBounds(bounds, {
         padding: FIT_PADDING,
-        duration,
+        duration: reducedMotion() ? 0 : 180,
       });
-    },
-    [fitBounds, fitArea, canvasVisible, viewportSized, readingFit, setViewport],
-  );
-  const fitToContent = useCallback(
-    () => fitContentBounds(reducedMotion() ? 0 : 180),
-    [fitContentBounds],
-  );
-
-  const previousFit = useRef<{
-    key: string;
-    flowId: string | null;
-    bounds: typeof fitArea;
-    step: number | null;
-    collapsedContexts: string;
-    layout: DomainGraphLayout;
+  }, [bounds, canvasVisible, viewportSized, fitBounds]);
+  const scopeId = scope?.contextId ?? null;
+  const flowId = companionFlowControls
+    ? null
+    : (flowHighlight?.storyId ?? null);
+  const previous = useRef<{
     width: number;
     height: number;
-    board: CanvasBoard;
-  } | null>(null);
-
-  const boardViews = useRef(new Map<CanvasBoard, Viewport>());
+    scopeId: string | null;
+    flowId: string | null;
+    step: number | null;
+    collapsedContexts: string;
+    bounds: typeof bounds;
+    expanded: boolean;
+  }>(null);
+  const beforeExpand = useRef<{
+    camera: Viewport;
+    width: number;
+    height: number;
+  }>(null);
   useLayoutEffect(() => {
     if (
       !canvasVisible ||
       !viewportInitialized ||
       !viewportSized ||
-      layout.bounds.width === 0
+      !layout.bounds.width
     )
       return;
-    const scopeId = contextScope?.contextId ?? null;
-    const flowId = flowHighlight?.storyId ?? null;
-    const key = JSON.stringify([scopeId, flowId]);
-    const previous = previousFit.current;
-    previousFit.current = {
-      key,
+    const last = previous.current;
+    previous.current = {
+      width,
+      height,
+      scopeId,
       flowId,
-      bounds: fitArea,
       step: activeFlowStep,
-      layout,
       collapsedContexts,
-      width: viewportWidth,
-      height: viewportHeight,
-      board,
+      bounds,
+      expanded,
     };
-    if (companionFlowControls) {
-      if (previous) {
-        if (previous.key !== key) {
-          boardViews.current.delete('reading');
-          boardViews.current.delete('detail');
-        }
-        if (previous.board !== board) {
-          if (previous.key === key || previous.board === 'model')
-            boardViews.current.set(previous.board, getViewport());
-          if (followCompanionStep) return;
-          const saved = boardViews.current.get(board);
-          if (saved && (cameraMode === 'manual' || board === 'model')) {
-            void setViewport(saved);
-            return;
-          }
-          fitContentBounds(0);
+    const fit = () =>
+      void fitBounds(bounds, { padding: FIT_PADDING, duration: 0 });
+    const recenter = (
+      camera: Viewport,
+      from: { width: number; height: number },
+    ) => {
+      if (
+        from.width !== width ||
+        from.height !== height ||
+        !last ||
+        last.expanded !== expanded
+      )
+        void setViewport({
+          x: camera.x + (width - from.width) / 2,
+          y: camera.y + (height - from.height) / 2,
+          zoom: camera.zoom,
+        });
+    };
+    if (!last) {
+      const saved = viewportMemory?.current;
+      if (
+        saved?.scopeId === scopeId &&
+        (saved.collapsedContexts ?? '[]') === collapsedContexts
+      ) {
+        const box =
+          nodeBox(layout, saved.nodeId) ??
+          (primaryId ? nodeBox(layout, primaryId) : undefined);
+        if (box) {
+          void setViewport({
+            zoom: saved.zoom,
+            x:
+              width / 2 -
+              (box.x + box.width / 2 + (saved.offset?.x ?? 0)) * saved.zoom,
+            y:
+              height / 2 -
+              (box.y + box.height / 2 + (saved.offset?.y ?? 0)) * saved.zoom,
+          });
           return;
         }
-        if (cameraMode === 'manual' || followCompanionStep) return;
-        if (
-          (activeFlowStep === null &&
-            (previous.key !== key || previous.step !== null)) ||
-          (previous.layout.nodes.length === 0 && layout.nodes.length > 0)
-        ) {
-          fitContentBounds(0);
-          return;
-        }
-        if (board !== 'model' || previous.key !== key) return;
       }
-      if (followCompanionStep) return;
+      fit();
+      return;
+    }
+    if (expanded !== last.expanded) {
+      if (expanded) {
+        beforeExpand.current = {
+          camera: getViewport(),
+          width: last.width,
+          height: last.height,
+        };
+        fit();
+      } else if (beforeExpand.current) {
+        const saved = beforeExpand.current;
+        beforeExpand.current = null;
+        recenter(saved.camera, saved);
+      }
+      return;
     }
     if (
-      !companionFlowControls &&
-      ((previous?.flowId ?? null) !== flowId ||
-        (flowId && activeFlowStep === null && previous?.step != null) ||
-        (previous && previous.collapsedContexts !== collapsedContexts))
+      scopeId !== last.scopeId ||
+      (!companionFlowControls &&
+        (last.flowId !== flowId ||
+          (flowId && activeFlowStep === null && last.step !== null) ||
+          last.collapsedContexts !== collapsedContexts))
     ) {
       setHoveredEdgeId(null);
-      if (activeFlowStep !== null) return;
-      if (previous) fitToContent();
-      else fitContentBounds(0);
+      if (companionFlowControls || activeFlowStep === null) fit();
       return;
     }
-    if (previous?.key === key) {
+    if (width !== last.width || height !== last.height) {
+      const fitted = getViewportForBounds(
+        last.bounds,
+        last.width,
+        last.height,
+        MIN_ZOOM,
+        MAX_ZOOM,
+        FIT_PADDING,
+      );
+      const camera = getViewport();
       if (
-        previous.width !== viewportWidth ||
-        previous.height !== viewportHeight
-      ) {
-        const fitted = getViewportForBounds(
-          previous.bounds,
-          previous.width,
-          previous.height,
-          MIN_ZOOM,
-          MAX_ZOOM,
-          FIT_PADDING,
-        );
-        const camera = getViewport();
-        if (
-          camera.x === fitted.x &&
-          camera.y === fitted.y &&
-          camera.zoom === fitted.zoom
-        ) {
-          fitContentBounds(0);
-          return;
-        }
-      }
-      if (previous.layout === layout) return;
-      if (previous.layout.nodes.length === 0 && layout.nodes.length > 0) {
-        fitToContent();
-        return;
-      }
-      return;
+        Math.abs(camera.x - fitted.x) < 0.5 &&
+        Math.abs(camera.y - fitted.y) < 0.5 &&
+        Math.abs(camera.zoom - fitted.zoom) < 0.001
+      )
+        fit();
+      else recenter(camera, last);
     }
-    if (
-      !previous &&
-      viewportMemory?.current?.scopeId === scopeId &&
-      (viewportMemory.current.collapsedContexts ?? '[]') === collapsedContexts
-    ) {
-      const memory = viewportMemory.current;
-      const nodeId = primaryId ?? memory.nodeId;
-      const remembered = nodeBox(layout, nodeId);
-      if (remembered) {
-        const offset = nodeId === memory.nodeId ? memory.offset : undefined;
-        void setCenter(
-          remembered.x + remembered.width / 2 + (offset?.x ?? 0),
-          remembered.y + remembered.height / 2 + (offset?.y ?? 0),
-          { zoom: memory.zoom, duration: 0 },
-        );
-        return;
-      }
-    }
-    if (previous === null) fitContentBounds(0);
-    else fitToContent();
-    setHoveredEdgeId(null);
   }, [
-    fitContentBounds,
     activeFlowStep,
-    flowHighlight,
-    fitArea,
-    collapsedContexts,
-    fitToContent,
-    layout,
-    contextScope,
-    board,
-    followCompanionStep,
-    setViewport,
+    bounds,
     canvasVisible,
+    collapsedContexts,
     companionFlowControls,
-    cameraMode,
-    viewportInitialized,
-    viewportSized,
+    expanded,
+    fitBounds,
+    flowId,
     getViewport,
-    setCenter,
+    height,
+    layout,
     primaryId,
-    viewportWidth,
-    viewportHeight,
-    viewportMemory,
+    scopeId,
     setHoveredEdgeId,
+    setViewport,
+    viewportInitialized,
+    viewportMemory,
+    viewportSized,
+    width,
   ]);
 
-  return { readingFit, fitContentBounds, fitToContent };
+  return fitToContent;
 }

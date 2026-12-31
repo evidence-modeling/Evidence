@@ -1364,12 +1364,7 @@
           <button class="link" id="glossary">概念词典</button>
         </div>
         <div id="graph">
-          <div class="spread">
-            <select id="range" aria-label="伴随图范围">
-              <option value="step">当前步骤</option>
-              <option value="story">整个故事</option></select
-            ><span class="small" id="graphCount"></span>
-          </div>
+          <div class="spread"><span class="small" id="graphCount"></span></div>
           <div id="diagram" class="diagram"></div>
           <div id="graphInfo" class="graphInfo"></div>
         </div>
@@ -1897,20 +1892,12 @@
       function graph(steps) {
         const { story, step, phase } = state;
         const active = phase === 0 ? -1 : step;
-        const range = $('range');
-        range.options[0].disabled = active < 0;
-        range.value = active < 0 ? 'story' : range.dataset.preferred || 'step';
-        const single = range.value === 'step';
         $('graphCount').textContent =
           phase === 0
             ? '构想 · 尚未写入'
-            : single
-              ? `第 ${active + 1} / ${steps.length} 步`
-              : `共 ${steps.length} 步`;
-        const actor = (role) =>
-          `<div><div class="graphNode person">${icon('user')}${participants[role]}</div>${edge('扮演')}<div class="graphNode actor">${role}</div></div>`;
+            : `第 ${active + 1} / ${steps.length} 步`;
         const proof = (row, i) => {
-          const label = `<b class="row">${icon('file')}${row.doc}</b><small>${single ? row.id : row.role + ' → ' + row.target}</small>`;
+          const label = `<b class="row">${icon('file')}${row.doc}</b><small>${row.role + ' → ' + row.target}</small>`;
           return phase === 0
             ? `<div class="graphNode proof proofNode">${label}</div>`
             : button(
@@ -1921,21 +1908,15 @@
               );
         };
         const row = steps[active];
-        const content = single
-          ? `<div class="actors">${actor(row.role)}${actor(row.target)}</div><div class="join"></div>${edge(row.role + ' → ' + row.target)}${proof(row, active)}`
-          : steps
-              .map((item, i) => (i ? edge('下一步') : '') + proof(item, i))
-              .join('');
+        const content = steps
+          .map((item, i) => (i ? edge('下一步') : '') + proof(item, i))
+          .join('');
         $('diagram').innerHTML =
           `<div class="boundary"><h3>${titles[story]}</h3>${content}</div>`;
-        $('graphInfo').innerHTML = single
+        $('graphInfo').innerHTML = row
           ? `<b class="row">${icon('route')}本步依据</b><p>${row.note}</p>${button('explain', '在对话中追问 ' + icon('arrow'))}`
           : `<b>${phase === 0 ? '拟定故事' : '步骤关联'}</b><p>${flows[story].reason}</p>`;
       }
-      $('range').onchange = () => {
-        $('range').dataset.preferred = $('range').value;
-        graph(flows[state.story].steps);
-      };
       $('graphLabel').innerHTML = icon('route') + '伴随四色图';
       $('glossary').onclick = () => {
         const { title, description, steps } = flows[state.story];
@@ -2204,7 +2185,6 @@
         } else if (act === 'restart') {
           $('modal').close();
           conversations.clear();
-          delete $('range').dataset.preferred;
           if ($('dock').classList.contains('large')) $('enlarge').click();
           $('tools').open = false;
           $('decisions').open = false;

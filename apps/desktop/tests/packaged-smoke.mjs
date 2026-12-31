@@ -667,16 +667,13 @@ async function run() {
   await resizeWorkbench(editor, 1440, 900);
   await editor.locator('[data-workbench-lens="business"]').waitFor();
   const companion = editor.locator('#workbench-canvas');
-  await companion
-    .and(editor.locator('[data-state="closed"]'))
-    .waitFor({ state: 'attached' });
+  await companion.and(editor.locator('[data-state="open"]')).waitFor();
   const toggleCompanion = async (name) => {
     await editor
       .getByRole('button', { name: '更多工作台操作', exact: true })
       .click();
     await editor.getByRole('menuitem', { name, exact: true }).click();
   };
-  await toggleCompanion('展开伴随图');
   await editor.locator('[data-node-id]').first().waitFor();
   await editor.locator('svg path[d]').first().waitFor({ state: 'attached' });
   console.log(

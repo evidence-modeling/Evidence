@@ -1,36 +1,29 @@
 import {
-  boundsOfRects,
   type ContextScope,
   type DomainGraphLayout,
   type FlowHighlightResult,
-  type Rect,
 } from '@evidence/canvas-interaction';
 
-export function storyStepScope(
+export function storyStepEmphasis(
   layout: DomainGraphLayout,
   flow: FlowHighlightResult | null,
   sequence: number | null,
-): ContextScope | null {
+): Pick<ContextScope, 'nodeIds' | 'edgeIds' | 'contextIds'> | null {
   const step = flow?.orderedSteps.find((step) => step.sequence === sequence);
   if (!flow || !step) return null;
   const participant = flow.stepParticipants.get(step.sequence);
   const nodeIds = new Set<string>();
   const contextIds = new Set<string>();
   const edgeIds = new Set<string>();
-  const boxes: Rect[] = [];
   const include = (id?: string | null) => {
     if (!id || nodeIds.has(id) || contextIds.has(id)) return;
     const node = layout.nodeById.get(id);
     if (node) {
       nodeIds.add(id);
-      boxes.push(node.worldBox);
       if (node.contextId) contextIds.add(node.contextId);
     } else {
       const group = layout.contextGroupById.get(id);
-      if (group) {
-        contextIds.add(id);
-        boxes.push(group.worldBox);
-      }
+      if (group) contextIds.add(id);
     }
   };
   include(step.nodeId);
@@ -63,14 +56,5 @@ export function storyStepScope(
     include(edge.sourceRef);
     include(edge.targetRef);
   }
-  const bounds = boundsOfRects(boxes);
-  return (
-    bounds && {
-      contextId: step.workObjectRef,
-      nodeIds,
-      contextIds,
-      edgeIds,
-      bounds,
-    }
-  );
+  return { nodeIds, edgeIds, contextIds };
 }

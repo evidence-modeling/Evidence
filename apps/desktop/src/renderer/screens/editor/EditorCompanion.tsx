@@ -95,6 +95,8 @@ export function EditorCompanion({
       contentRef={layout.companionPane.ref}
       open={layout.companionGraphOpen}
       overlay={layout.companionOverlay}
+      expanded={layout.companionExpanded}
+      onToggleExpanded={layout.toggleCompanionExpanded}
       blocked={layout.sidebarOverlay}
       closeOverlay={
         layout.companionOverlay && overlay.closeOverlayButton('关闭临时伴随图')
@@ -106,18 +108,10 @@ export function EditorCompanion({
           ?.querySelector<HTMLElement>('[data-workbench-trigger="more"]')
           ?.focus({ preventScroll: true });
       }}
-      range={
-        stepInfo.graphStepIndex < 0 ? 'story' : canvas.navigation.storyRange
-      }
       following={surfaces.cameraFollowMode === 'auto'}
       onFollowChange={(follow) => {
         surfaces.setCameraFollowMode(follow ? 'auto' : 'manual');
       }}
-      onRangeChange={
-        canvas.navigation.flowHighlight && !stage.domain
-          ? canvas.navigation.changeStoryRange
-          : undefined
-      }
       stepCount={stepInfo.graphSteps.length}
       stepIndex={
         stepInfo.graphStepIndex < 0 ? undefined : stepInfo.graphStepIndex + 1
@@ -252,16 +246,14 @@ export function EditorCompanion({
             diagnosticsAvailable={checks.sensors.report !== null}
             onRetryLayout={retryLayout}
             onGraphStep={stepInfo.selectGraphStep}
-            readingRouteLabel={
-              canvas.readingSource ? undefined : stepInfo.readingRouteLabel
-            }
             storyScenes={canvas.readingSource ? undefined : canvas.storyScenes}
             activeField={
               source.current ? source.field?.name : annotations.activeField
             }
-            traceHop={source.current ? undefined : annotations.traceHop}
+            traceHop={canvas.readingSource ? undefined : annotations.traceHop}
+            sourceExecutionRef={source.executionRef}
             readingScene={
-              !source.current &&
+              !canvas.readingSource &&
               !story.stale &&
               story.scene?.stepIndex === surfaces.activeFlowStep
                 ? story.scene

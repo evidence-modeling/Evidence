@@ -26,7 +26,6 @@ interface CanvasViewportAnnotationsProps {
   layout: DomainGraphLayout;
   projection?: CollapsedContextProjection;
   scope: ContextScope | null;
-  readingReceiptId?: string;
   canvasVisible: boolean;
   inquiryPreview?: InquiryFocus | null;
   overlay: ModelOverlay | null;
@@ -39,7 +38,6 @@ export function CanvasViewportAnnotations({
   layout,
   projection,
   scope,
-  readingReceiptId,
   canvasVisible,
   inquiryPreview,
   overlay,
@@ -151,7 +149,6 @@ export function CanvasViewportAnnotations({
             index={diagnostics}
             layout={layout}
             scope={scope}
-            readingReceiptId={readingReceiptId}
             onOpen={onOpenIssues}
           />
         ) : null}

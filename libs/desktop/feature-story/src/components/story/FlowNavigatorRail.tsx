@@ -18,7 +18,7 @@ import {
   type FlowScenarioTrace,
   type FlowPrefixProgress,
 } from '@evidence/model-core';
-import { ChevronsDown, ChevronsUp, ListTree, Workflow } from 'lucide-react';
+import { ChevronsDown, ChevronsUp, Workflow } from 'lucide-react';
 import {
   Button,
   cn,
@@ -42,7 +42,6 @@ import {
 } from './FlowNavigatorCompositionRows';
 import { FlowNavigatorSupportingRows } from './FlowNavigatorSupportingRows';
 import {
-  FlowNavigatorSections,
   FlowNavigatorSourceRows,
   type NavigatorSources,
 } from './FlowNavigatorSourceRows';
@@ -59,8 +58,6 @@ type FlowNavigatorRailProps = {
   onLocate?: (location: StoryLocation) => boolean;
   location?: StoryLocationRequest;
   searchRef?: React.Ref<HTMLInputElement>;
-  focusedReading?: boolean;
-  onExitFocus?: () => void;
   closeOverlay?: React.ReactNode;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage?: readonly DeliveryStoryFlow[];
@@ -109,8 +106,6 @@ export function FlowNavigatorRail({
   onLocate,
   location,
   searchRef,
-  focusedReading,
-  onExitFocus,
   closeOverlay,
   stories,
   coverage,
@@ -375,7 +370,7 @@ export function FlowNavigatorRail({
     setContextOverrides((current) => new Map(current).set(id, expanded));
   };
   useLayoutEffect(() => {
-    if (showingResults && !focusedReading) return;
+    if (showingResults) return;
     const list = listRef.current;
     const current = list?.querySelector<HTMLElement>(
       '[data-navigator-step][aria-current="step"]:not([inert] *)',
@@ -393,50 +388,10 @@ export function FlowNavigatorRail({
     sources?.sectionId,
     sources?.stepRef,
     collapsedSource,
-    focusedReading,
     showingResults,
     contextOverrides,
     compositionOverrides,
   ]);
-  const currentTitle =
-    currentSource?.title ?? currentComposition?.flowTitle ?? steps[0]?.group;
-  if (focusedReading && currentTitle) {
-    return (
-      <div
-        role="navigation"
-        aria-label="故事导航"
-        className="flex h-full min-w-0 flex-col border-r border-border bg-surface"
-      >
-        <div className="flex items-center justify-between gap-1 border-b border-border p-2">
-          <Button variant="ghost" size="sm" onClick={onExitFocus}>
-            <ListTree aria-hidden="true" /> 全部故事
-          </Button>
-          {closeOverlay}
-        </div>
-        <div
-          ref={listRef}
-          data-navigator-scrollport=""
-          className={cn(navigationScrollClass, 'p-2')}
-        >
-          <h2 className="px-2 py-3 text-sm font-semibold wrap-anywhere">
-            {currentTitle}
-          </h2>
-          {sources && currentSource ? (
-            <FlowNavigatorSections
-              story={currentSource}
-              sources={sources}
-              byId={navigation.byId}
-              focusedReading
-            />
-          ) : currentComposition ? (
-            renderActs(currentComposition)
-          ) : (
-            selectedSteps
-          )}
-        </div>
-      </div>
-    );
-  }
   return (
     <div
       role="navigation"

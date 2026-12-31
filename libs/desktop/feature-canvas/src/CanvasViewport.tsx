@@ -48,7 +48,6 @@ import {
   CanvasViewportOverview,
   CanvasViewportPaper,
   CanvasViewportRadar,
-  CanvasViewportReadingToggle,
   useCanvasViewportControls,
   type CanvasOverviewActions,
 } from './CanvasViewportControls';
@@ -61,13 +60,12 @@ import {
 import { FulfillmentEdge } from './FulfillmentEdge';
 import { NODE_TYPES } from './nodes';
 import { NodeXRayPopover } from './nodes/shared/NodeXRayPopover';
-import { ReadingStepNeighbors } from './ReadingStepNeighbors';
 import { useCanvasViewportCamera } from './useCanvasViewportCamera';
 import { useCanvasViewportFold } from './useCanvasViewportFold';
 import type { CanvasFrameRequest } from './useCanvasViewportRequests';
 import { useCanvasViewportInspection } from './useCanvasViewportInspection';
 import { useCanvasViewportInteraction } from './useCanvasViewportInteraction';
-import { useCanvasViewportReading } from './useCanvasViewportReading';
+import { storyStepEmphasis } from './state/storyStepEmphasis';
 import { useCanvasViewportScene } from './useCanvasViewportScene';
 import type {
   CanvasFlowEdge,
@@ -106,6 +104,8 @@ interface CanvasViewportProps {
   flowHighlight?: FlowHighlightResult | null;
   playback?: FlowPlaybackControls;
   visible?: boolean;
+  expanded?: boolean;
+  readingTargetId?: string;
   activeFlowStep?: number | null;
   previewFlowStep?: number | null;
   onSelectFlowStep?: (sequence: number | null) => void;
@@ -126,12 +126,14 @@ interface CanvasViewportProps {
   companionFlowControls?: boolean;
   companionSchema?: boolean;
   selectStoryOnActivate?: boolean;
-  storyRange?: 'step' | 'story';
   storySummaries?: ConvertLayoutInput['storySummaries'];
   storyScenes?: ConvertLayoutInput['storyScenes'];
-  receiptEvidencePath?: ConvertLayoutInput['activeStoryPath'];
+  receiptEvidencePath?:
+    | (NonNullable<ConvertLayoutInput['activeStoryPath']> & {
+        targetId: string;
+      })
+    | null;
   traceHop?: ConvertLayoutInput['traceHop'];
-  readingRouteLabel?: string;
   onDispatchIntent?: (intent: CanvasAiIntent) => Promise<boolean>;
   frameRequest?: CanvasFrameRequest;
   onScopeChange?: (contextId: string | null) => void;
@@ -199,7 +201,7 @@ const CanvasSurface = ({
   onQuickMutate,
   routeLabels,
   onDispatchIntent,
-  layout: modelLayout,
+  layout,
   document,
   viewMode,
   selection,
@@ -207,6 +209,8 @@ const CanvasSurface = ({
   flowHighlight = null,
   playback,
   visible = true,
+  expanded = false,
+  readingTargetId,
   activeFlowStep = null,
   previewFlowStep = null,
   onSelectFlowStep = noop,
@@ -221,46 +225,48 @@ const CanvasSurface = ({
   overlay = null,
   diagnostics,
   onOpenIssues,
-  scope: contextScope = null,
+  scope = null,
   selectedScope = null,
-  scopeGroups = modelLayout.contextGroups,
+  scopeGroups = layout.contextGroups,
   onScopeChange,
   suspendFlowShortcuts = false,
   companionFlowControls = false,
   companionSchema = false,
   selectStoryOnActivate = companionFlowControls,
-  storyRange = 'story',
   storySummaries,
   storyScenes,
   receiptEvidencePath,
   traceHop,
-  readingRouteLabel,
   frameRequest,
   onSelectNode,
   onSelectEdge,
   onClearSelection,
 }: CanvasViewportProps) => {
-  const {
-    activeStoryPath,
-    stepScope,
-    focusedReceiptPath,
-    sourceHop,
-    reading,
-    layout,
-    scope,
-    showReadingToggle,
-    toggleReading,
-  } = useCanvasViewportReading({
-    modelLayout,
-    graph,
-    contextScope,
-    flowHighlight,
-    activeFlowStep,
-    companionFlowControls,
-    storyRange,
-    receiptEvidencePath,
-    traceHop,
-  });
+  const stepPath = useMemo(
+    () =>
+      companionFlowControls && !receiptEvidencePath
+        ? storyStepEmphasis(
+            layout,
+            flowHighlight,
+            activeFlowStep ?? previewFlowStep,
+          )
+        : null,
+    [
+      companionFlowControls,
+      receiptEvidencePath,
+      layout,
+      flowHighlight,
+      previewFlowStep,
+      activeFlowStep,
+    ],
+  );
+  const sourceHop =
+    traceHop && receiptEvidencePath?.nodeIds.has(traceHop.entityId)
+      ? traceHop
+      : undefined;
+  const traceTargetId =
+    traceHop &&
+    (projection?.hiddenOwners.get(traceHop.entityId) ?? sourceHop?.entityId);
   const canvasVisible = visible && !domainFocus;
   const cameraMode = playback?.cameraMode ?? 'auto';
   const viewport = useReactFlow<CanvasFlowNode, CanvasFlowEdge>();
@@ -290,15 +296,15 @@ const CanvasSurface = ({
     onClearSelection,
   });
   const { hoveredEdgeId, setHoveredEdgeId, xray } = inspection;
-  const storyPath = focusedReceiptPath ?? activeStoryPath;
+  const storyPath = receiptEvidencePath ?? stepPath;
   const { nodes, edges, liveChain } = useCanvasViewportScene({
     layout,
     graph,
     projection,
     selection,
     flowHighlight,
-    activeFlowStep: activeFlowStep ?? previewFlowStep,
-    activeStoryPath: companionFlowControls && !reading ? storyPath : null,
+    activeFlowStep,
+    activeStoryPath: companionFlowControls ? storyPath : null,
     storySummaries,
     storyScenes,
     traceHop: sourceHop,
@@ -316,15 +322,13 @@ const CanvasSurface = ({
       overviewToolbarRef,
       layout,
       graph,
-      reading,
-      stepScope,
-      contextScope,
       scope,
-      storyPath,
-      sourceHopId: sourceHop?.entityId,
+      sourceHopId: traceTargetId,
+      followTargetId: receiptEvidencePath?.targetId ?? readingTargetId,
+      expanded,
+      explicitLocation: focusRequest !== null,
       flowHighlight,
       activeFlowStep,
-      storyRange,
       companionFlowControls,
       cameraMode,
       onCameraModeChange: playback?.onCameraModeChange,
@@ -346,8 +350,6 @@ const CanvasSurface = ({
     routeLabels,
     flowActive: !!flowHighlight,
     activeFlowId: flowHighlight?.storyId,
-    reading,
-    readingRouteLabel,
     companionFlowControls,
     selectStoryOnActivate,
     playback,
@@ -377,11 +379,7 @@ const CanvasSurface = ({
       data-canvas-mode={viewMode}
       data-live-chain={liveChain}
       data-flow-id={flowHighlight?.storyId}
-      data-story-range={
-        companionFlowControls ? (stepScope ? 'step' : 'story') : undefined
-      }
-      data-reading-step={reading ? (activeFlowStep ?? undefined) : undefined}
-      data-receipt-evidence={!!focusedReceiptPath || undefined}
+      data-receipt-evidence={!!receiptEvidencePath || undefined}
       data-camera-mode={companionFlowControls ? cameraMode : undefined}
       onKeyDown={inspection.onKeyDown}
       style={
@@ -450,14 +448,6 @@ const CanvasSurface = ({
               />
             </ViewportPortal>
 
-            {reading && (
-              <ViewportPortal>
-                <ReadingStepNeighbors
-                  neighbors={reading.neighbors}
-                  onSelect={onSelectFlowStep}
-                />
-              </ViewportPortal>
-            )}
             {xray && (
               <NodeXRayPopover
                 key={xray.entity.id}
@@ -471,7 +461,6 @@ const CanvasSurface = ({
               layout={layout}
               projection={projection}
               scope={scope}
-              readingReceiptId={reading?.receiptId}
               canvasVisible={canvasVisible}
               inquiryPreview={inquiryPreview}
               overlay={overlay}
@@ -499,22 +488,16 @@ const CanvasSurface = ({
         </div>
       )}
 
-      {!domainFocus && !reading && (
+      {!domainFocus && (
         <CanvasViewportOverview
           compact={viewportWidth < 680}
           scopeGroups={scopeGroups}
           selectedScope={scope?.contextId ?? selectedScope}
           onScopeChange={onScopeChange}
           viewMode={viewMode}
-          overviewActions={storyRange === 'story' ? overviewActions : undefined}
+          overviewActions={overviewActions}
           overviewToolbarRef={overviewToolbarRef}
           getViewport={viewport.getViewport}
-        />
-      )}
-      {!domainFocus && showReadingToggle && (
-        <CanvasViewportReadingToggle
-          reading={!!reading}
-          onToggle={toggleReading}
         />
       )}
       {!domainFocus && hud && (

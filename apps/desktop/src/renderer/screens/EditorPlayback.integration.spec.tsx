@@ -118,13 +118,15 @@ function withDeliveryAnalysis(api: DesktopApiMock) {
 }
 
 describe('Editor story timeline', () => {
-  it('opens the first operation and follows its evidence without opening the canvas', async () => {
+  it('opens the first operation and follows its evidence without reopening a manually closed canvas', async () => {
     const api = readyProject(createDesktopStoryFixture());
     const verify = vi.spyOn(api.story, 'verify');
     const { container } = render(
       <EditorScreen rootPath="/models/procurement" />,
     );
     const story = await showStoryDetails();
+    await screen.findByRole('complementary', { name: '伴随四色图' });
+    chooseWorkbenchAction('收起伴随图');
     expect(story.getByRole('heading', { name: '采购履约流' })).toBeVisible();
     expect(activeStep()).toHaveAccessibleName(/签署.*采购协议/);
     expect(story.getByRole('article', { name: '业务单据' })).toHaveTextContent(
@@ -273,7 +275,8 @@ describe('Editor story timeline', () => {
     );
     await openCanvasFlowReview();
     expect(activeStep()).toHaveAccessibleName(/采购协议/);
-    chooseWorkbenchAction('展开伴随图');
+    if (!screen.queryByRole('complementary', { name: '伴随四色图' }))
+      chooseWorkbenchAction('展开伴随图');
     const graph = await screen.findByRole('complementary', {
       name: '伴随四色图',
     });
@@ -292,7 +295,7 @@ describe('Editor story timeline', () => {
     expect(canvas.queryByRole('region', { name: '当前步叙事' })).toBeNull();
     await showEngineering();
     expect(
-      canvas.getByRole('radio', { name: '整个故事', checked: true }),
+      await screen.findByRole('group', { name: '画布工具' }),
     ).toBeVisible();
     expect(
       container.querySelector(
@@ -665,7 +668,7 @@ describe('Editor story timeline', () => {
     await drillIntoCanvasFlow();
     fireEvent.click(navigatorStep(2));
     expectStep(2, /交付请求/);
-    await screen.findByRole('radio', { name: '整个故事', checked: true });
+    await screen.findByRole('group', { name: '画布工具' });
     fireEvent.click(screen.getByRole('button', { name: /^临时资料角色（/ }));
     expect(screen.getByRole('group', { name: '对象操作' })).toHaveTextContent(
       '临时资料角色',
@@ -855,13 +858,14 @@ describe('Editor story timeline', () => {
         '自动推导流程（仅预览）',
       ),
     ).toBeVisible();
-    chooseWorkbenchAction('展开伴随图');
+    if (!screen.queryByRole('complementary', { name: '伴随四色图' }))
+      chooseWorkbenchAction('展开伴随图');
     await screen.findByRole('complementary', { name: '伴随四色图' });
     await locateCanvasRequest();
     const receipt = await screen.findByRole('article', { name: '业务单据' });
     expect(receipt).toHaveTextContent('交付请求');
     expect(
-      screen.getByRole('radio', { name: '整个故事', checked: true }),
+      await screen.findByRole('group', { name: '画布工具' }),
     ).toBeVisible();
     fireEvent.click(
       await screen.findByRole('button', {
@@ -1105,7 +1109,8 @@ describe('Editor story timeline', () => {
     render(<EditorScreen rootPath="/models/procurement" />);
     await openCanvasFlowReview();
     fireEvent.click(navigatorStep(2));
-    chooseWorkbenchAction('展开伴随图');
+    if (!screen.queryByRole('complementary', { name: '伴随四色图' }))
+      chooseWorkbenchAction('展开伴随图');
     const current = within(
       await screen.findByRole('group', { name: '伴随图当前句' }),
     );
@@ -1452,6 +1457,8 @@ describe('Editor story timeline', () => {
     const { container } = render(
       <EditorScreen rootPath="/models/procurement" />,
     );
+    await screen.findByRole('complementary', { name: '伴随四色图' });
+    chooseWorkbenchAction('收起伴随图');
     await openCanvasFlowReview();
     const toggle = activeStep();
     const reading = toggle.closest<HTMLElement>(

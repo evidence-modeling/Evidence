@@ -51,7 +51,7 @@ export function useWorkbenchHandoff({
     >();
   const glossary = useGlossaryNavigation({
     state,
-    readingSource: canvas.readingSource,
+    readingSource: canvas.sources.field ? canvas.sources : canvas.readingSource,
     surfaces,
     playback,
     blocked: modelActionsBlocked,

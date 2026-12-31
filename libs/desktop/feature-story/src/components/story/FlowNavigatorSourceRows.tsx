@@ -65,12 +65,10 @@ export function FlowNavigatorSections({
   story,
   sources,
   byId,
-  focusedReading,
 }: {
   story: SourceStory;
   sources: NavigatorSources;
   byId: SourceIndex;
-  focusedReading?: boolean;
 }) {
   const items: { key: string; title: string; sectionId?: string }[] = [];
   if (sources.lines && sources.current?.id === story.id) {
@@ -100,7 +98,7 @@ export function FlowNavigatorSections({
   return (
     <ol
       aria-label="故事步骤"
-      onKeyDown={focusedReading ? moveFocus : undefined}
+      onKeyDown={moveFocus}
       className="ms-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 border-s border-border ps-1.5"
     >
       {items.map(({ key, title, sectionId }, index) => {

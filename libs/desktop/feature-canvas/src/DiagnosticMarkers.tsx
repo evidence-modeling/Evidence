@@ -11,12 +11,10 @@ export const DiagnosticMarkers = ({
   layout,
   scope,
   onOpen,
-  readingReceiptId,
 }: {
   index: DiagnosticIndex;
   layout: DomainGraphLayout;
   scope: ContextScope | null;
-  readingReceiptId?: string;
   onOpen: (issues: DiagnosticStatus['issues']) => void;
 }) => (
   <>
@@ -36,11 +34,8 @@ export const DiagnosticMarkers = ({
       )
         return null;
       const box = node?.worldBox ?? context?.worldBox;
-      const readingReceipt = id === readingReceiptId;
       const point = box
-        ? readingReceipt
-          ? { x: box.x + box.width - 4, y: box.y - 10 }
-          : { x: box.x + box.width - 16, y: box.y + box.height - 10 }
+        ? { x: box.x + box.width - 16, y: box.y + box.height - 10 }
         : edge
           ? pointOnRoute(edge.points, 0.5)
           : null;
@@ -48,7 +43,7 @@ export const DiagnosticMarkers = ({
       const color = diagnosticColor(status.severity);
       return (
         <div key={id} data-diagnostic-for={id} data-severity={status.severity}>
-          {box && !readingReceipt ? (
+          {box ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute rounded"

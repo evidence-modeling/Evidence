@@ -17,11 +17,8 @@ const setupNavigation = (followSource = false) => {
   const request = graph.entitiesInContext(core).find(isFulfillmentRequest)!;
   const setCameraFollowMode = vi.fn();
   const openCompanionGraph = vi.fn();
-  const initialProps: { nodeId?: string } | undefined = followSource
-    ? { nodeId: request.id }
-    : undefined;
   const { result, rerender } = renderHook(
-    (source: typeof initialProps) => {
+    (source: boolean) => {
       const [collapsedContextIds, setCollapsedContextIds] = useState<
         ReadonlySet<string>
       >(new Set());
@@ -76,7 +73,7 @@ const setupNavigation = (followSource = false) => {
       );
       return { navigation, collapsedContextIds, canvas };
     },
-    { initialProps },
+    { initialProps: followSource },
   );
   return {
     result,
@@ -90,21 +87,19 @@ const setupNavigation = (followSource = false) => {
   };
 };
 
-it('frames a source operation without changing the model editing selection', () => {
-  const { result, session, request } = setupNavigation(true);
-  expect(result.current.navigation.focusRequest).toMatchObject({
-    nodeIds: [request.id],
-  });
+it('keeps an unmatched source read from taking the camera or editing selection', () => {
+  const { result, session } = setupNavigation(true);
+  expect(result.current.navigation.focusRequest).toBeNull();
   expect(session.getSelection()).toEqual({ kind: 'none' });
 });
 
 it('cancels a pending source camera move on prose without dropping explicit graph navigation', () => {
   const { result, rerender, request } = setupNavigation(true);
-  rerender({});
+  rerender(false);
   expect(result.current.navigation.focusRequest).toBeNull();
-  rerender({ nodeId: request.id });
+  rerender(true);
   act(() => result.current.navigation.focusNode(request.id));
-  rerender({});
+  rerender(false);
   expect(result.current.navigation.focusRequest).toMatchObject({
     nodeId: request.id,
   });
@@ -164,7 +159,7 @@ it('folds every context, reveals one object and returns from contract focus to t
   expect(session.getSelection()).toEqual(savedSelection);
 });
 
-it('leaves the selection, camera and story range alone until a reference is opened', () => {
+it('leaves the selection and camera alone until a reference is opened', () => {
   const {
     result,
     session,
@@ -175,7 +170,6 @@ it('leaves the selection, camera and story range alone until a reference is open
   } = setupNavigation();
   act(() => {
     session.selectAttribute(request.id, request.attributes![0]!.name);
-    result.current.navigation.changeStoryRange('step');
   });
   const selection = session.getSelection();
   const edgeId = graph.relationships()[0]!.id;
@@ -183,7 +177,6 @@ it('leaves the selection, camera and story range alone until a reference is open
 
   act(() => result.current.navigation.previewInquiry(focus));
   expect(session.getSelection()).toEqual(selection);
-  expect(result.current.navigation.storyRange).toBe('step');
   expect(result.current.navigation.focusRequest).toBeNull();
   expect(setCameraFollowMode).not.toHaveBeenCalled();
   expect(openCompanionGraph).not.toHaveBeenCalled();

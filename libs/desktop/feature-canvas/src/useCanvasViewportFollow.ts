@@ -1,184 +1,104 @@
-import { useEffect, useEffectEvent, useRef, type RefObject } from 'react';
-import { getViewportForBounds, type Viewport } from '@xyflow/react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import {
   computeCameraFollow,
-  computeReadingViewport,
-  MIN_READING_ZOOM,
   type CameraFollowMode,
-  type ContextScope,
   type DomainGraphLayout,
   type FlowHighlightResult,
 } from '@evidence/canvas-interaction';
-
 import {
-  FIT_PADDING,
-  MAX_ZOOM,
-  MIN_ZOOM,
+  centerOf,
+  nodeBox,
   reducedMotion,
-  type CanvasBoard,
   type CanvasViewportFlow,
 } from './canvasViewportGeometry';
 
-import type { CanvasFrameRequest } from './useCanvasViewportRequests';
-
-type StoryPath = { nodeIds: ReadonlySet<string> };
-
 interface CanvasViewportFollowOptions {
-  viewport: Pick<
-    CanvasViewportFlow,
-    'getViewport' | 'setViewport' | 'setCenter' | 'viewportInitialized'
-  >;
-  canvasRef: RefObject<HTMLDivElement | null>;
+  viewport: CanvasViewportFlow;
   flowHighlight: FlowHighlightResult | null;
   activeFlowStep: number | null;
   sourceHopId?: string;
+  followTargetId?: string;
+  explicitLocation: boolean;
   layout: DomainGraphLayout;
-  collapsedContexts: string;
-  stepScope: ContextScope | null;
-  storyPath: StoryPath | null | undefined;
   cameraMode: CameraFollowMode;
-  board: CanvasBoard;
-  followCompanionStep: boolean;
   companionFlowControls: boolean;
-  frameRequest?: CanvasFrameRequest;
-  framedTurn: RefObject<string | undefined>;
   canvasVisible: boolean;
   viewportSized: boolean;
   viewportWidth: number;
   viewportHeight: number;
   getVisibleHeight: () => number;
-  readingFit: Viewport | null;
-  fitContentBounds: (duration: number) => void;
-  fitToContent: () => void;
 }
 
 export function useCanvasViewportFollow({
-  viewport: { getViewport, setViewport, setCenter, viewportInitialized },
-  canvasRef,
+  viewport: { getViewport, setCenter, viewportInitialized },
   flowHighlight,
   activeFlowStep,
   sourceHopId,
+  followTargetId,
+  explicitLocation,
   layout,
-  collapsedContexts,
-  stepScope,
-  storyPath,
   cameraMode,
-  board,
-  followCompanionStep,
   companionFlowControls,
-  frameRequest,
-  framedTurn,
   canvasVisible,
   viewportSized,
   viewportWidth,
   viewportHeight,
   getVisibleHeight,
-  readingFit,
-  fitContentBounds,
-  fitToContent,
 }: CanvasViewportFollowOptions) {
-  const companionFrameRequest = followCompanionStep ? frameRequest : undefined;
-  const stepTarget =
-    sourceHopId ??
-    (activeFlowStep !== null &&
-      flowHighlight?.orderedSteps.find(
-        ({ sequence }) => sequence === activeFlowStep,
-      )?.nodeId);
-  const stepBox = stepTarget
-    ? layout.nodeById.get(stepTarget)?.worldBox
-    : undefined;
-  const flowId = flowHighlight?.storyId;
-  const pendingFollow = useRef(false);
-  const lastFollowTarget = useRef<{
-    key: string;
-    layout: DomainGraphLayout;
-    placed: boolean;
-    width: number;
-    height: number;
-    collapsedContexts: string;
-  }>(null);
-  const followTarget = JSON.stringify([
-    flowId,
-    activeFlowStep,
-    sourceHopId,
-    cameraMode,
-    board,
-  ]);
-  const followStep = useEffectEvent(() => {
+  const step =
+    activeFlowStep === null
+      ? undefined
+      : flowHighlight?.orderedSteps.find(
+          ({ sequence }) => sequence === activeFlowStep,
+        );
+  const target = sourceHopId ?? followTargetId ?? step?.nodeId;
+  const box = target ? nodeBox(layout, target) : undefined;
+  const stepKey = step && `${step.storyId}:${step.stepId}:${step.sequence}`;
+  const last = useRef<{ key: string; placed: boolean }>(null);
+  const follow = useEffectEvent(() => {
     if (!canvasVisible || !viewportInitialized || !viewportSized) return;
-    const canvas = canvasRef.current;
-    if (
-      canvas &&
-      (canvas.offsetWidth !== viewportWidth ||
-        canvas.offsetHeight !== viewportHeight)
-    )
-      return;
-    pendingFollow.current = false;
-    if (!stepBox || cameraMode === 'manual') return;
-    const camera = getViewport();
-    if (readingFit && readingFit.zoom >= MIN_READING_ZOOM) {
+    const key = JSON.stringify([
+      flowHighlight?.storyId,
+      stepKey,
+      target,
+      cameraMode,
+    ]);
+    const previous = last.current;
+    last.current = { key, placed: !!box };
+    if (!box || cameraMode === 'manual' || explicitLocation) return;
+    if (companionFlowControls) {
+      // The default first step is a reading anchor, not a request to move the camera.
       if (
-        Math.abs(camera.zoom - readingFit.zoom) > 0.001 ||
-        Math.abs(camera.x - readingFit.x) > 0.5 ||
-        Math.abs(camera.y - readingFit.y) > 0.5
+        (!previous && !sourceHopId) ||
+        (previous?.key === key && previous.placed)
       )
-        fitContentBounds(0);
+        return;
+      const camera = getViewport();
+      const height = getVisibleHeight();
+      const center = centerOf(box);
+      const x = camera.x + center.x * camera.zoom;
+      const y = camera.y + center.y * camera.zoom;
+      if (x >= 0 && x <= viewportWidth && y >= 0 && y <= height) return;
+      void setCenter(
+        center.x,
+        center.y + (viewportHeight - height) / (2 * camera.zoom),
+        {
+          zoom: camera.zoom,
+          duration: reducedMotion() ? 0 : 250,
+        },
+      );
       return;
     }
-    if (stepScope && board !== 'reading') {
-      const { x, y, width, height } = stepScope.bounds;
-      const margin = 32;
-      const fits =
-        x * camera.zoom + camera.x >= margin &&
-        y * camera.zoom + camera.y >= margin &&
-        (x + width) * camera.zoom + camera.x <= viewportWidth - margin &&
-        (y + height) * camera.zoom + camera.y <= viewportHeight - margin;
-      if (!companionFlowControls) {
-        if (!fits) fitToContent();
-        return;
-      }
-      if (fits && camera.zoom >= MIN_READING_ZOOM) return;
-      const target = getViewportForBounds(
-        stepScope.bounds,
-        viewportWidth,
-        viewportHeight,
-        MIN_ZOOM,
-        MAX_ZOOM,
-        FIT_PADDING,
-      );
-      if (target.zoom >= MIN_READING_ZOOM) {
-        fitToContent();
-        return;
-      }
-    }
-    if (followCompanionStep) {
-      const relatedBoxes = [];
-      for (const id of storyPath?.nodeIds ?? []) {
-        const box = layout.nodeById.get(id)?.worldBox;
-        if (box && box !== stepBox) relatedBoxes.push(box);
-      }
-      const target = computeReadingViewport(
-        { ...camera, width: viewportWidth, height: getVisibleHeight() },
-        stepBox,
-        relatedBoxes,
-      );
-      if (
-        target.x !== camera.x ||
-        target.y !== camera.y ||
-        target.zoom !== camera.zoom
-      )
-        void setViewport(target, { duration: reducedMotion() ? 0 : 360 });
-      return;
-    }
+    if (previous?.key === key && previous.placed) return;
     const actor =
       activeFlowStep !== null &&
       flowHighlight?.stepParticipants.get(activeFlowStep)?.actorNodeId;
     const decision = computeCameraFollow({
       mode: cameraMode,
-      workObjectBox: stepBox,
-      actorBox: actor ? (layout.nodeById.get(actor)?.worldBox ?? null) : null,
+      workObjectBox: box,
+      actorBox: actor ? (nodeBox(layout, actor) ?? null) : null,
       viewport: {
-        ...camera,
+        ...getViewport(),
         width: viewportWidth,
         height: viewportHeight,
       },
@@ -186,61 +106,28 @@ export function useCanvasViewportFollow({
       isPlaybackStart: false,
       reducedMotion: reducedMotion(),
     });
-    if (decision.center && decision.zoom) {
+    if (decision.center && decision.zoom)
       void setCenter(
         decision.center.x,
         decision.center.y - 34 / decision.zoom,
         { zoom: decision.zoom, duration: decision.duration },
       );
-    }
   });
   useEffect(() => {
-    const previous = lastFollowTarget.current;
-    const frameStep =
-      companionFrameRequest &&
-      !companionFrameRequest.skip &&
-      framedTurn.current !== companionFrameRequest.turnId;
-    if (
-      !companionFlowControls ||
-      frameStep ||
-      previous?.key !== followTarget ||
-      (previous.layout !== layout &&
-        previous.collapsedContexts === collapsedContexts &&
-        (followCompanionStep || board !== 'model')) ||
-      (followCompanionStep &&
-        (previous.width !== viewportWidth ||
-          previous.height !== viewportHeight)) ||
-      (!previous.placed &&
-        stepBox &&
-        previous.collapsedContexts === collapsedContexts)
-    )
-      pendingFollow.current = true;
-    lastFollowTarget.current = {
-      key: followTarget,
-      layout,
-      placed: !!stepBox,
-      collapsedContexts,
-      width: viewportWidth,
-      height: viewportHeight,
-    };
-    if (pendingFollow.current) followStep();
+    follow();
   }, [
-    companionFlowControls,
-    followCompanionStep,
-    companionFrameRequest,
-    framedTurn,
-    followTarget,
-    board,
-    layout,
-    collapsedContexts,
-    stepBox,
+    activeFlowStep,
+    box,
+    cameraMode,
+    canvasVisible,
+    explicitLocation,
+    flowHighlight?.storyId,
+    sourceHopId,
+    stepKey,
+    target,
     viewportInitialized,
     viewportSized,
     viewportWidth,
     viewportHeight,
   ]);
-
-  useEffect(() => {
-    if (canvasVisible && pendingFollow.current) followStep();
-  }, [canvasVisible]);
 }

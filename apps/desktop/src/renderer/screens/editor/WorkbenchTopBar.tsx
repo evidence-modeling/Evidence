@@ -6,7 +6,6 @@ import {
   FolderOpen,
   Network,
   PanelLeft,
-  Presentation,
   Search,
   Settings2,
 } from 'lucide-react';
@@ -307,14 +306,6 @@ export const WorkbenchTopBar = ({
               <PanelLeft aria-hidden="true" />
               {layout.sidebarOpen ? '收起流程导航' : '展开流程导航'}
             </DropdownMenuItem>
-            {(surfaces.selectedFlowId || layout.focusedReading) && (
-              <DropdownMenuItem
-                onSelect={afterMenuClose(layout.toggleFocusedReading)}
-              >
-                <Presentation aria-hidden="true" />
-                {layout.focusedReading ? '退出专注演练' : '专注演练'}
-              </DropdownMenuItem>
-            )}
             <DropdownMenuSeparator />
             {recheck && (
               <DropdownMenuItem

@@ -3,7 +3,6 @@ import type { CollapsedContextProjection } from '@evidence/canvas-interaction';
 
 import type { CanvasInteraction } from './CanvasInteractionContext';
 import type { FlowPlaybackControls } from './FlowActiveBanner';
-import type { ReadingStepLayout } from './state/readingStepLayout';
 
 interface CanvasViewportInteractionOptions
   extends Pick<
@@ -27,8 +26,6 @@ interface CanvasViewportInteractionOptions
     | 'onSelectEdge'
     | 'onHoverEdge'
   > {
-  reading: ReadingStepLayout | null;
-  readingRouteLabel?: string;
   companionFlowControls: boolean;
   playback?: Pick<
     FlowPlaybackControls,
@@ -43,8 +40,6 @@ export function useCanvasViewportInteraction({
   routeLabels,
   flowActive,
   activeFlowId,
-  reading,
-  readingRouteLabel,
   companionFlowControls,
   selectStoryOnActivate,
   playback,
@@ -67,12 +62,6 @@ export function useCanvasViewportInteraction({
       viewMode,
       routeLabels,
       flowActive,
-      reading: reading
-        ? {
-            receiptId: reading.receiptId,
-            routeLabel: readingRouteLabel,
-          }
-        : undefined,
       explicitStoryNavigation: companionFlowControls,
       selectStoryOnActivate,
       onSelectFork: playback?.onSelectFork,
@@ -98,8 +87,6 @@ export function useCanvasViewportInteraction({
     }),
     [
       graph,
-      reading,
-      readingRouteLabel,
       companionFlowControls,
       selectStoryOnActivate,
       playback?.onSelectFork,

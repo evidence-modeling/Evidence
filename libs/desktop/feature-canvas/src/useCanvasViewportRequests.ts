@@ -76,7 +76,6 @@ interface CanvasViewportRequestOptions {
   framedTurn: RefObject<string | undefined>;
   cameraMode: CameraFollowMode;
   hasCompanionStep: boolean;
-  storyRange: 'step' | 'story';
   domainFocused: boolean;
   zoomCommand: { direction: ZoomDirection; token: number } | null;
   selection: ModelSelection;
@@ -123,7 +122,6 @@ export function useCanvasViewportRequests({
   framedTurn,
   cameraMode,
   hasCompanionStep,
-  storyRange,
   domainFocused,
   zoomCommand,
   selection,
@@ -324,7 +322,6 @@ export function useCanvasViewportRequests({
       frameRequest.skip ||
       cameraMode === 'manual' ||
       hasCompanionStep ||
-      storyRange === 'step' ||
       contextScope ||
       domainFocused
     ) {
@@ -366,7 +363,6 @@ export function useCanvasViewportRequests({
     framedTurn,
     cameraMode,
     hasCompanionStep,
-    storyRange,
     contextScope,
     domainFocused,
     canvasVisible,

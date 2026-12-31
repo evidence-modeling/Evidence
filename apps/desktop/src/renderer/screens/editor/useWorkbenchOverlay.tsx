@@ -18,7 +18,7 @@ export function useWorkbenchOverlay({
   const [searchRequest, setSearchRequest] = useState(0);
   const activeOverlay = layout.sidebarOverlay
     ? 'navigator'
-    : layout.companionOverlay
+    : layout.companionOverlay || layout.companionExpanded
       ? 'companion'
       : null;
   const previousOverlay = useRef(activeOverlay);

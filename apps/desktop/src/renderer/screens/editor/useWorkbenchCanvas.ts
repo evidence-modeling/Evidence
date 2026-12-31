@@ -55,14 +55,7 @@ export function useWorkbenchCanvas({
     playback.simulation,
     playback.localFlows,
     playback.analyzedFlows,
-    readingSource
-      ? {
-          nodeId:
-            surfaces.cameraFollowMode === 'auto'
-              ? sources.focused?.operation?.entityId
-              : undefined,
-        }
-      : undefined,
+    !!readingSource,
   );
   const entityStoryTargets = useMemo(
     () => indexEntityStoryTargets(searchRecords),
@@ -84,7 +77,11 @@ export function useWorkbenchCanvas({
       })
     )
       return;
-    if (layout.companionOverlay || layout.sidebarOverlay) {
+    if (
+      layout.companionExpanded ||
+      layout.companionOverlay ||
+      layout.sidebarOverlay
+    ) {
       navigatorHandoff.current = true;
       layout.closeOverlay();
     } else if (origin === 'glossary') {

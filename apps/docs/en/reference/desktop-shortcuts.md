@@ -53,6 +53,8 @@ Delivery and acceptance save together. Local preferences and the default model s
 
 At the bottom of the editor, focus **业务场景** (Business Scenario) or select **展开对话** (Expand Conversation) in **AI 指令** (AI Instructions). Press `Enter` to send or `Shift+Enter` for a new line. Use **收起对话** (Collapse Conversation) in the header to return to the story.
 
+Use the graph header to expand or restore it. Resume automatic follow there after panning or zooming.
+
 ## Canvas Navigation & Direct Manipulation
 
 | Gesture / Key                            | Behavior                                                                                 |

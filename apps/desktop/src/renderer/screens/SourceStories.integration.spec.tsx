@@ -214,7 +214,6 @@ describe('source story reading', () => {
     showBusiness();
     const field = reading.getByRole('button', { name: /^截止时间/ });
     fireEvent.click(field);
-    fireEvent.keyDown(window, { key: 'i', metaKey: true });
     const graph = within(
       await screen.findByRole('complementary', { name: '伴随四色图' }),
     );
@@ -320,13 +319,15 @@ describe('source story reading', () => {
       reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
     );
     fireEvent.click(reading.getByRole('button', { name: /^截止时间/ }));
-    fireEvent.keyDown(window, { key: 'i', metaKey: true });
     const graph = within(
       await screen.findByRole('complementary', { name: '伴随四色图' }),
     );
+    fireEvent.click(graph.getByRole('button', { name: '放大伴随图' }));
     fireEvent.click(graph.getByRole('button', { name: '先讨论' }));
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
     const send = await composer.findByRole('button', { name: '仅发送问题' });
+    expect(graph.getByRole('button', { name: '放大伴随图' })).toBeVisible();
+    await waitFor(() => expect(composer.getByRole('textbox')).toHaveFocus());
     expect(requests.starts).toHaveLength(0);
     fireEvent.click(send);
     await waitFor(() =>
@@ -354,7 +355,6 @@ describe('source story reading', () => {
     fireEvent.click(
       screen.getByRole('button', { name: '我们还没有决定购买数量。' }),
     );
-    fireEvent.keyDown(window, { key: 'i', metaKey: true });
     const graph = within(
       await screen.findByRole('complementary', { name: '伴随四色图' }),
     );

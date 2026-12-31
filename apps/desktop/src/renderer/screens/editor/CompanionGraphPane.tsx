@@ -1,25 +1,29 @@
 import type { ReactNode, RefObject } from 'react';
-import { BookOpen, Crosshair, Network, ScanSearch, X } from 'lucide-react';
+import {
+  BookOpen,
+  Crosshair,
+  Maximize2,
+  Minimize2,
+  Network,
+  ScanSearch,
+  X,
+} from 'lucide-react';
 import {
   ariaShortcuts,
   commandKeys,
   Button,
   CATEGORY_TOKENS,
-  ToggleGroup,
-  ToggleGroupItem,
 } from '@evidence/desktop-ui-kit';
 
 const LEGEND = ['context', 'participant', 'role', 'evidence'] as const;
 
-export type CompanionGraphRange = 'step' | 'story';
-
 export function CompanionGraphPane({
   open,
   overlay,
+  expanded,
+  onToggleExpanded,
   blocked,
   closeOverlay,
-  range,
-  onRangeChange,
   following,
   onFollowChange,
   changeLabel,
@@ -33,10 +37,10 @@ export function CompanionGraphPane({
 }: {
   open: boolean;
   overlay: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   blocked?: boolean;
   closeOverlay?: ReactNode;
-  range: CompanionGraphRange;
-  onRangeChange?: (range: CompanionGraphRange) => void;
   following: boolean;
   onFollowChange: (following: boolean) => void;
   changeLabel?: string;
@@ -53,13 +57,16 @@ export function CompanionGraphPane({
       id="workbench-canvas"
       aria-label="伴随四色图"
       data-workbench-pane=""
+      data-graph-expanded={expanded || undefined}
       data-state={open ? 'open' : 'closed'}
       inert={!open || blocked}
       aria-hidden={!open || blocked || undefined}
       className={
-        overlay
-          ? 'absolute inset-y-0 right-0 z-50 w-full pointer-events-none'
-          : 'relative col-start-3 row-start-1 min-h-0 min-w-0 overflow-clip'
+        expanded
+          ? 'absolute inset-0 z-50 min-w-0'
+          : overlay
+            ? 'absolute inset-y-0 right-0 z-50 w-full pointer-events-none'
+            : 'relative col-start-3 row-start-1 min-h-0 min-w-0 overflow-clip'
       }
     >
       <div
@@ -72,7 +79,7 @@ export function CompanionGraphPane({
               aria-hidden="true"
               className="size-4 shrink-0 text-muted-foreground"
             />
-            <span className="truncate">伴随四色图</span>
+            <span>伴随四色图</span>
           </h2>
           <div className="flex shrink-0 items-center gap-2">
             <Button
@@ -89,6 +96,22 @@ export function CompanionGraphPane({
               <BookOpen aria-hidden="true" data-icon="inline-start" />
               概念词典
             </Button>
+            {onToggleExpanded && (
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={expanded ? '还原伴随图' : '放大伴随图'}
+                title={expanded ? '还原伴随图' : '放大伴随图'}
+                onClick={onToggleExpanded}
+              >
+                {expanded ? (
+                  <Minimize2 aria-hidden="true" />
+                ) : (
+                  <Maximize2 aria-hidden="true" />
+                )}
+              </Button>
+            )}
             {closeOverlay || (
               <Button
                 size="icon-xs"
@@ -103,29 +126,9 @@ export function CompanionGraphPane({
           </div>
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col bg-background">
-          {(onRangeChange || changeLabel || !following) && (
+          {open && (
             <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 @max-[360px]/companion:gap-x-1 @max-[360px]/companion:px-2">
-              {onRangeChange && (
-                <ToggleGroup
-                  type="single"
-                  segmented
-                  aria-label="伴随图范围"
-                  value={range}
-                  onValueChange={(value) => {
-                    if (value === 'step' || value === 'story')
-                      onRangeChange(value);
-                  }}
-                >
-                  <ToggleGroupItem
-                    value="step"
-                    disabled={stepIndex === undefined}
-                  >
-                    当前步骤
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="story">整个故事</ToggleGroupItem>
-                </ToggleGroup>
-              )}
-              {onRangeChange && (
+              {stepCount > 0 && (
                 <span className="text-xs tabular-nums text-muted-foreground">
                   {stepIndex !== undefined
                     ? `第 ${stepIndex} / ${stepCount} 步`

@@ -147,6 +147,7 @@ function routeFinder(
   graph: DomainGraph,
   layout: DomainGraphLayout,
   projection?: CollapsedContextProjection,
+  receiptOnly = false,
 ) {
   const owners = projection?.hiddenOwners;
   const visibleEdges = new Map(
@@ -206,15 +207,19 @@ function routeFinder(
     const connections = direct.filter(
       ({ rel }) => rel.kind === 'references' || rel.kind === 'signs',
     );
+    const candidates = receiptOnly
+      ? connections.filter(({ rel }) => rel.kind === 'references')
+      : connections;
     const preferred =
-      connections.find(({ rel }) =>
+      candidates.find(({ rel }) =>
         role === 'breach'
           ? rel.flowKind && rel.flowKind !== 'primary'
           : (rel.flowKind ?? 'primary') === 'primary',
       ) ??
-      connections[0] ??
-      direct[0];
+      candidates[0] ??
+      (receiptOnly ? undefined : direct[0]);
     if (preferred) return visibleHop(preferred);
+    if (receiptOnly) return [];
     for (const first of starts) {
       const via = graph.getEntity(first.to);
       if (
@@ -258,13 +263,15 @@ export function computeReceiptEvidencePath({
   const edgeIds = new Set<string>();
   const contextIds = new Set<string>();
   const include = (id: string) => {
-    const node = layout.nodeById.get(id);
+    const visibleId = projection?.hiddenOwners.get(id) ?? id;
+    if (layout.contextGroupById.has(visibleId)) contextIds.add(visibleId);
+    const node = layout.nodeById.get(visibleId);
     if (!node) return;
-    nodeIds.add(id);
+    nodeIds.add(visibleId);
     if (node.contextId) contextIds.add(node.contextId);
   };
   const role = trace.kind === 'breach_branch' ? 'breach' : 'primary';
-  const findRoute = routeFinder(graph, layout, projection);
+  const findRoute = routeFinder(graph, layout, projection, true);
   const paint = (path: readonly Hop[]) => {
     for (const { edge } of path) {
       edgeIds.add(edge.relationshipId);
@@ -298,40 +305,15 @@ export function computeReceiptEvidencePath({
     const sources =
       evidence.kind === 'reference' ? [evidence.source] : evidence.operands;
     for (const { ref, entityRef, attribute } of sources) {
-      include(entityRef);
       const fact = facts.get(ref);
-      if (fact) pending.push({ step: fact, field: attribute });
+      if (!fact || fact.entityId !== entityRef) continue;
+      include(entityRef);
+      pending.push({ step: fact, field: attribute });
       if (ref === target.ref || entityRef === target.entityId) continue;
-      const direct = findRoute(entityRef, target.entityId, role);
-      if (direct.length) {
-        paint(direct);
-        continue;
-      }
-
-      const successor = new Map<string, FlowStepTrace | null>([
-        [target.ref, null],
-      ]);
-      for (const current of successor.keys()) {
-        if (current === ref) break;
-        const downstream = facts.get(current);
-        if (!downstream) continue;
-        for (const parent of downstream.basedOn)
-          if (!successor.has(parent)) successor.set(parent, downstream);
-      }
-      let from = entityRef;
-      for (
-        let next = successor.get(ref);
-        next;
-        next = successor.get(next.ref)
-      ) {
-        paint(findRoute(from, next.entityId, role));
-        from = next.entityId;
-      }
+      paint(findRoute(entityRef, target.entityId, role));
     }
   }
-  return nodeIds.size > 1 || edgeIds.size
-    ? { nodeIds, edgeIds, contextIds }
-    : null;
+  return { nodeIds, edgeIds, contextIds };
 }
 
 export function computeFlowHighlight({

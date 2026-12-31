@@ -63,7 +63,10 @@ export const useWorkspaceCommands = (
     [state.semantics],
   );
 
-  const temporaryPaneOpen = layout.sidebarOverlay || layout.companionOverlay;
+  const temporaryPaneOpen =
+    layout.sidebarOverlay ||
+    layout.companionOverlay ||
+    layout.companionExpanded;
   const leaveStage = domainFocus
     ? exitDomain
     : surfaces.stageView.kind === 'variation_compare'

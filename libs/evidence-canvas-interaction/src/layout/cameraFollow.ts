@@ -26,58 +26,7 @@ function safeViewportWorldRect(viewport: Viewport): Rect {
 const still = { action: 'none', duration: 0, pacingBonusMs: 0 } as const;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export const MIN_READING_ZOOM = 0.75;
-
-export function computeReadingViewport(
-  viewport: Viewport,
-  receipt: Rect,
-  relatedBoxes: readonly Rect[] = [],
-): Point & { zoom: number } {
-  const left = Math.min(16, viewport.width * 0.05);
-  const right = viewport.width - left;
-  const top = Math.min(24, viewport.height * 0.1);
-  const bottom = viewport.height - Math.min(72, viewport.height * 0.25);
-  const width = right - left;
-  const height = bottom - top;
-  const preferredZoom =
-    viewport.zoom >= 0.9 && viewport.zoom <= 1 ? viewport.zoom : 1;
-  const zoom = Math.max(
-    MIN_READING_ZOOM,
-    Math.min(preferredZoom, width / receipt.width, height / receipt.height),
-  );
-
-  const receiptCenter = rectCenter(receipt);
-  let focus = receipt;
-  let nearest = Infinity;
-  for (const box of relatedBoxes) {
-    if (box === receipt) continue;
-    const candidate = unionRects(receipt, box);
-    if (candidate.width * zoom > width || candidate.height * zoom > height)
-      continue;
-    const separation = distance(receiptCenter, rectCenter(box));
-    if (separation >= nearest) continue;
-    focus = candidate;
-    nearest = separation;
-  }
-
-  const pan = (current: number, min: number, max: number) =>
-    min > max || zoom !== viewport.zoom
-      ? (min + max) / 2
-      : Math.max(min, Math.min(max, current));
-  return {
-    x: pan(
-      viewport.x,
-      left - focus.x * zoom,
-      right - (focus.x + focus.width) * zoom,
-    ),
-    y: pan(
-      viewport.y,
-      top - focus.y * zoom,
-      bottom - (focus.y + focus.height) * zoom,
-    ),
-    zoom,
-  };
-}
+const MIN_READING_ZOOM = 0.75;
 
 export function computeCameraFollow({
   mode,

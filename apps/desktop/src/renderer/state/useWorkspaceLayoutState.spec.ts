@@ -65,7 +65,7 @@ describe('useWorkspaceLayoutState', () => {
   it('releases the companion graph before navigation and restores pinned widths', () => {
     resize(1180);
     const { result } = renderHook(() =>
-      useWorkspaceLayoutState('engineering', false, 'engineering'),
+      useWorkspaceLayoutState('engineering', false, true),
     );
     expect(result.current.companionDocked).toBe(true);
     expect(result.current.sidebarDocked).toBe(true);
@@ -91,26 +91,25 @@ describe('useWorkspaceLayoutState', () => {
     expect(result.current.sidebarDocked).toBe(true);
   });
 
-  it('temporarily narrows the navigator without losing custom widths or reopening a hidden graph', () => {
+  it('enlarges the docked canvas without losing custom widths or opening after manual close', () => {
     resize(1440);
     const { result } = renderHook(() =>
-      useWorkspaceLayoutState('engineering', false, 'engineering'),
+      useWorkspaceLayoutState('engineering', false, true),
     );
     act(() => result.current.setNavigatorWidth(342));
-    act(result.current.toggleCompanionGraph);
-    act(result.current.toggleFocusedReading);
-    expect(result.current.navigatorWidth).toBeLessThan(342);
-    expect(result.current.companionGraphOpen).toBe(false);
-    act(result.current.openSidebar);
-    expect(result.current.focusedReading).toBe(false);
+    act(result.current.toggleCompanionExpanded);
+    expect(result.current.companionExpanded).toBe(true);
+    act(result.current.toggleCompanionExpanded);
+    expect(result.current.companionExpanded).toBe(false);
     expect(result.current.navigatorWidth).toBe(342);
+    act(result.current.toggleCompanionGraph);
     expect(result.current.companionGraphOpen).toBe(false);
   });
 
   it('keeps an explicitly closed pane closed after narrow layout', () => {
     resize(1440);
     const { result } = renderHook(() =>
-      useWorkspaceLayoutState('engineering', false, 'engineering'),
+      useWorkspaceLayoutState('engineering', false, true),
     );
     act(result.current.toggleCompanionGraph);
     resize(390);

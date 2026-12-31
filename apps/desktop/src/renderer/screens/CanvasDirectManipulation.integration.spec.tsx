@@ -11,7 +11,6 @@ import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import {
-  chooseWorkbenchAction,
   findGlossary,
   openCanvasFlowReview,
   readyCanvas,
@@ -140,8 +139,9 @@ describe('direct manipulation in the desktop editor', () => {
     const api = readyProject(fixture);
     render(editor);
     await readyCanvas();
-    expect(screen.queryByRole('group', { name: '画布工具' })).toBeNull();
-    chooseWorkbenchAction('展开伴随图');
+    expect(
+      await screen.findByRole('group', { name: '画布工具' }),
+    ).toBeVisible();
     const businessCanvas = within(
       await screen.findByRole('complementary', { name: '伴随四色图' }),
     );

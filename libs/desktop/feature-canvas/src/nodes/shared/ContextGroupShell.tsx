@@ -28,14 +28,8 @@ export function ContextGroupShell({
   headerExtra?: ReactNode;
   children?: ReactNode;
 }) {
-  const {
-    flowActive,
-    graph,
-    onOpenDomain,
-    onSelectNode,
-    onViewConcept,
-    reading,
-  } = useCanvasInteraction();
+  const { flowActive, graph, onOpenDomain, onSelectNode, onViewConcept } =
+    useCanvasInteraction();
   const { contextId, label, outOfScope, removals } = data;
   const context = graph.getEntity(contextId);
   const domain = !outOfScope && context?.kind === 'domain' && onOpenDomain;
@@ -52,23 +46,15 @@ export function ContextGroupShell({
       ].join(' ')}
       style={{
         opacity:
-          (data.outOfScope || (flowActive && data.dimmed)) && !reading
+          data.outOfScope || (flowActive && data.dimmed)
             ? FLOW_HIGHLIGHT_STYLES.dimOpacity
             : undefined,
         pointerEvents: viewConcept ? 'auto' : 'none',
-        backgroundColor: reading
-          ? 'color-mix(in srgb, var(--color-muted) 54%, transparent)'
-          : paper.fill,
-        borderColor: reading ? 'var(--color-slate-400)' : paper.border,
+        backgroundColor: paper.fill,
+        borderColor: paper.border,
       }}
     >
-      <div
-        className={
-          reading
-            ? 'absolute inset-x-4 -top-[14px] flex justify-center text-[13px] font-semibold text-secondary-foreground [&>div>span:first-child]:border [&>div>span:first-child]:border-border-strong [&>div>span:first-child]:bg-muted [&>div>span:first-child]:px-5 [&>div>span:first-child]:py-1'
-            : 'absolute inset-x-4 top-2 flex flex-col gap-0.5 text-[11px] font-medium tracking-wide text-secondary-foreground'
-        }
-      >
+      <div className="absolute inset-x-4 top-2 flex flex-col gap-0.5 text-[11px] font-medium tracking-wide text-secondary-foreground">
         <div className="flex items-center gap-2">
           {domain || viewConcept ? (
             <button

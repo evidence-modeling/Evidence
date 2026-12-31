@@ -68,15 +68,6 @@ export function useWorkbenchStep({
           stepRef: playback.activeStepRef,
         })?.intent
       : undefined;
-  const graphDebugRoute = graphFlow?.steps.find(
-    ({ ref }) => ref === playback.activeStepRef,
-  )?.routeId;
-  const currentGraphRoute = currentAnalysis?.candidateRoutes.find(
-    ({ id }) => id === graphDebugRoute,
-  );
-  const readingRouteLabel = currentGraphRoute
-    ? `${currentGraphRoute.method.toUpperCase()} ${currentGraphRoute.path}`
-    : undefined;
   const [diagnosticOrigin, setDiagnosticFocus] = useState<{
     request: number;
     flowId: string;
@@ -167,7 +158,6 @@ export function useWorkbenchStep({
     selectGraphStep,
     graphFlow,
     graphDebugStep,
-    readingRouteLabel,
     setDiagnosticFocus,
     diagnosticFocus,
     openStepDiagnostics,

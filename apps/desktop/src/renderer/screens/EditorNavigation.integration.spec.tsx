@@ -65,10 +65,6 @@ async function locateFromBusinessInbox(title: string) {
 
 async function openBusinessCompanion() {
   await readyCanvas();
-  expect(
-    screen.queryByRole('complementary', { name: '伴随四色图' }),
-  ).toBeNull();
-  chooseWorkbenchAction('展开伴随图');
   await screen.findByRole('group', { name: '画布工具' });
   return within(
     await screen.findByRole('complementary', { name: '伴随四色图' }),
@@ -1338,6 +1334,18 @@ describe('EditorScreen stage navigation', () => {
             id,
             storyRef: story.id,
             bindings: {},
+            overrides:
+              id === 'first'
+                ? {
+                    steps: {
+                      [first.id]: {
+                        values: {
+                          paid: { currency: 'CNY', minorUnits: 540000 },
+                        },
+                      },
+                    },
+                  }
+                : undefined,
           })),
         },
       ],
@@ -1362,9 +1370,7 @@ describe('EditorScreen stage navigation', () => {
     const later = rail.getByRole('button', {
       name: /付款金额.*12,800\.12.*第 4 步/,
     });
-    fireEvent.keyDown(search, { key: 'ArrowDown' });
-    expect(search).toHaveAttribute('aria-activedescendant', later.id);
-    fireEvent.keyDown(search, { key: 'Enter' });
+    fireEvent.click(later);
     const chosen = () =>
       screen.getByRole('button', { name: /^付款金额/, pressed: true });
     await waitFor(() => expect(chosen()).toHaveFocus());
@@ -1385,6 +1391,57 @@ describe('EditorScreen stage navigation', () => {
     expect(chosen()).toHaveAccessibleName(/^付款金额/);
     expect(chosen()).toHaveTextContent('12,800.12');
     expect(chosen()).not.toHaveTextContent('minorUnits');
+    const graph = await openBusinessCompanion();
+    const card = await graph.findByRole('button', { name: /^采购协议（/ });
+    const stage = card.closest('.react-flow')!;
+    const world = () =>
+      [...stage.querySelectorAll<HTMLElement>('.react-flow__node')].map(
+        (node) => [node.dataset.id, node.style.transform],
+      );
+    const before = world();
+    const readingScroll = chosen().closest<HTMLElement>('[data-story-scroll]')!;
+    readingScroll.scrollTop = 120;
+    await waitFor(() =>
+      expect(card).toHaveAttribute('data-evidence-path', 'true'),
+    );
+    const pane = stage.querySelector('.react-flow__pane')!;
+    fireEvent.click(pane);
+    expect(card).not.toHaveAttribute('data-evidence-path');
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'again#step-1',
+    );
+    fireEvent.click(chosen());
+    fireEvent.click(
+      screen.getByRole('button', { name: /付款金额.*12,800\.12/ }),
+    );
+    await waitFor(() =>
+      expect(card).toHaveAttribute('data-evidence-path', 'true'),
+    );
+    await selectStoryTool('字段审阅');
+    const fieldReview = within(
+      await screen.findByRole('dialog', { name: '字段审阅' }),
+    );
+    const paid = fieldReview.getByRole('button', { name: '审阅字段 付款金额' });
+    fireEvent.keyDown(paid, { key: 'ArrowDown' });
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: '查看字段来源' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: '返回字段审阅' }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: '审阅字段 付款金额' }),
+      ).toHaveFocus(),
+    );
+    expect(currentStep()).toHaveAttribute(
+      'data-story-step-key',
+      'again#step-1',
+    );
+    expect(world()).toEqual(before);
+    expect(chosen().closest('[data-story-scroll]')).toBe(readingScroll);
+    expect(readingScroll.scrollTop).toBe(120);
     const business = storyNavigation();
     fireEvent.change(business.getByRole('searchbox'), {
       target: { value: '付款金额' },
@@ -1395,12 +1452,12 @@ describe('EditorScreen stage navigation', () => {
     );
     expect(
       screen
-        .getByRole('button', { name: /付款金额.*12,800\.12/, pressed: true })
+        .getByRole('button', { name: /付款金额.*5,400\.00/, pressed: true })
         .closest('[data-story-step]'),
     ).toHaveAttribute('data-story-step-key', 'first#step-1');
     expect(
       screen.getByRole('button', {
-        name: /付款金额.*12,800\.12/,
+        name: /付款金额.*5,400\.00/,
         pressed: true,
       }),
     ).toHaveFocus();
@@ -1804,7 +1861,7 @@ describe('EditorScreen stage navigation', () => {
     }
   });
 
-  it('G1 switches graph range without leaving the step and locates a reused object by instance', async () => {
+  it('G1 keeps graph coordinates while reading and locates a reused object by instance', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
     model.stories.push(
@@ -1817,32 +1874,6 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() =>
       expect(currentStep()).toHaveAttribute('data-story-step', '1'),
     );
-    const entire = await graph.findByRole('radio', {
-      name: '整个故事',
-      checked: true,
-    });
-    fireEvent.click(graph.getByRole('radio', { name: '当前步骤' }));
-    const next = await graph.findByRole('button', {
-      name: /定位第 2 步：交付请求/,
-    });
-    fireEvent.click(next);
-    await waitFor(() =>
-      expect(currentStep()).toHaveAttribute('data-story-step', '2'),
-    );
-    fireEvent.click(
-      await graph.findByRole('button', { name: /定位第 3 步：交付确认/ }),
-    );
-    await waitFor(() =>
-      expect(currentStep()).toHaveAttribute('data-story-step', '3'),
-    );
-    fireEvent.click(
-      await graph.findByRole('button', { name: /定位第 1 步：/ }),
-    );
-    await waitFor(() =>
-      expect(currentStep()).toHaveAttribute('data-story-step', '1'),
-    );
-
-    fireEvent.click(entire);
     const request = graph.getByRole('button', { name: /^交付请求（/ });
     fireEvent.keyDown(request, { key: 'Enter' });
     expect(request).toHaveAttribute('aria-pressed', 'true');
@@ -1850,6 +1881,17 @@ describe('EditorScreen stage navigation', () => {
       expect(currentStep()).toHaveAttribute('data-story-step', '2'),
     );
     expect(request).toHaveAttribute('aria-current', 'step');
+    const canvas = request.closest('.react-flow')!;
+    const positions = () =>
+      [...canvas.querySelectorAll<HTMLElement>('.react-flow__node')].map(
+        (node) => [node.dataset.id, node.style.transform],
+      );
+    const endpoints = () =>
+      [...canvas.querySelectorAll('[data-edge-line]')].map((line) => [
+        line.getAttribute('data-edge-line'),
+        line.getAttribute('points'),
+      ]);
+    const before = { positions: positions(), endpoints: endpoints() };
     expect(request).toHaveAttribute('data-evidence-path', 'true');
 
     fireEvent.keyDown(graph.getByRole('button', { name: '定位关联故事' }), {
@@ -1864,6 +1906,7 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() =>
       expect(currentStep()).toHaveAttribute('data-story-step', '2'),
     );
+    expect({ positions: positions(), endpoints: endpoints() }).toEqual(before);
     expect(api.calls.persistence).toHaveLength(0);
   });
 

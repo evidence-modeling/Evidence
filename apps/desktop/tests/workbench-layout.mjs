@@ -496,12 +496,7 @@ export async function checkDirectOrder(editor, context, temp) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await enterBusiness(page);
-  const graphPane = page.locator('#workbench-canvas');
-  await graphPane
-    .and(page.locator('[data-state="closed"]'))
-    .waitFor({ state: 'attached' });
-  assert.equal((await graphPane.boundingBox()).width, 0);
-  await (await workbenchAction(page, '展开伴随图')).click();
+  await page.locator('#workbench-canvas[data-state="open"]').waitFor();
   const review = await directOrder(page);
   const rail = storyNavigation(page);
   const list = storyTitles(page).getByRole('list', { name: '故事步骤' });
@@ -651,25 +646,27 @@ export async function checkDirectOrder(editor, context, temp) {
       referenceColumns(width),
     );
     const graph = page.locator('#workbench-canvas');
-    await graph.getByRole('radio', { name: '当前步骤' }).click();
-    const neighbor = graph.getByRole('button', { name: /^定位第 3 步/ });
-    await neighbor.waitFor();
     const initial = await lensGeometry(review);
-    const canvas = graph.locator('[data-region="canvas-viewport"]');
-    const area = await canvas.boundingBox();
-    const receipt = graph
-      .locator('[data-node-id]')
-      .filter({ hasText: '¥45.00' });
-    for (const node of [receipt, neighbor]) {
-      const rect = await node.boundingBox();
-      assert(
-        rect.x >= area.x &&
-          rect.y >= area.y &&
-          rect.x + rect.width <= area.x + area.width &&
-          rect.y + rect.height <= area.y + area.height,
-        JSON.stringify({ width, area, rect }),
-      );
-    }
+    const graphGeometry = () =>
+      graph.evaluate((pane) => ({
+        nodes: [...pane.querySelectorAll('.react-flow__node')].map((node) => [
+          node.dataset.id,
+          node.style.transform,
+        ]),
+        edges: [...pane.querySelectorAll('[data-edge-line]')].map((edge) => [
+          edge.dataset.edgeLine,
+          edge.getAttribute('points'),
+        ]),
+      }));
+    const beforeExpand = await stableCamera(page);
+    const modelGeometry = await graphGeometry();
+    assert(modelGeometry.nodes.length > 1 && modelGeometry.edges.length > 0);
+    await graph.getByRole('button', { name: '放大伴随图' }).click();
+    await graph.getByRole('button', { name: '还原伴随图' }).waitFor();
+    await snapshot(page, `expanded-${width}`);
+    assert.deepEqual(await graphGeometry(), modelGeometry);
+    await graph.getByRole('button', { name: '还原伴随图' }).click();
+    assertSameCamera(await stableCamera(page), beforeExpand);
     const initialCamera = await stableCamera(page);
     await snapshot(page, `direct-${width}`);
     await enterEngineering(page);

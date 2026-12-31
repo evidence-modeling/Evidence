@@ -178,13 +178,16 @@ export const convertLayoutToReactFlow = ({
 
   const storyStepByNode = new Map<
     string,
-    FlowHighlightResult['orderedSteps'][number]
+    FlowHighlightResult['orderedSteps'][number] | null
   >();
   for (const step of stepsBySequence.values()) {
     if (step.progressState === 'blocked') continue;
     const remember = (id: string) => {
-      if (!storyStepByNode.has(id) || step.sequence === activeFlowStep)
+      const existing = storyStepByNode.get(id);
+      if (step.sequence === activeFlowStep || existing === undefined)
         storyStepByNode.set(id, step);
+      else if (existing?.sequence !== activeFlowStep)
+        storyStepByNode.set(id, null);
     };
     remember(step.workObjectRef);
     if (step.collapsedContextId && step.nodeId) remember(step.nodeId);

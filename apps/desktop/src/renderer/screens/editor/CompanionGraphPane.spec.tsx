@@ -9,16 +9,21 @@ it('opens the glossary from the companion graph and provides a focus return targ
     <CompanionGraphPane
       open
       overlay={false}
-      range="story"
       following
       onFollowChange={vi.fn()}
-      stepCount={0}
+      stepCount={3}
+      stepIndex={2}
       onClose={vi.fn()}
       contentRef={createRef<HTMLDivElement>()}
       onOpenGlossary={onOpenGlossary}
     >
       <div />
     </CompanionGraphPane>,
+  );
+  expect(screen.getByText('第 2 / 3 步')).toBeVisible();
+  expect(screen.getByRole('button', { name: '自动跟随' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
   );
   const trigger = screen.getByRole('button', { name: '概念词典' });
   expect(trigger).toHaveAttribute('data-workbench-trigger', 'glossary');

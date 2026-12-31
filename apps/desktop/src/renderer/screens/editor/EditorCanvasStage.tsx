@@ -1,5 +1,5 @@
 import { Button } from '@evidence/desktop-ui-kit';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { CanvasQuickMutatorActions } from '@evidence/desktop-contracts/canvas';
 import { computeReceiptEvidencePath } from '@evidence/canvas-interaction';
 import { FloatingCanvasDock } from './FloatingCanvasDock';
@@ -40,10 +40,10 @@ export const EditorCanvasStage = ({
   onGraphStep,
   readingSource,
   readingScene,
+  sourceExecutionRef,
   storyScenes,
   activeField,
   traceHop,
-  readingRouteLabel,
   onNavigateGraphStory,
   diagnosticsAvailable,
   onOpenStepDebug,
@@ -64,10 +64,10 @@ export const EditorCanvasStage = ({
   storyLocationAction?: ReactNode;
   readingSource?: SourceStories;
   readingScene?: StoryScene;
+  sourceExecutionRef?: string;
   storyScenes?: ReadonlyMap<number, StoryScene>;
   activeField?: string;
   traceHop?: StoryFieldHop;
-  readingRouteLabel?: string;
   onGraphStep: (sequence: number | null) => void;
   onNavigateGraphStory: (
     flowId: string,
@@ -110,27 +110,36 @@ export const EditorCanvasStage = ({
   const { activeFlowId, stale, step } = playback.story;
   const { selectedFlowId, activeFlowStep } = surfaces;
   const selectedTrail = useMemo(() => {
-    if (!activeField || !readingScene || canvasLens === 'engineering') return;
+    if (!activeField || !readingScene) return;
     const { submittedFields, systemFields } = readingScene.documentCard;
     return (
       submittedFields.find(({ name }) => name === activeField) ??
       systemFields.find(({ name }) => name === activeField)
     )?.trail;
-  }, [activeField, readingScene, canvasLens]);
+  }, [activeField, readingScene]);
   const receiptEvidencePath = useMemo(() => {
     if (
       stale ||
       !activeField ||
       !step ||
       activeFlowId !== selectedFlowId ||
+      (sourceExecutionRef !== undefined && sourceExecutionRef !== step.ref) ||
+      readingSource ||
       step.sequence !== activeFlowStep
     )
       return null;
     const trace = playback.localFlows.find(
       ({ flowId }) => flowId === activeFlowId,
     );
-    if (!trace) return null;
-    return computeReceiptEvidencePath({
+    if (
+      !trace ||
+      (!step.receiptFields?.[activeField] &&
+        !state.graph.attribute(step.entityId, activeField))
+    )
+      return null;
+    const targetId =
+      state.canvas.projection.hiddenOwners.get(step.entityId) ?? step.entityId;
+    const path = computeReceiptEvidencePath({
       graph: state.graph,
       ...state.canvas,
       trace,
@@ -138,9 +147,19 @@ export const EditorCanvasStage = ({
       field: activeField,
       trail: selectedTrail,
     });
+    const node = state.canvas.layout.nodeById.get(targetId);
+    return {
+      nodeIds: path?.nodeIds ?? new Set([targetId]),
+      edgeIds: path?.edgeIds ?? new Set<string>(),
+      contextIds:
+        path?.contextIds ?? new Set(node?.contextId ? [node.contextId] : []),
+      targetId,
+    };
   }, [
     activeField,
     selectedTrail,
+    sourceExecutionRef,
+    readingSource,
     activeFlowId,
     activeFlowStep,
     playback.localFlows,
@@ -150,8 +169,49 @@ export const EditorCanvasStage = ({
     state.canvas,
     state.graph,
   ]);
-  const engineering = canvasLens === 'engineering';
+  const [clearedReading, setClearedReading] = useState(false);
+  const readingKey = JSON.stringify([
+    selectedFlowId,
+    surfaces.stepFocusVersion,
+    activeField,
+    traceHop?.entityId,
+    traceHop?.fieldName,
+    traceHop?.stepIndex,
+    traceHop?.depth,
+    sourceExecutionRef,
+    readingSource?.focused?.key,
+    state.persistenceRevision,
+  ]);
   const sourceOperation = readingSource?.focused?.operation;
+  const readingTarget =
+    sourceOperation &&
+    (state.canvas.projection.hiddenOwners.get(sourceOperation.entityId) ??
+      sourceOperation.entityId);
+  const [explicit, setExplicit] = useState({
+    selection: navigation.explicitSelection,
+    key: readingKey,
+    active: !!navigation.explicitSelection,
+  });
+  if (
+    explicit.key !== readingKey ||
+    explicit.selection !== navigation.explicitSelection
+  ) {
+    setExplicit({
+      selection: navigation.explicitSelection,
+      key: readingKey,
+      active:
+        !!navigation.explicitSelection &&
+        explicit.selection !== navigation.explicitSelection,
+    });
+    if (explicit.key !== readingKey) setClearedReading(false);
+  }
+  const explicitLocation =
+    !!navigation.explicitSelection &&
+    (explicit.selection !== navigation.explicitSelection ||
+      (explicit.active && explicit.key === readingKey));
+  const readingCleared =
+    (explicit.key === readingKey && clearedReading) || explicitLocation;
+  const engineering = canvasLens === 'engineering';
   const sourceHighlight = useMemo(
     () =>
       sourceOperation && {
@@ -244,8 +304,13 @@ export const EditorCanvasStage = ({
             !engineering && navigation.flowHighlight?.source !== 'structural'
           }
           selection={state.selection}
-          inquiryPreview={navigation.inquiryPreview ?? sourceHighlight}
+          inquiryPreview={
+            navigation.inquiryPreview ??
+            (readingCleared ? undefined : sourceHighlight)
+          }
           visible={surfaces.layout.companionGraphOpen}
+          expanded={surfaces.layout.companionExpanded}
+          readingTargetId={readingCleared ? undefined : readingTarget}
           playback={
             readingSource
               ? {
@@ -261,20 +326,23 @@ export const EditorCanvasStage = ({
                 }
           }
           flowHighlight={
-            domainFocus || navigation.overviewActive
+            domainFocus || navigation.overviewActive || readingCleared
               ? null
               : navigation.flowHighlight
           }
           activeFlowStep={readingSource ? null : surfaces.activeFlowStep}
           previewFlowStep={readingSource ? null : surfaces.previewFlowStep}
-          storyRange={navigation.storyRange}
           storySummaries={storySummaries}
           storyScenes={
             !engineering && !stale && activeFlowId === selectedFlowId
               ? storyScenes
               : undefined
           }
-          receiptEvidencePath={receiptEvidencePath}
+          receiptEvidencePath={
+            readingCleared || navigation.overviewActive
+              ? null
+              : receiptEvidencePath
+          }
           traceHop={
             traceHop &&
             selectedTrail?.find(
@@ -286,7 +354,6 @@ export const EditorCanvasStage = ({
                 source.value === traceHop.value,
             )
           }
-          readingRouteLabel={engineering ? readingRouteLabel : undefined}
           onSelectFlowStep={onGraphStep}
           onPreviewFlowStep={surfaces.setPreviewFlowStep}
           onClearFlow={surfaces.escapeFlow}
@@ -338,6 +405,8 @@ export const EditorCanvasStage = ({
           scopeGroups={state.semantics.contextGroups}
           onScopeChange={changeScope}
           onSelectNode={(id, additive) => {
+            navigation.clearExplicitSelection();
+            setClearedReading(false);
             if (additive) state.session.toggleSelectNode(id);
             else state.session.select(id);
             const selection = state.session.getSelection();
@@ -348,10 +417,14 @@ export const EditorCanvasStage = ({
             );
           }}
           onSelectEdge={(id) => {
+            setClearedReading(false);
             state.session.selectEdge(id);
             modeling.markGraphReview({ kind: 'relationship', id });
           }}
           onClearSelection={() => {
+            navigation.clearExplicitSelection();
+            navigation.previewInquiry(null);
+            setClearedReading(true);
             state.session.clearSelection();
             modeling.markGraphReview();
           }}

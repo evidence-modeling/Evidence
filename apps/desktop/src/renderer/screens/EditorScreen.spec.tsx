@@ -14,6 +14,7 @@ import {
 } from '@evidence/desktop-testing/story';
 import { issueScene } from '@evidence/model-core/testing';
 import * as canvasInteraction from '@evidence/canvas-interaction';
+import { createEmptyDomainModel } from '@evidence/schema';
 import type { SensorReport } from '@evidence/model-core';
 import {
   candidateRoute,
@@ -95,7 +96,8 @@ function findCompanionGraph() {
 }
 
 function openCompanionGraph() {
-  chooseWorkbenchAction('展开伴随图');
+  if (!screen.queryByRole('complementary', { name: '伴随四色图' }))
+    chooseWorkbenchAction('展开伴随图');
   return findCompanionGraph();
 }
 
@@ -168,10 +170,6 @@ describe('EditorScreen', () => {
     const api = readyProject(doc);
     const { container } = render(<EditorScreen rootPath="/models/flow" />);
     await readyEngineeringCanvas();
-    const range = await screen.findByRole('radio', {
-      name: '整个故事',
-      checked: true,
-    });
     const scope = screen.getByLabelText('业务边界');
     chooseOption(scope, /商品目录/);
     const drawer = within(screen.getByRole('navigation', { name: '故事导航' }));
@@ -191,7 +189,7 @@ describe('EditorScreen', () => {
     ).toBeVisible();
     chooseOption(scope, /商品采购/);
     fireEvent.click(drawer.getByRole('button', { name: '逾期交付' }));
-    expect(range).toHaveAttribute('aria-checked', 'true');
+    expect(canvas.querySelector('[data-node-id]')).toBeInTheDocument();
     expect(screen.getByLabelText('业务边界')).toHaveTextContent(/商品采购/);
     expect(line()).toHaveAttribute('data-flow-role', 'breach');
     expect(
@@ -2146,6 +2144,33 @@ describe('EditorScreen', () => {
     expect(await screen.findByText(/缺少项目路径/)).toBeInTheDocument();
   });
 
+  it('opens drawable domains without stories and starts an empty model with the graph closed', async () => {
+    const domain = createDesktopFixture().entities.find(
+      (entity) => entity.category === 'context' && entity.kind === 'domain',
+    )!;
+    const document = createEmptyDomainModel();
+    document.entities.push(domain);
+    const api = readyProject(document);
+    const { unmount } = render(<EditorScreen rootPath="/models/domain-only" />);
+    const graph = await findCompanionGraph();
+    await waitFor(() =>
+      expect(
+        graph.querySelector(`[data-context-id="${domain.id}"]`),
+      ).toBeVisible(),
+    );
+    expect(screen.queryByRole('list', { name: '故事步骤' })).toBeNull();
+    expect(api.calls.persistence).toEqual([]);
+    unmount();
+    readyProject(createEmptyDomainModel());
+    const { container } = render(<EditorScreen rootPath="/models/empty" />);
+    await screen.findByRole('banner', { name: '工作台顶栏' });
+    expect(container.querySelector('#workbench-canvas')).toHaveAttribute(
+      'data-state',
+      'closed',
+    );
+    expect(container.querySelector('[data-node-id]')).toBeNull();
+  });
+
   it('loads the source tree and draws the interactive canvas', async () => {
     const api = readyProject();
 
@@ -2155,7 +2180,9 @@ describe('EditorScreen', () => {
 
     expect(await readyCanvas()).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '故事导航' })).toBeVisible();
-    expect(screen.queryByRole('group', { name: '画布工具' })).toBeNull();
+    expect(
+      await screen.findByRole('group', { name: '画布工具' }),
+    ).toBeVisible();
     const intent = within(screen.getByRole('region', { name: 'AI 指令' }));
     expect(
       intent.getByPlaceholderText('继续讲，或者告诉我哪里不对…'),
@@ -2288,6 +2315,37 @@ describe('EditorScreen', () => {
     expect(canvas).toBeVisible();
     expect(story).toBeVisible();
   });
+
+  it.each([1180, 1440])(
+    'restores the enlarged graph before focusing story search at %ipx',
+    async (width) => {
+      vi.stubGlobal('innerWidth', width);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      readyProject();
+      render(<EditorScreen rootPath="/models/procurement" />);
+      const graph = within(await findCompanionGraph());
+      const expand = graph.getByRole('button', { name: '放大伴随图' });
+      expand.focus();
+      fireEvent.click(expand);
+      expect(
+        screen.queryByRole('separator', { name: /调整.*宽度/ }),
+      ).toBeNull();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(expand).toHaveFocus();
+      fireEvent.click(expand);
+      fireEvent.keyDown(window, { key: 'k', metaKey: true });
+      fireEvent.click(
+        await screen.findByRole('option', { name: /搜索流程、步骤或字段/ }),
+      );
+      const field = await screen.findByRole('searchbox', {
+        name: '搜索故事、角色或凭证…',
+      });
+      await waitFor(() => expect(field).toHaveFocus());
+      expect(expand).toBeVisible();
+    },
+  );
 
   it('resizes both workbench separators and restores responsive defaults', async () => {
     vi.stubGlobal('innerWidth', 1440);

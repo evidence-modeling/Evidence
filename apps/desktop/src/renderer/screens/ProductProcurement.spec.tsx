@@ -24,7 +24,6 @@ import { readModelDirectory } from '@evidence/model-io';
 import type { DomainModelDocument } from '@evidence/schema';
 
 import { procurementReviewRoot } from '../../../tests/fixtures/storyLensCutover';
-import { chooseWorkbenchAction } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
 import {
   editorClientForTest,
@@ -64,7 +63,6 @@ describe('EditorScreen with product-procurement', () => {
     );
 
     expect(await screen.findByText(document.manifest.name)).toBeInTheDocument();
-    chooseWorkbenchAction('展开伴随图');
     await waitFor(() =>
       expect(container.querySelectorAll('[data-context-id]')).toHaveLength(
         contextCount(),
@@ -91,7 +89,6 @@ describe('EditorScreen with product-procurement', () => {
     );
 
     await screen.findByText(document.manifest.name);
-    chooseWorkbenchAction('展开伴随图');
 
     await waitFor(() =>
       expect(container.querySelectorAll('[data-context-id]')).toHaveLength(
@@ -137,7 +134,6 @@ describe('EditorScreen with product-procurement', () => {
     );
 
     await screen.findByText(document.manifest.name);
-    chooseWorkbenchAction('展开伴随图');
 
     await waitFor(() =>
       expect(

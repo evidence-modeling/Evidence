@@ -66,7 +66,9 @@ export const useEditorModeling = (
     commandBarRef,
     returnToCanvas,
     allowModelAction,
+    layout,
   } = surfaces;
+  const { companionExpanded, closeOverlay } = layout;
   const ai = useAiConfiguration();
   const checkpoints = useTurnCheckpoints(session);
   const liveModel = {
@@ -126,9 +128,10 @@ export const useEditorModeling = (
   }, [commandBarRef, returnToCanvas, threadOpen]);
 
   const focusComposer = useCallback(() => {
+    if (companionExpanded) closeOverlay();
     openCanvasAi();
     setComposerFocusToken((token) => token + 1);
-  }, [openCanvasAi]);
+  }, [closeOverlay, companionExpanded, openCanvasAi]);
 
   useEffect(() => {
     if (composerFocusToken)

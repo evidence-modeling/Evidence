@@ -49,7 +49,11 @@ export function EditorNavigator({
       id="flow-navigator"
       data-workbench-pane=""
       data-state={layout.sidebarOpen ? 'open' : 'closed'}
-      inert={!layout.sidebarOpen || layout.companionOverlay}
+      inert={
+        !layout.sidebarOpen ||
+        layout.companionOverlay ||
+        layout.companionExpanded
+      }
       aria-hidden={!layout.sidebarOpen || layout.companionOverlay || undefined}
       className={
         layout.sidebarOverlay
@@ -72,8 +76,6 @@ export function EditorNavigator({
             open: search.openSource,
           }}
           searchRef={overlay.searchRef}
-          focusedReading={layout.focusedReading}
-          onExitFocus={layout.toggleFocusedReading}
           closeOverlay={
             layout.sidebarOverlay && overlay.closeOverlayButton('关闭临时导航')
           }

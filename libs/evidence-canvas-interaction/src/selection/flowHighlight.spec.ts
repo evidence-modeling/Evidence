@@ -335,6 +335,39 @@ it('highlights the exact field lineage through reused cards and intermediate res
       layout,
       trace,
       step: result,
+      field: 'other',
+    }),
+  ).toMatchObject({
+    nodeIds: new Set([result.entityId, unrelated!.entityId]),
+    edgeIds: new Set(),
+  });
+  const invalid = {
+    ...result,
+    receiptFields: {
+      net: {
+        kind: 'reference' as const,
+        source: { ...requestedValue, ref: unrelated!.ref },
+      },
+    },
+  };
+  expect(
+    computeReceiptEvidencePath({
+      graph,
+      layout,
+      trace,
+      step: invalid,
+      field: 'net',
+    }),
+  ).toMatchObject({
+    nodeIds: new Set([result.entityId]),
+    edgeIds: new Set(),
+  });
+  expect(
+    computeReceiptEvidencePath({
+      graph,
+      layout,
+      trace,
+      step: result,
       field: 'submitted',
     }),
   ).toBeNull();

@@ -171,26 +171,6 @@ export function CanvasViewportOverview({
   );
 }
 
-export function CanvasViewportReadingToggle({
-  reading,
-  onToggle,
-}: {
-  reading: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <Button
-      size="xs"
-      variant="ghost"
-      data-canvas-control=""
-      className="absolute bottom-5 left-2 z-40 bg-background text-muted-foreground"
-      onClick={onToggle}
-    >
-      {reading ? '关联对象' : '返回简图'}
-    </Button>
-  );
-}
-
 export function CanvasViewportHud({
   hud,
   zoom,
