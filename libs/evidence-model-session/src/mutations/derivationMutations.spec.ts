@@ -1,4 +1,10 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  createCatalogModel,
+  createPaymentSource,
+  issueScene,
+  createProcurementModel,
+} from '@evidence/model-core/testing';
 import { runMutation, type MutationRecipe } from '../testing/runMutation.js';
 import { describe, expect, it } from 'vitest';
 
@@ -7,12 +13,6 @@ import {
   assertMandatoryTime,
 } from './derivationMutations.js';
 import { ModelMutationError } from '../index.js';
-import {
-  createCatalogModel,
-  createPaymentSource,
-  issueScene,
-  createProcurementModel,
-} from '@evidence/model-core/testing';
 
 const base = () => createProcurementModel();
 

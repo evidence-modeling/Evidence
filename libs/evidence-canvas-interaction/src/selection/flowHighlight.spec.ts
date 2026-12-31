@@ -179,6 +179,42 @@ function highlight(...args: Parameters<typeof projectFlow>) {
   return result;
 }
 
+it('keeps the acceptance status of each call when only one visit is visible', () => {
+  const doc = model();
+  const flow = story(doc, 'checked', ['request']);
+  const graph = createDomainGraph(doc);
+  const trace = receiptTrace(doc, flow);
+  const step = trace.steps[0]!;
+  const highlight = computeFlowHighlight({
+    graph,
+    layout: computeFulfillmentLayout(graph),
+    story: flow,
+    resolvedSteps: [
+      {
+        ...flow.steps[0]!,
+        ref: 'balance#s1',
+        storyId: flow.id,
+        origin: 'local',
+      },
+    ],
+    trace: {
+      ...trace,
+      steps: [
+        { ...step, ref: 'deposit#s1', acceptanceStatus: 'compiled' },
+        {
+          ...step,
+          ref: 'balance#s1',
+          sequence: 2,
+          acceptanceStatus: 'frontier',
+        },
+      ],
+    },
+  });
+  expect(highlight?.orderedSteps).toMatchObject([
+    { acceptanceStatus: 'frontier' },
+  ]);
+});
+
 it('follows an independently recorded payment across its check and earlier pricing evidence', () => {
   const doc = model();
   const flow = story(doc, 'checked', [

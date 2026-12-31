@@ -1,10 +1,11 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { storyExecutionPlan } from '@evidence/model-core';
+import { current, isDraft } from 'immer';
 import {
   VariationKindSchema,
   type AuthoringCommand,
 } from '@evidence/model-core/change-plan';
 import type { DomainModelDocument } from '@evidence/schema';
-import { readCatalog, saveCatalog } from './authoredCatalog.js';
+import { storyUsers } from '../session/storySnapshot.js';
 import { modelEntityKeys, uniqueEntityKey } from './entityMutations.js';
 import { fail, requireEntity } from './guards.js';
 import { roleifyConfirmationMutator } from './operators.js';
@@ -19,53 +20,48 @@ export function spawnVariation(
     compositionId,
   }: Extract<AuthoringCommand, { op: 'spawn_variation' }>,
 ) {
-  const previous = storyExecutionIndex(before);
-  const { issueStories, businessStories } = storyExecutionIndex(draft);
-  const source = previous.issueStories.find(({ id }) => id === sourceStoryId);
-  const story = issueStories.find(({ id }) => id === storyId);
+  const source = storyExecutionPlan(before, sourceStoryId);
+  const model = isDraft(draft) ? current(draft) : draft;
+  const plan = storyExecutionPlan(model, storyId);
   if (
-    !source ||
-    source.kind === 'breach_branch' ||
-    !story?.steps.length ||
-    story.kind === 'breach_branch' ||
+    !source?.rows.length ||
+    source.source.forkedFrom ||
+    !plan?.rows.length ||
+    plan.source.forkedFrom ||
     before.stories.some(({ id }) => id === storyId)
   )
     fail(
       'operator.rejected',
       '第二例子必须是一条新的可独立演练的故事，不能改写原例。',
     );
-  const stories = new Map(issueStories.map((item) => [item.id, item]));
-  const dependencies = new Set([storyId]);
-  for (const id of dependencies) {
-    const item = stories.get(id);
-    for (const edge of item?.prerequisites ?? [])
-      dependencies.add(edge.storyId);
-    if (item?.forkedFrom) dependencies.add(item.forkedFrom.storyId);
-  }
-  if (dependencies.has(sourceStoryId))
+  if (storyUsers(model, [sourceStoryId]).has(storyId))
     fail('operator.rejected', '第二例子不能把原例当作前置实例或分叉原件。');
 
   const kind = VariationKindSchema.optional().safeParse(variationKind);
   if (!kind.success) fail('operator.rejected', '第二例子变化类型无效。');
   if (kind.data === 'pre_contract') {
-    const context = requireEntity(draft, story.primaryContextRef);
+    const contexts = new Set(plan.rows.map((row) => row.contextRef));
+    const [ref] = contexts;
+    const context =
+      ref && contexts.size === 1 ? requireEntity(draft, ref) : undefined;
     if (
-      context.category !== 'context' ||
+      context?.category !== 'context' ||
       context.kind !== 'pre_contract' ||
-      story.primaryContextRef === source.primaryContextRef
+      source.rows.some((row) => row.contextRef === ref)
     )
       fail('operator.rejected', '签约前的第二例子需要独立的协商渠道。');
   }
 
-  const business = businessStories.find(({ id }) => id === compositionId);
-  const assembly = business?.assembly;
+  const story = draft.stories.find(({ id }) => id === storyId)!;
+  const owner = draft.stories.find(({ id }) => id === compositionId);
+  const assembly = owner?.composition;
   const provides = assembly?.roleBindings?.some(
     ({ providerStoryId }) => providerStoryId === storyId,
   );
   if (
     compositionId !== undefined &&
     (!assembly ||
-      previous.businessStories.some(({ id }) => id === compositionId) ||
+      before.stories.some(({ id }) => id === compositionId) ||
       !(
         assembly.rootStoryRef === storyId ||
         provides ||
@@ -83,20 +79,13 @@ export function spawnVariation(
 
   const tag = `variation:${sourceStoryId}`;
   if (
-    [story, business].some((flow) =>
+    [story, owner].some((flow) =>
       flow?.tags?.some((value) => value.startsWith('variation:')),
     )
   )
     fail('operator.rejected', '同一新故事或旅程只能通过一个变化申请登记。');
-  const catalog = readCatalog(draft);
-  for (const item of [story, business]) {
-    if (!item) continue;
-    const source = catalog.find((s) => s.id === item.id);
-    if (!source)
-      fail('operator.rejected', '不能将生成的步骤组登记为独立变体。');
-    source.tags = [...(source.tags ?? []), tag];
-  }
-  saveCatalog(draft, catalog);
+  story.tags = [...(story.tags ?? []), tag];
+  if (owner) owner.tags = [...(owner.tags ?? []), tag];
   return { createdIds: [storyId] };
 }
 

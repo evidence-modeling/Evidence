@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance';
 import { buildDelivery, buildDeliveryRoutes } from '@evidence/api';
-import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
+import { authoredStories } from '@evidence/model-core';
+import { storyExecutionIndex } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { runNativeSensors } from './nativeSensors.js';

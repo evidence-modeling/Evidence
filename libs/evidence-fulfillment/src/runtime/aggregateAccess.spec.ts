@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
-import { migrateStorySet, storySources } from '@evidence/model-core';
+import {
+  catalogIds,
+  createCatalogModel,
+  storySources,
+} from '@evidence/model-core/testing';
+import { migrateStorySet } from '@evidence/model-core';
 import { createAggregateRuntime, rehearseStory } from '../index.js';
 
 const { publisher, chapter, admin, ops, context } = catalogIds;

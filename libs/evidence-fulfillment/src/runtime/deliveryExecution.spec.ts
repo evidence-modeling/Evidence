@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { migrateStorySet, storySources } from '@evidence/model-core';
+import { migrateStorySet } from '@evidence/model-core';
 import {
+  storySources,
   catalogIds,
   createCapabilityModel,
   createCatalogModel,

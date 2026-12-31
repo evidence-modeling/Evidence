@@ -1,13 +1,11 @@
 import { z } from 'zod';
-import {
-  isGeneratedStoryComposition,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { current, isDraft } from 'immer';
+import { isGeneratedStoryComposition, storyTarget } from '@evidence/model-core';
 import {
   canonicalStepRef,
   DomainIdSchema,
   EntityIdSchema,
-  StoryStepIdSchema,
+  StoryTargetIdSchema,
   type DomainModelDocument,
 } from '@evidence/schema';
 import { readCatalog, saveCatalog } from '../mutations/authoredCatalog.js';
@@ -21,7 +19,7 @@ export const RenameUbiquitousTermInputSchema = z.strictObject({
     z.strictObject({
       kind: z.literal('activity'),
       storyId: DomainIdSchema,
-      stepId: StoryStepIdSchema,
+      stepId: StoryTargetIdSchema,
     }),
   ]),
   previousLabel: nonEmptyText,
@@ -34,7 +32,8 @@ export function renameUbiquitousTerm(
   draft: DomainModelDocument,
   { target, previousLabel, label }: RenameInput,
 ) {
-  const catalog = readCatalog(draft);
+  const model = isDraft(draft) ? current(draft) : draft;
+  const catalog = readCatalog(model);
   const relatedSteps = new Set<string>();
   const relatedStories = new Set<string>();
   let unambiguous = false;
@@ -48,13 +47,10 @@ export function renameUbiquitousTerm(
     );
     renameEntityMutator(draft, { entityId: entity.id, label });
   } else {
-    const step = catalog
-      .find((s) => s.id === target.storyId)
-      ?.scenes.flatMap((s) => s.steps)
-      .find((s) => s.id === target.stepId);
-    if (step?.kind !== 'operation' || step.activity !== previousLabel)
+    const row = storyTarget(model, target.storyId, target.stepId);
+    if (!row || row.step.activity !== previousLabel)
       fail('operator.rejected', '故事动作已被修改，请重新打开后再试。');
-    if (step.activity === label) return;
+    if (row.step.activity === label) return;
   }
   const escaped = previousLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
@@ -65,11 +61,6 @@ export function renameUbiquitousTerm(
   );
   const replace = (text: string) => text.replace(pattern, () => label);
   // Only generated presentations mirror the source title. Custom scene titles are authored prose.
-  const automatic = new Set(
-    storyExecutionIndex(draft)
-      .businessStories.filter((s) => isGeneratedStoryComposition(draft, s))
-      .map((s) => s.id),
-  );
   function renameText(story: (typeof catalog)[number]) {
     const prior = story.title;
     story.title = replace(prior);
@@ -113,7 +104,7 @@ export function renameUbiquitousTerm(
     if (!story.composition) continue;
     if (unambiguous || relatedStories.has(story.composition.rootStoryRef))
       renameText(story);
-    if (automatic.has(story.id))
+    if (isGeneratedStoryComposition(draft, story))
       for (const scene of story.scenes) {
         const step = scene.steps[0];
         if (step?.kind === 'reference')
@@ -127,10 +118,11 @@ export function renameUbiquitousTerm(
   }: {
     storyId: string;
     stepId?: string;
-  }) =>
-    stepId
-      ? relatedSteps.has(canonicalStepRef(storyId, stepId))
-      : relatedStories.has(storyId);
+  }) => {
+    if (!stepId) return relatedStories.has(storyId);
+    const row = storyTarget(model, storyId, stepId);
+    return row && relatedSteps.has(canonicalStepRef(row.storyId, row.stepId));
+  };
   for (const assumption of draft.assumptions ?? []) {
     if (
       !unambiguous &&

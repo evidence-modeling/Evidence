@@ -9,12 +9,12 @@ import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   applyStoryCatalog,
   authoredStories,
-  storyExecutionIndex,
   parseModelSourceFiles,
   serializeDomainModel,
   storyCompositions,
 } from '@evidence/model-core';
 import {
+  storyExecutionIndex,
   createCatalogModel,
   createPaymentSource,
   createPaymentStory,

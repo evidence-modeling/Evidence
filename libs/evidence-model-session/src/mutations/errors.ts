@@ -16,7 +16,6 @@ export type MutationErrorCode =
   | 'operator.unknown'
   | 'transaction.invalidSource'
   | 'flowRename.sourceNotFound'
-  | 'flowRename.generatedSource'
   | 'flowRename.unchanged'
   | 'flowRename.idTaken'
   | 'flowRename.stalePreview'

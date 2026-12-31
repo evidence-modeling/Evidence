@@ -1,18 +1,15 @@
 import { expect, it, vi } from 'vitest';
+import { authoredStories, storyCompositions } from '@evidence/model-core';
 import {
-  authoredStories,
   storyExecutionIndex,
-  storyCompositions,
   storySources,
-} from '@evidence/model-core';
-import type { ChangePlan } from '@evidence/model-core/change-plan';
-import {
   catalogIds,
   createCatalogModel,
   createPaymentSource,
   createProcurementModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
+import type { ChangePlan } from '@evidence/model-core/change-plan';
 import { createEmptyDomainModel, type Story } from '@evidence/schema';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import { prepareCommittedTransaction } from './transactions.js';

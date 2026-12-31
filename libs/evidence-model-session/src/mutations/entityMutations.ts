@@ -1,9 +1,6 @@
+import { current, isDraft } from 'immer';
 import { uniqueId } from './uniqueId.js';
-import {
-  participantAccessRefs,
-  storyExecutionIndex,
-  type StoryExecutionIndex,
-} from '@evidence/model-core';
+import { participantAccessRefs, storyTarget } from '@evidence/model-core';
 import {
   EntityKeySchema,
   isAttributeSourceReference,
@@ -223,10 +220,8 @@ export interface EntityReference {
 export const entityReferences = (
   document: DomainModelDocument,
   entityId: string,
-  execution: Pick<
-    StoryExecutionIndex,
-    'issueStories' | 'readStories' | 'domainStories' | 'businessStories'
-  > = storyExecutionIndex(document),
+  // Resolve occurrence links while all operation targets are still present.
+  original: DomainModelDocument = document,
 ): EntityReference[] => {
   const references: EntityReference[] = [];
   if (document.manifest.entryContextRefs.includes(entityId))
@@ -334,25 +329,6 @@ export const entityReferences = (
       });
     }
   }
-  const { issueStories, readStories, businessStories, domainStories } =
-    execution;
-  for (const read of readStories)
-    if (
-      read.primaryContextRef === entityId ||
-      read.rootEntityRef === entityId ||
-      read.inputs?.some(({ entityRef }) => entityRef === entityId) ||
-      read.steps.some(
-        (s) =>
-          s.actorRef === entityId ||
-          s.targetEntityRef === entityId ||
-          s.deniedActorRefs?.includes(entityId),
-      )
-    )
-      references.push({
-        id: read.id,
-        description: `story '${read.fulfillmentStoryRef ?? read.id}'`,
-        removable: false,
-      });
   for (const assumption of document.assumptions ?? [])
     if (assumption.targetRefs.some((ref) => ref.entityIds?.includes(entityId)))
       references.push({
@@ -360,6 +336,10 @@ export const entityReferences = (
         description: `assumption '${assumption.id}'`,
         removable: false,
       });
+  const model =
+    document.disputes?.length && isDraft(original)
+      ? current(original)
+      : original;
   for (const dispute of document.disputes ?? []) {
     const steps = [
       dispute.fieldTarget?.targetStepRef,
@@ -369,11 +349,7 @@ export const entityReferences = (
       steps.some(
         (ref) =>
           ref &&
-          issueStories
-            .find((s) => s.id === ref.storyId)
-            ?.steps.some(
-              (s) => s.id === ref.stepId && s.workObjectRef === entityId,
-            ),
+          storyTarget(model, ref.storyId, ref.stepId)?.entityRef === entityId,
       )
     )
       references.push({
@@ -382,30 +358,6 @@ export const entityReferences = (
         removable: false,
       });
   }
-  for (const story of businessStories)
-    if (Object.values(story.inputs).includes(entityId))
-      references.push({
-        id: story.id,
-        description: `story '${story.id}' inputs`,
-        removable: false,
-      });
-  for (const story of domainStories)
-    if (
-      story.contextRef === entityId ||
-      story.rootEntityRef === entityId ||
-      story.inputs?.some(({ entityRef }) => entityRef === entityId) ||
-      story.steps.some(
-        (step) =>
-          step.entityRef === entityId ||
-          step.actingRoleRef === entityId ||
-          step.deniedActorRefs?.includes(entityId),
-      )
-    )
-      references.push({
-        id: story.id,
-        description: `story '${story.id}'`,
-        removable: false,
-      });
   for (const rule of document.rules) {
     if (
       rule.contextRef === entityId ||
@@ -425,10 +377,17 @@ export const entityReferences = (
       });
     }
   }
-  for (const story of issueStories) {
+  for (const story of document.stories) {
     if (
-      story.primaryContextRef === entityId ||
-      story.inputs?.some((input) => input.entityRef === entityId)
+      story.contextRef === entityId ||
+      story.rootEntityRef === entityId ||
+      Object.values(story.inputs).includes(entityId) ||
+      story.cast?.some((binding) => binding.roleRef === entityId) ||
+      story.composition?.prerequisiteBindings?.some((binding) =>
+        binding.instanceOverrides?.cast?.some(
+          (actor) => actor.roleRef === entityId,
+        ),
+      )
     )
       references.push({
         id: story.id,
@@ -443,19 +402,26 @@ export const entityReferences = (
           removable: false,
         });
     }
-    for (const step of story.steps) {
-      if (
-        [step.actorRef, step.targetActorRef, step.workObjectRef].includes(
-          entityId,
-        ) ||
-        step.deniedActorRefs?.includes(entityId)
-      )
-        references.push({
-          id: story.id,
-          description: `story step '${story.id}#${step.id}'`,
-          removable: false,
-        });
-    }
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (
+          step.kind === 'reference'
+            ? step.overrides?.cast?.some((actor) => actor.roleRef === entityId)
+            : step.kind === 'operation' &&
+              (step.actorRef === entityId ||
+                step.objectRef === entityId ||
+                step.contextRef === entityId ||
+                step.rootEntityRef === entityId ||
+                ('targetActorRef' in step &&
+                  step.targetActorRef === entityId) ||
+                step.deniedActorRefs?.includes(entityId))
+        )
+          references.push({
+            id: story.id,
+            description: `story step '${story.id}#${step.id}'`,
+            removable: false,
+          });
+      }
   }
   return references;
 };
@@ -471,10 +437,8 @@ export const deleteEntitiesMutator = (
   for (const id of ids) requireEntity(draft, id);
   const survivors = draft.entities.filter((entity) => !ids.has(entity.id));
   const retained = { ...draft, entities: survivors };
-  // Resolve operations before removing their targets from the entity list.
-  const execution = storyExecutionIndex(draft);
   const references = [...ids].flatMap((id) =>
-    entityReferences(retained, id, execution),
+    entityReferences(retained, id, draft),
   );
   const remaining = options.cascade
     ? references.filter((reference) => !reference.removable)

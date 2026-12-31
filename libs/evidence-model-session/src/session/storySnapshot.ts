@@ -1,10 +1,9 @@
 import { current, isDraft } from 'immer';
 import {
-  storyExecutionIndex,
+  assertAuthoredStoryLinks,
   StorySourceProjectionError,
 } from '@evidence/model-core';
 import {
-  assertStoryExecutionLinks,
   DomainModelDocumentSyntaxSchema,
   isDomainModelDocumentShape,
   StoryCatalogSchema,
@@ -84,7 +83,5 @@ export function assertStorySnapshot(
       'transaction.invalidSource',
       '故事格式不兼容。请先将模型迁移到 storyFormat 2。',
     );
-  withCatalogErrors(() =>
-    assertStoryExecutionLinks(storyExecutionIndex(model).sources),
-  );
+  withCatalogErrors(() => assertAuthoredStoryLinks(model));
 }

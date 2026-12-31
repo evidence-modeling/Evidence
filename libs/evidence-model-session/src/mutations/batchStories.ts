@@ -1,4 +1,3 @@
-import { storyExecutionIndex } from '@evidence/model-core';
 import { z } from 'zod';
 import {
   AssumptionSchema,
@@ -56,13 +55,10 @@ export function editStorySources(
   const { upsert = [], remove = [] } = EditStorySourcesInputSchema.parse(input);
   const stories = new Map(draft.stories.map((story) => [story.id, story]));
   const edits = new Set<string>();
-  const generated = new Set(storyExecutionIndex(draft).generated);
   for (const { id } of [...remove, ...upsert]) {
     if (edits.has(id))
       fail('operator.rejected', `同一批次不能多次修改故事「${id}」。`);
     edits.add(id);
-    if (generated.has(id))
-      fail('operator.rejected', `「${id}」是生成的步骤组，请修改原故事。`);
   }
   for (const { id } of remove)
     if (!stories.delete(id)) fail('story.notFound', `找不到故事「${id}」。`);
@@ -92,15 +88,10 @@ export function deleteStories(
     ...options
   }: z.output<typeof DeleteStoriesInputSchema>,
 ) {
-  const { readStories } = storyExecutionIndex(draft);
   const direct = new Set<string>();
   const cascade = new Set<string>();
   for (const id of storyIds) {
-    if (
-      needsCatalogDeletion(draft, id) ||
-      readStories.some((s) => s.id === id && !s.fulfillmentStoryRef)
-    )
-      direct.add(id);
+    if (needsCatalogDeletion(draft, id)) direct.add(id);
     else if (draft.stories.some((s) => s.id === id)) cascade.add(id);
     else
       fail('story.notFound', `Unknown story '${id}'`, [], {
@@ -113,7 +104,9 @@ export function deleteStories(
       remove: [...direct].map((id) => ({ type: 'story', id })),
     });
   const refs = recycleDomainRefs?.map((ref) => entityIdOf(draft, ref));
+  // A preceding cascade may already have removed another selected story.
   for (const id of cascade)
-    deleteStory(draft, id, { ...options, recycleDomainRefs: refs });
+    if (draft.stories.some((story) => story.id === id))
+      deleteStory(draft, id, { ...options, recycleDomainRefs: refs });
   return { createdIds: [] };
 }

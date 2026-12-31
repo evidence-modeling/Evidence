@@ -369,10 +369,14 @@ export function computeFlowHighlight({
       (!localOnly || entity.contextRef === story.primaryContextRef)
     );
   });
-  const fixtures =
-    trace?.journey || trace?.source === 'structural'
-      ? []
-      : resolveStoryFixtures(graph.document, story);
+  // A detached canvas preview has no trace. Once resolved, retain the actual
+  // call's fixtures and status even when earlier visits have been filtered.
+  const fixtures = trace
+    ? trace.fixtures
+    : resolveStoryFixtures(graph.document, story);
+  const statuses = new Map<string, FlowStepTrace['acceptanceStatus']>();
+  for (const step of trace?.steps ?? [])
+    if (step.acceptanceStatus) statuses.set(step.ref, step.acceptanceStatus);
   const findRoute = routeFinder(graph, layout, projection);
   const steps = visibleSteps.map((step, index) => {
     const actorLabel =
@@ -394,7 +398,7 @@ export function computeFlowHighlight({
         actorLabel,
         summary: `${actorLabel} · ${step.activity}《${objectLabel}》`,
         asOf: step.asOf,
-        acceptanceStatus: trace?.steps[step.sequence - 1]?.acceptanceStatus,
+        acceptanceStatus: statuses.get(step.ref),
         role:
           step.origin !== 'local'
             ? 'shared'
@@ -642,12 +646,12 @@ export function computeFlowHighlight({
         kind === 'missing_confirmation' ? [entityId] : [],
       ),
     );
-  const hasAcceptanceStatus = trace?.steps.some(
-    ({ acceptanceStatus }) => acceptanceStatus !== undefined,
-  );
   return {
     ...participants,
-    preconditions: fixtures.map(({ ref, values, workObjectRef }) => {
+    preconditions: fixtures.map((fixture) => {
+      const { ref, values } = fixture;
+      const workObjectRef =
+        'workObjectRef' in fixture ? fixture.workObjectRef : fixture.entityId;
       const detail = [
         values.title,
         values.display_name,
@@ -691,7 +695,7 @@ export function computeFlowHighlight({
           draft:
             structural ||
             (edge.badges.length > 0 &&
-              hasAcceptanceStatus === true &&
+              statuses.size > 0 &&
               edge.badges.every(
                 ({ acceptanceStatus }) => acceptanceStatus !== 'compiled',
               )),

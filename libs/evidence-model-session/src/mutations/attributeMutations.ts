@@ -1,4 +1,5 @@
-import { storyExecutionIndex } from '@evidence/model-core';
+import { current, isDraft } from 'immer';
+import { selectStoryPlans } from '@evidence/model-core';
 import {
   type AttributeAST,
   type DomainModelDocument,
@@ -88,16 +89,49 @@ const requireUnreferencedSource = (
       )
         readers.push(`${entity.id}#${operation.name}`);
   }
-  for (const story of storyExecutionIndex(model).issueStories) {
+  let hasOverrides = false;
+  for (const story of model.stories) {
+    if (
+      story.composition?.prerequisiteBindings?.some(
+        (binding) => binding.instanceOverrides?.steps,
+      )
+    )
+      hasOverrides = true;
     for (const fixture of story.fixtures ?? [])
       if (
         fixture.workObjectRef === entityRef &&
         Object.hasOwn(fixture.values, name)
       )
         readers.push(`${story.id}#${fixture.id}`);
-    for (const step of story.steps)
-      if (step.workObjectRef === entityRef && Object.hasOwn(step.values, name))
-        readers.push(`${story.id}#${step.id}`);
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (step.kind === 'reference' && step.overrides?.steps)
+          hasOverrides = true;
+        if (
+          step.kind === 'operation' &&
+          step.objectRef === entityRef &&
+          'values' in step &&
+          step.values &&
+          Object.hasOwn(step.values, name)
+        )
+          readers.push(`${story.id}#${step.id}`);
+      }
+  }
+  // An optional field can be present only in the sample of one call. In that
+  // case the original operation alone does not identify the affected reader.
+  if (!readers.length && hasOverrides) {
+    const snapshot = isDraft(model) ? current(model) : model;
+    for (const plan of selectStoryPlans(snapshot))
+      for (const row of plan.rows) {
+        const step = row.issue ?? row.step;
+        if (
+          row.entityRef === entityRef &&
+          'values' in step &&
+          step.values &&
+          Object.hasOwn(step.values, name)
+        )
+          readers.push(row.instanceId);
+      }
   }
   if (readers.length > 0)
     fail(

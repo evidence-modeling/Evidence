@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
+import { authoredStories } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  createCapabilityModel,
+  createPaymentSource,
+  createProcurementModel,
+  timestamp,
+} from '@evidence/model-core/testing';
 import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
 import {
@@ -7,12 +14,6 @@ import {
   createProduct,
 } from '@evidence/model-core/planning';
 import { createEmptyDomainModel } from '@evidence/schema';
-import {
-  createCapabilityModel,
-  createPaymentSource,
-  createProcurementModel,
-  timestamp,
-} from '@evidence/model-core/testing';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 
 const findEntity = (session: ModelSession, key: string) =>

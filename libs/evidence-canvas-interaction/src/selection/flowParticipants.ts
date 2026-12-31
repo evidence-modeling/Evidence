@@ -1,6 +1,7 @@
 import {
   collectStepSupportingContext,
   type DomainGraph,
+  type FlowScenarioTrace,
   type ResolvedStoryFixture,
   type ResolvedStoryStep,
   type StepSupportingContext,
@@ -115,7 +116,7 @@ export function collectFlowParticipants(
   graph: DomainGraph,
   layout: DomainGraphLayout,
   steps: readonly ResolvedStoryStep[],
-  fixtures: readonly ResolvedStoryFixture[],
+  fixtures: readonly ResolvedStoryFixture[] | FlowScenarioTrace['fixtures'],
   projection?: CollapsedContextProjection,
   primaryContextRef?: string,
 ) {
@@ -183,9 +184,11 @@ export function collectFlowParticipants(
     list.push(step);
     visits.set(step.workObjectRef, list);
   }
-  const contextRefs = new Set(
-    fixtures.map(({ workObjectRef }) => workObjectRef),
-  );
+  const contextRefs = new Set<string>();
+  for (const fixture of fixtures)
+    contextRefs.add(
+      'workObjectRef' in fixture ? fixture.workObjectRef : fixture.entityId,
+    );
   for (const ref of visits.keys()) {
     for (const rel of graph.outgoing(ref))
       if (

@@ -54,7 +54,7 @@ it('forks a breach story with inherited fixtures and a shared causal prefix', ()
     'payment#request',
     'rejection#confirm',
   ]);
-  expect(steps.map((step) => storyStepRole(kind, step))).toEqual([
+  expect(steps.map((step) => storyStepRole(kind!, step))).toEqual([
     'shared',
     'shared',
     'breach',

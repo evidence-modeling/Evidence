@@ -2,6 +2,7 @@ import { runMutation, type MutationRecipe } from '../testing/runMutation.js';
 import { describe, expect, it } from 'vitest';
 
 import type { DomainModelDocument } from '@evidence/schema';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 
 import {
   addAttributeMutator,
@@ -168,6 +169,54 @@ describe('addAttributeMutator', () => {
 });
 
 describe('removeAttributeMutator', () => {
+  it('protects an optional field used only by one overridden call sample', () => {
+    const model = createRehearsablePaymentModel();
+    const payment = model.stories[0]!;
+    const request = payment.scenes[0]!.steps[1]!;
+    if (request.kind !== 'operation') throw Error('Expected payment request');
+    const target = model.entities.find(({ id }) => id === request.objectRef)!;
+    target.attributes!.push({
+      name: 'memo',
+      label: '备注',
+      meaning: '本次付款说明',
+      valueType: 'string',
+      required: false,
+    });
+    model.stories.push({
+      type: 'story',
+      id: 'replay',
+      title: '复核付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'review',
+          title: '核对',
+          steps: [
+            {
+              id: 'balance',
+              kind: 'reference',
+              storyRef: payment.id,
+              bindings: {},
+              overrides: {
+                steps: { request: { values: { memo: '结清尾款' } } },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(() =>
+      runMutation(model, (draft) =>
+        removeAttributeMutator(draft, target.id, 'memo', { cascade: true }),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'attribute.referenced',
+        details: ['replay/balance#request'],
+      }),
+    );
+  });
+
   it('drops a plain attribute', () => {
     const outcome = runMutation(
       baseDocument(),

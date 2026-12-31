@@ -4,13 +4,10 @@ import {
   createPaymentSource,
   issueScene,
   createProcurementModel,
+  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 
-import {
-  applyStoryCatalog,
-  authoredStories,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { migrateStoryPathParameters } from './storyPathParameters.js';
 
 it('migrates only agreed, lossless captures when a draft step has several possible routes', () => {

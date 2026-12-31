@@ -2,12 +2,9 @@ import {
   createPaymentSource,
   createProcurementModel,
   createRehearsablePaymentModel,
-} from '@evidence/model-core/testing';
-import {
-  authoredStories,
   storyExecutionIndex,
-  upsertStoryComposition,
-} from '@evidence/model-core';
+} from '@evidence/model-core/testing';
+import { authoredStories, upsertStoryComposition } from '@evidence/model-core';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { previewFlowRename } from '../operators/renameFlow.js';

@@ -2,21 +2,21 @@ import { expect, it } from 'vitest';
 import {
   applyStoryCatalog,
   authoredStories,
-  storyExecutionIndex,
-  storySources,
   upsertStoryComposition,
 } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  storySources,
+  createCatalogModel,
+  createProcurementModel,
+  createRehearsablePaymentModel,
+} from '@evidence/model-core/testing';
 import {
   MAX_PLAN_OPERATIONS,
   type ChangePlan,
   type CommandOrigin,
   type PlannedCommand,
 } from '@evidence/model-core/change-plan';
-import {
-  createCatalogModel,
-  createProcurementModel,
-  createRehearsablePaymentModel,
-} from '@evidence/model-core/testing';
 import {
   createEmptyDomainModel,
   isJsonValue,

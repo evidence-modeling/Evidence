@@ -96,6 +96,29 @@ function splitPayments() {
   return { model, split };
 }
 
+it('edits a nested activity through its exact source and rejects an ambiguous shortcut', () => {
+  const { model, split } = splitPayments();
+  const session = createModelSession({ document: model });
+  const step = model.stories[0]!.scenes[0]!.steps[2]!;
+  if (step.kind !== 'operation') throw Error('Expected confirmation operation');
+  const activity = (stepId: string) => ({
+    op: 'rename_ubiquitous_term' as const,
+    target: { kind: 'activity' as const, storyId: split.id, stepId },
+    previousLabel: step.activity,
+    label: '登记付款确认',
+  });
+  expect(applyHostPlan(session, activity('confirm')).status).toBe('invalid');
+  expect(applyHostPlan(session, activity('balance.inner#confirm')).status).toBe(
+    'applied',
+  );
+  const saved = session.getDocument();
+  expect(saved.stories[0]!.scenes[0]!.steps[2]).toMatchObject({
+    id: 'confirm',
+    activity: '登记付款确认',
+  });
+  expect(saved.stories).toContainEqual(split);
+});
+
 it('reopens only the accepted proof whose nested occurrence changed', () => {
   const { model, split } = splitPayments();
   const session = createModelSession({ document: model });

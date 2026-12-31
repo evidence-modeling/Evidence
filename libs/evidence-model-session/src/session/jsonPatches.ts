@@ -1,13 +1,6 @@
-import { storyExecutionIndex } from '@evidence/model-core';
 import { JsonPatchSchema, type JsonPatchOperation } from './jsonPatchSchema.js';
 import { assertStorySnapshot } from './storySnapshot.js';
-import {
-  enablePatches,
-  original,
-  produce,
-  type Draft,
-  type Patch,
-} from 'immer';
+import { enablePatches, produce, type Draft, type Patch } from 'immer';
 import jsonPatch from 'fast-json-patch';
 import {
   escapeJsonPointerSegment,
@@ -102,13 +95,6 @@ const applyJsonPatchMutator = (
     }
   }
   assertStorySnapshot(next, 'patch');
-  // Replaying an edit may retire helpers, but cannot promote them to originals.
-  const generated = storyExecutionIndex(original(draft)!).generated;
-  if (generated.length) {
-    const reserved = new Set(generated);
-    if (next.stories.some((story) => reserved.has(story.id)))
-      throw new Error('不能将生成的步骤组作为原故事回放。');
-  }
   // Root add/replace/copy/move may replace the RFC document, even after earlier
   // writes. Reconcile it into the draft instead of returning a replacement from
   // an already-mutated Immer recipe.

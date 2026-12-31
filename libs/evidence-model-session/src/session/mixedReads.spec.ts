@@ -4,12 +4,12 @@ import {
   createPaymentSource,
   issueScene,
   createProcurementModel,
+  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 import type { Assumption, DomainJourneyAST } from '@evidence/schema';
 import {
   applyStoryCatalog,
   authoredStories,
-  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import { FlowRenameRequestSchema } from '../operators/inputSchemas.js';

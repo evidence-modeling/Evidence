@@ -5,7 +5,7 @@ import {
 } from '@evidence/acceptance';
 import {
   digestOf,
-  storyExecutionIndex,
+  selectStoryPlans,
   type DomainGraph,
   type ApiCoverageSummary,
   type SensorIssue,
@@ -77,13 +77,9 @@ export const checkNativeApiSensor = async ({
   );
   const covered = new Set(candidateRoutes.map(({ route }) => route.entityRef));
   // Roles and participants are not automatically public CRUD resources.
-  const { issueStories, readStories } = storyExecutionIndex(index.document);
-  const active = new Set([
-    ...issueStories.flatMap((s) =>
-      [...(s.fixtures ?? []), ...s.steps].map((t) => t.workObjectRef),
-    ),
-    ...readStories.flatMap((s) => s.steps.map((t) => t.targetEntityRef)),
-  ]);
+  const active = new Set<string>();
+  for (const plan of selectStoryPlans(index.document, { rootsOnly: true }))
+    for (const row of plan.rows) active.add(row.entityRef);
   const expected = currentDocument.entities
     .filter(isEvidenceEntity)
     .filter((e) => active.has(e.id));

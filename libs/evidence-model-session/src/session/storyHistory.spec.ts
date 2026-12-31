@@ -1,13 +1,10 @@
+import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
-  applyStoryCatalog,
-  authoredStories,
   storyExecutionIndex,
-} from '@evidence/model-core';
-import type { Story, StoryStepAST } from '@evidence/schema';
-import {
   createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
+import type { Story, StoryStepAST } from '@evidence/schema';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import type { OperatorCommand } from '../operators/registry.js';
 import { applyModelPatches } from './jsonPatches.js';

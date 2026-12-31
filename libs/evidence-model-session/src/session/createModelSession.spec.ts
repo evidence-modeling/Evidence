@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
+import { authoredStories } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  createPaymentSource,
+  createPaymentStory,
+  createProcurementModel,
+} from '@evidence/model-core/testing';
 import {
   createModelSession,
   primaryNodeIdOf,
@@ -7,11 +13,6 @@ import {
   type ModelSession,
   type ModelSessionEvent,
 } from '../index.js';
-import {
-  createPaymentSource,
-  createPaymentStory,
-  createProcurementModel,
-} from '@evidence/model-core/testing';
 
 const session = (historyLimit?: number) =>
   createModelSession({ document: createProcurementModel(), historyLimit });

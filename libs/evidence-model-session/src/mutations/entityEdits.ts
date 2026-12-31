@@ -1,12 +1,11 @@
 import {
   isContractContext,
+  tryResolveOperationSemantics,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
 import {
   isDomainParticipant,
-  isStoryWorkObject,
-  storyExecutionIndex,
   participantAccessRefs,
 } from '@evidence/model-core';
 import { assertEntityPlacement, fail } from './guards.js';
@@ -67,7 +66,7 @@ export function assertEntityEdits(
     if (affected.has(edge.sourceRef) || affected.has(edge.targetRef))
       assertRelationshipValid(preview, edge);
   }
-  for (const story of storyExecutionIndex(document).issueStories) {
+  for (const story of document.stories) {
     for (const fixture of story.fixtures ?? []) {
       const ref = fixture.workObjectRef;
       if (
@@ -79,13 +78,16 @@ export function assertEntityEdits(
           `entity '${ref}' must remain a participant owned by a Domain Context for story fixture '${story.id}#${fixture.id}'.`,
         );
     }
-    for (const step of story.steps) {
-      const ref = step.workObjectRef;
-      if (affected.has(ref) && !isStoryWorkObject(entityMap.get(ref)))
-        fail(
-          'entity.referenced',
-          `entity '${ref}' must remain a valid work object for story step '${story.id}#${step.id}'.`,
-        );
-    }
+    for (const scene of story.scenes)
+      for (const step of scene.steps) {
+        if (step.kind !== 'operation' || !affected.has(step.objectRef))
+          continue;
+        const target = entityMap.get(step.objectRef);
+        if (!target || !tryResolveOperationSemantics(target, step.operation))
+          fail(
+            'entity.referenced',
+            `entity '${step.objectRef}' must remain a valid work object for story step '${story.id}#${step.id}'.`,
+          );
+      }
   }
 }

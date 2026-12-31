@@ -3,25 +3,16 @@ import {
   deleteStoryWithCascadeMutator,
   type StoryDeleteOptions,
 } from './storyCascadeGc.js';
-import {
-  assertValidDomainModel,
-  storyExecutionIndex,
-} from '@evidence/model-core';
+import { assertValidDomainModel } from '@evidence/model-core';
 import { saveCatalog } from './authoredCatalog.js';
-import {
-  type Story,
-  type DomainModelDocument,
-  type DomainStoryAST,
-  type StoryForkAnchor,
+import type {
+  Story,
+  DomainModelDocument,
+  StoryForkAnchor,
 } from '@evidence/schema';
 
-export function requireStory(
-  model: DomainModelDocument,
-  id: string,
-): DomainStoryAST {
-  const story = storyExecutionIndex(model).issueStories.find(
-    (item) => item.id === id,
-  );
+export function requireStory(model: DomainModelDocument, id: string): Story {
+  const story = model.stories.find((item) => item.id === id);
   if (!story)
     fail('story.notFound', `Unknown story '${id}'`, [], {
       kind: 'story',

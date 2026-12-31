@@ -12,7 +12,7 @@ import {
   buildSensorReport,
   finalizeSensorReport,
   modelCheckOf,
-  storyExecutionIndex,
+  selectStoryPlans,
   type KeyDataAuditReport,
 } from '@evidence/model-core';
 import type { SensorOutcome } from '../sensorsEngine.js';
@@ -86,9 +86,6 @@ export const runNativeSensors = async (
   let report = baseReport;
   let storyRehearsals: typeof report.storyRehearsals;
   try {
-    const { issueStories, domainStories, readStories } = storyExecutionIndex(
-      sources.model,
-    );
     issues.push(
       ...runNativeNegativeCoverage(sources.model),
       ...runNativeStoryComplexity(sources.model),
@@ -96,7 +93,7 @@ export const runNativeSensors = async (
     );
     const { delivery, acceptance } = configForModelDirectory(input.modelRoot);
     let includeExample: Parameters<typeof buildDelivery>[2] = () => false;
-    if (issueStories.length || domainStories.length || readStories.length) {
+    if (selectStoryPlans(sources.model).some((plan) => !plan.narrativeOnly)) {
       const snapshot = buildDelivery(sources.model, delivery, () => false);
       const projection = projectAcceptanceTests(
         sources.model,

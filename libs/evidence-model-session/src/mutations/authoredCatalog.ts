@@ -2,7 +2,6 @@ import { current, isDraft } from 'immer';
 import {
   applyStoryCatalog,
   isGeneratedStoryComposition,
-  storyExecutionIndex,
   authoredStories,
 } from '@evidence/model-core';
 import { type DomainModelDocument, type Story } from '@evidence/schema';
@@ -19,25 +18,29 @@ export function saveCatalog(document: DomainModelDocument, stories: Story[]) {
   withCatalogErrors(() => applyStoryCatalog(document, stories));
 }
 
-/** IR recycling cannot remove a generated instance independently or rewrite
- * a source whose callers survive only in the unflattened layout. */
+/** Calls and custom presentations must be edited together with their owners.
+ * Only an automatic composition can be pruned by the cascade. */
 export function needsCatalogDeletion(
   document: DomainModelDocument,
   id: string,
 ) {
-  const { businessStories, generated } = storyExecutionIndex(document);
-  if (businessStories.some((s) => s.id === id) || generated.includes(id))
+  const source = document.stories.find((story) => story.id === id);
+  if (!source) return false;
+  if (
+    source.composition ||
+    !source.scenes.some((scene) =>
+      scene.steps.some(
+        (step) => step.kind === 'operation' && step.operation.action !== 'read',
+      ),
+    )
+  )
     return true;
-  return document.stories.some((s) => {
-    if (
-      !s.scenes.some((scene) =>
+  return document.stories.some(
+    (story) =>
+      story.scenes.some((scene) =>
         scene.steps.some(
           (step) => step.kind === 'reference' && step.storyRef === id,
         ),
-      )
-    )
-      return false;
-    const owner = s.composition && businessStories.find((b) => b.id === s.id);
-    return !owner || !isGeneratedStoryComposition(document, owner);
-  });
+      ) && !isGeneratedStoryComposition(document, story),
+  );
 }

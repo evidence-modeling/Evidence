@@ -5,8 +5,11 @@ import {
   type Story,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { applyStoryCatalog, storyExecutionIndex } from '@evidence/model-core';
-import { createProcurementModel } from '@evidence/model-core/testing';
+import { applyStoryCatalog } from '@evidence/model-core';
+import {
+  storyExecutionIndex,
+  createProcurementModel,
+} from '@evidence/model-core/testing';
 import { compileSource, type CompileScope } from './index.js';
 
 const empty = createEmptyDomainModel();

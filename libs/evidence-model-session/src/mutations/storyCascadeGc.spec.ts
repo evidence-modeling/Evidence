@@ -1,6 +1,8 @@
 import {
   createProcurementModel,
   createPaymentStory,
+  createPaymentSource,
+  storyExecutionIndex,
 } from '@evidence/model-core/testing';
 import {
   analyzeStoryDeleteImpact,
@@ -11,9 +13,47 @@ import {
   assertValidDomainModel,
   migrateExecutionStories,
   authoredStories,
-  storyExecutionIndex,
   upsertStoryComposition,
 } from '@evidence/model-core';
+
+it('recycles only the evidence owned by local inline operations, not by called stories', () => {
+  const model = createProcurementModel();
+  const payment = createPaymentSource();
+  const [sign, request, confirmation] = payment.scenes[0]!.steps;
+  if (confirmation?.kind !== 'operation' || !('basedOn' in confirmation))
+    throw Error('Expected confirmation operation');
+  const original = {
+    ...payment,
+    scenes: [{ ...payment.scenes[0]!, steps: [sign!, request!] }],
+  };
+  model.stories.push(original, {
+    type: 'story',
+    id: 'settlement',
+    title: '结清',
+    inputs: {},
+    scenes: [
+      {
+        id: 'pay',
+        title: '付款',
+        steps: [
+          { kind: 'reference', storyRef: payment.id, id: 'open', bindings: {} },
+          { ...confirmation, basedOn: ['open#request'] },
+        ],
+      },
+    ],
+  });
+  assertValidDomainModel(model);
+  const impact = analyzeStoryDeleteImpact(model, 'settlement');
+  expect(impact.removedIds).toEqual(['settlement']);
+  expect(impact.entityIds).toContain(confirmation.objectRef);
+  expect(impact.validationError).toBeUndefined();
+  deleteStoryWithCascadeMutator(model, 'settlement', { cascade: true });
+  expect(model.stories).toEqual([original]);
+  expect(
+    model.entities.some((entity) => entity.id === confirmation.objectRef),
+  ).toBe(false);
+  assertValidDomainModel(model);
+});
 
 it('previews dependent reads without mutating and requires consent for authored dependencies', () => {
   const model = createProcurementModel();

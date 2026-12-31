@@ -5,6 +5,59 @@ import {
 } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
 import { runNativeStoryComplexity } from './nativeStoryComplexity.js';
+import { runNativeAssumptionGate } from './nativeAssumptionGate.js';
+
+it('scopes a pending assumption to the selected call, never an ambiguous short name', () => {
+  const model = createProcurementModel();
+  const source = createPaymentSource();
+  model.stories = [
+    source,
+    {
+      type: 'story',
+      id: 'installments',
+      title: '分期付款',
+      inputs: {},
+      scenes: [
+        {
+          id: 'payments',
+          title: '付款',
+          steps: ['deposit', 'balance'].map((id) => ({
+            id,
+            kind: 'reference',
+            storyRef: source.id,
+            bindings: {},
+          })),
+        },
+      ],
+    },
+  ];
+  const link = { storyId: 'installments', stepId: 'balance#confirm' };
+  model.assumptions = [
+    {
+      type: 'assumption',
+      id: 'payment-window',
+      category: 'deadline_and_breach',
+      impact: 'medium',
+      status: 'ai_assumed',
+      summary: '尾款时限',
+      rationale: '合同未约定。',
+      currentChoice: '一小时',
+      alternatives: [
+        { id: 'day', label: '一天', businessEffect: '延后违约判断。' },
+      ],
+      targetRefs: [link],
+    },
+  ];
+  const scope = [source.contextRef!];
+  expect(runNativeAssumptionGate(model, scope)).toMatchObject([
+    { code: 'ASSUMPTION_UNRESOLVED', contextRef: source.contextRef },
+  ]);
+  link.stepId = 'confirm';
+  expect(runNativeAssumptionGate(model, scope)).toEqual([]);
+  expect(runNativeAssumptionGate(model)).toMatchObject([
+    { code: 'ASSUMPTION_UNRESOLVED', contextRef: undefined },
+  ]);
+});
 
 it('reports repeated segments without imposing a length limit', () => {
   const model = createProcurementModel();

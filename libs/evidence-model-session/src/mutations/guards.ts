@@ -13,10 +13,7 @@ import {
   type StoryStepAST,
 } from '@evidence/schema';
 import type { ToolFailureTarget } from '../toolRecovery.js';
-import {
-  storyExecutionIndex,
-  entityPlacementIssues,
-} from '@evidence/model-core';
+import { entityPlacementIssues } from '@evidence/model-core';
 
 import {
   ModelMutationError,
@@ -101,8 +98,6 @@ export const modelIds = (document: DomainModelDocument): Set<string> => {
     document.disputes ?? [],
   ])
     for (const { id } of items) ids.add(id);
-  if (document.stories.length)
-    for (const id of storyExecutionIndex(document).generated) ids.add(id);
   return ids;
 };
 

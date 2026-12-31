@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { authoredStories, storyExecutionIndex } from '@evidence/model-core';
+import {
+  authoredStories,
+  selectStoryPlans,
+  storyExecutionPlan,
+  storyTarget,
+} from '@evidence/model-core';
 import type {
   ChangePlan,
   PlannedCommand,
@@ -7,6 +12,7 @@ import type {
 import {
   catalogIds,
   createCatalogModel,
+  createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import { createEmptyDomainModel, type Story } from '@evidence/schema';
@@ -106,23 +112,20 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   expect(new Set(transaction?.createdIds)).toEqual(
     new Set(['caller', 'notice', 'register']),
   );
-  const generated = storyExecutionIndex(before).generated[0]!;
+  const availableId = 'register.inline-draft';
   expect(authoredStories(before)).toContainEqual(mixed);
   expect(analyzeStoryDeleteImpact(before, narrative.id).hardBlockers).toEqual(
     expect.arrayContaining([mixed.id, caller.id]),
   );
-  expect(() =>
-    applyModelPatches(before, [
-      {
-        op: 'replace',
-        path: '/stories',
-        value: [{ ...narrative, id: generated }],
-      },
-    ]),
-  ).toThrow(/步骤组/);
-  expect(authoredStories(before)).not.toContainEqual(
-    expect.objectContaining({ id: generated }),
-  );
+  const independent = { ...narrative, id: availableId };
+  const patched = applyModelPatches(before, [
+    { op: 'add', path: '/stories/-', value: independent },
+  ]);
+  expect(patched.stories).toContainEqual(independent);
+  expect(before.stories).not.toContainEqual(independent);
+  expect(storyExecutionPlan(patched, caller.id)?.rows).toMatchObject([
+    { storyId: mixed.id, stepId: 'draft', alias: 'first-call.draft#draft' },
+  ]);
   const edited = structuredClone(narrative);
   edited.scenes[0]!.steps = [
     { kind: 'narrative', id: 'message', text: '确认收到加急通知。' },
@@ -135,10 +138,10 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   prepared.publish('edit-original', '更正通知');
   const after = session.getDocument();
   expect(authoredStories(after)).toContainEqual(caller);
-  expect(
-    storyExecutionIndex(after).businessStories.find((s) => s.id === caller.id)
-      ?.scenes[0],
-  ).toMatchObject({ kind: 'narrative', text: '确认收到加急通知。' });
+  expect(storyExecutionPlan(after, caller.id)?.timeline[0]).toMatchObject({
+    storyId: narrative.id,
+    text: '确认收到加急通知。',
+  });
   expect(session.getCheckpoints()[0]).toMatchObject({
     storyFormat: 2,
     changes: {
@@ -171,7 +174,7 @@ it('saves nested calls in one batch, recompiles callers from the edited original
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
-  for (const id of [generated, mixed.id, narrative.id]) {
+  for (const id of [availableId, mixed.id, narrative.id]) {
     expect(
       session.applyPlan(
         plan(session, { op: 'remove', kind: 'story', ref: id }),
@@ -192,7 +195,7 @@ it('saves nested calls in one batch, recompiles callers from the edited original
     },
   });
   expect(authoredStories(pruned).map((s) => s.id)).toEqual(['publish']);
-  expect(storyExecutionIndex(pruned).generated).toEqual([]);
+  expect(storyExecutionPlan(pruned, caller.id)).toBeUndefined();
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
   const { document: deleted } = session.dispatch({
@@ -239,7 +242,7 @@ it('replays authored edits but rejects detached execution data or dropping origi
   const edited = applyModelPatches(document, [
     { op: 'replace', path: '/stories/0/title', value: '付款修订' },
   ]);
-  expect(storyExecutionIndex(edited).issueStories[0].title).toBe('付款修订');
+  expect(edited.stories[0]!.title).toBe('付款修订');
   expect(() =>
     applyModelPatches(document, [
       { op: 'add', path: '/readStories', value: [] },
@@ -295,6 +298,109 @@ it('renames a referenced original without renaming its call alias or losing inli
   expect(session.getDocument()).toBe(before);
 });
 
+it('renames only the root of an instance link to the second of two identical calls', () => {
+  const document = createRehearsablePaymentModel();
+  const payment = document.stories[0]!;
+  const replay: Story = {
+    ...caller,
+    scenes: [
+      {
+        id: 'review',
+        title: '复核',
+        steps: ['first', 'caller'].map((id) => ({
+          kind: 'reference',
+          id,
+          storyRef: payment.id,
+          bindings: {},
+        })),
+      },
+    ],
+  };
+  document.stories.push(replay);
+  document.assumptions = [
+    {
+      type: 'assumption',
+      id: 'payment-window',
+      category: 'deadline_and_breach',
+      impact: 'medium',
+      status: 'ai_assumed',
+      summary: '付款时限',
+      rationale: '第二笔尚未确认时限。',
+      currentChoice: '一小时',
+      alternatives: [
+        { id: 'day', label: '一天', businessEffect: '延后违约判断。' },
+      ],
+      targetRefs: [{ storyId: replay.id, stepId: 'caller/caller#request' }],
+    },
+  ];
+  const session = createModelSession({ document });
+  const { rename, previewRevision } = previewFlowRename(document, {
+    mode: 'id',
+    source: { kind: 'story', id: replay.id },
+    newId: 'review-payments',
+  });
+  const { document: changed } = session.dispatch({
+    operator: 'rename_flow',
+    input: { rename, previewRevision },
+  });
+  const link = changed.assumptions![0]!.targetRefs[0]!;
+  expect(link).toEqual({
+    storyId: 'review-payments',
+    stepId: 'review-payments/caller#request',
+  });
+  expect(storyTarget(changed, link.storyId, link.stepId!)?.ref).toBe(
+    'caller#request',
+  );
+  expect(storyTarget(changed, link.storyId, 'request')).toBeUndefined();
+});
+
+it('migrates the caller namespace of a delegated receipt without changing the slot alias', () => {
+  const { model } = createFinanceReplayFixture('shared');
+  const slot = model.entities.find(
+    (entity) => entity.key === 'role.finance-handoff',
+  );
+  if (slot?.category !== 'role') throw Error('Expected finance slot');
+  const contextRef = 'ed0e2b27-1c87-45c4-b5ac-d01bad8af333';
+  model.entities.push({
+    type: 'entity',
+    category: 'context',
+    kind: 'pre_contract',
+    id: contextRef,
+    key: 'context.billing',
+    name: 'Billing',
+    label: '结算',
+  });
+  slot.contextRef = contextRef;
+  model.stories.find((story) => story.id === 'caller')!.contextRef = contextRef;
+  const stepId = 'caller/@accounting-call/finance#return';
+  model.assumptions = [
+    {
+      type: 'assumption',
+      id: 'handoff-rule',
+      category: 'evidence_sufficiency',
+      impact: 'medium',
+      status: 'ai_assumed',
+      summary: '凭证交接',
+      rationale: '接收方待确认。',
+      currentChoice: '财务',
+      alternatives: [
+        { id: 'owner', label: '主管', businessEffect: '交由主管核对。' },
+      ],
+      targetRefs: [{ storyId: 'accounting', stepId }],
+    },
+  ];
+  const { changes } = previewFlowRename(model, {
+    mode: 'id',
+    source: { kind: 'story', id: 'caller' },
+    newId: 'billing',
+  });
+  expect(changes).toContainEqual({
+    path: '/assumptions/0/targetRefs/0/stepId',
+    before: stepId,
+    after: 'billing/@accounting-call/finance#return',
+  });
+});
+
 it('tracks an authored-only scene edit and keeps each overridden call local when changing the original operation', () => {
   const document = createRehearsablePaymentModel();
   const [story] = authoredStories(document);
@@ -341,7 +447,7 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
   });
   expect(authoredStories(after)).toContainEqual(replay);
   expect(
-    storyExecutionIndex(after).issueStories.map((s) => s.steps[0]!.activity),
+    selectStoryPlans(after).map((plan) => plan.rows[0]!.step.activity),
   ).toEqual([step.activity, step.activity]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(before);
@@ -367,7 +473,7 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
   session.applyCommittedTransaction(external.transaction);
   const patched = session.getDocument();
   expect(
-    storyExecutionIndex(patched).issueStories.map((s) => s.steps[0]!.activity),
+    selectStoryPlans(patched).map((plan) => plan.rows[0]!.step.activity),
   ).toEqual(['签约复核', '签约复核']);
   expect(authoredStories(patched)).toEqual(
     expect.arrayContaining([original, replay]),

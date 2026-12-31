@@ -1,21 +1,33 @@
 import {
-  storyExecutionIndex,
-  storyLineageSteps,
+  selectStoryPlans,
+  type StoryExecutionRow,
   type SensorIssue,
 } from '@evidence/model-core';
-import type { DomainModelDocument, StoryStepAST } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 
-const signature = ({ workObjectRef, actorRef }: StoryStepAST) =>
-  `${workObjectRef}/${actorRef}`;
-const pairs = (steps: readonly StoryStepAST[]) =>
+const signature = ({ entityRef, actorRef }: StoryExecutionRow) =>
+  `${entityRef}/${actorRef}`;
+const pairs = (steps: readonly StoryExecutionRow[]) =>
   steps.slice(1).map((step, i) => `${signature(steps[i]!)}>${signature(step)}`);
 
 export function runNativeStoryComplexity(
   model: DomainModelDocument,
 ): SensorIssue[] {
-  const { issueStories } = storyExecutionIndex(model);
-  const stories = new Map(issueStories.map((story) => [story.id, story]));
-  return issueStories.flatMap((story) => {
+  return selectStoryPlans(model).flatMap(({ source: story, rows }) => {
+    const local: StoryExecutionRow[] = [];
+    const prior = new Map<string, StoryExecutionRow[]>();
+    for (const row of rows) {
+      if (!('workObjectRef' in row.step || row.step.operation === 'issue'))
+        continue;
+      if (row.storyId === story.id) local.push(row);
+      else if (story.forkedFrom) {
+        const key = row.ref.split('#', 1)[0]!;
+        const group = prior.get(key);
+        if (group) group.push(row);
+        else prior.set(key, [row]);
+      }
+    }
+    if (!local.length) return [];
     const issues: SensorIssue[] = [];
     const add = (
       code: string,
@@ -31,11 +43,14 @@ export function runNativeStoryComplexity(
         title,
         message,
         suggestion,
-        contextRef: story.primaryContextRef,
+        contextRef:
+          story.contextRef ??
+          (local.every((row) => row.contextRef === local[0]!.contextRef)
+            ? local[0]!.contextRef
+            : undefined),
       });
-    const local = [...story.steps].sort((a, b) => a.sequence - b.sequence);
     const localPairs = pairs(local);
-    if (story.kind === 'primary') {
+    if (!story.forkedFrom) {
       const firstOccurrence = new Map<string, number>();
       const repeated = localPairs.some((pair, i) => {
         const first = firstOccurrence.get(pair);
@@ -50,42 +65,33 @@ export function runNativeStoryComplexity(
           '确认是否是同一上下文内真实的多轮履约；只有确实重复建模时才提取可复用事实。',
         );
     } else {
-      try {
-        const prior = new Map<string, StoryStepAST[]>();
-        for (const { origin, ref, step } of storyLineageSteps(
-          stories,
-          story.id,
-        )) {
-          if (origin === 'local') continue;
-          const key = ref.split('#', 1)[0]!;
-          const group = prior.get(key) ?? [];
-          group.push(step);
-          prior.set(key, group);
+      const priorPairs = new Set<string>();
+      const priorIds = new Set<string>();
+      for (const group of prior.values()) {
+        for (const pair of pairs(group)) priorPairs.add(pair);
+        for (const row of group) {
+          const step = row.issue ?? row.step;
+          if ('values' in step && typeof step.values?.id === 'string')
+            priorIds.add(step.values.id);
         }
-        const priorPairs = new Set([...prior.values()].flatMap(pairs));
-        const priorIds = new Set(
-          [...prior.values()].flatMap((steps) =>
-            steps
-              .map(({ values }) => values.id)
-              .filter((id) => typeof id === 'string'),
-          ),
-        );
-        if (
-          localPairs.some((pair) => priorPairs.has(pair)) ||
-          local.some(
-            ({ values }) =>
-              typeof values.id === 'string' && priorIds.has(values.id),
-          )
-        )
-          add(
-            'STORY_BRANCH_REPLAYS_PREFIX',
-            `「${story.title}」重演前置步骤`,
-            '分支包含已有的前置凭证或重复的步骤段。',
-            '保留异常触发后的动作，通过 forkedFrom 和 prerequisites 引用既有凭证。',
-          );
-      } catch {
-        // Static validation reports broken dependencies and cycles.
       }
+      if (
+        localPairs.some((pair) => priorPairs.has(pair)) ||
+        local.some((row) => {
+          const step = row.issue ?? row.step;
+          return (
+            'values' in step &&
+            typeof step.values?.id === 'string' &&
+            priorIds.has(step.values.id)
+          );
+        })
+      )
+        add(
+          'STORY_BRANCH_REPLAYS_PREFIX',
+          `「${story.title}」重演前置步骤`,
+          '分支包含已有的前置凭证或重复的步骤段。',
+          '保留异常触发后的动作，通过 forkedFrom 和 prerequisites 引用既有凭证。',
+        );
     }
     return issues;
   });

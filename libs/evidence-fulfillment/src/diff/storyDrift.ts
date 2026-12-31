@@ -4,7 +4,8 @@ import {
   type DomainStoryAST,
 } from '@evidence/schema';
 import {
-  storyExecutionIndex,
+  issuanceFacts,
+  selectStoryPlans,
   storyLineageFixtures,
   strictValidateDomainModel,
   storyIssueLocation,
@@ -87,7 +88,6 @@ function storyDiagnostics(model: DomainModelDocument) {
 
 function scanRemovedReferences(
   model: DomainModelDocument,
-  issueStories: readonly DomainStoryAST[],
   diff: ModelDiff,
   report: Report,
 ) {
@@ -114,30 +114,21 @@ function scanRemovedReferences(
     removedReferences.set(base.sourceRef, targets);
   }
   if (!removedReferences.size) return;
-  const facts = new Map(
-    issueStories.flatMap((story) =>
-      [...story.steps, ...(story.fixtures ?? [])].map(
-        (fact) =>
-          [canonicalStepRef(story.id, fact.id), fact.workObjectRef] as const,
-      ),
-    ),
-  );
-  for (const story of issueStories) {
-    for (const step of story.steps) {
-      const removed = removedReferences.get(step.workObjectRef);
+  for (const plan of selectStoryPlans(model)) {
+    if (!plan.rows.some((row) => removedReferences.has(row.entityRef)))
+      continue;
+    const facts = new Map(plan.rows.map((row) => [row.ref, row.entityRef]));
+    for (const fixture of (plan.graph ?? plan.program()).fixtures)
+      facts.set(fixture.ref, fixture.workObjectRef);
+    for (const row of plan.rows) {
+      const removed = removedReferences.get(row.entityRef);
       if (!removed) continue;
-      const sources = new Set([
-        ...(step.basedOn ?? []),
-        ...Object.values(step.pathParameters ?? {}).map(
-          ({ stepRef }) => stepRef,
-        ),
-      ]);
-      for (const ref of sources) {
-        const source = facts.get(canonicalStepRef(story.id, ref));
+      for (const ref of row.dependencies) {
+        const source = facts.get(ref);
         if (source && removed.has(source))
           report(
-            story,
-            step.id,
+            plan.source,
+            row.storyId === plan.storyId ? row.stepId : row.alias,
             'rule_or_schema_invalid',
             `通向前置事实 ${ref} 的模型引用已删除，请核对步骤依赖与旁白。`,
           );
@@ -263,7 +254,7 @@ export function detectStoryDrift(
     const issues = storyDiagnostics(model);
     let issueStories: DomainStoryAST[];
     try {
-      issueStories = storyExecutionIndex(model).issueStories;
+      issueStories = issuanceFacts(model);
     } catch (error) {
       // A dangling authored target has a source diagnostic but no executable lineage.
       if (!(error instanceof Error) || !issues.length) throw error;
@@ -272,7 +263,7 @@ export function detectStoryDrift(
     return {
       issueStories,
       issues: checkRules
-        ? [...issues, ...derivationDiagnostics(model, issueStories)]
+        ? [...issues, ...derivationDiagnostics(model)]
         : issues,
     };
   };
@@ -286,7 +277,7 @@ export function detectStoryDrift(
   }
   if (issueStories) {
     scanChangedAnchors(after, issueStories, before, report);
-    scanRemovedReferences(after, issueStories, changes, report);
+    scanRemovedReferences(after, changes, report);
   }
   return [...groups.values()]
     .map(({ item, summaries }) => ({

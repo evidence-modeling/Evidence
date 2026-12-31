@@ -3,6 +3,7 @@ import {
   createPaymentSource,
   issueScene,
   createProcurementModel,
+  createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import { diffDomainModels } from '@evidence/model-core';
 
@@ -212,6 +213,54 @@ describe('detectStoryDrift', () => {
     ]);
     sign.expect = { '$.total_minor_units': 100 };
     expect(detectStoryDrift(before, after)).toEqual([]);
+  });
+
+  it('reports a derivation change only for the call whose sample changed the outcome', () => {
+    const before = createRehearsablePaymentModel();
+    const payment = before.stories[0]!;
+    const sign = issueScene(payment).steps[0]!;
+    sign.expect = { '$.total_minor_units': 200 };
+    payment.scenes[0]!.steps = [sign];
+    before.rules.find((rule) => rule.kind === 'derivation')!.expression = '200';
+    before.stories.push({
+      type: 'story',
+      id: 'split',
+      title: '分期',
+      inputs: {},
+      scenes: [
+        {
+          id: 'main',
+          title: '采购',
+          steps: [
+            {
+              kind: 'reference',
+              id: 'deposit',
+              storyRef: payment.id,
+              bindings: {},
+            },
+            {
+              kind: 'reference',
+              id: 'balance',
+              storyRef: payment.id,
+              bindings: {},
+              overrides: {
+                steps: { sign: { values: { quantity: 5, id: 'contract-18' } } },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const after = structuredClone(before);
+    after.rules.find((rule) => rule.kind === 'derivation')!.expression =
+      'contract.quantity * 100';
+    expect(detectStoryDrift(before, after)).toMatchObject([
+      {
+        storyId: 'split',
+        stepId: 'balance#sign',
+        summary: expect.stringContaining('total_minor_units'),
+      },
+    ]);
   });
 
   it.each(['basedOn', 'pathParameters', 'both'] as const)(

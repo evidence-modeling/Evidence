@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { current, isDraft } from 'immer';
 import {
   EVIDENCE_TIME_ATTRIBUTES,
   TimestampSchema,
@@ -16,7 +17,7 @@ import {
   type TimeRole,
 } from '@evidence/schema';
 import { completionExpressionFor } from '@evidence/cel';
-import { createDomainGraph } from '@evidence/model-core';
+import { createDomainGraph, storyTarget } from '@evidence/model-core';
 import { addAttributeMutator } from './attributeMutations.js';
 import { forkStory, requireStory } from './storyMutations.js';
 import {
@@ -561,8 +562,19 @@ export function recordBreachOutcomeMutator(
     if (!forkSource) return [];
     const { storyId, stepId, asOf, narration } = forkSource;
     const sourceStory = requireStory(draft, storyId);
-    const anchor = sourceStory.steps.find((step) => step.id === stepId);
-    if (!anchor) fail('operator.rejected', `Unknown fork anchor '${stepId}'`);
+    const row = storyTarget(
+      isDraft(draft) ? current(draft) : draft,
+      storyId,
+      stepId,
+    );
+    if (
+      !row ||
+      row.storyId !== sourceStory.id ||
+      row.stepId !== stepId ||
+      !('workObjectRef' in row.step || row.step.operation === 'issue')
+    )
+      fail('operator.rejected', `Unknown fork anchor '${stepId}'`);
+    const anchor = row.step;
     const branchAsOf = asOf ?? anchor.asOf;
     const branchTime =
       branchAsOf === undefined ? undefined : Date.parse(branchAsOf);
@@ -588,7 +600,7 @@ export function recordBreachOutcomeMutator(
     forkStory(draft, {
       id,
       title: evidence.label,
-      contextRef: sourceStory.primaryContextRef,
+      contextRef: row.contextRef,
       inputs: {},
       forkedFrom: {
         storyId,
@@ -612,7 +624,7 @@ export function recordBreachOutcomeMutator(
                 outcome.kind === 'terminal_escalation' ? '提交' : '发起',
               objectRef: evidence.id,
               asOf: branchAsOf,
-              basedOn: [`${storyId}#${anchor.id}`],
+              basedOn: [`${storyId}#${row.stepId}`],
               values,
               ...(narration === undefined ? {} : { narration }),
             },

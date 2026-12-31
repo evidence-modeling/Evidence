@@ -1,19 +1,12 @@
-import {
-  canonicalStepRef,
-  type DomainModelDocument,
-  type DomainStoryAST,
-  equalJsonData,
-} from '@evidence/schema';
+import { type DomainModelDocument, equalJsonData } from '@evidence/schema';
+import { selectStoryPlans } from '@evidence/model-core';
 import {
   evaluateScenario,
   type ScenarioEvaluation,
 } from '../scenario/scenarioStudio.js';
 
 /** Compare actual derivation results with authored expectations, including inherited inputs. */
-export function derivationDiagnostics(
-  model: DomainModelDocument,
-  issueStories: readonly DomainStoryAST[],
-) {
+export function derivationDiagnostics(model: DomainModelDocument) {
   const targets = new Map(
     model.rules.flatMap((rule) =>
       rule.kind === 'derivation' && rule.target
@@ -24,9 +17,20 @@ export function derivationDiagnostics(
   const entities = new Set(
     [...targets.values()].map((target) => target.entityRef),
   );
-  return issueStories.flatMap((story) => {
-    if (!story.steps.some((step) => entities.has(step.workObjectRef)))
-      return [];
+  return selectStoryPlans(model).flatMap((plan) => {
+    const story = plan.source;
+    const steps = new Map(
+      plan.rows.flatMap((row) => {
+        const { step } = row;
+        if (
+          !entities.has(row.entityRef) ||
+          !('workObjectRef' in step || step.operation === 'issue')
+        )
+          return [];
+        return [[row.ref, { row, sample: row.issue ?? step }] as const];
+      }),
+    );
+    if (!steps.size) return [];
     let evaluations: readonly ScenarioEvaluation[];
     try {
       evaluations = evaluateScenario(model, story.id);
@@ -34,18 +38,16 @@ export function derivationDiagnostics(
       // Incomplete drafts can have a missing work object or fork. Strict validation locates it.
       return [];
     }
-    const steps = new Map(
-      story.steps.map((step) => [canonicalStepRef(story.id, step.id), step]),
-    );
     return evaluations.flatMap((evaluation) => {
-      const step = steps.get(evaluation.ref);
-      if (!step) return [];
+      const found = steps.get(evaluation.ref);
+      if (!found) return [];
+      const { row, sample: step } = found;
       return evaluation.rules.flatMap((result) => {
         const target = targets.get(result.ruleRef);
         if (!target) return [];
         const name = target.attribute;
         const expected = [
-          step.values[name],
+          step.values?.[name],
           step.expect?.[`$.${name}`],
           step.expect?.[`$[${JSON.stringify(name)}]`],
         ];
@@ -63,11 +65,11 @@ export function derivationDiagnostics(
         return [
           {
             story,
-            stepId: step.id,
+            stepId: row.storyId === story.id ? row.stepId : row.alias,
             reason: 'rule_or_schema_invalid' as const,
             summary,
             key: JSON.stringify([
-              evaluation.ref,
+              row.instanceId,
               result.ruleRef,
               name,
               result.error ?? 'mismatch',
