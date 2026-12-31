@@ -186,6 +186,7 @@ export {
 } from './model/rule.js';
 export * from './model/story.js';
 export * from './model/operation.js';
+export * from './model/unifiedStory.js';
 export {
   BusinessStorySchema,
   DomainStorySchema,

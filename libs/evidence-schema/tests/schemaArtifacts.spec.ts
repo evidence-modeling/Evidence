@@ -57,6 +57,29 @@ describe('published FM JSON Schemas', () => {
     },
   );
 
+  it('requires query cardinality in authored operations and never accepts a compiled issue index', () => {
+    const validate = validatorFor('story');
+    const query = {
+      kind: 'operation',
+      id: 'all',
+      activity: '浏览',
+      actorRef: 'reader',
+      objectRef: 'article',
+      scope: 'public',
+      operation: { action: 'read', cardinality: 'many' },
+    };
+    const source = {
+      type: 'story',
+      id: 'browse',
+      title: '阅读',
+      inputs: {},
+      scenes: [{ id: 'main', title: '浏览', steps: [query] }],
+    };
+    expect(validate(source)).toBe(true);
+    expect(validate(story)).toBe(false);
+    query.operation.cardinality = 'several';
+    expect(validate(source)).toBe(false);
+  });
   it('publishes the three source stories and their source set separately from the compiled IR', () => {
     expect(validatorFor('business-story')(xiqiao.businessStories[0])).toBe(
       true,

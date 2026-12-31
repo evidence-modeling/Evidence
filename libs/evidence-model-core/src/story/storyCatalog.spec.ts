@@ -1,0 +1,136 @@
+import { expect, it } from 'vitest';
+import { StoryCatalogSchema, type EntityAST } from '@evidence/schema';
+import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
+import { createFinanceReplayFixture } from '../testing/modelFixture.js';
+import { storySources } from './storySources.js';
+import {
+  applyStoryCatalog,
+  authoredStories,
+  compileStoryCatalog,
+  storyCatalog,
+} from './storyCatalog.js';
+import { createCatalogModel, catalogIds } from '../testing/aggregateFixture.js';
+
+it('keeps payment instances local without serializing generated overrides as new definitions', () => {
+  const { model } = createFinanceReplayFixture('shared');
+  const payment = storyCatalog(storySources(model)).find(
+    (s) => s.id === 'payment',
+  )!;
+  const pay = payment.scenes[0]!.steps[0]!;
+  const sources = StoryCatalogSchema.parse([
+    {
+      type: 'story',
+      id: 'split',
+      title: '分期',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          id: 'payments',
+          title: '两次付款',
+          steps: ['deposit', 'balance'].map((id, index) => ({
+            id,
+            kind: 'reference',
+            storyRef: payment.id,
+            bindings: {},
+            overrides: {
+              steps: { [pay.id]: { values: { quantity: index + 1 } } },
+            },
+          })),
+        },
+      ],
+    },
+    payment,
+  ]);
+  applyStoryCatalog(model, sources);
+  expect(authoredStories(model)).toStrictEqual(sources);
+  const calls = storySources(model).businessStories[0]!.scenes;
+  const instances = calls.map(
+    (scene) =>
+      scene.kind === 'fulfillment' &&
+      model.stories.find((s) => s.id === scene.storyRef)?.steps[0]?.values
+        .quantity,
+  );
+  expect(instances).toEqual([1, 2]);
+});
+
+it('keeps authored prose and inline operations together when editing a projected story', () => {
+  const model = createCatalogModel();
+  const stories = StoryCatalogSchema.parse([
+    {
+      type: 'story',
+      id: 'catalog',
+      title: '新建目录',
+      provenance: 'record',
+      inputs: {},
+      scenes: [
+        {
+          id: 'setup',
+          title: '创建',
+          steps: [
+            { kind: 'narrative', id: 'intro', text: '先登记出版社。' },
+            {
+              kind: 'operation',
+              id: 'register',
+              actorRef: catalogIds.admin,
+              objectRef: catalogIds.publisher,
+              activity: '登记',
+              operation: { action: 'create' },
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  applyStoryCatalog(model, stories);
+  expect(authoredStories(model)).toStrictEqual(stories);
+  expect(model.domainStories?.[0]?.steps[0]?.operation).toBe('create');
+  expect(model.businessStories?.[0]?.scenes[0]).toMatchObject({
+    kind: 'narrative',
+    text: '先登记出版社。',
+  });
+});
+
+it('retains cross-story links, scene order, receipt roles and isolated branch anchors', () => {
+  for (const mode of ['shared', 'installments'] as const) {
+    const { model } = createFinanceReplayFixture(mode);
+    const source = storySources(model);
+    const stories = storyCatalog(source);
+    expect(compileStoryCatalog(stories, model)).toStrictEqual(source);
+  }
+});
+
+it('preserves query cardinality, authorization, receipt dependencies and resource write modes', () => {
+  const nodes = new Map<string, EntityAST>();
+  for (const story of [...xiqiao.domainStories, ...xiqiao.fulfillmentStories]) {
+    for (const step of story.steps) {
+      const resource = 'entityRef' in step;
+      const id = resource ? step.entityRef : step.evidenceRef;
+      nodes.set(id, {
+        type: 'entity',
+        id,
+        key: id,
+        name: id,
+        contextRef: story.contextRef,
+        ...(resource
+          ? { category: 'participant', kind: 'thing' }
+          : { category: 'evidence', kind: 'confirmation' }),
+      } as EntityAST);
+    }
+  }
+  const stories = storyCatalog(xiqiao);
+  const model = { entities: [...nodes.values()], relationships: [] };
+  expect(compileStoryCatalog(stories, model)).toEqual(xiqiao);
+  const grant = stories.find((s) => s.id === 'grant')!;
+  const step = grant.scenes[0]!.steps[0]!;
+  if (step.kind !== 'operation') throw new Error('missing grant operation');
+  step.objectRef = 'missing';
+  expect(() => compileStoryCatalog(stories, model)).toThrow(/missing/);
+});
+
+it('rejects duplicate source identities even if old partitions differed', () => {
+  const [first, second] = storyCatalog(xiqiao);
+  expect(() =>
+    StoryCatalogSchema.parse([first, { ...second, id: first!.id }]),
+  ).toThrow(/Duplicate story/);
+});

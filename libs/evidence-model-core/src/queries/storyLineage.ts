@@ -76,7 +76,7 @@ export interface OwnedStoryFixture extends StoryFactOwner {
   fixture: StoryFixtureAST;
 }
 
-function timeShiftMilliseconds(duration: string): number {
+export function timeShiftMilliseconds(duration: string): number {
   const parts = StoryTimeShiftPattern.exec(duration);
   if (!parts) throw new Error(`invalid story time shift '${duration}'`);
   const [, sign, days = '0', hours = '0', minutes = '0', seconds = '0'] = parts;
@@ -88,7 +88,10 @@ function timeShiftMilliseconds(duration: string): number {
   return sign === '-' ? -magnitude : magnitude;
 }
 
-function shiftStoryTimestamp(value: string, milliseconds: number): string {
+export function shiftStoryTimestamp(
+  value: string,
+  milliseconds: number,
+): string {
   if (!milliseconds) return value;
   const date = new Date(Date.parse(value) + milliseconds);
   if (

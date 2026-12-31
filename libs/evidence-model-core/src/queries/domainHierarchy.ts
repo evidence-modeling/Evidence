@@ -89,7 +89,10 @@ export function domainHierarchy(
 }
 
 /** Partition once for repeated queries on an immutable model. */
-export function indexDomainHierarchies(document: DomainModelDocument) {
+export function indexDomainHierarchies(document: {
+  readonly entities: ReadonlyArray<DomainModelDocument['entities'][number]>;
+  readonly relationships: readonly RelationshipAST[];
+}) {
   const members = document.entities.filter(isParticipantEntity);
   const byContext = Map.groupBy(members, ({ contextRef }) => contextRef);
   const contextsById = new Map<string, Set<string>>();

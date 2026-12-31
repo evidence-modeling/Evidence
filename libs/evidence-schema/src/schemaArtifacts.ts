@@ -50,6 +50,7 @@ import {
   FulfillmentStorySchema,
   StorySetSchema,
 } from './model/storySources.js';
+import { StorySchema, StoryCatalogSchema } from './model/unifiedStory.js';
 
 const schemaBase = 'https://jayclock.dev/fm/';
 const filenameOf = (name: string) => `${name}.schema.json`;
@@ -397,6 +398,8 @@ export function generateSchemaArtifacts(): Record<string, string> {
     ['domain-story', DomainStorySchema, 'Domain system story'],
     ['fulfillment-story', FulfillmentStorySchema, 'Fulfillment system story'],
     ['story-set', StorySetSchema, 'Model story sources'],
+    ['story', StorySchema, 'Authored story'],
+    ['story-catalog', StoryCatalogSchema, 'Authored stories'],
     ['compiled-model', compiled, '履约建模法编译文档'],
     ['traceability', traceability, '履约建模法字段追溯报告'],
   ] as const;

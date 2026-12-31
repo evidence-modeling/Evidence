@@ -5,6 +5,7 @@ import { EntityIdSchema, EntityASTSchema } from './entity.js';
 import { RelationshipASTSchema } from './relationship.js';
 import { DomainStoryASTSchema } from './story.js';
 import { BusinessStorySchema } from './storySources.js';
+import { StoryCatalogSchema } from './unifiedStory.js';
 import { AggregateStorySchema } from './domainStory.js';
 import { DomainJourneyASTSchema } from './journey.js';
 import { AssumptionSchema, DisputePlaybackSchema } from './storyReview.js';
@@ -32,6 +33,13 @@ export const DomainModelDocumentSyntaxSchema = z
     stories: z.array(DomainStoryASTSchema),
     readStories: z.array(ReadStorySchema),
     businessStories: z.array(BusinessStorySchema).optional(),
+    // Preserve authored nesting when a flattened call graph cannot reproduce it.
+    storyLayout: z
+      .strictObject({
+        sources: StoryCatalogSchema,
+        generated: z.array(DomainIdSchema),
+      })
+      .optional(),
     domainStories: z.array(AggregateStorySchema).optional(),
     journeys: z.array(DomainJourneyASTSchema).default([]),
     assumptions: z.array(AssumptionSchema).optional(),

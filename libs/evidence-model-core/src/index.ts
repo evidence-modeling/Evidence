@@ -38,6 +38,12 @@ export {
   storySources,
   StorySourceProjectionError,
 } from './story/storySources.js';
+export {
+  applyStoryCatalog,
+  authoredStories,
+  compileStoryCatalog,
+  storyCatalog,
+} from './story/storyCatalog.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {
   indexStoryBindings,
