@@ -107,7 +107,7 @@ const evaluated = evaluateRuleOnExample(model, rule, {
 console.log(evaluated); // => 4500
 ```
 
-> **64 位整数与精度边界**：`evaluateRuleOnExample` 与 `celValueToJson` 会将 JS 安全整数范围（`±Number.MAX_SAFE_INTEGER`）内的 `bigint` 转为 `number`，超出安全范围的 `int64` / `uint64` 自动保留为精确十进制字符串，避免浮点舍入产生误判。
+> **整数边界**：`int` 和 `uint` 输入只接受 JSON 安全整数，不接受 `"123"` 这样的字符串。CEL 内部仍按 64 位整数计算，中间值可以超出安全整数范围。`celValueToJson` 在输出越界整数时抛出 `RangeError`，不会舍入或转成字符串。`evaluateRuleOnExample` 会在错误中标明规则 ID。
 
 ## 2. 常见误用对比（Do / Don't）
 
@@ -131,7 +131,7 @@ console.log(evaluated); // => 4500
 
 ### 3.2 值编解码与类型校验（`@evidence/cel`）
 
-- **`celValueToJson(value)`**：将 CEL 运行时值（`Date`、`Duration`、`UnsignedInt`、`bigint`、`Map`、`Uint8Array` 等）无损转为合法 JSON 值。
+- **`celValueToJson(value)`**：将 CEL 运行时值（`Date`、`Duration`、`UnsignedInt`、`bigint`、`Map`、`Uint8Array` 等）转为 JSON 值，遇到越界整数时报错。
 - **`validateTypedValue(value, valueType)`**：按 FM 值类型表校验值是否合法（支持 `bool`、`int`、`uint`、`double`、`decimal`、`string`、`bytes`、`enum`、`timestamp`、`date`、`duration`、`id`、`list`、`map`、`money`），合法返回 `null`，否则返回原因字符串。
 
 ### 3.3 静态分析、候选集与模板（`@evidence/cel`）

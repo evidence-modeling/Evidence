@@ -170,7 +170,7 @@ Narrate(visit, {id:"pause", sectionId:"first", text:"小林想再考虑一天。
 
 `+` / `-` 不是额外 builtin：语法只接受变量、字段或调用作两侧操作数，每个表达式节点最多一个中缀操作。常量按同类型整数、CNY、时长做安全整数运算。规则可以对整数字段加减、对金额使用 `cnyAdd` / `cnySubtract`，也可对时间表达式加减时长，例如 `LessOrEqual(receipt.receivedAt, request.startedAt + Hours(48))`。需要组合运算时用 `const` 或嵌套调用，例如 `Derive(order.total, Multiply(order.quantity, order.unitPrice))`，其中单价和总额均为 CNY 金额字段。
 
-整数规则运算使用有符号 64 位整数，超出范围即报错。金额按整数分精确计算，乘除结果仍须在安全整数范围内；除法不自动舍入。`Require`、`ChangeRule`、`Derive` 共用降级检查（至少一个绑定，可由 `Clock()` 提供）；`Product` 的常量价格、`Deadline` 和币种不变量由履约编译器专门构造，不经此检查。[规则 Schema](../../../libs/evidence-schema/src/model/rule.ts) · [触发语义](../../../libs/evidence-model-core/src/validation/validateRuleTrigger.ts)。
+整数规则在 CEL 内部按 64 位整数运算，运算溢出即报错。故事和规则的整数输入、输出必须是安全整数，不接受整数字符串；结果越界时派生失败。金额按整数分精确计算，乘除结果仍须在安全整数范围内；除法不自动舍入。`Require`、`ChangeRule`、`Derive` 共用降级检查（至少一个绑定，可由 `Clock()` 提供）；`Product` 的常量价格、`Deadline` 和币种不变量由履约编译器专门构造，不经此检查。[规则 Schema](../../../libs/evidence-schema/src/model/rule.ts) · [触发语义](../../../libs/evidence-model-core/src/validation/validateRuleTrigger.ts)。
 
 ## EML 生成的 AuthoringCommand 与执行落点
 

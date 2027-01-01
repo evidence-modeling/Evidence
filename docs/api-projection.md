@@ -88,7 +88,8 @@ operation's request schema for form fields, validation and required inputs.
 
 Use a property's `title` for the short business name and `description` for the
 full meaning. When both come from the same label, the export keeps both.
-Send `int` and `uint` as JSON integers within the runtime's safe integer range.
+Send `int`, `uint` and `money.minorUnits` as JSON integers within the runtime's
+safe integer range (−9,007,199,254,740,991 to 9,007,199,254,740,991).
 Numeric strings fail validation. The schema omits JavaScript safety limits.
 `uint` starts at zero. Direct comparisons against numeric literals in a mandatory
 CEL precondition, eligibility check or invariant can tighten these bounds. For

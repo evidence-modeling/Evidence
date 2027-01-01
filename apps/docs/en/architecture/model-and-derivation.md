@@ -86,7 +86,7 @@ The desktop editor can adopt manual changes before its queue saves them asynchro
 ## 3. Native CEL & Transient Example Oracle (`evidence-cel`)
 
 - **Scoped AST Analysis (`analyzeCelExpression`)**: Parses expressions with `@marcbachmann/cel-js`, excluding built-ins and macro loop locals for attribute lineage and Inspector diagnostics.
-- Story `int` and `uint` values accept safe JSON integers or canonical decimal strings in the corresponding 64-bit range. CEL evaluates them as `bigint`. For example, `"9007199254740993"` works in local rehearsal. An HTTP integer request or response example containing that string produces a readiness gap. Even `"42"` must be a JSON number (`42`) for that wire contract.
+- Stories, rule inputs and outputs, and HTTP requests and responses require safe JSON integers for `int`, `uint`, and `money.minorUnits` (−9,007,199,254,740,991 to 9,007,199,254,740,991). `uint` cannot be negative. Replace `"42"` with `42`. Store identifiers outside this range in string fields rather than converting them to numbers.
 - `duration` uses CEL duration text. `"0.000000001s"` represents one nanosecond. Rehearsal preserves nanosecond precision, and example validation flags invalid duration text.
 - **Transient Oracle (`evaluateRuleOnExample`)**: Requires an explicit RFC 3339 `asOf` timestamp and cloned typed inputs—acting as a **compile-time expectation oracle, never a backend simulator**.
 

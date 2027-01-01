@@ -107,7 +107,7 @@ const evaluated = evaluateRuleOnExample(model, rule, {
 console.log(evaluated); // => 4500
 ```
 
-> **64-bit Integer Precision**: Both `evaluateRuleOnExample` and `celValueToJson` keep `bigint` values within `±Number.MAX_SAFE_INTEGER` as JS numbers while preserving wider `int64`/`uint64` values as exact decimal strings, preventing floating-point rounding drift.
+> **Integer boundaries**: `int` and `uint` inputs must be safe JSON integers, not strings such as `"123"`. CEL still uses 64-bit integer arithmetic, so intermediate values may exceed the safe range. `celValueToJson` throws a `RangeError` for an out-of-range integer result instead of rounding or returning a string. `evaluateRuleOnExample` includes the rule ID in the error.
 
 ## 2. Common Pitfalls (Do / Don't)
 
@@ -131,7 +131,7 @@ Most CEL integration errors stem from type mismatches, collection macro scoping,
 
 ### 3.2 Value Codec & Validation (`@evidence/cel`)
 
-- **`celValueToJson(value)`**: Losslessly converts CEL runtime types (`Date`, `Duration`, `UnsignedInt`, `bigint`, `Map`, `Uint8Array`) to JSON-safe values.
+- **`celValueToJson(value)`**: Converts representable CEL runtime types (`Date`, `Duration`, `UnsignedInt`, `bigint`, `Map`, `Uint8Array`) to JSON-safe values.
 - **`validateTypedValue(value, valueType)`**: Validates a value against FM `ValueType` rules (`bool`, `int`, `uint`, `double`, `decimal`, `string`, `bytes`, `enum`, `timestamp`, `date`, `duration`, `id`, `list`, `map`, `money`); returns `null` when valid or a failure reason.
 
 ### 3.3 Static Analysis, Candidates & Templates (`@evidence/cel`)

@@ -288,7 +288,7 @@ Production libraries cannot depend on `scope:evals`.
 
 The archetype catalog owns exclusions and clarification prompts. For example, denying a request for a quote excludes the matching procurement pattern. A deposit can prompt a question without adding a step to a story.
 
-Story rehearsal and execution share the conversion to CEL inputs. An `int` or `uint` can use a canonical decimal string within its 64-bit range. HTTP integer fields require safe JSON integers in both requests and responses. The acceptance compiler reports incompatible examples before execution.
+Story rehearsal, CEL bindings and HTTP requests and responses use safe JSON integers for `int`, `uint` and `money.minorUnits`. Numeric strings are invalid for these fields. CEL can use wider intermediate integers, but an out-of-range result fails derivation before HTTP projection.
 
 ### Dependencies inside a package
 
