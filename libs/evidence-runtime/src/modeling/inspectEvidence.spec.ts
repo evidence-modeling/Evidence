@@ -570,7 +570,16 @@ it('keeps authored and overridden instances distinct through reordering and does
 });
 
 it('reports actual collection bindings, downstream fields, and replays one exact receipt removal or replacement', async () => {
-  const { model, financeRule } = installmentFixture();
+  const { model, financeRule, confirmationRef } = installmentFixture();
+  model.entities
+    .find(({ id }) => id === confirmationRef)!
+    .attributes!.push({
+      name: 'bank_fee',
+      label: '银行手续费',
+      meaning: '可在回单上登记的手续费',
+      valueType: 'int',
+      required: false,
+    });
   const refs = new References();
   const flow = {
     kind: 'story',
@@ -636,22 +645,22 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   expect(strictValidateDomainModel(model).issues).toEqual([]);
   const original = structuredClone(model);
   const request = { base, ref: flow, mode: 'what_if' } as const;
+  const source = await query('sources', receipt);
+  if (source.status !== 'ok' || source.data.view !== 'sources')
+    throw Error('Missing receipt sources');
+  const paid = source.data.items.find(
+    ({ fieldLabel }) => fieldLabel === '确认金额',
+  );
+  expect(paid).toMatchObject({ ref: receipt, value: 160 });
+  if (!paid) throw Error('Missing paid field');
+  const change = {
+    kind: 'input',
+    ref: paid.ref,
+    field: paid.field,
+    value: 150,
+  } as const;
   const changed = ModelingRehearseResponseSchema.parse(
-    rehearse(
-      model,
-      {
-        ...request,
-        changes: [
-          {
-            kind: 'input',
-            ref: receipt,
-            field: 'paid_minor_units',
-            value: 150,
-          },
-        ],
-      },
-      refs,
-    ),
+    rehearse(model, { ...request, changes: [change] }, refs),
   );
   expect(changed).toMatchObject({
     status: 'ok',
@@ -666,6 +675,51 @@ it('reports actual collection bindings, downstream fields, and replays one exact
           before: 200,
           after: 190,
         },
+      ]),
+    },
+  });
+  for (const invalid of [
+    { ...change, field: 'expect.paid_minor_units' },
+    { ...change, field: `values.${change.field}` },
+    { ...change, field: `${change.field}.minorUnits` },
+    { ...change, field: 'values.bank_fee' },
+    { ...change, value: 150.5 },
+    {
+      ...change,
+      ref: refs.issue('source', 'remainder/remainder#handoff'),
+      field: 'values.recognized_minor_units',
+    },
+    { ...change, ref: refs.issue('source', 'payment/payment#confirm') },
+  ])
+    expect(
+      rehearse(model, { ...request, changes: [invalid] }, refs),
+      JSON.stringify(invalid),
+    ).toMatchObject({ status: 'denied' });
+  expect(
+    rehearse(
+      model,
+      {
+        ...request,
+        changes: [change, { ...change, field: 'paid_minor_units', value: 140 }],
+      },
+      refs,
+    ),
+  ).toMatchObject({ status: 'denied', reason: '同一字段不能重复更改。' });
+  expect(
+    rehearse(
+      model,
+      {
+        ...request,
+        changes: [{ ...change, field: 'bank_fee', value: 5 }],
+      },
+      refs,
+    ),
+  ).toMatchObject({
+    status: 'ok',
+    passed: true,
+    data: {
+      diff: expect.arrayContaining([
+        expect.objectContaining({ field: 'input.bank_fee', after: 5 }),
       ]),
     },
   });

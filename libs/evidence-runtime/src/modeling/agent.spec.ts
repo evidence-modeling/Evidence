@@ -1035,6 +1035,56 @@ it.each([
   },
 );
 
+it('returns one exploratory question without evidence but does not use it to bypass denied reads', async () => {
+  const { host, root, task, responses } = await setup();
+  const baseline = await workspaceFingerprint(root);
+  const question = '改期后需要重新确认名额，还是沿用原名额？';
+  responses.push(() => finish(question, [], [question]));
+  const result = await task.run({
+    turnId: randomUUID(),
+    business: true,
+    discussionOnly: true,
+    text: '只为尚未决定的改期做法提一个业务问题，不核对现有安排。',
+  });
+  expect(result).toMatchObject({
+    status: 'completed',
+    answer: { answer: question, citations: [], unresolved: [question] },
+    progress: [],
+  });
+
+  const found = ModelingInspectResponseSchema.parse(
+    await host.port.call('inspect', { view: 'search', query: '系统设计入门' }),
+  );
+  if (found.status !== 'ok' || found.data.view !== 'search')
+    throw Error('Missing product');
+  const [product] = found.data.items;
+  responses.push(
+    () => [
+      {
+        name: 'inspect',
+        args: {
+          view: 'sources',
+          ref: product!.ref,
+          fields: ['reschedulingPolicy'],
+        },
+      },
+    ],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'denied' });
+      return finish(question, [], [question]);
+    },
+  );
+  const denied = await task.run({
+    turnId: randomUUID(),
+    business: true,
+    discussionOnly: true,
+    text: '请核对模型当前的改期政策，据此提一个需要确认的问题。',
+  });
+  expect(denied).toMatchObject({ status: 'paused', reason: 'read_denied' });
+  expect(denied).not.toHaveProperty('answer');
+  expect(await workspaceFingerprint(root)).toBe(baseline);
+});
+
 it.each(['W', 'R'] as const)(
   'verifies prices, transactions and policies in %s-bound discussion without writing',
   async (mode) => {
@@ -1202,12 +1252,20 @@ it.each(['W', 'R'] as const)(
           const policy = impact.find(
             ({ ref }) => ref.kind === 'assumption',
           )!.ref;
-          const policySources = await sources(
-            policy,
-            'status',
-            'currentChoice',
-            'alternatives.buyer-pays.businessEffect',
-          );
+          const discovered = (await inspect({
+            view: 'sources',
+            ref: policy,
+            limit: 30,
+          })) as IssuedModelingSource[];
+          const choiceFields = discovered
+            .filter(
+              ({ field }) =>
+                field === 'status' ||
+                field === 'currentChoice' ||
+                field.endsWith('.businessEffect'),
+            )
+            .map(({ field }) => field);
+          const policySources = await sources(policy, ...choiceFields);
           const choice = policySources.find(
             ({ field }) => field === 'currentChoice',
           )!;

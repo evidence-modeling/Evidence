@@ -580,19 +580,29 @@ function runRehearsal(
         return denied('只能更改所选演练步骤的输入或时点。');
       const current = varied.get(step.ref) ?? step;
       if (change.kind === 'input') {
+        const prefix = 'values.';
+        const sourcePath =
+          change.ref.kind === 'source' && change.field.startsWith(prefix);
+        const name = sourcePath
+          ? change.field.slice(prefix.length)
+          : change.field;
         const field =
-          inputsOf(graph, step).find(({ name }) => name === change.field) ??
+          inputsOf(graph, step).find((input) => input.name === name) ??
           storyStepObservations(
             graph.getEntity(step.workObjectRef)!,
             graph.rules(),
             graph,
           ).find(
-            ({ name, source }) =>
-              source &&
-              name === change.field &&
+            (field) =>
+              field.name === name &&
+              field.source &&
               Object.hasOwn(step.values, name),
           );
-        if (!field || !isStoryValueOfType(change.value, field.valueType))
+        if (
+          !field ||
+          (sourcePath && !Object.hasOwn(step.values, name)) ||
+          !isStoryValueOfType(change.value, field.valueType)
+        )
           return denied('只能更改类型正确的已声明输入或已存观测值。');
         if (changedFields.get(step.ref)?.has(field.name))
           return denied('同一字段不能重复更改。');

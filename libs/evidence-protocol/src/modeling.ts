@@ -92,7 +92,7 @@ const tools = [
   ),
   tool(
     'inspect',
-    'Use {view:"sources",ref,fields?,depth:0,limit?} for one known step (omit depth for upstream proof); sources.focus gives neighboring step refs. Use {view:"search",query,ref?,limit?} to find a named object, or {view:"outline",ref,limit?} for a flow. For continuation use {view:"detail",ref} on the story: scene and operation items carry stable IDs, including calls and CRUD options. Copy live {kind,id} refs and pagination cursor exactly.',
+    'Use {view:"sources",ref,depth:0,limit?} for one known object or step (omit depth for upstream proof); sources.focus gives neighboring step refs. To discover available fields (including assumption alternatives), omit fields and follow nextCursor with unchanged arguments. Filter only by exact field names already known for that ref; do not guess optional fields. Use {view:"search",query,ref?,limit?} to find a named object, or {view:"outline",ref,limit?} for a flow. For continuation use {view:"detail",ref} on the story: scene and operation items carry stable IDs, including calls and CRUD options. Copy live {kind,id} refs and pagination cursor exactly.',
     allModes,
     ModelingInspectRequestSchema,
     ModelingInspectResponseSchema,
@@ -108,7 +108,7 @@ const tools = [
   ),
   tool(
     'rehearse',
-    'Official replay: {mode:"replay",base,ref} with a current story or step ref (step replays through that step). What-if: mode:"what_if" plus changes; it cannot save. After saving, use the receipt base and a fresh flow ref, not the previous snapshot handles.',
+    'Official replay: {mode:"replay",base,ref} with a current story or step ref (step replays through that step). Read-only what-if: mode:"what_if" plus changes. For an input change, use the exact declared field key or copy the source ref and its values.<field> path together from inspect sources. Change only a declared input or stored observation of that instance, with the declared type and unit; do not override computed outputs or change the same field twice. After saving, use the receipt base and a fresh flow ref, not the previous snapshot handles.',
     allModes,
     ModelingRehearseRequestSchema,
     ModelingRehearseResponseSchema,
