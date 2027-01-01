@@ -269,7 +269,8 @@ export function useStoryScriptReceiptNavigation({
     setFocus({ key, field, timeline: next });
   }
   function receiptForHop(hop?: StoryFieldHop) {
-    if (!hop || hop.origin === 'fixture' || hop.stepIndex === undefined) return;
+    if (!hop || hop.origin === 'fixture' || hop.stepIndex === undefined)
+      return undefined;
     const matches = ({ stepIndex, activity }: StoryScene) =>
       stepIndex === hop.stepIndex &&
       activity.workObject.entityId === hop.entityId;
@@ -279,12 +280,11 @@ export function useStoryScriptReceiptNavigation({
         ({ name, internalIdentifier }) =>
           name === hop.fieldName && !internalIdentifier,
       );
-    if (
-      source &&
+    return source &&
       (hasField(source.documentCard.submittedFields) ||
         hasField(source.documentCard.systemFields))
-    )
-      return source;
+      ? source
+      : undefined;
   }
   const receiptTrace = (scene: StoryScene) => {
     if (!projection && active?.target !== storyProjectionStepKey(scene)) return;
@@ -316,7 +316,9 @@ export function useStoryScriptReceiptNavigation({
     receiptForHop,
     traceSourceAction: (hop: StoryFieldHop, index: number) => {
       const source = receiptForHop(hop);
-      if (source) return () => followReceipt(source, hop.fieldName, index);
+      return source
+        ? () => followReceipt(source, hop.fieldName, index)
+        : undefined;
     },
   };
 }

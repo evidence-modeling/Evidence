@@ -159,6 +159,7 @@ export function useStoryScriptFieldTracing({
         sceneKey: JSON.stringify([flowId, receiptKey]),
         open: true,
       });
+    return undefined;
   };
   const sceneTracing = (
     scene: StoryScene,
