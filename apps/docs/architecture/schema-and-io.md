@@ -41,10 +41,13 @@ covers:
    - 标识与正则契约：`DomainIdSchema`、`AttributeNameSchema`、`CEL_VARIABLE_PATTERN`。
    - `VALUE_TYPE_NAMES` 列出 FM 值类型。故事样本和 HTTP 字段共用 `@evidence/schema` 的 `JSON_VALUE_SCHEMAS`，CEL 也用它校验日期、时间戳和时长。
    - `prettyCanonicalJson` 和 `compactCanonicalJson` 提供规范化序列化。JSON Patch 请求由 `@evidence/model-session/contracts` 的 `JsonPatchSchema`（RFC 6902）校验。
-2. **L1 模型 AST（`model/`）**
+2. **L1 模型、故事与审阅（`model/`、`story/`、`review/`）**
    - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"`、`entryContextRefs` 和必填的 `storyFormat: 2`。
-   - 实体、关系和规则分别由 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 定义。[`StorySchema`](../reference/dsl-schema) 定义单条故事，`StoryCatalogSchema` 校验故事数组。业务编排、领域操作、履约和查阅索引是执行投影，不是并列的源文件。
+   - `model/` 中的 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 分别定义实体、关系和规则。
+   - `story/` 中的 [`StorySchema`](../reference/dsl-schema) 定义单条故事，`StoryCatalogSchema` 校验故事数组。故事源包含场景、叙述、操作和引用。业务编排、领域操作、履约和查阅索引是执行投影，不是并列的源文件。
+   - `review/` 中的 `AssumptionSchema` 和 `DisputePlaybackSchema` 分别定义业务假设和争议回放。它们引用故事或步骤，不是故事步骤。
 3. **领域查询与两段校验（`@evidence/model-core`）**
+   - 操作结构由 `@evidence/schema` 的 `OperationStepSchema` 校验。判断是否为导航式读取、提取预期拒绝状态码时，从 `@evidence/model-core` 导入 `isStoryNavigationRead`、`expectedStoryRejectionStatus`。
    - `@evidence/schema` 的 `DomainModelDocumentSyntaxSchema` 先完成结构合法性（`.strict()` 拒绝未知字段）；
    - `strictValidateDomainModel` 再执行跨对象语义校验（例如引用目标是否存在、`timeRole` 属性是否满足 `timestamp + required + keyData`、`source` 与 `derivedByRuleRef` 互斥、跨分支 `forkedFrom` 是否合法），产出稳定的诊断错误码供工具与 UI 消费。
 

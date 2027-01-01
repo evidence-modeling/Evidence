@@ -41,10 +41,13 @@ At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax an
    - Identifiers & patterns: `DomainIdSchema`, `AttributeNameSchema`, `CEL_VARIABLE_PATTERN`.
    - `VALUE_TYPE_NAMES` lists FM types. Stories and HTTP fields share `JSON_VALUE_SCHEMAS` from `@evidence/schema`. CEL uses the same validators for dates, timestamps and durations.
    - Canonical JSON uses `prettyCanonicalJson` and `compactCanonicalJson`. Import `JsonPatchSchema` (RFC 6902) from `@evidence/model-session/contracts`.
-2. **L1 Model AST (`model/`)**
+2. **L1 Model, stories and reviews (`model/`, `story/`, `review/`)**
    - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, `entryContextRefs`, and the required `storyFormat: 2`.
-   - `EntityASTSchema`, `RelationshipASTSchema` and `RuleASTSchema` define entities, relationships and rules. [`StorySchema`](../reference/dsl-schema) defines one authored story; `StoryCatalogSchema` checks the array. Business composition, domain, fulfillment and query indexes are execution projections, not separate sources.
+   - In `model/`, `EntityASTSchema`, `RelationshipASTSchema` and `RuleASTSchema` define entities, relationships and rules.
+   - In `story/`, [`StorySchema`](../reference/dsl-schema) defines one authored story; `StoryCatalogSchema` checks the array. Scenes contain narrative, operation and reference steps. Business composition, domain, fulfillment and query indexes are execution projections, not separate sources.
+   - In `review/`, `AssumptionSchema` and `DisputePlaybackSchema` define assumptions and dispute playbacks. They refer to stories or steps but are not steps themselves.
 3. **Queries and two-stage validation (`@evidence/model-core`)**
+   - `OperationStepSchema` in `@evidence/schema` checks the operation's structure. Import `isStoryNavigationRead` and `expectedStoryRejectionStatus` from `@evidence/model-core` to identify navigation reads and extract expected rejection status codes.
    - `DomainModelDocumentSyntaxSchema` from `@evidence/schema` rejects unknown keys (`.strict()`);
    - `strictValidateDomainModel` enforces cross-object invariants—validating reference targets, `timeRole` requirements (`timestamp`, `required`, `keyData`), mutual exclusion of `source` vs `derivedByRuleRef`, and `breach_branch` `forkedFrom` links.
 
