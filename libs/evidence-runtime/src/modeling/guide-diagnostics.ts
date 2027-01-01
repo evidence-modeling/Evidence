@@ -4,9 +4,10 @@ export const diagnosticGuides = {
   'diagnostics/syntax': {
     title: '修正字符、语句或内置函数',
     kind: 'diagnostic',
-    text: 'syntax.character：从行列找到不支持的字符；例如删除行尾分号，改用换行。syntax.statement：检查是否把两条语句连在一行，或把表达式当成独立语句。若报告字符串或标记错误，核对半角引号与对应括号。builtin.unknown / builtin.arity：核对 EML 的可用函数和参数数目，不提交 JavaScript、Shell 或文件命令。只改诊断指向的片段。',
+    text: 'syntax.character：从行列找到不支持的字符；例如删除行尾分号，改用换行。syntax.statement：检查是否把两条语句连在一行，或把表达式当成独立语句。若报告字符串或标记错误，核对半角引号与对应括号。builtin.unknown / builtin.arity：核对 EML 的可用函数和参数数目，不提交 JavaScript、Shell 或文件命令。条件选择只用 If(条件, 成立值, 不成立值)，不写 ? : 或其他函数名。只改诊断指向的片段。',
     related: [
       { path: 'eml/language', when: '不确定语句或内置函数写法' },
+      { path: 'eml/rules', when: '需要条件选择的签名和示例' },
       { path: 'diagnostics/repair', when: '用宿主返回的编辑版本提交局部替换' },
     ],
     eml: [
@@ -46,6 +47,7 @@ Party("发货方", {domain: d})`,
     title: '核对字段类型、规则或结构约束',
     kind: 'diagnostic',
     text: `语法通过也不代表模型成立。type / rule / deadline / story 诊断先核对对象种类、字段类型、归属、依赖和时点；比如 domain 与 contract 不能互换、截止字段不能作为自己的起算依据、规则目标不能读取自身。
+rule.type：If 的条件必须是 bool，两个分支必须同型且类型明确，最后结果须与派生字段或守卫同型。引号内是文本，不会执行；改成直接使用业务字段和 EML 算子，不补造字段或口径。
 role.foreign / relationship.endpoint：先找原 Party，再用 Assign 绑定所在情境的当事方角色。领域资源的 roles 只列本域写入者，不能照搬合同卖方。会员状态、可独立管理的权益用 Resource，不用权限角色。
 story.deniedActors / story.reference：按诊断位置核对 actor 和拒绝名单。读写资源或查阅凭证都用 party，拒绝名单不含执行者；只有出具履约确认可用该确认声明的 third_party 回调。凭证槽填在工作对象位置，不是调用者。
 attribute.capabilitySource.unlinked：核对操作和输出，用 Reference 把凭证连到计算器，再用 CapabilityOutput 取字段。计算有效期不会创建会员资源；实际开通用 Create 或 Update，按约定另由责任方确认。`,

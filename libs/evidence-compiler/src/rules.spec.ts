@@ -115,6 +115,128 @@ it.each([
   });
 });
 
+it('compiles nested money selections with references in both branches', () => {
+  expect(
+    run(`const inCourse = Equal(receipt.course, claim.course)
+const provisional = If(inCourse, receipt.receivedAmount, claim.remaining)
+Derive(settlement.payable, If(GreaterThan(claim.basisPoints, 0), Percentage(provisional, claim.basisPoints), provisional))`),
+  ).toMatchObject({ status: 'ready' });
+});
+
+it.each([
+  [
+    'Derive(settlement.payable, If(claim.basisPoints, claim.remaining, CNY(0)))',
+    'claim.basisPoints',
+    'rule.type',
+    '需要 bool',
+  ],
+  [
+    'Derive(settlement.payable, If(HasAny(receipts), claim.remaining, 0))',
+    '0))',
+    'rule.type',
+    '需要 money',
+  ],
+  [
+    'Derive(settlement.payable, If(HasAny(receipts), 1, 0))',
+    'If(',
+    'rule.type',
+    '需要 money',
+  ],
+  [
+    'Derive(settlement.payable, If(HasAny(receipts), CNY(0), settlement.payable))',
+    'If(',
+    'rule.cycle',
+    '自身',
+  ],
+  [
+    'Derive(settlement.payable, If(true, CNY(1), CNY(0)))',
+    'If(',
+    'rule.constant',
+    '不能持久化固定结果',
+  ],
+  [
+    'Derive(settlement.payable, If(Not(false), CNY(1), claim.remaining))',
+    'If(',
+    'rule.constant',
+    '不能持久化固定结果',
+  ],
+  [
+    'Derive(settlement.payable, If(Equal(If(true, 1, 2), 1), CNY(840), claim.remaining))',
+    'If(',
+    'rule.constant',
+    '不能持久化固定结果',
+  ],
+  [
+    'Derive(settlement.payable, If(Equal(Divide(2, 2), 1), CNY(840), claim.remaining))',
+    'If(',
+    'rule.constant',
+    '不能持久化固定结果',
+  ],
+  [
+    'Derive(settlement.payable, If(Or(Equal(Divide(2, 2), 1), HasAny(receipts)), CNY(840), CNY(0)))',
+    'If(',
+    'rule.constant',
+    '不能持久化固定结果',
+  ],
+  [
+    'Derive(settlement.payable, If(true, CNY(1), settlement.payable))',
+    'If(',
+    'rule.cycle',
+    '自身',
+  ],
+  [
+    'Derive(settlement.payable, Percentage(claim.remaining, If(HasAny(receipts), 500, If(Equal(claim.course, "Design"), 10001, 0))))',
+    'Percentage(',
+    'rule.percentage',
+    '0 至 10000',
+  ],
+  [
+    'Derive(settlement.payable, If(HasAny(receipts), CNY(1)))',
+    'If(',
+    'builtin.arity',
+    '需要 3',
+  ],
+  [
+    'Derive(settlement.payable, Choose(HasAny(receipts), CNY(1), CNY(0)))',
+    'Choose(',
+    'builtin.unknown',
+    'If(条件, 成立值, 不成立值)',
+  ],
+  [
+    'Derive(settlement.payable, IfElse(HasAny(receipts), CNY(1), CNY(0)))',
+    'IfElse(',
+    'builtin.unknown',
+    'If(条件, 成立值, 不成立值)',
+  ],
+  [
+    'Derive(settlement.payable, HasAny(receipts) ? CNY(1) : CNY(0))',
+    '?',
+    'syntax.character',
+    'If(条件, 成立值, 不成立值)',
+  ],
+  [
+    'Derive(settlement.payable, "true ? CNY(1) : CNY(0)")',
+    '"true',
+    'rule.type',
+    '引号内是文本，不会执行',
+  ],
+])(
+  'diagnoses an invalid conditional expression: %s',
+  (source, at, code, message) => {
+    expect(run(source)).toMatchObject({
+      status: 'invalid',
+      diagnostics: [
+        {
+          code,
+          line: 11,
+          column: source.indexOf(at) + 1,
+          message: expect.stringContaining(message),
+        },
+      ],
+    });
+  },
+);
+
 it('offers the stored transaction and amount selectors instead of guessing aliases', () => {
   expect(
     run(

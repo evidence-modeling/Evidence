@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   applyStoryCatalog,
   storyExecutionPlan,
@@ -12,6 +16,21 @@ import {
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import type { RuleAST, StoryContent } from '@evidence/schema';
+import {
+  ModelingExecuteResponseSchema,
+  ModelingGetStateResponseSchema,
+  ModelingReadGuideResponseSchema,
+  ModelingRehearseResponseSchema,
+  type ModelingBase,
+  type ModelingRequest,
+  type ModelingResponse,
+} from '@evidence/protocol/modeling';
+import {
+  createWorkspace,
+  readWorkspaceSnapshot,
+  saveWorkspace,
+} from '../workspaces.js';
+import { openModelingWorkspace } from './index.js';
 import { expect, it } from 'vitest';
 import { inspect, References } from './inspect.js';
 import {
@@ -20,12 +39,8 @@ import {
   replayFlowsFor,
   type RehearsalRefs,
 } from './rehearse.js';
-import type {
-  ModelingRequest,
-  ModelingResponse,
-} from '@evidence/protocol/modeling';
 
-it('replays the commissioned cases without turning their independent expectations into authored inputs', () => {
+function commissionCases() {
   const model = createRehearsablePaymentModel();
   const original = model.stories[0]!;
   const [contract, request, receipt] = issueScene(original).steps;
@@ -77,17 +92,17 @@ it('replays the commissioned cases without turning their independent expectation
     resultType: 'bool',
   };
   model.rules.push(commission, scope);
-  for (const [id, received] of [
-    ['renewal-b', 60_000],
-    ['holdout-c', 40_000],
-  ] as const) {
+  const renewal = (id: string, received: number) => {
     const example = { ...structuredClone(original), id, title: id };
     issueScene(example).steps[2]!.values = {
       paid_minor_units: received,
       renewal: true,
     };
-    model.stories.push(example);
-  }
+    return example;
+  };
+  const second = renewal('renewal-b', 60_000);
+  const holdout = renewal('holdout-c', 40_000);
+  model.stories.push(second);
   model.stories.push({
     type: 'story',
     id: 'refund-d',
@@ -107,6 +122,27 @@ it('replays the commissioned cases without turning their independent expectation
       },
     ],
   });
+  return {
+    model,
+    original,
+    second,
+    holdout,
+    contract,
+    request,
+    receipt,
+    entity,
+    commission,
+    scope,
+  };
+}
+
+const actualCommission = (run: ModelingResponse) =>
+  'sources' in run &&
+  run.sources.find(({ field }) => field === 'values.commission')?.value;
+
+it('replays the commissioned cases without changing the saved model', () => {
+  const { model, original, contract, request, receipt, scope } =
+    commissionCases();
   const refs: RehearsalRefs = {
     issue: (kind, id) => ({ kind, id }),
     resolve: ({ id }) => id,
@@ -140,10 +176,7 @@ it('replays the commissioned cases without turning their independent expectation
       },
       refs,
     );
-  const actual = (run: ModelingResponse) =>
-    'sources' in run &&
-    run.sources.find(({ field }) => field === 'values.commission')?.value;
-  expect(actual(replay(original.id))).toBe(3000);
+  expect(actualCommission(replay(original.id))).toBe(3000);
   expect(
     whatIf({
       kind: 'input',
@@ -175,7 +208,7 @@ it('replays the commissioned cases without turning their independent expectation
       contractOnly.mode === 'what_if' &&
       contractOnly.data.diff.some(({ field }) => field === 'values.commission'),
   ).toBe(false);
-  expect(actual(replay(original.id))).toBe(3000);
+  expect(actualCommission(replay(original.id))).toBe(3000);
   expect(
     whatIf({ kind: 'missing_evidence', ref: step(request!.id) }),
   ).toMatchObject({
@@ -230,17 +263,189 @@ it('replays the commissioned cases without turning their independent expectation
   });
   expect(model).toEqual(before);
   model.rules.splice(model.rules.indexOf(scope), 1);
-  expect(actual(replay('renewal-b', 2))).toBe(3000);
-  expect(Number(actual(replay('renewal-b', 2))) - 1200).toBe(1800);
-  commission.expression =
-    'payment.paid_minor_units * (payment.renewal ? 2 : 5) / 100';
-  expect(actual(replay(original.id, 3))).toBe(3000);
-  expect(actual(replay('renewal-b', 3))).toBe(1200);
-  expect(actual(replay('holdout-c', 3))).toBe(800);
-  commission.expression =
-    'payment.paid_minor_units * (payment.renewal ? 2 : 4) / 100';
-  expect(actual(replay(original.id, 4))).toBe(2400);
-  expect(actual(replay('renewal-b', 4))).toBe(1200);
+  expect(actualCommission(replay('renewal-b', 2))).toBe(3000);
+  expect(Number(actualCommission(replay('renewal-b', 2))) - 1200).toBe(1800);
+});
+
+it('authorizes and saves a conditional derivation and guard, then replays old and independent cases from disk', async () => {
+  const {
+    model,
+    original,
+    second,
+    holdout,
+    request,
+    receipt,
+    entity,
+    commission,
+    scope,
+  } = commissionCases();
+  const root = await mkdtemp(join(tmpdir(), 'evidence-conditional-rehearse-'));
+  type Host = Awaited<ReturnType<typeof openModelingWorkspace>>;
+  async function withHost<T>(
+    action: (host: Host, base: ModelingBase) => Promise<T>,
+  ) {
+    const task = randomUUID();
+    const host = await openModelingWorkspace(root, () => ({
+      subject: 'modeler',
+      task,
+      client: 'test',
+      mode: 'W',
+      approver: 'owner',
+      approveEach: true,
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }));
+    try {
+      const state = ModelingGetStateResponseSchema.parse(
+        await host.port.call('get_state', {}),
+      );
+      if (state.status !== 'ok') throw Error(JSON.stringify(state));
+      return await action(host, state.base);
+    } finally {
+      host.close();
+    }
+  }
+  const context = model.entities.find(
+    ({ id }) => id === commission.contextRef,
+  )!;
+  const requestEntity = model.entities.find(
+    ({ id }) => id === request!.objectRef,
+  )!;
+  const lookup = `const c = FindContext(${JSON.stringify(context.label)})
+const payment = FindEvidence(c, ${JSON.stringify(entity.label)})`;
+  const additionalDerivation = `const request = FindEvidence(c, ${JSON.stringify(requestEntity.label)})
+DeclareFields(payment, {settlementBase:MoneyType("CNY")})
+const signingBase = Multiply(CNY(1), request.requestedMinorUnits)
+const renewalBase = If(GreaterThan(payment.paidMinorUnits, 0), Divide(Multiply(CNY(1), payment.paidMinorUnits), 2), Divide(CNY(1), 0))
+Derive(payment.settlementBase, If(payment.renewal, renewalBase, signingBase))`;
+  const derivation = (
+    newSigningRate: number,
+  ) => `const rate = If(payment.renewal, 2, ${newSigningRate})
+ChangeRule(FindRule(c, ${JSON.stringify(commission.label)}), Divide(Multiply(payment.paidMinorUnits, rate), 100))`;
+  const guard = `const renewal = FindStory(${JSON.stringify(second.title)})
+const unpaid = Counterexample(Step(renewal, ${JSON.stringify(receipt!.id)}), {id:"unpaid-renewal", title:"续费未到账不结算", inputs:{paidMinorUnits:0}, basedOn:[Step(renewal, ${JSON.stringify(request!.id)})]})
+ChangeRule(FindRule(c, ${JSON.stringify(scope.label)}), {predicate:If(payment.renewal, GreaterThan(payment.paidMinorUnits, 0), Not(payment.renewal)), counterexamples:[unpaid]})`;
+  const save = (edit: string) =>
+    withHost(async (host, base) => {
+      const before = (await readWorkspaceSnapshot(root)).sourceDigest;
+      const result = ModelingExecuteResponseSchema.parse(
+        await host.port.call('execute', {
+          base,
+          operationId: randomUUID(),
+          intent: 'apply',
+          requireRehearsal: true,
+          description: 'Apply the confirmed commission policy',
+          program: `${lookup}\n${edit}`,
+        }),
+      );
+      expect(result, JSON.stringify(result)).toMatchObject({
+        status: 'needs_approval',
+        committed: false,
+      });
+      expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(before);
+      const proposal = host.proposal();
+      if (!proposal) throw Error('Missing approval proposal');
+      const receipt = await host.decide({
+        ...proposal,
+        approver: 'owner',
+        approved: true,
+      });
+      if (receipt.status !== 'committed') throw Error(JSON.stringify(receipt));
+      expect(receipt.checkpoint).toBeTruthy();
+      return receipt.base;
+    });
+  const replay = (
+    expectedBase: ModelingBase | undefined,
+    cases: readonly (readonly [
+      id: string,
+      commission: number,
+      settlementBase: number,
+    ])[],
+  ) =>
+    withHost(async (host, base) => {
+      if (expectedBase) expect(base).toEqual(expectedBase);
+      for (const [id, expected, settlementBase] of cases) {
+        const selected = await host.focus({ flowId: id });
+        if (!selected) throw Error(`Missing replay target ${id}`);
+        const result = ModelingRehearseResponseSchema.parse(
+          await host.port.call('rehearse', {
+            mode: 'replay',
+            ref: selected.ref,
+            base,
+          }),
+        );
+        expect(result).toMatchObject({ passed: true, gaps: [] });
+        expect(actualCommission(result)).toBe(expected);
+        expect(result).toMatchObject({
+          sources: expect.arrayContaining([
+            expect.objectContaining({
+              field: 'values.settlement_base',
+              value: { currency: 'CNY', minorUnits: settlementBase },
+            }),
+          ]),
+        });
+      }
+    });
+  try {
+    await createWorkspace(root, model, { githubWorkflows: false });
+    const before = await readWorkspaceSnapshot(root);
+    await withHost(async (host, base) => {
+      const unsupported = ModelingExecuteResponseSchema.parse(
+        await host.port.call('execute', {
+          base,
+          operationId: randomUUID(),
+          intent: 'apply',
+          description: 'Reject a quoted formula',
+          program: `${lookup}\nChangeRule(FindRule(c, ${JSON.stringify(commission.label)}), "payment.renewal ? 2 : 5")`,
+        }),
+      );
+      expect(unsupported).toMatchObject({
+        status: 'invalid',
+        committed: false,
+        diagnostics: [{ code: 'rule.type', guide: 'diagnostics/semantics' }],
+      });
+      const guide = ModelingReadGuideResponseSchema.parse(
+        await host.port.call('read_guide', { path: 'eml/rules' }),
+      );
+      expect(guide).toMatchObject({
+        status: 'ok',
+        data: {
+          text: expect.stringContaining('If(condition, whenTrue, whenFalse)'),
+          examples: expect.arrayContaining([
+            expect.stringContaining('Derive('),
+          ]),
+        },
+      });
+    });
+    const saved = await save(
+      `${derivation(5)}\n${guard}\n${additionalDerivation}`,
+    );
+    await replay(saved, [
+      [original.id, 3000, 60_000],
+      [second.id, 1200, 30_000],
+    ]);
+    const after = await readWorkspaceSnapshot(root);
+    expect(after.document.stories).toEqual(before.document.stories);
+    expect(
+      after.document.rules.find(({ id }) => id === scope.id),
+    ).toMatchObject({
+      trigger: scope.trigger,
+      counterexamples: [{ id: 'unpaid-renewal' }],
+    });
+    // Import the holdout only after the authorized modeling task has closed.
+    after.document.stories.push(holdout);
+    await saveWorkspace(root, after.document, after.sourceDigest);
+    await replay(undefined, [[holdout.id, 800, 20_000]]);
+    const regression = await save(derivation(4));
+    await replay(regression, [
+      [original.id, 2400, 60_000],
+      [second.id, 1200, 30_000],
+      [holdout.id, 800, 20_000],
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 it('checks repeated instances only through the owner and binds each repeated read to its own request', async () => {

@@ -86,6 +86,8 @@ Narrate(story, {id:"talk", text:"两人商量了出行日期，尚未决定是�
 
 为同一幕连续填写相同的 `sectionId` 和 `title`。续编先用 `inspect` 读取当前故事和步骤 ID，用 `FindStory`、`Step` 定位，修改已有操作用 `ChangeStep`。`Call` 的 `bindings` 绑定输入，`Use` 用于前置或委托装配。不要把工具返回的 `ref`、源步骤 ID 或回放中的调用实例引用互相替换。
 
+编写或修订派生和守卫时，查看 `read_guide({"path":"eml/rules"})`。用 `If(条件, 成立值, 不成立值)` 表达已确认的不同口径：条件是布尔值，两个分支须同型，结果须与派生字段或守卫同型。引号内的内容是文本，不是公式。保存修订后，分别回放原例和新例；不要用演练的独立预期倒推规则。
+
 需要登记假设或争议时，从 `read_guide` 读取 `eml/review`，使用 `Assume` 或 `Dispute` 描述有业务依据的待审项。把记录写入模型不等于确认假设或接受争议结论；不能用 EML 设为已批准，也不能伪造来源值。
 
 `inspect` 的 `sources` 结果中，`valueType` 可选。类型为 `timestamp` 时可按原时区展示时间；查证时仍使用原始 `value`。不要仅凭字符串形状把编号当作时间。

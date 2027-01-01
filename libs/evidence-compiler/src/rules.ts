@@ -35,6 +35,12 @@ type RuleExpression =
   | { kind: 'clock' }
   | { kind: 'exact' | 'not' | 'minorUnits'; value: RuleExpression }
   | {
+      kind: 'conditional';
+      condition: RuleExpression;
+      whenTrue: RuleExpression;
+      whenFalse: RuleExpression;
+    }
+  | {
       kind: 'infix';
       op: '+' | '-' | '*' | '==' | '<' | '<=' | '>' | '>=' | '&&' | '||';
       left: RuleExpression;
@@ -68,6 +74,7 @@ export const ruleArities: ReadonlyMap<string, number> = new Map([
   ['And', 2],
   ['Or', 2],
   ['Not', 1],
+  ['If', 3],
   ['MinorUnits', 1],
   ['Multiply', 2],
   ['Divide', 2],
@@ -164,8 +171,37 @@ function expressionAt(
     result = value;
   else return reject(pos, 'rule.expression', '需要有类型的字段或规则表达式。');
   if (expected !== undefined && result.type !== expected)
-    reject(pos, 'rule.type', `需要 ${expected} 表达式，收到 ${result.type}。`);
+    reject(
+      pos,
+      'rule.type',
+      `需要 ${expected} 表达式，收到 ${result.type}。${typeof value === 'string' ? '引号内是文本，不会执行；请直接写 EML 表达式，条件选择用 If(条件, 成立值, 不成立值)。' : ''}`,
+    );
   return result;
+}
+
+function exactMoneyField({
+  type,
+  expression,
+}: TypedExpression): RuleExpression {
+  return type === 'money' && expression.kind === 'field'
+    ? { kind: 'exact', value: expression }
+    : expression;
+}
+
+function checkPercentage(pos: Position, expression: RuleExpression) {
+  if (expression.kind === 'int') {
+    if (expression.amount < 0 || expression.amount > 10_000)
+      reject(pos, 'rule.percentage', '分成比例须为 0 至 10000 的整数基点。');
+    return;
+  }
+  if (expression.kind !== 'conditional') return;
+  const nodes = new Set([expression.whenTrue, expression.whenFalse]);
+  for (const node of nodes) {
+    if (node.kind === 'conditional') {
+      nodes.add(node.whenTrue);
+      nodes.add(node.whenFalse);
+    } else if (node.kind === 'int') checkPercentage(pos, node);
+  }
 }
 
 function moneyMath(
@@ -176,12 +212,7 @@ function moneyMath(
 ): TypedExpression {
   const l = expressionAt(pos, left, 'money');
   const r = expressionAt(pos, right, op === 'cnyPercentage' ? 'int' : 'money');
-  if (
-    op === 'cnyPercentage' &&
-    r.expression.kind === 'int' &&
-    (r.expression.amount < 0 || r.expression.amount > 10_000)
-  )
-    reject(pos, 'rule.percentage', '分成比例须为 0 至 10000 的整数基点。');
+  if (op === 'cnyPercentage') checkPercentage(pos, r.expression);
   return typed('money', {
     kind: 'math',
     op,
@@ -263,13 +294,96 @@ const comparisonOperators = {
   Or: '||',
 } as const;
 
+// Resolve literal selections for reachability; do not evaluate business data or arithmetic here.
+function literalValue(
+  node: RuleExpression,
+): string | boolean | number | undefined {
+  switch (node.kind) {
+    case 'int':
+      return node.amount;
+    case 'literal':
+      return node.value;
+    case 'not': {
+      const value = literalValue(node.value);
+      return typeof value === 'boolean' ? !value : undefined;
+    }
+    case 'conditional': {
+      const condition = literalValue(node.condition);
+      if (typeof condition === 'boolean')
+        return literalValue(condition ? node.whenTrue : node.whenFalse);
+      return;
+    }
+    case 'infix': {
+      const left = literalValue(node.left);
+      if (left === undefined) return;
+      if (node.op === '&&' && left === false) return false;
+      if (node.op === '||' && left === true) return true;
+      const right = literalValue(node.right);
+      if (right === undefined) return;
+      if (node.op === '==') return left === right;
+      if (node.op === '&&' || node.op === '||') return right;
+      if (typeof left !== 'number' || typeof right !== 'number') return;
+      switch (node.op) {
+        case '<':
+          return left < right;
+        case '<=':
+          return left <= right;
+        case '>':
+          return left > right;
+        case '>=':
+          return left >= right;
+        default:
+          return;
+      }
+    }
+    default:
+      return;
+  }
+}
+
+function readsRuleInput(node: RuleExpression): boolean {
+  switch (node.kind) {
+    case 'int':
+    case 'money':
+    case 'duration':
+    case 'literal':
+      return false;
+    case 'exact':
+    case 'not':
+    case 'minorUnits':
+      return readsRuleInput(node.value);
+    case 'infix': {
+      if (readsRuleInput(node.left)) return true;
+      if (node.op === '&&' || node.op === '||') {
+        const left = literalValue(node.left);
+        if (left !== (node.op === '&&')) return false;
+      }
+      return readsRuleInput(node.right);
+    }
+    case 'math':
+      return readsRuleInput(node.left) || readsRuleInput(node.right);
+    case 'conditional': {
+      if (readsRuleInput(node.condition)) return true;
+      const condition = literalValue(node.condition);
+      if (typeof condition === 'boolean')
+        return readsRuleInput(condition ? node.whenTrue : node.whenFalse);
+      // If the condition has no inputs and its value is unknown here, neither
+      // branch may rely on the other to satisfy the input requirement.
+      return readsRuleInput(node.whenTrue) && readsRuleInput(node.whenFalse);
+    }
+    default:
+      return true;
+  }
+}
+
 function lower(
   plan: PlanBuilder,
   pos: Position,
-  expression: RuleExpression,
+  result: TypedExpression,
   target?: DefinitionField,
   continueAfterDeadline = false,
 ) {
+  const expression = exactMoneyField(result);
   if (
     continueAfterDeadline &&
     expression.kind === 'literal' &&
@@ -297,6 +411,7 @@ function lower(
     return alias(owner, many);
   };
   let remaining = 512;
+  let conditional = false;
   const render = (node: RuleExpression): string => {
     if (--remaining < 0)
       reject(
@@ -322,6 +437,9 @@ function lower(
         return `(${render(node.left)} ${node.op} ${render(node.right)})`;
       case 'not':
         return `!(${render(node.value)})`;
+      case 'conditional':
+        conditional = true;
+        return `(${render(node.condition)} ? ${render(node.whenTrue)} : ${render(node.whenFalse)})`;
       case 'minorUnits':
         return `int(cnyExact(${render(node.value)}).minorUnits)`;
       case 'hasAny':
@@ -345,7 +463,12 @@ function lower(
     }
   };
   const cel = render(expression);
-  if (Object.keys(bindings).length === 0)
+  // Render and validate both branches before checking whether their inputs can be used.
+  if (
+    conditional
+      ? !readsRuleInput(expression)
+      : Object.keys(bindings).length === 0
+  )
     reject(
       pos,
       'rule.constant',
@@ -367,14 +490,7 @@ function derive(plan: PlanBuilder, call: Call, args: Value[]) {
   const type = target.attribute.valueType ?? 'dynamic';
   const result = expressionAt(valueAt, args[1], type);
   const label = `${target.owner.label}·${target.attribute.label}`;
-  const lowered = lower(
-    plan,
-    valueAt,
-    type === 'money' && result.expression.kind === 'field'
-      ? { kind: 'exact', value: result.expression }
-      : result.expression,
-    target,
-  );
+  const lowered = lower(plan, valueAt, result, target);
   plan.createRule(origin(call), {
     type: 'rule',
     kind: 'derivation',
@@ -472,7 +588,7 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
     ...lower(
       plan,
       predicateAt,
-      predicate.expression,
+      predicate,
       undefined,
       kind === 'breach' && event.data === 'on_deadline',
     ),
@@ -535,6 +651,23 @@ export function ruleBuiltin(
         kind: 'not',
         value: expressionAt(firstAt, first, 'bool').expression,
       });
+    case 'If': {
+      const condition = expressionAt(firstAt, first, 'bool');
+      const whenTrue = expressionAt(secondAt, second);
+      if (whenTrue.type === 'dynamic')
+        reject(
+          secondAt,
+          'rule.type',
+          'If 的两个分支必须有同一明确类型，不能使用 dynamic。',
+        );
+      const whenFalse = expressionAt(thirdAt, third, whenTrue.type);
+      return typed(whenTrue.type, {
+        kind: 'conditional',
+        condition: condition.expression,
+        whenTrue: exactMoneyField(whenTrue),
+        whenFalse: exactMoneyField(whenFalse),
+      });
+    }
     case 'MinorUnits':
       return typed('int', {
         kind: 'minorUnits',
@@ -638,9 +771,7 @@ export function ruleBuiltin(
         const lowered = lower(
           plan,
           secondAt,
-          result.type === 'money' && result.expression.kind === 'field'
-            ? { kind: 'exact', value: result.expression }
-            : result.expression,
+          result,
           targetField,
           rule.kind === 'breach' && rule.trigger.event === 'on_deadline',
         );

@@ -282,15 +282,28 @@ Story("验证购课", {rootStory:fulfillment})`,
     ],
   },
   'eml/rules': {
-    title: '守卫、派生和业务反例',
+    title: '守卫、派生、条件选择和业务反例',
     kind: 'guide',
     text: `Require(label, {kind: "precondition", event: "before_emit", subject: evidence}, predicate) 声明凭证发出前的守卫，可另加 counterexamples。Equal(a,b)、And(a,b)、Or(a,b)、Not(a)、HasAny(collection) 和 AnyEqual(collection, field, value) 组合条件。Derive(target.field, expression) 写同型且有业务输入的派生，不读目标自身。ChangeRule(FindRule(context, label), expression) 修改已有规则，也可用 {predicate?, counterexamples?}。
+If(condition, whenTrue, whenFalse) 按布尔条件取一个值。两个分支必须同型且类型明确；结果仍是该类型。可嵌套、用 const 命名，或传入 Derive、ChangeRule、Require 和其他规则算子。回放只计算选中的分支，但条件和两个分支所引用的凭证仍须按现有规则绑定。只用 If，不用 ? :、其他函数名或带引号的 CEL。两种口径都须有业务依据；不能从独立案例的预期倒推费率或补写缺失政策。已有守卫若不允许新增情形，先核对它的原适用范围和反例；经授权在同一稿中按实际约束修订守卫及派生，保存后分别回放原例和新例。
 Counterexample(step, {id: "short-return", title: "只返还一件不能结单", inputs: {returnedUnits: 1}}) 锚定守卫所管凭证的可通过步骤。替换可提交输入，由同一规则拒收，不手填失败码。修改规则时省略 counterexamples 则保留，空列表则清除。`,
     related: [
       { path: 'patterns/repair-return', when: '比较齐件正向演练和短返拒收' },
       { path: 'eml/money', when: '需要金额、比例、集合与结算算子' },
       { path: 'eml/time', when: '需要时间比较和截止签名' },
       { path: 'diagnostics/semantics', when: '规则类型、依赖或时钟不成立' },
+    ],
+    eml: [
+      {
+        program: `${payable}
+DeclareFields(bill, {split:Bool(), agreedPart:MoneyType("CNY")})
+DeclareFields(payment, {expected:MoneyType("CNY")})
+Derive(payment.expected, If(bill.split, bill.agreedPart, bill.amount))`,
+      },
+      {
+        program: `${bill}\nDerive(bill.expiredAt, If(bill.startedAt, Clock(), bill.startedAt))`,
+        rejection: { status: 'invalid', code: 'rule.type' },
+      },
     ],
   },
   'eml/breach': {

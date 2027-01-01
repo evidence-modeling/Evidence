@@ -42,7 +42,7 @@ export const guideIndex = [
   { path: 'eml/money', when: '金额、币种与结算算子' },
   { path: 'eml/time', when: '时钟与截止时点' },
   { path: 'eml/assembly', when: '编排步骤与前置实例' },
-  { path: 'eml/rules', when: '编写守卫、派生或反例' },
+  { path: 'eml/rules', when: '编写守卫、派生、条件选择或反例' },
   { path: 'eml/breach', when: '推演违约支线' },
   { path: 'eml/review', when: '登记假设、争议与第二例' },
   { path: 'eml/edit', when: '修改已有对象或单步' },

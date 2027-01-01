@@ -484,7 +484,15 @@ export function compile({
       case 'call': {
         const arity = arityOf(expr.name);
         if (arity === undefined)
-          reject(expr, 'builtin.unknown', `未知内置操作 ${expr.name}。`);
+          reject(
+            expr,
+            'builtin.unknown',
+            expr.name === 'Choose' ||
+              expr.name === 'IfElse' ||
+              expr.name === 'if'
+              ? `不支持 ${expr.name}；条件选择只用 If(条件, 成立值, 不成立值)。`
+              : `未知内置操作 ${expr.name}。`,
+          );
         if (
           expr.args.length !== arity &&
           !(expr.name === 'Reference' && expr.args.length === 3) &&

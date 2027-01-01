@@ -170,7 +170,9 @@ export class Lexer {
     throw new ParseError(
       { line, column },
       'syntax.character',
-      `Unexpected character ${JSON.stringify(unexpected)}.`,
+      unexpected === '?'
+        ? 'EML 不支持 ? :；条件选择请用 If(条件, 成立值, 不成立值)。'
+        : `Unexpected character ${JSON.stringify(unexpected)}.`,
     );
   }
 
