@@ -275,7 +275,7 @@ it.each(['refused', 'failed-event'] as const)(
 );
 
 it('guides an unverified write without an operation reference to reopen the project, even if snapshot recovery failed', async () => {
-  const { composer, starts, send, type } = await setup('W', undefined, {
+  const { composer, input, starts, send, type } = await setup('W', undefined, {
     startFailure: 'unknown',
     snapshot: 'reject',
   });
@@ -294,7 +294,7 @@ it('guides an unverified write without an operation reference to reopen the proj
     composer.queryByRole('button', { name: '取回原请求' }),
   ).not.toBeInTheDocument();
   type('直接重新提交');
-  await composer.findByText('原文已保存在本机 · 未发送');
+  expect(input).toHaveValue('直接重新提交');
   expect(composer.getByRole('button', { name: '发送' })).toBeDisabled();
   send();
   expect(starts).toHaveLength(1);
@@ -929,8 +929,7 @@ it('allows an expired approval to be reevaluated but never submits the prior pro
     composer.queryByRole('button', { name: '批准本次修改' }),
   ).not.toBeInTheDocument();
   fireEvent.click(result.getByRole('button', { name: '取回原请求' }));
-  await composer.findByText('原文已保存在本机 · 未发送');
-  expect(input).toHaveValue(startText);
+  await waitFor(() => expect(input).toHaveValue(startText));
   expect(starts).toHaveLength(1);
 });
 
@@ -949,8 +948,7 @@ it('takes back an interrupted write rather than automatically querying again', a
     result.queryByRole('button', { name: '重新查询' }),
   ).not.toBeInTheDocument();
   fireEvent.click(result.getByRole('button', { name: '取回原请求' }));
-  await composer.findByText('原文已保存在本机 · 未发送');
-  expect(input).toHaveValue(startText);
+  await waitFor(() => expect(input).toHaveValue(startText));
   expect(starts).toHaveLength(1);
 });
 
@@ -970,8 +968,7 @@ it('offers the actionable gap and keeps retry available for an invalid read answ
     await composer.findByRole('button', { name: '重新查询' }),
   ).toBeVisible();
   fireEvent.click(await composer.findByRole('button', { name: '月底交付' }));
-  await composer.findByText('原文已保存在本机 · 未发送');
-  expect(input).toHaveValue('月底交付');
+  await waitFor(() => expect(input).toHaveValue('月底交付'));
   expect(starts).toHaveLength(1);
 });
 

@@ -166,7 +166,7 @@ export const commandDefinitions = {
   'model.storming': {
     title: '聚焦 AI 输入框',
     help: '聚焦 AI 输入框（输入时请用组合键）',
-    subtitle: '输入业务原文或问题，不会自动发送',
+    subtitle: '输入业务原文或问题',
     category: 'model',
     keys: commandKeys.composer,
     scope: 'editing',

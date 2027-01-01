@@ -206,7 +206,9 @@ export function DashboardAiComposer({
             </Kbd>
             {action.kind === 'configure' && (
               <>
-                <Badge variant="warning">{action.label}</Badge>
+                <Badge id={sourceHintId} variant="warning">
+                  {action.label}
+                </Badge>
                 <Button
                   type="button"
                   variant="ghost"
@@ -394,7 +396,7 @@ export function DashboardAiComposer({
               </Button>
             </div>
           </div>
-          {!loading && (
+          {!loading && action.kind !== 'configure' && (
             <p
               id={sourceHintId}
               role="status"
@@ -404,10 +406,8 @@ export function DashboardAiComposer({
                 <span className="text-destructive">未能读取 AI 配置。</span>
               )}
               {action.kind === 'offline' && <Badge>当前离线</Badge>}
-              {willSend
-                ? '两种操作都会将原文发送给 AI 服务商。「先讨论」只读，不修改模型。'
-                : '只带入输入框，不会发送给 AI。'}
-              {action.kind === 'offline' && '恢复连接后可手动发送。'}
+              {willSend &&
+                '两种操作都会将原文发送给 AI 服务商。「先讨论」只读。'}
             </p>
           )}
         </form>

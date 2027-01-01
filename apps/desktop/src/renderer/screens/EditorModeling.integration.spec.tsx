@@ -2003,12 +2003,10 @@ describe('modeling conversation', () => {
     await screen.findByText(/65,541 \/ 65,536/);
     expect(input).toHaveValue(`${limit}乙\n\n尾段`);
     expect(composer().getByRole('button', { name: '发送' })).toBeDisabled();
-    await screen.findByText(/原文已保存在本机/);
     first.unmount();
     render(<EditorScreen rootPath="/models/procurement" />);
-    await screen.findByText(/已恢复本机原文/);
-    const restored = screen.getByRole('textbox', { name: '业务场景' });
-    expect(restored).toHaveValue(`${limit}乙\n\n尾段`);
+    const restored = await screen.findByRole('textbox', { name: '业务场景' });
+    await waitFor(() => expect(restored).toHaveValue(`${limit}乙\n\n尾段`));
     expect(modeling.starts).toHaveLength(0);
     fireEvent.change(restored, { target: { value: ` ${limit} ` } });
     fireEvent.click(screen.getByRole('button', { name: '生成第一版故事' }));

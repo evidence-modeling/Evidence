@@ -49,12 +49,13 @@ it('recovers unsent text independently of projects, shows storage failures and k
   fireEvent.change(await screen.findByRole('textbox', { name: '业务原文' }), {
     target: { value: source },
   });
-  await screen.findByText(/原文已保存在本机/);
+  await waitFor(async () =>
+    expect((await api.projects.readSource(null)).text).toBe(source),
+  );
   first.unmount();
   const next = renderWithAi();
-  await screen.findByText(/已恢复本机原文/);
-  const input = screen.getByRole('textbox', { name: '业务原文' });
-  expect(input).toHaveValue(source);
+  const input = await screen.findByRole('textbox', { name: '业务原文' });
+  await waitFor(() => expect(input).toHaveValue(source));
   expect(start).not.toHaveBeenCalled();
   vi.spyOn(api.projects, 'writeSource').mockRejectedValueOnce(
     new Error('disk full'),
@@ -63,7 +64,10 @@ it('recovers unsent text independently of projects, shows storage failures and k
   expect(await screen.findByText(/本机原文未同步/)).toBeVisible();
   expect(input).toHaveValue(`${source}新内容`);
   fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
-  await screen.findByText(/原文已保存在本机/);
+  await waitFor(async () =>
+    expect((await api.projects.readSource(null)).text).toBe(`${source}新内容`),
+  );
+  expect(screen.queryByText(/本机原文未同步/)).toBeNull();
   fireEvent.change(input, { target: { value: '' } });
   next.unmount();
   renderWithAi();
@@ -156,7 +160,7 @@ it('starts with the business composer and discloses examples and templates only 
   ).toBeVisible();
   for (const name of ['先讨论', '整理成业务故事']) {
     expect(form.getByRole('button', { name })).toHaveAccessibleDescription(
-      /原文发送给 AI 服务商.*「先讨论」只读，不修改模型/,
+      /原文发送给 AI 服务商.*「先讨论」只读/,
     );
   }
   expect(screen.queryByRole('button', { name: '配置 AI' })).toBeNull();
@@ -253,7 +257,7 @@ it('keeps typed material until replacement is confirmed and opens only the chose
   fireEvent.click(fill);
   fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
   expect((input as HTMLTextAreaElement).value).toContain('保单生效');
-  await screen.findByText(/原文已保存在本机/);
+  expect(input).toHaveValue((await api.projects.readSource(null)).text);
   expect(api.calls.create).toEqual([]);
 });
 
@@ -326,7 +330,7 @@ it('keeps unsent text unless opening a project that closes the homepage is confi
 
   fireEvent.click(recent);
   const warning = within(
-    screen.getByRole('dialog', { name: '尚有未发送的原文' }),
+    screen.getByRole('dialog', { name: '离开首页并打开项目？' }),
   );
   expect(warning.getByRole('button', { name: '返回原文' })).toHaveFocus();
   expect(api.calls.open).toEqual([]);
@@ -355,7 +359,7 @@ it('allows a template to be reviewed without replacing unsent text, but warns be
     await screen.findByRole('button', { name: '新建项目 · 空白模型' }),
   );
   const dialog = within(screen.getByRole('dialog', { name: '新建项目' }));
-  expect(dialog.getByText(/首页原文不会带入新项目或发送/)).toBeVisible();
+  expect(dialog.getByText(/新项目不含首页原文/)).toBeVisible();
   await waitFor(() =>
     expect(dialog.getByRole('button', { name: '继续创建项目' })).toBeEnabled(),
   );
@@ -556,7 +560,7 @@ it('offers a local handoff on a failed model read without mistaking it for missi
   const start = vi.spyOn(api.projects, 'startDraft');
   renderWithAi();
   const button = await screen.findByRole('button', { name: '带入工作台' });
-  expect(button).toHaveAccessibleDescription(/未能读取 AI 配置.*不会发送给 AI/);
+  expect(button).toHaveAccessibleDescription('未能读取 AI 配置。');
   expect(
     screen.getByRole('button', { name: '重新读取 AI 配置' }),
   ).toBeEnabled();
@@ -619,7 +623,7 @@ it('keeps the draft when configuring AI and hands the text off without auto-send
   expect(screen.getByRole('textbox', { name: '业务原文' })).toHaveValue(source);
   expect(open).not.toHaveBeenCalled();
   const submit = screen.getByRole('button', { name: '带入工作台' });
-  expect(submit).toHaveAccessibleDescription('只带入输入框，不会发送给 AI。');
+  expect(submit).toHaveAccessibleDescription('未配置 AI');
   fireEvent.click(submit);
   await waitFor(() =>
     expect(open).toHaveBeenCalledWith({
@@ -642,7 +646,7 @@ it('hands off the original locally when the device is offline even with AI confi
     online.mockReturnValue(false);
     fireEvent(window, new Event('offline'));
     const submit = screen.getByRole('button', { name: '带入工作台' });
-    expect(submit).toHaveAccessibleDescription(/当前离线.*不会发送给 AI/);
+    expect(submit).toHaveAccessibleDescription('当前离线');
     const input = screen.getByRole('textbox', { name: '业务原文' });
     fireEvent.change(input, { target: { value: source } });
     online.mockReturnValue(true);
@@ -819,7 +823,7 @@ it('adds material without losing typed text and requires confirmation to replace
   );
   fireEvent.click(coachingBooking);
   fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
-  await screen.findByText(/原文已保存在本机/);
+  expect(input).toHaveValue((await api.projects.readSource(null)).text);
   expect(input).toHaveValue(
     '会员在小程序上约私教课，选好教练和时间段就会先扣掉一次课次。上课前一天以上可以免费改期或取消，临时放鸽子的话课次就不退了。如果教练临时有事来不了，除了把课次退回，还要补送会员一张体验券。',
   );

@@ -156,8 +156,7 @@ export const CreateProjectModal = ({
         )}
         {warnUnsentSource && (
           <p className="text-xs text-muted-foreground">
-            打开工作台后首页将关闭。首页原文不会带入新项目或发送给
-            AI。若原文未同步，请先返回首页复制原文。
+            新项目不含首页原文。如需使用，请先返回首页复制。
           </p>
         )}
         <div className="flex justify-end gap-2">

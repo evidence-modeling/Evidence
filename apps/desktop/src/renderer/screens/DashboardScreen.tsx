@@ -450,8 +450,8 @@ export function DashboardScreen() {
           size="md"
           open={openRequest.open}
           busy={false}
-          title="尚有未发送的原文"
-          description="打开工作台后首页将关闭。首页原文不会带入项目或发送给 AI。若原文未同步，请先返回并复制原文。"
+          title="离开首页并打开项目？"
+          description="首页原文不会带入项目。如需使用，请先复制。"
           onClose={() => setOpenRequest({ ...openRequest, open: false })}
           onExited={() => {
             if (openRequest.returnToSource) composer.current?.focus();
