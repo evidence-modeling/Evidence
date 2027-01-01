@@ -765,7 +765,7 @@ const AssistantMessage: FC = () => {
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      className="motion-safe:animate-message-enter relative -mb-6 pb-6 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="motion-safe:animate-message-enter relative [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
       <div
         data-slot="aui_assistant-message-content"

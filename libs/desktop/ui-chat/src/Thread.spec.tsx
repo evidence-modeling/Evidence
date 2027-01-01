@@ -410,6 +410,49 @@ describe('Thread', () => {
     },
   );
 
+  it('keeps the thread footer focused and actionable while a reply streams above it', async () => {
+    const onContinue = vi.fn();
+    const onNew = vi.fn();
+    const view = (content: string, isRunning: boolean) => (
+      <ExternalThreadProvider
+        adapter={{
+          messages: [{ id: 'reply', role: 'assistant', content }],
+          isRunning,
+          onNew,
+        }}
+      >
+        <Thread
+          components={{
+            renderThreadFooter: () => (
+              <button type="button" onClick={onContinue}>
+                查看业务记录
+              </button>
+            ),
+          }}
+        />
+      </ExternalThreadProvider>
+    );
+    const { rerender } = render(view('正在核对。', true));
+    await screen.findByText('正在核对。');
+    const footer = screen.getByRole('button', { name: '查看业务记录' });
+    footer.focus();
+    expect(
+      screen.queryByRole('button', { name: '复制' }),
+    ).not.toBeInTheDocument();
+
+    rerender(view('已核对交付请求。', true));
+    await screen.findByText('已核对交付请求。');
+    expect(footer).toHaveFocus();
+
+    rerender(view('已核对交付请求。', false));
+    expect(await screen.findByRole('button', { name: '复制' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '更多操作' })).toBeVisible();
+    expect(footer).toHaveFocus();
+    fireEvent.click(footer);
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    expect(onNew).not.toHaveBeenCalled();
+  });
+
   it('keeps a denied retry error visible and leaves recovery available on other replies', () => {
     const onReload = vi.fn(async () => undefined);
     render(
