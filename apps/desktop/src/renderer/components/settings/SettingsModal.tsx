@@ -514,11 +514,12 @@ const SettingsModalSession = ({
     : tab === 'general'
       ? localDirty
       : Boolean(model);
-  const scope = workspaceTab
-    ? '交付与验收一起保存到当前项目。'
-    : aiTab
-      ? '同时保存提供商和思考深度，不保存密钥或端点。'
-      : null;
+  const scope =
+    workspaceTab && workspaceDirty
+      ? '交付与验收一起保存。'
+      : aiTab && aiDirty
+        ? '同时保存提供商和思考深度，密钥和端点需单独保存。'
+        : null;
   const close = () => {
     closeInvoker.current = null;
     void subscriptionLogin.cancel();
@@ -608,11 +609,11 @@ const SettingsModalSession = ({
           )}
           <div
             role="group"
-            aria-label="本机与应用（仅本机生效）"
+            aria-label="本机与应用"
             className="flex flex-col gap-1"
           >
             <div className="px-3 py-1 text-xs font-semibold text-muted-foreground">
-              本机与应用 <span className="font-normal">· 仅本机生效</span>
+              本机与应用
             </div>
             {localTabs.map(nav)}
           </div>
@@ -824,13 +825,9 @@ const SettingsModalSession = ({
           }}
         >
           <AlertDialogTitle>放弃未保存的更改？</AlertDialogTitle>
-          <AlertDialogDescription className="flex flex-col gap-2 leading-5">
-            <span className="text-foreground">
-              {dirtyScopes.length > 0 && `${dirtyScopes.join('、')}尚未保存。`}
-              {subscriptionLogin.progress &&
-                '关闭设置会取消正在进行的订阅登录。'}
-            </span>
-            <span>已生效的更改不会撤销。</span>
+          <AlertDialogDescription className="leading-5 text-foreground">
+            {dirtyScopes.length > 0 && `${dirtyScopes.join('、')}尚未保存。`}
+            {subscriptionLogin.progress && '关闭设置会取消正在进行的订阅登录。'}
           </AlertDialogDescription>
           <AlertDialogFooter className="border-0 p-0">
             <AlertDialogCancel asChild>

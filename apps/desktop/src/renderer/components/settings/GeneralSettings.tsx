@@ -33,11 +33,7 @@ export function GeneralSettings({
 }) {
   return (
     <>
-      <SettingsSection
-        title="工作台与通用"
-        description="下次打开工作台时使用所选视角。"
-        file="preferences.json"
-      />
+      <SettingsSection title="工作台与通用" file="preferences.json" />
       <SettingsChoices
         title="启动视角"
         choices={startupModes}
@@ -57,7 +53,6 @@ export function GeneralSettings({
         <SettingsToggle
           name="reopenLastProject"
           label="启动时恢复上次项目"
-          description="找不到可用项目时仍会打开首页。"
           checked={value.reopenLastProject}
           onChange={(reopenLastProject) =>
             onChange({ ...value, reopenLastProject })

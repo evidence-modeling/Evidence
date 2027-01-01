@@ -15,16 +15,18 @@ export function SettingsSection({
   file,
 }: {
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   file?: string;
 }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-4">
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
         <h3 className="text-base font-semibold">{title}</h3>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {description}
-        </p>
+        {description && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        )}
       </div>
       {file && (
         <Badge variant="outline" className="font-mono font-normal">
@@ -61,7 +63,7 @@ export function SettingsFieldPair({ children }: { children: ReactNode }) {
 interface FieldText {
   label: string;
   name: string;
-  description: ReactNode;
+  description?: ReactNode;
   error?: string;
 }
 
@@ -70,25 +72,19 @@ function FieldHelp({
   description,
   error,
 }: Pick<FieldText, 'description' | 'error'> & { id: string }) {
+  if (!description && !error) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed">
-      <p
-        id={`${id}-description`}
-        className="wrap-break-word text-muted-foreground"
-      >
-        {description}
-      </p>
-      {error && (
-        <p id={`${id}-error`} className="font-medium text-destructive">
-          {error}
-        </p>
+    <div
+      id={`${id}-help`}
+      className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed"
+    >
+      {description && (
+        <p className="wrap-break-word text-muted-foreground">{description}</p>
       )}
+      {error && <p className="font-medium text-destructive">{error}</p>}
     </div>
   );
 }
-
-const describedBy = (id: string, error?: string) =>
-  `${id}-description${error ? ` ${id}-error` : ''}`;
 
 export function SettingsToggle({
   name,
@@ -117,7 +113,7 @@ export function SettingsToggle({
         checked={checked}
         disabled={disabled}
         aria-labelledby={`${id}-label`}
-        aria-describedby={describedBy(id, error)}
+        aria-describedby={description || error ? `${id}-help` : undefined}
         aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.checked)}
         className="peer sr-only"
@@ -169,7 +165,7 @@ export function SettingsSelect<T extends string | number>({
         id={id}
         name={name}
         value={String(value)}
-        aria-describedby={describedBy(id, error)}
+        aria-describedby={description || error ? `${id}-help` : undefined}
         aria-invalid={error ? true : undefined}
         onValueChange={(selected) => {
           const choice = choices.find(([key]) => String(key) === selected);
@@ -209,15 +205,13 @@ export function SettingsInput({
       id={id}
       error={error}
       description={
-        <>
-          {description}
-          {range && (
-            <>
-              {' '}
-              整数范围：{range.min}–{range.max}。
-            </>
-          )}
-        </>
+        range ? (
+          <>
+            {description} 整数范围：{range.min}–{range.max}。
+          </>
+        ) : (
+          description
+        )
       }
     />
   );
@@ -230,7 +224,9 @@ export function SettingsInput({
       min={range?.min}
       max={range?.max}
       step={range ? 1 : undefined}
-      aria-describedby={describedBy(id, error)}
+      aria-describedby={
+        description || range || error ? `${id}-help` : undefined
+      }
       aria-invalid={error ? true : undefined}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
@@ -329,7 +325,7 @@ type WorkspaceField = FieldPath<WorkspaceSettingsConfig>;
 type FormFieldProps = {
   name: WorkspaceField;
   label: string;
-  description: ReactNode;
+  description?: ReactNode;
 };
 
 export function FormSettingsInput({

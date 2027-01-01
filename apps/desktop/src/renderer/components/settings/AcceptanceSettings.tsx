@@ -89,7 +89,7 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           <FormSettingsInput
             name="acceptance.concurrency"
             label="最大并发场景流数"
-            description="按验收阶段计算。共享环境资源有限时可调低。"
+            description="按验收阶段计算。"
             range={ranges.concurrency}
           />
         </SettingsFieldPair>
@@ -103,7 +103,6 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           <FormSettingsInput
             name="acceptance.asyncPoll.intervalMs"
             label="异步轮询间隔（ms）"
-            description="调大间隔可降低查询频率，但可能更晚发现结果。"
             range={ranges.asyncPoll.intervalMs}
           />
         </SettingsFieldPair>

@@ -181,10 +181,12 @@ describe('subscription authentication', () => {
     expect(screen.queryByRole('button', { name: '测试连接' })).toBeNull();
     expect(save()).toBeDisabled();
     expect(api.saveProviderKey).not.toHaveBeenCalled();
+    const signIn = screen.getByRole('button', { name: '使用 ChatGPT 登录' });
+    expect(signIn).toHaveAccessibleDescription(
+      /替换此提供商已保存的 API Key.*不会自动改用 API Key 计费/,
+    );
     await act(async () => {
-      fireEvent.click(
-        screen.getByRole('button', { name: '使用 ChatGPT 登录' }),
-      );
+      fireEvent.click(signIn);
     });
     expect(api.loginSubscription).toHaveBeenCalledExactlyOnceWith('openai');
     expect(screen.getByRole('button', { name: '取消登录' })).toBeEnabled();
@@ -412,7 +414,7 @@ describe('managed AI settings', () => {
       within(tabs).getByRole('tab', { name: '工作台与通用' }),
     ).toBeVisible();
     const save = within(dialog).getByRole('button', { name: '保存默认模型' });
-    expect(save).toHaveAccessibleDescription(/不保存密钥或端点/);
+    expect(save).not.toHaveAccessibleDescription();
     const footer = save.closest('[data-slot="dialog-footer"]');
     expect(footer).toContainElement(
       within(dialog).getByRole('button', { name: '刷新配置' }),
@@ -462,7 +464,8 @@ describe('managed AI settings', () => {
     );
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     expect(api.selectModel).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '保存默认模型' }));
+    expect(save()).toHaveAccessibleDescription(/密钥和端点需单独保存/);
+    fireEvent.click(save());
     expect(await screen.findByText('已应用默认模型。')).toBeVisible();
     expect(api.selectModel).toHaveBeenCalledExactlyOnceWith({
       providerId: 'openai',
@@ -1059,7 +1062,7 @@ it('groups both project tabs and protects independent local, model, key and endp
   selectTab('交付与契约');
   fireEvent.click(screen.getByRole('button', { name: '关闭' }));
   expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
-    /当前项目、本机偏好、默认模型、API 密钥、自定义端点尚未保存.*不会撤销/,
+    /当前项目、本机偏好、默认模型、API 密钥、自定义端点尚未保存/,
   );
   fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
   expect(save()).toHaveAccessibleDescription(/交付与验收一起保存/);

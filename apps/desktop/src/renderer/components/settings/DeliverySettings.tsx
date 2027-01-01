@@ -51,11 +51,7 @@ export function DeliverySettings({ saved, ranges }: Props) {
   const command = `evidence export --verify${value.agentsMd ? '' : ' --no-agents-md'}${value.githubWorkflows ? '' : ' --no-github'}`;
   return (
     <>
-      <SettingsSection
-        title="交付产物与协议"
-        description="模型变更时自动同步 OpenAPI 契约、故事报告、原生验收计划和研发任务。"
-        file=".evidence/config.json"
-      />
+      <SettingsSection title="交付产物与协议" file=".evidence/config.json" />
       {breaking && (
         <Alert variant="warning">
           <TriangleAlert aria-hidden="true" />
@@ -238,11 +234,6 @@ export function DeliverySettings({ saved, ranges }: Props) {
             <FormSettingsInput
               label="最大分页大小"
               name="delivery.pagination.maxPageSize"
-              description={
-                <>
-                  客户端可请求的 <code>limit</code> 上限。
-                </>
-              }
               range={ranges.pagination}
             />
           </SettingsFieldPair>

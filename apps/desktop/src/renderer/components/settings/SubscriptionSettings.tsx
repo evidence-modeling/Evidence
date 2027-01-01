@@ -51,6 +51,7 @@ export function SubscriptionSettings({
             variant="outline"
             size="sm"
             disabled={disabled}
+            aria-describedby={`${codeId}-impact`}
             onClick={onLogout}
           >
             退出登录
@@ -61,6 +62,7 @@ export function SubscriptionSettings({
             variant="outline"
             size="sm"
             disabled={disabled}
+            aria-describedby={`${codeId}-impact`}
             onClick={onLogin}
           >
             {expired ? '重新登录' : `使用 ${subscription.label} 登录`}
@@ -115,13 +117,13 @@ export function SubscriptionSettings({
           </div>
         </form>
       ) : null}
-      <p className="text-xs text-muted-foreground">
+      <p id={`${codeId}-impact`} className="text-xs text-muted-foreground">
         {connected
           ? '退出登录会移除本机的订阅授权。'
           : hasStoredKey
-            ? '登录成功后会替换此提供商已保存的 API Key。取消或登录失败不会更改它。'
+            ? '登录成功后会替换此提供商已保存的 API Key。'
             : null}
-        应用不会自动改用 API Key 或切换计费方式。
+        不会自动改用 API Key 计费。
       </p>
     </div>
   );
