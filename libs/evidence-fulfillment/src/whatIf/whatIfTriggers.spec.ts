@@ -721,10 +721,18 @@ describe('deterministic What-If triggers', () => {
       bindings: { request: { ref: step.entityId } },
       expression: 'request.requested_minor_units >= 100',
     };
-    model.rules.push(amountRule, {
-      ...amountRule,
-      id: 'rule.second-threshold',
-    });
+    model.rules.push(
+      amountRule,
+      {
+        ...amountRule,
+        id: 'rule.second-threshold',
+      },
+      {
+        ...amountRule,
+        id: 'rule.wide-threshold',
+        expression: 'request.requested_minor_units < 9223372036854775807',
+      },
+    );
     const current = {
       ...step,
       values: { ...step.values, requested_minor_units: 100 },

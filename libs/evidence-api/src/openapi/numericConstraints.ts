@@ -21,7 +21,14 @@ function literal(node: Node): number | undefined {
     return value === undefined ? undefined : -value;
   }
   if (node.op !== 'value') return;
-  const value = celValueToJson(node.args);
+  let value: unknown;
+  try {
+    value = celValueToJson(node.args);
+  } catch (error) {
+    // A valid CEL comparison can use a wider bound than HTTP can represent.
+    if (error instanceof RangeError) return;
+    throw error;
+  }
   if (
     typeof value === 'number' &&
     Number.isFinite(value) &&

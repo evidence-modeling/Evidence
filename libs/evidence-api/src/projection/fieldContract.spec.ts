@@ -150,7 +150,7 @@ it('uses model labels, numeric constraints and a strict preview for collections'
       id: 'rule.limit',
       kind: 'precondition',
       expression:
-        'order.quantity > 0u && 10u >= order.quantity && (order.quantity < 5u || order.quantity > 8u)',
+        'order.quantity > 0u && 10u >= order.quantity && order.quantity < 18446744073709551615u && (order.quantity < 5u || order.quantity > 8u)',
       resultType: 'bool',
       trigger: { subjectRef: entity.id, event: 'before_emit' },
     },

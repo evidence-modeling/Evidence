@@ -156,32 +156,25 @@ function boundFields(
   return [...fields.values()];
 }
 
-function belowTarget(
-  target: unknown,
-  actual: BoundField,
-): number | string | undefined {
+function belowTarget(target: unknown, actual: BoundField): number | undefined {
   const type = actual.field.valueType;
   if (typeof target !== 'number' && typeof target !== 'string') return;
-  if (type === 'int' || type === 'uint') {
+  if (type === 'int' || type === 'uint' || type === 'money') {
+    if (typeof target !== 'number' || !Number.isSafeInteger(target)) return;
+    const below = target - 1;
+    if (!Number.isSafeInteger(below) || (type === 'uint' && below < 0)) return;
     if (
-      validateTypedValue(target, type) ||
-      (actual.value !== undefined && validateTypedValue(actual.value, type))
+      actual.value !== undefined &&
+      (typeof actual.value !== 'number' ||
+        !Number.isSafeInteger(actual.value) ||
+        below >= actual.value)
     )
       return;
-    const below = BigInt(target) - 1n;
-    if (
-      validateTypedValue(below.toString(), type) ||
-      (actual.value !== undefined && below >= BigInt(String(actual.value)))
-    )
-      return;
-    return Number.isSafeInteger(Number(below))
-      ? Number(below)
-      : below.toString();
+    return below;
   }
   if (
     type !== 'double' &&
     type !== 'decimal' &&
-    !actual.money &&
     typeof actual.value !== 'number'
   )
     return;
@@ -331,7 +324,7 @@ function deficitTrial(
     return;
   const money = source.money ?? limit?.money;
   if (source.field.valueType === 'money' && !money) return;
-  const below = belowTarget(target, { ...source, money });
+  const below = belowTarget(target, source);
   if (below === undefined) return;
   const quantity = (amount: unknown) =>
     source.field.valueType === 'money'
@@ -346,11 +339,15 @@ function deficitTrial(
       : '略低于约定金额';
   const label = source.field.label.replace(/最小(?:货币)?单位/gu, '');
   let normal = source.value ?? target;
-  if (source.value === undefined && strictMinimum)
-    normal =
-      source.field.valueType === 'int' || source.field.valueType === 'uint'
-        ? celValueToJson(BigInt(String(target)) + 1n)
-        : Number(target) + 1;
+  if (source.value === undefined && strictMinimum) {
+    normal = Number(target) + 1;
+    const type = source.field.valueType;
+    if (
+      (type === 'int' || type === 'uint' || type === 'money') &&
+      !Number.isSafeInteger(normal)
+    )
+      return;
+  }
   return {
     category: 'deficit',
     label: `「${label}」不足`,
@@ -400,21 +397,20 @@ type QuantityProbe = 'rejected' | 'unchanged' | 'shortfall';
 
 function lowerQuantity(
   amount: number | string,
-  nearest: number | string,
+  nearest: number,
   integer: boolean,
-  probe: (candidate: number | string) => QuantityProbe,
-): number | string | undefined {
+  probe: (candidate: number) => QuantityProbe,
+): number | undefined {
   if (probe(nearest) === 'shortfall') return nearest;
   if (integer) {
-    let low = 0n;
-    let high = BigInt(nearest) - 1n;
+    let low = 0;
+    let high = nearest - 1;
     while (low <= high) {
-      const middle = (low + high) / 2n;
-      const candidate = celValueToJson(middle) as number | string;
-      const outcome = probe(candidate);
-      if (outcome === 'shortfall') return candidate;
-      if (outcome === 'unchanged') high = middle - 1n;
-      else low = middle + 1n;
+      const middle = low + Math.floor((high - low) / 2);
+      const outcome = probe(middle);
+      if (outcome === 'shortfall') return middle;
+      if (outcome === 'unchanged') high = middle - 1;
+      else low = middle + 1;
     }
   } else if (Number(amount) > 0) {
     const half = Number(amount) / 2;
@@ -477,7 +473,7 @@ function derivedDeficit(
         if (deadline && Date.parse(normal.asOf) < Date.parse(deadline.value))
           continue;
 
-        const hypothesisFor = (candidate: number | string) => ({
+        const hypothesisFor = (candidate: number) => ({
           replay: {
             ...replay,
             values: {
@@ -557,7 +553,7 @@ function fieldTriggers(
           boundFields(graph, rule, bindings, threshold, scope)[0];
         const target =
           threshold.op === 'value'
-            ? celValueToJson(threshold.args)
+            ? whenEvaluable(() => celValueToJson(threshold.args))
             : (limit?.value ??
               (limit?.entityId === step.entityId
                 ? step.values[limit.field.name]

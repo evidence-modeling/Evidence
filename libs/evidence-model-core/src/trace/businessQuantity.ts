@@ -18,7 +18,7 @@ export function formatBusinessQuantity(
   value: unknown,
   currencyDisplay: 'name' | 'symbol' = 'name',
 ): string | undefined {
-  let minor: string | number;
+  let minor: number;
   let currency: unknown;
   if (field.valueType === 'money') {
     if (
@@ -42,9 +42,9 @@ export function formatBusinessQuantity(
         ? undefined
         : String(value);
     if (
-      typeof value === 'number'
-        ? !Number.isSafeInteger(value)
-        : !/^-?\d+$/u.test(value)
+      typeof value !== 'number' ||
+      !Number.isSafeInteger(value) ||
+      (field.valueType === 'uint' && value < 0)
     )
       return;
     minor = value;
