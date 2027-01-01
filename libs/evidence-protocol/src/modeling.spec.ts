@@ -496,6 +496,20 @@ describe('modeling protocol', () => {
     ).toMatchObject(fieldIssue(['ref']));
   });
 
+  it('validates what-if clocks as instants, including lowercase UTC timestamps', () => {
+    const trial = (asOf: string) => ({
+      ref: example,
+      base,
+      mode: 'what_if',
+      changes: [{ kind: 'time', ref: example, asOf }],
+    });
+    const valid = trial('2024-02-29t12:30:00z');
+    expect(accepted('rehearse', valid, 'R').arguments).toEqual(valid);
+    expect(
+      protocol.parseRequest('R', 'rehearse', trial('2024-02-29T12:30:00')),
+    ).toMatchObject(fieldIssue(['changes', 0, 'asOf']));
+  });
+
   it('permits isolated what-if changes but never allows them in replay or against rules', () => {
     const replay = { ref: example, base, mode: 'replay' };
     const change = { kind: 'input', ref: example, field: 'paid', value: 0 };

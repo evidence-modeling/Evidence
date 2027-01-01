@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TimestampSchema } from '@evidence/schema';
 
 export const ModelingModeSchema = z.enum(['R', 'W', 'A']);
 export type ModelingMode = z.infer<typeof ModelingModeSchema>;
@@ -187,7 +188,7 @@ export const ModelingRehearsalChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('time'),
     ref: evidenceInExampleRef,
-    asOf: z.iso.datetime({ offset: true }),
+    asOf: TimestampSchema,
   }),
   z.strictObject({
     kind: z.literal('missing_evidence'),

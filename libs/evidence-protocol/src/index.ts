@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TimestampSchema } from '@evidence/schema';
 import {
   ModelingBaseSchema,
   ModelingOperationRefSchema,
@@ -70,7 +71,7 @@ const scenarioChange = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('time'),
     stepRef: occurrenceRef,
-    asOf: z.iso.datetime({ offset: true }),
+    asOf: TimestampSchema,
   }),
   z.strictObject({
     kind: z.literal('missing_evidence'),

@@ -27,6 +27,17 @@ const response = {
 };
 const roundTrip = (input: unknown) => JSON.parse(JSON.stringify(input));
 describe('app server protocol', () => {
+  it('accepts offset clocks for scenario changes and rejects impossible days', () => {
+    const change = (asOf: string) =>
+      parameters['story.rehearse'].safeParse({
+        sessionId: 'example',
+        revision: 0,
+        flowId: 'flow',
+        changes: [{ kind: 'time', stepRef: 'example#signed', asOf }],
+      });
+    expect(change('2024-02-29t12:30:00+08:00').success).toBe(true);
+    expect(change('2026-02-29T12:30:00Z').success).toBe(false);
+  });
   it('negotiates a subset of capabilities and rejects a different build', () => {
     expect(VERSION).toEqual(request.params.version);
     const r = parseRequest(request.method, roundTrip(request.params));
