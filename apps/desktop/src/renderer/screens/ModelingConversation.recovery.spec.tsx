@@ -183,7 +183,7 @@ async function setup(
     );
     fireEvent.click(
       composer.getByRole('button', {
-        name: options.submitEml ? '申请提交' : '预检（未保存）',
+        name: options.submitEml ? '申请提交' : '预检工作稿',
       }),
     );
   } else {
@@ -637,7 +637,7 @@ Assign(editor,writer)`;
         expect(starts).toHaveLength(1);
         const input = composer.getByRole('textbox', { name: 'EML 工作稿' });
         const preview = composer.getByRole('button', {
-          name: '预检（未保存）',
+          name: '预检工作稿',
         });
         const apply = composer.getByRole('button', { name: '申请提交' });
         expect(input).toHaveValue(program);

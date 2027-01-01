@@ -154,7 +154,7 @@ describe('modeling conversation', () => {
     await selectCanvasFlow();
     await selectStep(2);
     expect(await openDraft()).toHaveValue(program);
-    expect(region.getByText(/已恢复这一步的工作稿/)).toBeVisible();
+    expect(region.getByText('提交前请重新预检。')).toBeVisible();
     expect(region.getByRole('button', { name: '申请提交' })).toBeDisabled();
     expect(modeling.starts).toHaveLength(0);
     fireEvent.click(region.getByRole('button', { name: '预检工作稿' }));
@@ -1611,7 +1611,7 @@ describe('modeling conversation', () => {
     fireEvent.click(region.getByRole('button', { name: '展开对话' }));
     expect(await screen.findByText('旧会话里的历史回答')).toBeVisible();
     expect(screen.getByText('旧会话里的业务问题')).toBeVisible();
-    expect(screen.getByText(/旧会话仅供查阅/)).toBeVisible();
+    expect(screen.getByText(/新任务不带入历史对话/)).toBeVisible();
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull();
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
     expect(requestCall(api, 'modeling.snapshot')).toBeUndefined();

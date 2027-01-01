@@ -881,7 +881,7 @@ it('starts a new task with only the EML text after a new conversation and remove
   };
   fireEvent.click(await composer.findByRole('radio', { name: '编辑模型' }));
   fireEvent.change(await openDraft(), { target: { value: program } });
-  fireEvent.click(composer.getByRole('button', { name: '预检（未保存）' }));
+  fireEvent.click(composer.getByRole('button', { name: '预检工作稿' }));
   await waitFor(() => expect(requests.starts).toHaveLength(1));
   finish(0);
   fireEvent.keyDown(composer.getByRole('button', { name: '会话菜单' }), {

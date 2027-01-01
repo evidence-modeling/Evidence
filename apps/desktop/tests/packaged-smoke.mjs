@@ -1122,7 +1122,7 @@ async function run() {
     assert.equal(await program.inputValue(), '');
     await program.fill(source);
     if (preview) {
-      await thread.getByRole('button', { name: '预检（未保存）' }).click();
+      await thread.getByRole('button', { name: '预检工作稿' }).click();
       await thread.getByText('预检差异 · 未保存').waitFor();
       await checkBridge(false);
       await thread.getByRole('button', { name: '继续编辑工作稿' }).click();

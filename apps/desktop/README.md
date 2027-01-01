@@ -309,7 +309,7 @@ the default project directory and whether to reopen the last project on launch.
 
 Use **验证流程** on the saved story for a full run or **查看依据** on a card to check a prefix. A narrative-only story has no executable steps. Model verification and What-If simulations need neither an AI provider nor an HTTP service. Check the service separately in **链式联调** with **真实后端** or with `evidence test --target "$TEST_URL"`. See [Stories & What-If](../docs/en/how-to/story-and-whatif.md).
 
-To work with EML, enter **工程视角** (`Shift+D`), select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检（未保存）**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
+To work with EML, enter **工程视角** (`Shift+D`), select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检工作稿**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
 
 After a failed preview, **修正并重新预检** only checks the revised EML. Review the new diff before choosing **提交变更**. A repair of an actual submission is labeled **修正并申请提交**. Neither preview nor approval is a save receipt.
 

@@ -978,15 +978,13 @@ export const EditorAiComposer = ({
                                   role="note"
                                   className="px-2 py-2 text-xs text-muted-foreground"
                                 >
-                                  旧会话仅供查阅，不带入新任务
+                                  新任务不带入历史对话
                                   {historyTruncated ? '（部分内容已截断）' : ''}
                                   。
                                 </p>
                               )}
                               {!scope.connected && (
-                                <p role="alert">
-                                  运行时不可用；不会重发原请求。
-                                </p>
+                                <p role="alert">运行时不可用。</p>
                               )}
                               <TaskStartFailure chat={chat} />
                               {chat.error && (
@@ -1116,7 +1114,7 @@ export const EditorAiComposer = ({
                 if (modeling.draftOffer) {
                   if (!modeling.acceptDraftOffer()) {
                     modeling.discardDraftOffer();
-                    toast.error('草稿未填入，也未发送。请核对后重新生成。');
+                    toast.error('无法填入草稿，请核对后重新生成。');
                     return false;
                   }
                   chat.discardInputOffer();

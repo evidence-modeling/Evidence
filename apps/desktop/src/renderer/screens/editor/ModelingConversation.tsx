@@ -179,11 +179,6 @@ function FactQuestions({
               自己填写
             </Button>
           </div>
-          {candidates.length > 0 ? (
-            <p className="text-xs text-muted-foreground">
-              选项只填入草稿，不会自动发送。
-            </p>
-          ) : null}
         </>
       ) : candidates.length > 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -241,14 +236,19 @@ function LocalRepair({ chat }: { chat: ModelingConversationState }) {
             setRepair({ ...repair, replace: event.target.value })
           }
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p id={`${fieldId}-effect`} className="text-xs text-muted-foreground">
-            {preview ? '不会写入模型' : '提交后可能需要批准。'}
-          </p>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!preview && (
+            <p
+              id={`${fieldId}-effect`}
+              className="mr-auto text-xs text-muted-foreground"
+            >
+              提交后可能需要批准。
+            </p>
+          )}
           <Button
             size="sm"
             type="button"
-            aria-describedby={`${fieldId}-effect`}
+            aria-describedby={preview ? undefined : `${fieldId}-effect`}
             disabled={chat.unavailable || !repair.find}
             onClick={() =>
               chat.begin({ kind: 'repair', intent, edits: [repair] })
@@ -533,7 +533,7 @@ export function BusinessEditSuggestion({
               disabled={disabled}
               onClick={() => {
                 if (aui.composer().getState().text) {
-                  toast.error('请先处理未发送草稿。');
+                  toast.error('请先发送或清空输入框中的草稿。');
                   return;
                 }
                 if (!chat.confirmBusinessEdit(edit))

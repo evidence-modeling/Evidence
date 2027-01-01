@@ -88,11 +88,9 @@ export function EmlEditor({
       />
       {(restored || chat.emlNeedsFacts) && (
         <p role="status" className="text-xs text-muted-foreground">
-          {restored &&
-            (chat.scope.selection?.stepRef
-              ? '已恢复这一步的工作稿。'
-              : '已恢复未提交的工作稿。')}
-          {chat.emlNeedsFacts ? '请补齐业务依据后重新预检。' : '请重新预检。'}
+          {chat.emlNeedsFacts
+            ? '请补齐业务依据后重新预检。'
+            : '提交前请重新预检。'}
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
@@ -102,7 +100,7 @@ export function EmlEditor({
           disabled={previewDisabled}
           onClick={() => submit('preview')}
         >
-          {restored ? '预检工作稿' : '预检（未保存）'}
+          预检工作稿
         </Button>
         <Button
           size="sm"
