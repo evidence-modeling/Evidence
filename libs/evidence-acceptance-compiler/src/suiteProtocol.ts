@@ -6,7 +6,7 @@ import {
   workspaceConfigSchema,
   WORKSPACE_ACCEPTANCE_LIMITS,
 } from '@evidence/delivery-contracts';
-import { StoryKindSchema } from '@evidence/schema';
+import { StoryKindSchema, TimestampSchema } from '@evidence/schema';
 import {
   acceptanceTiers,
   negativeDerivationRules,
@@ -98,7 +98,7 @@ export const suiteStepSchema = z.strictObject({
       })
       .optional(),
   }),
-  asOf: z.iso.datetime({ offset: true }),
+  asOf: TimestampSchema,
   actingRoleRef: z.string().min(1),
   actorSlot: z.enum(['primary', 'foreign']).optional(),
   omitAuth: z.literal(true).optional(),
@@ -179,7 +179,7 @@ export const suiteFlowSchema = z.strictObject({
       aggregate: z.literal(true).optional(),
       evidence: z
         .strictObject({
-          emittedAt: z.iso.datetime({ offset: true }),
+          emittedAt: TimestampSchema,
           actingRoleRef: name.optional(),
           parentRefs: z.array(name),
           requestState: z.enum(['open', 'completed', 'breached']).optional(),

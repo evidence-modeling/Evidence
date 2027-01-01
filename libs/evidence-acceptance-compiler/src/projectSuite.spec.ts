@@ -49,6 +49,14 @@ function modelWithInheritedQuantity() {
 }
 
 describe('native story acceptance projection', () => {
+  it('publishes a story clock with lowercase RFC 3339 separators', () => {
+    const model = createAcceptanceModel();
+    const asOf = EXAMPLE_AS_OF.toLowerCase();
+    for (const step of issueScene(model.stories[0]!).steps) step.asOf = asOf;
+    const plan = buildAcceptancePlan(model, projectAcceptanceTests(model));
+    expect(plan.data.flows[0]?.steps[0]?.asOf).toBe(asOf);
+  });
+
   it.each([
     [403, 'role.forbidden'],
     [404, 'resource.missing'],

@@ -79,6 +79,43 @@ it('commits a new version only after validating the whole aggregate and rejects 
   });
 });
 
+it.each([
+  ['date', '2026-02-29', '2024-02-29'],
+  ['timestamp', '2026-01-01T12:00:00', '2026-01-01t12:00:00.123z'],
+  ['duration', '1 day', '1h30m1ns'],
+] as const)(
+  'rejects malformed %s before committing a resource',
+  (valueType, invalid, valid) => {
+    const model = createCatalogModel();
+    const { publisher, ops } = catalogIds;
+    model.entities
+      .find(({ id }) => id === publisher)!
+      .attributes!.push({
+        name: 'schedule',
+        label: 'Schedule',
+        meaning: 'Publication schedule',
+        valueType,
+        required: true,
+      });
+    const { execute } = createAggregateRuntime(model);
+    const create = (schedule: string) =>
+      execute({
+        operation: 'create',
+        address: [],
+        entityRef: publisher,
+        actingRoleRef: ops,
+        actor: 'a',
+        injectedInstanceId: 'scheduled',
+        values: { status: 'draft', schedule },
+      });
+    expect(create(invalid)).toMatchObject({
+      code: 'input.invalid',
+      field: 'schedule',
+    });
+    expect(success(create(valid)).values.schedule).toBe(valid);
+  },
+);
+
 it('derives on the written branch before guards and commits only successful previews and writes', () => {
   const model = createCatalogModel();
   const { publisher, chapter, context, ops, admin } = catalogIds;

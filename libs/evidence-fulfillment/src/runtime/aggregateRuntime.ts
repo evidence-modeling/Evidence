@@ -17,12 +17,12 @@ import {
   digestBytes,
   isPartyRole,
   isTimestampText,
+  JSON_VALUE_SCHEMAS,
   type DomainModelDocument,
   type RuleAST,
 } from '@evidence/schema';
 import {
   fixedProblem,
-  HTTP_VALUE_SCHEMAS,
   ownershipRejectionContract,
   type OwnershipRejectionStatus,
   type ProblemResponse,
@@ -460,7 +460,7 @@ function bindAggregateRuntime(
       )
         return fail(fixedProblem('input.forbiddenField'), undefined, name);
       if (
-        !HTTP_VALUE_SCHEMAS[spec.attr.valueType ?? 'string'].safeParse(value)
+        !JSON_VALUE_SCHEMAS[spec.attr.valueType ?? 'string'].safeParse(value)
           .success
       )
         return fail(fixedProblem('input.invalid'), undefined, name);
@@ -483,7 +483,7 @@ function bindAggregateRuntime(
           const value = providers[0]?.values[source.attribute];
           if (value !== undefined) {
             if (
-              !HTTP_VALUE_SCHEMAS[attr.valueType ?? 'string'].safeParse(value)
+              !JSON_VALUE_SCHEMAS[attr.valueType ?? 'string'].safeParse(value)
                 .success
             )
               return fail(fixedProblem('input.invalid'), undefined, name);
@@ -557,7 +557,7 @@ function bindAggregateRuntime(
         for (const rule of rules) {
           const field = rule.target.attribute;
           const { attr } = fields.get(field)!;
-          const schema = HTTP_VALUE_SCHEMAS[attr.valueType ?? 'string'];
+          const schema = JSON_VALUE_SCHEMAS[attr.valueType ?? 'string'];
           const parsed = schema.safeParse(values[field]);
           if (!parsed.success)
             return failed(
@@ -780,7 +780,7 @@ function bindAggregateRuntime(
       if (
         value === undefined
           ? attribute.required
-          : !HTTP_VALUE_SCHEMAS[attribute.valueType ?? 'string'].safeParse(
+          : !JSON_VALUE_SCHEMAS[attribute.valueType ?? 'string'].safeParse(
               value,
             ).success
       )

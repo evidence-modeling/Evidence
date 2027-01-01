@@ -1,8 +1,8 @@
-import { HTTP_VALUE_SCHEMAS } from '@evidence/delivery-contracts';
 import {
   equalJsonData,
   isAttributeSourceReference,
   isValueType,
+  JSON_VALUE_SCHEMAS,
   type RuleAST,
 } from '@evidence/schema';
 import {
@@ -42,7 +42,7 @@ function httpValueIssue(
   for (const { name, valueType } of fields) {
     if (!Object.hasOwn(values, name)) continue;
     const type = isValueType(valueType) ? valueType : 'string';
-    if (!HTTP_VALUE_SCHEMAS[type].safeParse(values[name]).success)
+    if (!JSON_VALUE_SCHEMAS[type].safeParse(values[name]).success)
       return {
         kind: 'invalid',
         name,

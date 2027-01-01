@@ -49,7 +49,33 @@ it('projects unambiguous JSON scalar and object constraints', () => {
       { minorUnits: 1, currency: 'CNY', note: 'extra' },
     ],
   );
-  check('timestamp', ['2026-11-27T12:00:00+08:00'], ['2026-11-27']);
+  expect(schemas!.date).toMatchObject({ type: 'string', format: 'date' });
+  expect(schemas!.timestamp).toMatchObject({
+    type: 'string',
+    format: 'date-time',
+  });
+  check(
+    'date',
+    ['2024-02-29'],
+    ['2026-02-29', '2026-04-31', '2026-01', '2026-01-01T00:00:00Z'],
+  );
+  check(
+    'timestamp',
+    ['2026-11-27T12:00:00+08:00', '2024-02-29t12:00:00.123z'],
+    [
+      '2026-11-27',
+      '2026-11-27T12:00Z',
+      '2026-11-27T12:00:00',
+      '2026-11-27T12:00:00+24:00',
+      '2026-11-27 12:00:00Z',
+      '2026-02-29T12:00:00Z',
+    ],
+  );
+  check(
+    'duration',
+    ['1ns', '1µs', '1h30m', '-0.25s'],
+    ['1 day', 'PT1H', '30', '1s trailing', 3600],
+  );
   check('list', [[null, 'a', { nested: true }]], [1]);
   check('map', [{ key: ['a'] }], [null, []]);
   check('requiredDynamic', [{ value: null }, { value: ['a'] }], [{}]);
