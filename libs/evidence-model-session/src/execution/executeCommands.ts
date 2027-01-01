@@ -80,16 +80,6 @@ function bindAuthoredStory(
         isRecord(f) ? { ...f, workObjectRef: id(f.workObjectRef) } : f,
       ),
     }),
-    ...(Array.isArray(source.storytelling?.activities) && {
-      storytelling: {
-        ...source.storytelling,
-        activities: source.storytelling.activities.map((a) =>
-          isRecord(a) && a.objectRef !== undefined
-            ? { ...a, objectRef: id(a.objectRef) }
-            : a,
-        ),
-      },
-    }),
     ...(Array.isArray(source.composition?.prerequisiteBindings) && {
       composition: {
         ...source.composition,
@@ -122,6 +112,17 @@ function bindAuthoredStory(
             return {
               ...step,
               overrides: { ...step.overrides, ...cast(step.overrides.cast) },
+            };
+          if (
+            step.kind === 'narrative' &&
+            step.activity?.objectRef !== undefined
+          )
+            return {
+              ...step,
+              activity: {
+                ...step.activity,
+                objectRef: id(step.activity.objectRef),
+              },
             };
           if (step.kind !== 'operation') return step;
           return {

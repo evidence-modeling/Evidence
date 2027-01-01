@@ -195,96 +195,6 @@
         "additionalProperties": false
       }
     },
-    "storytelling": {
-      "type": "object",
-      "properties": {
-        "granularity": {
-          "type": "string",
-          "enum": [
-            "overview",
-            "detail"
-          ]
-        },
-        "activities": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9._-]*$"
-              },
-              "actor": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "activity": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "workObject": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "recipient": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "objectRef": {
-                "type": "string",
-                "minLength": 36,
-                "maxLength": 36,
-                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-              },
-              "afterStepId": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9._-]*$"
-              },
-              "group": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "annotation": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            },
-            "required": [
-              "id",
-              "actor",
-              "activity",
-              "workObject"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "steps": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "stepId": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9._-]*$"
-              },
-              "group": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "annotation": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            },
-            "required": [
-              "stepId"
-            ],
-            "additionalProperties": false
-          }
-        }
-      },
-      "additionalProperties": false
-    },
     "notes": {
       "type": "string",
       "pattern": "\\S"
@@ -534,6 +444,48 @@
                     "text": {
                       "type": "string",
                       "pattern": "\\S"
+                    },
+                    "activity": {
+                      "description": "结构化活动。仅当 text 仍是按活动拼出的原句时，换角才会更新人名。",
+                      "type": "object",
+                      "properties": {
+                        "actor": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "activity": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "workObject": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "recipient": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "objectRef": {
+                          "type": "string",
+                          "minLength": 36,
+                          "maxLength": 36,
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                        }
+                      },
+                      "required": [
+                        "actor",
+                        "activity",
+                        "workObject"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "group": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "annotation": {
+                      "type": "string",
+                      "pattern": "\\S"
                     }
                   },
                   "required": [
@@ -553,6 +505,14 @@
                     "id": {
                       "type": "string",
                       "pattern": "^[a-z0-9][a-z0-9._-]*$"
+                    },
+                    "group": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "annotation": {
+                      "type": "string",
+                      "pattern": "\\S"
                     },
                     "storyRef": {
                       "type": "string",
@@ -681,6 +641,14 @@
                               "pattern": "^(?![0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)[a-z0-9]+(?:-[a-z0-9]+)*$"
                             }
                           ]
+                        },
+                        "group": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "annotation": {
+                          "type": "string",
+                          "pattern": "\\S"
                         },
                         "objectRef": {
                           "anyOf": [
@@ -888,6 +856,14 @@
                             }
                           ]
                         },
+                        "group": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "annotation": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
                         "objectRef": {
                           "anyOf": [
                             {
@@ -1076,6 +1052,14 @@
                             }
                           ]
                         },
+                        "group": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "annotation": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
                         "objectRef": {
                           "anyOf": [
                             {
@@ -1235,6 +1219,14 @@
                             }
                           ]
                         },
+                        "group": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "annotation": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
                         "objectRef": {
                           "anyOf": [
                             {
@@ -1357,7 +1349,8 @@
                   ]
                 }
               ]
-            }
+            },
+            "description": "按讲述顺序排列本幕的叙述、引用和操作。每一步可用 group 分组、用 annotation 补充注释。"
           }
         },
         "required": [

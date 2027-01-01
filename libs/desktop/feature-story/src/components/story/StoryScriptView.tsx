@@ -6,65 +6,36 @@ import { storyStepHeading } from '../../model/storyPresentation';
 import type { RenameSemanticTerm } from './SemanticTermChip';
 import {
   Fragment,
-  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useId,
   useRef,
-  useState,
-  type KeyboardEvent,
   type RefObject,
-  type ComponentProps,
   type ReactNode,
 } from 'react';
 import {
   storyProjectionStepKey,
+  projectStoryReading,
+  type StoryReadingSource,
+  type StoryReadingLine,
   type StoryProjection,
   type FlowGapSlot,
   type StoryProjectionDiff,
   type StoryScene,
 } from '@evidence/model-core';
-import type { Assumption, Storytelling } from '@evidence/schema';
-import { narrativeLines, type StorySentenceFocus } from './storySentences';
+import type { Assumption } from '@evidence/schema';
+import { NarrativeRow, SceneHeading } from './NarrativeRow';
+import { useStoryReading } from './useStoryReading';
 import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
-import { ProjectedSceneCard } from './StoryScriptSceneCard';
-import { StoryOperationCard } from './StoryOperationCard';
+import {
+  StoryOperationCard,
+  type OperationDetails,
+} from './StoryOperationCard';
 import { StoryTimeline } from './StoryDrawerFrame';
 import { useStoryScriptFieldTracing } from './useStoryScriptFieldTracing';
 import { useStoryScriptReceiptNavigation } from './useStoryScriptReceiptNavigation';
-
-const sentenceButtons = '[data-story-step-toggle], button[data-story-activity]';
-
-function adjacentSentence(event: KeyboardEvent<HTMLDivElement>) {
-  const { key, target } = event;
-  if (
-    event.defaultPrevented ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey ||
-    event.nativeEvent.isComposing ||
-    !(target instanceof HTMLElement) ||
-    (key !== 'ArrowDown' &&
-      key !== 'ArrowUp' &&
-      key !== 'Home' &&
-      key !== 'End')
-  )
-    return;
-  const current = target.hasAttribute('data-story-step')
-    ? target.querySelector('[data-story-step-toggle]')
-    : target;
-  if (!current?.matches(sentenceButtons)) return;
-  const buttons =
-    event.currentTarget.querySelectorAll<HTMLButtonElement>(sentenceButtons);
-  const index = Array.prototype.indexOf.call(buttons, current);
-  if (index < 0) return;
-  if (key === 'Home') return buttons[0];
-  if (key === 'End') return buttons[buttons.length - 1];
-  return buttons[index + (key === 'ArrowDown' ? 1 : -1)];
-}
 
 export interface StoryEngineeringNavigation {
   visible: boolean;
@@ -77,36 +48,40 @@ export interface StoryEngineeringNavigation {
   onViewConcept?: (field: string) => void;
 }
 
-export interface AuthoredTimeline {
+export interface StorySentenceFocus {
+  flowId: string;
+  stepRef?: string;
+  text: string;
+}
+export interface StoryReadingHost extends StoryReadingSource {
   id: string;
-  title: string;
   simulated: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   scroller: RefObject<HTMLDivElement | null>;
+  lineRef: RefObject<HTMLButtonElement | null>;
   count: number;
   verify: ReactNode;
   acceptance: ReactNode;
   analysis: ReactNode;
   verification: ReactNode;
-  executionRefs: ReadonlyMap<string, string>;
-  rows: {
-    key: string;
-    heading?: ReactNode;
-    content?: ReactNode;
-    executionRef?: string;
-    operation?: ComponentProps<typeof StoryOperationCard> & {
-      receipt?: StoryScene;
-      storyEnd: boolean;
-    };
-  }[];
+  current?: StoryReadingLine;
+  focusedKey?: string;
+  selectedField?: string;
+  focusVersion?: object | null;
   select: (key: string, field?: string) => boolean;
-  expand: () => void;
+  choose: (line: StoryReadingLine) => void;
+  closePanel: () => void;
+  actions: (line: StoryReadingLine) => ReactNode;
+  details: (
+    line: StoryReadingLine,
+    open: boolean,
+    scene?: StoryScene,
+  ) => OperationDetails;
 }
 
 export function StoryScriptView({
   authored,
   projection,
-  storytelling = projection?.storytelling,
   sourceStepRefs,
   onSentenceFocus,
   activeStep,
@@ -151,8 +126,7 @@ export function StoryScriptView({
   onSystemFieldsChange,
 }: {
   projection?: StoryProjection;
-  authored?: AuthoredTimeline;
-  storytelling?: Storytelling;
+  authored?: StoryReadingHost;
   sourceStepRefs?: ReadonlySet<string>;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
   activeStep?: number;
@@ -213,83 +187,19 @@ export function StoryScriptView({
   const contentId = useId();
   const timeline = useRef<HTMLDivElement>(null);
   const activeSummary = useRef<HTMLButtonElement>(null);
-  const [collapsed, setCollapsed] = useState<number>();
-  const expandProjection = useCallback(() => setCollapsed(undefined), []);
-  const expandStep = authored?.expand ?? expandProjection;
   const flowId = authored?.id ?? projection!.flowId;
   const acts = projection?.acts;
-  const projected =
-    authored &&
-    projection &&
-    new Map(
-      projection.scenes.map((scene) => [storyProjectionStepKey(scene), scene]),
-    );
-  const rows = authored?.rows.map(({ key, operation, executionRef }) => {
-    const receipt = operation?.receipt;
-    const review =
-      receipt && executionRef ? projected?.get(executionRef) : undefined;
-    return { key, operation, scene: review ?? receipt, reviewable: !!review };
-  });
-  const scenes = rows
-    ? rows.flatMap((row) => row.scene ?? [])
-    : (projection?.scenes ?? []);
-  const selected = rows?.find((row) => row.operation?.current);
+  const items = projectStoryReading(projection, authored, sourceStepRefs);
+  const scenes = items.flatMap((item) =>
+    item.kind === 'operation' && item.scene ? [item.scene] : [],
+  );
   const selectStep = (sequence: number) => {
     if (!authored) return onActiveStep?.(sequence);
-    const row = rows?.find((item) => item.scene?.stepIndex === sequence);
+    const row = items.find(
+      (item) => item.kind === 'operation' && item.scene?.stepIndex === sequence,
+    );
     return !!row && authored.select(row.key);
   };
-  const [activity, setActivity] = useState<string>();
-  const lines =
-    !authored &&
-    !sourceStepRefs &&
-    (storytelling || acts?.some((act) => act.storytelling))
-      ? narrativeLines(scenes, storytelling ?? {}, acts)
-      : [];
-  const following = new Map<number, ReactNode[]>();
-  const before: ReactNode[] = [];
-  let segment = before;
-  let group: string | undefined;
-  for (const line of lines) {
-    if (line.group && line.group !== group)
-      segment.push(
-        <h3
-          key={`group:${line.key}`}
-          className="pt-1 text-sm font-semibold text-primary"
-        >
-          {line.group}
-        </h3>,
-      );
-    group = line.group;
-    if (line.scene) {
-      if (line.annotation)
-        segment.push(
-          <p key={line.key} className="ps-[42px] text-xs text-muted-foreground">
-            {line.annotation}
-          </p>,
-        );
-      segment = [];
-      following.set(line.scene.stepIndex, segment);
-    } else {
-      segment.push(
-        <button
-          key={line.key}
-          type="button"
-          data-story-activity={line.key}
-          aria-current={activity === line.key ? 'true' : undefined}
-          className="ms-[14px] rounded-sm py-1 ps-7 text-start text-sm leading-6 wrap-anywhere hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary active:bg-accent aria-[current=true]:bg-accent"
-          onClick={() => setActivity(line.key)}
-        >
-          {line.text}
-          {line.annotation && (
-            <span className="block text-xs text-muted-foreground">
-              {line.annotation}
-            </span>
-          )}
-        </button>,
-      );
-    }
-  }
   const actByStep = new Map(
     acts?.flatMap((act) => act.stepIndexes.map((step) => [step, act] as const)),
   );
@@ -313,33 +223,31 @@ export function StoryScriptView({
       .get(scene)
       ?.some(({ status }) => status === 'ai_assumed'),
   )?.stepIndex;
-  const currentStep = authored
-    ? selected?.scene?.stepIndex
-    : (jumpStep ?? activeStep ?? pendingStep ?? scenes[0]?.stepIndex);
-  const expandedStep = (
-    authored
-      ? !selected?.operation?.open
-      : jumpStep === undefined && collapsed === currentStep
-  )
-    ? undefined
-    : currentStep;
-  const currentScene = authored
-    ? selected?.scene
-    : scenes.find(({ stepIndex }) => stepIndex === currentStep);
+  const {
+    selected,
+    opened,
+    focused,
+    activate,
+    navigate,
+    expandStep,
+    clearActivity,
+  } = useStoryReading(
+    items,
+    authored,
+    jumpStep ?? activeStep ?? pendingStep ?? scenes[0]?.stepIndex,
+    onActiveStep,
+    stepFocusVersion,
+    location?.nonce,
+    fieldReviewRequest,
+  );
+  const currentScene = selected?.scene;
+  const currentStep = currentScene?.stepIndex;
   const currentKey = currentScene && storyProjectionStepKey(currentScene);
-  const prose = activity && lines.find((line) => line.key === activity);
-  const sentence =
-    currentKey && (!sourceStepRefs || sourceStepRefs.has(currentKey))
-      ? currentScene?.narrative.prose
-      : undefined;
-  const stepRef =
-    prose && prose.anchorScene
-      ? storyProjectionStepKey(prose.anchorScene)
-      : currentKey;
-  const text = prose ? prose.text : sentence;
-  useLayoutEffect(() => {
-    setActivity(undefined);
-  }, [currentKey, stepFocusVersion, fieldReviewRequest, location?.nonce]);
+  const expandedStep = opened?.scene?.stepIndex;
+  const stepRef = focused?.anchor
+    ? storyProjectionStepKey(focused.anchor)
+    : currentKey;
+  const text = focused?.text ?? currentScene?.narrative.prose;
   useLayoutEffect(() => {
     if (!onSentenceFocus || !stepRef || !text) return;
     onSentenceFocus({ flowId, stepRef, text });
@@ -376,11 +284,14 @@ export function StoryScriptView({
     fieldReviewRequest,
     onActiveFieldChange,
     controlled: authored && {
-      field: selected?.operation?.contract.selectedField,
+      field: authored.selectedField,
       stepKey: selected?.key,
       select: (key, field) => {
-        const row = rows?.find(
-          (item) => item.scene && storyProjectionStepKey(item.scene) === key,
+        const row = items.find(
+          (item) =>
+            item.kind === 'operation' &&
+            item.scene &&
+            storyProjectionStepKey(item.scene) === key,
         );
         return !!row && authored.select(row.key, field);
       },
@@ -398,9 +309,6 @@ export function StoryScriptView({
         behavior: 'instant',
       });
   });
-  useLayoutEffect(() => {
-    setCollapsed(undefined);
-  }, [currentStep, jumpStep, stepFocusVersion]);
   useEffect(() => {
     if (activeStep !== undefined) scrollToActiveStep();
   }, [activeStep, stepFocusVersion]);
@@ -461,119 +369,81 @@ export function StoryScriptView({
     <StoryTimeline
       ref={timeline}
       onFocusCapture={(event) => {
-        if (activity && !event.target.hasAttribute('data-story-activity'))
-          setActivity(undefined);
+        if (!event.target.hasAttribute('data-story-activity')) clearActivity();
       }}
-      onKeyDown={(event) => {
-        const next = adjacentSentence(event);
-        if (!next || next === event.target) return;
-        if (authored) {
-          event.preventDefault();
-          next.click();
-          next.focus();
-          return;
-        }
-        const activityKey = next.dataset.storyActivity;
-        if (activityKey) setActivity(activityKey);
-        else {
-          const step = Number(
-            next.closest<HTMLElement>('[data-story-step]')?.dataset.storyStep,
-          );
-          if (step !== currentStep && onActiveStep?.(step) === false) return;
-          receiptNavigation.resetReceiptNavigation();
-          expandStep();
-          setActivity(undefined);
-        }
-        event.preventDefault();
-        next.focus();
-      }}
+      onKeyDown={(event) =>
+        navigate(event, receiptNavigation.resetReceiptNavigation)
+      }
     >
       {cards()}
-      {before}
-      {(
-        rows ??
-        scenes.map((scene) => ({
-          scene,
-          key: storyProjectionStepKey(scene),
-          reviewable: true,
-        }))
-      ).map((row, index) => {
-        const { scene, key, reviewable } = row;
-        const entry = authored?.rows[index];
-        const operation = entry?.operation;
-        if (!scene)
+      {items.map((item, index) => {
+        const { key } = item;
+        if (item.kind === 'section')
           return (
-            <Fragment key={key}>
-              {entry?.heading}
-              {operation ? (
-                <StoryOperationCard {...operation} />
-              ) : (
-                entry?.content
-              )}
-            </Fragment>
+            <SceneHeading item={item} key={key} engineering={engineering} />
           );
-        if (!entry && sourceStepRefs && !sourceStepRefs.has(key)) return null;
-        const act = actByStep.get(scene.stepIndex);
-        const previousAct = actByStep.get(scenes[index - 1]?.stepIndex);
-        const open = operation?.open ?? expandedStep === scene.stepIndex;
-        const needsDecision = assumptionsByScene
-          .get(scene)
-          ?.some(({ status }) => status === 'ai_assumed');
+        const current =
+          item.kind === 'narrative' ? item === focused : item === selected;
+        const summaryRef = current
+          ? (authored?.lineRef ?? activeSummary)
+          : undefined;
+        const toggle = () =>
+          activate(item, true, receiptNavigation.resetReceiptNavigation);
+        if (item.kind === 'narrative')
+          return (
+            <NarrativeRow
+              key={key}
+              item={item}
+              current={current}
+              buttonRef={summaryRef}
+              onSelect={toggle}
+              actions={
+                current &&
+                item.line &&
+                !item.line.draft &&
+                authored?.actions(item.line)
+              }
+            />
+          );
+        const { scene, reviewable } = item;
+        const open = item === opened;
+        const operation =
+          item.line && authored?.details(item.line, open, scene);
+        const needsDecision =
+          scene &&
+          assumptionsByScene
+            .get(scene)
+            ?.some(({ status }) => status === 'ai_assumed');
         return (
           <Fragment key={key}>
-            {entry?.heading}
-            {!entry && act && act !== previousAct && (
-              <h3 className="truncate pt-2 text-sm font-semibold">
-                {act.storyTitle}
-                {act.alias && (engineering || !act.instanceLabel)
-                  ? ` [${act.alias}]`
-                  : ''}
-                {act.instanceLabel ? ` · ${act.instanceLabel}` : ''}
-              </h3>
+            {item.annotation && (
+              <p className="ps-[42px] text-xs text-muted-foreground">
+                {item.annotation}
+              </p>
             )}
-            <ProjectedSceneCard
-              scene={scene}
+            <StoryOperationCard
+              item={item}
               operation={operation}
-              index={operation ? operation.sequence - 1 : index}
-              last={
-                index === scenes.length - 1 ||
-                actByStep.get(scenes[index + 1]?.stepIndex) !== act ||
-                !!following.get(scene.stepIndex)?.length
-              }
-              id={`${contentId}-${operation?.sequence ?? scene.stepIndex}`}
+              last={items[index + 1]?.kind !== 'operation'}
+              id={`${contentId}-${item.sequence}`}
               flowId={flowId}
               source={projection?.source ?? 'authored'}
               frontier={projection?.prefixProgress?.frontierStepSequence}
-              current={currentStep === scene.stepIndex}
+              current={current}
               open={open}
-              summaryRef={
-                activeStep === scene.stepIndex ? activeSummary : undefined
-              }
-              onToggle={() => {
-                if (operation) {
-                  receiptNavigation.resetReceiptNavigation();
-                  operation.onToggle();
-                  return;
-                }
-                if (
-                  !open &&
-                  activeStep !== scene.stepIndex &&
-                  onActiveStep?.(scene.stepIndex) === false
-                )
-                  return;
-                setActivity(undefined);
-                receiptNavigation.resetReceiptNavigation();
-                setCollapsed(open ? scene.stepIndex : undefined);
-              }}
-              tracing={sceneTracing(scene, open)}
+              summaryRef={summaryRef}
+              onToggle={toggle}
+              tracing={scene && sceneTracing(scene, open)}
               preview={
                 open && !engineering ? receiptNavigation.preview : undefined
               }
               stepLabel={stepLabel}
               receiptNavigation={receiptNavigation}
-              assumptionCards={cards(scene)}
+              assumptionCards={scene && cards(scene)}
               needsDecision={needsDecision}
-              disputeCount={disputeCounts?.get(scene.stepIndex)?.length}
+              disputeCount={
+                scene && disputeCounts?.get(scene.stepIndex)?.length
+              }
               diff={diff}
               revealField={revealField}
               onOpenBusiness={onOpenBusiness}
@@ -583,7 +453,7 @@ export function StoryScriptView({
               onTraceHop={onTraceHop}
               onComment={
                 reviewable &&
-                (!authored || projection?.composed || scene.origin === 'local')
+                (!authored || projection?.composed || scene?.origin === 'local')
                   ? onComment
                   : undefined
               }
@@ -603,7 +473,6 @@ export function StoryScriptView({
               systemFields={systemFields}
               onSystemFieldsChange={onSystemFieldsChange}
             />
-            {following.get(scene.stepIndex)}
           </Fragment>
         );
       })}

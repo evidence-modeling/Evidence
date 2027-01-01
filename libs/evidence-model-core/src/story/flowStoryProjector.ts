@@ -24,6 +24,8 @@ import {
   storyGapStatusLabel,
 } from './storyAnalysis.js';
 import { buildBaselineNarration } from './storyBaselineNarration.js';
+import { sourceReading } from './stepReading.js';
+import { storyExecutionPlan } from './executionPlan.js';
 import {
   buildStoryDocument,
   businessDate,
@@ -349,61 +351,41 @@ const activitySentence = (activity: DomainActivity) =>
 export const storyActKeyOf = ({ ref }: Pick<FlowStepTrace, 'ref'>) =>
   ref.slice(0, ref.indexOf('#'));
 
-function actNarrative(
-  story: Story | undefined,
-  steps: readonly FlowStepTrace[],
-  scenes: ReadonlyMap<number, StoryScene>,
-) {
-  const scope = story?.storytelling;
-  if (!scope) return undefined;
-  const included = new Set(steps.map((step) => step.stepId));
-  const names = new Map<string, string>();
-  for (const { name, roleRef } of story.cast ?? []) {
-    const matches = story.cast!.filter((person) => person.name === name);
-    if (matches.length !== 1) continue;
-    for (const { sequence } of steps) {
-      const activity = scenes.get(sequence)?.activity;
-      const role = [activity?.actor, activity?.recipient].find(
-        (item) => item?.roleId === roleRef,
-      );
-      if (role) {
-        names.set(name, role.instanceName ?? role.roleLabel);
-        break;
-      }
-    }
-  }
-  return {
-    ...scope,
-    ...(scope.activities && {
-      activities: scope.activities
-        .filter((item) => !item.afterStepId || included.has(item.afterStepId))
-        .map((item) => ({
-          ...item,
-          actor: names.get(item.actor) ?? item.actor,
-          ...(item.recipient && {
-            recipient: names.get(item.recipient) ?? item.recipient,
-          }),
-        })),
-    }),
-    ...(scope.steps && {
-      steps: scope.steps.filter((item) => included.has(item.stepId)),
-    }),
-  };
-}
-
 function projectCompositionActs(
   ordered: readonly FlowStepTrace[],
   scenes: ReadonlyMap<number, StoryScene>,
   downstream: ReadonlyMap<FlowStepTrace, FlowStepTrace[]>,
-  sources: readonly Story[] | undefined,
+  model: DomainModelDocument | undefined,
+  flowId: string,
 ): StoryActSummary[] {
-  const stories = new Map(sources?.map((story) => [story.id, story]));
-  return [...Map.groupBy(ordered, storyActKeyOf)].map(([actKey, steps]) => {
+  const stories = new Map(model?.stories.map((story) => [story.id, story]));
+  const plan = model && storyExecutionPlan(model, flowId);
+  // Scene execution flattens inherited facts into a call's row namespace.
+  // Keep both the outer call and its original lineage occurrence.
+  const instances = new Map<string, string>();
+  if (plan?.route === 'scenes')
+    for (const row of plan.rows)
+      if (row.issue && row.issue.origin !== 'local')
+        instances.set(row.ref, `${row.sceneId}/${storyActKeyOf(row.issue)}`);
+  const keyOf = (step: FlowStepTrace) =>
+    instances.get(step.ref) ?? storyActKeyOf(step);
+  return [...Map.groupBy(ordered, keyOf)].map(([actKey, steps]) => {
     const first = steps[0]!;
+    const story = stories.get(first.storyId);
+    const included = new Set(steps.map((step) => step.stepId));
+    const reading = sourceReading(story, included, (roleRef) => {
+      for (const { sequence } of steps) {
+        const activity = scenes.get(sequence)!.activity;
+        for (const role of [activity.actor, activity.recipient])
+          if (role?.roleId === roleRef)
+            return role.instanceName ?? role.roleLabel;
+      }
+      return undefined;
+    });
     const handoffTargets = new Set<string>();
     const receipts = steps.filter((step) => {
       const targets = (downstream.get(step) ?? [])
-        .map(storyActKeyOf)
+        .map(keyOf)
         .filter((target) => target !== actKey);
       for (const target of targets) handoffTargets.add(target);
       return targets.length > 0 || step === steps.at(-1);
@@ -411,8 +393,8 @@ function projectCompositionActs(
     return {
       actKey,
       storyId: first.storyId,
-      storyTitle: stories.get(first.storyId)?.title ?? first.storyId,
-      storytelling: actNarrative(stories.get(first.storyId), steps, scenes),
+      storyTitle: story?.title ?? first.storyId,
+      reading,
       alias: first.prerequisiteAlias,
       ...(first.instanceLabel && { instanceLabel: first.instanceLabel }),
       contextRef: first.contextRef,
@@ -887,14 +869,21 @@ function projectStoryFactsWithGraph(
       ({ origin }) => includeInherited || trace.composed || origin === 'local',
     );
   const acts = trace.composed
-    ? projectCompositionActs(ordered, priorScenes, downstream, sources)
+    ? projectCompositionActs(
+        ordered,
+        priorScenes,
+        downstream,
+        graph?.document,
+        trace.flowId,
+      )
     : undefined;
   return {
     ...(trace.composed && { composed: trace.composed, acts }),
     ...(!trace.composed &&
       source === 'authored' && {
-        storytelling: sources?.find((story) => story.id === trace.flowId)
-          ?.storytelling,
+        reading: sourceReading(
+          sources?.find((story) => story.id === trace.flowId),
+        ),
       }),
     source,
     ...(trace.provenance && { provenance: trace.provenance }),

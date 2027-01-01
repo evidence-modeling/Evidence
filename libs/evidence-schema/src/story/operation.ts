@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { isRecord, JsonObjectSchema } from '../json/json.js';
 import { TimestampSchema } from '../primitives/timestamp.js';
-import { StoryNarrationSchema, StorySourceTextSchema } from './narration.js';
+import {
+  StoryNarrationSchema,
+  StorySourceTextSchema,
+  storyStepNotes,
+} from './narration.js';
 import {
   StoryDependenciesSchema,
   StoryEntityRefSchema,
@@ -87,6 +91,7 @@ export const storyIssueFields = {
 const common = {
   kind: z.literal('operation'),
   ...storyStepHeader,
+  ...storyStepNotes,
   objectRef: StoryEntityRefSchema,
   ...storyStepOptions,
   contextRef: StoryEntityRefSchema.optional(),

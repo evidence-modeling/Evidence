@@ -140,6 +140,8 @@ export function issueFacts(
         rootEntityRef: _root,
         actorSlot: _actorSlot,
         parentRef: _parent,
+        group: _group,
+        annotation: _annotation,
         ...fields
       } = step;
       steps.push(

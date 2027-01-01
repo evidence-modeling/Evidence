@@ -11,26 +11,32 @@ export const StoryNarrationSchema = StoryTextSchema.describe(
   '首稿用一句自然中文写本步进展，可沿用明确的指代。样本数值与时标写入 values 和 asOf。审阅修订时按需补充直接相关的单据、角色或关键数值。不提内部 role.domain 实现角色或计算动作。',
 );
 
-export const StoryActivitySchema = z.strictObject({
-  id: StoryStepIdSchema,
+export const storyStepNotes = {
+  group: StoryTextSchema.optional(),
+  annotation: StoryTextSchema.optional(),
+};
+
+const narrativeActivity = z.strictObject({
   actor: StoryTextSchema,
   activity: StoryTextSchema,
   workObject: StoryTextSchema,
   recipient: StoryTextSchema.optional(),
   objectRef: EntityIdSchema.optional(),
-  afterStepId: StoryStepIdSchema.optional(),
-  group: StoryTextSchema.optional(),
-  annotation: StoryTextSchema.optional(),
 });
-const StoryStepNoteSchema = z.strictObject({
-  stepId: StoryStepIdSchema,
-  group: StoryTextSchema.optional(),
-  annotation: StoryTextSchema.optional(),
+
+export function storyActivityText({
+  actor,
+  recipient,
+  activity,
+  workObject,
+}: z.infer<typeof narrativeActivity>): string {
+  return `${actor}${recipient ? `向${recipient}` : ''}${activity}${workObject}`;
+}
+
+export const NarrativeStepSchema = z.strictObject({
+  kind: z.literal('narrative'),
+  id: StoryStepIdSchema,
+  text: StorySourceTextSchema,
+  activity: narrativeActivity.optional(),
+  ...storyStepNotes,
 });
-export const StorytellingSchema = z.strictObject({
-  granularity: z.enum(['overview', 'detail']).optional(),
-  activities: z.array(StoryActivitySchema).optional(),
-  steps: z.array(StoryStepNoteSchema).optional(),
-});
-export type Storytelling = z.infer<typeof StorytellingSchema>;
-export type StoryActivity = z.infer<typeof StoryActivitySchema>;

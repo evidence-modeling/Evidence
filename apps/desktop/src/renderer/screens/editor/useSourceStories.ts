@@ -1,17 +1,16 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  expectedStoryRejectionStatus,
+  storyReadingLines,
   storyExecutionPlan,
   issuanceFacts,
   resourcePrograms,
   selectStoryPlans,
   storyTarget,
   uniqueMatch,
-  type StoryExecutionRow,
+  type StoryReadingLine,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
-import type { Story, StoryContent } from '@evidence/schema';
-import { storyReadingRows } from '@evidence/desktop-feature-story';
+import type { Story } from '@evidence/schema';
 import type {
   DeliveryReviewRoute,
   LiveDeliveryPreview,
@@ -20,98 +19,8 @@ import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
 
 type Source = Story;
-function displayStep({ step, issue }: StoryExecutionRow) {
-  if ('operation' in step)
-    return step.operation === 'issue' && issue && !step.values
-      ? { ...step, values: issue.values }
-      : step;
-  return {
-    ...step,
-    operation: 'issue' as const,
-    evidenceRef: step.workObjectRef,
-  };
-}
 type Binding = NonNullable<DeliveryReviewRoute['operationUses']>[number];
-export interface SourceLine {
-  key: string;
-  text: string;
-  sectionId: string;
-  group: string;
-  draft?: StoryContent;
-  operation?: {
-    ref: string;
-    sequence: number;
-    sceneId: string;
-    bindings?: Readonly<Record<string, string>>;
-    story: Story;
-    step: ReturnType<typeof displayStep>;
-    row: StoryExecutionRow;
-    actor: string;
-    entityId: string;
-    label: string;
-    canOmit: boolean;
-    resolvedBasis?: readonly string[];
-  };
-}
-
-const noLines: SourceLine[] = [];
-
-function sourceLines(
-  plan: StoryExecutionPlan | undefined,
-  byId: ReadonlyMap<string, Story>,
-  graph: EditorSessionState['graph'],
-) {
-  if (!plan) return noLines;
-  const lines: SourceLine[] = [];
-  let sequence = 0;
-  for (const entry of storyReadingRows(plan)) {
-    const { sectionId, title: group } = entry;
-    if ('text' in entry) {
-      lines.push({
-        key: entry.id,
-        text: entry.text,
-        sectionId,
-        group,
-        ...('draft' in entry && { draft: entry.draft }),
-      });
-      continue;
-    }
-    const { alias: ref, sceneId, entityRef: entityId, issue } = entry;
-    const story = byId.get(entry.storyId)!;
-    const step = displayStep(entry);
-    const label = graph.getEntity(entityId)?.label ?? '未关联对象';
-    const actor = graph.getEntity(entry.actorRef)?.label ?? '未关联角色';
-    const text =
-      (step.operation === 'issue' && step.narration) ||
-      (/^(签署|签订|发起|申请|提交|确认|受理|签发|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
-        step.activity,
-      )
-        ? actor + step.activity + label
-        : step.activity);
-    lines.push({
-      key: ref,
-      text,
-      sectionId,
-      group: issue?.instanceLabel ?? issue?.prerequisiteAlias ?? group,
-      operation: {
-        row: entry,
-        ref,
-        sequence: ++sequence,
-        sceneId,
-        bindings: plan.composite ? entry.bindings : undefined,
-        story,
-        step,
-        actor,
-        entityId,
-        label,
-        canOmit:
-          step.operation === 'issue' && !expectedStoryRejectionStatus(step),
-        resolvedBasis: issue && entry.basedOn,
-      },
-    });
-  }
-  return lines;
-}
+const noLines: StoryReadingLine[] = [];
 
 export function useSourceStories(
   state: Pick<
@@ -203,7 +112,7 @@ export function useSourceStories(
     [candidate, state.document],
   );
   const expanded = useMemo(
-    () => sourceLines(plan, byId, state.graph),
+    () => storyReadingLines(plan, byId, state.graph),
     [plan, byId, state.graph],
   );
   const graphCursor = useMemo<NonNullable<typeof cursor> | undefined>(() => {
@@ -304,7 +213,7 @@ export function useSourceStories(
     }
     setSourceCursor(next);
   }
-  function focusLine(next?: SourceLine, attribute?: string) {
+  function focusLine(next?: StoryReadingLine, attribute?: string) {
     if (!current) return;
     selectSource(
       current,
@@ -321,12 +230,8 @@ export function useSourceStories(
   const empty = stageView.kind === 'story' && cursor !== null && !!error;
   const selection = useMemo(
     () =>
-      current
-        ? { flowId: current.id, stepRef: operation?.row.ref }
-        : empty
-          ? null
-          : undefined,
-    [current, operation, empty],
+      current ? { flowId: current.id, stepRef } : empty ? null : undefined,
+    [current, stepRef, empty],
   );
   function navigate(next: NonNullable<typeof cursor>, fromDelivery: boolean) {
     const { id, sectionId, stepRef, fieldName } = next;
@@ -336,7 +241,7 @@ export function useSourceStories(
       const candidates =
         source === current
           ? lines
-          : sourceLines(
+          : storyReadingLines(
               storyExecutionPlan(state.document, source.id),
               byId,
               state.graph,

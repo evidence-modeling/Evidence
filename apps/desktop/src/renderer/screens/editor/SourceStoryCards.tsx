@@ -1,28 +1,22 @@
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@evidence/desktop-ui-kit';
 import { StoryVerification, useStoryVerification } from './StoryVerification';
 import { StoryCorrection } from './StoryCorrection';
 import { StoryAlternatives } from './StoryAlternatives';
 import { BookOpen } from 'lucide-react';
 import {
-  type AuthoredTimeline,
+  type StoryReadingHost,
   sourceContract,
   sourceFieldPermission,
 } from '@evidence/desktop-feature-story';
 import {
-  expectedStoryRejectionStatus,
+  projectStoryReceipts,
+  type StoryReadingLine,
+  type StoryScene,
   formatBusinessQuantity,
   formatBusinessTimestamp,
 } from '@evidence/model-core';
 import { StoryHttpCoverage } from './StoryHttpCoverage';
-import { sourceTimeline } from './sourceTimeline';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import { StepDiagnostics } from './StepDiagnostics';
 import { stepFindings } from './DeliveryStepContext';
@@ -40,21 +34,8 @@ import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { WorkbenchDelivery } from './useWorkbenchDelivery';
 import type { EditorModeling } from './useEditorModeling';
-import {
-  operationBindings,
-  type SourceLine,
-  type SourceStories,
-} from './useSourceStories';
+import { operationBindings, type SourceStories } from './useSourceStories';
 
-const operations = {
-  create: '创建',
-  list: '读取集合',
-  read: '读取',
-  update: '修改',
-  replace: '替换',
-  delete: '删除',
-  issue: '出具',
-};
 const scopes = {
   public: '公开',
   own: '本人',
@@ -101,7 +82,7 @@ export function useSourceStoryCards({
   clearSourceFilter: () => void;
   debug: WorkbenchChain;
   health: WorkbenchHealth;
-}): AuthoredTimeline | undefined {
+}): StoryReadingHost | undefined {
   const source = sources.current;
   const engineering = surfaces.canvasLens === 'engineering';
   const analysis = hub.currentAnalysis;
@@ -112,7 +93,7 @@ export function useSourceStoryCards({
   const { lines: allLines } = sources;
   const scenes = useMemo(
     () =>
-      sourceTimeline(
+      projectStoryReceipts(
         { current: source, lines: allLines },
         { document, graph, flows },
       ),
@@ -127,8 +108,6 @@ export function useSourceStoryCards({
   }>();
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  const expandStep = useCallback(() => setCollapsed(false), []);
   const active = sources.focused;
   const current = active ?? lines.find((line) => line.operation) ?? lines[0];
   const action =
@@ -155,7 +134,6 @@ export function useSourceStoryCards({
       ['history', 'diagnostic', 'receipt'].includes(location.source));
   const cursor = sources.cursor;
   useLayoutEffect(() => {
-    setCollapsed(false);
     if (locating || !source) return;
     if (
       window.document
@@ -196,7 +174,6 @@ export function useSourceStoryCards({
       !active ||
       (locating && !action) ||
       fieldName ||
-      collapsed ||
       location?.source === 'draft_landing'
     )
       return;
@@ -234,7 +211,6 @@ export function useSourceStoryCards({
     active,
     action,
     fieldName,
-    collapsed,
     locating,
     location?.source,
     panelId,
@@ -259,11 +235,10 @@ export function useSourceStoryCards({
       selected?.querySelector<HTMLElement>('button[aria-pressed]') ?? selected
     )?.focus();
   }, [cursor, fieldName, locating]);
-  function choose(line?: SourceLine) {
+  function choose(line?: StoryReadingLine) {
     setPanel(undefined);
     if (line && sourceStepRefs && !sourceStepRefs.has(line.key))
       clearSourceFilter();
-    setCollapsed(false);
     trigger.current = null;
     if (line !== active) sources.focusLine(line);
     else if (line) lineRef.current?.focus();
@@ -276,7 +251,7 @@ export function useSourceStoryCards({
   }
   function togglePanel(
     next: Action,
-    line: SourceLine,
+    line: StoryReadingLine,
     button: HTMLButtonElement,
   ) {
     if (action === next) {
@@ -322,10 +297,6 @@ export function useSourceStoryCards({
     hub.setDeliveryTab(routeId ? 'openapi' : 'bruno');
     surfaces.showDeliveryWorkspace();
   }
-  const sequence = new Map<string, number>();
-  for (const line of sources.lines)
-    if (!sequence.has(line.sectionId))
-      sequence.set(line.sectionId, sequence.size + 1);
   const simulated =
     'provenance' in source && source.provenance === 'simulation';
 
@@ -334,8 +305,8 @@ export function useSourceStoryCards({
     ? debug.flowProgress.get(source.id)
     : undefined;
   function basis(
-    line: SourceLine,
-    op: NonNullable<SourceLine['operation']>,
+    line: StoryReadingLine,
+    op: NonNullable<StoryReadingLine['operation']>,
     technical: boolean,
   ) {
     const links = bindings.get(line.key);
@@ -385,7 +356,7 @@ export function useSourceStoryCards({
         {technical && (
           <>
             <p>
-              {operations[op.step.operation]} ·{' '}
+              {op.verb} ·{' '}
               {op.story.id === sourceId && sources.plan?.composite
                 ? line.group
                 : op.story.title}{' '}
@@ -449,7 +420,7 @@ export function useSourceStoryCards({
       </div>
     );
   }
-  function cardActions(line: SourceLine) {
+  function cardActions(line: StoryReadingLine) {
     const props = { state, sources, line, modeling, onClose: closePanel };
     return (
       <>
@@ -515,38 +486,13 @@ export function useSourceStoryCards({
       </>
     );
   }
-  function row(
-    line: SourceLine,
-    next?: SourceLine,
-  ): AuthoredTimeline['rows'][number] {
-    const key = line.key;
-    const op = line.operation;
+  const details: StoryReadingHost['details'] = (
+    line,
+    open,
+    scene?: StoryScene,
+  ) => {
+    const op = line.operation!;
     const selected = current === line;
-    if (!op)
-      return {
-        key,
-        content: (
-          <div
-            data-story-activity={line.key}
-            className="ms-[14px] grid gap-1 border-s-2 border-border ps-6 text-sm leading-6"
-          >
-            <button
-              type="button"
-              data-story-step-toggle=""
-              ref={selected ? lineRef : undefined}
-              aria-current={selected ? 'step' : undefined}
-              className="rounded py-1 text-start wrap-anywhere hover:bg-accent focus-visible:outline-primary aria-current:bg-accent"
-              onClick={() => choose(line)}
-            >
-              {line.text}
-            </button>
-            {selected && !line.draft && (
-              <div className="flex flex-wrap gap-1">{cardActions(line)}</div>
-            )}
-          </div>
-        ),
-      };
-    const scene = scenes.get(line.key);
     const entity = graph.getEntity(op.entityId);
     const acceptanceRef = refs?.get(line.key) ?? line.key;
     const delivery =
@@ -563,8 +509,6 @@ export function useSourceStoryCards({
       delivery?.binding.route ??
       bindings.get(line.key)?.find(({ use }) => use.origin === 'explicit')
         ?.route;
-    const status = expectedStoryRejectionStatus(op.step);
-    const open = selected && !collapsed;
     const field = selected ? sources.field : undefined;
     function selectField(name: string) {
       sources.focusLine(line, name === field?.name ? undefined : name);
@@ -594,200 +538,156 @@ export function useSourceStoryCards({
         ? line.group
         : op.story.title;
     return {
-      key,
-      executionRef: verification.byLine.get(key),
-      operation: {
-        receipt: scene,
-        sequence: op.sequence,
-        last: !next?.operation || next.sectionId !== line.sectionId,
-        storyEnd: line === allLines.at(-1),
-        stepKey: key,
-        actor: op.actor,
-        object: op.label,
-        verb: operations[op.step.operation],
-        evidence: entity?.category === 'evidence',
-        label: engineering
-          ? [line.text, ownerTitle, technicalLabel].join(' ')
-          : line.text,
-        current: selected,
-        open,
-        summaryRef: selected ? lineRef : undefined,
-        onToggle: () => {
-          if (line === active) {
-            setCollapsed(!collapsed);
-            setPanel(undefined);
-          } else choose(line);
-        },
-        engineering,
-        business: open && (
-          <>
-            {!scene && (
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] leading-6 wrap-anywhere empty:hidden">
-                {line.text !==
-                  op.actor + operations[op.step.operation] + op.label && (
-                  <p>{line.text}</p>
-                )}
-                {op.step.asOf && (
-                  <time
-                    className="text-xs text-muted-foreground"
-                    dateTime={op.step.asOf}
-                  >
-                    {formatBusinessTimestamp(op.step.asOf) ?? op.step.asOf}
-                  </time>
-                )}
-                {status !== undefined && (
-                  <span className="font-medium">预期拒绝</span>
-                )}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1 empty:hidden">
-              {entity?.attributes?.map((attr) => {
-                if (
-                  receiptFields?.submittedFields.some(
-                    ({ name }) => name === attr.name,
-                  ) ||
-                  receiptFields?.systemFields.some(
-                    ({ name }) => name === attr.name,
-                  )
+      storyEnd: line === allLines.at(-1),
+      label: engineering
+        ? [line.text, ownerTitle, technicalLabel].join(' ')
+        : line.text,
+      business: open && (
+        <>
+          <div className="flex flex-wrap gap-1 empty:hidden">
+            {entity?.attributes?.map((attr) => {
+              if (
+                receiptFields?.submittedFields.some(
+                  ({ name }) => name === attr.name,
+                ) ||
+                receiptFields?.systemFields.some(
+                  ({ name }) => name === attr.name,
                 )
-                  return null;
-                const value =
-                  'values' in op.step ? op.step.values?.[attr.name] : undefined;
-                const display =
-                  value === undefined
-                    ? undefined
-                    : attr.valueType === 'timestamp' &&
-                        typeof value === 'string'
-                      ? formatBusinessTimestamp(value)
-                      : formatBusinessQuantity(attr, value);
-                return (
-                  <Button
-                    type="button"
-                    key={attr.name}
-                    size="xs"
-                    variant="ghost"
-                    data-story-field={attr.name}
-                    aria-pressed={attr.name === field?.name}
-                    onClick={() => selectField(attr.name)}
-                    className="h-auto min-w-0 whitespace-normal wrap-anywhere aria-pressed:bg-accent"
-                  >
-                    {attr.label}{' '}
-                    {display ??
-                      (typeof value === 'string'
-                        ? value
-                        : JSON.stringify(value))}
-                  </Button>
-                );
-              })}
-            </div>
-            {field?.meaning && (
-              <p className="text-xs leading-5 text-muted-foreground">
-                {field.meaning}
-              </p>
-            )}
-          </>
-        ),
-        actions: open && (
-          <>
+              )
+                return null;
+              const value =
+                'values' in op.step ? op.step.values?.[attr.name] : undefined;
+              const display =
+                value === undefined
+                  ? undefined
+                  : attr.valueType === 'timestamp' && typeof value === 'string'
+                    ? formatBusinessTimestamp(value)
+                    : formatBusinessQuantity(attr, value);
+              return (
+                <Button
+                  type="button"
+                  key={attr.name}
+                  size="xs"
+                  variant="ghost"
+                  data-story-field={attr.name}
+                  aria-pressed={attr.name === field?.name}
+                  onClick={() => selectField(attr.name)}
+                  className="h-auto min-w-0 whitespace-normal wrap-anywhere aria-pressed:bg-accent"
+                >
+                  {attr.label}{' '}
+                  {display ??
+                    (typeof value === 'string' ? value : JSON.stringify(value))}
+                </Button>
+              );
+            })}
+          </div>
+          {field?.meaning && (
+            <p className="text-xs leading-5 text-muted-foreground">
+              {field.meaning}
+            </p>
+          )}
+        </>
+      ),
+      actions: open && (
+        <>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => onViewConcept(op.entityId, field?.name)}
+          >
+            <BookOpen aria-hidden="true" className="size-3.5" />
+            概念词典
+          </Button>
+          {findings &&
+            [true, false].map((blocking) => {
+              const items = stepFindings(
+                findings.filter((item) => item.blocking === blocking),
+              );
+              return items.length ? (
+                <StepDiagnostics
+                  key={String(blocking)}
+                  items={items}
+                  inline={blocking}
+                  busy={modeling.modelActionsBlocked}
+                  onRepair={(item) =>
+                    repairs.handleHealthAction('repair', item)
+                  }
+                />
+              ) : null;
+            })}
+          {cardActions(line)}
+          {engineering && route && (
             <Button
               type="button"
               size="xs"
               variant="ghost"
-              onClick={() => onViewConcept(op.entityId, field?.name)}
+              onClick={() => inspect(route.id, acceptanceRef)}
             >
-              <BookOpen aria-hidden="true" className="size-3.5" />
-              概念词典
+              查看契约
             </Button>
-            {findings &&
-              [true, false].map((blocking) => {
-                const items = stepFindings(
-                  findings.filter((item) => item.blocking === blocking),
-                );
-                return items.length ? (
-                  <StepDiagnostics
-                    key={String(blocking)}
-                    items={items}
-                    inline={blocking}
-                    busy={modeling.modelActionsBlocked}
-                    onRepair={(item) =>
-                      repairs.handleHealthAction('repair', item)
-                    }
-                  />
-                ) : null;
-              })}
-            {cardActions(line)}
-            {engineering && route && (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => inspect(route.id, acceptanceRef)}
-              >
-                查看契约
-              </Button>
+          )}
+        </>
+      ),
+      contract: {
+        sourceValues:
+          !scene && 'values' in op.step ? op.step.values : undefined,
+        scene: {
+          timing: scene?.timing,
+          documentCard: scene?.documentCard,
+          engineeringXRay: scene?.engineeringXRay,
+          storyId: scene?.storyId ?? op.story.id,
+          stepId: scene?.stepId ?? op.step.id,
+          stepRef: acceptanceRef ?? line.key,
+          stepIndex: delivery?.sequence ?? op.sequence,
+          activity: scene?.activity ?? {
+            workObject: { entityId: op.entityId },
+          },
+        },
+        graph,
+        flowId: sourceId,
+        operation:
+          op.step.operation === 'issue' ? undefined : op.step.operation,
+        binding:
+          delivery?.binding ??
+          (route ? { route, selectedForExport: true } : undefined),
+        negativeCases: delivery?.negativeCases,
+        diagnostics: checks.sensors.issues,
+        readOnly: !editable,
+        canReviseField: scene
+          ? sourceFieldPermission(document, scene, op.entityId, sourceId)
+          : undefined,
+        onDraft: editable ? modeling.stageComposerDraft : undefined,
+        lockRequestInput: editable
+          ? canvas.quickMutate?.lockRequestInput
+          : undefined,
+        onOpenDiagnostics: stepInfo.openStepDiagnostics,
+        revision: analysis?.revision,
+        selectedField: field?.name,
+        onSelectField: selectField,
+        onViewConcept: (name) => onViewConcept(op.entityId, name),
+        onOpenDeliveryRoute: (id) => inspect(id, acceptanceRef),
+        resolveDebug: (intent) =>
+          debug.resolveStepDebug(sourceId, intent)?.intent,
+        onOpenDebug: (intent) => debug.openStepDebug(sourceId, intent),
+        onOpenDomain: surfaces.openDomain,
+        operationDetails: open && engineering && (
+          <>
+            {action !== 'basis' && (
+              <code className="text-xs text-muted-foreground">{op.ref}</code>
             )}
+            {field &&
+              route?.method !== 'GET' &&
+              route?.fields.some((item) => item.name === field.name) && (
+                <code className="text-xs">
+                  {route.method} {route.path} · body.{field.name}
+                </code>
+              )}
           </>
         ),
-        contract: {
-          sourceValues:
-            !scene && 'values' in op.step ? op.step.values : undefined,
-          scene: {
-            timing: scene?.timing,
-            documentCard: scene?.documentCard,
-            engineeringXRay: scene?.engineeringXRay,
-            storyId: scene?.storyId ?? op.story.id,
-            stepId: scene?.stepId ?? op.step.id,
-            stepRef: acceptanceRef ?? line.key,
-            stepIndex: delivery?.sequence ?? op.sequence,
-            activity: scene?.activity ?? {
-              workObject: { entityId: op.entityId },
-            },
-          },
-          graph,
-          flowId: sourceId,
-          operation:
-            op.step.operation === 'issue' ? undefined : op.step.operation,
-          binding:
-            delivery?.binding ??
-            (route ? { route, selectedForExport: true } : undefined),
-          negativeCases: delivery?.negativeCases,
-          diagnostics: checks.sensors.issues,
-          readOnly: !editable,
-          canReviseField: scene
-            ? sourceFieldPermission(document, scene, op.entityId, sourceId)
-            : undefined,
-          onDraft: editable ? modeling.stageComposerDraft : undefined,
-          lockRequestInput: editable
-            ? canvas.quickMutate?.lockRequestInput
-            : undefined,
-          onOpenDiagnostics: stepInfo.openStepDiagnostics,
-          revision: analysis?.revision,
-          selectedField: field?.name,
-          onSelectField: selectField,
-          onViewConcept: (name) => onViewConcept(op.entityId, name),
-          onOpenDeliveryRoute: (id) => inspect(id, acceptanceRef),
-          resolveDebug: (intent) =>
-            debug.resolveStepDebug(sourceId, intent)?.intent,
-          onOpenDebug: (intent) => debug.openStepDebug(sourceId, intent),
-          onOpenDomain: surfaces.openDomain,
-          operationDetails: open && engineering && (
-            <>
-              {action !== 'basis' && (
-                <code className="text-xs text-muted-foreground">{op.ref}</code>
-              )}
-              {field &&
-                route?.method !== 'GET' &&
-                route?.fields.some((item) => item.name === field.name) && (
-                  <code className="text-xs">
-                    {route.method} {route.path} · body.{field.name}
-                  </code>
-                )}
-            </>
-          ),
-        },
       },
     };
-  }
+  };
   return {
     id: sourceId,
     title: source.title,
@@ -847,19 +747,17 @@ export function useSourceStoryCards({
       />
     ),
     executionRefs: verification.byLine,
-    rows: lines.map((line, index) => ({
-      ...row(line, lines[index + 1]),
-      heading: lines[index - 1]?.sectionId !== line.sectionId &&
-        line.group !== source.title && (
-          <h2 className="flex gap-2 pt-1 text-sm font-semibold text-primary">
-            <span className="tabular-nums">
-              {String(sequence.get(line.sectionId)).padStart(2, '0')}
-            </span>
-            {line.group}
-          </h2>
-        ),
-    })),
-    expand: expandStep,
+    lines,
+    receipts: scenes,
+    current,
+    focusedKey: active?.key,
+    selectedField: fieldName,
+    focusVersion: cursor,
+    lineRef,
+    details,
+    actions: cardActions,
+    choose,
+    closePanel: () => setPanel(undefined),
     select: (key, field) => {
       const target = allLines.find((line) => line.key === key);
       if (!target) return false;

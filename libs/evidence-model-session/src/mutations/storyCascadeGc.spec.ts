@@ -90,6 +90,44 @@ it('recycles only the evidence owned by local inline operations, not by called s
   assertValidDomainModel(model);
 });
 
+it('treats an activity as a user of the payment object, never its owner', () => {
+  const model = createProcurementModel();
+  const payment = createPaymentSource();
+  const { objectRef } = issueScene(payment).steps[1]!;
+  model.stories.push(payment, {
+    type: 'story',
+    id: 'notice',
+    title: '账单通知',
+    inputs: {},
+    scenes: [
+      {
+        id: 'main',
+        title: '账单通知',
+        steps: [
+          {
+            kind: 'narrative',
+            id: 'read',
+            text: '小林查看账单',
+            activity: {
+              actor: '小林',
+              activity: '查看',
+              workObject: '账单',
+              objectRef,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  expect(analyzeStoryDeleteImpact(model, 'notice').entityIds).not.toContain(
+    objectRef,
+  );
+  const impact = analyzeStoryDeleteImpact(model, payment.id);
+  expect(impact.hardBlockers).toContain('notice');
+  expect(impact.removedIds).toContain('notice');
+  expect(impact.validationError).toBeUndefined();
+});
+
 it('previews dependent reads without mutating and requires consent for authored dependencies', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();

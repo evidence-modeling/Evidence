@@ -1,3 +1,4 @@
+import type { StoryReadingLine } from '@evidence/model-core';
 import { useMemo, useState } from 'react';
 import { toast, CATEGORY_TOKENS } from '@evidence/desktop-ui-kit';
 import type { CommandTarget } from '../../components/command/CommandPalette';
@@ -12,15 +13,14 @@ import type { EditorModeling } from './useEditorModeling';
 import type { CanvasNavigation } from './useCanvasNavigation';
 import type { DeliveryTab } from '@evidence/desktop-feature-delivery';
 import type { EditorPlayback } from './useEditorPlayback';
-import type { SourceLine } from './useSourceStories';
 
 interface WorkspaceCommandPorts {
   graphReading: boolean;
   actions: CommandActions;
   sourceSteps?: {
-    lines: readonly SourceLine[];
-    current?: SourceLine;
-    focus: (line: SourceLine) => void;
+    lines: readonly StoryReadingLine[];
+    current?: StoryReadingLine;
+    focus: (line: StoryReadingLine) => void;
     filter?: ReadonlySet<string>;
   };
   checkAgain: () => void;

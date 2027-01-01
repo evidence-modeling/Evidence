@@ -19,10 +19,12 @@ import {
 } from './storyOperations.js';
 import { StorySourceProjectionError } from './storySourceProjectionError.js';
 import { StoryProgramError } from './storyProgramError.js';
+import { narrativeText } from './stepReading.js';
 
 export interface OperationCall {
   source: Story;
   reference: { id: string };
+  timelineStart: number;
   path: string[];
   sectionId: string;
   title: string;
@@ -47,6 +49,8 @@ export interface StoryTimelineEntry {
   stepId: string;
   path: readonly string[];
   text?: string;
+  group?: string;
+  annotation?: string;
 }
 
 export function operationIndex(model: DomainModelDocument): OperationIndex {
@@ -96,7 +100,6 @@ export function operationCalls(
 ) {
   const calls: OperationCall[] = [];
   const timeline: StoryTimelineEntry[] = [];
-  const contents: StoryContent[] = [];
   const aliases = new Set<string>();
   const active = new Set<string>();
   const boundary = through?.split('#')[0];
@@ -114,6 +117,7 @@ export function operationCalls(
     section?: Story['scenes'][number],
     composition?: Story,
     simulated = false,
+    cast?: Story['cast'],
   ) {
     if (active.has(source.id))
       throw new StoryProgramError(
@@ -136,6 +140,33 @@ export function operationCalls(
       Array.from(scope, ([key, endpoint]) => [key.slice(6), endpoint!.ref]),
     );
     const provenance = simulated ? 'simulation' : source.provenance;
+    function line(
+      step: StoryContent,
+      scene: Story['scenes'][number],
+      id = prefix + step.id,
+    ) {
+      const { group, annotation } = step;
+      timeline.push({
+        id,
+        sectionId: (section ?? scene).id,
+        title: (section ?? scene).title,
+        storyId: source.id,
+        stepId: step.id,
+        path: [...path, step.id],
+        ...(group && { group }),
+        ...(annotation && { annotation }),
+        ...(step.kind === 'narrative' && {
+          text: narrativeText(
+            step,
+            source.cast,
+            cast &&
+              ((role) =>
+                cast.find((item) => item.roleRef === role)?.name ??
+                index.nodes.get(role)?.label),
+          ),
+        }),
+      });
+    }
     function record(
       id: string,
       local: string,
@@ -149,6 +180,7 @@ export function operationCalls(
       calls.push({
         source,
         reference: { id },
+        timelineStart: timeline.length,
         path: currentPath,
         sectionId,
         title,
@@ -165,15 +197,33 @@ export function operationCalls(
         composition,
         provenance,
       });
-      timeline.push({
-        id,
-        sectionId,
-        title,
-        storyId: source.id,
-        stepId: local,
-        path: currentPath,
-      });
-      contents.push({ kind: 'reference', id, storyRef: source.id, bindings });
+      if (inline) line(steps[0]!, scene, id);
+      else if (
+        source.prerequisites?.length ||
+        source.forkedFrom ||
+        composition?.composition?.roleBindings?.length ||
+        scene.steps.some(
+          (step) => step.kind === 'narrative' || step.group || step.annotation,
+        )
+      ) {
+        // One operation scope can span multiple reading lines. Its output
+        // aliases stay stable when prose is inserted between operations.
+        for (const step of scene.steps)
+          line(
+            step,
+            scene,
+            step.kind === 'operation' ? `${id}#${step.id}` : undefined,
+          );
+      } else {
+        timeline.push({
+          id,
+          sectionId,
+          title,
+          storyId: source.id,
+          stepId: local,
+          path: currentPath,
+        });
+      }
       if (boundary === id) stopped = true;
     }
     if (owner) {
@@ -183,7 +233,9 @@ export function operationCalls(
         id,
         path.at(-1) ?? id,
         scene,
-        scene.steps as OperationStep[],
+        scene.steps.every((step) => step.kind === 'operation')
+          ? scene.steps
+          : scene.steps.filter((step) => step.kind === 'operation'),
         owner,
         false,
       );
@@ -215,7 +267,15 @@ export function operationCalls(
             source.id,
             path,
           );
-        visit(target, [...path, 'root'], new Map(), section, source, simulated);
+        visit(
+          target,
+          [...path, 'root'],
+          new Map(),
+          section,
+          source,
+          simulated,
+          cast,
+        );
         used = true;
       }
       for (const scene of source.scenes) {
@@ -232,16 +292,7 @@ export function operationCalls(
             );
           aliases.add(id);
           if (step.kind === 'narrative') {
-            contents.push({ ...step, id });
-            timeline.push({
-              id,
-              sectionId: (section ?? scene).id,
-              title: (section ?? scene).title,
-              storyId: source.id,
-              stepId: step.id,
-              path: site,
-              text: step.text,
-            });
+            line(step, scene, id);
             continue;
           }
           if (step.kind === 'operation') {
@@ -311,7 +362,7 @@ export function operationCalls(
           const target = index.lookup(step.storyRef);
           const inputs = bind(step, target, scope, model.stories, source);
           const start = calls.length,
-            from = contents.length;
+            from = timeline.length;
           const isRoot: boolean = !used && assembly?.rootStoryRef === target.id;
           used ||= isRoot;
           visit(
@@ -322,7 +373,16 @@ export function operationCalls(
             isRoot ? source : undefined,
             simulated ||
               (source !== root && source.provenance === 'simulation'),
+            cast ?? step.overrides?.cast,
           );
+          if (step.group || step.annotation) {
+            for (let i = from; i < timeline.length; i++) {
+              const entry = timeline[i]!;
+              if (step.group) entry.group ??= step.group;
+              if (i === from && step.annotation)
+                entry.annotation ??= step.annotation;
+            }
+          }
           const endpoints = indexOperations(calls, start, id);
           if (step.overrides) {
             applyOverrides(
@@ -344,7 +404,7 @@ export function operationCalls(
                 scene.steps = scene.steps.map((op) => ({ ...op }));
                 return call.leaf;
               },
-              contents,
+              timeline,
               from,
             );
           }
@@ -360,7 +420,5 @@ export function operationCalls(
   }
   index.lookup(root.id);
   visit(root, [], identity);
-  for (const [i, item] of contents.entries())
-    if (item.kind === 'narrative') timeline[i]!.text = item.text;
   return { calls, timeline };
 }

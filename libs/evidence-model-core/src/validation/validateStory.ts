@@ -581,16 +581,6 @@ export function validateStories(
         ['primaryContextRef'],
         `expected a Contract or Pre-contract Context at '${story.primaryContextRef}'`,
       );
-    for (const [index, { objectRef }] of (
-      story.storytelling?.activities ?? []
-    ).entries()) {
-      if (objectRef && !entities.has(objectRef))
-        report(
-          'story.reference',
-          ['storytelling', 'activities', index, 'objectRef'],
-          `找不到故事活动的工作对象 '${objectRef}'`,
-        );
-    }
     for (const [index, { roleRef }] of (story.cast ?? []).entries()) {
       const reads =
         queries &&

@@ -1,7 +1,10 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { collectBlockedStorySteps } from '@evidence/model-core';
+import {
+  type StoryReadingLine,
+  collectBlockedStorySteps,
+} from '@evidence/model-core';
 import {
   Button,
   Checkbox,
@@ -19,7 +22,7 @@ import {
 import type { WhatIfTriggerEvaluation } from '@evidence/desktop-contracts/story';
 import type { AlternativeState } from './storyAlternativeModel';
 import type { EditorModeling } from './useEditorModeling';
-import type { SourceLine, SourceStories } from './useSourceStories';
+import type { SourceStories } from './useSourceStories';
 import {
   alternativeScope,
   type AlternativeScope,
@@ -31,7 +34,7 @@ import { scenarioSummary } from './scenarioResults';
 type Props = {
   state: AlternativeState;
   sources: SourceStories;
-  line: SourceLine;
+  line: StoryReadingLine;
   modeling: EditorModeling;
   onClose: () => void;
   onCompare?: () => void;

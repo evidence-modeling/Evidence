@@ -1,3 +1,4 @@
+import type { StoryReadingLine } from '@evidence/model-core';
 import { useId, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -10,7 +11,6 @@ import {
 } from '@evidence/desktop-ui-kit';
 import type { Story } from '@evidence/schema';
 import type { AlternativeState } from './storyAlternativeModel';
-import type { SourceLine } from './useSourceStories';
 import {
   branchContext,
   branchSelection,
@@ -36,7 +36,7 @@ export function StoryBranch({
   isCurrent,
 }: {
   state: AlternativeState;
-  line: SourceLine;
+  line: StoryReadingLine;
   base: Story;
   others: Story[];
   isCurrent: () => boolean;

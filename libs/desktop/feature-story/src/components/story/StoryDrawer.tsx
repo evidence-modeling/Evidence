@@ -34,7 +34,7 @@ import { StorySandboxPane } from './StorySandboxPane';
 import {
   StoryScriptView,
   type StoryEngineeringNavigation,
-  type AuthoredTimeline,
+  type StoryReadingHost,
 } from './StoryScriptView';
 import type { Assumption } from '@evidence/schema';
 import type {
@@ -87,7 +87,7 @@ export function useStoryDrawerViewState() {
 }
 
 interface StoryDrawerProps {
-  authored?: AuthoredTimeline;
+  authored?: StoryReadingHost;
   onSentenceFocus?: ComponentProps<typeof StoryScriptView>['onSentenceFocus'];
   nextQuestion?: ReactNode;
   viewState?: ReturnType<typeof useStoryDrawerViewState>;

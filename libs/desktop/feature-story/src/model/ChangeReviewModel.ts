@@ -219,6 +219,8 @@ function dependencyIndex(
     for (const scene of story.scenes)
       for (const step of scene.steps) {
         if (step.kind === 'reference') depend(key, flow(step.storyRef));
+        if (step.kind === 'narrative')
+          depend(key, entity(step.activity?.objectRef));
         if (step.kind !== 'operation') continue;
         depend(
           key,
@@ -251,8 +253,6 @@ function dependencyIndex(
       flow(story.forkedFrom?.storyId),
       rule(story.forkedFrom?.triggerRuleRef),
     );
-    for (const activity of story.storytelling?.activities ?? [])
-      depend(key, entity(activity.objectRef));
     for (const fixture of story.fixtures ?? []) {
       depend(
         key,

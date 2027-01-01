@@ -5,8 +5,10 @@ import {
   DisclosureContent,
   ignoredCommandKey,
 } from '@evidence/desktop-ui-kit';
-import type { StoryExecutionPlan } from '@evidence/model-core';
-import { storyReadingRows } from '../../model/storyReadingRows';
+import {
+  storyReadingRows,
+  type StoryExecutionPlan,
+} from '@evidence/model-core';
 import type { SourceStory } from './flowNavigatorNodeModel';
 import {
   chevronClass,

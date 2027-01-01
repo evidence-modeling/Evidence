@@ -168,10 +168,8 @@ export * from './story/context.js';
 export {
   StoryTextSchema,
   StoryNarrationSchema,
-  StoryActivitySchema,
-  StorytellingSchema,
-  type Storytelling,
-  type StoryActivity,
+  NarrativeStepSchema,
+  storyActivityText,
 } from './story/narration.js';
 export {
   StoryOperationSchema,

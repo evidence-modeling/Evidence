@@ -116,6 +116,9 @@ export function leafOwner(story: Story, ownerOf: ResolveOwner) {
   if (story.composition || story.scenes.length !== 1) return;
   let common: Owner | undefined;
   for (const step of story.scenes[0]!.steps) {
+    // Structured activities annotate the existing operation scope. Plain
+    // narrative steps delimit inline calls and keep their own output aliases.
+    if (step.kind === 'narrative' && step.activity) continue;
     if (step.kind !== 'operation') return;
     if (
       'entitlementRef' in step &&

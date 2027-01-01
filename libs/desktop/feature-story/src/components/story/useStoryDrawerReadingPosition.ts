@@ -14,12 +14,12 @@ import type { Assumption } from '@evidence/schema';
 import type { StoryLocationRequest } from '../../model/storyLocation';
 import type { StoryPlaybackController } from '../../state/useStoryPlayback';
 import { revealContractField } from './StoryLensSlot';
-import type { AuthoredTimeline } from './StoryScriptView';
+import type { StoryReadingHost } from './StoryScriptView';
 
 type SetSystemFields = (state: { sceneKey: string; open: boolean }) => void;
 
 type ReadingPositionOptions = {
-  authored?: AuthoredTimeline;
+  authored?: StoryReadingHost;
   playback: StoryPlaybackController;
   activeStep?: number;
   collapsed: boolean;
@@ -68,7 +68,7 @@ export function useStoryDrawerReadingPosition({
   const scrollKey = authored?.id ?? activeFlowId ?? '';
   const projection =
     activeFlowId === scrollKey ? playback.projection : undefined;
-  const selected = authored?.rows.find((row) => row.operation?.current);
+  const selected = authored?.current;
   const executionRefs = authored?.executionRefs;
   const selectedSequence = selected?.operation?.sequence;
   const positionKey = JSON.stringify([scrollKey, selected?.key ?? step?.ref]);
@@ -214,13 +214,20 @@ export function useStoryDrawerReadingPosition({
     if (!root) return;
     const targetRow =
       reviewScene &&
-      selected?.executionRef === storyProjectionStepKey(reviewScene)
+      selected &&
+      executionRefs?.get(selected.key) === storyProjectionStepKey(reviewScene)
         ? selected
         : undefined;
     const scene = root.querySelector<HTMLElement>(
       `[data-story-step="${targetRow?.operation?.sequence ?? jumpSequence}"]`,
     );
-    if (executionRefs && reviewScene && !targetRow?.operation?.open) return;
+    if (
+      executionRefs &&
+      reviewScene &&
+      (!targetRow ||
+        !scene?.querySelector('[data-story-step-toggle][aria-expanded="true"]'))
+    )
+      return;
     if (jumpSequence !== undefined && !scene) return;
     const fromHistory = pendingReview?.source === 'history';
     if (fromHistory && reviewScene) {

@@ -88,9 +88,8 @@ function metadata(source: Story) {
 }
 
 function annotations(source: Story) {
-  const { cast, fixtures, forkedFrom, notes, storytelling, assumptionRefs } =
-    source;
-  return { cast, fixtures, forkedFrom, notes, storytelling, assumptionRefs };
+  const { cast, fixtures, forkedFrom, notes, assumptionRefs } = source;
+  return { cast, fixtures, forkedFrom, notes, assumptionRefs };
 }
 
 function snapshot<T>(value: T): T {
@@ -277,14 +276,16 @@ export function authoredStoryLinkIssues(model: DomainModelDocument) {
           Object.keys(root.inputs).map((name) => [name, 'input.' + name]),
         ),
         false,
-        (path, message) =>
-          issues.push({
-            path:
-              path[0] === 'steps'
-                ? [...at, 'scenes', 0, ...path]
-                : [...at, ...path],
-            message,
-          }),
+        (path, message) => {
+          if (path[0] === 'steps') {
+            const id = provider.steps[Number(path[1])]!.id;
+            const position = root.scenes[0]!.steps.findIndex(
+              (s) => s.id === id,
+            );
+            path = ['scenes', 0, 'steps', position, ...path.slice(2)];
+          }
+          issues.push({ path: [...at, ...path], message });
+        },
       );
       continue;
     }

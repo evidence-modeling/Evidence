@@ -1,13 +1,16 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  resolveStoryTraces,
+  projectStoryReceipts,
+} from '@evidence/model-core';
 import {
   createFinanceReplayFixture,
   issueScene,
 } from '@evidence/model-core/testing';
 import type { DomainModelDocument } from '@evidence/schema';
-import { sourceTimeline } from './sourceTimeline';
 import { useSourceStories } from './useSourceStories';
 
 function read(document: DomainModelDocument, id: string) {
@@ -70,7 +73,7 @@ it('keeps receipt links and engineering fields in the repeated scene across non-
     ],
   });
   const { state, sources } = read(document, 'order');
-  const scenes = sourceTimeline(sources, state);
+  const scenes = projectStoryReceipts(sources, state);
   expect(scenes.has('intro')).toBe(false);
   expect(scenes.has('repeat#check')).toBe(false);
   expect(scenes.get('first#step-2')?.stepIndex).toBe(3);
@@ -96,7 +99,7 @@ it('keeps receipt links and engineering fields in the repeated scene across non-
 it('uses only the concrete return of an assembled role slot, never the unbound slot or a missing composition', () => {
   const { model } = createFinanceReplayFixture('shared');
   const { state, sources } = read(model, 'accounting');
-  const scene = sourceTimeline(sources, state).get('root#finance-slot');
+  const scene = projectStoryReceipts(sources, state).get('root#finance-slot');
   expect(scene).toMatchObject({
     stepRef: 'root#finance-slot',
     storyId: 'finance',
@@ -105,16 +108,16 @@ it('uses only the concrete return of an assembled role slot, never the unbound s
     origin: 'delegated',
   });
   const unbound = read(model, 'caller');
-  expect(sourceTimeline(unbound.sources, unbound.state).size).toBe(0);
+  expect(projectStoryReceipts(unbound.sources, unbound.state).size).toBe(0);
   const flows = state.flows.filter((flow) => !flow.composed);
-  expect(sourceTimeline(sources, { ...state, flows }).size).toBe(0);
+  expect(projectStoryReceipts(sources, { ...state, flows }).size).toBe(0);
 });
 
 it('does not turn a rejected example into a receipt or a subsequent receipt source', () => {
   const document = createDesktopStoryFixture();
   issueScene(document.stories[0]!).steps[0]!.expect = { '$.status': 403 };
   const { state, sources } = read(document, 'procurement');
-  const scenes = sourceTimeline(sources, state);
+  const scenes = projectStoryReceipts(sources, state);
   expect(scenes.has('procurement#step-1')).toBe(false);
   expect(scenes.get('procurement#step-2')).toMatchObject({
     stepIndex: 2,

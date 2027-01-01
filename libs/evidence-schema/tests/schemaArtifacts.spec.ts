@@ -94,6 +94,50 @@ describe('published FM JSON Schemas', () => {
     },
   );
 
+  it('publishes activity details only on narrative steps and notes on every step kind', () => {
+    const activity = {
+      actor: '小林',
+      activity: '阅读',
+      workObject: '协议',
+      objectRef: entity.id,
+    };
+    const note = { group: '签约', annotation: '确认条款' };
+    const narrative = {
+      ...note,
+      kind: 'narrative',
+      id: 'read',
+      text: '小林逐项核对了条款。',
+      activity,
+    };
+    const call = {
+      ...note,
+      kind: 'reference',
+      id: 'call',
+      storyRef: 'order',
+      bindings: {},
+    };
+    const steps = [narrative, { ...step, ...note }, call];
+    const current = { ...story, scenes: [{ ...story.scenes[0], steps }] };
+    expect(validateStory(current)).toBe(true);
+    expect(StorySchema.parse(current)).toEqual(current);
+    for (const invalid of [
+      { ...story, storytelling: { activities: [{ ...activity, id: 'read' }] } },
+      withStep({ activity }),
+      withStep({ group: ' ' }),
+      ...[
+        { ...narrative, text: '' },
+        { ...narrative, activity: { ...activity, afterStepId: 'step' } },
+        { ...call, activity },
+      ].map((item) => ({
+        ...story,
+        scenes: [{ ...story.scenes[0], steps: [item] }],
+      })),
+    ]) {
+      expect(validateStory(invalid)).toBe(false);
+      expect(StorySchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
   it('requires query cardinality in authored operations and never accepts a compiled issue index', () => {
     const validate = validateStory;
     const query = {

@@ -6,7 +6,11 @@ import {
   UserRound,
 } from 'lucide-react';
 import type { Ref } from 'react';
-import { storyRoleLabel, type StoryScene } from '@evidence/model-core';
+import {
+  storyRoleLabel,
+  type StoryReadingLine,
+  type StoryScene,
+} from '@evidence/model-core';
 import { ACCEPTANCE_STATUS_LABELS, Badge, cn } from '@evidence/desktop-ui-kit';
 import {
   businessStoryRoleLabel,
@@ -16,6 +20,7 @@ import { SemanticTermChip, type RenameSemanticTerm } from './SemanticTermChip';
 
 export function PictogramSentenceRow({
   scene,
+  operation,
   label,
   current,
   open,
@@ -30,7 +35,8 @@ export function PictogramSentenceRow({
   editActivity,
   engineering = false,
 }: {
-  scene: StoryScene;
+  scene?: StoryScene;
+  operation?: StoryReadingLine['operation'];
   label?: string;
   current?: boolean;
   open: boolean;
@@ -45,16 +51,16 @@ export function PictogramSentenceRow({
   editActivity?: boolean;
   engineering?: boolean;
 }) {
-  const { acceptanceStatus } = scene;
+  const acceptanceStatus = scene?.acceptanceStatus;
   const status = acceptanceStatus && ACCEPTANCE_STATUS_LABELS[acceptanceStatus];
   const provenanceId =
-    scene.provenance === 'simulation' ? `${contentId}-provenance` : undefined;
+    scene?.provenance === 'simulation' ? `${contentId}-provenance` : undefined;
   return (
     <div className="relative flex flex-wrap items-center min-h-[58px] gap-x-2 gap-y-1 rounded-[inherit] px-[17px] py-2 text-[13px] hover:bg-muted/50">
       <button
         ref={buttonRef}
         type="button"
-        aria-label={label ?? storyStepHeading(scene, engineering)}
+        aria-label={label ?? (scene && storyStepHeading(scene, engineering))}
         aria-current={current ? 'step' : undefined}
         aria-describedby={provenanceId}
         data-story-step-toggle=""
@@ -63,13 +69,27 @@ export function PictogramSentenceRow({
         onClick={onToggle}
         className="absolute inset-0 rounded-[inherit] focus-visible:outline-none"
       />
-      <PictogramTerms
-        scene={scene}
-        onRename={onRename}
-        editActivity={editActivity}
-        engineering={engineering}
-        timeline
-      />
+      {scene ? (
+        <PictogramTerms
+          scene={scene}
+          onRename={onRename}
+          editActivity={editActivity}
+          engineering={engineering}
+          timeline
+        />
+      ) : (
+        operation && (
+          <>
+            <SemanticTermChip label={operation.actor} tone="role" sentence />
+            {operation.verb}
+            <SemanticTermChip
+              label={operation.label}
+              tone={operation.evidence ? 'evidence' : 'participant'}
+              sentence
+            />
+          </>
+        )
+      )}
       {blockLabel ? (
         <Badge variant="warning">{blockLabel}</Badge>
       ) : needsDecision ? (

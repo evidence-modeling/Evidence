@@ -1,3 +1,4 @@
+import type { StoryReadingLine } from '@evidence/model-core';
 import { useMemo, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import {
@@ -7,7 +8,7 @@ import {
 } from '@evidence/desktop-feature-story';
 import type { StoryRehearsal } from '@evidence/desktop-contracts/story';
 import type { EditorSessionState } from '../../state/useEditorSession';
-import type { SourceLine, SourceStories } from './useSourceStories';
+import type { SourceStories } from './useSourceStories';
 import {
   verificationLabel,
   verificationStatus,
@@ -22,7 +23,7 @@ function resultRef({ sceneId, stepId }: { sceneId?: string; stepId?: string }) {
 export function useStoryVerification(
   state: EditorSessionState,
   sources: SourceStories,
-  boundary?: SourceLine,
+  boundary?: StoryReadingLine,
 ) {
   const { rootPath, persistenceRevision: revision } = state;
   const handle =
@@ -36,7 +37,7 @@ export function useStoryVerification(
   }>();
   const { lines } = sources;
   const references = useMemo(() => {
-    const byRef = new Map<string, SourceLine>();
+    const byRef = new Map<string, StoryReadingLine>();
     const byLine = new Map<string, string>();
     for (const line of lines) {
       if (!line.operation) continue;
@@ -112,7 +113,7 @@ export function StoryVerification({
 }: {
   verification: ReturnType<typeof useStoryVerification>;
   engineering: boolean;
-  choose: (line: SourceLine) => void;
+  choose: (line: StoryReadingLine) => void;
   step?: number;
 }) {
   const { whole, prefix, through, complete, byRef, available, flowId } =

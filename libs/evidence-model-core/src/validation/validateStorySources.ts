@@ -111,7 +111,6 @@ export function validateStorySources(
         local.set(row.ref, row.entityRef);
     for (const [j, scene] of story.scenes.entries()) {
       for (const [k, step] of scene.steps.entries()) {
-        if (step.kind !== 'operation') continue;
         const at = (...path: Path): Path => [
           'stories',
           i,
@@ -121,6 +120,18 @@ export function validateStorySources(
           k,
           ...path,
         ];
+        if (step.kind === 'narrative') {
+          const objectRef = step.activity?.objectRef;
+          if (objectRef && !entityOf(index, objectRef))
+            addIssue(
+              ctx,
+              'story.reference',
+              at('activity', 'objectRef'),
+              `找不到故事活动的工作对象 '${objectRef}'`,
+              story.id,
+            );
+        }
+        if (step.kind !== 'operation') continue;
         const resourceRef = step.objectRef;
         const resource = entityOf(index, resourceRef)!;
         const operation = resolveOperationSemantics(resource, step.operation);

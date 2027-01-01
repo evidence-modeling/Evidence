@@ -106,7 +106,7 @@ export function applyOverrides<T extends Call>(
   overrides: Overrides,
   invalid: (message: string) => StorySourceProjectionError,
   instance: (call: T) => Leaf,
-  contents: StoryContent[],
+  timeline: { id: string; text?: string }[],
   from: number,
 ) {
   const parsed = StoryReferenceOverridesSchema.safeParse(overrides);
@@ -114,13 +114,13 @@ export function applyOverrides<T extends Call>(
   const { narratives, label, cast, steps, timeShift } = parsed.data;
   if (narratives) {
     const pending = new Map(Object.entries(narratives));
-    for (let i = from; i < contents.length && pending.size; i++) {
-      const line = contents[i]!;
-      if (line.kind !== 'narrative') continue;
+    for (let i = from; i < timeline.length && pending.size; i++) {
+      const line = timeline[i]!;
+      if (line.text === undefined) continue;
       const path = line.id.slice(alias.length + 1);
       const text = pending.get(path);
       if (text !== undefined) {
-        contents[i] = { ...line, text };
+        line.text = text;
         pending.delete(path);
       }
     }

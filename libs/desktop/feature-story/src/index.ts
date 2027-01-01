@@ -18,9 +18,8 @@ export { FlowNavigatorRail } from './components/story/FlowNavigatorRail';
 export { BusinessAnswerChoices } from './components/story/TriageInboxSection';
 export type { StoryEngineeringNavigation } from './components/story/StoryScriptView';
 export { StoryReviewStage } from './components/story/StoryReviewStage';
-export type { AuthoredTimeline } from './components/story/StoryScriptView';
+export type { StoryReadingHost } from './components/story/StoryScriptView';
 export { sourceFieldPermission } from './model/sourceFieldPermission';
-export { storyReadingRows } from './model/storyReadingRows';
 export { sourceContract } from './model/sourceContract';
 export { StoryVariationComparison } from './components/story/StoryVariationComparison';
 export { useStoryNavigation } from './state/useStoryNavigation';
@@ -49,7 +48,7 @@ export {
   type StoryCommentStageResult,
   type StoryReviewComments,
 } from './state/useStoryReviewComments';
-export type { StorySentenceFocus } from './components/story/storySentences';
+export type { StorySentenceFocus } from './components/story/StoryScriptView';
 export { BusinessRegressionSet } from './components/story/BusinessRegressionSet';
 export { SaveBusinessCounterexample } from './components/story/SaveBusinessCounterexample';
 export {

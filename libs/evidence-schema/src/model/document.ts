@@ -85,6 +85,7 @@ export function isDomainModelDocumentShape(
         'type' in story &&
         story.type === 'story' &&
         !('steps' in story) &&
+        !('storytelling' in story) &&
         'scenes' in story &&
         Array.isArray(story.scenes),
     ) &&

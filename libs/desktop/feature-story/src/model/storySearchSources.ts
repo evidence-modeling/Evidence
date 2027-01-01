@@ -1,5 +1,6 @@
 import {
   formatBusinessQuantity,
+  storyReadingRows,
   type StoryExecutionPlan,
   storyLocationKey,
   type WorkspaceSearchRecords,
@@ -7,7 +8,6 @@ import {
 import type { DeliveryOccurrenceIndex } from '@evidence/acceptance-compiler';
 import type { DeliveryReviewRoute } from '@evidence/desktop-contracts/delivery';
 import type { AttributeAST, Story } from '@evidence/schema';
-import { storyReadingRows } from './storyReadingRows';
 import type { StorySearchResult } from './storySearch';
 
 export function searchableAmount(

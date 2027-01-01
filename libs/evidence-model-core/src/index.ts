@@ -236,6 +236,15 @@ export {
 } from './story/storyDocument.js';
 export { occurrenceScene } from './story/occurrenceScene.js';
 export {
+  projectStoryReading,
+  projectStoryReceipts,
+  storyReadingRows,
+  storyReadingLines,
+  type StoryReadingSource,
+  type StoryReadingLine,
+  type StoryReadingItem,
+} from './story/storyReadingProjection.js';
+export {
   computeStoryProjectionDiff,
   storyProjectionStepKey,
   type StoryProjectionDiff,

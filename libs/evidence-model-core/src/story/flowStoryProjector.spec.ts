@@ -284,18 +284,19 @@ it('projects role names from each story and each composition alias', () => {
       }),
     ),
   };
-  story.storytelling = {
-    activities: [
-      { id: 'inspect', actor: '小林', activity: '核对', workObject: '报价' },
-      {
-        id: 'archive',
-        actor: '小林',
-        activity: '归档',
-        workObject: '付款回执',
-        afterStepId: steps.at(-1)!.id,
-      },
-    ],
-  };
+  story.scenes = structuredClone(story.scenes);
+  story.scenes[0]!.steps.unshift({
+    id: 'inspect',
+    kind: 'narrative',
+    text: '小林核对报价',
+    activity: { actor: '小林', activity: '核对', workObject: '报价' },
+  });
+  story.scenes.at(-1)!.steps.push({
+    id: 'archive',
+    kind: 'narrative',
+    text: '小林归档付款回执',
+    activity: { actor: '小林', activity: '归档', workObject: '付款回执' },
+  });
   model.stories = [story, alternate];
   replaceStoryCompositions(model, [
     {
@@ -350,14 +351,17 @@ it('projects role names from each story and each composition alias', () => {
     'instanceName',
   );
   expect(aliases.get('unnamed#sign')?.actor).not.toHaveProperty('instanceName');
-  expect(index.read(story.id).projection.storytelling).toEqual(
-    story.storytelling,
-  );
+  expect(
+    index.read(story.id).projection.reading?.filter((item) => item.text),
+  ).toEqual([
+    { id: 'inspect', text: '小林核对报价' },
+    { id: 'archive', text: '小林归档付款回执' },
+  ]);
   const changes = index
     .read('replay')
     .projection.acts!.find((act) => act.alias === 'recast');
-  expect(changes?.storytelling?.activities).toEqual([
-    { id: 'inspect', actor: '小赵', activity: '核对', workObject: '报价' },
+  expect(changes?.reading?.filter((item) => item.text)).toEqual([
+    { id: 'inspect', text: '小赵核对报价' },
   ]);
 });
 

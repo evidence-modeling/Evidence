@@ -146,7 +146,9 @@ export function validateDelivery(
       const message = deliveryIssue(delivery, fact);
       if (message) {
         const alias = row.alias.slice(0, row.alias.indexOf('#'));
-        const call = plan.timeline.find((entry) => entry.id === alias);
+        const call = plan.timeline.find(
+          (entry) => entry.id === row.alias || entry.id === alias,
+        );
         const site = call && storyStepPath(business, call.path[0]!);
         addIssue(
           ctx,

@@ -57,8 +57,9 @@ export function validateStoryReview(
     if (!known || stepId === undefined) return;
     if (
       kind === 'assumption' &&
-      plan.composite &&
-      plan.timeline.some((scene) => scene.id === stepId)
+      (plan.timeline.some((scene) => scene.id === stepId) ||
+        (plan.composite &&
+          plan.occurrences.some((call) => call.sceneId === stepId)))
     )
       return;
     const target = storyTarget(document, storyId, stepId);

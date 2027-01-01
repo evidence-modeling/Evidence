@@ -26,6 +26,7 @@ import {
 import { isGeneratedStoryComposition } from './storyComposition.js';
 import { StorySourceProjectionError } from './storySourceProjectionError.js';
 import { resolveStep } from './storyOperations.js';
+import { withLineageReading } from './stepReading.js';
 export type { StoryExecutionRow } from './executionRow.js';
 
 interface Diagnostic {
@@ -146,6 +147,7 @@ function planner(
     let graph: ResolvedStoryLineage | undefined;
     let program: Program | undefined;
     let rows: readonly StoryExecutionRow[] | undefined;
+    let reading: readonly StoryTimelineEntry[] | undefined;
     let failure: Error | undefined;
     const composition = source.composition;
     function route(): StoryExecutionPlan['route'] {
@@ -358,7 +360,15 @@ function planner(
       },
       get timeline() {
         try {
-          return expand().timeline;
+          if (reading) return reading;
+          const { calls, timeline } = expand();
+          return (reading = withLineageReading(
+            index,
+            calls,
+            timeline,
+            compile(),
+            plan.route === 'graph',
+          ));
         } catch (error) {
           record(error);
           return [];

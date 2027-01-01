@@ -22,6 +22,7 @@ import {
 import { JsonObjectSchema } from './json/json.js';
 import { CompositionPrerequisiteBindingSchema } from './story/composition.js';
 import { StoryFixtureASTSchema } from './story/context.js';
+import { NarrativeStepSchema } from './story/narration.js';
 import { storyIssueFields, storyStepOptions } from './story/operation.js';
 import { StorySchema } from './story/story.js';
 
@@ -257,6 +258,14 @@ export const contractMetadata = () => {
   metadata.add(RuleExpectationSchema, {
     patternProperties: { '^\\$': {} },
     additionalProperties: false,
+  });
+  metadata.add(StorySchema.shape.scenes.element.shape.steps, {
+    description:
+      '按讲述顺序排列本幕的叙述、引用和操作。每一步可用 group 分组、用 annotation 补充注释。',
+  });
+  metadata.add(NarrativeStepSchema.shape.activity, {
+    description:
+      '结构化活动。仅当 text 仍是按活动拼出的原句时，换角才会更新人名。',
   });
   metadata.add(StorySchema.shape.tags, { uniqueItems: true });
   metadata.add(StorySchema.shape.assumptionRefs, {

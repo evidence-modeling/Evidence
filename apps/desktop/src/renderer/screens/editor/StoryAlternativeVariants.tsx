@@ -1,14 +1,14 @@
+import type { StoryReadingLine } from '@evidence/model-core';
 import { useMemo } from 'react';
 import {
   alternativeCatalog,
   type AlternativeState,
 } from './storyAlternativeModel';
-import type { SourceLine } from './useSourceStories';
 import { StoryBranch } from './StoryBranch';
 
 type BranchProps = {
   state: AlternativeState;
-  line: SourceLine;
+  line: StoryReadingLine;
   isCurrent: () => boolean;
 };
 

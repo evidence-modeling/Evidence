@@ -35,7 +35,6 @@ const view = (
 ) => (
   <StoryScriptView
     projection={projection}
-    storytelling={{ granularity: 'detail' }}
     activeStep={scene.stepIndex}
     onQuestion={vi.fn()}
     onSystemFieldsChange={vi.fn()}
@@ -120,34 +119,21 @@ it('reads only visible steps and leaves modified and boundary keys alone', () =>
 it('keeps prose, annotations and receipts together in reading order', () => {
   const onSentenceFocus = vi.fn();
   const onActiveStep = vi.fn();
-  const trial = {
-    id: 'trial',
-    actor: '小林',
-    activity: '试读',
-    workObject: '第一章',
-    group: '选购',
-  };
   const first = projection.scenes.find((item) => item.origin === 'local')!;
   render(
     view({
-      projection: { ...projection, source: 'authored', scenes: [first] },
-      onSentenceFocus,
-      onActiveStep,
-      storytelling: {
-        activities: [
-          trial,
-          {
-            ...trial,
-            id: 'read',
-            activity: '继续阅读',
-            afterStepId: first.stepId,
-            group: '阅读',
-          },
-        ],
-        steps: [
-          { stepId: first.stepId, group: '订阅', annotation: '按当时成交价' },
+      projection: {
+        ...projection,
+        source: 'authored',
+        scenes: [first],
+        reading: [
+          { id: 'trial', text: '小林试读第一章', group: '选购' },
+          { id: first.stepId, group: '订阅', annotation: '按当时成交价' },
+          { id: 'read', text: '小林继续阅读第一章', group: '阅读' },
         ],
       },
+      onSentenceFocus,
+      onActiveStep,
     }),
   );
   const start = screen.getByRole('button', { name: '小林试读第一章' });
@@ -190,18 +176,11 @@ it('keeps repeated story activities with their own cast and step occurrence', ()
     keyReceipts: [],
     handoffTargets: [],
     stepIndexes: [index + 1],
-    storytelling: {
-      activities: [
-        { id: 'trial', actor, activity: '试读', workObject: '第一节' },
-        {
-          id: 'next',
-          actor,
-          activity: '继续阅读',
-          workObject: '第二节',
-          afterStepId: scene.stepId,
-        },
-      ],
-    },
+    reading: [
+      { id: 'trial', text: actor + '试读第一节' },
+      { id: scene.stepId },
+      { id: 'next', text: actor + '继续阅读第二节' },
+    ],
   }));
   render(
     view({

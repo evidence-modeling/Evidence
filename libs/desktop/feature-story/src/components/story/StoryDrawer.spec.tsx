@@ -129,7 +129,6 @@ const setup = async ({
       flow: selected,
       projection: {
         ...projectStoryFacts(selected, source),
-        storytelling: { granularity: 'detail' as const },
         disputes: review?.disputes,
         variations: review?.variations,
       },

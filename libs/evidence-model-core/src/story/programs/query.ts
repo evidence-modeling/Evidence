@@ -15,7 +15,6 @@ import {
   StoryReadKindSchema,
   StoryReadOriginSchema,
   StorySourcePositionSchema,
-  StorytellingSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
 } from '@evidence/schema';
@@ -55,7 +54,6 @@ export const QueryProgramSchema = z.strictObject({
   provenance: StoryProvenanceSchema.optional(),
   cast: StoryCastSchema.optional(),
   fixtures: z.array(StoryFixtureASTSchema).optional(),
-  storytelling: StorytellingSchema.optional(),
   notes: z.string().regex(/\S/u).optional(),
   assumptionRefs: z.array(DomainIdSchema).optional(),
   steps: z.array(QueryOperationSchema).min(1),

@@ -1,7 +1,9 @@
 import {
+  type StoryReadingLine,
   expectedStoryRejectionStatus,
   applyStoryCatalog,
   storyExecutionPlan,
+  storyReadingRows,
   selectStoryPlans,
   storyTarget,
   strictValidateDomainModel,
@@ -22,7 +24,6 @@ import {
   type StoryContent,
 } from '@evidence/schema';
 import type { AlternativeState } from './storyAlternativeModel';
-import type { SourceLine } from './useSourceStories';
 import {
   availableOutputs,
   bindOperation,
@@ -50,7 +51,7 @@ export interface BranchPreview {
 
 interface BranchContext {
   base: Story;
-  line: SourceLine;
+  line: StoryReadingLine;
   others: Story[];
   rows: StoryExecutionRow[];
   outputs: StoryExecutionRow[];
@@ -74,7 +75,7 @@ export function branchContext(
   { document, graph }: Model,
   base: Story,
   others: Story[],
-  line: SourceLine,
+  line: StoryReadingLine,
 ): BranchContext {
   const plan = storyExecutionPlan(document, base.id);
   const op = line.operation;
@@ -83,15 +84,11 @@ export function branchContext(
     const ref = op.row.ref;
     const at = plan.rows.findIndex((row) => row.ref === ref);
     if (at !== -1) rows = plan.rows.slice(0, at + 1);
-  } else if (plan?.composite) {
-    const before = new Set<string>();
-    for (const scene of plan.timeline) {
-      if (scene.id === line.key) break;
-      before.add(scene.id);
-    }
-    for (const row of plan.rows) {
-      if (!before.has(row.sceneId)) break;
-      rows.push(row);
+  } else if (plan) {
+    for (const row of storyReadingRows(plan)) {
+      if ('text' in row) {
+        if (row.id === line.key) break;
+      } else rows.push(row);
     }
   }
   const anchor = op && rows.at(-1);

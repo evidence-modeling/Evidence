@@ -55,6 +55,7 @@ function setup() {
     key: 'second.date',
     text: '周三交货',
     sectionId: 'plan',
+    sectionNumber: 1,
     group: '约定',
   };
   const { promise, resolve } = Promise.withResolvers<boolean>();

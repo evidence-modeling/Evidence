@@ -16,6 +16,7 @@ import {
 } from '@evidence/schema';
 import { ZodError } from 'zod';
 import { migrateParticipantAccess } from './migrateParticipantAccess.js';
+import { migrateStorytelling } from './migrateStorytelling.js';
 import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
 import { assertAuthoredStoryLinks } from '../story/operationFacts.js';
 import { applyStoryCatalog } from '../story/storyCatalog.js';
@@ -137,8 +138,12 @@ const relativePathFor = (item: ModelItem): string => {
 
 export function parseSourceDocument(input: unknown): DomainModelDocument {
   if (!isRecord(input)) throw new Error('Expected a model source object');
-  const { entities, relationships, stories } = input;
+  const { entities, relationships } = input;
+  const stories = Array.isArray(input.stories)
+    ? migrateStorytelling(input.stories, ['stories'])
+    : input.stories;
   let source = input;
+  if (stories !== input.stories) source = { ...input, stories };
   if (
     Array.isArray(entities) &&
     Array.isArray(relationships) &&
@@ -153,7 +158,7 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
         ? { ...entity }
         : entity,
     );
-    source = { ...input, entities: participants };
+    source = { ...source, entities: participants };
     migrateParticipantAccess({
       ...source,
       stories: DomainModelDocumentSyntaxSchema.shape.stories.parse(stories),
@@ -502,9 +507,8 @@ export function parseModelSourceFiles(
 
   if (stories.length && manifest?.storyFormat === 2) {
     try {
-      applyStoryCatalog(document, stories);
+      applyStoryCatalog(document, migrateStorytelling(stories));
     } catch (error) {
-      if (!(error instanceof Error)) throw error;
       if (error instanceof ZodError) {
         for (const issue of error.issues) {
           const [index, ...field] = issue.path;
@@ -518,6 +522,7 @@ export function parseModelSourceFiles(
           });
         }
       } else {
+        if (!(error instanceof Error)) throw error;
         const ownerId =
           error instanceof StorySourceProjectionError
             ? error.ownerId

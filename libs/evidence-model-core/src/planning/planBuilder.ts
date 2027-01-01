@@ -139,8 +139,7 @@ export class PlanBuilder {
         touched(forkedFrom?.triggerRuleRef) ||
         Object.values(story.inputs).some(touched) ||
         story.cast?.some(castChanged) ||
-        story.fixtures?.some((fixture) => touched(fixture.workObjectRef)) ||
-        story.storytelling?.activities?.some((item) => touched(item.objectRef))
+        story.fixtures?.some((fixture) => touched(fixture.workObjectRef))
       )
         affected.add(id);
       if (forkedFrom) link(forkedFrom.storyId, id);
@@ -161,14 +160,15 @@ export class PlanBuilder {
           if (step.kind === 'reference') {
             link(step.storyRef, id);
             if (step.overrides?.cast?.some(castChanged)) affected.add(id);
+          } else if (step.kind === 'narrative') {
+            if (touched(step.activity?.objectRef)) affected.add(id);
           } else if (
-            step.kind === 'operation' &&
-            (touched(step.contextRef) ||
-              touched(step.rootEntityRef) ||
-              touched(step.objectRef) ||
-              touched(step.actorRef) ||
-              ('targetActorRef' in step && touched(step.targetActorRef)) ||
-              step.deniedActorRefs?.some(touched))
+            touched(step.contextRef) ||
+            touched(step.rootEntityRef) ||
+            touched(step.objectRef) ||
+            touched(step.actorRef) ||
+            ('targetActorRef' in step && touched(step.targetActorRef)) ||
+            step.deniedActorRefs?.some(touched)
           )
             affected.add(id);
         }

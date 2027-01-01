@@ -397,16 +397,19 @@ export const entityReferences = (
     for (const scene of story.scenes)
       for (const step of scene.steps) {
         if (
-          step.kind === 'reference'
-            ? step.overrides?.cast?.some((actor) => actor.roleRef === entityId)
-            : step.kind === 'operation' &&
-              (step.actorRef === entityId ||
-                step.objectRef === entityId ||
-                step.contextRef === entityId ||
-                step.rootEntityRef === entityId ||
-                ('targetActorRef' in step &&
-                  step.targetActorRef === entityId) ||
-                step.deniedActorRefs?.includes(entityId))
+          (step.kind === 'reference' &&
+            step.overrides?.cast?.some(
+              (actor) => actor.roleRef === entityId,
+            )) ||
+          (step.kind === 'narrative' &&
+            step.activity?.objectRef === entityId) ||
+          (step.kind === 'operation' &&
+            (step.actorRef === entityId ||
+              step.objectRef === entityId ||
+              step.contextRef === entityId ||
+              step.rootEntityRef === entityId ||
+              ('targetActorRef' in step && step.targetActorRef === entityId) ||
+              step.deniedActorRefs?.includes(entityId)))
         )
           references.push({
             id: story.id,

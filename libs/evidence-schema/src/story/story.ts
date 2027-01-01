@@ -12,7 +12,11 @@ import {
   StoryForkAnchorSchema,
   type StoryForkAnchor,
 } from './context.js';
-import { StorySourceTextSchema, StorytellingSchema } from './narration.js';
+import {
+  NarrativeStepSchema,
+  StorySourceTextSchema,
+  storyStepNotes,
+} from './narration.js';
 import { OperationStepSchema } from './operation.js';
 import {
   StoryStepIdSchema,
@@ -46,7 +50,6 @@ const storyBranchFields = {
 const storyDetailFields = {
   cast: StoryCastSchema.optional(),
   fixtures: z.array(StoryFixtureASTSchema).optional(),
-  storytelling: StorytellingSchema.optional(),
   notes: StorySourceTextSchema.optional(),
   assumptionRefs: z.array(DomainIdSchema).optional(),
 };
@@ -71,14 +74,11 @@ function validateStoryFork(
 }
 
 export const StoryContentSchema = z.union([
-  z.strictObject({
-    kind: z.literal('narrative'),
-    id: StoryStepIdSchema,
-    text: StorySourceTextSchema,
-  }),
+  NarrativeStepSchema,
   z.strictObject({
     kind: z.literal('reference'),
     id: StoryStepIdSchema,
+    ...storyStepNotes,
     storyRef: DomainIdSchema,
     bindings: StoryLocalBindingsSchema,
     overrides: StoryReferenceOverridesSchema.optional(),

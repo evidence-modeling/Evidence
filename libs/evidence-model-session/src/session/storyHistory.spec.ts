@@ -63,52 +63,68 @@ it('retells work around a payment without changing the evidence or losing correc
   const request = story.scenes[0]!.steps[1]!;
   if (request.kind !== 'operation') throw new Error('Expected a request');
   const preview = {
+    kind: 'narrative' as const,
     id: 'preview',
-    actor: '读者',
-    activity: '试读',
-    workObject: '文章',
+    text: '读者试读文章',
+    activity: { actor: '读者', activity: '试读', workObject: '文章' },
     group: '选购',
   };
   const after = {
-    ...preview,
+    kind: 'narrative' as const,
     id: 'read',
-    activity: '阅读',
+    text: '读者阅读账单',
+    activity: {
+      actor: '读者',
+      activity: '阅读',
+      objectRef: request.objectRef,
+      workObject: '账单',
+    },
     group: '交付',
-    afterStepId: 'request',
-    objectRef: request.objectRef,
-    workObject: '账单',
   };
-  story.storytelling = { activities: [preview, after] };
+  story.scenes[0]!.steps.splice(2, 0, after);
+  story.scenes[0]!.steps.unshift(preview);
   const { document: first } = session.dispatch({
     operator: 'upsert_stories',
     input: { storySources: { upsert: [story] } },
   });
-  expect(first.stories[0]!.storytelling?.activities?.[1]?.objectRef).toBe(
-    request.objectRef,
-  );
+  expect(first.stories[0]!.scenes[0]!.steps[3]).toEqual(after);
   const [revised] = authoredStories(first);
-  revised.storytelling = {
-    granularity: 'overview',
-    activities: [{ ...preview, workObject: '文章节选' }, after],
-    steps: [{ stepId: 'request', annotation: '按订单核对' }],
-  };
+  const scene = revised.scenes[0]!;
+  scene.steps[0] = { ...preview, text: '读者先看了文章节选。' };
+  scene.steps[2]!.annotation = '按订单核对';
   const { document: corrected } = session.dispatch({
     operator: 'upsert_stories',
     input: { storySources: { upsert: [revised] } },
   });
-  expect(corrected.stories[0]!.scenes).toEqual(before.stories[0]!.scenes);
-  expect(corrected.stories[0]!.storytelling).toEqual(revised.storytelling);
-  for (const activities of [
-    [{ ...after, afterStepId: 'unknown' }],
-    [preview, preview],
-    [{ ...after, objectRef: '177da39a-0b05-4a2f-a60d-7295733618bd' }],
+  expect(corrected.stories[0]!.scenes).toEqual(revised.scenes);
+  const operations = corrected.stories[0]!.scenes[0]!.steps.filter(
+    (step) => step.kind === 'operation',
+  );
+  expect(operations).toEqual([
+    before.stories[0]!.scenes[0]!.steps[0],
+    { ...request, annotation: '按订单核对' },
+    before.stories[0]!.scenes[0]!.steps[2],
+  ]);
+  for (const invalid of [
+    { ...after, id: 'request' },
+    { ...after, text: ' ' },
+    {
+      ...after,
+      activity: {
+        ...after.activity,
+        objectRef: '177da39a-0b05-4a2f-a60d-7295733618bd',
+      },
+    },
   ]) {
+    const steps = scene.steps.map((step) =>
+      step.id === 'read' ? invalid : step,
+    );
     expect(() =>
       session.dispatch({
         operator: 'upsert_stories',
         input: {
           storySources: {
-            upsert: [{ ...revised, storytelling: { activities } }],
+            upsert: [{ ...revised, scenes: [{ ...scene, steps }] }],
           },
         },
       }),

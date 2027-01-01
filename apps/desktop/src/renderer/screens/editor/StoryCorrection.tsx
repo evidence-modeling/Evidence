@@ -1,3 +1,4 @@
+import type { StoryReadingLine } from '@evidence/model-core';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   storyCorrection,
@@ -13,12 +14,12 @@ import {
 } from '@evidence/desktop-ui-kit';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
-import type { SourceLine, SourceStories } from './useSourceStories';
+import type { SourceStories } from './useSourceStories';
 
 interface CorrectionProps {
   state: EditorSessionState;
   sources: SourceStories;
-  line: SourceLine;
+  line: StoryReadingLine;
   modeling: EditorModeling;
   onClose: () => void;
   onSaved: () => void;

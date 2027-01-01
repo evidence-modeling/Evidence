@@ -19,7 +19,6 @@ import {
   StoryCastSchema,
   StoryForkAnchorSchema,
   StoryFixtureASTSchema,
-  StorytellingSchema,
 } from '@evidence/schema';
 import { StoryInputSlotSchema, StoryDeniedActorsSchema } from './fields.js';
 
@@ -71,7 +70,6 @@ export const IssuanceProgramSyntaxSchema = z
     forkedFrom: StoryForkAnchorSchema.optional(),
     fixtures: z.array(StoryFixtureASTSchema).optional(),
     steps: z.array(StoryStepASTSchema).min(1),
-    storytelling: StorytellingSchema.optional(),
     notes: StoryTextSchema.optional(),
     assumptionRefs: z.array(DomainIdSchema).optional(),
   })
@@ -137,32 +135,6 @@ export const IssuanceProgramSchema = IssuanceProgramSyntaxSchema.superRefine(
         });
       }
       seenIds.add(step.id);
-    }
-    if (story.storytelling) {
-      const anchors = new Set(story.steps.map(({ id }) => id));
-      for (const collection of ['activities', 'steps'] as const) {
-        const keys = new Set<string>();
-        for (const [index, entry] of (
-          story.storytelling[collection] ?? []
-        ).entries()) {
-          const key = 'id' in entry ? entry.id : entry.stepId;
-          const anchor = 'id' in entry ? entry.afterStepId : entry.stepId;
-          const path = ['storytelling', collection, index];
-          if (keys.has(key))
-            ctx.addIssue({
-              code: 'custom',
-              path,
-              message: `重复的故事活动或注释 '${key}'`,
-            });
-          if (anchor && !anchors.has(anchor))
-            ctx.addIssue({
-              code: 'custom',
-              path,
-              message: `故事活动引用的步骤 '${anchor}' 不存在`,
-            });
-          keys.add(key);
-        }
-      }
     }
   },
 );

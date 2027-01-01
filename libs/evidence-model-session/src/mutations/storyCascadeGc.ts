@@ -35,9 +35,8 @@ export interface StoryDeleteOptions {
   recycleDomainRefs?: string[];
   deleteCompositions?: boolean;
 }
-function* operations(story: Story) {
-  for (const scene of story.scenes)
-    for (const step of scene.steps) if (step.kind === 'operation') yield step;
+function* steps(story: Story) {
+  for (const scene of story.scenes) yield* scene.steps;
 }
 
 function simulate(
@@ -71,8 +70,9 @@ function simulate(
   const optionalRecycle: string[] = [];
   const owners = new Map<string, string[]>();
   for (const story of draft.stories)
-    for (const step of operations(story)) {
+    for (const step of steps(story)) {
       if (
+        step.kind !== 'operation' ||
         step.operation.action !== 'create' ||
         byId.get(step.objectRef)?.category !== 'evidence'
       )
@@ -135,11 +135,15 @@ function simulate(
         Object.values(story.inputs).some((id) => entities.has(id))
       )
         include(story.id);
-      for (const step of operations(story))
+      for (const step of steps(story))
         if (
-          entities.has(step.objectRef) ||
-          (step.contextRef && entities.has(step.contextRef)) ||
-          (step.rootEntityRef && entities.has(step.rootEntityRef))
+          (step.kind === 'narrative' &&
+            step.activity?.objectRef &&
+            entities.has(step.activity.objectRef)) ||
+          (step.kind === 'operation' &&
+            (entities.has(step.objectRef) ||
+              (step.contextRef && entities.has(step.contextRef)) ||
+              (step.rootEntityRef && entities.has(step.rootEntityRef))))
         ) {
           include(story.id);
           break;
@@ -173,8 +177,13 @@ function simulate(
     entities.add(context.id);
     for (const id of local) entities.add(id);
     for (const story of draft.stories)
-      for (const step of operations(story))
-        if (local.has(step.objectRef)) {
+      for (const step of steps(story))
+        if (
+          (step.kind === 'operation' && local.has(step.objectRef)) ||
+          (step.kind === 'narrative' &&
+            step.activity?.objectRef &&
+            local.has(step.activity.objectRef))
+        ) {
           include(story.id, false);
           break;
         }

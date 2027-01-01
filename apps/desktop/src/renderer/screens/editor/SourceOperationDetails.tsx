@@ -1,17 +1,20 @@
 import {
+  type StoryReadingLine,
   expectedStoryRejectionStatus,
   resolveParticipantAccess,
   type DomainGraph,
 } from '@evidence/model-core';
 import type { ReactNode } from 'react';
-import type { SourceLine } from './useSourceStories';
 
-type Operation = NonNullable<SourceLine['operation']>;
+type Operation = NonNullable<StoryReadingLine['operation']>;
 
-export function businessBasis(op: Operation, lines: readonly SourceLine[]) {
+export function businessBasis(
+  op: Operation,
+  lines: readonly StoryReadingLine[],
+) {
   const refs = new Set(op.row.dependencies);
   return lines.filter(
-    (line): line is SourceLine & { operation: Operation } =>
+    (line): line is StoryReadingLine & { operation: Operation } =>
       !!line.operation &&
       line.operation.sequence < op.sequence &&
       refs.has(line.operation.row.ref),
