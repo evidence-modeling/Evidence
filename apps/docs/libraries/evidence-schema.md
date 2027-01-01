@@ -122,9 +122,11 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 ### 3.1 文档构造与两段式校验
 
 - **构造与形态守卫**：`DomainModelManifestSchema`、`createEmptyDomainModel`、`isDomainModelDocumentShape`、`isDomainModelManifest`。
-- **故事源**：`createEmptyDomainModel` 默认设置 `storyFormat: 2`，工作区清单必须声明该值。`StorySchema` 校验一条故事，`StoryCatalogSchema` 校验数组和 ID 唯一性。`StoryContentSchema` 区分叙述、操作和引用。`OperationStepSchema` 按 `StoryOperationSchema` 校验四种动作；`resolveOperationSemantics` 按目标类型解析执行语义。示例见 [DSL 参考](../reference/dsl-schema)。
+- **故事源**：`createEmptyDomainModel` 默认设置 `storyFormat: 2`，工作区清单必须声明该值。`StorySchema` 校验一条故事，`StoryCatalogSchema` 校验数组和 ID 唯一性。`StoryContentSchema` 区分叙述、操作和引用。`OperationStepSchema` 按 `StoryOperationSchema` 校验四种动作；`@evidence/model-core` 的 `resolveOperationSemantics` 按目标类型解析执行语义。示例见 [DSL 参考](../reference/dsl-schema)。
 - **全量校验**：`DomainModelDocumentSyntaxSchema`（语法 `.strict()` 校验）、`DomainModelDocumentSchema`（语法 + 语义 `superRefine`）、`strictValidateDomainModel`、`assertValidDomainModel`、`DomainModelValidationError`。
 - **细粒度预检（供编辑器与算子复用）**：`entityPlacementIssues`、`isAllowedRoleContext`、`validateAttributeSource`、`isAllowedPlaysRoleEndpoints`、`isAllowedReferenceEndpoints`、`isAllowedSignsEndpoints`、`referenceConstraintIssues`、`signingContextsOf`、`ruleTriggerIssues`。
+
+派生的 `IssuanceProgram`、`QueryProgram`、`ResourceProgram` 和 `CompositionPlan` 类型从 `@evidence/model-core` 导入。创建实体和生成标识符时，从 `@evidence/model-core/planning` 导入 `EntityCreationSchema` 和 `slugifyIdentifier`。判断规则能否拒绝操作用 `@evidence/schema` 的 `isGuardRuleKind`；需要 HTTP 状态码和错误码时，再从 `@evidence/delivery-contracts` 导入 `ruleRejectionContract`。
 
 ### 3.2 纯只读领域查询
 
@@ -151,7 +153,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 
 模型清单不接受 `sourceDocument`，实体不接受 `sourceSnippet`。业务字段可以声明取值来源和派生规则。
 
-- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `story.schema.json`、`story-catalog.schema.json`。`compiled-model.schema.json` 的 `stories` 保存分幕原稿，不含运行时执行索引。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
+- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `story.schema.json`、`story-catalog.schema.json`。编译模型与属性追溯由 `@evidence/model-core` 定义，与八份源契约一起发布。`compiled-model.schema.json` 的 `stories` 保存分幕原稿，不含运行时执行索引。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
 
 ## 4. 高频 `ValidationCode` 排查表
 

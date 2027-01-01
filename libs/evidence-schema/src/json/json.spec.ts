@@ -1,4 +1,8 @@
-import { equalJsonData, isTimestampText, normalizeJsonValue } from './json.js';
+import { equalJsonData } from './json.js';
+import {
+  isTimestampText,
+  normalizeJsonValue,
+} from '../primitives/timestamp.js';
 
 describe('JSON and timestamp primitives', () => {
   describe('isTimestampText', () => {

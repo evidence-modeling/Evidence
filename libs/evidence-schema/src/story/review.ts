@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import {
+  EntityIdSchema,
   AttributeNameSchema,
   DomainIdSchema,
 } from '../primitives/identifiers.js';
-import { isJsonValue } from '../primitives/json.js';
-import { EntityIdSchema } from './entity.js';
-import { StoryTargetIdSchema } from './story.js';
+import { isJsonValue } from '../json/json.js';
+
+import { StoryTargetIdSchema } from './references.js';
 
 const text = z.string().trim().min(1);
 export const StoryReviewTargetSchema = z.strictObject({

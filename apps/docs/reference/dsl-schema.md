@@ -10,6 +10,7 @@ covers:
   - libs/evidence-schema/schemas/*.schema.json
   - libs/evidence-delivery-contracts/schemas/workspace-config.schema.json
   - libs/evidence-schema/src/model/*.ts
+  - libs/evidence-schema/src/story/*.ts
 ---
 
 # DSL 与 JSON Schema 参考

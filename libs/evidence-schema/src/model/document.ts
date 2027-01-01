@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { DomainIdSchema } from '../primitives/identifiers.js';
 import { EntityIdSchema, EntityASTSchema } from './entity.js';
 import { RelationshipASTSchema } from './relationship.js';
-import { StoryCatalogSchema } from './unifiedStory.js';
-import { AssumptionSchema, DisputePlaybackSchema } from './storyReview.js';
+import { StoryCatalogSchema } from '../story/story.js';
+import { AssumptionSchema, DisputePlaybackSchema } from '../story/review.js';
 import { RuleASTSchema } from './rule.js';
 
 export const FM_RULE_LANGUAGE = 'CEL' as const;

@@ -112,7 +112,7 @@ describe('published FM JSON Schemas', () => {
   });
 
   it('retains explicit simulation labels without allowing a historical verification claim', () => {
-    const validate = validateCompiledStory;
+    const validate = validateStory;
     const marked = {
       ...withStep({ basedOn: [], provenance: 'simulation' }),
       provenance: 'simulation',

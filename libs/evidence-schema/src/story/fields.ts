@@ -2,20 +2,14 @@ import {
   isCelDurationText,
   isExactIntegerValue,
 } from '../primitives/celScalarValues.js';
-import { JSON_VALUE_SCHEMAS } from '../primitives/jsonValueSchemas.js';
+import { JSON_VALUE_SCHEMAS } from '../primitives/valueSchemas.js';
 import type { ValueType } from '../primitives/valueTypes.js';
 import { z } from 'zod';
-import { EntityIdSchema } from './entity.js';
-import { DomainIdSchema } from '../primitives/identifiers.js';
-import {
-  isRecord,
-  JsonObjectSchema,
-  TimestampSchema,
-} from '../primitives/json.js';
+import { StoryStepIdSchema, StoryStepRefSchema } from './references.js';
+import { DomainIdSchema, EntityIdSchema } from '../primitives/identifiers.js';
+import { isRecord, JsonObjectSchema } from '../json/json.js';
+import { TimestampSchema } from '../primitives/timestamp.js';
 import { vocabularyIds } from '../primitives/vocabulary.js';
-
-export const canonicalStepRef = (storyId: string, stepRef: string): string =>
-  stepRef.includes('#') ? stepRef : `${storyId}#${stepRef}`;
 
 const storyValueSchemas = {
   ...JSON_VALUE_SCHEMAS,
@@ -35,20 +29,6 @@ export const StoryTextSchema = z
   .regex(/\S/u, 'must be a non-empty string');
 export const StoryNarrationSchema = StoryTextSchema.describe(
   '首稿用一句自然中文写本步进展，可沿用明确的指代。样本数值与时标写入 values 和 asOf。审阅修订时按需补充直接相关的单据、角色或关键数值。不提内部 role.domain 实现角色或计算动作。',
-);
-export const StoryStepIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u);
-export const StoryTargetIdSchema = z
-  .string()
-  .regex(
-    /^(?:[a-z0-9][a-z0-9._-]*(?:\/@?[a-z0-9][a-z0-9._-]*)*#)?[a-z0-9][a-z0-9._-]*$/u,
-  );
-export const StoryStepRefSchema = z
-  .string()
-  .regex(/^[a-z0-9][a-z0-9._-]*(?:#[a-z0-9][a-z0-9._-]*)?$/u);
-
-export const StoryLocalBindingsSchema = z.record(
-  StoryStepIdSchema,
-  StoryStepRefSchema,
 );
 export const StoryQueryScopeSchema = z.enum(['public', 'own', 'authorized']);
 export const StoryReadKindSchema = z.enum([

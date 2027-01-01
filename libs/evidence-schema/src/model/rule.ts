@@ -10,12 +10,12 @@ import {
   ValueTypeSchema,
 } from '../primitives/valueTypes.js';
 import { isVocabularyId, vocabularyIds } from '../primitives/vocabulary.js';
-import { JsonObjectSchema } from '../primitives/json.js';
+import { JsonObjectSchema } from '../json/json.js';
 import {
   StoryStepIdSchema,
   StoryStepRefSchema,
   StoryTargetIdSchema,
-} from './story.js';
+} from '../story/references.js';
 
 export const REJECTION_ASSERTION_PATHS = [
   'status',

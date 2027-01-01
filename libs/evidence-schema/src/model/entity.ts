@@ -1,12 +1,15 @@
+import { AttributeASTSchema, type AttributeAST } from './attribute.js';
+import {
+  EVIDENCE_TIME_ATTRIBUTES,
+  evidenceTimeRolesOf,
+} from './evidenceTime.js';
 import { CapabilityOperationSchema } from './capability.js';
 import { z } from 'zod';
 import {
-  AttributeNameSchema,
   DOMAIN_ID_PATTERN,
   DomainIdSchema,
   EntityIdSchema,
 } from '../primitives/identifiers.js';
-import { ValueTypeSchema } from '../primitives/valueTypes.js';
 import { vocabularyIds, vocabularyLabels } from '../primitives/vocabulary.js';
 
 export {
@@ -33,9 +36,6 @@ export const EvidenceStageSchema = z.enum([
   'fulfillment',
 ]);
 export type EvidenceStage = z.infer<typeof EvidenceStageSchema>;
-
-export const TimeRoleSchema = z.enum(['start', 'deadline', 'occurrence']);
-export type TimeRole = z.infer<typeof TimeRoleSchema>;
 
 export const EVIDENCE_KIND_DEFINITIONS = {
   rfp: { label: '询价', stage: 'rfp' },
@@ -94,51 +94,6 @@ export const CONTEXT_KIND_LABELS = vocabularyLabels(CONTEXT_KIND_DEFINITIONS);
 export const ContextKindSchema = z.enum(
   CONTEXT_KINDS as unknown as [ContextKind, ...ContextKind[]],
 );
-
-const AttributeSourceReferenceSchema = z
-  .object({
-    kind: z.literal('reference'),
-    entityRef: EntityIdSchema,
-    attribute: AttributeNameSchema,
-  })
-  .strict();
-
-export const AttributeSourceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('fact') }).strict(),
-  AttributeSourceReferenceSchema,
-  z
-    .object({
-      kind: z.literal('capability-output'),
-      roleRef: EntityIdSchema,
-      operation: AttributeNameSchema,
-      output: AttributeNameSchema,
-    })
-    .strict(),
-]);
-export type AttributeSource = z.infer<typeof AttributeSourceSchema>;
-
-export const isAttributeSourceReference = (
-  source: unknown,
-): source is z.infer<typeof AttributeSourceReferenceSchema> =>
-  source !== undefined &&
-  AttributeSourceReferenceSchema.safeParse(source).success;
-
-export const AttributeASTSchema = z
-  .object({
-    name: AttributeNameSchema,
-    label: z.string().min(1),
-    meaning: z.string().min(1),
-    valueType: ValueTypeSchema,
-    timeRole: TimeRoleSchema.optional(),
-    required: z.boolean(),
-    immutable: z.literal(true).optional(),
-    keyData: z.boolean().default(false).optional(),
-    derivedByRuleRef: DomainIdSchema.optional(),
-    source: AttributeSourceSchema.optional(),
-    notes: z.string().min(1).optional(),
-  })
-  .strict();
-export type AttributeAST = z.infer<typeof AttributeASTSchema>;
 
 export const NamedEntitySchema = z
   .object({
@@ -342,48 +297,6 @@ export const entityKindLabel = (entity: EntityAST): string => {
       return CONTEXT_KIND_LABELS[entity.kind];
   }
 };
-
-export const timeAttributeOf = (
-  entity: Pick<EntityAST, 'attributes'>,
-  role: TimeRole,
-): AttributeAST | undefined =>
-  entity.attributes?.find((attribute) => attribute.timeRole === role);
-
-const intervalTimeAttributes = {
-  start: 'started_at',
-  deadline: 'expired_at',
-} as const;
-
-export const EVIDENCE_TIME_ATTRIBUTES = {
-  rfp: intervalTimeAttributes,
-  proposal: intervalTimeAttributes,
-  fulfillment_request: intervalTimeAttributes,
-  contract: { occurrence: 'signed_at' },
-  fulfillment_confirmation: { occurrence: 'confirmed_at' },
-  other_evidence: { occurrence: 'created_at' },
-} as const satisfies Record<EvidenceKind, Partial<Record<TimeRole, string>>>;
-
-export const evidenceTimeRolesOf = (
-  entity: Pick<EvidenceEntityAST, 'kind'>,
-): readonly TimeRole[] =>
-  Object.keys(EVIDENCE_TIME_ATTRIBUTES[entity.kind]) as TimeRole[];
-
-export const canonicalTimeAttributeName = (
-  kind: EvidenceKind,
-  role: TimeRole,
-): string | undefined => {
-  const attributes: Partial<Record<TimeRole, string>> =
-    EVIDENCE_TIME_ATTRIBUTES[kind];
-  return attributes[role];
-};
-
-export const canonicalTimeRoleForName = (
-  kind: EvidenceKind,
-  name: string,
-): TimeRole | undefined =>
-  evidenceTimeRolesOf({ kind }).find(
-    (role) => canonicalTimeAttributeName(kind, role) === name,
-  );
 
 export type EntitySignature = `${EntityCategory}.${string}`;
 

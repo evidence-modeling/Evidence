@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { DomainIdSchema } from '../primitives/identifiers.js';
-import {
-  StoryInstanceOverridesSchema,
-  StoryStepIdSchema,
-  StoryStepRefSchema,
-} from './story.js';
+import { StoryInstanceOverridesSchema } from './fields.js';
+import { StoryStepIdSchema, StoryStepRefSchema } from './references.js';
 
 export const CompositionRoleBindingSchema = z.strictObject({
   slotStepRef: StoryStepRefSchema,
