@@ -39,7 +39,7 @@ At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax an
 
 1. **L0 Primitives (`primitives/`)**
    - Identifiers & patterns: `DomainIdSchema`, `AttributeNameSchema`, `CEL_VARIABLE_PATTERN`.
-   - `VALUE_TYPE_NAMES` lists FM types. `@evidence/delivery-contracts` maps them to `HTTP_VALUE_SCHEMAS`.
+   - `VALUE_TYPE_NAMES` lists FM types. Stories and HTTP fields share `JSON_VALUE_SCHEMAS` from `@evidence/schema`. CEL uses the same validators for dates, timestamps and durations.
    - Canonical JSON uses `prettyCanonicalJson` and `compactCanonicalJson`. Import `JsonPatchSchema` (RFC 6902) from `@evidence/model-session/contracts`.
 2. **L1 Model AST (`model/`)**
    - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, `entryContextRefs`, and the required `storyFormat: 2`.

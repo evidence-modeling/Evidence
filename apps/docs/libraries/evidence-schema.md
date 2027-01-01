@@ -143,7 +143,8 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 ### 3.4 原语、规范序列化与 JSON Pointer
 
 - **标识与值类型**：`DomainIdSchema`、`EntityIdSchema`、`EntityKeySchema`、`AttributeNameSchema`、`CEL_VARIABLE_PATTERN`、`VALUE_TYPE_NAMES`。
-- 从 `@evidence/delivery-contracts` 导入 `HTTP_VALUE_SCHEMAS`、`workspaceConfigSchema` 和 `implementationQuerySchema`。
+- 从 `@evidence/schema` 导入 `JSON_VALUE_SCHEMAS`，替代原来的 `HTTP_VALUE_SCHEMAS`。用 `JSON_VALUE_SCHEMAS.duration.safeParse(value).success` 判断时长是否合法。
+- 从 `@evidence/delivery-contracts` 导入 `workspaceConfigSchema` 和 `implementationQuerySchema`。
 - `prettyCanonicalJson` 和 `compactCanonicalJson` 按键排序，保证哈希和 Git 差异稳定。`escapeJsonPointerSegment` 和 `unescapeJsonPointerSegment` 负责 JSON Pointer 片段的转义和还原。
 - 试算和重放使用的 `JsonPatchSchema` 和 `JsonPatchOperation` 从 `@evidence/model-session/contracts` 导入。
 

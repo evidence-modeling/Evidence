@@ -143,7 +143,8 @@ Every query is side-effect-free so the canvas, inspector, ledger, and gate senso
 ### 3.4 Primitives, Canonical JSON & JSON Pointer
 
 - **Identifiers & Value Types**: `DomainIdSchema`, `EntityIdSchema`, `EntityKeySchema`, `AttributeNameSchema`, `CEL_VARIABLE_PATTERN`, `VALUE_TYPE_NAMES`.
-- Import `HTTP_VALUE_SCHEMAS`, `workspaceConfigSchema` and `implementationQuerySchema` from `@evidence/delivery-contracts`.
+- Import `JSON_VALUE_SCHEMAS` from `@evidence/schema` instead of `HTTP_VALUE_SCHEMAS`. Use `JSON_VALUE_SCHEMAS.duration.safeParse(value).success` to validate durations.
+- Import `workspaceConfigSchema` and `implementationQuerySchema` from `@evidence/delivery-contracts`.
 - `prettyCanonicalJson` and `compactCanonicalJson` sort keys for stable hashes and Git diffs. `escapeJsonPointerSegment` and `unescapeJsonPointerSegment` encode and decode JSON Pointer segments.
 - Import `JsonPatchSchema` and `JsonPatchOperation` from `@evidence/model-session/contracts` for previews and replay.
 

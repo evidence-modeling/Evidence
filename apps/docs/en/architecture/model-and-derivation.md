@@ -87,7 +87,8 @@ The desktop editor can adopt manual changes before its queue saves them asynchro
 
 - **Scoped AST Analysis (`analyzeCelExpression`)**: Parses expressions with `@marcbachmann/cel-js`, excluding built-ins and macro loop locals for attribute lineage and Inspector diagnostics.
 - Stories, rule inputs and outputs, and HTTP requests and responses require safe JSON integers for `int`, `uint`, and `money.minorUnits` (−9,007,199,254,740,991 to 9,007,199,254,740,991). `uint` cannot be negative. Replace `"42"` with `42`. Store identifiers outside this range in string fields rather than converting them to numbers.
-- `duration` uses CEL duration text. `"0.000000001s"` represents one nanosecond. Rehearsal preserves nanosecond precision, and example validation flags invalid duration text.
+- `date` is a real calendar date, such as `"2024-02-29"`. A `timestamp` must include seconds and a time zone, as in `"2026-01-15T12:30:00+08:00"`. Fractional seconds and lowercase `t` and `z` are valid. CEL still returns timestamps in UTC at whole-second precision.
+- `duration` uses CEL text such as `"1h30m"` or `"1ns"`. Rehearsal preserves nanosecond precision. Stories, rules and HTTP fields all reject `"1 day"` and `"PT1H"`.
 - **Transient Oracle (`evaluateRuleOnExample`)**: Requires an explicit RFC 3339 `asOf` timestamp and cloned typed inputs—acting as a **compile-time expectation oracle, never a backend simulator**.
 
 ---

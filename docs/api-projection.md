@@ -101,6 +101,12 @@ Money has exactly two fields, integer
 `minorUnits` and nonempty `currency`. Byte strings use JSON Schema 2020-12
 `contentEncoding: base64`.
 
+Use a real calendar date (`YYYY-MM-DD`) for `date`. A `timestamp` requires
+seconds and an explicit zone (`Z` or `±HH:MM`); fractional seconds and lowercase
+`t` and `z` are valid. For `duration`, use CEL text such as `1h30m` or `1ns`,
+not ISO 8601 `PT1H30M` or a bare number. HTTP inputs and outputs follow the
+same time rules as story samples and CEL bindings.
+
 The default authentication scheme is `BearerAuth`. Supply the caller's bearer
 token through `Authorization` and configure the corresponding `token` values
 in local acceptance profiles. Gateways that supply trusted role and actor
