@@ -127,7 +127,7 @@ function useStoredDecisions(key: string) {
   ) => {
     const entries = readDecisions(key);
     if (!entries) {
-      toast.error('无法读取原有记录，未写入新回答。请检查工作台存储。');
+      toast.error('无法读取原有记录，请检查工作台存储后重试。');
       return false;
     }
     const latest = entries.findLast((entry) => entry.id === item.id);
@@ -211,8 +211,7 @@ export function useBusinessDiscussions(
         );
         setError('');
       } catch {
-        if (current())
-          setError('无法读取或升级本机讨论。原记录未覆盖，请检查存储后重试。');
+        if (current()) setError('无法读取或升级本机讨论，请检查存储后重试。');
       }
     },
     [key, rootPath],
@@ -241,9 +240,9 @@ export function useBusinessDiscussions(
           : { key, value: result.snapshot },
       );
       if (!result.stale) return result.snapshot;
-      toast.info('另一窗口已更新讨论。请核对后重试，现有记录未覆盖。');
+      toast.info('另一窗口已更新讨论，请核对后重试。');
     } catch {
-      toast.error('无法保存本机讨论。输入仍在，请检查存储后重试。');
+      toast.error('无法保存本机讨论，请检查存储后重试。');
     }
     return undefined;
   };

@@ -81,7 +81,7 @@ type Destination =
       >;
     }
   | { kind: 'conversation'; contextId?: string }
-  | { kind: 'repair'; error?: string; prompt?: string }
+  | { kind: 'repair'; error?: string }
   | { kind: 'debug'; flowId: string; intent: ChainStepOpenIntent };
 
 interface DestinationVisit {

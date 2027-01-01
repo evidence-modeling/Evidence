@@ -118,7 +118,7 @@ function ExpectationForm({
             form.reset();
             setStepRef('');
             setField('');
-            setNotice('已保存到本机，尚未核对。');
+            setNotice('预期已保存。请运行案例核对。');
           }
         } finally {
           setSaving(false);
@@ -274,9 +274,9 @@ export function ComparisonChecks({
       <summary className="cursor-pointer font-medium">核对预期与回归</summary>
       <div className="mt-2 grid gap-2">
         <p>
-          先从业务方或材料记录预期，再运行模型。不按金额对齐交易；每条预期只核对选定的实例、字段及条件。
+          按选定的实例、字段和条件核对模型，不按金额匹配交易。要核对目标服务，请到「交付」查看
+          HTTP 断言和运行回执。
         </p>
-        <p>这里只核对模型。目标服务请在「交付」查看 HTTP 断言和运行回执。</p>
         {!available || !discussions.ready ? (
           <p role="status">
             {discussions.error || '等待当前保存版本与本机记录。'}

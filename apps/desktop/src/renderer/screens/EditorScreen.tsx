@@ -311,7 +311,7 @@ const EditorWorkspace = ({
         intakeClue(text, provenance?.origin, provenance?.material),
       );
     } catch {
-      toast.error('无法读取本机原文，输入仍保留。请重试。');
+      toast.error('无法读取本机原文，请重试。');
       return undefined;
     }
   };
@@ -357,7 +357,7 @@ const EditorWorkspace = ({
           }),
         };
       } catch {
-        toast.error('无法读取本机原文，输入仍保留。请重试。');
+        toast.error('无法读取本机原文，请重试。');
         return;
       }
     }
@@ -389,9 +389,7 @@ const EditorWorkspace = ({
       JSON.stringify({ text, meaning }),
     );
     if (excerpts.join('\n').length > 14_000) {
-      toast.error(
-        '本机回答过长，未发送。请选取必要的原话和依据后从输入框发送。',
-      );
+      toast.error('回答过长，请选取必要的原话和依据，从输入框发送。');
       return;
     }
     const originalText = input || selected.quote;
@@ -670,7 +668,6 @@ const EditorWorkspace = ({
   const returnPath = useWorkbenchReturn({
     surfaces,
     state,
-    modeling,
     health,
     annotations,
     triage,

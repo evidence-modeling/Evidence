@@ -84,7 +84,7 @@ export function createWorkbenchRepairs({
     const offer = () => {
       const result = modeling.stageComposerDraft(intent, context);
       return result.accepted
-        ? { kind: 'repair' as const, prompt: intent.prompt?.trim() }
+        ? { kind: 'repair' as const }
         : { kind: 'repair' as const, error: result.reason };
     };
     if (isDeliveryOpen) {
@@ -94,9 +94,7 @@ export function createWorkbenchRepairs({
       );
     } else {
       const result = offer();
-      if (result.error)
-        toast.error(`未能预填请求。${result.error}请求未发送，模型未修改。`);
-      else toast.info('请求尚未发送，模型未修改。');
+      if (result.error) toast.error(`未能预填请求。${result.error}`);
     }
   };
   const stageRepair = (items: readonly HealthFinding[], bulk = false) => {

@@ -3,7 +3,6 @@ import { primaryNodeIdOf } from '@evidence/model-session/view';
 import { isContextEntity } from '@evidence/schema';
 import { Button } from '@evidence/desktop-ui-kit';
 import type { EditorSurfaces } from './useEditorSurfaces';
-import type { EditorModeling } from './useEditorModeling';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { WorkbenchReading } from './useWorkbenchReading';
@@ -18,7 +17,6 @@ import type { useWorkspaceCommands } from './useWorkspaceCommands';
 export function useWorkbenchReturn({
   surfaces,
   state,
-  modeling,
   health,
   annotations,
   triage,
@@ -31,7 +29,6 @@ export function useWorkbenchReturn({
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
-  modeling: EditorModeling;
   health: WorkbenchHealth;
   annotations: WorkbenchReading;
   triage: WorkbenchTriage;
@@ -155,18 +152,11 @@ export function useWorkbenchReturn({
   );
 
   const repairNotice = target?.kind === 'repair' && !leftDestination && (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs">
-      {target.error ? (
-        <p role="alert" className="text-destructive">
-          未能预填请求。{target.error}请求未发送，模型未修改。
+    <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-1 text-xs">
+      {target.error && (
+        <p role="alert" className="mr-auto text-destructive">
+          未能预填请求。{target.error}
         </p>
-      ) : (
-        (modeling.draftOffer?.text === target.prompt ||
-          modeling.composerDraft?.text === target.prompt) && (
-          <p role="status" className="text-muted-foreground">
-            请求尚未发送，模型未修改。
-          </p>
-        )
       )}
       <Button
         size="xs"

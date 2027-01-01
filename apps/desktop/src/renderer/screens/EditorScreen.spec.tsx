@@ -2774,7 +2774,7 @@ describe('EditorScreen', () => {
     const recover = { name: '预填恢复上游路由的请求' };
     fireEvent.click(await within(dialog).findByRole('button', recover));
     expect(await screen.findByText(/未能预填请求/)).toHaveTextContent(
-      '请求未发送，模型未修改。',
+      '草稿目标已变化，请重新选择。',
     );
     expect(input).toHaveValue('用户的原文');
     fireEvent.click(screen.getByRole('button', { name: '返回交付' }));
@@ -2825,8 +2825,6 @@ describe('EditorScreen', () => {
         name: '预填全部阻断的修复请求',
       }),
     );
-    const stage = within(await screen.findByRole('main'));
-    expect(await stage.findByText('请求尚未发送，模型未修改。')).toBeVisible();
     fireEvent.click(await screen.findByRole('button', { name: '保留原文' }));
     expect(input).toHaveValue('用户的原文');
     fireEvent.click(screen.getByRole('button', { name: '返回交付' }));
