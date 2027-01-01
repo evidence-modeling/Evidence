@@ -1,7 +1,9 @@
 import {
-  expectedStoryRejectionStatus,
   storyOperation,
   type ResolvedOperationStep,
+} from './operationSemantics.js';
+import {
+  expectedStoryRejectionStatus,
   type Story,
   type StoryOperation,
 } from '@evidence/schema';

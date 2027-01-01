@@ -1,4 +1,4 @@
-import type { ContextKind, IssuanceProgram, StoryKind } from '@evidence/schema';
+import type { ContextKind, StoryKind } from '@evidence/schema';
 import type { BadgeProps } from '../components/badge/Badge.js';
 
 type FlowBadge = { label: string; variant: NonNullable<BadgeProps['variant']> };
@@ -18,7 +18,11 @@ export const STORY_ROLE_BADGES = {
 } as const satisfies Record<string, FlowBadge>;
 
 export function storyRoleOf(
-  story: IssuanceProgram,
+  story: {
+    kind: StoryKind;
+    steps: readonly { workObjectRef: string }[];
+    inputs?: readonly unknown[] | undefined;
+  },
   contextKind?: ContextKind,
   terminalWorkObjectRefs?: ReadonlySet<string>,
 ): keyof typeof STORY_ROLE_BADGES {

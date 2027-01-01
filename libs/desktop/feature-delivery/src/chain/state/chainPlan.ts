@@ -4,8 +4,8 @@ import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 import type {
   FlowPrefixProgress,
   FlowScenarioTrace,
+  ResourceProgram,
 } from '@evidence/model-core';
-import type { ResourceProgram } from '@evidence/schema';
 
 export interface ActiveChainTarget {
   sequence: number;

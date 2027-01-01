@@ -10,8 +10,8 @@ import {
   StoryStepASTSchema,
   type StoryStepAST,
   type IssuanceProgram,
-  type Story,
-} from '@evidence/schema';
+} from '../story/programs/issuance.js';
+import { type Story } from '@evidence/schema';
 import { fixtureIssuance, issueScene } from '../testing/modelFixture.js';
 import { dedupeIssues } from './errors.js';
 import { mapZodIssues } from './mapZodIssues.js';

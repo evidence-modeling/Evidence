@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { ReadRouteBinding } from '@evidence/desktop-contracts/delivery';
 import type { EditorClient } from '@evidence/model-session/view';
-import { authoredStories } from '@evidence/model-core';
-import type { QueryProgram, Story, OperationStep } from '@evidence/schema';
+import { authoredStories, type QueryProgram } from '@evidence/model-core';
+import type { Story, OperationStep } from '@evidence/schema';
 import { Checkbox } from '@evidence/desktop-ui-kit';
 
 function withReader(

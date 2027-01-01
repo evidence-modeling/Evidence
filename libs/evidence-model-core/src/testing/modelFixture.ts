@@ -1,9 +1,9 @@
+import { type IssuanceProgram } from '../story/programs/issuance.js';
 import {
   createEmptyDomainModel,
   isEvidenceEntity,
   type AttributeAST,
   type DomainModelDocument,
-  type IssuanceProgram,
   type EntityAST,
   type RelationshipAST,
   type RuleAST,

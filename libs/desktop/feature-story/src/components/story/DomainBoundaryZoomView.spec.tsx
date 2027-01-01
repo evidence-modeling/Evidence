@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   createDomainGraph,
   projectBoundaryIndependence,
+  type ResourceProgram,
 } from '@evidence/model-core';
-import type { ResourceProgram } from '@evidence/schema';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { reviewRoute } from '@evidence/desktop-testing/liveDelivery';
 import { expect, it, vi } from 'vitest';

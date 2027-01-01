@@ -1,12 +1,12 @@
 import {
   isContractContext,
-  tryResolveOperationSemantics,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
 import {
   isDomainParticipant,
   participantAccessRefs,
+  tryResolveOperationSemantics,
 } from '@evidence/model-core';
 import { assertEntityPlacement, fail } from './guards.js';
 import { assertRelationshipValid } from './relationshipGuards.js';

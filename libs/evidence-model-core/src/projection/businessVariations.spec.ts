@@ -1,10 +1,10 @@
+import { type StoryStepAST } from '../story/programs/issuance.js';
 import {
   type DomainModelDocument,
   type EntityAST,
   type RoleEntityAST,
   type RuleAST,
   type Story,
-  type StoryStepAST,
 } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import {

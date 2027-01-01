@@ -13,12 +13,15 @@ import {
   type EvidenceEntityAST,
   type RuleAST,
   type Story,
-  type StoryStepAST,
   type TerminalRemedyKind,
   type TimeRole,
 } from '@evidence/schema';
 import { completionExpressionFor } from '@evidence/cel';
-import { createDomainGraph, storyTarget } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  storyTarget,
+  type StoryStepAST,
+} from '@evidence/model-core';
 import { addAttributeMutator } from './attributeMutations.js';
 import { forkStory, requireStory } from './storyMutations.js';
 import {

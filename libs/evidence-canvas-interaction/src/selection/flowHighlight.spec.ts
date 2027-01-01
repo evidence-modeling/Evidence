@@ -5,13 +5,13 @@ import {
   storyLineageSteps,
   resolveStorySteps,
   resolveStoryTraces,
+  type IssuanceProgram,
+  type StoryStepAST,
 } from '@evidence/model-core';
 import {
   createEmptyDomainModel,
   type DomainModelDocument,
-  type IssuanceProgram,
   type RelationshipAST,
-  type StoryStepAST,
 } from '@evidence/schema';
 import {
   collapseContextProjection,

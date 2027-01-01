@@ -11,7 +11,7 @@ import {
   type DeliveryOccurrenceTarget,
   type DomainAcceptanceStep,
 } from '@evidence/acceptance-compiler';
-import { uniqueMatch } from '@evidence/model-core';
+import { uniqueMatch, type ResourceProgram } from '@evidence/model-core';
 import {
   deliveryOperations,
   deliverySources,
@@ -21,7 +21,6 @@ import {
 import {
   canonicalStepRef,
   groupDefinedBy,
-  type ResourceProgram,
   type DomainModelDocument,
 } from '@evidence/schema';
 import type {

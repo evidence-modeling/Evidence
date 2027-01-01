@@ -1,8 +1,5 @@
-import type {
-  IssuanceProgram,
-  StoryKind,
-  StoryPrerequisite,
-} from '@evidence/schema';
+import { type IssuanceProgram } from '../story/programs/issuance.js';
+import type { StoryKind, StoryPrerequisite } from '@evidence/schema';
 import type { DomainGraph } from '../model/graph.js';
 import type { FlowScenarioTrace, FlowStepTrace } from './types.js';
 import type { ResolvedStoryStep } from './storyResolver.js';

@@ -34,15 +34,3 @@ export const CompositionPrerequisiteBindingSchema = z
 export type CompositionPrerequisiteBinding = z.infer<
   typeof CompositionPrerequisiteBindingSchema
 >;
-
-export interface CompositionPlan {
-  id: string;
-  title: string;
-  rootStoryId: string;
-  status?: 'NEEDS_REBIND';
-  prerequisites?: string[];
-  prerequisiteBindings: CompositionPrerequisiteBinding[];
-  roleBindings: CompositionRoleBinding[];
-  tags?: string[];
-  description?: string;
-}

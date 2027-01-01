@@ -1,8 +1,8 @@
 import type { StoryExecutionRow } from '@evidence/model-core';
+import { storyOperation } from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
-  storyOperation,
   type OperationStep,
   type StoryContent,
 } from '@evidence/schema';

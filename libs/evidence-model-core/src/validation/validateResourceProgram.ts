@@ -1,10 +1,10 @@
+import { type ResourceProgram } from '../story/programs/resource.js';
 import {
   expectedStoryRejectionStatus,
   isPartyRole,
   isRuleClockBinding,
   isStoryNavigationRead,
   isStoryValueOfType,
-  type ResourceProgram,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';

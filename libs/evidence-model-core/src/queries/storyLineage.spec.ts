@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { storyLineage } from '../index.js';
-import type { IssuanceProgram, StoryPrerequisite } from '@evidence/schema';
+import { type IssuanceProgram } from '../story/programs/issuance.js';
+import type { StoryPrerequisite } from '@evidence/schema';
 
 const parent: IssuanceProgram = {
   id: 'payment',

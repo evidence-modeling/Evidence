@@ -1,8 +1,6 @@
-import type {
-  ResolvedOperationStep,
-  QueryOperation,
-  StoryInputSlot,
-} from '@evidence/schema';
+import { type ResolvedOperationStep } from './operationSemantics.js';
+import { type QueryOperation } from './programs/query.js';
+import { type StoryInputSlot } from './programs/fields.js';
 
 type QueryStep = Extract<ResolvedOperationStep, { operation: 'read' | 'list' }>;
 

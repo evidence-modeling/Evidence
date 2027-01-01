@@ -17,6 +17,7 @@ import {
   indexStoryReview,
   pendingAssumptionsOf,
   type StoryIndex,
+  storyOperation,
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
 import type {
@@ -26,7 +27,6 @@ import type {
 } from '@evidence/protocol/modeling';
 import {
   digestCanonicalJson,
-  storyOperation,
   type DomainModelDocument as Document,
   type StoryProvenance,
 } from '@evidence/schema';

@@ -1,8 +1,5 @@
-import {
-  isPartyRole,
-  type DomainModelDocument,
-  type QueryProgram,
-} from '@evidence/schema';
+import { type QueryProgram } from '../story/programs/query.js';
+import { isPartyRole, type DomainModelDocument } from '@evidence/schema';
 import { createQueryResolver } from '../queries/querySources.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';

@@ -1,12 +1,12 @@
+import { tryResolveOperationSemantics } from './operationSemantics.js';
+import { type StoryInputSlot } from './programs/fields.js';
+import { type StoryStepAST } from './programs/issuance.js';
 import {
-  tryResolveOperationSemantics,
   type DomainModelDocument,
   type EntityAST,
   type OperationStep,
   type Story,
-  type StoryInputSlot,
   type StoryProvenance,
-  type StoryStepAST,
 } from '@evidence/schema';
 import { compileInputs, requiresStepPositions } from './queryOperation.js';
 

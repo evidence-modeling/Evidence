@@ -3,7 +3,6 @@ import {
   equalJsonData,
   isAttributeSourceReference,
   isValueType,
-  type StoryStepAST,
   type RuleAST,
 } from '@evidence/schema';
 import {
@@ -13,6 +12,7 @@ import {
   storyStepInstanceId,
   type StoryStepValueIssue,
   type DomainGraph,
+  type StoryStepAST,
 } from '@evidence/model-core';
 import { deriveExampleValues, parseResponsePath } from '@evidence/fulfillment';
 import type { BoundStoryStep, DeliveryRoute } from '@evidence/api/delivery';

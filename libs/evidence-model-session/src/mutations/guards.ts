@@ -10,10 +10,9 @@ import {
   isDomainId,
   isPartyRole,
   type RoleEntityAST,
-  type StoryStepAST,
 } from '@evidence/schema';
 import type { ToolFailureTarget } from '../toolRecovery.js';
-import { entityPlacementIssues } from '@evidence/model-core';
+import { entityPlacementIssues, type StoryStepAST } from '@evidence/model-core';
 
 import {
   ModelMutationError,

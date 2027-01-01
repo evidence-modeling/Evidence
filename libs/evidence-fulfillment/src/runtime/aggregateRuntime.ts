@@ -10,6 +10,7 @@ import {
   type DomainGraph,
   type RuleExecutionOutcome,
   type RuleFact,
+  type DomainOperation,
 } from '@evidence/model-core';
 import {
   compactCanonicalJson,
@@ -17,7 +18,6 @@ import {
   isPartyRole,
   isTimestampText,
   type DomainModelDocument,
-  type DomainOperation,
   type RuleAST,
 } from '@evidence/schema';
 import {

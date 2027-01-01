@@ -33,9 +33,38 @@ export {
   sliceDocumentByContext,
   summarizeDomainModel,
 } from './model/contextSlice.js';
+export {
+  resolveOperationSemantics,
+  tryResolveOperationSemantics,
+  storyOperation,
+  type ResolvedOperation,
+  type ResolvedOperationStep,
+} from './story/operationSemantics.js';
+export {
+  IssuanceProgramSchema,
+  StoryStepASTSchema,
+  type StoryStepAST,
+  type IssuanceProgram,
+} from './story/programs/issuance.js';
+export type { StoryInputSlot } from './story/programs/fields.js';
+export {
+  QueryProgramSchema,
+  QueryOperationSchema,
+  type QueryProgram,
+  type QueryOperation,
+} from './story/programs/query.js';
+export {
+  ResourceProgramSchema,
+  ResourceOperationSchema,
+  DomainOperationSchema,
+  type DomainOperation,
+  type ResourceOperation,
+  type ResourceProgram,
+} from './story/programs/resource.js';
 export { StorySourceProjectionError } from './story/storySourceProjectionError.js';
 export { applyStoryCatalog, authoredStories } from './story/storyCatalog.js';
 export {
+  type CompositionPlan,
   isGeneratedStoryComposition,
   storyCompositions,
   replaceStoryCompositions,

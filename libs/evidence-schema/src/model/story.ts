@@ -30,17 +30,12 @@ export function isStoryValueOfType(value: unknown, type: ValueType): boolean {
   return storyValueSchemas[type].safeParse(value).success;
 }
 
-const nonEmptyText = z.string().regex(/\S/u, 'must be a non-empty string');
-export const StoryNarrationSchema = nonEmptyText.describe(
+export const StoryTextSchema = z
+  .string()
+  .regex(/\S/u, 'must be a non-empty string');
+export const StoryNarrationSchema = StoryTextSchema.describe(
   '首稿用一句自然中文写本步进展，可沿用明确的指代。样本数值与时标写入 values 和 asOf。审阅修订时按需补充直接相关的单据、角色或关键数值。不提内部 role.domain 实现角色或计算动作。',
 );
-const uniqueTexts = z
-  .array(nonEmptyText)
-  .refine(
-    (values) => new Set(values).size === values.length,
-    'must contain unique non-empty strings',
-  );
-
 export const StoryStepIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u);
 export const StoryTargetIdSchema = z
   .string()
@@ -64,20 +59,17 @@ export const StoryReadKindSchema = z.enum([
   'async_poll_result',
 ]);
 export const StoryReadOriginSchema = z.enum(['ai_derived', 'authored']);
-export const StoryDeniedActorsSchema = z
-  .array(EntityIdSchema)
-  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate denied actor');
 export const StoryQueryParametersSchema = z.record(
   z.string(),
   z.union([z.string(), z.number(), z.boolean()]),
 );
 export const StorySourcePositionSchema = z.number().int().positive();
 
-const storyDependencies = z
+export const StoryDependenciesSchema = z
   .array(StoryStepRefSchema)
   .refine((refs) => new Set(refs).size === refs.length, 'duplicate dependency');
 
-const storyPathParameters = z.record(
+export const StoryPathParametersSchema = z.record(
   z.string(),
   z
     .object({
@@ -104,7 +96,7 @@ export const StoryForkAnchorSchema = z
     stepId: StoryStepIdSchema,
     asOf: TimestampSchema.optional(),
     triggerRuleRef: DomainIdSchema.optional(),
-    reason: nonEmptyText.optional(),
+    reason: StoryTextSchema.optional(),
   })
   .strict();
 export type StoryForkAnchor = z.infer<typeof StoryForkAnchorSchema>;
@@ -114,15 +106,15 @@ export const StoryFixtureASTSchema = z
     id: StoryStepIdSchema,
     workObjectRef: EntityIdSchema,
     values: JsonObjectSchema,
-    dependsOn: storyDependencies.optional(),
-    pathParameters: storyPathParameters.optional(),
+    dependsOn: StoryDependenciesSchema.optional(),
+    pathParameters: StoryPathParametersSchema.optional(),
   })
   .strict();
 export type StoryFixtureAST = z.infer<typeof StoryFixtureASTSchema>;
 
 export const StoryCastBindingSchema = z.strictObject({
   roleRef: EntityIdSchema,
-  name: nonEmptyText.trim(),
+  name: StoryTextSchema.trim(),
 });
 export type StoryCastBinding = z.infer<typeof StoryCastBindingSchema>;
 
@@ -190,53 +182,21 @@ export const storyStepError: z.core.$ZodErrorMap = (issue) => {
   return `Unrecognized keys ${issue.keys.join(', ')} on ${step}. Move UI checks to downstream tests and remove observations. Use expect for HTTP results and role permissions or read operations for business access.`;
 };
 
-export const StoryStepASTSchema = z.strictObject(
-  {
-    id: StoryStepIdSchema,
-    sequence: z.number().int().min(1),
-    actorRef: EntityIdSchema,
-    activity: nonEmptyText.describe(
-      '简短中文动词，如“发出”“签发”“出具”“签署”。只写动作本身，不含参与方或单据名称。',
-    ),
-    workObjectRef: EntityIdSchema,
-    targetActorRef: EntityIdSchema.optional(),
-    provenance: StoryProvenanceSchema.optional(),
-    asOf: TimestampSchema.optional(),
-    basedOn: storyDependencies.default([]),
-    uses: StoryLocalBindingsSchema.optional(),
-    deniedActorRefs: StoryDeniedActorsSchema.optional(),
-    values: JsonObjectSchema.default({}),
-    sourcePosition: StorySourcePositionSchema.optional(),
-    narration: StoryNarrationSchema.optional(),
-    pathParameters: storyPathParameters.optional(),
-    expect: JsonObjectSchema.optional(),
-  },
-  { error: storyStepError },
-);
-export type StoryStepAST = z.infer<typeof StoryStepASTSchema>;
-
-export const StoryInputSlotSchema = z.strictObject({
-  id: StoryStepIdSchema,
-  entityRef: EntityIdSchema,
-  sourceId: StoryStepIdSchema.optional(),
-});
-export type StoryInputSlot = z.infer<typeof StoryInputSlotSchema>;
-
 export const StoryActivitySchema = z.strictObject({
   id: StoryStepIdSchema,
-  actor: nonEmptyText,
-  activity: nonEmptyText,
-  workObject: nonEmptyText,
-  recipient: nonEmptyText.optional(),
+  actor: StoryTextSchema,
+  activity: StoryTextSchema,
+  workObject: StoryTextSchema,
+  recipient: StoryTextSchema.optional(),
   objectRef: EntityIdSchema.optional(),
   afterStepId: StoryStepIdSchema.optional(),
-  group: nonEmptyText.optional(),
-  annotation: nonEmptyText.optional(),
+  group: StoryTextSchema.optional(),
+  annotation: StoryTextSchema.optional(),
 });
 const StoryStepNoteSchema = z.strictObject({
   stepId: StoryStepIdSchema,
-  group: nonEmptyText.optional(),
-  annotation: nonEmptyText.optional(),
+  group: StoryTextSchema.optional(),
+  annotation: StoryTextSchema.optional(),
 });
 export const StorytellingSchema = z.strictObject({
   granularity: z.enum(['overview', 'detail']).optional(),
@@ -245,116 +205,3 @@ export const StorytellingSchema = z.strictObject({
 });
 export type Storytelling = z.infer<typeof StorytellingSchema>;
 export type StoryActivity = z.infer<typeof StoryActivitySchema>;
-
-export const IssuanceProgramSyntaxSchema = z
-  .object({
-    id: DomainIdSchema,
-    title: nonEmptyText,
-    kind: StoryKindSchema,
-    origin: StoryReadOriginSchema.optional(),
-    provenance: StoryProvenanceSchema.optional(),
-    primaryContextRef: EntityIdSchema,
-    prerequisites: z.array(StoryPrerequisiteSchema).optional(),
-    inputs: z.array(StoryInputSlotSchema).optional(),
-    cast: StoryCastSchema.optional(),
-    tags: uniqueTexts.optional(),
-    description: z.string().optional(),
-    forkedFrom: StoryForkAnchorSchema.optional(),
-    fixtures: z.array(StoryFixtureASTSchema).optional(),
-    steps: z.array(StoryStepASTSchema).min(1),
-    storytelling: StorytellingSchema.optional(),
-    notes: nonEmptyText.optional(),
-    assumptionRefs: z.array(DomainIdSchema).optional(),
-  })
-  .strict();
-
-export const IssuanceProgramSchema = IssuanceProgramSyntaxSchema.superRefine(
-  (story, ctx) => {
-    if ((story.kind === 'breach_branch') !== (story.forkedFrom !== undefined)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['forkedFrom'],
-        message:
-          story.kind === 'breach_branch'
-            ? 'a breach_branch story must declare forkedFrom'
-            : 'forkedFrom is only allowed on breach_branch stories',
-      });
-    }
-    const prefixes = new Set([story.id]);
-    if (story.forkedFrom) prefixes.add(story.forkedFrom.storyId);
-    for (const [index, dependency] of (story.prerequisites ?? []).entries()) {
-      const prefix = dependency.alias ?? dependency.storyId;
-      if (prefixes.has(prefix))
-        ctx.addIssue({
-          code: 'custom',
-          path: ['prerequisites', index],
-          message: `duplicate or reserved dependency prefix '${prefix}'`,
-        });
-      prefixes.add(prefix);
-    }
-    const sequences = new Set<number>();
-    const seenIds = new Set<string>();
-    for (const [index, input] of (story.inputs ?? []).entries()) {
-      if (seenIds.has(input.id))
-        ctx.addIssue({
-          code: 'custom',
-          path: ['inputs', index, 'id'],
-          message: `duplicate input id '${input.id}' within story '${story.id}'`,
-        });
-      seenIds.add(input.id);
-    }
-    for (const [index, fixture] of (story.fixtures ?? []).entries()) {
-      if (seenIds.has(fixture.id))
-        ctx.addIssue({
-          code: 'custom',
-          path: ['fixtures', index, 'id'],
-          message: `duplicate fixture id '${fixture.id}' within story '${story.id}'`,
-        });
-      seenIds.add(fixture.id);
-    }
-    for (const [index, step] of story.steps.entries()) {
-      if (sequences.has(step.sequence))
-        ctx.addIssue({
-          code: 'custom',
-          path: ['steps', index, 'sequence'],
-          message: 'duplicate step sequence',
-        });
-      sequences.add(step.sequence);
-      if (seenIds.has(step.id)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['steps', index, 'id'],
-          message: `duplicate fact id '${step.id}' within story '${story.id}'`,
-        });
-      }
-      seenIds.add(step.id);
-    }
-    if (story.storytelling) {
-      const anchors = new Set(story.steps.map(({ id }) => id));
-      for (const collection of ['activities', 'steps'] as const) {
-        const keys = new Set<string>();
-        for (const [index, entry] of (
-          story.storytelling[collection] ?? []
-        ).entries()) {
-          const key = 'id' in entry ? entry.id : entry.stepId;
-          const anchor = 'id' in entry ? entry.afterStepId : entry.stepId;
-          const path = ['storytelling', collection, index];
-          if (keys.has(key))
-            ctx.addIssue({
-              code: 'custom',
-              path,
-              message: `重复的故事活动或注释 '${key}'`,
-            });
-          if (anchor && !anchors.has(anchor))
-            ctx.addIssue({
-              code: 'custom',
-              path,
-              message: `故事活动引用的步骤 '${anchor}' 不存在`,
-            });
-          keys.add(key);
-        }
-      }
-    }
-  },
-);
-export type IssuanceProgram = z.infer<typeof IssuanceProgramSchema>;

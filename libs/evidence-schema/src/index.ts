@@ -38,6 +38,7 @@ export {
   type ContractSnapshot,
 } from './contracts/contractJson.js';
 export {
+  JsonObjectSchema,
   equalJsonData,
   isJsonValue,
   isRecord,
@@ -56,15 +57,6 @@ export {
   decodeUriJsonPointerSegment,
 } from './primitives/jsonPointer.js';
 
-export * from './model/queryProgram.js';
-export {
-  ResourceProgramSchema,
-  ResourceOperationSchema,
-  DomainOperationSchema,
-  type ResourceProgram,
-  type ResourceOperation,
-  type DomainOperation,
-} from './model/resourceProgram.js';
 export {
   DomainModelDocumentSyntaxSchema,
   DomainModelManifestSchema,
@@ -182,12 +174,6 @@ export {
 export * from './model/story.js';
 export * from './model/operation.js';
 export * from './model/unifiedStory.js';
-export {
-  expectedStoryRejectionStatus,
-  isStoryNavigationRead,
-  storyDependencyOutputs,
-  operationLinkScope,
-} from './model/operationLinks.js';
 export * from './model/storyReview.js';
 export * from './model/composition.js';
 export * from './model/capability.js';

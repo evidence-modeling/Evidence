@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { StoryStepASTSchema } from '../story/programs/issuance.js';
 import {
   AttributeNameSchema,
   CapabilityOperationSchema,
@@ -7,7 +8,6 @@ import {
   canonicalTimeRoleForName,
   EvidenceStageSchema,
   StoryForkAnchorSchema,
-  StoryStepASTSchema,
   StoryNarrationSchema,
   FulfillmentActionSchema,
   RuleTriggerSchema,

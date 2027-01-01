@@ -2,6 +2,8 @@ import {
   createDomainGraph,
   type RuleExecutionOutcome,
   type RuleFact,
+  type ResourceProgram,
+  type ResourceOperation,
 } from '@evidence/model-core';
 import {
   fixedProblem,
@@ -11,9 +13,7 @@ import {
 import {
   equalJsonData,
   expectedStoryRejectionStatus,
-  type ResourceProgram,
   type DomainModelDocument,
-  type ResourceOperation,
 } from '@evidence/schema';
 import { fieldFor } from '../delivery/fieldOrigin.js';
 import { StoryExecutionGap } from './offlineStorySession.js';

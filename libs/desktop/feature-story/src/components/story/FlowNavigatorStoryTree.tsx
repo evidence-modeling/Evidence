@@ -5,11 +5,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { ContextKind, IssuanceProgram } from '@evidence/schema';
+import type { ContextKind } from '@evidence/schema';
 import type {
   FlattenedBreachStory,
   StoryFlowGroup,
   FlowPrefixProgress,
+  IssuanceProgram,
 } from '@evidence/model-core';
 import { hotkeysCoreFeature, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';

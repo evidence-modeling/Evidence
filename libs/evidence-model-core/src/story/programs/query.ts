@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import { DomainIdSchema } from '../primitives/identifiers.js';
-import { JsonObjectSchema, TimestampSchema } from '../primitives/json.js';
-import { EntityIdSchema } from './entity.js';
 import {
+  DomainIdSchema,
+  EntityIdSchema,
+  JsonObjectSchema,
+  TimestampSchema,
   StoryCastSchema,
-  StoryDeniedActorsSchema,
   StoryFixtureASTSchema,
   StoryForkAnchorSchema,
-  StoryInputSlotSchema,
   StoryKindSchema,
   StoryPrerequisiteSchema,
   StoryProvenanceSchema,
@@ -19,7 +18,8 @@ import {
   StorytellingSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
-} from './story.js';
+} from '@evidence/schema';
+import { StoryInputSlotSchema, StoryDeniedActorsSchema } from './fields.js';
 
 export const QueryOperationSchema = z.strictObject({
   id: StoryStepIdSchema,

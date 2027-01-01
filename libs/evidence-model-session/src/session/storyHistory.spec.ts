@@ -3,12 +3,13 @@ import {
   authoredStories,
   issuanceFacts,
   queryPrograms,
+  type StoryStepAST,
 } from '@evidence/model-core';
 import {
   createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
-import type { Story, StoryStepAST } from '@evidence/schema';
+import type { Story } from '@evidence/schema';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import type { OperatorCommand } from '../operators/registry.js';
 import { applyModelPatches } from './jsonPatches.js';

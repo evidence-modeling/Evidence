@@ -15,9 +15,8 @@ import {
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type { ChainSession } from '../state/useChainSession';
 import type { ActiveChainTarget } from '../state/chainPlan';
-import type { StoryProjection } from '@evidence/model-core';
+import type { StoryProjection, ResourceProgram } from '@evidence/model-core';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import type { ResourceProgram } from '@evidence/schema';
 import { indexDeliveryOccurrences } from '@evidence/acceptance-compiler';
 import { uniqueMatch } from '@evidence/model-core';
 import { resolveDeliveryStepDebug } from '../../model/acceptanceCases';

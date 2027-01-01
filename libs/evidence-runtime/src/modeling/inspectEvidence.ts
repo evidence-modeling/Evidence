@@ -7,6 +7,7 @@ import {
   type FlowFixtureTrace,
   type FlowScenarioTrace,
   type FlowStepTrace,
+  storyOperation,
 } from '@evidence/model-core';
 import type {
   ModelingRef as Ref,
@@ -18,7 +19,6 @@ import {
   isJsonValue,
   isRuleClockBinding,
   ownerContextOf,
-  storyOperation,
   type DomainModelDocument,
   type EntityAST,
   type RuleAST,

@@ -4,10 +4,10 @@ import {
   rehearseAggregate,
   type AggregateRehearsalEvent,
 } from '@evidence/fulfillment';
+import { type ResourceProgram } from '@evidence/model-core';
 import {
   canonicalStepRef,
   equalJsonData,
-  type ResourceProgram,
   type DomainModelDocument,
 } from '@evidence/schema';
 import {

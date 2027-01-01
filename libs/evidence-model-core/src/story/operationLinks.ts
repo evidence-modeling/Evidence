@@ -1,23 +1,9 @@
-import type { ResolvedOperationStep, Story } from './unifiedStory.js';
-
-export function isStoryNavigationRead(step: {
-  operation: string;
-  readKind?: string | undefined;
-  halRel?: string | undefined;
-}): boolean {
-  return (
-    step.operation === 'read' &&
-    (step.readKind === 'async_poll_result' ||
-      (step.readKind !== undefined && step.halRel !== undefined))
-  );
-}
-
-export function expectedStoryRejectionStatus(step: {
-  expect?: Readonly<Record<string, unknown>> | undefined;
-}): number | undefined {
-  const status = step.expect?.['$.status'];
-  return typeof status === 'number' && status >= 400 ? status : undefined;
-}
+import {
+  expectedStoryRejectionStatus,
+  isStoryNavigationRead,
+  type Story,
+} from '@evidence/schema';
+import type { ResolvedOperationStep } from './operationSemantics.js';
 
 type Issue = (path: (string | number)[], message: string) => void;
 

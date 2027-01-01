@@ -1,10 +1,10 @@
 import type { Expression, Position } from '@evidence/language';
+import { type StoryStepAST } from '@evidence/model-core';
 import {
   isAttributeName,
   isStoryValueOfType,
   isTimestampText,
   StoryStepIdSchema,
-  type StoryStepAST,
   type AttributeAST,
   type AttributeSource,
   type EntityAST,

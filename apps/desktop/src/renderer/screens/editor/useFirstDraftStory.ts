@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { FlowScenarioTrace } from '@evidence/model-core';
+import type { FlowScenarioTrace, IssuanceProgram } from '@evidence/model-core';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
-import type { ContextKind, IssuanceProgram } from '@evidence/schema';
+import type { ContextKind } from '@evidence/schema';
 import { storyRoleOf } from '@evidence/desktop-ui-kit';
 
 type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;

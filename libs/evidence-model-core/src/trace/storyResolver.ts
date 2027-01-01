@@ -8,13 +8,15 @@ import {
 import { operationOwners } from '../story/storyOperations.js';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import {
+  type IssuanceProgram,
+  type StoryStepAST,
+} from '../story/programs/issuance.js';
+import {
   equalJsonData,
   expectedStoryRejectionStatus,
   type DomainModelDocument,
-  type IssuanceProgram,
   type StoryFixtureAST,
   type StoryProvenance,
-  type StoryStepAST,
   type EntityAST,
   type RuleAST,
 } from '@evidence/schema';

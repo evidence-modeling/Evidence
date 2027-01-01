@@ -8,6 +8,7 @@ import {
   replaceStoryCompositions,
   storyCompositions,
   upsertStoryComposition,
+  type CompositionPlan,
 } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import {
@@ -19,11 +20,7 @@ import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
 } from '@evidence/protocol/modeling';
-import type {
-  CompositionPlan,
-  DomainModelDocument,
-  Story,
-} from '@evidence/schema';
+import type { DomainModelDocument, Story } from '@evidence/schema';
 import { expect, it, onTestFinished } from 'vitest';
 import { createWorkspace, readWorkspaceSnapshot } from '../workspaces.js';
 import { rehearseCandidate } from './candidate.js';

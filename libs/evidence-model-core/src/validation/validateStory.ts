@@ -1,4 +1,9 @@
 import {
+  type IssuanceProgram,
+  type StoryStepAST,
+} from '../story/programs/issuance.js';
+import { type QueryProgram } from '../story/programs/query.js';
+import {
   type DomainModelDocument,
   expectedStoryRejectionStatus,
   isContractContext,
@@ -12,12 +17,9 @@ import {
   isRuleClockBinding,
   type RuleAST,
   type RoleEntityAST,
-  type IssuanceProgram,
-  type QueryProgram,
   isTimestampText,
   isStoryValueOfType,
   type StoryFixtureAST,
-  type StoryStepAST,
 } from '@evidence/schema';
 
 import { isDomainParticipant } from '../queries/domainParticipant.js';

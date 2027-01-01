@@ -1,10 +1,10 @@
+import { type StoryStepAST } from './programs/issuance.js';
 import {
   equalJsonData,
   type Assumption,
   type DisputePlayback,
   type DomainModelDocument,
   type Story,
-  type StoryStepAST,
   type StoryProvenance,
 } from '@evidence/schema';
 import { createDomainGraph } from '../model/graph.js';

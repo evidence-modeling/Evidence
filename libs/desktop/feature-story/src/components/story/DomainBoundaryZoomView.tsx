@@ -5,8 +5,12 @@ import type {
 } from '@evidence/desktop-contracts/delivery';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
 import { StorySourceList, type LifecycleSource } from './StorySourceList';
-import type { BoundaryIndependence, DomainGraph } from '@evidence/model-core';
-import type { ResourceProgram, ResourceOperation } from '@evidence/schema';
+import type {
+  BoundaryIndependence,
+  DomainGraph,
+  ResourceProgram,
+  ResourceOperation,
+} from '@evidence/model-core';
 import { canonicalStepRef } from '@evidence/schema';
 import {
   Badge,

@@ -16,7 +16,10 @@ import {
   StoryQueryScopeSchema,
   StoryReadOriginSchema,
   StorySourcePositionSchema,
-  StoryStepASTSchema,
+  StoryDependenciesSchema,
+  StoryNarrationSchema,
+  StoryPathParametersSchema,
+  StoryProvenanceSchema,
   StoryStepIdSchema,
   StorytellingSchema,
   type StoryForkAnchor,
@@ -106,9 +109,9 @@ export const storyWriteFields = {
   uses: StoryLocalBindingsSchema.optional(),
 };
 export const storyIssueFields = {
-  basedOn: StoryStepASTSchema.shape.basedOn.unwrap().optional(),
+  basedOn: StoryDependenciesSchema.optional(),
   targetActorRef: storyEntityRef.optional(),
-  narration: StoryStepASTSchema.shape.narration,
-  pathParameters: StoryStepASTSchema.shape.pathParameters,
-  provenance: StoryStepASTSchema.shape.provenance,
+  narration: StoryNarrationSchema.optional(),
+  pathParameters: StoryPathParametersSchema.optional(),
+  provenance: StoryProvenanceSchema.optional(),
 };

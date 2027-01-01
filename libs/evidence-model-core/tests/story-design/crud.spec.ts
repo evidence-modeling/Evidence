@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import {
   resolveOperationSemantics,
   storyOperation,
-  StoryOperationSchema,
   tryResolveOperationSemantics,
-} from '../../src/index.js';
+} from '../../src/story/operationSemantics.js';
+import { StoryOperationSchema } from '@evidence/schema';
 
 it.each([
   ['participant', 'create', { action: 'create' }],

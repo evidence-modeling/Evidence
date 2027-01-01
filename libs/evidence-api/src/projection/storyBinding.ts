@@ -14,11 +14,11 @@ import {
   isStoryEvidenceSlot,
   type StoryCallFrame,
   type StoryFactOrigin,
+  tryResolveOperationSemantics,
 } from '@evidence/model-core';
 import { indexStoryRoutes, selectStepRoute } from '@evidence/fulfillment';
 import {
   isPartyRole,
-  tryResolveOperationSemantics,
   type DomainModelDocument,
   type StoryForkAnchor,
   type StoryKind,

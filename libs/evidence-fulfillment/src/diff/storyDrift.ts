@@ -1,8 +1,4 @@
-import {
-  canonicalStepRef,
-  type DomainModelDocument,
-  type IssuanceProgram,
-} from '@evidence/schema';
+import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import {
   issuanceFacts,
   selectStoryPlans,
@@ -12,6 +8,7 @@ import {
   createDomainGraph,
   diffDomainModels,
   type ModelDiff,
+  type IssuanceProgram,
 } from '@evidence/model-core';
 import { derivationDiagnostics } from './storyRuleDrift.js';
 import { buildRouteAddresses } from '../delivery/routeAddressing.js';

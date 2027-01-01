@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { cn, DisclosureContent } from '@evidence/desktop-ui-kit';
-import type { ResourceProgram } from '@evidence/schema';
+import { type ResourceProgram } from '@evidence/model-core';
 import type { SupportingService } from '../../model/supportingStorySources';
 import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
 import { rowClass, chevronClass } from './flowNavigatorRailStyles';

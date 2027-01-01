@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { EntityIdSchema } from './entity.js';
 import {
-  StoryDeniedActorsSchema,
-  StoryInputSlotSchema,
+  DomainIdSchema,
+  EntityIdSchema,
+  JsonObjectSchema,
+  TimestampSchema,
   StoryLocalBindingsSchema,
   StoryPrerequisiteSchema,
   StoryProvenanceSchema,
@@ -13,9 +14,8 @@ import {
   StorySourcePositionSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
-} from './story.js';
-import { DomainIdSchema } from '../primitives/identifiers.js';
-import { JsonObjectSchema, TimestampSchema } from '../primitives/json.js';
+} from '@evidence/schema';
+import { StoryInputSlotSchema, StoryDeniedActorsSchema } from './fields.js';
 
 export const DomainOperationSchema = z.enum([
   'create',

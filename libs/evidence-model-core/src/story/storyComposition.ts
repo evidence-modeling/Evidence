@@ -1,11 +1,23 @@
 import {
   equalJsonData,
-  type CompositionPlan,
   type CompositionRoleBinding,
+  type CompositionPrerequisiteBinding,
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
 import { issueFacts, type IssueFacts } from './issueFacts.js';
+
+export interface CompositionPlan {
+  id: string;
+  title: string;
+  rootStoryId: string;
+  status?: 'NEEDS_REBIND';
+  prerequisites?: string[];
+  prerequisiteBindings: CompositionPrerequisiteBinding[];
+  roleBindings: CompositionRoleBinding[];
+  tags?: string[];
+  description?: string;
+}
 
 type IssueIndex = ReadonlyMap<string, IssueFacts>;
 

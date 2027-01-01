@@ -2,8 +2,9 @@ import {
   buildStoryFlowGroups,
   type StoryExecutionPlan,
   type FlowScenarioTrace,
+  type IssuanceProgram,
 } from '@evidence/model-core';
-import type { IssuanceProgram, Story } from '@evidence/schema';
+import type { Story } from '@evidence/schema';
 import type { StorySearchFilter } from '../../model/storySearch';
 import type { FlowNavigatorTreeRow } from './FlowNavigatorStoryTree';
 

@@ -21,14 +21,11 @@ import {
   type DomainGraph,
   type SensorIssue,
   type StoryScene,
+  type DomainOperation,
 } from '@evidence/model-core';
 import { fieldFor } from '@evidence/fulfillment';
 import { ruleRejectionContract } from '@evidence/delivery-contracts';
-import {
-  canonicalStepRef,
-  type DomainOperation,
-  type RuleAST,
-} from '@evidence/schema';
+import { canonicalStepRef, type RuleAST } from '@evidence/schema';
 import { BookOpen, CodeXml, Play } from 'lucide-react';
 import {
   ContractFieldList,

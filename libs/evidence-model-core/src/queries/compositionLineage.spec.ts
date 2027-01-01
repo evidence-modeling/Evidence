@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadFixtureModel } from '../../tests/support/fixtures.js';
-import { upsertStoryComposition } from '../story/storyComposition.js';
+import {
+  upsertStoryComposition,
+  type CompositionPlan,
+} from '../story/storyComposition.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { issueScene } from '../testing/modelFixture.js';
 import {
@@ -11,7 +14,6 @@ import {
   strictValidateDomainModel,
 } from '../index.js';
 import type {
-  CompositionPlan,
   DomainModelDocument,
   OperationStep,
   Story,

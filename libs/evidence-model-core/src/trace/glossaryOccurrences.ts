@@ -1,9 +1,9 @@
+import { type QueryProgram } from '../story/programs/query.js';
 import {
   canonicalStepRef,
   equalJsonData,
   type AttributeAST,
   type EntityAST,
-  type QueryProgram,
 } from '@evidence/schema';
 import type { DiagnosticIndex } from '../diagnostics/diagnosticIndex.js';
 import {

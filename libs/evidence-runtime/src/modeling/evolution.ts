@@ -13,6 +13,7 @@ import {
   type FlowStepTrace,
   type SelectedFulfillmentRoute,
   type StoryIndex,
+  tryResolveOperationSemantics,
 } from '@evidence/model-core';
 import type {
   AuthoringPlan,
@@ -23,7 +24,6 @@ import {
   equalJsonData,
   isContractContext,
   isFulfillmentConfirmation,
-  tryResolveOperationSemantics,
   type DomainModelDocument,
   type EntityAST,
   type RuleAST,

@@ -18,10 +18,11 @@ import {
   type FlowPrefixProgress,
   issuanceFacts,
   selectStoryPlans,
+  type IssuanceProgram,
 } from '@evidence/model-core';
 import { buildStorySearchIndex } from '../../model/storySearch';
 import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
-import type { IssuanceProgram, Story } from '@evidence/schema';
+import type { Story } from '@evidence/schema';
 import { FlowNavigatorRail } from './FlowNavigatorRail';
 
 function showFilters() {

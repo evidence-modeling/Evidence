@@ -1,7 +1,6 @@
-import type { ResourceProgram } from '@evidence/schema';
 import type { DeliveryStoryFlow } from '@evidence/desktop-contracts/delivery';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ContextKind, IssuanceProgram } from '@evidence/schema';
+import type { ContextKind } from '@evidence/schema';
 import {
   DiscussionInboxSection,
   TriageInboxSection,
@@ -17,6 +16,8 @@ import {
   storyActKeyOf,
   type FlowScenarioTrace,
   type FlowPrefixProgress,
+  type ResourceProgram,
+  type IssuanceProgram,
 } from '@evidence/model-core';
 import { ChevronsDown, ChevronsUp, Workflow } from 'lucide-react';
 import {

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   resolveOperationSemantics,
+  type ResolvedOperation,
+} from '../../src/story/operationSemantics.js';
+import {
   StoryCatalogSchema,
   type OperationStep,
-  type ResolvedOperation,
   type Story,
-} from '../../src/index.js';
+} from '@evidence/schema';
 import { type ExpectedOperation, operations } from './operations.js';
-import { xiqiao } from './xiqiao.js';
+import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
 
 const methods = {
   list: 'GET',

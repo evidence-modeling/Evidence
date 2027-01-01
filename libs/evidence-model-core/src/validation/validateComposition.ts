@@ -1,4 +1,5 @@
-import type { DomainModelDocument, IssuanceProgram } from '@evidence/schema';
+import { type IssuanceProgram } from '../story/programs/issuance.js';
+import type { DomainModelDocument } from '@evidence/schema';
 import {
   expandComposition,
   CompositionLineageError,

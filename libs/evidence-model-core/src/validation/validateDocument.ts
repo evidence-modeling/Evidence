@@ -1,10 +1,7 @@
-import {
-  ResourceProgramSchema,
-  IssuanceProgramSchema,
-  type DomainModelDocument,
-  isContextEntity,
-  QueryProgramSchema,
-} from '@evidence/schema';
+import { ResourceProgramSchema } from '../story/programs/resource.js';
+import { IssuanceProgramSchema } from '../story/programs/issuance.js';
+import { QueryProgramSchema } from '../story/programs/query.js';
+import { type DomainModelDocument, isContextEntity } from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
 import {
   authoredStoryLinkIssues,

@@ -1,7 +1,9 @@
 import {
-  expectedStoryRejectionStatus,
   resolveOperationSemantics,
   tryResolveOperationSemantics,
+} from './operationSemantics.js';
+import {
+  expectedStoryRejectionStatus,
   type ContextEntityAST,
   type EntityAST,
   type OperationStep,

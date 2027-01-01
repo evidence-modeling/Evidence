@@ -1,11 +1,11 @@
 import { current, isDraft } from 'immer';
-import type { DomainModelDocument, StoryStepAST } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import {
   type RouteAddress,
   indexStoryRoutes,
   selectStepRoute,
 } from '@evidence/fulfillment';
-import { selectStoryPlans } from '@evidence/model-core';
+import { selectStoryPlans, type StoryStepAST } from '@evidence/model-core';
 
 type Captures = NonNullable<StoryStepAST['pathParameters']>;
 

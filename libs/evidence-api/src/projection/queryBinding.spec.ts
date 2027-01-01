@@ -1,14 +1,14 @@
-import { resourcePrograms } from '@evidence/model-core';
+import {
+  resourcePrograms,
+  type ResourceOperation,
+  type QueryProgram,
+  type QueryOperation,
+} from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
   issueScene,
 } from '@evidence/model-core/testing';
-import type {
-  ResourceOperation,
-  QueryProgram,
-  QueryOperation,
-} from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { bindDomainOperation, bindQueryPrograms } from './queryBinding.js';

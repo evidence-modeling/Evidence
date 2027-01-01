@@ -18,12 +18,13 @@ import {
   traceGlossaryImpact,
   type GlossaryProjection,
   type SemanticTerm as TermRef,
+  type QueryProgram,
 } from '@evidence/model-core';
 import {
   createRehearsablePaymentModel,
   issueScene,
 } from '@evidence/model-core/testing';
-import { canonicalStepRef, type QueryProgram } from '@evidence/schema';
+import { canonicalStepRef } from '@evidence/schema';
 import Papa from 'papaparse';
 
 import { serializeLedgerCsv } from './domainLedgerCsv';

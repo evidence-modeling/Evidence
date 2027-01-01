@@ -1,12 +1,11 @@
 import {
   operationLinkScope,
   storyDependencyOutputs,
-  type ResourceProgram,
-  type DomainModelDocument,
-  type IssuanceProgram,
-  type QueryProgram,
-  type Story,
-} from '@evidence/schema';
+} from './operationLinks.js';
+import { type ResourceProgram } from './programs/resource.js';
+import { type IssuanceProgram } from './programs/issuance.js';
+import { type QueryProgram } from './programs/query.js';
+import { type DomainModelDocument, type Story } from '@evidence/schema';
 import type { Operation } from './executionRow.js';
 import { issueFacts } from './issueFacts.js';
 import { operationCalls, operationIndex } from './operationCalls.js';

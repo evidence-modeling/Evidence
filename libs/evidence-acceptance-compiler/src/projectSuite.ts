@@ -5,6 +5,7 @@ import {
   digestOf,
   resourcePrograms,
   selectStoryPlans,
+  type IssuanceProgram,
 } from '@evidence/model-core';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
 import {
@@ -12,7 +13,6 @@ import {
   compactCanonicalJson,
   canonicalStepRef,
   type DomainModelDocument,
-  type IssuanceProgram,
   type Story,
 } from '@evidence/schema';
 import {

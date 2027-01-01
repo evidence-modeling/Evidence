@@ -1,7 +1,5 @@
-import type {
-  ResolvedOperationStep,
-  ResourceOperation,
-} from '@evidence/schema';
+import { type ResolvedOperationStep } from './operationSemantics.js';
+import { type ResourceOperation } from './programs/resource.js';
 import { isQuery } from './queryOperation.js';
 
 type AggregateStep = Extract<ResolvedOperationStep, { entityRef: string }>;

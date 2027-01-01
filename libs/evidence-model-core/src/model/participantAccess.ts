@@ -3,8 +3,8 @@ import {
   compileCelExpression,
   prepareTypedValue,
 } from '@evidence/cel';
+import { type DomainOperation } from '../story/programs/resource.js';
 import type {
-  DomainOperation,
   ParticipantAccess,
   ParticipantEntityAST,
   EntityAST,

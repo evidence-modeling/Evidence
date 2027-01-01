@@ -1,5 +1,6 @@
 import { DirectedGraph } from 'graphology';
 import { hasCycle, topologicalSort, willCreateCycle } from 'graphology-dag';
+import { type StoryStepAST } from '../story/programs/issuance.js';
 import {
   StoryTimeShiftPattern,
   type StoryCastBinding,
@@ -7,7 +8,6 @@ import {
   type StoryInstanceOverrides,
   type StoryPrerequisite,
   type StoryProvenance,
-  type StoryStepAST,
   equalJsonData,
   isTimestampText,
   canonicalStepRef,

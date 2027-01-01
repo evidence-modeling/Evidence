@@ -7,11 +7,11 @@ import {
   type DomainGraph,
   type ResolvedStoryStep,
   isStoryWorkObject,
+  type IssuanceProgram,
 } from '@evidence/model-core';
 import {
   canonicalStepRef,
   isContractEntity,
-  type IssuanceProgram,
   type RelationshipAST,
   type StoryForkAnchor,
   type StoryKind,

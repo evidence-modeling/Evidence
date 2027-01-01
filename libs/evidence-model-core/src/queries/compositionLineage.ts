@@ -1,6 +1,5 @@
 import {
   type DomainModelDocument,
-  type CompositionPlan,
   type EntityAST,
   type CompositionPrerequisiteBinding,
   type CompositionRoleBinding,
@@ -9,7 +8,10 @@ import {
   expectedStoryRejectionStatus,
 } from '@evidence/schema';
 import { issueFacts, type IssueFacts } from '../story/issueFacts.js';
-import { compositionBindings } from '../story/storyComposition.js';
+import {
+  compositionBindings,
+  type CompositionPlan,
+} from '../story/storyComposition.js';
 import { leafOwner, operationOwners } from '../story/storyOperations.js';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
 import { storyCastBindingIssue } from './storyCast.js';

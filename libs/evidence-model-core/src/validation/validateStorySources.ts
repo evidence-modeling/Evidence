@@ -1,10 +1,10 @@
+import { resolveOperationSemantics } from '../story/operationSemantics.js';
 import {
   expectedStoryRejectionStatus,
   isContractContext,
   isPartyRole,
   isPreContractContext,
   isStoryNavigationRead,
-  resolveOperationSemantics,
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
