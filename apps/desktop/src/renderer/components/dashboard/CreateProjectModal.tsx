@@ -91,7 +91,7 @@ export const CreateProjectModal = ({
       open={open}
       onExited={onExited}
       title="新建项目"
-      description="选择业务模板和保存位置。创建后在工作台打开。"
+      description="项目将保存在本机。"
       busy={blocked}
       onClose={onClose}
     >

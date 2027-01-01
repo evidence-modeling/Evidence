@@ -25,6 +25,7 @@ type EndpointAction = (
 
 export function CustomEndpointFields({
   endpoint,
+  immediateHintId,
   disabled,
   onSave,
   onTest,
@@ -32,6 +33,7 @@ export function CustomEndpointFields({
   onDirtyChange,
 }: {
   endpoint: CustomProviderEndpoint | null;
+  immediateHintId: string;
   disabled: boolean;
   onSave: EndpointAction;
   onTest: EndpointAction;
@@ -69,13 +71,9 @@ export function CustomEndpointFields({
         disabled={disabled}
         className="flex flex-col gap-3 rounded-md border border-border p-3"
       >
-        <legend className="px-1 text-sm font-medium">自定义端点</legend>
-        <div className="flex items-center justify-between gap-2">
-          <p id={`${id}-scope`} className="text-xs text-muted-foreground">
-            仅保存当前端点和在此填写的密钥，立即生效。关闭设置不会撤销。
-          </p>
-          {isDirty && <Badge variant="warning">未保存</Badge>}
-        </div>
+        <legend className="px-1 text-sm font-medium">
+          自定义端点 {isDirty && <Badge variant="warning">未保存</Badge>}
+        </legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-id`}>提供商 ID</Label>
@@ -161,7 +159,7 @@ export function CustomEndpointFields({
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder="留空保留已保存的密钥"
+          placeholder={endpoint ? '留空沿用已保存的密钥' : undefined}
           aria-invalid={messages.apiKey ? true : undefined}
           aria-describedby={messages.apiKey ? `${id}-key-error` : undefined}
           {...register('apiKey')}
@@ -171,6 +169,12 @@ export function CustomEndpointFields({
             {messages.apiKey}
           </p>
         )}
+        <div className="text-xs leading-relaxed text-muted-foreground">
+          <span id={`${id}-scope`}>此处填写的密钥随端点保存。</span>
+          <span id={`${id}-test`}>
+            测试会向此 URL 发送请求，可能使用该提供商已保存或尚未保存的密钥。
+          </span>
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             type="button"
@@ -186,6 +190,7 @@ export function CustomEndpointFields({
             size="sm"
             variant="outline"
             disabled={isSubmitting}
+            aria-describedby={`${id}-test`}
             onClick={submit(onTest)}
           >
             测试第一个模型
@@ -194,7 +199,7 @@ export function CustomEndpointFields({
             type="button"
             size="sm"
             disabled={isSubmitting}
-            aria-describedby={`${id}-scope`}
+            aria-describedby={`${id}-scope ${immediateHintId}`}
             onClick={submit(onSave)}
           >
             保存端点

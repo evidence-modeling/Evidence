@@ -305,14 +305,9 @@ export function DashboardScreen() {
         />
         <main className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[840px] flex-col gap-3 px-6 pt-5 pb-5 md:px-9 [@media(min-height:760px)]:gap-4 [@media(min-height:760px)]:pt-8">
-            <div className="flex flex-col gap-1.5">
-              <h1 className="text-3xl font-semibold tracking-tight">
-                讲讲你的业务
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                可以从一次经历、一笔差异或一个问题开始，也可以带入已有资料。
-              </p>
-            </div>
+            <h1 className="text-3xl font-semibold tracking-tight">
+              讲讲你的业务
+            </h1>
             {error && (
               <p
                 role="alert"
@@ -342,8 +337,7 @@ export function DashboardScreen() {
                     className="mb-2 text-xs wrap-anywhere text-warning"
                   >
                     以下模板未通过校验，暂不能新建项目：
-                    {catalog.unavailable.join('、')}
-                    。仍可填入原文，不会创建项目。
+                    {catalog.unavailable.join('、')}。
                   </p>
                 )}
                 <BusinessStarters

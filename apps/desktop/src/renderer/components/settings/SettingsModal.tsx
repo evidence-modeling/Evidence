@@ -517,8 +517,8 @@ const SettingsModalSession = ({
   const scope = workspaceTab
     ? '交付与验收一起保存到当前项目。'
     : aiTab
-      ? '仅保存提供商、默认模型和思考深度，不保存密钥或端点。'
-      : '仅保存本机的工作台与通用偏好。';
+      ? '同时保存提供商和思考深度，不保存密钥或端点。'
+      : null;
   const close = () => {
     closeInvoker.current = null;
     void subscriptionLogin.cancel();
@@ -551,7 +551,11 @@ const SettingsModalSession = ({
       open={open}
       onExited={onExited}
       title="设置"
-      description="管理项目交付、AI 模型服务和本机应用偏好。为内置 Pi 配置 API 密钥、订阅登录、自定义端点和默认模型。"
+      description={
+        workspace
+          ? '项目交付与验收、AI 模型和本机偏好分别保存。'
+          : 'AI 模型和本机偏好分别保存。'
+      }
       busy={busy}
       closeLabel="关闭设置"
       onClose={requestClose}
@@ -774,14 +778,16 @@ const SettingsModalSession = ({
               刷新配置
             </Button>
           )}
-          <span
-            id={`${id}-scope`}
-            aria-live="polite"
-            className="text-xs text-muted-foreground"
-          >
-            {scopeDirty && <span className="sr-only">未保存。</span>}
-            {scope}
-          </span>
+          {(scope || scopeDirty) && (
+            <span
+              id={`${id}-scope`}
+              aria-live="polite"
+              className="text-xs text-muted-foreground"
+            >
+              {scopeDirty && <span className="sr-only">未保存。</span>}
+              {scope}
+            </span>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -796,7 +802,7 @@ const SettingsModalSession = ({
             type="submit"
             variant="default"
             form={activeForm}
-            aria-describedby={`${id}-scope`}
+            aria-describedby={scope || scopeDirty ? `${id}-scope` : undefined}
             disabled={controlsBusy || !canSave}
             loading={(submitting && !pending) || pending === 'apply'}
           >
@@ -824,7 +830,7 @@ const SettingsModalSession = ({
               {subscriptionLogin.progress &&
                 '关闭设置会取消正在进行的订阅登录。'}
             </span>
-            <span>已保存的密钥和端点、已完成的登录操作不会撤销。</span>
+            <span>已生效的更改不会撤销。</span>
           </AlertDialogDescription>
           <AlertDialogFooter className="border-0 p-0">
             <AlertDialogCancel asChild>
@@ -897,25 +903,20 @@ const ModelStatusBanner = ({ status }: { status: AiConfigStatus | null }) => {
       : (currentModel ?? '尚未配置');
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-[7px] shrink-0 rounded-full',
-            currentModel && !status?.error ? 'bg-info' : 'bg-neutral-dot',
-          )}
-        />
-        <span className="shrink-0 text-muted-foreground">当前生效：</span>
-        <strong className="min-w-0 truncate" title={label}>
-          {label}
-        </strong>
-      </div>
+    <div className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted px-3 py-2 text-sm">
+      <span
+        aria-hidden="true"
+        className={cn(
+          'size-[7px] shrink-0 rounded-full',
+          currentModel && !status?.error ? 'bg-info' : 'bg-neutral-dot',
+        )}
+      />
       {status && !status.error && (
-        <Badge variant={currentModel ? 'info' : 'secondary'}>
-          {currentModel ? 'Pi · 已配置' : '待配置'}
-        </Badge>
+        <span className="shrink-0 text-muted-foreground">当前生效：</span>
       )}
+      <strong className="min-w-0 truncate" title={label}>
+        {label}
+      </strong>
     </div>
   );
 };

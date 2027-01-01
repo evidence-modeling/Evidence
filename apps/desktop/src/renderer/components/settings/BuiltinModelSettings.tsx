@@ -188,7 +188,7 @@ export const BuiltinModelSettings = ({
     }
   }, [busy]);
 
-  if (!status) return <p className="text-sm">正在读取模型服务配置…</p>;
+  if (!status) return null;
   const providerOptions = status.providerCredentials;
   const credentials = providerOptions.find(
     (entry) => entry.providerId === providerId,
@@ -322,19 +322,27 @@ export const BuiltinModelSettings = ({
     </span>
   );
   const draftWarning = keyDraft && <span>尚未保存的 API Key 也会清空。</span>;
+  const keyHint = switchingToKey
+    ? '切换会移除本机的订阅授权，并改用提供商的 API 计费。'
+    : credentials?.hasEnvKey
+      ? `已检测到 ${environment}。`
+      : null;
+  const testWithDraft = Boolean(keyDraft && model && !endpointEditor);
+  const keyHintId =
+    keyHint || testWithDraft || !status.credentialsPersisted
+      ? `${id}-key-hint`
+      : undefined;
   return (
     <div className="flex flex-col gap-4 p-1">
-      {status.isConfigured ? null : (
-        <p className="text-sm text-muted-foreground">
-          没有可用模型。请配置提供商认证，或添加本地端点。
-        </p>
-      )}
       {status.notice ? (
         <p className="text-sm text-muted-foreground">{status.notice}</p>
       ) : null}
       <div className="flex flex-col gap-4 rounded-md border border-border p-3">
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          保存或清除密钥、保存或移除端点、登录或退出登录都立即生效。关闭设置不会撤销这些操作。
+        <p
+          id={`${id}-immediate`}
+          className="text-xs leading-relaxed text-muted-foreground"
+        >
+          保存或移除密钥和端点、登录或退出订阅均立即生效，关闭设置不会撤销。
         </p>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-provider`}>模型提供商</Label>
@@ -427,19 +435,15 @@ export const BuiltinModelSettings = ({
               API Key
               {credentials?.maskedKey ? ` · ${credentials.maskedKey}` : ''}
             </Label>
-            <p id={`${id}-key-hint`} className="text-xs text-muted-foreground">
-              {switchingToKey
-                ? '切换会移除本机的订阅授权，并改用提供商的 API 计费。'
-                : credentials?.hasEnvKey
-                  ? `已检测到 ${environment}，可直接测试。`
-                  : '密钥按提供商单独保存。'}
-              {keyDraft &&
-                !authBlocked &&
-                ' 测试连接会使用输入的密钥，但不会保存。'}
-              {status.credentialsPersisted
-                ? ''
-                : ' 系统密钥环不可用，密钥仅在本次运行中生效。'}
-            </p>
+            {keyHintId && (
+              <p id={keyHintId} className="text-xs text-muted-foreground">
+                {keyHint}
+                {testWithDraft &&
+                  '测试连接会将输入的密钥发给提供商，不会保存。'}
+                {!status.credentialsPersisted &&
+                  '系统密钥环不可用，密钥仅在本次运行中生效。'}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <div className="relative min-w-36 flex-1">
                 <Input
@@ -452,7 +456,11 @@ export const BuiltinModelSettings = ({
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  aria-describedby={`${id}-key-hint${keyState.invalid ? ` ${id}-key-error` : ''}`}
+                  aria-describedby={
+                    keyState.invalid
+                      ? `${keyHintId ?? ''} ${id}-key-error`.trimStart()
+                      : keyHintId
+                  }
                   aria-invalid={keyState.invalid || undefined}
                   value={keyDraft}
                   placeholder={
@@ -486,7 +494,9 @@ export const BuiltinModelSettings = ({
               <Button
                 type="button"
                 variant="outline"
-                aria-describedby={`${id}-key-hint`}
+                aria-describedby={
+                  keyHintId ? `${id}-immediate ${keyHintId}` : `${id}-immediate`
+                }
                 disabled={busy || !keyDraft.trim()}
                 loading={pending === 'save-key'}
                 onClick={() => void saveKey(keyDraft)}
@@ -687,33 +697,37 @@ export const BuiltinModelSettings = ({
                 </>
               ) : null}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || !model}
-              loading={pending === 'test'}
-              onClick={form.handleSubmit(async ({ modelId, providerId }) => {
-                if (!model || busy) return;
-                if (!useSubscription && !(await keyForm.trigger(keyPath)))
-                  return;
-                return test(
-                  modelId,
-                  providerId,
-                  undefined,
-                  useSubscription ? undefined : keyDraft,
-                  useSubscription,
-                );
-              })}
-            >
-              <FlaskConical aria-hidden="true" className="size-3.5" />
-              测试连接
-            </Button>
+            {model && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                loading={pending === 'test'}
+                aria-describedby={useSubscription ? undefined : keyHintId}
+                onClick={form.handleSubmit(async ({ modelId, providerId }) => {
+                  if (busy) return;
+                  if (!useSubscription && !(await keyForm.trigger(keyPath)))
+                    return;
+                  return test(
+                    modelId,
+                    providerId,
+                    undefined,
+                    useSubscription ? undefined : keyDraft,
+                    useSubscription,
+                  );
+                })}
+              >
+                <FlaskConical aria-hidden="true" className="size-3.5" />
+                测试连接
+              </Button>
+            )}
           </div>
         )}
       </form>
       {endpointEditor && (
         <CustomEndpointFields
           endpoint={endpointEditor === 'new' ? null : endpointEditor}
+          immediateHintId={`${id}-immediate`}
           disabled={busy}
           onCancel={() => setEndpointEditor(null)}
           onDirtyChange={onEndpointDirtyChange}

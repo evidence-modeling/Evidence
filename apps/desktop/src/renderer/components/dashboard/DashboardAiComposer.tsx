@@ -234,7 +234,7 @@ export function DashboardAiComposer({
             readOnly={Boolean(busy)}
             disabled={disabled}
             className="min-h-28 resize-y bg-surface [@media(min-height:780px)]:min-h-36"
-            placeholder="用自己的话讲，也可以粘贴或拖入一份资料。"
+            placeholder="描述一次业务经历，或粘贴、拖入资料"
             onChange={(event) =>
               updateSource(
                 event.currentTarget.value,
@@ -331,7 +331,7 @@ export function DashboardAiComposer({
               id={`${sourceId}-file`}
               className="text-xs text-muted-foreground"
             >
-              每次选择一个文件，单个文件 ≤ 20 MB
+              每次一个文件，≤ 20 MB
             </span>
             <LocalSourceStatus
               root={null}
@@ -344,6 +344,7 @@ export function DashboardAiComposer({
                   type="button"
                   variant="outline"
                   disabled={!canSubmit}
+                  aria-describedby={sourceHintId}
                   onClick={() => void submit('discuss')}
                 >
                   先讨论
@@ -360,7 +361,7 @@ export function DashboardAiComposer({
                     focus();
                   }}
                 >
-                  重试
+                  重新读取 AI 配置
                 </Button>
               )}
               <Button
@@ -368,7 +369,7 @@ export function DashboardAiComposer({
                 size="md"
                 disabled={!canSubmit}
                 loading={busy === 'creating'}
-                aria-describedby={sourceHintId}
+                aria-describedby={loading ? undefined : sourceHintId}
                 aria-keyshortcuts={
                   loading
                     ? undefined
@@ -380,36 +381,35 @@ export function DashboardAiComposer({
                 {willSend && (
                   <Sparkles aria-hidden="true" data-icon="inline-start" />
                 )}
-                {loading
-                  ? '正在读取…'
-                  : willSend
-                    ? '整理成业务故事'
-                    : '带入工作台'}
+                {loading ? (
+                  <span id={sourceHintId} role="status">
+                    正在读取 AI 配置…
+                  </span>
+                ) : willSend ? (
+                  '整理成业务故事'
+                ) : (
+                  '带入工作台'
+                )}
                 {!loading && <span aria-hidden="true">{shortcut}↵</span>}
               </Button>
             </div>
           </div>
-          <p
-            id={sourceHintId}
-            role="status"
-            className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-          >
-            {loading && '正在读取 AI 配置…'}
-            {willSend && '两种操作都会发送原文。「先讨论」只读，不修改模型。'}
-            {action.kind === 'failed' && (
-              <>
+          {!loading && (
+            <p
+              id={sourceHintId}
+              role="status"
+              className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+            >
+              {action.kind === 'failed' && (
                 <span className="text-destructive">未能读取 AI 配置。</span>
-                只把原文带入工作台，不会发送给 AI。
-              </>
-            )}
-            {action.kind === 'configure' && '只带入输入框，不会发送给 AI。'}
-            {action.kind === 'offline' && (
-              <>
-                <Badge>当前离线</Badge>
-                只带入输入框，不会发送给 AI。恢复连接后可手动发送。
-              </>
-            )}
-          </p>
+              )}
+              {action.kind === 'offline' && <Badge>当前离线</Badge>}
+              {willSend
+                ? '两种操作都会将原文发送给 AI 服务商。「先讨论」只读，不修改模型。'
+                : '只带入输入框，不会发送给 AI。'}
+              {action.kind === 'offline' && '恢复连接后可手动发送。'}
+            </p>
+          )}
         </form>
       </Card>
       <details onToggle={(event) => setExamplesOpen(event.currentTarget.open)}>

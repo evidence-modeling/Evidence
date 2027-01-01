@@ -62,7 +62,7 @@ export function BusinessStarters({
             disabled={disabled}
             onClick={() => onSelect(id)}
           >
-            {name}
+            新建项目 · {name}
           </Button>
         ))}
         {suggested && (
@@ -107,15 +107,11 @@ export function BusinessStarters({
         </Button>
       </div>
       <div id="business-catalog" className="flex flex-col gap-3">
-        <p className="text-xs text-muted-foreground">
-          选择模板新建项目，或把原文填入首页继续修改。填入原文不会创建项目或发送给
-          AI。
-        </p>
         {expanded && (
           <div className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <ListFilter className="size-3.5" aria-hidden="true" />
-              按履约模式筛选，可多选组合
+              履约模式（可多选）
               {selected && (
                 <Button
                   type="button"
@@ -165,7 +161,7 @@ export function BusinessStarters({
                 <p role="status" className="text-xs text-muted-foreground">
                   {visible.length
                     ? `${visible.length} 个相关范式`
-                    : '没有同时包含这些模式的范式。仍可按所选模式填入原文。'}
+                    : '没有同时包含这些模式的范式。'}
                 </p>
               </div>
             )}
@@ -176,58 +172,60 @@ export function BusinessStarters({
             {error}
           </p>
         )}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
-          {visible.map(({ archetypeId, title, spine, template, brief }) => (
-            <article
-              key={archetypeId}
-              aria-label={title}
-              className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <h3 className="text-sm font-semibold">{title}</h3>
-                {hasProjectExample(archetypeId) && (
+        {visible.length > 0 && (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+            {visible.map(({ archetypeId, title, spine, template, brief }) => (
+              <article
+                key={archetypeId}
+                aria-label={title}
+                className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <h3 className="text-sm font-semibold">{title}</h3>
+                  {hasProjectExample(archetypeId) && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`在浏览器中查看案例 · ${title}`}
+                      disabled={disabled}
+                      onClick={() => void openExample(archetypeId)}
+                    >
+                      在浏览器中查看案例 <ArrowUpRight aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+                <p className="flex-1 text-xs leading-relaxed text-secondary-foreground">
+                  {spine}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {template && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="default"
+                      disabled={disabled}
+                      onClick={() => onSelect(template.id)}
+                      aria-label={`用模板新建项目 · ${template.name} · ${template.entityCount} 业务对象 · ${template.ruleCount} 规则`}
+                    >
+                      用模板新建项目
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="xs"
-                    variant="ghost"
-                    aria-label={`在浏览器中查看案例 · ${title}`}
+                    variant="outline"
                     disabled={disabled}
-                    onClick={() => void openExample(archetypeId)}
+                    aria-label={`填入原文 · ${title}`}
+                    onClick={() => onDraft(brief)}
                   >
-                    在浏览器中查看案例 <ArrowUpRight aria-hidden="true" />
+                    填入原文
                   </Button>
-                )}
-              </div>
-              <p className="flex-1 text-xs leading-relaxed text-secondary-foreground">
-                {spine}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {template && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="default"
-                    disabled={disabled}
-                    onClick={() => onSelect(template.id)}
-                    aria-label={`用模板新建项目 · ${template.name} · ${template.entityCount} 业务对象 · ${template.ruleCount} 规则`}
-                  >
-                    用模板新建项目
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={disabled}
-                  aria-label={`填入原文 · ${title}`}
-                  onClick={() => onDraft(brief)}
-                >
-                  填入原文
-                </Button>
-              </div>
-            </article>
-          ))}
-        </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

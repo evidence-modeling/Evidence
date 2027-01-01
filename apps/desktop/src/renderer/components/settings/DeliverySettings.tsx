@@ -69,7 +69,7 @@ export function DeliverySettings({ saved, ranges }: Props) {
         <FormSettingsSelect
           label="认证方案"
           name="delivery.auth.scheme"
-          description="决定 OpenAPI 的认证声明和 401 响应。无认证不生成这些声明；受信网关头仅供可信网关或本地夹具使用。Bearer 与 API Key 凭据在验收运行时单独提供。"
+          description="无认证时，OpenAPI 不声明认证和 401 响应。网关头仅限可信网关或本地夹具；Bearer 和 API Key 凭据在验收运行时提供。"
           choices={[
             ['none', '无认证'],
             ['header', '受信网关 / 测试头'],
@@ -95,8 +95,7 @@ export function DeliverySettings({ saved, ranges }: Props) {
             name="delivery.auth.apiKeyHeader"
             description={
               <>
-                填 OpenAPI 和验收使用的头名称，如 <code>X-API-Key</code>
-                ，不填密钥本身。
+                只填请求头名称，如 <code>X-API-Key</code>，不填密钥本身。
               </>
             }
           />
@@ -108,12 +107,12 @@ export function DeliverySettings({ saved, ranges }: Props) {
             <FormSettingsInput
               label="角色请求头"
               name="delivery.auth.roleHeader"
-              description="携带调用者的业务角色，用来判断该角色能否执行操作。此处只填写头名称。"
+              description="填写传递调用者业务角色的请求头名称。"
             />
             <FormSettingsInput
               label="主体请求头"
               name="delivery.auth.actorHeader"
-              description="携带当前调用主体的标识，用于区分同一角色下的不同人或系统。此处只填写头名称。"
+              description="填写传递主体标识的请求头名称，区分同一角色下的人或系统。"
             />
           </>
         )}
@@ -137,15 +136,14 @@ export function DeliverySettings({ saved, ranges }: Props) {
               name="delivery.idempotency.headerName"
               description={
                 <>
-                  客户端重试同一请求时在该头复用原键。常用名称是{' '}
-                  <code>Idempotency-Key</code>。
+                  如 <code>Idempotency-Key</code>。重试同一请求时复用原键。
                 </>
               }
             />
             <FormSettingsSelect
               label="同键异体状态码"
               name="delivery.idempotency.payloadMismatchStatus"
-              description="同一个幂等键被用于不同请求体时，选择将其视为冲突（409）还是内容不可处理（422）。"
+              description="同一幂等键对应不同请求体时，返回冲突（409）或内容不可处理（422）。"
               choices={[
                 [409, '409 Conflict'],
                 [422, '422 Unprocessable Content'],
@@ -232,8 +230,7 @@ export function DeliverySettings({ saved, ranges }: Props) {
               name="delivery.pagination.defaultPageSize"
               description={
                 <>
-                  集合 GET 未传 <code>limit</code>{' '}
-                  时返回的默认条数，不得超过最大分页大小。
+                  未传 <code>limit</code> 时的条数，不得超过最大分页大小。
                 </>
               }
               range={ranges.pagination}
@@ -243,8 +240,7 @@ export function DeliverySettings({ saved, ranges }: Props) {
               name="delivery.pagination.maxPageSize"
               description={
                 <>
-                  客户端可请求的 <code>limit</code>{' '}
-                  上限，用来限制单次读取的成本。
+                  客户端可请求的 <code>limit</code> 上限。
                 </>
               }
               range={ranges.pagination}
@@ -266,22 +262,22 @@ export function DeliverySettings({ saved, ranges }: Props) {
         <FormSettingsInput
           name="delivery.hypermedia.serviceDocUrl"
           label="服务文档地址"
-          description="可选。填写后，根入口通过 service-doc 链接提供使用说明。"
+          description="可选。根入口的 service-doc 链接。"
         />
         <FormSettingsInput
           name="delivery.hypermedia.statusUrl"
           label="服务状态地址"
-          description="可选。填写后，根入口通过 status 链接提供服务运行状态。"
+          description="可选。根入口的 status 链接。"
         />
         <FormSettingsInput
           name="delivery.hypermedia.deprecation"
           label="弃用时间"
-          description="可选。按 ISO 8601 填写，如 2027-01-01T00:00:00Z，服务将返回 Deprecation 响应头。"
+          description="可选。用于 Deprecation 响应头，按 ISO 8601 填写，如 2027-01-01T00:00:00Z。"
         />
         <FormSettingsInput
           name="delivery.hypermedia.sunset"
           label="停止服务时间"
-          description="可选。服务将通过 Sunset 响应头告知客户端何时停止服务。"
+          description="可选。用于 Sunset 响应头，不得早于弃用时间。"
         />
       </SettingsGroup>
       <SettingsGroup title="开发产物">
@@ -305,8 +301,8 @@ export function DeliverySettings({ saved, ranges }: Props) {
             label={target === 'http' ? '本地 HTTP Mock' : 'MSW 处理器'}
             description={
               target === 'http'
-                ? '发布可回放的业务场景。保存后不会自动启动服务，请在交付中心查看启动命令。'
-                : '生成场景和处理器，在前端项目中安装并启动 MSW。回放结果不计入服务验收。'
+                ? '发布可回放的业务场景，不自动启动服务。启动命令见交付中心。'
+                : '生成场景和处理器，需在前端项目安装并启动 MSW。回放不计入服务验收。'
             }
             checked={mock.includes(target)}
             onChange={(enabled) =>
@@ -348,8 +344,8 @@ export function DeliverySettings({ saved, ranges }: Props) {
           label="托管 GitHub Actions 工作流"
           description={
             <>
-              生成契约与验收等托管工作流。关闭后不再更新，已提交的工作流仍可能在
-              GitHub 运行。
+              关闭后不再更新契约与验收等工作流，已提交的工作流仍可能在 GitHub
+              运行。
             </>
           }
         />

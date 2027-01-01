@@ -99,8 +99,7 @@ export function DashboardDropOverlay({
         <Upload aria-hidden="true" className="size-8 text-primary" />
         <p className="text-lg font-semibold">放下业务文档或项目目录</p>
         <p className="text-sm text-muted-foreground">
-          每次拖入一个文件（≤ 20
-          MB）或一个项目目录。文件内容会追加到原文，项目会在工作台打开。
+          每次一项。文件（≤ 20 MB）追加到原文，项目在工作台打开。
         </p>
       </div>
     </div>

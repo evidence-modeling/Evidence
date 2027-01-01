@@ -43,7 +43,7 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
         title="验收与门禁默认策略"
         description={
           <>
-            设置 <code>evidence test</code> 的执行默认值，以及哪些结果阻断验收。
+            适用于 <code>evidence test</code>。
           </>
         }
         file=".evidence/config.json"
@@ -65,16 +65,16 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           name="acceptance.targetHost"
           description={
             <>
-              用于 <code>evidence test</code> 和生成的 Bruno 环境。填 HTTP(S)
-              服务地址，如 <code>http://localhost:8080</code>
-              ，不含路径或凭据；命令行可用 <code>--target</code> 覆盖。
+              HTTP(S) 地址，如 <code>http://localhost:8080</code>
+              ，不含路径或凭据。生成的 Bruno 环境也使用此地址。命令行可用{' '}
+              <code>--target</code> 覆盖。
             </>
           }
         />
         <FormSettingsInput
           label="测试时钟请求头（留空禁用）"
           name="acceptance.clockHeader"
-          description="受信测试环境通过此头接收故事步骤的业务时间。留空则不发送测试时钟、由目标服务使用自身时钟，截止期过期用例会标为跳过。"
+          description="向受信测试环境发送步骤的业务时间。禁用后使用服务自身时钟，跳过截止期过期用例。"
           parse={(text) => text || null}
         />
       </SettingsGroup>
@@ -83,13 +83,13 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           <FormSettingsInput
             name="acceptance.timeoutMs"
             label="单次 HTTP 请求超时（ms）"
-            description="每个请求最多等待多久，包括轮询发出的单次请求；不是整个场景的时间上限。"
+            description="也适用于每次轮询，不限制场景总时长。"
             range={ranges.timeoutMs}
           />
           <FormSettingsInput
             name="acceptance.concurrency"
             label="最大并发场景流数"
-            description="同一验收阶段内最多并行执行的场景流数。共享测试环境资源有限时可调低。"
+            description="按验收阶段计算。共享环境资源有限时可调低。"
             range={ranges.concurrency}
           />
         </SettingsFieldPair>
@@ -97,13 +97,13 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           <FormSettingsInput
             name="acceptance.asyncPoll.maxAttempts"
             label="异步轮询最大尝试次数"
-            description="收到 202 后最多查询多少次；达到上限仍未取得预期结果，相关验收即失败。"
+            description="收到 202 后开始查询。达到上限仍无预期结果则验收失败。"
             range={ranges.asyncPoll.maxAttempts}
           />
           <FormSettingsInput
             name="acceptance.asyncPoll.intervalMs"
             label="异步轮询间隔（ms）"
-            description="两次结果查询之间的等待时间；调大可减少轮询压力，但结果发现得更晚。"
+            description="调大间隔可降低查询频率，但可能更晚发现结果。"
             range={ranges.asyncPoll.intervalMs}
           />
         </SettingsFieldPair>
@@ -111,7 +111,7 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           name="acceptance.singletonRaceConcurrency"
           compact
           label="单例并发请求数（1 表示不测试）"
-          description="大于 1 时并发请求同一个单例槽位，检查只有一次写入成功，其余返回 409；设为 1 不生成该用例。"
+          description="并发写入同一单例槽位时，应仅有一次成功，其余返回 409。"
           range={ranges.singletonRaceConcurrency}
         />
       </SettingsGroup>
@@ -139,7 +139,7 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
           <FormSettingsSelect
             label="跨主体拒绝状态码"
             name="acceptance.ownership.rejectionStatus"
-            description="选择验收期望：403 明确告诉调用方没有权限；404 不向调用方透露实例是否存在。"
+            description="403 表示无权访问；404 不向调用方透露实例是否存在。"
             choices={[
               [403, '403 Forbidden'],
               [404, '404 Not Found'],
@@ -165,7 +165,7 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
         <FormSettingsToggle
           name="acceptance.allowDrift"
           label="允许响应 Schema 漂移"
-          description="仅影响 CLI 验收。开启后，响应 Schema 漂移默认只警告，状态码、业务断言和执行错误仍按原规则判定。工作台联调仍严格检查响应。"
+          description="仅影响 CLI 验收。漂移默认只警告，状态码、业务断言和执行错误仍按原规则判定。工作台联调仍严格检查响应。"
         />
         <FormSettingsToggle
           name="acceptance.allowPending"

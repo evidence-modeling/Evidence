@@ -1,4 +1,3 @@
-import { Badge } from '@evidence/desktop-ui-kit';
 import type {
   AppPreferences,
   AppPreferencesSnapshot,
@@ -14,12 +13,12 @@ const startupModes = [
   {
     value: 'business',
     label: '业务视角',
-    description: '先阅读业务故事，按需查看依据。',
+    description: '阅读业务故事和依据。',
   },
   {
     value: 'engineering',
     label: '工程视角',
-    description: '在同一故事中核对字段、约束和 API。',
+    description: '核对字段、约束和 API。',
   },
 ] as const;
 
@@ -36,7 +35,7 @@ export function GeneralSettings({
     <>
       <SettingsSection
         title="工作台与通用"
-        description="仅保存在本机。下次打开工作台时使用所选视角。"
+        description="下次打开工作台时使用所选视角。"
         file="preferences.json"
       />
       <SettingsChoices
@@ -49,7 +48,7 @@ export function GeneralSettings({
         name="defaultProjectsDir"
         label="默认项目目录"
         value={value.defaultProjectsDir}
-        description="填写绝对路径。新建时会在此目录下建议一个不重名的子文件夹。"
+        description="使用绝对路径。新建项目时会建议一个不重名的子目录。"
         onChange={(defaultProjectsDir) =>
           onChange({ ...value, defaultProjectsDir })
         }
@@ -67,7 +66,7 @@ export function GeneralSettings({
         <SettingsToggle
           name="closeDashboardOnOpen"
           label="打开工作台后关闭首页"
-          description="可以从应用菜单的「文件 → 打开首页」重新打开。"
+          description="可从「文件 → 打开首页」返回。"
           checked={value.closeDashboardOnOpen}
           onChange={(closeDashboardOnOpen) =>
             onChange({ ...value, closeDashboardOnOpen })
@@ -81,17 +80,14 @@ export function GeneralSettings({
           description={
             updateOverride ? (
               <>
-                已通过 <code>EVIDENCE_DISABLE_AUTO_UPDATE</code> 强制关闭更新。
+                <code>EVIDENCE_DISABLE_AUTO_UPDATE</code>{' '}
+                已强制关闭更新。移除该环境变量并重启后才会使用此偏好。
               </>
             ) : (
               '重启桌面端后生效。'
             )
           }
         />
-        <div className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
-          <span className="font-medium">外观主题</span>
-          <Badge variant="secondary">浅色</Badge>
-        </div>
       </div>
     </>
   );

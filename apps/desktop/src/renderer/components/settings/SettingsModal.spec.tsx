@@ -178,7 +178,7 @@ describe('subscription authentication', () => {
       screen.queryByLabelText(/^API Key/, { selector: 'input[type=password]' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('搜索模型')).not.toBeInTheDocument();
-    expect(testConnection()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '测试连接' })).toBeNull();
     expect(save()).toBeDisabled();
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     await act(async () => {
@@ -321,10 +321,10 @@ describe('subscription authentication', () => {
     fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
     await screen.findByRole('button', { name: '使用 ChatGPT 登录' });
     expect(api.logoutSubscription).toHaveBeenCalledExactlyOnceWith('openai');
-    expect(testConnection()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '测试连接' })).toBeNull();
     expect(save()).toBeDisabled();
     selectAuthentication('API Key');
-    expect(testConnection()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '测试连接' })).toBeNull();
     expect(save()).toBeDisabled();
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     const switchToEnv = screen.getByRole('button', { name: '使用环境变量' });
@@ -369,7 +369,7 @@ describe('subscription authentication', () => {
     );
     expect(screen.queryByLabelText('搜索模型')).not.toBeInTheDocument();
     expect(save()).toBeDisabled();
-    expect(testConnection()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '测试连接' })).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '重新登录' }));
     });
@@ -382,7 +382,7 @@ describe('subscription authentication', () => {
       { target: { value: 'explicit-fixture-api-key' } },
     );
     expect(save()).toBeDisabled();
-    expect(testConnection()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '测试连接' })).toBeNull();
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '切换并保存 API Key' }));
     await waitFor(() =>
@@ -398,9 +398,8 @@ describe('managed AI settings', () => {
   it('shows effective settings and a single footer, and cancels without applying', () => {
     const { api, onClose } = setup();
     const dialog = screen.getByRole('dialog', { name: '设置' });
-    expect(dialog).toHaveAccessibleDescription(/为内置 Pi 配置 API 密钥/);
+    expect(dialog).toHaveAccessibleDescription(/AI 模型和本机偏好分别保存/);
     expect(dialog).toHaveTextContent('当前生效：OpenAI · OpenAI Fixture');
-    expect(within(dialog).getByText('Pi · 已配置')).toBeVisible();
     expect(
       within(dialog).getByRole('form', { name: 'AI 模型服务' }),
     ).toBeVisible();
@@ -444,7 +443,10 @@ describe('managed AI settings', () => {
     fireEvent.click(low);
     fireEvent.click(low);
     expect(low).toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+    expect(testConnection()).toHaveAccessibleDescription(
+      /输入的密钥发给提供商，不会保存/,
+    );
+    fireEvent.click(testConnection());
     const result = await screen.findByRole('status');
     expect(result).toHaveClass('text-success');
     expect(result).toHaveTextContent('连接测试通过 · 延迟 142 ms');
@@ -667,6 +669,10 @@ describe('managed AI settings', () => {
     });
     fireEvent.change(key, { target: { value: draftKey } });
     const test = editor.getByRole('button', { name: '测试第一个模型' });
+    expect(test).toHaveAccessibleDescription(/向此 URL 发送请求.*密钥/);
+    expect(
+      editor.getByRole('button', { name: '保存端点' }),
+    ).toHaveAccessibleDescription(/密钥随端点保存.*立即生效.*关闭设置不会撤销/);
     fireEvent.click(test);
     await waitFor(() => expect(url).toHaveAccessibleDescription(/不含凭据/));
     expect(api.testConnection).not.toHaveBeenCalled();

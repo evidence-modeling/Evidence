@@ -71,7 +71,9 @@ describe('AI model onboarding integration', () => {
     expect(send).toBeDisabled();
     expect(screen.getByLabelText('业务场景')).toHaveValue('澄清付款条件');
     fireEvent.click(screen.getByRole('button', { name: '配置 AI' }));
-    expect(await screen.findByText(/没有可用模型/)).toBeVisible();
+    expect(
+      await screen.findByRole('combobox', { name: '模型提供商' }),
+    ).toBeVisible();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     act(() =>
       publishStatus(
@@ -112,7 +114,7 @@ describe('AI model onboarding integration', () => {
     expect(story.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
       '双方签署采购协议。',
     );
-    fireEvent.click(story.getByRole('button', { name: '下一步' }));
+    fireEvent.click(story.getByRole('button', { name: /发起.*交付请求/ }));
     expect(story.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
       '交付请求',
     );

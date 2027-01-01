@@ -124,11 +124,6 @@ it('starts with the business composer and discloses examples and templates only 
       name: '讲讲你的业务',
     }),
   ).toBeVisible();
-  expect(
-    screen.getByText(
-      '可以从一次经历、一笔差异或一个问题开始，也可以带入已有资料。',
-    ),
-  ).toBeVisible();
   const form = within(screen.getByRole('form', { name: '业务原文' }));
   expect(form.getByRole('textbox', { name: '业务原文' })).toBeVisible();
   expect(form.getByRole('button', { name: '添加资料' })).toBeVisible();
@@ -159,11 +154,11 @@ it('starts with the business composer and discloses examples and templates only 
   expect(
     within(screen.getByRole('contentinfo')).getByText(`v${version}`),
   ).toBeVisible();
-  expect(
-    form.getByRole('button', { name: '整理成业务故事' }),
-  ).toHaveAccessibleDescription(
-    '两种操作都会发送原文。「先讨论」只读，不修改模型。',
-  );
+  for (const name of ['先讨论', '整理成业务故事']) {
+    expect(form.getByRole('button', { name })).toHaveAccessibleDescription(
+      /原文发送给 AI 服务商.*「先讨论」只读，不修改模型/,
+    );
+  }
   expect(screen.queryByRole('button', { name: '配置 AI' })).toBeNull();
 });
 
@@ -178,7 +173,7 @@ it('previews evidence, conflicts and missing terms without changing the source o
   const preview = within(
     await screen.findByRole('region', { name: '本地匹配建议' }),
   );
-  fireEvent.click(preview.getByText(/查看匹配依据/));
+  fireEvent.click(preview.getByText(/匹配依据/));
   expect(preview.getByText(/命中「按月结算」/)).toBeVisible();
   expect(preview.getByText(/押金由谁收取/)).toBeVisible();
   expect(preview.getByText(/最终价格以报价/)).toBeVisible();
@@ -193,7 +188,7 @@ it('previews evidence, conflicts and missing terms without changing the source o
     ),
   ).toBeNull();
   fireEvent.change(input, { target: { value: '整理海洋声呐航迹' } });
-  expect(await screen.findByText(/仍可按原文起草/)).toBeVisible();
+  expect(await screen.findByText(/未匹配到内置模式/)).toBeVisible();
   expect(screen.getByRole('button', { name: '整理成业务故事' })).toBeEnabled();
   expect(api.calls.create).toEqual([]);
 });
@@ -221,7 +216,7 @@ it('filters by several patterns, offers related examples and opens a combined dr
     catalog.getByRole('button', { name: /填入示例原文 · 设计外包结款/ }),
   ).toBeVisible();
   fireEvent.click(catalog.getByRole('button', { name: '周期计费' }));
-  expect(catalog.getByText(/仍可按所选模式填入原文/)).toBeVisible();
+  expect(catalog.getByText(/没有同时包含这些模式的范式/)).toBeVisible();
   fireEvent.click(catalog.getByRole('button', { name: '按所选模式填入原文' }));
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', {
     name: '业务原文',
@@ -356,7 +351,9 @@ it('allows a template to be reviewed without replacing unsent text, but warns be
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
   fireEvent.click(screen.getByText('业务模板', { exact: true }));
-  fireEvent.click(await screen.findByRole('button', { name: '空白模型' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '新建项目 · 空白模型' }),
+  );
   const dialog = within(screen.getByRole('dialog', { name: '新建项目' }));
   expect(dialog.getByText(/首页原文不会带入新项目或发送/)).toBeVisible();
   await waitFor(() =>
@@ -523,8 +520,8 @@ it('keeps the original editable but blocks all submission paths during configura
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
   const assertBlocked = () => {
-    const loading = screen.getByRole('button', { name: '正在读取…' });
-    expect(loading).toHaveAccessibleDescription('正在读取 AI 配置…');
+    const loading = screen.getByRole('button', { name: '正在读取 AI 配置…' });
+    expect(input).toHaveAccessibleDescription('正在读取 AI 配置…');
     expect(loading).toBeDisabled();
     expect(loading).not.toHaveAttribute('aria-keyshortcuts');
     fireEvent.click(loading);
@@ -538,7 +535,7 @@ it('keeps the original editable but blocks all submission paths during configura
   await act(async () => read.reject(new Error('IPC unavailable')));
   expect(screen.getByText('未能读取 AI 配置。')).toBeVisible();
   expect(screen.queryByRole('button', { name: '配置 AI' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新读取 AI 配置' }));
   expect(input).toHaveFocus();
   assertBlocked();
   await act(async () => retry.resolve(aiConfigStatus()));
@@ -560,7 +557,9 @@ it('offers a local handoff on a failed model read without mistaking it for missi
   renderWithAi();
   const button = await screen.findByRole('button', { name: '带入工作台' });
   expect(button).toHaveAccessibleDescription(/未能读取 AI 配置.*不会发送给 AI/);
-  expect(screen.getByRole('button', { name: '重试' })).toBeEnabled();
+  expect(
+    screen.getByRole('button', { name: '重新读取 AI 配置' }),
+  ).toBeEnabled();
   expect(screen.queryByText('未配置 AI')).toBeNull();
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
@@ -639,7 +638,7 @@ it('hands off the original locally when the device is offline even with AI confi
     const api = installDesktopApi({ createResult: created(suggestedPath) });
     const start = vi.spyOn(api.projects, 'startDraft');
     renderWithAi();
-    await screen.findByText(/两种操作都会发送原文/);
+    await screen.findByRole('button', { name: '整理成业务故事' });
     online.mockReturnValue(false);
     fireEvent(window, new Event('offline'));
     const submit = screen.getByRole('button', { name: '带入工作台' });
@@ -674,7 +673,7 @@ it('retains the original after a failed handoff and retries only on request', as
     error: '暂时无法打开工作台。',
   });
   renderWithAi();
-  await screen.findByText(/两种操作都会发送原文/);
+  await screen.findByRole('button', { name: '整理成业务故事' });
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
   fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
@@ -753,7 +752,7 @@ it('starts modeling with the edited document text, not the original file content
     target: { files: [new File([source], 'terms.txt')] },
   });
   await screen.findByText('已载入原文：terms.txt');
-  await screen.findByText(/两种操作都会发送原文/);
+  await screen.findByRole('button', { name: '整理成业务故事' });
   const edited = `${source}\n客户签收确认函后生效。`;
   fireEvent.change(input, { target: { value: edited } });
   fireEvent.click(screen.getByRole('button', { name: '整理成业务故事' }));
@@ -840,7 +839,7 @@ it.each([
     });
     const startDraft = vi.spyOn(api.projects, 'startDraft');
     renderWithAi();
-    await screen.findByText(/两种操作都会发送原文/);
+    await screen.findByRole('button', { name: '整理成业务故事' });
     fireEvent.click(screen.getByText('填入示例原文', { exact: true }));
     const preset = screen.getByRole('button', { name: label });
     fireEvent.click(preset);
