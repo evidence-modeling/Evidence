@@ -447,10 +447,11 @@ export function createModelingTask({
       let recoverGuideIndex = false;
       const focus = input.focus?.ref ?? activeRecord.target;
       let slice: IssuedModelingSource[] | undefined;
-      let focusedSources: readonly Pick<ModelingCitation, 'ref' | 'field'>[] =
-        [];
+      const focusedSources: Pick<ModelingCitation, 'ref' | 'field'>[] = [];
       let currentFocus: unknown;
       const relatedResults: object[] = [];
+      const disputeRef = mode === 'R' ? input.review?.disputeRef : undefined;
+      let checkedFocusedField = false;
       let nextSlice: object | undefined;
       let existingReview: { ref: ModelingRef; summary: string } | undefined;
       const noteObstacle = (reason: ReadObstacle) => {
@@ -481,6 +482,40 @@ export function createModelingTask({
         noteObstacle('invalid_arguments');
         toolEvent(name, callId, started, 'invalid_arguments', false);
       };
+      const clauses = text
+        .trim()
+        .split(/[，。！？；,.!?;\n]+/u)
+        .map((clause) => clause.trim())
+        .filter(Boolean);
+      const unknownAnswer =
+        /^(?:我)?(?:不知道|不清楚|不确定|还没核实|暂时无法确认)$|^(?:i (?:do not|don['’]t) know|(?:i['’]m )?not sure)$/iu;
+      const stopRequest =
+        /^(?:请\s*)?(?:停止|先不讨论|暂时不讨论|不用再问|不再追问|到这里为止|(?:先)?停在这里|(?:请)?不要再(?:问|追问))$|^(?:please\s+)?(?:stop(?: here)?|(?:do not|don['’]t) (?:ask again|ask any more questions))$/iu;
+      const noChanges =
+        /^(?:请\s*)?(?:先)?(?:不要|别|不允许)(?:修改|变更|改动|编辑|写入)(?:模型|规则|任何内容)?$|^(?:please\s+)?(?:do not|don['’]t) (?:change|edit|modify)(?: (?:the model|anything))?$/iu;
+      const stop =
+        clauses.some((clause) => stopRequest.test(clause)) &&
+        clauses.every(
+          (clause) =>
+            stopRequest.test(clause) ||
+            unknownAnswer.test(clause) ||
+            noChanges.test(clause),
+        );
+      const unknownOnly =
+        !!activeRecord.unresolved.length &&
+        clauses.length === 1 &&
+        unknownAnswer.test(clauses[0]);
+      if (stop || (mode === 'R' && unknownOnly)) {
+        activeRecord.unresolved = [];
+        return {
+          status: 'completed',
+          answer: {
+            answer: stop ? '这轮先到这里。' : '这项先留待核对。',
+            citations: [],
+            unresolved: [],
+          },
+        };
+      }
       const carriedSources: IssuedModelingSource[] = [];
       for (const citation of preparation.previousCitations) {
         if (
@@ -497,17 +532,6 @@ export function createModelingTask({
         : focus?.kind === 'context'
           ? ['label', 'kind']
           : undefined;
-      const stopped =
-        /^(?:请)?(?:停止|先不讨论|暂时不讨论|不用再问|不再追问|到这里为止)[。！!\s]*$/u.test(
-          text.trim(),
-        );
-      if (stopped) {
-        activeRecord.unresolved = [];
-        return {
-          status: 'completed',
-          answer: { answer: '这轮先到这里。', citations: [], unresolved: [] },
-        };
-      }
       const focusedField =
         !!input.review &&
         mode === 'R' &&
@@ -532,7 +556,7 @@ export function createModelingTask({
         if (response.status === 'ok' && response.data.view === 'sources') {
           if (!sameModelingBase(response.base, state.base))
             return { status: 'paused', reason: 'stale' };
-          if (focusedField) focusedSources = response.data.items;
+          if (focusedField) focusedSources.push(...response.data.items);
           slice = citations.collect(response.base, response.data.items);
           currentFocus = response.data.focus;
           if (carriedSources.length && !fields) {
@@ -581,7 +605,10 @@ export function createModelingTask({
             }
           }
           let cursor = response.data.nextCursor;
-          if (mode === 'R' && (input.business || focusedField)) {
+          if (
+            mode === 'R' &&
+            (input.business || input.review || focusedField)
+          ) {
             const visited = new Set<string>();
             const lineage: DiscoveryCandidate<{
               view: 'sources';
@@ -592,12 +619,15 @@ export function createModelingTask({
               cursor?: string;
             }>[] = [];
             const queueSources = (items: readonly IssuedModelingSource[]) => {
-              if (!fields?.length) return;
+              if (!fields?.length && !input.review) return;
               for (const { origin, declaration } of items) {
                 const source = origin?.valueSource;
                 const inputs =
                   source?.kind === 'derivation'
-                    ? source.inputs
+                    ? [
+                        ...source.inputs,
+                        { ref: source.rule, field: 'expression' },
+                      ]
                     : source?.kind === 'reference'
                       ? [source]
                       : [];
@@ -680,13 +710,47 @@ export function createModelingTask({
               if (nextAction === page) {
                 cursor = next.data.nextCursor;
                 slice.push(...sources);
+                if (focusedField) focusedSources.push(...next.data.items);
               } else relatedResults.push(...sources);
               queueSources(sources);
             }
           }
           if (cursor) nextSlice = { ...query, cursor };
+          checkedFocusedField = focusedField && !cursor;
         } else if (response.status === 'stale')
           return { status: 'paused', reason: 'stale' };
+      }
+      if (disputeRef) {
+        signal.throwIfAborted();
+        if (!isAuthorized()) return { status: 'failed', reason: 'permission' };
+        const response = ModelingInspectResponseSchema.parse(
+          await port.call(
+            'inspect',
+            {
+              view: 'sources',
+              ref: disputeRef,
+              depth: 0,
+              limit: MODELING_INSPECT_MAX_LIMIT,
+            },
+            signal,
+          ),
+        );
+        if (response.status === 'denied')
+          return { status: 'failed', reason: 'permission' };
+        if (
+          response.status === 'stale' ||
+          !sameModelingBase(response.base, boundBase)
+        )
+          return { status: 'paused', reason: 'stale' };
+        if (
+          response.status !== 'ok' ||
+          response.data.view !== 'sources' ||
+          response.data.nextCursor
+        )
+          return { status: 'paused', reason: 'read_failed' };
+        relatedResults.push(
+          ...citations.collect(response.base, response.data.items, true),
+        );
       }
       if (
         mode === 'R' &&
@@ -800,6 +864,9 @@ export function createModelingTask({
         signal,
         instructions: [
           MODELING_TASK_INSTRUCTIONS,
+          '【引用格式】{{src_…}} 会把该字段的值插入正文，仅用于文字原话、数值、时点或金额。说明引用关系、举证链、规则等时，先用业务语言描述证据支持的内容，再紧跟 {{cite:src_…}}，只插入来源标记，不插入对象、数组、内部标识或公式。两种写法都必须把原 citation 列入 citations。不能把模型声明或用户口述当作实际发生的事实。',
+          disputeRef &&
+            '【核对争议】relatedResults 中的争议来源绑定本轮审阅项。用 claim 说明双方说法、用 evidenceChain 核对哪份原件及其字段能举证。所选字段未读到取值时，只能说明目前不能确认；不得借用其他字段、单据或口述填值。不要另找争议或要求用户重报说法。',
           input.review && MODELING_REVIEW_INSTRUCTIONS,
           evolutionReview && EVOLUTION_REVIEW_INSTRUCTIONS,
           patternHints && firstDraftInstructions(patternHints.guides),
@@ -840,6 +907,8 @@ export function createModelingTask({
           currentSlice: slice,
           currentFocus,
           nextSlice,
+          ...(checkedFocusedField &&
+            !focusedSources.length && { focusedFieldMissing: true }),
           ...(existingReview && { existingReview }),
           ...(carriedSources.length > 0 && { carriedSources }),
           ...(relatedResults.length > 0 && { relatedResults }),
@@ -1523,16 +1592,34 @@ export function createModelingTask({
         notifyValidation('sources');
         const resolved = await citations.verify(answer.citations, port, signal);
         if (!resolved) return { status: 'invalid_answer', reason: 'citation' };
+        const citesDispute = resolved.citations.some(
+          ({ ref, field }) =>
+            sameModelingRef(ref, disputeRef) &&
+            (field === 'claim' || field === 'evidenceChain'),
+        );
+        const missingDisputeField =
+          checkedFocusedField && !focusedSources.length && citesDispute;
         if (
-          focusedField &&
-          !answer.unresolved.length &&
-          !resolved.citations.some((citation) =>
-            focusedSources.some(
-              (source) =>
-                citation.field === source.field &&
-                sameModelingRef(citation.ref, source.ref),
-            ),
-          )
+          (disputeRef &&
+            (!citesDispute ||
+              resolved.citations.some(
+                ({ ref, origin }) =>
+                  (ref.kind === 'dispute' &&
+                    !sameModelingRef(ref, disputeRef)) ||
+                  (missingDisputeField &&
+                    !sameModelingRef(ref, disputeRef) &&
+                    !sameModelingRef(origin?.step, focus)),
+              ))) ||
+          (focusedField &&
+            !answer.unresolved.length &&
+            !missingDisputeField &&
+            !resolved.citations.some((citation) =>
+              focusedSources.some(
+                (source) =>
+                  citation.field === source.field &&
+                  sameModelingRef(citation.ref, source.ref),
+              ),
+            ))
         )
           return { status: 'invalid_answer', reason: 'unsupported' };
         notifyValidation('revision');

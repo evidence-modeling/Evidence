@@ -506,6 +506,7 @@ export function useWorkbenchDiscussions({
     const answer = text.trim();
     const revise = mode === 'W';
     const inferred = answerMeaning(answer);
+    const answerKind = meaning ?? inferred;
     const isolated =
       item.kind === 'derived' && !!item.source && !item.source.ruleId;
     const stillBound = () =>
@@ -615,7 +616,7 @@ export function useWorkbenchDiscussions({
           : undefined,
     };
     const instruction = !revise
-      ? '只读核对这一笔。先核对同一实例的声明、计算输入、引用和来源分页；已有的事实直接回答，不重复追问。明确区分原件、模拟和各方说法，不确认口径。'
+      ? '只读核对下方业务问题和本次回答，不沿用前一轮口述。先用已提供的来源；它们足以说明已核对的内容和缺什么时，直接用 citation 回答。若仍需查，使用实际返回的 ref；用 sources 列出该对象已有字段，不能猜字段名或可用视图。有游标才逐页继续，不遍历整条故事。区分声明、计算输入、原件、模拟与口述。不确认口径，不追问（unresolved 留空）。'
       : item.kind === 'derived' && item.source
         ? item.source.ruleId
           ? '只修订指定派生规则。先核对影响到的故事和案例预期；不把仅这笔的例外传播到共享规则，不外推未提及的业务，不改历史凭证。'
@@ -629,8 +630,16 @@ export function useWorkbenchDiscussions({
       answer &&
         `${revise ? '业务做法' : '我的回答（待核对）'}：${JSON.stringify(answer)}`,
       !revise &&
-        (meaning ?? inferred) &&
-        '该回答保留为待核对材料，不必重复询问；指出可求证的人或材料。',
+        answerKind &&
+        {
+          investigate: '尚无已核实的答案；不必重复询问。',
+          undecided:
+            '用户报告尚未决定；已查材料没有记载，不代表实际业务没有规定。',
+          conflict: '逐方归属未核对的说法，不裁决，也不把它们当作原件。',
+          instance:
+            '只核对所选这一笔；用户报告的例外不能用于其他实例或共享规则。',
+          proposal: '这是提出的做法，不是已经确认的约定。',
+        }[answerKind],
     ]
       .filter(Boolean)
       .join('\n');

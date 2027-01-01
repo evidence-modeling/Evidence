@@ -97,7 +97,11 @@ const historyMessages = (
       })),
     );
 
-type SendIntake = (text: string, requested: Mode) => Promise<boolean>;
+type SendIntake = (
+  text: string,
+  requested: Mode,
+  retainSource?: boolean,
+) => Promise<boolean>;
 
 function IntakeSourceSync({
   root,
@@ -139,7 +143,7 @@ function IntakeSourceSync({
       const composer = aui.composer();
       if (composer.getState().text !== prompt) return;
       if (
-        (await request(prompt, action === 'draft' ? 'W' : 'R')) &&
+        (await request(prompt, action === 'draft' ? 'W' : 'R', true)) &&
         composer.getState().text === prompt
       ) {
         composer.setText('');
@@ -333,6 +337,7 @@ export const EditorAiComposer = ({
   prepareIntake?: (
     text: string,
     mode: Mode,
+    retainSource?: boolean,
   ) => Promise<
     { text: string; mode: Mode; context?: ReviewPromptRequest } | undefined
   >;
@@ -577,12 +582,12 @@ export const EditorAiComposer = ({
       liveIntake.current = undefined;
     };
   });
-  const sendIntake: SendIntake = async (text, requested) => {
+  const sendIntake: SendIntake = async (text, requested, retainSource) => {
     if (sendDisabled || !intakeReady || intakePending.current) return false;
     intakePending.current = true;
     try {
       const prepared = prepareIntake
-        ? await prepareIntake(text, requested)
+        ? await prepareIntake(text, requested, retainSource)
         : { text, mode: requested };
       const live = liveIntake.current;
       return (

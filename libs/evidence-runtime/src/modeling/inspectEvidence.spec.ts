@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { readWorkspaceSnapshot } from '../workspaces.js';
 import {
   strictValidateDomainModel,
   upsertStoryComposition,
@@ -74,6 +76,136 @@ it('discovers a narrative draft only with full visibility and never reports it a
     ),
   ).toMatchObject({ data: { items: [] } });
 });
+it('paginates the selected repeated call and reopens its projected clock and upstream fields', async () => {
+  const { document } = await readWorkspaceSnapshot(
+    resolve(
+      import.meta.dirname,
+      '../../../evidence-model-core/tests/fixtures/regression/commodity-rfp',
+    ),
+  );
+  const model = structuredClone(document);
+  const order = model.stories.find(({ id }) => id === 'direct-order')!;
+  const [sign, bill] = issueScene(order).steps;
+  const { narration: _sign, ...signed } = sign!;
+  const { narration: _bill, ...requested } = bill!;
+  model.stories.push({
+    type: 'story',
+    id: 'payment-child',
+    title: '申请付款',
+    provenance: 'simulation',
+    inputs: { order: signed.objectRef },
+    contextRef: order.contextRef,
+    scenes: [
+      {
+        id: 'main',
+        title: '付款',
+        steps: [
+          {
+            ...requested,
+            basedOn: ['input.order'],
+            values: { id: 'bill' },
+            sequence: 1,
+          },
+        ],
+      },
+    ],
+  });
+  model.stories.push({
+    type: 'story',
+    id: 'pair',
+    title: '两次调用与对照',
+    provenance: 'simulation',
+    inputs: {},
+    contextRef: order.contextRef,
+    scenes: [
+      {
+        id: 'main',
+        title: '付款',
+        steps: ['A', 'B', 'C'].flatMap((id, i) => {
+          const key = id.toLowerCase();
+          const contract = `order-${key}`;
+          return [
+            {
+              ...signed,
+              id: contract,
+              sequence: i * 2 + 1,
+              values: { ...signed.values, id, quantity: i ? 8 : 3 },
+            },
+            {
+              kind: 'reference' as const,
+              id: `call-${key}`,
+              storyRef: 'payment-child',
+              bindings: { order: contract },
+              overrides: { steps: { bill: { values: { id: `bill-${id}` } } } },
+            },
+          ];
+        }),
+      },
+    ],
+  });
+  const refs = new References();
+  const step = refs.issue('step', 'pair/call-b#bill');
+  const read = async (query: {
+    ref: ModelingRef;
+    cursor?: string;
+    limit: number;
+    fields?: string[];
+    depth?: number;
+  }) => {
+    const output = ModelingInspectResponseSchema.parse(
+      await inspect(
+        '',
+        model,
+        base,
+        scope,
+        refs,
+        { view: 'sources', ...query },
+        new Map(),
+      ),
+    );
+    if (output.status !== 'ok' || output.data.view !== 'sources')
+      throw Error('Missing sources');
+    return output.data;
+  };
+  const first = await read({ ref: step, limit: 3 });
+  expect(first.nextCursor).toBeDefined();
+  const second = await read({ ref: step, limit: 3, cursor: first.nextCursor });
+  expect(second.nextCursor).toBeDefined();
+  const third = await read({ ref: step, limit: 3, cursor: second.nextCursor });
+  const pages = [...first.items, ...second.items, ...third.items];
+  let cursor = third.nextCursor;
+  while (cursor) {
+    const page = await read({ ref: step, limit: 3, cursor });
+    pages.push(...page.items);
+    cursor = page.nextCursor;
+  }
+  const upstream = pages.find(
+    ({ field, value }) => field === 'values.id' && value === 'B',
+  );
+  const billed = pages.find(({ field }) => field === 'values.started_at');
+  if (!upstream || !billed) throw Error('Missing exact evidence');
+  expect(
+    pages
+      .filter(({ field }) => field === 'values.quantity')
+      .map(({ ref, value }) => ({ ref, value })),
+  ).toEqual([{ ref: upstream.ref, value: 8 }]);
+  expect(billed).toMatchObject({
+    value: requested.asOf,
+    origin: { step, valueSource: { kind: 'clock' } },
+  });
+  expect(
+    (
+      await read({
+        ref: billed.ref,
+        fields: [billed.field],
+        depth: 0,
+        limit: 1,
+      })
+    ).items,
+  ).toEqual([billed]);
+  expect(pages.some(({ value }) => value === 'A' || value === 'C')).toBe(false);
+});
+
 function installmentFixture() {
   const fixture = createFinanceReplayFixture('installments');
   const { model } = fixture;

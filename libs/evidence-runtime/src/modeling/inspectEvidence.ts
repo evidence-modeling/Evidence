@@ -170,6 +170,7 @@ export function inspectStorySources(
   upstream: boolean,
   refs: References,
   include: (name: string) => boolean,
+  trace: FlowScenarioTrace | undefined,
 ) {
   const flowRef = refs.issue('story', flow.id);
   const items: Items<'sources'> = [];
@@ -178,6 +179,19 @@ export function inspectStorySources(
     for (const key of scope)
       for (const parent of steps.get(key)!.dependencies)
         if (steps.has(parent)) scope.add(parent);
+  // Receipt fields use the projection of this occurrence; authored action,
+  // binding and expectation metadata still come from the execution plan.
+  const fact = selected && trace?.steps.find(({ ref }) => ref === selected.ref);
+  const projected =
+    trace && (!selected || fact)
+      ? inspectSources(graph, trace, fact, upstream, refs, include)
+      : [];
+  const bySource = new Map<string, Map<string, (typeof projected)[number]>>();
+  for (const item of projected) {
+    let fields = bySource.get(item.ref.id);
+    if (!fields) bySource.set(item.ref.id, (fields = new Map()));
+    fields.set(item.field, item);
+  }
   if (!selected && plan.composite)
     for (const scene of plan.timeline) {
       const field = `scenes.${scene.id}.text`;
@@ -205,7 +219,14 @@ export function inspectStorySources(
       instancePath: [...item.path],
       valueSource: { kind: 'authored' as const },
     };
+    const projectedFields = bySource.get(ref.id);
     const add = (field: string, value: unknown, name?: string) => {
+      const resolved = projectedFields?.get(field);
+      if (resolved) {
+        items.push(resolved);
+        projectedFields?.delete(field);
+        return;
+      }
       if ((!include(field) && !(name && include(name))) || !isJsonValue(value))
         return;
       const attribute = name ? graph.attribute(entityId, name) : undefined;
@@ -237,6 +258,7 @@ export function inspectStorySources(
     for (const [name, value] of Object.entries(step.expect ?? {}))
       add(`expect.${name}`, value);
   }
+  for (const fields of bySource.values()) items.push(...fields.values());
   let focus: SourceFocus;
   if (selected) {
     const describe = (item: SourceStep) => ({

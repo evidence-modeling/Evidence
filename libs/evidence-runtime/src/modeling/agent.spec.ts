@@ -30,7 +30,7 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import { workspacePaths } from '@evidence/model-io';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { openEditor } from '../editor.js';
 import {
   createWorkspace,
@@ -103,6 +103,7 @@ import {
   createWorkbenchPromptFactory,
   openModelingWorkbench,
 } from './workbench.js';
+import { resolveReviewContext } from './reviewContext.js';
 
 it('keeps the recorded currency and its minor unit scale for verified values', () => {
   const original = {
@@ -180,6 +181,35 @@ it('anchors substituted values and computed results to verified operands, not ma
       { end: 19, sources: [2, 1] },
     ],
   });
+});
+
+it('attaches evidence chains to claims without inlining internal IDs or accepting unknown citations', () => {
+  const common = {
+    base: { revision: 1, digest: 'a'.repeat(64) },
+    ref: { kind: 'dispute' as const, id: 'opaque' },
+  };
+  const cited = new Map<string, ModelingCitation>([
+    [
+      'chain',
+      { ...common, field: 'evidenceChain', value: [{ proofField: 'opaque' }] },
+    ],
+    ['claim', { ...common, field: 'claim', value: '两方陈述不一致' }],
+  ]);
+  expect(
+    renderModelingAnswer(
+      '双方口径仍待举证{{cite:chain}}{{cite:claim}}。',
+      cited,
+    ),
+  ).toEqual({
+    answer: '双方口径仍待举证。',
+    citationMarks: [{ end: '双方口径仍待举证'.length, sources: [1, 2] }],
+  });
+  expect(
+    renderModelingAnswer('双方口径仍待举证{{chain}}。', cited),
+  ).toBeUndefined();
+  expect(
+    renderModelingAnswer('双方口径仍待举证{{cite:other}}。', cited),
+  ).toBeUndefined();
 });
 
 interface ModelRequest {
@@ -476,6 +506,241 @@ async function setup(
     pi,
   };
 }
+
+it('closes an unknown follow-up and then stops without another model generation or factual claim', async () => {
+  const { host } = await setup('R');
+  const pi = {
+    run: vi.fn(async () => ({
+      stopReason: 'end_turn' as const,
+      text: JSON.stringify({
+        answer: '哪份原件能证明签收？',
+        citations: [],
+        unresolved: ['哪份原件能证明签收？'],
+      }),
+    })),
+    dispose: async () => undefined,
+  };
+  const conversation = createModelingTask({
+    taskId: 'close-discussion',
+    port: host.port,
+    pi,
+  });
+  const discuss = (text: string, followPrevious = true) =>
+    conversation.run({
+      turnId: randomUUID(),
+      text,
+      business: true,
+      followPrevious,
+    });
+  expect(await discuss('两次记录不一致。', false)).toMatchObject({
+    status: 'completed',
+    answer: { unresolved: ['哪份原件能证明签收？'] },
+  });
+  for (const text of [
+    '我不清楚。',
+    '不确定，先停在这里，不用再问。',
+    '我不知道，先停在这里，不要修改模型。',
+  ]) {
+    expect(await discuss(text)).toMatchObject({
+      status: 'completed',
+      answer: { unresolved: [], citations: [] },
+    });
+  }
+  expect(pi.run).toHaveBeenCalledTimes(1);
+  expect(await discuss('不要停止，请核对合同。')).toMatchObject({
+    status: 'completed',
+    answer: { unresolved: ['哪份原件能证明签收？'] },
+  });
+  expect(pi.run).toHaveBeenCalledTimes(2);
+});
+
+it('uses a bound dispute to explain missing field evidence but rejects a different dispute', async () => {
+  const model = createRehearsablePaymentModel();
+  const story = model.stories[0]!;
+  const [sign] = issueScene(story).steps;
+  const stepRef = { storyId: story.id, stepId: sign!.id };
+  delete sign!.values.quantity;
+  const dispute = {
+    type: 'dispute_playback' as const,
+    id: 'quantity',
+    title: '数量争议',
+    challengerRole: '买方',
+    claim: '两方的数量口径不一致',
+    status: 'pending_review' as const,
+    fieldTarget: { targetStepRef: stepRef, fieldName: 'quantity' },
+    evidenceChain: [
+      {
+        stepRef,
+        proofField: 'id',
+        proofValue: sign!.values.id,
+        evidenceLabel: '采购合同',
+        explanation: '只核对编号',
+      },
+    ],
+    verdict: '未确认',
+  };
+  model.disputes = [
+    dispute,
+    { ...dispute, id: 'alternate', title: '不相关的争议' },
+  ];
+  const sibling = { ...structuredClone(story), id: 'other-payment' };
+  issueScene(sibling).steps[0]!.values.quantity = 5;
+  model.stories.push(sibling);
+  const { host, root, dir, responses } = await setup('R', model);
+  const selection = { flowId: story.id, stepRef: sign!.id };
+  const siblingFocus = await host.focus({
+    flowId: sibling.id,
+    stepRef: sign!.id,
+  });
+  if (!siblingFocus) throw Error('Missing sibling occurrence');
+  const focus = await host.focus(selection, dispute.id);
+  if (!focus?.disputeRef) throw Error('Missing bound dispute');
+  const other = await host.focus(selection, 'alternate');
+  if (!other?.disputeRef) throw Error('Missing second dispute');
+  const context = resolveReviewContext(
+    root,
+    model,
+    {
+      revision: focus.base.revision,
+      target: { kind: 'dispute', id: dispute.id },
+    },
+    selection,
+    'R',
+    false,
+  ).context;
+  let wrongDispute = false;
+  let wrongOccurrence = false;
+  const task = createModelingTask({
+    taskId: 'exact-dispute',
+    port: host.port,
+    pi: {
+      async run(turn) {
+        expect(turn.tools.map(({ name }) => name)).not.toContain('execute');
+        const response = wrongDispute
+          ? ((await turn.call(
+              'inspect',
+              {
+                view: 'sources',
+                ref: other.disputeRef,
+                fields: ['evidenceChain'],
+                limit: 1,
+              },
+              'other-dispute',
+              turn.signal,
+            )) as { data: { items: IssuedModelingSource[] } })
+          : undefined;
+        const sources =
+          response?.data.items ??
+          (turn.input.relatedResults as IssuedModelingSource[]);
+        const chain = sources.find(({ field }) => field === 'evidenceChain')!;
+        const siblingSource = wrongOccurrence
+          ? ((await turn.call(
+              'inspect',
+              {
+                view: 'sources',
+                ref: siblingFocus.ref,
+                fields: ['values.quantity'],
+                limit: 1,
+              },
+              'sibling-quantity',
+              turn.signal,
+            )) as { data: { items: IssuedModelingSource[] } })
+          : undefined;
+        const quantity = siblingSource?.data.items[0]?.citation;
+        return {
+          stopReason: 'end_turn',
+          text: JSON.stringify({
+            answer: quantity
+              ? `依现有举证{{cite:${chain.citation}}}确认采购数量为{{${quantity}}}。`
+              : `现有举证只核对编号，数量尚未确认{{cite:${chain.citation}}}。`,
+            citations: quantity ? [chain.citation, quantity] : [chain.citation],
+            unresolved: [],
+          }),
+        };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  const ask = () =>
+    task.run({
+      turnId: randomUUID(),
+      text: '原件能确认数量吗？',
+      focus: { ref: focus.ref, fields: ['quantity'] },
+      review: { base: focus.base, disputeRef: focus.disputeRef, context },
+    });
+  expect(await ask()).toMatchObject({
+    status: 'completed',
+    answer: {
+      answer: '现有举证只核对编号，数量尚未确认。',
+      citations: [{ ref: focus.disputeRef, field: 'evidenceChain' }],
+    },
+  });
+  wrongDispute = true;
+  const rejected = await ask();
+  expect(rejected).toMatchObject({
+    status: 'invalid_answer',
+    reason: 'unsupported',
+  });
+  expect(rejected).not.toHaveProperty('answer');
+  wrongDispute = false;
+  wrongOccurrence = true;
+  expect(await ask()).toMatchObject({
+    status: 'invalid_answer',
+    reason: 'unsupported',
+  });
+
+  const editor = await openEditor(root, { readOnly: true });
+  cleanup.add(() => editor.close());
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const workbench = await openModelingWorkbench(editor, {
+    taskId,
+    selection: { flowId: story.id, stepRef: `${story.id}#${sign!.id}` },
+    notify: (event) => events.push(event),
+    authorize: () => ({
+      subject: 'editor',
+      client: 'fixture',
+      task: taskId,
+      expires: Number.MAX_SAFE_INTEGER,
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+    }),
+    prompt: createWorkbenchPromptFactory(async () => ({
+      agentDir: dir,
+      providerId: 'fixture',
+      modelId: 'local',
+      apiKey: 'fixture-key',
+    })),
+  });
+  cleanup.add(() => workbench.close());
+  responses.push((request) => {
+    const sources = taskInput(request).relatedResults as IssuedModelingSource[];
+    const chain = sources.find(
+      ({ ref, field }) => ref.kind === 'dispute' && field === 'evidenceChain',
+    )!;
+    return JSON.stringify({
+      answer: `数量尚待举证{{cite:${chain.citation}}}。`,
+      citations: [chain.citation],
+      unresolved: [],
+    });
+  });
+  await workbench.run(randomUUID(), {
+    kind: 'prompt',
+    text: '原件能确认数量吗？',
+    review: {
+      revision: editor.snapshot().revision,
+      target: { kind: 'dispute', id: dispute.id },
+    },
+  });
+  expect(events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    status: 'completed',
+    saved: false,
+    answer: '数量尚待举证。',
+    cited: [{ ref: { kind: 'dispute' }, field: 'evidenceChain' }],
+  });
+});
 
 it('offers Business story intent without writing and uses real tools for replay and what-if', async () => {
   const { root, dir, responses } = await setup(

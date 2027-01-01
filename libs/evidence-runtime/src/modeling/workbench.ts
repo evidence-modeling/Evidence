@@ -1042,17 +1042,23 @@ export async function openModelingWorkbench(
                   trustedUserInput,
                 );
               const inferredStep = resolved?.context.selectedStep?.ref;
+              const disputeId =
+                resolved?.context.intent === 'discussion' &&
+                review?.target.kind === 'dispute'
+                  ? review.target.id
+                  : undefined;
               const promptSelection =
                 resolved?.focusSelection ??
-                (selection && !selection.stepRef && inferredStep
+                (selection && inferredStep && (!selection.stepRef || disputeId)
                   ? { flowId: selection.flowId, stepRef: inferredStep }
                   : undefined);
               const promptFocus = promptSelection
-                ? await host.focus(promptSelection)
+                ? await host.focus(promptSelection, disputeId)
                 : focus;
               if (
-                inferredStep &&
-                (!promptFocus || !sameModelingBase(promptFocus.base, at))
+                (inferredStep &&
+                  (!promptFocus || !sameModelingBase(promptFocus.base, at))) ||
+                (disputeId && !promptFocus?.disputeRef)
               )
                 throw Error('review.revision_stale');
               reviewScope = scope;
@@ -1182,7 +1188,11 @@ export async function openModelingWorkbench(
                   discussionOnly,
                   ...(business && { business }),
                   ...(resolved && {
-                    review: { base: at, context: resolved.context },
+                    review: {
+                      base: at,
+                      context: resolved.context,
+                      disputeRef: promptFocus?.disputeRef,
+                    },
                   }),
                   traceSpan: trace?.span,
                   onStream(event) {

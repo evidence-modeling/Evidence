@@ -44,7 +44,7 @@ Select the step in **故事导航** and choose **这里不对**. For reused text
 
 ### Handle open business questions
 
-The inbox and **接下来可以核对** (Next to check) share one recommendation. Use **定位依据** (Locate evidence) or **向 AI 核对** (Check with AI) to check the same occurrence. Review an existing dispute under **待确认** (Pending review) instead of opening a second discussion. A follow-up from AI stays in the conversation unless you choose **保留为业务线索** (Keep as a business clue).
+The inbox and **接下来可以核对** (Next to check) share one recommendation. Use **定位依据** (Locate evidence) or **向 AI 核对** (Check with AI) to check the same occurrence. Review an existing dispute under **待确认** (Pending review) instead of opening a second discussion. Ordinary discussion and AI follow-ups stay out of the inbox unless you choose **保留为业务线索** (Keep as a business clue). If you don't know yet, say so. You can stop the discussion without providing another record.
 
 Under **收件箱 → 待讨论** (Inbox → Business questions), choose **回答** (Answer). A suggested reply only fills the text box. Use **记录回答** (Record answer), **查看回答** (View answer) or **稍后讨论** (Defer). Record what is unknown, undecided, disputed or specific to this occurrence without changing the model or clearing a delivery blocker. Recheck if the evidence changes; recorded answers remain available when the original target is gone.
 

@@ -64,6 +64,7 @@ import { EditorReadingStage } from './editor/EditorReadingStage';
 import { EditorNextQuestion } from './editor/EditorNextQuestion';
 import { EditorCompanion } from './editor/EditorCompanion';
 import { intakeClue, intakePermission } from '../../businessIntake';
+import type { IntakeClue } from '@evidence/desktop-contracts/discussions';
 import type { ReviewPromptRequest } from './editor/reviewRouting';
 import { EditorChainDrawer } from './editor/EditorChainDrawer';
 import { EditorDelivery } from './editor/EditorDelivery';
@@ -299,12 +300,13 @@ const EditorWorkspace = ({
       setAssociation(undefined);
     else setAssociation(pending);
   };
+  const matchingSource = async (text: string) => {
+    const stored = await window.evidenceAPI.projects.readSource(state.rootPath);
+    return stored.text.trim() === text.trim() ? stored.provenance : undefined;
+  };
   const retainSource = async (text: string) => {
     try {
-      const stored = await window.evidenceAPI.projects.readSource(
-        state.rootPath,
-      );
-      const provenance = stored.text === text ? stored.provenance : undefined;
+      const provenance = await matchingSource(text);
       return await discussions.retain(
         intakeClue(text, provenance?.origin, provenance?.material),
       );
@@ -313,10 +315,20 @@ const EditorWorkspace = ({
       return undefined;
     }
   };
+  const sourceProvenance = (
+    source?: Pick<IntakeClue, 'origin' | 'material'>,
+  ) => {
+    const parts: string[] = [];
+    if (source?.origin === 'example') parts.push('这是示例，不是经历或原件。');
+    if (source?.material)
+      parts.push(`资料名称（不是原件依据）：${source.material.name}`);
+    return parts;
+  };
   const prepareIntake = async (
     text: string,
     requested: 'R' | 'W',
     saved?: SavedIntakeAnswer,
+    keepSource = requested === 'W',
   ): Promise<
     { text: string; mode: 'R' | 'W'; context?: ReviewPromptRequest } | undefined
   > => {
@@ -329,8 +341,26 @@ const EditorWorkspace = ({
       saved?.clue ??
       (clue && (!input || clue.quote.trim() === input)
         ? clue
-        : await retainSource(text));
-    if (!selected) return;
+        : keepSource
+          ? await retainSource(text)
+          : undefined);
+    if (!selected) {
+      if (keepSource || !input) return;
+      try {
+        const source = await matchingSource(text);
+        const intakeContext = sourceProvenance(source).join('\n\n');
+        return {
+          text: input,
+          mode: 'R',
+          ...(intakeContext && {
+            context: { label: '先讨论', originalText: input, intakeContext },
+          }),
+        };
+      } catch {
+        toast.error('无法读取本机原文，输入仍保留。请重试。');
+        return;
+      }
+    }
     const history = discussions.decisionsFor(selected.id);
     const answers = history.filter(({ text }) => text !== undefined);
     const latestAnswer = answers.at(-1);
@@ -367,9 +397,7 @@ const EditorWorkspace = ({
     const originalText = input || selected.quote;
     const question = selected.followUp ?? selected.question;
     const detail = [
-      selected.origin === 'example' && '这是示例，不是经历或原件。',
-      selected.material &&
-        `资料名称（不是原件依据）：` + selected.material.name,
+      ...sourceProvenance(selected),
       excerpts.length > 0 &&
         `用户保留的回答（未核对）：\n${excerpts.join('\n')}`,
       mode === 'R' &&
@@ -949,7 +977,9 @@ const EditorWorkspace = ({
           intakeAction={intakeAction}
           intakeReady={discussions.ready}
           selectedSource={clue?.quote}
-          prepareIntake={prepareIntake}
+          prepareIntake={(text, mode, keepSource) =>
+            prepareIntake(text, mode, undefined, keepSource)
+          }
           onSourceText={setSourceText}
           renderStage={({ composer }) => (
             <StoryFirstStage

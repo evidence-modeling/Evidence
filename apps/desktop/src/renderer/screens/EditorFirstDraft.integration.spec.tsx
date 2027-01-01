@@ -244,6 +244,64 @@ async function expectSelectedComposition(title: string) {
 describe('first saved draft story', () => {
   afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
 
+  it('discusses new text without replacing or adding to the retained clue', async () => {
+    const retained = '提成表和付款明细有差额。';
+    const followUp = '我还不清楚差异的原因。';
+    const { api, modeling } = await openDraft(true, undefined, undefined, [
+      retained,
+    ]);
+    showBusiness();
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    fireEvent.change(
+      composer.getByPlaceholderText('继续讲，或者告诉我哪里不对…'),
+      {
+        target: { value: followUp },
+      },
+    );
+    fireEvent.click(composer.getByRole('button', { name: '先讨论' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      mode: 'R',
+      action: { kind: 'prompt', text: followUp },
+    });
+    const { snapshot } = await api.projects.discussion(draftPath, {
+      kind: 'read',
+    });
+    expect(snapshot.clues.map(({ quote }) => quote)).toEqual([retained]);
+    expect(snapshot.selected).toBe(snapshot.clues[0]?.id);
+    expect(snapshot.decisions).toEqual([]);
+  });
+
+  it('preserves brought-in example provenance without creating a discussion clue', async () => {
+    const text = '示例：签收时清点两件器材。';
+    const { api, modeling } = await openDraft();
+    vi.spyOn(api.projects, 'readSource').mockResolvedValue({
+      text,
+      version: 'source-1',
+      provenance: { origin: 'example' },
+    });
+    showBusiness();
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    fireEvent.change(
+      composer.getByPlaceholderText('继续讲，或者告诉我哪里不对…'),
+      { target: { value: text } },
+    );
+    fireEvent.click(composer.getByRole('button', { name: '先讨论' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      mode: 'R',
+      action: {
+        kind: 'prompt',
+        text,
+        intakeContext: '这是示例，不是经历或原件。',
+      },
+    });
+    const { snapshot } = await api.projects.discussion(draftPath, {
+      kind: 'read',
+    });
+    expect(snapshot.clues).toEqual([]);
+  });
+
   it.each([false, true])(
     'uses the latest answer from the chosen clue even after reverting a choice (%s)',
     async (reverted) => {

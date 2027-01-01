@@ -1738,7 +1738,10 @@ export async function openModelingWorkspace(
     async locate(ref: ModelingRef, base: ModelingBase) {
       return (await locateMany([ref], base))?.[0];
     },
-    async focus({ flowId, stepRef }: { flowId: string; stepRef?: string }) {
+    async focus(
+      { flowId, stepRef }: { flowId: string; stepRef?: string },
+      disputeId?: string,
+    ) {
       const g = grant();
       if (!g || g.contexts !== 'all') return;
       return workspace.run(async (current) => {
@@ -1754,10 +1757,15 @@ export async function openModelingWorkspace(
           stepRef === undefined ? undefined : storyPlanTarget(plan, stepRef);
         if (stepRef !== undefined && !row) return;
         const key = row?.instanceId;
+        const disputeRef =
+          disputeId && doc.disputes?.some(({ id }) => id === disputeId)
+            ? refs.issue('dispute', disputeId)
+            : undefined;
         return {
           base: current.base,
           ref: key ? refs.issue('step', key) : refs.issue('story', flowId),
           title: flow.title,
+          disputeRef,
         };
       });
     },

@@ -123,32 +123,36 @@ async function resolve(
 ) {
   const { ref, base } = entries[0];
   const fields = [...new Set(entries.map(({ field }) => field))];
-  signal?.throwIfAborted();
-  const result = ModelingInspectResponseSchema.safeParse(
-    await port.call(
-      'inspect',
-      {
-        view: 'sources',
-        ref,
-        fields,
-        depth: 0,
-        limit: fields.length,
-      },
-      signal,
-    ),
-  ).data;
-  if (
-    result?.status !== 'ok' ||
-    result.data.view !== 'sources' ||
-    !sameModelingBase(base, result.base)
-  )
+  if (entries.some((entry) => !sameModelingBase(entry.base, base)))
     return false;
-  const { items } = result.data;
-  return entries.every(
-    (entry) =>
-      sameModelingBase(entry.base, result.base) &&
-      items.some(
-        (item) =>
+  const missing = new Set(entries);
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    signal?.throwIfAborted();
+    const result = ModelingInspectResponseSchema.safeParse(
+      await port.call(
+        'inspect',
+        {
+          view: 'sources',
+          ref,
+          fields,
+          depth: 0,
+          limit: fields.length,
+          cursor,
+        },
+        signal,
+      ),
+    ).data;
+    if (
+      result?.status !== 'ok' ||
+      result.data.view !== 'sources' ||
+      !sameModelingBase(base, result.base)
+    )
+      return false;
+    for (const item of result.data.items) {
+      for (const entry of missing) {
+        if (
           sameModelingRef(item.ref, entry.ref) &&
           item.field === entry.field &&
           item.fieldLabel === entry.fieldLabel &&
@@ -156,9 +160,16 @@ async function resolve(
           item.provenance === entry.provenance &&
           equalJsonData(item.value, entry.value) &&
           equalJsonData(item.declaration ?? null, entry.declaration ?? null) &&
-          equalJsonData(item.origin ?? null, entry.origin ?? null),
-      ),
-  );
+          equalJsonData(item.origin ?? null, entry.origin ?? null)
+        )
+          missing.delete(entry);
+      }
+    }
+    cursor = result.data.nextCursor;
+    if (cursor && seen.has(cursor)) return false;
+    if (cursor) seen.add(cursor);
+  } while (cursor && missing.size);
+  return !missing.size;
 }
 
 function numericSource(value: ModelingCitation['value']) {
@@ -259,23 +270,39 @@ export function renderModelingAnswer(
   }
   let invalid = false;
   let shift = caveat.length;
+  function mark(end: number, sources: number[]) {
+    const previous = marks.at(-1);
+    if (previous?.end === end) {
+      for (const source of sources)
+        if (!previous.sources.includes(source)) previous.sources.push(source);
+    } else marks.push({ end, sources });
+  }
   const text = answer.replace(
     /\{\{([^{}]*)\}\}/g,
     (match, id: string, offset: number) => {
       const substitute = (value: string, sources: number[]) => {
         shift += value.length - match.length;
-        if (value.length)
-          marks.push({ end: offset + match.length + shift, sources });
+        if (value.length) mark(offset + match.length + shift, sources);
         return value;
       };
       if (id.startsWith('calc:')) {
         const result = computed?.get(id.slice(5));
         if (result) return substitute(result.value, result.sources);
       }
-      const citation = cited.get(id);
+      const markOnly = id.startsWith('cite:');
+      const key = markOnly ? id.slice(5) : id;
+      const citation = cited.get(key);
       if (!citation) {
         invalid = true;
         return '';
+      }
+      if (markOnly) {
+        if (!answer.slice(0, offset).trim()) {
+          invalid = true;
+          return '';
+        }
+        mark(offset + shift, [positions.get(key)!]);
+        return substitute('', []);
       }
       const { value: sourceValue, provenance } = citation;
       const label = provenance === 'simulation' ? simulationLabel : '';

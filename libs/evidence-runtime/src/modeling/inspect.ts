@@ -423,6 +423,9 @@ export async function inspect(
       focus.kind !== 'source' && args.depth !== 0,
       refs,
       include,
+      storyIndex().flows.find(
+        (flow) => flow.flowId === path.flow.id && flow.source === 'authored',
+      ),
     );
     const result = page(evidence.items);
     return result.data &&

@@ -253,7 +253,7 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
         .array(
           z.strictObject({
             end: z.int().nonnegative().max(65536),
-            sources: z.array(z.int().min(1).max(24)).min(1).max(2),
+            sources: z.array(z.int().min(1).max(24)).min(1).max(24),
           }),
         )
         .max(3200)

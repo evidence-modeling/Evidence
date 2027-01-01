@@ -44,7 +44,11 @@ export interface ModelingTaskInput {
   materials?: readonly string[];
   discussionOnly?: boolean;
   business?: true;
-  review?: { base: ModelingBase; context: ReviewPromptContext };
+  review?: {
+    base: ModelingBase;
+    context: ReviewPromptContext;
+    disputeRef?: ModelingRef;
+  };
 }
 
 const firstDraftPaths: readonly GuidePath[] = [
