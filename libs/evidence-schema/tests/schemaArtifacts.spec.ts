@@ -2,15 +2,12 @@ import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
-  DomainModelDocumentSyntaxSchema,
-  createEmptyDomainModel,
-  isDomainModelDocumentShape,
   StorySchema,
   EntityASTSchema,
   RelationshipASTSchema,
   RuleASTSchema,
 } from '../src/index.js';
-import { generateSchemaArtifacts } from '../src/schemaArtifacts.js';
+import { generateFmSchemaArtifacts } from '../src/schemaArtifacts.js';
 import { loadFixtureModel } from './support/fixtures.js';
 import { xiqiao } from './story-design/xiqiao.js';
 
@@ -18,19 +15,17 @@ const readSchema = (file: string) =>
   readFileSync(new URL(`../schemas/${file}`, import.meta.url), 'utf8');
 const schemaId = (name: string) =>
   `https://jayclock.dev/fm/${name}.schema.json`;
-const artifacts = generateSchemaArtifacts();
+const artifacts = generateFmSchemaArtifacts();
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 for (const file of Object.keys(artifacts))
   ajv.addSchema(JSON.parse(readSchema(file)));
 
 const document = loadFixtureModel();
-const { manifest: model, ...collections } = document;
+const { manifest: model } = document;
 const [entity] = document.entities;
 if (!entity) throw new Error('expected a fixture entity');
 const validatorFor = (name: string) => ajv.compile({ $ref: schemaId(name) });
-const validateCompiled = validatorFor('compiled-model');
-const validateCompiledStory = (candidate: unknown) =>
-  validateCompiled({ model, ...collections, stories: [candidate] });
+const validateStory = validatorFor('story');
 const step = {
   id: 'step',
   sequence: 1,
@@ -84,7 +79,7 @@ describe('published FM JSON Schemas', () => {
   );
 
   it('requires query cardinality in authored operations and never accepts a compiled issue index', () => {
-    const validate = validatorFor('story');
+    const validate = validateStory;
     const query = {
       kind: 'operation',
       id: 'all',
@@ -110,46 +105,10 @@ describe('published FM JSON Schemas', () => {
     const validateCatalog = validatorFor('story-catalog');
     expect(validateCatalog(xiqiao)).toBe(true);
     expect(validateCatalog([oldIssue])).toBe(false);
-    expect(validateCompiled({ model, ...collections, stories: xiqiao })).toBe(
-      true,
-    );
     const manifest = validatorFor('model');
     expect(manifest(model)).toBe(true);
     const unversioned = { ...model, storyFormat: undefined };
     expect(manifest(unversioned)).toBe(false);
-    expect(validateCompiled({ model: unversioned, ...collections })).toBe(
-      false,
-    );
-    expect(validateCompiledStory(oldIssue)).toBe(false);
-  });
-
-  it('requires authored stories even on empty documents and rejects mixed snapshots', () => {
-    const empty = createEmptyDomainModel();
-    expect(DomainModelDocumentSyntaxSchema.parse(empty).stories).toEqual([]);
-    expect(isDomainModelDocumentShape(empty)).toBe(true);
-    expect(validateCompiled({ model, ...collections })).toBe(true);
-    for (const extra of [
-      { stories: undefined },
-      { stories: [oldIssue] },
-      { stories: [{ ...story, type: 'business_story' }] },
-      { stories: [{ ...story, type: 'domain_story' }] },
-      { stories: [{ ...story, type: 'fulfillment_story' }] },
-      { stories: [{ ...story, type: 'journey' }] },
-      { stories: [{ ...story, steps: [] }] },
-      { readStories: [] },
-      { domainStories: [] },
-      { businessStories: [] },
-      { fulfillmentStories: [] },
-      { journeys: [] },
-      { storyCatalog: { sources: [], generated: [] } },
-    ]) {
-      const candidate = { ...empty, ...extra };
-      expect(isDomainModelDocumentShape(candidate)).toBe(false);
-      expect(DomainModelDocumentSyntaxSchema.safeParse(candidate).success).toBe(
-        false,
-      );
-      expect(validateCompiled({ model, ...collections, ...extra })).toBe(false);
-    }
   });
 
   it('retains explicit simulation labels without allowing a historical verification claim', () => {
@@ -225,31 +184,6 @@ describe('published FM JSON Schemas', () => {
     expect(RuleASTSchema.safeParse(withInputs).success).toBe(false);
   });
 
-  it('validates a compiled snapshot using the released component schema IDs', () => {
-    const validate = validateCompiled;
-    expect(
-      validate({
-        model,
-        ...collections,
-        stories: [
-          { ...story, cast: [{ roleRef: step.actorRef, name: '小林' }] },
-        ],
-      }),
-    ).toBe(true);
-    expect(
-      validate({
-        model,
-        ...collections,
-        rules: [
-          {
-            ...collections.rules[0],
-            bindings: { 'invalid alias': { type: 'int' } },
-          },
-        ],
-      }),
-    ).toBe(false);
-  });
-
   it('accepts only the simplified attribute source kinds in both schema formats', () => {
     const validate = validatorFor('entity');
     const request = document.entities.find(
@@ -323,19 +257,6 @@ describe('published FM JSON Schemas', () => {
       ).toBe(false);
   });
 
-  it('preserves compiled step assertions as JSON objects and rejects obsolete step fields', () => {
-    const validate = validateCompiledStory;
-    expect(validate(withStep({ expect: { '$.items[0]': 1 } }))).toBe(true);
-    expect(validate(withStep({ expect: { items: 1 } }))).toBe(true);
-    expect(validate(withStep({ expect: [] }))).toBe(false);
-    expect(validate(withStep({ values: [] }))).toBe(false);
-    expect(validate(withStep({ inputs: {} }))).toBe(false);
-    expect(validate(withStep({ observations: [] }))).toBe(false);
-    expect(validate(withStep({ inputs: {}, expectedStatus: 422 }))).toBe(false);
-    expect(validate(withStep({ asOf: '2026-01-15T09:30Z' }))).toBe(false);
-    expect(validate({ ...story, kind: 'breach_branch' })).toBe(false);
-  });
-
   it('permits rehearsal options on composition bindings but not prerequisites in both schema formats', () => {
     const instanceOverrides = {
       label: 'Buyer',
@@ -350,7 +271,7 @@ describe('published FM JSON Schemas', () => {
           valid ? prerequisite : { ...prerequisite, instanceOverrides },
         ],
       };
-      expect(validateCompiledStory(source)).toBe(valid);
+      expect(validateStory(source)).toBe(valid);
       expect(StorySchema.safeParse(source).success).toBe(valid);
     }
     for (const [binding, valid] of [
@@ -368,49 +289,8 @@ describe('published FM JSON Schemas', () => {
           prerequisiteBindings: [binding],
         },
       };
-      expect(validateCompiledStory(source)).toBe(valid);
+      expect(validateStory(source)).toBe(valid);
       expect(StorySchema.safeParse(source).success).toBe(valid);
     }
-  });
-
-  it('preserves lineage node and edge alternatives', () => {
-    const validate = validatorFor('traceability');
-    const path = `${step.objectRef}#total`;
-    const node = {
-      path,
-      entityRef: step.objectRef,
-      attribute: 'total',
-      keyData: true,
-      origin: 'derived',
-    };
-    const edge = { source: path, target: path, ruleRef: 'rule.total' };
-    const report = {
-      modelId: document.manifest.id,
-      nodes: [{ ...node, derivedByRuleRef: 'rule.total' }],
-      edges: [edge],
-      constraints: [],
-    };
-    expect(validate(report)).toBe(true);
-    expect(validate({ ...report, nodes: [node] })).toBe(false);
-    expect(
-      validate({
-        ...report,
-        edges: [{ ...edge, sourceKind: 'reference' }],
-      }),
-    ).toBe(false);
-    expect(
-      validate({
-        ...report,
-        edges: [{ source: path, target: path, sourceKind: 'reference' }],
-      }),
-    ).toBe(true);
-    expect(
-      validate({
-        ...report,
-        edges: [
-          { source: path, target: path, sourceKind: 'preceding-evidence' },
-        ],
-      }),
-    ).toBe(false);
   });
 });

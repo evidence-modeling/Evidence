@@ -57,6 +57,10 @@
         ]
       },
       "generate-schemas": {
+        "dependsOn": [
+          "build",
+          "^generate-schemas"
+        ],
         "command": "node libs/evidence-schema/scripts/generate-schemas.mjs {projectRoot}"
       }
     }

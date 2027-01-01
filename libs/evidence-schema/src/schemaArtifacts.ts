@@ -1,13 +1,9 @@
 import { z } from 'zod';
-import {
-  DomainModelDocumentSyntaxSchema,
-  DomainModelManifestSchema,
-} from './model/document.js';
+import { DomainModelManifestSchema } from './model/document.js';
 import {
   AttributeASTSchema,
   ContextEntitySchema,
   EntityASTSchema,
-  EntityIdSchema,
   EvidenceEntitySchema,
   EVIDENCE_TIME_ATTRIBUTES,
   NamedEntitySchema,
@@ -25,18 +21,14 @@ import {
 } from './model/rule.js';
 import { StoryFixtureASTSchema } from './model/story.js';
 import {
-  ATTRIBUTE_NAME_PATTERN,
-  AttributeNameSchema,
-  DOMAIN_ID_PATTERN,
-  DomainIdSchema,
-} from './primitives/identifiers.js';
-import {
   AssumptionSchema,
   DisputePlaybackSchema,
 } from './model/storyReview.js';
 import { JsonObjectSchema } from './primitives/json.js';
 import { StorySchema, StoryCatalogSchema } from './model/unifiedStory.js';
 import { storyIssueFields, storyStepOptions } from './model/storyPrimitives.js';
+
+export { RULE_TRIGGER_EVENTS_BY_KIND };
 
 const schemaBase = 'https://jayclock.dev/fm/';
 const filenameOf = (name: string) => `${name}.schema.json`;
@@ -291,64 +283,13 @@ const contractMetadata = () => {
   return metadata;
 };
 
-const model = DomainModelDocumentSyntaxSchema.shape;
-const compiled = z.strictObject({
-  model: model.manifest,
-  entities: model.entities,
-  relationships: model.relationships,
-  rules: model.rules,
-  stories: model.stories,
-  assumptions: model.assumptions,
-  disputes: model.disputes,
-});
+type SchemaEntry = [name: string, schema: z.ZodType, title: string];
 
-const attributePath = z
-  .string()
-  .regex(
-    new RegExp(
-      `${DOMAIN_ID_PATTERN.source.slice(0, -1)}#${ATTRIBUTE_NAME_PATTERN.source.slice(1)}`,
-    ),
-  );
-const traceBase = {
-  path: attributePath,
-  entityRef: EntityIdSchema,
-  attribute: AttributeNameSchema,
-  valueType: z.string().min(1).optional(),
-  keyData: z.boolean(),
-};
-const edgeBase = { source: attributePath, target: attributePath };
-const attributeRefs = z.array(attributePath);
-const traceability = z.strictObject({
-  modelId: DomainIdSchema,
-  nodes: z.array(
-    z.discriminatedUnion('origin', [
-      z.strictObject({ ...traceBase, origin: z.literal('asserted') }),
-      z.strictObject({
-        ...traceBase,
-        origin: z.literal('derived'),
-        derivedByRuleRef: DomainIdSchema,
-      }),
-    ]),
-  ),
-  edges: z.array(
-    z.union([
-      z.strictObject({ ...edgeBase, ruleRef: DomainIdSchema }),
-      z.strictObject({
-        ...edgeBase,
-        sourceKind: z.literal('reference'),
-      }),
-    ]),
-  ),
-  constraints: z.array(
-    z.strictObject({
-      ruleRef: DomainIdSchema,
-      kind: z.enum(Object.keys(RULE_TRIGGER_EVENTS_BY_KIND)),
-      attributeRefs,
-    }),
-  ),
-});
-
-export function generateSchemaArtifacts(): Record<string, string> {
+// Register all published roots together so Zod emits their public IDs as $refs.
+export function generateFmSchemaArtifacts(
+  extend?: (metadata: z.core.$ZodRegistry<Schema>) => SchemaEntry[],
+): Record<string, string> {
+  const metadata = contractMetadata();
   const entries = [
     ['model', DomainModelManifestSchema, '履约建模法模型清单'],
     ['entity', EntityASTSchema, 'Business model entity'],
@@ -358,12 +299,9 @@ export function generateSchemaArtifacts(): Record<string, string> {
     ['dispute-playback', DisputePlaybackSchema, 'Dispute playback'],
     ['story', StorySchema, 'Authored story'],
     ['story-catalog', StoryCatalogSchema, 'Authored stories'],
-    ['compiled-model', compiled, '履约建模法编译文档'],
-    ['traceability', traceability, '履约建模法字段追溯报告'],
+    ...(extend?.(metadata) ?? []),
   ] as const;
   const roots = z.registry<{ id: string }>();
-  const metadata = contractMetadata();
-  metadata.add(attributeRefs, { uniqueItems: true });
   for (const [name, schema, title] of entries) {
     roots.add(schema, { id: filenameOf(name) });
     metadata.add(schema, {

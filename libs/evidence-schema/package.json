@@ -13,6 +13,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./schema-artifacts": {
+      "@evidence/source": "./src/schemaArtifacts.ts",
+      "types": "./dist/schemaArtifacts.d.ts",
+      "import": "./dist/schemaArtifacts.js",
+      "default": "./dist/schemaArtifacts.js"
     }
   },
   "nx": {
@@ -25,7 +31,15 @@
     ],
     "targets": {
       "generate-schemas": {
-        "command": "node libs/evidence-schema/scripts/generate-schemas.mjs {projectRoot}"
+        "dependsOn": [
+          {
+            "target": "build",
+            "projects": [
+              "evidence-model-core"
+            ]
+          }
+        ],
+        "command": "node libs/evidence-schema/scripts/generate-schemas.mjs libs/evidence-model-core model/schemaArtifacts.js {projectRoot}"
       }
     }
   },

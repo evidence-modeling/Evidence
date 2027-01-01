@@ -78,7 +78,11 @@
       "project": ["src/**/*.{ts,tsx}!", "!src/**/*.spec.{ts,tsx}!"]
     },
     "libs/evidence-model-core": {
-      "entry": ["src/schemaArtifacts.ts!", "benchmarks/*.mjs"],
+      "entry": [
+        "src/schemaArtifacts.ts!",
+        "src/model/schemaArtifacts.ts!",
+        "benchmarks/*.mjs"
+      ],
       "project": [
         "src/**/*.ts!",
         "!src/**/*.spec.ts!",
