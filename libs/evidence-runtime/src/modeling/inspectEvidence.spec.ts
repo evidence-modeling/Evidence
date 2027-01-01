@@ -585,10 +585,11 @@ it('reports actual collection bindings, downstream fields, and replays one exact
     kind: 'story',
     id: refs.issue('story', 'remainder').id,
   } as const;
-  const receipt = {
-    kind: 'source',
-    id: refs.issue('source', 'remainder/remainder#remainder').id,
-  } as const;
+  const sourceRef = (id: string) => ({
+    kind: 'source' as const,
+    id: refs.issue('source', id).id,
+  });
+  const receipt = sourceRef('remainder/remainder#remainder');
   const handoff = refs.issue('step', 'remainder/remainder#handoff');
   const query = async (
     view: 'rule_scope' | 'impact' | 'sources',
@@ -655,7 +656,7 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   if (!paid) throw Error('Missing paid field');
   const change = {
     kind: 'input',
-    ref: paid.ref,
+    ref: receipt,
     field: paid.field,
     value: 150,
   } as const;
@@ -686,10 +687,10 @@ it('reports actual collection bindings, downstream fields, and replays one exact
     { ...change, value: 150.5 },
     {
       ...change,
-      ref: refs.issue('source', 'remainder/remainder#handoff'),
+      ref: sourceRef('remainder/remainder#handoff'),
       field: 'values.recognized_minor_units',
     },
-    { ...change, ref: refs.issue('source', 'payment/payment#confirm') },
+    { ...change, ref: sourceRef('payment/payment#confirm') },
   ])
     expect(
       rehearse(model, { ...request, changes: [invalid] }, refs),

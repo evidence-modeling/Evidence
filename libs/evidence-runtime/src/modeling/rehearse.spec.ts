@@ -186,7 +186,8 @@ it('replays changed shared outputs for both ordinary references under their call
       },
     );
     expect(run).toMatchObject({ status: 'ok', passed: true });
-    if (run.status !== 'ok') throw Error('Could not replay pair');
+    if (run.status !== 'ok' || !('sources' in run))
+      throw Error('Could not replay pair');
     return run.sources
       .filter(
         ({ ref, field }) => ref.id.endsWith('#confirm') && field === 'result',

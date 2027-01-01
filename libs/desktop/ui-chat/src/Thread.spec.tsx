@@ -432,6 +432,7 @@ describe('Thread', () => {
       <ExternalThreadProvider
         adapter={{
           messages: [{ id: 'reply', role: 'assistant', content }],
+          convertMessage: (message) => message,
           isRunning,
           onNew,
         }}

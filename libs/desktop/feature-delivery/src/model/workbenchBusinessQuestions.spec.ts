@@ -98,7 +98,7 @@ it('Q02/Q06 binds source ownership and renewed questions to the exact step, rule
       entityId: step!.objectRef,
       story: {
         flowId: story.id,
-        sequence: step!.sequence,
+        sequence: 1,
         stepId: step!.id,
         stepRef: `${story.id}#${step!.id}`,
         fieldName: field,

@@ -580,7 +580,7 @@ it('follows the amount through a check, a document reference and the original qu
               systemFields: paymentRequest.documentCard.systemFields.map(
                 (field) => ({
                   ...field,
-                  isMoney: false,
+                  isMoney: undefined,
                   emphasis: undefined,
                 }),
               ),
