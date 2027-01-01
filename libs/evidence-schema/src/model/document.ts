@@ -3,7 +3,8 @@ import { DomainIdSchema } from '../primitives/identifiers.js';
 import { EntityIdSchema, EntityASTSchema } from './entity.js';
 import { RelationshipASTSchema } from './relationship.js';
 import { StoryCatalogSchema } from '../story/story.js';
-import { AssumptionSchema, DisputePlaybackSchema } from '../story/review.js';
+import { AssumptionSchema } from '../review/assumption.js';
+import { DisputePlaybackSchema } from '../review/dispute.js';
 import { RuleASTSchema } from './rule.js';
 
 export const FM_RULE_LANGUAGE = 'CEL' as const;

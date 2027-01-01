@@ -1,8 +1,8 @@
-import { type ResolvedOperationStep } from './operationSemantics.js';
 import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
-} from '@evidence/schema';
+  type ResolvedOperationStep,
+} from './operationSemantics.js';
 import type { StoryExecutionRow } from './executionPlan.js';
 
 export interface StoryExecutionInstance {

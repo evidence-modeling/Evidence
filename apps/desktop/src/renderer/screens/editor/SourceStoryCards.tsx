@@ -17,6 +17,7 @@ import {
   sourceFieldPermission,
 } from '@evidence/desktop-feature-story';
 import {
+  expectedStoryRejectionStatus,
   formatBusinessQuantity,
   formatBusinessTimestamp,
 } from '@evidence/model-core';
@@ -30,7 +31,6 @@ import type { WorkbenchStep } from './useWorkbenchStep';
 import type { WorkbenchCanvas } from './useWorkbenchCanvas';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
-import { expectedStoryRejectionStatus } from '@evidence/schema';
 import {
   businessBasis,
   SourceOperationDetails,

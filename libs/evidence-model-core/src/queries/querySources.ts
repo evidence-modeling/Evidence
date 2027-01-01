@@ -2,10 +2,8 @@ import {
   type QueryProgram,
   type QueryOperation,
 } from '../story/programs/query.js';
-import {
-  expectedStoryRejectionStatus,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
+import { type DomainModelDocument } from '@evidence/schema';
 import { operationDependencies } from '../story/operationFacts.js';
 import { emitsInstance } from '../story/storyOperations.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';

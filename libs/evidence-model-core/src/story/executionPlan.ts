@@ -1,8 +1,5 @@
-import {
-  expectedStoryRejectionStatus,
-  type DomainModelDocument,
-  type Story,
-} from '@evidence/schema';
+import { expectedStoryRejectionStatus } from './operationSemantics.js';
+import { type DomainModelDocument, type Story } from '@evidence/schema';
 import {
   resolveComposition,
   resolveStory,

@@ -1,4 +1,5 @@
 import {
+  expectedStoryRejectionStatus,
   applyStoryCatalog,
   storyExecutionPlan,
   selectStoryPlans,
@@ -12,7 +13,6 @@ import {
 } from '@evidence/delivery-contracts';
 import {
   decisionRequestRef,
-  expectedStoryRejectionStatus,
   isContractContext,
   isFulfillmentRequest,
   TimestampSchema,

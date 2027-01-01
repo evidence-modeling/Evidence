@@ -3,9 +3,9 @@ import {
   type StoryStepAST,
 } from '../story/programs/issuance.js';
 import { type QueryProgram } from '../story/programs/query.js';
+import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
 import {
   type DomainModelDocument,
-  expectedStoryRejectionStatus,
   isContractContext,
   isEvidenceEntity,
   isFulfillmentRequest,

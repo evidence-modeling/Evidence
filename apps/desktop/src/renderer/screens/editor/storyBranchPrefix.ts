@@ -1,11 +1,10 @@
 import type { StoryExecutionRow } from '@evidence/model-core';
-import { storyOperation } from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
-  type OperationStep,
-  type StoryContent,
-} from '@evidence/schema';
+  storyOperation,
+} from '@evidence/model-core';
+import { type OperationStep, type StoryContent } from '@evidence/schema';
 
 export function availableOutputs(rows: readonly StoryExecutionRow[]) {
   type Instance = { parent?: Instance; deleted?: boolean };

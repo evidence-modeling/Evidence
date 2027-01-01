@@ -11,9 +11,9 @@ import {
   type IssuanceProgram,
   type StoryStepAST,
 } from '../story/programs/issuance.js';
+import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
 import {
   equalJsonData,
-  expectedStoryRejectionStatus,
   type DomainModelDocument,
   type StoryFixtureAST,
   type StoryProvenance,

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
+  expectedStoryRejectionStatus,
   storyExecutionPlan,
   issuanceFacts,
   resourcePrograms,
@@ -9,7 +10,6 @@ import {
   type StoryExecutionRow,
   type StoryExecutionPlan,
 } from '@evidence/model-core';
-import { expectedStoryRejectionStatus } from '@evidence/schema';
 import type { Story, StoryContent } from '@evidence/schema';
 import { storyReadingRows } from '@evidence/desktop-feature-story';
 import type {

@@ -1,5 +1,5 @@
+import { expectedStoryRejectionStatus } from './operationSemantics.js';
 import {
-  expectedStoryRejectionStatus,
   StoryReferenceOverridesSchema,
   type Story,
   type StoryContent,

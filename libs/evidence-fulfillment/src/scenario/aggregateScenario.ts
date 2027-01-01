@@ -1,4 +1,5 @@
 import {
+  expectedStoryRejectionStatus,
   createDomainGraph,
   type RuleExecutionOutcome,
   type RuleFact,
@@ -10,11 +11,7 @@ import {
   type ProblemCode,
   type ProblemHttpStatus,
 } from '@evidence/delivery-contracts';
-import {
-  equalJsonData,
-  expectedStoryRejectionStatus,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
 import { fieldFor } from '../delivery/fieldOrigin.js';
 import { StoryExecutionGap } from './offlineStorySession.js';
 import {

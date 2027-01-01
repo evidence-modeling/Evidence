@@ -1,9 +1,9 @@
+import { type Story } from '@evidence/schema';
 import {
   expectedStoryRejectionStatus,
   isStoryNavigationRead,
-  type Story,
-} from '@evidence/schema';
-import type { ResolvedOperationStep } from './operationSemantics.js';
+  type ResolvedOperationStep,
+} from './operationSemantics.js';
 
 type Issue = (path: (string | number)[], message: string) => void;
 

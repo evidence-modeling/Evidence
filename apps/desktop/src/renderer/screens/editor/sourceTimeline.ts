@@ -1,15 +1,12 @@
 import {
+  expectedStoryRejectionStatus,
   projectStoryFacts,
   storyProjectionStepKey,
   uniqueMatch,
   occurrenceScene,
   type StoryScene,
 } from '@evidence/model-core';
-import {
-  expectedStoryRejectionStatus,
-  groupDefinedBy,
-  isEvidenceEntity,
-} from '@evidence/schema';
+import { groupDefinedBy, isEvidenceEntity } from '@evidence/schema';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { SourceLine, SourceStories } from './useSourceStories';
 

@@ -133,7 +133,7 @@ Narrate(visit, {id:"pause", sectionId:"first", text:"小林想再考虑一天。
 | 装配故事 + `{at, through?, overrides?}`    | 暂存 `prerequisiteBindings`，返回 `effect`                             | `at` 为根故事已有的前置槽名、不能重复绑定。原槽有截止步时校验提供方步的工作对象一致；允许覆盖 `timeShift`、`label`、`steps`（按步骤、只接收 `asOf` / `values`）；不改提供方原故事，不开放 Schema 的其他覆盖字段。 |
 | 装配故事 + `{slot, through, as?, inputs?}` | 暂存 `roleBindings`，返回 `effect`；有 `slot` 键即选此分支             | `slot` 为原步骤的凭证角色槽，不是前置槽；`through` 指向实际以 `plays_role` 承担该角色的返回凭证步骤。校验已有绑定、提供方输入名称、原件类型／身份和覆盖完整性；来源按槽所属故事的步骤依赖规则解析。               |
 
-跨表重载：`Change(story, {label})` 可改故事标题，包括本稿刚声明的对象；同名不发命令。`Remove(story)` 仍发 `remove`，不能移除本稿已暂存改动的对象。组合里的定义字段读取仍返回定义选择器，不是实例运行值。[故事最终校验](../../../libs/evidence-model-core/src/validation/validateStory.ts)与[审阅 Schema](../../../libs/evidence-schema/src/story/review.ts)另有限制。
+跨表重载：`Change(story, {label})` 可改故事标题，包括本稿刚声明的对象；同名不发命令。`Remove(story)` 仍发 `remove`，不能移除本稿已暂存改动的对象。组合里的定义字段读取仍返回定义选择器，不是实例运行值。[故事最终校验](../../../libs/evidence-model-core/src/validation/validateStory.ts)与[假设](../../../libs/evidence-schema/src/review/assumption.ts)、[争议回放](../../../libs/evidence-schema/src/review/dispute.ts)的结构校验另有限制。
 
 ## 规则 builtin（24）
 

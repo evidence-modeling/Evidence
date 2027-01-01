@@ -155,20 +155,60 @@ export {
   type RuleAST,
   type RuleBinding,
 } from './model/rule.js';
-export * from './story/references.js';
-export * from './story/fields.js';
-export * from './story/operation.js';
 export {
+  canonicalStepRef,
+  StoryStepIdSchema,
+  StoryTargetIdSchema,
+  StoryStepRefSchema,
+  StoryLocalBindingsSchema,
+  StoryDependenciesSchema,
+  StoryPathParametersSchema,
+} from './story/references.js';
+export * from './story/context.js';
+export {
+  StoryTextSchema,
+  StoryNarrationSchema,
+  StoryActivitySchema,
+  StorytellingSchema,
+  type Storytelling,
+  type StoryActivity,
+} from './story/narration.js';
+export {
+  StoryOperationSchema,
+  type StoryOperation,
+  StoryQueryScopeSchema,
+  StoryReadKindSchema,
+  StoryQueryParametersSchema,
+  StorySourcePositionSchema,
+  StoryProvenanceSchema,
+  type StoryProvenance,
+  storyStepError,
   OperationStepSchema,
-  StoryReferenceOverridesSchema,
+  type OperationStep,
+  type StoryIssueField,
+} from './story/operation.js';
+export {
+  StoryKind,
+  StoryReadOriginSchema,
   StoryContentSchema,
   StorySchema,
   StoryCatalogSchema,
-  type StoryIssueField,
-  type OperationStep,
   type StoryContent,
   type Story,
 } from './story/story.js';
-export * from './story/review.js';
-export * from './story/composition.js';
+export { StoryReviewTargetSchema } from './review/shared.js';
+export * from './review/assumption.js';
+export * from './review/dispute.js';
+export {
+  StoryPrerequisiteSchema,
+  type StoryPrerequisite,
+  StoryTimeShiftPattern,
+  StoryInstanceOverridesSchema,
+  type StoryInstanceOverrides,
+  StoryReferenceOverridesSchema,
+  CompositionRoleBindingSchema,
+  type CompositionRoleBinding,
+  CompositionPrerequisiteBindingSchema,
+  type CompositionPrerequisiteBinding,
+} from './story/composition.js';
 export * from './model/capability.js';

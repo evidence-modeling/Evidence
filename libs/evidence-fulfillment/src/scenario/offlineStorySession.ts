@@ -1,4 +1,5 @@
 import {
+  isStoryNavigationRead,
   createDomainGraph,
   type StoryExecutionInstance,
   type StoryRejection,
@@ -9,7 +10,6 @@ import {
 import {
   canonicalStepRef,
   equalJsonData,
-  isStoryNavigationRead,
   isTimestampText,
   type DomainModelDocument,
 } from '@evidence/schema';

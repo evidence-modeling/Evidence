@@ -1,3 +1,4 @@
+import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
 import {
   type DomainModelDocument,
   type EntityAST,
@@ -5,7 +6,6 @@ import {
   type CompositionRoleBinding,
   type StoryPrerequisite,
   canonicalStepRef,
-  expectedStoryRejectionStatus,
 } from '@evidence/schema';
 import { issueFacts, type IssueFacts } from '../story/issueFacts.js';
 import {

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { replayBusiness } from './replayBusiness.js';
 import { operationAt } from './sourceSteps.js';
 import {
+  expectedStoryRejectionStatus,
   createDomainGraph,
   decideParticipantRead,
   extractRuleAttributeAccesses,
@@ -10,11 +11,7 @@ import {
   type StoryExecutionRow,
   type ResolvedStoryLineage,
 } from '@evidence/model-core';
-import {
-  expectedStoryRejectionStatus,
-  isTimestampText,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import { isTimestampText, type DomainModelDocument } from '@evidence/schema';
 import { shift } from './businessClock.js';
 import { hasAmount, minorUnits, price, quantity } from './procurement.js';
 import { declaredPrice } from './businessReplay.js';

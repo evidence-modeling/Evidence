@@ -1,8 +1,8 @@
 import {
+  expectedStoryRejectionStatus,
   resolveParticipantAccess,
   type DomainGraph,
 } from '@evidence/model-core';
-import { expectedStoryRejectionStatus } from '@evidence/schema';
 import type { ReactNode } from 'react';
 import type { SourceLine } from './useSourceStories';
 

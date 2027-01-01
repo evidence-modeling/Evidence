@@ -1,7 +1,9 @@
 import {
   expectedStoryRejectionStatus,
-  isFulfillmentRequest,
   isStoryNavigationRead,
+} from '../story/operationSemantics.js';
+import {
+  isFulfillmentRequest,
   type Delivery,
   type DomainModelDocument,
 } from '@evidence/schema';

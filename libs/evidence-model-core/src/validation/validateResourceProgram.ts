@@ -1,9 +1,11 @@
 import { type ResourceProgram } from '../story/programs/resource.js';
 import {
   expectedStoryRejectionStatus,
+  isStoryNavigationRead,
+} from '../story/operationSemantics.js';
+import {
   isPartyRole,
   isRuleClockBinding,
-  isStoryNavigationRead,
   isStoryValueOfType,
   type DomainModelDocument,
   type EntityAST,

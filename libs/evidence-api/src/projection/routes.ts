@@ -10,6 +10,7 @@ import {
   type RouteAddress,
 } from '@evidence/fulfillment';
 import {
+  expectedStoryRejectionStatus,
   createDomainGraph,
   aggregateTree,
   selectStoryPlans,
@@ -30,7 +31,6 @@ import {
   ruleRejectionContract,
 } from '@evidence/delivery-contracts';
 import {
-  expectedStoryRejectionStatus,
   type DomainModelDocument,
   type Delivery,
   type ParticipantAccess,

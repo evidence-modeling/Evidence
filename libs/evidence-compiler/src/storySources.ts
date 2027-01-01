@@ -4,10 +4,12 @@ import {
   type PlanBuilder,
   type PlanningFlows as Flows,
 } from '@evidence/model-core/planning';
-import { tryResolveOperationSemantics } from '@evidence/model-core';
+import {
+  expectedStoryRejectionStatus,
+  tryResolveOperationSemantics,
+} from '@evidence/model-core';
 import {
   equalJsonData,
-  expectedStoryRejectionStatus,
   ownerContextOf,
   StoryOperationSchema,
   StoryProvenanceSchema,

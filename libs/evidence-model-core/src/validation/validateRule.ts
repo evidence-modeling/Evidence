@@ -1,6 +1,6 @@
+import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
 import {
   type DomainModelDocument,
-  expectedStoryRejectionStatus,
   ownerContextOf,
   isContextEntity,
   decisionRequestRef,

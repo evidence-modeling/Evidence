@@ -1,6 +1,6 @@
+import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
 import {
   EntityIdSchema,
-  expectedStoryRejectionStatus,
   type DomainModelDocument,
   type ParticipantAccess,
 } from '@evidence/schema';

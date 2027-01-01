@@ -1,8 +1,6 @@
+import { type DomainModelDocument } from '@evidence/schema';
 import {
   expectedStoryRejectionStatus,
-  type DomainModelDocument,
-} from '@evidence/schema';
-import {
   aggregateTree,
   type AggregateNode,
   selectStoryPlans,

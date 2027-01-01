@@ -107,3 +107,22 @@ export type ResolvedOperationStep =
       | (Omit<CreateFields, 'actorSlot' | 'parentRef'> & { operation: 'issue' })
       | Query
     ));
+
+export function isStoryNavigationRead(step: {
+  operation: string;
+  readKind?: string | undefined;
+  halRel?: string | undefined;
+}): boolean {
+  return (
+    step.operation === 'read' &&
+    (step.readKind === 'async_poll_result' ||
+      (step.readKind !== undefined && step.halRel !== undefined))
+  );
+}
+
+export function expectedStoryRejectionStatus(step: {
+  expect?: Readonly<Record<string, unknown>> | undefined;
+}): number | undefined {
+  const status = step.expect?.['$.status'];
+  return typeof status === 'number' && status >= 400 ? status : undefined;
+}

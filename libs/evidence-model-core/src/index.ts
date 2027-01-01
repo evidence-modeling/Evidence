@@ -30,6 +30,8 @@ export {
   summarizeDomainModel,
 } from './model/contextSlice.js';
 export {
+  expectedStoryRejectionStatus,
+  isStoryNavigationRead,
   resolveOperationSemantics,
   tryResolveOperationSemantics,
   storyOperation,

@@ -1,7 +1,7 @@
+import { isStoryNavigationRead } from './operationSemantics.js';
 import {
   digestBytes,
   isFulfillmentRequest,
-  isStoryNavigationRead,
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';

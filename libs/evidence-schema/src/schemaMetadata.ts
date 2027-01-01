@@ -21,12 +21,9 @@ import {
 } from './model/rule.js';
 import { JsonObjectSchema } from './json/json.js';
 import { CompositionPrerequisiteBindingSchema } from './story/composition.js';
-import { StoryFixtureASTSchema } from './story/fields.js';
-import {
-  StorySchema,
-  storyIssueFields,
-  storyStepOptions,
-} from './story/story.js';
+import { StoryFixtureASTSchema } from './story/context.js';
+import { storyIssueFields, storyStepOptions } from './story/operation.js';
+import { StorySchema } from './story/story.js';
 
 type Schema = z.core.JSONSchema.JSONSchema;
 const has = (...required: string[]): Schema => ({ required });
