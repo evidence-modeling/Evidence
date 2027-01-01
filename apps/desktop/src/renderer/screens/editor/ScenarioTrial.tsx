@@ -7,16 +7,18 @@ import {
   SelectItem,
 } from '@evidence/desktop-ui-kit';
 import type { ScenarioChange } from '@evidence/desktop-contracts/story';
-import type { FlowScenarioTrace } from '@evidence/model-core';
+import type { FlowScenarioTrace, FlowStepTrace } from '@evidence/model-core';
 import type { AlternativeState } from './storyAlternativeModel';
 import { changedScenarioOutput, scenarioSummary } from './scenarioResults';
 
 export function ScenarioTrial({
   state,
   flow,
+  onLocate,
 }: {
   state: AlternativeState;
   flow: FlowScenarioTrace;
+  onLocate?: (stepRef: string, fieldName?: string) => void;
 }) {
   const { persistenceRevision: revision, rootPath } = state;
   const [kind, setKind] = useState<ScenarioChange['kind']>('input');
@@ -64,6 +66,13 @@ export function ScenarioTrial({
     observed ? { id: outputRef, field: observedField } : undefined,
   );
   const outputStep = flow.steps.find(({ ref }) => ref === observedStep);
+  const sharedSteps = new Map<string, FlowStepTrace>(
+    flow.steps.flatMap((step) =>
+      step.referenceCall || step.callStack?.length
+        ? [[`${flow.flowId}/${step.ref}`, step] as const]
+        : [],
+    ),
+  );
   return (
     <details className="rounded-md border p-2">
       <summary className="cursor-pointer font-medium">试一个假设</summary>
@@ -244,13 +253,40 @@ export function ScenarioTrial({
                 {ref?.id} · {code} · {message}
               </p>
             ))}
-            {differences.map((diff, index) => (
-              <p key={index}>
-                {diff.ref.id} · {diff.field}：
-                {'before' in diff ? JSON.stringify(diff.before) : '无'} →{' '}
-                {'after' in diff ? JSON.stringify(diff.after) : '无'}
-              </p>
-            ))}
+            {differences.map((diff, index) => {
+              const call = sharedSteps.get(diff.ref.id);
+              const name = /^(?:input|values)\.(.+)$/.exec(diff.field)?.[1];
+              const field =
+                diff.field === 'asOf'
+                  ? 'asOf'
+                  : call && name && state.graph.attribute(call.entityId, name)
+                    ? name
+                    : undefined;
+              return (
+                <div
+                  key={index}
+                  className="flex flex-wrap items-center gap-x-2"
+                >
+                  <p>
+                    {diff.ref.id} · {diff.field}：
+                    {'before' in diff ? JSON.stringify(diff.before) : '无'} →{' '}
+                    {'after' in diff ? JSON.stringify(diff.after) : '无'}
+                    {call && ` · 共享来源：${call.storyId}#${call.stepId}`}
+                  </p>
+                  {call && onLocate && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      aria-label={`定位调用 · ${call.ref} · ${diff.field}`}
+                      onClick={() => onLocate(call.ref, field)}
+                    >
+                      定位调用
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
             {run.sources
               .filter(
                 ({ field, ref }) =>

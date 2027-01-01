@@ -131,13 +131,14 @@ export function EditorStoryOverlays({
               caseResult(result.data, item).label !== '符合独立预期')))
       );
     }).length;
-  const callersWithoutExpectation = callers.filter(
-    ({ flow, step }) =>
-      !regressionCases.some(
-        ({ storyId, stepRef }) =>
-          storyId === flow.flowId && stepRef === step.ref,
-      ),
-  ).length;
+  const callersWithoutExpectation = callers.filter(({ flow, step, fields }) => {
+    const recorded = health.discussions.comparisonCases?.filter(
+      ({ storyId, stepRef }) => storyId === flow.flowId && stepRef === step.ref,
+    );
+    return [...fields].some(
+      (field) => !recorded?.some((item) => item.field === field),
+    );
+  }).length;
   useEffect(() => {
     if (
       available &&
@@ -146,7 +147,14 @@ export function EditorStoryOverlays({
       !comparison
     )
       toast.info(
-        `v${state.persistenceRevision} 有 ${needsReview} 条预期待核对、${callersWithoutExpectation} 次共享调用没有预期。可在「双例对照」查看。`,
+        `v${state.persistenceRevision} · ${[
+          needsReview ? `${needsReview} 条预期待核对` : '',
+          callersWithoutExpectation
+            ? `${callersWithoutExpectation} 次共享调用缺少独立预期`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('，')}。可在「双例对照」查看。`,
       );
   }, [
     available,
@@ -156,6 +164,64 @@ export function EditorStoryOverlays({
     comparison,
     state.persistenceRevision,
   ]);
+  function visitComparisonStep({
+    flowId,
+    stepRef,
+    fieldName,
+    variantStoryId,
+    restoreState,
+  }: {
+    flowId: string;
+    stepRef: string;
+    fieldName?: string;
+    variantStoryId?: string;
+    restoreState?: React.ComponentProps<
+      typeof StoryVariationComparison
+    >['restoreState'];
+  }) {
+    if (!comparison) return false;
+    const flow = playback.localFlows.find(({ flowId: id }) => id === flowId);
+    const step = flow?.steps.find(({ ref }) => ref === stepRef);
+    if (!step || !flow) return false;
+    if (
+      !flow.composed &&
+      !step.referenceCall &&
+      !step.callStack?.length &&
+      step.origin !== 'local'
+    ) {
+      const owner = playback.localFlows.find(
+        ({ flowId }) => flowId === step.storyId,
+      );
+      const source = owner?.steps.find(
+        ({ origin, stepId }) => origin === 'local' && stepId === step.stepId,
+      );
+      if (!owner || !source) return false;
+      flowId = owner.flowId;
+      stepRef = source.ref;
+    }
+    const located = playback.locate({
+      flowId,
+      stepKey: stepRef,
+      fieldName,
+      engineering: checks.engineering,
+      source: 'receipt',
+      viaLabel: '双例同屏对照',
+    });
+    if (located) {
+      glossaryNav.setComparisonState(restoreState);
+      tool.open({
+        source: 'comparison',
+        target: {
+          kind: 'story',
+          flowId,
+          stepRef,
+          fieldName,
+          stage: { ...comparison, variantStoryId },
+        },
+      });
+    }
+    return located;
+  }
   return (
     <>
       {domain && stage.boundary && (
@@ -275,6 +341,19 @@ export function EditorStoryOverlays({
                       authoredFlows={authoredFlows}
                       discussions={health.discussions}
                       available={available}
+                      onLocate={(flowId, stepRef, fieldName) => {
+                        if (
+                          !visitComparisonStep({
+                            flowId,
+                            stepRef,
+                            fieldName,
+                            variantStoryId: variant?.flowId,
+                          })
+                        )
+                          toast.error(
+                            '该调用已无法定位，请更新模型后重新核对。',
+                          );
+                      }}
                     />
                     {available && before && after && (
                       <ExecutionDetails
@@ -302,53 +381,7 @@ export function EditorStoryOverlays({
                 glossaryNav.setComparisonState(undefined);
                 surfaces.openVariationComparison(base, variant);
               }}
-              onVisit={({
-                flowId,
-                stepRef,
-                variantStoryId,
-                fieldName,
-                restoreState,
-              }) => {
-                const flow = playback.localFlows.find(
-                  ({ flowId: id }) => id === flowId,
-                );
-                const step = flow?.steps.find(({ ref }) => ref === stepRef);
-                if (!step || !flow) return false;
-                if (!flow.composed && step.origin !== 'local') {
-                  const owner = playback.localFlows.find(
-                    ({ flowId }) => flowId === step.storyId,
-                  );
-                  const source = owner?.steps.find(
-                    ({ origin, stepId }) =>
-                      origin === 'local' && stepId === step.stepId,
-                  );
-                  if (!owner || !source) return false;
-                  flowId = owner.flowId;
-                  stepRef = source.ref;
-                }
-                const located = playback.locate({
-                  flowId,
-                  stepKey: stepRef,
-                  fieldName,
-                  engineering: checks.engineering,
-                  source: 'receipt',
-                  viaLabel: '双例同屏对照',
-                });
-                if (located) {
-                  glossaryNav.setComparisonState(restoreState);
-                  tool.open({
-                    source: 'comparison',
-                    target: {
-                      kind: 'story',
-                      flowId,
-                      stepRef,
-                      fieldName,
-                      stage: { ...comparison, variantStoryId },
-                    },
-                  });
-                }
-                return located;
-              }}
+              onVisit={visitComparisonStep}
               onDraft={(
                 intent,
                 { revision, stepRef, mentionedStoryId, ...target },

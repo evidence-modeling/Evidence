@@ -414,6 +414,7 @@ it('follows the amount through a check, a document reference and the original qu
       title: '付款申请',
       fieldLabel: '应付金额',
       fieldName: 'amount_due',
+      provenance: 'simulation',
       entityId: request.activity.workObject.entityId,
       stepIndex: request.stepIndex,
       ruleLabel: '在有效期内足额收款',
@@ -486,9 +487,16 @@ it('follows the amount through a check, a document reference and the original qu
     onActiveStep,
     onActiveFieldChange,
   };
-  const { rerender } = render(
-    view({ ...props, activeStep: receipt.stepIndex }),
+  const show = (
+    step: StoryScene,
+    overrides?: Partial<Parameters<typeof view>[0]>,
+  ) => (
+    <div data-story-scroll="" aria-label="阅读区">
+      {view({ ...props, activeStep: step.stepIndex, ...overrides })}
+    </div>
   );
+  const { rerender } = render(show(receipt));
+  const reading = screen.getByLabelText('阅读区');
   const trigger = screen.getByRole('button', { name: '追溯依据 · 实收金额' });
   fireEvent.click(trigger);
   const trace = within(screen.getByRole('region', { name: '金额追溯依据' }));
@@ -524,17 +532,76 @@ it('follows the amount through a check, a document reference and the original qu
   expect(onTraceHop).toHaveBeenLastCalledWith(undefined);
 
   fireEvent.click(trigger);
-  fireEvent.click(
-    screen.getByRole('button', { name: '查看原单据 · 付款申请' }),
-  );
-  expect(onActiveStep).toHaveBeenCalledWith(request.stepIndex);
-  rerender(view({ ...props, activeStep: request.stepIndex }));
+  fireEvent.click(screen.getByRole('button', { name: '查看完整依据链' }));
+  reading.scrollTop = 264;
+  const sourceButton = () =>
+    screen.getByRole('button', { name: '查看模拟单据 · 付款申请' });
+  onActiveStep.mockReturnValueOnce(false);
+  fireEvent.click(sourceButton());
+  expect(sourceButton()).toBeVisible();
+  expect(screen.queryByRole('button', { name: '返回原单据' })).toBeNull();
+  fireEvent.click(sourceButton());
+  expect(onActiveStep).toHaveBeenLastCalledWith(request.stepIndex);
+  rerender(show(request));
   const sourceField = screen.getByRole('button', {
     name: '应付金额 ¥2,400.00',
   });
   expect(sourceField.closest('[data-story-field]')).toHaveFocus();
   expect(onActiveFieldChange).toHaveBeenLastCalledWith('amount_due');
   expect(onTraceHop).toHaveBeenLastCalledWith(undefined);
+  reading.scrollTop = 32;
+  fireEvent.click(screen.getByRole('button', { name: '返回原单据' }));
+  expect(onActiveStep).toHaveBeenLastCalledWith(receipt.stepIndex);
+  rerender(show(receipt));
+  expect(sourceButton()).toHaveFocus();
+  expect(screen.getByText('完整依据链 · 3 跳')).toBeVisible();
+  expect(screen.getByRole('button', { name: /实收金额 ¥/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(onTraceHop).toHaveBeenLastCalledWith(trail[0]);
+  expect(reading.scrollTop).toBe(264);
+  fireEvent.click(sourceButton());
+  rerender(show(request));
+  rerender(show(contract));
+  rerender(show(request));
+  expect(screen.queryByRole('button', { name: '返回原单据' })).toBeNull();
+
+  const paymentRequest = traced.scenes[1]!;
+  rerender(
+    show(receipt, {
+      sourceStepRefs: new Set([storyProjectionStepKey(receipt)]),
+      projection: {
+        ...traced,
+        scenes: [
+          contract,
+          {
+            ...paymentRequest,
+            documentCard: {
+              ...paymentRequest.documentCard,
+              submittedFields: [actualAmount],
+              systemFields: paymentRequest.documentCard.systemFields.map(
+                (field) => ({
+                  ...field,
+                  isMoney: false,
+                  emphasis: undefined,
+                }),
+              ),
+            },
+          },
+          traced.scenes[2]!,
+        ],
+      },
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '追溯依据 · 实收金额' }));
+  fireEvent.click(sourceButton());
+  const preview = within(screen.getByRole('article', { name: '业务单据' }));
+  expect(preview.getByText('应付金额')).toBeVisible();
+  fireEvent.click(preview.getByRole('button', { name: '收起' }));
+  expect(preview.queryByText('应付金额')).toBeNull();
+  fireEvent.click(preview.getByRole('button', { name: '核对' }));
+  expect(preview.getByText('应付金额')).toBeVisible();
 });
 
 it('offers review for missing amount evidence and preserves the existing calculation', async () => {

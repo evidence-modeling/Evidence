@@ -483,9 +483,12 @@ export function resolveStoryTraces(
     const { source, storyId: flowId, title } = plan;
     const composed = !!source.composition;
     const aliases = new Map<string, string>();
-    for (const row of plan.rows)
+    const referenceCalls = new Set<string>();
+    for (const row of plan.rows) {
       if (row.alias !== `${row.storyId}#${row.stepId}`)
         aliases.set(row.ref, row.alias);
+      if (row.referenceCall) referenceCalls.add(row.ref);
+    }
     const simulation =
       source.provenance === 'simulation' || story.provenance === 'simulation';
     const simulated = simulation ? undefined : simulationRefs(resolved);
@@ -556,6 +559,7 @@ export function resolveStoryTraces(
         stepId: step.id,
         ...(aliases.has(step.ref) && { alias: aliases.get(step.ref) }),
         ...(step.callStack && { callStack: step.callStack }),
+        ...(referenceCalls.has(step.ref) && { referenceCall: true }),
         ref: step.ref,
         origin: step.origin,
         prerequisiteAlias: step.prerequisiteAlias,

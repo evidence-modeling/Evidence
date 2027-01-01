@@ -67,6 +67,8 @@ Choose **验证流程** (Verify flow) beside the story title. Check for passed, 
 
 For a payment of ¥199, open **查看依据** on the confirmation and follow the actual bill to the order price and any quotation. Matching amounts do not link two records. A check compares the amount received with the amount due. A reference reuses an upstream value. A calculation can combine inputs such as this period’s payments and an agreed royalty rate.
 
+To open the record behind an amount, choose **追溯依据**, then **查看原单据** or **查看模拟单据**. As in **业务追溯**, choose **返回原单据** to return to the original occurrence, field, and reading position. The amount trace also restores the evidence view and focus.
+
 ::: info Offline CLI inspection
 Use `evidence story list` to find an ID and `evidence story show <id> --format json` to inspect that story. Copy `replay.steps[].ref`, not a display number. Use `evidence story verify <id>` for a pass/fail exit status. For supported requests, `evidence story simulate <id> --step <ref>` lists hypotheses; add `--trigger <id>` to run one. None of these commands contacts a service. See [CLI examples](../reference/cli#story).
 :::
@@ -91,6 +93,8 @@ Select a card and open **还有其他情况** (Explore alternatives). The first 
 In **双例同屏对照**, open **核对预期与回归**. Select the exact step occurrence and result field for the primary or comparison story. Record the expected value from a person or source, then identify the inputs, business object and owner, applicable period, currency, unit, trigger, and evidence of completion. Equal amounts do not identify the same transaction. You can run without an independent expectation, but the result is marked as not checked against one.
 
 Keep an example held out if it must remain independent of model changes. To use it in a revision, explicitly convert it to a regression case, then use the regular preview and approval flow. Saved regression cases replay on subsequent saved revisions. If policy changes, add a new expectation with its own conditions instead of replacing the old one. Local records can be exported and are not passed to the modeling task.
+
+Under **共享来源的调用**, check replay observations by occurrence, including ordinary story references. Use **定位调用** to open the exact step in the calling story. An observation without its own expectation is not a pass against the original case’s expectation.
 
 Use **试一个假设** to change a saved input, time, or evidence assumption where supported. Results are simulations; an unchanged output applies only to the tested change, not all real-world cases.
 

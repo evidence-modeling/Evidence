@@ -88,7 +88,7 @@ export function scenarioSummary(
   return changed ? '算出了变化结果' : '此次演练输出没有变化';
 }
 
-function outputAt(
+export function scenarioOutputAt(
   run: CompletedRun,
   item: Pick<ComparisonCase, 'storyId' | 'stepRef' | 'field'>,
 ) {
@@ -147,7 +147,7 @@ export function caseResult(run: ScenarioRun | undefined, item: ComparisonCase) {
   if (!run) return { label: '尚未核对' };
   if (run.status !== 'ok') return { label: run.reason };
   if (!run.passed) return { label: scenarioSummary(run) };
-  const actual = outputAt(run, item);
+  const actual = scenarioOutputAt(run, item);
   if (actual === undefined) return { label: '未观察到该输出，尚未核对' };
   return {
     label: equalJsonData(item.expected, actual)
@@ -163,22 +163,25 @@ export function sharedScenarioCalls(
   flows: readonly FlowScenarioTrace[],
   cases: readonly ComparisonCase[],
 ) {
-  const templates = new Map<string, Set<string>>();
+  const templates = new Map<string, Map<string, Set<string>>>();
   for (const item of cases) {
     const source = flows
       .find(({ flowId }) => flowId === item.storyId)
       ?.steps.find(({ ref }) => ref === item.stepRef);
-    if (!source) continue;
-    const ids = templates.get(source.storyId) ?? new Set<string>();
-    ids.add(source.stepId);
-    templates.set(source.storyId, ids);
+    if (!source || source.entityId !== item.entityId) continue;
+    const steps =
+      templates.get(source.storyId) ?? new Map<string, Set<string>>();
+    const fields = steps.get(source.stepId) ?? new Set<string>();
+    fields.add(item.field);
+    steps.set(source.stepId, fields);
+    templates.set(source.storyId, steps);
   }
   return flows.flatMap((flow) =>
-    flow.steps.flatMap((step) =>
-      step.callStack?.length && templates.get(step.storyId)?.has(step.stepId)
-        ? [{ flow, step }]
-        : [],
-    ),
+    flow.steps.flatMap((step) => {
+      if (!step.referenceCall && !step.callStack?.length) return [];
+      const fields = templates.get(step.storyId)?.get(step.stepId);
+      return fields ? [{ flow, step, fields }] : [];
+    }),
   );
 }
 

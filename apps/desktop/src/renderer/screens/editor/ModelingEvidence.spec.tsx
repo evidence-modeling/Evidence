@@ -498,7 +498,7 @@ it('keeps a simulated what-if separate from model replay and from saving', () =>
   });
   const result = within(screen.getByRole('region', { name: '演练结果' }));
   expect(
-    result.getByText('假设推演 · 不写回模型 · 验证未完成 · 1/2 步'),
+    result.getByText('假设推演 · 不写回模型 · 缺少演练所需的凭证 · 1/2 步'),
   ).toBeVisible();
   expect(
     result.getByText('推演包含模拟样例，不能据此确认实际业务记录。'),

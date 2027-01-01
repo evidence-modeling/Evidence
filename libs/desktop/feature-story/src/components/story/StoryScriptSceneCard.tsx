@@ -21,6 +21,7 @@ import type {
 } from './StoryScriptView';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
 import type { StorySceneFieldTracing } from './useStoryScriptFieldTracing';
+import type { StoryReceiptNavigation } from './useStoryScriptReceiptNavigation';
 
 type SceneCardProps = {
   operation?: AuthoredTimeline['rows'][number]['operation'];
@@ -36,9 +37,9 @@ type SceneCardProps = {
   summaryRef?: Ref<HTMLButtonElement>;
   onToggle: () => void;
   tracing: StorySceneFieldTracing;
-  preview?: StoryScene;
+  preview?: StoryReceiptNavigation['preview'];
   stepLabel: (scene: StoryScene) => string;
-  receiptTrace: (scene: StoryScene) => ReactNode;
+  receiptNavigation: StoryReceiptNavigation;
   assumptionCards?: ReactNode;
   needsDecision?: boolean;
   disputeCount?: number;
@@ -88,7 +89,7 @@ export function ProjectedSceneCard({
   tracing,
   preview,
   stepLabel,
-  receiptTrace,
+  receiptNavigation,
   assumptionCards,
   needsDecision,
   disputeCount,
@@ -253,13 +254,21 @@ export function ProjectedSceneCard({
             data-story-receipt-trace-preview=""
           >
             <p className="text-xs font-medium text-muted-foreground">
-              关联步骤 · {stepLabel(preview)}
-              {preview.provenance === 'simulation' && ' · 模拟样例'}
+              关联步骤 · {stepLabel(preview.scene)}
+              {preview.scene.provenance === 'simulation' && ' · 模拟样例'}
             </p>
             <StorySceneSheet
-              scene={preview}
+              key={JSON.stringify([
+                storyProjectionStepKey(preview.scene),
+                preview.field,
+              ])}
+              scene={preview.scene}
               compact
-              receiptTrace={receiptTrace(preview)}
+              selectedField={preview.field}
+              defaultSystemFieldsExpanded={preview.scene.documentCard.systemFields.some(
+                ({ name }) => name === preview.field,
+              )}
+              receiptTrace={receiptNavigation.receiptTrace(preview.scene)}
             />
           </div>
         )
@@ -306,7 +315,7 @@ export function ProjectedSceneCard({
             scene={scene}
             storyEnd={operation?.storyEnd}
             compact
-            receiptTrace={receiptTrace(scene)}
+            receiptTrace={receiptNavigation.receiptTrace(scene)}
             sharedModelingGaps
             diff={diff?.modifiedSteps.get(key)}
             added={diff?.addedStepKeys.has(key)}
@@ -314,11 +323,13 @@ export function ProjectedSceneCard({
             onSelectField={selectField}
             onSelectTraceField={engineering ? undefined : selectReceiptField}
             onTraceHop={onTraceHop}
-            traceSourceAction={tracing.traceSourceAction}
+            traceSourceAction={receiptNavigation.traceSourceAction}
+            amountView={current ? receiptNavigation.amountView : undefined}
+            onAmountViewChange={receiptNavigation.setAmountView}
             onTraceQuestion={
               onQuestion &&
               ((field, hop) => {
-                const source = tracing.receiptForHop(hop);
+                const source = receiptNavigation.receiptForHop(hop);
                 if (source && hop) onQuestion(source, hop.fieldName);
                 else onQuestion(scene, field);
               })

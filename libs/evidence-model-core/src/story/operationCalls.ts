@@ -35,6 +35,7 @@ export interface OperationCall {
   };
   contextRef: string;
   inline: boolean;
+  referenceCall?: true;
   composition?: Story;
   provenance?: Story['provenance'];
 }
@@ -160,6 +161,7 @@ export function operationCalls(
         },
         contextRef: target.contextRef,
         inline,
+        ...(path.length > 0 && { referenceCall: true }),
         composition,
         provenance,
       });

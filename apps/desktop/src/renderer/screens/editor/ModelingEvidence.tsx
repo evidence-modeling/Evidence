@@ -844,7 +844,11 @@ function Rehearsal({
           const attribute =
             location && scope.sourceAttribute(location, change.field);
           return (
-            <p key={index} className="tabular-nums">
+            <div
+              key={index}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums"
+            >
+              {location?.kind === 'step' && <span>{location.stepRef}</span>}
               {change.field === 'evidence' ? (
                 '移除输入凭证'
               ) : (
@@ -855,7 +859,16 @@ function Rehearsal({
                   attribute={attribute}
                 />
               )}
-            </p>
+              {location && (
+                <Locate
+                  chat={chat}
+                  event={rehearsal}
+                  ref={change.ref}
+                  location={location}
+                  field="rehearsal"
+                />
+              )}
+            </div>
           );
         })}
         {!!ruleChanges.length && (

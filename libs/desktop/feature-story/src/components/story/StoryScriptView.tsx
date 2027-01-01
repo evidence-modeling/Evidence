@@ -364,9 +364,8 @@ export function StoryScriptView({
       .filter(Boolean)
       .join(' · ');
   };
-  const sceneTracing = useStoryScriptFieldTracing({
+  const { sceneTracing, selectReceiptField } = useStoryScriptFieldTracing({
     flowId,
-    scenes,
     timeline,
     currentScene,
     currentKey,
@@ -376,7 +375,6 @@ export function StoryScriptView({
     location,
     fieldReviewRequest,
     onActiveFieldChange,
-    onActiveStep: selectStep,
     controlled: authored && {
       field: selected?.operation?.contract.selectedField,
       stepKey: selected?.key,
@@ -384,7 +382,7 @@ export function StoryScriptView({
         const row = rows?.find(
           (item) => item.scene && storyProjectionStepKey(item.scene) === key,
         );
-        if (row) authored.select(row.key, field);
+        return !!row && authored.select(row.key, field);
       },
     },
     onVisitField,
@@ -406,32 +404,32 @@ export function StoryScriptView({
   useEffect(() => {
     if (activeStep !== undefined) scrollToActiveStep();
   }, [activeStep, stepFocusVersion]);
-  const { previewReceipt, receiptTrace, resetReceiptNavigation } =
-    useStoryScriptReceiptNavigation({
-      projection,
-      timeline,
-      currentKey,
-      expandedStep,
-      engineering,
-      selectedField:
-        currentScene && sceneTracing(currentScene, true).selectedField,
-      stepLabel,
-      onActiveStep: selectStep,
-      onReturnToStep: (scene, field) => {
-        if (authored) {
-          const key = storyProjectionStepKey(scene);
-          const row = rows?.find(
-            (item) => item.scene && storyProjectionStepKey(item.scene) === key,
-          );
-          return !!row && authored.select(row.key, field);
-        }
-        if (scene !== currentScene && selectStep(scene.stepIndex) === false)
-          return false;
-        if (field) sceneTracing(scene, true).selectReceiptField(field);
-        return true;
-      },
-      expandStep,
-    });
+  const receiptNavigation = useStoryScriptReceiptNavigation({
+    projection,
+    scenes,
+    sourceStepRefs,
+    timeline,
+    currentScene,
+    expandedStep,
+    engineering,
+    selectedField:
+      currentScene && sceneTracing(currentScene, true).selectedField,
+    revision: reviewRevision,
+    locationNonce: location?.nonce,
+    fieldReviewRequest,
+    stepLabel,
+    canSelectStep: !!(authored || onActiveStep),
+    selectReceipt: (scene, field) => {
+      if (
+        !authored &&
+        storyProjectionStepKey(scene) !== currentKey &&
+        selectStep(scene.stepIndex) === false
+      )
+        return false;
+      return selectReceiptField(scene, field);
+    },
+    expandStep,
+  });
   const cards = (target?: StoryScene) =>
     assumptionsByScene
       .get(target)
@@ -482,7 +480,7 @@ export function StoryScriptView({
             next.closest<HTMLElement>('[data-story-step]')?.dataset.storyStep,
           );
           if (step !== currentStep && onActiveStep?.(step) === false) return;
-          resetReceiptNavigation();
+          receiptNavigation.resetReceiptNavigation();
           expandStep();
           setActivity(undefined);
         }
@@ -558,7 +556,7 @@ export function StoryScriptView({
               }
               onToggle={() => {
                 if (operation) {
-                  resetReceiptNavigation();
+                  receiptNavigation.resetReceiptNavigation();
                   operation.onToggle();
                   return;
                 }
@@ -569,13 +567,15 @@ export function StoryScriptView({
                 )
                   return;
                 setActivity(undefined);
-                resetReceiptNavigation();
+                receiptNavigation.resetReceiptNavigation();
                 setCollapsed(open ? scene.stepIndex : undefined);
               }}
               tracing={sceneTracing(scene, open)}
-              preview={open && !engineering ? previewReceipt : undefined}
+              preview={
+                open && !engineering ? receiptNavigation.preview : undefined
+              }
               stepLabel={stepLabel}
-              receiptTrace={receiptTrace}
+              receiptNavigation={receiptNavigation}
               assumptionCards={cards(scene)}
               needsDecision={needsDecision}
               disputeCount={disputeCounts?.get(scene.stepIndex)?.length}

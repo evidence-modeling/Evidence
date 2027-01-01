@@ -140,6 +140,77 @@ const actualCommission = (run: ModelingResponse) =>
   'sources' in run &&
   run.sources.find(({ field }) => field === 'values.commission')?.value;
 
+it('replays changed shared outputs for both ordinary references under their caller', () => {
+  const { model, original, commission } = commissionCases();
+  const pair = 'commission-pair';
+  applyStoryCatalog(model, [
+    ...model.stories,
+    {
+      type: 'story',
+      id: pair,
+      title: '两次到账',
+      inputs: {},
+      provenance: 'simulation',
+      scenes: [
+        {
+          id: 'check',
+          title: '两次付款',
+          steps: ['first', 'second'].map((id) => ({
+            kind: 'reference',
+            id,
+            storyRef: original.id,
+            bindings: {},
+            overrides: {
+              steps: {
+                sign: { values: { id: id + '-contract' } },
+                request: { values: { id: id + '-request' } },
+              },
+            },
+          })),
+        },
+      ],
+    },
+  ]);
+  const stories = structuredClone(model.stories);
+  const observe = (revision: number) => {
+    const run = rehearse(
+      model,
+      {
+        mode: 'replay',
+        ref: { kind: 'story', id: pair },
+        base: { revision, digest: String(revision) },
+      },
+      {
+        issue: (kind, id) => ({ kind, id }),
+        resolve: ({ id }) => id,
+      },
+    );
+    expect(run).toMatchObject({ status: 'ok', passed: true });
+    if (run.status !== 'ok') throw Error('Could not replay pair');
+    return run.sources
+      .filter(
+        ({ ref, field }) => ref.id.endsWith('#confirm') && field === 'result',
+      )
+      .map(({ ref, value }) => [
+        ref.id,
+        value && typeof value === 'object' && 'commission' in value
+          ? value.commission
+          : undefined,
+      ]);
+  };
+  expect(observe(1)).toEqual([
+    ['commission-pair/first#confirm', 3000],
+    ['commission-pair/second#confirm', 3000],
+  ]);
+  model.rules.find(({ id }) => id === commission.id)!.expression =
+    'payment.paid_minor_units * 4 / 100';
+  expect(observe(2)).toEqual([
+    ['commission-pair/first#confirm', 2400],
+    ['commission-pair/second#confirm', 2400],
+  ]);
+  expect(model.stories).toEqual(stories);
+});
+
 it('replays the commissioned cases without changing the saved model', () => {
   const { model, original, contract, request, receipt, scope } =
     commissionCases();

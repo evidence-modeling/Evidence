@@ -15,6 +15,7 @@ import {
   caseResult,
   expectationsConflict,
   scenarioInputIdentity,
+  scenarioOutputAt,
   scenarioReplayQuery,
   scenarioSummary,
   sharedScenarioCalls,
@@ -202,6 +203,7 @@ export function ComparisonChecks({
   authoredFlows,
   discussions,
   available,
+  onLocate,
 }: {
   state: EditorSessionState;
   base: FlowScenarioTrace;
@@ -209,6 +211,7 @@ export function ComparisonChecks({
   authoredFlows: readonly FlowScenarioTrace[];
   discussions: WorkbenchHealth['discussions'];
   available: boolean;
+  onLocate: (flowId: string, stepRef: string, fieldName?: string) => void;
 }) {
   const [form, setForm] = useState<'base' | 'variant'>();
   const [execution, setExecution] = useState<{
@@ -234,12 +237,14 @@ export function ComparisonChecks({
   const followup = cases.filter(
     ({ sourceDigest }) => sourceDigest !== state.sourceDigest,
   );
-  const sharedCalls = sharedScenarioCalls(authoredFlows, followup).filter(
-    ({ flow, step }) =>
-      !cases.some(
-        ({ storyId, stepRef }) =>
-          storyId === flow.flowId && stepRef === step.ref,
-      ),
+  const sharedCalls = sharedScenarioCalls(
+    authoredFlows,
+    manual
+      ? cases.filter(
+          ({ id, sourceDigest }) =>
+            manual.cases.has(id) || sourceDigest !== state.sourceDigest,
+        )
+      : followup,
   );
   const targets = new Set([
     ...followup.map(({ storyId }) => storyId),
@@ -373,24 +378,95 @@ export function ComparisonChecks({
                   );
                 })}
             {sharedCalls.length > 0 && (
-              <details>
-                <summary>共享来源的其他调用（无独立预期）</summary>
-                <ul>
-                  {sharedCalls.map(({ flow, step }) => {
+              <section aria-label="共享来源的调用" className="grid gap-2">
+                <h3 className="font-medium">
+                  共享来源的调用（{sharedCalls.length} 次）
+                </h3>
+                <p>每次调用单独回放。一个案例的预期不适用于其他调用。</p>
+                <ul className="grid gap-2">
+                  {sharedCalls.map(({ flow, step, fields }) => {
                     const result = runs.get(flow.flowId);
+                    const run = !result?.isFetching ? result?.data : undefined;
                     return (
-                      <li key={`${flow.flowId}/${step.ref}`}>
-                        {flow.flowTitle} · {step.ref} · 尚未核对
-                        {result?.isFetching
-                          ? ' · 回放中'
-                          : result?.data?.status === 'ok'
-                            ? ` · v${result.data.base.revision} · ${scenarioSummary(result.data)}`
-                            : ` · ${result?.data?.reason ?? result?.error?.message ?? '未回放'}`}
+                      <li
+                        key={`${flow.flowId}/${step.ref}`}
+                        className="grid gap-1 rounded-md border p-2 wrap-anywhere"
+                      >
+                        <p className="font-medium">
+                          {flow.flowTitle} ·{' '}
+                          {step.instanceLabel && `${step.instanceLabel} · `}
+                          {step.ref}
+                        </p>
+                        <p>
+                          共享来源：{step.storyId}#{step.stepId}
+                        </p>
+                        <p role="status">
+                          {result?.isFetching
+                            ? '回放中'
+                            : run?.status === 'ok'
+                              ? `v${run.base.revision} · ${scenarioSummary(run)}`
+                              : (run?.reason ??
+                                result?.error?.message ??
+                                '未回放')}
+                        </p>
+                        {[...fields].map((field) => {
+                          const attribute = state.graph.attribute(
+                            step.entityId,
+                            field,
+                          );
+                          const label = attribute?.label ?? field;
+                          const recorded = cases.some(
+                            (item) =>
+                              item.storyId === flow.flowId &&
+                              item.stepRef === step.ref &&
+                              item.field === field,
+                          );
+                          const actual =
+                            run?.status === 'ok' && run.passed
+                              ? scenarioOutputAt(run, {
+                                  storyId: flow.flowId,
+                                  stepRef: step.ref,
+                                  field,
+                                })
+                              : undefined;
+                          return (
+                            <div
+                              key={field}
+                              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                            >
+                              <span>
+                                {label}
+                                {actual === undefined
+                                  ? ''
+                                  : ` · 模拟观察 ${JSON.stringify(actual)}`}{' '}
+                                ·{' '}
+                                {recorded
+                                  ? '预期见下方案例'
+                                  : '尚未核对（本对照无独立预期）'}
+                              </span>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                aria-label={`定位调用 · ${flow.flowTitle} · ${step.ref} · ${label}`}
+                                onClick={() =>
+                                  onLocate(
+                                    flow.flowId,
+                                    step.ref,
+                                    attribute && field,
+                                  )
+                                }
+                              >
+                                定位调用
+                              </Button>
+                            </div>
+                          );
+                        })}
                       </li>
                     );
                   })}
                 </ul>
-              </details>
+              </section>
             )}
             {cases.length === 0 && !manual && (
               <p>尚未核对：没有已保存的预期。</p>
@@ -509,6 +585,9 @@ export function ComparisonChecks({
               key={`${base.flowId}:${revision}`}
               state={state}
               flow={base}
+              onLocate={(stepRef, field) =>
+                onLocate(base.flowId, stepRef, field)
+              }
             />
           </>
         )}

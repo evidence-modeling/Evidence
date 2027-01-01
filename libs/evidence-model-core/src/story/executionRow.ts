@@ -13,6 +13,7 @@ export type Operation = ResolvedOperationStep;
 export interface StoryExecutionRow {
   rootId: string;
   path: readonly string[];
+  referenceCall?: true;
   sectionId: string;
   title: string;
   instanceLabel?: string;
@@ -134,6 +135,7 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
           ]
         : call.path,
     alias,
+    ...(!graph && call.referenceCall && { referenceCall: true }),
     sectionId: call.sectionId,
     title: call.title,
     ...(call.leaf.title !== call.source.title && {

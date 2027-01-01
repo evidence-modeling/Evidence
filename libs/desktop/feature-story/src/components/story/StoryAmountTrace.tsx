@@ -4,7 +4,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  useState,
 } from 'react';
 import { ArrowDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Badge, Button, cn } from '@evidence/desktop-ui-kit';
@@ -12,6 +11,12 @@ import type { DocumentCardField, StoryFieldHop } from '@evidence/model-core';
 import { ReceiptSourceLabel } from './ValueProvenancePopover';
 
 export type ObserveStoryTraceHop = (hop?: StoryFieldHop) => void;
+
+export type AmountTraceView = {
+  field: string;
+  position: number;
+  full: boolean;
+};
 
 const hopLabel = {
   check: '核对',
@@ -145,6 +150,7 @@ function TraceHop({
               variant="ghost"
               className="ms-auto text-primary"
               aria-label={`${sourceActionLabel} · ${hop.title}`}
+              data-story-amount-source={position - 1}
               onClick={openSource}
             >
               {sourceActionLabel}
@@ -163,6 +169,8 @@ export function StoryAmountTrace({
   onClose,
   onTraceHop,
   sourceAction,
+  view,
+  onViewChange,
   onQuestion,
   onReviewAmount,
 }: {
@@ -171,12 +179,16 @@ export function StoryAmountTrace({
   date?: string;
   onClose: () => void;
   onTraceHop?: ObserveStoryTraceHop;
-  sourceAction?: (hop: StoryFieldHop) => (() => void) | undefined;
+  sourceAction?: (
+    hop: StoryFieldHop,
+    index: number,
+  ) => (() => void) | undefined;
+  view: AmountTraceView;
+  onViewChange: (view: AmountTraceView) => void;
   onQuestion?: (hop?: StoryFieldHop) => void;
   onReviewAmount?: () => void;
 }) {
-  const [position, setPosition] = useState(0);
-  const [full, setFull] = useState(false);
+  const { position, full } = view;
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const { trail } = field;
@@ -198,12 +210,12 @@ export function StoryAmountTrace({
       position={at + 1}
       termination={traceTermination(hop, trail?.[at + 1])}
       hasBranches={hasBranches}
-      openSource={sourceAction?.(hop)}
+      openSource={sourceAction?.(hop, at)}
     />
   );
   const notify = useEffectEvent((hop?: StoryFieldHop) => onTraceHop?.(hop));
   useLayoutEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     notify(activeHop);
@@ -261,7 +273,7 @@ export function StoryAmountTrace({
                 type="button"
                 size="xs"
                 variant="outline"
-                onClick={() => setFull(!full)}
+                onClick={() => onViewChange({ ...view, full: !full })}
               >
                 {full ? '逐步查看' : '查看完整依据链'}
               </Button>
@@ -276,7 +288,7 @@ export function StoryAmountTrace({
                 aria-disabled={index === 0}
                 className="aria-disabled:opacity-50"
                 onClick={() => {
-                  if (index > 0) setPosition(index - 1);
+                  if (index > 0) onViewChange({ ...view, position: index - 1 });
                 }}
               >
                 <ChevronLeft aria-hidden="true" data-icon="inline-start" />
@@ -289,7 +301,8 @@ export function StoryAmountTrace({
                 aria-disabled={index === length - 1}
                 className="aria-disabled:opacity-50"
                 onClick={() => {
-                  if (index < length - 1) setPosition(index + 1);
+                  if (index < length - 1)
+                    onViewChange({ ...view, position: index + 1 });
                 }}
               >
                 下一跳

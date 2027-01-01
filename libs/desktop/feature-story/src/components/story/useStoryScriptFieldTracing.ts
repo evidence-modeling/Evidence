@@ -7,11 +7,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import {
-  storyProjectionStepKey,
-  type StoryFieldHop,
-  type StoryScene,
-} from '@evidence/model-core';
+import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
 import type { StoryLocation } from '../../model/storyLocation';
 import { storyReviewFieldName } from './StoryFieldReview';
 
@@ -29,8 +25,6 @@ export interface StorySceneFieldTracing {
   viewSource?: (field: string) => void;
   traceField?: (field: string) => void;
   traceSelectedField?: () => void;
-  traceSourceAction: (hop: StoryFieldHop) => (() => boolean) | undefined;
-  receiptForHop: (hop?: StoryFieldHop) => StoryScene | undefined;
   onTraceComplete: () => void;
 }
 
@@ -38,10 +32,9 @@ type FieldTracingOptions = {
   controlled?: {
     stepKey?: string;
     field?: string;
-    select: (key: string, field?: string) => void;
+    select: (key: string, field?: string) => boolean;
   };
   flowId: string;
-  scenes: readonly StoryScene[];
   timeline: RefObject<HTMLDivElement | null>;
   currentScene?: StoryScene;
   currentKey?: string;
@@ -51,7 +44,6 @@ type FieldTracingOptions = {
   location?: StoryLocation & { nonce: number };
   fieldReviewRequest?: number;
   onActiveFieldChange?: (fieldName?: string) => void;
-  onActiveStep?: (sequence: number) => boolean | void;
   onVisitField?: (fieldName: string) => void;
   onOpenEngineering?: () => void;
   onOpenBusiness?: () => void;
@@ -62,7 +54,6 @@ type FieldTracingOptions = {
 export function useStoryScriptFieldTracing({
   controlled,
   flowId,
-  scenes,
   timeline,
   currentScene,
   currentKey,
@@ -72,7 +63,6 @@ export function useStoryScriptFieldTracing({
   location,
   fieldReviewRequest,
   onActiveFieldChange,
-  onActiveStep,
   onVisitField,
   onOpenEngineering,
   onOpenBusiness,
@@ -83,7 +73,6 @@ export function useStoryScriptFieldTracing({
   const [receiptFocus, setReceiptFocus] = useState<{
     key: string;
     field: string;
-    reveal?: true;
   }>();
   const [selected, setSelected] = useState<{
     key: string;
@@ -149,7 +138,6 @@ export function useStoryScriptFieldTracing({
         element.dataset.storyFieldAlias === receiptFocus.field,
     );
     const target = field ?? step;
-    if (receiptFocus.reveal) target?.scrollIntoView?.({ block: 'nearest' });
     target?.focus({ preventScroll: true });
     setReceiptFocus(undefined);
   }, [
@@ -161,34 +149,21 @@ export function useStoryScriptFieldTracing({
     stepKey,
     timeline,
   ]);
-  const receiptForHop = (hop?: StoryFieldHop) => {
-    if (!hop || hop.origin === 'fixture' || hop.stepIndex === undefined) return;
-    const source = scenes.find(
-      ({ stepIndex, activity }) =>
-        stepIndex === hop.stepIndex &&
-        activity.workObject.entityId === hop.entityId,
-    );
-    if (!source) return;
-    const { submittedFields, systemFields } = source.documentCard;
-    const hasField = [submittedFields, systemFields].some((fields) =>
-      fields.some(
-        ({ name, internalIdentifier }) =>
-          name === hop.fieldName && !internalIdentifier,
-      ),
-    );
-    return hasField ? source : undefined;
-  };
-  const selectReceiptField = (receipt: StoryScene, field: string) => {
+  const selectReceiptField = (receipt: StoryScene, field?: string) => {
     const receiptKey = storyProjectionStepKey(receipt);
-    if (controlled) controlled.select(receiptKey, field);
-    else setSelected({ key: receiptKey, field, nonce: location?.nonce });
+    if (controlled) {
+      if (!controlled.select(receiptKey, field)) return false;
+    } else setSelected({ key: receiptKey, field, nonce: location?.nonce });
     if (receipt.documentCard.systemFields.some(({ name }) => name === field))
       onSystemFieldsChange({
         sceneKey: JSON.stringify([flowId, receiptKey]),
         open: true,
       });
   };
-  return (scene: StoryScene, open: boolean): StorySceneFieldTracing => {
+  const sceneTracing = (
+    scene: StoryScene,
+    open: boolean,
+  ): StorySceneFieldTracing => {
     const key = storyProjectionStepKey(scene);
     const selectedField = fieldAt(key);
     return {
@@ -230,24 +205,8 @@ export function useStoryScriptFieldTracing({
           setTrace({ key, field: selectedField });
           onOpenEngineering();
         }),
-      traceSourceAction: (hop) => {
-        const source = receiptForHop(hop);
-        if (!source || (source !== scene && !onActiveStep)) return;
-        return () => {
-          if (source !== scene && onActiveStep?.(source.stepIndex) === false)
-            return false;
-          expandStep();
-          selectReceiptField(source, hop.fieldName);
-          setReceiptFocus({
-            key: storyProjectionStepKey(source),
-            field: hop.fieldName,
-            reveal: true,
-          });
-          return true;
-        };
-      },
-      receiptForHop,
       onTraceComplete: () => setTrace(undefined),
     };
   };
+  return { sceneTracing, selectReceiptField };
 }

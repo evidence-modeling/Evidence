@@ -3,6 +3,7 @@ import { PictogramTerms } from './PictogramSentenceRow';
 import { businessStoryRoleLabel } from '../../model/storyPresentation';
 import {
   StoryAmountTrace,
+  type AmountTraceView,
   type ObserveStoryTraceHop,
 } from './StoryAmountTrace';
 import {
@@ -52,7 +53,7 @@ import {
 type AmountTraceControls = {
   id: string;
   field?: string;
-  toggle: (field: string, trigger: HTMLButtonElement) => void;
+  toggle: (field: string) => void;
 };
 
 function ReceiptFields({
@@ -156,9 +157,7 @@ function ReceiptFields({
                   aria-controls={
                     amountTrace.field === name ? amountTrace.id : undefined
                   }
-                  onClick={(event) =>
-                    amountTrace.toggle(name, event.currentTarget)
-                  }
+                  onClick={() => amountTrace.toggle(name)}
                 >
                   <Waypoints aria-hidden="true" data-icon="inline-start" />
                   追溯依据
@@ -278,11 +277,14 @@ export const StorySceneSheet = ({
   onSelectTraceField,
   onTraceHop,
   traceSourceAction,
+  amountView,
+  onAmountViewChange,
   onTraceQuestion,
   onTraceReview,
   onViewConcept,
   sharedModelingGaps = false,
   systemFieldsExpanded,
+  defaultSystemFieldsExpanded,
   onSystemFieldsExpandedChange,
   onGapSlot,
   exampleGapRange,
@@ -302,7 +304,12 @@ export const StorySceneSheet = ({
   onTrace?: () => void;
   onSelectTraceField?: (field: string) => void;
   onTraceHop?: ObserveStoryTraceHop;
-  traceSourceAction?: (hop: StoryFieldHop) => (() => boolean) | undefined;
+  traceSourceAction?: (
+    hop: StoryFieldHop,
+    index: number,
+  ) => (() => void) | undefined;
+  amountView?: AmountTraceView;
+  onAmountViewChange?: (view?: AmountTraceView) => void;
   onTraceQuestion?: (field: string, hop?: StoryFieldHop) => void;
   onTraceReview?: () => void;
   onViewConcept?: () => void;
@@ -310,11 +317,16 @@ export const StorySceneSheet = ({
   onRename?: RenameSemanticTerm;
   editActivity?: boolean;
   systemFieldsExpanded?: boolean;
+  defaultSystemFieldsExpanded?: boolean;
   onSystemFieldsExpandedChange?: (open: boolean) => void;
   onGapSlot?: (slot: FlowGapSlot) => void;
   exampleGapRange?: { fromStep: number; toStep: number };
 }) => {
   const { activity, documentCard, timing, narrative } = scene;
+  const [uncontrolledSystemFields, setUncontrolledSystemFields] = useState(
+    defaultSystemFieldsExpanded ?? (!compact || !!diff),
+  );
+  const systemFieldsOpen = systemFieldsExpanded ?? uncontrolledSystemFields;
   const {
     isBreach,
     submittedFields,
@@ -327,33 +339,32 @@ export const StorySceneSheet = ({
   );
   const activeField = fields.find(({ name }) => name === selectedField);
   const amountTraceId = useId();
-  const [tracedField, setTracedField] = useState<string>();
-  const traceTrigger = useRef<HTMLButtonElement>(null);
+  const receipt = useRef<HTMLElement>(null);
   const traceField =
     onSelectTraceField &&
     !engineering &&
-    selectedField === tracedField &&
+    selectedField === amountView?.field &&
     activeField?.isMoney
       ? activeField
       : undefined;
-  if (tracedField !== undefined && !traceField) setTracedField(undefined);
   const closeAmountTrace = () => {
-    traceTrigger.current?.focus();
-    setTracedField(undefined);
+    receipt.current
+      ?.querySelector<HTMLElement>(`[aria-controls="${amountTraceId}"]`)
+      ?.focus({ preventScroll: true });
+    onAmountViewChange?.();
   };
   const amountTrace: AmountTraceControls | undefined =
     onSelectTraceField && !engineering
       ? {
           id: amountTraceId,
           field: traceField?.name,
-          toggle: (name, trigger) => {
-            if (tracedField === name) {
+          toggle: (name) => {
+            if (traceField?.name === name) {
               closeAmountTrace();
               return;
             }
-            traceTrigger.current = trigger;
             onSelectTraceField(name);
-            setTracedField(name);
+            onAmountViewChange?.({ field: name, position: 0, full: false });
           },
         }
       : undefined;
@@ -530,6 +541,7 @@ export const StorySceneSheet = ({
         <article
           aria-label="业务单据"
           data-story-receipt-key={storyProjectionStepKey(scene)}
+          ref={receipt}
         >
           <header className="grid gap-2 border-b border-dashed border-border px-3.5 py-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -666,7 +678,7 @@ export const StorySceneSheet = ({
               )}
             </div>
           )}
-          {traceField && (
+          {traceField && amountView && onAmountViewChange && (
             <StoryAmountTrace
               key={traceField.name}
               id={amountTraceId}
@@ -674,16 +686,9 @@ export const StorySceneSheet = ({
               date={timing.rawIso ? timing.displayDate : undefined}
               onClose={closeAmountTrace}
               onTraceHop={onTraceHop}
-              sourceAction={
-                traceSourceAction &&
-                ((hop) => {
-                  const openSource = traceSourceAction(hop);
-                  if (!openSource) return;
-                  return () => {
-                    if (openSource()) setTracedField(undefined);
-                  };
-                })
-              }
+              view={amountView}
+              onViewChange={onAmountViewChange}
+              sourceAction={traceSourceAction}
               onQuestion={
                 onTraceQuestion &&
                 ((hop) => onTraceQuestion(traceField.name, hop))
@@ -709,9 +714,10 @@ export const StorySceneSheet = ({
           )}
           {otherSystemFields.length > 0 && (
             <Collapsible
-              open={systemFieldsExpanded}
-              defaultOpen={!compact || !!diff}
-              onOpenChange={onSystemFieldsExpandedChange}
+              open={systemFieldsOpen}
+              onOpenChange={
+                onSystemFieldsExpandedChange ?? setUncontrolledSystemFields
+              }
               className="border-t border-dashed border-border px-3.5 py-2"
             >
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -720,10 +726,10 @@ export const StorySceneSheet = ({
                 </h5>
                 <CollapsibleTrigger asChild>
                   <Button size="xs" variant="ghost">
-                    {systemFieldsExpanded === undefined
-                      ? '核对'
-                      : systemFieldsExpanded
-                        ? '收起'
+                    {systemFieldsOpen
+                      ? '收起'
+                      : systemFieldsExpanded === undefined
+                        ? '核对'
                         : '展开核对'}
                   </Button>
                 </CollapsibleTrigger>

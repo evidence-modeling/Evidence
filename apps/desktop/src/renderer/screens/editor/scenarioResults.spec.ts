@@ -135,6 +135,7 @@ it('reports a matched occurrence regression, not another same-amount occurrence 
   )!;
   const a = {
     ...flow.steps[0]!,
+    entityId: item.entityId,
     ref: 'right#receipt',
     storyId: 'receipt-template',
     stepId: 'receipt',
