@@ -1,9 +1,5 @@
 import { RULE_REJECTION_CONTRACT } from './ruleRejection.js';
-import {
-  CAPABILITY_REJECTION_STATUSES,
-  isVocabularyId,
-  vocabularyIds,
-} from '@evidence/schema';
+import { CAPABILITY_REJECTION_STATUSES } from '@evidence/schema';
 
 export const PROBLEM_MEDIA_TYPE = 'application/problem+json';
 
@@ -102,7 +98,9 @@ export const DYNAMIC_PROBLEM_CONTRACTS = Object.fromEntries(
   problemEntries.filter(([, contract]) => 'allowedStatuses' in contract),
 ) as Pick<Contracts, DynamicProblemCode>;
 
-export const problemCodes = vocabularyIds(PROBLEM_CONTRACTS);
+export const problemCodes = Object.keys(
+  PROBLEM_CONTRACTS,
+) as readonly ProblemCode[];
 export const problemCategories = Object.fromEntries(
   problemEntries.map(([code, { category }]) => [code, category]),
 ) as { readonly [C in ProblemCode]: Contracts[C]['category'] };
@@ -122,7 +120,7 @@ export type OwnershipRejectionStatus = ProblemStatus<
 >;
 
 export function isProblemCode(value: unknown): value is ProblemCode {
-  return isVocabularyId(PROBLEM_CONTRACTS, value);
+  return typeof value === 'string' && Object.hasOwn(PROBLEM_CONTRACTS, value);
 }
 
 export function isProblemHttpStatus(value: number): value is ProblemHttpStatus {
