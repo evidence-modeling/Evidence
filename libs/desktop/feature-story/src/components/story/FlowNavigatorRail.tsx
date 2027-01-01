@@ -232,9 +232,20 @@ export function FlowNavigatorRail({
   const supportCount = supportingDomains.length + visibleServices.length;
   const hasFlows = !!(
     navigation.count ||
-    supportCount ||
-    (filtered && searchIndex.length)
+    (filtered &&
+      (navigation.byId.size ||
+        stories.length ||
+        composedFlows.length ||
+        structuralFlows.some((trace) => !trace.composed) ||
+        searchIndex.some(
+          ({ destination }) =>
+            destination.kind !== 'support' &&
+            (destination.kind !== 'domain' || destination.storyId),
+        )))
   );
+  const canToggleAll =
+    !showingResults &&
+    !!(navigation.count || supportCount || onSelectTriageItem || discussions);
   const followSelection =
     !!currentSource ||
     !location ||
@@ -408,23 +419,24 @@ export function FlowNavigatorRail({
               清除筛选
             </Button>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={
-              disclosure?.expanded === false ? '展开全部' : '折叠全部'
-            }
-            title={disclosure?.expanded === false ? '展开全部' : '折叠全部'}
-            disabled={showingResults}
-            onClick={toggleAll}
-          >
-            {disclosure?.expanded === false ? (
-              <ChevronsDown size={14} aria-hidden="true" />
-            ) : (
-              <ChevronsUp size={14} aria-hidden="true" />
-            )}
-          </Button>
+          {canToggleAll && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={
+                disclosure?.expanded === false ? '展开全部' : '折叠全部'
+              }
+              title={disclosure?.expanded === false ? '展开全部' : '折叠全部'}
+              onClick={toggleAll}
+            >
+              {disclosure?.expanded === false ? (
+                <ChevronsDown size={14} aria-hidden="true" />
+              ) : (
+                <ChevronsUp size={14} aria-hidden="true" />
+              )}
+            </Button>
+          )}
           {closeOverlay}
         </div>
       </div>
@@ -595,7 +607,7 @@ export function FlowNavigatorRail({
               filtered={filtered}
             />
           </FlowNavigatorGroup>
-          {!navigation.count && !supportCount && (
+          {!showingResults && !navigation.count && !supportCount && (
             <Empty>
               <EmptyTitle role="status">
                 {hasFlows ? '没有匹配的故事' : '暂无故事'}

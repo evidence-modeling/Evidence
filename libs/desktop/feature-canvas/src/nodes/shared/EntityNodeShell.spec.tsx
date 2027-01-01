@@ -84,7 +84,7 @@ it('composes primary selection, Flow decoration, separate badge controls and con
   expect(onSelectFork).toHaveBeenCalledExactlyOnceWith(fork);
   expect(onSelect).not.toHaveBeenCalled();
   fireEvent.keyDown(card, { key: 'Enter', altKey: true });
-  expect(onSelectFlowStep).toHaveBeenLastCalledWith(1);
+  expect(onSelectFlowStep).toHaveBeenCalledExactlyOnceWith(2);
   expect(onSelect).toHaveBeenLastCalledWith(id, false);
   fireEvent.contextMenu(card);
   fireEvent.click(await screen.findByRole('menuitem', { name: '选择对象' }));

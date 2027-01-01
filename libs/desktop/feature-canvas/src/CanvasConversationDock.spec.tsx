@@ -50,7 +50,7 @@ describe('CanvasConversationDock', () => {
     expect(onClear).toHaveBeenCalledOnce();
 
     rerender(renderDock(false, false));
-    expect(clear).toBeDisabled();
+    expect(controls.queryByRole('button', { name: '清空会话' })).toBeNull();
     await vi.waitFor(() => expect(dock).toHaveFocus());
   });
 

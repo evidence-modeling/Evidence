@@ -275,7 +275,7 @@ describe('FlowNavigatorRail', () => {
     fireEvent.change(search, { target: { value: '办理重试' } });
     expect(screen.queryByRole('treeitem')).toBeNull();
     expect(screen.getByRole('button', { name: /办理重试/ })).toBeVisible();
-    expect(screen.getByRole('button', { name: '折叠全部' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '折叠全部' })).toBeNull();
     showFilters();
     chooseOption(screen.getByRole('combobox', { name: '故事范围' }), '违约');
     fireEvent.keyDown(search, { key: 'Enter' });
@@ -1211,6 +1211,7 @@ describe('FlowNavigatorRail', () => {
     expect(onDiscuss).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'q' }),
     );
+    expect(inbox.queryByLabelText('讨论状态')).toBeNull();
     fireEvent.click(decisions);
     expect(inbox.getByText('暂无待确认项')).toBeVisible();
     rerender(rail(false));
@@ -1221,6 +1222,104 @@ describe('FlowNavigatorRail', () => {
     expect(inbox.getByText('何时交付？')).toBeVisible();
     fireEvent.click(inbox.getByRole('button', { name: '完整清单' }));
     expect(onList).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an empty inbox actionable without offering empty discussion filters', () => {
+    const onAskStep = vi.fn();
+    const story = issuanceFacts(createDesktopStoryFixture())[0]!;
+    render(
+      <FlowNavigatorRail
+        stories={[story]}
+        selectedStoryId={story.id}
+        onSelectFlow={vi.fn()}
+        onPreviewStep={vi.fn()}
+        onSelectTriageItem={vi.fn()}
+        onAskStep={onAskStep}
+        discussions={{
+          pending: [],
+          later: [],
+          answered: [],
+          onDiscuss: vi.fn(),
+          onLater: vi.fn(),
+          onLocate: vi.fn(),
+        }}
+      />,
+    );
+    const inbox = within(screen.getByRole('region', { name: '收件箱' }));
+    fireEvent.click(inbox.getByRole('button', { name: '待讨论 0' }));
+    expect(inbox.getByText('暂无待讨论问题')).toBeVisible();
+    expect(inbox.queryByLabelText('讨论状态')).toBeNull();
+    fireEvent.click(inbox.getByRole('button', { name: '待确认 0' }));
+    fireEvent.click(
+      inbox.getByRole('button', { name: '向 AI 提出本步骤疑问' }),
+    );
+    expect(onAskStep).toHaveBeenCalledOnce();
+  });
+
+  it('distinguishes a range with no matches from a project without stories while the index loads', () => {
+    render(
+      <FlowNavigatorRail
+        engineering
+        detailsLoading
+        stories={[issuanceFacts(createDesktopStoryFixture())[0]!]}
+        selectedStoryId={null}
+        onSelectFlow={vi.fn()}
+        onPreviewStep={vi.fn()}
+      />,
+    );
+    showFilters();
+    chooseOption(screen.getByRole('combobox', { name: '故事范围' }), '违约');
+    expect(screen.getByRole('status')).toHaveTextContent('没有匹配的故事');
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: '付款' },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '正在更新字段与路由索引',
+    );
+    expect(screen.queryByText(/暂无故事|没有匹配的故事/)).toBeNull();
+  });
+
+  it('keeps deferred questions reachable at zero pending and returns to the live list when one resumes', () => {
+    const question = {
+      id: 'deadline',
+      fingerprint: 'delivery',
+      title: '交付期限',
+      question: '何时交付？',
+      answers: [],
+      entityLabel: '交付请求',
+    };
+    const onLater = vi.fn();
+    const rail = (deferred: boolean) => (
+      <FlowNavigatorRail
+        stories={[]}
+        selectedStoryId={null}
+        onSelectFlow={vi.fn()}
+        onPreviewStep={vi.fn()}
+        discussions={{
+          pending: deferred ? [] : [question],
+          later: deferred ? [question] : [],
+          answered: [],
+          onDiscuss: vi.fn(),
+          onLater,
+          onLocate: vi.fn(),
+        }}
+      />
+    );
+    const { rerender } = render(rail(false));
+    const heading = screen.getByRole('button', { name: '待讨论 1' });
+    fireEvent.click(heading);
+    fireEvent.click(screen.getByRole('button', { name: /^稍后讨论 交付期限/ }));
+    expect(onLater).toHaveBeenCalledWith(question);
+    rerender(rail(true));
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleName('待讨论 0');
+    fireEvent.click(screen.getByText('稍后讨论 1'));
+    expect(screen.getByRole('button', { name: /^继续回答/ })).toBeVisible();
+    rerender(rail(false));
+    expect(
+      screen.getByRole('button', { name: /^回答 交付期限/ }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('讨论状态')).toBeNull();
   });
 
   it('has an empty state without stories', () => {

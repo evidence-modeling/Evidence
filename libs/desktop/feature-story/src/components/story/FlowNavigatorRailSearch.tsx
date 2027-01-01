@@ -178,7 +178,7 @@ export function useFlowNavigatorSearch({
   };
   const searchResults: SearchResults = {
     resultsId,
-    updating: !!detailsLoading && !!query.trim(),
+    updating: !!detailsLoading && showingResults,
     resultGroups,
     resultIndexes,
     activeResult,
@@ -358,9 +358,9 @@ export function FlowNavigatorSearchResults({
           })}
         </section>
       ))}
-      {!resultGroups.size && (
+      {!updating && !resultGroups.size && (
         <Empty>
-          <EmptyTitle role={updating ? undefined : 'status'}>
+          <EmptyTitle role="status">
             {hasFlows ? '没有匹配的故事' : '暂无故事'}
           </EmptyTitle>
         </Empty>

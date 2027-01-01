@@ -82,6 +82,10 @@ export const EditorCanvasStage = ({
   const { changeScope, scope, focusRequest, zoomCommand, foldContext } =
     navigation;
   const { dispatchIntent, modelActionsBlocked } = modeling;
+  const canvasIntent =
+    modelActionsBlocked || modeling.ai?.aiConfigured === false
+      ? undefined
+      : dispatchIntent;
   const storySummaries = useMemo(() => {
     const summaries = new Map<number, readonly DocumentCardField[]>();
     const summarize = (scene: StoryScene, sequence: number) => {
@@ -278,7 +282,7 @@ export const EditorCanvasStage = ({
           role="status"
           className="pointer-events-none absolute inset-x-3 top-24 z-20 text-center text-xs text-muted-foreground"
         >
-          当前暂无可绘制的对象，可从建模入口添加对象。
+          暂无可绘制的对象。
         </p>
       ) : null}
       <div className="relative min-h-0 flex-1">
@@ -294,7 +298,7 @@ export const EditorCanvasStage = ({
           onRevealCollapsedNode={navigation.revealCollapsedNode}
           overviewActions={navigation.overviewActions}
           onQuickMutate={quickMutate}
-          onDispatchIntent={modelActionsBlocked ? undefined : dispatchIntent}
+          onDispatchIntent={canvasIntent}
           document={state.document}
           viewMode="simplified"
           suspendFlowShortcuts
@@ -370,11 +374,7 @@ export const EditorCanvasStage = ({
                 selection={state.selection}
                 engineeringLens={engineering}
                 onQuickMutate={quickMutate}
-                onDispatchIntent={
-                  modelActionsBlocked || modeling.ai?.aiConfigured === false
-                    ? undefined
-                    : dispatchIntent
-                }
+                onDispatchIntent={canvasIntent}
                 onViewConcept={onViewConcept}
                 storyAction={storyLocationAction}
               />
@@ -388,14 +388,16 @@ export const EditorCanvasStage = ({
                   查看当前步联调
                 </Button>
               )}
-              <FloatingCanvasDock
-                controls={controls}
-                onClearWhatIf={
-                  !readingSource && playback.story.activeEvaluation
-                    ? playback.story.resetSceneTrial
-                    : undefined
-                }
-              />
+              {state.canvas.layoutError === null && (
+                <FloatingCanvasDock
+                  controls={controls}
+                  onClearWhatIf={
+                    !readingSource && playback.story.activeEvaluation
+                      ? playback.story.resetSceneTrial
+                      : undefined
+                  }
+                />
+              )}
             </div>
           )}
           diagnostics={diagnosticsAvailable ? diagnostics : undefined}

@@ -189,6 +189,10 @@ it('coordinates simulation controls, local CEL results and parent return', () =>
     playback,
   };
   render(<FlowActiveBanner {...props} />);
+  expect(
+    screen.queryByRole('button', { name: /切换业务流|后退|前进/ }),
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: '先前查阅的步骤' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '返回《主流程》' }));
   fireEvent.click(screen.getByRole('button', { name: '重新跟随' }));
   expect(playback.onSelectFork).toHaveBeenCalledWith(parent);

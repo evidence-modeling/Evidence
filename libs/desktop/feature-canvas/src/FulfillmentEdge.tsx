@@ -598,22 +598,16 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       >
         <ContextMenuGroup>
           <ContextMenuItem onSelect={select}>选择关系</ContextMenuItem>
-          {viewMode !== 'simplified' &&
-            data.canSetCardinality &&
+          {editableCardinality &&
             (['source', 'target'] as const).map((end) => (
-              <ContextMenuItem
-                key={end}
-                disabled={!quick}
-                onSelect={() => cycle(end)}
-              >
+              <ContextMenuItem key={end} onSelect={() => cycle(end)}>
                 {end === 'source' ? '切换起点基数' : '切换终点基数'}
               </ContextMenuItem>
             ))}
-          {viewMode !== 'simplified' && data.canRoleify && (
+          {viewMode !== 'simplified' && data.canRoleify && onDispatchIntent && (
             <ContextMenuItem
-              disabled={!onDispatchIntent}
               onSelect={() =>
-                void onDispatchIntent?.({
+                void onDispatchIntent({
                   focus: { kind: 'relationship', edgeId: modelEdge.id },
                   prompt: roleificationIntent.prompt,
                 })
@@ -623,19 +617,20 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
             </ContextMenuItem>
           )}
         </ContextMenuGroup>
-        <ContextMenuGroup className="mt-1 border-t border-border pt-1">
-          <ContextMenuItem
-            disabled={!quick}
-            onSelect={() =>
-              quick?.deleteSelection({
-                kind: 'relationship',
-                edgeId: modelEdge.id,
-              })
-            }
-          >
-            删除关系
-          </ContextMenuItem>
-        </ContextMenuGroup>
+        {quick && (
+          <ContextMenuGroup className="mt-1 border-t border-border pt-1">
+            <ContextMenuItem
+              onSelect={() =>
+                quick.deleteSelection({
+                  kind: 'relationship',
+                  edgeId: modelEdge.id,
+                })
+              }
+            >
+              删除关系
+            </ContextMenuItem>
+          </ContextMenuGroup>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

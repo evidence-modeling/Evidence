@@ -136,7 +136,7 @@ export function CompanionGraphPane({
                 </span>
               )}
               <div className="ms-auto flex flex-wrap items-center gap-1">
-                {changeLabel && (
+                {changeLabel && onLocateChanges && (
                   <Button
                     size="xs"
                     variant="ghost"

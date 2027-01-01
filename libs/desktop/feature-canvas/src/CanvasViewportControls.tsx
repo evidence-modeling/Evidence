@@ -111,6 +111,8 @@ export function CanvasViewportOverview({
   overviewToolbarRef,
   getViewport,
 }: CanvasViewportOverviewProps) {
+  const { collapseAll, expandAll, focusContract, returnToOverview } =
+    overviewActions ?? {};
   return (
     <div className="pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-wrap items-start justify-between gap-2">
       <CanvasScopeLegendPill
@@ -120,7 +122,7 @@ export function CanvasViewportOverview({
         onScopeChange={onScopeChange}
         viewMode={viewMode}
       />
-      {overviewActions && (
+      {(collapseAll || expandAll || focusContract || returnToOverview) && (
         <div
           ref={overviewToolbarRef}
           role="group"
@@ -128,39 +130,37 @@ export function CanvasViewportOverview({
           data-canvas-control=""
           className="pointer-events-auto flex max-w-full flex-wrap gap-0.5 rounded-xl border border-border bg-surface/95 p-0.5 shadow-sm"
         >
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            disabled={!overviewActions.collapseAll}
-            onClick={overviewActions.collapseAll}
-          >
-            全部收起
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            disabled={!overviewActions.expandAll}
-            onClick={overviewActions.expandAll}
-          >
-            全部展开
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            disabled={!overviewActions.focusContract}
-            onClick={() => overviewActions.focusContract?.(getViewport())}
-          >
-            聚焦当前合同
-          </Button>
-          {overviewActions.returnToOverview && (
+          {collapseAll && (
             <Button
               type="button"
               size="xs"
               variant="ghost"
-              onClick={overviewActions.returnToOverview}
+              onClick={collapseAll}
+            >
+              全部收起
+            </Button>
+          )}
+          {expandAll && (
+            <Button type="button" size="xs" variant="ghost" onClick={expandAll}>
+              全部展开
+            </Button>
+          )}
+          {focusContract && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => focusContract(getViewport())}
+            >
+              聚焦当前合同
+            </Button>
+          )}
+          {returnToOverview && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={returnToOverview}
             >
               返回
             </Button>

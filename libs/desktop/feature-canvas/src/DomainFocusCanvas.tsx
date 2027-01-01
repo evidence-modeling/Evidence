@@ -90,24 +90,29 @@ export function DomainFocusCanvas({
                     </Badge>
                   )}
                 </span>
-                <span className="mt-2 flex flex-wrap gap-1">
-                  {writes.map((route) => (
-                    <Badge key={route.id} variant="info">
-                      {route.method}
-                      {` · ${route.activatedByStories.length} 个故事`}
-                    </Badge>
-                  ))}
-                  {!writes.length && (
-                    <Badge variant="outline">暂无故事启用写入</Badge>
-                  )}
-                  {rules.map((rule) => (
-                    <Badge key={rule.id} variant="outline">
-                      {rule.label}
-                    </Badge>
-                  ))}
-                </span>
-                {engineering ? (
-                  (entity.access?.map((grant, index) => (
+                {(writes.length > 0 || rules.length > 0) && (
+                  <span className="mt-2 flex flex-wrap gap-1">
+                    {writes.map((route) => (
+                      <Badge key={route.id} variant="info">
+                        {route.method}
+                        {` · ${route.activatedByStories.length} 个故事`}
+                      </Badge>
+                    ))}
+                    {rules.map((rule) => (
+                      <Badge key={rule.id} variant="outline">
+                        {rule.label}
+                      </Badge>
+                    ))}
+                  </span>
+                )}
+                {!entity.access?.length ? (
+                  engineering && (
+                    <span className="mt-2 block text-xs text-muted-foreground">
+                      未声明操作授权
+                    </span>
+                  )
+                ) : engineering ? (
+                  entity.access.map((grant, index) => (
                     <span
                       key={index}
                       className="mt-2 block wrap-anywhere text-xs text-muted-foreground"
@@ -123,16 +128,12 @@ export function DomainFocusCanvas({
                         <code className="block">{grant.condition}</code>
                       )}
                     </span>
-                  )) ?? (
-                    <span className="mt-2 block text-xs text-muted-foreground">
-                      未声明操作授权
-                    </span>
                   ))
                 ) : (
                   <span className="mt-2 block text-xs text-muted-foreground">
                     {[
                       ...new Set(
-                        entity.access?.flatMap((grant) =>
+                        entity.access.flatMap((grant) =>
                           'roleRefs' in grant
                             ? grant.roleRefs.map(
                                 (id) =>

@@ -268,6 +268,7 @@ const CanvasSurface = ({
     traceHop &&
     (projection?.hiddenOwners.get(traceHop.entityId) ?? sourceHop?.entityId);
   const canvasVisible = visible && !domainFocus;
+  const drawable = layout.nodes.length > 0 || layout.contextGroups.length > 0;
   const cameraMode = playback?.cameraMode ?? 'auto';
   const viewport = useReactFlow<CanvasFlowNode, CanvasFlowEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -471,7 +472,7 @@ const CanvasSurface = ({
               diagnostics={diagnostics}
               onOpenIssues={onOpenIssues}
             />
-            {controls.minimapOpen && <CanvasViewportRadar />}
+            {drawable && controls.minimapOpen && <CanvasViewportRadar />}
           </ReactFlow>
         </CanvasInteractionProvider>
       </div>
@@ -492,9 +493,9 @@ const CanvasSurface = ({
         </div>
       )}
 
-      {!domainFocus && (
+      {!domainFocus && (drawable || scopeGroups.length > 0) && (
         <CanvasViewportOverview
-          compact={viewportWidth < 680}
+          compact={companionFlowControls || viewportWidth < 680}
           scopeGroups={scopeGroups}
           selectedScope={scope?.contextId ?? selectedScope}
           onScopeChange={onScopeChange}
@@ -504,7 +505,7 @@ const CanvasSurface = ({
           getViewport={viewport.getViewport}
         />
       )}
-      {!domainFocus && hud && (
+      {!domainFocus && hud && (drawable || selection.kind !== 'none') && (
         <CanvasViewportHud
           {...controls}
           hud={hud}

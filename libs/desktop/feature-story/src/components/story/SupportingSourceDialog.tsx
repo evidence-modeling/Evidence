@@ -25,7 +25,11 @@ export function SupportingSourceDialog({
       open={!target}
       busy={false}
       title={title}
-      description="支撑域 · 凭证来源 · 只读"
+      description={
+        credential.targets.some(({ candidate }) => candidate)
+          ? '模型只关联了凭证。请选择要核对的故事和候选字段。'
+          : '凭证来源'
+      }
       onClose={onClose}
       onExited={() => {
         if (!target) return;
@@ -44,10 +48,9 @@ export function SupportingSourceDialog({
       }}
     >
       <div className="min-h-0 space-y-2 overflow-y-auto text-xs">
-        {changed && <p role="status">来源字段已变化，请重新选择。</p>}
-        {credential.targets.some(({ candidate }) => candidate) && (
-          <p className="text-muted-foreground">
-            模型只关联了凭证。请从故事中已有的候选字段选择核对位置。
+        {changed && (
+          <p role="status">
+            来源字段已变化。{credential.targets.length > 0 && '请重新选择。'}
           </p>
         )}
         {credential.targets.length ? (

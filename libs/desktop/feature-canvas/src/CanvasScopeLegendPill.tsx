@@ -76,7 +76,7 @@ export function CanvasScopeLegendPill({
         standard ? 'border-dev-border' : 'border-border',
       )}
     >
-      {onScopeChange && (
+      {onScopeChange && contextGroups.length > 0 && (
         <>
           <label
             htmlFor={id}
@@ -270,7 +270,6 @@ const BusinessLegendEntries = ({ standard }: { standard: boolean }) => (
           </span>
         ))}
       </div>
-      <p>悬停连线可查看关系名称或已收起的关联对象</p>
     </div>
   </>
 );

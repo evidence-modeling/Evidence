@@ -1,11 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import type { BusinessQuestion } from '@evidence/model-core';
-import {
-  ArrowUpRight,
-  CheckCircle2,
-  ChevronRight,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Sparkles } from 'lucide-react';
 import {
   Button,
   DisclosureContent,
@@ -41,7 +36,9 @@ function InboxHeading({
   count,
   contentId,
   panel,
+  triggerRef,
 }: {
+  triggerRef?: React.Ref<HTMLButtonElement>;
   title: '待确认' | '待讨论';
   count: number;
   contentId: string;
@@ -50,6 +47,7 @@ function InboxHeading({
   return (
     <h4>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={`${title} ${count}`}
         aria-expanded={panel.open}
@@ -149,10 +147,14 @@ function TriageItems({
     ? rows.findIndex((item) => keyOf(item) === keyOf(recommendedItem))
     : -1;
   if (recommendedIndex > 0) rows.unshift(...rows.splice(recommendedIndex, 1));
-  const visibleCount = items.filter(
-    ({ kind }) => filter === 'all' || kind === filter,
-  ).length;
-  const hasMore = rows.length > 4;
+  let visibleCount = 0;
+  let mixed = false;
+  for (const item of items) {
+    if (filter === 'all' || item.kind === filter) visibleCount++;
+    if (item.kind !== items[0]?.kind) mixed = true;
+  }
+  const showFilters = mixed || filter !== 'all';
+  const hasMore = visibleCount > 4;
   const clear = items.length === 0;
   const showEmpty = clear && rows.length === 0;
 
@@ -224,21 +226,23 @@ function TriageItems({
 
   return (
     <>
-      {controls && !clear && (
+      {controls && !clear && (showFilters || controls.onNext) && (
         <div className="flex flex-wrap items-center gap-1 py-1">
-          <ToggleGroup
-            type="single"
-            aria-label="审阅筛选"
-            value={filter}
-            className="pointer-coarse:max-w-full pointer-coarse:flex-wrap *:touch-target"
-            onValueChange={(value) => {
-              if (value) controls.onFilter(value as TriageFilter);
-            }}
-          >
-            <ToggleGroupItem value="all">全部</ToggleGroupItem>
-            <ToggleGroupItem value="assumption">待核实</ToggleGroupItem>
-            <ToggleGroupItem value="dispute">争议</ToggleGroupItem>
-          </ToggleGroup>
+          {showFilters && (
+            <ToggleGroup
+              type="single"
+              aria-label="审阅筛选"
+              value={filter}
+              className="pointer-coarse:max-w-full pointer-coarse:flex-wrap *:touch-target"
+              onValueChange={(value) => {
+                if (value) controls.onFilter(value as TriageFilter);
+              }}
+            >
+              <ToggleGroupItem value="all">全部</ToggleGroupItem>
+              <ToggleGroupItem value="assumption">待核实</ToggleGroupItem>
+              <ToggleGroupItem value="dispute">争议</ToggleGroupItem>
+            </ToggleGroup>
+          )}
           {controls.onNext && (
             <Button size="xs" variant="ghost" onClick={controls.onNext}>
               下一项
@@ -248,7 +252,7 @@ function TriageItems({
       )}
       {controls && !clear && !visibleCount && (
         <p role="status" className="px-1 text-xs text-muted-foreground">
-          当前类别暂无待办，另有 {items.length} 项
+          此类别暂无待确认项
           <Button
             size="xs"
             variant="ghost"
@@ -259,7 +263,9 @@ function TriageItems({
           </Button>
         </p>
       )}
-      <ul>{(hasMore ? rows.slice(0, 3) : rows).map(renderRow)}</ul>
+      {rows.length > 0 && (
+        <ul>{(hasMore ? rows.slice(0, 3) : rows).map(renderRow)}</ul>
+      )}
       {hasMore && (
         <>
           <DisclosureContent id={moreId} open={more}>
@@ -273,16 +279,12 @@ function TriageItems({
             aria-controls={moreId}
             onClick={() => panel.change(true, !more)}
           >
-            {more ? '收起' : `展开其余 ${Math.max(0, visibleCount - 3)} 项`}
+            {more ? '收起' : `展开其余 ${visibleCount - 3} 项`}
           </Button>
         </>
       )}
-      <DisclosureContent open={showEmpty}>
-        <p
-          role="status"
-          className="flex min-h-8 items-center gap-1.5 px-1 text-xs text-success"
-        >
-          <CheckCircle2 aria-hidden="true" className="size-3.5" />
+      <DisclosureContent open={showEmpty} unmount>
+        <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
           暂无待确认项
         </p>
         {(onAskStep || controls?.onDiscuss) && (
@@ -292,12 +294,12 @@ function TriageItems({
             className="mb-1 px-1 text-primary"
             onClick={onAskStep ?? controls?.onDiscuss}
           >
-            <Sparkles size={14} aria-hidden="true" data-icon="inline-start" />向
-            AI 提出本步骤疑问
+            <Sparkles size={14} aria-hidden="true" data-icon="inline-start" />
+            {onAskStep ? '向 AI 提出本步骤疑问' : '向 AI 提问'}
           </Button>
         )}
       </DisclosureContent>
-      {controls && !clear && (
+      {!clear && (controls?.onDiscuss || controls?.onConfigureAi) && (
         <div className="flex flex-wrap gap-1">
           {controls.onDiscuss && (
             <Button size="xs" variant="ghost" onClick={controls.onDiscuss}>
@@ -339,6 +341,7 @@ export function BusinessAnswerChoices({
   blocked?: boolean;
   onChoose: (item: Question, answerId: string) => void;
 }) {
+  if (!item.answers.length) return null;
   return (
     <div
       role="group"
@@ -388,8 +391,13 @@ export function DiscussionInboxSection({
 }) {
   const contentId = useId();
   const moreId = useId();
-  const pendingButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLButtonElement>(null);
   const [tab, setTab] = useState<'pending' | 'later' | 'answered'>('pending');
+  if (
+    (tab === 'later' && !later.length) ||
+    (tab === 'answered' && !answered.length)
+  )
+    setTab('pending');
   const panel = useInboxDisclosure(disclosure);
   const { open, more } = panel;
   const recommendedIndex =
@@ -411,6 +419,14 @@ export function DiscussionInboxSection({
       item.contextLabel,
       step && `${step.storyTitle} · 第 ${step.sequence} 步`,
       item.entityLabel,
+      item.unavailable
+        ? '原对象已不存在'
+        : tab === 'answered' &&
+            item.kind !== 'clue' &&
+            !item.source &&
+            !item.historical
+          ? '异常仍待处理'
+          : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -434,17 +450,11 @@ export function DiscussionInboxSection({
         >
           {item.question}
         </p>
-        <p className="mt-0.5 text-[11px] text-muted-foreground wrap-anywhere">
-          {location}
-          {item.unavailable
-            ? ' · 原对象已不存在'
-            : tab === 'answered' &&
-                item.kind !== 'clue' &&
-                !item.source &&
-                !item.historical
-              ? ' · 异常仍待处理'
-              : null}
-        </p>
+        {location && (
+          <p className="mt-0.5 text-[11px] text-muted-foreground wrap-anywhere">
+            {location}
+          </p>
+        )}
         {showAnswers && (
           <div className="mt-1">
             <BusinessAnswerChoices
@@ -474,29 +484,28 @@ export function DiscussionInboxSection({
               aria-label={`稍后讨论 ${item.title} · ${item.entityLabel}`}
               disabled={blocked}
               onClick={() => {
-                pendingButton.current?.focus();
+                heading.current?.focus();
                 onLater(item);
               }}
             >
               稍后讨论
             </Button>
           )}
-          <Button
-            hidden={
-              item.target?.kind === 'project' ||
-              item.unavailable ||
-              item.historical
-            }
-            size="xs"
-            variant="ghost"
-            className="touch-target"
-            aria-label={`定位 ${item.title} · ${item.entityLabel}`}
-            disabled={blocked}
-            onClick={() => onLocate(item)}
-          >
-            <ArrowUpRight aria-hidden="true" data-icon="inline-start" />
-            定位
-          </Button>
+          {item.target?.kind !== 'project' &&
+            !item.unavailable &&
+            !item.historical && (
+              <Button
+                size="xs"
+                variant="ghost"
+                className="touch-target"
+                aria-label={`定位 ${item.title} · ${item.entityLabel}`}
+                disabled={blocked}
+                onClick={() => onLocate(item)}
+              >
+                <ArrowUpRight aria-hidden="true" data-icon="inline-start" />
+                定位
+              </Button>
+            )}
         </div>
       </li>
     );
@@ -505,50 +514,49 @@ export function DiscussionInboxSection({
     <section aria-label="待讨论">
       <InboxHeading
         title="待讨论"
+        triggerRef={heading}
         count={pending.length}
         contentId={contentId}
         panel={panel}
       />
       <DisclosureContent id={contentId} open={open} unmount className="px-1">
-        <ToggleGroup
-          type="single"
-          aria-label="讨论状态"
-          value={tab}
-          className="my-1 flex w-full flex-wrap justify-start *:touch-target *:grow *:px-1"
-          onValueChange={(value) => {
-            if (
-              value !== 'pending' &&
-              value !== 'later' &&
-              value !== 'answered'
-            )
-              return;
-            setTab(value);
-            panel.change(true, false);
-          }}
-        >
-          <ToggleGroupItem ref={pendingButton} value="pending">
-            待讨论 {pending.length}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="later">
-            稍后讨论 {later.length}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="answered">
-            已回答 {answered.length}
-          </ToggleGroupItem>
-        </ToggleGroup>
+        {(later.length > 0 || answered.length > 0) && (
+          <ToggleGroup
+            type="single"
+            aria-label="讨论状态"
+            value={tab}
+            className="my-1 flex w-full flex-wrap justify-start *:touch-target *:grow *:px-1"
+            onValueChange={(value) => {
+              if (
+                value !== 'pending' &&
+                value !== 'later' &&
+                value !== 'answered'
+              )
+                return;
+              setTab(value);
+              panel.change(true, false);
+            }}
+          >
+            <ToggleGroupItem value="pending">待讨论</ToggleGroupItem>
+            {later.length > 0 && (
+              <ToggleGroupItem value="later">
+                稍后讨论 {later.length}
+              </ToggleGroupItem>
+            )}
+            {answered.length > 0 && (
+              <ToggleGroupItem value="answered">
+                已回答 {answered.length}
+              </ToggleGroupItem>
+            )}
+          </ToggleGroup>
+        )}
         {rows.length ? (
           <ul role="list" className="space-y-1 py-1">
             {rows.slice(0, 4).map(renderRow)}
           </ul>
         ) : (
           <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
-            {
-              {
-                pending: '暂无待讨论问题',
-                later: '暂无暂存的问题',
-                answered: '暂无已回答问题',
-              }[tab]
-            }
+            暂无待讨论问题
           </p>
         )}
         {remaining > 0 && (

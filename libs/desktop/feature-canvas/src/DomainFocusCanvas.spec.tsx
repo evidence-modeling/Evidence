@@ -23,6 +23,7 @@ it('reveals the child, owner and rules, and updates operation badges when a stor
   const view = render(<DomainFocusCanvas {...props} routes={[route]} />);
   expect(screen.getByText('至少一章')).toBeVisible();
   expect(screen.queryByText('POST')).toBeNull();
+  expect(screen.queryByText('暂无故事启用写入')).toBeNull();
   fireEvent.click(
     screen.getByRole('button', { name: /thing.chapter.*所属方/ }),
   );

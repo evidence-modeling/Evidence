@@ -98,6 +98,9 @@ export function FlowActiveBanner({
   const count = local.length;
   const parent = playback?.parent;
   const navigation = playback?.navigation;
+  const canSwitch = navigation?.flows.some(
+    ({ flowId }) => flowId !== flow.storyId,
+  );
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [query, setQuery] = useState('');
   const position =
@@ -204,49 +207,54 @@ export function FlowActiveBanner({
             : 'justify-center rounded-xl border border-border px-2 shadow-hud',
         )}
       >
-        {navigation && (
-          <nav
-            aria-label="走查历史"
-            className="flex min-w-0 items-center gap-1"
-          >
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={`后退 (${shortcutLabel(commandKeys.back[0])})`}
-              aria-keyshortcuts={ariaShortcuts(commandKeys.back)}
-              disabled={!navigation.back}
-              onClick={navigation.back}
+        {navigation &&
+          (navigation.back ||
+            navigation.forward ||
+            navigation.breadcrumbs.length > 0) && (
+            <nav
+              aria-label="走查历史"
+              className="flex min-w-0 items-center gap-1"
             >
-              ←
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={`前进 (${shortcutLabel(commandKeys.forward[0])})`}
-              aria-keyshortcuts={ariaShortcuts(commandKeys.forward)}
-              disabled={!navigation.forward}
-              onClick={navigation.forward}
-            >
-              →
-            </Button>
-            {navigation.breadcrumbs.map(
-              ({ title, viaLabel, onSelect }, index) => (
-                <span className="flex min-w-0 items-center" key={index}>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="max-w-24 truncate"
-                    title={viaLabel ?? title}
-                    onClick={onSelect}
-                  >
-                    {title}
-                  </Button>
-                  <span aria-hidden="true">›</span>
-                </span>
-              ),
-            )}
-          </nav>
-        )}
+              {navigation.back && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`后退 (${shortcutLabel(commandKeys.back[0])})`}
+                  aria-keyshortcuts={ariaShortcuts(commandKeys.back)}
+                  onClick={navigation.back}
+                >
+                  ←
+                </Button>
+              )}
+              {navigation.forward && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`前进 (${shortcutLabel(commandKeys.forward[0])})`}
+                  aria-keyshortcuts={ariaShortcuts(commandKeys.forward)}
+                  onClick={navigation.forward}
+                >
+                  →
+                </Button>
+              )}
+              {navigation.breadcrumbs.map(
+                ({ title, viaLabel, onSelect }, index) => (
+                  <span className="flex min-w-0 items-center" key={index}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="max-w-24 truncate"
+                      title={viaLabel ?? title}
+                      onClick={onSelect}
+                    >
+                      {title}
+                    </Button>
+                    <span aria-hidden="true">›</span>
+                  </span>
+                ),
+              )}
+            </nav>
+          )}
         {parent && playback && (
           <Button
             size="xs"
@@ -266,7 +274,7 @@ export function FlowActiveBanner({
         >
           <span className="sr-only">{kindLabel}</span>
         </span>
-        {navigation ? (
+        {navigation && canSwitch ? (
           <Popover
             open={switcherOpen}
             onOpenChange={(open) => {
@@ -322,7 +330,7 @@ export function FlowActiveBanner({
                             <span className="min-w-0 flex-1 truncate">
                               {title}
                             </span>
-                            {actCount !== undefined && (
+                            {!!actCount && (
                               <span className="shrink-0 tabular-nums text-muted-foreground">
                                 {actCount} 幕
                               </span>
@@ -372,12 +380,12 @@ export function FlowActiveBanner({
           >
             {inStory ? '查看全流程' : `${position}/${count}`}
           </Button>
-        ) : (
+        ) : count > 0 ? (
           <span className="shrink-0 text-muted-foreground tabular-nums">
             {position > 0 ? `${position}/${count}` : `${count} 步`}
           </span>
-        )}
-        {!inStory && (
+        ) : null}
+        {!inStory && (previous !== null || next !== null) && (
           <>
             <Button
               type="button"
@@ -449,9 +457,15 @@ export function FlowActiveBanner({
             {playback.error && (
               <>
                 <span role="alert">{playback.error}</span>
-                <Button size="xs" variant="outline" onClick={playback.onRetry}>
-                  重新读取
-                </Button>
+                {playback.onRetry && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={playback.onRetry}
+                  >
+                    重新读取
+                  </Button>
+                )}
               </>
             )}
           </>

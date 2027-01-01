@@ -168,25 +168,20 @@ export function DomainBoundaryZoomView({
             <ArrowLeft aria-hidden="true" className="size-3.5" /> 返回故事全景
             {parentTitle && ` · ${parentTitle}`}
           </Button>
-          <span className="text-xs text-muted-foreground">/ {title}</span>
-          <div className="ml-auto flex gap-1">
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={!onGoBack}
-              onClick={onGoBack}
-            >
-              上一个边界
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={!onGoForward}
-              onClick={onGoForward}
-            >
-              下一个边界
-            </Button>
-          </div>
+          {(onGoBack || onGoForward) && (
+            <div className="ml-auto flex gap-1">
+              {onGoBack && (
+                <Button size="xs" variant="ghost" onClick={onGoBack}>
+                  上一个边界
+                </Button>
+              )}
+              {onGoForward && (
+                <Button size="xs" variant="ghost" onClick={onGoForward}>
+                  下一个边界
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold">
           {title} · 聚合生命周期
@@ -196,10 +191,15 @@ export function DomainBoundaryZoomView({
             <ShieldCheck aria-hidden="true" className="size-4 text-primary" />{' '}
             弹性边界独立性契约
           </h2>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <div className="rounded border border-border bg-surface p-2">
-              <h3 className="mb-1 text-xs font-semibold">上下文依赖方向</h3>
-              {boundary.dependencies.length ? (
+          <div
+            className={cn(
+              'grid gap-2',
+              boundary.dependencies.length > 0 && 'sm:grid-cols-2',
+            )}
+          >
+            {boundary.dependencies.length > 0 && (
+              <div className="rounded border border-border bg-surface p-2">
+                <h3 className="mb-1 text-xs font-semibold">上下文依赖方向</h3>
                 <ul className="space-y-2">
                   {boundary.dependencies.map((edge) => (
                     <li key={edge.id} className="text-xs">
@@ -227,20 +227,19 @@ export function DomainBoundaryZoomView({
                           · {edge.kind}
                         </span>
                       </p>
-                      <p className="text-muted-foreground wrap-anywhere">
-                        {[...new Set([...edge.sockets, ...edge.evidence])].join(
-                          '、',
-                        )}
-                      </p>
+                      {(edge.sockets.length > 0 ||
+                        edge.evidence.length > 0) && (
+                        <p className="text-muted-foreground wrap-anywhere">
+                          {[
+                            ...new Set([...edge.sockets, ...edge.evidence]),
+                          ].join('、')}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  暂无已建模的跨域依赖。
-                </p>
-              )}
-            </div>
+              </div>
+            )}
             <div className="rounded border border-border bg-surface p-2">
               <h3 className="mb-1 text-xs font-semibold">边界隔离约束</h3>
               <p

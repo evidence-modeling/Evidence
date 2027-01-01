@@ -36,7 +36,8 @@ it.each([
     expect(card).toHaveAttribute('data-node-type', `${category}.${kind}`);
     expect(card).not.toHaveAttribute('data-pill');
     expect(card).toHaveTextContent(`<${diagramType}>`);
-    expect(card).toHaveTextContent(`${entity.name} · 0 字段`);
+    expect(card).toHaveTextContent(entity.name);
+    expect(card).not.toHaveTextContent('0 字段');
     expect(card).toHaveAttribute('title', entity.id);
     expect(card).toHaveStyle({
       width: '180px',

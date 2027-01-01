@@ -142,7 +142,7 @@ export function EntityNodeShell({
       : [];
   const storyCount = new Set(storyRefs.map(({ flowId }) => flowId)).size;
   const providers =
-    entity.category === 'role' && entity.kind === 'evidence'
+    onNavigateStory && entity.category === 'role' && entity.kind === 'evidence'
       ? [
           ...new Map(
             (entityToStories?.get(entity.id) ?? [])
@@ -425,7 +425,9 @@ export function EntityNodeShell({
           {standard && capabilities.inspectable && (
             <span className="truncate font-mono text-[10px] text-muted-foreground tabular-nums">
               {entity.name}
-              {compact ? ` · ${summary.totalAttributes} 字段` : ''}
+              {compact && summary.totalAttributes > 0
+                ? ` · ${summary.totalAttributes} 字段`
+                : ''}
             </span>
           )}
           {receiptSummary || (!compact && children)}
@@ -440,16 +442,14 @@ export function EntityNodeShell({
             summary={summary}
             routeLabel={routeLabels?.get(entity.id)}
           />
-        ) : (
+        ) : !standard && partyBadge ? (
           <div
             data-node-business-strip=""
             className="flex h-6 shrink-0 items-center px-2 text-[9px]"
           >
-            {!standard && partyBadge && (
-              <PartyBadge party={partyBadge} instanceName={data.storySigner} />
-            )}
+            <PartyBadge party={partyBadge} instanceName={data.storySigner} />
           </div>
-        ))}
+        ) : null)}
     </div>
   );
   const node = (
@@ -537,7 +537,7 @@ export function EntityNodeShell({
         </div>
       )}
 
-      {!!collapsed?.length && !outOfScope && (
+      {!!collapsed?.length && onFoldContext && !outOfScope && (
         <div
           ref={expandList.ref}
           tabIndex={expandList.tabIndex < 0 ? -1 : undefined}
@@ -547,7 +547,7 @@ export function EntityNodeShell({
           {collapsed.map(
             ({ contextId, label, requestCount, negotiationCount, kind }) => {
               const count =
-                kind === 'domain'
+                kind === 'domain' || !(negotiationCount ?? requestCount)
                   ? undefined
                   : negotiationCount === undefined
                     ? `${requestCount} 项履约`
@@ -565,7 +565,7 @@ export function EntityNodeShell({
                   aria-expanded={false}
                   onClick={(event) => {
                     event.stopPropagation();
-                    onFoldContext?.(contextId, false);
+                    onFoldContext(contextId, false);
                   }}
                 >
                   <span className="truncate">
@@ -578,20 +578,26 @@ export function EntityNodeShell({
           )}
         </div>
       )}
-      {flowOverlay?.ghostConfirmation && !outOfScope && (
-        <CanvasGraphStyledButton
-          type="button"
-          size="xs"
-          variant="outline"
-          className="nodrag nopan absolute top-full left-0 mt-1 border-dashed"
-          onClick={() => {
-            if (!explicitStoryNavigation) onSelect(entity.id, false);
-            else if (currentStep !== undefined) onSelectFlowStep(currentStep);
-          }}
-        >
-          确认凭证待补齐
-        </CanvasGraphStyledButton>
-      )}
+      {flowOverlay?.ghostConfirmation &&
+        !outOfScope &&
+        (explicitStoryNavigation && currentStep === undefined ? (
+          <span className="absolute top-full left-0 mt-1 text-xs text-muted-foreground">
+            确认凭证待补齐
+          </span>
+        ) : (
+          <CanvasGraphStyledButton
+            type="button"
+            size="xs"
+            variant="outline"
+            className="nodrag nopan absolute top-full left-0 mt-1 border-dashed"
+            onClick={() => {
+              if (!explicitStoryNavigation) onSelect(entity.id, false);
+              else if (currentStep !== undefined) onSelectFlowStep(currentStep);
+            }}
+          >
+            确认凭证待补齐
+          </CanvasGraphStyledButton>
+        ))}
       {!!flowOverlay?.forks?.length && onSelectFork && !outOfScope && (
         <div className="nodrag nopan absolute top-full left-0 z-2 mt-1 flex max-w-full flex-col items-start gap-0.5">
           {flowOverlay.forks.map((fork) => (

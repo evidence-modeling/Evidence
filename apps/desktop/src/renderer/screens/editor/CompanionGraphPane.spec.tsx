@@ -33,3 +33,25 @@ it('opens the glossary from the companion graph and provides a focus return targ
 
   expect(onOpenGlossary).toHaveBeenCalledOnce();
 });
+
+it('keeps graph follow available without story steps or a change destination', () => {
+  const onFollowChange = vi.fn();
+  render(
+    <CompanionGraphPane
+      open
+      overlay={false}
+      following={false}
+      onFollowChange={onFollowChange}
+      stepCount={0}
+      changeLabel="查看变更"
+      onClose={vi.fn()}
+      contentRef={createRef<HTMLDivElement>()}
+      onOpenGlossary={vi.fn()}
+    >
+      <div />
+    </CompanionGraphPane>,
+  );
+  expect(screen.queryByText(/共 0 步|查看变更/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新跟随' }));
+  expect(onFollowChange).toHaveBeenCalledExactlyOnceWith(true);
+});

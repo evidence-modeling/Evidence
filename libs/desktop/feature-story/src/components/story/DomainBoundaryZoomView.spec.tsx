@@ -61,11 +61,17 @@ it('shows only the selected story and uses stable story and step references', as
       {...props}
       stories={[direct, quote]}
       activeRef="direct#sign"
+      boundary={{ ...props.boundary, dependencies: [] }}
       sources={[]}
     />,
   );
   expect(screen.getByText('4500')).toBeVisible();
   expect(screen.queryByText('15000')).toBeNull();
+  expect(screen.queryByText('上下文依赖方向')).toBeNull();
+  expect(screen.getByText('边界隔离约束')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /上一个边界|下一个边界/ }),
+  ).toBeNull();
   fireEvent.keyDown(
     screen.getByRole('combobox', { name: '选择边界内的故事' }),
     {

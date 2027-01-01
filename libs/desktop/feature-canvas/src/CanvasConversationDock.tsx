@@ -52,7 +52,8 @@ export function CanvasConversationDock({
   onToggleFocus: () => void;
 }) {
   const clearTriggerRef = useRef<HTMLButtonElement>(null);
-  const canClear = !busy && (session.hasMessages || session.hasDrafts);
+  const hasContent = session.hasMessages || session.hasDrafts;
+  const canClear = !busy && hasContent;
   const focusAction = focused ? '返回剧本' : '专注对话';
   return (
     <section
@@ -80,7 +81,7 @@ export function CanvasConversationDock({
               className="min-w-0 shrink @max-sm/dock:sr-only"
               title={focusLabel}
             >
-              <span className="truncate">当前焦点 · {focusLabel}</span>
+              <span className="truncate">{focusLabel}</span>
             </Badge>
           )}
         </div>
@@ -105,22 +106,24 @@ export function CanvasConversationDock({
           </Button>
           {session.onClear && (
             <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  title="清空会话"
-                  ref={clearTriggerRef}
-                  disabled={!canClear}
-                >
-                  <Trash2 aria-hidden />
-                  <span className="@max-lg/dock:sr-only">清空会话</span>
-                </Button>
-              </AlertDialogTrigger>
+              {hasContent && (
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    title="清空会话"
+                    ref={clearTriggerRef}
+                    disabled={busy}
+                  >
+                    <Trash2 aria-hidden />
+                    <span className="@max-lg/dock:sr-only">清空会话</span>
+                  </Button>
+                </AlertDialogTrigger>
+              )}
               <AlertDialogContent
                 onCloseAutoFocus={(event) => {
-                  if (!clearTriggerRef.current?.disabled) return;
+                  if (clearTriggerRef.current?.matches(':enabled')) return;
                   event.preventDefault();
                   ref.current?.focus();
                 }}

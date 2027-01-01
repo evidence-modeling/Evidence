@@ -48,7 +48,7 @@ export function NodeXRayPopover({
           : { left: box.x, top: box.y + box.height + 6 }
       }
     >
-      <header className="space-y-1 border-b border-border pb-2">
+      <header className="space-y-1">
         <p className="font-semibold">
           {companion && `${entity.label} · `}
           {CATEGORY_TOKENS[entity.category].label} · {entityKindLabel(entity)}
@@ -58,35 +58,38 @@ export function NodeXRayPopover({
         </p>
       </header>
       <NodeRelations graph={graph} entity={entity} />
-      <p className="mt-2 font-semibold">属性契约</p>
-      {summary.totalAttributes === 0 ? (
-        <p className="text-muted-foreground">无字段</p>
-      ) : (
-        <ul className="divide-y divide-border font-mono tabular-nums">
-          {summary.attributes.map((attribute) => (
-            <li key={attribute.name} className="flex items-baseline gap-1 py-1">
-              <span
-                className="min-w-0 flex-1 wrap-anywhere"
-                title={attribute.label}
+      {summary.attributes.length > 0 && (
+        <>
+          <p className="mt-2 font-semibold">属性契约</p>
+          <ul className="divide-y divide-border font-mono tabular-nums">
+            {summary.attributes.map((attribute) => (
+              <li
+                key={attribute.name}
+                className="flex items-baseline gap-1 py-1"
               >
-                {attribute.name}
-              </span>
-              <span className="text-muted-foreground">
-                {attribute.valueType ?? '未声明'}
-              </span>
-              {attribute.key && (
-                <span role="img" aria-label="核心要素" title="核心要素">
-                  ◆
+                <span
+                  className="min-w-0 flex-1 wrap-anywhere"
+                  title={attribute.label}
+                >
+                  {attribute.name}
                 </span>
-              )}
-              {attribute.derived && (
-                <span role="img" aria-label="派生字段" title="按公式计算">
-                  🔒
+                <span className="text-muted-foreground">
+                  {attribute.valueType ?? '未声明'}
                 </span>
-              )}
-            </li>
-          ))}
-        </ul>
+                {attribute.key && (
+                  <span role="img" aria-label="核心要素" title="核心要素">
+                    ◆
+                  </span>
+                )}
+                {attribute.derived && (
+                  <span role="img" aria-label="派生字段" title="按公式计算">
+                    🔒
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {summary.rules.length > 0 && (
         <>
@@ -168,7 +171,7 @@ function NodeRelations({
   return (
     <ul
       aria-label="模型关联"
-      className="mt-2 space-y-1 border-b border-border pb-2 wrap-anywhere"
+      className="mt-2 space-y-1 border-t border-border pt-2 wrap-anywhere"
     >
       {rows.map((row, index) => (
         <li key={index}>{row}</li>

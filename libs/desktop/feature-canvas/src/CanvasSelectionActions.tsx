@@ -63,6 +63,11 @@ export function CanvasSelectionActions({
       graph,
       edge,
     );
+    const showCardinality =
+      canSetCardinality &&
+      (quick || edge.sourceCardinality || edge.targetCardinality);
+    if (!quick && !(canRoleify && onDispatchIntent) && !showCardinality)
+      return null;
     return (
       <div
         key={edge.id}
@@ -79,7 +84,7 @@ export function CanvasSelectionActions({
               commit={(label) => quick.renameRelationship(edge.id, label)}
             />
           )}
-          {canSetCardinality &&
+          {showCardinality &&
             (['source', 'target'] as const).map((end) => (
               <CardinalitySelect
                 key={end}
@@ -100,15 +105,14 @@ export function CanvasSelectionActions({
                 }
               />
             ))}
-          {canRoleify && (
+          {canRoleify && onDispatchIntent && (
             <Button
               type="button"
               size="xs"
               variant="outline"
               className="border-warning text-warning"
-              disabled={!onDispatchIntent}
               onClick={() =>
-                void onDispatchIntent?.({
+                void onDispatchIntent({
                   focus: { kind: 'relationship', edgeId: edge.id },
                   prompt: roleificationIntent.prompt,
                 })
@@ -118,16 +122,17 @@ export function CanvasSelectionActions({
               角色化隔离
             </Button>
           )}
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            className="text-destructive"
-            disabled={!quick}
-            onClick={() => quick?.deleteSelection(selection)}
-          >
-            删除关系
-          </Button>
+          {quick && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => quick.deleteSelection(selection)}
+            >
+              删除关系
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -160,7 +165,8 @@ export function CanvasSelectionActions({
       </div>
     ) : null;
   }
-  const context = domainContextOf(graph, entity.id);
+  const context = onOpenDomain && domainContextOf(graph, entity.id);
+  if (!quick && !context && !storyAction && !glossaryAction) return null;
   return (
     <div
       key={entity.id}
@@ -215,6 +221,12 @@ function CardinalitySelect({
   value?: CardinalityAST;
   onChange?: (value?: CardinalityAST) => void;
 }) {
+  if (!onChange)
+    return (
+      <span className="text-muted-foreground">
+        {label}：{value ? cardLabel(value) : '未声明'}
+      </span>
+    );
   const values =
     value &&
     !cardinalityPresets.some((preset) => cardKey(preset) === cardKey(value))
@@ -227,9 +239,8 @@ function CardinalitySelect({
         aria-label={label}
         size="xs"
         value={value ? cardKey(value) : ''}
-        disabled={!onChange}
         onValueChange={(key) =>
-          onChange?.(values.find((preset) => cardKey(preset) === key))
+          onChange(values.find((preset) => cardKey(preset) === key))
         }
       >
         <SelectItem value="">未声明</SelectItem>

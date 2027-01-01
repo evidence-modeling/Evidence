@@ -1906,6 +1906,9 @@ describe('CanvasViewport', () => {
     };
     const { container } = render(<Harness />);
     const original = viewportTransform(container);
+    expect(
+      screen.queryByRole('button', { name: /全部收起|全部展开/ }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '聚焦当前合同' }));
     await waitFor(() =>
       expect(viewportTransform(container)).not.toBe(original),

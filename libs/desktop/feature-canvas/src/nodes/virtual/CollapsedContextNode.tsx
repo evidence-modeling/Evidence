@@ -32,19 +32,23 @@ function CollapsedContextNode(props: NodeProps<CollapsedContextFlowNode>) {
         children: (
           <div className="w-full min-w-0 space-y-1 px-2 text-left text-[11px] leading-tight">
             <p className="font-semibold text-secondary-foreground">{label}</p>
-            <dl className="space-y-1">
-              {summary.rows?.map(({ label: heading, values }) => (
-                <div key={heading} className="flex min-w-0 gap-2">
-                  <dt className="shrink-0 text-muted-foreground">{heading}</dt>
-                  <dd
-                    className="min-w-0 line-clamp-2 text-foreground"
-                    title={values.join('、')}
-                  >
-                    {values.join('、')}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            {!!summary.rows?.length && (
+              <dl className="space-y-1">
+                {summary.rows.map(({ label: heading, values }) => (
+                  <div key={heading} className="flex min-w-0 gap-2">
+                    <dt className="shrink-0 text-muted-foreground">
+                      {heading}
+                    </dt>
+                    <dd
+                      className="min-w-0 line-clamp-2 text-foreground"
+                      title={values.join('、')}
+                    >
+                      {values.join('、')}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
         ),
       })}
