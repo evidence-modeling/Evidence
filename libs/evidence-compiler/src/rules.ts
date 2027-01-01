@@ -5,11 +5,10 @@ import {
   isFulfillmentRequest,
   isRuleKind,
   ownerContextOf,
-  ruleRejectionContract,
+  isGuardRuleKind,
   RuleTriggerSchema,
   type AttributeAST,
   type EntityAST,
-  type GuardRuleKind,
   type RuleAST,
   type RuleBinding,
   type ValueType,
@@ -504,10 +503,6 @@ function derive(plan: PlanBuilder, call: Call, args: Value[]) {
   return { tag: 'effect' } as const;
 }
 
-function isRejectionGuard(kind: RuleAST['kind']): kind is GuardRuleKind {
-  return ruleRejectionContract(kind) !== undefined;
-}
-
 function counterexamplesAt(
   pos: Position,
   value: Value | undefined,
@@ -515,7 +510,7 @@ function counterexamplesAt(
   subjectRef: string,
 ) {
   if (value === undefined) return;
-  if (!isRejectionGuard(kind))
+  if (!isGuardRuleKind(kind))
     reject(pos, 'rule.counterexamples.kind', '只有拒收守卫可以登记反例。');
   if (typeof value !== 'object' || value.tag !== 'list')
     reject(pos, 'rule.counterexamples', '请提供 Counterexample 引用列表。');
@@ -601,7 +596,7 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
   );
   plan.createRule(
     origin(call),
-    examples !== undefined && isRejectionGuard(kind)
+    examples !== undefined && isGuardRuleKind(kind)
       ? { ...decision, kind, counterexamples: examples }
       : { ...decision, kind },
   );

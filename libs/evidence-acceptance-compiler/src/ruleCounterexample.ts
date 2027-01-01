@@ -11,11 +11,13 @@ import {
   type DispatchResult,
 } from '@evidence/fulfillment';
 import {
-  equalJsonData,
   ruleRejectionContract,
+  type RuleRejectionContract,
+} from '@evidence/delivery-contracts';
+import {
+  equalJsonData,
   type DomainModelDocument,
   type RuleCounterexample,
-  type RuleRejectionContract,
   type Story,
 } from '@evidence/schema';
 import { compilerFail } from './storyCompiler.js';

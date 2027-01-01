@@ -23,9 +23,9 @@ import {
   type StoryScene,
 } from '@evidence/model-core';
 import { fieldFor } from '@evidence/fulfillment';
+import { ruleRejectionContract } from '@evidence/delivery-contracts';
 import {
   canonicalStepRef,
-  ruleRejectionContract,
   type DomainOperation,
   type RuleAST,
 } from '@evidence/schema';

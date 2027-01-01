@@ -4,14 +4,11 @@ import {
   prepareAggregateRuntime,
   type AggregateCommand,
 } from '@evidence/fulfillment';
-import {
-  canonicalStepRef,
-  ruleRejectionContract,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import {
   ownershipRejectionContract,
   type OwnershipRejectionStatus,
+  ruleRejectionContract,
 } from '@evidence/delivery-contracts';
 import {
   compileRuleRejection,

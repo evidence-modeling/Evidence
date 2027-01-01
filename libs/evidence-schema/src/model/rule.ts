@@ -10,11 +10,6 @@ import {
   ValueTypeSchema,
 } from '../primitives/valueTypes.js';
 import { isVocabularyId, vocabularyIds } from '../primitives/vocabulary.js';
-import {
-  RULE_REJECTION_CONTRACT,
-  type RuleRejectionContract,
-} from './ruleRejection.js';
-
 import { JsonObjectSchema } from '../primitives/json.js';
 import {
   StoryStepIdSchema,
@@ -83,18 +78,15 @@ export const RULE_KIND_DEFINITIONS = {
 
 export type RuleKind = keyof typeof RULE_KIND_DEFINITIONS;
 
-export {
-  RULE_REJECTION_CONTRACT,
-  type GuardRuleKind,
-  type RuleRejectionContract,
-} from './ruleRejection.js';
+const GuardRuleKindSchema = z.enum([
+  'precondition',
+  'eligibility',
+  'invariant',
+]);
+export type GuardRuleKind = z.infer<typeof GuardRuleKindSchema>;
 
-export function ruleRejectionContract(
-  kind: RuleKind,
-): RuleRejectionContract | undefined {
-  return isVocabularyId(RULE_REJECTION_CONTRACT, kind)
-    ? RULE_REJECTION_CONTRACT[kind]
-    : undefined;
+export function isGuardRuleKind(kind: RuleKind): kind is GuardRuleKind {
+  return Object.hasOwn(GuardRuleKindSchema.enum, kind);
 }
 
 export const RULE_KINDS = vocabularyIds(RULE_KIND_DEFINITIONS);
@@ -159,7 +151,7 @@ const DecisionRuleFieldsSchema = RuleCommonFieldsSchema.extend({
 });
 export const RuleASTSyntaxSchema = z.discriminatedUnion('kind', [
   DecisionRuleFieldsSchema.extend({
-    kind: z.enum(['precondition', 'eligibility', 'invariant']),
+    kind: GuardRuleKindSchema,
     counterexamples: z.array(RuleCounterexampleSchema).optional(),
   }),
   DecisionRuleFieldsSchema.extend({ kind: z.enum(['completion', 'breach']) }),

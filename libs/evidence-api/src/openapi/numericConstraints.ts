@@ -4,7 +4,7 @@ import {
   type CompiledCel,
 } from '@evidence/cel';
 import type { DeliveryRoute } from '../projection/routes.js';
-import { ruleRejectionContract } from '@evidence/schema';
+import { ruleRejectionContract } from '@evidence/delivery-contracts';
 
 type Node = CompiledCel['expr']['ast'];
 type Constraints = {

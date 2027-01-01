@@ -7,15 +7,17 @@ import {
   type StoryExecutionRow,
 } from '@evidence/model-core';
 import {
+  ruleRejectionContract,
+  type RuleRejectionContract,
+} from '@evidence/delivery-contracts';
+import {
   decisionRequestRef,
   expectedStoryRejectionStatus,
   isContractContext,
   isFulfillmentRequest,
-  ruleRejectionContract,
   TimestampSchema,
   type RuleAST,
   type RuleCounterexample,
-  type RuleRejectionContract,
   type Story,
   type StoryContent,
 } from '@evidence/schema';

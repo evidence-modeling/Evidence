@@ -717,6 +717,9 @@ importers:
       '@evidence/cel':
         specifier: workspace:*
         version: link:../../evidence-cel
+      '@evidence/delivery-contracts':
+        specifier: workspace:*
+        version: link:../../evidence-delivery-contracts
       '@evidence/desktop-contracts':
         specifier: workspace:*
         version: link:../contracts

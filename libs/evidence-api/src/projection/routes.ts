@@ -27,10 +27,10 @@ import {
   fixedProblem,
   type DeliveryProjectionPolicy,
   type ProblemStatus,
+  ruleRejectionContract,
 } from '@evidence/delivery-contracts';
 import {
   expectedStoryRejectionStatus,
-  ruleRejectionContract,
   type DomainModelDocument,
   type Delivery,
   type ParticipantAccess,

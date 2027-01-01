@@ -1,4 +1,4 @@
-import { ruleRejectionContract } from '@evidence/schema';
+import { isGuardRuleKind } from '@evidence/schema';
 import type { DomainGraph } from './graph.js';
 
 export interface NegativeCoverageGap {
@@ -21,7 +21,7 @@ export function negativeCoverageGaps(
     .flatMap(({ id, kind, label, trigger, contextRef, counterexamples }) => {
       if (
         !trigger ||
-        !ruleRejectionContract(kind) ||
+        !isGuardRuleKind(kind) ||
         counterexamples?.length ||
         !graph.getEntity(trigger.subjectRef)
       )

@@ -1,5 +1,5 @@
+import { RULE_REJECTION_CONTRACT } from './ruleRejection.js';
 import {
-  RULE_REJECTION_CONTRACT,
   CAPABILITY_REJECTION_STATUSES,
   isVocabularyId,
   vocabularyIds,

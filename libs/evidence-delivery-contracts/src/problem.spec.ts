@@ -7,7 +7,7 @@ import {
   problemCategories,
   problemCodes,
 } from './index.js';
-import { RULE_REJECTION_CONTRACT } from '@evidence/schema';
+import { RULE_REJECTION_CONTRACT } from './ruleRejection.js';
 
 describe('problem contracts', () => {
   it('covers every code in its status and category lookups', () => {

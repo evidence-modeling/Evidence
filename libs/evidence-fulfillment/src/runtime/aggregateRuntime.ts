@@ -14,7 +14,6 @@ import {
 import {
   compactCanonicalJson,
   digestBytes,
-  ruleRejectionContract,
   isPartyRole,
   isTimestampText,
   type DomainModelDocument,
@@ -27,6 +26,7 @@ import {
   ownershipRejectionContract,
   type OwnershipRejectionStatus,
   type ProblemResponse,
+  ruleRejectionContract,
 } from '@evidence/delivery-contracts';
 import { childShape } from '../delivery/routeAddressing.js';
 import { fieldFor } from '../delivery/fieldOrigin.js';

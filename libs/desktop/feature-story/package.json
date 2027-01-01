@@ -39,6 +39,7 @@
     "@codemirror/view": "^6.43.15",
     "@evidence/acceptance-compiler": "workspace:*",
     "@evidence/cel": "workspace:*",
+    "@evidence/delivery-contracts": "workspace:*",
     "@evidence/desktop-contracts": "workspace:*",
     "@evidence/desktop-ui-kit": "workspace:*",
     "@evidence/fulfillment": "workspace:*",

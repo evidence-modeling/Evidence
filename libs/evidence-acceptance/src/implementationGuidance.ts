@@ -4,8 +4,8 @@ import {
   authHeadersOf,
   type WorkspaceAcceptanceConfig,
   type DeliveryProjectionPolicy,
+  RULE_REJECTION_CONTRACT,
 } from '@evidence/delivery-contracts';
-import { RULE_REJECTION_CONTRACT } from '@evidence/schema';
 
 const { evidenceDir, indexFile, acceptanceDir, implementationDir, releaseDir } =
   WORKSPACE_RELATIVE_PATHS;

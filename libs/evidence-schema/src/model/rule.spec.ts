@@ -8,7 +8,7 @@ import {
   isRuleKind,
   RuleASTSchema,
   RuleASTSyntaxSchema,
-  ruleRejectionContract,
+  isGuardRuleKind,
   ruleTargetsAttribute,
   type RuleAST,
 } from '../index.js';
@@ -80,18 +80,10 @@ describe('rule counterexamples', () => {
     resultType: 'bool',
   };
 
-  it.each([
-    ['eligibility', 422, 'guard.rejected'],
-    ['precondition', 409, 'guard.rejected'],
-    ['invariant', 409, 'invariant.violated'],
-  ] as const)('derives the rejection for %s', (kind, status, code) => {
-    expect(ruleRejectionContract(kind)).toEqual({ status, code });
-  });
-
   it.each(['derivation', 'completion', 'breach'] as const)(
     'forbids counterexamples on %s rules',
     (kind) => {
-      expect(ruleRejectionContract(kind)).toBeUndefined();
+      expect(isGuardRuleKind(kind)).toBe(false);
       const rule =
         kind === 'derivation'
           ? derivationRule

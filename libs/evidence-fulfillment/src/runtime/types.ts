@@ -1,8 +1,9 @@
 import type { RuleExecutionOutcome } from '@evidence/model-core';
-import type { RuleAST, RuleRejectionContract, Story } from '@evidence/schema';
+import type { RuleAST, Story } from '@evidence/schema';
 import type {
   ProblemCode,
   ProblemResponse,
+  RuleRejectionContract,
 } from '@evidence/delivery-contracts';
 import type { DeliveryRoutePurpose } from '../delivery/routeAddressing.js';
 import type { DeliveryWrite } from './aggregateRuntime.js';

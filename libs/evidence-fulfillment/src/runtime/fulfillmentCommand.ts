@@ -5,15 +5,12 @@ import {
   type DomainGraph,
   type RuleExecutionOutcome,
 } from '@evidence/model-core';
-import {
-  isFulfillmentRequest,
-  ruleRejectionContract,
-  type RuleAST,
-} from '@evidence/schema';
+import { isFulfillmentRequest, type RuleAST } from '@evidence/schema';
 import {
   fixedProblem,
   type FixedProblemCode,
   type ProblemResponse,
+  ruleRejectionContract,
 } from '@evidence/delivery-contracts';
 import { capabilityRequirements } from '../delivery/capabilities.js';
 import { invokeCapabilities } from './capabilities.js';
