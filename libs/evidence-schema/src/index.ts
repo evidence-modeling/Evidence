@@ -21,10 +21,7 @@ export {
   type ValueType,
 } from './primitives/valueTypes.js';
 export { JSON_VALUE_SCHEMAS } from './primitives/valueSchemas.js';
-export {
-  isCelDurationText,
-  isExactIntegerValue,
-} from './primitives/celScalarValues.js';
+export { isCelDurationText } from './primitives/duration.js';
 export {
   contractDigestSchema,
   contractSourceSchema,

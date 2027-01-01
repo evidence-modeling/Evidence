@@ -52,13 +52,9 @@ it('exports only the contiguous prefix, then advances past a waiting step when t
   expect(complete?.frontierCategory).toBeUndefined();
 });
 
-it.each([
-  ['9223372036854775807', 'HTTP request field'],
-  ['10', 'HTTP request field'],
-  [Number.MAX_SAFE_INTEGER + 1, 'invalid input'],
-])(
-  'identifies a quantity of %s as unavailable for an HTTP example',
-  (quantity, reason) => {
+it.each(['9223372036854775807', '10', Number.MAX_SAFE_INTEGER + 1])(
+  'rejects a quantity of %s before HTTP projection',
+  (quantity) => {
     const model = createAcceptanceModel();
     const story = model.stories[0]!;
     issueScene(story).steps[1]!.values.quantity = quantity;
@@ -77,13 +73,13 @@ it.each([
       expect.objectContaining({
         kind: 'invalid_example_attribute',
         fieldName: 'quantity',
-        message: expect.stringContaining(reason),
+        message: expect.stringContaining('invalid input'),
       }),
     );
   },
 );
 
-it('publishes safe JSON numbers and rejects exact CEL results that cannot be sent in the HTTP response', () => {
+it('publishes safe JSON integers and reports overflow at the deriving rule', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
   const request = issueScene(story).steps[1]!;
@@ -110,13 +106,14 @@ it('publishes safe JSON numbers and rejects exact CEL results that cannot be sen
     .storyReadiness[0]!;
   expect(blocked).toMatchObject({
     compiledPrefixLength: 2,
-    frontierCategory: 'example',
+    frontierCategory: 'modeling',
   });
   expect(blocked.steps[2]?.ownGaps).toContainEqual(
     expect.objectContaining({
-      kind: 'invalid_example_attribute',
-      fieldName: attributeName,
-      message: expect.stringContaining('HTTP response field'),
+      kind: 'unresolvable_derivation',
+      message: expect.stringContaining(
+        `${rule.id}: CEL integer result exceeds the safe integer range`,
+      ),
     }),
   );
 });

@@ -136,44 +136,43 @@ describe('transient example oracle', () => {
       'rule.amount',
     );
   });
-  it.each([
-    ['9007199254740991', 9007199254740991],
-    ['9007199254740992', '9007199254740992'],
-    ['1857392817294827136', '1857392817294827136'],
-    ['-9223372036854775808', '-9223372036854775808'],
-    ['9223372036854775807', '9223372036854775807'],
-  ])(
-    'round-trips exact int64 JSON input %s through entity attributes',
-    (quantity, expected) => {
-      const input = { asOf, bindings: { request: { quantity } } };
-      expect(
-        evaluateRuleOnExample(
-          model,
-          {
-            ...rule,
-            expression: 'request.quantity',
-            resultType: 'int',
-          },
-          input,
-        ),
-      ).toBe(expected);
-      expect(input.bindings.request.quantity).toBe(quantity);
-    },
-  );
-
-  it('uses bigint arithmetic rather than silently rounding wide integers', () => {
+  it('keeps exact intermediate integers beyond the JSON range', () => {
     expect(
       evaluateRuleOnExample(
         model,
         {
           ...rule,
-          expression: 'request.quantity + 1',
+          expression: 'request.quantity + 2 - 2',
           resultType: 'int',
         },
-        { asOf, bindings: { request: { quantity: '1857392817294827136' } } },
+        { asOf, bindings: { request: { quantity: Number.MAX_SAFE_INTEGER } } },
       ),
-    ).toBe('1857392817294827137');
+    ).toBe(Number.MAX_SAFE_INTEGER);
   });
+
+  it.each([
+    ['int', 'n + 1', Number.MAX_SAFE_INTEGER],
+    ['int', 'n - 1', Number.MIN_SAFE_INTEGER],
+    ['uint', 'n + 1u', Number.MAX_SAFE_INTEGER],
+  ] as const)(
+    'reports %s overflow for %s with the rule id',
+    (type, expression, n) => {
+      expect(() =>
+        evaluateRuleOnExample(
+          model,
+          {
+            ...rule,
+            bindings: { n: { type } },
+            expression,
+            resultType: type,
+          },
+          { asOf, bindings: { n } },
+        ),
+      ).toThrow(
+        'rule.amount: CEL integer result exceeds the safe integer range',
+      );
+    },
+  );
 
   it('converts scalar uint bindings to native unsigned CEL values', () => {
     expect(
@@ -185,9 +184,9 @@ describe('transient example oracle', () => {
           expression: 'count - 1u',
           resultType: 'uint',
         },
-        { asOf, bindings: { count: '18446744073709551615' } },
+        { asOf, bindings: { count: Number.MAX_SAFE_INTEGER } },
       ),
-    ).toBe('18446744073709551614');
+    ).toBe(Number.MAX_SAFE_INTEGER - 1);
   });
 
   it('consumes native durations and serializes nanosecond precision', () => {
@@ -217,7 +216,7 @@ describe('transient example oracle', () => {
     ).toBe('2026-03-31T10:30:00Z');
   });
 
-  it.each([9007199254740992, '9223372036854775808', '1.5', '01'])(
+  it.each([9007199254740992, '123', '9223372036854775807', '1.5', '01'])(
     'refuses unsafe or invalid integer input %s before conversion',
     (quantity) => {
       expect(() =>
@@ -225,7 +224,7 @@ describe('transient example oracle', () => {
           asOf,
           bindings: { request: { quantity, unit_price: 1 } },
         }),
-      ).toThrow('request.quantity must be an integer');
+      ).toThrow('request.quantity must be a safe integer');
     },
   );
 
@@ -233,7 +232,7 @@ describe('transient example oracle', () => {
     const input = {
       asOf,
       bindings: {
-        requests: [{ quantity: 2 }, { quantity: '1857392817294827136' }],
+        requests: [{ quantity: 2 }, { quantity: Number.MAX_SAFE_INTEGER }],
       },
     };
     const before = structuredClone(input);
@@ -254,7 +253,7 @@ describe('transient example oracle', () => {
     );
     expect(value).toEqual([
       { quantity: 2 },
-      { quantity: '1857392817294827136' },
+      { quantity: Number.MAX_SAFE_INTEGER },
     ]);
     expect(JSON.parse(JSON.stringify(value))).toEqual(value);
     expect(input).toEqual(before);

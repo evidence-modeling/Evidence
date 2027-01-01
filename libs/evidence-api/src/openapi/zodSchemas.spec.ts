@@ -27,10 +27,18 @@ it('projects unambiguous JSON scalar and object constraints', () => {
   check('uint', [Number.MAX_SAFE_INTEGER, 0], [-1, '1']);
   expect(schemas!.int).toEqual({ type: 'integer' });
   expect(schemas!.uint).toEqual({ type: 'integer', minimum: 0 });
-  for (const type of ['int', 'uint'])
-    expect(
-      valueSchemaFor(type).safeParse(Number.MAX_SAFE_INTEGER + 1).success,
-    ).toBe(false);
+  for (const type of ['int', 'uint', 'money']) {
+    const schema = valueSchemaFor(type);
+    for (const amount of [
+      '123',
+      Number.MAX_SAFE_INTEGER + 1,
+      Number.MIN_SAFE_INTEGER - 1,
+    ]) {
+      const value =
+        type === 'money' ? { minorUnits: amount, currency: 'CNY' } : amount;
+      expect(schema.safeParse(value).success).toBe(false);
+    }
+  }
   expect(schemas!.bytes).toEqual({ type: 'string', contentEncoding: 'base64' });
   check('decimal', [1.5], ['1.5']);
   check(

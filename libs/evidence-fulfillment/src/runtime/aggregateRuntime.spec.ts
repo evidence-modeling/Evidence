@@ -190,7 +190,7 @@ it('derives on the written branch before guards and commits only successful prev
     code: 'derivation.failed',
     failedRuleRef: 'rule.total',
     field: 'total',
-    message: expect.stringContaining('Invalid derived value'),
+    message: expect.stringContaining('safe integer range'),
   });
   expect(execute(overflow)).toEqual(overflowRejection);
   expect(execute({ ...target, values: { quantity: 12 } })).toMatchObject({

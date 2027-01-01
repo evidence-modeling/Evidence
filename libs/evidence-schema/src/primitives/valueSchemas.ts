@@ -1,11 +1,15 @@
 import { z } from 'zod';
 
+const integer = z.int();
+
 export const JSON_VALUE_SCHEMAS = {
   bool: z.boolean(),
+  int: integer,
+  uint: integer.nonnegative(),
   double: z.number(),
   decimal: z.number(),
   money: z.strictObject({
-    minorUnits: z.number().int(),
+    minorUnits: integer,
     currency: z.string().min(1),
   }),
   string: z.string(),

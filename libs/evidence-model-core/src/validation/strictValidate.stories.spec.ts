@@ -523,7 +523,7 @@ describe('issuance validation', () => {
       }).warnings,
     ).toContainEqual(expect.objectContaining({ code: 'story.dependency' }));
   });
-  it('validates CEL integer ranges and duration text in Story steps and fixtures', () => {
+  it('requires safe JSON integers and duration text in Story steps and fixtures', () => {
     const model = loadFixtureModel();
     const request = model.entities.find(({ id }) => id === step.workObjectRef)!;
     const product = requireParticipant(
@@ -555,12 +555,16 @@ describe('issuance validation', () => {
     });
     const sample = {
       ...step,
-      values: { ...step.values, elapsed: '1ns', count: '18446744073709551615' },
+      values: {
+        ...step.values,
+        elapsed: '1ns',
+        count: Number.MAX_SAFE_INTEGER,
+      },
     };
     const fixture = {
       id: 'product',
       workObjectRef: product.id,
-      values: { product_code: 'A', change: '-9223372036854775808' },
+      values: { product_code: 'A', change: Number.MIN_SAFE_INTEGER },
     };
     model.stories = [{ ...parent, steps: [sample], fixtures: [fixture] }].map(
       fixtureIssuance,
@@ -570,8 +574,8 @@ describe('issuance validation', () => {
     const source = model.stories[0]!;
     const { values } = issueScene(source).steps[0]!;
     values.elapsed = '1 day';
-    values.count = '18446744073709551616';
-    source.fixtures![0]!.values.change = '-9223372036854775809';
+    values.count = '123';
+    source.fixtures![0]!.values.change = '-9223372036854775808';
     expect(strictValidateDomainModel(model).issues).toEqual([
       expect.objectContaining({
         code: 'story.value',

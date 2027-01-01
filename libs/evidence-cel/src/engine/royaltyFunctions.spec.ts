@@ -189,15 +189,15 @@ it('multiplies before division without int64 overflow or rounding, and bounds th
 });
 
 it.each([
-  ['cnyMultiply(terms.remaining, terms.basis_points)', cny(1500), '3', 4500],
-  ['cnyMultiply(terms.basis_points, terms.remaining)', cny(1500), '-3', -4500],
+  ['cnyMultiply(terms.remaining, terms.basis_points)', cny(1500), 3, 4500],
+  ['cnyMultiply(terms.basis_points, terms.remaining)', cny(1500), -3, -4500],
   [
     'cnyMultiply(terms.remaining, terms.basis_points)',
     cny(0),
-    '9223372036854775807',
+    Number.MAX_SAFE_INTEGER,
     0,
   ],
-  ['cnyDivide(terms.remaining, terms.basis_points)', cny(1500), '-3', -500],
+  ['cnyDivide(terms.remaining, terms.basis_points)', cny(1500), -3, -500],
 ] as const)(
   'uses exact CNY cents in %s with %j and %s',
   (expression, remaining, basisPoints, expected) => {
@@ -223,8 +223,9 @@ it.each([
   ['cnyMultiply', cny(Number.MIN_SAFE_INTEGER), 2, /safe integer range/],
   ['cnyMultiply', { ...cny(1), currency: 'USD' }, 1, /Expected CNY/],
   ['cnyDivide', cny(1.5), 1, /safe integer/],
-  ['cnyMultiply', cny(1), 1.5, /must be an integer/],
-  ['cnyMultiply', cny(0), '9223372036854775808', /must be an integer/],
+  ['cnyMultiply', cny(1), 1.5, /must be a safe integer/],
+  ['cnyMultiply', cny(1), '3', /must be a safe integer/],
+  ['cnyMultiply', cny(0), '9223372036854775808', /must be a safe integer/],
 ] as const)(
   'rejects invalid %s operands %j and %s',
   (name, remaining, basisPoints, error) => {

@@ -2,7 +2,7 @@ import {
   DOMAIN_ID_PATTERN,
   EntityIdSchema,
   isCelDurationText,
-  isExactIntegerValue,
+  JSON_VALUE_SCHEMAS,
   isRecord,
   isTimestampText,
 } from '@evidence/schema';
@@ -27,13 +27,13 @@ export const validateTypedValue = (
     case 'bool':
       return typeof value === 'boolean' ? null : 'must be a boolean';
     case 'int':
-      return isExactIntegerValue(value, false)
+      return JSON_VALUE_SCHEMAS.int.safeParse(value).success
         ? null
-        : 'must be an integer (safe number or exact int64 decimal string)';
+        : 'must be a safe integer';
     case 'uint':
-      return isExactIntegerValue(value, true)
+      return JSON_VALUE_SCHEMAS.uint.safeParse(value).success
         ? null
-        : 'must be a non-negative integer (safe number or exact uint64 decimal string)';
+        : 'must be a non-negative safe integer';
     case 'double':
     case 'decimal': {
       const result = readFloatingPoint(value);
@@ -65,10 +65,7 @@ export const validateTypedValue = (
       if (!isRecord(value)) {
         return 'must be an object with minorUnits and currency';
       }
-      if (
-        typeof value['minorUnits'] !== 'number' ||
-        !Number.isSafeInteger(value['minorUnits'])
-      ) {
+      if (!JSON_VALUE_SCHEMAS.int.safeParse(value['minorUnits']).success) {
         return 'minorUnits must be a safe integer';
       }
       if (

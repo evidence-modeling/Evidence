@@ -11,21 +11,42 @@ describe('CEL JSON typed values', () => {
     );
   });
 
+  it.each([Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER])(
+    'accepts safe money minor units %s',
+    (minorUnits) => {
+      expect(
+        validateTypedValue({ currency: 'CNY', minorUnits }, 'money'),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    '123',
+    Number.MIN_SAFE_INTEGER - 1,
+    Number.MAX_SAFE_INTEGER + 1,
+    1.5,
+  ])('rejects invalid money minor units %s', (minorUnits) => {
+    expect(validateTypedValue({ currency: 'CNY', minorUnits }, 'money')).toBe(
+      'minorUnits must be a safe integer',
+    );
+  });
+
   it.each([
     ['int', 0],
     ['int', Number.MIN_SAFE_INTEGER],
     ['int', Number.MAX_SAFE_INTEGER],
-    ['int', '10'],
-    ['int', '-9223372036854775808'],
-    ['int', '9223372036854775807'],
     ['uint', 0],
-    ['uint', '18446744073709551615'],
+    ['uint', Number.MAX_SAFE_INTEGER],
   ])('accepts %s value %s without precision loss', (type, value) => {
     expect(validateTypedValue(value, type)).toBeNull();
   });
 
   it.each([
-    ['int', 9007199254740992],
+    ['int', Number.MAX_SAFE_INTEGER + 1],
+    ['int', Number.MIN_SAFE_INTEGER - 1],
+    ['int', '10'],
+    ['int', '-9223372036854775808'],
+    ['int', '9223372036854775807'],
     ['int', Infinity],
     ['int', 1.5],
     ['int', '9223372036854775808'],
@@ -39,6 +60,10 @@ describe('CEL JSON typed values', () => {
     ['int', true],
     ['int', 1n],
     ['uint', -1],
+    ['uint', '0'],
+    ['uint', '18446744073709551615'],
+    ['uint', Number.MAX_SAFE_INTEGER + 1],
+    ['uint', 1.5],
     ['uint', '-1'],
     ['uint', '18446744073709551616'],
   ])('rejects %s value %s outside the JSON integer contract', (type, value) => {

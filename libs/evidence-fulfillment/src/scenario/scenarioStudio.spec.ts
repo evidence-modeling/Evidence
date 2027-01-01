@@ -110,13 +110,13 @@ it('prepares the same exact integer and duration facts in Story previews and ful
     resultType: 'duration',
     target: { entityRef: sign.objectRef, attribute: 'adjusted_elapsed' },
   });
-  sign.values = { quantity: '9223372036854775806', elapsed: '1ns' };
+  sign.values = { quantity: Number.MAX_SAFE_INTEGER - 1, elapsed: '1ns' };
   issueScene(story).steps = [sign];
   model.stories = [story];
 
   const expected = {
     ...sign.values,
-    total_minor_units: '9223372036854775807',
+    total_minor_units: Number.MAX_SAFE_INTEGER,
     adjusted_elapsed: '0.000000002s',
   };
   expect(resolveStoryTraces(model)[0]?.steps[0]?.values).toMatchObject(

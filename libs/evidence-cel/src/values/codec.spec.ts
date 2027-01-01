@@ -31,12 +31,12 @@ it('prepares native CEL values from typed JSON', () => {
   expect(duration).toBeInstanceOf(Duration);
   expect(celValueToJson(duration)).toBe('1.5s');
 
-  expect(prepareTypedValue('9223372036854775807', 'int', 'delta')).toBe(
-    9223372036854775807n,
+  expect(prepareTypedValue(Number.MIN_SAFE_INTEGER, 'int', 'delta')).toBe(
+    -9007199254740991n,
   );
-  const count = prepareTypedValue('18446744073709551615', 'uint', 'count');
+  const count = prepareTypedValue(Number.MAX_SAFE_INTEGER, 'uint', 'count');
   expect(count).toBeInstanceOf(UnsignedInt);
-  expect((count as UnsignedInt).value).toBe(18446744073709551615n);
+  expect((count as UnsignedInt).value).toBe(9007199254740991n);
 
   expect(prepareTypedValue('12.5', 'decimal', 'amount')).toBe(12.5);
   expect(prepareTypedValue(3.25, 'double', 'rate')).toBe(3.25);
@@ -70,12 +70,23 @@ describe('celValueToJson', () => {
     [1200n, 1200],
     [9007199254740991n, Number.MAX_SAFE_INTEGER],
     [-9007199254740991n, Number.MIN_SAFE_INTEGER],
-    [9007199254740992n, '9007199254740992'],
-    [-9007199254740992n, '-9007199254740992'],
-    [1857392817294827136n, '1857392817294827136'],
   ])('normalizes integer %s without losing precision', (value, expected) => {
     expect(celValueToJson(value)).toBe(expected);
   });
+
+  it.each([
+    9007199254740992n,
+    -9007199254740992n,
+    new UnsignedInt(18446744073709551615n),
+    { nested: [1857392817294827136n] },
+    new Map([['count', 9223372036854775807n]]),
+    new Map([[9007199254740992n, true]]),
+  ])(
+    'rejects out-of-range CEL integers before JSON conversion: %s',
+    (value) => {
+      expect(() => celValueToJson(value)).toThrow(RangeError);
+    },
+  );
 
   it('serializes native CEL bytes using the JSON base64 representation', () => {
     expect(celValueToJson(evaluateCelExpression('b"hello"', {}))).toBe(
@@ -85,15 +96,15 @@ describe('celValueToJson', () => {
   });
 
   it('normalizes uints and nested containers without leaking native classes or bigint', () => {
-    expect(
-      celValueToJson(evaluateCelExpression('18446744073709551615u', {})),
-    ).toBe('18446744073709551615');
+    expect(celValueToJson(evaluateCelExpression('9007199254740991u', {}))).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
     const value = {
       nested: [
         1200n,
         new UnsignedInt(3n),
         {
-          id: 1857392817294827136n,
+          id: '1857392817294827136',
           when: at('2025-06-01T00:00:00Z'),
         },
       ],
