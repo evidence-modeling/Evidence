@@ -70,6 +70,21 @@ describe('CEL JSON typed values', () => {
     expect(validateTypedValue(value, type)).not.toBeNull();
   });
 
+  it.each([
+    ['2024-02-29', true],
+    ['2026-02-29', false],
+    ['2026-04-31', false],
+    ['2026-01', false],
+    ['2026-01-15T12:30:00Z', false],
+  ] as const)(
+    'checks calendar dates without converting them to instants: %s',
+    (date, valid) => {
+      expect(validateTypedValue(date, 'date')).toBe(
+        valid ? null : 'must be an ISO date',
+      );
+    },
+  );
+
   it.each(['1ns', '1us', '1µs', '300ms', '-1.5h', '2h45m', '0.000000001s'])(
     'accepts native duration syntax %s',
     (value) => {

@@ -1,4 +1,3 @@
-import { DurationSchema } from '../primitives/duration.js';
 import { JSON_VALUE_SCHEMAS } from '../primitives/valueSchemas.js';
 import type { ValueType } from '../primitives/valueTypes.js';
 import { z } from 'zod';
@@ -8,15 +7,8 @@ import { isRecord, JsonObjectSchema } from '../json/json.js';
 import { TimestampSchema } from '../primitives/timestamp.js';
 import { vocabularyIds } from '../primitives/vocabulary.js';
 
-const storyValueSchemas = {
-  ...JSON_VALUE_SCHEMAS,
-  date: z.iso.date(),
-  duration: DurationSchema,
-  timestamp: TimestampSchema,
-};
-
 export function isStoryValueOfType(value: unknown, type: ValueType): boolean {
-  return storyValueSchemas[type].safeParse(value).success;
+  return JSON_VALUE_SCHEMAS[type].safeParse(value).success;
 }
 
 export const StoryTextSchema = z

@@ -101,11 +101,7 @@ export function factId(at: Position, value: Value | undefined) {
 
 export function clock(at: Position, value: Value | undefined) {
   if (value === undefined) return;
-  if (
-    typeof value !== 'string' ||
-    !isTimestampText(value) ||
-    !/(?:Z|[+-]\d\d:\d\d)$/u.test(value)
-  )
+  if (!isTimestampText(value))
     reject(at, 'story.clock', '请使用明确包含时区偏移的 ISO 8601 时刻。');
   return value;
 }

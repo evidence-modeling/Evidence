@@ -1,13 +1,9 @@
 import {
   DOMAIN_ID_PATTERN,
   EntityIdSchema,
-  isCelDurationText,
-  JSON_VALUE_SCHEMAS,
   isRecord,
-  isTimestampText,
+  JSON_VALUE_SCHEMAS,
 } from '@evidence/schema';
-
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function readFloatingPoint(value: unknown): number | string {
   if (typeof value === 'number')
@@ -44,13 +40,17 @@ export const validateTypedValue = (
     case 'enum':
       return typeof value === 'string' ? null : 'must be a string';
     case 'timestamp':
-      return isTimestampText(value) ? null : 'must be an RFC 3339 timestamp';
+      return JSON_VALUE_SCHEMAS.timestamp.safeParse(value).success
+        ? null
+        : 'must be an RFC 3339 timestamp';
     case 'date':
-      return typeof value === 'string' && ISO_DATE_PATTERN.test(value)
+      return JSON_VALUE_SCHEMAS.date.safeParse(value).success
         ? null
         : 'must be an ISO date';
     case 'duration':
-      return isCelDurationText(value) ? null : 'must be a CEL duration string';
+      return JSON_VALUE_SCHEMAS.duration.safeParse(value).success
+        ? null
+        : 'must be a CEL duration string';
     case 'id':
       return typeof value === 'string' &&
         (DOMAIN_ID_PATTERN.test(value) ||

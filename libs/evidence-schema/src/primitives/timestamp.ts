@@ -1,13 +1,21 @@
 import { z } from 'zod';
 import { isRecord } from '../json/json.js';
 
-export const TimestampSchema = z.iso
-  .datetime({ offset: true })
-  .regex(/T\d{2}:\d{2}:\d{2}/, 'timestamp must include seconds');
+// JSON Schema patterns cannot carry the case-insensitive flag. Accept both
+// RFC 3339 separators without rewriting the caller's offset or precision.
+const timestampPattern = new RegExp(
+  z.regexes
+    .datetime({ offset: true })
+    .source.replace('T', '[Tt]')
+    .replace('Z', '[Zz]'),
+);
+export const TimestampSchema = z
+  .string()
+  .regex(timestampPattern)
+  .meta({ format: 'date-time' });
 
 export const isTimestampText = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  TimestampSchema.safeParse(value.toUpperCase()).success;
+  typeof value === 'string' && TimestampSchema.safeParse(value).success;
 
 const toUtcSeconds = (text: string): string | null => {
   if (!isTimestampText(text)) {

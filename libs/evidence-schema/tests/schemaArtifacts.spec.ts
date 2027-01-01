@@ -71,6 +71,22 @@ const oldIssue = {
 };
 
 describe('published FM JSON Schemas', () => {
+  it.each([
+    ['2024-02-29t12:30:00.123z', true],
+    ['2026-01-15t12:30:00-08:00', true],
+    ['2026-02-29T12:30:00Z', false],
+    ['2026-01-15T12:30Z', false],
+    ['2026-01-15T12:30:00', false],
+    ['2026-01-15T12:30:00+24:00', false],
+  ] as const)(
+    'checks story clocks in both schema formats: %s',
+    (asOf, valid) => {
+      const source = withStep({ asOf });
+      expect(StorySchema.safeParse(source).success).toBe(valid);
+      expect(validateStory(source)).toBe(valid);
+    },
+  );
+
   it.each(Object.entries(artifacts))(
     'keeps %s in sync with Zod',
     (file, generated) => {

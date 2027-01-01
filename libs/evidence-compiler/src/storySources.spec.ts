@@ -157,6 +157,14 @@ ChangeStep(Step(flow,"start"),{text:"买方确认两件。"})`,
     expect(edit.plan.affectedFlows).toHaveLength(stories.length);
 });
 
+it('accepts lowercase RFC 3339 story clocks without rewriting the sample', () => {
+  const asOf = '2024-02-29t09:45:00.123z';
+  const [story] = authored(`${purchase}
+const flow = Story("签约")
+Create(flow,order,{id:"signed",actor:buyer,activity:"签署",asOf:"${asOf}"})`);
+  expect(story.scenes[0]?.steps[0]).toMatchObject({ asOf });
+});
+
 it('keeps a resource and its dependent evidence in one authored scene', () => {
   const [story] = authored(`${purchase}
 const flow = Story("选购专栏")
