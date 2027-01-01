@@ -21,7 +21,6 @@ import {
 import {
   digestCanonicalJson,
   isPartyRole,
-  slugifyIdentifier,
   RuleASTSchema,
   type RuleAST,
   type AttributeAST,
@@ -35,6 +34,7 @@ import {
 } from '@evidence/schema';
 import { FlowDrafts } from './flows.js';
 import { reject } from './diagnostics.js';
+import { slugifyIdentifier } from './slugifyIdentifier.js';
 
 export interface PlanningScope extends PlanScope {
   requestRepresentation?: (

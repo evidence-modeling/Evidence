@@ -1,8 +1,5 @@
-import type {
-  Assumption,
-  DisputePlayback,
-  EntityCreation,
-} from '@evidence/schema';
+import type { Assumption, DisputePlayback } from '@evidence/schema';
+import type { EntityCreation } from './planning/entityCreation.js';
 
 type AssumptionResolution =
   | { id: string; action: 'confirm' | 'dismiss' | 'reopen' }

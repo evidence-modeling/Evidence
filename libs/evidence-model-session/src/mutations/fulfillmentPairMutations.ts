@@ -6,12 +6,11 @@ import {
   type RelationshipAST,
   type RuleAST,
   decisionRequestRef,
-  sameBreachDecision,
   isFulfillmentConfirmation,
   isFulfillmentRequest,
 } from '@evidence/schema';
 import { completionExpressionFor } from '@evidence/cel';
-import { createDomainGraph } from '@evidence/model-core';
+import { createDomainGraph, sameBreachDecision } from '@evidence/model-core';
 import {
   fail,
   requireContractContext,

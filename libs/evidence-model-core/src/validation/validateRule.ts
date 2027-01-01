@@ -5,9 +5,9 @@ import {
   isContextEntity,
   decisionRequestRef,
   isRuleClockBinding,
-  sameBreachDecision,
   type RuleAST,
 } from '@evidence/schema';
+import { sameBreachDecision } from '../model/ruleDecision.js';
 import { isTerminalHandoff } from '../queries/storyWorkObject.js';
 import { deriveStoryStepInputs } from '../queries/storyLineage.js';
 import { storyTarget } from '../story/executionPlan.js';

@@ -1,4 +1,4 @@
-import { slugifyIdentifier } from '@evidence/schema';
+import { slugifyIdentifier } from '@evidence/model-core/planning';
 
 export const deriveModelId = (label: string, now = Date.now()): string => {
   const slug = slugifyIdentifier(label);

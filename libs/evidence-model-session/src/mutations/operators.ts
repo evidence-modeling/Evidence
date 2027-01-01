@@ -3,9 +3,9 @@ import {
   equalJsonData,
   isFulfillmentConfirmation,
   isFulfillmentRequest,
-  type EntityCreation,
   type DomainModelDocument,
 } from '@evidence/schema';
+import type { EntityCreation } from '@evidence/model-core/planning';
 
 import {
   allocateEntityIdentities,

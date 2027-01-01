@@ -97,6 +97,7 @@ export {
   inspectModelHealth,
   type ModelHealthIssue,
 } from './model/modelHealth.js';
+export { sameBreachDecision } from './model/ruleDecision.js';
 export { negativeCoverageGaps } from './model/negativeCoverage.js';
 export {
   deriveBusinessQuestions,

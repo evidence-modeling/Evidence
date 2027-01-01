@@ -293,6 +293,9 @@ const refineEvidence = (
 
 export const EvidenceEntitySchema =
   EvidenceEntitySyntax.superRefine(refineEvidence);
+export const EvidenceEntityFieldsSchema = EvidenceEntitySyntax.omit({
+  id: true,
+}).superRefine(refineEvidence);
 
 export const ParticipantEntitySchema = EntityBaseSchema.extend({
   access: ParticipantAccessSchema.optional(),
@@ -320,14 +323,6 @@ export const EntityASTSchema = z.discriminatedUnion('category', [
   RoleEntitySchema,
   ContextEntitySchema,
 ]);
-
-export const EntityCreationSchema = z.discriminatedUnion('category', [
-  EvidenceEntitySyntax.omit({ id: true }).superRefine(refineEvidence),
-  ParticipantEntitySchema.omit({ id: true }),
-  RoleEntitySchema.omit({ id: true, capabilities: true }),
-  ContextEntitySchema.omit({ id: true }),
-]);
-export type EntityCreation = z.infer<typeof EntityCreationSchema>;
 
 export type EvidenceEntityAST = z.infer<typeof EvidenceEntitySchema>;
 export type ParticipantEntityAST = z.infer<typeof ParticipantEntitySchema>;

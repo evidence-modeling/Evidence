@@ -15,7 +15,7 @@ import {
   type RuleRejectionContract,
 } from './ruleRejection.js';
 
-import { equalJsonData, JsonObjectSchema } from '../primitives/json.js';
+import { JsonObjectSchema } from '../primitives/json.js';
 import {
   StoryStepIdSchema,
   StoryStepRefSchema,
@@ -249,18 +249,6 @@ export function decisionRequestRef(
   return rule.trigger?.event === 'on_deadline'
     ? rule.trigger.subjectRef
     : rule.trigger?.requestRef;
-}
-
-export function sameBreachDecision(left: RuleAST, right: RuleAST): boolean {
-  return (
-    left.kind === 'breach' &&
-    right.kind === 'breach' &&
-    decisionRequestRef(left) === decisionRequestRef(right) &&
-    left.trigger.event === right.trigger.event &&
-    left.trigger.subjectRef === right.trigger.subjectRef &&
-    left.expression.trim() === right.expression.trim() &&
-    equalJsonData(left.bindings, right.bindings)
-  );
 }
 
 export function isRuleKind(value: unknown): value is RuleKind {

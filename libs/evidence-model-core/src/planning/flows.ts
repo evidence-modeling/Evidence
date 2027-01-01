@@ -1,6 +1,5 @@
 import {
   canonicalStepRef,
-  slugifyIdentifier,
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
@@ -11,6 +10,7 @@ import {
   MAX_PLAN_OPERATIONS,
 } from '../changePlan.js';
 import { reject } from './diagnostics.js';
+import { slugifyIdentifier } from './slugifyIdentifier.js';
 import { authoredStories } from '../story/storyCatalog.js';
 
 function callInputs(story: Story) {

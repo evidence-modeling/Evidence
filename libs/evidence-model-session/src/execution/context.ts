@@ -1,6 +1,5 @@
 import {
   CapabilityOperationSchema,
-  EntityCreationSchema,
   type AttributeAST,
   type DomainModelDocument,
   type EntityAST,
@@ -12,6 +11,7 @@ import type {
   PlannedCommand,
 } from '@evidence/model-core/change-plan';
 import { EntityRefSchema } from '@evidence/model-core/host-inputs';
+import { EntityCreationSchema } from '@evidence/model-core/planning';
 import { bindParticipantAccess } from '@evidence/model-core';
 import { participantAccessSchema, deliverySchema } from '@evidence/schema';
 const accessInput = participantAccessSchema(EntityRefSchema);

@@ -7,7 +7,6 @@ import {
   type Delivery,
   type CapabilityOperationAST,
   type DisputePlayback,
-  type EntityCreation,
   type RelationshipAST,
   type RuleAST,
   type RuleCounterexample,
@@ -17,6 +16,7 @@ import type { AdministrativeCommand } from './administrativeCommands.js';
 import type { FlowCommand } from './flowCommands.js';
 import type { GrowthCommand } from './growthCommands.js';
 import type { GraphCommand } from './graphCommands.js';
+import type { EntityCreation } from './planning/entityCreation.js';
 
 export type { AdministrativeCommand, FlowCommand, GraphCommand, GrowthCommand };
 
