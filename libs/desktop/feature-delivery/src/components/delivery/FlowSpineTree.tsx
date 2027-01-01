@@ -52,6 +52,7 @@ function SegmentLine({ role }: { role: FlowSegmentRole }) {
 
 function StorySteps({ nav }: { nav: Navigation }) {
   const { story, steps } = nav.result;
+  if (!steps.length) return null;
   const stepsByRef = indexStorySteps(story?.steps ?? steps);
   const actNumbers = new Map<DeliveryStoryStepBinding, number>();
   if (story?.composed) {
@@ -583,7 +584,7 @@ export function FlowSpineTree({
             : `${tree.stats.domainResourceCount} 领域资源 · ${tree.stats.contractWriteCount} 契约写入 · ${tree.stats.readCount} 查询`}
         </span>
       </header>
-      {!result.story ? (
+      {!result.story && tree.stats.readCount > 0 ? (
         <label className="flex items-center gap-1.5 text-secondary-foreground">
           <Checkbox
             checked={showReads}

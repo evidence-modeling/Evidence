@@ -57,22 +57,16 @@ type Audience = keyof typeof labels;
 
 function ContextList({
   title,
-  empty,
   children,
 }: {
   title: string;
-  empty?: string;
   children: ReactNode[];
 }) {
-  if (!children.length && !empty) return null;
+  if (!children.length) return null;
   return (
     <section>
       <h3 className="font-semibold">{title}</h3>
-      {children.length ? (
-        <ul className="mt-1 list-disc ps-4">{children}</ul>
-      ) : (
-        <p className="text-muted-foreground">{empty}</p>
-      )}
+      <ul className="mt-1 list-disc ps-4">{children}</ul>
     </section>
   );
 }
@@ -123,7 +117,7 @@ function AvailableContext({ view }: { view: AvailableView }) {
 
   return (
     <>
-      <ContextList title="关联任务" empty="当前视角没有关联任务。">
+      <ContextList title="关联任务">
         {view.tasks.map((task) => (
           <li key={task.taskId} className="pb-1">
             <p>
@@ -141,13 +135,14 @@ function AvailableContext({ view }: { view: AvailableView }) {
         ))}
       </ContextList>
       {view.audience === 'frontend' ? <FrontendCalls data={view.data} /> : null}
-      <ContextList title="业务调用" empty="当前视角没有关联调用。">
+      <ContextList title="业务调用">
         {view.interactions.map((interaction) => (
           <li key={interaction.interactionId} className="pb-1">
             <p className="font-medium">{interaction.intent}</p>
             <p className="text-muted-foreground">
-              动作 · {interaction.action} 角色 ·{' '}
-              {interaction.roleRefs.join('、')}
+              动作 · {interaction.action}
+              {interaction.roleRefs.length > 0 &&
+                ` · 角色：${interaction.roleRefs.join('、')}`}
             </p>
             {interaction.occurrences.map(({ flowId, occurrenceId }) => (
               <p key={JSON.stringify([flowId, occurrenceId])}>
@@ -211,7 +206,7 @@ function AvailableContext({ view }: { view: AvailableView }) {
         ]}
       </ContextList>
       {view.audience === 'testing' || view.audience === 'backend' ? (
-        <ContextList title="HTTP 义务" empty="当前选择没有 HTTP 义务。">
+        <ContextList title="HTTP 义务">
           {view.data.obligations.map(
             ({ obligationId, assertion, flowId, occurrenceId }) => (
               <li key={obligationId} className="pb-1">
@@ -231,7 +226,7 @@ function AvailableContext({ view }: { view: AvailableView }) {
           )}
         </ContextList>
       ) : null}
-      <ContextList title="验收缺口" empty="当前快照未列出验收缺口。">
+      <ContextList title="验收缺口">
         {view.gaps.map((gap) => (
           <li
             key={JSON.stringify([gap.source, gap.kind, gap.message, gap.refs])}

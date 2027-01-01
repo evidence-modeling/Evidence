@@ -118,48 +118,52 @@ function RunReceipts({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <Table aria-label="步骤回执">
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">步骤</TableHead>
-            <TableHead scope="col">结果</TableHead>
-            <TableHead scope="col">HTTP / 耗时</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visible.map((row) => {
-            const status = rowStatus(row, blocked);
-            return (
-              <TableRow key={row.ref}>
-                <TableCell>
-                  <button
-                    type="button"
-                    className="text-left text-primary underline underline-offset-2"
-                    disabled={!onLocate}
-                    onClick={() => onLocate?.(row.ref, row.entityId)}
-                  >
-                    {row.method} {row.path}
-                  </button>
-                </TableCell>
-                <TableCell>
-                  {blocked?.stepRef === row.ref && blocked.resultUnknown
-                    ? '结果未知'
-                    : row.receipt?.passed === false
-                      ? failureLabel(row.receipt, row.ref !== report.targetRef)
-                      : filters.find(([id]) => id === status)?.[1]}
-                  {row.reused && ' · 沿用回执'}
-                  {row.receipt?.roleLabel && ` · ${row.receipt.roleLabel}`}
-                </TableCell>
-                <TableCell>
-                  {row.receipt &&
-                    `${row.receipt.status ?? '未收到响应'} · ${row.receipt.durationMs} ms`}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {!visible.length && (
+      {visible.length ? (
+        <Table aria-label="步骤回执">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">步骤</TableHead>
+              <TableHead scope="col">结果</TableHead>
+              <TableHead scope="col">HTTP / 耗时</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visible.map((row) => {
+              const status = rowStatus(row, blocked);
+              return (
+                <TableRow key={row.ref}>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="text-left text-primary underline underline-offset-2"
+                      disabled={!onLocate}
+                      onClick={() => onLocate?.(row.ref, row.entityId)}
+                    >
+                      {row.method} {row.path}
+                    </button>
+                  </TableCell>
+                  <TableCell>
+                    {blocked?.stepRef === row.ref && blocked.resultUnknown
+                      ? '结果未知'
+                      : row.receipt?.passed === false
+                        ? failureLabel(
+                            row.receipt,
+                            row.ref !== report.targetRef,
+                          )
+                        : filters.find(([id]) => id === status)?.[1]}
+                    {row.reused && ' · 沿用回执'}
+                    {row.receipt?.roleLabel && ` · ${row.receipt.roleLabel}`}
+                  </TableCell>
+                  <TableCell>
+                    {row.receipt &&
+                      `${row.receipt.status ?? '未收到响应'} · ${row.receipt.durationMs} ms`}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      ) : (
         <p className="text-muted-foreground">没有匹配的步骤。</p>
       )}
     </div>
@@ -208,119 +212,133 @@ export function ChainResponseDock({
     stopId,
     tab: stopId ? 'receipts' : 'body',
   });
-  const tab =
-    selectedTab ??
-    (selection.stopId === stopId
-      ? selection.tab
-      : stopId
-        ? 'receipts'
-        : selection.tab);
   const assertions = receipt?.assertions ?? [];
   const failures = assertions.filter(({ passed }) => !passed).length;
   const drift = receipt?.driftIssues ?? [];
-  const checked =
-    drift.length > 0 || assertions.some(({ path }) => path.endsWith('schema'));
+  const schema = assertions.find(({ path }) => path.endsWith('schema'));
   const captures = Object.entries(receipt?.captures ?? {});
+  const hasDiagnostics = !!(
+    assertions.length ||
+    drift.length ||
+    (receipt?.failureDetails && receipt.body !== undefined)
+  );
+  const reportOnly = !fill && !receipt && !!report;
+  const selected =
+    reportOnly || (!selectedTab && stopId && selection.stopId !== stopId)
+      ? 'receipts'
+      : (selectedTab ?? selection.tab);
+  const tab =
+    (selected === 'assertions' && !hasDiagnostics) ||
+    (selected === 'captures' && !captures.length) ||
+    (selected === 'receipts' && !report)
+      ? 'body'
+      : selected;
   return (
     <Tabs
       value={tab}
       onValueChange={onTabChange ?? ((tab) => setSelection({ stopId, tab }))}
       className={cn('flex min-w-0 flex-col bg-surface', fill && 'h-full')}
     >
-      <div className="flex min-w-0 shrink-0 items-center min-h-[34px] flex-wrap justify-between gap-x-2.5 border-b border-border px-2.5 py-1">
-        <div
-          role="status"
-          aria-live={receipt && !receipt.passed ? 'polite' : 'off'}
-          className="flex min-w-0 flex-wrap items-center gap-1"
-        >
-          {receipt ? (
-            <>
-              <Badge variant="outline">
-                {receipt.status ?? '未收到响应'} · {receipt.durationMs} ms
-              </Badge>
-              <Badge
-                variant={
-                  receipt.resultUnknown
-                    ? 'warning'
-                    : receipt.passed
-                      ? 'success'
-                      : 'destructive'
-                }
-              >
-                {receipt.passed
-                  ? localSimulation === true
-                    ? '模拟通过'
-                    : localSimulation === false
-                      ? '验收通过'
-                      : '断言通过'
-                  : failureLabel(receipt, prerequisite)}
-              </Badge>
-              {executionRole && (
-                <Badge
-                  variant={previousRole ? 'warning' : 'outline'}
-                  className="max-w-full wrap-anywhere whitespace-normal"
-                >
-                  {previousRole && '上次回执 · '}执行身份：{executionRole}
+      {!reportOnly && (
+        <div className="flex min-w-0 shrink-0 items-center min-h-[34px] flex-wrap justify-between gap-x-2.5 border-b border-border px-2.5 py-1">
+          <div
+            role="status"
+            aria-live={receipt && !receipt.passed ? 'polite' : 'off'}
+            className="flex min-w-0 flex-wrap items-center gap-1"
+          >
+            {receipt ? (
+              <>
+                <Badge variant="outline">
+                  {receipt.status ?? '未收到响应'} · {receipt.durationMs} ms
                 </Badge>
-              )}
-              <Badge
-                variant={
-                  drift.length ? 'warning' : checked ? 'success' : 'outline'
-                }
-              >
-                OpenAPI 3.1 ·{' '}
-                {drift.length
-                  ? `${drift.length} 项漂移`
-                  : checked
-                    ? '通过'
-                    : '未完成校验'}
-              </Badge>
-            </>
-          ) : (
-            <span className="text-muted-foreground">
-              {report?.stop?.resultUnknown
-                ? '结果待核对'
-                : busy
-                  ? '正在运行…'
-                  : '尚未运行'}
+                <Badge
+                  variant={
+                    receipt.resultUnknown
+                      ? 'warning'
+                      : receipt.passed
+                        ? 'success'
+                        : 'destructive'
+                  }
+                >
+                  {receipt.passed
+                    ? localSimulation === true
+                      ? '模拟通过'
+                      : localSimulation === false
+                        ? '验收通过'
+                        : '断言通过'
+                    : failureLabel(receipt, prerequisite)}
+                </Badge>
+                {executionRole && (
+                  <Badge
+                    variant={previousRole ? 'warning' : 'outline'}
+                    className="max-w-full wrap-anywhere whitespace-normal"
+                  >
+                    {previousRole && '上次回执 · '}执行身份：{executionRole}
+                  </Badge>
+                )}
+                {drift.length || schema || receipt.status !== undefined ? (
+                  <Badge
+                    variant={
+                      drift.length
+                        ? 'warning'
+                        : !schema
+                          ? 'outline'
+                          : schema.passed
+                            ? 'success'
+                            : 'destructive'
+                    }
+                  >
+                    OpenAPI 3.1 ·{' '}
+                    {drift.length
+                      ? `${drift.length} 项漂移`
+                      : !schema
+                        ? '未完成校验'
+                        : schema.passed
+                          ? '通过'
+                          : '未通过'}
+                  </Badge>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                {report?.stop?.resultUnknown
+                  ? '结果待核对'
+                  : busy
+                    ? '正在运行…'
+                    : '尚未运行'}
+              </span>
+            )}
+          </div>
+          {localSimulation !== undefined && (
+            <span className="ml-auto text-muted-foreground">
+              {localSimulation ? '本地模拟 · 内置 Stub' : '服务实测 · 测试后端'}
             </span>
           )}
         </div>
-        {localSimulation !== undefined && (
-          <span className="ml-auto text-muted-foreground">
-            {localSimulation ? '本地模拟 · 内置 Stub' : '服务实测 · 测试后端'}
-          </span>
-        )}
-      </div>
+      )}
       <div className="flex min-w-0 shrink-0 items-center justify-between gap-1 border-b border-border bg-background px-2.5">
         <TabsList
           variant="underline"
           aria-label="响应"
           className="min-w-0 shrink gap-2 overflow-x-auto border-0 [&>[role=tab]]:h-[35px] [&>[role=tab]]:shrink-0 [&>[role=tab]]:px-1 [&>[role=tab]]:text-xs [&>[data-state=active]]:font-semibold"
         >
-          <TabsTrigger value="body">响应体</TabsTrigger>
-          <TabsTrigger value="assertions">
-            断言与漂移
-            {receipt && (
-              <Badge
-                variant={
-                  failures || !receipt.passed
-                    ? 'destructive'
-                    : drift.length
-                      ? 'warning'
-                      : 'outline'
-                }
-              >
-                {assertions.length - failures}/{assertions.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="captures">
-            捕获变量{captures.length ? ` (${captures.length})` : ''}
-          </TabsTrigger>
-          {(report || onLocate) && (
-            <TabsTrigger value="receipts">步骤回执</TabsTrigger>
+          {!reportOnly && <TabsTrigger value="body">响应体</TabsTrigger>}
+          {hasDiagnostics && (
+            <TabsTrigger value="assertions">
+              {assertions.length || drift.length ? '断言与漂移' : '失败详情'}
+              {assertions.length > 0 && (
+                <Badge variant={failures ? 'destructive' : 'outline'}>
+                  {assertions.length - failures}/{assertions.length}
+                </Badge>
+              )}
+            </TabsTrigger>
           )}
+          {captures.length > 0 && (
+            <TabsTrigger value="captures">
+              捕获变量 ({captures.length})
+            </TabsTrigger>
+          )}
+          {report && <TabsTrigger value="receipts">步骤回执</TabsTrigger>}
         </TabsList>
         {tab === 'body' && receipt && (
           <ChainCopy label="复制响应体" value={receipt.body} />
@@ -331,81 +349,85 @@ export function ChainResponseDock({
         className={pane}
         data-concept-scroll={fill ? 'chain-response-body' : undefined}
       >
-        {receipt && receipt.body !== undefined ? (
+        {receipt?.body !== undefined ? (
           <ChainJson value={receipt.body} label="响应体 JSON" />
-        ) : (
-          <div className="flex flex-col items-center gap-2 px-2 py-4 text-center text-muted-foreground">
-            <p
-              className={cn(
-                'wrap-anywhere',
-                receipt?.failureDetails && 'text-destructive',
-              )}
-            >
-              {receipt?.failureDetails ??
-                (receipt ? '没有响应体。' : '运行后，在此查看响应和断言。')}
-            </p>
-            {!receipt && !busy && onViewSample && (
-              <Button
-                size="xs"
-                variant="ghost"
-                className="font-semibold text-primary"
-                onClick={onViewSample}
-              >
-                查看契约示例 <ArrowRight aria-hidden="true" />
-              </Button>
+        ) : receipt ? (
+          <p
+            className={cn(
+              'px-2 py-4 text-center wrap-anywhere',
+              receipt.failureDetails
+                ? 'text-destructive'
+                : 'text-muted-foreground',
             )}
-          </div>
-        )}
-      </TabsContent>
-      <TabsContent
-        value="assertions"
-        className={pane}
-        data-concept-scroll={fill ? 'chain-response-assertions' : undefined}
-      >
-        {receipt?.failureDetails && (
-          <p className="mb-2 wrap-anywhere text-destructive">
-            {receipt.failureDetails}
-          </p>
-        )}
-        {drift.length > 0 && (
-          <ul
-            aria-label="OpenAPI 漂移"
-            className="mb-2 flex flex-col gap-1 wrap-anywhere text-warning"
           >
-            {drift.map(({ path, message }, index) => (
-              <li key={index}>
-                {path} {message}
-              </li>
-            ))}
-          </ul>
-        )}
-        {assertions.length ? (
-          <ul aria-label="断言结果" className="flex flex-col gap-1">
-            {assertions.map(({ path, expected, actual, passed }, index) => (
-              <li
-                key={index}
-                className="flex items-start gap-2 border-b border-border py-1"
-              >
-                <Badge variant={passed ? 'success' : 'destructive'}>
-                  {passed ? '通过' : '失败'}
-                </Badge>
-                <span className="min-w-0 wrap-anywhere">
-                  {path}：预期 {displayValue(expected)}，实际{' '}
-                  {displayValue(actual)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : !receipt?.failureDetails && !drift.length ? (
-          <p className="text-muted-foreground">暂无断言结果。</p>
+            {receipt.failureDetails || '没有响应体。'}
+          </p>
+        ) : !busy && onViewSample ? (
+          <div className="flex justify-center py-4">
+            <Button
+              size="xs"
+              variant="ghost"
+              className="font-semibold text-primary"
+              onClick={onViewSample}
+            >
+              查看契约示例 <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
+        ) : !busy ? (
+          <p className="py-4 text-center text-muted-foreground">
+            运行后可查看响应。
+          </p>
         ) : null}
       </TabsContent>
-      <TabsContent
-        value="captures"
-        className={pane}
-        data-concept-scroll={fill ? 'chain-response-captures' : undefined}
-      >
-        {captures.length ? (
+      {hasDiagnostics && (
+        <TabsContent
+          value="assertions"
+          className={pane}
+          data-concept-scroll={fill ? 'chain-response-assertions' : undefined}
+        >
+          {receipt?.body !== undefined && receipt.failureDetails && (
+            <p className="mb-2 wrap-anywhere text-destructive">
+              {receipt.failureDetails}
+            </p>
+          )}
+          {drift.length > 0 && (
+            <ul
+              aria-label="OpenAPI 漂移"
+              className="mb-2 flex flex-col gap-1 wrap-anywhere text-warning"
+            >
+              {drift.map(({ path, message }, index) => (
+                <li key={index}>
+                  {path} {message}
+                </li>
+              ))}
+            </ul>
+          )}
+          {assertions.length > 0 && (
+            <ul aria-label="断言结果" className="flex flex-col gap-1">
+              {assertions.map(({ path, expected, actual, passed }, index) => (
+                <li
+                  key={index}
+                  className="flex items-start gap-2 border-b border-border py-1"
+                >
+                  <Badge variant={passed ? 'success' : 'destructive'}>
+                    {passed ? '通过' : '失败'}
+                  </Badge>
+                  <span className="min-w-0 wrap-anywhere">
+                    {path}：预期 {displayValue(expected)}，实际{' '}
+                    {displayValue(actual)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+      )}
+      {captures.length > 0 && (
+        <TabsContent
+          value="captures"
+          className={pane}
+          data-concept-scroll={fill ? 'chain-response-captures' : undefined}
+        >
           <ChainVariables
             label="已捕获变量"
             source={!!onCapture}
@@ -422,27 +444,21 @@ export function ChainResponseDock({
               ),
             }))}
           />
-        ) : (
-          <p className="text-muted-foreground">暂无捕获变量。</p>
-        )}
-      </TabsContent>
-      {(report || onLocate) && (
+        </TabsContent>
+      )}
+      {report && (
         <TabsContent
           value="receipts"
           className={pane}
           data-concept-scroll={fill ? 'chain-response-receipts' : undefined}
         >
-          {report ? (
-            <RunReceipts
-              key={`${report.id}:${report.stop?.stepRef ?? ''}`}
-              report={report}
-              onLocate={onLocate}
-              onRetry={onRetry}
-              onDiagnostics={onDiagnostics}
-            />
-          ) : (
-            <p className="text-muted-foreground">运行后，在此查看步骤回执。</p>
-          )}
+          <RunReceipts
+            key={`${report.id}:${report.stop?.stepRef ?? ''}`}
+            report={report}
+            onLocate={onLocate}
+            onRetry={onRetry}
+            onDiagnostics={onDiagnostics}
+          />
         </TabsContent>
       )}
     </Tabs>

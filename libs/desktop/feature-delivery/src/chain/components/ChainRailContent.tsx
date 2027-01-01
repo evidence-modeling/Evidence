@@ -54,6 +54,7 @@ export function ChainCopy({
   value: unknown;
   raw?: boolean;
 }) {
+  if (value === undefined || value === '') return null;
   return (
     <Button
       type="button"
@@ -62,7 +63,6 @@ export function ChainCopy({
       className="shrink-0 font-semibold text-primary"
       aria-label={label}
       title={label}
-      disabled={value === undefined || value === ''}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(

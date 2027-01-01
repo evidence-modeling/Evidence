@@ -93,7 +93,7 @@ export function ChainStepSample({
               path={hasBody ? undefined : path}
             >
               {body && renderRequestFieldConcept && (
-                <div className="mb-1 flex flex-wrap gap-1">
+                <div className="mb-1 flex flex-wrap gap-1 empty:hidden">
                   {Object.keys(body).map(renderRequestFieldConcept)}
                 </div>
               )}

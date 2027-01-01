@@ -378,24 +378,27 @@ export function FlowReviewWorkspace({
             </div>
           )}
         </div>
-        <TabsList
-          aria-label="接口评审视角"
-          className="max-w-full overflow-x-auto"
-        >
-          <TabsTrigger
-            className="shrink-0 data-[state=active]:underline"
-            value="routes"
+        {(tree.negativeStats.derived > 0 || mode === 'derived') && (
+          <TabsList
+            aria-label="接口评审视角"
+            className="max-w-full overflow-x-auto"
           >
-            按接口浏览
-          </TabsTrigger>
-          <TabsTrigger
-            className="shrink-0 data-[state=active]:underline"
-            value="derived"
-          >
-            异常校验 · 自动派生 {tree.negativeStats.derived} · 规则反例{' '}
-            {tree.negativeStats.ruleCounterexamples}
-          </TabsTrigger>
-        </TabsList>
+            <TabsTrigger
+              className="shrink-0 data-[state=active]:underline"
+              value="routes"
+            >
+              按接口浏览
+            </TabsTrigger>
+            <TabsTrigger
+              className="shrink-0 data-[state=active]:underline"
+              value="derived"
+            >
+              异常校验 · 自动派生 {tree.negativeStats.derived}
+              {tree.negativeStats.ruleCounterexamples > 0 &&
+                ` · 规则反例 ${tree.negativeStats.ruleCounterexamples}`}
+            </TabsTrigger>
+          </TabsList>
+        )}
       </div>
       <TabsContent value="routes" className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center border-b border-border bg-surface px-4 py-1">

@@ -118,6 +118,8 @@ it('shows the failed isolated prerequisite and prevents positive, single and bat
     '内置 Stub /agreement。未执行目标断言',
   );
   expect(screen.getByText('执行身份：买方')).toBeVisible();
+  expect(screen.queryByRole('tab', { name: /断言与漂移|捕获变量/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: '复制响应体' })).toBeNull();
   expect(screen.getByText(/用例身份：访客/)).toBeVisible();
   expect(batch).toBeDisabled();
   expect(screen.getByRole('button', { name: /^重跑：/ })).toBeDisabled();
@@ -126,6 +128,8 @@ it('shows the failed isolated prerequisite and prevents positive, single and bat
     key: 'Enter',
   });
   const panel = within(screen.getByRole('tabpanel', { name: '正向联调' }));
+  expect(panel.queryByRole('tab', { name: /变量|断言与漂移/ })).toBeNull();
+  expect(panel.getByRole('tabpanel', { name: '响应体' })).toBeVisible();
   const run = panel.getByRole('button', { name: '运行当前步骤' });
   expect(run).toBeDisabled();
   fireEvent.keyDown(run, { key: 'Enter', ctrlKey: true });

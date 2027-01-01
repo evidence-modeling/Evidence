@@ -22,7 +22,7 @@ export type RequestTab = 'body' | 'variables' | 'identity';
 export function ChainRequestPane({
   step,
   entityLabel,
-  tab,
+  tab: selectedTab,
   onTabChange,
   chain,
   conceptFields,
@@ -40,11 +40,12 @@ export function ChainRequestPane({
   const role = chain.roleOf(step);
   const roleLabel = step.allowedRoles.find(({ ref }) => ref === role)?.label;
   const variables = Object.entries(step.variables);
+  const tab =
+    selectedTab === 'variables' && !variables.length ? 'body' : selectedTab;
   const pathOnly = step.method === 'GET' || step.method === 'DELETE';
   const address = step.url ? new URL(step.url) : undefined;
   const path = address ? address.pathname + address.search : step.path;
-  const body =
-    step.method !== 'GET' && step.method !== 'DELETE' ? step.inputs : undefined;
+  const body = pathOnly ? undefined : step.inputs;
   return (
     <Tabs
       value={tab}
@@ -60,7 +61,11 @@ export function ChainRequestPane({
           <TabsTrigger value="body">
             {pathOnly ? '路径与参数' : '请求体'}
           </TabsTrigger>
-          <TabsTrigger value="variables">变量 ({variables.length})</TabsTrigger>
+          {variables.length > 0 && (
+            <TabsTrigger value="variables">
+              变量 ({variables.length})
+            </TabsTrigger>
+          )}
           <TabsTrigger value="identity">身份</TabsTrigger>
         </TabsList>
         {tab === 'body' && (
@@ -88,20 +93,20 @@ export function ChainRequestPane({
         ) : (
           <>
             {conceptFields && (
-              <div className="mb-1 flex flex-wrap gap-1">{conceptFields}</div>
+              <div className="mb-1 flex flex-wrap gap-1 empty:hidden">
+                {conceptFields}
+              </div>
             )}
             <ChainJson value={body} label="请求体 JSON" />
           </>
         )}
       </TabsContent>
-      <TabsContent
-        value="variables"
-        data-concept-scroll="chain-request-variables"
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5"
-      >
-        {variables.length === 0 ? (
-          <p className="text-muted-foreground">此请求不依赖变量。</p>
-        ) : (
+      {variables.length > 0 && (
+        <TabsContent
+          value="variables"
+          data-concept-scroll="chain-request-variables"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5"
+        >
           <ChainVariables
             label="请求变量"
             source
@@ -142,8 +147,8 @@ export function ChainRequestPane({
               };
             })}
           />
-        )}
-      </TabsContent>
+        </TabsContent>
+      )}
       <TabsContent
         value="identity"
         data-concept-scroll="chain-request-identity"

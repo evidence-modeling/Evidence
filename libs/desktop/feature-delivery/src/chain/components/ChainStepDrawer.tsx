@@ -345,13 +345,11 @@ export function ChainStepDrawer({
   const prefixLabel =
     progress && `已编译 ${progress.compiledCount} / ${progress.totalCount} 步`;
   const status =
-    readinessKind === 'structural_only'
-      ? '自动推导流程 · 尚未选择故事'
-      : readinessKind === 'uncompiled_story'
-        ? (prefixLabel ?? '尚无可执行验收前缀')
-        : readinessKind === 'beyond_frontier' && atOrBeyondFrontier
-          ? `${prefixLabel}，当前步骤位于验收前沿之后`
-          : undefined;
+    readinessKind === 'uncompiled_story'
+      ? (prefixLabel ?? '尚无可执行验收前缀')
+      : readinessKind === 'beyond_frontier' && atOrBeyondFrontier && prefixLabel
+        ? `${prefixLabel}，当前步骤位于验收前沿之后`
+        : undefined;
   const cases =
     step && analysis && flowId && !stale
       ? step.caseIds.flatMap((caseId) => {
@@ -574,7 +572,7 @@ export function ChainStepDrawer({
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-[15px] py-3"
       >
         {!glossaryPreview && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 empty:hidden">
             <ChainContextBar
               flows={domain ? undefined : analysis?.storyFlows}
               readiness={analysis?.storyReadiness}
@@ -625,17 +623,18 @@ export function ChainStepDrawer({
         )}
         {!glossaryPreview && (
           <div className="flex shrink-0 items-center gap-2.5 overflow-x-auto border-b border-border">
-            <Button
-              type="button"
-              variant="ghost"
-              aria-pressed={mode === 'sample'}
-              data-concept-fallback={mode === 'sample' ? '' : undefined}
-              className="h-9 rounded-none border-b-2 px-1 aria-pressed:border-primary aria-pressed:bg-transparent aria-pressed:font-semibold"
-              disabled={!routeId && mode !== 'sample'}
-              onClick={() => onModeChange('sample')}
-            >
-              请求与响应
-            </Button>
+            {(routeId || mode === 'sample') && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-pressed={mode === 'sample'}
+                data-concept-fallback={mode === 'sample' ? '' : undefined}
+                className="h-9 rounded-none border-b-2 px-1 aria-pressed:border-primary aria-pressed:bg-transparent aria-pressed:font-semibold"
+                onClick={() => onModeChange('sample')}
+              >
+                请求与响应
+              </Button>
+            )}
             <TabsList
               variant="underline"
               aria-label="联调用例"
@@ -648,13 +647,15 @@ export function ChainStepDrawer({
               >
                 正向联调
               </TabsTrigger>
-              <TabsTrigger
-                value="negative"
-                className={modeTrigger}
-                data-concept-fallback={mode === 'negative' ? '' : undefined}
-              >
-                负向用例{step ? ` (${cases.length})` : ''}
-              </TabsTrigger>
+              {(cases.length > 0 || mode === 'negative') && (
+                <TabsTrigger
+                  value="negative"
+                  className={modeTrigger}
+                  data-concept-fallback={mode === 'negative' ? '' : undefined}
+                >
+                  负向用例{cases.length ? ` (${cases.length})` : ''}
+                </TabsTrigger>
+              )}
             </TabsList>
           </div>
         )}
@@ -876,7 +877,7 @@ export function ChainStepDrawer({
           </>
         )}
       </Tabs>
-      {!glossaryPreview && (
+      {!glossaryPreview && (runStep || targets.length > 1) && (
         <footer className="flex min-h-[43px] shrink-0 flex-wrap items-center gap-x-2 border-t border-border px-[14px] py-1 text-muted-foreground">
           {runStep && (
             <span className="flex items-center gap-1">
@@ -884,33 +885,37 @@ export function ChainStepDrawer({
               {chain.runLabel(runStep)}
             </span>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto text-muted-foreground"
-            disabled={index <= 0}
-            onClick={() => {
-              const previous = targets[index - 1];
-              if (flowId && previous) selectStep(flowId, previous.ref);
-            }}
-          >
-            <ChevronLeft aria-hidden="true" /> 上一步
-          </Button>
-          <span aria-live="polite" className="tabular-nums">
-            {index < 0 ? '未选择步骤' : `${index + 1} / ${targets.length}`}
-          </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground"
-            disabled={index < 0 || index >= targets.length - 1}
-            onClick={() => {
-              const next = targets[index + 1];
-              if (flowId && next) selectStep(flowId, next.ref);
-            }}
-          >
-            下一步 <ChevronRight aria-hidden="true" />
-          </Button>
+          {targets.length > 1 && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto text-muted-foreground"
+                disabled={index <= 0}
+                onClick={() => {
+                  const previous = targets[index - 1];
+                  if (flowId && previous) selectStep(flowId, previous.ref);
+                }}
+              >
+                <ChevronLeft aria-hidden="true" /> 上一步
+              </Button>
+              <span aria-live="polite" className="tabular-nums">
+                {index < 0 ? '未选择步骤' : `${index + 1} / ${targets.length}`}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-muted-foreground"
+                disabled={index < 0 || index >= targets.length - 1}
+                onClick={() => {
+                  const next = targets[index + 1];
+                  if (flowId && next) selectStep(flowId, next.ref);
+                }}
+              >
+                下一步 <ChevronRight aria-hidden="true" />
+              </Button>
+            </>
+          )}
         </footer>
       )}
     </section>

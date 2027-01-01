@@ -226,7 +226,7 @@ export function DeliveryAcceptancePreview({
       {expanded && (
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex min-h-12 flex-wrap items-center gap-2 @min-[44rem]/delivery-main:pe-40">
-            {onSelectStory ? (
+            {onSelectStory && (flows.length > 0 || storyId) ? (
               <div
                 role="search"
                 aria-label="定位验收流程"
@@ -313,33 +313,35 @@ export function DeliveryAcceptancePreview({
             ) : standaloneTitle ? (
               <h3 className="font-medium wrap-anywhere">{standaloneTitle}</h3>
             ) : null}
-            <ToggleGroup
-              type="single"
-              aria-label="验收用例类型"
-              value={state.filter}
-              onValueChange={(value) => {
-                if (
-                  value === 'all' ||
-                  value === 'positive' ||
-                  value === 'negative'
-                )
-                  selectFilter(value);
-              }}
-              className="flex-wrap bg-transparent"
-            >
-              {(['all', 'positive', 'negative'] as const).map((filter) => (
-                <ToggleGroupItem key={filter} value={filter}>
-                  {filters[filter]} · {counts[filter]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            {(counts.all > 0 || state.filter !== 'all') && (
+              <ToggleGroup
+                type="single"
+                aria-label="验收用例类型"
+                value={state.filter}
+                onValueChange={(value) => {
+                  if (
+                    value === 'all' ||
+                    value === 'positive' ||
+                    value === 'negative'
+                  )
+                    selectFilter(value);
+                }}
+                className="flex-wrap bg-transparent"
+              >
+                {(['all', 'positive', 'negative'] as const).map((filter) => (
+                  <ToggleGroupItem key={filter} value={filter}>
+                    {filters[filter]} · {counts[filter]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            )}
           </div>
           {filterNotice && (
             <p role="status" className="text-muted-foreground">
               {filterNotice}
             </p>
           )}
-          <dl className="grid gap-x-4 gap-y-2 rounded-md border border-border bg-muted/40 px-3 py-2 @lg/delivery-main:grid-cols-3">
+          <dl className="flex flex-wrap gap-x-4 gap-y-2 rounded-md border border-border bg-muted/40 px-3 py-2 tabular-nums *:flex-[1_1_12rem]">
             <div>
               <dt className="font-medium">验收用例生成</dt>
               <dd className="text-muted-foreground">
@@ -355,15 +357,14 @@ export function DeliveryAcceptancePreview({
                   .join(' · ')}
               </dd>
             </div>
-            <div>
-              <dt className="font-medium">内置模拟服务</dt>
-              <dd className="text-muted-foreground">
-                {receiptsBySource.stub
-                  ? `${receiptsBySource.stub} 条本地模拟回执`
-                  : '无当前模拟回执'}
-                {' · 不计入目标 HTTP 验收'}
-              </dd>
-            </div>
+            {receiptsBySource.stub > 0 && (
+              <div>
+                <dt className="font-medium">内置模拟服务</dt>
+                <dd className="text-muted-foreground">
+                  {receiptsBySource.stub} 条本地模拟回执 · 不计入目标 HTTP 验收
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="font-medium">目标 HTTP 验收</dt>
               <dd className="text-muted-foreground">
@@ -504,7 +505,7 @@ export function DeliveryAcceptancePreview({
                             </span>
                           )}
                         </button>
-                        <div className="ms-auto flex flex-wrap items-center gap-2">
+                        <div className="ms-auto flex flex-wrap items-center gap-2 empty:hidden">
                           {selected &&
                             (item.type === 'negative' || item.compiled) && (
                               <Button
@@ -656,7 +657,9 @@ export function DeliveryAcceptancePreview({
                 <p>
                   {narrative
                     ? '当前故事只有叙述，没有需要验收的系统操作。'
-                    : '没有符合筛选条件的验收用例。'}
+                    : state.filter !== 'all' || storyId
+                      ? '没有符合筛选条件的验收用例。'
+                      : '当前模型尚无验收用例。'}
                 </p>
                 {(state.filter !== 'all' ||
                   (storyId && !standaloneTitle && onSelectStory)) && (

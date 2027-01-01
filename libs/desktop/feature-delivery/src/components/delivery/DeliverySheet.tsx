@@ -210,7 +210,7 @@ export function DeliverySheet<Finding extends PreflightFinding>({
         ? '检测到磁盘变更'
         : pendingPersistence
           ? '模型尚未写入磁盘 · 内存预览'
-          : `${analysis.reviewRoutes.length} 条接口 · ${analysis.uncoveredCapabilities.length} 项缺口`;
+          : `${analysis.reviewRoutes.length} 条接口${analysis.uncoveredCapabilities.length ? ` · ${analysis.uncoveredCapabilities.length} 项缺口` : ''}`;
   const revealEntity =
     current && !externalChange ? (onFocusEntity ?? onLocateEntity) : undefined;
   const locateEntity = onLocateEntity ?? onFocusEntity;
@@ -284,13 +284,12 @@ export function DeliverySheet<Finding extends PreflightFinding>({
             checking={checking ?? hub.loading}
             ready={allowDebug && checkCurrent === true}
             service={allowDebug ? service : null}
-            showRetry={!!regeneration}
             stories={stories}
             onAcceptance={current ? openPreflightAcceptance : undefined}
             checkError={checkError}
             checkContext={checkContext}
             busy={busy}
-            onCheck={onCheck ?? (() => hub.refresh?.())}
+            onCheck={onCheck ?? hub.refresh}
             generation={generation}
             publication={
               findings?.find(({ category }) => category === 'generation') ??

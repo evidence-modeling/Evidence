@@ -27,7 +27,6 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   busy,
   onCheck,
   generation,
-  showRetry,
   service,
   publication,
   onRepairBlockers,
@@ -60,12 +59,11 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   triggerRef: Ref<HTMLButtonElement>;
   checking: boolean;
   generation?: DeliveryGeneration;
-  showRetry: boolean;
   service?: PreflightService | null;
   publication?: PreflightFinding;
   ready: boolean;
   onAcceptance?: (storyId: string) => void;
-  onCheck: () => void;
+  onCheck?: () => void;
 }) {
   const fallbackFindings: PreflightFinding[] =
     current && !findings
@@ -91,7 +89,6 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
     busy: busy || !allowDebug,
     onCheck,
     generation,
-    showRetry,
     service,
     publication,
     onRepairBlockers: allowDebug ? onRepairBlockers : undefined,
@@ -119,7 +116,7 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
       ) : (
         <DeliveryPreflightBar {...preflight} findings={fallbackFindings} />
       )}
-      {projectionError && (
+      {projectionError && projectionError !== checkError && (
         <div className="flex items-start gap-3 bg-destructive-subtle px-4 py-2 text-xs text-destructive">
           <p role="alert" className="whitespace-pre-wrap">
             {projectionError}
@@ -130,9 +127,6 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
         <p className="bg-warning-subtle px-4 py-1 text-xs text-warning">
           当前显示上一次投影。当前投影完成后可复制、定位或联调。
         </p>
-      )}
-      {!analysis && !projectionError && (
-        <p className="p-4 text-xs text-muted-foreground">正在生成接口预览…</p>
       )}
     </>
   );

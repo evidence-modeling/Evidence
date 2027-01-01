@@ -122,48 +122,51 @@ export function DeliverySheetAcceptancePanel({
                 : undefined
             }
           />
-          {!standalone && (
-            <details
-              data-concept-details="flow-review"
-              className="mx-5 border-t border-border py-3"
-            >
-              <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                流程与接口详情
-              </summary>
-              <FlowReviewWorkspace
-                analysis={analysis}
-                activeStoryId={activeStoryId}
-                onSelectStory={selectStory}
-                selectedRouteId={selection.routeId}
-                selectedStepRef={selection.stepRef}
-                selectedNegativeId={negativeId}
-                onSelectNegative={(id) => {
-                  const item =
-                    selection.routeId &&
-                    analysis.preview.negativeDefenses[selection.routeId]?.find(
-                      ({ id: itemId }) => itemId === id,
-                    );
-                  selectNegative(id, item ? caseSource(item) : undefined);
-                }}
-                filter={filter}
-                onFilter={setFilter}
-                mode={mode}
-                onMode={setMode}
-                showReads={showReads}
-                onShowReads={setShowReads}
-                onReturnToStories={() => {
-                  clearStory();
-                  onReturnToContracts();
-                }}
-                focusSelectedRoute={selection.focus}
-                onSelectRoute={selectRoute}
-                stale={!current}
-                onFocusEntity={onFocusEntity}
-                onViewConcept={onViewConcept}
-                document={model}
-              />
-            </details>
-          )}
+          {!standalone &&
+            (analysis.storyFlows.length > 0 ||
+              analysis.reviewRoutes.length > 0 ||
+              analysis.preview.limitations.length > 0) && (
+              <details
+                data-concept-details="flow-review"
+                className="mx-5 border-t border-border py-3"
+              >
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                  流程与接口详情
+                </summary>
+                <FlowReviewWorkspace
+                  analysis={analysis}
+                  activeStoryId={activeStoryId}
+                  onSelectStory={selectStory}
+                  selectedRouteId={selection.routeId}
+                  selectedStepRef={selection.stepRef}
+                  selectedNegativeId={negativeId}
+                  onSelectNegative={(id) => {
+                    const item =
+                      selection.routeId &&
+                      analysis.preview.negativeDefenses[
+                        selection.routeId
+                      ]?.find(({ id: itemId }) => itemId === id);
+                    selectNegative(id, item ? caseSource(item) : undefined);
+                  }}
+                  filter={filter}
+                  onFilter={setFilter}
+                  mode={mode}
+                  onMode={setMode}
+                  showReads={showReads}
+                  onShowReads={setShowReads}
+                  onReturnToStories={() => {
+                    clearStory();
+                    onReturnToContracts();
+                  }}
+                  focusSelectedRoute={selection.focus}
+                  onSelectRoute={selectRoute}
+                  stale={!current}
+                  onFocusEntity={onFocusEntity}
+                  onViewConcept={onViewConcept}
+                  document={model}
+                />
+              </details>
+            )}
         </>
       )}
     </TabsContent>

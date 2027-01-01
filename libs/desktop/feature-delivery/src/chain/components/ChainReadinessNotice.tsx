@@ -45,17 +45,16 @@ export function ChainReadinessNotice({
         <p>当前显示自动推导流程，尚未绑定可验收的故事。</p>
         {hasStories ? (
           <p>可在顶部「联调业务流」选择已有故事。</p>
-        ) : (
+        ) : onGenerateScenario ? (
           <Button
             type="button"
             size="xs"
             variant="outline"
             onClick={onGenerateScenario}
-            disabled={!onGenerateScenario}
           >
             AI 生成验收场景
           </Button>
-        )}
+        ) : null}
       </>
     );
   } else if (kind === 'uncompiled_story') {
@@ -65,7 +64,6 @@ export function ChainReadinessNotice({
         {progress?.frontierCategory === 'modeling' &&
           frontier !== undefined && (
             <>
-              <p>先澄清第 {frontier} 步的模型规范。</p>
               {!!frontierGaps?.length && (
                 <ul className="list-disc ps-4">
                   {[...new Set(frontierGaps)].map((gap) => (
@@ -83,22 +81,15 @@ export function ChainReadinessNotice({
               </Button>
             </>
           )}
-        {rehearsal && flowId && (
-          <>
-            <p>
-              可为第 {rehearsal.fromStep} 至 {rehearsal.toStep}{' '}
-              步补充模拟演练数据。
-            </p>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={!onRehearsalPrefix}
-              onClick={() => onRehearsalPrefix?.({ flowId, ...rehearsal })}
-            >
-              补全前 {rehearsal.toStep} 步示例单据
-            </Button>
-          </>
+        {rehearsal && flowId && onRehearsalPrefix && (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => onRehearsalPrefix({ flowId, ...rehearsal })}
+          >
+            补全前 {rehearsal.toStep} 步模拟单据
+          </Button>
         )}
       </>
     );

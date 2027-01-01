@@ -361,6 +361,9 @@ describe('DeliverySheet', () => {
     expect(products.queryByText(/evidence (mock|export)/)).toBeNull();
     rerender(sheet(controller()));
     expect(
+      products.queryByRole('heading', { name: /无法回放的步骤/ }),
+    ).toBeNull();
+    expect(
       products.getByRole('button', { name: '复制启动命令' }),
     ).toBeVisible();
   });
@@ -547,14 +550,8 @@ describe('DeliverySheet', () => {
       screen.queryByRole('tab', { name: '原始产物与变更日志' }),
     ).toBeNull();
     openStatus();
-    const acceptance = screen.getByText('验收用例生成 · 2 个流程已同步');
-    expect(acceptance).toBeVisible();
-    fireEvent.click(acceptance);
-    expect(
-      screen.getByText(
-        '已为 2 个业务流程生成本地验收用例；生成用例不代表目标 HTTP 验收通过。',
-      ),
-    ).toBeVisible();
+    expect(screen.getByText('验收用例生成 · 2 个流程已同步')).toBeVisible();
+    expect(screen.getByText('尚未实测')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '复制 OpenAPI' }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
@@ -666,11 +663,11 @@ describe('DeliverySheet', () => {
     } as const;
     const { rerender } = render(<DeliveryHarness {...props} />);
     const button = { name: '重新生成交付产物' };
-    expect(screen.getByRole('button', button)).toBeDisabled();
+    expect(screen.queryByRole('button', button)).toBeNull();
     expect(screen.getByText('请先保存当前模型。')).toBeVisible();
     rerender(<DeliveryHarness {...props} externalChange />);
     expect(screen.getByText('文件冲突')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', button));
+    expect(screen.queryByRole('button', button)).toBeNull();
     expect(run).not.toHaveBeenCalled();
     rerender(<DeliveryHarness {...props} pendingPersistence={false} />);
     expect(screen.getByText('交付产物生成失败')).toBeVisible();
@@ -805,15 +802,19 @@ describe('DeliverySheet', () => {
   it('shows preview errors in the delivery workspace', () => {
     show(controller({ stale: true, error: '预览失败', analysis: null }));
     expect(screen.getByRole('alert')).toHaveTextContent('预览失败');
-    expect(screen.getByRole('button', { name: '复制 OpenAPI' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '复制 OpenAPI' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '查看 JSON' })).toBeNull();
   });
 });
 
 it('shows story provenance and offers generation only for gaps', () => {
   const gap = candidateRoute(reviewRoute('detail', 'read'), false);
   show(controller({ analysis: { ...analysis, uncoveredCapabilities: [gap] } }));
-  expect(screen.getByText('故事管理')).toBeVisible();
+  expect(screen.queryByText('故事管理')).toBeNull();
   expect(screen.getByText('缺口雷达')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'AI 生成故事' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '字段归属' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '接口异常校验' })).toBeNull();
   expect(screen.getByRole('button', { name: 'POST /agreement' })).toBeVisible();
   expect(screen.queryByRole('checkbox')).toBeNull();
 });
@@ -1233,6 +1234,7 @@ it('opens and refocuses preflight without losing the previous artifact', () => {
     externalChange: false,
     onOpenChange: vi.fn(),
     onTabChange: vi.fn(),
+    onCheck: vi.fn(),
     stories: [
       {
         id: 'one',
@@ -1329,6 +1331,18 @@ it('opens the exact contract field and restores the originating call, filters an
   };
   const preview = {
     ...flowPreview,
+    diff: {
+      ...flowPreview.diff!,
+      changes: [
+        {
+          id: 'request-property-became-required',
+          level: 3 as const,
+          operation: 'post',
+          path: agreement.path,
+          text: '采购数量调整为必填',
+        },
+      ],
+    },
     reviewRoutes: [
       agreement,
       ...flowPreview.reviewRoutes.filter(({ id }) => id !== agreement.id),
@@ -1425,6 +1439,8 @@ it('opens the exact contract field and restores the originating call, filters an
     screen.getByRole('tab', { name: '本次变更与诊断', selected: true }),
   ).toBeVisible();
   expect(screen.getByRole('button', { name: '词典：quantity' })).toHaveFocus();
+  expect(screen.getByText('采购数量调整为必填')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: /关联诊断/ })).toBeNull();
   const returnedScroll = screen
     .getByRole('dialog')
     .querySelector('[data-delivery-scroll]');

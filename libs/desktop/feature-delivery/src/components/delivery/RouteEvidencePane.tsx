@@ -174,6 +174,27 @@ export function RouteEvidencePane({
   onPrerequisitesExpanded?: (expanded: boolean) => void;
 }) {
   const badge = acceptanceStatus && ACCEPTANCE_STATUS_LABELS[acceptanceStatus];
+  const hasFindings =
+    !comparable || node.diffChanges.length > 0 || node.issues.length > 0;
+  const examples = negativeCase ? (
+    <NegativeCaseEvidence
+      item={negativeCase}
+      stale={stale}
+      prerequisitesExpanded={prerequisitesExpanded}
+      onPrerequisitesExpanded={onPrerequisitesExpanded}
+    />
+  ) : (
+    <RouteExamples
+      key={node.route.id}
+      route={node.route}
+      stale={stale}
+      activeStoryId={activeStoryId}
+      activeStepId={activeStepId}
+      exactInstance={exactInstance}
+      exampleLabel={exampleLabel}
+      onExampleChange={onExampleChange}
+    />
+  );
   return (
     <aside
       aria-label="场景示例与变更"
@@ -203,127 +224,107 @@ export function RouteEvidencePane({
           </div>
         </section>
       )}
-      <Tabs
-        key={`${activeStoryId}:${activeStepId}:${negativeCase?.id}`}
-        defaultValue="examples"
-        value={tab}
-        onValueChange={onTabChange}
-      >
-        <TabsList
-          variant="underline"
-          aria-label="接口审核证据"
-          className="mb-4 flex flex-wrap gap-1 border-b border-border"
+      {hasFindings ? (
+        <Tabs
+          key={`${activeStoryId}:${activeStepId}:${negativeCase?.id}`}
+          defaultValue="examples"
+          value={tab}
+          onValueChange={onTabChange}
         >
-          {Object.entries(evidenceTabs).map(([value, label]) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              className="border-b-2 border-transparent px-2 py-2 font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
-            >
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="examples">
-          {negativeCase ? (
-            <NegativeCaseEvidence
-              item={negativeCase}
-              stale={stale}
-              prerequisitesExpanded={prerequisitesExpanded}
-              onPrerequisitesExpanded={onPrerequisitesExpanded}
-            />
-          ) : (
-            <RouteExamples
-              key={node.route.id}
-              route={node.route}
-              stale={stale}
-              activeStoryId={activeStoryId}
-              activeStepId={activeStepId}
-              exactInstance={exactInstance}
-              exampleLabel={exampleLabel}
-              onExampleChange={onExampleChange}
-            />
-          )}
-        </TabsContent>
-        <TabsContent value="findings" className="flex flex-col gap-4">
-          <section>
-            <h3 className="mb-2 font-semibold">
-              契约变更（{node.diffChanges.length}）
-            </h3>
-            {node.diffChanges.length ? (
-              <ul className="flex flex-col gap-2">
-                {node.diffChanges.map((change, index) => (
-                  <li
-                    key={`${index}:${change.id}`}
-                    className="border-s-2 border-border ps-2"
-                  >
-                    <Badge
-                      variant={
-                        change.level === 3
-                          ? 'destructive'
+          <TabsList
+            variant="underline"
+            aria-label="接口审核证据"
+            className="mb-4 flex flex-wrap gap-1 border-b border-border"
+          >
+            {Object.entries(evidenceTabs).map(([value, label]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="border-b-2 border-transparent px-2 py-2 font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="examples">{examples}</TabsContent>
+          <TabsContent value="findings" className="flex flex-col gap-4">
+            {node.diffChanges.length > 0 ? (
+              <section>
+                <h3 className="mb-2 font-semibold">
+                  契约变更（{node.diffChanges.length}）
+                </h3>
+                <ul className="flex flex-col gap-2">
+                  {node.diffChanges.map((change, index) => (
+                    <li
+                      key={`${index}:${change.id}`}
+                      className="border-s-2 border-border ps-2"
+                    >
+                      <Badge
+                        variant={
+                          change.level === 3
+                            ? 'destructive'
+                            : change.level === 2
+                              ? 'warning'
+                              : 'info'
+                        }
+                      >
+                        {change.level === 3
+                          ? 'ERR'
                           : change.level === 2
-                            ? 'warning'
-                            : 'info'
-                      }
-                    >
-                      {change.level === 3
-                        ? 'ERR'
-                        : change.level === 2
-                          ? 'WARN'
-                          : 'INFO'}
-                    </Badge>{' '}
-                    <code>{change.id}</code>
-                    <p>{change.text}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
+                            ? 'WARN'
+                            : 'INFO'}
+                      </Badge>{' '}
+                      <code>{change.id}</code>
+                      <p>{change.text}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : !comparable ? (
               <p className="text-muted-foreground">
-                {comparable
-                  ? '该接口无契约变更。'
-                  : '当前模型与会话基线无法比较。'}
+                当前模型与会话基线无法比较。
               </p>
+            ) : null}
+            {node.issues.length > 0 && (
+              <section>
+                <h3 className="mb-2 font-semibold">
+                  关联诊断（{node.issues.length}）
+                </h3>
+                <ul className="flex flex-col gap-2">
+                  {node.issues.map((issue) => (
+                    <li key={issue.issueId}>
+                      <Badge
+                        variant={
+                          issue.severity === 'block'
+                            ? 'destructive'
+                            : issue.severity === 'warn'
+                              ? 'warning'
+                              : 'info'
+                        }
+                      >
+                        {
+                          { block: '阻断', warn: '警告', info: '提示' }[
+                            issue.severity
+                          ]
+                        }
+                      </Badge>{' '}
+                      <code>{issue.code}</code>
+                      <p>{issue.message}</p>
+                      {issue.suggestion ? (
+                        <p className="mt-1 text-secondary-foreground">
+                          修复建议 · {issue.suggestion}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-          </section>
-          <section>
-            <h3 className="mb-2 font-semibold">
-              关联诊断（{node.issues.length}）
-            </h3>
-            {node.issues.length ? (
-              <ul className="flex flex-col gap-2">
-                {node.issues.map((issue) => (
-                  <li key={issue.issueId}>
-                    <Badge
-                      variant={
-                        issue.severity === 'block'
-                          ? 'destructive'
-                          : issue.severity === 'warn'
-                            ? 'warning'
-                            : 'info'
-                      }
-                    >
-                      {
-                        { block: '阻断', warn: '警告', info: '提示' }[
-                          issue.severity
-                        ]
-                      }
-                    </Badge>{' '}
-                    <code>{issue.code}</code>
-                    <p>{issue.message}</p>
-                    {issue.suggestion ? (
-                      <p className="mt-1 text-secondary-foreground">
-                        修复建议 · {issue.suggestion}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-muted-foreground">该接口无关联诊断。</p>
-            )}
-          </section>
-        </TabsContent>
-      </Tabs>
+          </TabsContent>
+        </Tabs>
+      ) : (
+        examples
+      )}
     </aside>
   );
 }

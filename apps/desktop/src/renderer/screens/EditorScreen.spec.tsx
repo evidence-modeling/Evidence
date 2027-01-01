@@ -380,7 +380,7 @@ describe('EditorScreen', () => {
       );
     fireEvent.click(fold());
     const expand = await screen.findByRole('button', {
-      name: '展开上下文：托管合同，0 项履约',
+      name: '展开上下文：托管合同',
     });
     expect(receipt()).toBeNull();
     await waitFor(() => expect(expand).toHaveFocus());
@@ -444,8 +444,10 @@ describe('EditorScreen', () => {
     });
     readyProject();
     render(<EditorScreen rootPath="/models/layout-retry" />);
-    await readyEngineeringCanvas();
+    await showEngineering();
+    await openCompanionGraph();
     await screen.findByText(/画布布局失败：routing unavailable/);
+    expect(screen.queryByRole('group', { name: '画布工具' })).toBeNull();
 
     const scope = screen.getByLabelText('业务边界');
     chooseOption(scope, '商品采购');
@@ -801,7 +803,7 @@ describe('EditorScreen', () => {
       } else {
         fireEvent.click(
           await drawer.findByRole('button', {
-            name: '补全前 1 步示例单据',
+            name: '补全前 1 步模拟单据',
           }),
         );
         await waitFor(() => expect(modeling.starts).toHaveLength(1));
@@ -2892,7 +2894,7 @@ describe('EditorScreen', () => {
     ).toBeDisabled();
     expect(checks.queryByText(failed.error)).toBeNull();
     await act(async () => schedule.resolve());
-    expect(checks.getByText('正在为已保存的版本生成交付产物。')).toBeVisible();
+    expect(checks.getByRole('status')).toHaveTextContent('正在生成');
     expect(hub.queryByText(/交付产物已更新/)).toBeNull();
     act(() =>
       api.emitArtifactStatus({

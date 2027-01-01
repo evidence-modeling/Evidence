@@ -45,7 +45,8 @@ export function AcceptanceFrontierBanner({
           );
           if (!step) return null;
           const binding = flow?.steps.find(
-            ({ sequence }) => sequence === step.stepSequence,
+            ({ stepId, sequence }) =>
+              stepId === step.stepId && sequence === step.stepSequence,
           );
           const gap = step.ownGaps[0];
           return (
@@ -78,21 +79,23 @@ export function AcceptanceFrontierBanner({
                   </p>
                 )}
               </div>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={!current || !onJumpToFrontier}
-                onClick={() =>
-                  onJumpToFrontier?.({
-                    storyId: report.storyId,
-                    stepId: step.stepId,
-                    sequence: step.stepSequence,
-                  })
-                }
-              >
-                定位步骤 ↗
-              </Button>
+              {binding && onJumpToFrontier && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={!current}
+                  onClick={() =>
+                    onJumpToFrontier({
+                      storyId: report.storyId,
+                      stepId: step.stepId,
+                      sequence: step.stepSequence,
+                    })
+                  }
+                >
+                  定位步骤 ↗
+                </Button>
+              )}
             </li>
           );
         })}

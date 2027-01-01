@@ -180,7 +180,7 @@ describe('Editor story timeline', () => {
     await showEngineering();
     const chain = await openChainWorkbench();
     const sampleCompletion = await chain.findByRole('button', {
-      name: /^补全前 1 步示例单据/,
+      name: /^补全前 1 步模拟单据/,
     });
     expect(sampleCompletion).toBeEnabled();
     fireEvent.click(sampleCompletion);
@@ -623,7 +623,10 @@ describe('Editor story timeline', () => {
     fireEvent.click(within(sample).getByRole('button', { name: '正向联调' }));
     expect(invoke).not.toHaveBeenCalled();
     const chain = within(screen.getByRole('dialog', { name: '链式联调' }));
-    expect(chain.getAllByRole('tab')).toHaveLength(2);
+    expect(
+      chain.getByRole('tab', { name: '正向联调', selected: true }),
+    ).toBeVisible();
+    expect(chain.queryByRole('tab', { name: /^负向用例/ })).toBeNull();
     fireEvent.click(chain.getByRole('button', { name: '查看中央契约 ↗' }));
     await waitFor(() =>
       expect(
@@ -797,7 +800,11 @@ describe('Editor story timeline', () => {
     const api = readyProject(createEmptyDomainModel());
     api.story.read = vi.fn();
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyEngineeringCanvas();
+    await showEngineering();
+    if (!screen.queryByRole('complementary', { name: '伴随四色图' }))
+      chooseWorkbenchAction('展开伴随图');
+    expect(await screen.findByText('暂无可绘制的对象。')).toBeVisible();
+    expect(screen.queryByRole('group', { name: '画布工具' })).toBeNull();
     expect(await navigation().findByText('暂无故事')).toBeVisible();
     expect(api.story.read).not.toHaveBeenCalled();
 

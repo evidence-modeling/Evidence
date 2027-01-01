@@ -54,8 +54,12 @@ export function NegativeCaseEvidence({
         <dd>HTTP {item.status}</dd>
         <dt>模拟角色</dt>
         <dd>{item.actingRoleLabel}</dd>
-        <dt>复用前置步骤</dt>
-        <dd>{item.reusedSteps.length} 步</dd>
+        {item.reusedSteps.length > 0 && (
+          <>
+            <dt>复用前置步骤</dt>
+            <dd>{item.reusedSteps.length} 步</dd>
+          </>
+        )}
       </dl>
       {item.reusedSteps.length > 0 ? (
         <details
@@ -108,8 +112,7 @@ export function RouteNegativeChecks({
   selectedId?: string | undefined;
   onSelect: (id: string) => void;
 }) {
-  if (!cases.length)
-    return <p className="text-muted-foreground">该接口暂无异常校验。</p>;
+  if (!cases.length) return null;
   return (
     <div className="flex flex-col gap-3">
       {groupRouteNegativeCases(cases).map(({ status, label, items }) => (

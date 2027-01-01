@@ -81,7 +81,7 @@ function RouteCallHeader({
       <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-muted-foreground">
         {call?.call && <span>{call.call.step.actorLabel} ·</span>}
         <h2 className="font-medium text-foreground">{route.summary}</h2>
-        <span>· {routeCalls.length} 个调用实例</span>
+        {routeCalls.length > 0 && <span>· {routeCalls.length} 个调用实例</span>}
       </div>
       {routeCalls.length > 0 && (
         <section aria-label="调用实例">
@@ -255,9 +255,11 @@ export function StoryGapContractDetails({
                   ? '指定的契约目标已失效。'
                   : '没有符合条件的契约条目。'}
           </p>
-          <Button variant="outline" size="xs" onClick={() => onView({})}>
-            清除筛选
-          </Button>
+          {(view.query || view.context || view.storyId || view.selection) && (
+            <Button variant="outline" size="xs" onClick={() => onView({})}>
+              清除筛选
+            </Button>
+          )}
         </div>
       )}
       {conceptUnavailable && current && !selectedCallMissing && (
@@ -320,25 +322,35 @@ export function StoryGapContractDetails({
           />
         </div>
       )}
-      {node && !selectedCallMissing && (
-        <RouteEvidencePane
-          node={node}
-          stale={stale}
-          comparable={!!analysis.diff}
-          activeStoryId={sourceLocation?.flowId ?? null}
-          activeStepId={sourceLocation?.stepKey ?? null}
-          compositionStep={call?.step}
-          acceptanceStatus={readiness?.status}
-          negativeCase={negative}
-          exactInstance={!!sourceLocation}
-          exampleLabel={view.exampleLabel}
-          onExampleChange={(exampleLabel) => onView({ ...view, exampleLabel })}
-          tab={view.evidenceTab ?? 'examples'}
-          onTabChange={(evidenceTab) => onView({ ...view, evidenceTab })}
-          prerequisitesExpanded={prerequisitesExpanded}
-          onPrerequisitesExpanded={onPrerequisitesExpanded}
-        />
-      )}
+      {node &&
+        !selectedCallMissing &&
+        (negative ||
+          call ||
+          sourceLocation ||
+          node.route.examples.length > 0 ||
+          node.diffChanges.length > 0 ||
+          node.issues.length > 0 ||
+          !analysis.diff) && (
+          <RouteEvidencePane
+            node={node}
+            stale={stale}
+            comparable={!!analysis.diff}
+            activeStoryId={sourceLocation?.flowId ?? null}
+            activeStepId={sourceLocation?.stepKey ?? null}
+            compositionStep={call?.step}
+            acceptanceStatus={readiness?.status}
+            negativeCase={negative}
+            exactInstance={!!sourceLocation}
+            exampleLabel={view.exampleLabel}
+            onExampleChange={(exampleLabel) =>
+              onView({ ...view, exampleLabel })
+            }
+            tab={view.evidenceTab ?? 'examples'}
+            onTabChange={(evidenceTab) => onView({ ...view, evidenceTab })}
+            prerequisitesExpanded={prerequisitesExpanded}
+            onPrerequisitesExpanded={onPrerequisitesExpanded}
+          />
+        )}
       {node && mode !== 'negative' && !selectedCallMissing && (
         <RouteContractInspector
           implementationContext={

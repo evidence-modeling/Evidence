@@ -41,16 +41,18 @@ export function StoryGapCoverage({
         : [],
     [reviewRoutes, document, context],
   );
-  const generate = (entity: string, capability: string) => (
-    <Button
-      variant="outline"
-      size="xs"
-      disabled={disabled || !onGenerate}
-      onClick={() => onGenerate?.(entity, capability)}
-    >
-      AI 生成故事
-    </Button>
-  );
+  if (!gaps.length && !missing.length) return null;
+  const generate = (entity: string, capability: string) =>
+    onGenerate && (
+      <Button
+        variant="outline"
+        size="xs"
+        disabled={disabled}
+        onClick={() => onGenerate(entity, capability)}
+      >
+        AI 生成故事
+      </Button>
+    );
   return (
     <details
       open
@@ -74,11 +76,6 @@ export function StoryGapCoverage({
           {generate(gap.entityRef, `${gap.method} ${gap.path} ${gap.summary}`)}
         </div>
       ))}
-      {!gaps.length && !missing.length && (
-        <p className="mt-2 text-muted-foreground">
-          当前活跃节点没有未覆盖能力。
-        </p>
-      )}
     </details>
   );
 }
@@ -104,6 +101,7 @@ export function StoryGapStoryManagement({
     id: string;
     document: DomainModelDocument;
   }>();
+  if (!document || !session || !names.size) return null;
   return (
     <>
       <details
@@ -111,30 +109,29 @@ export function StoryGapStoryManagement({
         className="rounded-lg border border-border bg-surface px-3 py-2"
       >
         <summary className="cursor-pointer font-semibold">故事管理</summary>
-        {document &&
-          [...names].map(([id, title]) => (
-            <div key={id} className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-pressed={id === storyId}
-                className="min-w-0 flex-1 py-1.5 text-left [overflow-wrap:anywhere] hover:underline"
-                onClick={() => onNavigate('stories', { storyId: id })}
-              >
-                {title}
-              </button>
-              <Button
-                size="xs"
-                variant="ghost"
-                disabled={disabled}
-                aria-label={`删除故事 ${title}`}
-                onClick={() => setDeleting({ id, document })}
-              >
-                删除
-              </Button>
-            </div>
-          ))}
+        {[...names].map(([id, title]) => (
+          <div key={id} className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={id === storyId}
+              className="min-w-0 flex-1 py-1.5 text-left [overflow-wrap:anywhere] hover:underline"
+              onClick={() => onNavigate('stories', { storyId: id })}
+            >
+              {title}
+            </button>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              aria-label={`删除故事 ${title}`}
+              onClick={() => setDeleting({ id, document })}
+            >
+              删除
+            </Button>
+          </div>
+        ))}
       </details>
-      {deleting && session && (
+      {deleting && (
         <StoryDeleteDialog
           storyId={deleting.id}
           document={deleting.document}

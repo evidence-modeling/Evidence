@@ -233,18 +233,16 @@ export const IncrementalDiffPanel = ({
           </p>
           <p>契约变化 {diff?.changes.length ?? '不可用'}</p>
         </div>
-        <div className="ms-auto" title="Markdown 仅包含契约变更">
-          <DeliveryCopyButton
-            size="xs"
-            label="复制 Markdown 变更日志"
-            success="已复制变更日志"
-            getText={
-              actionsDisabled || diff === null
-                ? undefined
-                : () => analysis.changeLog
-            }
-          />
-        </div>
+        {diff && analysis.changeLog && (
+          <div className="ms-auto" title="Markdown 仅包含契约变更">
+            <DeliveryCopyButton
+              size="xs"
+              label="复制 Markdown 变更日志"
+              success="已复制变更日志"
+              getText={actionsDisabled ? undefined : () => analysis.changeLog}
+            />
+          </div>
+        )}
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 py-3 @lg/delivery-main:px-5">
         <dl className="grid gap-x-4 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 @lg/delivery-main:grid-cols-[auto_1fr]">
@@ -389,25 +387,29 @@ export const IncrementalDiffPanel = ({
                 })}
               </ul>
             )}
-            <div className="flex flex-wrap gap-1.5">
-              {(Object.keys(counts) as (keyof typeof counts)[]).map((kind) => (
-                <Badge
-                  key={kind}
-                  variant={
-                    kind === '已删除' && counts[kind]
-                      ? 'warning'
-                      : kind === '新增' && counts[kind]
-                        ? 'success'
-                        : 'outline'
-                  }
-                >
-                  {kind} {counts[kind]}
-                </Badge>
-              ))}
-            </div>
+            {changes.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 tabular-nums">
+                {Object.entries(counts).map(([kind, count]) =>
+                  count > 0 ? (
+                    <Badge
+                      key={kind}
+                      variant={
+                        kind === '已删除'
+                          ? 'warning'
+                          : kind === '新增'
+                            ? 'success'
+                            : 'outline'
+                      }
+                    >
+                      {kind} {count}
+                    </Badge>
+                  ) : null,
+                )}
+              </div>
+            )}
           </section>
         )}
-        {diff ? (
+        {diff && Object.keys(diff.details).length > 0 ? (
           <details
             onToggle={(event) => setShowDetails(event.currentTarget.open)}
           >
@@ -424,41 +426,53 @@ export const IncrementalDiffPanel = ({
             ) : null}
           </details>
         ) : null}
-        <section className="flex flex-col gap-1">
-          <h3 className="font-semibold">API 覆盖与诊断</h3>
-          <p className="text-muted-foreground">
-            覆盖率 {(analysis.apiSummary.coverageRatio * 100).toFixed(0)}% ·{' '}
-            {analysis.apiSummary.totalRoutes} 条路由
-          </p>
-          {routeIssues.length ? (
-            <details>
-              <summary className="cursor-pointer">
-                接口诊断 · {routeIssues.length} 项
-              </summary>
-              <ul className="mt-1 flex flex-col gap-1">
-                {routeIssues.map((issue) => (
-                  <li key={issue.issueId}>
-                    [{issue.severity}] {issue.message} {issue.suggestion}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-          <div className="flex flex-col gap-1 rounded-md border border-border bg-background p-3">
-            <h4 className="font-semibold">
-              无归属诊断 · {unownedIssues.length} 项
-            </h4>
-            {unownedIssues.length ? (
-              <ul className="flex flex-col gap-1">
-                {unownedIssues.map((issue) => (
-                  <li key={issue.issueId}>
-                    [{issue.severity}] {issue.message} {issue.suggestion}
-                  </li>
-                ))}
-              </ul>
+        {(analysis.apiSummary.totalRoutes > 0 ||
+          routeIssues.length > 0 ||
+          unownedIssues.length > 0) && (
+          <section className="flex flex-col gap-1">
+            <h3 className="font-semibold">
+              {analysis.apiSummary.totalRoutes === 0
+                ? 'API 诊断'
+                : routeIssues.length || unownedIssues.length
+                  ? 'API 覆盖与诊断'
+                  : 'API 覆盖'}
+            </h3>
+            {analysis.apiSummary.totalRoutes > 0 && (
+              <p className="text-muted-foreground">
+                覆盖率 {(analysis.apiSummary.coverageRatio * 100).toFixed(0)}% ·{' '}
+                {analysis.apiSummary.totalRoutes} 条路由
+              </p>
+            )}
+            {routeIssues.length ? (
+              <details>
+                <summary className="cursor-pointer">
+                  接口诊断 · {routeIssues.length} 项
+                </summary>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {routeIssues.map((issue) => (
+                    <li key={issue.issueId}>
+                      [{issue.severity}] {issue.message} {issue.suggestion}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             ) : null}
-          </div>
-        </section>
+            {unownedIssues.length > 0 && (
+              <div className="flex flex-col gap-1 rounded-md border border-border bg-background p-3">
+                <h4 className="font-semibold">
+                  无归属诊断 · {unownedIssues.length} 项
+                </h4>
+                <ul className="flex flex-col gap-1">
+                  {unownedIssues.map((issue) => (
+                    <li key={issue.issueId}>
+                      [{issue.severity}] {issue.message} {issue.suggestion}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </section>
   );

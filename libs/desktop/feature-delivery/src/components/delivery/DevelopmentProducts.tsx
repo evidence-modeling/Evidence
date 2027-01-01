@@ -55,10 +55,13 @@ export function DevelopmentProducts({
       </p>
     );
   } else {
-    label =
-      publication.mock.length > 0
-        ? `${publication.flows.length} 可回放 · ${publication.unsupported.length} 缺口`
-        : 'TypeScript';
+    if (publication.mock.length) {
+      const { flows, unsupported } = publication;
+      label = flows.length ? `${flows.length} 可回放` : '无可回放流程';
+      if (unsupported.length) label += ` · ${unsupported.length} 缺口`;
+    } else {
+      label = 'TypeScript';
+    }
     detail = <PublishedProducts publication={publication} />;
   }
   return (
@@ -120,10 +123,7 @@ function PublishedProducts({
       {mock.length > 0 && (
         <>
           <div className="flex flex-col gap-1 text-xs leading-relaxed text-muted-foreground">
-            <p>
-              OpenAPI 示例用于说明字段。Mock
-              只回放已发布的业务场景，结果不计入服务验收。
-            </p>
+            <p>Mock 只回放已发布的业务场景，结果不计入服务验收。</p>
             {http && flows.length > 0 && (
               <p>
                 在工作区运行下方命令启动本地 HTTP Mock。切换到真实服务时，请更换
@@ -137,52 +137,56 @@ function PublishedProducts({
               </p>
             )}
           </div>
-          <section>
-            <h3 className="font-medium">可回放流程 · {flows.length}</h3>
-            <ul className="mt-1 max-h-52 divide-y divide-border overflow-y-auto pe-2 text-xs">
-              {flows.map((flowId) => {
-                const command =
-                  http && /^[a-zA-Z0-9_.-]+$/.test(flowId)
-                    ? `evidence mock --workspace . --flow ${flowId} --port 4010`
-                    : undefined;
-                return (
-                  <li key={flowId} className="py-2">
-                    <div
-                      role="group"
-                      aria-label={flowId}
-                      className="flex items-center justify-between gap-3"
-                    >
-                      <code>{command ?? flowId}</code>
-                      {command && (
-                        <DeliveryCopyButton
-                          label="复制启动命令"
-                          success="已复制启动命令"
-                          size="xs"
-                          getText={() => command}
-                        />
-                      )}
-                    </div>
+          {flows.length > 0 && (
+            <section>
+              <h3 className="font-medium">可回放流程 · {flows.length}</h3>
+              <ul className="mt-1 max-h-52 divide-y divide-border overflow-y-auto pe-2 text-xs">
+                {flows.map((flowId) => {
+                  const command =
+                    http && /^[a-zA-Z0-9_.-]+$/.test(flowId)
+                      ? `evidence mock --workspace . --flow ${flowId} --port 4010`
+                      : undefined;
+                  return (
+                    <li key={flowId} className="py-2">
+                      <div
+                        role="group"
+                        aria-label={flowId}
+                        className="flex items-center justify-between gap-3"
+                      >
+                        <code>{command ?? flowId}</code>
+                        {command && (
+                          <DeliveryCopyButton
+                            label="复制启动命令"
+                            success="已复制启动命令"
+                            size="xs"
+                            getText={() => command}
+                          />
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          {unsupported.length > 0 && (
+            <section>
+              <h3 className="font-medium">
+                无法回放的步骤 · {unsupported.length}
+              </h3>
+              <ul className="divide-y divide-border text-xs">
+                {unsupported.map(({ flowId, occurrenceId, reason }) => (
+                  <li key={`${flowId}/${occurrenceId}`} className="py-2">
+                    <p className="mb-1 text-warning">{reason}</p>
+                    <code className="text-muted-foreground">
+                      {!occurrenceId.startsWith(`${flowId}#`) && `${flowId} / `}
+                      {occurrenceId}
+                    </code>
                   </li>
-                );
-              })}
-            </ul>
-          </section>
-          <section>
-            <h3 className="font-medium">
-              无法回放的步骤 · {unsupported.length}
-            </h3>
-            <ul className="divide-y divide-border text-xs">
-              {unsupported.map(({ flowId, occurrenceId, reason }) => (
-                <li key={`${flowId}/${occurrenceId}`} className="py-2">
-                  <p className="mb-1 text-warning">{reason}</p>
-                  <code className="text-muted-foreground">
-                    {!occurrenceId.startsWith(`${flowId}#`) && `${flowId} / `}
-                    {occurrenceId}
-                  </code>
-                </li>
-              ))}
-            </ul>
-          </section>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </>

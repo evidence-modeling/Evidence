@@ -59,7 +59,7 @@ export interface PreflightStoryProgress {
 }
 
 const repairLabels = {
-  example: '预填补全示例单据的请求',
+  example: '预填补全模拟单据的请求',
   rule: '预填修复规则的请求',
   inquiry: '预填澄清请求',
   simulate: '在画布中推演',
@@ -80,7 +80,6 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   onCheck,
   generation,
   service,
-  showRetry,
   publication,
   onReviewAssumption,
   reviewDisabled,
@@ -101,10 +100,9 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   error?: string | null;
   context?: ReactNode;
   busy?: boolean;
-  onCheck: () => void;
+  onCheck?: () => void;
   generation?: DeliveryGeneration;
   service?: PreflightService | null;
-  showRetry: boolean;
   onReviewAssumption?: (finding: Finding) => void;
   reviewDisabled?: boolean;
   publication?: PreflightFinding;
@@ -126,15 +124,14 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
       ? '项目文件已在其他窗口更改。请先处理冲突。'
       : generation?.kind === 'unsaved'
         ? '请先保存当前模型。'
-        : generating
-          ? '正在为已保存的版本生成交付产物。'
-          : publication?.detail;
+        : !generating && publication?.detail;
   const suggestions = findings.filter(({ blocking }) => !blocking);
-  const checkedStories =
-    stories?.filter(({ exampleReady }) => exampleReady !== undefined) ?? [];
-  const completeExamples = checkedStories.filter(
-    ({ total, exampleReady }) => total > 0 && exampleReady === total,
-  ).length;
+  const hasDetails = !!(
+    context ||
+    stories?.length ||
+    blockers.length ||
+    suggestions.length
+  );
   const warnings = suggestions.filter(
     ({ sensor }) => sensor?.severity === 'warn',
   ).length;
@@ -160,20 +157,33 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   const ruleCount = blockers.filter(
     ({ category }) => category === 'rule',
   ).length;
+  const breakdown = [
+    assumptionCount && `${assumptionCount} 条待确认的业务口径`,
+    exampleCount && `${exampleCount} 项示例缺口`,
+    ruleCount && `${ruleCount} 项规则问题`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const generationStatus = generating ? (
-    <Badge variant="info">正在生成</Badge>
+    <Badge variant="info">正在生成交付产物</Badge>
   ) : generation?.kind === 'conflict' ? (
-    <Badge variant="warning">文件冲突</Badge>
+    <>
+      交付产物<Badge variant="warning">文件冲突</Badge>
+    </>
   ) : generation?.kind === 'unsaved' ? (
-    <Badge variant="warning">未保存</Badge>
+    <>
+      交付产物<Badge variant="warning">未保存</Badge>
+    </>
   ) : publication ? (
     <Badge variant="destructive">{publication.label}</Badge>
   ) : generation?.kind === 'updated' ? (
     <Badge variant="success">交付产物已更新</Badge>
   ) : generation?.kind === 'contract' ? (
-    <Badge>契约已生成，验收产物待核对</Badge>
+    <>
+      交付产物<Badge>契约已生成，验收产物待核对</Badge>
+    </>
   ) : (
-    <Badge>尚未生成</Badge>
+    <Badge>交付产物尚未生成</Badge>
   );
   return (
     <section
@@ -182,35 +192,42 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
     >
       <div className="rounded-lg border border-border bg-surface px-3">
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2">
-          <Button
-            ref={triggerRef}
-            data-delivery-check-trigger=""
-            size="xs"
-            variant="ghost"
-            aria-expanded={expanded}
-            aria-controls={listId}
-            onClick={() => onExpandedChange(!expanded)}
-          >
-            交付前检查
-            <ChevronDown
-              aria-hidden="true"
-              className={cn(
-                'motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter)',
-                expanded && 'rotate-180',
-              )}
-            />
-          </Button>
-          <Button
-            className="ml-auto"
-            size="xs"
-            variant="outline"
-            onClick={onCheck}
-            loading={checking && !generating}
-            disabled={generating || generation?.kind === 'conflict'}
-          >
-            重新检查
-          </Button>
-          {(showRetry || generating || retry) && (
+          {hasDetails ? (
+            <Button
+              ref={triggerRef}
+              data-delivery-check-trigger=""
+              size="xs"
+              variant="ghost"
+              aria-expanded={expanded}
+              aria-controls={listId}
+              onClick={() => onExpandedChange(!expanded)}
+            >
+              交付前检查
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  'motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter)',
+                  expanded && 'rotate-180',
+                )}
+              />
+            </Button>
+          ) : (
+            <h2 className="font-medium">交付前检查</h2>
+          )}
+          {onCheck && (
+            <Button
+              ref={hasDetails ? undefined : triggerRef}
+              className="ml-auto"
+              size="xs"
+              variant="outline"
+              onClick={onCheck}
+              loading={checking && !generating}
+              disabled={generating || generation?.kind === 'conflict'}
+            >
+              重新检查
+            </Button>
+          )}
+          {(generating || retry?.run) && (
             <Button
               type="button"
               size="xs"
@@ -242,7 +259,6 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
             {warnings > 0 && <Badge variant="warning">{warnings} 项警告</Badge>}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            交付产物
             {generationStatus}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -250,9 +266,6 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
             <ServiceStatus cases={service} />
           </div>
         </div>
-        <p className="pb-2 text-muted-foreground">
-          警告不阻断交付。生成产物不代表服务通过实测。
-        </p>
         {generationMessage && (
           <p className="pb-2 wrap-anywhere text-secondary-foreground">
             {generationMessage}
@@ -268,21 +281,10 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
             {error}
           </p>
         )}
-        <DisclosureContent id={listId} open={expanded}>
+        <DisclosureContent id={listId} open={expanded && hasDetails}>
           {context}
-          <div className="pb-2 text-muted-foreground">
-            <strong className="font-medium text-foreground">示例数据</strong>
-            {' · '}
-            {ready && checkedStories.length
-              ? `${completeExamples}/${checkedStories.length} 个已核对流程的示例数据齐备`
-              : '示例待核对'}
-            {'。示例数据齐备不代表规则通过。'}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 text-muted-foreground">
-            <span>
-              {assumptionCount} 条待确认的业务口径 · {exampleCount} 项示例缺口 ·{' '}
-              {ruleCount} 项规则问题
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 text-muted-foreground tabular-nums empty:hidden">
+            {breakdown && <span>{breakdown}</span>}
             {suggestions.length > 0 && (
               <Button
                 size="xs"
@@ -309,16 +311,6 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
               </Button>
             )}
           </div>
-          {(onRepairBlockers ||
-            findings.some(
-              (item) =>
-                item.routeIds?.length ||
-                (item.repair && item.repair !== 'simulate'),
-            )) && (
-            <p className="pb-2 text-muted-foreground">
-              预填只填入输入框，不发送，也不修改模型。
-            </p>
-          )}
           {stories && stories.length > 0 && (
             <ul className="divide-y divide-border border-t border-border">
               {stories.map(
@@ -406,7 +398,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                             </Badge>
                           )}
                           {item.label}
-                          {item.detail && (
+                          {item.detail && item.detail !== item.label && (
                             <span className="block text-muted-foreground">
                               {item.detail}
                             </span>
@@ -436,7 +428,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                             </Button>
                           )}
                         {onAction && (
-                          <div className="flex flex-wrap gap-1">
+                          <div className="flex flex-wrap gap-1 empty:hidden">
                             {item.category !== 'assumption' &&
                               canLocate?.(item) && (
                                 <Button
@@ -459,11 +451,11 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                                 联调此步
                               </Button>
                             )}
-                            {!!item.routeIds?.length && (
+                            {!!item.routeIds?.length && canRestore && (
                               <Button
                                 size="xs"
                                 variant="outline"
-                                disabled={!canRestore || busy}
+                                disabled={busy}
                                 onClick={() => onAction('restore', item)}
                               >
                                 预填恢复上游路由的请求

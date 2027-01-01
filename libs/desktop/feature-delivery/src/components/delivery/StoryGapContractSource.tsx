@@ -256,7 +256,7 @@ export function StoryGapContractSource({
           {readOnlyReason ?? '此反例缺少可执行绑定。'}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {negative && route && viewRouteConcept && (
           <Button
             type="button"

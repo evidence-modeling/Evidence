@@ -204,6 +204,7 @@ export function StoryGapContractList({
   listRef: Ref<HTMLDivElement>;
   onListScroll: (position: number) => void;
 }) {
+  if (!visible.length) return null;
   const routeMode = mode === 'routes';
   const negative = current?.negative;
   const negativeRoutes = groupDefinedBy(

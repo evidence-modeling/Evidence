@@ -9,7 +9,7 @@ import {
 import type { HealthFinding } from '@evidence/desktop-feature-delivery';
 
 const labels = {
-  example: '预填补全示例单据的请求',
+  example: '预填补全模拟单据的请求',
   rule: '预填修复规则的请求',
 };
 

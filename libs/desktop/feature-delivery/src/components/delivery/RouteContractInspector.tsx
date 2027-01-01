@@ -80,92 +80,86 @@ function FieldTable({
           {fields.length}
         </span>
       </h4>
-      {fields.length ? (
-        <Table
-          aria-label={title}
-          className="w-full table-fixed text-left text-[11px]"
-        >
-          <colgroup>
-            <col className="w-[32%]" />
-            <col className="w-[18%]" />
-            <col />
-          </colgroup>
-          <TableHeader className="border-y border-border bg-background text-muted-foreground">
-            <TableRow>
-              <TableHead scope="col" className="p-1.5">
-                字段
-              </TableHead>
-              <TableHead scope="col">类型</TableHead>
-              <TableHead scope="col">约束与来源</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {fields.map((field) => {
-              const focusKey = conceptFocusKey(
-                title,
-                route.entityRef,
-                field.name,
-              );
-              const selected = field.name === selectedField;
-              return (
-                <TableRow
-                  key={field.name}
-                  className="border-b border-border align-top data-[state=selected]:bg-accent"
-                  data-state={selected ? 'selected' : undefined}
+      <Table
+        aria-label={title}
+        className="w-full table-fixed text-left text-[11px]"
+      >
+        <colgroup>
+          <col className="w-[32%]" />
+          <col className="w-[18%]" />
+          <col />
+        </colgroup>
+        <TableHeader className="border-y border-border bg-background text-muted-foreground">
+          <TableRow>
+            <TableHead scope="col" className="p-1.5">
+              字段
+            </TableHead>
+            <TableHead scope="col">类型</TableHead>
+            <TableHead scope="col">约束与来源</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {fields.map((field) => {
+            const focusKey = conceptFocusKey(
+              title,
+              route.entityRef,
+              field.name,
+            );
+            const selected = field.name === selectedField;
+            return (
+              <TableRow
+                key={field.name}
+                className="border-b border-border align-top data-[state=selected]:bg-accent"
+                data-state={selected ? 'selected' : undefined}
+              >
+                <TableCell
+                  className="p-1.5 whitespace-normal"
+                  data-concept-target={selected ? '' : undefined}
+                  tabIndex={selected ? -1 : undefined}
                 >
-                  <TableCell
-                    className="p-1.5 whitespace-normal"
-                    data-concept-target={selected ? '' : undefined}
-                    tabIndex={selected ? -1 : undefined}
+                  <code className="font-semibold">{field.name}</code>
+                  <span
+                    className="block text-secondary-foreground"
+                    title={field.meaning}
                   >
-                    <code className="font-semibold">{field.name}</code>
-                    <span
-                      className="block text-secondary-foreground"
-                      title={field.meaning}
-                    >
-                      {field.label}
-                    </span>
-                    {onViewConcept &&
-                      hasAttribute?.(field.name) &&
-                      isModeledContractField(route, field.name) && (
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          aria-label={`词典：${field.name}`}
-                          data-concept-focus={focusKey}
-                          onClick={() => onViewConcept(focusKey, field.name)}
-                        >
-                          词典
-                        </Button>
-                      )}
-                  </TableCell>
-                  <TableCell className="py-1.5 pe-1 whitespace-normal">
-                    {field.valueType}
-                  </TableCell>
-                  <TableCell className="py-1.5 whitespace-normal">
-                    {field.required ? '必填' : '可选'}
-                    {field.ruleRef ? (
-                      <code className="block text-domain-role">
-                        {field.ruleRef}
-                      </code>
-                    ) : null}
-                    {field.ruleExpression ? (
-                      <code className="block whitespace-pre-wrap">
-                        {field.ruleExpression}
-                      </code>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      ) : (
-        <p className="border-s-2 border-border ps-2 text-[11px] text-muted-foreground">
-          无
-        </p>
-      )}
+                    {field.label}
+                  </span>
+                  {onViewConcept &&
+                    hasAttribute?.(field.name) &&
+                    isModeledContractField(route, field.name) && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        aria-label={`词典：${field.name}`}
+                        data-concept-focus={focusKey}
+                        onClick={() => onViewConcept(focusKey, field.name)}
+                      >
+                        词典
+                      </Button>
+                    )}
+                </TableCell>
+                <TableCell className="py-1.5 pe-1 whitespace-normal">
+                  {field.valueType}
+                </TableCell>
+                <TableCell className="py-1.5 whitespace-normal">
+                  {field.required ? '必填' : '可选'}
+                  {field.ruleRef ? (
+                    <code className="block text-domain-role">
+                      {field.ruleRef}
+                    </code>
+                  ) : null}
+                  {field.ruleExpression ? (
+                    <code className="block whitespace-pre-wrap">
+                      {field.ruleExpression}
+                    </code>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
     </div>
   );
 }
@@ -270,6 +264,21 @@ export function RouteContractInspector({
           .get(self.targetId)
           ?.nextEdges.filter((edge) => edge.affordance?.breachBranch) ?? [])
       : [];
+  const fieldGroups = contractFieldGroups(route).filter(
+    ({ fields }) => fields.length,
+  );
+  const transitions = nextEdges.filter((edge) => edge.layer === 'transition');
+  const queries = nextEdges.filter(
+    (edge) =>
+      !edge.affordance &&
+      edge.layer !== 'capability' &&
+      edge.targetId !== route.id,
+  );
+  const hasLinks =
+    transitions.length ||
+    directBranches.length ||
+    fromDetail.length ||
+    queries.length;
   const accepted = route.responses.some((response) => response.status === 202);
   const objectFocusKey = conceptFocusKey('contract', route.entityRef);
   const objectSelected =
@@ -437,89 +446,94 @@ export function RouteContractInspector({
           <dd>{route.exposure === 'external' ? '外部接口' : '内部接口'}</dd>
           <dt>调用角色</dt>
           <dd>{route.allowedPartyRoleRefs.join('、') || '未声明'}</dd>
-          <dt>回调委托角色</dt>
-          <dd>{route.allowedCallbackRoleRefs?.join('、') || '无'}</dd>
-        </dl>
-      </section>
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold">
-          {read ? '查询契约' : '字段归属'}
-        </h3>
-        {contractFieldGroups(route).map(({ title, fields }) => (
-          <FieldTable
-            key={title}
-            title={title}
-            fields={fields}
-            route={route}
-            selectedField={selectedConcept?.attribute}
-            hasAttribute={hasAttribute}
-            onViewConcept={onViewConcept}
-          />
-        ))}
-        {route.rules.length ? (
-          <details data-concept-details={`rules:${route.id}`}>
-            <summary className="cursor-pointer font-semibold">
-              关联规则（{route.rules.length}）
-            </summary>
-            <ul className="mt-1 flex flex-col gap-1">
-              {route.rules.map((rule) => (
-                <li key={rule.id}>
-                  <code>{rule.id}</code> · {rule.kind}
-                  <pre className="whitespace-pre-wrap">{rule.expression}</pre>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">状态响应与下一步跃迁</h3>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
-          {route.responses.map((response) => (
-            <div key={response.status} className="contents">
-              <dt>
-                <code>{response.status}</code>
-              </dt>
-              <dd>{response.description}</dd>
-            </div>
-          ))}
-        </dl>
-        {accepted ? (
-          <p>
-            受理后查询 <code>GET {route.itemPath}</code>
-          </p>
-        ) : null}
-        <EdgeLinks
-          label="正常推进"
-          edges={nextEdges.filter((edge) => edge.layer === 'transition')}
-          tree={tree}
-          onSelect={onSelect}
-        />
-        <EdgeLinks
-          label="违约与升级入口"
-          edges={directBranches}
-          tree={tree}
-          onSelect={onSelect}
-        />
-        <EdgeLinks
-          label={`读取详情后的异常入口 · GET ${self ? (tree.byRouteId.get(self.targetId)?.route.path ?? '') : ''}`}
-          edges={fromDetail}
-          tree={tree}
-          onSelect={onSelect}
-        />
-        <EdgeLinks
-          label="查询与关联"
-          edges={nextEdges.filter(
-            (edge) =>
-              !edge.affordance &&
-              edge.layer !== 'capability' &&
-              edge.targetId !== route.id,
+          {!!route.allowedCallbackRoleRefs?.length && (
+            <>
+              <dt>回调委托角色</dt>
+              <dd>{route.allowedCallbackRoleRefs.join('、')}</dd>
+            </>
           )}
-          tree={tree}
-          onSelect={onSelect}
-        />
+        </dl>
       </section>
-      {route.method !== 'GET' || node.negativeCases.length ? (
+      {!!(fieldGroups.length || route.rules.length) && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-sm font-semibold">
+            {read ? '查询契约' : '字段归属'}
+          </h3>
+          {fieldGroups.map(({ title, fields }) => (
+            <FieldTable
+              key={title}
+              title={title}
+              fields={fields}
+              route={route}
+              selectedField={selectedConcept?.attribute}
+              hasAttribute={hasAttribute}
+              onViewConcept={onViewConcept}
+            />
+          ))}
+          {route.rules.length ? (
+            <details data-concept-details={`rules:${route.id}`}>
+              <summary className="cursor-pointer font-semibold">
+                关联规则（{route.rules.length}）
+              </summary>
+              <ul className="mt-1 flex flex-col gap-1">
+                {route.rules.map((rule) => (
+                  <li key={rule.id}>
+                    <code>{rule.id}</code> · {rule.kind}
+                    <pre className="whitespace-pre-wrap">{rule.expression}</pre>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </section>
+      )}
+      {!!(route.responses.length || hasLinks) && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">状态响应与下一步跃迁</h3>
+          {route.responses.length > 0 && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
+              {route.responses.map((response) => (
+                <div key={response.status} className="contents">
+                  <dt>
+                    <code>{response.status}</code>
+                  </dt>
+                  <dd>{response.description}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {accepted ? (
+            <p>
+              受理后查询 <code>GET {route.itemPath}</code>
+            </p>
+          ) : null}
+          <EdgeLinks
+            label="正常推进"
+            edges={transitions}
+            tree={tree}
+            onSelect={onSelect}
+          />
+          <EdgeLinks
+            label="违约与升级入口"
+            edges={directBranches}
+            tree={tree}
+            onSelect={onSelect}
+          />
+          <EdgeLinks
+            label={`读取详情后的异常入口 · GET ${self ? (tree.byRouteId.get(self.targetId)?.route.path ?? '') : ''}`}
+            edges={fromDetail}
+            tree={tree}
+            onSelect={onSelect}
+          />
+          <EdgeLinks
+            label="查询与关联"
+            edges={queries}
+            tree={tree}
+            onSelect={onSelect}
+          />
+        </section>
+      )}
+      {node.negativeCases.length ? (
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">接口异常校验</h3>
           <RouteNegativeChecks

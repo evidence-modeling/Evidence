@@ -49,6 +49,8 @@ it('shows native contract findings and model navigation', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('可能影响现有调用方');
   expect(screen.getByText('已发布的 OpenAPI', { exact: false })).toBeVisible();
   expect(screen.getByText(/不再接受金额输入/)).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /无归属诊断/ })).toBeNull();
+  expect(screen.queryByText('完整 OpenAPI 差异')).toBeNull();
   fireEvent.click(
     screen.getByRole('button', {
       name: '定位模型：35f8cb1d-50ea-5a11-a3d0-20b967bfd12a',
@@ -143,11 +145,11 @@ it('keeps diagnostics visible when the contracts cannot be compared', () => {
   expect(screen.getByText('暂无法比较', { exact: false })).toBeVisible();
   expect(screen.getByText(/无法解析凭证关系/)).toBeVisible();
   expect(
-    screen.getByRole('button', { name: '复制 Markdown 变更日志' }),
-  ).toBeDisabled();
+    screen.queryByRole('button', { name: '复制 Markdown 变更日志' }),
+  ).toBeNull();
 });
 
-it('shows the blocked published baseline and disables copying a comparison', () => {
+it('shows the blocked published baseline without offering a comparison to copy', () => {
   const value = analysis();
   value.diff = null;
   value.baseModelDigest = null;
@@ -165,8 +167,8 @@ it('shows the blocked published baseline and disables copying a comparison', () 
   expect(screen.getByRole('alert')).toHaveTextContent('Rebuild openapi.json');
   expect(screen.getByText('契约变化 不可用')).toBeVisible();
   expect(
-    screen.getByRole('button', { name: '复制 Markdown 变更日志' }),
-  ).toBeDisabled();
+    screen.queryByRole('button', { name: '复制 Markdown 变更日志' }),
+  ).toBeNull();
 });
 
 it('reports clipboard failure instead of claiming success', async () => {

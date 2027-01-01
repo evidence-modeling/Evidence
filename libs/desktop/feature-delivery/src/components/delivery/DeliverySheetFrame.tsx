@@ -111,8 +111,6 @@ export function DeliverySheetHeader({
   revealEntity?: (entityRef: string, lens?: 'engineering') => void;
   onDismissChecks: () => void;
 }) {
-  const projectionStatus =
-    allowDebug && sync?.kind === 'synced' ? `${status} · 契约已同步` : status;
   return (
     <header className="shrink-0">
       <SheetTitle className="flex h-[52px] items-center border-b border-border px-5 text-[17px] font-semibold">
@@ -171,14 +169,14 @@ export function DeliverySheetHeader({
             <Button
               size="xs"
               variant={current ? 'ghost' : 'outline'}
-              aria-label={`交付状态，${projectionStatus}`}
+              aria-label={`交付状态，${status}`}
               className={cn(
                 'ms-auto px-0 text-xs text-muted-foreground tabular-nums',
                 !current &&
                   'border-warning-border bg-warning-subtle text-warning hover:border-warning hover:bg-warning-subtle aria-expanded:border-warning',
               )}
             >
-              {projectionStatus}
+              {status}
             </Button>
           </PopoverTrigger>
           <PopoverContent aria-label="交付状态" align="end" className="w-72">

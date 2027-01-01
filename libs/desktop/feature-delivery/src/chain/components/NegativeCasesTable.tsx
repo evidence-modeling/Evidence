@@ -76,6 +76,9 @@ export function NegativeCasesTable({
     filter: 'all',
     expandedIds: initialCaseId ? [initialCaseId] : [],
   }));
+  if (!cases.length) {
+    return <p className="text-muted-foreground">此步骤没有负向用例。</p>;
+  }
   const { filter, expandedIds } = view ?? localView;
   const setView = onViewChange ?? setLocalView;
   const counts = { passed: 0, failed: 0, pending: 0, unknown: 0 };
@@ -177,9 +180,7 @@ export function NegativeCasesTable({
         </ToggleGroup>
       </div>
       {visible.length === 0 ? (
-        <p className="text-muted-foreground">
-          {cases.length ? '没有匹配的负向用例。' : '此步骤没有负向用例。'}
-        </p>
+        <p className="text-muted-foreground">没有匹配的负向用例。</p>
       ) : (
         <ul aria-label="负向用例列表" className="flex min-w-0 flex-col gap-1">
           {visible.map((item, index) => {
@@ -258,8 +259,7 @@ export function NegativeCasesTable({
                   </div>
                   <CollapsibleContent className="min-w-0 border-t border-border">
                     <p className="px-2 py-1.5 wrap-anywhere">
-                      {item.title} · 预期 HTTP {item.status}{' '}
-                      {item.responseBody.code}
+                      预期错误码：<code>{item.responseBody.code}</code>
                     </p>
                     {open && receipt && renderReceipt(receipt, item)}
                   </CollapsibleContent>

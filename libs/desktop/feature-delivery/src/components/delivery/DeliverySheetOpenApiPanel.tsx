@@ -19,7 +19,7 @@ function OpenApiActions({
   current,
   externalChange,
 }: {
-  analysis: LiveDeliveryPreview | null;
+  analysis: LiveDeliveryPreview;
   current: boolean;
   externalChange: boolean;
 }) {
@@ -38,7 +38,7 @@ function OpenApiActions({
             tabIndex={0}
             className="min-h-0 overflow-auto rounded-md bg-muted p-3 text-xs"
           >
-            <code>{analysis && JSON.stringify(analysis.openapi, null, 2)}</code>
+            <code>{JSON.stringify(analysis.openapi, null, 2)}</code>
           </pre>
         </DialogContent>
       </Dialog>
@@ -46,7 +46,7 @@ function OpenApiActions({
         label="复制 OpenAPI"
         success="已复制 OpenAPI"
         getText={
-          analysis && current && !externalChange
+          current && !externalChange
             ? () => JSON.stringify(analysis.openapi, null, 2)
             : undefined
         }
@@ -72,16 +72,12 @@ export function DeliverySheetOpenApiPanel({
   externalChange: boolean;
   contract: ContractNavigation;
 }) {
-  const contractActions = active ? (
-    <OpenApiActions {...{ analysis, current, externalChange }} />
-  ) : undefined;
+  const contractActions =
+    active && analysis ? (
+      <OpenApiActions {...{ analysis, current, externalChange }} />
+    ) : undefined;
   return (
     <TabsContent value="openapi" hidden={!active}>
-      {!analysis && active && (
-        <div className="flex items-center justify-end gap-2 border-b border-border px-5 py-2">
-          {contractActions}
-        </div>
-      )}
       {analysis && (
         <StoryGapRadar
           {...contract}
