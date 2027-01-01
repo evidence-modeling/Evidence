@@ -39,25 +39,28 @@ type Change = { kind: ModelingRef['kind']; key: string };
 type Impact = Preview['impact'][number];
 type ReviewStory = ModelDiff['stories'][number]['base'];
 
-const presentation = {
-  label: true,
+const stepNotes = { group: true, annotation: true };
+const stepPresentation = {
+  ...stepNotes,
   title: true,
-  summary: true,
-  description: true,
-  storytelling: true,
-  cast: true,
-  testCases: true,
   activity: true,
   narration: true,
+  text: true,
+};
+const presentation = {
+  ...stepPresentation,
+  label: true,
+  summary: true,
+  description: true,
+  cast: true,
+  testCases: true,
   tags: true,
   notes: true,
 };
 const nonStructuralStepFields = {
-  title: true,
+  ...stepPresentation,
   values: true,
   asOf: true,
-  activity: true,
-  narration: true,
   sequence: true,
 };
 
@@ -231,11 +234,18 @@ function changedOperations(before: OperationStep[], after: OperationStep[]) {
   const order = previous.keys();
   for (const step of after) {
     const prior = previous.get(step.id);
-    if (!prior) {
+    if (!prior || order.next().value !== step.id) {
       changes++;
       continue;
     }
-    if (order.next().value !== step.id || !equalJsonData(prior, step))
+    if (prior.group === step.group && prior.annotation === step.annotation) {
+      if (!equalJsonData(prior, step)) changes++;
+    } else if (
+      !equalJsonData(
+        materialFields(prior, stepNotes),
+        materialFields(step, stepNotes),
+      )
+    )
       changes++;
   }
   return changes;

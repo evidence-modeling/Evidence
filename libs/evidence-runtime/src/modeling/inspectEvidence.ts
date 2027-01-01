@@ -192,7 +192,7 @@ export function inspectStorySources(
     if (!fields) bySource.set(item.ref.id, (fields = new Map()));
     fields.set(item.field, item);
   }
-  if (!selected && plan.composite)
+  if (!selected)
     for (const scene of plan.timeline) {
       const field = `scenes.${scene.id}.text`;
       if (scene.text !== undefined && include(field))

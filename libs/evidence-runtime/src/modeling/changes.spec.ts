@@ -80,6 +80,19 @@ it.each(['record', 'simulation'] as const)(
   },
 );
 
+it('counts step notes as story edits without reporting replaced operations', () => {
+  const before = createProcurementModel();
+  before.stories.push(createPaymentSource());
+  const after = structuredClone(before);
+  const { steps } = after.stories[0]!.scenes[0]!;
+  steps[0]!.group = '签约';
+  steps[1]!.annotation = '按订单核对';
+  const result = differences(before, after, [], new References());
+  expect(result.storyChanges).toEqual({ stories: 1, operations: 0 });
+  expect(result.requiredApprovals).toEqual([]);
+  expect(result.diff.map(({ field }) => field)).toEqual(['steps']);
+});
+
 it('does not require reapproval of an unchanged confirmed step when renaming the story', () => {
   const before = createCatalogModel();
   const story = before.stories[0]!;
