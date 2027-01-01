@@ -132,7 +132,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 
 所有查询均为无副作用纯函数，保证画布、侧边栏、台账与门禁传感器口径一致：
 
-- 从 `@evidence/model-core` 导入生命周期查询 `lifecycleStageOf`、`evidenceStageOf`、`LIFECYCLE_STAGES` 和关键数据分类 `classifyKeyDataSource`、`isKeyDataDecisionOwed`、`KEY_DATA_SOURCE_LABELS`。
+- 从 `@evidence/model-core` 导入生命周期查询 `lifecycleStageOf`、`evidenceStageOf` 和关键数据分类 `classifyKeyDataSource`、`isKeyDataDecisionOwed`、`KEY_DATA_SOURCE_LABELS`。阶段顺序改用 `@evidence/schema` 的 `EvidenceStage.ids`。
 - **领域聚合与故事血缘**：`domainHierarchy(doc, domainContext)`、`isDomainParticipant`、`storyLineageSteps`、`storyLineageFixtures`、`listStoryWorkObjects`。
 
 ### 3.3 实体类型守卫与时间原语
@@ -143,6 +143,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 ### 3.4 原语、规范序列化与 JSON Pointer
 
 - **标识与值类型**：`DomainIdSchema`、`EntityIdSchema`、`EntityKeySchema`、`AttributeNameSchema`、`CEL_VARIABLE_PATTERN`、`VALUE_TYPE_NAMES`。
+- **业务词表**：从 `@evidence/schema` 导入 `EvidenceKind`，既能用作 TypeScript 类型，也能用 `EvidenceKind.ids` 列出标识、`EvidenceKind.labels.contract` 读取中文名、`EvidenceKind.entries.contract.stage` 读取阶段。用 `EvidenceKind.is(value)` 判断类型，或用 `EvidenceKind.schema` 做 Zod 校验。角色、关系、规则和故事类型也采用这套接口。
 - 从 `@evidence/schema` 导入 `JSON_VALUE_SCHEMAS`，替代原来的 `HTTP_VALUE_SCHEMAS`。用 `JSON_VALUE_SCHEMAS.duration.safeParse(value).success` 判断时长是否合法。
 - 从 `@evidence/delivery-contracts` 导入 `workspaceConfigSchema` 和 `implementationQuerySchema`。
 - `prettyCanonicalJson` 和 `compactCanonicalJson` 按键排序，保证哈希和 Git 差异稳定。`escapeJsonPointerSegment` 和 `unescapeJsonPointerSegment` 负责 JSON Pointer 片段的转义和还原。

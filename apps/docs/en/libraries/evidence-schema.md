@@ -132,7 +132,7 @@ Use `@evidence/model-core` for the derived `IssuanceProgram`, `QueryProgram`, `R
 
 Every query is side-effect-free so the canvas, inspector, ledger, and gate sensors stay consistent:
 
-- Import lifecycle queries (`lifecycleStageOf`, `evidenceStageOf`, `LIFECYCLE_STAGES`) and key data classification (`classifyKeyDataSource`, `isKeyDataDecisionOwed`, `KEY_DATA_SOURCE_LABELS`) from `@evidence/model-core`.
+- Import lifecycle queries (`lifecycleStageOf`, `evidenceStageOf`) and key data classification (`classifyKeyDataSource`, `isKeyDataDecisionOwed`, `KEY_DATA_SOURCE_LABELS`) from `@evidence/model-core`. For stage order, use `EvidenceStage.ids` from `@evidence/schema`.
 - **Domain Hierarchy & Story Lineage**: `domainHierarchy(doc, domainContext)`, `isDomainParticipant`, `storyLineageSteps`, `storyLineageFixtures`, `listStoryWorkObjects`.
 
 ### 3.3 Entity Guards & Time Primitives
@@ -143,6 +143,7 @@ Every query is side-effect-free so the canvas, inspector, ledger, and gate senso
 ### 3.4 Primitives, Canonical JSON & JSON Pointer
 
 - **Identifiers & Value Types**: `DomainIdSchema`, `EntityIdSchema`, `EntityKeySchema`, `AttributeNameSchema`, `CEL_VARIABLE_PATTERN`, `VALUE_TYPE_NAMES`.
+- **Business vocabularies**: Import `EvidenceKind` from `@evidence/schema` as both a TypeScript type and a value. Use `EvidenceKind.ids` for the IDs, `EvidenceKind.labels.contract` for the Chinese label and `EvidenceKind.entries.contract.stage` for the stage. Narrow a value with `EvidenceKind.is(value)` or validate it with `EvidenceKind.schema`. Role, relationship, rule and story kinds follow the same convention.
 - Import `JSON_VALUE_SCHEMAS` from `@evidence/schema` instead of `HTTP_VALUE_SCHEMAS`. Use `JSON_VALUE_SCHEMAS.duration.safeParse(value).success` to validate durations.
 - Import `workspaceConfigSchema` and `implementationQuerySchema` from `@evidence/delivery-contracts`.
 - `prettyCanonicalJson` and `compactCanonicalJson` sort keys for stable hashes and Git diffs. `escapeJsonPointerSegment` and `unescapeJsonPointerSegment` encode and decode JSON Pointer segments.
