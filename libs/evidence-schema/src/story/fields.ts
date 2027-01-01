@@ -5,7 +5,7 @@ import { StoryStepIdSchema, StoryStepRefSchema } from './references.js';
 import { DomainIdSchema, EntityIdSchema } from '../primitives/identifiers.js';
 import { isRecord, JsonObjectSchema } from '../json/json.js';
 import { TimestampSchema } from '../primitives/timestamp.js';
-import { vocabularyIds } from '../primitives/vocabulary.js';
+import { defineVocabulary } from '../primitives/vocabulary.js';
 
 export function isStoryValueOfType(value: unknown, type: ValueType): boolean {
   return JSON_VALUE_SCHEMAS[type].safeParse(value).success;
@@ -46,16 +46,11 @@ export const StoryPathParametersSchema = z.record(
     .strict(),
 );
 
-export const STORY_KIND_DEFINITIONS = {
+export const StoryKind = defineVocabulary({
   primary: { label: '主故事（Primary）' },
   breach_branch: { label: '违约处置分支（Breach Branch）' },
-} as const satisfies Record<string, { readonly label: string }>;
-
-export type StoryKind = keyof typeof STORY_KIND_DEFINITIONS;
-export const STORY_KINDS = vocabularyIds(STORY_KIND_DEFINITIONS);
-export const StoryKindSchema = z.enum(
-  STORY_KINDS as unknown as [StoryKind, ...StoryKind[]],
-);
+});
+export type StoryKind = z.infer<typeof StoryKind.schema>;
 
 export const StoryForkAnchorSchema = z
   .object({

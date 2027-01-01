@@ -9,7 +9,7 @@ import {
   BindingCardinalitySchema,
   ValueTypeSchema,
 } from '../primitives/valueTypes.js';
-import { isVocabularyId, vocabularyIds } from '../primitives/vocabulary.js';
+import { defineVocabulary } from '../primitives/vocabulary.js';
 import { JsonObjectSchema } from '../json/json.js';
 import {
   StoryStepIdSchema,
@@ -39,23 +39,18 @@ const RuleCounterexampleSchema = z.strictObject({
 });
 export type RuleCounterexample = z.infer<typeof RuleCounterexampleSchema>;
 
-export const RULE_TRIGGER_EVENT_DEFINITIONS = {
+export const RuleTriggerEvent = defineVocabulary({
   before_write: { label: '领域写入前（Before Write）' },
   on_write: { label: '领域写入后（On Write）' },
   before_emit: { label: '凭证发出前（Before Emit）' },
   on_emit: { label: '凭证发出时（On Emit）' },
   on_deadline: { label: '履约超时触发（On Deadline）' },
-} as const;
-export type RuleTriggerEvent = keyof typeof RULE_TRIGGER_EVENT_DEFINITIONS;
-export const RULE_TRIGGER_EVENTS = vocabularyIds(
-  RULE_TRIGGER_EVENT_DEFINITIONS,
-);
-export const RuleTriggerEventSchema = z.enum(
-  RULE_TRIGGER_EVENTS as [RuleTriggerEvent, ...RuleTriggerEvent[]],
-);
+});
+export type RuleTriggerEvent = z.infer<typeof RuleTriggerEvent.schema>;
+
 export const RuleTriggerSchema = z
   .object({
-    event: RuleTriggerEventSchema,
+    event: RuleTriggerEvent.schema,
     subjectRef: EntityIdSchema,
     requestRef: EntityIdSchema.optional(),
   })
@@ -67,18 +62,17 @@ export interface RuleKindDefinition {
   readonly booleanResult: boolean;
 }
 
-export const RULE_KIND_DEFINITIONS = {
-  derivation: { label: '派生规则（Derivation）', booleanResult: false },
+export const RuleKind = defineVocabulary({
   precondition: { label: '前置条件（Precondition）', booleanResult: true },
-  invariant: { label: '不变量（Invariant）', booleanResult: true },
   eligibility: { label: '资格判定（Eligibility）', booleanResult: true },
+  invariant: { label: '不变量（Invariant）', booleanResult: true },
   completion: { label: '完成判定（Completion）', booleanResult: true },
   breach: { label: '违约判定（Breach）', booleanResult: true },
-} as const satisfies Record<string, RuleKindDefinition>;
+  derivation: { label: '派生规则（Derivation）', booleanResult: false },
+} as const satisfies Record<string, RuleKindDefinition>);
+export type RuleKind = z.infer<typeof RuleKind.schema>;
 
-export type RuleKind = keyof typeof RULE_KIND_DEFINITIONS;
-
-const GuardRuleKindSchema = z.enum([
+const GuardRuleKindSchema = RuleKind.schema.extract([
   'precondition',
   'eligibility',
   'invariant',
@@ -88,8 +82,6 @@ export type GuardRuleKind = z.infer<typeof GuardRuleKindSchema>;
 export function isGuardRuleKind(kind: RuleKind): kind is GuardRuleKind {
   return Object.hasOwn(GuardRuleKindSchema.enum, kind);
 }
-
-export const RULE_KINDS = vocabularyIds(RULE_KIND_DEFINITIONS);
 
 export const RULE_TRIGGER_EVENTS_BY_KIND: Record<
   Exclude<RuleKind, 'derivation'>,
@@ -102,8 +94,8 @@ export const RULE_TRIGGER_EVENTS_BY_KIND: Record<
   breach: ['on_emit', 'on_deadline'],
 };
 
-export const BOOLEAN_RULE_KINDS: readonly RuleKind[] = RULE_KINDS.filter(
-  (kind) => RULE_KIND_DEFINITIONS[kind].booleanResult,
+export const BOOLEAN_RULE_KINDS: readonly RuleKind[] = RuleKind.ids.filter(
+  (kind) => RuleKind.entries[kind].booleanResult,
 );
 
 export const RuleBindingSchema = z.union([
@@ -154,9 +146,11 @@ export const RuleASTSyntaxSchema = z.discriminatedUnion('kind', [
     kind: GuardRuleKindSchema,
     counterexamples: z.array(RuleCounterexampleSchema).optional(),
   }),
-  DecisionRuleFieldsSchema.extend({ kind: z.enum(['completion', 'breach']) }),
+  DecisionRuleFieldsSchema.extend({
+    kind: RuleKind.schema.extract(['completion', 'breach']),
+  }),
   RuleCommonFieldsSchema.extend({
-    kind: z.literal('derivation'),
+    kind: z.literal(RuleKind.schema.enum.derivation),
     resultType: ValueTypeSchema,
     target: RuleTargetSchema,
     declaredValue: z.literal(true).optional(),
@@ -243,12 +237,8 @@ export function decisionRequestRef(
     : rule.trigger?.requestRef;
 }
 
-export function isRuleKind(value: unknown): value is RuleKind {
-  return isVocabularyId(RULE_KIND_DEFINITIONS, value);
-}
-
 export function isBooleanRuleKind(value: unknown): boolean {
-  return isRuleKind(value) && RULE_KIND_DEFINITIONS[value].booleanResult;
+  return RuleKind.is(value) && RuleKind.entries[value].booleanResult;
 }
 
 export function isRuleBinding(value: unknown): value is RuleBinding {

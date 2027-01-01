@@ -6,12 +6,14 @@ import {
   CardinalityASTSchema,
   NamedEntitySchema,
   canonicalTimeRoleForName,
-  EvidenceStageSchema,
+  EvidenceStage,
+  EvidenceKind,
+  RoleKind,
   StoryForkAnchorSchema,
   StoryNarrationSchema,
   FulfillmentActionSchema,
-  RuleTriggerSchema,
-  TerminalRemedyKindSchema,
+  RuleTriggerEvent,
+  TerminalRemedyKind,
 } from '@evidence/schema';
 import {
   EntityRefSchema,
@@ -63,7 +65,7 @@ export const PartyRoleGrowthDraftSchema = NamedDraftSchema.extend({
   ),
 });
 const CapabilityBoundaryRoleDraftSchema = NamedDraftSchema.extend({
-  kind: z.enum(['domain', 'third_party']),
+  kind: RoleKind.schema.extract(['domain', 'third_party']),
   capabilities: z.array(CapabilityOperationSchema).optional(),
 });
 const ContextRoleDraftSchema = NamedDraftSchema.extend({
@@ -109,10 +111,7 @@ const GrowthDerivationRuleSchema = DerivationRuleDraftSchema.partial({
 const DomainRuleSchema = z.discriminatedUnion('kind', [
   GrowthGuardRuleSchema.extend({
     trigger: RuleTriggerDraftSchema.extend({
-      event: RuleTriggerSchema.shape.event.extract([
-        'before_write',
-        'on_write',
-      ]),
+      event: RuleTriggerEvent.schema.extract(['before_write', 'on_write']),
     }),
   }),
   GrowthDerivationRuleSchema,
@@ -131,13 +130,13 @@ const EvidenceDraftSchema = NamedDraftSchema.extend({
   responsibleRoleRef: EntityRefSchema.describe(
     '同一上下文的本地当事方角色。请求由主张方负责，确认由合同另一方负责。',
   ),
-  stage: EvidenceStageSchema.optional(),
+  stage: EvidenceStage.schema.optional(),
   attributes,
   keyDataSources,
   tracesTo,
 });
 const ChannelEvidenceDraftSchema = EvidenceDraftSchema.extend({
-  kind: z.enum(['rfp', 'proposal', 'other_evidence']),
+  kind: EvidenceKind.schema.extract(['rfp', 'proposal', 'other_evidence']),
   subjectRef: EntityRefSchema.optional(),
   subjectCardinality: CardinalityASTSchema.optional(),
   subjectMatter: z.literal('service').optional(),
@@ -187,7 +186,7 @@ const callbackRoleRefs = z
   );
 const FulfillmentEvidenceDraftSchema = EvidenceDraftSchema.extend({
   stage: z.literal('fulfillment').optional(),
-  kind: z.enum([
+  kind: EvidenceKind.schema.extract([
     'fulfillment_request',
     'fulfillment_confirmation',
     'other_evidence',
@@ -318,7 +317,7 @@ export const BreachOutcomeDraftSchema = z
       }),
       z.strictObject({
         kind: z.literal('terminal'),
-        terminalRemedyKind: TerminalRemedyKindSchema,
+        terminalRemedyKind: TerminalRemedyKind.schema,
         label: nonEmptyText.optional(),
         handoff: NamedDraftSchema.required({ name: true })
           .partial({ key: true })
@@ -382,7 +381,7 @@ export const SupportingEvidenceDraftSchema = NamedDraftSchema.extend({
     .default('other_evidence'),
   anchorRef:
     EntityRefSchema.optional().describe('覆盖批次锚点，可引用同批的新凭证。'),
-  stage: EvidenceStageSchema.optional(),
+  stage: EvidenceStage.schema.optional(),
   responsibleRoleRef: EntityRefSchema.optional().describe(
     '本地当事方角色。留存外部回执时省略即沿用锚点角色，禁止填网关或能力角色。从本合同的确认追溯请求时缺省取合同对端角色。',
   ),

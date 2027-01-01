@@ -1,41 +1,24 @@
 import { z } from 'zod';
 import { EntityIdSchema } from './entity.js';
 import { DomainIdSchema } from '../primitives/identifiers.js';
-import { vocabularyIds, vocabularyLabels } from '../primitives/vocabulary.js';
+import { defineVocabulary } from '../primitives/vocabulary.js';
 
-export const RELATIONSHIP_KIND_DEFINITIONS = {
+export const RelationshipKind = defineVocabulary({
   plays_role: { label: '扮演角色（Plays Role）' },
   references: { label: '引用（References）' },
   signs: { label: '签约创建（Signs）' },
-} as const satisfies Record<string, { readonly label: string }>;
+});
+export type RelationshipKind = z.infer<typeof RelationshipKind.schema>;
 
-export type RelationshipKind = keyof typeof RELATIONSHIP_KIND_DEFINITIONS;
-export const RELATIONSHIP_KINDS = vocabularyIds(RELATIONSHIP_KIND_DEFINITIONS);
-export const RelationshipKindSchema = z.enum(
-  RELATIONSHIP_KINDS as unknown as [RelationshipKind, ...RelationshipKind[]],
-);
-
-export const RELATIONSHIP_FLOW_DEFINITIONS = {
+export const RelationshipFlowKind = defineVocabulary({
   primary: { label: '正常履约' },
   breach_compensation: { label: '违约补偿' },
   escalation: { label: '争议升级' },
   automatic_expiry: { label: '自动失效' },
-} as const;
-export type RelationshipFlowKind = keyof typeof RELATIONSHIP_FLOW_DEFINITIONS;
-export const RELATIONSHIP_FLOW_KINDS = vocabularyIds(
-  RELATIONSHIP_FLOW_DEFINITIONS,
-);
-export const RELATIONSHIP_FLOW_LABELS = vocabularyLabels(
-  RELATIONSHIP_FLOW_DEFINITIONS,
-);
-export const RelationshipFlowKindSchema = z.enum(
-  RELATIONSHIP_FLOW_KINDS as unknown as [
-    RelationshipFlowKind,
-    ...RelationshipFlowKind[],
-  ],
-);
+});
+export type RelationshipFlowKind = z.infer<typeof RelationshipFlowKind.schema>;
 
-export const TERMINAL_REMEDY_DEFINITIONS = {
+export const TerminalRemedyKind = defineVocabulary({
   lawsuit: { label: '诉讼' },
   arbitration: { label: '仲裁' },
   contract_termination: { label: '解除合同' },
@@ -43,15 +26,8 @@ export const TERMINAL_REMEDY_DEFINITIONS = {
   auto_terminate: { label: '自动终止' },
   legal_remedy: { label: '法律救济' },
   no_further_remedy: { label: '无后续救济' },
-} as const;
-export type TerminalRemedyKind = keyof typeof TERMINAL_REMEDY_DEFINITIONS;
-export const TERMINAL_REMEDY_KINDS = vocabularyIds(TERMINAL_REMEDY_DEFINITIONS);
-export const TERMINAL_REMEDY_LABELS = vocabularyLabels(
-  TERMINAL_REMEDY_DEFINITIONS,
-);
-export const TerminalRemedyKindSchema = z.enum(
-  TERMINAL_REMEDY_KINDS as [TerminalRemedyKind, ...TerminalRemedyKind[]],
-);
+});
+export type TerminalRemedyKind = z.infer<typeof TerminalRemedyKind.schema>;
 
 export const CardinalityASTSchema = z
   .object({
@@ -74,9 +50,9 @@ export const RelationshipASTSchema = z
   .object({
     type: z.literal('relationship'),
     id: DomainIdSchema,
-    kind: RelationshipKindSchema,
-    flowKind: RelationshipFlowKindSchema.optional(),
-    terminalRemedyKind: TerminalRemedyKindSchema.optional(),
+    kind: RelationshipKind.schema,
+    flowKind: RelationshipFlowKind.schema.optional(),
+    terminalRemedyKind: TerminalRemedyKind.schema.optional(),
     breachRuleRef: DomainIdSchema.optional(),
     sourceRef: EntityIdSchema,
     targetRef: EntityIdSchema,

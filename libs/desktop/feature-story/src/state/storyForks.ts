@@ -5,10 +5,7 @@ import {
   type FlowScenarioTrace,
   type FlowStepTrace,
 } from '@evidence/model-core';
-import {
-  TERMINAL_REMEDY_LABELS,
-  type EvidenceEntityAST,
-} from '@evidence/schema';
+import { TerminalRemedyKind, type EvidenceEntityAST } from '@evidence/schema';
 
 export interface ModeledStoryOutcome {
   entity: EvidenceEntityAST;
@@ -31,7 +28,7 @@ export function modeledStoryOutcomes(
     ({ branch, entity, fork }) => {
       const disposition =
         branch.kind === 'terminal_escalation'
-          ? `${TERMINAL_REMEDY_LABELS[branch.remedyKind]} · ${entity.label}`
+          ? `${TerminalRemedyKind.labels[branch.remedyKind]} · ${entity.label}`
           : [
               `补救请求《${entity.label}》`,
               ...branch.compensation.confirmations.map(

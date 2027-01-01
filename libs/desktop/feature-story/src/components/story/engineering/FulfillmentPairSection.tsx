@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Fragment } from 'react';
 import {
-  TERMINAL_REMEDY_LABELS,
+  TerminalRemedyKind,
   type EvidenceEntityAST,
   type RuleAST,
 } from '@evidence/schema';
@@ -83,7 +83,7 @@ export const FulfillmentPairSection = ({
                 <li key={branch.edge.id}>
                   {branch.kind === 'compensation_pair'
                     ? branch.compensation.request.label
-                    : `${TERMINAL_REMEDY_LABELS[branch.remedyKind]}（${branch.handoff.label}）`}
+                    : `${TerminalRemedyKind.labels[branch.remedyKind]}（${branch.handoff.label}）`}
                 </li>
               ))}
             </ul>

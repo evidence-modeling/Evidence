@@ -1,9 +1,8 @@
 import { uniqueId } from './uniqueId.js';
 import {
-  RelationshipFlowKindSchema,
+  RelationshipFlowKind,
   type DomainModelDocument,
   type RelationshipAST,
-  type RelationshipFlowKind,
   type TerminalRemedyKind,
 } from '@evidence/schema';
 import {
@@ -102,7 +101,7 @@ export const updateRelationshipMutator = (
   const { flowKind, terminalRemedyKind } = patch;
   if (flowKind !== undefined || terminalRemedyKind !== undefined) {
     const flow = flowKind ?? edge.flowKind ?? 'primary';
-    if (!RelationshipFlowKindSchema.safeParse(flow).success)
+    if (!RelationshipFlowKind.is(flow))
       fail('relationship.flowKind', 'Unknown relationship flow kind.');
     fields.flowKind = flow === 'primary' ? undefined : flow;
     if (flow === 'automatic_expiry') {

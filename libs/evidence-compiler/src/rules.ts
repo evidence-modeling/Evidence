@@ -3,10 +3,10 @@ import type { Expression, Position } from '@evidence/language';
 import {
   isFulfillmentConfirmation,
   isFulfillmentRequest,
-  isRuleKind,
+  RuleKind,
   ownerContextOf,
   isGuardRuleKind,
-  RuleTriggerSchema,
+  RuleTriggerEvent,
   type AttributeAST,
   type EntityAST,
   type RuleAST,
@@ -546,11 +546,11 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
     'counterexamples',
   ]);
   const kind = options.get('kind');
-  if (!isRuleKind(kind) || kind === 'derivation')
+  if (!RuleKind.is(kind) || kind === 'derivation')
     reject(optionsAt, 'rule.kind', 'Require 需要明确的判定规则种类。');
   const subject = entityAt(optionsAt, options.get('subject'), 'evidence');
   const request = options.get('request');
-  const event = RuleTriggerSchema.shape.event.safeParse(options.get('event'));
+  const event = RuleTriggerEvent.schema.safeParse(options.get('event'));
   if (!event.success)
     reject(optionsAt, 'rule.trigger', 'Require 需要明确的有效触发事件。');
   if (event.data === 'before_write' || event.data === 'on_write')

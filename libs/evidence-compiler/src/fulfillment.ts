@@ -1,7 +1,7 @@
 import type { Position } from '@evidence/language';
 import type { ReferenceOutcome } from '@evidence/model-core/change-plan';
 import {
-  TerminalRemedyKindSchema,
+  TerminalRemedyKind,
   type ContextEntityAST,
   type EvidenceEntityAST,
   type ParticipantAccess,
@@ -151,7 +151,7 @@ export function referenceOutcome(
       '请选择自动失效、终局处置或违约补偿。',
     );
   const remedy = options.get('terminalRemedyKind');
-  const terminal = TerminalRemedyKindSchema.safeParse(remedy);
+  const terminal = TerminalRemedyKind.schema.safeParse(remedy);
   if (
     flowKind === 'escalation'
       ? !terminal.success || terminal.data === 'auto_expire'

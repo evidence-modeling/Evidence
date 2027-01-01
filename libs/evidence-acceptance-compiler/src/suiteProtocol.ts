@@ -6,7 +6,7 @@ import {
   workspaceConfigSchema,
   WORKSPACE_ACCEPTANCE_LIMITS,
 } from '@evidence/delivery-contracts';
-import { StoryKindSchema, TimestampSchema } from '@evidence/schema';
+import { StoryKind, TimestampSchema } from '@evidence/schema';
 import {
   acceptanceTiers,
   negativeDerivationRules,
@@ -148,7 +148,7 @@ export const suiteFlowSchema = z.strictObject({
   id: z.string().min(1),
   origin: z.enum(['authored', 'derived', 'rule_counterexample']),
   primaryContextRef: name.optional(),
-  storyKind: StoryKindSchema,
+  storyKind: StoryKind.schema,
   tier: z.enum(acceptanceTiers),
   parentFlowId: name.optional(),
   derivation: z

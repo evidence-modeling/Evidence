@@ -18,10 +18,7 @@ import {
   TableRow,
 } from '@evidence/desktop-ui-kit';
 import type { FlowSegmentRole } from '@evidence/model-core';
-import {
-  RELATIONSHIP_FLOW_LABELS,
-  TERMINAL_REMEDY_LABELS,
-} from '@evidence/schema';
+import { RelationshipFlowKind, TerminalRemedyKind } from '@evidence/schema';
 import type {
   FlowReviewNode,
   FlowReviewTree,
@@ -37,7 +34,7 @@ function purposeOf(node: FlowReviewNode, domain: boolean) {
   const { route, flowLane } = node;
   if (domain)
     return route.domainWrite ? '领域生命周期写操作' : '领域资源只读契约';
-  if (flowLane !== 'primary') return RELATIONSHIP_FLOW_LABELS[flowLane];
+  if (flowLane !== 'primary') return RelationshipFlowKind.labels[flowLane];
   switch (route.purpose) {
     case 'open':
     case 'propose':
@@ -433,7 +430,7 @@ export function RouteContractInspector({
             {branch.kind === 'escalation' ? (
               <>
                 <dt>救济方式</dt>
-                <dd>{TERMINAL_REMEDY_LABELS[branch.remedyKind]}</dd>
+                <dd>{TerminalRemedyKind.labels[branch.remedyKind]}</dd>
               </>
             ) : null}
           </dl>

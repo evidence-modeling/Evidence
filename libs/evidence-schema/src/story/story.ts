@@ -16,7 +16,7 @@ import {
   StoryCastSchema,
   StoryFixtureASTSchema,
   StoryForkAnchorSchema,
-  StoryKindSchema,
+  StoryKind,
   StoryInstanceOverridesSchema,
   StoryReadKindSchema,
   storyStepError,
@@ -31,7 +31,6 @@ import {
   StoryProvenanceSchema,
   StorytellingSchema,
   type StoryForkAnchor,
-  type StoryKind,
 } from './fields.js';
 
 const storyText = z.string().regex(/\S/u);
@@ -56,7 +55,7 @@ const storyDependencyFields = {
   prerequisites: z.array(StoryPrerequisiteSchema).optional(),
 };
 const storyBranchFields = {
-  kind: StoryKindSchema.optional(),
+  kind: StoryKind.schema.optional(),
   forkedFrom: StoryForkAnchorSchema.optional(),
 };
 const storyDetailFields = {

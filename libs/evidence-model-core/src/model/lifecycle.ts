@@ -1,56 +1,21 @@
 import {
-  EVIDENCE_KIND_DEFINITIONS,
-  vocabularyIds,
+  EvidenceKind,
+  EvidenceStage,
   type ContextEntityAST,
   type EntityAST,
   type EvidenceEntityAST,
-  type EvidenceKind,
-  type EvidenceStage,
 } from '@evidence/schema';
 
-export interface LifecycleStageDefinition {
-  readonly label: string;
-  readonly caption: string;
-  readonly englishLabel: string;
-}
+const stageOfKind = (kind: EvidenceKind): EvidenceStage | null =>
+  kind === 'other_evidence' ? null : EvidenceKind.entries[kind].stage;
 
-export const LIFECYCLE_STAGE_DEFINITIONS = {
-  rfp: {
-    label: '邀请投标',
-    caption: '时段：询价、比价、方案征询',
-    englishLabel: 'Request for Proposal',
-  },
-  proposal: {
-    label: '投标',
-    caption: '时段：报价、方案、套餐',
-    englishLabel: 'Proposal',
-  },
-  contract: {
-    label: '合同签约',
-    caption: '时刻：签署生效，权责成立',
-    englishLabel: 'Contract',
-  },
-  fulfillment: {
-    label: '履约履行',
-    caption: '请求是时段，确认是时刻',
-    englishLabel: 'Fulfillment',
-  },
-} as const satisfies Record<string, LifecycleStageDefinition>;
-
-export type LifecycleStage = keyof typeof LIFECYCLE_STAGE_DEFINITIONS;
-
-export const LIFECYCLE_STAGES = vocabularyIds(LIFECYCLE_STAGE_DEFINITIONS);
-
-const stageOfKind = (kind: EvidenceKind): LifecycleStage | null =>
-  kind === 'other_evidence' ? null : EVIDENCE_KIND_DEFINITIONS[kind].stage;
-
-export const lifecycleStageRank = (stage: LifecycleStage): number =>
-  LIFECYCLE_STAGES.indexOf(stage);
+export const lifecycleStageRank = (stage: EvidenceStage): number =>
+  EvidenceStage.ids.indexOf(stage);
 
 export const furthestLifecycleStage = (
-  a: LifecycleStage | null,
-  b: LifecycleStage | null,
-): LifecycleStage | null => {
+  a: EvidenceStage | null,
+  b: EvidenceStage | null,
+): EvidenceStage | null => {
   if (a === null) {
     return b;
   }
@@ -62,13 +27,13 @@ export const furthestLifecycleStage = (
   return lifecycleStageRank(a) >= lifecycleStageRank(b) ? a : b;
 };
 
-export const lifecycleStageOf = (entity: EntityAST): LifecycleStage | null =>
+export const lifecycleStageOf = (entity: EntityAST): EvidenceStage | null =>
   entity.category === 'evidence' ? stageOfKind(entity.kind) : null;
 
 export const lifecycleStageOfContext = (
   context: ContextEntityAST,
   members: readonly EntityAST[] = [],
-): LifecycleStage | null => {
+): EvidenceStage | null => {
   if (context.kind === 'contract') {
     return 'contract';
   }
@@ -77,7 +42,7 @@ export const lifecycleStageOfContext = (
     return null;
   }
 
-  let stage: LifecycleStage | null = null;
+  let stage: EvidenceStage | null = null;
 
   for (const member of members) {
     if (member.category !== 'evidence') {
@@ -100,7 +65,7 @@ export function evidenceStageOf(
 ): EvidenceStage | undefined {
   if (context?.kind === 'domain') return undefined;
   if (entity.kind !== 'other_evidence')
-    return EVIDENCE_KIND_DEFINITIONS[entity.kind].stage;
+    return EvidenceKind.entries[entity.kind].stage;
   if (entity.stage !== undefined || context === undefined) return entity.stage;
   if (context.kind !== 'pre_contract') return 'fulfillment';
 

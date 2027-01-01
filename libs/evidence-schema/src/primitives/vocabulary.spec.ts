@@ -1,44 +1,38 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { z } from 'zod';
+import { defineVocabulary } from './vocabulary.js';
 
-import {
-  isVocabularyId,
-  vocabularyIds,
-  vocabularyLabels,
-} from './vocabulary.js';
-
-const SAMPLE = {
-  first: { label: '第一个' },
-  second: { label: '第二个' },
-} as const;
+const sample = defineVocabulary({
+  first: { label: '第一个', rank: 1 },
+  second: { label: '第二个', rank: 2 },
+});
 
 describe('vocabulary declaration', () => {
-  it('keeps the declared order when listing ids', () => {
-    expect(vocabularyIds(SAMPLE)).toEqual(['first', 'second']);
+  it('preserves the declared order, literal ids and entry metadata', () => {
+    expect(sample.ids).toEqual(['first', 'second']);
+    expectTypeOf<z.infer<typeof sample.schema>>().toEqualTypeOf<
+      'first' | 'second'
+    >();
+    expectTypeOf(sample.entries.first.rank).toEqualTypeOf<1>();
+    expect(sample.labels).toEqual({ first: '第一个', second: '第二个' });
   });
 
-  it('derives labels from the same declaration', () => {
-    expect(vocabularyLabels(SAMPLE)).toEqual({
-      first: '第一个',
-      second: '第二个',
-    });
-  });
+  it.each(['third', 1, undefined, null])(
+    'rejects unknown ids in guards and schemas: %s',
+    (value) => {
+      expect(sample.is(value)).toBe(false);
+      expect(sample.schema.safeParse(value).success).toBe(false);
+    },
+  );
 
-  it('guards the declared ids and nothing else', () => {
-    expect(isVocabularyId(SAMPLE, 'first')).toBe(true);
-    expect(isVocabularyId(SAMPLE, 'third')).toBe(false);
-    expect(isVocabularyId(SAMPLE, 1)).toBe(false);
-    expect(isVocabularyId(SAMPLE, undefined)).toBe(false);
-  });
-
-  it('accepts each key only when the declaration owns it', () => {
-    for (const id of [
-      ...vocabularyIds(SAMPLE),
-      ...Object.getOwnPropertyNames(Object.prototype),
-    ]) {
-      expect(isVocabularyId(SAMPLE, id)).toBe(
-        vocabularyIds(SAMPLE).some((declared) => declared === id),
-      );
-      expect(isVocabularyId({ [id]: { label: id } }, id)).toBe(true);
+  it('only accepts Object.prototype names when explicitly declared', () => {
+    for (const id of Object.getOwnPropertyNames(Object.prototype)) {
+      expect(sample.is(id)).toBe(false);
+      expect(sample.schema.safeParse(id).success).toBe(false);
+      const own = defineVocabulary({ [id]: { label: id } });
+      expect(own.is(id)).toBe(true);
+      expect(own.schema.parse(id)).toBe(id);
+      expect(own.labels[id]).toBe(id);
     }
   });
 });

@@ -11,11 +11,13 @@ import {
   RuleTargetSchema,
   RuleTriggerSchema,
   readContract,
-  STORY_KINDS,
+  StoryKind,
+  RoleKind,
+  RuleKind,
   AttributeASTSchema,
   CapabilityIdempotencySchema,
   CapabilityOperationSchema,
-  TerminalRemedyKindSchema,
+  TerminalRemedyKind,
   type ContractSource,
   type ContractSnapshot,
   type DomainModelDocument,
@@ -63,7 +65,7 @@ const breachBranch = z.discriminatedUnion('kind', [
   routeShape.breachBranch.unwrap().options[0],
   routeShape.breachBranch
     .unwrap()
-    .options[1].extend({ remedyKind: TerminalRemedyKindSchema }),
+    .options[1].extend({ remedyKind: TerminalRemedyKind.schema }),
 ]);
 const capability = z.strictObject({
   ...CapabilityOperationSchema.omit({ name: true, storyStateChanges: true })
@@ -72,7 +74,7 @@ const capability = z.strictObject({
   operation: id,
   roleRef: id,
   roleKey: id,
-  roleKind: z.enum(['domain', 'third_party']),
+  roleKind: RoleKind.schema.extract(['domain', 'third_party']),
   bindings: routeShape.capabilities.element.shape.bindings.element
     .strict()
     .array()
@@ -148,7 +150,7 @@ const route = z.strictObject({
       flowId: id,
       occurrenceId: id,
       storyId: id,
-      storyKind: z.enum(STORY_KINDS),
+      storyKind: StoryKind.schema,
       stepId: id,
       expectedStatus: httpStatus,
       inputs: jsonObject.optional(),
@@ -161,14 +163,7 @@ const route = z.strictObject({
   rules: z.array(
     RuleCommonFieldsSchema.pick({ id: true, bindings: true, expression: true })
       .extend({
-        kind: z.enum([
-          'precondition',
-          'eligibility',
-          'invariant',
-          'completion',
-          'breach',
-          'derivation',
-        ]),
+        kind: RuleKind.schema,
         resultType: z.union([
           z.literal('bool'),
           AttributeASTSchema.shape.valueType,

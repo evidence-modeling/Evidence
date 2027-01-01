@@ -5,7 +5,7 @@ import {
   isBooleanRuleKind,
   isDerivationRule,
   isRuleBinding,
-  isRuleKind,
+  RuleKind,
   RuleASTSchema,
   RuleASTSyntaxSchema,
   isGuardRuleKind,
@@ -44,13 +44,13 @@ describe('rule kinds', () => {
       'completion',
       'breach',
     ]) {
-      expect(isRuleKind(kind)).toBe(true);
+      expect(RuleKind.is(kind)).toBe(true);
     }
   });
 
   it('rejects unknown kinds', () => {
-    expect(isRuleKind('validation')).toBe(false);
-    expect(isRuleKind(undefined)).toBe(false);
+    expect(RuleKind.is('validation')).toBe(false);
+    expect(RuleKind.is(undefined)).toBe(false);
   });
 
   it('only treats decision rules as boolean', () => {

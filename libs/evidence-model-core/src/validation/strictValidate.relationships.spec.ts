@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CapabilityOperationSchema,
   RelationshipASTSchema,
-  TerminalRemedyKindSchema,
+  TerminalRemedyKind,
   type RelationshipAST,
 } from '@evidence/schema';
 import {
@@ -596,7 +596,7 @@ describe('references endpoints', () => {
     expect(validate(document).issues).toEqual([]);
     confirmation.responsibleRoleRef = request.responsibleRoleRef;
     expectIssue(document, 'relationship.fulfillment.sameResponsibleRole');
-    for (const terminalRemedyKind of TerminalRemedyKindSchema.options) {
+    for (const terminalRemedyKind of TerminalRemedyKind.ids) {
       const invalidRemedy = {
         ...edge('references', confirmation.id, request.id),
         flowKind: 'escalation',

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   EntityASTSchema,
   ParticipantEntitySchema,
-  EVIDENCE_KINDS,
-  ROLE_KINDS,
+  EvidenceKind,
+  RoleKind,
 } from '@evidence/schema';
 import {
   requireContext,
@@ -310,7 +310,7 @@ describe('attribute checks', () => {
 });
 
 describe('business time in the document and published entity schemas', () => {
-  it.each(EVIDENCE_KINDS)(
+  it.each(EvidenceKind.ids)(
     'requires every canonical time on %s in both schemas',
     (kind) => {
       const times = standardTimes(kind);
@@ -377,7 +377,7 @@ describe('context roots', () => {
 });
 
 describe('context kinds', () => {
-  it.each(ROLE_KINDS)('checks the allowed owner of a %s Role', (kind) => {
+  it.each(RoleKind.ids)('checks the allowed owner of a %s Role', (kind) => {
     for (const contextRef of [
       'b42f9151-623d-5450-b4a0-8d9713d923bf',
       '35c9520e-e827-5d80-9f42-d2a4e1ad217f',

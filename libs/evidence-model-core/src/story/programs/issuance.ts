@@ -13,7 +13,7 @@ import {
   StoryNarrationSchema,
   StoryPathParametersSchema,
   storyStepError,
-  StoryKindSchema,
+  StoryKind,
   StoryReadOriginSchema,
   StoryPrerequisiteSchema,
   StoryCastSchema,
@@ -59,7 +59,7 @@ export const IssuanceProgramSyntaxSchema = z
   .object({
     id: DomainIdSchema,
     title: StoryTextSchema,
-    kind: StoryKindSchema,
+    kind: StoryKind.schema,
     origin: StoryReadOriginSchema.optional(),
     provenance: StoryProvenanceSchema.optional(),
     primaryContextRef: EntityIdSchema,

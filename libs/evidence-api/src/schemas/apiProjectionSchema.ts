@@ -4,7 +4,11 @@ import {
   DYNAMIC_PROBLEM_CONTRACTS,
   fixedProblem,
 } from '@evidence/delivery-contracts';
-import { DeliverySchema, ParticipantAccessSchema } from '@evidence/schema';
+import {
+  DeliverySchema,
+  ParticipantAccessSchema,
+  RoleKind,
+} from '@evidence/schema';
 import { z } from 'zod';
 
 const text = z.string();
@@ -65,7 +69,7 @@ const capabilityField = z.looseObject({
 const capability = z.looseObject({
   roleRef: text,
   roleKey: text,
-  roleKind: z.enum(['domain', 'third_party']),
+  roleKind: RoleKind.schema.extract(['domain', 'third_party']),
   operation: text,
   label: text,
   description: text,

@@ -1,8 +1,8 @@
 import {
-  CONTEXT_KINDS,
-  EVIDENCE_KINDS,
-  PARTICIPANT_KINDS,
-  ROLE_KINDS,
+  ContextKind,
+  EvidenceKind,
+  ParticipantKind,
+  RoleKind,
   type RoleEntityAST,
 } from '@evidence/schema';
 import {
@@ -13,12 +13,12 @@ import {
   type CanvasNodeType,
 } from './nodeDescriptors.js';
 
-const contexts = CONTEXT_KINDS.map((kind) => `context.${kind}` as const);
-const evidence = EVIDENCE_KINDS.map((kind) => `evidence.${kind}` as const);
-const participants = PARTICIPANT_KINDS.map(
+const contexts = ContextKind.ids.map((kind) => `context.${kind}` as const);
+const evidence = EvidenceKind.ids.map((kind) => `evidence.${kind}` as const);
+const participants = ParticipantKind.ids.map(
   (kind) => `participant.${kind}` as const,
 );
-const roles = ROLE_KINDS.map((kind) => `role.${kind}` as const);
+const roles = RoleKind.ids.map((kind) => `role.${kind}` as const);
 const virtual = 'virtual.collapsed_context';
 const allTypes: CanvasNodeType[] = [
   ...contexts,

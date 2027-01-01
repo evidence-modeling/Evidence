@@ -1,9 +1,9 @@
 import {
   AttributeASTSchema,
-  RelationshipKindSchema,
+  RelationshipKind,
   decisionRequestRef,
   isFulfillmentRequest,
-  RELATIONSHIP_FLOW_LABELS,
+  RelationshipFlowKind,
 } from '@evidence/schema';
 import {
   hasGrant,
@@ -87,7 +87,7 @@ function bindRemedy(
     kind: 'references',
     sourceRef: source.id,
     targetRef: request.id,
-    label: RELATIONSHIP_FLOW_LABELS[flowKind],
+    label: RelationshipFlowKind.labels[flowKind],
     flowKind,
     notes,
     ...(terminalRemedyKind && { terminalRemedyKind }),
@@ -121,7 +121,7 @@ export function applyGraphEdit(
         break;
       }
       const { createdIds } = createTypedRelationshipMutator(draft, {
-        kind: RelationshipKindSchema.parse(cmd.kind),
+        kind: RelationshipKind.schema.parse(cmd.kind),
         sourceRef: id(cmd.sourceRef),
         targetRef: id(cmd.targetRef),
         label: {

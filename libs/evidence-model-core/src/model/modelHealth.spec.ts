@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyDomainModel,
-  EVIDENCE_KIND_LABELS,
+  EvidenceKind,
   EVIDENCE_TIME_ATTRIBUTES,
   type EntityAST,
   type Story,
@@ -21,7 +21,7 @@ const evidence = (
     id,
     key: id,
     name: kind.replaceAll('_', ' '),
-    label: EVIDENCE_KIND_LABELS[kind],
+    label: EvidenceKind.labels[kind],
     kind,
     contextRef: contextRef as string,
   }) as const;

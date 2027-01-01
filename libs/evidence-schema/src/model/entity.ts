@@ -10,7 +10,7 @@ import {
   DomainIdSchema,
   EntityIdSchema,
 } from '../primitives/identifiers.js';
-import { vocabularyIds, vocabularyLabels } from '../primitives/vocabulary.js';
+import { defineVocabulary } from '../primitives/vocabulary.js';
 
 export {
   ENTITY_ID_PATTERN,
@@ -20,80 +20,75 @@ export const EntityKeySchema = z.string().regex(DOMAIN_ID_PATTERN);
 export type EntityId = z.infer<typeof EntityIdSchema>;
 export type EntityKey = z.infer<typeof EntityKeySchema>;
 
-export const ENTITY_CATEGORY_DEFINITIONS = {
+export const EntityCategory = defineVocabulary({
   evidence: { label: '凭证' },
   participant: { label: '参与方' },
   role: { label: '角色' },
   context: { label: '上下文' },
-} as const satisfies Record<string, { readonly label: string }>;
+});
+export type EntityCategory = z.infer<typeof EntityCategory.schema>;
 
-export type EntityCategory = keyof typeof ENTITY_CATEGORY_DEFINITIONS;
+interface EvidenceStageDefinition {
+  readonly label: string;
+  readonly caption: string;
+  readonly englishLabel: string;
+}
 
-export const EvidenceStageSchema = z.enum([
-  'rfp',
-  'proposal',
-  'contract',
-  'fulfillment',
-]);
-export type EvidenceStage = z.infer<typeof EvidenceStageSchema>;
+export const EvidenceStage = defineVocabulary({
+  rfp: {
+    label: '邀请投标',
+    caption: '时段：询价、比价、方案征询',
+    englishLabel: 'Request for Proposal',
+  },
+  proposal: {
+    label: '投标',
+    caption: '时段：报价、方案、套餐',
+    englishLabel: 'Proposal',
+  },
+  contract: {
+    label: '合同签约',
+    caption: '时刻：签署生效，权责成立',
+    englishLabel: 'Contract',
+  },
+  fulfillment: {
+    label: '履约履行',
+    caption: '请求是时段，确认是时刻',
+    englishLabel: 'Fulfillment',
+  },
+} as const satisfies Record<string, EvidenceStageDefinition>);
+export type EvidenceStage = z.infer<typeof EvidenceStage.schema>;
 
-export const EVIDENCE_KIND_DEFINITIONS = {
+export const EvidenceKind = defineVocabulary({
   rfp: { label: '询价', stage: 'rfp' },
   proposal: { label: '方案', stage: 'proposal' },
   contract: { label: '合同', stage: 'contract' },
   fulfillment_request: { label: '履约请求', stage: 'fulfillment' },
   fulfillment_confirmation: { label: '履约确认', stage: 'fulfillment' },
   other_evidence: { label: '其他凭证' },
-} as const satisfies Record<string, { label: string; stage?: EvidenceStage }>;
+} as const satisfies Record<string, { label: string; stage?: EvidenceStage }>);
+export type EvidenceKind = z.infer<typeof EvidenceKind.schema>;
 
-export type EvidenceKind = keyof typeof EVIDENCE_KIND_DEFINITIONS;
-export const EVIDENCE_KINDS = vocabularyIds(EVIDENCE_KIND_DEFINITIONS);
-export const EVIDENCE_KIND_LABELS = vocabularyLabels(EVIDENCE_KIND_DEFINITIONS);
-export const EvidenceKindSchema = z.enum(
-  EVIDENCE_KINDS as unknown as [EvidenceKind, ...EvidenceKind[]],
-);
-
-export const PARTICIPANT_KIND_DEFINITIONS = {
+export const ParticipantKind = defineVocabulary({
   party: { label: '参与方' },
   thing: { label: '业务对象' },
-} as const satisfies Record<string, { readonly label: string }>;
+});
+export type ParticipantKind = z.infer<typeof ParticipantKind.schema>;
 
-export type ParticipantKind = keyof typeof PARTICIPANT_KIND_DEFINITIONS;
-export const PARTICIPANT_KINDS = vocabularyIds(PARTICIPANT_KIND_DEFINITIONS);
-export const PARTICIPANT_KIND_LABELS = vocabularyLabels(
-  PARTICIPANT_KIND_DEFINITIONS,
-);
-export const ParticipantKindSchema = z.enum(
-  PARTICIPANT_KINDS as unknown as [ParticipantKind, ...ParticipantKind[]],
-);
-
-export const ROLE_KIND_DEFINITIONS = {
+export const RoleKind = defineVocabulary({
   party: { label: '参与方角色' },
   domain: { label: '领域角色' },
   third_party: { label: '第三方角色' },
   context: { label: '上下文角色' },
   evidence: { label: '凭证角色' },
-} as const satisfies Record<string, { readonly label: string }>;
+});
+export type RoleKind = z.infer<typeof RoleKind.schema>;
 
-export type RoleKind = keyof typeof ROLE_KIND_DEFINITIONS;
-export const ROLE_KINDS = vocabularyIds(ROLE_KIND_DEFINITIONS);
-export const ROLE_KIND_LABELS = vocabularyLabels(ROLE_KIND_DEFINITIONS);
-export const RoleKindSchema = z.enum(
-  ROLE_KINDS as unknown as [RoleKind, ...RoleKind[]],
-);
-
-export const CONTEXT_KIND_DEFINITIONS = {
+export const ContextKind = defineVocabulary({
   contract: { label: '合同上下文' },
   pre_contract: { label: '前期上下文' },
   domain: { label: '领域上下文' },
-} as const satisfies Record<string, { readonly label: string }>;
-
-export type ContextKind = keyof typeof CONTEXT_KIND_DEFINITIONS;
-export const CONTEXT_KINDS = vocabularyIds(CONTEXT_KIND_DEFINITIONS);
-export const CONTEXT_KIND_LABELS = vocabularyLabels(CONTEXT_KIND_DEFINITIONS);
-export const ContextKindSchema = z.enum(
-  CONTEXT_KINDS as unknown as [ContextKind, ...ContextKind[]],
-);
+});
+export type ContextKind = z.infer<typeof ContextKind.schema>;
 
 export const NamedEntitySchema = z
   .object({
@@ -178,8 +173,8 @@ export type Delivery = z.infer<typeof DeliverySchema>;
 
 const EvidenceEntitySyntax = EntityBaseSchema.extend({
   category: z.literal('evidence'),
-  kind: EvidenceKindSchema,
-  stage: EvidenceStageSchema.optional(),
+  kind: EvidenceKind.schema,
+  stage: EvidenceStage.schema.optional(),
   contextRef: EntityIdSchema,
   responsibleRoleRef: EntityIdSchema.optional().describe(
     'Party Role in the same Context as this evidence.',
@@ -255,20 +250,20 @@ export const EvidenceEntityFieldsSchema = EvidenceEntitySyntax.omit({
 export const ParticipantEntitySchema = EntityBaseSchema.extend({
   access: ParticipantAccessSchema.optional(),
   category: z.literal('participant'),
-  kind: ParticipantKindSchema,
+  kind: ParticipantKind.schema,
   contextRef: EntityIdSchema,
 }).strict();
 
 export const RoleEntitySchema = EntityBaseSchema.extend({
   category: z.literal('role'),
-  kind: RoleKindSchema,
+  kind: RoleKind.schema,
   capabilities: z.array(CapabilityOperationSchema).min(1).optional(),
   contextRef: EntityIdSchema,
 }).strict();
 
 export const ContextEntitySchema = EntityBaseSchema.extend({
   category: z.literal('context'),
-  kind: ContextKindSchema,
+  kind: ContextKind.schema,
   rootRefs: z.array(EntityIdSchema).optional(),
 }).strict();
 
@@ -288,13 +283,13 @@ export type EntityAST = z.infer<typeof EntityASTSchema>;
 export const entityKindLabel = (entity: EntityAST): string => {
   switch (entity.category) {
     case 'evidence':
-      return EVIDENCE_KIND_LABELS[entity.kind];
+      return EvidenceKind.labels[entity.kind];
     case 'participant':
-      return PARTICIPANT_KIND_LABELS[entity.kind];
+      return ParticipantKind.labels[entity.kind];
     case 'role':
-      return ROLE_KIND_LABELS[entity.kind];
+      return RoleKind.labels[entity.kind];
     case 'context':
-      return CONTEXT_KIND_LABELS[entity.kind];
+      return ContextKind.labels[entity.kind];
   }
 };
 

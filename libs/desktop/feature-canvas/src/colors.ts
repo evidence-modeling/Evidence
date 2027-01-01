@@ -8,7 +8,7 @@ export {
   FLOW_KIND_TO_ROLE,
   flowStrokeDasharray,
 } from '@evidence/desktop-ui-kit';
-export { entityKindLabel, TERMINAL_REMEDY_LABELS } from '@evidence/schema';
+export { entityKindLabel } from '@evidence/schema';
 
 export function flowNodeOpacity(
   overlay: FlowNodeOverlay | undefined,

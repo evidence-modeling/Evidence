@@ -8,7 +8,7 @@ import type {
 import {
   entityKindLabel,
   isRecord,
-  RELATIONSHIP_FLOW_LABELS,
+  RelationshipFlowKind,
   type DomainModelDocument as Document,
 } from '@evidence/schema';
 import type { References } from './inspect.js';
@@ -446,7 +446,7 @@ export function describePlan(
         items.push(
           write(
             c.outcome
-              ? RELATIONSHIP_FLOW_LABELS[c.outcome.flowKind]
+              ? RelationshipFlowKind.labels[c.outcome.flowKind]
               : '建立业务关系',
             c.outcome
               ? `${name(c.targetRef)} · ${c.outcome.breachRule} → ${name(c.sourceRef)}：${c.outcome.notes}`

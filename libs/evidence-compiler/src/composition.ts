@@ -4,7 +4,7 @@ import {
   AssumptionSchema,
   DisputePlaybackSchema,
   StoryInstanceOverridesSchema,
-  StoryKindSchema,
+  StoryKind,
   StoryProvenanceSchema,
   canonicalStepRef,
   equalJsonData,
@@ -495,7 +495,7 @@ export class Composition {
         )
           reject(at, 'story.context', '根资源不属于所选领域上下文。');
         const rawFork = options.get('fork');
-        const kind = StoryKindSchema.safeParse(
+        const kind = StoryKind.schema.safeParse(
           options.get('kind') ??
             (rawFork === undefined ? 'primary' : 'breach_branch'),
         );
@@ -503,12 +503,9 @@ export class Composition {
           !kind.success ||
           (kind.data === 'breach_branch') !== (rawFork !== undefined)
         )
-          reject(
-            at,
-            'story.kind',
-            '仅违约分支需要明确的分叉原步骤。',
-            StoryKindSchema.options,
-          );
+          reject(at, 'story.kind', '仅违约分支需要明确的分叉原步骤。', [
+            ...StoryKind.ids,
+          ]);
         const asOf = clock(at, options.get('asOf'));
         if (asOf && rawFork === undefined)
           reject(at, 'story.fork', '分叉时点需要明确的原步骤。');

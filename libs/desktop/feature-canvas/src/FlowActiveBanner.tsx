@@ -23,10 +23,7 @@ import type {
   FlowForkChip,
   FlowHighlightResult,
 } from '@evidence/canvas-interaction';
-import {
-  RELATIONSHIP_FLOW_LABELS,
-  type RelationshipFlowKind,
-} from '@evidence/schema';
+import { RelationshipFlowKind } from '@evidence/schema';
 import { FLOW_HIGHLIGHT_STYLES, FLOW_KIND_TO_ROLE } from './colors';
 import type { EntityStoryRef } from '@evidence/model-core';
 
@@ -429,7 +426,7 @@ export function FlowActiveBanner({
                   title="根据本步样例事实自动推演业务规则"
                   className="rounded border px-1.5 py-0.5"
                 >
-                  {RELATIONSHIP_FLOW_LABELS[playback.stepPreview.flowKind]} ·
+                  {RelationshipFlowKind.labels[playback.stepPreview.flowKind]} ·
                   规则推演
                 </span>
                 {playback.stepPreview.triggeredRuleIds.map((id) => (

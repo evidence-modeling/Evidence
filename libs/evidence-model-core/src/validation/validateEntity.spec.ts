@@ -9,7 +9,7 @@ import {
   type EntityPlacementIssue,
 } from '../index.js';
 import {
-  EvidenceStageSchema,
+  EvidenceStage,
   type EvidenceEntityAST,
   type RoleEntityAST,
 } from '@evidence/schema';
@@ -99,7 +99,7 @@ it.each([
         ({ objectId, path }) =>
           objectId === evidence.id && path.endsWith('.stage'),
       );
-    for (const stage of EvidenceStageSchema.options) {
+    for (const stage of EvidenceStage.ids) {
       evidence.stage = stage;
       const issues = entityPlacementIssues(document, evidence);
       const validated = stageIssues();

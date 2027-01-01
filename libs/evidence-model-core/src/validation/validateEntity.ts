@@ -3,7 +3,7 @@ import {
   type DomainModelDocument,
   ownerContextOf,
   contractRoleCountMessage,
-  EVIDENCE_KIND_DEFINITIONS,
+  EvidenceKind,
   EvidenceEntitySchema,
   ParticipantAccessSchema,
   isPartyRole,
@@ -434,7 +434,7 @@ export const validateEntities = (
       entity.category === 'evidence' &&
       entity.kind !== 'other_evidence' &&
       entity.stage !== undefined &&
-      entity.stage !== EVIDENCE_KIND_DEFINITIONS[entity.kind].stage
+      entity.stage !== EvidenceKind.entries[entity.kind].stage
     ) {
       addIssue(
         ctx,

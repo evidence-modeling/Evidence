@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
+import { TerminalRemedyKind } from '@evidence/schema';
 import { Badge } from '@evidence/desktop-ui-kit';
-import {
-  CATEGORY_TOKENS,
-  ROLE_BADGE_STYLE,
-  TERMINAL_REMEDY_LABELS,
-} from '../../colors';
+import { CATEGORY_TOKENS, ROLE_BADGE_STYLE } from '../../colors';
 import type { CardSummary } from '../../cardSummary';
 
 export const roleLabelStyle = {
@@ -25,7 +22,7 @@ export function NodeBadges({
 }) {
   const [firstSubject, ...otherSubjects] = summary.subjectMatters;
   const remedies = summary.terminalRemedies.map(
-    (kind) => TERMINAL_REMEDY_LABELS[kind],
+    (kind) => TerminalRemedyKind.labels[kind],
   );
   return (
     <div className="flex min-w-0 max-w-full items-center gap-1 empty:hidden">

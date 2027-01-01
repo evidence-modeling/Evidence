@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  EVIDENCE_KIND_LABELS,
-  EVIDENCE_KINDS,
+  EvidenceKind,
+  EvidenceStage,
   type ContextEntityAST,
   type EntityAST,
   type EvidenceEntityAST,
 } from '@evidence/schema';
 import {
-  LIFECYCLE_STAGES,
   evidenceStageOf,
   furthestLifecycleStage,
   lifecycleStageOf,
@@ -25,7 +24,7 @@ const evidence = (
   category: 'evidence',
   kind,
   name: kind.replaceAll('_', ' '),
-  label: EVIDENCE_KIND_LABELS[kind],
+  label: EvidenceKind.labels[kind],
   contextRef: '4981de11-6b2c-54a2-ae19-497697c4e932',
 });
 
@@ -41,7 +40,7 @@ const context = (kind: ContextEntityAST['kind']): ContextEntityAST => ({
 
 describe('lifecycle vocabulary', () => {
   it('orders the four stages from enquiry to delivery', () => {
-    expect(LIFECYCLE_STAGES).toEqual([
+    expect(EvidenceStage.ids).toEqual([
       'rfp',
       'proposal',
       'contract',
@@ -108,11 +107,11 @@ describe('lifecycleStageOfContext', () => {
     ).toBe('contract');
   });
 
-  it.each(EVIDENCE_KINDS)(
+  it.each(EvidenceKind.ids)(
     'leaves a domain Context and its %s outside the business clock',
     (kind) => {
       const domain = context('domain');
-      for (const stage of [undefined, ...LIFECYCLE_STAGES]) {
+      for (const stage of [undefined, ...EvidenceStage.ids]) {
         const member = { ...evidence(kind), contextRef: domain.id, stage };
         expect(lifecycleStageOfContext(domain, [member])).toBeNull();
         expect(evidenceStageOf(member, domain)).toBeUndefined();

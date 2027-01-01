@@ -5,9 +5,9 @@ const contextIds = {
 } as const;
 
 import {
-  CONTEXT_KINDS,
-  EVIDENCE_KINDS,
-  PARTICIPANT_KINDS,
+  ContextKind,
+  EvidenceKind,
+  ParticipantKind,
   type ContextEntityAST,
   type EntityAST,
   type ParticipantEntityAST,
@@ -24,7 +24,7 @@ const namedEntity = {
   name: 'Resource',
   label: '资源',
 } as const;
-const contexts = CONTEXT_KINDS.map(
+const contexts = ContextKind.ids.map(
   (kind): ContextEntityAST => ({
     ...namedEntity,
     id: contextIds[kind],
@@ -40,7 +40,7 @@ const participant = {
   contextRef: '2b85e248-de95-55af-a8c3-3353b61253a7',
 } as const;
 const eligible: StoryWorkObjectEntity[] = [
-  ...EVIDENCE_KINDS.map(
+  ...EvidenceKind.ids.map(
     (kind) =>
       ({
         ...namedEntity,
@@ -84,7 +84,7 @@ const ineligibleParticipants: ParticipantEntityAST[] = [
 const ineligible: EntityAST[] = [
   ...contexts,
   ...ineligibleParticipants,
-  ...PARTICIPANT_KINDS.map((kind) => ({
+  ...ParticipantKind.ids.map((kind) => ({
     ...participant,
     id: `${kind}.resource`,
     kind,

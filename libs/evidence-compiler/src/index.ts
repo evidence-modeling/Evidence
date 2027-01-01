@@ -5,9 +5,9 @@ import {
   type Program,
 } from '@evidence/language';
 import {
-  ContextKindSchema,
-  RelationshipKindSchema,
-  RoleKindSchema,
+  ContextKind,
+  RelationshipKind,
+  RoleKind,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
@@ -178,7 +178,7 @@ function builtin(
         ),
       );
     case 'FindLink': {
-      const kind = RelationshipKindSchema.safeParse(a);
+      const kind = RelationshipKind.schema.safeParse(a);
       if (!kind.success)
         reject(call.args[0], 'relationship.kind', '需要有效的关系类型。');
       return {
@@ -212,16 +212,13 @@ function builtin(
       return effect;
     }
     case 'Context': {
-      const kind = ContextKindSchema.safeParse(
+      const kind = ContextKind.schema.safeParse(
         record(call, b, ['kind']).get('kind'),
       );
       if (!kind.success)
-        reject(
-          call,
-          'context.kind',
-          '请指定有效的上下文类型。',
-          ContextKindSchema.options,
-        );
+        reject(call, 'context.kind', '请指定有效的上下文类型。', [
+          ...ContextKind.ids,
+        ]);
       return ref(
         plan.createContext(origin(call), {
           label: text(call, a),
@@ -256,14 +253,9 @@ function builtin(
     }
     case 'Role': {
       const options = record(call.args[2], c, ['kind', 'capabilities']);
-      const kind = RoleKindSchema.safeParse(options.get('kind'));
+      const kind = RoleKind.schema.safeParse(options.get('kind'));
       if (!kind.success)
-        reject(
-          call,
-          'role.kind',
-          '请指定有效的角色类型。',
-          RoleKindSchema.options,
-        );
+        reject(call, 'role.kind', '请指定有效的角色类型。', [...RoleKind.ids]);
       return ref(
         plan.createRole(origin(call), {
           label: text(call, b),

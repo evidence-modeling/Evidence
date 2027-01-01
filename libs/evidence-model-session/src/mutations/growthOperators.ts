@@ -7,7 +7,7 @@ import type {
 import type { z } from 'zod';
 import {
   EVIDENCE_TIME_ATTRIBUTES,
-  TERMINAL_REMEDY_LABELS,
+  TerminalRemedyKind,
   isFulfillmentRequest,
   timeAttributeOf,
   type DomainModelDocument,
@@ -390,14 +390,14 @@ function growBreach(
         ...common,
         outcome: {
           kind: 'automatic_expiry',
-          label: outcome.label ?? TERMINAL_REMEDY_LABELS.auto_expire,
+          label: outcome.label ?? TerminalRemedyKind.labels.auto_expire,
         },
       }).createdIds;
     }
     const handoff = outcome.handoff ?? {
       name: outcome.terminalRemedyKind,
       label:
-        outcome.label ?? TERMINAL_REMEDY_LABELS[outcome.terminalRemedyKind],
+        outcome.label ?? TerminalRemedyKind.labels[outcome.terminalRemedyKind],
     };
     return recordBreachOutcomeMutator(draft, {
       ...common,
