@@ -1651,7 +1651,7 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.change(list.getByRole('searchbox', { name: '搜索列表' }), {
       target: { value: '无此对象' },
     });
-    expect(list.getByRole('button', { name: '导出 CSV' })).toBeDisabled();
+    expect(list.queryByRole('button', { name: '导出 CSV' })).toBeNull();
     fireEvent.click(list.getByRole('radio', { name: '词典' }));
     expect(glossary.getByRole('searchbox', { name: '搜索词典' })).toHaveValue(
       'expired_at',
@@ -1806,13 +1806,13 @@ describe('EditorScreen stage navigation', () => {
     const glossary = await openGlossaryList();
     const engineering = glossary.getByRole('button', { name: '工程信息' });
     expect(engineering).toHaveAttribute('aria-pressed', 'false');
-    const exportButton = glossary.getByRole('button', { name: '导出 CSV' });
     const search = glossary.getByRole('searchbox', { name: '搜索列表' });
     fireEvent.change(search, { target: { value: 'non-existing-entity' } });
-    expect(exportButton).toBeDisabled();
+    expect(glossary.queryByRole('button', { name: '导出 CSV' })).toBeNull();
     fireEvent.change(search, {
       target: { value: '9f790b4d-f91f-59f1-afa0-5408679f49dd' },
     });
+    const exportButton = glossary.getByRole('button', { name: '导出 CSV' });
 
     const blobs: Blob[] = [];
     const revokeObjectURL = vi.fn();

@@ -355,7 +355,7 @@ describe('ObjectListView', () => {
     const view = render(
       <ObjectListView {...props} bindingsKnown={false} emptyMessage={null} />,
     );
-    expect(screen.getByRole('button', { name: '导出 CSV' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
       '正在确认接口绑定，当前状态未知。',
     );
@@ -445,14 +445,14 @@ describe('ObjectListView', () => {
     );
     const props = { ...baseProps, onSelect: vi.fn(), onRevealOnGraph: vi.fn() };
     const view = render(<ObjectListView {...props} rows={[]} />);
-    const button = screen.getByRole('button', { name: '导出 CSV' });
-    fireEvent.click(button);
-    expect(button).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
+    expect(screen.queryByText(/CSV 包含/)).toBeNull();
+    expect(screen.getByText('未找到匹配的业务对象。')).toBeVisible();
     expect(create).not.toHaveBeenCalled();
 
     const filtered = filterEntityLedger(rows, 'evidence', 'SIGNED_AT <');
     view.rerender(<ObjectListView {...props} rows={filtered} />);
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
     expect(screen.getByText('无法导出业务对象 CSV，请重试。')).toBeVisible();
     expect(rowFor(contractId)).toBeVisible();
     expect(screen.getAllByRole('rowheader')).toHaveLength(1);

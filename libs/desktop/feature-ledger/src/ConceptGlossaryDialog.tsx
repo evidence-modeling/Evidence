@@ -481,6 +481,7 @@ function GlossaryDialogSession({
       session.listGate !== undefined
     : query !== '' || session.dictionaryCategory !== 'all';
   const showIndex = !narrowReading || !resolvedTerm;
+  const emptyIndex = !indexTerms.length && !resolvedTerm;
   const bindingsUnavailable =
     session.listCategory === 'bound_route' && routeIndex === undefined;
 
@@ -645,22 +646,26 @@ function GlossaryDialogSession({
                 bindingsKnown={routeIndex !== undefined}
                 toolbarFilters={
                   <>
-                    <SelectField
-                      aria-label="业务边界"
-                      value={session.listContext ?? ALL_CONTEXTS}
-                      onValueChange={(value) => {
-                        update({
-                          listContext: value === ALL_CONTEXTS ? null : value,
-                        });
-                      }}
-                    >
-                      <SelectItem value={ALL_CONTEXTS}>全部业务边界</SelectItem>
-                      {contextChoices.map(({ entity, label }) => (
-                        <SelectItem key={entity.id} value={entity.id}>
-                          {label}
+                    {contextChoices.length || session.listContext ? (
+                      <SelectField
+                        aria-label="业务边界"
+                        value={session.listContext ?? ALL_CONTEXTS}
+                        onValueChange={(value) => {
+                          update({
+                            listContext: value === ALL_CONTEXTS ? null : value,
+                          });
+                        }}
+                      >
+                        <SelectItem value={ALL_CONTEXTS}>
+                          全部业务边界
                         </SelectItem>
-                      ))}
-                    </SelectField>
+                        {contextChoices.map(({ entity, label }) => (
+                          <SelectItem key={entity.id} value={entity.id}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectField>
+                    ) : null}
                     <SelectField
                       aria-label="检查状态"
                       value={session.listGate ?? ALL_GATES}
@@ -721,7 +726,10 @@ function GlossaryDialogSession({
               engineering={session.engineering}
               searched={Boolean(query.trim())}
               recent={session.dictionaryCategory === 'recent'}
-              className={cn(!showIndex && 'max-[731px]:hidden')}
+              className={cn(
+                !showIndex && 'max-[731px]:hidden',
+                emptyIndex && 'col-span-full border-r-0',
+              )}
               getScroll={getIndexScroll}
               onScrollPositionChange={(scroll) => {
                 if (open && positions.current) positions.current.index = scroll;
@@ -739,94 +747,101 @@ function GlossaryDialogSession({
               onSelect={selectTerm}
               onClear={filtersActive ? clearFilters : undefined}
             />
-            <ReadingArea
-              getScroll={getReadingScroll}
-              onScrollPositionChange={(scroll) => {
-                if (!open || !positions.current) return;
-                const anchors = positions.current.reading;
-                anchors.set(reading.frame, {
-                  ...anchors.get(reading.frame),
-                  scroll,
-                });
-              }}
-              className={cn(showIndex && 'max-[731px]:hidden')}
-            >
-              {projection && stories && resolvedTerm ? (
-                <GlossaryReader
-                  projection={projection}
-                  term={resolvedTerm.ref}
-                  occurrence={currentOccurrence}
-                  occurrences={stories.byTerm}
-                  occurrenceCounts={stories.definitionCounts}
-                  routes={routeIndex}
-                  diagnostics={diagnostics}
-                  diagnosticsComplete={diagnosticsComplete}
-                  engineering={session.engineering}
-                  compareTerm={compareTerm?.ref}
-                  compareOpen={reading.compareOpen}
-                  onCompareTermChange={(term) =>
-                    updateReading({ compareTerm: term })
-                  }
-                  onCompareOpenChange={(compareOpen) =>
-                    updateReading({ compareOpen })
-                  }
-                  expandedIndirect={reading.expandedIndirect ?? false}
-                  onExpandedIndirectChange={(expandedIndirect) =>
-                    updateReading({ expandedIndirect })
-                  }
-                  onOpenTerm={selectTerm}
-                  onLocate={(entityId) => {
-                    rememberReaderFocus();
-                    onRevealOnGraph(entityId);
-                  }}
-                  onViewStory={
-                    onLocateStory &&
-                    ((item) => {
+            {emptyIndex ? null : (
+              <ReadingArea
+                getScroll={getReadingScroll}
+                onScrollPositionChange={(scroll) => {
+                  if (!open || !positions.current) return;
+                  const anchors = positions.current.reading;
+                  anchors.set(reading.frame, {
+                    ...anchors.get(reading.frame),
+                    scroll,
+                  });
+                }}
+                className={cn(showIndex && 'max-[731px]:hidden')}
+              >
+                {projection && stories && resolvedTerm ? (
+                  <GlossaryReader
+                    projection={projection}
+                    term={resolvedTerm.ref}
+                    occurrence={currentOccurrence}
+                    occurrences={stories.byTerm}
+                    occurrenceCounts={stories.definitionCounts}
+                    routes={routeIndex}
+                    diagnostics={diagnostics}
+                    diagnosticsComplete={diagnosticsComplete}
+                    engineering={session.engineering}
+                    compareTerm={compareTerm?.ref}
+                    compareOpen={reading.compareOpen}
+                    onCompareTermChange={(term) =>
+                      updateReading({ compareTerm: term })
+                    }
+                    onCompareOpenChange={(compareOpen) =>
+                      updateReading({ compareOpen })
+                    }
+                    expandedIndirect={reading.expandedIndirect ?? false}
+                    onExpandedIndirectChange={(expandedIndirect) =>
+                      updateReading({ expandedIndirect })
+                    }
+                    onOpenTerm={selectTerm}
+                    onLocate={(entityId) => {
                       rememberReaderFocus();
-                      onLocateStory(item);
-                    })
-                  }
-                  canViewContract={canViewContract}
-                  onViewContract={
-                    onViewContract &&
-                    ((item) => {
-                      rememberReaderFocus();
-                      onViewContract(item);
-                    })
-                  }
-                  onViewRoute={
-                    onViewRoute &&
-                    ((routeId, entityId, attribute) => {
-                      rememberReaderFocus();
-                      onViewRoute(routeId, entityId, attribute);
-                    })
-                  }
-                  canDebug={canDebug}
-                  onChainDebug={
-                    onDebug &&
-                    ((item) => {
-                      rememberReaderFocus();
-                      onDebug(item);
-                    })
-                  }
-                  onAskAI={
-                    onAsk &&
-                    ((question) => {
-                      rememberReaderFocus();
-                      onAsk(question);
-                    })
-                  }
-                />
-              ) : (
-                <Empty className="min-h-32">
-                  <EmptyTitle>从索引选择一个词条。</EmptyTitle>
-                </Empty>
-              )}
-            </ReadingArea>
+                      onRevealOnGraph(entityId);
+                    }}
+                    onViewStory={
+                      onLocateStory &&
+                      ((item) => {
+                        rememberReaderFocus();
+                        onLocateStory(item);
+                      })
+                    }
+                    canViewContract={canViewContract}
+                    onViewContract={
+                      onViewContract &&
+                      ((item) => {
+                        rememberReaderFocus();
+                        onViewContract(item);
+                      })
+                    }
+                    onViewRoute={
+                      onViewRoute &&
+                      ((routeId, entityId, attribute) => {
+                        rememberReaderFocus();
+                        onViewRoute(routeId, entityId, attribute);
+                      })
+                    }
+                    canDebug={canDebug}
+                    onChainDebug={
+                      onDebug &&
+                      ((item) => {
+                        rememberReaderFocus();
+                        onDebug(item);
+                      })
+                    }
+                    onAskAI={
+                      onAsk &&
+                      ((question) => {
+                        rememberReaderFocus();
+                        onAsk(question);
+                      })
+                    }
+                  />
+                ) : (
+                  <Empty className="min-h-32">
+                    <EmptyTitle>从索引选择一个词条。</EmptyTitle>
+                  </Empty>
+                )}
+              </ReadingArea>
+            )}
           </div>
         )}
         {onReturn || history.length > 0 || (!inList && resolvedTerm) ? (
-          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-2">
+          <footer
+            className={cn(
+              'flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-4 py-2',
+              !onReturn && !history.length && 'min-[731px]:hidden',
+            )}
+          >
             {onReturn ? (
               <Button size="xs" variant="outline" onClick={onReturn}>
                 <ArrowLeft aria-hidden="true" />

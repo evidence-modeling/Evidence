@@ -324,6 +324,7 @@ function ObjectListToolbar({
 }) {
   const exportDescriptionId = useId();
   const [exportFailed, setExportFailed] = useState(false);
+  const canExport = !bindingFilterPending && rows.length > 0;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
       {filters}
@@ -334,27 +335,30 @@ function ObjectListToolbar({
       >
         {bindingFilterPending
           ? '正在确认接口绑定，当前状态未知。'
-          : `${rows.length} 行 · CSV 包含全部 10 列（含技术列）`}
+          : canExport
+            ? `${rows.length} 行 · CSV 包含全部 10 列（含技术列）`
+            : '0 行'}
       </p>
-      <Button
-        type="button"
-        aria-describedby={exportDescriptionId}
-        size="xs"
-        variant="outline"
-        className="ms-auto"
-        disabled={bindingFilterPending || rows.length === 0}
-        onClick={() => {
-          try {
-            downloadLedgerCsv(projectName, rows);
-            setExportFailed(false);
-          } catch {
-            setExportFailed(true);
-          }
-        }}
-      >
-        <Download aria-hidden="true" className="size-3" />
-        导出 CSV
-      </Button>
+      {canExport ? (
+        <Button
+          type="button"
+          aria-describedby={exportDescriptionId}
+          size="xs"
+          variant="outline"
+          className="ms-auto"
+          onClick={() => {
+            try {
+              downloadLedgerCsv(projectName, rows);
+              setExportFailed(false);
+            } catch {
+              setExportFailed(true);
+            }
+          }}
+        >
+          <Download aria-hidden="true" className="size-3" />
+          导出 CSV
+        </Button>
+      ) : null}
       {!bindingsKnown && !bindingFilterPending && (
         <p className="w-full text-xs text-muted-foreground">
           正在确认接口绑定，当前状态未知。
@@ -362,7 +366,9 @@ function ObjectListToolbar({
       )}
       {exportFailed && (
         <p role="status" className="w-full text-xs text-destructive">
-          无法导出业务对象 CSV，请重试。
+          {canExport
+            ? '无法导出业务对象 CSV，请重试。'
+            : '无法导出业务对象 CSV。'}
         </p>
       )}
     </div>

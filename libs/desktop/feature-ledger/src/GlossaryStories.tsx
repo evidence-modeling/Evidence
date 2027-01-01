@@ -3,8 +3,6 @@ import {
   Badge,
   Button,
   cn,
-  Empty,
-  EmptyTitle,
   FLOW_SECTION_LABELS,
 } from '@evidence/desktop-ui-kit';
 import type { GlossaryOccurrence } from '@evidence/model-core';
@@ -110,6 +108,15 @@ function StoryCard({
   const title = occurrenceTitle(occurrence);
   const action = occurrence.read ? '查看权限' : '查看故事';
   const bound = canViewContract?.(occurrence);
+  const viewStory = !occurrence.read || bound ? onViewStory : undefined;
+  const viewContract = bound ? onViewContract : undefined;
+  const debug =
+    onChainDebug &&
+    !occurrence.preview &&
+    !occurrence.read &&
+    canDebug?.(occurrence)
+      ? onChainDebug
+      : undefined;
   const key = occurrenceKey(occurrence);
   const reason = occurrence.reason && occurrenceReasons[occurrence.reason];
   const sample = occurrence.sample && JSON.stringify(occurrence.sample.value);
@@ -139,57 +146,56 @@ function StoryCard({
           </dd>
         </dl>
       ) : null}
-      <div className="flex min-w-0 flex-wrap gap-1.5">
-        {onViewStory && (!occurrence.read || bound) ? (
-          <Button
-            type="button"
-            size="xs"
-            aria-label={`${action} · ${title}`}
-            data-glossary-focus={`story:${key}`}
-            onClick={() => onViewStory(occurrence)}
-          >
-            {action}
-          </Button>
-        ) : null}
-        {onViewContract && bound ? (
-          <Button
-            type="button"
-            size="xs"
-            aria-label={`查看契约 · ${title}`}
-            data-glossary-focus={`contract:${key}`}
-            onClick={() => onViewContract(occurrence)}
-          >
-            查看契约
-          </Button>
-        ) : null}
-        {onChainDebug &&
-        !occurrence.preview &&
-        !occurrence.read &&
-        canDebug?.(occurrence) ? (
-          <Button
-            type="button"
-            size="xs"
-            aria-label={`链式联调 · ${title}`}
-            data-glossary-focus={`debug:${key}`}
-            onClick={() => onChainDebug(occurrence)}
-          >
-            链式联调
-          </Button>
-        ) : null}
-      </div>
+      {viewStory || viewContract || debug ? (
+        <div className="flex min-w-0 flex-wrap gap-1.5">
+          {viewStory ? (
+            <Button
+              type="button"
+              size="xs"
+              aria-label={`${action} · ${title}`}
+              data-glossary-focus={`story:${key}`}
+              onClick={() => viewStory(occurrence)}
+            >
+              {action}
+            </Button>
+          ) : null}
+          {viewContract ? (
+            <Button
+              type="button"
+              size="xs"
+              aria-label={`查看契约 · ${title}`}
+              data-glossary-focus={`contract:${key}`}
+              onClick={() => viewContract(occurrence)}
+            >
+              查看契约
+            </Button>
+          ) : null}
+          {debug ? (
+            <Button
+              type="button"
+              size="xs"
+              aria-label={`链式联调 · ${title}`}
+              data-glossary-focus={`debug:${key}`}
+              onClick={() => debug(occurrence)}
+            >
+              链式联调
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </li>
   );
 }
 
 export function GlossaryStories({
   occurrences,
-  count,
+  title,
   active,
   headingRef,
   ...actions
 }: GlossaryStoryActions & {
   occurrences: readonly GlossaryOccurrence[];
-  count: number;
+  title: string;
   active?: GlossaryOccurrence;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
@@ -220,25 +226,17 @@ export function GlossaryStories({
         tabIndex={-1}
         className="text-control-md font-semibold text-foreground tabular-nums focus-visible:outline-ring"
       >
-        故事实例 · {count} 处
+        {title}
       </h3>
-      {occurrences.length ? (
-        <>
-          {stories.length ? cards(stories) : null}
-          {previews.length ? (
-            <div className="flex flex-col gap-1.5">
-              <p className="text-control font-medium text-foreground">
-                结构预览
-              </p>
-              {cards(previews)}
-            </div>
+      {stories.length ? cards(stories) : null}
+      {previews.length ? (
+        <div className="flex flex-col gap-1.5">
+          {stories.length ? (
+            <p className="text-control font-medium text-foreground">结构预览</p>
           ) : null}
-        </>
-      ) : (
-        <Empty className="items-start p-0 text-left">
-          <EmptyTitle>暂无关联的故事步骤</EmptyTitle>
-        </Empty>
-      )}
+          {cards(previews)}
+        </div>
+      ) : null}
     </section>
   );
 }

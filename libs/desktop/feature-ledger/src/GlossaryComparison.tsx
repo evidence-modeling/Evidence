@@ -55,6 +55,13 @@ export interface GlossaryComparisonProps {
   onAskAI?: (question: GlossaryQuestion) => void;
 }
 
+const missingValue = (
+  <>
+    <span aria-hidden="true">—</span>
+    <span className="sr-only">无对应信息</span>
+  </>
+);
+
 export function GlossaryComparison({
   projection,
   left,
@@ -113,18 +120,17 @@ export function GlossaryComparison({
         terms={terms}
         onOpenTerm={onOpenTerm}
       />
-    ) : (
-      '—'
-    );
+    ) : null;
   const rows: [string, (object: GlossaryObject) => ReactNode][] = [
     ['分类', (object) => <GlossaryCategory term={object} />],
     [
       '词义',
       (object) => {
         const meaning = termMeaning(object);
+        if (!meaning) return null;
         return (
           <>
-            {meaning.text ?? '暂无定义'}
+            {meaning.text}
             {meaning.source === 'relationships' ? (
               <span className="block text-muted-foreground">根据模型整理</span>
             ) : null}
@@ -148,12 +154,14 @@ export function GlossaryComparison({
       (object) => {
         const key = termKey(object.ref);
         const examples = occurrences.get(key);
-        return examples?.length ? (
+        if (!examples?.length) return null;
+        const count =
+          occurrenceCounts?.get(key) ?? storyOccurrenceCount(examples);
+        return (
           <>
-            <p className="mb-1 tabular-nums">
-              {occurrenceCounts?.get(key) ?? storyOccurrenceCount(examples)}{' '}
-              处故事实例
-            </p>
+            {count ? (
+              <p className="mb-1 tabular-nums">{count} 处故事实例</p>
+            ) : null}
             <ul
               role="list"
               className="flex flex-col gap-1 text-muted-foreground"
@@ -163,8 +171,6 @@ export function GlossaryComparison({
               ))}
             </ul>
           </>
-        ) : (
-          '暂无故事实例'
         );
       },
     ],
@@ -266,15 +272,20 @@ export function GlossaryComparison({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map(([label, render]) => (
-                <TableRow key={label}>
-                  <TableHead scope="row" className="align-top pt-1">
-                    {label}
-                  </TableHead>
-                  <TableCell>{render(left)}</TableCell>
-                  <TableCell>{render(right)}</TableCell>
-                </TableRow>
-              ))}
+              {rows.map(([label, render]) => {
+                const leftValue = render(left);
+                const rightValue = render(right);
+                if (leftValue == null && rightValue == null) return null;
+                return (
+                  <TableRow key={label}>
+                    <TableHead scope="row" className="align-top pt-1">
+                      {label}
+                    </TableHead>
+                    <TableCell>{leftValue ?? missingValue}</TableCell>
+                    <TableCell>{rightValue ?? missingValue}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
           {question && onAskAI ? (

@@ -121,28 +121,24 @@ export function GlossaryDependencies({
 
   return (
     <>
-      <ReaderSection title="直接上游">
-        {directUpstream.length ? (
+      {directUpstream.length ? (
+        <ReaderSection title="直接上游">
           <ImpactRows
             edges={directUpstream}
             projection={projection}
             onOpenTerm={onOpenTerm}
           />
-        ) : (
-          <p className="text-muted-foreground">暂无可核实的直接上游</p>
-        )}
-      </ReaderSection>
-      <ReaderSection title="直接下游">
-        {directDownstream.length ? (
+        </ReaderSection>
+      ) : null}
+      {directDownstream.length ? (
+        <ReaderSection title="直接下游">
           <ImpactRows
             edges={directDownstream}
             projection={projection}
             onOpenTerm={onOpenTerm}
           />
-        ) : (
-          <p className="text-muted-foreground">暂无可核实的直接下游</p>
-        )}
-      </ReaderSection>
+        </ReaderSection>
+      ) : null}
       {indirectUpstream.length || indirectDownstream.length ? (
         <Collapsible
           open={expanded}

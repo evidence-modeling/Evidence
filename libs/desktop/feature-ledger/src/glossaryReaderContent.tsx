@@ -226,10 +226,11 @@ function describeRelationship(
 }
 
 export function termMeaning(term: GlossaryTerm) {
-  if (term.meaning || term.kind !== 'object')
+  if (term.meaning?.trim())
     return { text: term.meaning, source: term.meaningSource };
+  if (term.kind !== 'object') return undefined;
   const text = describeRelationship(term.entity, term.relationships);
-  return { text, source: text ? ('relationships' as const) : undefined };
+  return text ? { text, source: 'relationships' as const } : undefined;
 }
 
 export function questionForTerms(

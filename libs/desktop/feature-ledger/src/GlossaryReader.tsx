@@ -117,6 +117,7 @@ function ObjectReading({
   const responsible =
     entity.category === 'evidence' ? entity.responsibleRoleRef : undefined;
   const otherRoles = roles.filter(({ id }) => id !== responsible);
+  const hasMeanings = fields.some(({ meaning }) => meaning?.trim());
   const delegates =
     entity.category === 'evidence' ? entity.callbackRoleRefs : undefined;
   return (
@@ -164,9 +165,11 @@ function ObjectReading({
                   <TableHead role="columnheader" scope="col" className="w-1/3">
                     业务字段
                   </TableHead>
-                  <TableHead role="columnheader" scope="col">
-                    含义
-                  </TableHead>
+                  {hasMeanings ? (
+                    <TableHead role="columnheader" scope="col">
+                      含义
+                    </TableHead>
+                  ) : null}
                   <TableHead role="columnheader" scope="col" className="w-1/5">
                     形成方式
                   </TableHead>
@@ -194,9 +197,11 @@ function ObjectReading({
                         </code>
                       ) : null}
                     </TableHead>
-                    <TableCell role="cell">
-                      {field.meaning ?? '暂无定义'}
-                    </TableCell>
+                    {hasMeanings ? (
+                      <TableCell role="cell" className="empty:py-0">
+                        {field.meaning?.trim() || null}
+                      </TableCell>
+                    ) : null}
                     <TableCell role="cell">
                       {sourceLabels[field.fieldSource]}
                     </TableCell>
@@ -385,47 +390,48 @@ function RuleReading({
           ) : null}
         </ReaderSection>
       ) : null}
-      <ReaderSection title="读取依据">
-        {reads.length ? (
-          <TermLinks
-            projection={projection}
-            terms={reads}
-            onOpenTerm={onOpenTerm}
-            qualify
-          />
-        ) : null}
-        {unknownReads.length ? (
-          <ul role="list" className="flex min-w-0 flex-col gap-1.5">
-            {unknownReads.map(({ alias, entityId }) => {
-              const object =
-                entityId && projection.byKey.get(termKey(objectRef(entityId)));
-              return (
-                <li
-                  key={alias}
-                  className="flex min-w-0 flex-wrap items-center gap-1.5"
-                >
-                  <span className="text-muted-foreground">
-                    {object ? '关联对象，字段待核实' : '绑定来源待核实'}
-                  </span>
-                  {object ? (
-                    <TermButton term={object} onOpenTerm={onOpenTerm} />
-                  ) : null}
-                  {engineering ? (
-                    <code className="wrap-anywhere text-control-xs">
-                      {alias}
-                    </code>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-        {readCoverage === 'not-analyzed' ? (
-          <p className="text-muted-foreground">尚未分析字段读取</p>
-        ) : reads.length === 0 && unknownReads.length === 0 ? (
-          <p className="text-muted-foreground">暂无可核实的对象或字段读取</p>
-        ) : null}
-      </ReaderSection>
+      {reads.length || readCoverage !== 'complete' ? (
+        <ReaderSection title="读取依据">
+          {reads.length ? (
+            <TermLinks
+              projection={projection}
+              terms={reads}
+              onOpenTerm={onOpenTerm}
+              qualify
+            />
+          ) : null}
+          {unknownReads.length ? (
+            <ul role="list" className="flex min-w-0 flex-col gap-1.5">
+              {unknownReads.map(({ alias, entityId }) => {
+                const object =
+                  entityId &&
+                  projection.byKey.get(termKey(objectRef(entityId)));
+                return (
+                  <li
+                    key={alias}
+                    className="flex min-w-0 flex-wrap items-center gap-1.5"
+                  >
+                    <span className="text-muted-foreground">
+                      {object ? '关联对象，字段待核实' : '绑定来源待核实'}
+                    </span>
+                    {object ? (
+                      <TermButton term={object} onOpenTerm={onOpenTerm} />
+                    ) : null}
+                    {engineering ? (
+                      <code className="wrap-anywhere text-control-xs">
+                        {alias}
+                      </code>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {readCoverage === 'not-analyzed' ? (
+            <p className="text-muted-foreground">尚未分析字段读取</p>
+          ) : null}
+        </ReaderSection>
+      ) : null}
       {rule.kind === 'derivation' ? (
         <ReaderSection title="写入目标">
           {writes.length ? (
@@ -584,7 +590,8 @@ export function GlossaryReader({
   const focusModeChange = useRef(false);
   const key = termKey(term);
   const entry = projection.byKey.get(key);
-  const comparing = entry?.kind === 'object' && Boolean(compareOpen);
+  const canCompare = entry?.kind === 'object' && projection.objects.length > 1;
+  const comparing = canCompare && Boolean(compareOpen);
   useLayoutEffect(() => {
     if (!focusModeChange.current) return;
     focusModeChange.current = false;
@@ -637,7 +644,15 @@ export function GlossaryReader({
 
   const examples = occurrences.get(key) ?? emptyOccurrences;
   const storyCount =
-    occurrenceCounts?.get(key) ?? storyOccurrenceCount(examples);
+    occurrenceCounts?.get(key) ??
+    (examples.length && storyOccurrenceCount(examples));
+  const storyTitle = !examples.length
+    ? undefined
+    : storyCount
+      ? `故事实例 · ${storyCount}`
+      : examples.some(({ preview }) => !preview)
+        ? '故事实例'
+        : '结构预览';
   const entity = entry.kind === 'rule' ? undefined : entry.entity;
   const meaning = termMeaning(entry);
   const question = onAskAI ? questionForTerms([entry]) : undefined;
@@ -672,16 +687,18 @@ export function GlossaryReader({
         >
           {entry.label}
         </h2>
-        <div className="flex flex-col gap-1">
-          <p className="whitespace-pre-wrap wrap-anywhere text-control-md text-foreground">
-            {meaning.text ?? '暂无定义'}
-          </p>
-          {meaning.source ? (
-            <p className="text-control-xs text-muted-foreground">
-              {meaning.source === 'model' ? '模型定义' : '根据模型整理'}
+        {meaning ? (
+          <div className="flex flex-col gap-1">
+            <p className="whitespace-pre-wrap wrap-anywhere text-control-md text-foreground">
+              {meaning.text}
             </p>
-          ) : null}
-        </div>
+            {meaning.source ? (
+              <p className="text-control-xs text-muted-foreground">
+                {meaning.source === 'model' ? '模型定义' : '根据模型整理'}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {engineering ? (
           <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 rounded-md bg-muted px-2 py-1.5 text-control-xs">
             {entry.kind === 'object' ? (
@@ -737,52 +754,52 @@ export function GlossaryReader({
             host={entry.kind === 'field'}
           />
         ) : null}
-        <div className="flex min-w-0 flex-wrap gap-1.5">
-          {entity ? (
-            <Button
-              type="button"
-              size="xs"
-              data-glossary-focus="locate"
-              onClick={() => onLocate(entity.id)}
-            >
-              在画布定位
-            </Button>
-          ) : null}
-          {examples.length ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              className="tabular-nums"
-              onClick={() => storiesHeading.current?.focus()}
-            >
-              故事实例 · {storyCount}
-            </Button>
-          ) : null}
-          {entry.kind === 'object' &&
-          projection.objects.length > 1 &&
-          onCompareOpenChange ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => changeCompareMode(true)}
-            >
-              辨析概念
-            </Button>
-          ) : null}
-          {question && onAskAI ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="default"
-              data-glossary-focus="ask"
-              onClick={() => onAskAI(question)}
-            >
-              先讨论
-            </Button>
-          ) : null}
-        </div>
+        {entity || storyTitle || question ? (
+          <div className="flex min-w-0 flex-wrap gap-1.5">
+            {entity ? (
+              <Button
+                type="button"
+                size="xs"
+                data-glossary-focus="locate"
+                onClick={() => onLocate(entity.id)}
+              >
+                在画布定位
+              </Button>
+            ) : null}
+            {storyTitle ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="tabular-nums"
+                onClick={() => storiesHeading.current?.focus()}
+              >
+                {storyTitle}
+              </Button>
+            ) : null}
+            {canCompare && onCompareOpenChange ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => changeCompareMode(true)}
+              >
+                辨析概念
+              </Button>
+            ) : null}
+            {question && onAskAI ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                data-glossary-focus="ask"
+                onClick={() => onAskAI(question)}
+              >
+                先讨论
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
       {entry.kind === 'object' ? (
         <ObjectReading object={entry} {...readingProps} />
@@ -798,13 +815,15 @@ export function GlossaryReader({
       {entry.kind === 'rule' ? (
         <RuleReading term={entry} {...readingProps} />
       ) : null}
-      <GlossaryStories
-        occurrences={examples}
-        count={storyCount}
-        active={occurrence}
-        headingRef={storiesHeading}
-        {...storyActions}
-      />
+      {storyTitle ? (
+        <GlossaryStories
+          occurrences={examples}
+          title={storyCount ? `${storyTitle} 处` : storyTitle}
+          active={occurrence}
+          headingRef={storiesHeading}
+          {...storyActions}
+        />
+      ) : null}
       {engineering && entity ? (
         <EngineeringRoutes
           routes={routes}

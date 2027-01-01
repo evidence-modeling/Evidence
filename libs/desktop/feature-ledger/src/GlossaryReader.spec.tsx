@@ -246,6 +246,14 @@ describe('GlossaryReader', () => {
     expect(
       section('直接上游').getByRole('button', { name: '采购协议 · 订单总价' }),
     ).toBeVisible();
+
+    rerender(<GlossaryReader {...props} term={field(contract, 'quantity')} />);
+    expect(
+      screen.queryByRole('heading', { name: '直接上游' }),
+    ).not.toBeInTheDocument();
+    expect(
+      section('直接下游').getByRole('button', { name: '采购协议 · 订单总价' }),
+    ).toBeVisible();
   });
 
   it('marks a dependency loop as visited and retains a single link for each hop', () => {
@@ -296,6 +304,12 @@ describe('GlossaryReader', () => {
     expect(screen.getByText('issue_invoice · invoice_number')).toBeVisible();
     rerender(<GlossaryReader {...props} term={field(contract, 'note')} />);
     expect(section('字段来源').getByText('未声明来源')).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: /直接上游|直接下游/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '展开间接依赖' }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows a conditional rule trigger and unresolved reads without an invented output or AI target', () => {
@@ -321,8 +335,29 @@ describe('GlossaryReader', () => {
     );
     expect(section('规则表达式').getByText('enabled')).toBeVisible();
     expect(
+      screen.queryByRole('heading', { name: '读取依据' }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('button', { name: '先讨论' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('links to a structural preview without claiming a story instance', () => {
+    const term = field(contract, 'note');
+    const preview: GlossaryOccurrence = {
+      flowId: 'generated',
+      flowTitle: '结构推导',
+      stepKey: 'order.first',
+      entityId: contract,
+      attribute: 'note',
+      preview: true,
+      sample: { value: false, source: 'preview' },
+    };
+    setup(term, { occurrences: new Map([[termKey(term), [preview]]]) });
+    fireEvent.click(screen.getByRole('button', { name: '结构预览' }));
+    expect(screen.getByRole('heading', { name: '结构预览' })).toHaveFocus();
+    expect(screen.getByText('false')).toBeVisible();
+    expect(screen.queryByText(/故事实例/)).not.toBeInTheDocument();
   });
 
   it('uses exact example identities and keeps read-only and structural examples out of chain debugging', () => {
@@ -432,7 +467,9 @@ describe('GlossaryReader', () => {
       engineering: true,
       onViewRoute,
     });
-    expect(screen.getByText('暂无关联的故事步骤')).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: /故事实例/ }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('接口绑定待确认')).toBeVisible();
     expect(screen.getByText('待检查')).toBeVisible();
     expect(screen.queryByText('通过')).not.toBeInTheDocument();
@@ -553,6 +590,39 @@ describe('GlossaryReader', () => {
     );
   });
 
+  it('omits blank definitions from a field and its object table', () => {
+    const model = fixture();
+    const host = model.entities.find(({ id }) => id === contract)!;
+    for (const attribute of host.attributes!) attribute.meaning = '   ';
+    const projection = projectGlossary(createDomainGraph(model));
+    const { props, rerender } = setup(object(contract), { projection });
+    const fields = section('字段与指标');
+    expect(fields.queryByRole('columnheader', { name: '含义' })).toBeNull();
+    expect(fields.getByRole('button', { name: '备注' })).toBeVisible();
+    rerender(<GlossaryReader {...props} term={field(contract, 'note')} />);
+    expect(screen.queryByText('模型定义')).not.toBeInTheDocument();
+    expect(screen.queryByText('暂无定义')).not.toBeInTheDocument();
+  });
+
+  it('keeps one-sided story examples in the correct comparison column', () => {
+    const example: GlossaryOccurrence = {
+      entityId: contract,
+      flowId: 'order',
+      flowTitle: '采购签约',
+      stepKey: 'order.contract',
+      ordinal: 1,
+    };
+    setup(object(contract), {
+      compareOpen: true,
+      compareTerm: object(buyer),
+      occurrences: new Map([[termKey(object(contract)), [example]]]),
+    });
+    const row = screen.getByRole('row', { name: /故事实例/ });
+    const [left, right] = within(row).getAllByRole('cell');
+    expect(left).toHaveTextContent('采购签约');
+    expect(right).toHaveTextContent('无对应信息');
+  });
+
   it('compares the two chosen identities, retains the pair on return, and only states formal direct relations', () => {
     const model = fixture();
     model.entities.find(({ id }) => id === supplier)!.label = '采购方企业';
@@ -593,6 +663,9 @@ describe('GlossaryReader', () => {
     expect(
       screen.getByRole('columnheader', { name: /^右侧 · 采购方 ·/ }),
     ).toBeVisible();
+    expect(
+      screen.queryByRole('rowheader', { name: '故事实例' }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '请 AI 辨析' }));
     expect(onAskAI).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

@@ -179,7 +179,7 @@ describe('业务概念词典', () => {
     switchView('列表');
     expect(search('列表')).toHaveValue('');
     fireEvent.change(search('列表'), { target: { value: 'nothing-matches' } });
-    expect(screen.getByRole('button', { name: '导出 CSV' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
     switchView('词典');
     expect(search('词典')).toHaveValue('buyer');
     expect(readerHeading('概念辨析')).toBeVisible();
@@ -271,7 +271,7 @@ describe('业务概念词典', () => {
       />,
     );
     expect(screen.queryByRole('row', { name: /采购协议/ })).toBeNull();
-    expect(screen.getByRole('button', { name: '导出 CSV' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
     expect(search('列表')).toHaveValue('POST /contracts');
   });
 
@@ -361,6 +361,7 @@ describe('业务概念词典', () => {
     );
     choose('分类筛选', '最近查看');
     expect(screen.getByText('暂无最近查看。')).toBeVisible();
+    expect(screen.queryByText('从索引选择一个词条。')).toBeNull();
   });
 
   it('follows a new citation once while preserving glossary history and filters', async () => {
