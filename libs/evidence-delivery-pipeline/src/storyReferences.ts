@@ -161,6 +161,8 @@ export function projectStoryReports(
     const { source } = plan;
     const graph = plan.route === 'graph';
     const template = !roots.has(plan);
+    const showTimeline =
+      plan.composite || plan.timeline.some((entry) => entry.text !== undefined);
     const calls = new Set(
       plan.timeline
         .filter((item) => item.text === undefined)
@@ -169,9 +171,12 @@ export function projectStoryReports(
     const root = source.composition?.rootStoryRef;
     const graphCall =
       graph && root
-        ? plan.timeline.find((item) => item.storyId === root)?.id
+        ? plan.timeline.find(
+            (item) => item.storyId === root && item.text === undefined,
+          )?.id
         : undefined;
     function timelineId(row: StoryExecutionRow) {
+      if (calls.has(row.alias)) return row.alias;
       if (graph && row.issue) return graphCall;
       if (calls.has(row.sceneId)) return row.sceneId;
       for (let i = row.path.length - 1; i > 0; i--) {
@@ -220,7 +225,7 @@ export function projectStoryReports(
     );
     return {
       ...run,
-      ...(plan.composite
+      ...(showTimeline
         ? {
             timeline: plan.timeline.map((scene) => ({
               id: scene.id,
@@ -240,7 +245,7 @@ export function projectStoryReports(
         if (!row)
           throw new Error(`Unknown replay occurrence ${source.id}/${ref}`);
         const receipt = completed.has(ref) ? facts?.get(ref) : undefined;
-        const call = plan.composite && timelineId(row);
+        const call = showTimeline && timelineId(row);
         return {
           sceneId,
           stepId,

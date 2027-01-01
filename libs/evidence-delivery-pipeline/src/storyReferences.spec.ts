@@ -86,6 +86,29 @@ function payments() {
   return { model, checkout, confirm, requestType };
 }
 
+it('keeps narration between the two receipts of its own invocation', () => {
+  const { model } = payments();
+  const order = model.stories.find((s) => s.id === 'order-2')!;
+  order.scenes[0]!.steps.splice(1, 0, {
+    id: 'check',
+    kind: 'narrative',
+    text: '店员核对数量',
+    activity: { actor: '店员', activity: '核对', workObject: '数量' },
+  });
+  const { replay } = projectStoryReports(model, buildDelivery(model), [], {
+    targetFlow: 'checkout',
+  }).stories[0]!;
+  expect(replay.gaps).toEqual([]);
+  const [signed, requested, next] = replay.steps;
+  expect(replay.timeline?.slice(0, 4)).toMatchObject([
+    { id: signed!.ref },
+    { id: 'first.check', text: '店员核对数量' },
+    { id: requested!.ref },
+    { id: next!.sceneId },
+  ]);
+  expect(signed!.timelineId).toBe(signed!.ref);
+  expect(requested!.timelineId).toBe('first#requested');
+});
 it('keeps reference fields, operands, trails and API bindings in the executed invocation', () => {
   const { model } = payments();
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {

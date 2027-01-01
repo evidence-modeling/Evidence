@@ -31,7 +31,8 @@ function withoutNarration<T extends object>(record: T) {
           'description',
           'activity',
           'title',
-          'storytelling',
+          'group',
+          'annotation',
         ].includes(key),
     ),
   );
@@ -57,16 +58,24 @@ function persisted(document: DomainModelDocument) {
       const calls = new Map(
         plan.occurrences.map((call) => [call.sceneId, call]),
       );
+      const rows = new Map(plan.rows.map((row) => [row.alias, row]));
       return {
         id: plan.storyId,
         inputs: plan.source.inputs,
         provenance: plan.source.provenance,
         composition: plan.source.composition,
-        scenes: plan.timeline.map((scene) =>
-          scene.text !== undefined
-            ? { id: scene.id, contextOnly: scene.text }
-            : calls.get(scene.id),
-        ),
+        scenes: plan.timeline.map((scene) => {
+          if (scene.text !== undefined)
+            return { id: scene.id, contextOnly: scene.text };
+          const row = rows.get(scene.id);
+          if (!row) return calls.get(scene.id);
+          return {
+            sceneId: row.sceneId,
+            storyRef: row.storyId,
+            stepId: row.stepId,
+            bindings: row.bindings,
+          };
+        }),
       };
     }),
     businessReplay: businessReplays(document, runs),

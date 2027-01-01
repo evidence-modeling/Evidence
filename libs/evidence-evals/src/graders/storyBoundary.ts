@@ -8,6 +8,7 @@ import {
   extractRuleAttributeAccesses,
   planIssueLineage,
   selectStoryPlans,
+  storyReadingRows,
   type StoryExecutionRow,
   type ResolvedStoryLineage,
 } from '@evidence/model-core';
@@ -241,22 +242,11 @@ export function storyBoundaryFindings(
       );
     } else sequence.push(`${step.scope} evidence ${step.operation}`);
   };
-  let cursor = 0;
-  const scenes = new Set(plan.timeline.map((scene) => scene.id));
-  for (const scene of plan.timeline) {
-    if (scene.text !== undefined) {
-      if ('narrative' in check && scene.text.includes(check.narrative))
-        sequence.push('narrative');
-      continue;
-    }
-    while (cursor < plan.rows.length) {
-      const row = plan.rows[cursor]!;
-      if (row.sceneId !== scene.id && scenes.has(row.sceneId)) break;
-      record(row);
-      cursor++;
-    }
+  for (const row of storyReadingRows(plan)) {
+    if (!('text' in row)) record(row);
+    else if ('narrative' in check && row.text.includes(check.narrative))
+      sequence.push('narrative');
   }
-  while (cursor < plan.rows.length) record(plan.rows[cursor++]!);
 
   if (
     entities.some(
