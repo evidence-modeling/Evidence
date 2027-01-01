@@ -318,6 +318,15 @@ These 4 colors encode Peter Coad's 4-color archetype model across both the **Com
   - **Unified Settings (`SettingsModal`)**: Centered modal (`960 × 680` maximum with 16px viewport gutters; `960 × 648` / `868 × 568` on Dashboard), left sidebar grouped into `当前项目` (`交付与契约`, `验收与门禁`) and `本机与应用 · 仅本机生效` (`AI 模型服务`, `工作台与通用`), scrollable content, fixed footer with independent actions (`预览 config.json` whenever a workspace draft exists, **plus** `刷新配置` on AI). Open on delivery in a workspace; on Dashboard show only the local tabs, starting on AI. Use `关闭` and one scoped save (`保存项目设置`, `保存本机偏好`, `保存默认模型`). Mark unsaved groups, including keys and endpoint drafts. Closing checks all groups; it cannot undo actions already applied.
   - **Business Glossary (`ConceptGlossaryDialog`)** opens at `min(94vw, 1120px)` by `min(80vh, 720px)`. Keep a single title `业务概念词典`, search and category controls, `词典` / `列表` and a local `工程信息` toggle. The grouped index (240–264px) and definition scroll independently. Put the source beside the meaning and keep examples separate. Object comparison retains both names and their boundaries. Keep Ask AI beside the term actions and pin navigation below the reader. Only the virtual object list offers boundary filtering and CSV export. At 730px and below, switch between the index and the article.
 
+### 4.1 Content and empty states
+
+- Lead with the story, receipt or result. Keep implementation details in the engineering lens or on demand. Preserve the user's wording, field values, scope and selection.
+- Omit empty optional sections, including their headings, separators and padding. Distinguish missing required values and unknown facts from an empty optional collection. Never substitute a successful or empty result for loading, stale data or failure.
+- Keep a useful next action for a first visit, an empty workspace or inbox, and a way to clear an unsuccessful search. A deliberate lookup needs one result, not an empty message for each possible subsection.
+- Offer only actions that apply to the current object. Choose the default from those same actions. If a prerequisite can be restored, keep the reason and recovery action together.
+- State each fact once per decision. Name the action and its object instead of explaining a button. Keep diagnostics and secondary explanations behind their relevant controls.
+- Label examples, simulations, generated artifacts and service test results separately. Show the scope of AI access, transmission, unsaved changes and irreversible effects before the relevant action. Keep blockers, failures and recovery visible where the user can act on them.
+
 ---
 
 ## 5. Elevation, Borders & Radius
