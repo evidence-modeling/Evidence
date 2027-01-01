@@ -18,6 +18,10 @@ import {
 } from '@evidence/desktop-ui-kit';
 import { getNodeDescriptor } from '@evidence/canvas-interaction';
 import { useCanvasInteraction } from '../../CanvasInteractionContext';
+import {
+  CanvasGraphStyledButton,
+  useCanvasTabStop,
+} from '../../canvasTabOrder';
 import { FlowSequenceBadge } from '../../FlowSequenceBadge';
 import { useCanvasChainPresentation } from '../../CanvasChainPresentation';
 import {
@@ -257,11 +261,14 @@ export function EntityNodeShell({
     </div>
   );
 
+  const tabStop = useCanvasTabStop(interactive, cardRef);
+  // Let native focus scroll the wrapped buttons within this list, but only
+  // while the list itself is in the canvas viewport.
+  const expandList = useCanvasTabStop<HTMLDivElement>();
   const card = (
     <div
-      ref={cardRef}
+      {...tabStop}
       role={interactiveRole ? 'button' : 'group'}
-      tabIndex={interactive ? 0 : -1}
       aria-disabled={outOfScope || undefined}
       aria-label={`${displayLabel}（${entityKindLabel(entity)}）${canJump ? `，${storyCount} 个关联故事` : ''}`}
       aria-current={
@@ -472,7 +479,7 @@ export function EntityNodeShell({
             className="max-h-64 overflow-auto"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              cardRef.current?.focus();
+              cardRef.current?.focus({ preventScroll: true });
             }}
           >
             <p className="mb-1 text-xs font-semibold">在关联故事中走查</p>
@@ -532,6 +539,8 @@ export function EntityNodeShell({
 
       {!!collapsed?.length && !outOfScope && (
         <div
+          ref={expandList.ref}
+          tabIndex={expandList.tabIndex < 0 ? -1 : undefined}
           className="nodrag nopan nowheel absolute inset-x-1 bottom-full mb-1 flex max-h-8 flex-wrap gap-1 overflow-auto"
           style={{ opacity: decorationOpacity }}
         >
@@ -550,6 +559,7 @@ export function EntityNodeShell({
                   size="xs"
                   variant="outline"
                   className="max-w-full shrink-0"
+                  tabIndex={expandList.tabIndex < 0 ? -1 : undefined}
                   data-context-toggle={contextId}
                   aria-label={`展开上下文：${label}${count ? `，${count}` : ''}`}
                   aria-expanded={false}
@@ -569,7 +579,7 @@ export function EntityNodeShell({
         </div>
       )}
       {flowOverlay?.ghostConfirmation && !outOfScope && (
-        <Button
+        <CanvasGraphStyledButton
           type="button"
           size="xs"
           variant="outline"
@@ -580,12 +590,12 @@ export function EntityNodeShell({
           }}
         >
           确认凭证待补齐
-        </Button>
+        </CanvasGraphStyledButton>
       )}
       {!!flowOverlay?.forks?.length && onSelectFork && !outOfScope && (
         <div className="nodrag nopan absolute top-full left-0 z-2 mt-1 flex max-w-full flex-col items-start gap-0.5">
           {flowOverlay.forks.map((fork) => (
-            <Button
+            <CanvasGraphStyledButton
               key={fork.flowId}
               type="button"
               variant="outline"
@@ -595,14 +605,14 @@ export function EntityNodeShell({
               onClick={() => onSelectFork(fork)}
             >
               <span className="truncate">分支 · {fork.title}</span>
-            </Button>
+            </CanvasGraphStyledButton>
           ))}
         </div>
       )}
       {providers.length > 0 && !outOfScope && (
         <div className="nodrag nopan absolute top-full left-0 z-2 flex flex-col items-start gap-1">
           {providers.map(({ flowId, sequence, title }) => (
-            <Button
+            <CanvasGraphStyledButton
               key={flowId}
               size="xs"
               variant="outline"
@@ -612,7 +622,7 @@ export function EntityNodeShell({
               }}
             >
               扮演实现：{title} ↗
-            </Button>
+            </CanvasGraphStyledButton>
           ))}
         </div>
       )}

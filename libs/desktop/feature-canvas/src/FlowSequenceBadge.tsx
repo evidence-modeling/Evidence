@@ -11,6 +11,7 @@ import {
 import type { FlowStepBadge } from '@evidence/canvas-interaction';
 import { useCanvasInteraction } from './CanvasInteractionContext';
 import { formatFlowSequences } from './edgeLabels';
+import { CanvasGraphButton } from './canvasTabOrder';
 
 export function FlowSequenceBadge({
   steps,
@@ -45,7 +46,7 @@ export function FlowSequenceBadge({
   };
   const needsChoice = explicitStoryNavigation && available.length > 1;
   const button = (
-    <button
+    <CanvasGraphButton
       type="button"
       aria-label={`步骤 ${label}${folded ? '，展开上下文' : ''}`}
       aria-pressed={selected >= 0}
@@ -72,7 +73,7 @@ export function FlowSequenceBadge({
       }}
     >
       {label}
-    </button>
+    </CanvasGraphButton>
   );
   if (needsChoice)
     return (

@@ -32,6 +32,30 @@ if (!('ResizeObserver' in globalThis)) {
   });
 }
 
+if (!('IntersectionObserver' in globalThis)) {
+  class IntersectionObserverStub {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+
+    observe(target: Element): void {
+      // JSDOM has no layout; the default fixture is in view.
+      this.callback(
+        [{ target, intersectionRatio: 1 } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      );
+    }
+
+    unobserve(): void {
+      return undefined;
+    }
+  }
+
+  Object.defineProperty(globalThis, 'IntersectionObserver', {
+    value: IntersectionObserverStub,
+    configurable: true,
+    writable: true,
+  });
+}
+
 if (!('scrollIntoView' in Element.prototype)) {
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
     value: () => undefined,

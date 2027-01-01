@@ -57,14 +57,15 @@ Use the graph header to expand or restore it. Resume automatic follow there afte
 
 ## Canvas Navigation & Direct Manipulation
 
-| Gesture / Key                            | Behavior                                                                                 |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Cmd/Ctrl+0` / `Shift+1` / `Shift+2`     | Reset zoom / Fit / Frame selection                                                       | Reset zoom to 100% / fit the entire model / zoom to the selected object. |
-| Drag empty canvas / `Space+drag` / Wheel | Pan the canvas (left, middle, or right drag and two-finger scroll).                      |
-| Pinch / `Cmd/Ctrl+wheel`                 | Zoom centered at the cursor.                                                             |
-| Click card / `Cmd/Ctrl+click`            | Select an entity and highlight its causal chain; toggle multi-selection with `Cmd/Ctrl`. |
-| Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                   |
-| `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                 |
+| Gesture / Key                            | Behavior                                                                                                                                                                                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `Cmd/Ctrl+0` / `Shift+1` / `Shift+2`     | Reset zoom / Fit / Frame selection                                                                                                                                                                                                            | Reset zoom to 100% / fit the entire model / zoom to the selected object. |
+| Drag empty canvas / `Space+drag` / Wheel | Pan the canvas (left, middle, or right drag and two-finger scroll).                                                                                                                                                                           |
+| Pinch / `Cmd/Ctrl+wheel`                 | Zoom centered at the cursor.                                                                                                                                                                                                                  |
+| Click card / `Cmd/Ctrl+click`            | Select an entity and highlight its causal chain; toggle multi-selection with `Cmd/Ctrl`.                                                                                                                                                      |
+| Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                                                                                                                                                                        |
+| `Tab` / `Shift+Tab`                      | Move forward or backward through visible graph objects, relationships, and controls without moving the camera. Partially visible relationships are still selectable. Use `Shift+1` to fit the graph and reach items outside the current view. |
+| `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                                                                                                                                                                      |
 
 In the dashboard text area, `Cmd/Ctrl+Enter` invokes the current primary button. **整理成业务故事** sends the text; **带入工作台** does not. Choose **先讨论** separately for a read-only discussion. Submission is disabled while configuration loads.
 

@@ -372,7 +372,7 @@ const CanvasSurface = ({
     <div
       ref={canvasRef}
       className={cn(
-        '@container/canvas relative h-full w-full min-h-0 min-w-0 flex-1 overflow-hidden',
+        '@container/canvas relative h-full w-full min-h-0 min-w-0 flex-1 overflow-clip',
         viewMode === 'standard' ? 'bg-canvas-dev-bg' : 'bg-background',
       )}
       data-region="canvas-viewport"
@@ -410,7 +410,11 @@ const CanvasSurface = ({
             maxZoom={MAX_ZOOM}
             nodesDraggable={false}
             nodesConnectable={false}
+            nodesFocusable={false}
             edgesFocusable={false}
+            // React Flow sets inline overflow:hidden, which lets native focus
+            // scroll a partially clipped target independently of the camera.
+            className="overflow-clip!"
             deleteKeyCode={null}
             zIndexMode="manual"
             elementsSelectable={false}

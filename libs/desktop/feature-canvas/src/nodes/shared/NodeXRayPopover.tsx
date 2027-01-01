@@ -3,6 +3,7 @@ import type { Rect } from '@evidence/canvas-interaction';
 import type { EntityAST } from '@evidence/schema';
 import type { DomainGraph } from '@evidence/model-core';
 import type { CardSummary } from '../../cardSummary';
+import { useCanvasTabStop } from '../../canvasTabOrder';
 import { CATEGORY_TOKENS, entityKindLabel } from '../../colors';
 
 const RULE_LIMIT = 4;
@@ -26,12 +27,14 @@ export function NodeXRayPopover({
     ({ height, transform: [, y, zoom] }) =>
       companion && y + (box.y + box.height / 2) * zoom > height / 2,
   );
+  const tabStop = useCanvasTabStop<HTMLElement>(selected);
   const preview = (
     <section
       data-node-xray={entity.id}
       data-evidence-capture-hide=""
       aria-label={`${entity.label}的 Schema 预览`}
-      tabIndex={selected ? 0 : undefined}
+      ref={selected ? tabStop.ref : undefined}
+      tabIndex={selected ? tabStop.tabIndex : undefined}
       className={`nodrag nopan nowheel absolute z-30 w-64 max-h-72 overflow-auto overscroll-contain rounded-lg border border-border bg-surface p-3 text-[11px] leading-snug text-foreground shadow-lg ${selected ? 'pointer-events-auto select-text focus-visible:outline-2 focus-visible:outline-primary' : 'pointer-events-none'}`}
       style={
         companion

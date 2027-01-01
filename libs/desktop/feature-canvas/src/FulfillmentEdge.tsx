@@ -33,6 +33,11 @@ import {
   pointOnRoute,
 } from './edgeLabels';
 import { FlowSequenceBadge } from './FlowSequenceBadge';
+import {
+  CanvasGraphButton,
+  CanvasGraphStyledButton,
+  routeInCanvas,
+} from './canvasTabOrder';
 import { EdgeChangeHalo, OVERLAY_COLOR, OVERLAY_LABEL } from './canvasOverlay';
 import type { FulfillmentFlowEdge } from './useReactFlowAdapter';
 
@@ -53,6 +58,31 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
   } = useCanvasInteraction();
   const { focusStep, focusedStep } = useCanvasChainPresentation();
   const traceLocating = useRef(false);
+  const sideLink =
+    data?.onEvidencePath && data.activeVisit
+      ? undefined
+      : data?.flowOverlay?.participantLink;
+  const strokeWidth =
+    data?.selected && !flowActive
+      ? 3.5
+      : sideLink
+        ? 1.5
+        : data?.highlighted || data?.hovered
+          ? EDGE_STYLES.activeWidth
+          : EDGE_STYLES.width;
+  const routeVisible = useStore(
+    ({ transform, width, height }) =>
+      !!data &&
+      !data.chain &&
+      !data.outOfScope &&
+      routeInCanvas(
+        data.edge.points,
+        transform,
+        width,
+        height,
+        strokeWidth / (data.flowOverlay ? 2 * transform[2] : 2),
+      ),
+  );
 
   if (data === undefined) return null;
   if (data.chain) {
@@ -87,7 +117,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
         <EndArrow points={data.edge.points} color={stroke} />
         {center && available && (
           <EdgeLabelRenderer>
-            <button
+            <CanvasGraphButton
               type="button"
               className="nopan nodrag pointer-events-auto absolute z-[7] rounded-full border bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold focus-visible:outline-2"
               style={{
@@ -102,7 +132,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
             >
               {breach ? 'breachBranch · ' : ''}
               {label}
-            </button>
+            </CanvasGraphButton>
           </EdgeLabelRenderer>
         )}
       </g>
@@ -114,7 +144,6 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
     label,
     hiddenLabels,
     cardinality,
-    highlighted,
     hovered,
     dimmed,
     outOfScope,
@@ -134,8 +163,6 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
       : undefined;
   const tracePoint = trace && (longestSegmentMidpoint(edge.points) ?? midpoint);
   const direction = activeVisit ?? flowOverlay;
-  const sideLink =
-    onEvidencePath && activeVisit ? undefined : flowOverlay?.participantLink;
   const contextLink = sideLink === 'context_link';
   const progress = flowOverlay?.progressState;
   const activeSegment =
@@ -260,7 +287,13 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
           ? 1
           : opacity
       }
-      tabIndex={actionable || (interactive && hiddenLabels) ? 0 : undefined}
+      tabIndex={
+        actionable || (interactive && hiddenLabels)
+          ? routeVisible
+            ? 0
+            : -1
+          : undefined
+      }
       role={actionable ? 'button' : undefined}
       aria-pressed={selectable ? data.selected : undefined}
       aria-label={
@@ -272,12 +305,12 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
               ? `前往故事步骤 ${step}：${label}`
               : label
       }
-      className="focus-visible:outline-2 focus-visible:outline-primary"
+      className="group/relationship outline-none focus-visible:opacity-100"
       onClick={
         actionable
           ? (event) => {
               event.stopPropagation();
-              event.currentTarget.focus();
+              event.currentTarget.focus({ preventScroll: true });
               activate();
             }
           : undefined
@@ -364,15 +397,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
         fill="none"
         stroke={paintedStroke}
         vectorEffect={flowOverlay ? 'non-scaling-stroke' : undefined}
-        strokeWidth={
-          data.selected && !flowActive
-            ? 3.5
-            : sideLink
-              ? 1.5
-              : highlighted || hovered
-                ? EDGE_STYLES.activeWidth
-                : EDGE_STYLES.width
-        }
+        strokeWidth={strokeWidth}
         strokeDasharray={
           sideLink
             ? EDGE_STYLES.dashed
@@ -399,6 +424,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
           strokeLinecap: 'round',
           strokeLinejoin: 'round',
         }}
+        className="group-focus-visible/relationship:stroke-primary group-focus-visible/relationship:[stroke-dasharray:none] group-focus-visible/relationship:[stroke-width:4px] group-focus-visible/relationship:[vector-effect:non-scaling-stroke] forced-colors:group-focus-visible/relationship:[forced-color-adjust:none] forced-colors:group-focus-visible/relationship:[stroke:Highlight]"
         data-edge-line={edge.relationshipId}
       />
       {activeSegment && activeVisit && progress === 'active' && (
@@ -469,7 +495,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
         <EdgeLabelRenderer>
           <Popover>
             <PopoverTrigger asChild>
-              <Button
+              <CanvasGraphStyledButton
                 type="button"
                 size="xs"
                 variant="outline"
@@ -483,7 +509,7 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
                 onClick={(event) => event.stopPropagation()}
               >
                 <span className="truncate">{label}</span>
-              </Button>
+              </CanvasGraphStyledButton>
             </PopoverTrigger>
             <PopoverContent
               aria-label={`追溯：${label}`}
@@ -651,7 +677,7 @@ const CardinalityChip = ({
   if (onCycle)
     return (
       <EdgeLabelRenderer>
-        <button
+        <CanvasGraphButton
           type="button"
           data-cardinality-edge={relationshipId}
           data-cardinality-end={end}
@@ -666,7 +692,7 @@ const CardinalityChip = ({
           }}
         >
           {text}
-        </button>
+        </CanvasGraphButton>
       </EdgeLabelRenderer>
     );
   return (

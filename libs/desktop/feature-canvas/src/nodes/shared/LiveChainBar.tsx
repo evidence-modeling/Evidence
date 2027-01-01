@@ -1,4 +1,4 @@
-import { Button } from '@evidence/desktop-ui-kit';
+import { CanvasGraphStyledButton } from '../../canvasTabOrder';
 import type { LiveChainStatus } from '@evidence/canvas-interaction';
 import { useCanvasChainPresentation } from '../../CanvasChainPresentation';
 import { chainStatusStyle } from './chainStatusStyle';
@@ -51,7 +51,7 @@ export function LiveChainBar({
         {capturedId ? ` · ${capturedId}` : ''}
       </span>
       {chain.openStep && (
-        <Button
+        <CanvasGraphStyledButton
           size="xs"
           variant={step.receipt || !step.url ? 'outline' : 'default'}
           disabled={chain.busy}
@@ -61,7 +61,7 @@ export function LiveChainBar({
           }}
         >
           查看联调
-        </Button>
+        </CanvasGraphStyledButton>
       )}
     </div>
   );

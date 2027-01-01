@@ -8,6 +8,7 @@ import {
   ContextMenuTrigger,
 } from '@evidence/desktop-ui-kit';
 import { useCanvasInteraction } from '../../CanvasInteractionContext';
+import { CanvasGraphButton } from '../../canvasTabOrder';
 import { FLOW_HIGHLIGHT_STYLES } from '../../colors';
 import type { ContextNodeData } from '../../useReactFlowAdapter';
 import { EdgeHandles } from './EdgeHandles';
@@ -57,7 +58,7 @@ export function ContextGroupShell({
       <div className="absolute inset-x-4 top-2 flex flex-col gap-0.5 text-[11px] font-medium tracking-wide text-secondary-foreground">
         <div className="flex items-center gap-2">
           {domain || viewConcept ? (
-            <button
+            <CanvasGraphButton
               type="button"
               title={domain ? '双击查看领域聚合' : label}
               className="nodrag pointer-events-auto truncate rounded bg-surface/85 px-1.5 py-0.5 text-secondary-foreground hover:underline"
@@ -79,7 +80,7 @@ export function ContextGroupShell({
               }}
             >
               {label}
-            </button>
+            </CanvasGraphButton>
           ) : (
             <span
               className="truncate rounded bg-surface/85 px-1.5 py-0.5 text-secondary-foreground"

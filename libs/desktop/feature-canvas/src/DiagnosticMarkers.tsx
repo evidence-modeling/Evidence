@@ -5,6 +5,7 @@ import type {
 import type { DiagnosticIndex, DiagnosticStatus } from '@evidence/model-core';
 import { diagnosticColor } from './diagnosticColor';
 import { pointOnRoute } from './edgeLabels';
+import { CanvasGraphButton } from './canvasTabOrder';
 
 export const DiagnosticMarkers = ({
   index,
@@ -56,7 +57,7 @@ export const DiagnosticMarkers = ({
               }}
             />
           ) : null}
-          <button
+          <CanvasGraphButton
             type="button"
             data-canvas-control="diagnostic"
             aria-label={`${id}：${status.severity === 'block' ? '阻塞' : status.severity === 'warn' ? '警告' : '提示'} ${status.issues.length} 项`}
@@ -70,7 +71,7 @@ export const DiagnosticMarkers = ({
             }}
           >
             {status.severity === 'info' ? 'i' : '!'} {status.issues.length}
-          </button>
+          </CanvasGraphButton>
         </div>
       );
     })}

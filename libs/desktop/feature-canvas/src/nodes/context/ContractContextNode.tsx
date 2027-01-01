@@ -1,4 +1,4 @@
-import { Button } from '@evidence/desktop-ui-kit';
+import { CanvasGraphStyledButton } from '../../canvasTabOrder';
 import { useCanvasInteraction } from '../../CanvasInteractionContext';
 import type { ContextNodeData } from '../../useReactFlowAdapter';
 import { contextPaper, createContextStrategy } from './createContextStrategy';
@@ -19,7 +19,7 @@ export function FoldContextButton({
         ? '收起渠道'
         : '收起合同';
   return (
-    <Button
+    <CanvasGraphStyledButton
       type="button"
       size="xs"
       variant="outline"
@@ -33,7 +33,7 @@ export function FoldContextButton({
       }}
     >
       {foldLabel}
-    </Button>
+    </CanvasGraphStyledButton>
   );
 }
 

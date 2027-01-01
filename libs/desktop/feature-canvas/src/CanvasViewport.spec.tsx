@@ -168,6 +168,99 @@ afterEach(() => {
 });
 
 describe('CanvasViewport', () => {
+  it('keeps crossing routes in the tab order and makes clipped routes reachable after fitting', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    const offscreen = 'relation.buyer-plays-role';
+    const crossing = 'relation.confirmation-references-request';
+    const aroundCorner = layout.edges.find(
+      ({ relationshipId }) =>
+        relationshipId !== offscreen &&
+        relationshipId !== crossing &&
+        !!graph.getRelationship(relationshipId),
+    )!.relationshipId;
+    const boundary = layout.edges.find(
+      ({ relationshipId }) =>
+        ![offscreen, crossing, aroundCorner].includes(relationshipId) &&
+        !!graph.getRelationship(relationshipId),
+    )!.relationshipId;
+    const routes = new Map([
+      [
+        offscreen,
+        [
+          { x: 100, y: 600 },
+          { x: 300, y: 600 },
+        ],
+      ],
+      [
+        crossing,
+        [
+          { x: -1300, y: 650 },
+          { x: 1900, y: 650 },
+        ],
+      ],
+      [
+        boundary,
+        [
+          { x: 600, y: 299.5 },
+          { x: 700, y: 299.5 },
+        ],
+      ],
+      [
+        aroundCorner,
+        [
+          { x: 100, y: 900 },
+          { x: 100, y: 100 },
+          { x: 850, y: 100 },
+        ],
+      ],
+    ]);
+    const onSelectEdge = vi.fn();
+    const { container } = setup({
+      layout: {
+        ...layout,
+        bounds: { x: 0, y: 0, width: 2000, height: 1200 },
+        edges: layout.edges.map((edge) => ({
+          ...edge,
+          points: routes.get(edge.relationshipId) ?? edge.points,
+        })),
+      },
+      companionFlowControls: true,
+      playback: {
+        cameraMode: 'manual',
+        onCameraModeChange: vi.fn(),
+        onSelectFork: vi.fn(),
+      },
+      focusRequest: { token: 1, viewport: { x: -550, y: -300, zoom: 1 } },
+      onSelectEdge,
+      hud: ({ fitToContent }) => <button onClick={fitToContent}>全览</button>,
+    });
+    const target = (id: string) =>
+      container.querySelector<SVGElement>(`[data-edge-id="${id}"]`)!;
+    await waitFor(() =>
+      expect(viewportTransform(container)).toBe(
+        'translate(-550px,-300px) scale(1)',
+      ),
+    );
+    const camera = viewportTransform(container);
+    expect(target(offscreen)).toHaveAttribute('tabindex', '-1');
+    expect(target(aroundCorner)).toHaveAttribute('tabindex', '-1');
+    expect(target(crossing)).toHaveAttribute('tabindex', '0');
+    expect(target(boundary)).toHaveAttribute('tabindex', '0');
+    act(() => target(crossing).focus());
+    fireEvent.keyDown(target(crossing), { key: 'Enter' });
+    expect(onSelectEdge).toHaveBeenLastCalledWith(crossing);
+    expect(viewportTransform(container)).toBe(camera);
+
+    fireEvent.click(screen.getByRole('button', { name: '全览' }));
+    await waitFor(() =>
+      expect(target(offscreen)).toHaveAttribute('tabindex', '0'),
+    );
+    expect(target(aroundCorner)).toHaveAttribute('tabindex', '0');
+    fireEvent.click(target(offscreen).querySelector('[data-edge-hit]')!);
+    expect(onSelectEdge).toHaveBeenLastCalledWith(offscreen);
+  });
   it.each([false, true])(
     'preserves every box, route and the zoomed camera when switching lenses (folded: %s)',
     async (folded) => {
