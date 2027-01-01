@@ -257,9 +257,13 @@ export function useBusinessDiscussions(
   const items: DiscussionItem[] = [
     ...questions.map((item) => ({ ...item, kind: 'derived' as const })),
     ...value.clues.map((item): DiscussionItem => {
-      const discovery =
-        item.fingerprint.startsWith('discovery:') && discoveryFingerprint;
-      const live = discovery ? discovery(item.target) : item.fingerprint;
+      const modelBound =
+        item.target.kind === 'call' ||
+        item.fingerprint.startsWith('discovery:');
+      const live =
+        modelBound && discoveryFingerprint
+          ? discoveryFingerprint(item.target)
+          : item.fingerprint;
       return {
         ...item,
         fingerprint: live ?? item.fingerprint,
@@ -306,10 +310,13 @@ export function useBusinessDiscussions(
   const pending: DiscussionItem[] = [];
   const later: DiscussionItem[] = [];
   const answered: DiscussionItem[] = [];
+  const archived: DiscussionItem[] = [];
   for (const item of items) {
-    const status = displayedDecision(item)?.decision;
-    if (!status && item.kind === 'derived' && item.source?.duplicates.length)
+    if (item.kind === 'derived' && item.historical) {
+      archived.push(item);
       continue;
+    }
+    const status = displayedDecision(item)?.decision;
     (item.kind === 'clue' && item.unavailable
       ? pending
       : status === 'later'
@@ -357,7 +364,8 @@ export function useBusinessDiscussions(
       current.kind === 'derived' && current.source
         ? current.steps[0]
         : undefined;
-    return !!(await apply({
+    const opened = selected;
+    const saved = await apply({
       kind: 'record',
       base: value.revision,
       entry: {
@@ -378,7 +386,15 @@ export function useBusinessDiscussions(
               }
             : undefined,
       },
-    }));
+    });
+    if (!saved) return false;
+    if (opened && matches(opened.item, item)) {
+      const baseline = saved.decisions.findLast(({ id }) => id === item.id);
+      setSelected((current) =>
+        current === opened ? { ...current, baseline } : current,
+      );
+    }
+    return true;
   };
   return {
     ready: ready && !error,
@@ -418,6 +434,7 @@ export function useBusinessDiscussions(
     pending,
     later,
     answered,
+    archived,
     active,
     selectedClue: value.clues.find(({ id }) => id === value.selected),
     history: decisions,
@@ -470,7 +487,11 @@ export function useBusinessDiscussions(
         answerMeaning: displayedDecision(current)?.meaning,
         opened: current,
       });
-      if (current.kind === 'clue' && current.id !== value.selected)
+      if (
+        current.kind === 'clue' &&
+        current.target.kind === 'project' &&
+        current.id !== value.selected
+      )
         void apply({ kind: 'select', base: value.revision, id });
       return true;
     },

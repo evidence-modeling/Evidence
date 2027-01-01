@@ -125,6 +125,7 @@ export function useWorkbenchTriage({
     pending,
     later,
     answered,
+    archived,
   }: WorkbenchDiscussions['discussions']): React.ComponentProps<
     typeof StoryReviewList
   >['questions'] => {
@@ -146,6 +147,7 @@ export function useWorkbenchTriage({
       ['pending', pending],
       ['later', later],
       ['answered', answered],
+      ['archived', archived],
     ] as const) {
       for (const item of questions) {
         if (

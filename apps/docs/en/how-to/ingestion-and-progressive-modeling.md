@@ -48,7 +48,9 @@ The inbox and **接下来可以核对** (Next to check) share one recommendation
 
 Under **收件箱 → 待讨论** (Inbox → Business questions), choose **回答** (Answer). A suggested reply only fills the text box. Use **记录回答** (Record answer), **查看回答** (View answer) or **稍后讨论** (Defer). Record what is unknown, undecided, disputed or specific to this occurrence without changing the model or clearing a delivery blocker. Recheck if the evidence changes; recorded answers remain available when the original target is gone.
 
-Use **按此修订** (Revise) only when you want a model edit. Check the selected occurrence, scope and version first. Fulfillment exceptions, simulated fields and derivation rules have distinct review scopes; an unbound clue is not a fulfillment exception. The answer is stored locally before the edit request. Protected edits still require approval, and a save does not mean the original issue passed recheck.
+When a change is needed, write the confirmed approach in the same question and choose **按此修订** (Revise). You can check with AI first and return via **返回审阅记录** (Back to review records), without switching to the story's edit entry point. The answer is saved locally before the scoped edit request. Protected edits still require approval, and a save does not mean the original issue passed recheck.
+
+A clue linked to a first draft is checked against the evidence in that story. Renaming the story does not reopen it. Older answers without a recorded evidence basis stay in the history and need to be checked once against the current evidence. An existing dispute for the same occurrence and field replaces the ordinary source question in the inbox; other exceptions and preflight checks remain separate.
 
 ## Choose a task and its permissions
 

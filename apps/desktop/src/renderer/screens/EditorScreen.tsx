@@ -811,6 +811,19 @@ const EditorWorkspace = ({
             selection: workbenchSelection,
             sourceTitle: source?.title,
             sourceGraphBacked: sources.graphBacked,
+            sourceScopedSelection:
+              sources.executionRef &&
+              workbenchSelection?.stepRef === sources.executionRef &&
+              currentFlow?.source === 'authored' &&
+              workbenchSelection.flowId === currentFlow.flowId &&
+              currentFlow.steps.some(
+                ({ ref, entityId, origin }) =>
+                  ref === sources.executionRef &&
+                  entityId === sources.selected?.operation?.entityId &&
+                  (currentFlow.composed || origin === 'local'),
+              )
+                ? workbenchSelection
+                : undefined,
             onModelCommitted,
             stepNumber: source
               ? sources.selected?.operation?.sequence
@@ -827,7 +840,7 @@ const EditorWorkspace = ({
                 location.kind === 'step'
                   ? ((location.flowId === source?.id
                       ? sources.steps.find(
-                          (step) => step.ref === location.stepRef,
+                          (step) => step.row.ref === location.stepRef,
                         )?.entityId
                       : undefined) ??
                     playback.localFlows
@@ -842,7 +855,11 @@ const EditorWorkspace = ({
                 : undefined;
             },
             steps: source
-              ? sources.steps
+              ? sources.steps.map(({ row, sequence, label }) => ({
+                  ref: row.ref,
+                  sequence,
+                  label,
+                }))
               : (currentFlow?.steps.map(
                   ({ ref, sequence, entityId, entityLabel }) => ({
                     ref,

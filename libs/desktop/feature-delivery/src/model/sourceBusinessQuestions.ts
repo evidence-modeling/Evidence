@@ -5,7 +5,7 @@ import {
   type DomainGraph,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
-import { digestCanonicalJson } from '@evidence/schema';
+import { digestCanonicalJson, equalJsonData } from '@evidence/schema';
 import type { HealthFinding } from './modelHealthFindings';
 import type { WorkbenchBusinessQuestion } from './workbenchBusinessQuestions';
 
@@ -52,6 +52,48 @@ export function deriveSourceBusinessQuestions(
       ? graph.derivationRule(entityId, field)
       : undefined;
     const rule = ruleId ? graph.getRule(ruleId) : derivation;
+    const formalDispute =
+      field &&
+      graph.document.disputes?.some(
+        (dispute) =>
+          dispute.status !== 'accepted' &&
+          dispute.fieldTarget?.fieldName === field &&
+          review.matches(
+            flow.flowId,
+            step,
+            dispute.fieldTarget.targetStepRef,
+          ) &&
+          (gapKind !== 'rule_failure' ||
+            (!!rule &&
+              dispute.evidenceChain.some(
+                ({ stepRef, proofField, proofValue }) =>
+                  proofField === field &&
+                  proofValue !== undefined &&
+                  review.matches(flow.flowId, step, stepRef) &&
+                  equalJsonData(
+                    proofValue,
+                    step.derivedAssertions?.[field] ?? step.values[field],
+                  ),
+              ))),
+      );
+    const formalAssumption =
+      rule &&
+      (gapKind === 'rule_failure' || gapKind === 'unresolvable_derivation') &&
+      review
+        .ownAssumptions(flow.flowId, step.ref)
+        .some(
+          (decision) =>
+            decision.status === 'ai_assumed' &&
+            decision.targetRefs.some(
+              ({ storyId, stepId, entityIds, ruleIds }) =>
+                ruleIds?.includes(rule.id) &&
+                (!entityIds?.length || entityIds.includes(entityId)) &&
+                (stepId === undefined
+                  ? storyId === flow.flowId || storyId === step.storyId
+                  : review.matches(flow.flowId, step, { storyId, stepId })),
+            ),
+        );
+    if (formalDispute || formalAssumption) continue;
     const related = new Set<string>();
     const visited = new Set<string>();
     const trace = (ref: string, name?: string): unknown => {
@@ -112,49 +154,6 @@ export function deriveSourceBusinessQuestions(
       field,
       ...(ruleId ? [ruleId] : []),
     ]);
-    const disputes = (graph.document.disputes ?? []).flatMap((dispute) => {
-      const anchor = dispute.fieldTarget;
-      const sameBasis =
-        gapKind === 'rule_failure'
-          ? !!rule &&
-            dispute.evidenceChain.some(
-              ({ stepRef, proofField, proofValue }) =>
-                proofField === field &&
-                review.matches(flow.flowId, step, stepRef) &&
-                proofValue !== undefined &&
-                digestCanonicalJson(proofValue) ===
-                  digestCanonicalJson(
-                    field
-                      ? (step.derivedAssertions?.[field] ?? step.values[field])
-                      : undefined,
-                  ),
-            )
-          : false;
-      return field &&
-        anchor?.fieldName === field &&
-        sameBasis &&
-        dispute.status !== 'accepted' &&
-        review.matches(flow.flowId, step, anchor.targetStepRef)
-        ? [discoveryKey('dispute', dispute.id, flow.flowId, step.ref)]
-        : [];
-    });
-    const assumptions = review
-      .ownAssumptions(flow.flowId, step.ref)
-      .flatMap((decision) =>
-        decision.status === 'ai_assumed' &&
-        rule &&
-        (gapKind === 'rule_failure' || gapKind === 'unresolvable_derivation') &&
-        decision.targetRefs.some(
-          ({ storyId, stepId, entityIds, ruleIds }) =>
-            ruleIds?.includes(rule.id) &&
-            (!entityIds?.length || entityIds.includes(entityId)) &&
-            (stepId === undefined
-              ? storyId === flow.flowId || storyId === step.storyId
-              : review.matches(flow.flowId, step, { storyId, stepId })),
-        )
-          ? [discoveryKey('assumption', decision.id, flow.flowId, step.ref)]
-          : [],
-      );
     const question = gaps[gapKind as keyof typeof gaps];
     questions.push({
       id,
@@ -200,7 +199,6 @@ export function deriveSourceBusinessQuestions(
             : undefined,
         field,
         ruleId: rule?.id,
-        duplicates: [...disputes, ...assumptions],
       },
     });
   }

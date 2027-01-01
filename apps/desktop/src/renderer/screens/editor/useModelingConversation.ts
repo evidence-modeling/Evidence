@@ -51,6 +51,7 @@ export type ConversationScope = {
   selection?: ModelingWorkbenchSelection;
   sourceTitle?: string;
   sourceGraphBacked?: boolean;
+  sourceScopedSelection?: ModelingWorkbenchSelection;
   sourceField?: string;
   readingSelection?: ModelingWorkbenchSelection;
   stepNumber?: number;
@@ -138,7 +139,14 @@ function continuationScope(
   context?: ReviewPromptRequest,
 ): ReviewPromptScope | undefined {
   if (!context) return;
-  const { label, review, selection, batchId, sentenceDiscussion } = context;
+  const {
+    label,
+    review,
+    selection,
+    batchId,
+    sentenceDiscussion,
+    requireCurrentSelection,
+  } = context;
   let readOnly = context.readOnly;
   let target = review?.target;
   if (target?.kind === 'assumption') {
@@ -160,6 +168,7 @@ function continuationScope(
     batchId,
     readOnly,
     sentenceDiscussion,
+    requireCurrentSelection,
     review: review && target && { revision: review.revision, target },
   };
 }
@@ -398,8 +407,22 @@ export function useModelingConversation(
         !readingSelection.stepRef ||
         !sameReviewSelection(selection, readingSelection)),
   );
+  // A scenes plan is read-only for free-form editing. A fulfillment review
+  // may edit through its own grant when the displayed operation resolves to
+  // the exact authored occurrence, not just a sentence or an operation label.
+  function matchesSourceReview(context?: ReviewPromptScope) {
+    return (
+      !!scope.sourceScopedSelection &&
+      context?.requireCurrentSelection === true &&
+      context.review?.revision === revision &&
+      context.review.target.kind === 'gap' &&
+      sameReviewSelection(context.selection, scope.sourceScopedSelection) &&
+      sameReviewSelection(readingSelection, scope.sourceScopedSelection)
+    );
+  }
+  const scopedSourceReview = matchesSourceReview(task?.context);
   const [mode, setMode] = useState(initialMode);
-  if (sourceReadOnly && mode !== 'R') setMode('R');
+  if (sourceReadOnly && !scopedSourceReview && mode !== 'R') setMode('R');
   const restoring = useRef(task);
   const [busy, setBusy] = useState(!!task);
   const starting = useRef(false);
@@ -816,7 +839,7 @@ export function useModelingConversation(
       selection,
     );
   const readingMatches =
-    !sourceReadOnly &&
+    (!sourceReadOnly || scopedSourceReview) &&
     (!readingSelection ||
       sameReviewSelection(task?.selection, readingSelection));
   const grantChanged =
@@ -1015,7 +1038,9 @@ export function useModelingConversation(
       (requestedMode === 'W' || action.kind === 'undo'),
   ) {
     if (
-      (sourceReadOnly || (sourceField && !context?.review)) &&
+      ((sourceReadOnly &&
+        !(action.kind === 'prompt' && matchesSourceReview(context))) ||
+        (sourceField && !context?.review)) &&
       (requestedMode === 'W' || action.kind === 'undo')
     )
       return false;

@@ -311,7 +311,7 @@ Derive(payment.expected, If(bill.split, bill.agreedPart, bill.amount))`,
     kind: 'guide',
     text: `Story(title, {context: context, provenance:"simulation", fork: Step(story, stableId), asOf: asOf}) 以确切步骤建立支线，保留原交接依据。只问有无凭证或指定时点的结果时，用 rehearse 的 what_if，不写新故事。
 分开核对约定截止与确认回执。未见确认不等于已处罚；退回余额不等于课程已重新上架；免付资格不自动转给其他账号或课程。
-明确要求修订时，先定位原请求。Require(规则名,{kind:"breach",event:"on_deadline",subject:原请求},GreaterOrEqual(Clock(),原请求.expiredAt)) 表示到期触发；明确约定到期继续履行、不因到期违约时，判定用 false 并核对完成条件仍允许后续履行。收到不合格回执时用 event:"on_emit",subject:确认,request:原请求，按具体字段判定。
+明确要求修订时，先定位原请求。Require(规则名,{kind:"breach",event:"on_deadline",subject:原请求},GreaterOrEqual(Clock(),原请求.expiredAt)) 表示到期触发。若已确认到期仍履行原请求、不因超时启动其他处置，用 Require(处置规则名,{kind:"breach",event:"on_deadline",subject:原请求},false) 表示仅到期不触发违约处置；规则名写清履行责任。它不延长截止、不关闭请求，也不豁免其他违约条件。保留原完成条件，用原请求比较正常和超期的结果；不要为此添加失效、补偿或终局凭证。收到不合格回执时用 event:"on_emit",subject:确认,request:原请求，按具体字段判定。
 Reference(处置凭证,原请求,{flowKind:"automatic_expiry",breachRule:规则名,notes:处置条件}) 逐项绑定该请求已有或本稿先声明的唯一违约规则，不能传内部 ID。automatic_expiry 仅绑定到期规则；breach_compensation 的处置凭证是另一项有履约人和完成凭据的 Request。escalation 还须填 terminalRemedyKind（如 arbitration、contract_termination、no_further_remedy）。后者仅用于明确无额外责任。自动失效或终局处置可传已有其他凭证或新凭证名称，新增时可指定 issuer，默认沿用原请求责任方。不要仅写说明或用普通二参数引用代替处置。`,
     related: [
       { path: 'eml/time', when: '核对推演时钟和截止字段' },

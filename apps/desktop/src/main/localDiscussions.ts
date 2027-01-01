@@ -290,20 +290,25 @@ export function localDiscussions(userData: string) {
             return { snapshot: current };
           const { entry } = operation;
           const item = current.clues.find(({ id }) => id === entry.id);
-          if (
-            item &&
-            item.fingerprint !== entry.fingerprint &&
-            !(
-              item.fingerprint.startsWith('discovery:') &&
-              entry.fingerprint.startsWith('discovery:')
+          if (item) {
+            // A story association binds future answers to live evidence. Older
+            // questionnaire answers have no such basis and remain history.
+            const modelBound =
+              item.target.kind === 'call' ||
+              item.fingerprint.startsWith('discovery:');
+            if (
+              modelBound
+                ? !entry.fingerprint.startsWith('discovery:')
+                : item.fingerprint !== entry.fingerprint
             )
-          )
-            return { snapshot: current, stale: true };
+              throw Error('回答依据与当前线索不一致。');
+          }
           const followUp =
             item &&
             entry.decision === 'answered' &&
             !entry.meaning &&
             !item.followUp &&
+            item.target.kind === 'project' &&
             !item.fingerprint.startsWith('discovery:') &&
             entry.text
               ? nextIntakeQuestion(item, entry.text)

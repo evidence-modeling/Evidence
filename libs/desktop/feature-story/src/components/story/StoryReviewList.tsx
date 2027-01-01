@@ -15,10 +15,9 @@ type ReviewQuestion = {
   > & {
     kind?: 'derived' | 'clue';
     unavailable?: boolean;
-    historical?: boolean;
     source?: object;
   };
-  status: 'pending' | 'later' | 'answered';
+  status: 'pending' | 'later' | 'answered' | 'archived';
 };
 
 type ReviewGroup = 'pending' | 'processed' | 'questions';
@@ -386,6 +385,7 @@ export function StoryReviewList({
                   pending: '回答',
                   later: '继续回答',
                   answered: '查看回答',
+                  archived: '查看记录',
                 }[status];
                 return (
                   <li
@@ -403,11 +403,11 @@ export function StoryReviewList({
                           {
                             pending: '待讨论',
                             later: '稍后讨论',
-                            answered: item.historical
-                              ? '已回答 · 历史记录'
-                              : item.kind === 'clue' || item.source
+                            answered:
+                              item.kind === 'clue' || item.source
                                 ? '已回答 · 尚未核对'
                                 : '已回答 · 异常仍待处理',
+                            archived: '历史记录',
                           }[status]
                         }
                       </p>

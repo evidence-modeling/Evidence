@@ -18,7 +18,9 @@ export function discoveryClueFingerprint(
   );
   if (!flow) return;
   const steps = new Map(flow.steps.map((step) => [step.ref, step]));
-  const step = target.stepRef ? steps.get(target.stepRef) : undefined;
+  const step = target.stepRef
+    ? uniqueMatch(flow.steps.filter(({ ref }) => ref === target.stepRef))
+    : undefined;
   if (
     (target.stepRef && !step) ||
     (target.entityId && step?.entityId !== target.entityId) ||
@@ -47,9 +49,20 @@ export function discoveryClueFingerprint(
     const attribute = field
       ? graph.attribute(origin.entityId, field)
       : undefined;
-    const rule = field
-      ? graph.derivationRule(origin.entityId, field)
-      : undefined;
+    const derivation = field && graph.derivationRule(origin.entityId, field);
+    const rules = field
+      ? undefined
+      : graph
+          .rulesAffecting(origin.entityId)
+          .toSorted((a, b) => a.id.localeCompare(b.id))
+          .map(
+            ({
+              label: _label,
+              description: _description,
+              notes: _notes,
+              ...rule
+            }) => rule,
+          );
     const source = field ? origin.receiptFields?.[field] : undefined;
     return {
       ref,
@@ -68,11 +81,20 @@ export function discoveryClueFingerprint(
         valueType: attribute.valueType,
         source: attribute.source,
       },
-      rule: rule && {
-        id: rule.id,
-        expression: rule.expression,
-        bindings: rule.bindings,
-      },
+      ...(field
+        ? {
+            rule: derivation
+              ? {
+                  id: derivation.id,
+                  expression: derivation.expression,
+                  bindings: derivation.bindings,
+                }
+              : undefined,
+          }
+        : {
+            rules,
+            receiptFields: origin.receiptFields,
+          }),
       source,
       inputs: source
         ? (source.kind === 'reference' ? [source.source] : source.operands).map(

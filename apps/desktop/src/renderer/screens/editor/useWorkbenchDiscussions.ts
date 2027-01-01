@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { answerMeaning, permitsRevision } from './discussionAnswer';
 import {
-  discoveryKey,
   inspectModelHealth,
   coveredFulfillmentException,
   type ModelHealthIssue,
@@ -173,16 +172,17 @@ export function useWorkbenchDiscussions({
       else toast.success('修订已保存。已按原步骤和字段复检。');
     } else if (remaining.some(({ id }) => id === item.id))
       toast.info('修订已保存。复检后，这项异常仍需处理，请返回收件箱核对。');
-    else if (remaining.length)
-      toast.info(
-        `修订已保存。复检后，这项请求还有 ${remaining.length} 项异常需要核对。`,
-      );
     else if (
       receipt.exception &&
       coveredFulfillmentException(state.graph, item.entityId, receipt.exception)
-    )
-      toast.success('修订已保存。原异常已有对应处置。');
-    else toast.info('修订已保存。尚不能确认原异常已有处置，请返回收件箱核对。');
+    ) {
+      if (remaining.length)
+        toast.info(
+          `修订已保存。原异常已有对应处置；本请求还有 ${remaining.length} 项异常需要核对。`,
+        );
+      else toast.success('修订已保存。原异常已有对应处置。');
+    } else
+      toast.info('修订已保存。尚不能确认原异常已有处置，请返回收件箱核对。');
   }, [
     receipt,
     state.persistenceId,
@@ -267,8 +267,6 @@ export function useWorkbenchDiscussions({
       candidates.push({
         id: item.id,
         fingerprint: item.fingerprint,
-        duplicates:
-          item.kind === 'derived' ? item.source?.duplicates : undefined,
         action: 'ask',
         impact: item.kind === 'derived' ? 'located' : 'explore',
         reason: item.kind === 'derived' ? item.question : item.impact,
@@ -297,9 +295,6 @@ export function useWorkbenchDiscussions({
         id: item.id,
         fingerprint: digestCanonicalJson(decision),
         action: 'review',
-        duplicates: [
-          discoveryKey(item.kind, item.id, item.flowId, item.stepKey),
-        ],
         impact:
           decision.type === 'dispute_playback' || decision.impact === 'high'
             ? 'high'
@@ -455,6 +450,14 @@ export function useWorkbenchDiscussions({
     followUpUnavailable,
   ]);
   const latest = useRef(discussionBoundary);
+  const windowEpoch = useRef(0);
+  useEffect(() => {
+    const invalidate = () => {
+      windowEpoch.current++;
+    };
+    window.addEventListener('blur', invalidate);
+    return () => window.removeEventListener('blur', invalidate);
+  }, []);
   useLayoutEffect(() => {
     latest.current = discussionBoundary;
     return () => {
@@ -499,6 +502,7 @@ export function useWorkbenchDiscussions({
     )
       return false;
     const revision = state.persistenceRevision;
+    const epoch = windowEpoch.current;
     const answer = text.trim();
     const revise = mode === 'W';
     const inferred = answerMeaning(answer);
@@ -506,6 +510,7 @@ export function useWorkbenchDiscussions({
       item.kind === 'derived' && !!item.source && !item.source.ruleId;
     const stillBound = () =>
       latest.current === discussionBoundary &&
+      windowEpoch.current === epoch &&
       state.session.revision() === revision;
     if (
       revise &&
@@ -514,13 +519,12 @@ export function useWorkbenchDiscussions({
         !permitsRevision(meaning, isolated))
     )
       return false;
-    if (
-      revise &&
-      (!(await discussions.answer(item, answer, meaning ?? inferred)) ||
-        !stillBound())
-    )
-      return false;
     if (item.kind === 'clue' && item.target.kind === 'project' && revise) {
+      if (
+        !(await discussions.answer(item, answer, meaning ?? inferred)) ||
+        !stillBound()
+      )
+        return false;
       const request = await prepareIntake(item.quote, 'W', {
         clue: item,
         text: answer,
@@ -579,6 +583,12 @@ export function useWorkbenchDiscussions({
           }
         : { kind: 'entity', id: item.target.id };
     }
+    if (
+      revise &&
+      (!(await discussions.answer(item, answer, meaning ?? inferred)) ||
+        !stillBound())
+    )
+      return false;
     const exception =
       revise && item.kind === 'derived' && !item.source
         ? inspectModelHealth(state.graph).issues.find(
@@ -610,7 +620,7 @@ export function useWorkbenchDiscussions({
         ? item.source.ruleId
           ? '只修订指定派生规则。先核对影响到的故事和案例预期；不把仅这笔的例外传播到共享规则，不外推未提及的业务，不改历史凭证。'
           : '只调整当前实例的指定模拟字段。先核对依据和共享来源；不能隔离则停止，不改公共模板或真实凭证。'
-        : '请按下方业务做法修订本次审阅的请求和异常条件。先读 eml/breach，核对所属合同、触发规则和影响，实际修改需要的期限、判定、处置和相关模拟故事，不改其他请求或真实凭证。用 requireRehearsal:true 提交，遵守宿主审批，核对正常和异常回放。依据不足时先问，不把回答当原件、批准或已解决。';
+        : '按下方做法修订指定请求的原异常。先读 eml/breach 并核对原截止、完成条件和已有规则。若已确认到期仍履行原请求、不启动其他处置，按指南为该请求登记独立的到期规则，而不是延长原期限、修改完成条件或添加处置凭证。只改本次明确要求的条件；不改其他请求或真实凭证。用 requireRehearsal:true 提交，遵守宿主审批并核对回放。依据不足时先问，不把回答当原件、批准或已解决。';
     const prompt = [
       instruction,
       `业务问题：${item.question}`,

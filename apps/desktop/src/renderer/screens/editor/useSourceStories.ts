@@ -266,7 +266,7 @@ export function useSourceStories(
   const sentenceFocus = current &&
     focused && {
       flowId: current.id,
-      stepRef: operation?.ref,
+      stepRef: operation?.row.ref,
       text: focused.text,
       fieldLabel: field?.label,
       fieldName: field?.name,
@@ -321,8 +321,12 @@ export function useSourceStories(
   const empty = stageView.kind === 'story' && cursor !== null && !!error;
   const selection = useMemo(
     () =>
-      current ? { flowId: current.id, stepRef } : empty ? null : undefined,
-    [current, stepRef, empty],
+      current
+        ? { flowId: current.id, stepRef: operation?.row.ref }
+        : empty
+          ? null
+          : undefined,
+    [current, operation, empty],
   );
   function navigate(next: NonNullable<typeof cursor>, fromDelivery: boolean) {
     const { id, sectionId, stepRef, fieldName } = next;

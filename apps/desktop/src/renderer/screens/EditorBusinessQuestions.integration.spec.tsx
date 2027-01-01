@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { issueScene } from '@evidence/model-core/testing';
+import { storyExecutionPlan } from '@evidence/model-core';
 import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
 import { AiConfigurationProvider } from '../state/AiConfiguration';
 import { previewDelivery } from '@evidence/runtime';
@@ -186,8 +187,19 @@ it.each([
 );
 
 const deliveryQuestion = '「交付请求」超过约定期限仍未履行时，双方如何处理？';
-async function openException() {
+async function openException(withNarrative = false) {
   const fixture = createReadyChainStoryFixture();
+  if (withNarrative) {
+    const story = fixture.stories[0]!;
+    fixture.stories = [story];
+    story.inputs = { contract: issueScene(story).steps[0]!.objectRef };
+    story.scenes[0]!.steps.unshift({
+      kind: 'narrative',
+      id: 'opening',
+      text: '第一句交代业务背景。',
+    });
+    expect(storyExecutionPlan(fixture, story.id)?.route).toBe('scenes');
+  }
   const api = readyProject(fixture);
   const emit = captureRuntimeEvents(api);
   const requests = spyModelingRequests(api);
@@ -251,15 +263,42 @@ it('keeps the unsaved text and starts no edit when local storage fails', async (
   );
 });
 
-it.each(['denied', 'saved', 'partial', 'failed'] as const)(
+it('does not launch the edit after leaving the window while recording the answer', async () => {
+  const { api, dialog, requests } = await openException(true);
+  const gate = Promise.withResolvers<void>();
+  const original = api.projects.discussion;
+  const write = vi.spyOn(api.projects, 'discussion');
+  write.mockImplementation(async (root, command) => {
+    if (command.kind === 'record') await gate.promise;
+    return original(root, command);
+  });
+  const answer = '到期后仍需继续交付。';
+  fireEvent.change(dialog.getByRole('textbox', { name: /回答/ }), {
+    target: { value: answer },
+  });
+  fireEvent.click(dialog.getByRole('button', { name: '按此修订' }));
+  fireEvent.blur(window);
+  gate.resolve();
+  expect(await dialog.findByRole('alert')).toHaveTextContent('未能发起修订');
+  expect(dialog.queryByText(/另一窗口已更新此问题/)).toBeNull();
+  expect(requests.starts).toEqual([]);
+  expect(
+    (await api.projects.discussion(workspace, { kind: 'read' })).snapshot
+      .decisions,
+  ).toContainEqual(expect.objectContaining({ text: answer }));
+});
+
+it.each(['denied', 'saved', 'partial', 'failed', 'moved', 'changed'] as const)(
   'EX10 retains the answer and rechecks the persisted request after %s',
   async (outcome) => {
-    const { api, fixture, requests, emit, dialog } = await openException();
+    const { api, fixture, requests, emit, dialog } = await openException(true);
     const decide = vi
       .spyOn(api.projects, 'decideModeling')
       .mockResolvedValue(true);
     const answer = '到期后仍需继续交付。';
-    const step = issueScene(fixture.stories[0]!).steps[1]!;
+    const step = fixture.stories[0]!.scenes[0]!.steps[2]!;
+    if (step.kind !== 'operation' || !('objectRef' in step))
+      throw Error('Missing request operation');
     const subjectRef = step.objectRef;
     fireEvent.change(dialog.getByRole('textbox', { name: /回答/ }), {
       target: { value: answer },
@@ -279,7 +318,9 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
       mode: 'W',
       selection: {
         flowId: fixture.stories[0]!.id,
-        stepRef: `${fixture.stories[0]!.id}#${step.id}`,
+        stepRef: storyExecutionPlan(fixture, fixture.stories[0]!.id)?.rows.find(
+          ({ stepId }) => stepId === step.id,
+        )?.ref,
       },
       action: {
         kind: 'prompt',
@@ -346,6 +387,60 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
         },
         done,
       );
+      if (outcome === 'moved' || outcome === 'changed') {
+        const approve = await screen.findByRole('button', {
+          name: '批准本次修改',
+        });
+        expect(approve).toBeEnabled();
+        if (outcome === 'moved') {
+          const steps = screen.getByRole('region', { name: '业务故事' });
+          fireEvent.click(
+            steps.querySelector(
+              '[data-story-step="1"] [data-story-step-toggle]',
+            )!,
+          );
+          fireEvent.click(
+            steps.querySelector(
+              '[data-story-step="2"] [data-story-step-toggle]',
+            )!,
+          );
+        } else {
+          act(() =>
+            api.agentMock.commitPatch(
+              commandPatch(fixture, {
+                operator: 'mutate_rules',
+                input: {
+                  upsert: [
+                    {
+                      rule: {
+                        type: 'rule',
+                        kind: 'breach',
+                        id: 'rule.newer',
+                        label: '独立版本',
+                        description: '在另一个编辑中保存的新版本',
+                        contextRef: fixture.stories[0]!.contextRef!,
+                        resultType: 'bool',
+                        trigger: { event: 'on_deadline', subjectRef },
+                        bindings: {},
+                        expression: 'false',
+                      },
+                    },
+                  ],
+                },
+              }),
+            ),
+          );
+        }
+        await waitFor(() => {
+          const current = screen.queryByRole('button', {
+            name: '批准本次修改',
+          });
+          if (current) expect(current).toBeDisabled();
+          else expect(approve).not.toBeInTheDocument();
+        });
+        expect(decide).not.toHaveBeenCalled();
+        return;
+      }
       const confirm = await screen.findByRole('button', {
         name: outcome === 'denied' ? '拒绝本次修改' : '批准本次修改',
       });
@@ -429,7 +524,7 @@ it.each(['denied', 'saved', 'partial', 'failed'] as const)(
     if (outcome === 'saved') {
       const history = (await inbox.findByText(deliveryQuestion)).closest('li')!;
       fireEvent.click(
-        within(history).getByRole('button', { name: /^查看回答/ }),
+        within(history).getByRole('button', { name: /^查看记录/ }),
       );
       expect(
         await screen.findByText(

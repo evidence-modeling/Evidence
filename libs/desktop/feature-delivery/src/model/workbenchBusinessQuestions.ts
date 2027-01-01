@@ -11,7 +11,6 @@ export type WorkbenchBusinessQuestion = Omit<BusinessQuestion, 'code'> & {
     expected?: unknown;
     field?: string;
     ruleId?: string;
-    duplicates: readonly string[];
   };
 };
 

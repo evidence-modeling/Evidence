@@ -109,12 +109,43 @@ it('Q02/Q06 binds source ownership and renewed questions to the exact step, rule
       { ...base, gapKind: 'missing_required_input' },
     ]);
   };
+  document.disputes = [
+    {
+      type: 'dispute_playback',
+      id: 'total-source',
+      title: '总价来源争议',
+      status: 'pending_review',
+      challengerRole: '买方',
+      claim: '原件金额待查',
+      fieldTarget: { targetStepRef: target, fieldName: field },
+      evidenceChain: [
+        {
+          stepRef: target,
+          proofField: 'quantity',
+          proofValue: 2,
+          evidenceLabel: '采购合同',
+          explanation: '仅核对数量',
+        },
+      ],
+      verdict: '尚待举证',
+    },
+  ];
+  expect(questions().map(({ source }) => source?.gapKind)).toEqual([
+    'rule_failure',
+  ]);
+  document.disputes[0]!.status = 'accepted';
+  expect(questions().map(({ source }) => source?.gapKind)).toEqual([
+    'rule_failure',
+    'missing_required_input',
+  ]);
+  document.disputes = [];
   const [original] = questions();
-  expect(original?.source).toMatchObject({ duplicates: [], expected: 100 });
+  expect(original?.source).toMatchObject({ expected: 100 });
   document.assumptions[0]!.targetRefs = [{ ...target, ruleIds: [ruleId] }];
-  const [owned, missingInput] = questions();
-  expect(owned!.source?.duplicates).toHaveLength(1);
-  expect(missingInput!.source?.duplicates).toEqual([]);
+  expect(questions().map(({ source }) => source?.gapKind)).toEqual([
+    'missing_required_input',
+  ]);
+  document.assumptions = [];
   step!.expect[field] = 200;
   const [changed] = questions();
   expect(changed).toMatchObject({

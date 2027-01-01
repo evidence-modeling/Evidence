@@ -127,6 +127,99 @@ it('Q06 reopens a retained clue for new evidence, not a renamed story, and keeps
   ]);
 });
 
+it.each(['intake:1', 'intake:2'])(
+  'keeps %s first-draft answers as history and reopens only changed bound evidence',
+  async (fingerprint) => {
+    const document = createRehearsablePaymentModel();
+    const story = document.stories[0]!;
+    const sign = issueScene(story).steps[0]!;
+    const useProjectDiscussions = () =>
+      useBusinessDiscussions(
+        [],
+        root,
+        model,
+        () => true,
+        (target) =>
+          discoveryClueFingerprint(
+            target,
+            createDomainGraph(document),
+            resolveStoryTraces(document),
+          ),
+      );
+    const before = renderHook(useProjectDiscussions);
+    await waitFor(() => expect(before.result.current.ready).toBe(true));
+    await act(async () => {
+      await before.result.current.retain({
+        origin: 'statement',
+        quote: '合同约定两件。',
+        question: '原件约定几件？',
+        impact: '核对约定',
+        target: { kind: 'project' },
+        fingerprint,
+      });
+    });
+    const { id } = before.result.current.pending[0]!;
+    await act(async () => {
+      expect(
+        await before.result.current.answer(
+          before.result.current.pending[0]!,
+          '原始口述',
+          'proposal',
+        ),
+      ).toBe(true);
+    });
+    await act(async () => {
+      expect(
+        await before.result.current.associate(id, {
+          storyId: story.id,
+          checkpointId: 'first-draft',
+          revision: 1,
+        }),
+      ).toBe(true);
+    });
+    before.unmount();
+
+    const { result, rerender } = renderHook(useProjectDiscussions);
+    await waitFor(() => expect(result.current.pending[0]?.id).toBe(id));
+    act(() => {
+      result.current.start(result.current.pending[0]!);
+    });
+    expect(result.current.previous?.text).toBe('原始口述');
+    await act(async () => {
+      expect(
+        await result.current.answer(
+          result.current.pending[0]!,
+          '已看本笔合同',
+          'proposal',
+        ),
+      ).toBe(true);
+    });
+    expect(result.current.activeConflict).toBe(false);
+    story.title += '（更名）';
+    const rule = document.rules.find(({ id }) => id === 'rule.contract-total')!;
+    rule.label += '（更名）';
+    rerender();
+    expect(result.current.pending).toEqual([]);
+    expect(result.current.answered[0]?.id).toBe(id);
+    const expression = rule.expression;
+    rule.expression = `(${expression})`;
+    rerender();
+    expect(result.current.pending[0]?.id).toBe(id);
+    rule.expression = expression;
+    sign.values.quantity = 7;
+    rerender();
+    expect(result.current.answered).toEqual([]);
+    expect(result.current.pending[0]?.id).toBe(id);
+    expect(result.current.decisionsFor(id).map(({ text }) => text)).toEqual([
+      '原始口述',
+      '已看本笔合同',
+    ]);
+    document.stories = [{ ...story, id: 'replacement-story' }];
+    rerender();
+    expect(result.current.pending[0]).toMatchObject({ id, unavailable: true });
+  },
+);
+
 it('reopens a material change without carrying forward a prior answer or deferral', async () => {
   const open = (item: WorkbenchBusinessQuestion) =>
     renderHook(({ item }) => useBusinessDiscussions([item], root, model), {
@@ -231,6 +324,29 @@ it('EX11 preserves legacy answers across unrelated edits and reopens only the ch
       await window.evidenceAPI.projects.discussion(root, { kind: 'read' })
     ).snapshot.decisions.some((entry) => entry.text === text),
   ).toBe(true);
+});
+
+it('keeps a superseded source deferral in history, not in the actionable discussion lists', async () => {
+  const { result, rerender } = renderHook(
+    ({ items }) => useBusinessDiscussions(items, root, model),
+    { initialProps: { items: [question] } },
+  );
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  await act(async () => {
+    expect(await result.current.postpone(question)).toBe(true);
+  });
+  expect(result.current.later).toMatchObject([question]);
+  rerender({ items: [] });
+  expect(result.current.pending).toEqual([]);
+  expect(result.current.later).toEqual([]);
+  expect(result.current.answered).toEqual([]);
+  expect(result.current.archived).toMatchObject([
+    { id: question.id, historical: true },
+  ]);
+  act(() => {
+    expect(result.current.start(result.current.archived[0]!)).toBe(true);
+  });
+  expect(result.current.answerHistory).toMatchObject([{ decision: 'later' }]);
 });
 
 it('does not replace unreadable history when the user tries to record an answer', async () => {

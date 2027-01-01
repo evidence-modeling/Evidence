@@ -217,9 +217,10 @@ export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
   for (const rule of breachRules) {
     const onDeadline = rule.trigger?.event === 'on_deadline';
     const ast = decisionAst(rule);
-    if (ast?.op === 'value' && ast.args === false) continue;
+    const neverTriggers = ast?.op === 'value' && ast.args === false;
+    if (neverTriggers && !onDeadline) continue;
     const fields = extractRuleAttributeAccesses(rule).accesses;
-    if (ast)
+    if (ast && !neverTriggers)
       walkCelAst(ast, (node, scope) => {
         if (node.op === '.' || node.op === '[]') {
           const field = fieldOf(rule, node, scope);
@@ -245,6 +246,7 @@ export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
           conditions.delete(key);
       });
     const covered =
+      neverTriggers ||
       escalated ||
       outcomes.some(({ edge }) =>
         edge.breachRuleRef ? edge.breachRuleRef === rule.id : !ambiguous,
@@ -260,7 +262,7 @@ export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
           : `${request.id}:rule:${rule.id}`,
       missing: !covered,
       exception: {
-        kind: onDeadline ? 'deadline' : 'breach',
+        kind: onDeadline ? (deadline ? 'deadline' : 'unfulfilled') : 'breach',
         fields: onDeadline ? [...dueFields, ...fields] : fields,
         ruleId: rule.id,
       },
