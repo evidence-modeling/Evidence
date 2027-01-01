@@ -446,7 +446,7 @@ describe('StoryDrawer', () => {
       ],
     });
     expect(
-      screen.getByRole('button', { name: '补全前 3 步示例单据' }),
+      screen.getByRole('button', { name: '补全前 3 步模拟单据' }),
     ).toBeEnabled();
     expect(read).toHaveBeenCalledOnce();
     expect(currentStep()).toBe(step);
@@ -665,7 +665,7 @@ describe('StoryDrawer', () => {
       },
     });
     fireEvent.click(
-      screen.getByRole('button', { name: '补全前 3 步示例单据' }),
+      screen.getByRole('button', { name: '补全前 3 步模拟单据' }),
     );
     expect(onRehearsalPrefix).toHaveBeenCalledExactlyOnceWith({
       flowId: flow.flowId,
@@ -803,7 +803,7 @@ describe('StoryDrawer', () => {
     ).toBeNull();
   });
 
-  it('keeps a submitted-only receipt compact and distinguishes an empty draft receipt', async () => {
+  it('keeps receipt identity without empty submission sections', async () => {
     const flow = storyFlow();
     await setup({
       withDeadline: false,
@@ -836,7 +836,10 @@ describe('StoryDrawer', () => {
     ).toBeNull();
     expect(screen.queryByRole('note', { name: '违约处置分支说明' })).toBeNull();
     await act(async () => nextStep());
-    expect(receipt().getByText('尚无示例填报明细。')).toBeVisible();
+    expect(receipt().getByRole('heading', { name: /交付请求/ })).toBeVisible();
+    expect(
+      receipt().queryByRole('heading', { name: '本次提交内容' }),
+    ).toBeNull();
   });
 
   it('puts the result first and discloses its evaluated rule, inputs and source receipt', async () => {
@@ -1147,9 +1150,7 @@ describe('StoryDrawer', () => {
       within(summary.closest('details')!).getByText(/采购履约流.*交付请求/),
     ).toBeVisible();
     expect(currentStep()).toHaveAttribute('data-story-step', '3');
-    expect(
-      screen.getByRole('button', { name: whatIfName, expanded: false }),
-    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: whatIfName })).toBeNull();
     expect(screen.queryByRole('form', { name: '固化违约分支' })).toBeNull();
   });
 

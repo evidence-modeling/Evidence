@@ -68,7 +68,7 @@ export function DisputePlaybackPane({
                         : '待审阅'}
                 </Badge>
               </div>
-              <blockquote className="rounded border-l-2 border-primary bg-background px-2 py-1">
+              <blockquote className="rounded bg-background px-2 py-1">
                 <strong>{dispute.challengerRole}</strong> · {dispute.claim}
               </blockquote>
             </header>
@@ -204,8 +204,7 @@ export function DisputePlaybackPane({
                     事实或凭证来源（选填）
                   </label>
                   <p id={`${headingId}-hint`} className="text-muted-foreground">
-                    写下实际发生的情况或原始凭证的位置。AI
-                    不会把模拟样例当作真实凭证。
+                    写下实际发生的情况或原始凭证的位置。
                   </p>
                   <Textarea
                     id={`${headingId}-facts`}

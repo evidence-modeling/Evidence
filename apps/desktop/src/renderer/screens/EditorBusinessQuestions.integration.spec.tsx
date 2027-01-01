@@ -527,9 +527,7 @@ it.each(['denied', 'saved', 'partial', 'failed', 'moved', 'changed'] as const)(
         within(history).getByRole('button', { name: /^查看记录/ }),
       );
       expect(
-        await screen.findByText(
-          '原问题不在当前检查结果中。历史回答不等于复核通过。',
-        ),
+        await screen.findByText('原问题不在当前检查结果中，复核结果未知。'),
       ).toBeVisible();
     } else if (outcome === 'partial') {
       const row = (await inbox.findByText(/出现「已逾期」时/)).closest('li')!;

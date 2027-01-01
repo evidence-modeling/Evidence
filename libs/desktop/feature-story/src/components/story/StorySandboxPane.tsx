@@ -79,7 +79,12 @@ export const StorySandboxPane = ({
     step,
     whatIfRequestTarget,
   ]);
-  if (!step || playback.stale || !playback.projection) {
+  if (
+    !step ||
+    playback.stale ||
+    !playback.projection ||
+    (!isWhatIfRequest && !playback.whatIfRequests.length)
+  ) {
     return actions ? (
       <footer className="flex min-h-[41px] items-center border-t border-border px-3">
         {actions}

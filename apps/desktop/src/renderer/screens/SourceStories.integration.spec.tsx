@@ -358,9 +358,7 @@ describe('source story reading', () => {
     const graph = within(
       await screen.findByRole('complementary', { name: '伴随四色图' }),
     );
-    expect(
-      graph.getByRole('group', { name: '伴随图当前句' }),
-    ).toHaveTextContent('没有对应操作');
+    expect(graph.queryByRole('group', { name: '伴随图当前句' })).toBeNull();
     expect(graph.queryByRole('button', { name: /查看词条/ })).toBeNull();
     fireEvent.keyDown(window, { key: '1', code: 'Digit1', metaKey: true });
     const glossary = await screen.findByRole('dialog', {
@@ -473,7 +471,21 @@ describe('source story reading', () => {
     );
     await showEngineering();
     expect(screen.queryByRole('button', { name: '查看验收' })).toBeNull();
-    expect(screen.getByText('这句是叙述，没有对应操作。')).toBeVisible();
+    expect(reading.getByText('我们还没有决定购买数量。')).toBeVisible();
+    expect(reading.queryByRole('article', { name: '业务单据' })).toBeNull();
+    const trigger = reading.getByRole('button', { name: '还有其他情况' });
+    fireEvent.click(trigger);
+    const panel = reading.getByRole('region', { name: '还有其他情况' });
+    expect(panel).toHaveFocus();
+    const choices = within(panel);
+    expect(choices.queryByRole('button', { name: '凭证缺失' })).toBeNull();
+    expect(choices.queryByRole('button', { name: '超时与违约' })).toBeNull();
+    expect(
+      choices.getByRole('button', { name: '补充分支', pressed: true }),
+    ).toBeVisible();
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+    expect(panel).not.toBeInTheDocument();
     expect(requests.starts).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });

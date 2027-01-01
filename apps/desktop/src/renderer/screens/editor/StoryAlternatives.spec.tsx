@@ -12,7 +12,6 @@ import {
   createDesktopStoryFixture,
   deliveryTimeoutRule,
 } from '@evidence/desktop-testing/story';
-import { chooseOption } from '@evidence/desktop-testing/select';
 import { installDesktopApi } from '@evidence/desktop-testing/desktopApi';
 import {
   applyStoryCatalog,
@@ -392,16 +391,9 @@ it('requires new approval after a revision change and creates a separate simulat
   const preview = () => {
     fireEvent.click(screen.getByRole('button', { name: '补充分支' }));
     expect(screen.getByText(/分叉位置 · .*第 2 步/)).toBeVisible();
-    const trigger = screen.getByRole('combobox', { name: '触发规则' });
-    chooseOption(trigger, /完成 ·/);
-    const next = screen.getByRole('combobox', { name: '接续故事' });
-    expect(next).toHaveTextContent('选择接续故事');
-    expect(next).toHaveAccessibleDescription(
-      '此业务边界内没有可接续的故事。选择「不绑定规则」可只记录分支叙述。',
-    );
+    expect(screen.queryByRole('combobox', { name: '触发规则' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: '接续故事' })).toBeNull();
     expect(screen.getByRole('button', { name: '预览分支' })).toBeDisabled();
-    chooseOption(trigger, '不绑定规则');
-    expect(screen.getByText(/仅叙述，不新增/)).toBeVisible();
     fireEvent.change(screen.getByLabelText('分支条件'), {
       target: { value: '无法交货' },
     });

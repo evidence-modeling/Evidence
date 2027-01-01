@@ -112,7 +112,7 @@ export function EditorCompanion({
       onFollowChange={(follow) => {
         surfaces.setCameraFollowMode(follow ? 'auto' : 'manual');
       }}
-      stepCount={stepInfo.graphSteps.length}
+      stepCount={source?.focused ? 0 : stepInfo.graphSteps.length}
       stepIndex={
         stepInfo.graphStepIndex < 0 ? undefined : stepInfo.graphStepIndex + 1
       }
@@ -146,50 +146,42 @@ export function EditorCompanion({
       )}
       {canvasVisited && (
         <div className="flex h-full min-h-0 flex-col">
-          {source?.focused && (
+          {source?.focused && operation && (
             <div
               className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-surface px-3 py-2 text-xs"
               role="group"
               aria-label="伴随图当前句"
             >
-              {operation ? (
-                <>
-                  <span className="text-muted-foreground">
-                    第 {operation.sequence} / {source.steps.length} 步
-                  </span>
-                  <span
-                    className="min-w-0 flex-1 truncate"
-                    title={source.focused.text}
-                  >
-                    {source.focused.text}
-                  </span>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    type="button"
-                    className="max-w-full"
-                    onClick={glossaryNav.glossary.openDefault}
-                  >
-                    <span className="truncate">
-                      查看词条 · {source.field?.label ?? operation.label}
-                    </span>
-                  </Button>
-                  {modeling.ai?.aiConfigured !== false && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      type="button"
-                      disabled={modeling.modelActionsBlocked}
-                      onClick={discussOperation}
-                    >
-                      先讨论
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <span className="text-muted-foreground">
-                  这句是叙述，没有对应操作。
+              <span className="text-muted-foreground">
+                第 {operation.sequence} / {source.steps.length} 步
+              </span>
+              <span
+                className="min-w-0 flex-1 truncate"
+                title={source.focused.text}
+              >
+                {source.focused.text}
+              </span>
+              <Button
+                size="xs"
+                variant="outline"
+                type="button"
+                className="max-w-full"
+                onClick={glossaryNav.glossary.openDefault}
+              >
+                <span className="truncate">
+                  查看词条 · {source.field?.label ?? operation.label}
                 </span>
+              </Button>
+              {modeling.ai?.aiConfigured !== false && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  type="button"
+                  disabled={modeling.modelActionsBlocked}
+                  onClick={discussOperation}
+                >
+                  先讨论
+                </Button>
               )}
             </div>
           )}

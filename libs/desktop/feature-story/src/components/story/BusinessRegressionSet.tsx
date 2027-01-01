@@ -212,6 +212,7 @@ function RegressionResults({
       });
     },
   });
+  if (list.isSuccess && !list.isFetching && !list.data.length) return null;
   const matched =
     run.data?.filter(({ verdict }) => verdict === 'matched').length ?? 0;
   const failed =
@@ -249,11 +250,6 @@ function RegressionResults({
         >
           无法读取业务回归集 · {storyReadError(list.error)}
         </TrialError>
-      )}
-      {list.data?.length === 0 && (
-        <p className="text-muted-foreground">
-          可在 What-If 推演中保存业务反例。
-        </p>
       )}
       <div role="status" className="tabular-nums empty:hidden">
         {run.isPending && '正在用当前模型复测…'}

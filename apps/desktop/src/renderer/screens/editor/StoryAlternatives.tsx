@@ -41,8 +41,7 @@ type Trial = {
   state: AlternativeState;
   isCurrent: () => boolean;
 };
-const actions = ['凭证缺失', '超时与违约', '比较故事变体', '补充分支'] as const;
-type Action = (typeof actions)[number];
+type Action = '凭证缺失' | '超时与违约' | '补充分支';
 
 function TrialError({ error, retry }: { error: Error; retry: () => void }) {
   return (
@@ -80,7 +79,6 @@ function Omission({ state, scope, isCurrent }: Trial) {
           )
       : skipToken,
   });
-  if (!choices.length) return <p>截至此处没有可移除的凭证。</p>;
   const result = query.data;
   const gaps = result?.gaps.filter(({ code }) => code !== 'missing_evidence');
   const executed =
@@ -328,10 +326,6 @@ function Breach({
             )
         : skipToken,
   });
-  if (!scope.requests.length)
-    return (
-      <p>当前故事没有可单独推演的履约申请。未定义的情况可以补充为分支。</p>
-    );
   const result = trial.data?.evaluation;
   return (
     <>
@@ -434,13 +428,12 @@ function Panel({ state, sources, line, onClose, onCompare, modeling }: Props) {
       ),
     [document, graph, flows, lines, current, line.key],
   );
-  const [action, setAction] = useState<Action>(
-    scope?.choices.length
-      ? '凭证缺失'
-      : scope?.requests.length
-        ? '超时与违约'
-        : '补充分支',
-  );
+  const [selected, setAction] = useState<Action>();
+  const actions: Action[] = [];
+  if (scope?.choices.length) actions.push('凭证缺失');
+  if (scope?.requests.length) actions.push('超时与违约');
+  actions.push('补充分支');
+  const action = selected && actions.includes(selected) ? selected : actions[0];
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -475,29 +468,26 @@ function Panel({ state, sources, line, onClose, onCompare, modeling }: Props) {
       }}
     >
       <div className="flex flex-wrap items-center gap-1">
-        {actions
-          .filter((label) => label !== '比较故事变体' || onCompare)
-          .map((label) => (
+        {available &&
+          scope &&
+          actions.map((label) => (
             <Button
               key={label}
               type="button"
               size="xs"
               variant="ghost"
-              aria-pressed={
-                label === '比较故事变体' && onCompare
-                  ? undefined
-                  : action === label
-              }
+              aria-pressed={action === label}
               className="aria-pressed:bg-accent aria-pressed:text-primary"
-              onClick={
-                label === '比较故事变体' && onCompare
-                  ? onCompare
-                  : () => setAction(label)
-              }
+              onClick={() => setAction(label)}
             >
               {label}
             </Button>
           ))}
+        {onCompare && (
+          <Button type="button" size="xs" variant="ghost" onClick={onCompare}>
+            比较故事变体
+          </Button>
+        )}
         <Button
           type="button"
           size="icon-xs"

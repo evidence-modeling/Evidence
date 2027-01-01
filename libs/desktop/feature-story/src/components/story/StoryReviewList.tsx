@@ -244,7 +244,6 @@ export function StoryReviewList({
       open={!location}
       onExited={() => finishLocation.current?.()}
       title={title}
-      description="查看待处理事项和审阅记录。"
       busy={submitting}
       onClose={onClose}
     >

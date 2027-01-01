@@ -314,7 +314,9 @@ export const StoryDrawer = ({
           ? FLOW_SECTION_LABELS.structural
           : FLOW_SECTION_LABELS.stories}
       </span>
-      {authored?.simulated && <span>· 模拟故事</span>}
+      {(authored
+        ? authored.simulated
+        : projection?.provenance === 'simulation') && <span>· 模拟故事</span>}
       {(act?.contextLabel ?? projection?.primaryContextLabel) && (
         <>
           <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
@@ -446,9 +448,6 @@ export const StoryDrawer = ({
                   <div
                     role="group"
                     aria-label="流程分析"
-                    aria-description={
-                      examples ? '示例数据齐备不代表规则通过。' : undefined
-                    }
                     className="ms-auto flex min-w-0 items-center gap-2 overflow-x-auto text-xs whitespace-nowrap tabular-nums text-muted-foreground"
                   >
                     {analysisPending ? (
@@ -465,7 +464,7 @@ export const StoryDrawer = ({
                     ) : (
                       <>
                         {examples && (
-                          <span title="示例数据齐备不代表规则通过。">
+                          <span>
                             示例数据齐备{' '}
                             <strong className="font-semibold text-foreground">
                               {examples.exampleReady}/{examples.total}
@@ -509,7 +508,7 @@ export const StoryDrawer = ({
                 >
                   <span>
                     {authored?.count === 0
-                      ? '仅叙述，尚无可验收的操作'
+                      ? '仅叙述'
                       : `共 ${authored?.count ?? playback.stepCount} 步`}
                   </span>
                   {authored?.analysis}
@@ -591,23 +590,17 @@ export const StoryDrawer = ({
                     </Button>
                   )}
                 {rehearsal && flowId && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={!onRehearsalPrefix}
-                      aria-description="将写入模拟示例，不代表真实记录"
-                      onClick={() =>
-                        onRehearsalPrefix?.({ flowId, ...rehearsal })
-                      }
-                    >
-                      补全前 {rehearsal.toStep} 步示例单据
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      将写入模拟示例，不代表真实记录
-                    </span>
-                  </div>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={!onRehearsalPrefix}
+                    onClick={() =>
+                      onRehearsalPrefix?.({ flowId, ...rehearsal })
+                    }
+                  >
+                    补全前 {rehearsal.toStep} 步模拟单据
+                  </Button>
                 )}
               </div>
             )

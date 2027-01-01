@@ -199,7 +199,7 @@ export function BusinessQuestionDialog({
           <p role="status" className="text-xs text-muted-foreground">
             {item.unavailable
               ? '原对象已不存在或已失效，历史回答仍保留。'
-              : '原问题不在当前检查结果中。历史回答不等于复核通过。'}
+              : '原问题不在当前检查结果中，复核结果未知。'}
           </p>
         )}
         {history.some(({ text }) => text) && (

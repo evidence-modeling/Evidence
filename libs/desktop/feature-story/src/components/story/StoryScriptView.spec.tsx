@@ -53,9 +53,6 @@ it('visibly identifies simulated story steps without labeling ordinary samples',
       },
     }),
   );
-  expect(
-    screen.getByText('本故事包含模拟样例，不代表实际业务记录。'),
-  ).toBeVisible();
   const opening = screen.getByRole('button', {
     name: scene.narrative.headline,
   });
@@ -373,8 +370,8 @@ it('reports gaps for a lone receipt with no available upstream or downstream exa
   });
   render(view({ projection: story }));
   fireEvent.click(screen.getByRole('button', { name: '业务追溯' }));
-  expect(screen.getByText('当前范围内尚无上游依据记录。')).toBeVisible();
-  expect(screen.getByText('当前范围内尚无下游引用记录。')).toBeVisible();
+  expect(screen.queryByRole('region', { name: '上游依据' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '下游引用' })).toBeNull();
   const gap = within(screen.getByRole('region', { name: '已知缺口' }));
   expect(gap.getByText('补齐确认凭证')).toBeVisible();
   expect(gap.getByText('1 条已登记的上游依据缺少可查阅的凭证。')).toBeVisible();

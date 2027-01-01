@@ -47,6 +47,10 @@ if (!('IntersectionObserver' in globalThis)) {
     unobserve(): void {
       return undefined;
     }
+
+    disconnect(): void {
+      return undefined;
+    }
   }
 
   Object.defineProperty(globalThis, 'IntersectionObserver', {

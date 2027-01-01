@@ -230,12 +230,6 @@ export function SourceOperationDetails({
           </div>
         ))}
       </dl>
-      {(query || links.length > 0) && (
-        <p className="border-t border-border pt-2 text-muted-foreground">
-          模型声明与样例，不代表实际{query ? '授权' : '交付'}
-          。下方验证结果来自模型模拟。
-        </p>
-      )}
     </section>
   );
 }

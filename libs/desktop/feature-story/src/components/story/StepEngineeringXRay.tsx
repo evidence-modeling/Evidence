@@ -601,9 +601,6 @@ export function StepEngineeringXRay({
               返回所选字段
             </Button>
           )}
-          {!route && (
-            <p role="status">尚无可用路由。可继续核对领域字段和规则。</p>
-          )}
           {isRead && (
             <Button
               size="xs"

@@ -109,20 +109,15 @@ export function StoryCommentList({
         }
       }}
       title="修改意见"
-      description={
-        onStageComments
-          ? '核对原话、步骤和字段，生成当前故事的 AI 修订草稿。'
-          : '核对当前故事的修改意见、步骤和字段。'
-      }
       busy={false}
       onClose={onClose}
     >
       <ul
         ref={restoreList}
-        data-dialog-autofocus={positionMissing ? '' : undefined}
+        data-dialog-autofocus={positionMissing && rows.length ? '' : undefined}
         tabIndex={-1}
         aria-label="当前故事的修改意见"
-        className="min-h-0 space-y-2 overflow-y-auto text-xs"
+        className="min-h-0 space-y-2 overflow-y-auto text-xs empty:hidden"
       >
         {rows.map((item) => {
           const { id, flowId, comment } = item;
@@ -240,11 +235,16 @@ export function StoryCommentList({
           );
         })}
       </ul>
-      {rows.length === 0 && (
+      {rows.length === 0 && !onAdd && !positionMissing && !error && (
         <p className="text-xs text-muted-foreground">暂无修改意见</p>
       )}
       {positionMissing && (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p
+          role="status"
+          tabIndex={-1}
+          data-dialog-autofocus={rows.length ? undefined : ''}
+          className="text-xs text-muted-foreground"
+        >
           原修改意见已移除。
         </p>
       )}
@@ -253,7 +253,7 @@ export function StoryCommentList({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 empty:hidden">
         {onAdd && (
           <Button
             size="xs"
@@ -264,12 +264,8 @@ export function StoryCommentList({
             添加修改意见
           </Button>
         )}
-        {onStageComments && (
-          <Button
-            size="xs"
-            disabled={!queue.length || !!editing}
-            onClick={stage}
-          >
+        {onStageComments && queue.length > 0 && (
+          <Button size="xs" disabled={!!editing} onClick={stage}>
             生成 AI 修订草稿
           </Button>
         )}

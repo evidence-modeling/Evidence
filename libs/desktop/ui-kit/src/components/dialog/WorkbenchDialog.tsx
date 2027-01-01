@@ -34,7 +34,7 @@ export const WorkbenchDialog = ({
   open?: boolean;
   onExited?: () => void;
   title: string;
-  description: string;
+  description?: string;
   busy: boolean;
   headerAccessory?: ReactNode;
   closeLabel?: string;
@@ -47,6 +47,7 @@ export const WorkbenchDialog = ({
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         data-workbench-dialog=""
+        {...(!description && { 'aria-describedby': undefined })}
         className={cn(
           'flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col gap-5 border-border p-6',
           widths[size],
@@ -109,14 +110,16 @@ export const WorkbenchDialog = ({
               </DialogClose>
             </div>
           </div>
-          <DialogDescription
-            className={cn(
-              'text-xs text-muted-foreground',
-              size === 'settings' && 'sr-only',
-            )}
-          >
-            {description}
-          </DialogDescription>
+          {description && (
+            <DialogDescription
+              className={cn(
+                'text-xs text-muted-foreground',
+                size === 'settings' && 'sr-only',
+              )}
+            >
+              {description}
+            </DialogDescription>
+          )}
         </DialogHeader>
         {children}
       </DialogContent>

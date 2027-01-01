@@ -1070,7 +1070,7 @@ const EditorWorkspace = ({
                     <>
                       <p className="text-xs text-muted-foreground">
                         {clue.origin === 'example'
-                          ? '示例 · 不是业务事实'
+                          ? '示例'
                           : clue.origin === 'material'
                             ? `资料 · ` + clue.material?.name
                             : '用户原话 · 未核对'}
@@ -1083,7 +1083,7 @@ const EditorWorkspace = ({
                           ? (clue.followUp ?? clue.question)
                           : discussions.later.some(({ id }) => id === clue.id)
                             ? '已暂缓 · 可在收件箱继续'
-                            : '已回答 · 回答不等于核对结果'}
+                            : '已回答 · 尚未核对'}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button

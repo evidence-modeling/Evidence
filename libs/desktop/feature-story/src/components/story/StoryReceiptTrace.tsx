@@ -14,16 +14,8 @@ import {
 import { ReceiptSourceLabel } from './ValueProvenancePopover';
 
 const directions = [
-  {
-    key: 'upstream',
-    title: '上游依据',
-    empty: '当前范围内尚无上游依据记录。',
-  },
-  {
-    key: 'downstream',
-    title: '下游引用',
-    empty: '当前范围内尚无下游引用记录。',
-  },
+  { key: 'upstream', title: '上游依据' },
+  { key: 'downstream', title: '下游引用' },
 ] as const;
 
 function TraceEntryLabel({
@@ -71,6 +63,13 @@ export function StoryReceiptTrace({
     !gaps.some(({ category }) => category === 'modeling')
       ? describeStoryExpectation(scene.expectation)
       : undefined;
+  const entriesByDirection = open &&
+    !structural && {
+      upstream: links('upstream'),
+      downstream: links('downstream'),
+    };
+  const hasGaps =
+    !!unavailableSourceCount || gaps.length > 0 || !!outstandingControl;
   return (
     <Collapsible
       open={open}
@@ -115,14 +114,26 @@ export function StoryReceiptTrace({
             <p className="text-muted-foreground wrap-anywhere">
               追溯范围 · {scope}
             </p>
-            {structural ? (
-              <p className="text-muted-foreground">
-                此处为模型结构预览，等待记录故事示例中的实际单据与依据。
-              </p>
-            ) : (
-              <div className="grid gap-3">
-                {directions.map(({ key, title, empty }) => {
-                  const entries = links(key);
+            {structural && (
+              <p className="text-muted-foreground">模型结构预览</p>
+            )}
+            {entriesByDirection && (
+              <div className="grid gap-3 empty:hidden">
+                {!entriesByDirection.upstream.length &&
+                  !entriesByDirection.downstream.length &&
+                  !hasGaps &&
+                  !scene.expectation && (
+                    <p className="text-muted-foreground">
+                      当前范围内没有关联单据。
+                    </p>
+                  )}
+                {directions.map(({ key, title }) => {
+                  const entries = entriesByDirection[key];
+                  const expectation =
+                    key === 'downstream' && !scene.expectation?.isControlGap
+                      ? scene.expectation
+                      : undefined;
+                  if (!entries.length && !expectation) return null;
                   return (
                     <section
                       key={key}
@@ -193,26 +204,18 @@ export function StoryReceiptTrace({
                           ))}
                         </ul>
                       ) : (
-                        <div className="mt-1 space-y-1 text-muted-foreground">
-                          <p>{empty}</p>
-                          {key === 'downstream' &&
-                            scene.expectation &&
-                            !scene.expectation.isControlGap && (
-                              <p>
-                                模型约定 ·{' '}
-                                {describeStoryExpectation(scene.expectation)}
-                              </p>
-                            )}
-                        </div>
+                        expectation && (
+                          <p className="mt-1 text-muted-foreground">
+                            模型约定 · {describeStoryExpectation(expectation)}
+                          </p>
+                        )
                       )}
                     </section>
                   );
                 })}
               </div>
             )}
-            {(!!unavailableSourceCount ||
-              gaps.length > 0 ||
-              outstandingControl) && (
+            {hasGaps && (
               <section aria-label="已知缺口" data-story-receipt-trace-gaps="">
                 <h5 className="font-semibold text-foreground">已知缺口</h5>
                 <ul className="mt-1 list-disc space-y-1 ps-4 text-muted-foreground">

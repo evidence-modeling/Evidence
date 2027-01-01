@@ -158,6 +158,12 @@ export function useSourceStoryCards({
     setCollapsed(false);
     if (locating || !source) return;
     if (
+      window.document
+        .getElementById(panelId)
+        ?.contains(window.document.activeElement)
+    )
+      return;
+    if (
       surfaces.storyLocation?.source === 'draft_landing' &&
       window.document.activeElement?.matches('[data-canvas-composer]')
     )
@@ -183,7 +189,7 @@ export function useSourceStoryCards({
     )
       lineRef.current?.focus();
     else if (!active && cursor) heading.current?.focus();
-  }, [cursor, active, surfaces.storyLocation, source?.id]);
+  }, [cursor, active, surfaces.storyLocation, source?.id, panelId]);
   const fieldName = sources.field?.name;
   useLayoutEffect(() => {
     if (
@@ -423,7 +429,7 @@ export function useSourceStoryCards({
                 )}
               </div>
             ))}
-            {sample ? (
+            {sample && (
               <Button
                 type="button"
                 variant="outline"
@@ -432,11 +438,10 @@ export function useSourceStoryCards({
               >
                 查看此步验收 · 预期 {sample.status}
               </Button>
-            ) : (
+            )}
+            {!analysis && (
               <span className="text-xs text-muted-foreground">
-                {analysis
-                  ? '尚无此步的验收用例'
-                  : (hub.delivery.error ?? '正在读取验收用例')}
+                {hub.delivery.error ?? '正在读取验收用例'}
               </span>
             )}
           </>
@@ -535,11 +540,6 @@ export function useSourceStoryCards({
             >
               {line.text}
             </button>
-            {(!line.draft || line.draft.kind === 'narrative') && (
-              <span className="text-xs text-muted-foreground">
-                这句是叙述，没有对应操作。
-              </span>
-            )}
             {selected && !line.draft && (
               <div className="flex flex-wrap gap-1">{cardActions(line)}</div>
             )}
@@ -622,8 +622,11 @@ export function useSourceStoryCards({
         business: open && (
           <>
             {!scene && (
-              <div className="grid gap-2 rounded-md border border-border bg-background p-3 text-[13px] leading-6 wrap-anywhere">
-                <p>{line.text}</p>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] leading-6 wrap-anywhere empty:hidden">
+                {line.text !==
+                  op.actor + operations[op.step.operation] + op.label && (
+                  <p>{line.text}</p>
+                )}
                 {op.step.asOf && (
                   <time
                     className="text-xs text-muted-foreground"
@@ -633,7 +636,7 @@ export function useSourceStoryCards({
                   </time>
                 )}
                 {status !== undefined && (
-                  <p className="text-warning">预期被拒绝，不代表实际结果</p>
+                  <span className="font-medium">预期拒绝</span>
                 )}
               </div>
             )}
@@ -677,7 +680,7 @@ export function useSourceStoryCards({
                 );
               })}
             </div>
-            {field && (
+            {field?.meaning && (
               <p className="text-xs leading-5 text-muted-foreground">
                 {field.meaning}
               </p>

@@ -229,9 +229,6 @@ export function WhatIfSection({
           })}
         </fieldset>
       )}
-      {!isWhatIfRequest && requests.length === 0 && (
-        <p>此流程中没有可定位的履约申请。</p>
-      )}
       {isWhatIfRequest &&
         !capability &&
         (playback.stepError ? (

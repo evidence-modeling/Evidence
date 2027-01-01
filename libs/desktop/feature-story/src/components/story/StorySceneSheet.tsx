@@ -746,14 +746,6 @@ export const StorySceneSheet = ({
               </CollapsibleContent>
             </Collapsible>
           )}
-          {!fields.length && (
-            <p className="px-3.5 py-2 text-muted-foreground">
-              {scene.acceptanceStatus === 'compiled' &&
-              activity.workObject.entityKind === 'contract'
-                ? '本步仅确认签署，无额外填报明细。'
-                : '尚无示例填报明细。'}
-            </p>
-          )}
           {calculations.length > 0 && (
             <details
               className="group/calculation border-t border-dashed border-border px-3.5 py-2"

@@ -56,9 +56,13 @@ export function StoryBranch({
   const { next, inputs, rule, rejection, modeled, compatible, missing } =
     branchSelection(context, fields);
   const position = line.operation ? `第 ${line.operation.sequence} 步` : '叙述';
-  const available = rule
-    ? context.continuations.filter((item) => context.remedies.has(item.id))
-    : context.continuations;
+  const remedies = useMemo(
+    () => context.continuations.filter((item) => context.remedies.has(item.id)),
+    [context],
+  );
+  const available = rule ? remedies : context.continuations;
+  const hasRules = remedies.length > 0 && context.rules.length > 0;
+  const hasTriggers = hasRules || context.rejections.length > 0;
   const triggerLabel = rule?.label ?? rejection?.title;
   const ready =
     fields.condition.trim() &&
@@ -125,7 +129,13 @@ export function StoryBranch({
       </p>
       {!preview ? (
         <>
-          <div className="grid min-w-0 gap-2 @sm/trial:grid-cols-2">
+          <div
+            className={
+              hasTriggers
+                ? 'grid min-w-0 gap-2 @sm/trial:grid-cols-2'
+                : 'min-w-0'
+            }
+          >
             <div className="grid min-w-0 content-start gap-1">
               <label htmlFor={`${id}-condition`}>分支条件</label>
               <Input
@@ -136,43 +146,46 @@ export function StoryBranch({
                 onChange={(event) => change({ condition: event.target.value })}
               />
             </div>
-            <div className="grid min-w-0 content-start gap-1">
-              <label htmlFor={`${id}-trigger`}>触发规则</label>
-              <SelectField
-                id={`${id}-trigger`}
-                className="min-w-0"
-                value={fields.trigger || '-'}
-                disabled={!context.rules.length && !context.rejections.length}
-                onValueChange={(value) => {
-                  const trigger = value === '-' ? '' : value;
-                  const negative = context.rejections.find(
-                    (item) => item.key === trigger,
-                  );
-                  change({
-                    trigger,
-                    bindings: {},
-                    ...((negative ||
-                      (trigger &&
-                        !context.remedies.has(fields.continuation))) && {
-                      continuation: '',
-                      asOf: '',
-                    }),
-                  });
-                }}
-              >
-                <SelectItem value="-">不绑定规则</SelectItem>
-                {context.rules.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.kind === 'breach' ? '违约' : '完成'} · {item.label}
-                  </SelectItem>
-                ))}
-                {context.rejections.map(({ key, title, status }) => (
-                  <SelectItem key={key} value={key}>
-                    负向验收 · {title} · {status}
-                  </SelectItem>
-                ))}
-              </SelectField>
-            </div>
+            {hasTriggers && (
+              <div className="grid min-w-0 content-start gap-1">
+                <label htmlFor={`${id}-trigger`}>触发规则</label>
+                <SelectField
+                  id={`${id}-trigger`}
+                  className="min-w-0"
+                  value={fields.trigger || '-'}
+                  onValueChange={(value) => {
+                    const trigger = value === '-' ? '' : value;
+                    const negative = context.rejections.find(
+                      (item) => item.key === trigger,
+                    );
+                    change({
+                      trigger,
+                      bindings: {},
+                      ...((negative ||
+                        (trigger &&
+                          !context.remedies.has(fields.continuation))) && {
+                        continuation: '',
+                        asOf: '',
+                      }),
+                    });
+                  }}
+                >
+                  <SelectItem value="-">不绑定规则</SelectItem>
+                  {hasRules &&
+                    context.rules.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.kind === 'breach' ? '违约' : '完成'} ·{' '}
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  {context.rejections.map(({ key, title, status }) => (
+                    <SelectItem key={key} value={key}>
+                      负向验收 · {title} · {status}
+                    </SelectItem>
+                  ))}
+                </SelectField>
+              </div>
+            )}
           </div>
           {modeled && (
             <div className="grid min-w-0 gap-1">
@@ -206,44 +219,44 @@ export function StoryBranch({
               ，预期拒绝 {rejection.status}。不执行原故事的后续步骤。
             </p>
           ) : (
-            <div className="grid min-w-0 gap-1">
-              <label htmlFor={`${id}-next`}>接续故事</label>
-              <SelectField
-                id={`${id}-next`}
-                aria-describedby={compatible ? undefined : `${id}-next-hint`}
-                className="min-w-0"
-                value={fields.continuation || '-'}
-                onValueChange={(value) => {
-                  const continuation = value === '-' ? '' : value;
-                  const fork = context.continuations.find(
-                    (item) => item.id === continuation,
-                  )?.forkedFrom;
-                  change({
-                    continuation,
-                    bindings: {},
-                    trigger: fork?.triggerRuleRef ?? fields.trigger,
-                    asOf: fork?.asOf ?? '',
-                  });
-                }}
-              >
-                <SelectItem value="-">
-                  {rule ? '选择接续故事' : '仅记录分支叙述'}
-                </SelectItem>
-                {available.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.forkedFrom && '违约分支 · '}
-                    {item.title}
+            available.length > 0 && (
+              <div className="grid min-w-0 gap-1">
+                <label htmlFor={`${id}-next`}>接续故事</label>
+                <SelectField
+                  id={`${id}-next`}
+                  aria-describedby={compatible ? undefined : `${id}-next-hint`}
+                  className="min-w-0"
+                  value={fields.continuation || '-'}
+                  onValueChange={(value) => {
+                    const continuation = value === '-' ? '' : value;
+                    const fork = context.continuations.find(
+                      (item) => item.id === continuation,
+                    )?.forkedFrom;
+                    change({
+                      continuation,
+                      bindings: {},
+                      trigger: fork?.triggerRuleRef ?? fields.trigger,
+                      asOf: fork?.asOf ?? '',
+                    });
+                  }}
+                >
+                  <SelectItem value="-">
+                    {rule ? '选择接续故事' : '仅记录分支叙述'}
                   </SelectItem>
-                ))}
-              </SelectField>
-              {!compatible && (
-                <p id={`${id}-next-hint`} className="text-muted-foreground">
-                  {available.length
-                    ? '请选择在同一业务边界内出具凭证的故事。'
-                    : '此业务边界内没有可接续的故事。选择「不绑定规则」可只记录分支叙述。'}
-                </p>
-              )}
-            </div>
+                  {available.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.forkedFrom && '违约分支 · '}
+                      {item.title}
+                    </SelectItem>
+                  ))}
+                </SelectField>
+                {!compatible && (
+                  <p id={`${id}-next-hint`} className="text-muted-foreground">
+                    请选择在同一业务边界内出具凭证的故事。
+                  </p>
+                )}
+              </div>
+            )
           )}
           {inputs.length > 0 && (
             <fieldset className="grid min-w-0 gap-2">
@@ -281,11 +294,6 @@ export function StoryBranch({
                 </div>
               ))}
             </fieldset>
-          )}
-          {!next && !rejection && !rule && (
-            <p className="text-muted-foreground">
-              仅叙述，不新增执行规则或验收用例。
-            </p>
           )}
         </>
       ) : (

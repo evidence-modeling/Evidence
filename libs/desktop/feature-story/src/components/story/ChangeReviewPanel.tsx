@@ -499,46 +499,50 @@ function ChangeReviewBody({
           <ReviewGroup title="受影响的对象、规则与故事">
             <ImpactList impact={impact} />
           </ReviewGroup>
-          <ReviewGroup title="演练回归">
-            {query.isFetching && (
-              <p role="status" className="text-muted-foreground">
-                正在重放两版演练…
-              </p>
-            )}
-            {readiness?.before.kind === 'unavailable' && (
-              <p role="status" className="text-warning wrap-anywhere">
-                基线演练不可用 · {readiness.before.message}
-              </p>
-            )}
-            {readiness?.after.kind === 'unavailable' && (
-              <p role="status" className="text-warning wrap-anywhere">
-                当前演练不可用 · {readiness.after.message}
-              </p>
-            )}
-            {readiness && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {readiness.before.kind === 'ready' &&
-                  readiness.after.kind === 'ready' && (
-                    <Badge variant={addedFailures ? 'destructive' : 'outline'}>
-                      新增失败 {addedFailures}
+          {(query.isFetching || readiness || reports.length > 0) && (
+            <ReviewGroup title="演练回归">
+              {query.isFetching && (
+                <p role="status" className="text-muted-foreground">
+                  正在重放两版演练…
+                </p>
+              )}
+              {readiness?.before.kind === 'unavailable' && (
+                <p role="status" className="text-warning wrap-anywhere">
+                  基线演练不可用 · {readiness.before.message}
+                </p>
+              )}
+              {readiness?.after.kind === 'unavailable' && (
+                <p role="status" className="text-warning wrap-anywhere">
+                  当前演练不可用 · {readiness.after.message}
+                </p>
+              )}
+              {readiness && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {readiness.before.kind === 'ready' &&
+                    readiness.after.kind === 'ready' && (
+                      <Badge
+                        variant={addedFailures ? 'destructive' : 'outline'}
+                      >
+                        新增失败 {addedFailures}
+                      </Badge>
+                    )}
+                  {readiness.before.kind === 'ready' && (
+                    <Badge variant={baselineFailures ? 'warning' : 'outline'}>
+                      历史失败 {baselineFailures}
                     </Badge>
                   )}
-                {readiness.before.kind === 'ready' && (
-                  <Badge variant={baselineFailures ? 'warning' : 'outline'}>
-                    历史失败 {baselineFailures}
-                  </Badge>
-                )}
-                {currentFailures > 0 && (
-                  <Badge variant="warning">
-                    当前失败待核对 {currentFailures}
-                  </Badge>
-                )}
-              </div>
-            )}
-            {(reports.length > 0 || readiness) && (
-              <RehearsalReports reports={reports} />
-            )}
-          </ReviewGroup>
+                  {currentFailures > 0 && (
+                    <Badge variant="warning">
+                      当前失败待核对 {currentFailures}
+                    </Badge>
+                  )}
+                </div>
+              )}
+              {(reports.length > 0 || readiness) && (
+                <RehearsalReports reports={reports} />
+              )}
+            </ReviewGroup>
+          )}
         </>
       ) : (
         <p className="text-muted-foreground">
@@ -573,9 +577,7 @@ function ChangeReviewBody({
         )}
         {query.data && <ContractReport contract={query.data.contract} />}
       </ReviewGroup>
-      {counterexamples && (
-        <ReviewGroup title="业务反例">{counterexamples}</ReviewGroup>
-      )}
+      {counterexamples}
     </SheetBody>
   );
 }
