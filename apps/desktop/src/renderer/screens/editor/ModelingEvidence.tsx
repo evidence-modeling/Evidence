@@ -387,19 +387,20 @@ function Sources({
   const [expanded, setExpanded] = useState(false);
   const [sourcesOnly, setSourcesOnly] = useState(false);
   const sourcesId = useId();
+  const currentSource = ({ event }: SourceRow) =>
+    event.taskId === chat.task?.id && event.base.revision === scope.revision;
   const linked = expanded
-    ? rows.filter(
-        ({ event, source }) =>
-          source.jump &&
-          event.taskId === chat.task?.id &&
-          event.base.revision === scope.revision,
-      )
+    ? rows.filter((row) => row.source.jump && currentSource(row))
     : [];
-  let shown = sourcesOnly ? linked : rows;
+  const canLimitSources = linked.length > 0 && linked.length < rows.length;
+  let shown = canLimitSources && sourcesOnly ? linked : rows;
   if (!expanded) {
     shown = [];
     for (const row of rows) {
-      if (row.citation === undefined && (citedOnly || !row.source.jump))
+      if (
+        row.citation === undefined &&
+        (citedOnly || !row.source.jump || !currentSource(row))
+      )
         continue;
       shown.push(row);
       if (shown.length === 2) break;
@@ -422,18 +423,14 @@ function Sources({
     latest &&
     expanded &&
     (relatedSteps.size > 0 ||
-      (scope.storyFiltered &&
-        rows.some(
-          ({ event }) =>
-            event.taskId === chat.task?.id &&
-            event.base.revision === scope.revision,
-        )));
+      (scope.storyFiltered && rows.some(currentSource)));
   return (
     <section className="flex min-w-0 flex-col gap-2 text-xs" aria-label="来源">
       <div className="flex flex-wrap items-center gap-1">
-        {shown.map(({ event, source, citation }) => {
+        {shown.map((row) => {
+          const { event, source, citation } = row;
           const stale = event.base.revision !== scope.revision;
-          const current = !stale && event.taskId === chat.task?.id;
+          const current = currentSource(row);
           const attribute =
             source.location && current
               ? scope.sourceAttribute(source.location, source.field)
@@ -461,19 +458,22 @@ function Sources({
               key={`${event.sequence}:${source.ref.kind}:${source.ref.id}:${source.field}`}
               className="flex min-w-0 max-w-full flex-wrap items-center gap-1"
             >
-              {source.jump ? (
+              {source.jump && current ? (
                 <Button
                   size="xs"
                   variant="outline"
                   className="h-auto max-w-full min-w-0 justify-start py-1 text-left whitespace-normal"
-                  disabled={!scope.connected || !current}
+                  disabled={!scope.connected}
                   onClick={() => void locate(event, source.ref, source.field)}
                 >
                   <FileText aria-hidden data-icon="inline-start" />
                   {label}
                 </Button>
               ) : (
-                <strong>{label}</strong>
+                <strong>
+                  {label}
+                  {!expanded && stale && ' · 来源已过期'}
+                </strong>
               )}
               {expanded && (
                 <>
@@ -504,17 +504,19 @@ function Sources({
           {expanded ? '收起来源' : `全部来源（${rows.length}）`}
         </Button>
       </div>
-      {expanded && (
+      {(canLimitSources || canFilter) && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1" htmlFor={sourcesId}>
-            <input
-              id={sourcesId}
-              type="checkbox"
-              checked={sourcesOnly}
-              onChange={(e) => setSourcesOnly(e.target.checked)}
-            />
-            只看可定位来源（{linked.length}/{rows.length} 项）
-          </label>
+          {canLimitSources && (
+            <label className="flex items-center gap-1" htmlFor={sourcesId}>
+              <input
+                id={sourcesId}
+                type="checkbox"
+                checked={sourcesOnly}
+                onChange={(e) => setSourcesOnly(e.target.checked)}
+              />
+              只看可定位来源（{linked.length}/{rows.length} 项）
+            </label>
+          )}
           {canFilter && (
             <Button
               size="xs"
@@ -552,12 +554,8 @@ function Locate({
   showTitle?: boolean;
 }) {
   const { scope } = chat;
-  const current =
-    event.taskId === chat.task?.id && event.base.revision === scope.revision;
   const step =
-    current &&
-    location.kind === 'step' &&
-    location.flowId === scope.selection?.flowId
+    location.kind === 'step' && location.flowId === scope.selection?.flowId
       ? scope.steps.find(({ ref }) => ref === location.stepRef)
       : undefined;
   return (
@@ -565,7 +563,7 @@ function Locate({
       size="xs"
       variant="outline"
       className="h-auto max-w-full min-w-0 justify-start py-1 text-left whitespace-normal"
-      disabled={!scope.connected || !current}
+      disabled={!scope.connected}
       onClick={() => void chat.locate(event, ref, field)}
     >
       <LocateFixed aria-hidden data-icon="inline-start" />
@@ -721,7 +719,7 @@ function Rehearsal({
     );
   const stale = rehearsal.base.revision !== scope.revision;
   const whatIf = rehearsal.mode === 'what_if';
-  if (whatIf && stale && !saved) return null;
+  const canLocate = !stale && rehearsal.taskId === chat.task?.id;
   const status = modelingVerificationStatus(rehearsal);
   const ruleChanges: Change[] = [];
   const differences: Change[] = [];
@@ -730,9 +728,10 @@ function Rehearsal({
   }
   const [firstGap, ...otherGaps] = rehearsal.gaps;
   const failure = rehearsal.firstFailure;
-  const failureLocation = failure
-    ? rehearsal.stepLocations?.[failure.id]
-    : undefined;
+  const failureLocation =
+    canLocate && failure ? rehearsal.stepLocations?.[failure.id] : undefined;
+  const hasDetails =
+    otherGaps.length > 0 || differences.length > 0 || ruleChanges.length > 0;
   return (
     <section
       className="flex min-w-0 flex-col gap-1 text-xs"
@@ -750,8 +749,8 @@ function Rehearsal({
       (!whatIf || rehearsal.provenance === 'simulation') ? (
         <p className="text-muted-foreground">
           {rehearsal.provenance === 'simulation' &&
-            `${whatIf ? '推演' : '回放'}包含模拟样例，不能据此确认实际业务记录。`}
-          {!whatIf && '仅核对模型，不是 HTTP 验收。'}
+            '含模拟样例，不能据此确认实际业务记录。'}
+          {!whatIf && '回放不是 HTTP 验收。'}
         </p>
       ) : null}
       {stale && <p className="text-warning">模型有新版本，待重新核算。</p>}
@@ -829,64 +828,70 @@ function Rehearsal({
           </ol>
         </Disclosure>
       ) : null}
-      <Disclosure label={whatIf ? '查看推演' : '查看回放'}>
-        <p className="text-muted-foreground">
-          依据版本 v{rehearsal.base.revision}
-        </p>
-        {otherGaps.map(({ message }, index) => (
-          <p key={index}>{message}</p>
-        ))}
-        {differences.map((change, index) => {
-          const location =
-            !stale && change.ref.kind === 'step'
-              ? rehearsal.stepLocations?.[change.ref.id]
-              : undefined;
-          const attribute =
-            location && scope.sourceAttribute(location, change.field);
-          return (
-            <div
-              key={index}
-              className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums"
-            >
-              {location?.kind === 'step' && <span>{location.stepRef}</span>}
-              {change.field === 'evidence' ? (
-                '移除输入凭证'
-              ) : (
-                <ChangeValue
-                  label={`${change.field.startsWith('input.') ? '输入 · ' : ''}${attribute?.label ?? fieldLabel(change.field)}`}
-                  before={'before' in change ? change.before : undefined}
-                  after={'after' in change ? change.after : undefined}
-                  attribute={attribute}
-                />
-              )}
-              {location && (
-                <Locate
-                  chat={chat}
-                  event={rehearsal}
-                  ref={change.ref}
-                  location={location}
-                  field="rehearsal"
-                />
-              )}
-            </div>
-          );
-        })}
-        {!!ruleChanges.length && (
-          <Disclosure label={`规则求值变化（${ruleChanges.length} 项）`}>
-            <ul className="flex flex-col gap-1 pl-3">
-              {ruleChanges.map((change, index) => (
-                <li key={index}>
+      {(!saved || hasDetails) && (
+        <Disclosure label={whatIf ? '查看推演' : '查看回放'}>
+          {!saved && (
+            <p className="text-muted-foreground">
+              依据版本 v{rehearsal.base.revision}
+            </p>
+          )}
+          {otherGaps.map(({ message }, index) => (
+            <p key={index}>{message}</p>
+          ))}
+          {differences.map((change, index) => {
+            const location =
+              change.ref.kind === 'step'
+                ? rehearsal.stepLocations?.[change.ref.id]
+                : undefined;
+            const attribute =
+              canLocate && location
+                ? scope.sourceAttribute(location, change.field)
+                : undefined;
+            return (
+              <div
+                key={index}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums"
+              >
+                {location?.kind === 'step' && <span>{location.stepRef}</span>}
+                {change.field === 'evidence' ? (
+                  '移除输入凭证'
+                ) : (
                   <ChangeValue
-                    label={fieldLabel(change.field.slice(6))}
+                    label={`${change.field.startsWith('input.') ? '输入 · ' : ''}${attribute?.label ?? fieldLabel(change.field)}`}
                     before={'before' in change ? change.before : undefined}
                     after={'after' in change ? change.after : undefined}
+                    attribute={attribute}
                   />
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
-        )}
-      </Disclosure>
+                )}
+                {canLocate && location && (
+                  <Locate
+                    chat={chat}
+                    event={rehearsal}
+                    ref={change.ref}
+                    location={location}
+                    field="rehearsal"
+                  />
+                )}
+              </div>
+            );
+          })}
+          {!!ruleChanges.length && (
+            <Disclosure label={`规则求值变化（${ruleChanges.length} 项）`}>
+              <ul className="flex flex-col gap-1 pl-3">
+                {ruleChanges.map((change, index) => (
+                  <li key={index}>
+                    <ChangeValue
+                      label={fieldLabel(change.field.slice(6))}
+                      before={'before' in change ? change.before : undefined}
+                      after={'after' in change ? change.after : undefined}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          )}
+        </Disclosure>
+      )}
     </section>
   );
 }
@@ -906,9 +911,10 @@ function Saved({
   const { scope, begin, unavailable } = chat;
   const { base, checkpoint } = commit;
   const stale = base.revision !== scope.revision;
+  const canLocate = !stale && commit.taskId === chat.task?.id;
   const stepLocations = commit.steps;
-  const locatable = [...(stepLocations ?? [])];
-  if (commit.locations) {
+  const locatable = canLocate && stepLocations ? [...stepLocations] : [];
+  if (canLocate && commit.locations) {
     const stepIds = new Set(stepLocations?.map(({ ref }) => ref.id));
     for (const ref of commit.changes) {
       const location = commit.locations[ref.id];
@@ -917,7 +923,10 @@ function Saved({
   }
   const [primaryLocation, ...remainingLocations] = locatable;
   const firstTitle =
-    primaryLocation?.location.title ?? preview?.impact[0]?.summary;
+    primaryLocation?.location.title ??
+    stepLocations?.[0]?.location.title ??
+    (commit.changes[0] && commit.locations?.[commit.changes[0].id]?.title) ??
+    preview?.impact[0]?.summary;
   const undoable = canUndo && !stale && checkpoint.kind === 'checkpoint';
   const failedCheck = commit.checks.some(
     ({ passed, code }) => !passed && code !== 'rehearsal.replay',
@@ -1012,9 +1021,7 @@ function Saved({
           }
           className="text-xs text-warning"
         >
-          {verificationUnavailable
-            ? '已保存，验证未完成。请展开查看检查结果。'
-            : '已保存，但保存后检查未通过。请展开查看检查结果。'}
+          {verificationUnavailable ? '验证未完成。' : '保存后检查未通过。'}
         </p>
       )}
       <Disclosure label={preview ? '查看差异' : '查看已保存变更'}>
@@ -1047,7 +1054,7 @@ function Saved({
             <StoryChecks runs={preview.rehearsals} phase="预检" />
             <PreviewDetails preview={preview} stepAttribute={stepAttribute} />
           </>
-        ) : (
+        ) : commit.changes.length ? (
           <ul className="flex flex-col gap-1 pl-3" aria-label="变更对象">
             {commit.changes.map((ref) => (
               <li key={`${ref.kind}:${ref.id}`}>
@@ -1057,7 +1064,7 @@ function Saved({
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
         {!!commit.checks.length && (
           <ul className="flex flex-col gap-1 pl-3" aria-label="保存后检查">
             {commit.checks.map(({ code, passed, message }, index) => (
@@ -1124,6 +1131,11 @@ export function ModelingEvidence({
         />
       );
     case 'replay':
+      if (
+        receipt.rehearsal.mode === 'what_if' &&
+        receipt.rehearsal.base.revision !== chat.scope.revision
+      )
+        return null;
       return (
         <div className="rounded-lg border border-border px-3 py-2">
           <Rehearsal chat={chat} rehearsal={receipt.rehearsal} />

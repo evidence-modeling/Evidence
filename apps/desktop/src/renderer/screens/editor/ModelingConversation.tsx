@@ -13,7 +13,7 @@ type Turn = NonNullable<ModelingConversationState['active']>;
 
 const staleVersion = '模型版本已变化，之前的检查和批准请求已失效。';
 const recheckRequest = '请核对当前选区和原请求，确认后再发送。';
-const expiredApproval = '这次批准请求已过期，不能再批准。';
+const expiredApproval = '批准请求已过期。';
 const unknownResult = '还不确定有没有保存。请先查证，不要重复提交。';
 const workspaceUnavailable = '暂时无法核实工作区状态';
 const resultByCode: Record<string, string> = {
@@ -138,12 +138,10 @@ function FactQuestions({
   return (
     <>
       {emlDraft && (
-        <>
-          <h3 className="font-semibold">工作稿需要补充事实</h3>
-          <p>请补齐工作稿中的业务依据，再重新预检。</p>
-        </>
+        <p className="font-semibold">请补齐工作稿中的业务依据，再重新预检。</p>
       )}
       {questions.length === 0 ? (
+        !emlDraft &&
         !pending.length &&
         !answer &&
         !candidates.length && <p>{resultByReason.facts}</p>
@@ -183,7 +181,7 @@ function FactQuestions({
           </div>
           {candidates.length > 0 ? (
             <p className="text-xs text-muted-foreground">
-              选好后可以改，点「发送」才会发出。
+              选项只填入草稿，不会自动发送。
             </p>
           ) : null}
         </>
@@ -303,8 +301,6 @@ function BlockedNotice({
     latest && !unknown && blocked === turn.blocked ? chat.recovery : undefined;
   let notice = resultByReason[reason];
   if (operationRef) notice = unknownResult;
-  else if (proposal && latest && chat.deciding)
-    notice = '正在确认本次决定的结果。';
   else if (proposal && latest && chat.proposalStale) notice = staleVersion;
   else if (proposal && latest && chat.proposalExpired) notice = expiredApproval;
   else if (code && Object.hasOwn(resultByCode, code))
@@ -315,77 +311,78 @@ function BlockedNotice({
         ? 'EML 工作稿预检未通过。'
         : 'EML 工作稿未通过检查。';
 
+  const proposalDetails = proposal?.facts ? (
+    <ul className="list-disc pl-5">
+      {proposal.facts.map((fact, index) => (
+        <li key={index}>{fact}</li>
+      ))}
+    </ul>
+  ) : proposal && (proposal.diff.length || proposal.impact.length) ? (
+    <Changes
+      diff={proposal.diff}
+      impact={proposal.impact}
+      stepAttribute={
+        proposal.base.revision === chat.scope.revision
+          ? chat.scope.stepAttribute
+          : undefined
+      }
+    />
+  ) : null;
+  const pastRequest = proposal?.facts ? '曾请求确认经办人' : '曾请求批准';
   return (
     <section
       aria-label={liveProposal || currentFacts ? '待处理' : '任务结果'}
       className={cn(
-        'space-y-2 rounded-lg border p-3',
+        'space-y-2 rounded-lg border p-3 empty:hidden',
         liveProposal
           ? 'border-warning-border bg-warning-subtle'
           : 'border-border',
       )}
     >
-      {proposal && (liveProposal || !latest) ? (
+      {proposal && liveProposal ? (
         <>
           <h3 className="flex items-center gap-2 font-semibold">
             <ShieldCheck aria-hidden className="size-4 shrink-0 text-warning" />
-            {liveProposal
-              ? proposal.facts
-                ? '确认经办人'
-                : '待批准 · 尚未保存'
-              : proposal.facts
-                ? '曾请求确认经办人'
-                : '曾请求批准'}
+            {proposal.facts ? '确认经办人' : '待批准 · 尚未保存'}
           </h3>
-          {proposal.facts ? (
-            <>
-              <p>这里只确认谁有权经办。保存还要另行批准。</p>
-              <ul className="list-disc pl-5">
-                {proposal.facts.map((fact, index) => (
-                  <li key={index}>{fact}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <Changes
-              diff={proposal.diff}
-              impact={proposal.impact}
-              stepAttribute={
-                proposal.base.revision === chat.scope.revision
-                  ? chat.scope.stepAttribute
-                  : undefined
-              }
-            />
-          )}
-          {liveProposal && (
-            <>
-              {!chat.approvalScopeCurrent ? (
-                <p>
-                  {editableDraft
-                    ? '工作稿的范围已变化。请拒绝本次修改，再重新预检。'
-                    : '范围或权限已变化，请拒绝这项修改后重新发起请求。'}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!chat.scope.connected || chat.busy || chat.deciding}
-                  onClick={() => void chat.decide(false)}
-                >
-                  {proposal.facts ? '否认授权并放弃修改' : '拒绝本次修改'}
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!chat.approvalCurrent}
-                  onClick={() => void chat.decide(true)}
-                >
-                  {proposal.facts ? '确认经办授权事实' : '批准本次修改'}
-                </Button>
-              </div>
-            </>
-          )}
+          {proposal.facts && <p>这里只确认谁有权经办。保存还要另行批准。</p>}
+          {proposalDetails}
+          {chat.deciding ? (
+            <p role="status">正在确认本次决定的结果。</p>
+          ) : !chat.approvalScopeCurrent ? (
+            <p>
+              {editableDraft
+                ? '工作稿的范围已变化。请拒绝本次修改，再重新预检。'
+                : '范围或权限已变化，请拒绝这项修改后重新发起请求。'}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!chat.scope.connected || chat.busy || chat.deciding}
+              onClick={() => void chat.decide(false)}
+            >
+              {proposal.facts ? '否认授权并放弃修改' : '拒绝本次修改'}
+            </Button>
+            <Button
+              size="sm"
+              disabled={!chat.approvalCurrent}
+              onClick={() => void chat.decide(true)}
+            >
+              {proposal.facts ? '确认经办授权事实' : '批准本次修改'}
+            </Button>
+          </div>
         </>
+      ) : proposal && !latest ? (
+        proposalDetails ? (
+          <details className="text-xs">
+            <summary className="min-h-6 cursor-pointer">{pastRequest}</summary>
+            {proposalDetails}
+          </details>
+        ) : (
+          <p className="text-xs text-muted-foreground">{pastRequest}</p>
+        )
       ) : workspaceUnknown ? (
         <>
           <h3 className="font-semibold">{workspaceUnavailable}</h3>
@@ -460,12 +457,12 @@ export function TaskStartFailure({
         </h3>
         <p className="text-muted-foreground">
           {restore
-            ? '请求未启动。取回后可修改并重新发送。'
+            ? '取回后可修改并重新发送。'
             : rejected
-              ? '请求未启动。请核对选区和模型版本。'
+              ? '请核对选区和模型版本。'
               : failure.mayWrite
                 ? '可能已写入模型。请先核对任务和模型，不要直接重发。'
-                : '尚未收到任务结果。请先核对任务记录。'}
+                : '请先核对任务记录。'}
         </p>
       </div>
       {restore && (
@@ -481,8 +478,8 @@ export function TaskStartFailure({
           {!rejected && failure.mayWrite && (
             <p>没有可查证的操作号。请重新打开项目，核对当前版本和原修改。</p>
           )}
-          <p>任务：{chat.task?.id}</p>
-          <p>请求：{chat.latest}</p>
+          {chat.task && <p>任务：{chat.task.id}</p>}
+          {chat.latest && <p>请求：{chat.latest}</p>}
           <pre className="whitespace-pre-wrap">{failure.detail}</pre>
         </div>
       </details>
@@ -522,7 +519,7 @@ export function BusinessEditSuggestion({
       </Button>
       {reviewed && (
         <div id={id} className="mt-2 space-y-2 text-xs">
-          <p className="text-muted-foreground">请核对原话和范围。</p>
+          <p className="text-muted-foreground">确认后，AI 可按原话修改故事。</p>
           <blockquote className="whitespace-pre-wrap wrap-anywhere border-s-2 border-border ps-2">
             {edit.text}
           </blockquote>
@@ -605,7 +602,10 @@ export function modelingRenderers(
         }
         case 'progress':
           return presentation.stage ? (
-            <p className="my-1 flex items-start gap-2 text-sm text-primary">
+            <p
+              role="status"
+              className="my-1 flex items-start gap-2 text-sm text-primary"
+            >
               <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" />
               {presentation.stage}
             </p>
@@ -628,7 +628,7 @@ export function modelingRenderers(
           return receipt?.kind === name ? (
             <div
               key={receipt.sequence}
-              className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere]"
+              className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere] empty:hidden"
             >
               <ModelingEvidence
                 chat={chat}
@@ -644,7 +644,7 @@ export function modelingRenderers(
         case 'recovery': {
           const blocked = turn.blockers[index];
           return (
-            <div className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere]">
+            <div className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere] empty:hidden">
               {blocked ? (
                 <BlockedNotice
                   engineering={engineering}
@@ -726,14 +726,9 @@ export function modelingRenderers(
                 继续编辑工作稿
               </Button>
               {chat.emlPrechecked && !!turn.preview?.diff.length && (
-                <>
-                  <Button size="xs" onClick={chat.submitPrecheckedEml}>
-                    提交变更
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    提交后才会写入模型。
-                  </p>
-                </>
+                <Button size="xs" onClick={chat.submitPrecheckedEml}>
+                  提交变更
+                </Button>
               )}
             </div>
           ) : null;

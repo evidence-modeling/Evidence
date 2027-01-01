@@ -220,12 +220,7 @@ describe('modeling conversation', () => {
       expect(
         region.getByRole('radio', { name: '仅讨论', checked: true }),
       ).toBeVisible();
-      fireEvent.keyDown(region.getByRole('button', { name: '工具' }), {
-        key: 'Enter',
-      });
-      const eml = await screen.findByRole('menuitem', { name: 'EML 工作稿' });
-      expect(eml).toHaveAttribute('aria-disabled', 'true');
-      fireEvent.keyDown(eml, { key: 'Escape' });
+      expect(region.queryByRole('button', { name: '工具' })).toBeNull();
       if (permission === 'W')
         fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
       fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {

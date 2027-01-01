@@ -242,7 +242,7 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   expect(latest.getByText('模型回放 · 验证未完成 · 3/4 步')).toBeVisible();
   expect(
     latest.getByText(
-      '回放包含模拟样例，不能据此确认实际业务记录。仅核对模型，不是 HTTP 验收。',
+      '含模拟样例，不能据此确认实际业务记录。回放不是 HTTP 验收。',
     ),
   ).toBeVisible();
   expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
@@ -266,7 +266,8 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   expect(
     older.queryByRole('button', { name: '撤销本次修改' }),
   ).not.toBeInTheDocument();
-  expect(older.getByRole('button', { name: '定位付款确认' })).toBeDisabled();
+  expect(older.queryByRole('button', { name: /^定位/ })).toBeNull();
+  expect(older.queryByText('查看回放')).toBeNull();
   fireEvent.click(latest.getByRole('button', { name: '定位第 3 步' }));
   fireEvent.click(latest.getByRole('button', { name: '定位第 4 步' }));
   expect(locate).toHaveBeenNthCalledWith(1, current, payment, 'change');
@@ -501,7 +502,7 @@ it('keeps a simulated what-if separate from model replay and from saving', () =>
     result.getByText('假设推演 · 不写回模型 · 缺少演练所需的凭证 · 1/2 步'),
   ).toBeVisible();
   expect(
-    result.getByText('推演包含模拟样例，不能据此确认实际业务记录。'),
+    result.getByText('含模拟样例，不能据此确认实际业务记录。'),
   ).toBeVisible();
   expect(result.queryByText(/模型回放|HTTP 验收/u)).not.toBeInTheDocument();
   expect(screen.queryByText(/已保存版本/u)).not.toBeInTheDocument();
@@ -618,13 +619,13 @@ it('shows archived source evidence read-only even at the current revision', () =
   const sources = within(receipt.getByRole('region', { name: '来源' }));
   fireEvent.click(sources.getByRole('button', { name: '全部来源（1）' }));
   expect(sources.getByText('199 元')).toBeVisible();
-  expect(
-    sources.getByRole('button', { name: '付款凭证 · 实收金额' }),
-  ).toBeDisabled();
+  expect(sources.getByText('付款凭证 · 实收金额')).toBeVisible();
+  expect(sources.queryByRole('button', { name: /实收金额/ })).toBeNull();
+  expect(sources.queryByRole('checkbox')).toBeNull();
   expect(
     sources.queryByRole('button', { name: /相关原件/ }),
   ).not.toBeInTheDocument();
-  expect(receipt.getByRole('button', { name: '定位付款确认' })).toBeDisabled();
+  expect(receipt.queryByRole('button', { name: /^定位/ })).toBeNull();
   expect(
     receipt.queryByRole('button', { name: '撤销本次修改' }),
   ).not.toBeInTheDocument();
@@ -876,7 +877,8 @@ it('retains official citation order and numbers when expanding and filtering sou
   ).not.toBeInTheDocument();
   fireEvent.click(sources.getByRole('button', { name: '全部来源（4）' }));
   expect(sources.getByRole('button', { name: '凭证 · 方式' })).toBeVisible();
-  expect(sources.getByRole('button', { name: '凭证 · 旧金额' })).toBeDisabled();
+  expect(sources.getByText('凭证 · 旧金额')).toBeVisible();
+  expect(sources.queryByRole('button', { name: /旧金额/ })).toBeNull();
   expect(sources.getByText('旧金额 · 来源已过期')).toBeVisible();
   fireEvent.click(
     sources.getByRole('checkbox', { name: '只看可定位来源（2/4 项）' }),

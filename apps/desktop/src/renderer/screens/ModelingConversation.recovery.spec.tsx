@@ -55,11 +55,13 @@ it('keeps story actions out of chat and requires edit permission for EML', async
   );
   expect(composer.queryByRole('button', { name: '工具' })).toBeNull();
   await showEngineering();
+  expect(composer.queryByRole('button', { name: '工具' })).toBeNull();
+  fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
   fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
     key: 'Enter',
   });
   const eml = await screen.findByRole('menuitem', { name: 'EML 工作稿' });
-  expect(eml).toHaveAttribute('aria-disabled', 'true');
+  expect(eml).not.toHaveAttribute('aria-disabled', 'true');
   expect(screen.queryAllByRole('menuitem', { name: /回放|推演/u })).toEqual([]);
   fireEvent.keyDown(eml, { key: 'Escape' });
   expect(modeling.starts).toHaveLength(0);
@@ -609,9 +611,8 @@ Assign(editor,writer)`;
             await task.run(start.turnId, start.action);
           },
         });
-        expect(await composer.findByText('工作稿需要补充事实')).toBeVisible();
         expect(
-          composer.getByText('请补齐工作稿中的业务依据，再重新预检。'),
+          await composer.findByText('请补齐工作稿中的业务依据，再重新预检。'),
         ).toBeVisible();
         expect(
           composer.queryByRole('button', { name: '自己填写' }),

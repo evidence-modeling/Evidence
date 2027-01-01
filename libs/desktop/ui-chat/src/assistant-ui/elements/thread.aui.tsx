@@ -187,7 +187,7 @@ const reasoningDuration = (timing: ThreadGroupPart['timing']) =>
 
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
-  Welcome?: ComponentType | undefined;
+  Welcome?: ComponentType | null | undefined;
   ToolCard?: ToolCallMessagePartComponent | undefined;
   renderActivityGroup?: (messageId: string, children: ReactNode) => ReactNode;
   renderToolPart?: (messageId: string, part: ThreadToolPart) => ReactNode;
@@ -337,11 +337,13 @@ export const Thread: FC<{
           className="relative flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
         >
           <div className="mx-auto flex w-full max-w-[44rem] flex-1 flex-col px-4 pt-3">
-            <AuiIf condition={isNewChatView}>
-              <div className="flex flex-1 flex-col justify-center">
-                <Welcome />
-              </div>
-            </AuiIf>
+            {Welcome && (
+              <AuiIf condition={isNewChatView}>
+                <div className="flex flex-1 flex-col justify-center">
+                  <Welcome />
+                </div>
+              </AuiIf>
+            )}
             <AuiIf condition={isHistoryLoadingView}>
               <ThreadHistorySkeleton />
             </AuiIf>
@@ -712,7 +714,7 @@ const MessageError: FC<{ canReload: boolean }> = ({ canReload }) => {
       <ErrorPrimitive.Root className="aui-message-error-root group/error border-destructive-border bg-destructive-subtle text-destructive data-[run-state=in-progress]:border-border data-[run-state=in-progress]:bg-muted/40 data-[run-state=in-progress]:text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-3 text-sm data-[run-state=stale]:border-warning-border data-[run-state=stale]:bg-warning-subtle data-[run-state=stale]:text-warning">
         <TriangleAlertIcon className="hidden size-4 shrink-0 group-data-[run-state=stale]/error:block" />
         <Loader2Icon className="hidden size-4 shrink-0 motion-safe:animate-spin group-data-[run-state=in-progress]/error:block" />
-        <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2 min-w-0 flex-1" />
+        <ErrorPrimitive.Message className="aui-message-error-message min-w-0 flex-1 wrap-anywhere" />
         {canReload && (
           <>
             <ActionBarPrimitive.Resume asChild>
@@ -869,7 +871,7 @@ const AssistantMessage: FC = () => {
       {(canShowAssistantActions?.(messageId) ?? true) && (
         <div
           data-slot="aui_assistant-message-footer"
-          className="ms-2 flex min-h-6 items-center pt-1.5"
+          className="ms-2 flex min-h-6 items-center pt-1.5 empty:hidden"
         >
           <BranchPicker />
           <AssistantActionBar />

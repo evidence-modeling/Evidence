@@ -11,11 +11,9 @@ import type { ModelingConversationState } from './useModelingConversation';
 
 export function ModelingTools({
   unavailable,
-  mode,
   openEml,
 }: {
   unavailable: boolean;
-  mode: ModelingConversationState['mode'];
   openEml: () => void;
 }) {
   return (
@@ -31,15 +29,10 @@ export function ModelingTools({
           工具
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="w-60">
-        <DropdownMenuItem disabled={mode !== 'W'} onSelect={openEml}>
+      <DropdownMenuContent align="start" side="top">
+        <DropdownMenuItem onSelect={openEml}>
           <CodeXml aria-hidden />
           EML 工作稿
-          {mode !== 'W' && (
-            <span aria-hidden className="ml-auto text-xs">
-              需编辑模型
-            </span>
-          )}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -93,16 +86,13 @@ export function EmlEditor({
         onChange={(e) => setProgram(e.target.value)}
         className="min-h-16 w-full flex-1 resize-none rounded-lg border border-border bg-background p-2 font-mono text-xs"
       />
-      {restored && (
+      {(restored || chat.emlNeedsFacts) && (
         <p role="status" className="text-xs text-muted-foreground">
-          {chat.scope.selection?.stepRef
-            ? '已恢复这一步的工作稿。请重新预检。'
-            : '已恢复未提交的工作稿。请重新预检。'}
-        </p>
-      )}
-      {chat.emlNeedsFacts && (
-        <p className="text-xs text-muted-foreground">
-          请补齐工作稿中的业务依据，再重新预检。
+          {restored &&
+            (chat.scope.selection?.stepRef
+              ? '已恢复这一步的工作稿。'
+              : '已恢复未提交的工作稿。')}
+          {chat.emlNeedsFacts ? '请补齐业务依据后重新预检。' : '请重新预检。'}
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">

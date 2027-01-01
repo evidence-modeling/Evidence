@@ -31,7 +31,7 @@ function formatToolData(value: unknown) {
       return value;
     }
   }
-  return value === undefined ? '—' : JSON.stringify(value, null, 2);
+  return JSON.stringify(value, null, 2);
 }
 
 function ToolEngineeringDetails({
@@ -40,32 +40,25 @@ function ToolEngineeringDetails({
   result,
 }: EngineeringDetails) {
   return (
-    <CollapsibleRoot className="border-t border-border pt-1.5 text-muted-foreground">
-      <CollapsibleTrigger className="group flex items-center gap-1 rounded-sm text-start hover:text-foreground focus-visible:outline-ring">
-        <ChevronDownIcon
-          aria-hidden
-          className="size-3 -rotate-90 motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter) group-aria-expanded:rotate-0"
-        />
-        调用明细
-      </CollapsibleTrigger>
-      <CollapsibleDisclosure unmount>
-        <div className="space-y-2 pt-2">
-          <code className="break-all">{toolName}</code>
-          <div>
-            <p>入参</p>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere">
-              {formatToolData(args)}
-            </pre>
-          </div>
-          <div>
-            <p>出参</p>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere">
-              {formatToolData(result)}
-            </pre>
-          </div>
+    <div className="flex flex-col gap-2">
+      <code className="break-all">{toolName}</code>
+      {args !== undefined && (
+        <div>
+          <p>入参</p>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere">
+            {formatToolData(args)}
+          </pre>
         </div>
-      </CollapsibleDisclosure>
-    </CollapsibleRoot>
+      )}
+      {result !== undefined && (
+        <div>
+          <p>出参</p>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere">
+            {formatToolData(result)}
+          </pre>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -80,6 +73,9 @@ export function ToolCardShell({
   children?: ReactNode;
   engineeringDetails?: EngineeringDetails;
 }) {
+  const details = engineeringDetails && (
+    <ToolEngineeringDetails {...engineeringDetails} />
+  );
   const header = (
     <>
       <span
@@ -114,11 +110,24 @@ export function ToolCardShell({
               className="size-3 shrink-0 -rotate-90 text-muted-foreground motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter) group-aria-expanded:rotate-0"
             />
           </CollapsibleTrigger>
-          <CollapsibleDisclosure>
+          <CollapsibleDisclosure unmount={!children}>
             <div className="flex flex-col gap-1.5 border-t border-border bg-surface px-3 py-2 text-xs text-secondary-foreground">
               {children}
-              {engineeringDetails && (
-                <ToolEngineeringDetails {...engineeringDetails} />
+              {details && children ? (
+                <CollapsibleRoot className="border-t border-border pt-1.5 text-muted-foreground">
+                  <CollapsibleTrigger className="group flex items-center gap-1 rounded-sm text-start hover:text-foreground focus-visible:outline-ring">
+                    <ChevronDownIcon
+                      aria-hidden
+                      className="size-3 -rotate-90 motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter) group-aria-expanded:rotate-0"
+                    />
+                    调用明细
+                  </CollapsibleTrigger>
+                  <CollapsibleDisclosure unmount>
+                    {details}
+                  </CollapsibleDisclosure>
+                </CollapsibleRoot>
+              ) : (
+                details
               )}
             </div>
           </CollapsibleDisclosure>

@@ -292,6 +292,21 @@ describe('Thread', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('reveals a zero result without empty arguments or a second disclosure', () => {
+    render(
+      <ToolCardShell
+        title="订单查询"
+        status="ok"
+        engineeringDetails={{ toolName: 'lookup', args: undefined, result: 0 }}
+      />,
+    );
+    expect(screen.queryByText('lookup')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '订单查询' }));
+    expect(screen.getByText('lookup')).toBeVisible();
+    expect(screen.getByText('0')).toBeVisible();
+    expect(screen.queryByText('入参')).toBeNull();
+  });
+
   it('exposes labeled controls and custom actions on their assistant reply', () => {
     const action = vi.fn();
     render(

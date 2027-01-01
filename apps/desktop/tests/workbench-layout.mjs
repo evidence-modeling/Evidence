@@ -1546,13 +1546,10 @@ export async function checkQuestions(editor, context, temp, requests) {
   await snapshot(page, 'chat-what-if');
 
   await enterEngineering(page);
-  await composer.getByRole('button', { name: '工具', exact: true }).click();
-  assert(
-    await page
-      .getByRole('menuitem', { name: 'EML 工作稿', exact: true })
-      .isDisabled(),
+  assert.equal(
+    await composer.getByRole('button', { name: '工具', exact: true }).count(),
+    0,
   );
-  await page.keyboard.press('Escape');
   await verifyStory(page, 7);
   await review
     .getByRole('button', { name: '还有其他情况', exact: true })
