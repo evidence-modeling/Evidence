@@ -1059,7 +1059,7 @@ describe('StoryDrawer', () => {
     });
     await act(async () => nextStep());
     await act(async () => showWhatIf());
-    expect(screen.getByText(/可以直接描述一种业务意外/)).toBeVisible();
+    expect(screen.getByText(/缺少可判定的异常条件/)).toBeVisible();
     fireEvent.click(
       screen.getByRole('button', { name: '和 AI 一起续写异常分支' }),
     );
@@ -1083,9 +1083,7 @@ describe('StoryDrawer', () => {
     expect(drawer.queryByText(/配置.*模型/)).toBeNull();
     await act(async () => nextStep());
     await act(async () => showWhatIf());
-    expect(
-      drawer.getByText(/配置 AI后，即可和 AI 一起续写异常分支/),
-    ).toBeVisible();
+    expect(drawer.getByText(/续写异常分支.*配置 AI/)).toBeVisible();
     expect(
       drawer.queryByRole('button', { name: '和 AI 一起续写异常分支' }),
     ).toBeNull();

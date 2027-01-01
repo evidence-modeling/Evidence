@@ -155,9 +155,7 @@ export function SaveBusinessCounterexample({
           <div className="grid gap-2 rounded-control bg-background p-2 @sm/trial:grid-cols-2">
             <div className="wrap-anywhere">
               <p className="font-medium">来源 · What-If 推演</p>
-              <p>
-                {flowTitle} · {label}
-              </p>
+              <p>{flowTitle}</p>
               {trigger && (
                 <p className="text-muted-foreground">
                   {entityLabel} · {trigger.triggerSummary}
@@ -225,7 +223,7 @@ export function SaveBusinessCounterexample({
           </div>
           {save.isError ? (
             <TrialError title="保存失败" action="重试保存" onRetry="submit">
-              已保留填写内容。{storyReadError(save.error)}
+              {storyReadError(save.error)}
             </TrialError>
           ) : (
             <Button

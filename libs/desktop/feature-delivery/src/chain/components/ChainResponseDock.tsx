@@ -373,10 +373,6 @@ export function ChainResponseDock({
               查看契约示例 <ArrowRight aria-hidden="true" />
             </Button>
           </div>
-        ) : !busy ? (
-          <p className="py-4 text-center text-muted-foreground">
-            运行后可查看响应。
-          </p>
         ) : null}
       </TabsContent>
       {hasDiagnostics && (

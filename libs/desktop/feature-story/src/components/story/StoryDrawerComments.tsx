@@ -126,7 +126,7 @@ export function StoryDrawerCommentEditor({
       </form>
       {commentError && (
         <p role="alert" className="text-destructive">
-          本轮修订未完成，可重试。已收集的意见仍保留。
+          本轮修订未完成，可重试。
         </p>
       )}
     </footer>

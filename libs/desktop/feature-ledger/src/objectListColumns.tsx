@@ -113,14 +113,7 @@ export const objectListColumns = [
     cell: ({ getValue }) => {
       const gate = getValue();
       return (
-        <Badge
-          variant={gateVariants[gate]}
-          title={
-            gate === 'clear' ? '本次检查通过，适用于此业务对象。' : undefined
-          }
-        >
-          {LEDGER_GATE_LABELS[gate]}
-        </Badge>
+        <Badge variant={gateVariants[gate]}>{LEDGER_GATE_LABELS[gate]}</Badge>
       );
     },
   }),

@@ -287,15 +287,11 @@ export function WhatIfSection({
             <h4 className="text-control-md font-semibold text-foreground">
               选择异常假设
             </h4>
-            {selectedTrigger ? (
+            {selectedTrigger && (
               <Button type="button" variant="ghost" size="xs" onClick={onReset}>
                 <RotateCcw aria-hidden="true" className="size-3.5" />
                 恢复正常流
               </Button>
-            ) : (
-              <span className="text-control-xs text-muted-foreground">
-                选择后查看对后续步骤的影响
-              </span>
             )}
           </div>
           <div className="flex flex-col gap-2">
@@ -432,9 +428,6 @@ export function WhatIfSection({
               {openEnded && (
                 <p className="text-muted-foreground">主动撤单等其他意外？</p>
               )}
-              {capability.status === 'story_only' && (
-                <p>可以直接描述一种业务意外，让 AI 一起续写异常分支。</p>
-              )}
               <Button
                 type="button"
                 size="xs"
@@ -450,9 +443,7 @@ export function WhatIfSection({
             </>
           ) : (
             <>
-              <p className="text-muted-foreground">
-                配置 AI后，即可和 AI 一起续写异常分支。
-              </p>
+              <p className="text-muted-foreground">续写异常分支需先配置 AI。</p>
               {onConfigureAi && (
                 <Button type="button" size="xs" onClick={onConfigureAi}>
                   配置 AI
