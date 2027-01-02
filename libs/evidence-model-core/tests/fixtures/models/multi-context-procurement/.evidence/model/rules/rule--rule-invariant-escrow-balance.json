@@ -3,7 +3,7 @@
   "id": "rule-invariant-escrow-balance",
   "kind": "invariant",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "2944bc31-69c7-5e85-bad5-f7a00bdf3ba9"
   },
   "label": "约定托管金额必须为正",

@@ -93,13 +93,14 @@ const gateVariants = {
   unchecked: 'outline',
 } as const satisfies Record<LedgerGate, string>;
 
-const triggerLabels = {
-  before_write: '领域写入前',
-  on_write: '领域写入后',
-  before_emit: '凭证发出前',
-  on_emit: '凭证发出时',
-  on_deadline: '履约超时触发',
-} satisfies Record<RuleTrigger['event'], string>;
+function triggerLabel(trigger: RuleTrigger, projection: GlossaryProjection) {
+  if (trigger.event === 'on_deadline') return '履约超时触发';
+  const subject = projection.byKey.get(termKey(objectRef(trigger.subjectRef)));
+  const before = trigger.event === 'before_write';
+  if (subject?.kind === 'object' && subject.entity.category === 'evidence')
+    return before ? '凭证创建前' : '凭证创建时';
+  return before ? '领域写入前' : '领域写入后';
+}
 
 interface ReadingProps {
   projection: GlossaryProjection;
@@ -371,7 +372,7 @@ function RuleReading({
       {trigger ? (
         <ReaderSection title="触发条件">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span>{triggerLabels[trigger.event]}</span>
+            <span>{triggerLabel(trigger, projection)}</span>
             <TermLink
               projection={projection}
               term={objectRef(trigger.subjectRef)}

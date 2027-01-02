@@ -1,6 +1,7 @@
 import { analyzeRule } from '@evidence/cel';
 import {
   applyStoryCatalog,
+  isEvidenceCreation,
   storyExecutionPlan,
   storyTarget,
   uniqueMatch,
@@ -189,7 +190,7 @@ export function storyCorrection(
         )
           continue;
         const clock =
-          op.step.operation === 'issue' &&
+          isEvidenceCreation(op.step) &&
           (field.timeRole === 'occurrence' || field.timeRole === 'start');
         targets.push({
           id: `field:${field.name}`,
@@ -338,7 +339,7 @@ export function storyCorrection(
               [target.field.name]: value,
             },
           });
-      } else if (op?.step.operation === 'issue')
+      } else if (op && isEvidenceCreation(op.step))
         Object.assign(step, { narration: text });
       else step.activity = text;
       applyStoryCatalog(

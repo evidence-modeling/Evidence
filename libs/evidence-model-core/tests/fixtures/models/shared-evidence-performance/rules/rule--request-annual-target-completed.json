@@ -3,7 +3,7 @@
   "id": "rule.request.annual-target-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "7436c7f9-10ab-550b-b95b-9d97717ab8bd",
     "requestRef": "843d459b-881c-55cf-9078-a96c455a4ffd"
   },

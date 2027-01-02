@@ -1,4 +1,4 @@
-import { type StoryStepAST } from './programs/issuance.js';
+import { type StoryStepAST } from './programs/evidence.js';
 import {
   equalJsonData,
   type Assumption,
@@ -10,7 +10,7 @@ import {
 import { createDomainGraph } from '../model/graph.js';
 import { projectRehearsalFacts } from '../trace/rehearsalFacts.js';
 import {
-  planIssueLineage,
+  planEvidenceLineage,
   simulationRefs,
   type ResolvedStoryLineage,
 } from '../trace/storyResolver.js';
@@ -79,7 +79,7 @@ export function indexStoryReview(
       const plan = planFor(storyId);
       lineages.set(
         storyId,
-        plan && !plan.diagnostics.length ? planIssueLineage(plan) : null,
+        plan && !plan.diagnostics.length ? planEvidenceLineage(plan) : null,
       );
     }
     return lineages.get(storyId);

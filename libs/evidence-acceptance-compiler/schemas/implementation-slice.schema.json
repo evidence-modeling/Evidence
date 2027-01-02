@@ -650,7 +650,7 @@
                     "evidence": {
                       "type": "object",
                       "properties": {
-                        "emittedAt": {
+                        "createdAt": {
                           "$ref": "#/$defs/__schema36"
                         },
                         "actingRoleRef": {
@@ -678,7 +678,7 @@
                         }
                       },
                       "required": [
-                        "emittedAt",
+                        "createdAt",
                         "parentRefs"
                       ],
                       "additionalProperties": false
@@ -1433,8 +1433,6 @@
                       "enum": [
                         "before_write",
                         "on_write",
-                        "before_emit",
-                        "on_emit",
                         "on_deadline"
                       ]
                     },
@@ -2318,7 +2316,7 @@
             "operation": {
               "type": "string",
               "enum": [
-                "issue",
+                "create",
                 "read",
                 "list"
               ]

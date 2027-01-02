@@ -247,7 +247,7 @@ export function createStoryFieldTrails(
       checksByConfirmation.set(step.entityId, checks);
       const playedRoles = graph.playedEvidenceRolesOf(step.entityId);
       for (const rule of rulesByTrigger?.get(step.entityId) ?? []) {
-        if (rule.kind !== 'completion' || rule.trigger.event !== 'on_emit')
+        if (rule.kind !== 'completion' || rule.trigger.event !== 'on_write')
           continue;
         const requestRef = rule.trigger.requestRef;
         const definition =

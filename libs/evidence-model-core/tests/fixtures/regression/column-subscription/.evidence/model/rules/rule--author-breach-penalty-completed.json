@@ -3,7 +3,7 @@
   "id": "rule.author-breach-penalty-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "86de5e6b-ae2b-5598-b526-6dd50f93f300",
     "requestRef": "43924237-1329-5945-b9ae-d69b9a04be81"
   },

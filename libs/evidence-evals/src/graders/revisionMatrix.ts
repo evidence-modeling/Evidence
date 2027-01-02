@@ -18,14 +18,12 @@ import { changedSecondCall, proposedPublicRead } from './referenceRevision.js';
 function shareRecalculates(document: DomainModelDocument, percent: number) {
   for (const { graph, main, values } of savedFlows(document)) {
     for (const [i, step] of main.steps.entries()) {
-      if (
-        graph.getEntity(step.workObjectRef)?.kind !== 'fulfillment_confirmation'
-      )
+      if (graph.getEntity(step.objectRef)?.kind !== 'fulfillment_confirmation')
         continue;
-      for (const input of graph.attributesOf(step.workObjectRef)) {
+      for (const input of graph.attributesOf(step.objectRef)) {
         if (minorUnits(input, step.values[input.name]) !== 10000) continue;
-        const { prefix, emit } = replayPrefix(graph, main, step);
-        emit(prefix, step, step.asOf, {
+        const { prefix, createEvidence } = replayPrefix(graph, main, step);
+        createEvidence(prefix, step, step.asOf, {
           ...step.values,
           [input.name]:
             input.valueType === 'money'
@@ -33,10 +31,10 @@ function shareRecalculates(document: DomainModelDocument, percent: number) {
               : 13000,
         });
         for (const result of main.steps.slice(i + 1)) {
-          const sample = emit(prefix, result);
+          const sample = createEvidence(prefix, result);
           if (
             graph
-              .attributesOf(result.workObjectRef)
+              .attributesOf(result.objectRef)
               .some(
                 (field) =>
                   field.derivedByRuleRef &&
@@ -67,7 +65,7 @@ function settlements(document: DomainModelDocument) {
         .filter(
           (s) =>
             graph
-              .attributesOf(s.workObjectRef)
+              .attributesOf(s.objectRef)
               .some((a) => a.derivedByRuleRef && a.valueType === 'money') &&
             s.basedOn.length,
         )
@@ -77,11 +75,11 @@ function settlements(document: DomainModelDocument) {
             .filter(
               (p) =>
                 linked(s, p) &&
-                graph.getEntity(p.workObjectRef)?.kind ===
+                graph.getEntity(p.objectRef)?.kind ===
                   'fulfillment_confirmation',
             )
             .map((p) => ({
-              entity: p.workObjectRef,
+              entity: p.objectRef,
               actor: p.actorRef,
               at: p.asOf,
               values: values(p),
@@ -210,11 +208,11 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
       const quote = (document: DomainModelDocument) =>
         savedFlows(document).flatMap(({ graph, ofKind, values }) =>
           ofKind('proposal')
-            .filter((s) => hasAmount(graph, s.workObjectRef, values(s), 8000))
+            .filter((s) => hasAmount(graph, s.objectRef, values(s), 8000))
             .flatMap((s) =>
               graph.partiesOfRole(s.actorRef).map((p) => ({
                 party: p.id,
-                items: graph.subjectMattersOf(s.workObjectRef).map((t) => t.id),
+                items: graph.subjectMattersOf(s.objectRef).map((t) => t.id),
               })),
             ),
         );

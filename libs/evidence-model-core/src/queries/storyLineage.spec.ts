@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { storyLineage } from '../index.js';
-import { type IssuanceProgram } from '../story/programs/issuance.js';
+import { type EvidenceStory } from '../story/programs/evidence.js';
 import type { StoryPrerequisite } from '@evidence/schema';
 
-const parent: IssuanceProgram = {
+const parent: EvidenceStory = {
   id: 'payment',
   kind: 'primary',
   title: '付款',
@@ -11,14 +11,14 @@ const parent: IssuanceProgram = {
   steps: ['request', 'confirm'].map((id, index) => ({
     id,
     sequence: index + 1,
-    workObjectRef: id,
+    objectRef: id,
     actorRef: 'buyer',
     activity: '提交',
     basedOn: [],
     values: {},
   })),
 };
-const branch: IssuanceProgram = {
+const branch: EvidenceStory = {
   ...parent,
   id: 'late',
   kind: 'breach_branch',

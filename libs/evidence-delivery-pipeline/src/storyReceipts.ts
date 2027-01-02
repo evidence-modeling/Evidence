@@ -7,6 +7,7 @@ import type {
 import {
   computeStepHash,
   digestOf,
+  isEvidenceCreation,
   nearestSourceFact,
   projectStoryFacts,
   resolveRuleBindings,
@@ -74,7 +75,7 @@ function observedFields(
         graph,
         rule,
         inputs,
-        fact.emittedAt,
+        fact.createdAt,
         'preview',
       );
       if (bindings)
@@ -117,17 +118,17 @@ export function collectStoryReceipts(
 } {
   const outputs = new Map<string, Output>();
   const fixtures: FlowFixtureTrace[] = [];
-  const issues = new Map<string, Omit<FlowStepTrace, 'sequence'>>();
+  const receipts = new Map<string, Omit<FlowStepTrace, 'sequence'>>();
   const missing = new Map<string, number>();
   const onStep: NonNullable<StoryRehearsalOptions['onStep']> = (
     { scene, step },
     result,
-    { issue, runtime, effects },
+    { lineage, runtime, effects },
   ) => {
     const ref = canonicalStepRef(scene.id, step.id);
     const row = rows.get(ref);
     if (!row) return;
-    const source = issue?.step;
+    const source = lineage?.step;
     if (
       !row.output ||
       !result ||
@@ -150,7 +151,7 @@ export function collectStoryReceipts(
       values: result.data ?? {},
       parents,
     };
-    if (step.operation !== 'issue') {
+    if (!isEvidenceCreation(step)) {
       if (entity.category !== 'participant') return;
       const parent = row.parentRef && outputs.get(row.parentRef);
       if (parent) parents.push(parent);
@@ -170,7 +171,7 @@ export function collectStoryReceipts(
     const fact = effects.dispatch?.ok
       ? effects.dispatch.instance
       : runtime.get(result.id);
-    if (!fact?.emittedAt || entity.category !== 'evidence') return;
+    if (!fact?.createdAt || entity.category !== 'evidence') return;
     const dependencies = new Set<Output>();
     for (const dependency of row.dependencies) {
       const prior = outputs.get(dependency);
@@ -190,7 +191,7 @@ export function collectStoryReceipts(
       actorRef: step.actorRef,
       targetActorRef: step.targetActorRef ?? source?.targetActorRef,
       activity: step.activity,
-      asOf: fact.emittedAt,
+      asOf: fact.createdAt,
       basedOn: parents.map((prior) => prior.stepRef),
       values: fact.values,
     };
@@ -201,7 +202,7 @@ export function collectStoryReceipts(
           field.source?.kind === 'reference' ||
           graph.derivationRule(entity.id, field.name),
       );
-    issues.set(ref, {
+    receipts.set(ref, {
       ...input,
       storyId: row.storyId,
       stepId: row.stepId,
@@ -229,14 +230,14 @@ export function collectStoryReceipts(
   };
   function project(run: StoryRehearsal) {
     const scenes = new Map<string, StoryScene>();
-    if (!issues.size) return scenes;
+    if (!receipts.size) return scenes;
     const statuses = new Map(
       readiness?.steps.map((s) => [s.stepKey, s.status]),
     );
     const steps: FlowStepTrace[] = [];
     for (const [index, result] of run.results.entries()) {
       const ref = canonicalStepRef(result.sceneId, result.stepId);
-      const observed = issues.get(ref);
+      const observed = receipts.get(ref);
       if (observed) {
         const status = plan.composite
           ? (statuses.get(rows.get(ref)!.instanceId) ?? statuses.get(ref))

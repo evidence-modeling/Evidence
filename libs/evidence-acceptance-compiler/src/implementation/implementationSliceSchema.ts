@@ -494,13 +494,13 @@ export function checkImplementationSlice(
       )
         throw new Error(`SLICE_LIFECYCLE: ${requestRef}/${ruleRef}`);
       const commands =
-        event !== 'on_emit'
+        event !== 'on_write'
           ? []
           : (commandRoutes.get(rule.trigger.subjectRef) ?? []);
       const bound = new Set(operationIds);
       if (
         bound.size !== operationIds.length ||
-        ((commandsByEntity || event !== 'on_emit') &&
+        ((commandsByEntity || event !== 'on_write') &&
           bound.size !== commands.length) ||
         commands.some(({ operationId }) => !bound.has(operationId)) ||
         (!commandsByEntity &&

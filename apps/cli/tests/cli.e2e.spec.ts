@@ -142,7 +142,7 @@ it('watches saved model and settings changes, preserving the last valid release 
         id: 'rule.signing-check',
         kind: 'precondition',
         contextRef: contract.contextRef,
-        trigger: { event: 'before_emit', subjectRef: contract.id },
+        trigger: { event: 'before_write', subjectRef: contract.id },
         label: 'Signing check',
         description: 'Check the agreement before signing',
         bindings: { agreement: { ref: contract.id } },

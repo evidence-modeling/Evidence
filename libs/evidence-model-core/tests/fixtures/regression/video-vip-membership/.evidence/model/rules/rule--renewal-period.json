@@ -3,7 +3,7 @@
   "id": "rule.renewal-period",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "1b65ef0a-0844-5c72-be84-93d554094d30"
   },
   "label": "从第二期起按同一协议已确认的续费期数顺序续订",

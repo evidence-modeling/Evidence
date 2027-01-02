@@ -385,7 +385,7 @@ export const StoryReviewStage = ({
                 (flow.composed || origin === 'local') &&
                 storyId === comment.storyId &&
                 stepId === comment.stepId &&
-                entityId === comment.workObjectRef,
+                entityId === comment.objectRef,
             )
           : [];
       const stepKey = items?.[index]?.stepKey;
@@ -431,7 +431,7 @@ export const StoryReviewStage = ({
           call.step.origin === scene.origin &&
           call.step.prerequisiteAlias === scene.prerequisiteAlias &&
           call.step.sequence === scene.stepIndex &&
-          call.step.workObjectRef === entityRef
+          call.step.objectRef === entityRef
             ? call
             : undefined;
         const binding = matched?.step.routeId

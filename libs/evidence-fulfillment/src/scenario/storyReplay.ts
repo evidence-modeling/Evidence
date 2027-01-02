@@ -145,14 +145,14 @@ export function createStoryReplay(
         const parentRefs = [
           ...new Set(dependencies.map(({ toStepRef }) => toStepRef)),
         ];
-        preceding.set(fixture.ref, fixture.workObjectRef);
+        preceding.set(fixture.ref, fixture.objectRef);
         parents.set(fixture.ref, parentRefs);
         const issues: StoryReferenceIssue[] = [];
         checkCaptures(dependencies, issues);
         if (issues.length)
           throw new Error(issues.map(({ message }) => message).join('；'));
         const fact = runtime.seedDomainFact({
-          entityRef: fixture.workObjectRef,
+          entityRef: fixture.objectRef,
           instanceId: storyStepInstanceId(fixture.ref, fixture.values),
           parentRefs: parentRefs.map(instanceOf),
           values: fixture.values,
@@ -165,7 +165,7 @@ export function createStoryReplay(
           ...new Set(dependencies.map(({ toStepRef }) => toStepRef)),
         ];
         const parentInstanceIds = parentRefs.map(instanceOf);
-        const modeledRoutes = commands.get(step.workObjectRef) ?? [];
+        const modeledRoutes = commands.get(step.objectRef) ?? [];
         const candidates = selectStepRoute(
           step,
           modeledRoutes,
@@ -182,17 +182,17 @@ export function createStoryReplay(
           instances,
         );
         checkCaptures(dependencies, issues, diagnosticRoute);
-        preceding.set(step.ref, step.workObjectRef);
+        preceding.set(step.ref, step.objectRef);
         parents.set(step.ref, parentRefs);
         const asOf = step.asOf!;
         const clockTransitions = runtime.advanceClock(asOf);
-        const expiryRecord = graph.isAutomaticExpiryRecord(step.workObjectRef);
+        const expiryRecord = graph.isAutomaticExpiryRecord(step.objectRef);
         const recorded = expiryRecord
           ? runtime
-              .instances(step.workObjectRef)
+              .instances(step.objectRef)
               .find(
                 (fact) =>
-                  fact.emittedAt !== undefined &&
+                  fact.createdAt !== undefined &&
                   fact.parentRefs.some((ref) =>
                     parentInstanceIds.includes(ref),
                   ),
@@ -208,7 +208,7 @@ export function createStoryReplay(
               ruleOutcomes: [],
             }
           : expiryRecord
-            ? recorded?.emittedAt === undefined
+            ? recorded?.createdAt === undefined
               ? {
                   ok: false,
                   ...fixedProblem('state.conflict'),
@@ -229,12 +229,12 @@ export function createStoryReplay(
                 }
             : runtime.dispatch({
                 ...(route && { routeId: route.id }),
-                entityRef: step.workObjectRef,
+                entityRef: step.objectRef,
                 actingRoleRef: step.actorRef,
                 asOf,
                 injectedInstanceId: instanceId,
                 parentInstanceIds,
-                ...exampleInputs(graph, step.workObjectRef, values, route),
+                ...exampleInputs(graph, step.objectRef, values, route),
               });
         if (result.ok) instances.set(step.ref, result.instance.instanceId);
         return {

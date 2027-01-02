@@ -65,13 +65,13 @@ export function buildBaselineNarration(
   const support = list(
     (supportingContext?.supportingEvidences ?? []).map(
       ({ entity, sources }) => {
-        const issuers = list([
+        const authors = list([
           ...sources.map(({ entity }) => entity.label),
           ...collaborations
             .filter(({ evidence }) => evidence.id === entity.id)
             .map(({ entity }) => entity.label),
         ]);
-        return `${issuers ? `${issuers}出具的` : ''}${documentTitle(entity.label)}`;
+        return `${authors ? `${authors}出具的` : ''}${documentTitle(entity.label)}`;
       },
     ),
   );

@@ -112,7 +112,7 @@ async function deliver(
   if (!flow) throw Error(`No acceptance for ${story.title}`);
   const runtime = createFulfillmentRuntime(document, {
     clock: () => bindings[0]!.asOf,
-    idGenerator: (_, n) => `issued-${n}`,
+    idGenerator: (_, n) => `created-${n}`,
     capabilities: {
       invoke({ operation, inputs }) {
         if (operation !== 'meter') throw Error(operation);

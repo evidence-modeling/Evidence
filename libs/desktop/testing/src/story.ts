@@ -105,7 +105,7 @@ export const createDesktopStoryFixture = ({ withFixture = false } = {}) => {
         fixtures: [
           {
             id: 'inventory',
-            workObjectRef: inventory.id,
+            objectRef: inventory.id,
             values: { name: '设备库存' },
           },
         ],

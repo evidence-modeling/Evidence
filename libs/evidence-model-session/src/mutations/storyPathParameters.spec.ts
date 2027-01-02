@@ -2,14 +2,14 @@ import { expect, it } from 'vitest';
 import { buildRouteAddresses, type RouteAddress } from '@evidence/fulfillment';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
 import {
   applyStoryCatalog,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
 } from '@evidence/model-core';
 import { migrateStoryPathParameters } from './storyPathParameters.js';
 
@@ -17,7 +17,7 @@ it('migrates only agreed, lossless captures when a draft step has several possib
   const model = createProcurementModel();
   const story = createPaymentSource();
   model.stories.push(story);
-  const step = issueScene(story).steps[1]!;
+  const step = evidenceScene(story).steps[1]!;
   const request = buildRouteAddresses(model).find(
     (route) => route.purpose === 'request',
   )!;
@@ -74,5 +74,5 @@ it('migrates only agreed, lossless captures when a draft step has several possib
   const scene = authoredStories(model)[0]!.scenes[0]!;
   expect(scene.id).toBe('payment-details');
   expect(scene.steps[1]).toMatchObject({ pathParameters: expected });
-  expect(issuanceFacts(model)[0]!.steps[1]!.pathParameters).toEqual(expected);
+  expect(evidenceStories(model)[0]!.steps[1]!.pathParameters).toEqual(expected);
 });

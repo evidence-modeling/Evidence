@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { createDesktopFixture } from '@evidence/desktop-testing';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import type {
   EvidenceStoryApi,
   StoryReadInput,
@@ -178,7 +178,7 @@ describe('story playback', () => {
     const { hook, tick } = setup();
     const document = createDesktopStoryFixture({ withFixture: true });
     const parent = document.stories[0]!;
-    const scene = issueScene(parent);
+    const scene = evidenceScene(parent);
     document.stories.push({
       type: 'story',
       id: 'alternative',

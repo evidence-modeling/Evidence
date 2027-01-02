@@ -3,11 +3,11 @@ import type {
   EntityCategory,
   StoryOperation,
   OperationStep,
-  StoryIssueField,
+  StoryEvidenceField,
 } from '@evidence/schema';
 import type { DomainOperation } from './programs/resource.js';
 
-export type ResolvedOperation = DomainOperation | 'issue';
+export type ResolvedOperation = DomainOperation;
 
 type OperationTarget = EntityCategory | Pick<EntityAST, 'category' | 'kind'>;
 
@@ -18,12 +18,12 @@ export function tryResolveOperationSemantics(
   const category = typeof target === 'string' ? target : target.category;
   if (category === 'role' && typeof target !== 'string')
     return target.kind === 'evidence' && operation.action === 'create'
-      ? 'issue'
+      ? 'create'
       : undefined;
   if (category !== 'participant' && category !== 'evidence') return undefined;
   switch (operation.action) {
     case 'create':
-      return category === 'participant' ? 'create' : 'issue';
+      return 'create';
     case 'read':
       return operation.cardinality === 'many' ? 'list' : 'read';
     case 'update':
@@ -46,7 +46,6 @@ export function resolveOperationSemantics(
 
 export function storyOperation(operation: ResolvedOperation): StoryOperation {
   switch (operation) {
-    case 'issue':
     case 'create':
       return { action: 'create' };
     case 'list':
@@ -95,7 +94,7 @@ type Query = Omit<
 
 export type ResolvedOperationStep =
   | ({ entityRef: string } & (
-      | (Omit<CreateFields, StoryIssueField> & {
+      | (Omit<CreateFields, StoryEvidenceField> & {
           operation: 'create';
         })
       | (Query & Pick<QueryFields, 'actorSlot'>)
@@ -104,9 +103,17 @@ export type ResolvedOperationStep =
       | (StepFields<'delete'> & { operation: 'delete' })
     ))
   | ({ evidenceRef: string } & (
-      | (Omit<CreateFields, 'actorSlot' | 'parentRef'> & { operation: 'issue' })
+      | (Omit<CreateFields, 'actorSlot' | 'parentRef'> & {
+          operation: 'create';
+        })
       | Query
     ));
+
+export function isEvidenceCreation<T extends ResolvedOperationStep>(
+  step: T,
+): step is Extract<T, { operation: 'create'; evidenceRef: string }> {
+  return step.operation === 'create' && 'evidenceRef' in step;
+}
 
 export function isStoryNavigationRead(step: {
   operation: string;

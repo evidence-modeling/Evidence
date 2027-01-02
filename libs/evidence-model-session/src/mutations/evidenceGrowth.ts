@@ -19,6 +19,7 @@ import {
 import { completionExpressionFor } from '@evidence/cel';
 import {
   createDomainGraph,
+  isEvidenceCreation,
   storyTarget,
   type StoryStepAST,
 } from '@evidence/model-core';
@@ -575,7 +576,7 @@ export function recordBreachOutcomeMutator(
       !row ||
       row.storyId !== sourceStory.id ||
       row.stepId !== stepId ||
-      !('workObjectRef' in row.step || row.step.operation === 'issue')
+      ('operation' in row.step && !isEvidenceCreation(row.step))
     )
       fail('operator.rejected', `Unknown fork anchor '${stepId}'`);
     const anchor = row.step;

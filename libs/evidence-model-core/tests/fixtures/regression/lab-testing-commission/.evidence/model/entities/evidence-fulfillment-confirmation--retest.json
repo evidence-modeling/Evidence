@@ -5,7 +5,7 @@
   "kind": "fulfillment_confirmation",
   "key": "confirmation.retest",
   "name": "Signed Retest Report",
-  "label": "签发复检报告",
+  "label": "出具复检报告",
   "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
   "responsibleRoleRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
   "attributes": [

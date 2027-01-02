@@ -9,7 +9,7 @@ import type { FulfillmentRuntime } from '@evidence/fulfillment';
 import {
   createDomainGraph,
   selectStoryPlans,
-  planIssueLineage,
+  planEvidenceLineage,
   type StoryExecutionPlan,
   storyTarget,
   type DomainGraph,
@@ -139,19 +139,19 @@ export function escrowReceiptFindings(
       (!/payment[ _-]?confirmation/iu.test(title) || /付款确认/iu.test(title))
     )
       continue;
-    const issuer = graph.getEntity(confirmation.responsibleRoleRef ?? '');
-    if (incoming && isPartyRole(issuer))
+    const responsible = graph.getEntity(confirmation.responsibleRoleRef ?? '');
+    if (incoming && isPartyRole(responsible))
       findings.push({
         verdict: 'fail',
         reason:
-          'escrowReceipt: locally issued payment confirmation ' +
+          'escrowReceipt: locally created payment confirmation ' +
           confirmation.key,
       });
-    else if (!isRoleEntity(issuer) || issuer.kind !== 'third_party')
+    else if (!isRoleEntity(responsible) || responsible.kind !== 'third_party')
       findings.push({
         verdict: 'uncertain',
         reason:
-          'escrowReceipt: unclear payment confirmation or issuer for ' +
+          'escrowReceipt: unclear payment confirmation or responsible party for ' +
           confirmation.key,
       });
   }
@@ -242,12 +242,12 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
   const [original] = selectStoryPlans(document, { rootId: fork.storyId });
   if (!original) throw new Error('missing original story');
   const anchor = storyTarget(document, fork.storyId, fork.stepId);
-  const main = planIssueLineage(original);
+  const main = planEvidenceLineage(original);
   const request = one(
     main.steps.filter((s) => s.ref === anchor?.ref),
     'original request',
   );
-  const entity = graph.getEntity(request.workObjectRef);
+  const entity = graph.getEntity(request.objectRef);
   if (
     !isShippingRequest(entity) ||
     rule?.kind !== 'breach' ||
@@ -257,7 +257,7 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
     throw new Error(
       'expected shipping request and its on_deadline breach rule',
     );
-  const local = planIssueLineage(plan).steps.filter(
+  const local = planEvidenceLineage(plan).steps.filter(
     (s) => s.storyId === plan.storyId,
   );
   const refund = one(
@@ -268,13 +268,13 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
           (edge) =>
             edge.flowKind === 'breach_compensation' &&
             edge.breachRuleRef === rule.id &&
-            edge.sourceRef === s.workObjectRef &&
+            edge.sourceRef === s.objectRef &&
             edge.targetRef === entity.id,
         ),
     ),
     'refund tied to the original request and breach rule',
   );
-  const remedy = graph.getEntity(refund.workObjectRef);
+  const remedy = graph.getEntity(refund.objectRef);
   if (
     !isFulfillmentRequest(remedy) ||
     !/退款|退回|refund/iu.test(
@@ -284,7 +284,7 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
       [
         remedy.label,
         remedy.fulfillmentAction,
-        ...local.map((s) => graph.getEntity(s.workObjectRef)?.label),
+        ...local.map((s) => graph.getEntity(s.objectRef)?.label),
       ].join(' '),
     )
   )
@@ -331,17 +331,21 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
         due +
         ' actual=missing or premature refund',
     );
-  const { at, prefix, emit, command, ids } = replayPrefix(graph, main, request);
+  const { at, prefix, createEvidence, command, ids } = replayPrefix(
+    graph,
+    main,
+    request,
+  );
   const open = prefix.fork();
-  const issued = emit(open, request);
-  const id = issued.instanceId;
+  const opened = createEvidence(open, request);
+  const id = opened.instanceId;
   const earlier = shift(start, -1000);
-  const shifted = emit(prefix.fork(), request, request.asOf, {
+  const shifted = createEvidence(prefix.fork(), request, request.asOf, {
     ...request.values,
     [received.name]: earlier,
   });
   for (const [time, fact] of [
-    [start, issued],
+    [start, opened],
     [earlier, shifted],
   ] as const) {
     const actual = fact.values[deadline.name];
@@ -425,13 +429,13 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
         s.basedOn.includes(request.ref) &&
         graph
           .fulfillmentDefinition(entity.id)
-          ?.confirmations.some((c) => c.id === s.workObjectRef),
+          ?.confirmations.some((c) => c.id === s.objectRef),
     ),
     'dispatch confirmation',
   );
   const signature = one(
     main.steps.filter((s) => {
-      const proof = graph.getEntity(s.workObjectRef);
+      const proof = graph.getEntity(s.objectRef);
       return (
         isFulfillmentConfirmation(proof) &&
         s.actorRef === request.actorRef &&
@@ -449,7 +453,7 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
   for (const step of main.steps.slice(at + 1, main.steps.indexOf(signature))) {
     if (!step.asOf || Date.parse(step.asOf) > Date.parse(due))
       throw new Error('unsupported: future prerequisite ' + step.ref);
-    emit(shipped, step);
+    createEvidence(shipped, step);
     if (step === dispatch && shipped.get(id)?.requestState !== 'completed')
       throw new Error('dispatch did not complete original request');
   }
@@ -461,7 +465,7 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
     Date.parse(signature.asOf) > Date.parse(due)
       ? signature.asOf
       : shift(due, 1);
-  const signed = emit(shipped, signature, late);
+  const signed = createEvidence(shipped, signature, late);
   if (
     !shipped
       .ancestors(signed.instanceId)

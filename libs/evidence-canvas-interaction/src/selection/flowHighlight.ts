@@ -7,7 +7,7 @@ import {
   type DomainGraph,
   type ResolvedStoryStep,
   isStoryWorkObject,
-  type IssuanceProgram,
+  type EvidenceStory,
 } from '@evidence/model-core';
 import {
   canonicalStepRef,
@@ -111,7 +111,7 @@ export interface FlowHighlightResult {
     workObjectLabel: string;
     inherited: boolean;
     breached?: boolean;
-    workObjectRef: string;
+    objectRef: string;
     nodeId: string | null;
     collapsedContextId?: string;
   })[];
@@ -328,13 +328,13 @@ export function computeFlowHighlight({
   graph: DomainGraph;
   layout: DomainGraphLayout;
   projection?: CollapsedContextProjection;
-  story: IssuanceProgram;
+  story: EvidenceStory;
   resolvedSteps: readonly ResolvedStoryStep[];
   trace?: FlowScenarioTrace;
   localOnly?: boolean;
 }): FlowHighlightResult | null {
-  const visibleSteps = resolvedSteps.filter(({ workObjectRef }) => {
-    const entity = graph.getEntity(workObjectRef);
+  const visibleSteps = resolvedSteps.filter(({ objectRef }) => {
+    const entity = graph.getEntity(objectRef);
     if (entity === undefined) return true;
     return (
       isStoryWorkObject(entity) &&
@@ -353,11 +353,11 @@ export function computeFlowHighlight({
       graph.getEntity(step.actorRef)?.label ??
       (step.actorRef || '经办方待明确');
     const objectLabel =
-      graph.getEntity(step.workObjectRef)?.label ?? step.workObjectRef;
+      graph.getEntity(step.objectRef)?.label ?? step.objectRef;
     return {
       source: step,
       objectLabel,
-      owner: projection?.hiddenOwners.get(step.workObjectRef),
+      owner: projection?.hiddenOwners.get(step.objectRef),
       nodes: new Set<string>(),
       badge: {
         sequence: localOnly ? step.sequence : index + 1,
@@ -445,8 +445,8 @@ export function computeFlowHighlight({
     const paths = predecessors.flatMap((previous) => {
       if (!previous || previous.badge.sequence >= badge.sequence) return [];
       const path = findRoute(
-        previous.source.workObjectRef,
-        source.workObjectRef,
+        previous.source.objectRef,
+        source.objectRef,
         badge.role,
       );
       return path.length ? [{ previous, path }] : [];
@@ -516,8 +516,7 @@ export function computeFlowHighlight({
 
   const orderedSteps = steps.map(
     ({ source, objectLabel, nodes: targets, badge, owner }, index) => {
-      if (layout.nodeById.has(source.workObjectRef))
-        targets.add(source.workObjectRef);
+      if (layout.nodeById.has(source.objectRef)) targets.add(source.objectRef);
       for (const id of targets) {
         const node = visitNode(id, badge);
         if (!onEdge.has(badge.sequence))
@@ -534,7 +533,7 @@ export function computeFlowHighlight({
       }
       return {
         ...badge,
-        workObjectRef: source.workObjectRef,
+        objectRef: source.objectRef,
         workObjectLabel: objectLabel,
         inherited: !trace?.composed && source.origin !== 'local',
         nodeId: targets.values().next().value ?? null,
@@ -617,8 +616,8 @@ export function computeFlowHighlight({
     ...participants,
     preconditions: fixtures.map((fixture) => {
       const { ref, values } = fixture;
-      const workObjectRef =
-        'workObjectRef' in fixture ? fixture.workObjectRef : fixture.entityId;
+      const objectRef =
+        'objectRef' in fixture ? fixture.objectRef : fixture.entityId;
       const detail = [
         values.title,
         values.display_name,
@@ -631,7 +630,7 @@ export function computeFlowHighlight({
       );
       return {
         ref,
-        label: graph.getEntity(workObjectRef)?.label ?? workObjectRef,
+        label: graph.getEntity(objectRef)?.label ?? objectRef,
         detail,
       };
     }),

@@ -33,7 +33,7 @@ import {
   type EvidenceApiSnapshot,
 } from '@evidence/api/delivery';
 import { createAcceptanceModel } from '@evidence/api/testing';
-import { issuanceFacts } from '@evidence/model-core';
+import { evidenceStories } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
@@ -560,7 +560,7 @@ it('reads the same procurement and asynchronous JSON independently through Pytho
         {
           ruleRef: 'rule.report-issued',
           to: 'completed',
-          event: 'on_emit',
+          event: 'on_write',
           operationIds: [asyncFacts.confirmation],
         },
       ],
@@ -1001,14 +1001,14 @@ it.each(['nonterminal', 'violation-only', 'completion-and-deadline'] as const)(
   (scenario) => {
     const document = createAcceptanceModel();
     const { primaryContextRef: contextRef, steps } =
-      issuanceFacts(document)[0]!;
-    const requestRef = steps[1]!.workObjectRef;
-    const confirmationRef = steps[2]!.workObjectRef;
+      evidenceStories(document)[0]!;
+    const requestRef = steps[1]!.objectRef;
+    const confirmationRef = steps[2]!.objectRef;
     const request = document.entities.find(({ id }) => id === requestRef);
     if (request?.category !== 'evidence') throw new Error('Missing request');
     request.asyncAcceptance = true;
-    const onEmit = {
-      event: 'on_emit',
+    const onWrite = {
+      event: 'on_write',
       subjectRef: confirmationRef,
       requestRef,
     } as const;
@@ -1034,7 +1034,7 @@ it.each(['nonterminal', 'violation-only', 'completion-and-deadline'] as const)(
         label: 'Nonpositive receipt amount',
         description:
           'A receipt with a nonpositive amount breaches the request.',
-        trigger: onEmit,
+        trigger: onWrite,
         bindings: { receipt: { ref: confirmationRef } },
         expression: 'receipt.total_amount <= 0.0',
       });
@@ -1046,7 +1046,7 @@ it.each(['nonterminal', 'violation-only', 'completion-and-deadline'] as const)(
           kind: 'completion',
           label: 'Payment confirmed',
           description: 'A payment confirmation completes the request.',
-          trigger: onEmit,
+          trigger: onWrite,
         },
         {
           ...rule,
@@ -1099,7 +1099,7 @@ it.each(['nonterminal', 'violation-only', 'completion-and-deadline'] as const)(
       'violation-only': [
         {
           ruleRef: violation,
-          event: 'on_emit',
+          event: 'on_write',
           to: 'breached',
           operationIds: [facts.confirmation],
         },
@@ -1107,7 +1107,7 @@ it.each(['nonterminal', 'violation-only', 'completion-and-deadline'] as const)(
       'completion-and-deadline': [
         {
           ruleRef: completion,
-          event: 'on_emit',
+          event: 'on_write',
           to: 'completed',
           operationIds: [facts.confirmation],
         },

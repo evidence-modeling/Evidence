@@ -28,7 +28,7 @@ const seller = FindRole(main,"Seller")
 const buyer = FindRole(main,"Buyer")
 const gateway = FindRole(main,"Payment gateway")
 const calculator = FindRole(main,"Credit calculator")`;
-const request = `const invoice = Request(sale,"Invoice",{issuer:seller,debtor:buyer,id:Id()})`;
+const request = `const invoice = Request(sale,"Invoice",{responsible:seller,debtor:buyer,id:Id()})`;
 
 const compile = (session: ModelSession, program: string) => {
   const result = compileSource(program, {
@@ -58,7 +58,7 @@ it('uses declared capability outputs and an explicit callback on the confirmatio
     session,
     `${lookup}
 ${request}
-const receipt = Confirmation(invoice,"Receipt",{issuer:buyer,callbacks:[gateway],id:Id(),receipt:CapabilityOutput(gateway,"verifyPayment","receiptNumber")})
+const receipt = Confirmation(invoice,"Receipt",{responsible:buyer,callbacks:[gateway],id:Id(),receipt:CapabilityOutput(gateway,"verifyPayment","receiptNumber")})
 DeclareFields(receipt,{credits:CapabilityOutput(calculator,"calculate","credit_total")})
 Reference(receipt,calculator)
 const story = Story("Successful subscription",{context:main, provenance:"simulation"})
@@ -99,9 +99,18 @@ Create(story,receipt,{id:"confirmed",actor:gateway,target:buyer,activity:"Record
     ({ purpose, entityRef }) =>
       purpose === 'confirm' && entityRef === receipt.id,
   );
+  // The buyer remains responsible, but only the gateway performs this write.
   expect(confirmation).toMatchObject({
-    allowedPartyRoleRefs: [buyer.id],
+    allowedPartyRoleRefs: [],
     allowedCallbackRoleRefs: [gateway.id],
+    operationUses: [
+      expect.objectContaining({
+        actorRef: gateway.id,
+        system: 'fulfillment',
+        operation: 'create',
+        stepId: 'confirmed',
+      }),
+    ],
     capabilities: expect.arrayContaining([
       expect.objectContaining({
         roleRef: gateway.id,
@@ -173,7 +182,7 @@ it('reuses one Party across contracts and inverts a real cross-contract confirma
     empty(),
     `${contracts}
 ${request}
-const receipt = Confirmation(invoice,"Receipt",{issuer:buyer,callbacks:[gateway],receipt:CapabilityOutput(gateway,"verifyPayment","receiptNumber")})
+const receipt = Confirmation(invoice,"Receipt",{responsible:buyer,callbacks:[gateway],receipt:CapabilityOutput(gateway,"verifyPayment","receiptNumber")})
 DeclareFields(receipt,{credits:CapabilityOutput(calculator,"calculate","credit_total")})
 Reference(receipt,calculator)
 const partner = Context("Settlement contract",{kind:"contract"})
@@ -182,8 +191,8 @@ const account = Role(partner,"Account holder",{kind:"party"})
 Assign(business,processor)
 Assign(customer,account)
 const agreement = Contract(partner,"Settlement agreement",{buyer:account,seller:processor,subject:product})
-const instruction = Request(agreement,"Settlement instruction",{issuer:processor,debtor:account})
-const proof = Confirmation(instruction,"Settlement proof",{issuer:account})
+const instruction = Request(agreement,"Settlement instruction",{responsible:processor,debtor:account})
+const proof = Confirmation(instruction,"Settlement proof",{responsible:account})
 const boundary = Role(main,"Settlement context slot",{kind:"context"})
 const socket = Role(main,"Settlement proof slot",{kind:"evidence"})
 Assign(partner,boundary)
@@ -262,7 +271,7 @@ it('rejects unlinked outputs during preparation without publishing or modifying 
     session,
     `${lookup}
 ${request}
-Confirmation(invoice,"Unlinked",{issuer:buyer,credits:CapabilityOutput(calculator,"calculate","creditTotal")})`,
+Confirmation(invoice,"Unlinked",{responsible:buyer,credits:CapabilityOutput(calculator,"calculate","creditTotal")})`,
   );
   expect(session.preparePlan(plan, scope)).toMatchObject({
     status: 'invalid',

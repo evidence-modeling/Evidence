@@ -129,9 +129,7 @@ function simulate(
       if (
         (story.contextRef && entities.has(story.contextRef)) ||
         (story.rootEntityRef && entities.has(story.rootEntityRef)) ||
-        story.fixtures?.some((fixture) =>
-          entities.has(fixture.workObjectRef),
-        ) ||
+        story.fixtures?.some((fixture) => entities.has(fixture.objectRef)) ||
         Object.values(story.inputs).some((id) => entities.has(id))
       )
         include(story.id);
@@ -168,7 +166,7 @@ function simulate(
       draft.stories.some(
         (story) =>
           !removed.has(story.id) &&
-          story.fixtures?.some((fixture) => local.has(fixture.workObjectRef)),
+          story.fixtures?.some((fixture) => local.has(fixture.objectRef)),
       )
     )
       continue;

@@ -3,7 +3,7 @@
   "id": "rule.prepaid-balance-sufficient",
   "kind": "eligibility",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "28c0dc90-fa64-5e31-9a08-c8f5fe106bb6"
   },
   "label": "扣款金额须为正且不超过预付账户可用余额",

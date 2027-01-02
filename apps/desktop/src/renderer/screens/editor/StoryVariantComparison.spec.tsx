@@ -18,7 +18,7 @@ import {
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import type { DomainModelDocument, Story } from '@evidence/schema';
@@ -215,10 +215,10 @@ it('keeps query prerequisites, list records and a missing filter when comparing 
   ).toBeVisible();
 });
 
-it('compares graph and mixed execution refs without turning a read into an issued receipt', async () => {
+it('compares graph and mixed execution refs without treating a read as evidence creation', async () => {
   const document = createRehearsablePaymentModel();
   const payment = document.stories[0];
-  const { steps } = issueScene(payment);
+  const { steps } = evidenceScene(payment);
   const signed = steps[0];
   document.stories.push({
     ...payment,
@@ -314,7 +314,7 @@ it('shows the observed refusal, not an expected status on an unexecuted action',
 
 it('keeps a failed verification distinct from a narrative branch and shows unexecuted steps', async () => {
   const document = createRehearsablePaymentModel();
-  issueScene(document.stories[0]).steps[0].values.total_minor_units = 999;
+  evidenceScene(document.stories[0]).steps[0].values.total_minor_units = 999;
   document.stories.push({
     type: 'story',
     id: 'note',

@@ -1,6 +1,8 @@
 import { evaluateGraphScenario, evaluateScenario } from '@evidence/fulfillment';
 import {
+  isEvidenceCreation,
   storyPlanTarget,
+  type ResolvedOperationStep,
   type StoryExecutionPlan,
   type StoryExecutionRow,
 } from '@evidence/model-core';
@@ -11,15 +13,18 @@ import type {
   StoryContent,
 } from '@evidence/schema';
 
-export function operationAt({ step, issue }: StoryExecutionRow) {
-  if ('workObjectRef' in step)
+export function operationAt({
+  step,
+  lineage,
+}: StoryExecutionRow): ResolvedOperationStep {
+  if ('objectRef' in step)
     return {
       ...step,
-      operation: 'issue' as const,
-      evidenceRef: step.workObjectRef,
+      operation: 'create',
+      evidenceRef: step.objectRef,
     };
-  if (step.operation === 'issue' && issue)
-    return { ...step, values: issue.values };
+  if (isEvidenceCreation(step) && lineage)
+    return { ...step, values: lineage.values };
   return step;
 }
 type CreateStep = Extract<OperationStep, { operation: { action: 'create' } }>;
@@ -44,12 +49,13 @@ export function probePrefix(
   change: Pick<CreateStep, 'asOf' | 'values'>,
 ) {
   const row = storyPlanTarget(plan, ref);
-  if (!row) throw new Error('Missing issue: ' + ref);
+  if (!row) throw new Error('Missing evidence creation: ' + ref);
   if (plan.graph) {
     const { steps, fixtures } = plan.graph;
     const last = steps.findIndex((step) => step.ref === through);
     const at = steps.findIndex((step) => step.ref === ref);
-    if (at < 0 || at > last) throw new Error('Missing issue in prefix: ' + ref);
+    if (at < 0 || at > last)
+      throw new Error('Missing evidence creation in prefix: ' + ref);
     const prefix = steps.slice(0, last + 1);
     prefix[at] = { ...steps[at]!, ...change };
     return evaluateGraphScenario(document, plan, { steps: prefix, fixtures });

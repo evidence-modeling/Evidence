@@ -23,7 +23,7 @@ import { JsonObjectSchema } from './json/json.js';
 import { CompositionPrerequisiteBindingSchema } from './story/composition.js';
 import { StoryFixtureASTSchema } from './story/context.js';
 import { NarrativeStepSchema } from './story/narration.js';
-import { storyIssueFields, storyStepOptions } from './story/operation.js';
+import { storyEvidenceFields, storyStepOptions } from './story/operation.js';
 import { StorySchema } from './story/story.js';
 
 type Schema = z.core.JSONSchema.JSONSchema;
@@ -243,7 +243,7 @@ export const contractMetadata = () => {
             fields({ kind: is('completion') }),
             fields({
               kind: is('breach'),
-              trigger: fields({ event: is('on_emit') }),
+              trigger: fields({ event: is('on_write') }),
             }),
           ],
         },
@@ -272,7 +272,7 @@ export const contractMetadata = () => {
     uniqueItems: true,
   });
   metadata.add(StoryFixtureASTSchema.shape.dependsOn, { uniqueItems: true });
-  metadata.add(storyIssueFields.basedOn, { uniqueItems: true });
+  metadata.add(storyEvidenceFields.basedOn, { uniqueItems: true });
   metadata.add(storyStepOptions.deniedActorRefs, {
     uniqueItems: true,
   });

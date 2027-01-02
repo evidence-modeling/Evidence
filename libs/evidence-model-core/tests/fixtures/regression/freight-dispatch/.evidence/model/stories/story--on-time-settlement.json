@@ -18,7 +18,7 @@
         {
           "kind": "operation",
           "id": "settle",
-          "activity": "签发",
+          "activity": "出具",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "objectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
           "asOf": "2026-08-03T03:00:00Z",
@@ -35,7 +35,7 @@
             "waybill-fulfillment#arrived"
           ],
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。"
+          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）出具《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。"
         },
         {
           "kind": "operation",

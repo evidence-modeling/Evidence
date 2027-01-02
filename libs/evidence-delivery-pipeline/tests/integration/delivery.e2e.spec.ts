@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { readPublishedContract } from '@evidence/api';
 import { digestOf } from '@evidence/model-core';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -56,7 +56,7 @@ it('resolves operation and schema references from published cards and runs a pla
   try {
     const model = createAcceptanceModel();
     const payment = model.stories[0]!;
-    const scene = issueScene(payment);
+    const scene = evidenceScene(payment);
     model.stories.push({
       ...payment,
       id: 'sign-only',

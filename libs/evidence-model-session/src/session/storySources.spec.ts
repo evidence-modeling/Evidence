@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import {
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   queryPrograms,
   storyCompositions,
 } from '@evidence/model-core';
@@ -47,7 +47,7 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
     createdIds: [record.id],
   });
   expect(authoredStories(document)).toEqual([record]);
-  expect(issuanceFacts(document)).toEqual([]);
+  expect(evidenceStories(document)).toEqual([]);
   expect(queryPrograms(document)).toEqual([]);
   expect(storyCompositions(document)).toEqual([]);
   expect(writer.undo()).toBe(true);
@@ -577,7 +577,7 @@ it('migrates qualified aggregate parents and targets without changing local step
   ]);
 });
 
-it('tracks issue edits and migrates linked scenes when a mixed story is renamed', () => {
+it('tracks evidence edits and migrates linked scenes when a mixed story is renamed', () => {
   const source = createPaymentSource();
   const sign = source.scenes[0]!.steps[0]!;
   if (sign.kind !== 'operation') throw new Error('Expected signing operation');

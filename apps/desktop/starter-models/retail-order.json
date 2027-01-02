@@ -1268,7 +1268,7 @@
       },
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "a7a51170-5d3e-5b01-b3e1-0a8696bbd313",
         "requestRef": "c9ffb4af-49c8-5844-9ab2-7b73994fd8af"
       }
@@ -1348,7 +1348,7 @@
       },
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "3768b04f-29a2-5e02-bd05-c8297ccec28b",
         "requestRef": "6a2fe91f-5d04-55bb-9639-48addee84653"
       }
@@ -1371,7 +1371,7 @@
       },
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
         "requestRef": "9842b2e5-eaba-5f34-b864-95d82149f293"
       }
@@ -1433,7 +1433,7 @@
       },
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "6a2fe91f-5d04-55bb-9639-48addee84653"
       }
     },
@@ -1494,7 +1494,7 @@
       },
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c"
       }
     },
@@ -1554,7 +1554,7 @@
       },
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "d39986b0-95c6-5834-807c-54ec6ef60ffd",
         "requestRef": "e8b2ae2b-b0e5-5efa-8267-de912f8c796c"
       }
@@ -1798,7 +1798,7 @@
       "fixtures": [
         {
           "id": "tea",
-          "workObjectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+          "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
           "values": {
             "id": "tea",
             "name": "绿茶",
@@ -1807,7 +1807,7 @@
         },
         {
           "id": "cup",
-          "workObjectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+          "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
           "values": {
             "id": "cup",
             "name": "茶杯",
@@ -2022,7 +2022,7 @@
       "fixtures": [
         {
           "id": "tea",
-          "workObjectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+          "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
           "values": {
             "id": "tea",
             "name": "绿茶",

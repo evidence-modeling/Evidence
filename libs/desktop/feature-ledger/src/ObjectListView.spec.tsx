@@ -32,7 +32,7 @@ model.rules.push({
   label: '合同时间',
   description: '合同签署先于请求',
   kind: 'invariant',
-  trigger: { event: 'on_emit', subjectRef: contractId },
+  trigger: { event: 'on_write', subjectRef: contractId },
   contextRef: contextId,
   bindings: {
     contract: { ref: contractId },

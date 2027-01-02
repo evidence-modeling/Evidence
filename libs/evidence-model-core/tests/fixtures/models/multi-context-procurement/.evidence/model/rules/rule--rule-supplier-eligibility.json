@@ -3,7 +3,7 @@
   "id": "rule-supplier-eligibility",
   "kind": "eligibility",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "c751ec83-0d18-52e6-8341-cf40402fbde8"
   },
   "label": "竞标报价必须为正",

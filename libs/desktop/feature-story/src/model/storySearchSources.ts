@@ -114,7 +114,7 @@ export function appendSourceStories(
       const { alias: stepRef, ref: graphRef, entityRef: entity, step } = item;
       if (scene)
         terms.push(item.sceneId, item.storyId, titles.get(item.storyId) ?? '');
-      const operation = 'operation' in step ? step.operation : 'issue';
+      const operation = 'operation' in step ? step.operation : 'create';
       const position = '第 ' + ++sequence + ' 步';
       const entityLabel = records.entity(entity)?.label ?? entity;
       const target = 'targetActorRef' in step ? step.targetActorRef : undefined;

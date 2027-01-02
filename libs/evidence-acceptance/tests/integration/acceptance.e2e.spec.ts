@@ -377,7 +377,7 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
     basedOn: ['negotiation#offered'],
     actorRef: '986bcdc0-f51d-533f-9459-786c2c857b0b',
   });
-  for (const [id, workObjectRef, actorRef, parent] of [
+  for (const [id, objectRef, actorRef, parent] of [
     [
       'opened',
       'ed7c77a1-dbb8-5462-8851-451e6cb24b07',
@@ -395,7 +395,7 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
       id,
       kind: 'operation',
       operation: { action: 'create' },
-      objectRef: workObjectRef,
+      objectRef,
       actorRef,
       basedOn: parent ? [parent] : [],
       sequence: parent ? 2 : 1,

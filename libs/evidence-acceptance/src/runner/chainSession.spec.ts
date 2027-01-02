@@ -18,7 +18,7 @@ import {
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import { ChainStoryNotReadyError, startChainSession } from './chainSession.js';
 import * as stubServer from './stubs/stubServer.js';
@@ -31,7 +31,7 @@ describe('chain session', () => {
     async (count) => {
       const model = createAcceptanceModel();
       const story = model.stories[0]!;
-      const gap = issueScene(story).steps[count];
+      const gap = evidenceScene(story).steps[count];
       if (gap) delete gap.asOf;
       const delivery = buildDelivery(model);
       const { routes, openapi } = delivery;
@@ -68,7 +68,7 @@ describe('chain session', () => {
       const running = await session;
       try {
         const refs = running.snapshot().steps.map(({ ref }) => ref);
-        const authored = issueScene(story).steps.map(
+        const authored = evidenceScene(story).steps.map(
           ({ id }) => `${story.id}#${id}`,
         );
         expect(refs.filter((ref) => authored.includes(ref))).toEqual(
@@ -600,7 +600,7 @@ it.each([
 it('keeps a 202 receipt and discovers the delegated callback', async () => {
   const model = createAcceptanceModel();
   modelDailyDeadlines(model);
-  const { steps } = issueScene(model.stories[0]!);
+  const { steps } = evidenceScene(model.stories[0]!);
   const request = model.entities.find(({ id }) => id === steps[1]?.objectRef);
   const callback = model.entities.find(({ id }) => id === steps[2]?.objectRef);
   if (

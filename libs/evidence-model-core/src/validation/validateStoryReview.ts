@@ -1,3 +1,4 @@
+import { isEvidenceCreation } from '../story/operationSemantics.js';
 import { isEvidenceEntity, type DomainModelDocument } from '@evidence/schema';
 import { storyTarget } from '../story/executionPlan.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
@@ -51,7 +52,7 @@ export function validateStoryReview(
       (kind !== 'proof' ||
         plan.rows.some(
           ({ step, output }) =>
-            !!output && ('workObjectRef' in step || step.operation === 'issue'),
+            !!output && ('objectRef' in step || isEvidenceCreation(step)),
         ));
     check(known, storyId, [...path, 'storyId'], id);
     if (!known || stepId === undefined) return;
@@ -67,7 +68,7 @@ export function validateStoryReview(
     if (target && kind === 'proof') {
       valid =
         !!target.output &&
-        ('workObjectRef' in target.step || target.step.operation === 'issue') &&
+        ('objectRef' in target.step || isEvidenceCreation(target.step)) &&
         isEvidenceEntity(entityOf(index, target.entityRef));
     }
     check(valid, stepId, [...path, 'stepId'], id);

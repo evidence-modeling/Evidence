@@ -187,7 +187,7 @@ const seller = Role(sales,"卖方",{kind:"party"})
 Assign(FindParty("溪桥课堂"),seller)
 Assign(Person("小林",{domain:domain}),buyer)
 const agreement = Contract(sales,"购课协议",{buyer:buyer,seller:seller,subject:Product("教材",{domain:domain}),amount:Integer()})
-Require("金额为正", {kind:"precondition",event:"before_emit",subject:agreement}, GreaterThan(agreement.amount, 0))
+Require("金额为正", {kind:"precondition",event:"before_write",subject:agreement}, GreaterThan(agreement.amount, 0))
 const flow = Story("签约",{context:sales,provenance:"simulation"})
 const signed = Create(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
@@ -214,17 +214,17 @@ const shop = Role(context,"维修方",{kind:"party"})
 Assign(Party("演练客户",{domain:domain}),customer)
 Assign(Party("演练维修店",{domain:domain}),shop)
 const agreement = Contract(context,"器材维修协议",{buyer:customer,seller:shop,subject:Product("维修服务",{domain:domain}),id:{type:Id(),label:"维修协议编号"}})
-const request = Request(agreement,"送修交接单",{issuer:customer,debtor:shop,id:{type:Id(),label:"交接单号"},units:{type:Integer(),label:"送修件数"}})
+const request = Request(agreement,"送修交接单",{responsible:customer,debtor:shop,id:{type:Id(),label:"交接单号"},units:{type:Integer(),label:"送修件数"}})
 Deadline(request,{after:request.startedAt,within:Hours(48)})
-const returned = Confirmation(request,"维修返还单",{issuer:shop,returnedUnits:{type:Integer(),label:"返还件数"}})
-const signoff = Confirmation(returned,"客户签收单",{issuer:customer})
+const returned = Confirmation(request,"维修返还单",{responsible:shop,returnedUnits:{type:Integer(),label:"返还件数"}})
+const signoff = Confirmation(returned,"客户签收单",{responsible:customer})
 const flow = Story("维修返还",{context:context,provenance:"simulation"})
 const signed = Create(flow,agreement,{id:"signed",actor:customer,target:shop,activity:"签约",asOf:"2026-08-10T09:00:00+08:00"})
 const handed = Create(flow,request,{id:"handed",actor:customer,target:shop,activity:"送修",asOf:"2026-08-10T09:10:00+08:00",values:{units:2},basedOn:[signed]})
 const receipt = Create(flow,returned,{id:"returned",actor:shop,target:customer,activity:"返还",narration:"维修方不退备用机；缺件不签收。",asOf:"2026-08-11T10:00:00+08:00",values:{returnedUnits:2},basedOn:[handed]})
 Create(flow,signoff,{id:"accepted",actor:customer,target:shop,activity:"签收",asOf:"2026-08-11T10:15:00+08:00",basedOn:[receipt]})
 const short = Counterexample(receipt,{id:"short-return",title:"缺件不签收",inputs:{returnedUnits:1}})
-Require("齐件才能返还结单",{kind:"precondition",event:"before_emit",subject:returned,counterexamples:[short]},Equal(returned.returnedUnits,request.units))`;
+Require("齐件才能返还结单",{kind:"precondition",event:"before_write",subject:returned,counterexamples:[short]},Equal(returned.returnedUnits,request.units))`;
   const workbench = await openModelingWorkbench(editor, {
     taskId,
     authorize: () => ({
@@ -307,7 +307,7 @@ Require("齐件才能返还结单",{kind:"precondition",event:"before_emit",subj
     saved.rules.find(({ label }) => label === '齐件才能返还结单'),
   ).toMatchObject({
     kind: 'precondition',
-    trigger: { event: 'before_emit' },
+    trigger: { event: 'before_write' },
     counterexamples: [
       {
         title: '缺件不签收',

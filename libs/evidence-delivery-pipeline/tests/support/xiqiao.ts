@@ -196,14 +196,14 @@ export function xiqiaoModel() {
     key: string,
     label: string,
     kind: 'fulfillment_request' | 'fulfillment_confirmation',
-    issuer: string,
+    responsible: string,
     ...fields: AttributeAST[]
   ): Extract<EntityAST, { category: 'evidence' }> => ({
     ...named(key, label),
     category: 'evidence',
     kind,
     contextRef: checkout,
-    responsibleRoleRef: ref(issuer),
+    responsibleRoleRef: ref(responsible),
     attributes: [
       id,
       ...(kind === 'fulfillment_request' ? interval : [confirmed]),

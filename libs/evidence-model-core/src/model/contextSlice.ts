@@ -24,7 +24,7 @@ function storiesInContext(
       (contextRef && ids.has(contextRef)) ||
       (rootEntityRef && ids.has(rootEntityRef)) ||
       Object.values(story.inputs).some((ref) => ids.has(ref)) ||
-      story.fixtures?.some((fixture) => ids.has(fixture.workObjectRef)) ||
+      story.fixtures?.some((fixture) => ids.has(fixture.objectRef)) ||
       story.cast?.some((member) => ids.has(member.roleRef))
     )
       selected.add(id);

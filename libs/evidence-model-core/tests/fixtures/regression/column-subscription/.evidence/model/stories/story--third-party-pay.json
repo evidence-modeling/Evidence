@@ -51,7 +51,7 @@
         {
           "kind": "operation",
           "id": "authorize",
-          "activity": "签发",
+          "activity": "出具",
           "actorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
           "objectRef": "3cb14aa1-30f3-58e5-b20e-6fccf7481e36",
           "asOf": "2026-08-10T10:00:00Z",

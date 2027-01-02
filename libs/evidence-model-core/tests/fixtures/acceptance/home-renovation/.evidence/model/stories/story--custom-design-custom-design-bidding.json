@@ -6,7 +6,7 @@
   "fixtures": [
     {
       "id": "register-house",
-      "workObjectRef": "e0458137-66bc-5901-adc7-e5ac3b0d7013",
+      "objectRef": "e0458137-66bc-5901-adc7-e5ac3b0d7013",
       "values": {
         "id": "house-18",
         "address": "示例路 18 号"

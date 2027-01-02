@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import type { StoryReviewRequest } from '@evidence/model-session/story-review';
 import type { StoryReviewFocus } from '@evidence/desktop-contracts/agentIpc';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -38,7 +38,7 @@ import { StepEngineeringXRay } from './StepEngineeringXRay';
 const modelWithHandoff = () => {
   const model = createDesktopStoryFixture();
   const story = model.stories[0]!;
-  const request = issueScene(story).steps[1]!;
+  const request = evidenceScene(story).steps[1]!;
   request.values.expired_at = '2026-11-11T18:00:00+08:00';
   const { document } = createModelSession({ document: model }).dispatch({
     operator: 'grow_fulfillment',
@@ -476,7 +476,7 @@ describe('StoryDrawer', () => {
   it('D4 labels simulated proof inline and keeps the accepted dispute readable', async () => {
     const model = createDesktopStoryFixture();
     const story = model.stories[0]!;
-    const { steps } = issueScene(story);
+    const { steps } = evidenceScene(story);
     steps[0]!.provenance = 'simulation';
     const step = steps[1]!;
     model.disputes = [
@@ -843,7 +843,7 @@ describe('StoryDrawer', () => {
 
   it('puts the result first and discloses its evaluated rule, inputs and source receipt', async () => {
     const model = createDesktopStoryFixture();
-    const [signed, request] = issueScene(model.stories[0]!).steps;
+    const [signed, request] = evidenceScene(model.stories[0]!).steps;
     const contract = model.entities.find(({ id }) => id === signed!.objectRef)!;
     const receiptEntity = model.entities.find(
       ({ id }) => id === request!.objectRef,
@@ -1037,7 +1037,7 @@ describe('StoryDrawer', () => {
 
   it('starts discussion without a deterministic trigger', async () => {
     const model = createDesktopStoryFixture();
-    const request = issueScene(model.stories[0]!).steps[1]!;
+    const request = evidenceScene(model.stories[0]!).steps[1]!;
     const entity = model.entities.find(({ id }) => id === request.objectRef)!;
     entity.attributes = [
       ...entity.attributes!.filter(({ timeRole }) => timeRole !== 'deadline'),

@@ -84,10 +84,10 @@ export function providerExtensionIssues(
     const at = replay.findIndex((s) => s.ref === posted?.ref);
     const received = replay[at];
     const [provider, other] = plan.rows.filter((row) => {
-      const frame = row.issue?.callStack?.[0];
+      const frame = row.lineage?.callStack?.[0];
       return (
         frame?.parentStoryId === root &&
-        row.issue?.callStack?.length === 1 &&
+        row.lineage?.callStack?.length === 1 &&
         posted?.basedOn.includes(row.ref) &&
         story.composition?.roleBindings?.some(
           (binding) =>

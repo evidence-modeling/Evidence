@@ -305,8 +305,8 @@ export function resolveReviewContext(
           const step = review.target(link.storyId, link.stepId)?.step;
           if (step)
             objects.add(
-              'workObjectRef' in step
-                ? step.workObjectRef
+              'objectRef' in step
+                ? step.objectRef
                 : 'entityRef' in step
                   ? step.entityRef
                   : step.evidenceRef,

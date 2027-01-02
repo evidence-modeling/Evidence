@@ -40,10 +40,8 @@ const RuleCounterexampleSchema = z.strictObject({
 export type RuleCounterexample = z.infer<typeof RuleCounterexampleSchema>;
 
 export const RuleTriggerEvent = defineVocabulary({
-  before_write: { label: '领域写入前（Before Write）' },
-  on_write: { label: '领域写入后（On Write）' },
-  before_emit: { label: '凭证发出前（Before Emit）' },
-  on_emit: { label: '凭证发出时（On Emit）' },
+  before_write: { label: '写入前（Before Write）' },
+  on_write: { label: '写入后（On Write）' },
   on_deadline: { label: '履约超时触发（On Deadline）' },
 });
 export type RuleTriggerEvent = z.infer<typeof RuleTriggerEvent.schema>;
@@ -87,11 +85,11 @@ export const RULE_TRIGGER_EVENTS_BY_KIND: Record<
   Exclude<RuleKind, 'derivation'>,
   RuleTriggerEvent[]
 > = {
-  precondition: ['before_emit', 'before_write'],
-  eligibility: ['before_emit'],
-  invariant: ['on_emit', 'on_write'],
-  completion: ['on_emit'],
-  breach: ['on_emit', 'on_deadline'],
+  precondition: ['before_write'],
+  eligibility: ['before_write'],
+  invariant: ['on_write'],
+  completion: ['on_write'],
+  breach: ['on_write', 'on_deadline'],
 };
 
 export const BOOLEAN_RULE_KINDS: readonly RuleKind[] = RuleKind.ids.filter(
@@ -211,7 +209,7 @@ export const RuleASTSchema: z.ZodType<
       });
     const needsRequest =
       kind === 'completion' ||
-      (kind === 'breach' && trigger.event === 'on_emit');
+      (kind === 'breach' && trigger.event === 'on_write');
     if (needsRequest !== (trigger.requestRef !== undefined))
       ctx.addIssue({
         code: 'custom',

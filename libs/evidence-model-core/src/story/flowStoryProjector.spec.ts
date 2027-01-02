@@ -14,7 +14,7 @@ import {
   createProcurementModel,
   createPaymentSource,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import {
   createStoryIndex,
@@ -36,7 +36,7 @@ import {
 it('keeps nested evidence, computed values and readiness on the selected call', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const [sign, request] = issueScene(payment).steps;
+  const [sign, request] = evidenceScene(payment).steps;
   const amount = model.entities
     .find((entity) => entity.id === request!.objectRef)!
     .attributes!.find((field) => field.name === 'requested_minor_units')!;
@@ -195,7 +195,7 @@ it('offers rehearsal data independently of the modeling frontier', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
   model.stories = [story];
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   const step = steps[0]!;
   delete step.asOf;
   const readiness: FlowReadinessInput[] = [
@@ -263,7 +263,7 @@ it('offers rehearsal data independently of the modeling frontier', () => {
 it('projects role names from each story and each composition alias', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   const { actorRef, targetActorRef } = steps[0]!;
   const buyer = model.entities.find(({ id }) => id === actorRef)!;
   const seller = model.entities.find(({ id }) => id === targetActorRef)!;
@@ -914,7 +914,7 @@ it('resolves a breach banner against the owning story and prefers the recorded r
     storyId: 'late',
     stepId: request.stepId,
     ref: `late#${request.stepId}`,
-    activity: '已签发',
+    activity: '已出具',
   };
   const fork = {
     storyId: request.storyId,
@@ -936,7 +936,7 @@ it('resolves a breach banner against the owning story and prefers the recorded r
   expect(facts.scenes).toHaveLength(1);
   expect(facts.scenes[0]!.documentCard).toMatchObject({
     isBreach: true,
-    statusLabel: '已签发 · 违约处置',
+    statusLabel: '已出具 · 违约处置',
   });
   expect(
     projectStoryFacts(

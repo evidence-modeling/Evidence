@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createFinanceReplayFixture,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '../testing/modelFixture.js';
 import { sliceDocumentByContext } from './contextSlice.js';
@@ -12,7 +12,7 @@ describe('sliceDocumentByContext', () => {
     const model = createProcurementModel();
     const [procurement, catalogue] = model.manifest.entryContextRefs;
     const payment = createPaymentSource();
-    const scene = issueScene(payment);
+    const scene = evidenceScene(payment);
     const [sign, request] = scene.steps;
     const product = model.entities.find(({ key }) => key === 'thing.product')!;
     const buyerAgent = model.entities.find(
@@ -185,7 +185,7 @@ describe('sliceDocumentByContext', () => {
     for (let matches = 0; matches < 16; matches++) {
       const story = createPaymentSource();
       story.contextRef = matches & 1 ? localContext : otherContext;
-      const scene = issueScene(story);
+      const scene = evidenceScene(story);
       const [sign, request] = scene.steps;
       scene.steps = [
         {

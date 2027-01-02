@@ -2,13 +2,13 @@ import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { expect, it } from 'vitest';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { projectAcceptanceTests } from './projectSuite.js';
 
 it('trims and aliases the prefix and derives conditional and denied GET probes', () => {
   const model = createAcceptanceModel();
   const story = model.stories.find(({ id }) => id === 'read.payment')!;
-  const { steps } = issueScene(
+  const { steps } = evidenceScene(
     model.stories.find(({ id }) => id === 'payment')!,
   );
   const scene = story.scenes[0]!;

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  issuanceFacts,
+  evidenceStories,
   resourcePrograms,
   storyCompositions,
 } from '@evidence/model-core';
@@ -41,15 +41,15 @@ const agent = Role(context,"代付服务方",{kind:"party"})
 Assign(FindParty("用户"),principal)
 Assign(Party("云桥支付",{domain:domain}),agent)
 const mandate = Contract(context,"云桥代付委托",{buyer:principal,seller:agent,subject:FindProduct("专栏")})
-const instruction = Request(mandate,"云桥代付指令",{issuer:principal,debtor:agent,billId:Id()})
+const instruction = Request(mandate,"云桥代付指令",{responsible:principal,debtor:agent,billId:Id()})
 Deadline(instruction,{after:instruction.startedAt,within:Hours(24)})
-const receipt = Confirmation(instruction,"${receiptTitle}",{issuer:agent,id:Id(),billId:Id(),paidMinor:Integer()})
+const receipt = Confirmation(instruction,"${receiptTitle}",{responsible:agent,id:Id(),billId:Id(),paidMinor:Integer()})
 const receiving = FindContext("内容订阅协议")
 InvertDependency(FindEvidence(receiving,"订阅款到账确认"),receipt,{mode:"reuse",role:FindRole(receiving,"订阅到账依据")})
 const example = Story("${providerStoryTitle}",{context:context,provenance:"simulation"})
 const signed = Create(example,mandate,{id:"sign",actor:principal,target:agent,activity:"签署",asOf:"2026-08-10T09:10:00Z"})
 const instructed = Create(example,instruction,{id:"instruct",actor:principal,target:agent,activity:"发代付指令",asOf:"2026-08-10T09:15:00Z",basedOn:[signed],values:{billId:"author-onboarding-and-royalty-bill-1"}})
-const transferred = Create(example,receipt,{id:"transfer",actor:agent,target:principal,activity:"签发代付回执",asOf:"2026-08-10T10:00:00Z",basedOn:[instructed],values:{id:"cloudbridge-transfer-sample",billId:"author-onboarding-and-royalty-bill-1",paidMinor:3900}})
+const transferred = Create(example,receipt,{id:"transfer",actor:agent,target:principal,activity:"出具代付回执",asOf:"2026-08-10T10:00:00Z",basedOn:[instructed],values:{id:"cloudbridge-transfer-sample",billId:"author-onboarding-and-royalty-bill-1",paidMinor:3900}})
 const original = FindStory("订阅、确认到账与开通")
 const assembly = Story("${compositionTitle}",{rootStory:original})
 Use(assembly,example,{slot:Step(original,"payment-proof-slot"),through:transferred})
@@ -296,7 +296,7 @@ it('publishes a new cross-contract receipt on the existing socket only after one
   const composition = storyCompositions(saved).find(
     ({ title }) => title === compositionTitle,
   );
-  const proofStory = issuanceFacts(saved).find(
+  const proofStory = evidenceStories(saved).find(
     ({ id }) => id === composition?.roleBindings[0]?.providerStoryId,
   );
   expect(composition).toMatchObject({
@@ -308,9 +308,9 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       },
     ],
   });
-  expect(
-    proofStory?.steps.find(({ id }) => id === 'transfer')?.workObjectRef,
-  ).toBe(receipt.id);
+  expect(proofStory?.steps.find(({ id }) => id === 'transfer')?.objectRef).toBe(
+    receipt.id,
+  );
 
   for (const title of ['预付账户订阅', '第三方代付订阅', compositionTitle]) {
     const search = ModelingInspectResponseSchema.parse(
@@ -351,12 +351,12 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       ({ field }) => field === 'values.receipt_id',
     );
     if (!postingReceipt) throw Error(`Missing posted receipt in ${title}`);
-    const issuedReceipt = fields.find(
+    const originalReceipt = fields.find(
       ({ field, value }) =>
         field === 'values.id' && value === postingReceipt.value,
     );
-    if (!issuedReceipt) throw Error(`Missing issuing receipt in ${title}`);
-    expect(issuedReceipt.ref).not.toEqual(postingReceipt.ref);
+    if (!originalReceipt) throw Error(`Missing original receipt in ${title}`);
+    expect(originalReceipt.ref).not.toEqual(postingReceipt.ref);
     expect(fields, title).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -365,12 +365,12 @@ it('publishes a new cross-contract receipt on the existing socket only after one
           value: 3900,
         }),
         expect.objectContaining({
-          ref: issuedReceipt.ref,
+          ref: originalReceipt.ref,
           field: 'values.bill_id',
           value: 'author-onboarding-and-royalty-bill-1',
         }),
         expect.objectContaining({
-          ref: issuedReceipt.ref,
+          ref: originalReceipt.ref,
           field: 'values.paid_minor',
           value: 3900,
         }),

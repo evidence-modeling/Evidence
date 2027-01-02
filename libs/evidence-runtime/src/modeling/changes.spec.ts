@@ -5,7 +5,7 @@ import {
   createPaymentSource,
   createProcurementModel,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import {
   queryPrograms,
@@ -20,7 +20,7 @@ import { References } from './inspect.js';
 
 function workStory(id: string, ...steps: string[]): Story {
   const source = createPaymentSource();
-  const sample = issueScene(source).steps[0]!;
+  const sample = evidenceScene(source).steps[0]!;
   return {
     ...source,
     id,
@@ -67,7 +67,7 @@ it.each(['record', 'simulation'] as const)(
       ],
     });
     const after = structuredClone(before);
-    issueScene(after.stories[0]!).steps[0]!.activity = '代签';
+    evidenceScene(after.stories[0]!).steps[0]!.activity = '代签';
     after.stories[1]!.scenes[0]!.title = '同意';
     const result = differences(before, after, [], new References());
     expect(result.storyChanges).toEqual({
@@ -216,16 +216,16 @@ it('requires approval when an accepted field proof targets only the changed repe
   const before = createRehearsablePaymentModel();
   const payment = before.stories.find(({ id }) => id === 'payment');
   if (!payment) throw Error('Missing payment story');
-  const sign = issueScene(payment).steps[0];
+  const sign = evidenceScene(payment).steps[0];
   if (!sign) throw Error('Missing payment signing step');
   const provider = {
     ...payment,
     id: 'provider',
     title: '采购签署模板',
-    scenes: [{ ...issueScene(payment), steps: [sign] }],
+    scenes: [{ ...evidenceScene(payment), steps: [sign] }],
   };
-  issueScene(payment).steps = issueScene(payment).steps.slice(1);
-  issueScene(payment).steps[0]!.basedOn = ['left#sign'];
+  evidenceScene(payment).steps = evidenceScene(payment).steps.slice(1);
+  evidenceScene(payment).steps[0]!.basedOn = ['left#sign'];
   payment.prerequisites = [
     { storyId: provider.id, alias: 'left' },
     { storyId: provider.id, alias: 'right' },
@@ -344,7 +344,7 @@ function modelWith(stories: Story[]) {
 
 it('counts queries by source, not by their shared execution index', () => {
   const contract = createPaymentSource();
-  const sign = issueScene(contract).steps[0]!;
+  const sign = evidenceScene(contract).steps[0]!;
   const list = {
     id: 'list',
     kind: 'operation',
@@ -418,7 +418,7 @@ it('counts queries by source, not by their shared execution index', () => {
   expect(
     differences(after, renamed, [], new References()).storyChanges,
   ).toEqual({ ...counts, stories: 1, operations: 0 });
-  const query = queryPrograms(after).find((s) => s.issuanceRef)!;
+  const query = queryPrograms(after).find((s) => s.evidenceStoryRef)!;
   expect(query.title).toBe('查看合同');
   expect(Object.isFrozen(query)).toBe(true);
   expect(

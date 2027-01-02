@@ -3,7 +3,7 @@
   "id": "rule.wechat-payment-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "dd19c516-4b69-5212-b87e-d89177192dff",
     "requestRef": "f01916ea-c3a2-51fb-8918-d65f17272676"
   },

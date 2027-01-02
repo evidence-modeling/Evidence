@@ -15,7 +15,7 @@ const target: StoryReviewComment = {
   storyId: 'first-story',
   stepId: 'first-step',
   stepSequence: 1,
-  workObjectRef: '11111111-1111-4111-8111-111111111111',
+  objectRef: '11111111-1111-4111-8111-111111111111',
   comment: '旧意见',
 };
 const validate: ValidateComments = (focus) => ({ focus, invalid: [] });

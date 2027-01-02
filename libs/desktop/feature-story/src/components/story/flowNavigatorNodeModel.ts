@@ -2,7 +2,7 @@ import {
   buildStoryFlowGroups,
   type StoryExecutionPlan,
   type FlowScenarioTrace,
-  type IssuanceProgram,
+  type EvidenceStory,
 } from '@evidence/model-core';
 import type { Story } from '@evidence/schema';
 import type { StorySearchFilter } from '../../model/storySearch';
@@ -12,7 +12,7 @@ export type SourceStory = Story;
 
 export function storyNavigation(
   plans: readonly StoryExecutionPlan[] | undefined,
-  stories: readonly IssuanceProgram[],
+  stories: readonly EvidenceStory[],
   composedFlows: readonly FlowScenarioTrace[],
   structural: readonly FlowScenarioTrace[],
   filter: StorySearchFilter,

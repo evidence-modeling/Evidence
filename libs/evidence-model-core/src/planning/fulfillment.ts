@@ -119,7 +119,7 @@ function currencies(
       type: 'rule',
       kind: 'invariant',
       contextRef: target.contextRef,
-      trigger: { event: 'on_emit', subjectRef: target.id },
+      trigger: { event: 'on_write', subjectRef: target.id },
       bindings: { receipt: { ref: target.id } },
       expression: `receipt.${attr.name}.currency == "CNY"`,
       label,
@@ -212,14 +212,14 @@ export function createChannel(
     label,
     context,
     kind,
-    issuer,
+    responsible,
     subjectMatter,
     fields = [],
   }: {
     label: string;
     context: ContextEntityAST;
     kind: 'rfp' | 'proposal';
-    issuer: RoleEntityAST;
+    responsible: RoleEntityAST;
     subjectMatter?: 'service';
     fields?: Fields;
   },
@@ -231,7 +231,7 @@ export function createChannel(
     category: 'evidence',
     kind,
     contextRef: context.id,
-    responsibleRoleRef: issuer.id,
+    responsibleRoleRef: responsible.id,
     ...(subjectMatter && { subjectMatter }),
     attributes,
   });
@@ -244,21 +244,21 @@ export function createSupportingEvidence(
   {
     anchor,
     label,
-    issuer,
+    responsible,
     outcome,
     fields = [],
   }: {
     anchor: EvidenceEntityAST;
     label: string;
-    issuer?: RoleEntityAST;
+    responsible?: RoleEntityAST;
     outcome?: ReferenceOutcome;
     fields?: Fields;
   },
 ) {
   anchor = plan.resolve(pos, anchor.id, 'evidence');
-  const responsibleRoleRef = issuer?.id ?? anchor.responsibleRoleRef;
+  const responsibleRoleRef = responsible?.id ?? anchor.responsibleRoleRef;
   if (!responsibleRoleRef)
-    reject(pos, 'evidence.issuer', '请明确留存原件的本地当事方角色。');
+    reject(pos, 'evidence.responsible', '请明确留存原件的本地当事方角色。');
   const attributes = extendFields(pos, times('other_evidence'), fields);
   const original = plan.create(pos, label, {
     category: 'evidence',
@@ -293,7 +293,7 @@ export function createFulfillment(
   input: {
     label: string;
     parent: EvidenceEntityAST;
-    issuer: RoleEntityAST;
+    responsible: RoleEntityAST;
     fields?: Fields;
   } & (
     | {
@@ -324,14 +324,14 @@ export function createFulfillment(
     );
   const contextRef = parent.contextRef;
 
-  const issuer = plan.partyRole(pos, input.issuer.id, contextRef);
+  const responsible = plan.partyRole(pos, input.responsible.id, contextRef);
   const attributes = extendFields(pos, times(kind), fields);
   let basis: EvidenceEntityAST | undefined;
   if (input.kind === 'fulfillment_request') {
     const debtor = plan.partyRole(pos, input.debtor.id, contextRef);
     if (
-      issuer === debtor ||
-      !parent.roleRefs?.includes(issuer) ||
+      responsible === debtor ||
+      !parent.roleRefs?.includes(responsible) ||
       !parent.roleRefs.includes(debtor)
     )
       reject(pos, 'request.roles', '请求方和履约方必须是合同的不同当事方。');
@@ -346,12 +346,12 @@ export function createFulfillment(
     }
   } else if (
     parent.kind === 'fulfillment_request' &&
-    parent.responsibleRoleRef === issuer
+    parent.responsibleRoleRef === responsible
   ) {
     reject(
       pos,
       'confirmation.intermediate',
-      '请求方不能同时签发对端的履约确认。请明确对端的履约凭证，再基于它出具收讫确认。',
+      '请求方不能同时出具对端的履约确认。请明确对端的履约凭证，再基于它出具收讫确认。',
       undefined,
       true,
     );
@@ -360,7 +360,7 @@ export function createFulfillment(
     category: 'evidence',
     kind,
     contextRef,
-    responsibleRoleRef: issuer,
+    responsibleRoleRef: responsible,
     ...(input.kind === 'fulfillment_confirmation' &&
       input.delivery && { delivery: input.delivery }),
     ...(input.kind === 'fulfillment_confirmation' &&

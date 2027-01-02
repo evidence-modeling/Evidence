@@ -3,7 +3,7 @@
   "id": "rule.fee-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
     "requestRef": "9e14a0e1-fc58-5680-839b-bee1cb5ef3f8"
   },

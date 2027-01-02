@@ -1,6 +1,6 @@
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
 import { ref, xiqiaoModel } from '../tests/support/xiqiao.js';
 import { projectStoryReports, publishStoryReports } from './storyReferences.js';
@@ -8,7 +8,7 @@ import { projectStoryReports, publishStoryReports } from './storyReferences.js';
 function payments() {
   const model = createAcceptanceModel();
   const payment = model.stories.find((s) => s.id === 'payment')!;
-  const scene = issueScene(payment);
+  const scene = evidenceScene(payment);
   const [signed, requested, confirmed] = scene.steps;
   const confirmation = model.entities.find(
     (e) => e.id === confirmed!.objectRef,
@@ -210,7 +210,7 @@ it('never promotes an external input into a replay anchor or borrows the precedi
     expect.objectContaining({ code: 'input_missing' }),
   );
   expect(missing.replay.steps.some((step) => step.receipt)).toBe(false);
-  const emittedAt = '2026-03-31T10:00:00Z';
+  const createdAt = '2026-03-31T10:00:00Z';
   const { replay } = projectStoryReports(model, delivery, [], selection, {
     storyInputs: {
       checkout: {
@@ -221,10 +221,10 @@ it('never promotes an external input into a replay anchor or borrows the precedi
             id: 'prior-request',
             quantity: 3,
             unit_price: 50,
-            started_at: emittedAt,
+            started_at: createdAt,
             expired_at: '2026-04-01T10:00:00Z',
           },
-          evidence: { parentRefs: [], emittedAt, requestState: 'open' },
+          evidence: { parentRefs: [], createdAt, requestState: 'open' },
         },
       },
     },
@@ -244,7 +244,7 @@ it('never promotes an external input into a replay anchor or borrows the precedi
 
 it('keeps successful receipts but not the failing assertion or any subsequent call', () => {
   const { model, confirm } = payments();
-  issueScene(confirm).steps[0]!.expect = { total_amount: 999 };
+  evidenceScene(confirm).steps[0]!.expect = { total_amount: 999 };
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {
     targetFlow: 'checkout',
   }).stories[0]!;
@@ -260,9 +260,9 @@ it('keeps successful receipts but not the failing assertion or any subsequent ca
   ]);
 });
 
-it('only attaches graph receipts through the last successfully observed issuance', () => {
+it('only attaches graph receipts through the last observed evidence creation', () => {
   const model = createAcceptanceModel();
-  delete issueScene(model.stories[0]!).steps[1]!.asOf;
+  delete evidenceScene(model.stories[0]!).steps[1]!.asOf;
   const { replay } = projectStoryReports(model, buildDelivery(model), [], {
     targetFlow: 'payment',
   }).stories[0]!;
@@ -275,7 +275,7 @@ it('only attaches graph receipts through the last successfully observed issuance
 it('rejects a confirmation with two equally near providers instead of choosing one', () => {
   const { model, checkout, confirm, requestType } = payments();
   confirm.inputs.also = requestType;
-  const step = issueScene(confirm).steps[0]!;
+  const step = evidenceScene(confirm).steps[0]!;
   step.basedOn = ['input.request', 'input.also'];
   for (const { steps } of checkout.scenes)
     for (const call of steps)
@@ -291,7 +291,7 @@ it('rejects a confirmation with two equally near providers instead of choosing o
   );
 });
 
-it('cannot use another occurrence’s read grant to reach a later issuance', () => {
+it('cannot use another occurrence’s read grant to reach a later evidence creation', () => {
   const model = xiqiaoModel();
   const business = model.stories.find(({ id }) => id === 'subscribe-and-read')!;
   const browse = business.scenes[0]!;
@@ -336,7 +336,7 @@ it('cannot use another occurrence’s read grant to reach a later issuance', () 
   expect(replay.steps.some((step) => step.receipt)).toBe(false);
 });
 
-it('links the real grant and request across a resource write without issuing a resource receipt', () => {
+it('links the real grant and request across a resource write without creating a resource receipt', () => {
   const model = xiqiaoModel();
   const business = model.stories.find(({ id }) => id === 'subscribe-and-read')!;
   business.scenes = business.scenes.filter(({ id }) =>

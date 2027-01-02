@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createProcurementModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import {
@@ -15,7 +15,7 @@ import { activationReceiptFindings } from './activationReceipt.js';
 function sample() {
   const document = createProcurementModel();
   const story = createPaymentSource();
-  const [sign, payment, receipt] = issueScene(story).steps;
+  const [sign, payment, receipt] = evidenceScene(story).steps;
   const request = document.entities.find(isFulfillmentRequest);
   const confirmation = document.entities.find(isFulfillmentConfirmation);
   const edge = document.relationships[0];
@@ -52,7 +52,7 @@ function sample() {
     ...completion,
     id: 'gate',
     kind: 'precondition' as const,
-    trigger: { event: 'before_emit' as const, subjectRef: activation.id },
+    trigger: { event: 'before_write' as const, subjectRef: activation.id },
     bindings: { proof: { ref: confirmation.id } },
     expression: 'proof.paid_minor_units > 0',
   };
@@ -61,7 +61,7 @@ function sample() {
     id: 'finish',
     bindings: {},
     trigger: {
-      event: 'on_emit',
+      event: 'on_write',
       subjectRef: opened.id,
       requestRef: activation.id,
     },
@@ -75,7 +75,7 @@ function sample() {
     basedOn: [sign.id, receipt.id],
     asOf: '2026-01-01T00:45:00Z',
   };
-  issueScene(story).steps.push(step, {
+  evidenceScene(story).steps.push(step, {
     ...receipt,
     id: 'enabled',
     objectRef: opened.id,
@@ -125,7 +125,7 @@ it.each(['true', '"proof" == "proof"'])(
 
 it('checks signed instances rather than just the contract type', () => {
   const { document, step, sign, story, receipt } = sample();
-  issueScene(story).steps.unshift({ ...sign, id: 'second', sequence: 0 });
+  evidenceScene(story).steps.unshift({ ...sign, id: 'second', sequence: 0 });
   step.basedOn = ['second', receipt.id];
   expect(activationReceiptFindings(document)[0]?.reason).toContain(
     'one signed contract',

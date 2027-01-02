@@ -49,7 +49,7 @@ export const guideIndex = [
   { path: 'diagnostics/syntax', when: '语句或参数解析失败' },
   { path: 'diagnostics/references', when: '名称、字段或句柄无法定位' },
   { path: 'diagnostics/semantics', when: '类型、角色或规则不成立' },
-  { path: 'diagnostics/evidence', when: '签发方、确认或渠道有误' },
+  { path: 'diagnostics/evidence', when: '责任方、确认或渠道有误' },
   { path: 'diagnostics/repair', when: '修稿、补事实或核对提交' },
 ] as const;
 

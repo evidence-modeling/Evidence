@@ -5,7 +5,8 @@ import {
   type DomainModelDocument,
   type Story,
 } from '@evidence/schema';
-import { issueFacts, type IssueFacts } from './issueFacts.js';
+import { evidenceStoryIndex } from './operationFacts.js';
+import type { EvidenceStory } from './programs/evidence.js';
 
 export interface CompositionPlan {
   id: string;
@@ -19,12 +20,12 @@ export interface CompositionPlan {
   description?: string;
 }
 
-type IssueIndex = ReadonlyMap<string, IssueFacts>;
+type EvidenceIndex = ReadonlyMap<string, EvidenceStory>;
 
 function mapRoleInputs(
   bindings: CompositionRoleBinding[],
   rootStoryId: string,
-  stories: IssueIndex,
+  stories: EvidenceIndex,
   direction: 'compile' | 'project',
 ): CompositionRoleBinding[] {
   return bindings.map((binding) => {
@@ -104,7 +105,7 @@ function generatedPresentation(document: DomainModelDocument, source: Story) {
 
 export function compositionBindings(
   composition: NonNullable<Story['composition']>,
-  stories: IssueIndex,
+  stories: EvidenceIndex,
 ) {
   const { rootStoryRef, prerequisiteBindings, roleBindings, ...other } =
     composition;
@@ -122,7 +123,7 @@ export function storyCompositions(
   document: DomainModelDocument,
 ): CompositionPlan[] {
   const plans: CompositionPlan[] = [];
-  let stories: IssueIndex | undefined;
+  let stories: EvidenceIndex | undefined;
   for (const story of document.stories) {
     if (!story.composition) continue;
     plans.push({
@@ -134,7 +135,7 @@ export function storyCompositions(
       ...(story.tags && { tags: story.tags }),
       ...compositionBindings(
         story.composition,
-        (stories ??= issueFacts(document)),
+        (stories ??= evidenceStoryIndex(document)),
       ),
     });
   }
@@ -147,7 +148,7 @@ function ownerOf(
   document: DomainModelDocument,
   plan: CompositionPlan,
   previous?: Story,
-  facts?: IssueIndex,
+  facts?: EvidenceIndex,
 ): Story {
   const {
     id,
@@ -182,7 +183,7 @@ function ownerOf(
         ? mapRoleInputs(
             roleBindings,
             rootStoryId,
-            facts ?? issueFacts(document),
+            facts ?? evidenceStoryIndex(document),
             'project',
           )
         : [],
@@ -214,7 +215,7 @@ export function replaceStoryCompositions(
     throw new Error('Duplicate story composition ID');
   const stories: Story[] = [];
   const facts = plans.some((plan) => plan.roleBindings?.length)
-    ? issueFacts(document)
+    ? evidenceStoryIndex(document)
     : undefined;
   for (const previous of document.stories) {
     const plan = pending.get(previous.id);

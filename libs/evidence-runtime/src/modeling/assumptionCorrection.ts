@@ -528,11 +528,11 @@ export function matchesAssumptionCorrection(
   }
 
   const sampleFieldsMatch = (
-    workObjectRef: string,
+    objectRef: string,
     previous: Record<string, unknown>,
     values: Record<string, unknown>,
   ) => {
-    const fields = ruleFields.get(workObjectRef);
+    const fields = ruleFields.get(objectRef);
     return [
       ...new Set([...Object.keys(previous), ...Object.keys(values)]),
     ].every(
@@ -630,7 +630,7 @@ export function matchesAssumptionCorrection(
         const prior = previous.get(fixture.id);
         previous.delete(fixture.id);
         if (equalJsonData(prior, fixture)) continue;
-        if (scope === null || (scope && entities.has(fixture.workObjectRef))) {
+        if (scope === null || (scope && entities.has(fixture.objectRef))) {
           if (prior && !changedTerm && !declaredRules.size)
             changedPriceSamples(
               prior.values,
@@ -643,11 +643,7 @@ export function matchesAssumptionCorrection(
         if (
           !prior ||
           !equalJsonData({ ...prior, values: fixture.values }, fixture) ||
-          !sampleFieldsMatch(
-            fixture.workObjectRef,
-            prior.values,
-            fixture.values,
-          )
+          !sampleFieldsMatch(fixture.objectRef, prior.values, fixture.values)
         )
           return false;
       }

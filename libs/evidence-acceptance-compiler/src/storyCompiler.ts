@@ -109,7 +109,7 @@ function projectStoryInternal(
     : undefined;
   const cases = indexStoryCases(story.steps);
   const lineage = createStoryLineage(cases);
-  const { ancestors, emitted, facts, seeds } = lineage;
+  const { ancestors, instanceIds, facts, seeds } = lineage;
   const steps = new Map<string, AcceptanceStep>();
   const flow: AcceptanceFlow = {
     id: story.storyId,
@@ -123,7 +123,7 @@ function projectStoryInternal(
     steps: [],
   };
   const capture = captureStoryValues(flow.steps);
-  const diagnose = createStoryDiagnostics(graph, story, emitted);
+  const diagnose = createStoryDiagnostics(graph, story, instanceIds);
   const appendStep = (step: AcceptanceStep): void => {
     steps.set(step.ref, step);
     flow.steps.push(step);
@@ -148,7 +148,7 @@ function projectStoryInternal(
       { navigationOf, routes, readRoutes, responseSchemaOf },
       flow.steps,
       examples,
-      emitted,
+      instanceIds,
       capture,
     );
   const dispatch = createStoryDispatch(graph, runtime, diagnose);
@@ -169,7 +169,7 @@ function projectStoryInternal(
     const upstreamRefs = ancestors(dependencies);
     const upstream = upstreamRefs.flatMap((ref) => cases.get(ref) ?? []);
     const parentInstanceIds = dependencies.flatMap(
-      (ref) => emitted.get(ref) ?? [],
+      (ref) => instanceIds.get(ref) ?? [],
     );
     const causalFacts = lineage.causalFacts(
       route,
@@ -234,7 +234,7 @@ function projectStoryInternal(
         requirementsOf(bind(instanceId, detail, test.actorRef, test.asOf)),
       );
     available.set(ref, navigation);
-    if (instanceId) emitted.set(ref, instanceId);
+    if (instanceId) instanceIds.set(ref, instanceId);
     const responseSchemaRef = responseSchemaOf(route.entityKey);
     const step: AcceptanceStep = {
       ref,

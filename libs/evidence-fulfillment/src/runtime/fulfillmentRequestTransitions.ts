@@ -65,7 +65,7 @@ export function createFulfillmentRequestTransitions(
     | 'descendantsInRequest'
     | 'nearestOfType'
     | 'get'
-    | 'emittedCount'
+    | 'evidenceCount'
     | 'isAvailableId'
     | 'add'
     | 'closeRequest'
@@ -133,8 +133,8 @@ export function createFulfillmentRequestTransitions(
     if (candidate) family.set(candidate.instanceId, candidate);
     const eligibleFacts = [...family.values()].filter(
       (f) =>
-        (f.emittedAt === undefined ||
-          Date.parse(f.emittedAt) <= Date.parse(clock)) &&
+        (f.createdAt === undefined ||
+          Date.parse(f.createdAt) <= Date.parse(clock)) &&
         (f.entityRef !== request.entityRef ||
           f.instanceId === request.instanceId),
     );
@@ -235,7 +235,7 @@ export function createFulfillmentRequestTransitions(
   function transition(changes: RequestTransition[], deadlineAsOf?: string) {
     for (const change of changes) {
       const request = facts.get(change.requestInstanceId);
-      if (request?.emittedAt === undefined) continue;
+      if (request?.createdAt === undefined) continue;
       const expirations = expirationsByRequest.get(request.entityRef);
       if (
         expirations &&
@@ -255,7 +255,7 @@ export function createFulfillmentRequestTransitions(
             continue;
           const instanceId = ports.idGenerator(
             record.key,
-            facts.emittedCount + records.length + 1,
+            facts.evidenceCount + records.length + 1,
           );
           if (
             !facts.isAvailableId(instanceId) ||
@@ -269,7 +269,7 @@ export function createFulfillmentRequestTransitions(
             entityKey: record.key,
             contextRef: record.contextRef,
             parentRefs: [request.instanceId],
-            emittedAt: deadlineAsOf,
+            createdAt: deadlineAsOf,
             values: {
               id: instanceId,
               ...(occurrence && { [occurrence.name]: deadlineAsOf }),

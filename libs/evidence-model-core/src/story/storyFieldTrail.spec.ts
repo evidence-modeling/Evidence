@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import {
   createPaymentSource,
   createProcurementModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import { resolveStoryTraces } from '../trace/storyResolver.js';
 import type { FlowStepTrace } from '../trace/types.js';
@@ -14,7 +14,7 @@ function quotePayment() {
   const model = createProcurementModel();
   const story = createPaymentSource();
   model.stories = [story];
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   const sign = steps[0]!;
   const request = steps[1]!;
   const confirm = steps[2]!;
@@ -76,7 +76,7 @@ function quotePayment() {
   story.fixtures = [
     {
       id: 'quote',
-      workObjectRef: quote.id,
+      objectRef: quote.id,
       values: {
         offer_price: price,
         editor: '林玥',
@@ -327,7 +327,7 @@ it('keeps derivation operand order, follows their sources, and omits technical a
     attribute.meaning = '单位为人民币分';
   }
   story.fixtures![0]!.values.offer_price = price.minorUnits;
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   steps[2]!.values.received = price.minorUnits;
   steps[1]!.values.count = 1;
   steps[1]!.values.internal_id = 'private-key';

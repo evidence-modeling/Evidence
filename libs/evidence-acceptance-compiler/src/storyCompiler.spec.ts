@@ -9,7 +9,7 @@ import {
 } from '@evidence/model-core';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { CapabilityOperationAST } from '@evidence/schema';
 import {
@@ -22,7 +22,7 @@ import { projectAcceptanceTests } from './projectSuite.js';
 it('replays a capability pair and the actual request transition into one same-instance receipt', () => {
   const model = createRehearsablePaymentModel();
   const story = model.stories[0]!;
-  const [signed, requested, confirmed] = issueScene(story).steps;
+  const [signed, requested, confirmed] = evidenceScene(story).steps;
   const request = model.entities.find(({ id }) => id === requested!.objectRef)!;
   const receipt = model.entities.find(({ id }) => id === confirmed!.objectRef)!;
   const roleRef = '41d11a29-34bc-430a-a5e9-19f83bbe7e1c';
@@ -147,7 +147,7 @@ it('replays a capability pair and the actual request transition into one same-in
         kind: 'offline-lifecycle',
         requestStepRef: 'payment#request',
         stepRef: 'payment#confirm',
-        event: 'on_emit',
+        event: 'on_write',
         ruleRefs: ['rule.payment-completed'],
       },
     },

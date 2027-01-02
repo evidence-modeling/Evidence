@@ -9,7 +9,7 @@ import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
 import {
   createCapabilityModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 
@@ -17,15 +17,15 @@ const getStep = (
   model: ReturnType<typeof createAcceptanceModel>,
   entity = '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
 ) =>
-  issueScene(model.stories[0]!).steps.find(
+  evidenceScene(model.stories[0]!).steps.find(
     (step) => step.objectRef === entity,
   )!;
 
 function modelWithInheritedQuantity() {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const signed = issueScene(story).steps[0]!;
-  const request = issueScene(story).steps[1]!;
+  const signed = evidenceScene(story).steps[0]!;
+  const request = evidenceScene(story).steps[1]!;
   const quantity = model.entities
     .find(({ id }) => id === request.objectRef)!
     .attributes!.find(({ name }) => name === 'quantity')!;
@@ -44,7 +44,7 @@ function modelWithInheritedQuantity() {
     story,
     signed,
     request,
-    confirmation: issueScene(story).steps[2]!,
+    confirmation: evidenceScene(story).steps[2]!,
   };
 }
 
@@ -52,7 +52,7 @@ describe('native story acceptance projection', () => {
   it('publishes a story clock with lowercase RFC 3339 separators', () => {
     const model = createAcceptanceModel();
     const asOf = EXAMPLE_AS_OF.toLowerCase();
-    for (const step of issueScene(model.stories[0]!).steps) step.asOf = asOf;
+    for (const step of evidenceScene(model.stories[0]!).steps) step.asOf = asOf;
     const plan = buildAcceptancePlan(model, projectAcceptanceTests(model));
     expect(plan.data.flows[0]?.steps[0]?.asOf).toBe(asOf);
   });
@@ -104,7 +104,9 @@ describe('native story acceptance projection', () => {
     model.stories.push({
       ...main,
       id: 'sign-only',
-      scenes: [{ ...issueScene(main), steps: [issueScene(main).steps[0]!] }],
+      scenes: [
+        { ...evidenceScene(main), steps: [evidenceScene(main).steps[0]!] },
+      ],
     });
     const routes = buildDeliveryRoutes(model).filter(
       (route) => route.purpose !== 'request',
@@ -136,7 +138,10 @@ describe('native story acceptance projection', () => {
         ...primary,
         id: 'sign-only',
         scenes: [
-          { ...issueScene(primary), steps: [issueScene(primary).steps[0]!] },
+          {
+            ...evidenceScene(primary),
+            steps: [evidenceScene(primary).steps[0]!],
+          },
         ],
       },
       {
@@ -146,10 +151,10 @@ describe('native story acceptance projection', () => {
         forkedFrom: { storyId: primary.id, stepId: 'requested' },
         scenes: [
           {
-            ...issueScene(primary),
+            ...evidenceScene(primary),
             steps: [
               {
-                ...issueScene(primary).steps[2]!,
+                ...evidenceScene(primary).steps[2]!,
                 basedOn: ['payment#requested'],
               },
             ],
@@ -179,7 +184,7 @@ describe('native story acceptance projection', () => {
   it('orders same-tier flows by transitive prerequisite and fork depth before async cost', () => {
     const model = createAcceptanceModel();
     const payment = model.stories[0]!;
-    const scene = issueScene(payment);
+    const scene = evidenceScene(payment);
     const [signed, requested] = scene.steps;
     const request = model.entities.find(
       ({ id }) => id === requested!.objectRef,
@@ -336,7 +341,7 @@ describe('native story acceptance projection', () => {
     const model = createCapabilityModel();
     const story = createPaymentSource();
     model.stories.push(story);
-    const sign = issueScene(story).steps[0]!;
+    const sign = evidenceScene(story).steps[0]!;
     sign.values.assessment = 'assessment-001';
     const contract = model.entities.find(({ id }) => id === sign.objectRef)!;
     const quantity = contract.attributes!.find(
@@ -356,10 +361,10 @@ describe('native story acceptance projection', () => {
     );
     delete quantity.source;
     sign.values.quantity = 20;
-    issueScene(story).steps[2]!.values.paid_minor_units = 25000;
+    evidenceScene(story).steps[2]!.values.paid_minor_units = 25000;
     model.rules.find(({ id }) => id === 'rule.contract-total')!.expression =
       'contract.quantity * contract.unit_price_minor';
-    const request = issueScene(story).steps[1]!;
+    const request = evidenceScene(story).steps[1]!;
     model.relationships.push({
       type: 'relationship',
       id: 'relation.seller-sales-plays-seller',
@@ -482,7 +487,7 @@ describe('native story acceptance projection', () => {
 
   it('TR09 refuses ambiguous same-value orders instead of generating a passing assertion', () => {
     const { model, story, signed, request } = modelWithInheritedQuantity();
-    issueScene(story).steps = [
+    evidenceScene(story).steps = [
       signed,
       {
         ...signed,
@@ -518,7 +523,7 @@ describe('native story acceptance projection', () => {
 
   it('prefers a directly referenced renewal to an older contract on another branch', () => {
     const { model, story, signed, request } = modelWithInheritedQuantity();
-    issueScene(story).steps = [
+    evidenceScene(story).steps = [
       signed,
       {
         ...request,
@@ -696,11 +701,11 @@ describe('native story acceptance projection', () => {
       asOf,
       assertions: { '$["started_at"]': asOf, '$["expired_at"]': expiredAt },
     });
-    const actualDue = issueScene(model.stories[0]!).steps.find(
+    const actualDue = evidenceScene(model.stories[0]!).steps.find(
       ({ id }) => id === 'requested',
     )!.values.expired_at as string;
     const authoredClock = claimSource.asOf;
-    branch.forkedFrom!.asOf = issueScene(model.stories[0]!).steps.find(
+    branch.forkedFrom!.asOf = evidenceScene(model.stories[0]!).steps.find(
       ({ id }) => id === 'requested',
     )!.asOf;
     for (const at of [
@@ -722,14 +727,14 @@ describe('native story acceptance projection', () => {
     ).toContain('requires one breach branch');
   });
   it.each([
-    ['eligibility', 'before_emit', 0, 422, 'guard.rejected'],
-    ['precondition', 'before_emit', -1, 409, 'guard.rejected'],
-    ['invariant', 'on_emit', -20, 409, 'invariant.violated'],
+    ['eligibility', 'before_write', 0, 422, 'guard.rejected'],
+    ['precondition', 'before_write', -1, 409, 'guard.rejected'],
+    ['invariant', 'on_write', -20, 409, 'invariant.violated'],
   ] as const)(
     'derives and verifies the %s rejection at the authored prefix',
     (kind, event, quantity: number, status, code) => {
       const model = createAcceptanceModel();
-      const step = issueScene(model.stories[0]!).steps[1]!;
+      const step = evidenceScene(model.stories[0]!).steps[1]!;
       const example = {
         id: 'nonpositive',
         title: '拒绝非正数量',
@@ -794,8 +799,8 @@ describe('native story acceptance projection', () => {
   it('omits a receipt from the HTTP prefix when the rule case only cites the signed agreement', () => {
     const model = createAcceptanceModel();
     const story = model.stories[0]!;
-    const [signed, request, receipt] = issueScene(story).steps;
-    issueScene(story).steps.push({
+    const [signed, request, receipt] = evidenceScene(story).steps;
+    evidenceScene(story).steps.push({
       ...request!,
       id: 'next-request',
       sequence: 4,
@@ -809,7 +814,7 @@ describe('native story acceptance projection', () => {
       label: '前一笔付款',
       description: '超过十件需要前一笔付款凭证',
       contextRef: story.contextRef!,
-      trigger: { event: 'before_emit', subjectRef: request!.objectRef },
+      trigger: { event: 'before_write', subjectRef: request!.objectRef },
       bindings: {
         request: { ref: request!.objectRef },
         receipts: { ref: receipt!.objectRef, cardinality: 'many' },
@@ -878,7 +883,7 @@ describe('native story acceptance projection', () => {
         Object.assign(getStep(model), {
           actorRef: '49cf3b57-b5d5-5982-a5a6-dda759fc3da4',
         }),
-      'authorized to issue',
+      'authorized to create',
     ],
     [
       'obsolete status override',
@@ -943,7 +948,7 @@ describe('native story acceptance projection', () => {
   });
   it('refuses ambiguous rule bindings', () => {
     const model = createAcceptanceModel();
-    issueScene(model.stories[0]!).steps.push({
+    evidenceScene(model.stories[0]!).steps.push({
       ...getStep(model, '186b3e07-8be8-5cea-ad93-f899c416d066'),
       id: 'another',
       values: {
@@ -984,7 +989,7 @@ describe('native story acceptance projection', () => {
       id: 'other',
       scenes: [
         {
-          ...issueScene(model.stories[0]!),
+          ...evidenceScene(model.stories[0]!),
           steps: [
             structuredClone(
               getStep(model, '99473381-f84a-57cd-a9e8-8d41c8866698'),
@@ -1022,7 +1027,7 @@ it('selects proposal signing from example causality and captures business-named 
     contextRef: channel.id,
     scenes: [
       {
-        ...issueScene(payment),
+        ...evidenceScene(payment),
         steps: [] as (typeof payment.scenes)[number]['steps'],
       },
     ],
@@ -1125,7 +1130,10 @@ it('compiles mandatory hypermedia and a confirmation-bound async result', () => 
     ...primary,
     id: 'sign-only',
     scenes: [
-      { ...issueScene(primary), steps: [issueScene(primary).steps[0]!] },
+      {
+        ...evidenceScene(primary),
+        steps: [evidenceScene(primary).steps[0]!],
+      },
     ],
   });
   expect(

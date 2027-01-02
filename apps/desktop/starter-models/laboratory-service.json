@@ -95,8 +95,8 @@
       "category": "evidence",
       "kind": "fulfillment_confirmation",
       "key": "confirmation.lab-test",
-      "name": "Signed Test Report",
-      "label": "签发检测报告",
+      "name": "Test Report",
+      "label": "检测报告",
       "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
       "responsibleRoleRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
       "attributes": [
@@ -133,8 +133,8 @@
         },
         {
           "name": "report_digest",
-          "label": "签发报告摘要",
-          "meaning": "签发报告摘要",
+          "label": "检测报告摘要",
+          "meaning": "检测报告摘要",
           "valueType": "string",
           "required": true
         }
@@ -184,8 +184,8 @@
       "category": "evidence",
       "kind": "fulfillment_confirmation",
       "key": "confirmation.retest",
-      "name": "Signed Retest Report",
-      "label": "签发复检报告",
+      "name": "Retest Report",
+      "label": "复检报告",
       "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
       "responsibleRoleRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
       "attributes": [
@@ -373,7 +373,7 @@
       "label": "异议复检申请",
       "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
       "responsibleRoleRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
-      "fulfillmentAction": "在七天异议窗口内引用原样品复检并签发新报告",
+      "fulfillmentAction": "在七天异议窗口内引用原样品复检并出具新报告",
       "attributes": [
         {
           "name": "id",
@@ -682,7 +682,7 @@
       "kind": "references",
       "sourceRef": "0bff6309-0088-59da-a973-aa5ac9740f24",
       "targetRef": "fe543269-5066-5b8b-a39e-4dffe02de955",
-      "label": "凭签发检测报告确认合规检测申请",
+      "label": "凭检测报告确认合规检测申请",
       "sourceCardinality": {
         "min": 0,
         "max": 1
@@ -714,7 +714,7 @@
       "kind": "references",
       "sourceRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686",
       "targetRef": "6a5c8a15-f655-55c5-a295-2add0a454156",
-      "label": "凭签发复检报告确认异议复检申请",
+      "label": "凭复检报告确认异议复检申请",
       "sourceCardinality": {
         "min": 0,
         "max": 1
@@ -934,7 +934,7 @@
       "expression": "offers.exists_one(o, o.approved)",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "fa194860-eeb4-501e-a089-e48a591bc8e3"
       }
     },
@@ -995,7 +995,7 @@
       "expression": "custodies.exists(s,s.sample_id == commission.sample_id)",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "fe543269-5066-5b8b-a39e-4dffe02de955"
       },
       "counterexamples": [
@@ -1026,7 +1026,7 @@
       "expression": "received.confirmed_at <= custody.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "1d4cb15f-bdd8-5718-a974-4432732efbf3",
         "requestRef": "d8b8a3d0-7890-5661-a81c-ffba7a61582a"
       }
@@ -1144,7 +1144,7 @@
       "expression": "!offer.approved || (offer.verified_qualification_ref == inquiry.qualification_ref && inquiry.qualification_ref.startsWith(\"qualification-\") && inquiry.method == \"electrical-safety\")",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "16b25794-b3ee-5899-ae02-08cf03290850"
       },
       "counterexamples": [
@@ -1201,8 +1201,8 @@
       "type": "rule",
       "id": "rule.report-issued",
       "kind": "completion",
-      "label": "检测结果须在任务有效期内签发",
-      "description": "检测结果须在任务有效期内签发",
+      "label": "检测结果须在任务有效期内出具",
+      "description": "检测结果须在任务有效期内出具",
       "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
       "bindings": {
         "report": {
@@ -1215,7 +1215,7 @@
       "expression": "report.confirmed_at <= run.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "0bff6309-0088-59da-a973-aa5ac9740f24",
         "requestRef": "fe543269-5066-5b8b-a39e-4dffe02de955"
       }
@@ -1257,7 +1257,7 @@
       "expression": "report.report_ref != revised.report_ref && report.report_digest != revised.report_digest",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686"
       }
     },
@@ -1265,8 +1265,8 @@
       "type": "rule",
       "id": "rule.retest-issued",
       "kind": "completion",
-      "label": "复检报告须在任务有效期内签发",
-      "description": "复检报告须在任务有效期内签发",
+      "label": "复检报告须在任务有效期内出具",
+      "description": "复检报告须在任务有效期内出具",
       "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
       "bindings": {
         "revised": {
@@ -1279,7 +1279,7 @@
       "expression": "revised.confirmed_at <= retest.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686",
         "requestRef": "6a5c8a15-f655-55c5-a295-2add0a454156"
       }
@@ -1305,7 +1305,7 @@
       "expression": "retest.sample_id == report.sample_id && asOf <= report.confirmed_at + duration('168h')",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "6a5c8a15-f655-55c5-a295-2add0a454156"
       },
       "counterexamples": [
@@ -1362,8 +1362,8 @@
       "type": "rule",
       "id": "rule.tested-sample",
       "kind": "derivation",
-      "label": "签发报告沿用交接时的样品编号",
-      "description": "签发报告沿用交接时的样品编号",
+      "label": "检测报告沿用交接时的样品编号",
+      "description": "检测报告沿用交接时的样品编号",
       "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
       "bindings": {
         "received": {
@@ -1544,7 +1544,7 @@
               },
               "basedOn": ["run"],
               "targetActorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
-              "narration": "实验室回调网关签发检测报告，委托方从任务的结果链接读取报告。"
+              "narration": "实验室回调网关出具检测报告，委托方从任务的结果链接读取报告。"
             },
             {
               "kind": "operation",
@@ -1592,7 +1592,7 @@
     },
     {
       "id": "standard-test-report-testing-qualification",
-      "title": "采样交接后异步签发合规检测报告：检测资质初审",
+      "title": "采样交接后异步出具合规检测报告：检测资质初审",
       "inputs": {},
       "kind": "primary",
       "type": "story",
@@ -1600,7 +1600,7 @@
       "scenes": [
         {
           "id": "main",
-          "title": "采样交接后异步签发合规检测报告：检测资质初审",
+          "title": "采样交接后异步出具合规检测报告：检测资质初审",
           "steps": [
             {
               "kind": "operation",
@@ -1649,7 +1649,7 @@
     },
     {
       "id": "standard-test-report",
-      "title": "采样交接后异步签发合规检测报告",
+      "title": "采样交接后异步出具合规检测报告",
       "inputs": {},
       "prerequisites": [
         {
@@ -1662,7 +1662,7 @@
       "scenes": [
         {
           "id": "main",
-          "title": "采样交接后异步签发合规检测报告",
+          "title": "采样交接后异步出具合规检测报告",
           "steps": [
             {
               "kind": "operation",
@@ -1755,7 +1755,7 @@
               },
               "basedOn": ["run"],
               "targetActorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
-              "narration": "实验室回调网关签发检测报告，委托方从任务的结果链接读取报告。"
+              "narration": "实验室回调网关出具检测报告，委托方从任务的结果链接读取报告。"
             },
             {
               "kind": "operation",
@@ -1913,7 +1913,7 @@
             {
               "kind": "operation",
               "id": "get-7",
-              "activity": "从合规检测申请查看签发检测报告",
+              "activity": "从合规检测申请查看检测报告",
               "actorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
               "objectRef": "0bff6309-0088-59da-a973-aa5ac9740f24",
               "sequence": 7,
@@ -1929,7 +1929,7 @@
             {
               "kind": "operation",
               "id": "get-8",
-              "activity": "从合规检测申请查看签发检测报告",
+              "activity": "从合规检测申请查看检测报告",
               "actorRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
               "objectRef": "0bff6309-0088-59da-a973-aa5ac9740f24",
               "sequence": 8,
@@ -1945,7 +1945,7 @@
             {
               "kind": "operation",
               "id": "get-9",
-              "activity": "从异议复检申请查看签发复检报告",
+              "activity": "从异议复检申请查看复检报告",
               "actorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
               "objectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686",
               "sequence": 9,
@@ -1961,7 +1961,7 @@
             {
               "kind": "operation",
               "id": "get-10",
-              "activity": "从异议复检申请查看签发复检报告",
+              "activity": "从异议复检申请查看复检报告",
               "actorRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
               "objectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686",
               "sequence": 10,
@@ -2009,7 +2009,7 @@
             {
               "kind": "operation",
               "id": "get-13",
-              "activity": "查看签发检测报告",
+              "activity": "查看检测报告",
               "actorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
               "objectRef": "0bff6309-0088-59da-a973-aa5ac9740f24",
               "sequence": 13,
@@ -2024,7 +2024,7 @@
             {
               "kind": "operation",
               "id": "get-14",
-              "activity": "查看签发检测报告",
+              "activity": "查看检测报告",
               "actorRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
               "objectRef": "0bff6309-0088-59da-a973-aa5ac9740f24",
               "sequence": 14,
@@ -2039,7 +2039,7 @@
             {
               "kind": "operation",
               "id": "get-15",
-              "activity": "查看签发复检报告",
+              "activity": "查看复检报告",
               "actorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
               "objectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686",
               "sequence": 15,
@@ -2054,7 +2054,7 @@
             {
               "kind": "operation",
               "id": "get-16",
-              "activity": "查看签发复检报告",
+              "activity": "查看复检报告",
               "actorRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
               "objectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686",
               "sequence": 16,
@@ -2222,7 +2222,7 @@
     },
     {
       "id": "read.context-test-commission-ad5ea09d5305",
-      "title": "查阅采样交接后异步签发合规检测报告 · 合规检测委托协议",
+      "title": "查阅采样交接后异步出具合规检测报告 · 合规检测委托协议",
       "inputs": {},
       "origin": "ai_derived",
       "prerequisites": [
@@ -2235,7 +2235,7 @@
       "scenes": [
         {
           "id": "main",
-          "title": "查阅采样交接后异步签发合规检测报告 · 合规检测委托协议",
+          "title": "查阅采样交接后异步出具合规检测报告 · 合规检测委托协议",
           "steps": [
             {
               "kind": "operation",

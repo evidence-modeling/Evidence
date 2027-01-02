@@ -3,7 +3,7 @@ import { queryPrograms } from '../story/operationFacts.js';
 import { createDomainGraph } from '../model/graph.js';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import { createWorkspaceSearchRecords } from '../trace/glossaryOccurrences.js';
 import { queryRoute } from '../trace/storyLocations.js';
@@ -12,7 +12,7 @@ import { createQueryResolver } from './querySources.js';
 it('indexes repeated reads by actual call and rejects a route attached to a sibling instance', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const [sign] = issueScene(payment).steps;
+  const [sign] = evidenceScene(payment).steps;
   payment.scenes[0]!.steps.push({
     kind: 'operation',
     id: 'lookup',
@@ -73,7 +73,7 @@ it('indexes repeated reads by actual call and rejects a route attached to a sibl
 it('binds the selected call output and entitlement separately, never a sibling shortcut', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const [sign, request] = issueScene(payment).steps;
+  const [sign, request] = evidenceScene(payment).steps;
   const query = {
     kind: 'operation' as const,
     id: 'lookup',
@@ -125,7 +125,7 @@ it('binds the selected call output and entitlement separately, never a sibling s
 it('does not let a rejected local write expose an identically named prerequisite', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const [sign] = issueScene(payment).steps;
+  const [sign] = evidenceScene(payment).steps;
   const query = {
     kind: 'operation' as const,
     id: 'lookup',

@@ -650,7 +650,7 @@ export async function startContractStubs(
         });
       } else if (
         existing.entityRef !== seed.entityRef ||
-        existing.emittedAt !== undefined ||
+        existing.createdAt !== undefined ||
         !equalJsonData(existing.values, values) ||
         !equalJsonData(existing.parentRefs, parentRefs)
       ) {

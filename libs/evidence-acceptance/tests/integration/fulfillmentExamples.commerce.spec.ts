@@ -237,10 +237,12 @@ it('signs commodity orders directly and from a quotation while keeping the total
       '$["delivered_quantity"]': sign.assertions['$["quantity"]'],
       '$["dispatch_note_id"]': `${id}-dispatch-note`,
     });
-    const issued = step(order, `${id}#issued`);
-    expect(issued.actingRoleRef).toBe('942e3e12-91ff-5c99-8a5d-9e7ca9e33d77');
-    expect(issued.inputs).not.toHaveProperty('invoiced_minor');
-    expect(issued.assertions).toMatchObject({
+    const invoiceConfirmation = step(order, `${id}#issued`);
+    expect(invoiceConfirmation.actingRoleRef).toBe(
+      '942e3e12-91ff-5c99-8a5d-9e7ca9e33d77',
+    );
+    expect(invoiceConfirmation.inputs).not.toHaveProperty('invoiced_minor');
+    expect(invoiceConfirmation.assertions).toMatchObject({
       '$["invoice_number"]': `${id}-invoice`,
       '$["invoiced_minor"]': total,
     });

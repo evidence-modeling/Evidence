@@ -85,9 +85,9 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         !isTimestampText(proof.value)
       )
         return [];
-      const entity = graph.getEntity(fact.step.workObjectRef);
+      const entity = graph.getEntity(fact.step.objectRef);
       const label = [entity?.key, entity?.label, entity?.name].join(' ');
-      const attr = graph.attribute(fact.step.workObjectRef, proof.proofField);
+      const attr = graph.attribute(fact.step.objectRef, proof.proofField);
       const clock =
         proof.proofField === 'asOf' || attr?.timeRole === 'occurrence';
       const delivered =
@@ -142,7 +142,7 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
       const delivery = deliveries[0];
       if (!delivery) continue;
       const signed = lineage.filter(
-        (s) => graph.getEntity(s.workObjectRef)?.kind === 'contract',
+        (s) => graph.getEntity(s.objectRef)?.kind === 'contract',
       );
       if (!signed.length) {
         issue('missing signing dependency');
@@ -295,10 +295,8 @@ export function acceptanceReviewFindings(document: DomainModelDocument) {
         step.ref !== target.ref &&
         step.asOf &&
         Date.parse(step.asOf) < acceptedTime &&
-        isFulfillmentConfirmation(graph.getEntity(step.workObjectRef)) &&
-        /验收|accept/iu.test(
-          graph.getEntity(step.workObjectRef)?.label ?? '',
-        ) &&
+        isFulfillmentConfirmation(graph.getEntity(step.objectRef)) &&
+        /验收|accept/iu.test(graph.getEntity(step.objectRef)?.label ?? '') &&
         ancestors(steps, step).some(({ ref }) => ref === deliveryRef),
     );
   }

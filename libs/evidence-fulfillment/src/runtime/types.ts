@@ -52,7 +52,7 @@ interface FactIdentity extends DomainFactSeed {
   readonly contextRef?: string;
 }
 export interface DomainFactInstance extends FactIdentity {
-  readonly emittedAt?: never;
+  readonly createdAt?: never;
   readonly actingRoleRef?: never;
   readonly requestState?: never;
   readonly matchedRuleRefs?: never;
@@ -62,7 +62,7 @@ export interface EvidenceFactInstance extends FactIdentity {
   readonly basedOn?: readonly string[];
   readonly uses?: Readonly<Record<string, string>>;
   readonly actingRoleRef?: string;
-  readonly emittedAt: string;
+  readonly createdAt: string;
   readonly requestState?: RequestLifecycleState;
   readonly matchedRuleRefs?: readonly string[];
 }

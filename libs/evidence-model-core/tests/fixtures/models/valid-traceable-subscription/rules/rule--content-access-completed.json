@@ -3,7 +3,7 @@
   "id": "rule.content-access-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "c45bb268-0b37-5748-9869-31f0ae41dd75",
     "requestRef": "f45d9ede-da69-50d9-82be-d21d4b6e70e7"
   },

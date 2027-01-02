@@ -19,7 +19,7 @@
       "name": "confirmed_at",
       "timeRole": "occurrence",
       "label": "码头卸货签收时刻",
-      "meaning": "多式联运大副提单收据签发时刻",
+      "meaning": "多式联运大副提单收据出具时刻",
       "valueType": "timestamp",
       "required": true,
       "keyData": true

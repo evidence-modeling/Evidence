@@ -6,7 +6,7 @@ import {
 import { authoredStories, queryPrograms } from '@evidence/model-core';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
@@ -14,7 +14,7 @@ import { createModelSession } from '@evidence/model-session';
 it('maintains an explicit query index in one undo step and respects an authored role restriction', () => {
   const document = createProcurementModel();
   const story = createPaymentSource();
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   const step = steps[0]!;
   const session = createModelSession({ document });
   session.dispatch({

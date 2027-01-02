@@ -1839,7 +1839,7 @@
       "kind": "references",
       "sourceRef": "d2fdd125-dc52-5365-ac87-3d09eee11e88",
       "targetRef": "3cb14aa1-30f3-58e5-b20e-6fccf7481e36",
-      "label": "凭已签发的扣款授权执行代付",
+      "label": "凭已取得的扣款授权执行代付",
       "sourceCardinality": {
         "min": 0,
         "max": 1
@@ -1954,7 +1954,7 @@
       "expression": "confirmation.paid_minor == req.penalty_due_minor && confirmation.confirmed_at >= req.started_at && confirmation.confirmed_at <= req.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "86de5e6b-ae2b-5598-b526-6dd50f93f300",
         "requestRef": "43924237-1329-5945-b9ae-d69b9a04be81"
       },
@@ -2113,7 +2113,7 @@
       "expression": "confirmation.chapter_id == req.chapter_id && confirmation.chapter_index == req.chapter_index && confirmation.confirmed_at >= req.started_at && confirmation.confirmed_at <= req.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "fb3a4778-e8bc-5d25-b693-347e8cf0fbee",
         "requestRef": "8e037162-f67a-523a-bef6-583816db1dea"
       },
@@ -2158,7 +2158,7 @@
       "expression": "receipt.bill_id == bill.id && posting.receipt_id == receipt.id && posting.paid_minor == bill.amount_due_minor && receipt.confirmed_at >= bill.started_at && posting.confirmed_at >= receipt.confirmed_at && posting.confirmed_at <= bill.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "7b1dff83-be05-5a2d-a2a7-732b34b52992",
         "requestRef": "1066129f-0bbb-5624-90ce-244ad5841aa3"
       },
@@ -2210,7 +2210,7 @@
       "expression": "receipt.bill_id == bill.id && receipt.paid_minor == bill.amount_due_minor && receipt.confirmed_at >= bill.started_at && now >= receipt.confirmed_at && now <= bill.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "7b1dff83-be05-5a2d-a2a7-732b34b52992"
       },
       "kind": "precondition"
@@ -2218,8 +2218,8 @@
     {
       "type": "rule",
       "id": "rule.payment-receipt",
-      "label": "沿用支付凭证角色签发的回执编号",
-      "description": "沿用支付凭证角色签发的回执编号",
+      "label": "沿用支付凭证提供方的回执编号",
+      "description": "沿用支付凭证提供方的回执编号",
       "contextRef": "3cfa87d0-ea5c-5e09-8f99-f72ccd3f5bc6",
       "bindings": {
         "receipt": {
@@ -2270,7 +2270,7 @@
       "expression": "req.deduct_minor > 0 && req.deduct_minor <= account.balance_minor",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "28c0dc90-fa64-5e31-9a08-c8f5fe106bb6"
       },
       "kind": "eligibility",
@@ -2327,8 +2327,8 @@
     {
       "type": "rule",
       "id": "rule.prepaid-deduction-completed",
-      "label": "扣款凭证须对应账单、足额且在扣款窗口内签发",
-      "description": "扣款凭证须对应账单、足额且在扣款窗口内签发",
+      "label": "扣款凭证须对应账单、金额足额且确认时间在扣款窗口内",
+      "description": "扣款凭证须对应账单、金额足额且确认时间在扣款窗口内",
       "contextRef": "17f25936-e4d9-527e-8b5f-5f053debe73c",
       "bindings": {
         "req": {
@@ -2341,7 +2341,7 @@
       "expression": "confirmation.bill_id == req.bill_id && confirmation.paid_minor == req.deduct_minor && confirmation.confirmed_at >= req.started_at && confirmation.confirmed_at <= req.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "61987c58-6813-585f-ab09-e5cff42129f3",
         "requestRef": "28c0dc90-fa64-5e31-9a08-c8f5fe106bb6"
       },
@@ -2383,7 +2383,7 @@
       "expression": "confirmation.paid_minor == req.amount_due_minor && confirmation.confirmed_at >= req.started_at && confirmation.confirmed_at <= req.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "35686bd3-15ff-5312-8cb3-83f3bfb9918e",
         "requestRef": "f02c5b12-b7f2-5803-b37d-199765e738eb"
       },
@@ -2815,7 +2815,7 @@
             {
               "kind": "operation",
               "id": "confirm-funding",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "460a00e3-220a-54de-92eb-b71ef5a84d48",
               "objectRef": "35686bd3-15ff-5312-8cb3-83f3bfb9918e",
               "asOf": "2026-08-10T08:45:00Z",
@@ -2829,7 +2829,7 @@
               },
               "basedOn": ["request-funding"],
               "targetActorRef": "b6dce689-1812-5587-91fb-5e8f6539b7e1",
-              "narration": "预付账户持有人缴存100元并签发《预付账户缴存确认》。"
+              "narration": "预付账户持有人缴存100元并出具《预付账户缴存确认》。"
             }
           ]
         }
@@ -2908,7 +2908,7 @@
       "fixtures": [
         {
           "id": "register-publisher",
-          "workObjectRef": "d1dfec0f-1d89-57cd-9799-61bd6e13c9e0",
+          "objectRef": "d1dfec0f-1d89-57cd-9799-61bd6e13c9e0",
           "values": {
             "id": "publisher-main",
             "display_name": "内容平台"
@@ -2916,7 +2916,7 @@
         },
         {
           "id": "register-column",
-          "workObjectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
+          "objectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
           "values": {
             "id": "column-system-design",
             "title": "系统设计内功",
@@ -2933,7 +2933,7 @@
         },
         {
           "id": "register-chapter",
-          "workObjectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+          "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
           "values": {
             "id": "chapter-sd-01",
             "chapter_code": "SD-01",
@@ -3115,7 +3115,7 @@
             {
               "kind": "operation",
               "id": "authorize",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
               "objectRef": "3cb14aa1-30f3-58e5-b20e-6fccf7481e36",
               "asOf": "2026-08-10T10:00:00Z",

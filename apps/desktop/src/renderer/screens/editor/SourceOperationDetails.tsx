@@ -1,6 +1,7 @@
 import {
   type StoryReadingLine,
   expectedStoryRejectionStatus,
+  isEvidenceCreation,
   resolveParticipantAccess,
   type DomainGraph,
 } from '@evidence/model-core';
@@ -34,7 +35,7 @@ function deliveryLinks(
   for (const receipt of steps.values()) {
     if (query && receipt.sequence >= selected.sequence) break;
     const step = receipt.step;
-    if (step.operation !== 'issue' || expectedStoryRejectionStatus(step))
+    if (!isEvidenceCreation(step) || expectedStoryRejectionStatus(step))
       continue;
     const entity = graph.getEntity(receipt.entityId);
     if (entity?.category !== 'evidence' || !entity.delivery) continue;
@@ -44,6 +45,7 @@ function deliveryLinks(
     const write = steps.get(writeRef);
     if (
       !write ||
+      !('entityRef' in write.step) ||
       write.entityId !== resourceRef ||
       write.sequence >= receipt.sequence ||
       (write.step.operation !== 'create' &&
@@ -61,7 +63,7 @@ function deliveryLinks(
     const request = steps.get(basis);
     if (
       request &&
-      request.step.operation === 'issue' &&
+      isEvidenceCreation(request.step) &&
       request.entityId === requestRef &&
       !expectedStoryRejectionStatus(request.step) &&
       request.sequence < write.sequence &&
@@ -140,7 +142,7 @@ export function SourceOperationDetails({
     rows.push(['依据权益', reference(op.row.entitlementRef)]);
   if (step.asOf)
     rows.push(['业务时点', <time dateTime={step.asOf}>{step.asOf}</time>]);
-  if (entity?.category === 'participant' && step.operation !== 'issue') {
+  if (entity?.category === 'participant' && 'entityRef' in step) {
     const grant = resolveParticipantAccess(
       entity,
       step.operation,
@@ -169,7 +171,7 @@ export function SourceOperationDetails({
     rows.push([`事实 · ${name}`, reference(ref)]);
   for (const ref of op.row.basedOn) rows.push(['凭证依据', reference(ref)]);
   function outputs(source: Operation) {
-    if (source.step.operation !== 'issue') return;
+    if (!isEvidenceCreation(source.step)) return;
     for (const field of graph.getEntity(source.entityId)?.attributes ?? []) {
       const binding = field.source;
       if (binding?.kind !== 'capability-output') continue;
@@ -191,7 +193,7 @@ export function SourceOperationDetails({
   if (
     entity?.category === 'evidence' &&
     entity.delivery &&
-    step.operation === 'issue'
+    isEvidenceCreation(step)
   ) {
     const d = entity.delivery;
     rows.push([

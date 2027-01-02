@@ -459,7 +459,7 @@
       "id": "rule.backlog-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
         "requestRef": "87334273-f3cc-5d16-98ea-a9010014d457"
       },
@@ -612,7 +612,7 @@
             {
               "kind": "operation",
               "id": "committed",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
               "objectRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
               "asOf": "2026-05-04T11:00:00Z",
@@ -625,7 +625,7 @@
               },
               "basedOn": ["backlog"],
               "targetActorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-              "narration": "研发团队向产品负责人签发《代办清单确认》，认领《代办清单申请》中列出的工作。团队本轮承接两个用户故事。"
+              "narration": "研发团队向产品负责人出具《代办清单确认》，认领《代办清单申请》中列出的工作。团队本轮承接两个用户故事。"
             },
             {
               "kind": "operation",

@@ -3,7 +3,7 @@
   "id": "rule.delivery-evidence-ready",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "f168846a-200b-52a5-b6dd-4eee78db1d3b"
   },
   "label": "发货确认的证据前提",
@@ -19,5 +19,5 @@
   },
   "expression": "confirmation.request_number == request.request_number && confirmation.delivery_note_number != ''",
   "resultType": "bool",
-  "notes": "规则校验确认登记的索引，不替外部原件签发者核验或重签。"
+  "notes": "规则校验确认登记的索引，不替外部原件出具方核验或重新出具原件。"
 }

@@ -19,7 +19,7 @@
   "expression": "retest.sample_id == report.sample_id && asOf <= report.confirmed_at + duration('168h')",
   "resultType": "bool",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "6a5c8a15-f655-55c5-a295-2add0a454156"
   },
   "counterexamples": [

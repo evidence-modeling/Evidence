@@ -468,7 +468,7 @@
       "id": "rule.service-delivery-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "84531fda-3daf-5f8c-be65-fd4b936cdee7",
         "requestRef": "96a75f02-de7e-5c48-ba20-0fc136978fbf"
       },

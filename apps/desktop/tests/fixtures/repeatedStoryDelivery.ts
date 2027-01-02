@@ -6,14 +6,14 @@ import {
   reviewNegativeAcceptanceFlow,
 } from '@evidence/desktop-testing/liveDelivery';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 
 export function repeatedStoryDelivery(
   alteration: 'none' | 'source' | 'author' | 'duplicate',
 ) {
   const document = createDesktopStoryFixture();
   const story = document.stories[0]!;
-  const scene = issueScene(story);
+  const scene = evidenceScene(story);
   const [sign, request] = scene.steps;
   story.id = 'late';
   story.title = '重复交付请求';
@@ -37,7 +37,7 @@ export function repeatedStoryDelivery(
     ref: `late#${step.id}`,
     stepId: step.id,
     sequence: step.sequence!,
-    workObjectRef: step.objectRef,
+    objectRef: step.objectRef,
     routeId: step.id === 'sign' ? null : 'refund',
   }));
   const positive: LiveDeliveryPreview = {

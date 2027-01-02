@@ -11,7 +11,7 @@ import {
   type WhatIfTraceInput,
 } from '@evidence/fulfillment';
 import { isFulfillmentRequest } from '@evidence/schema';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import {
   createDesktopStoryFixture,
   storyFlow,
@@ -24,7 +24,7 @@ const { steps } = baseFlow;
 describe('What-If capability', () => {
   it('offers deterministic cards on a request backed by a registered inventory', () => {
     const model = createDesktopStoryFixture({ withFixture: true });
-    const [contract, request] = issueScene(model.stories[0]!).steps;
+    const [contract, request] = evidenceScene(model.stories[0]!).steps;
     contract!.basedOn = ['inventory'];
     request!.values.expired_at = '2026-11-12T08:00:00Z';
     const [flow] = resolveStoryTraces(model);
@@ -45,7 +45,7 @@ describe('What-If capability', () => {
 
   it('offers the request and its concrete overdue trigger when only the receipt is bound', () => {
     const model = createDesktopStoryFixture();
-    issueScene(model.stories[0]!).steps[1]!.values.expired_at =
+    evidenceScene(model.stories[0]!).steps[1]!.values.expired_at =
       '2026-11-12T08:00:00+08:00';
     model.entities.find(isFulfillmentRequest)!.fulfillmentAction =
       '验收交付成果';
@@ -78,7 +78,7 @@ describe('What-If capability', () => {
     const model = createDesktopStoryFixture();
     model.rules = [];
     const original = createDomainGraph(structuredClone(model));
-    issueScene(model.stories[0]!).steps[1]!.values.expired_at =
+    evidenceScene(model.stories[0]!).steps[1]!.values.expired_at =
       '2026-11-12T08:00:00Z';
     const graph = createDomainGraph(model);
     const flow = resolveStoryTraces(model)[0]!;
@@ -107,7 +107,8 @@ describe('What-If capability', () => {
       receipts: { ref: steps[2]!.entityId, cardinality: 'many' },
     };
     rule.expression = 'size(receipts) > 0';
-    issueScene(model.stories[0]!).steps[1]!.values.expired_at = steps[1]!.asOf;
+    evidenceScene(model.stories[0]!).steps[1]!.values.expired_at =
+      steps[1]!.asOf;
     const graph = createDomainGraph(model);
     const flow = resolveStoryTraces(model)[0]!;
     const current = flow.steps[1]!;
@@ -135,7 +136,7 @@ describe('What-If capability', () => {
     model.rules[0]!.kind = 'invariant';
     model.rules[0]!.expression = 'has(contract.signed_at)';
     model.rules[0]!.trigger = {
-      event: 'on_emit',
+      event: 'on_write',
       subjectRef: '35f8cb1d-50ea-5a11-a3d0-20b967bfd12a',
     };
     model.rules[0]!.bindings = {

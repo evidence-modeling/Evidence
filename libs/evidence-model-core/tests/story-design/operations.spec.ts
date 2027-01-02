@@ -15,7 +15,6 @@ const methods = {
   list: 'GET',
   read: 'GET',
   create: 'POST',
-  issue: 'POST',
   update: 'PATCH',
   replace: 'PUT',
   delete: 'DELETE',
@@ -110,7 +109,7 @@ function discrepancies(
       if (method === 'update') patches.set(ref, item);
 
       const parentRef =
-        method === 'issue' && 'basedOn' in step
+        method === 'create' && 'basedOn' in step
           ? step.basedOn?.[0]
           : 'parentRef' in step
             ? step.parentRef
@@ -146,11 +145,11 @@ function discrepancies(
           method !== 'read' ||
           !('targetRef' in step) ||
           source.subscriptionFrom !== `${instance}#${step.targetRef}` ||
-          subscription?.method !== 'issue' ||
+          subscription?.method !== 'create' ||
           subscription.step.objectRef !== 'subscription' ||
           !('uses' in subscription.step)
         ) {
-          issues.push(`Order must target the issued subscription for ${ref}`);
+          issues.push(`Order must target the original subscription for ${ref}`);
         } else {
           const owner = subscription.step.uses?.reader;
           if (
@@ -337,10 +336,10 @@ describe('溪桥课堂 interface and permission expectations', () => {
     read.targetRef = 'input.another-order';
     expect(
       discrepancies(StoryCatalogSchema.parse(stories), operations),
-    ).toContain(`Order must target the issued subscription for ${orderStep}`);
+    ).toContain(`Order must target the original subscription for ${orderStep}`);
   });
 
-  it('rejects the issued order when its owner is another reader with the same role', () => {
+  it('rejects the order when its owner is another reader with the same role', () => {
     const stories = structuredClone(xiqiao);
     const business = findFixture(stories, 'id', 'subscribe-and-read');
     const scene = findFixture(business.scenes, 'id', 'purchase').steps[0];

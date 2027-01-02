@@ -14,7 +14,8 @@ import {
   isStoryEvidenceSlot,
   type StoryCallFrame,
   type StoryFactOrigin,
-  tryResolveOperationSemantics,
+  isEvidenceCreation,
+  isStoryWorkObject,
 } from '@evidence/model-core';
 import { indexStoryRoutes, selectStepRoute } from '@evidence/fulfillment';
 import {
@@ -36,7 +37,7 @@ export interface BoundStoryStep {
   activity: string;
   actorRef: string;
   actorLabel: string;
-  workObjectRef: string;
+  objectRef: string;
   workObjectLabel: string;
   origin: StoryFactOrigin;
   prerequisiteAlias?: string;
@@ -103,12 +104,12 @@ function bindStep(
   if (
     matches.length === 0 &&
     candidates.length === 0 &&
-    graph.getEntity(step.workObjectRef)?.kind === 'other_evidence'
+    graph.getEntity(step.objectRef)?.kind === 'other_evidence'
   )
     return {
       route: null,
       bindingError:
-        'other_evidence has no command route unless modeled as a terminal escalation hand-off; use fulfillment_confirmation for an independently issued result, or reference the supporting evidence without a story step',
+        'other_evidence has no command route unless modeled as a terminal escalation hand-off; use fulfillment_confirmation for an independently recorded result, or reference the supporting evidence without a story step',
     };
   if (matches.length !== 1)
     return {
@@ -136,22 +137,23 @@ function bindStep(
   return { route };
 }
 
-function resolvedIssue(
+function resolvedEvidence(
   row: StoryExecutionRow,
   sequence: number,
-): ResolvedStoryStep {
-  const { step, issue } = row;
-  if ('workObjectRef' in step) return step;
-  if (step.operation !== 'issue') throw new Error(`Not an issue: ${row.ref}`);
+): ResolvedStoryStep | undefined {
+  const { step, lineage } = row;
+  if ('objectRef' in step) return step;
+  if (!isEvidenceCreation(step)) return;
+  const { operation: _operation, evidenceRef, ...fields } = step;
   return {
-    ...(issue ?? step),
+    ...(lineage ?? fields),
     storyId: row.storyId,
     id: row.stepId,
     ref: row.ref,
-    sequence: issue?.sequence ?? step.sequence ?? sequence,
-    workObjectRef: row.entityRef,
-    origin: issue?.origin ?? 'local',
-    values: issue?.values ?? step.values ?? {},
+    sequence: lineage?.sequence ?? step.sequence ?? sequence,
+    objectRef: evidenceRef,
+    origin: lineage?.origin ?? 'local',
+    values: lineage?.values ?? step.values ?? {},
     basedOn: [...row.basedOn],
     pathParameters: row.pathParameters,
     uses: row.uses,
@@ -187,11 +189,11 @@ export function createStoryFlowBinder(
     const preceding = new Map(inputs);
     const precedingParents = new Map<string, readonly string[]>();
     for (const fixture of fixtures) {
-      preceding.set(fixture.ref, fixture.workObjectRef);
+      preceding.set(fixture.ref, fixture.objectRef);
       precedingParents.set(fixture.ref, fixture.dependsOn);
     }
     const steps: BoundStoryStep[] = [];
-    function bindIssue(issue: ResolvedStoryStep, occurrenceId?: string) {
+    function bindEvidence(step: ResolvedStoryStep, occurrenceId?: string) {
       const {
         sequence,
         id,
@@ -199,12 +201,12 @@ export function createStoryFlowBinder(
         ref,
         activity,
         actorRef,
-        workObjectRef,
+        objectRef,
         origin,
         prerequisiteAlias,
-      } = issue;
-      if (graph.isAutomaticExpiryRecord(workObjectRef)) return;
-      const slot = slotIds.has(workObjectRef);
+      } = step;
+      if (graph.isAutomaticExpiryRecord(objectRef)) return;
+      const slot = slotIds.has(objectRef);
       const binding =
         problem && !draftLineage
           ? { route: null, bindingError: problem.message }
@@ -212,15 +214,15 @@ export function createStoryFlowBinder(
             ? { route: null }
             : bindStep(
                 graph,
-                issue,
-                commands.get(workObjectRef) ?? [],
+                step,
+                commands.get(objectRef) ?? [],
                 preceding,
                 precedingParents,
               );
-      preceding.set(ref, workObjectRef);
+      preceding.set(ref, objectRef);
       precedingParents.set(ref, [
-        ...issue.basedOn,
-        ...Object.values(issue.pathParameters ?? {}).map(
+        ...step.basedOn,
+        ...Object.values(step.pathParameters ?? {}).map(
           ({ stepRef }) => stepRef,
         ),
       ]);
@@ -233,41 +235,36 @@ export function createStoryFlowBinder(
         activity,
         actorRef,
         actorLabel: graph.getEntity(actorRef)?.label ?? actorRef,
-        workObjectRef,
-        workObjectLabel: graph.getEntity(workObjectRef)?.label ?? workObjectRef,
+        objectRef,
+        workObjectLabel: graph.getEntity(objectRef)?.label ?? objectRef,
         origin,
         prerequisiteAlias,
-        ...(issue.callStack && { callStack: issue.callStack }),
+        ...(step.callStack && { callStack: step.callStack }),
         ...(slot && { slot: true }),
-        role: storyStepRole(kind, issue),
+        role: storyStepRole(kind, step),
         expectedStatus:
           binding.route?.responses.find(
             ({ status }) => status >= 200 && status < 300,
           )?.status ?? 200,
         ...binding,
-        source: issue,
+        source: step,
       });
     }
     if (draftLineage) {
-      for (const issue of draftLineage.steps) bindIssue(issue);
+      for (const step of draftLineage.steps) bindEvidence(step);
     } else if (problem) {
       if (source.composition) return;
       for (const scene of source.scenes) {
         for (const step of scene.steps) {
           if (step.kind !== 'operation' || step.operation.action !== 'create')
             continue;
-          const entity = graph.getEntity(step.objectRef);
-          if (
-            !entity ||
-            tryResolveOperationSemantics(entity, step.operation) !== 'issue'
-          )
-            continue;
-          bindIssue({
-            ...step,
+          if (!isStoryWorkObject(graph.getEntity(step.objectRef))) continue;
+          const { operation: _operation, kind: _kind, ...fields } = step;
+          bindEvidence({
+            ...fields,
             storyId: source.id,
             ref: `${source.id}#${step.id}`,
             origin: 'local',
-            workObjectRef: step.objectRef,
             sequence: step.sequence ?? steps.length + 1,
             values: 'values' in step ? (step.values ?? {}) : {},
             basedOn: 'basedOn' in step ? (step.basedOn ?? []) : [],
@@ -276,9 +273,10 @@ export function createStoryFlowBinder(
       }
     } else {
       for (const row of rows) {
-        if ('workObjectRef' in row.step || row.step.operation === 'issue') {
-          bindIssue(
-            resolvedIssue(row, steps.length + 1),
+        const evidence = resolvedEvidence(row, steps.length + 1);
+        if (evidence) {
+          bindEvidence(
+            evidence,
             plan.composite && !plan.graph ? row.instanceId : undefined,
           );
         } else if (row.output?.cardinality === 'one') {
@@ -288,7 +286,7 @@ export function createStoryFlowBinder(
       }
     }
     if (!steps.length) return;
-    const entity = graph.getEntity(steps[0]!.workObjectRef);
+    const entity = graph.getEntity(steps[0]!.objectRef);
     return {
       storyId: source.id,
       title: source.title,

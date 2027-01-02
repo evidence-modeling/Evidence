@@ -2,7 +2,7 @@ import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 import { shift } from './businessClock.js';
 import {
   createDomainGraph,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
   indexStoryReview,
   extractRuleAttributeAccesses,
@@ -178,7 +178,7 @@ function reviewTerms(
     ) ||
     document.relationships.some(
       (edge) =>
-        steps.some((s) => s.workObjectRef === edge.targetRef) &&
+        steps.some((s) => s.objectRef === edge.targetRef) &&
         dailyTerm(edge.notes ?? ''),
     ) ||
     main.some(
@@ -222,7 +222,7 @@ export function dailyArrearsFindings(
       );
     }) ||
     plans.some((plan) =>
-      planIssueLineage(plan).steps.some((t) =>
+      planEvidenceLineage(plan).steps.some((t) =>
         Object.keys(t.values).some((k) => rate.test(k)),
       ),
     ) ||
@@ -238,7 +238,7 @@ export function dailyArrearsFindings(
   let tested = false;
   for (const plan of plans) {
     const story = plan.source;
-    const main = planIssueLineage(plan);
+    const main = planEvidenceLineage(plan);
     const matches: Match = (step, ref) =>
       !!ref.stepId &&
       review.matches(
@@ -248,7 +248,7 @@ export function dailyArrearsFindings(
       );
     const { steps } = main;
     for (const [index, step] of steps.entries()) {
-      const receipt = graph.getEntity(step.workObjectRef);
+      const receipt = graph.getEntity(step.objectRef);
       if (
         !isFulfillmentConfirmation(receipt) ||
         (!plan.composite && step.storyId !== story.id)
@@ -286,7 +286,7 @@ export function dailyArrearsFindings(
       const parents = prior.filter(
         (s) =>
           step.basedOn.includes(s.ref) &&
-          isFulfillmentRequest(graph.getEntity(s.workObjectRef)),
+          isFulfillmentRequest(graph.getEntity(s.objectRef)),
       );
       const prefix =
         'dailyArrears storyId=' +
@@ -310,7 +310,7 @@ export function dailyArrearsFindings(
           !parents.every((s) =>
             accesses.some(
               (a) =>
-                a.entityRef === s.workObjectRef &&
+                a.entityRef === s.objectRef &&
                 graph.attribute(a.entityRef, a.attribute)?.timeRole ===
                   'deadline',
             ),
@@ -345,7 +345,7 @@ export function dailyArrearsFindings(
         } = replayPrefix(graph, main, step);
         const requests = parents.map((p) => {
           const fact = runtime.get(ids.get(p.ref) ?? '');
-          const attrs = graph.attributesOf(p.workObjectRef);
+          const attrs = graph.attributesOf(p.objectRef);
           const due =
             fact?.values[
               attrs.find((a) => a.timeRole === 'deadline')?.name ?? ''

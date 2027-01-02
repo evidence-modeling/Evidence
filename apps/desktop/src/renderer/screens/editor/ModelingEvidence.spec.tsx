@@ -556,10 +556,10 @@ it('localizes a timestamp source and keeps its raw value and citation available'
 });
 
 it('resolves the same field key independently for each work object without assuming a business domain', () => {
-  const step = (workObjectRef: string, sequence: number, quantity: number) => ({
+  const step = (objectRef: string, sequence: number, quantity: number) => ({
     id: `stage-${sequence}`,
     sequence,
-    workObjectRef,
+    objectRef,
     values: { quantity },
   });
   const before = [step('lab', 1, 2), step('land', 2, 4), step('other', 3, 7)];

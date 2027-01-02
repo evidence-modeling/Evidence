@@ -73,7 +73,7 @@ describe('rule counterexamples', () => {
     ...common,
     kind: 'precondition',
     trigger: {
-      event: 'before_emit',
+      event: 'before_write',
       subjectRef: target.entityRef,
     },
     expression: 'request.paid',
@@ -92,7 +92,7 @@ describe('rule counterexamples', () => {
               kind,
               trigger: {
                 ...guard.trigger,
-                event: 'on_emit',
+                event: 'on_write',
                 requestRef: guard.contextRef,
               },
             };

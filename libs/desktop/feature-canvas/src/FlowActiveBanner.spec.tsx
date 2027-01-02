@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import {
   createDomainGraph,
-  issuanceFacts,
+  evidenceStories,
   resolveStorySteps,
 } from '@evidence/model-core';
 import {
@@ -13,7 +13,7 @@ import {
 import { FlowActiveBanner } from './FlowActiveBanner';
 
 const document = createDesktopStoryFixture();
-const story = issuanceFacts(document)[0]!;
+const story = evidenceStories(document)[0]!;
 const graph = createDomainGraph(document);
 const flow = computeFlowHighlight({
   graph,

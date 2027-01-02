@@ -14,6 +14,7 @@ import {
 } from '@evidence/fulfillment';
 import {
   aggregateTree,
+  isEvidenceCreation,
   type StoryExecutionInstance,
   type StoryOperationContext,
   type StoryExecutionPlan,
@@ -290,7 +291,7 @@ export function compileSceneFlow(
         values: { ...seed.data, id: seed.id },
       };
       lineage.seeds.set(ref, item);
-      lineage.emitted.set(ref, id);
+      lineage.instanceIds.set(ref, id);
       byInstance.set(id, item);
       roots.set(id, seed.parentId ? roots.get(seed.parentId)! : id);
       if (seed.owner) owners.set(id, seed.owner);
@@ -303,7 +304,7 @@ export function compileSceneFlow(
   function operationOf(context: StoryOperationContext) {
     return bindings.get(rowOf(context).ref);
   }
-  const beforeIssue: StoryRehearsalOptions['beforeIssue'] = (
+  const beforeEvidenceCreate: StoryRehearsalOptions['beforeEvidenceCreate'] = (
     context,
     command,
     runtime,
@@ -313,13 +314,13 @@ export function compileSceneFlow(
     const ref = business ? row.instanceId : row.ref;
     const route = bindings.get(row.ref);
     if (!route || route.id !== command.routeId)
-      return compilerFail(ref, 'Missing selected issue operation');
+      return compilerFail(ref, 'Missing selected evidence creation route');
     navigation ??= createStoryNavigation(
       runtime,
       { routes, readRoutes, navigationOf, responseSchemaOf },
       steps,
       examples,
-      lineage.emitted,
+      lineage.instanceIds,
       capture,
     );
     const dependencies = command.parentInstanceIds.flatMap(
@@ -362,7 +363,7 @@ export function compileSceneFlow(
   const onStep: Observer = (context, result, observation) => {
     const { step, target, parent, uses, entitlement, pathParameters, basedOn } =
       context;
-    const { effects, issue } = observation;
+    const { effects } = observation;
     const { command } = effects;
     const row = rowOf(context);
     const ref = business ? row.instanceId : row.ref;
@@ -433,7 +434,7 @@ export function compileSceneFlow(
       const candidates = new Map<string, Producer>();
       for (const key of upstream) {
         if (lineage.entityOf(key) !== owner) continue;
-        const id = lineage.emitted.get(key);
+        const id = lineage.instanceIds.get(key);
         if (id) candidates.set(id, byInstance.get(id)!);
       }
       let address = carrier?.id;
@@ -455,12 +456,12 @@ export function compileSceneFlow(
       dependencies.add(from.ref);
     }
     const asOf = effects.asOf!;
-    const author = issue?.step;
+    const author = observation.lineage?.step;
     const provenance: AcceptanceStepOrigin = {
       kind: query ? 'read' : domain ? 'aggregate' : 'story',
       storyId: row.storyId,
       stepRef: row.stepId,
-      ...(step.operation === 'issue' && {
+      ...(isEvidenceCreation(step) && {
         sourceKind: author?.origin ?? 'local',
         callStack: author?.callStack,
         prerequisiteAlias: author?.prerequisiteAlias,
@@ -501,7 +502,7 @@ export function compileSceneFlow(
           ids.push(id);
           dependencies.add(producer({ id, type: fact.entityRef }).ref);
         } else if (
-          fact.emittedAt !== undefined &&
+          fact.createdAt !== undefined &&
           fact.requestState === undefined
         ) {
           for (const parent of fact.parentRefs) pending.add(parent);
@@ -591,7 +592,7 @@ export function compileSceneFlow(
     steps.push(item);
     if (strong && status === 204 && rootId) versions.set(rootId, ref);
     if (instance) {
-      lineage.emitted.set(ref, instance.id);
+      lineage.instanceIds.set(ref, instance.id);
       byInstance.set(instance.id, item);
       if (domain) {
         const root = rootId ?? instance.id;
@@ -645,7 +646,7 @@ export function compileSceneFlow(
       storyId: source.id,
       inputs,
       onPrepared,
-      beforeIssue,
+      beforeEvidenceCreate,
       beforeDomainWrite: probes?.beforeDomainWrite,
       collectDomainRules: !!observeRules,
       onStep,
@@ -762,7 +763,7 @@ export function compileSceneFlow(
       });
     }
   }
-  const issued = steps.flatMap(({ ref, provenance }) =>
+  const evidenceSteps = steps.flatMap(({ ref, provenance }) =>
     provenance?.kind === 'story' && !provenance.purpose
       ? [
           {
@@ -773,14 +774,14 @@ export function compileSceneFlow(
         ]
       : [],
   );
-  if (!issued.length) return { flow, denials };
+  if (!evidenceSteps.length) return { flow, denials };
   const readiness: StoryReadinessReport = {
     storyId: source.id,
     fullyReady: true,
-    totalSteps: issued.length,
-    compiledPrefixLength: issued.length,
-    modelingReadyPrefixLength: issued.length,
-    steps: issued.map((item, i) => ({
+    totalSteps: evidenceSteps.length,
+    compiledPrefixLength: evidenceSteps.length,
+    modelingReadyPrefixLength: evidenceSteps.length,
+    steps: evidenceSteps.map((item, i) => ({
       ...item,
       stepSequence: i + 1,
       status: 'compiled',

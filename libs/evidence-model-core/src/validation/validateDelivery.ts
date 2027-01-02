@@ -79,12 +79,8 @@ export function validateDelivery(
       if (
         rules.has(ref) ||
         rule?.kind !== 'invariant' ||
-        !(
-          (rule.trigger.event === 'on_write' &&
-            rule.trigger.subjectRef === delivery.resourceRef) ||
-          (rule.trigger.event === 'on_emit' &&
-            rule.trigger.subjectRef === value.id)
-        )
+        (rule.trigger.subjectRef !== delivery.resourceRef &&
+          rule.trigger.subjectRef !== value.id)
       )
         fail(
           'invariantRefs',
@@ -104,7 +100,7 @@ export function validateDelivery(
       prior.set(`input.${name}`, { id: `input.${name}`, type });
     for (const row of plan.rows) {
       const { step, ref: id, entityRef: type } = row;
-      const operation = 'workObjectRef' in step ? 'issue' : step.operation;
+      const operation = 'objectRef' in step ? 'create' : step.operation;
       if (expectedStoryRejectionStatus(step) || operation === 'list') continue;
       const uses = new Map<string, DeliveryFact>();
       for (const [name, ref] of Object.entries(row.uses)) {
@@ -138,7 +134,7 @@ export function validateDelivery(
       if (!row.output) continue;
       const fact = operation === 'read' && target ? target : output;
       prior.set(id, fact);
-      const delivery = operation === 'issue' && declarations.get(type);
+      const delivery = operation === 'create' && declarations.get(type);
       if (!delivery) continue;
       let confirmations = linked.get(row.storyId);
       if (!confirmations) linked.set(row.storyId, (confirmations = new Set()));

@@ -51,7 +51,7 @@ export interface AggregateCommand extends AggregateReader {
   entityRef: string;
   address: readonly string[];
   values?: Values;
-  facts?: Readonly<Record<string, RuleFact & { readonly emittedAt?: string }>>;
+  facts?: Readonly<Record<string, RuleFact & { readonly createdAt?: string }>>;
   ifMatch?: string;
   injectedInstanceId?: string;
 }
@@ -146,12 +146,13 @@ function indexAggregateModel(model: DomainModelDocument, graph: DomainGraph) {
     const trigger = rule.trigger;
     if (trigger?.event !== 'before_write' && trigger?.event !== 'on_write')
       continue;
+    const node = nodes.get(trigger.subjectRef);
+    if (!node) continue;
     const index = trigger.event === 'before_write' ? beforeWrite : onWrite;
     const rules = index.get(trigger.subjectRef) ?? [];
     rules.push(rule);
     index.set(trigger.subjectRef, rules);
-    const root = nodes.get(trigger.subjectRef)?.rootRef;
-    if (root && trigger.event === 'on_write') invariantRoots.add(root);
+    if (trigger.event === 'on_write') invariantRoots.add(node.rootRef);
   }
   const delivered = new Set(
     model.entities.flatMap((entity) =>
@@ -411,12 +412,12 @@ function bindAggregateRuntime(
     if (address.length && !stored) return missing();
     if (current && ifMatch !== current.etag)
       return fail(fixedProblem('request.preconditionFailed'));
-    for (const { emittedAt } of Object.values(command.facts ?? {})) {
+    for (const { createdAt } of Object.values(command.facts ?? {})) {
       if (
-        emittedAt !== undefined &&
+        createdAt !== undefined &&
         (!command.asOf ||
-          !isTimestampText(emittedAt) ||
-          Date.parse(emittedAt) > Date.parse(command.asOf))
+          !isTimestampText(createdAt) ||
+          Date.parse(createdAt) > Date.parse(command.asOf))
       )
         return fail(
           fixedProblem('input.invalid'),
@@ -543,7 +544,7 @@ function bindAggregateRuntime(
         facts.push({ entityRef, instanceId: id, values });
         const issue = deriveValues(
           graph,
-          { entityRef, emittedAt: command.asOf ?? null },
+          { entityRef, createdAt: command.asOf ?? null },
           facts,
           values,
           outcomes ?? [],

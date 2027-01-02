@@ -6,10 +6,12 @@ import {
   createDomainGraph,
   decideParticipantRead,
   extractRuleAttributeAccesses,
-  planIssueLineage,
+  isEvidenceCreation,
+  planEvidenceLineage,
   selectStoryPlans,
   storyReadingRows,
   type StoryExecutionRow,
+  type ResolvedOperationStep,
   type ResolvedStoryLineage,
 } from '@evidence/model-core';
 import { isTimestampText, type DomainModelDocument } from '@evidence/schema';
@@ -22,7 +24,7 @@ import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 type Check = NonNullable<CaseChecks['storyBoundary']>;
 type Action = {
   row: StoryExecutionRow;
-  step: Exclude<StoryExecutionRow['step'], { workObjectRef: string }>;
+  step: ResolvedOperationStep;
 };
 
 const expected: Record<Check['scenario'], string[]> = {
@@ -49,7 +51,7 @@ const expected: Record<Check['scenario'], string[]> = {
 function consumes({ row, step }: Action, prior: Action, use?: string) {
   const refs = use
     ? [row.uses[use]]
-    : step.operation === 'issue' && prior.step.operation === 'issue'
+    : isEvidenceCreation(step) && isEvidenceCreation(prior.step)
       ? row.basedOn
       : [...row.basedOn, ...Object.values(row.uses)];
   return refs.some(
@@ -71,13 +73,13 @@ function correctQuotationWindow(
   const quote = story.steps.find(({ ref }) => ref === row.ref);
   if (!quote || !isTimestampText(quote.asOf)) return false;
   if (start && Date.parse(quote.asOf) !== Date.parse(start)) return false;
-  const { prefix, emit } = replayPrefix(
+  const { prefix, createEvidence } = replayPrefix(
     createDomainGraph(document),
     story,
     quote,
   );
   for (const time of [quote.asOf, shift(quote.asOf, 60_000)]) {
-    const { expired_at } = emit(prefix.fork(), quote, time).values;
+    const { expired_at } = createEvidence(prefix.fork(), quote, time).values;
     if (
       !isTimestampText(expired_at) ||
       Date.parse(expired_at) - Date.parse(time) !== hours * 3_600_000
@@ -222,17 +224,17 @@ export function storyBoundaryFindings(
   const types = new Map(document.entities.map((entity) => [entity.id, entity]));
   const actions: Action[] = [];
   const sequence: string[] = [];
-  const issued = new Set<string>();
-  const main = planIssueLineage(plan);
+  const createdEvidence = new Set<string>();
+  const main = planEvidenceLineage(plan);
   const record = (row: StoryExecutionRow) => {
     const step = operationAt(row);
     actions.push({ row, step });
     if (expectedStoryRejectionStatus(step) !== undefined)
       report(`expected successful operation at ${row.ref}`);
-    if (step.operation === 'issue') {
+    if (isEvidenceCreation(step)) {
       const entity = types.get(step.evidenceRef);
       if (entity?.category !== 'evidence') report('invalid evidence target');
-      issued.add(step.evidenceRef);
+      createdEvidence.add(step.evidenceRef);
       sequence.push(entity?.kind ?? 'unknown');
     } else if ('entityRef' in step) {
       if (types.get(step.entityRef)?.kind !== 'thing')
@@ -250,7 +252,8 @@ export function storyBoundaryFindings(
 
   if (
     entities.some(
-      (entity) => entity.category === 'evidence' && !issued.has(entity.id),
+      (entity) =>
+        entity.category === 'evidence' && !createdEvidence.has(entity.id),
     )
   )
     report('invented unused evidence');
@@ -280,7 +283,8 @@ export function storyBoundaryFindings(
       break;
     case 'publishOffer': {
       if (
-        first?.operation !== 'issue' ||
+        !first ||
+        !isEvidenceCreation(first) ||
         first.basedOn?.length ||
         !hasAmount(graph, first.evidenceRef, first.values ?? {}, 4900) ||
         !graph.subjectMattersOf(first.evidenceRef).length
@@ -296,8 +300,8 @@ export function storyBoundaryFindings(
           report('wrong publication time');
         else
           try {
-            const { prefix, emit } = replayPrefix(graph, main, offer);
-            const expiry = emit(prefix, offer).values.expired_at;
+            const { prefix, createEvidence } = replayPrefix(graph, main, offer);
+            const expiry = createEvidence(prefix, offer).values.expired_at;
             if (
               !isTimestampText(expiry) ||
               Date.parse(expiry) !== Date.parse('2026-07-03T09:00:00Z')
@@ -325,7 +329,7 @@ export function storyBoundaryFindings(
         if (
           first?.operation !== 'read' ||
           !('entityRef' in first) ||
-          order.operation !== 'issue' ||
+          !isEvidenceCreation(order) ||
           !graph
             .subjectMattersOf(order.evidenceRef)
             .some((s) => s.id === first.entityRef) ||
@@ -409,7 +413,8 @@ export function storyBoundaryFindings(
         report('expected the supplier to answer this inquiry');
       try {
         if (
-          first?.operation !== 'issue' ||
+          !first ||
+          !isEvidenceCreation(first) ||
           !graph
             .attributesOf(first.evidenceRef)
             .some(
@@ -421,7 +426,8 @@ export function storyBoundaryFindings(
         )
           report('expected 12 units on this inquiry');
         if (
-          second?.operation !== 'issue' ||
+          !second ||
+          !isEvidenceCreation(second) ||
           !hasAmount(
             graph,
             second.evidenceRef,
@@ -460,25 +466,25 @@ export function storyBoundaryFindings(
         actions;
       const definitions = graph.fulfillmentDefinitions();
       const checkPair = (start: Action, end: Action) => {
-        const issue = start.step;
+        const source = start.step;
         const result = end.step;
         const agreement = contract!.step;
         if (
-          issue.operation !== 'issue' ||
-          result.operation !== 'issue' ||
-          agreement.operation !== 'issue' ||
+          !isEvidenceCreation(source) ||
+          !isEvidenceCreation(result) ||
+          !isEvidenceCreation(agreement) ||
           !consumes(end, start) ||
           !definitions.some(
             (definition) =>
               definition.contract?.id === agreement.evidenceRef &&
-              definition.request.id === issue.evidenceRef &&
+              definition.request.id === source.evidenceRef &&
               definition.confirmations.some(
                 ({ id }) => id === result.evidenceRef,
               ),
           )
         )
           report(
-            `unmatched request and confirmation: ${issue.id} → ${result.id}`,
+            `unmatched request and confirmation: ${source.id} → ${result.id}`,
           );
       };
       checkPair(bill!, payment!);
@@ -488,7 +494,7 @@ export function storyBoundaryFindings(
       )
         report('receipt must acknowledge the buyer’s payment');
       checkPair(request!, confirmation!);
-      if (issued.size !== 6)
+      if (createdEvidence.size !== 6)
         report('payment and access need distinct requests and confirmations');
       if (!consumes(bill!, contract!) || !consumes(request!, receipt!))
         report('access must follow receipt of payment on this agreement');
@@ -499,15 +505,14 @@ export function storyBoundaryFindings(
       const proof = confirmation!.step;
       const application = request!.step;
       const agreement = contract!.step;
-      const entity =
-        proof.operation === 'issue' && types.get(proof.evidenceRef);
+      const entity = isEvidenceCreation(proof) && types.get(proof.evidenceRef);
       const delivery =
         entity && entity.category === 'evidence' && entity.delivery;
       if (
         !delivery ||
         write.operation !== 'create' ||
-        application.operation !== 'issue' ||
-        proof.operation !== 'issue' ||
+        !('entityRef' in write) ||
+        !isEvidenceCreation(application) ||
         delivery.resourceRef !== write.entityRef ||
         delivery.requestRef !== application.evidenceRef ||
         !consumes(grant!, request!, delivery.requestUse) ||
@@ -521,7 +526,7 @@ export function storyBoundaryFindings(
         ![bill!, payment!, receipt!].every(({ row, step }) => {
           const value = replay?.results.find((r) => r.ref === row.ref)?.result;
           return (
-            step.operation === 'issue' &&
+            isEvidenceCreation(step) &&
             value &&
             'id' in value &&
             hasAmount(
@@ -547,7 +552,11 @@ export function storyBoundaryFindings(
           'uncertain',
         );
       }
-      if (agreement.operation === 'issue' && write.operation === 'create') {
+      if (
+        isEvidenceCreation(agreement) &&
+        write.operation === 'create' &&
+        'entityRef' in write
+      ) {
         const authorized = graph
           .subjectMattersOf(agreement.evidenceRef)
           .some((column) => {

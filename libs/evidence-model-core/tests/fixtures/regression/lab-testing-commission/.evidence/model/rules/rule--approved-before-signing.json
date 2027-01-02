@@ -14,7 +14,7 @@
   "expression": "offers.exists_one(o, o.approved)",
   "resultType": "bool",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "fa194860-eeb4-501e-a089-e48a591bc8e3"
   }
 }

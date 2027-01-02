@@ -3,7 +3,7 @@
   "id": "rule.debit-authorized",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "cea0eaac-309c-5a8a-bb08-741493d8fffd"
   },
   "label": "扣款时授权已经开通且仍然有效",

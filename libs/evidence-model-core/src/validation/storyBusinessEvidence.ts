@@ -1,3 +1,4 @@
+import { isEvidenceCreation } from '../story/operationSemantics.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { nearestSourceFact } from '../trace/storyLocations.js';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
@@ -19,7 +20,7 @@ export function storyBusinessEvidenceErrors(
     >();
     for (const fixture of plan.graph?.fixtures ?? []) {
       facts.set(fixture.ref, {
-        entityRef: fixture.workObjectRef,
+        entityRef: fixture.objectRef,
         values: fixture.values,
         causes: [
           ...fixture.dependsOn,
@@ -33,11 +34,13 @@ export function storyBusinessEvidenceErrors(
       const { ref, step, entityRef, dependencies: causes } = row;
       if (row.output?.cardinality !== 'one') return [];
       const values =
-        row.issue?.values ?? ('values' in step ? step.values : undefined) ?? {};
+        row.lineage?.values ??
+        ('values' in step ? step.values : undefined) ??
+        {};
       facts.set(ref, { entityRef, values, causes });
-      if ('operation' in step && step.operation !== 'issue') return [];
+      if ('operation' in step && !isEvidenceCreation(step)) return [];
       if (
-        'workObjectRef' in step &&
+        'objectRef' in step &&
         step.origin !== 'local' &&
         !step.callStack?.length
       )

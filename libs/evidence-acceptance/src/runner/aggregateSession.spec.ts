@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import {
   createCatalogModel,
   catalogIds,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
@@ -164,7 +164,7 @@ it('runs a filtered list with the created publisher and its bound chapter identi
 });
 
 it.each([10, 9])(
-  'checks the issued payment for %i units against its originating aggregate over HTTP',
+  'checks the payment confirmation for %i units against its originating aggregate over HTTP',
   async (quantity) => {
     const model = createAcceptanceModel();
     const catalog = createCatalogModel();
@@ -178,7 +178,7 @@ it.each([10, 9])(
     ];
     model.manifest.entryContextRefs.push(context);
     const payment = model.stories[0]!;
-    const [sign, request, confirm] = issueScene(payment).steps;
+    const [sign, request, confirm] = evidenceScene(payment).steps;
     request!.values.quantity = quantity;
     const paid = quantity === 10;
     payment.inputs = { book: publisher };

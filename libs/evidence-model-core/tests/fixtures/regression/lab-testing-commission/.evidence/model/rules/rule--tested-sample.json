@@ -2,8 +2,8 @@
   "type": "rule",
   "id": "rule.tested-sample",
   "kind": "derivation",
-  "label": "签发报告沿用交接时的样品编号",
-  "description": "签发报告沿用交接时的样品编号",
+  "label": "出具报告沿用交接时的样品编号",
+  "description": "出具报告沿用交接时的样品编号",
   "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
   "bindings": {
     "received": {

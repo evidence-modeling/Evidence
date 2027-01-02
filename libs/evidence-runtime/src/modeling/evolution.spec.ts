@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import {
-  issuanceFacts,
+  evidenceStories,
   createStoryIndex,
   storyCompositions,
   variationExamples,
@@ -214,7 +214,7 @@ Variation(FindStory("正常付款"),second,{kind:"pre_contract"})`,
 const channel = Context("询价协商",{kind:"pre_contract"})
 const seller = Role(channel,"报价方",{kind:"party"})
 Assign(Party("报价部门",{domain:d}),seller)
-const quote = Channel(channel,"报价单",{kind:"proposal",subjectMatter:"service",issuer:seller})
+const quote = Channel(channel,"报价单",{kind:"proposal",subjectMatter:"service",responsible:seller})
 const example = Story("先询价",{context:channel,provenance:"simulation"})
 Create(example,quote,{id:"quoted",actor:seller,activity:"报价",asOf:"2026-01-01T00:00:00Z",values:{expiredAt:"2026-01-03T00:00:00Z"}})
 Variation(FindStory("正常付款"),example,{kind:"pre_contract"})`;
@@ -253,14 +253,14 @@ const c = Context("维保合同", {kind:"contract"})
 const a = Role(c,"业主",{kind:"party"})
 const b = Role(c,"维保方",{kind:"party"})
 const terms = Contract(c,"维保协议",{buyer:a,seller:b,subject:product})
-const ask = Request(terms,"验收请求",{issuer:a,debtor:b})
-const target = Confirmation(ask,"检测验收确认",{issuer:b})
+const ask = Request(terms,"验收请求",{responsible:a,debtor:b})
+const target = Confirmation(ask,"检测验收确认",{responsible:b})
 const x = Context("实验室合同",{kind:"contract"})
 const p = Role(x,"委托方",{kind:"party"})
 const q = Role(x,"实验室",{kind:"party"})
 const test = Contract(x,"检测协议",{buyer:p,seller:q,subject:product})
-const request = Request(test,"检测请求",{issuer:p,debtor:q})
-const provider = Confirmation(request,"实验室回执",{issuer:q})`;
+const request = Request(test,"检测请求",{responsible:p,debtor:q})
+const provider = Confirmation(request,"实验室回执",{responsible:q})`;
 
 const firstProvider = `${confirmations}
 const owner = Party("业主公司",{domain:d})
@@ -293,7 +293,7 @@ Variation(FindStory("正常付款"),second,{assembly:assembly})`;
   });
   for (const extra of [
     'const detachedDomain = Context("无关领域",{kind:"domain"})\nParty("无关主体",{domain:detachedDomain})',
-    'const separate = Request(test,"另一业务的请求",{issuer:p,debtor:q})\nConfirmation(separate,"另一业务的确认",{issuer:q})\nDeadline(separate,{after:separate.startedAt,within:Hours(24)})',
+    'const separate = Request(test,"另一业务的请求",{responsible:p,debtor:q})\nConfirmation(separate,"另一业务的确认",{responsible:q})\nDeadline(separate,{after:separate.startedAt,within:Hours(24)})',
     'Assume(FindStory("正常付款"),{impact:"high",category:"pricing_and_derivation",summary:"改动既有付款",rationale:"无关口径",currentChoice:"原付款",alternatives:[{id:"other",label:"改金额",businessEffect:"付款改变"}]})',
     `const detached = Story("游离验收",{context:c,provenance:"simulation"})\nCreate(detached,terms,{id:"other",actor:a,target:b,activity:"签署",asOf:"2026-09-01T10:00:00Z"})`,
   ]) {
@@ -313,7 +313,7 @@ Variation(FindStory("正常付款"),second,{assembly:assembly})`;
   const applied = session.applyPlan(plan, scope);
   if (applied.status !== 'applied') throw Error(JSON.stringify(applied));
   const replay = createSnapshotReplay(applied.document, session.version());
-  for (const { id } of issuanceFacts(applied.document))
+  for (const { id } of evidenceStories(applied.document))
     expect(replay.replay(id)).toMatchObject({ passed: true });
   expect(
     replay.replay(storyCompositions(applied.document)[0].id),
@@ -347,9 +347,9 @@ const x = FindContext("实验室合同")
 const p = FindRole(x,"委托方")
 const q = FindRole(x,"实验室")
 const terms = FindEvidence(x,"检测协议")
-const req = Request(terms,"复测请求",{issuer:p,debtor:q})
+const req = Request(terms,"复测请求",{responsible:p,debtor:q})
 Deadline(req,{after:req.startedAt,within:Hours(24)})
-const receipt = Confirmation(req,"复测回执",{issuer:q})
+const receipt = Confirmation(req,"复测回执",{responsible:q})
 InvertDependency(FindEvidence(c,"检测验收确认"),receipt,{mode:"reuse",role:FindRole(c,"获认可检测凭证")})
 const second = Story("复测",{context:x,provenance:"simulation"})
 const signed = Create(second,terms,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
@@ -537,17 +537,17 @@ it('extracts one receiving slot from a proven direct dependency and binds the se
 Reference(target,provider)
 const spare = Role(c,"其他收据位置",{kind:"evidence"})
 Assign(provider,spare)
-const foreignRequest = Request(test,"其他检测请求",{issuer:p,debtor:q})
-Confirmation(foreignRequest,"未采用的检测回执",{issuer:q})
+const foreignRequest = Request(test,"其他检测请求",{responsible:p,debtor:q})
+Confirmation(foreignRequest,"未采用的检测回执",{responsible:q})
 const baseline = Story("原验收",{context:c,provenance:"simulation"})
 const result = Use(baseline,first,{as:"inspection",through:proof})
 const signedCore = Create(baseline,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const asked = Create(baseline,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[signedCore]})
 Create(baseline,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,result.receipt]})
 Story("原验收组合故事",{rootStory:baseline})
-const alternateRequest = Request(test,"替代检测请求",{issuer:p,debtor:q})
+const alternateRequest = Request(test,"替代检测请求",{responsible:p,debtor:q})
 Deadline(alternateRequest,{after:alternateRequest.startedAt,within:Hours(24)})
-const alternateReceipt = Confirmation(alternateRequest,"替代检测回执",{issuer:q})
+const alternateReceipt = Confirmation(alternateRequest,"替代检测回执",{responsible:q})
 Reference(target,alternateReceipt)
 const precedent = Story("现有替代检测",{context:x,provenance:"simulation"})
 const contractAgain = Create(precedent,test,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
@@ -758,8 +758,8 @@ it('requires approval when an already populated role introduces any receipt the 
 const role = Role(c,"现成回执位置",{kind:"evidence"})
 Reference(target,provider)
 Assign(provider,role)
-const alternate = Request(test,"其他检测请求",{issuer:p,debtor:q})
-const other = Confirmation(alternate,"其他实验室回执",{issuer:q})
+const alternate = Request(test,"其他检测请求",{responsible:p,debtor:q})
+const other = Confirmation(alternate,"其他实验室回执",{responsible:q})
 Assign(other,role)`,
     ),
     scope,

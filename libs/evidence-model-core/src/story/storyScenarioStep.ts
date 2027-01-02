@@ -1,3 +1,4 @@
+import { isEvidenceCreation } from './operationSemantics.js';
 import type { DomainGraph } from '../model/graph.js';
 import { computeStepHash } from '../trace/storyResolver.js';
 import type { FlowScenarioTrace, FlowStepTrace } from '../trace/types.js';
@@ -27,7 +28,7 @@ export function storyScenarioStep(
     const target = storyPlanTarget(root, stepRef);
     if (
       !target ||
-      ('operation' in target.step && target.step.operation !== 'issue')
+      ('operation' in target.step && !isEvidenceCreation(target.step))
     )
       return;
     const matches = flows.filter((flow) => flow.flowId === flowId);
@@ -39,13 +40,13 @@ export function storyScenarioStep(
       return { flow: trace, step: steps[0]!, title: root.title };
     }
     const steps: FlowStepTrace[] = [];
-    const issued = new Set<string>();
+    const created = new Set<string>();
     for (const row of root.rows) {
       const { step, ref, storyId, stepId, entityRef } = row;
-      if ('operation' in step && step.operation !== 'issue') continue;
+      if ('operation' in step && !isEvidenceCreation(step)) continue;
       const entity = graph.getEntity(entityRef);
       if (entity?.category !== 'evidence') continue;
-      const source = row.issue;
+      const source = row.lineage;
       const input = {
         entityId: entityRef,
         entityKind: entity.kind,
@@ -53,7 +54,7 @@ export function storyScenarioStep(
         activity: step.activity,
         targetActorRef: step.targetActorRef ?? source?.targetActorRef,
         asOf: step.asOf,
-        basedOn: row.dependencies.filter((ref) => issued.has(ref)),
+        basedOn: row.dependencies.filter((ref) => created.has(ref)),
         values: observed?.get(ref) ?? source?.values ?? step.values ?? {},
       };
       steps.push({
@@ -69,7 +70,7 @@ export function storyScenarioStep(
         responsibleRoleRef: entity.responsibleRoleRef,
         gaps: [],
       });
-      issued.add(ref);
+      created.add(ref);
     }
     const step = steps.find(({ ref }) => ref === target.ref);
     if (!step) return;

@@ -1,5 +1,6 @@
 import {
   executeStoryRowsSync,
+  isEvidenceCreation,
   simulationRefs,
   storyExecutionPlan,
   type StoryExecutionPlan,
@@ -8,7 +9,7 @@ import {
 } from '@evidence/model-core';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import type { FulfillmentRuntime } from '../runtime/types.js';
-import type { OfflineIssue } from './offlineLineage.js';
+import type { OfflineLineage } from './offlineLineage.js';
 import { materializeOfflineStory } from './offlineLineage.js';
 import {
   createOfflineStorySession,
@@ -32,7 +33,7 @@ export interface StoryRehearsalOptions extends OfflineStoryOptions {
     result: StoryOperationResult['result'],
     observation: {
       storyId: string;
-      issue?: OfflineIssue;
+      lineage?: OfflineLineage;
       effects: OfflineStepEffects;
       runtime: FulfillmentRuntime;
     },
@@ -94,7 +95,7 @@ export function rehearsePlan(
   observe?: (
     context: StoryOperationContext,
     effects: OfflineStepEffects,
-    issue?: OfflineIssue,
+    lineage?: OfflineLineage,
   ) => void,
 ): StoryRehearsal {
   const { storyId } = options;
@@ -140,7 +141,7 @@ export function rehearsePlan(
       !options.sceneActors &&
       !options.onPrepared &&
       !options.onStep &&
-      !options.beforeIssue &&
+      !options.beforeEvidenceCreate &&
       !options.beforeDomainWrite &&
       !options.canRead &&
       !options.actorForStep &&
@@ -155,18 +156,14 @@ export function rehearsePlan(
       const { sceneId, step, ref } = occurrence;
       let identity = ref;
       if (graphLocations) {
-        const issued = available.issues.get(ref)?.step.ref;
-        const location = issued
-          ? { sceneId: storyId, stepId: issued }
+        const evidenceRef = available.lineage.get(ref)?.step.ref;
+        const location = evidenceRef
+          ? { sceneId: storyId, stepId: evidenceRef }
           : { sceneId: occurrence.storyId, stepId: step.id };
         graphLocations.set(ref, location);
         identity = canonicalStepRef(location.sceneId, location.stepId);
       }
-      if (
-        omit?.has(identity) &&
-        'operation' in step &&
-        step.operation === 'issue'
-      ) {
+      if (omit?.has(identity) && isEvidenceCreation(step)) {
         skipped++;
         if (graph) localOmissions!.add(ref);
       }
@@ -182,7 +179,7 @@ export function rehearsePlan(
     const session = createOfflineStorySession(
       model,
       available.options,
-      available.issues,
+      available.lineage,
       simulated,
       execution.composite && simulatedStory ? source.id : undefined,
     );
@@ -194,12 +191,12 @@ export function rehearsePlan(
       cursor.context = context;
       const effects: OfflineStepEffects = {};
       const ref = `${context.scene.id}#${context.step.id}`;
-      const issue = available.issues.get(ref);
+      const lineage = available.lineage.get(ref);
       let value: StoryOperationResult['result'];
       try {
         value = session.handle(context, effects);
       } finally {
-        observe?.(context, effects, issue);
+        observe?.(context, effects, lineage);
       }
       for (const change of effects.clockTransitions ?? [])
         if (change.provenance === 'simulation')
@@ -255,7 +252,7 @@ export function rehearsePlan(
       });
       options.onStep?.(context, value, {
         storyId: scene.story.id,
-        issue,
+        lineage,
         effects,
         runtime: session.fulfillment,
       });
@@ -467,7 +464,7 @@ function graphReplay(
       ...(provenance && { provenance }),
       result: {
         id: run.evidence.instanceId,
-        type: step.workObjectRef,
+        type: step.objectRef,
         data: run.values,
       },
     });
@@ -492,6 +489,6 @@ function graphReplay(
 function invalidOmission() {
   return new StoryExecutionGap(
     'unsupported_what_if',
-    '只能省略所选范围内的签发步骤，且不能重复省略。',
+    '只能省略所选范围内的创建凭证的步骤，且不能重复省略。',
   );
 }

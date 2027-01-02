@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  issueScene,
+  evidenceScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import {
@@ -24,14 +24,14 @@ import { openModelingWorkspace, type ModelingGrant } from './index.js';
 it('preserves simulated samples on disk and through source references, rule outputs and grounded answers', async () => {
   const document = createRehearsablePaymentModel();
   const [payment] = document.stories;
-  const [sign, request] = issueScene(payment).steps;
+  const [sign, request] = evidenceScene(payment).steps;
   const recorded = {
     ...payment,
     id: 'purchase-replay',
     title: '采购回放',
     scenes: [
       {
-        ...issueScene(payment),
+        ...evidenceScene(payment),
         steps: [
           {
             ...sign,

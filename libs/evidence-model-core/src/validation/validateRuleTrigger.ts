@@ -83,19 +83,19 @@ export function* ruleTriggerIssuesBySource(
   if (!trigger) return;
   const { subjectRef, requestRef, event } = trigger;
   const subject = resolve(subjectRef);
-  if (event === 'before_write' || event === 'on_write') {
+  if (subject?.category === 'participant') {
     const context = resolve(rule.contextRef);
     if (
       context?.category !== 'context' ||
       context.kind !== 'domain' ||
-      subject?.category !== 'participant' ||
+      (rule.kind !== 'precondition' && rule.kind !== 'invariant') ||
       subject.contextRef !== context.id
     )
       yield {
         field: 'subjectRef',
         code: 'rule.trigger.invalidEvent',
         message:
-          'Domain writes require a participant in the same domain context.',
+          'Only preconditions and invariants can constrain writes to a participant in the same domain context.',
       };
     return;
   }

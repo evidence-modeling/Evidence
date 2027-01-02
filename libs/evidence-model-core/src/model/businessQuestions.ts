@@ -126,7 +126,7 @@ function pendingReview(graph: DomainGraph, review: StoryReviewIndex) {
       : dispute.evidenceChain;
     for (const { stepRef, proofField } of targets) {
       const step = review.fact(stepRef.storyId, stepRef.stepId);
-      if (step) disputed.add(`${step.step.workObjectRef}#${proofField}`);
+      if (step) disputed.add(`${step.step.objectRef}#${proofField}`);
     }
   }
   return (requestId: string, exception: RequestException) => {
@@ -160,7 +160,7 @@ function pendingReview(graph: DomainGraph, review: StoryReviewIndex) {
           if (entityIds?.length) return entityIds.includes(requestId);
           const requests = new Set(
             steps
-              .map(({ workObjectRef }) => workObjectRef)
+              .map(({ objectRef }) => objectRef)
               .filter((id) => isFulfillmentRequest(graph.getEntity(id))),
           );
           return requests.size === 1 && requests.has(requestId);
@@ -210,12 +210,12 @@ export function deriveBusinessQuestions(
     const facts = [];
     for (const { storyId, title } of plans) {
       for (const step of review.lineageOf(storyId)?.steps ?? []) {
-        if (!refs.includes(step.workObjectRef)) continue;
+        if (!refs.includes(step.objectRef)) continue;
         const stepRef = step.ref;
         steps.push({
           storyId,
           storyTitle: title,
-          entityId: step.workObjectRef,
+          entityId: step.objectRef,
           stepId: step.id,
           stepRef,
           sequence: step.sequence,
@@ -252,11 +252,11 @@ export function deriveBusinessQuestions(
     const occurrences = new Set(
       facts.map(({ step }) =>
         digestCanonicalJson({
-          entity: step.workObjectRef,
+          entity: step.objectRef,
           actor: step.actorRef,
           recipient: step.targetActorRef,
           fields: exception.fields
-            .filter(({ entityRef }) => entityRef === step.workObjectRef)
+            .filter(({ entityRef }) => entityRef === step.objectRef)
             .map(({ attribute }) => [attribute, step.values[attribute]]),
         }),
       ),

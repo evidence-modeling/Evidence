@@ -11,18 +11,18 @@ const seller = Role(sales, "平台", {kind:"party"})
 const buyer = Role(sales, "购买方", {kind:"party"})
 const course = Product("系统设计", {domain:domain})
 const agreement = Contract(sales,"许可", {buyer:buyer, seller:seller, subject:course})
-const claim = Request(agreement,"账单", {issuer:seller, debtor:buyer, course:Text(), basisPoints:Integer(), remaining:MoneyType("CNY")})
-const receipt = Confirmation(claim,"实收", {issuer:buyer, transaction:Text(), course:Text(), receivedAmount:MoneyType("CNY")})
-const settlement = Request(agreement,"结算", {issuer:seller, debtor:buyer, payable:MoneyType("CNY")})
+const claim = Request(agreement,"账单", {responsible:seller, debtor:buyer, course:Text(), basisPoints:Integer(), remaining:MoneyType("CNY")})
+const receipt = Confirmation(claim,"实收", {responsible:buyer, transaction:Text(), course:Text(), receivedAmount:MoneyType("CNY")})
+const settlement = Request(agreement,"结算", {responsible:seller, debtor:buyer, payable:MoneyType("CNY")})
 const receipts = Collection(receipt)`;
 const run = (source: string) =>
   compileSource(`${declarations}\n${source}`, { model, base, scope });
 
 it('lowers money and guards to rules bound to actual definition IDs and storage fields', () => {
   const result =
-    run(`Require("同一课程", {kind:"precondition", event:"before_emit", subject:settlement}, SameCourse(receipts, claim.course))
-Require("唯一交易", {kind:"precondition", event:"before_emit", subject:settlement}, Unique(receipts, "transaction"))
-Require("实收确认", {kind:"precondition", event:"before_emit", subject:settlement}, AllConfirmed(receipts))
+    run(`Require("同一课程", {kind:"precondition", event:"before_write", subject:settlement}, SameCourse(receipts, claim.course))
+Require("唯一交易", {kind:"precondition", event:"before_write", subject:settlement}, Unique(receipts, "transaction"))
+Require("实收确认", {kind:"precondition", event:"before_write", subject:settlement}, AllConfirmed(receipts))
 const earned = Percentage(Sum(receipts, "receivedAmount"), claim.basisPoints)
 const offset = Min(earned, claim.remaining)
 Derive(settlement.payable, earned - offset)`);
@@ -51,7 +51,7 @@ Derive(settlement.payable, earned - offset)`);
     Array.from({ length: 3 }, () => ({
       kind: 'precondition',
       resultType: 'bool',
-      trigger: { event: 'before_emit', subjectRef: derive?.target?.entityRef },
+      trigger: { event: 'before_write', subjectRef: derive?.target?.entityRef },
       bindings: {
         source0: {
           ref:
@@ -240,7 +240,7 @@ it.each([
 it('offers the stored transaction and amount selectors instead of guessing aliases', () => {
   expect(
     run(
-      'Require("唯一", {kind:"precondition", event:"before_emit", subject:settlement}, Unique(receipts,"payment_transaction"))',
+      'Require("唯一", {kind:"precondition", event:"before_write", subject:settlement}, Unique(receipts,"payment_transaction"))',
     ),
   ).toMatchObject({
     status: 'invalid',
@@ -300,7 +300,7 @@ Derive(settlement.payable, Sum(Collection(current),"${selector}"))`),
 it('uses only the standard confirmation clock key even with a matching display label', () => {
   const result =
     run(`const current = DeclareFields(receipt,{receivedAt:{type:Timestamp(),label:"confirmed_at"}})
-Require("实收确认",{kind:"precondition",event:"before_emit",subject:settlement},AllConfirmed(Collection(current)))`);
+Require("实收确认",{kind:"precondition",event:"before_write",subject:settlement},AllConfirmed(Collection(current)))`);
   if (result.status !== 'ready') throw Error(JSON.stringify(result));
   expect(
     result.plan.commands.find(
@@ -319,14 +319,14 @@ it('does not join collection fields that only share a display label', () => {
   expect(
     run(`const order = DeclareFields(claim,{courseId:Text()})
 const current = DeclareFields(receipt,{itemId:{type:Text(),label:"course_id"}})
-Require("课程相同",{kind:"precondition",event:"before_emit",subject:settlement}, SameCourse(Collection(current),order.courseId))`),
+Require("课程相同",{kind:"precondition",event:"before_write",subject:settlement}, SameCourse(Collection(current),order.courseId))`),
   ).toMatchObject({ status: 'invalid', diagnostics: [{ code: 'rule.field' }] });
 });
 
 it.each([
   ['Derive(settlement.payable, CNY(840))', 'rule.constant'],
   [
-    'Require("永不签发",{kind:"precondition",event:"before_emit",subject:claim},false)',
+    'Require("拒绝创建账单",{kind:"precondition",event:"before_write",subject:claim},false)',
     'rule.constant',
   ],
   [
@@ -343,11 +343,11 @@ it.each([
   ['AnyEqual(receipts, "missing", claim.course)', 'rule.field'],
   ['HasAny(receipt)', 'rule.collection'],
   [
-    'Require("规则", {kind:"precondition", event:"before_emit", subject:settlement}, CEL("true"))',
+    'Require("规则", {kind:"precondition", event:"before_write", subject:settlement}, CEL("true"))',
     'builtin.unknown',
   ],
   [
-    'Channel(sales, "不是签约后渠道", {kind:"rfp", issuer:buyer})',
+    'Channel(sales, "不是签约后渠道", {kind:"rfp", responsible:buyer})',
     'type.entity',
   ],
   [
@@ -368,12 +368,20 @@ it.each([
     'rule.percentage',
   ],
   [
-    'Require("已确认", {kind:"precondition", event:"before_emit", subject:settlement}, AllConfirmed(Collection(claim)))',
+    'Require("已确认", {kind:"precondition", event:"before_write", subject:settlement}, AllConfirmed(Collection(claim)))',
     'rule.confirmation',
   ],
   [
-    'Require("唯一", {kind:"precondition", event:"on_emit", subject:settlement}, Unique(receipts,"transaction"))',
+    'Require("唯一", {kind:"precondition", event:"on_write", subject:settlement}, Unique(receipts,"transaction"))',
     'rule.invalid',
+  ],
+  [
+    'Require("超时", {kind:"breach", event:"on_deadline", subject:receipt}, Equal(receipt.course,claim.course))',
+    'rule.trigger',
+  ],
+  [
+    'Require("完成", {kind:"completion", event:"on_write", subject:settlement, request:claim}, Equal(receipt.course,claim.course))',
+    'rule.trigger',
   ],
 ])('rejects invalid rule: %s', (source, code) => {
   expect(run(source)).toMatchObject({
@@ -388,15 +396,15 @@ it.each([
     'story.value',
   ],
   [
-    'Require("wrong subject",{kind:"precondition",event:"before_emit",subject:claim,counterexamples:[sample]},Equal(claim.course,"Design"))',
+    'Require("wrong subject",{kind:"precondition",event:"before_write",subject:claim,counterexamples:[sample]},Equal(claim.course,"Design"))',
     'rule.counterexample.subject',
   ],
   [
-    'Require("not a guard",{kind:"completion",event:"on_emit",subject:receipt,request:claim,counterexamples:[sample]},Equal(receipt.course,claim.course))',
+    'Require("not a guard",{kind:"completion",event:"on_write",subject:receipt,request:claim,counterexamples:[sample]},Equal(receipt.course,claim.course))',
     'rule.counterexamples.kind',
   ],
   [
-    'Require("duplicate ID",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[sample,sample]},Equal(receipt.course,claim.course))',
+    'Require("duplicate ID",{kind:"precondition",event:"before_write",subject:receipt,counterexamples:[sample,sample]},Equal(receipt.course,claim.course))',
     'rule.counterexample.duplicate',
   ],
 ])('rejects invalid refusal examples: %s', (source, code) => {

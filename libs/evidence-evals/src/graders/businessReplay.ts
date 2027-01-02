@@ -3,7 +3,7 @@ import type { StoryRehearsal } from '@evidence/fulfillment';
 import {
   createDomainGraph,
   extractRuleAttributeAccesses,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
   strictValidateDomainModel,
   type StoryExecutionInstance,
@@ -66,7 +66,7 @@ export function savedFlows(
   return runs.flatMap((run) => {
     if (run.status !== 'passed') return [];
     const plan = plans.get(run.storyId)!;
-    const main = planIssueLineage(plan);
+    const main = planEvidenceLineage(plan);
     if (!main.steps.length) return [];
     const results = new Map(run.results.map((r) => [r.ref, r]));
     const facts = new Map<string, StoryExecutionInstance>();
@@ -92,7 +92,7 @@ export function savedFlows(
       );
     };
     const ofKind = (kind: string) =>
-      main.steps.filter((s) => graph.getEntity(s.workObjectRef)?.kind === kind);
+      main.steps.filter((s) => graph.getEntity(s.objectRef)?.kind === kind);
     return [
       {
         graph,
@@ -174,21 +174,21 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
     const amount = (step: Step, n: number) =>
       hasAmount(
         graph,
-        step.workObjectRef,
+        step.objectRef,
         values(step),
         n,
         /price|paid|due|amount|total|价|实付|应付|金额/iu,
       );
     const units = (step: Step, n: number) =>
       graph
-        .attributesOf(step.workObjectRef)
+        .attributesOf(step.objectRef)
         .some(
           (a) =>
             quantity.test(`${a.name} ${a.label}`) && values(step)[a.name] === n,
         );
     const days = (step: Step, n: number) =>
       graph
-        .attributesOf(step.workObjectRef)
+        .attributesOf(step.objectRef)
         .some(
           (a) =>
             /交期|交货天|交付天|天数|days?|lead_time/iu.test(
@@ -229,10 +229,10 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
       offers.every((o) => amount(o, 9900)) &&
       offers[0]!.asOf !== offers[1]!.asOf &&
       graph
-        .subjectMattersOf(offers[0]!.workObjectRef)
+        .subjectMattersOf(offers[0]!.objectRef)
         .some((a) =>
           graph
-            .subjectMattersOf(offers[1]!.workObjectRef)
+            .subjectMattersOf(offers[1]!.objectRef)
             .some((b) => a.id === b.id),
         )
     )
@@ -260,7 +260,7 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
         )
           return true;
         if (id !== 'SE05') continue;
-        const contract = graph.getEntity(order.workObjectRef);
+        const contract = graph.getEntity(order.objectRef);
         if (!isContractEntity(contract) || !contract.roleRefs) continue;
         const [buyer, seller] = contract.roleRefs;
         if (
@@ -301,10 +301,8 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
       const offer = selected[0]!;
       if (
         !graph
-          .outgoing(offer.workObjectRef)
-          .some(
-            (e) => e.kind === 'signs' && e.targetRef === order.workObjectRef,
-          )
+          .outgoing(offer.objectRef)
+          .some((e) => e.kind === 'signs' && e.targetRef === order.objectRef)
       )
         continue;
       const rejects = (
@@ -332,7 +330,7 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
         return (
           !!failed &&
           extractRuleAttributeAccesses(failed).accesses.some(
-            (a) => a.entityRef === step.workObjectRef && a.attribute === field,
+            (a) => a.entityRef === step.objectRef && a.attribute === field,
           )
         );
       };
@@ -340,7 +338,7 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
         id === 'FM06' &&
         amount(offer, 8000) &&
         graph
-          .attributesOf(order.workObjectRef)
+          .attributesOf(order.objectRef)
           .some(
             (a) =>
               quantity.test(`${a.name} ${a.label}`) &&
@@ -354,7 +352,7 @@ export function priceBehavior(id: string, document: DomainModelDocument) {
       if (!bill) continue;
       const rejectsLower = (step: Step, outstanding?: Step) =>
         graph
-          .attributesOf(step.workObjectRef)
+          .attributesOf(step.objectRef)
           .some(
             (a) =>
               minorUnits(a, step.values[a.name]) === 19900 &&
@@ -425,16 +423,16 @@ export function lockedCatalog(document: DomainModelDocument) {
         const matches = orders.filter((o) => refs.has(o.ref));
         if (matches.length !== 1) continue;
         const order = matches[0]!;
-        const subject = graph.subjectMattersOf(order.workObjectRef);
+        const subject = graph.subjectMattersOf(order.objectRef);
         const snapshot = graph
-          .attributesOf(order.workObjectRef)
+          .attributesOf(order.objectRef)
           .find(
             (a) =>
               price.test(`${a.name} ${a.label}`) &&
               minorUnits(a, values(order)[a.name]) !== undefined,
           );
         if (!snapshot) continue;
-        const origin = graph.derivationRule(order.workObjectRef, snapshot.name);
+        const origin = graph.derivationRule(order.objectRef, snapshot.name);
         const reads = origin
           ? extractRuleAttributeAccesses(origin).accesses
           : snapshot.source?.kind === 'reference'
@@ -452,7 +450,7 @@ export function lockedCatalog(document: DomainModelDocument) {
           continue;
         const locked = minorUnits(snapshot, values(order)[snapshot.name])!;
         const principal = graph
-          .attributesOf(request.workObjectRef)
+          .attributesOf(request.objectRef)
           .find(
             (a) =>
               /amount|principal|due|金额|本金|应付|核销/iu.test(
@@ -461,13 +459,13 @@ export function lockedCatalog(document: DomainModelDocument) {
           );
         if (!principal) continue;
         const orderField = graph.derivationRule(
-          request.workObjectRef,
+          request.objectRef,
           principal.name,
         );
         const source = principal.source;
         if (
           source?.kind === 'reference' &&
-          source.entityRef === order.workObjectRef &&
+          source.entityRef === order.objectRef &&
           source.attribute === snapshot.name
         ) {
           seen.add(order.ref);
@@ -478,7 +476,7 @@ export function lockedCatalog(document: DomainModelDocument) {
         const changed = locked + 1200;
         const bindings = Object.fromEntries(
           Object.entries(orderField.bindings).flatMap(([alias, b]) =>
-            'ref' in b && b.ref === order.workObjectRef
+            'ref' in b && b.ref === order.objectRef
               ? [
                   [
                     alias,
@@ -499,7 +497,7 @@ export function lockedCatalog(document: DomainModelDocument) {
           asOf: request.asOf ?? null,
         });
         const target = graph.attribute(
-          request.workObjectRef,
+          request.objectRef,
           orderField.target.attribute,
         );
         if (target && minorUnits(target, result) === changed) {

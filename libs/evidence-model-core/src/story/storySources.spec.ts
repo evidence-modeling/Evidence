@@ -5,21 +5,21 @@ import {
   createFinanceReplayFixture,
   createPaymentSource,
   createProcurementModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import {
   storyCompositions,
   upsertStoryComposition,
 } from './storyComposition.js';
 import { applyStoryCatalog, authoredStories } from './storyCatalog.js';
-import { issuanceFacts, queryPrograms } from './operationFacts.js';
+import { evidenceStories, queryPrograms } from './operationFacts.js';
 import { storyExecutionPlan } from './executionPlan.js';
 
 describe('story source compilation', () => {
-  it('keeps mixed issue/query order without making queries into issued facts', () => {
+  it('keeps creation and query order without treating queries as evidence', () => {
     const model = createProcurementModel();
     const payment = createPaymentSource();
-    const sign = issueScene(payment).steps[0]!;
+    const sign = evidenceScene(payment).steps[0]!;
     payment.scenes[0]!.steps.splice(1, 0, {
       kind: 'operation',
       id: 'inspect',
@@ -31,14 +31,14 @@ describe('story source compilation', () => {
       operation: { action: 'read', cardinality: 'one' },
     });
     applyStoryCatalog(model, [payment]);
-    expect(issuanceFacts(model)[0]?.steps.map((s) => s.id)).toEqual([
+    expect(evidenceStories(model)[0]?.steps.map((s) => s.id)).toEqual([
       'sign',
       'request',
       'confirm',
     ]);
     expect(queryPrograms(model)).toMatchObject([
       {
-        issuanceRef: payment.id,
+        evidenceStoryRef: payment.id,
         steps: [{ id: 'inspect', sourcePosition: 2 }],
       },
     ]);
@@ -61,7 +61,7 @@ describe('story source compilation', () => {
     });
     const replacement = { ...model, stories: [] };
     applyStoryCatalog(replacement, source);
-    expect(issuanceFacts(replacement)).toStrictEqual(issuanceFacts(model));
+    expect(evidenceStories(replacement)).toStrictEqual(evidenceStories(model));
     expect(authoredStories(replacement)).toStrictEqual(source);
   });
 
@@ -70,7 +70,7 @@ describe('story source compilation', () => {
     model.stories.push(createPaymentSource());
     const authored = authoredStories(model);
     const payment = authored[0]!;
-    const [sign, request] = issueScene(payment).steps;
+    const [sign, request] = evidenceScene(payment).steps;
     if (!sign || !request) throw Error('Expected payment facts');
     payment.inputs.sign = sign.objectRef;
     request.basedOn = ['sign', 'input.sign'];
@@ -78,7 +78,7 @@ describe('story source compilation', () => {
       contract: { stepRef: 'input.sign', jsonpath: '$.id' },
     };
     model.stories = structuredClone(authored);
-    const compiled = issuanceFacts(model)[0]!;
+    const compiled = evidenceStories(model)[0]!;
     const slot = compiled.inputs?.[0];
     expect(slot).toMatchObject({
       sourceId: 'sign',
@@ -92,7 +92,7 @@ describe('story source compilation', () => {
     sign.id = 'signed-contract';
     request.basedOn = ['signed-contract', 'input.sign'];
     model.stories = structuredClone(authored);
-    expect(issuanceFacts(model)[0]?.inputs).toEqual([
+    expect(evidenceStories(model)[0]?.inputs).toEqual([
       { id: 'sign', entityRef: sign.objectRef },
     ]);
     expect(authoredStories(model)).toEqual(authored);
@@ -104,14 +104,14 @@ describe('story source compilation', () => {
     const assembly = authored.find((s) => s.composition)!.composition!;
     const binding = assembly.roleBindings![0]!;
     const provider = authored.find(({ id }) => id === binding.providerStoryId)!;
-    const issued = issueScene(provider).steps[0]!;
-    provider.inputs[issued.id] = issued.objectRef;
-    binding.inputBindings = { [issued.id]: 'earlier' };
+    const created = evidenceScene(provider).steps[0]!;
+    provider.inputs[created.id] = created.objectRef;
+    binding.inputBindings = { [created.id]: 'earlier' };
 
     model.stories = structuredClone(authored);
-    const slot = issuanceFacts(model).find(({ id }) => id === provider.id)
+    const slot = evidenceStories(model).find(({ id }) => id === provider.id)
       ?.inputs?.[0];
-    expect(slot?.sourceId).toBe(issued.id);
+    expect(slot?.sourceId).toBe(created.id);
     const [plan] = storyCompositions(model);
     expect(plan?.roleBindings[0]?.inputBindings).toEqual({
       [slot!.id]: 'earlier',
@@ -121,13 +121,13 @@ describe('story source compilation', () => {
 
   it('keeps breach anchors and compensation facts through projection', () => {
     const { model } = createFinanceReplayFixture('installments');
-    const branch = issuanceFacts(model).find(
+    const branch = evidenceStories(model).find(
       ({ kind }) => kind === 'breach_branch',
     )!;
     const source = authoredStories(model);
     const authored = source.find(({ id }) => id === branch.id)!;
     expect(authored.forkedFrom).toEqual(branch.forkedFrom);
-    expect(issueScene(authored).steps.map((step) => step.id)).toEqual(
+    expect(evidenceScene(authored).steps.map((step) => step.id)).toEqual(
       branch.steps.map((step) => step.id),
     );
     const replacement = { ...model, stories: [] };
@@ -135,10 +135,10 @@ describe('story source compilation', () => {
     expect(replacement.stories).toEqual(model.stories);
   });
 
-  it('retains explicit read permissions without producing synthetic issuances', () => {
+  it('retains explicit read permissions without producing synthetic evidence', () => {
     const model = createProcurementModel();
     const payment = createPaymentSource();
-    const [sign, request] = issueScene(payment).steps;
+    const [sign, request] = evidenceScene(payment).steps;
     model.stories = [
       payment,
       {
@@ -171,7 +171,7 @@ describe('story source compilation', () => {
         ],
       },
     ];
-    expect(issuanceFacts(model).map((s) => s.id)).toEqual([payment.id]);
+    expect(evidenceStories(model).map((s) => s.id)).toEqual([payment.id]);
     expect(queryPrograms(model)).toMatchObject([
       {
         origin: 'ai_derived',

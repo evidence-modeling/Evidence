@@ -3,12 +3,12 @@
   "id": "rule.prepaid-deduction-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "61987c58-6813-585f-ab09-e5cff42129f3",
     "requestRef": "28c0dc90-fa64-5e31-9a08-c8f5fe106bb6"
   },
-  "label": "扣款凭证须对应账单、足额且在扣款窗口内签发",
-  "description": "扣款凭证须对应账单、足额且在扣款窗口内签发",
+  "label": "扣款凭证须对应账单、足额且在扣款窗口内出具",
+  "description": "扣款凭证须对应账单、足额且在扣款窗口内出具",
   "contextRef": "17f25936-e4d9-527e-8b5f-5f053debe73c",
   "bindings": {
     "req": {

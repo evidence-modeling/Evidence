@@ -100,7 +100,7 @@ export type StoryStateChangeSource =
       readonly kind: 'offline-lifecycle';
       readonly stepRef: string;
       readonly requestStepRef: string;
-      readonly event: 'on_emit' | 'on_deadline';
+      readonly event: 'on_write' | 'on_deadline';
       readonly ruleRefs: readonly string[];
     };
 

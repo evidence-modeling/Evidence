@@ -22,7 +22,7 @@ import {
 } from '@evidence/model-core';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { canonicalStepRef } from '@evidence/schema';
 import Papa from 'papaparse';
@@ -86,7 +86,7 @@ describe('procurement business glossary', () => {
   it('finds a mixed fulfillment query once and keeps its exact indexed location', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const [sign, request] = issueScene(payment).steps;
+    const [sign, request] = evidenceScene(payment).steps;
     payment.scenes[0]!.steps.splice(1, 0, {
       kind: 'operation',
       operation: { action: 'read', cardinality: 'many' },
@@ -542,16 +542,16 @@ describe('procurement business glossary', () => {
     (duplicate) => {
       const model = structuredClone(graph.document);
       const number = field(invoice, 'invoice_number');
-      const issuer = model.entities.find(
+      const provider = model.entities.find(
         ({ key }) => key === 'role.tax-invoicing',
       );
-      if (issuer?.category !== 'role')
+      if (provider?.category !== 'role')
         throw Error('Missing tax invoicing role');
-      const operation = issuer.capabilities!.find(
+      const operation = provider.capabilities!.find(
         ({ name }) => name === 'issue_electronic_invoice',
       )!;
       if (duplicate === 'operation') {
-        issuer.capabilities!.push(structuredClone(operation));
+        provider.capabilities!.push(structuredClone(operation));
       } else {
         operation.outputs.push({
           ...operation.outputs.find(({ name }) => name === 'invoice_number')!,

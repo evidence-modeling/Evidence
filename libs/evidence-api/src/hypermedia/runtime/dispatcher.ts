@@ -256,7 +256,7 @@ function bindHttpDispatcher({
   >();
   const retired = new Set<string>();
   let partitions: Map<string, string> | undefined;
-  const issues = routes.some(
+  const hasEvidenceCommands = routes.some(
     (route) => route.method === 'POST' && !route.domainWrite,
   );
   function publishDomain(
@@ -488,7 +488,7 @@ function bindHttpDispatcher({
             const fact = runtime.get(instanceId);
             if (
               !fact ||
-              (fact.emittedAt && Date.parse(fact.emittedAt) > Date.parse(asOf))
+              (fact.createdAt && Date.parse(fact.createdAt) > Date.parse(asOf))
             )
               return failFixed('input.invalid');
             facts[alias] = fact;
@@ -523,7 +523,7 @@ function bindHttpDispatcher({
             if (item.address.includes(result.id)) retired.add(id);
         } else if (route.domainWrite) {
           retired.delete(result.id);
-          if (issues)
+          if (hasEvidenceCommands)
             publishDomain(route.entityRef, currentAddress, result.values);
           else
             written.set(result.id, {

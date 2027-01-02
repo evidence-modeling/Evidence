@@ -362,10 +362,10 @@ it.each(businessPresets)(
 
 it.each([
   { text: '简短解释一下采购合同是什么。' },
-  { text: '采购合同第一版是谁签发的？' },
+  { text: '采购合同第一版是谁创建的？' },
   { text: '谁生成第一版采购合同？' },
-  { text: '这是采购合同第一版。是谁签发的？' },
-  { text: '这是采购合同的初稿。\n谁签发了这份合同？' },
+  { text: '这是采购合同第一版。是谁创建的？' },
+  { text: '这是采购合同的初稿。\n谁出具了这份合同？' },
   { text: '采购合同首稿是哪天写的' },
   { text: 'Does the procurement contract draft match the receipt?' },
   { text: `只总结，不要写入模型。\n${businessPresets[0]!.content}` },

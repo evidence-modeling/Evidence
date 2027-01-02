@@ -51,7 +51,7 @@ const c = Context("订阅",{kind:"contract"})
 const buyer = Role(c,"买家",{kind:"party"})
 const seller = Role(c,"溪桥课堂",{kind:"party"})
 const order = Contract(c,"订阅合同",{buyer:buyer,seller:seller,subject:column})
-const bill = Request(order,"付款请求",{issuer:seller,debtor:buyer})`;
+const bill = Request(order,"付款请求",{responsible:seller,debtor:buyer})`;
 
 it('completes an earlier narrative in place, keeping related scenes together before later decisions', () => {
   const [draft] =
@@ -175,7 +175,7 @@ ChangeStep(flow.chosen,{values:{title:"进阶"}})`);
     {
       steps: [
         { id: 'chosen', values: { title: '进阶' } },
-        { id: 'signed', basedOn: ['chosen'] },
+        { id: 'signed', sequence: 1, basedOn: ['chosen'] },
       ],
     },
   ]);
@@ -185,7 +185,7 @@ it.each([
   'Update(flow,order,{id:"modify",actor:buyer,activity:"修改"})',
   'Delete(flow,bill,{id:"void",actor:seller,activity:"删除"})',
   'Read(flow,buyer,{id:"inspect",actor:buyer,activity:"查看",scope:"own"})',
-  'Create(flow,c,{id:"issue",actor:buyer,activity:"创建"})',
+  'Create(flow,c,{id:"create",actor:buyer,activity:"创建"})',
   'Read(flow,column,{id:"lookup",actor:reader,activity:"查询",scope:"public",cardinality:"batch"})',
   'Update(flow,column,{id:"edit",actor:editor,activity:"更新",mode:"overwrite"})',
 ])('rejects invalid object/action combinations: %s', (operation) => {
@@ -197,7 +197,7 @@ it.each([
   });
 });
 
-it('keeps queries between issues, binds inputs and edits the original issue through FindStory', () => {
+it('keeps queries between evidence steps, binds inputs and edits the original step through FindStory', () => {
   const stories = authored(`${purchase}
 const f = Story("购买",{context:c,provenance:"simulation",inputs:{chosen:column}})
 const signed = Create(f,order,{id:"signed",actor:buyer,activity:"购买"})
@@ -315,7 +315,7 @@ Variation(prior,root,{assembly:assembly})`);
 
 it('binds named source inputs to the actual receipt role, rejecting duplicate normalized names', () => {
   const program = `${purchase}
-const receipt = Confirmation(bill,"付款回执",{issuer:buyer})
+const receipt = Confirmation(bill,"付款回执",{responsible:buyer})
 const audit = Context("复核",{kind:"contract"})
 const slot = Role(audit,"回执依据",{kind:"evidence"})
 Assign(receipt,slot)
@@ -350,7 +350,7 @@ Use(assembly,provider,{slot:output,through:proof,inputs:{paymentRequest:request}
   });
 });
 
-it('reorders issue slots without moving reads or replacing source inputs', () => {
+it('reorders evidence steps without moving reads or replacing source inputs', () => {
   const [flow] = authored(`${purchase}
 const f = Story("购买",{context:c,provenance:"simulation"})
 const input = Input(f,"previous",order)
@@ -464,7 +464,7 @@ ${statement}`),
 const membership = `${purchase}
 const calculator = Role(c,"有效期计算器",{kind:"domain",capabilities:{estimate:{outputs:{days:Integer()}}}})
 const gateway = Role(c,"支付网关",{kind:"third_party"})
-const receipt = Confirmation(bill,"付款确认",{issuer:buyer,callbacks:[gateway]})
+const receipt = Confirmation(bill,"付款确认",{responsible:buyer,callbacks:[gateway]})
 const flow = Story("付款",{context:c,provenance:"simulation"})`;
 
 it.each([
@@ -521,7 +521,7 @@ it('keeps an explicit confirmation callback available when editing denial lists'
   const [story] = authored(`${membership}
 const paid = Create(flow,receipt,{id:"paid",actor:buyer,activity:"确认"})
 ChangeStep(paid,{deniedActors:[gateway]})
-const transfer = Confirmation(bill,"代付回执",{issuer:buyer,callbacks:[gateway]})
+const transfer = Confirmation(bill,"代付回执",{responsible:buyer,callbacks:[gateway]})
 Create(flow,transfer,{id:"callback",actor:gateway,activity:"回调"})`);
   const [paid, callback] = story.scenes[0].steps;
   if (paid.kind !== 'operation' || callback.kind !== 'operation')

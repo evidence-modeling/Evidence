@@ -6,7 +6,8 @@ import {
   type ResolvedStoryLineage,
 } from '../trace/storyResolver.js';
 import { digestOf } from '../validation/modelDigest.js';
-import { issueFacts, type IssueFacts } from './issueFacts.js';
+import { evidenceStoryIndex } from './operationFacts.js';
+import type { EvidenceStory } from './programs/evidence.js';
 import {
   operationCalls,
   operationIndex,
@@ -95,8 +96,8 @@ function planner(
 ) {
   const index = operationIndex(model);
   const plans = new Map<Story, StoryExecutionPlan>();
-  let issues: ReadonlyMap<string, IssueFacts> | undefined;
-  const facts = () => (issues ??= issueFacts(model, index.nodes));
+  let storyIndex: ReadonlyMap<string, EvidenceStory> | undefined;
+  const facts = () => (storyIndex ??= evidenceStoryIndex(model));
   const resolved = new Map<string, ResolvedStoryLineage>();
   function lineageOf(call: OperationCall) {
     const owner = call.source;
@@ -256,7 +257,7 @@ function planner(
         ) {
           row.alias = main.reference.id + '#' + frame.slotStepId;
         }
-        const entity = index.nodes.get(step.workObjectRef);
+        const entity = index.nodes.get(step.objectRef);
         if (entity && 'contextRef' in entity)
           row.contextRef = entity.contextRef;
         if (seen.has(step.ref))

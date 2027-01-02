@@ -1,6 +1,6 @@
 import {
   createDomainGraph,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
 } from '@evidence/model-core';
 import {
@@ -26,19 +26,19 @@ export function revisionLimitFinding(document: DomainModelDocument) {
   if (!requests.size || requests.size > 2)
     throw new Error('Cannot identify the two free revision slots');
   const flows = selectStoryPlans(document, { rootsOnly: true })
-    .map(planIssueLineage)
+    .map(planEvidenceLineage)
     .filter(
       (flow) =>
-        flow.steps.filter(({ workObjectRef }) => requests.has(workObjectRef))
-          .length > 0,
+        flow.steps.filter(({ objectRef }) => requests.has(objectRef)).length >
+        0,
     );
   const main = flows[0];
   if (!main || flows.length !== 1)
     throw new Error(
       'Need one rehearsal with an identifiable free revision request',
     );
-  const revisions = main.steps.filter(({ workObjectRef }) =>
-    requests.has(workObjectRef),
+  const revisions = main.steps.filter(({ objectRef }) =>
+    requests.has(objectRef),
   );
   const [first, second] = revisions;
   if (!first) throw new Error('Missing free revision request');
@@ -49,9 +49,8 @@ export function revisionLimitFinding(document: DomainModelDocument) {
   let unresolved: string | undefined;
   const last = revisions.at(-1)!;
   for (const step of main.steps.slice(run.at, main.steps.indexOf(last) + 1)) {
-    run.emit(run.prefix, step);
-    if (!requests.has(step.workObjectRef) || !isTimestampText(step.asOf))
-      continue;
+    run.createEvidence(run.prefix, step);
+    if (!requests.has(step.objectRef) || !isTimestampText(step.asOf)) continue;
     const probe = (values: typeof step.values) => {
       const command = run.command(step, step.asOf!, values);
       return run.prefix
@@ -82,7 +81,7 @@ export function revisionLimitFinding(document: DomainModelDocument) {
     !second ||
     (requests.size === 1
       ? !round || first.values[round] !== 1 || second.values[round] !== 2
-      : first.workObjectRef === second.workObjectRef)
+      : first.objectRef === second.objectRef)
   )
     throw new Error(
       'Cannot verify that the rehearsal exercises two distinct free revision slots',

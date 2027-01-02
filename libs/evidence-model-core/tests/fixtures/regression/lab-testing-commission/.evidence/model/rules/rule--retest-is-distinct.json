@@ -16,7 +16,7 @@
   "expression": "report.report_ref != revised.report_ref && report.report_digest != revised.report_digest",
   "resultType": "bool",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "7758a1e7-2ecf-5928-aa63-3a2914fab686"
   }
 }

@@ -1,4 +1,7 @@
-import type { StoryExecutionPlan } from '@evidence/model-core';
+import {
+  isEvidenceCreation,
+  type StoryExecutionPlan,
+} from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import type {
   DeliverySource,
@@ -27,7 +30,7 @@ function recordedInputs(
   function collect(id: string) {
     if (resources.has(id)) return;
     const fact = runtime.get(id);
-    if (!fact || fact.emittedAt !== undefined) return;
+    if (!fact || fact.createdAt !== undefined) return;
     for (const parent of fact.parentRefs) collect(parent);
     resources.set(id, fact);
   }
@@ -79,7 +82,7 @@ export function sceneSimulation(
       {
         ...options,
         through,
-        beforeIssue({ scene, step }, command, runtime, source) {
+        beforeEvidenceCreate({ scene, step }, command, runtime, source) {
           const key = `${scene.id}#${step.id}`;
           if (key === ref && through === ref) {
             prefix = runtime.fork();
@@ -96,8 +99,7 @@ export function sceneSimulation(
           }
         },
         onStep({ scene, step }, result) {
-          if (step.operation !== 'issue' || !result || !('id' in result))
-            return;
+          if (!isEvidenceCreation(step) || !result || !('id' in result)) return;
           const key = `${scene.id}#${step.id}`;
           instances.set(key, result.id);
           if (result.data) observed.set(key, result.data);
@@ -107,9 +109,9 @@ export function sceneSimulation(
     );
   }
   const baseline = record(ref);
-  const issued = baseline.passed && instances.has(ref);
+  const created = baseline.passed && instances.has(ref);
   const scene: WhatIfTraceInput['scene'] =
-    issued && prefix
+    created && prefix
       ? {
           ref,
           fork(through) {
@@ -148,5 +150,5 @@ export function sceneSimulation(
           },
         }
       : undefined;
-  return { observed, issued, scene };
+  return { observed, created, scene };
 }

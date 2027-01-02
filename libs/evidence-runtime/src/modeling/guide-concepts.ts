@@ -26,17 +26,17 @@ export const conceptGuides = {
       { path: 'eml/roles', when: '声明或复用角色、能力、关系' },
       { path: 'eml/scenes', when: '区分权益的写入、查阅与履约确认' },
       { path: 'patterns/subscription', when: '看同一读者如何订阅并取得权益' },
-      { path: 'concepts/evidence', when: '分辨责任方和凭证签发方' },
+      { path: 'concepts/evidence', when: '区分凭证责任方和实际经办人' },
     ],
   },
   'concepts/evidence': {
-    title: '凭证定义、实际原件与签发人',
+    title: '凭证定义、实际原件与责任方',
     kind: 'guide',
-    text: '定义一张凭证，只说明以后要记录什么，不证明已有这张原件。核对签发方、责任方和同笔业务的识别依据；留存原件只提供额外依据。订单、应付、实付、实收和各自时点分别追溯，数值相同不能互作凭证，同一原件被多处引用仍是一笔业务。',
+    text: '定义一张凭证，只说明以后要记录什么，不证明已有这张原件。核对凭证责任方、实际经办人及其授权，以及如何识别同一笔业务；留存原件只提供额外依据。订单、应付、实付、实收和各自时点分别追溯，数值相同不能互作凭证，同一原件被多处引用仍是一笔业务。',
     related: [
       { path: 'eml/fulfillment', when: '为请求、确认或留存原件选签名' },
       { path: 'methods/local-edit', when: '定向追溯或修订原件字段' },
-      { path: 'diagnostics/evidence', when: '签发角色、收讫凭证或渠道不成立' },
+      { path: 'diagnostics/evidence', when: '责任角色、收讫凭证或渠道不成立' },
     ],
   },
   'concepts/obligations': {

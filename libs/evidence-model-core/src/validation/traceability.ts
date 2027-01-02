@@ -422,7 +422,8 @@ export const analyzeTraceability = (
   } = inspectFieldLineage(model);
   const rules = new Map(model.rules.map((rule) => [rule.id, rule] as const));
   const aggregateCollections = new Map<string, Set<string>>();
-  for (const { entity, parentRef } of aggregateTree(model).values()) {
+  const aggregates = aggregateTree(model);
+  for (const { entity, parentRef } of aggregates.values()) {
     if (parentRef === undefined) continue;
     const names = aggregateCollections.get(parentRef) ?? new Set<string>();
     names.add(aggregateCollectionName(entity.key));
@@ -455,8 +456,8 @@ export const analyzeTraceability = (
     for (const access of accesses) {
       const path = attributePath(access.entityRef, access.attribute);
       const collection =
-        (rule.trigger?.event === 'before_write' ||
-          rule.trigger?.event === 'on_write') &&
+        rule.trigger &&
+        aggregates.has(rule.trigger.subjectRef) &&
         aggregateCollections.get(access.entityRef)?.has(access.attribute);
       if (
         !attributes.get(access.entityRef)?.has(access.attribute) &&

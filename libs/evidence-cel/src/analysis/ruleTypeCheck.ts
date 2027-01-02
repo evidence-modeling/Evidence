@@ -8,17 +8,22 @@ export function analyzeRule(
   rule: Pick<RuleAST, 'bindings' | 'expression' | 'resultType' | 'trigger'>,
 ): string | undefined {
   const env = createCelEnvironment({ homogeneousAggregateLiterals: false });
-  const writing =
-    rule.trigger?.event === 'before_write' ||
-    rule.trigger?.event === 'on_write';
+  const { trigger } = rule;
+  const resourceWrite =
+    trigger !== undefined &&
+    trigger.event !== 'on_deadline' &&
+    model.entities.some(
+      ({ id, category }) =>
+        id === trigger.subjectRef && category === 'participant',
+    );
   const entityTypes = new Map<string, string>();
   try {
-    if (writing)
+    if (resourceWrite)
       for (const key of ['previous', 'next', 'operation'])
         if (!Object.hasOwn(rule.bindings, key))
           env.registerVariable(key, key === 'operation' ? 'string' : 'dyn');
     for (const [alias, binding] of Object.entries(rule.bindings)) {
-      if (writing && 'ref' in binding) {
+      if (resourceWrite && 'ref' in binding) {
         env.registerVariable(
           alias,
           binding.cardinality === 'many' ? 'list<dyn>' : 'dyn',

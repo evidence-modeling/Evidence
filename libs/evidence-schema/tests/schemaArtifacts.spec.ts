@@ -51,7 +51,7 @@ const withStep = (override: object) => ({
   ...story,
   scenes: [{ ...story.scenes[0], steps: [{ ...step, ...override }] }],
 });
-const oldIssue = {
+const compiledStory = {
   type: 'story',
   id: story.id,
   title: story.title,
@@ -62,7 +62,7 @@ const oldIssue = {
       id: step.id,
       sequence: 1,
       actorRef: entity.id,
-      workObjectRef: entity.id,
+      objectRef: entity.id,
       activity: step.activity,
       values: {},
       basedOn: [],
@@ -138,7 +138,7 @@ describe('published FM JSON Schemas', () => {
     }
   });
 
-  it('requires query cardinality in authored operations and never accepts a compiled issue index', () => {
+  it('requires query cardinality in authored operations and never accepts a compiled evidence index', () => {
     const validate = validateStory;
     const query = {
       kind: 'operation',
@@ -157,14 +157,14 @@ describe('published FM JSON Schemas', () => {
       scenes: [{ id: 'main', title: '浏览', steps: [query] }],
     };
     expect(validate(source)).toBe(true);
-    expect(validate(oldIssue)).toBe(false);
+    expect(validate(compiledStory)).toBe(false);
     query.operation.cardinality = 'several';
     expect(validate(source)).toBe(false);
   });
   it('publishes authored stories separately from compiler indexes', () => {
     const validateCatalog = validatorFor('story-catalog');
     expect(validateCatalog(xiqiao)).toBe(true);
-    expect(validateCatalog([oldIssue])).toBe(false);
+    expect(validateCatalog([compiledStory])).toBe(false);
     const manifest = validatorFor('model');
     expect(manifest(model)).toBe(true);
   });
@@ -285,6 +285,35 @@ describe('published FM JSON Schemas', () => {
       };
       expect(validate(input), source.kind).toBe(valid);
       expect(EntityASTSchema.safeParse(input).success, source.kind).toBe(valid);
+    }
+  });
+
+  it('requires a request for confirmation decisions but not deadline breaches', () => {
+    const validate = validatorFor('rule');
+    const decision = document.rules.find(({ kind }) => kind === 'completion')!;
+    const subjectRef = decision.trigger!.subjectRef;
+    const requestRef = decision.trigger!.requestRef;
+    for (const [kind, event, request, valid] of [
+      ['completion', 'on_write', true, true],
+      ['completion', 'on_write', false, false],
+      ['breach', 'on_write', true, true],
+      ['breach', 'on_write', false, false],
+      ['breach', 'on_deadline', false, true],
+      ['breach', 'on_deadline', true, false],
+      ['invariant', 'on_write', true, false],
+      ['invariant', 'on_write', false, true],
+    ] as const) {
+      const rule = {
+        ...decision,
+        kind,
+        trigger: {
+          event,
+          subjectRef: event === 'on_deadline' ? requestRef : subjectRef,
+          ...(request && { requestRef }),
+        },
+      };
+      expect(validate(rule)).toBe(valid);
+      expect(RuleASTSchema.safeParse(rule).success).toBe(valid);
     }
   });
 

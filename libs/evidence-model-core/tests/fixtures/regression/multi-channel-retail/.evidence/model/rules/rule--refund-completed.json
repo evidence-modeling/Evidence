@@ -16,7 +16,7 @@
   },
   "resultType": "bool",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "e0a1545d-6ffb-5c5a-bfc3-7b1d95b1fe83",
     "requestRef": "9842b2e5-eaba-5f34-b864-95d82149f293"
   }

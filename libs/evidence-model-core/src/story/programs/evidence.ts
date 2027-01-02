@@ -35,9 +35,9 @@ export const StoryStepASTSchema = z.strictObject(
     sequence: z.number().int().min(1),
     actorRef: EntityIdSchema,
     activity: StoryTextSchema.describe(
-      '简短中文动词，如“发出”“签发”“出具”“签署”。只写动作本身，不含参与方或单据名称。',
+      '简短中文动词，如“发出”“确认”“出具”“签署”。只写动作本身，不含参与方或单据名称。',
     ),
-    workObjectRef: EntityIdSchema,
+    objectRef: EntityIdSchema,
     targetActorRef: EntityIdSchema.optional(),
     provenance: StoryProvenanceSchema.optional(),
     asOf: TimestampSchema.optional(),
@@ -54,7 +54,7 @@ export const StoryStepASTSchema = z.strictObject(
 );
 export type StoryStepAST = z.infer<typeof StoryStepASTSchema>;
 
-export const IssuanceProgramSyntaxSchema = z
+export const EvidenceStorySyntaxSchema = z
   .object({
     id: DomainIdSchema,
     title: StoryTextSchema,
@@ -75,7 +75,7 @@ export const IssuanceProgramSyntaxSchema = z
   })
   .strict();
 
-export const IssuanceProgramSchema = IssuanceProgramSyntaxSchema.superRefine(
+export const EvidenceStorySchema = EvidenceStorySyntaxSchema.superRefine(
   (story, ctx) => {
     if ((story.kind === 'breach_branch') !== (story.forkedFrom !== undefined)) {
       ctx.addIssue({
@@ -138,4 +138,4 @@ export const IssuanceProgramSchema = IssuanceProgramSyntaxSchema.superRefine(
     }
   },
 );
-export type IssuanceProgram = z.infer<typeof IssuanceProgramSchema>;
+export type EvidenceStory = z.infer<typeof EvidenceStorySchema>;

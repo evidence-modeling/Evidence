@@ -89,14 +89,14 @@ export const validateRules = (
             ctx,
             'rule.binding.noSource',
             bindingPath,
-            `No automatic fact source for ordinary other_evidence '${binding.ref}'. Keep the original as supporting evidence; bind an independently emitted confirmation or its evidence role.`,
+            `No automatic fact source for ordinary other_evidence '${binding.ref}'. Keep the original as supporting evidence; bind an independently created confirmation or its evidence role.`,
             rule.id,
           );
         }
       } else if (automatic) {
         const domainWrite =
-          rule.trigger?.event === 'before_write' ||
-          rule.trigger?.event === 'on_write';
+          rule.trigger &&
+          resolve(rule.trigger.subjectRef)?.category === 'participant';
         const supplied = domainWrite
           ? (variable === 'operation' && binding.type === 'string') ||
             ((variable === 'previous' || variable === 'next') &&

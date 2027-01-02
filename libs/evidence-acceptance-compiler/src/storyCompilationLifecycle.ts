@@ -94,7 +94,7 @@ export function createStoryStateChanges(graph: DomainGraph) {
     const changes: StoryStateChangeObservation[] = [];
     for (const [event, transitions] of [
       ['on_deadline', clockTransitions],
-      ['on_emit', transitionedRequests],
+      ['on_write', transitionedRequests],
     ] as const) {
       for (const transition of transitions) {
         const producer = requestProducers.get(transition.requestInstanceId);

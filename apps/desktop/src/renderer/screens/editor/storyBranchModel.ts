@@ -1,6 +1,7 @@
 import {
   type StoryReadingLine,
   expectedStoryRejectionStatus,
+  isEvidenceCreation,
   applyStoryCatalog,
   storyExecutionPlan,
   storyReadingRows,
@@ -183,7 +184,7 @@ export function branchContext(
           (row) =>
             row.storyId === plan.storyId &&
             row.contextRef === fork.contextRef &&
-            (!('operation' in row.step) || row.step.operation === 'issue'),
+            (!('operation' in row.step) || isEvidenceCreation(row.step)),
         )
       )
         remedies.add(plan.storyId);

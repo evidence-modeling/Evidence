@@ -300,12 +300,12 @@ it('reports unresolved assumptions and stops before checking outputs or comparin
       impact: 'medium',
       summary: 'private-review-details',
       rationale: 'Confirm responsibility',
-      currentChoice: 'Current issuer',
+      currentChoice: 'Current responsible party',
       alternatives: [
         {
-          id: 'other-issuer',
-          label: 'Other issuer',
-          businessEffect: 'Changes who issues the evidence',
+          id: 'other-party',
+          label: 'Other responsible party',
+          businessEffect: 'Changes who is responsible for the evidence',
         },
       ],
       targetRefs: [{ storyId: document.stories[0]!.id }],

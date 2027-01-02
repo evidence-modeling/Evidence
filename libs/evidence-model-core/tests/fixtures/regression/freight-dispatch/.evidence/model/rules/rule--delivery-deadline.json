@@ -2,8 +2,8 @@
   "type": "rule",
   "id": "rule.delivery-deadline",
   "kind": "derivation",
-  "label": "沿用签发运单约定的送达时刻",
-  "description": "沿用签发运单约定的送达时刻",
+  "label": "沿用出具运单约定的送达时刻",
+  "description": "沿用出具运单约定的送达时刻",
   "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
   "bindings": {
     "bill": {

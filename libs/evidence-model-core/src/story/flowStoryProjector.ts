@@ -214,8 +214,7 @@ function storyProjector(graph: DomainGraph) {
             const { storyId, stepId } = proof.stepRef;
             const fact = storyReview.fact(storyId, stepId);
             const field =
-              fact &&
-              graph.attribute(fact.step.workObjectRef, proof.proofField);
+              fact && graph.attribute(fact.step.objectRef, proof.proofField);
             const display = (value: unknown) => {
               if (value === undefined) return;
               if (proof.proofField === 'asOf' && typeof value === 'string')
@@ -365,8 +364,8 @@ function projectCompositionActs(
   const instances = new Map<string, string>();
   if (plan?.route === 'scenes')
     for (const row of plan.rows)
-      if (row.issue && row.issue.origin !== 'local')
-        instances.set(row.ref, `${row.sceneId}/${storyActKeyOf(row.issue)}`);
+      if (row.lineage && row.lineage.origin !== 'local')
+        instances.set(row.ref, `${row.sceneId}/${storyActKeyOf(row.lineage)}`);
   const keyOf = (step: FlowStepTrace) =>
     instances.get(step.ref) ?? storyActKeyOf(step);
   return [...Map.groupBy(ordered, keyOf)].map(([actKey, steps]) => {

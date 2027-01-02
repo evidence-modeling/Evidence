@@ -1,4 +1,4 @@
-import { issuanceFacts } from '@evidence/model-core';
+import { evidenceStories } from '@evidence/model-core';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,8 +28,8 @@ Assign(Person("Customer",{domain:d}),buyer)
 Assign(Party("Merchant",{domain:d}),seller)
 const item = Product("Machine",{domain:d})
 const contract = Contract(c,"Purchase",{buyer:buyer,seller:seller,subject:item,id:Id()})
-const request = Request(contract,"Confirm delivery",{issuer:seller,debtor:buyer,id:Id()})
-const receipt = Confirmation(request,"Delivery receipt",{issuer:buyer,receivedAt:Timestamp()})`;
+const request = Request(contract,"Confirm delivery",{responsible:seller,debtor:buyer,id:Id()})
+const receipt = Confirmation(request,"Delivery receipt",{responsible:buyer,receivedAt:Timestamp()})`;
 
 function story(
   variable: string,
@@ -52,12 +52,12 @@ const initialDeadline = `${definitions}
 ${story('early', 'Early receipt', early24)}
 ${story('exact', 'At the deadline', at24)}
 const late = Counterexample(exact.received,{id:"late",title:"Refuse late delivery",inputs:{receivedAt:"${late24}"},basedOn:[exact.request]})
-Require("Delivery deadline",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[late]},LessOrEqual(receipt.receivedAt,request.startedAt + Hours(24)))`;
+Require("Delivery deadline",{kind:"precondition",event:"before_write",subject:receipt,counterexamples:[late]},LessOrEqual(receipt.receivedAt,request.startedAt + Hours(24)))`;
 
 const initialClock = `${definitions}
 ${story('early', 'Early receipt', early24, early24)}
 ${story('exact', 'At the deadline', at24, at24)}
-Require("Delivery deadline",{kind:"precondition",event:"before_emit",subject:receipt},LessOrEqual(Clock(),request.startedAt + Hours(24)))`;
+Require("Delivery deadline",{kind:"precondition",event:"before_write",subject:receipt},LessOrEqual(Clock(),request.startedAt + Hours(24)))`;
 
 const proofLookup = `const c = FindContext("Sale")
 const receipt = FindEvidence(c,"Delivery receipt")
@@ -70,14 +70,14 @@ const rule = FindRule(c,"Delivery deadline")`;
 const initialPrice = `${definitions.replace('receivedAt:Timestamp()', 'receivedAt:Timestamp(),quote:MoneyType("CNY")')}
 ${story('exact', 'At the deadline', at24).replace(`receivedAt:"${at24}"`, `receivedAt:"${at24}",quote:CNY(120000)`)}
 const late = Counterexample(exact.received,{id:"late",title:"Reject different amount",inputs:{quote:CNY(125000)},basedOn:[exact.request]})
-Require("Delivery price",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[late]},Equal(receipt.quote,CNY(120000)))`;
+Require("Delivery price",{kind:"precondition",event:"before_write",subject:receipt,counterexamples:[late]},Equal(receipt.quote,CNY(120000)))`;
 
 const monthlySettlement = `const flow = FindStory("At the deadline")
 const contract = FindEvidence(c,"Purchase")
 const buyer = FindRole(c,"Buyer")
 const seller = FindRole(c,"Seller")
-const settlement = Request(contract,"Monthly settlement",{issuer:seller,debtor:buyer,basedOn:receipt,amount:MoneyType("CNY")})
-const paid = Confirmation(settlement,"Monthly payment receipt",{issuer:buyer})
+const settlement = Request(contract,"Monthly settlement",{responsible:seller,debtor:buyer,basedOn:receipt,amount:MoneyType("CNY")})
+const paid = Confirmation(settlement,"Monthly payment receipt",{responsible:buyer})
 const billed = Create(flow,settlement,{id:"monthly",actor:seller,target:buyer,activity:"Bill monthly",asOf:"2026-01-31T00:00:00Z",basedOn:[Step(flow,"signed"),boundary],values:{amount:CNY(150000),expiredAt:"2026-02-15T00:00:00Z"}})
 Create(flow,paid,{id:"month-paid",actor:buyer,target:seller,activity:"Pay monthly",asOf:"2026-02-01T00:00:00Z",basedOn:[billed]})`;
 
@@ -432,7 +432,7 @@ it('does not decide a discussion, stale choice, misaligned edit, failed check or
       ],
       [
         { review },
-        `${revisedDeadline}\nRequire("Minimum wait",{kind:"precondition",event:"before_emit",subject:receipt},GreaterOrEqual(receipt.receivedAt,request.startedAt+Hours(25)))`,
+        `${revisedDeadline}\nRequire("Minimum wait",{kind:"precondition",event:"before_write",subject:receipt},GreaterOrEqual(receipt.receivedAt,request.startedAt+Hours(25)))`,
         { status: 'denied', reason: 'review.correction_mismatch' },
       ],
       [
@@ -704,14 +704,14 @@ it('adopts monthly settlement through a new obligation and proof-linked steps on
         currentChoice: review.choice,
       }),
     );
-    const flow = issuanceFacts(document).find(
+    const flow = evidenceStories(document).find(
       ({ title }) => title === 'At the deadline',
     )!;
     const request = document.entities.find(
       ({ label }) => label === 'Monthly settlement',
     );
     expect(flow.steps.find(({ id }) => id === 'monthly')).toMatchObject({
-      workObjectRef: request?.id,
+      objectRef: request?.id,
       basedOn: ['signed', 'received'],
     });
     expect(flow.steps.at(-1)).toMatchObject({
@@ -751,7 +751,7 @@ it('allows a clock-only sample change that proves the corrected clock-based dead
       await turn.finish('completed', new AbortController().signal),
     ).toMatchObject({ status: 'committed' });
     const { document } = await readWorkspaceSnapshot(root);
-    const flow = issuanceFacts(document).find(
+    const flow = evidenceStories(document).find(
       ({ title }) => title === 'At the deadline',
     )!;
     expect(flow.steps.at(-1)).toMatchObject({

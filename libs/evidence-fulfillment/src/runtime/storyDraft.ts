@@ -13,7 +13,6 @@ import type {
 export interface DispatchRecord {
   command: DispatchCommand;
   result: DispatchResult;
-  asOf: string;
 }
 
 export function storyDraft(
@@ -35,13 +34,13 @@ export function storyDraft(
     const id = `seed-${index + 1}`;
     fixtures.push({
       id,
-      workObjectRef: seed.entityRef,
+      objectRef: seed.entityRef,
       dependsOn: seed.parentRefs.map((parent) => refs.get(parent)!),
       values: structuredClone(seed.values),
     });
     refs.set(seed.instanceId, id);
   }
-  for (const [index, { command, result, asOf }] of history.entries()) {
+  for (const [index, { command, result }] of history.entries()) {
     const entity = graph.getEntity(command.entityRef);
     if (!result.ok || entity?.category !== 'evidence') continue;
     if (
@@ -75,7 +74,7 @@ export function storyDraft(
       operation: { action: 'create' },
       id,
       objectRef: entity.id,
-      asOf,
+      asOf: result.instance.createdAt,
       actorRef,
       values: structuredClone(
         Object.fromEntries(

@@ -27,15 +27,15 @@ export function isStoryWorkObject(
 
 export function isStoryCaller(
   role: EntityAST | undefined,
-  issuance?: EntityAST,
+  target?: EntityAST,
 ): boolean {
   return (
     isPartyRole(role) ||
     (role?.category === 'role' &&
       role.kind === 'third_party' &&
-      isFulfillmentConfirmation(issuance) &&
-      role.contextRef === issuance.contextRef &&
-      issuance.callbackRoleRefs?.includes(role.id) === true)
+      isFulfillmentConfirmation(target) &&
+      role.contextRef === target.contextRef &&
+      target.callbackRoleRefs?.includes(role.id) === true)
   );
 }
 

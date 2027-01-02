@@ -2,7 +2,7 @@ import {
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { Story } from '@evidence/schema';
 import { expect, it } from 'vitest';
@@ -20,6 +20,8 @@ it('grades only the selected occurrence, including an omitted inherited request'
         { instanceId: 'remainder/payment#sign', result: { id: 'order-one' } },
         {
           instanceId: 'remainder/payment#request',
+          operation: 'create',
+          evidenceRef: expect.any(String),
           template: 'payment',
           parentInstanceIds: ['order-one'],
           result: { id: 'payment-one' },
@@ -44,7 +46,7 @@ it('distinguishes a wrong observed value, a missing input and narration from a p
   const document = createRehearsablePaymentModel();
   const story = document.stories[0]!;
   story.provenance = 'simulation';
-  const sign = issueScene(story).steps[0]!;
+  const sign = evidenceScene(story).steps[0]!;
   expect(businessReplays(document)[0]?.status).toBe('passed');
   sign.values.total_minor_units = 999;
   expect(businessReplays(document)[0]?.status).toBe('failed');
@@ -106,6 +108,8 @@ it('keeps repeated calls distinct, and a broken later call cannot obscure a sele
           template: 'publish',
           sourceStepId: 'new',
           instanceId: 'root/first#new',
+          operation: 'create',
+          entityRef: expect.any(String),
         },
         {
           template: 'publish',

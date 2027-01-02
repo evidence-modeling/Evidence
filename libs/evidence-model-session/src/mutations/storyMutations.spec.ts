@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -19,9 +19,9 @@ it('forks a breach story with inherited fixtures and a shared causal prefix', ()
   const product = model.entities.find(({ key }) => key === 'thing.product')!;
   createStory(model, {
     ...primary,
-    fixtures: [{ id: 'product', workObjectRef: product.id, values: {} }],
+    fixtures: [{ id: 'product', objectRef: product.id, values: {} }],
   });
-  const confirmation = issueScene(primary).steps[2]!;
+  const confirmation = evidenceScene(primary).steps[2]!;
   forkStory(model, {
     id: 'rejection',
     title: '拒绝确认',

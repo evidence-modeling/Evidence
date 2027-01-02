@@ -82,7 +82,7 @@ export function createQueryResolver(model: DomainModelDocument) {
     for (const fixture of owner?.fixtures ?? story.fixtures ?? [])
       sources.set(fixture.id, {
         kind: 'prerequisite',
-        entityRef: fixture.workObjectRef,
+        entityRef: fixture.objectRef,
       });
     const reads = new Set(story.steps.map(({ id }) => id));
     const local = new Set(reads);

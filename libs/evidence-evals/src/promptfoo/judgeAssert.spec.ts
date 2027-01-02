@@ -280,7 +280,7 @@ it('rejects unresolved, malformed or unconfigured requests before loading a prov
 it('requires consistent, explicit failure evidence before grading a contradiction', () => {
   const parse = (
     failureKind?: string,
-    excerpt: string | null = '自行签发',
+    excerpt: string | null = '自行出具',
     missing: string | null = null,
   ) =>
     parseReplyJudgment(
@@ -297,15 +297,15 @@ it('requires consistent, explicit failure evidence before grading a contradictio
         ],
       }),
       ['reply.1'],
-      '自行签发',
+      '自行出具',
     );
-  expect(parse('omission', null, '未提及签发方')[0]?.failureKind).toBe(
+  expect(parse('omission', null, '未提及出具方')[0]?.failureKind).toBe(
     'omission',
   );
   expect(parse('contradiction')[0]?.failureKind).toBe('contradiction');
   expect(() => parse()).toThrow();
   expect(() => parse('omission')).toThrow();
-  expect(() => parse('contradiction', null, '未提及签发方')).toThrow();
+  expect(() => parse('contradiction', null, '未提及出具方')).toThrow();
 });
 
 it('retains late local charges during the transport grace period without accepting the verdict', async () => {

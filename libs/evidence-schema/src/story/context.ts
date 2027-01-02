@@ -25,7 +25,7 @@ export type StoryForkAnchor = z.infer<typeof StoryForkAnchorSchema>;
 export const StoryFixtureASTSchema = z
   .object({
     id: StoryStepIdSchema,
-    workObjectRef: EntityIdSchema,
+    objectRef: EntityIdSchema,
     values: JsonObjectSchema,
     dependsOn: StoryDependenciesSchema.optional(),
     pathParameters: StoryPathParametersSchema.optional(),

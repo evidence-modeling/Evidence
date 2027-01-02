@@ -22,9 +22,9 @@ export function recordedCourse(
   const definitions = channel
     ? `${catalog}
 const pre = Context("课程询报价",{kind:"pre_contract"})
-const issuer = Role(pre,"发起方",{kind:"party"})
-Assign(school,issuer)
-Channel(pre,"${channel.label}",{kind:"${channel.kind}",issuer:issuer,subjectMatter:"service"})`
+const initiator = Role(pre,"发起方",{kind:"party"})
+Assign(school,initiator)
+Channel(pre,"${channel.label}",{kind:"${channel.kind}",responsible:initiator,subjectMatter:"service"})`
     : sales;
   const compiled = compileSource(definitions, {
     model,

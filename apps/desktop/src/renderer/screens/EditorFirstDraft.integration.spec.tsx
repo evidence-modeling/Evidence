@@ -21,7 +21,7 @@ import {
   composedStory,
   createDesktopStoryFixture,
 } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import type { DomainModelDocument, Story } from '@evidence/schema';
 import { EditorScreen } from './EditorScreen';
 import { intakeClue } from '../../businessIntake';
@@ -57,7 +57,7 @@ function fixture() {
       { storyId: main.id, alias: 'again' },
     ],
     scenes: [
-      { id: 'main', title: '结算主线', steps: [issueScene(main).steps[0]!] },
+      { id: 'main', title: '结算主线', steps: [evidenceScene(main).steps[0]!] },
     ],
   };
   const checkout = composedStory('checkout', '采购结算故事', root);
@@ -382,7 +382,7 @@ describe('first saved draft story', () => {
     const { started, commit, finished } = receipt(
       start,
       main,
-      `${main.id}#${issueScene(main).steps[0]!.id}`,
+      `${main.id}#${evidenceScene(main).steps[0]!.id}`,
     );
     record(start, started, commit, finished);
     const read = async () =>
@@ -408,7 +408,7 @@ describe('first saved draft story', () => {
   it('waits for the saved checkpoint and selects the receipt story rather than the first story in the model', async () => {
     const { api, main, root, save, step, send, record } = await openDraft();
     const start = await send('按采购结算场景创建首稿');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     record(start, started, commit, finished);
     expect(step).not.toHaveBeenCalledWith(
@@ -464,7 +464,7 @@ describe('first saved draft story', () => {
     )!;
     const matches = composed.steps.filter(
       ({ storyId, stepId }) =>
-        storyId === main.id && stepId === issueScene(main).steps[0]!.id,
+        storyId === main.id && stepId === evidenceScene(main).steps[0]!.id,
     );
     expect(matches).toHaveLength(2);
     const stepRef = matches[1]!.ref;
@@ -513,7 +513,7 @@ describe('first saved draft story', () => {
   it('keeps a manually selected step when the first receipt arrives after the document', async () => {
     const { main, save, send, record } = await openDraft();
     const start = await send('按业务场景创建首稿');
-    const stepRef = `${main.id}#${issueScene(main).steps[0]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[0]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     save(commit.checkpoint.id, [main]);
     await openCanvasFlowReview();
@@ -536,7 +536,7 @@ describe('first saved draft story', () => {
   it('recovers the current commit from a sequence gap without needing a duplicate receipt', async () => {
     const { api, main, save, step, send, record } = await openDraft();
     const start = await send('构建采购业务故事');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     const original = api.projects.request.bind(api.projects);
     api.projects.request = async (handle, method, params) => {
@@ -566,7 +566,7 @@ describe('first saved draft story', () => {
 
   it('prefers the fulfillment main story over an earlier pre-contract change', async () => {
     const contextRef = '3267f59a-addf-5fef-a647-8083660159dc';
-    const workObjectRef = '6633057a-c0ed-59d5-ada0-bcabd2e9e8da';
+    const objectRef = '6633057a-c0ed-59d5-ada0-bcabd2e9e8da';
     const { main, save, step, send, record } = await openDraft(
       true,
       (document) => {
@@ -584,7 +584,7 @@ describe('first saved draft story', () => {
             type: 'entity',
             category: 'role',
             kind: 'evidence',
-            id: workObjectRef,
+            id: objectRef,
             key: 'role.quotation',
             name: 'Quotation',
             label: '报价凭证插槽',
@@ -604,8 +604,8 @@ describe('first saved draft story', () => {
           title: '签约前询价',
           steps: [
             {
-              ...issueScene(main).steps[0]!,
-              objectRef: workObjectRef,
+              ...evidenceScene(main).steps[0]!,
+              objectRef,
               activity: '报价',
             },
           ],
@@ -613,7 +613,7 @@ describe('first saved draft story', () => {
       ],
     };
     const start = await send('起草从询价到履约的故事');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     commit.changes.unshift({ kind: 'story', id: 'a-quotation' });
     commit.locations!['a-quotation'] = {
@@ -681,7 +681,7 @@ describe('first saved draft story', () => {
   it('keeps the first-save handoff available after a failed modeling turn', async () => {
     const { api, main, save, step, send, record } = await openDraft();
     const attempt = await send('尝试建立业务故事');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const failed = receipt(attempt, main, stepRef);
     record(attempt, failed.started, {
       ...failed.finished,
@@ -715,7 +715,7 @@ describe('first saved draft story', () => {
   it('does not use a receipt from a different checkpoint at the same revision', async () => {
     const { main, save, step, send, record } = await openDraft();
     const start = await send('撰写采购故事');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     record(start, started, commit, finished);
     save(crypto.randomUUID(), [main]);
@@ -723,7 +723,7 @@ describe('first saved draft story', () => {
       expect(step).toHaveBeenCalledWith(
         expect.objectContaining({
           flowId: main.id,
-          stepRef: `${main.id}#${issueScene(main).steps[0]!.id}`,
+          stepRef: `${main.id}#${evidenceScene(main).steps[0]!.id}`,
         }),
       ),
     );
@@ -735,7 +735,7 @@ describe('first saved draft story', () => {
   it('does not navigate to an earlier commit delivered after undo and redo', async () => {
     const { api, main, save, step, send, record } = await openDraft();
     const start = await send('创建可撤销首稿');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     save(commit.checkpoint.id, [main]);
     await act(async () => {
@@ -753,7 +753,7 @@ describe('first saved draft story', () => {
       expect(step).toHaveBeenCalledWith(
         expect.objectContaining({
           flowId: main.id,
-          stepRef: `${main.id}#${issueScene(main).steps[0]!.id}`,
+          stepRef: `${main.id}#${evidenceScene(main).steps[0]!.id}`,
         }),
       ),
     );
@@ -765,7 +765,7 @@ describe('first saved draft story', () => {
   it('does not follow a saved ordinary edit in a non-draft workspace', async () => {
     const { api, main, save, step, send, record } = await openDraft(false);
     const start = await send('增加一个业务故事');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     record(start, started, commit, finished);
     save(commit.checkpoint.id, [main]);
@@ -773,7 +773,7 @@ describe('first saved draft story', () => {
       expect(step).toHaveBeenCalledWith(
         expect.objectContaining({
           flowId: main.id,
-          stepRef: `${main.id}#${issueScene(main).steps[0]!.id}`,
+          stepRef: `${main.id}#${evidenceScene(main).steps[0]!.id}`,
         }),
       ),
     );
@@ -786,7 +786,7 @@ describe('first saved draft story', () => {
   it('drops a receipt awaiting its document when the user changes projects', async () => {
     const { main, save, view, send, record } = await openDraft();
     const start = await send('创建原稿业务故事');
-    const stepRef = `${main.id}#${issueScene(main).steps[1]!.id}`;
+    const stepRef = `${main.id}#${evidenceScene(main).steps[1]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     record(start, started, commit, finished);
 
@@ -809,7 +809,7 @@ describe('first saved draft story', () => {
       expect(readStep).toHaveBeenCalledWith(
         expect.objectContaining({
           flowId: main.id,
-          stepRef: `${main.id}#${issueScene(main).steps[0]!.id}`,
+          stepRef: `${main.id}#${evidenceScene(main).steps[0]!.id}`,
         }),
       ),
     );

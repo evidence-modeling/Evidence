@@ -254,7 +254,7 @@ it('guards original transaction identity, stable course identity, and confirmati
       bindings,
       expression,
       kind: 'precondition',
-      trigger: { event: 'before_emit', subjectRef: termsRef },
+      trigger: { event: 'before_write', subjectRef: termsRef },
       resultType: 'bool',
     };
     expect(analyzeRule(model, rule)).toBeUndefined();

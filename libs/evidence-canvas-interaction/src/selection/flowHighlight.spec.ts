@@ -1,11 +1,11 @@
-import { fixtureIssuance } from '@evidence/model-core/testing';
+import { fixtureEvidenceStory } from '@evidence/model-core/testing';
 import { assert, describe, expect, it } from 'vitest';
 import {
   createDomainGraph,
   storyLineageSteps,
   resolveStorySteps,
   resolveStoryTraces,
-  type IssuanceProgram,
+  type EvidenceStory,
   type StoryStepAST,
 } from '@evidence/model-core';
 import {
@@ -91,21 +91,21 @@ function story(
   doc: DomainModelDocument,
   id: string,
   refs: string[],
-  extra: Partial<IssuanceProgram> = {},
+  extra: Partial<EvidenceStory> = {},
 ) {
   const steps = refs.map(
-    (workObjectRef, i): StoryStepAST => ({
+    (objectRef, i): StoryStepAST => ({
       id: `s${i + 1}`,
       sequence: i + 1,
       actorRef: '0dc43dae-9d64-5a47-a45a-83ae2520b774',
       activity: `操作 ${i + 1}`,
       asOf: '2026-11-11T08:00:00Z',
-      workObjectRef,
+      objectRef,
       basedOn: [],
       values: {},
     }),
   );
-  const flow: IssuanceProgram = {
+  const flow: EvidenceStory = {
     kind: 'primary',
     primaryContextRef: doc.manifest.entryContextRefs[0]!,
     id,
@@ -116,7 +116,7 @@ function story(
   return flow;
 }
 
-function receiptTrace(doc: DomainModelDocument, flow: IssuanceProgram) {
+function receiptTrace(doc: DomainModelDocument, flow: EvidenceStory) {
   return resolveStoryTraces({
     ...doc,
     entities: doc.entities.map((entity) =>
@@ -124,7 +124,7 @@ function receiptTrace(doc: DomainModelDocument, flow: IssuanceProgram) {
         ? { ...entity, contextRef: flow.primaryContextRef }
         : entity,
     ),
-    stories: [fixtureIssuance(flow)],
+    stories: [fixtureEvidenceStory(flow)],
   })[0]!;
 }
 function bankPlaceholderId(doc: DomainModelDocument) {
@@ -142,7 +142,7 @@ function bankPlaceholderId(doc: DomainModelDocument) {
 
 function projectFlow(
   doc: DomainModelDocument,
-  flow: IssuanceProgram,
+  flow: EvidenceStory,
   ...fold: string[]
 ) {
   const graph = createDomainGraph(doc);
@@ -436,7 +436,7 @@ describe('computeFlowHighlight', () => {
       fixtures: [
         {
           id: 'house',
-          workObjectRef: anchorRef,
+          objectRef: anchorRef,
           values: { address: '示例路 18 号' },
         },
       ],
@@ -445,14 +445,14 @@ describe('computeFlowHighlight', () => {
       kind: 'breach_branch',
       forkedFrom: { storyId: main.id, stepId: main.steps[0]!.id },
     });
-    doc.stories = [main, branch].map(fixtureIssuance);
+    doc.stories = [main, branch].map(fixtureEvidenceStory);
     const result = highlight(doc, branch);
     expect(result.preconditions).toEqual([
       { ref: 'main#house', label: '房屋', detail: '示例路 18 号' },
     ]);
     expect(
-      result.orderedSteps.map(({ workObjectRef, sequence }) => [
-        workObjectRef,
+      result.orderedSteps.map(({ objectRef, sequence }) => [
+        objectRef,
         sequence,
       ]),
     ).toEqual([
@@ -536,7 +536,7 @@ describe('computeFlowHighlight', () => {
       forkedFrom: { storyId: 'main', stepId: 's2' },
     });
     branch.steps[0]!.basedOn = ['main#s2'];
-    doc.stories = [main, branch].map(fixtureIssuance);
+    doc.stories = [main, branch].map(fixtureEvidenceStory);
     const result = highlight(doc, branch);
     expect(result.orderedSteps.map((b) => b.role)).toEqual([
       'shared',
@@ -714,7 +714,7 @@ describe('computeFlowHighlight', () => {
     const result = highlight(doc, story(doc, 'draft', ['absent']));
     expect(result.bounds).toBeNull();
     expect(result.orderedSteps).toMatchObject([
-      { nodeId: null, workObjectRef: 'absent' },
+      { nodeId: null, objectRef: 'absent' },
     ]);
   });
 
@@ -821,7 +821,7 @@ describe('applySimulationToFlowHighlight', () => {
         source: {
           kind: 'capability-output',
           roleRef: 'tax',
-          operation: 'issue',
+          operation: 'create_invoice',
           output: 'number',
         },
       },

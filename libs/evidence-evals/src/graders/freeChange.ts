@@ -4,7 +4,7 @@ import type { ReplayFinding } from './replayPrefix.js';
 import {
   createDomainGraph,
   selectStoryPlans,
-  planIssueLineage,
+  planEvidenceLineage,
   extractRuleAttributeAccesses,
   type ResolvedStoryStep,
   type StoryExecutionPlan,
@@ -33,7 +33,7 @@ function probe(
   hours: number,
 ): string[] {
   const { document } = graph;
-  const request = graph.getEntity(step.workObjectRef);
+  const request = graph.getEntity(step.objectRef);
   const actor = graph.getEntity(step.actorRef);
   if (
     !isFulfillmentRequest(request) ||
@@ -62,7 +62,7 @@ function probe(
     .rules()
     .filter(
       ({ trigger, kind }) =>
-        trigger?.event === 'before_emit' &&
+        trigger?.event === 'before_write' &&
         trigger.subjectRef === request.id &&
         (kind === 'eligibility' || kind === 'precondition'),
     );
@@ -80,7 +80,7 @@ function probe(
           const start = original.find((r) => r.ref === source.ref)?.values[
             attribute
           ];
-          return source.workObjectRef === entityRef && isTimestampText(start)
+          return source.objectRef === entityRef && isTimestampText(start)
             ? [{ rule, start, source: source.ref + '.' + attribute }]
             : [];
         });
@@ -139,12 +139,12 @@ export function freeChangeFindings(
   const graph = createDomainGraph(document);
   const flows = selectStoryPlans(document, { rootsOnly: true }).map((plan) => ({
     plan,
-    steps: planIssueLineage(plan).steps,
+    steps: planEvidenceLineage(plan).steps,
   }));
   return actions.flatMap((action) => {
     const candidates = flows.flatMap(({ plan, steps }) =>
       steps.flatMap((step, position) => {
-        const request = graph.getEntity(step.workObjectRef);
+        const request = graph.getEntity(step.objectRef);
         if (!isFulfillmentRequest(request)) return [];
         const names = [
           request.name,

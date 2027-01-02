@@ -256,7 +256,7 @@ export function EditorReadingStage({
                 (flow.composed || origin === 'local') &&
                 storyId === comment.storyId &&
                 stepId === comment.stepId &&
-                entityId === comment.workObjectRef,
+                entityId === comment.objectRef,
             ) ?? [];
           const step = stepKey
             ? matches.find((match) => match.ref === stepKey)

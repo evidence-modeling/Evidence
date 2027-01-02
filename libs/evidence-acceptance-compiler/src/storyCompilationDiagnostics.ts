@@ -63,7 +63,7 @@ export type DiagnoseStoryStep = (
 export function createStoryDiagnostics(
   graph: DomainGraph,
   story: BoundStoryFlow,
-  emitted: ReadonlyMap<string, string>,
+  instanceIds: ReadonlyMap<string, string>,
 ): DiagnoseStoryStep {
   return (
     ref: string,
@@ -76,6 +76,6 @@ export function createStoryDiagnostics(
       flowId: story.storyId,
       fixtures: story.fixtures,
       steps: story.steps.map(({ source }) => source),
-    }).diagnose(source, { route, instances: emitted, ...options });
+    }).diagnose(source, { route, instances: instanceIds, ...options });
   };
 }

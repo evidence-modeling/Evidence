@@ -58,7 +58,7 @@ export function sceneCounterexamples(
           storyPlanTarget(plan, [...target.path.slice(0, -1), name].join('.')));
       if (row) ref = stepRef(row);
     }
-    if (!ref || !lineage.emitted.has(ref))
+    if (!ref || !lineage.instanceIds.has(ref))
       return compilerFail(
         target.instanceId,
         `unknown preceding dependency '${key}'`,
@@ -101,12 +101,12 @@ export function sceneCounterexamples(
         const producers = new Map<string, AcceptanceStep | DomainSeed>();
         const selected = new Set(lineage.seeds.keys());
         for (const seed of lineage.seeds.values())
-          producers.set(lineage.emitted.get(seed.ref)!, seed);
+          producers.set(lineage.instanceIds.get(seed.ref)!, seed);
         patch.ifMatchFrom = undefined;
         for (let i = 0; i < prefix; i++) {
           const item = steps[i]!;
           selected.add(item.ref);
-          const id = lineage.emitted.get(item.ref);
+          const id = lineage.instanceIds.get(item.ref);
           if (id) producers.set(id, item);
           if (root && versionRoots.get(item.ref) === root)
             patch.ifMatchFrom = item.ref;
@@ -186,7 +186,7 @@ export function sceneCounterexamples(
           const refs = example.basedOn.map((key) =>
             preceding(rule.target, key),
           );
-          basedOn = refs.map((key) => lineage.emitted.get(key)!);
+          basedOn = refs.map((key) => lineage.instanceIds.get(key)!);
           const bindings = [
             ...Object.values(context.uses ?? {}),
             ...Object.values(context.pathParameters ?? {}).map(
@@ -212,7 +212,7 @@ export function sceneCounterexamples(
             const ids = new Set(
               upstream.flatMap((key) =>
                 lineage.entityOf(key) === route.parameterEntityRefs[name!]
-                  ? [lineage.emitted.get(key)!]
+                  ? [lineage.instanceIds.get(key)!]
                   : [],
               ),
             );

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { authoredStories, issuanceFacts } from '@evidence/model-core';
+import { authoredStories, evidenceStories } from '@evidence/model-core';
 import {
   createCapabilityModel,
   createPaymentSource,
@@ -817,7 +817,7 @@ describe('host graph plans', () => {
       expect(edited.scenes[0].steps[1]).toMatchObject({
         expect: { '$.requested_minor_units': 200 },
       });
-      const saved = issuanceFacts(session.getDocument())[0].steps[1];
+      const saved = evidenceStories(session.getDocument())[0].steps[1];
       expect(saved.values).not.toHaveProperty('requested_minor_units');
       expect(saved.expect?.['$.requested_minor_units']).toBe(200);
       expect(request.values?.requested_minor_units).toBe(200);
@@ -846,7 +846,7 @@ describe('host graph plans', () => {
         },
       }).status,
     ).toBe('applied');
-    const request = issuanceFacts(session.getDocument())[0].steps.find(
+    const request = evidenceStories(session.getDocument())[0].steps.find(
       ({ id }) => id === 'request',
     );
     expect(request?.values).not.toHaveProperty(attribute);

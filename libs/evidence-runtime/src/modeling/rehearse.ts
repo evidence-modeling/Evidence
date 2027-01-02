@@ -9,6 +9,7 @@ import {
 import {
   createStoryIndex,
   deriveStoryStepInputs,
+  isEvidenceCreation,
   matchesRuleBinding,
   selectStoryPlans,
   storyStepObservations,
@@ -92,7 +93,7 @@ export function replayTarget({ id, title, composition }: Story) {
 }
 
 function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
-  const entity = graph.getEntity(step.workObjectRef)!;
+  const entity = graph.getEntity(step.objectRef)!;
   return deriveStoryStepInputs(
     entity,
     graph.rules(),
@@ -106,8 +107,8 @@ function collectionMember(
   consumer: ResolvedStoryStep,
   evidence: ResolvedStoryStep,
 ): boolean {
-  const source = evidence.workObjectRef;
-  const target = consumer.workObjectRef;
+  const source = evidence.objectRef;
+  const target = consumer.objectRef;
   if (
     Object.values(consumer.pathParameters ?? {}).some(
       ({ stepRef }) => stepRef === evidence.ref,
@@ -298,7 +299,7 @@ function runRehearsal(
         if (change.kind !== 'missing_evidence')
           return blocked(
             'unsupported_what_if',
-            '故事源推演只支持省略签发的凭证。',
+            '故事源推演只能省略创建凭证的步骤。',
           );
         const changeKey = refs.resolve(change.ref);
         const changed = changeKey
@@ -307,9 +308,9 @@ function runRehearsal(
         if (
           !changed ||
           changed.path !== path ||
-          changed.item.step.operation !== 'issue'
+          !isEvidenceCreation(changed.item.step)
         )
-          return denied('只能省略所选故事中的签发凭证。');
+          return denied('只能省略所选故事中创建的凭证。');
         if (omit.includes(changed.item.ref))
           return denied('同一凭证不能重复省略。');
         omit.push(changed.item.ref);
@@ -337,7 +338,7 @@ function runRehearsal(
       const denial = effects.dispatch;
       if (
         visibility === 'snapshot' &&
-        step.operation === 'issue' &&
+        isEvidenceCreation(step) &&
         denial &&
         !denial.ok &&
         denial.code === 'role.forbidden'
@@ -422,7 +423,7 @@ function runRehearsal(
     const diff: Diff = [];
     if (args.mode === 'what_if') {
       if (gaps.some(({ code }) => code === 'unsupported_what_if'))
-        return denied('只能省略所选演练范围内的签发凭证。');
+        return denied('只能省略所选演练范围内创建的凭证。');
       if (gaps.some(({ code }) => code === 'missing_evidence')) {
         const baseline = rehearsePlan(doc, options, plan);
         for (const item of baseline.results) {
@@ -570,7 +571,7 @@ function runRehearsal(
         if (omitted.has(traceRef)) return denied('同一凭证不能重复省略。');
         if (
           (change.ref.kind === 'source' && fixtures.has(traceRef)) ||
-          (step && isEvidenceEntity(graph.getEntity(step.workObjectRef)))
+          (step && isEvidenceEntity(graph.getEntity(step.objectRef)))
         )
           omitted.add(traceRef);
         else return denied('只能从所选演练中省略已有的凭证或前提。');
@@ -589,7 +590,7 @@ function runRehearsal(
         const field =
           inputsOf(graph, step).find((input) => input.name === name) ??
           storyStepObservations(
-            graph.getEntity(step.workObjectRef)!,
+            graph.getEntity(step.objectRef)!,
             graph.rules(),
             graph,
           ).find(
@@ -811,10 +812,10 @@ function runRehearsal(
     if (omitted.has(step.ref))
       addGap('missing_evidence', '此凭证在隔离演练中缺失。');
     else if (!step.asOf) addGap('missing_as_of', '尚未设定本步的演练时点。');
-    else if (graph.getEntity(step.workObjectRef)?.category === 'role')
+    else if (graph.getEntity(step.objectRef)?.category === 'role')
       addGap('unbound_step', '证据角色尚未绑定到可执行的凭证。');
     else {
-      const entity = graph.getEntity(step.workObjectRef)!;
+      const entity = graph.getEntity(step.objectRef)!;
       for (const issue of validateStoryStepValues(
         inputsOf(graph, step),
         step.values,
@@ -852,7 +853,7 @@ function runRehearsal(
           } else if (detail?.kind === 'dispatch') {
             const cause =
               detail.code === 'role.forbidden' && !detail.failedRuleRef
-                ? [step.actorRef, step.workObjectRef]
+                ? [step.actorRef, step.objectRef]
                 : (detail.code === 'guard.rejected' ||
                       detail.code === 'invariant.violated') &&
                     detail.failedRuleRef
@@ -932,7 +933,7 @@ function runRehearsal(
               refs.issue('rule', actual.rejectedByRuleRef),
             );
           for (const [field, value] of Object.entries(actual.values)) {
-            const attribute = graph.attribute(step.workObjectRef, field);
+            const attribute = graph.attribute(step.objectRef, field);
             addSource(
               provenance,
               ref,

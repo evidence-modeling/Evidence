@@ -2,7 +2,7 @@ import { resourcePrograms } from '@evidence/model-core';
 import {
   createCatalogModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { runMutation, type MutationRecipe } from '../testing/runMutation.js';
@@ -49,7 +49,7 @@ describe('bindDerivedRuleMutator', () => {
     const document = base();
     document.stories.push(createPaymentSource());
     const outcome = runMutation(document, bind());
-    const request = issueScene(outcome.document.stories[0]!).steps[1]!;
+    const request = evidenceScene(outcome.document.stories[0]!).steps[1]!;
     expect(request.values).toEqual({ expired_at: '2026-01-01T01:00:00Z' });
     expect(request.expect).toEqual({ '$.requested_minor_units': 200 });
     expect(outcome.undo()).toEqual(document);
@@ -59,11 +59,11 @@ describe('bindDerivedRuleMutator', () => {
     (scope) => {
       const document = base();
       const story = createPaymentSource();
-      const step = issueScene(story).steps[1]!;
+      const step = evidenceScene(story).steps[1]!;
       (scope === 'story' ? story : step).provenance = 'simulation';
       document.stories.push(story);
       const outcome = runMutation(document, bind());
-      const request = issueScene(outcome.document.stories[0]!).steps[1]!;
+      const request = evidenceScene(outcome.document.stories[0]!).steps[1]!;
       expect(request.values).toEqual({ expired_at: '2026-01-01T01:00:00Z' });
       expect(request.expect).toBeUndefined();
       expect(outcome.undo()).toEqual(document);
@@ -74,11 +74,11 @@ describe('bindDerivedRuleMutator', () => {
     const document = base();
     const story = createPaymentSource();
     story.provenance = 'simulation';
-    const step = issueScene(story).steps[1]!;
+    const step = evidenceScene(story).steps[1]!;
     step.values.requested_minor_units = 150;
     step.expect = { '$.requested_minor_units': 200 };
     document.stories.push(story);
-    const result = issueScene(
+    const result = evidenceScene(
       runMutation(document, bind()).document.stories[0]!,
     ).steps[1]!;
     expect(result.expect).toEqual(step.expect);

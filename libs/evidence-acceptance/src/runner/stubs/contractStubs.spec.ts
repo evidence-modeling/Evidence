@@ -13,7 +13,7 @@ import {
   createCapabilityModel,
   createCatalogModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import {
   writeDirectoryAtomically,
@@ -240,7 +240,7 @@ it.for(['private', 'id', 'key', 'kind'] as const)(
       { domainSeeds: [], steps: [] },
     );
     onTestFinished(() => stubs.close());
-    const role = issueScene(model.stories[0]!).steps[0]!.actorRef;
+    const role = evidenceScene(model.stories[0]!).steps[0]!.actorRef;
     const sign = (actor?: string) =>
       fetch(stubs.address(context.id, write.path, ''), {
         method: 'POST',
@@ -307,7 +307,8 @@ it('scopes optional replay keys to the caller and preserves the first successful
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-evidence-role': issueScene(model.stories[0]!).steps[0]!.actorRef,
+          'x-evidence-role': evidenceScene(model.stories[0]!).steps[0]!
+            .actorRef,
           'x-evidence-actor': actor,
           'x-evidence-asof': EXAMPLE_AS_OF,
           ...(key && { 'x-write-key': key }),
@@ -370,7 +371,7 @@ it('keeps a supplied agreement snapshot private to its recorded owner', async ()
           dependsOn: [],
           captures: {},
           owner: 'customer-42',
-          evidence: { emittedAt: EXAMPLE_AS_OF, parentRefs: [] },
+          evidence: { createdAt: EXAMPLE_AS_OF, parentRefs: [] },
           values: { id: 'previous', signed_at: EXAMPLE_AS_OF },
         },
       ],
@@ -450,7 +451,9 @@ it('uses a seeded aggregate as the authoritative source for versioned writes', a
 
 it('handles unscripted HTTP commands in causal order and rechecks guards, roles and closed requests', async () => {
   const document = createAcceptanceModel();
-  const [contract, request, receipt] = issueScene(document.stories[0]!).steps;
+  const [contract, request, receipt] = evidenceScene(
+    document.stories[0]!,
+  ).steps;
   const contextRef = document.rules[0]!.contextRef;
   document.rules.push(
     {
@@ -461,7 +464,7 @@ it('handles unscripted HTTP commands in causal order and rechecks guards, roles 
       description: '已收到付款确认',
       contextRef,
       trigger: {
-        event: 'on_emit',
+        event: 'on_write',
         subjectRef: receipt!.objectRef,
         requestRef: request!.objectRef,
       },
@@ -476,7 +479,7 @@ it('handles unscripted HTTP commands in causal order and rechecks guards, roles 
       label: '窗口',
       description: '订单窗口已关闭',
       contextRef,
-      trigger: { event: 'before_emit', subjectRef: request!.objectRef },
+      trigger: { event: 'before_write', subjectRef: request!.objectRef },
       bindings: { now: { type: 'timestamp' } },
       expression: 'now < timestamp("2027-01-01T00:00:00Z")',
       resultType: 'bool',
@@ -488,7 +491,7 @@ it('handles unscripted HTTP commands in causal order and rechecks guards, roles 
       label: '数量上限',
       description: '单次最多十件',
       contextRef,
-      trigger: { event: 'on_emit', subjectRef: request!.objectRef },
+      trigger: { event: 'on_write', subjectRef: request!.objectRef },
       bindings: { request: { ref: request!.objectRef } },
       expression: 'request.quantity <= 10',
       resultType: 'bool',
@@ -781,7 +784,7 @@ it.for([2, 4])(
   async (count, { onTestFinished }) => {
     const model = createCapabilityModel();
     const payment = createPaymentSource();
-    issueScene(payment).steps.length = 1;
+    evidenceScene(payment).steps.length = 1;
     model.stories = [payment];
     const delivery = buildDelivery(model);
     const route = delivery.routes.find(({ purpose }) => purpose === 'sign')!;

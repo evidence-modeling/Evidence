@@ -3,7 +3,7 @@
   "id": "rule-breach-detection-overdue",
   "kind": "breach",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "51f1ebfe-e665-56b2-8099-f86eaa23bf53",
     "requestRef": "71b1c7b5-ecf9-58b5-bad3-6e3593bb3f7d"
   },

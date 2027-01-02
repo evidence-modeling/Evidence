@@ -1,7 +1,7 @@
 import {
   createProcurementModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import {
   analyzeStoryDeleteImpact,
@@ -39,7 +39,7 @@ function paymentQuery(
             kind: 'operation',
             id: 'read',
             operation: { action: 'read', cardinality: 'one' },
-            actorRef: issueScene(payment).steps[0]!.actorRef,
+            actorRef: evidenceScene(payment).steps[0]!.actorRef,
             activity: '查看付款记录',
             objectRef,
             scope: 'authorized',
@@ -93,7 +93,7 @@ it('recycles only the evidence owned by local inline operations, not by called s
 it('treats an activity as a user of the payment object, never its owner', () => {
   const model = createProcurementModel();
   const payment = createPaymentSource();
-  const { objectRef } = issueScene(payment).steps[1]!;
+  const { objectRef } = evidenceScene(payment).steps[1]!;
   model.stories.push(payment, {
     type: 'story',
     id: 'notice',
@@ -133,7 +133,7 @@ it('previews dependent reads without mutating and requires consent for authored 
   const story = createPaymentSource();
   model.stories.push(
     story,
-    paymentQuery(story, issueScene(story).steps[1]!.objectRef, 'authored'),
+    paymentQuery(story, evidenceScene(story).steps[1]!.objectRef, 'authored'),
     replayStory(story, 'payment-replay'),
   );
   const before = structuredClone(model);
@@ -155,7 +155,7 @@ it('rebinds a generated composition when only its alternative provider is recycl
   const model = createProcurementModel();
   const payment = createPaymentSource();
   const alternate = { ...createPaymentSource(), id: 'alternate' };
-  const scene = issueScene(payment);
+  const scene = evidenceScene(payment);
   const consumer: Story = {
     ...payment,
     id: 'consumer',
@@ -204,7 +204,7 @@ it('rebinds a generated composition when only its alternative provider is recycl
 it('retains shared requests and requires consent for a dependent query regardless of origin', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const scene = issueScene(story);
+  const scene = evidenceScene(story);
   model.stories.push(
     story,
     {

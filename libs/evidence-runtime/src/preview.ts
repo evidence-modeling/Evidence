@@ -229,7 +229,7 @@ export async function previewDelivery(
       ({ fixtures, steps, inputEntities: _inputEntities, ...flow }) => ({
         ...flow,
         domainSeedEntityRefs: [
-          ...new Set(fixtures.map(({ workObjectRef }) => workObjectRef)),
+          ...new Set(fixtures.map(({ objectRef }) => objectRef)),
         ],
         steps: steps.map(({ route, source: _source, ...step }) => ({
           ...step,

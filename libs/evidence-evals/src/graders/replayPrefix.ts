@@ -45,11 +45,11 @@ export function replayPrefix(
     addresses,
   );
   const ids = new Map<string, string>();
-  const types = new Map(main.steps.map((s) => [s.ref, s.workObjectRef]));
+  const types = new Map(main.steps.map((s) => [s.ref, s.objectRef]));
   const instanceOf = (ref: string) => ids.get(ref) ?? ref;
   for (const f of main.fixtures) {
     const fact = prefix.seedDomainFact({
-      entityRef: f.workObjectRef,
+      entityRef: f.objectRef,
       instanceId: storyStepInstanceId(f.ref, f.values),
       parentRefs: [
         ...new Set([
@@ -67,11 +67,11 @@ export function replayPrefix(
     values = step.values,
   ) => {
     const route = one(
-      [...selectStepRoute(step, commands.get(step.workObjectRef) ?? [], types)],
+      [...selectStepRoute(step, commands.get(step.objectRef) ?? [], types)],
       'command route for ' + step.ref,
     );
     return {
-      entityRef: step.workObjectRef,
+      entityRef: step.objectRef,
       routeId: route.id,
       actingRoleRef: step.actorRef,
       asOf,
@@ -82,10 +82,10 @@ export function replayPrefix(
         ]),
       ].map(instanceOf),
       injectedInstanceId: storyStepInstanceId(step.ref, step.values),
-      ...exampleInputs(graph, step.workObjectRef, values, route),
+      ...exampleInputs(graph, step.objectRef, values, route),
     };
   };
-  const emit = (
+  const createEvidence = (
     runtime: FulfillmentRuntime,
     step: ResolvedStoryStep,
     asOf = step.asOf,
@@ -110,6 +110,6 @@ export function replayPrefix(
   };
   const at = main.steps.indexOf(target);
   if (at < 0) throw new Error('missing target step');
-  for (const step of main.steps.slice(0, at)) emit(prefix, step);
-  return { at, prefix, emit, command, ids };
+  for (const step of main.steps.slice(0, at)) createEvidence(prefix, step);
+  return { at, prefix, createEvidence, command, ids };
 }

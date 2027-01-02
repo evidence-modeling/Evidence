@@ -3,13 +3,14 @@ import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import {
   applyStoryCatalog,
   authoredStories,
+  isEvidenceCreation,
   storyExecutionPlan,
   storyTarget,
 } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import type { Story, StoryContent } from '@evidence/schema';
@@ -28,7 +29,7 @@ function story(id: string, steps: StoryContent[]): Story {
 
 function fixture() {
   const document = createDesktopStoryFixture();
-  for (const [i, step] of issueScene(document.stories[0]!).steps.entries()) {
+  for (const [i, step] of evidenceScene(document.stories[0]!).steps.entries()) {
     step.asOf = `2026-11-10T0${i + 6}:00:00Z`;
   }
   const [original] = authoredStories(document);
@@ -49,9 +50,9 @@ function fixture() {
     { kind: 'reference', id: 'both', storyRef: root.id, bindings: {} },
   ]);
   applyStoryCatalog(document, [original!, order, root, user]);
-  const key = `next.batch.purchase#${issueScene(original!).steps[1]!.id}`;
+  const key = `next.batch.purchase#${evidenceScene(original!).steps[1]!.id}`;
   const { step, sceneId, entityRef } = storyTarget(document, root.id, key)!;
-  if (!('operation' in step) || step.operation !== 'issue')
+  if (!('operation' in step) || !isEvidenceCreation(step))
     throw Error('Expected delivery request');
   const line = {
     key,
@@ -105,7 +106,7 @@ it('changes only the selected nested call, retaining earlier samples and preview
   const other = createModelSession({ document }).dispatch(
     source.command,
   ).document;
-  expect(issueScene(other.stories[0]!).steps[1]).toMatchObject({
+  expect(evidenceScene(other.stories[0]!).steps[1]).toMatchObject({
     values: { expired_at: timestamp },
   });
 });

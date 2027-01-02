@@ -3,7 +3,7 @@
   "id": "rule-precondition-delivery",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "71b1c7b5-ecf9-58b5-bad3-6e3593bb3f7d"
   },
   "label": "设备出厂发货前置全额收到预付款守卫",

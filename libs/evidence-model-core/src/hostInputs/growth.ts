@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { StoryStepASTSchema } from '../story/programs/issuance.js';
+import { StoryStepASTSchema } from '../story/programs/evidence.js';
 import {
   AttributeNameSchema,
   CapabilityOperationSchema,
@@ -241,7 +241,7 @@ const ConfirmationPairDraftSchema = z.strictObject({
   }),
   request: RequestDraftSchema.extend({
     responsibleRoleRef: EntityRefSchema.optional().describe(
-      '请求由主张方负责；缺省取根合同中确认签发方的对端角色。',
+      '请求由主张方负责；缺省取根合同中确认责任方的对端角色。',
     ),
   }),
   completionRule: CompletionDraftSchema.optional(),
@@ -301,7 +301,7 @@ export const BreachOutcomeDraftSchema = z
     requestRef: EntityRefSchema,
     condition: nonEmptyText.optional(),
     breachRule: BreachRuleDraftSchema.optional().describe(
-      '可执行违约判定。on_emit 用 subjectRef 指向该请求链上的确认，trigger.requestRef 同外层原请求。on_deadline 仅用 subjectRef 指向请求。若约定届满仍未履约，绑定 asOf:{type:"timestamp"}，用 asOf >= request.expired_at 且排除截止时已履约。严格超过才触发时用 >。',
+      '可执行违约判定。on_write 用 subjectRef 指向该请求链上的确认，trigger.requestRef 同外层原请求。on_deadline 仅用 subjectRef 指向请求。若约定届满仍未履约，绑定 asOf:{type:"timestamp"}，用 asOf >= request.expired_at 且排除截止时已履约。严格超过才触发时用 >。',
     ),
     forkSource: BreachForkDraftSchema.optional().describe(
       '仅从已保存的故事步骤创建分支时填写。首稿尚无故事时省略。',

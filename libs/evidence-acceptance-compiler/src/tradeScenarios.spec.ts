@@ -253,11 +253,11 @@ function tradeModel(trade: 'purchase' | 'rental') {
   const model = structuredClone(document);
   const ids = new Map(model.entities.map(({ key, id }) => [key, id]));
   const ref = (key: string) => ids.get(key)!;
-  const issue = (
+  const evidence = (
     id: string,
     activity: string,
     role: string,
-    evidence: string,
+    evidenceKey: string,
     asOf: string,
     details: Pick<
       Extract<OperationStep, { operation: { action: 'create' } }>,
@@ -269,7 +269,7 @@ function tradeModel(trade: 'purchase' | 'rental') {
     id,
     activity,
     actorRef: ref(role),
-    objectRef: ref(evidence),
+    objectRef: ref(evidenceKey),
     asOf,
     ...details,
   });
@@ -315,7 +315,7 @@ function tradeModel(trade: 'purchase' | 'rental') {
         id: 'main',
         title: '直接签约',
         steps: [
-          issue('sign', '签署合同', 'role.customer', agreement, start, {
+          evidence('sign', '签署合同', 'role.customer', agreement, start, {
             uses: { item: 'input.item' },
             values: purchase ? { quantity: 4, unit_price_minor: 1500 } : {},
           }),
@@ -333,7 +333,7 @@ function tradeModel(trade: 'purchase' | 'rental') {
         id: 'main',
         title: `要求${action}`,
         steps: [
-          issue('request', `要求${action}`, claimant, request, start, {
+          evidence('request', `要求${action}`, claimant, request, start, {
             basedOn: ['input.agreement'],
             values: { expired_at: due },
           }),
@@ -361,7 +361,7 @@ function tradeModel(trade: 'purchase' | 'rental') {
         id: 'main',
         title: `按期${action}`,
         steps: [
-          issue('confirm', action, debtor, confirmation, due, {
+          evidence('confirm', action, debtor, confirmation, due, {
             basedOn: ['input.obligation'],
           }),
           { ...inspect, asOf: due, expect: { requestState: 'completed' } },
@@ -386,11 +386,11 @@ function tradeModel(trade: 'purchase' | 'rental') {
             asOf: late,
             expect: { requestState: 'breached' },
           },
-          issue('claim', '追索补偿', claimant, 'request.penalty', late, {
+          evidence('claim', '追索补偿', claimant, 'request.penalty', late, {
             basedOn: ['input.obligation'],
             values: { expired_at: settlement, amount_minor: 3000 },
           }),
-          issue(
+          evidence(
             'settle',
             purchase ? '支付补偿' : '归还设备并支付补偿',
             debtor,
@@ -418,7 +418,7 @@ function tradeModel(trade: 'purchase' | 'rental') {
     inventory,
     asset,
     ref,
-    issue,
+    evidence,
     register,
     direct,
     demand,
@@ -455,7 +455,7 @@ function compileTrade(model: DomainModelDocument) {
 }
 
 function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
-  const { model, ref, issue, register, direct, demand, fulfill, remedy } =
+  const { model, ref, evidence, register, direct, demand, fulfill, remedy } =
     tradeModel('purchase');
   const sourcing = {
     type: 'story',
@@ -468,22 +468,43 @@ function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
         id: 'main',
         title: '询价报价',
         steps: [
-          issue('ask', '询价', 'role.inquirer', 'rfp.inquiry', start, {
+          evidence('ask', '询价', 'role.inquirer', 'rfp.inquiry', start, {
             uses: { item: 'input.item' },
             values: { expired_at: due, quantity: 1 },
           }),
-          issue('initial', '单件报价', 'role.quoter', 'proposal.quote', start, {
-            basedOn: ['ask'],
-            values: { expired_at: due, unit_price_minor: 1500 },
-          }),
-          issue('revise', '追加询价', 'role.inquirer', 'rfp.revised', start, {
-            basedOn: ['initial'],
-            values: { expired_at: due, quantity: 4 },
-          }),
-          issue('offer', '批量报价', 'role.quoter', 'proposal.revised', start, {
-            basedOn: ['revise'],
-            values: { expired_at: due, unit_price_minor: 1200 },
-          }),
+          evidence(
+            'initial',
+            '单件报价',
+            'role.quoter',
+            'proposal.quote',
+            start,
+            {
+              basedOn: ['ask'],
+              values: { expired_at: due, unit_price_minor: 1500 },
+            },
+          ),
+          evidence(
+            'revise',
+            '追加询价',
+            'role.inquirer',
+            'rfp.revised',
+            start,
+            {
+              basedOn: ['initial'],
+              values: { expired_at: due, quantity: 4 },
+            },
+          ),
+          evidence(
+            'offer',
+            '批量报价',
+            'role.quoter',
+            'proposal.revised',
+            start,
+            {
+              basedOn: ['revise'],
+              values: { expired_at: due, unit_price_minor: 1200 },
+            },
+          ),
         ],
       },
     ],
@@ -502,7 +523,7 @@ function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
         id: 'main',
         title: '接受报价',
         steps: [
-          issue('sign', '按报价签署', signer, 'contract.purchase', start, {
+          evidence('sign', '按报价签署', signer, 'contract.purchase', start, {
             basedOn: ['input.quote'],
             values: { quantity: 4, unit_price_minor: 1200 },
           }),

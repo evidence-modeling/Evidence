@@ -1,4 +1,4 @@
-import { selectStoryPlans } from '@evidence/model-core';
+import { isEvidenceCreation, selectStoryPlans } from '@evidence/model-core';
 import {
   isContractContext,
   isContractEntity,
@@ -63,7 +63,7 @@ export function draftDependencyFindings({
   const stories = new Set(beforeDocument.stories.map((s) => s.id));
   const savedPlans = selectStoryPlans(finalDocument).filter((plan) =>
     plan.rows.some(
-      ({ step }) => 'workObjectRef' in step || step.operation === 'issue',
+      ({ step }) => 'objectRef' in step || isEvidenceCreation(step),
     ),
   );
   let revision = 0;

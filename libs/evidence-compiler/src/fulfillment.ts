@@ -121,8 +121,8 @@ export function channel(
     context,
     kind,
     subjectMatter,
-    issuer: partyRole(pos, options.get('issuer')),
-    fields: fields(pos, options, ['kind', 'issuer', 'subjectMatter']),
+    responsible: partyRole(pos, options.get('responsible')),
+    fields: fields(pos, options, ['kind', 'responsible', 'subjectMatter']),
   });
 }
 export function referenceOutcome(
@@ -137,7 +137,7 @@ export function referenceOutcome(
     'terminalRemedyKind',
     'breachRule',
     'notes',
-    'issuer',
+    'responsible',
   ]);
   const flowKind = options.get('flowKind');
   if (
@@ -170,18 +170,19 @@ export function referenceOutcome(
       ? { terminalRemedyKind: 'auto_expire' }
       : terminal.success && { terminalRemedyKind: terminal.data }),
   };
-  const issuer = options.get('issuer');
+  const responsible = options.get('responsible');
   if (typeof source === 'string' && flowKind !== 'breach_compensation') {
     createSupportingEvidence(plan, origin(pos), {
       anchor: request,
       label: text(pos, source),
-      issuer: issuer === undefined ? undefined : partyRole(pos, issuer),
+      responsible:
+        responsible === undefined ? undefined : partyRole(pos, responsible),
       outcome,
     });
     return;
   }
-  if (issuer !== undefined)
-    reject(pos, 'relationship.issuer', '已有凭证沿用原责任角色。');
+  if (responsible !== undefined)
+    reject(pos, 'relationship.responsible', '已有凭证沿用原责任角色。');
   const from = entityAt(
     pos,
     source,
@@ -200,12 +201,13 @@ export function supportingEvidence(
   label: string,
   options: Options,
 ) {
-  const issuer = options.get('issuer');
+  const responsible = options.get('responsible');
   return createSupportingEvidence(plan, origin(pos), {
     label,
     anchor,
-    issuer: issuer === undefined ? undefined : partyRole(pos, issuer),
-    fields: fields(pos, options, ['issuer']),
+    responsible:
+      responsible === undefined ? undefined : partyRole(pos, responsible),
+    fields: fields(pos, options, ['responsible']),
   });
 }
 export function declareFields(
@@ -257,7 +259,7 @@ export function fulfillment(
   options: Options,
   request: boolean,
 ) {
-  const issuer = partyRole(pos, options.get('issuer'));
+  const responsible = partyRole(pos, options.get('responsible'));
   if (!request) {
     const delivery = options.has('delivery')
       ? deliveryOf(pos, options.get('delivery'), parent)
@@ -277,13 +279,13 @@ export function fulfillment(
       kind: 'fulfillment_confirmation',
       parent,
       label,
-      issuer,
+      responsible,
       ...(delivery && { delivery }),
       callbacks: callbacks?.map((role) =>
         entityAt(pos, role, 'role', 'third_party'),
       ),
       fields: fields(pos, options, [
-        'issuer',
+        'responsible',
         'delivery',
         ...(callbacks ? ['callbacks'] : []),
       ]),
@@ -294,13 +296,13 @@ export function fulfillment(
     kind: 'fulfillment_request',
     parent,
     label,
-    issuer,
+    responsible,
     debtor: partyRole(pos, options.get('debtor')),
     basedOn:
       basis === undefined
         ? undefined
         : entityAt(pos, basis, 'evidence', 'fulfillment_confirmation'),
-    fields: fields(pos, options, ['issuer', 'debtor', 'basedOn']),
+    fields: fields(pos, options, ['responsible', 'debtor', 'basedOn']),
   });
 }
 export function deadline(

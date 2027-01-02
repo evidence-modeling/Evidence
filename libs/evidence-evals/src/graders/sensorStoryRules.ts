@@ -4,6 +4,7 @@ import { evaluateScenario } from '@evidence/fulfillment';
 import {
   createDomainGraph,
   indexStoryReview,
+  isEvidenceCreation,
   projectDisputeEvidenceChain,
   resolveStoryTraces,
   selectStoryPlans,
@@ -307,7 +308,7 @@ export function gradeStoryReviewEvidence(
           !beforeDocument.stories.some((item) => item.id === source.id) &&
           source.tags?.includes(`variation:${checks.variationOf}`) &&
           rows.some(
-            ({ step }) => 'workObjectRef' in step || step.operation === 'issue',
+            ({ step }) => 'objectRef' in step || isEvidenceCreation(step),
           ),
       )
     )

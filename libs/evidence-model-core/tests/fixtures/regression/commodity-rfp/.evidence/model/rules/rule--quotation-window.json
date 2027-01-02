@@ -3,7 +3,7 @@
   "id": "rule.quotation-window",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "96dffcf3-4679-57fa-b68e-fb7b80619f3d"
   },
   "label": "供应方在询价有效期内报价",

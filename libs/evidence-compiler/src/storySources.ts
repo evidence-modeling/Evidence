@@ -6,6 +6,7 @@ import {
 } from '@evidence/model-core/planning';
 import {
   expectedStoryRejectionStatus,
+  isStoryWorkObject,
   tryResolveOperationSemantics,
 } from '@evidence/model-core';
 import {
@@ -38,11 +39,7 @@ import {
 
 export function inputEntity(at: Position, value: Value) {
   const entity = entityAt(at, value);
-  if (
-    entity.category !== 'participant' &&
-    entity.category !== 'evidence' &&
-    !(entity.category === 'role' && entity.kind === 'evidence')
-  )
+  if (entity.category !== 'participant' && !isStoryWorkObject(entity))
     reject(at, 'story.input', '输入需要资源、凭证或凭证角色槽。');
   return entity.id;
 }
@@ -60,6 +57,17 @@ export function bindings(
       result.set(name, bind(item, name));
     }
   return Object.fromEntries(result);
+}
+
+export function createsEvidence(
+  plan: PlanBuilder,
+  at: Position,
+  step: OperationStep,
+) {
+  return (
+    step.operation.action === 'create' &&
+    isStoryWorkObject(plan.resolve(origin(at), step.objectRef))
+  );
 }
 
 export function* content(story: Story) {
@@ -239,15 +247,15 @@ function deniedActors(
   options: Options,
   actor: string,
   scope?: string,
-  issuance?: EntityAST,
+  evidence?: EntityAST,
 ) {
   const denied = list(at, options.get('deniedActors')).map((value) => {
     const role = entityAt(at, value, 'role');
-    if (!isStoryCaller(role, issuance))
+    if (!isStoryCaller(role, evidence))
       reject(
         at,
         'story.deniedActors',
-        `「${role.label}」不能发起此操作。拒绝名单只列当事方角色${issuance?.kind === 'fulfillment_confirmation' ? '或本确认声明的第三方回调' : ''}，不列计算器或角色槽。`,
+        `「${role.label}」不能发起此操作。拒绝名单只列当事方角色${evidence?.kind === 'fulfillment_confirmation' ? '或本确认声明的第三方回调' : ''}，不列计算器或角色槽。`,
       );
     return role.id;
   });
@@ -322,7 +330,7 @@ export function writeOperation(
       'story.operation',
       `「${entity.label}」不支持 ${operation.action}。`,
     );
-  const issue = method === 'issue';
+  const evidence = method === 'create' && isStoryWorkObject(entity);
   const read = method === 'read' || method === 'list';
   const allowed = ['actor', 'activity', 'deniedActors', 'asOf'];
   if (!old) allowed.push('id', 'sectionId', 'title', 'context', 'root');
@@ -342,7 +350,7 @@ export function writeOperation(
       allowed.push('values');
       if (old) allowed.push('remove');
     }
-    if (issue) allowed.push('narration', 'target', 'basedOn', 'provenance');
+    if (evidence) allowed.push('narration', 'target', 'basedOn', 'provenance');
     else if (method === 'create') allowed.push('parent');
     else {
       allowed.push('target');
@@ -373,13 +381,18 @@ export function writeOperation(
     reject(at, 'story.context', '操作对象与所选上下文或根资源不匹配。');
   const actor =
     options.has('actor') || !old
-      ? entityAt(at, options.get('actor'), 'role', issue ? undefined : 'party')
+      ? entityAt(
+          at,
+          options.get('actor'),
+          'role',
+          evidence ? undefined : 'party',
+        )
       : plan.resolve(position, old.actorRef, 'role');
-  if (issue && !isStoryCaller(actor, entity))
+  if (evidence && !isStoryCaller(actor, entity))
     reject(
       at,
       'story.reference',
-      `「${actor.label}」不能签发「${entity.label}」。请用当事方角色或本确认声明的第三方回调。`,
+      `「${actor.label}」不能创建「${entity.label}」。请用当事方角色或本确认声明的第三方回调。`,
     );
   const scope = read
     ? queryScope(
@@ -388,7 +401,7 @@ export function writeOperation(
       )
     : undefined;
   const denied = options.has('deniedActors')
-    ? deniedActors(at, options, actor.id, scope, issue ? entity : undefined)
+    ? deniedActors(at, options, actor.id, scope, evidence ? entity : undefined)
     : old?.deniedActorRefs;
   if (denied?.length && (scope === 'public' || denied.includes(actor.id)))
     reject(
@@ -468,7 +481,7 @@ export function writeOperation(
       }),
     };
     const body =
-      options.has('values') || options.has('remove') || (issue && !old)
+      options.has('values') || options.has('remove') || (evidence && !old)
         ? {
             values: changeValues(
               at,
@@ -483,7 +496,7 @@ export function writeOperation(
         ? list(at, options.get('basedOn')).map((item) =>
             dependency(item, before),
           )
-        : issue && !old
+        : evidence && !old
           ? []
           : undefined;
       if (basedOn && new Set(basedOn).size !== basedOn.length)
@@ -498,16 +511,16 @@ export function writeOperation(
           '模拟样例请标注 provenance: "simulation"。',
         );
       let sequence = 0;
-      if (issue && !old)
+      if (evidence && !old)
         for (const item of content(story)) {
-          if (item.kind === 'operation' && item.operation.action === 'create')
+          if (item.kind === 'operation' && createsEvidence(plan, at, item))
             sequence = Math.max(sequence, item.sequence ?? sequence + 1);
         }
       step = {
         ...write,
         ...body,
         operation,
-        ...(issue && !old && { sequence: sequence + 1 }),
+        ...(evidence && !old && { sequence: sequence + 1 }),
         ...(basedOn && { basedOn }),
         ...(provenance.data && { provenance: provenance.data }),
         ...(options.has('narration') && {

@@ -28,8 +28,7 @@ export function businessCanvasGraph(graph: DomainGraph) {
           visible.add(grant.entitlementTypeRef);
   }
   for (const story of graph.document.stories)
-    for (const fixture of story.fixtures ?? [])
-      visible.add(fixture.workObjectRef);
+    for (const fixture of story.fixtures ?? []) visible.add(fixture.objectRef);
   for (const rule of graph.rules())
     if (!domainContextOf(graph, rule.contextRef))
       for (const binding of Object.values(rule.bindings))

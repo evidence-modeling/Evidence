@@ -94,7 +94,7 @@ export function validateStorySources(
         );
     }
     for (const fixture of story.fixtures ?? [])
-      local.set(fixture.id, fixture.workObjectRef);
+      local.set(fixture.id, fixture.objectRef);
     const inherited =
       story.prerequisites?.length || story.forkedFrom
         ? operationDependencies(document, story.id)
@@ -154,17 +154,17 @@ export function validateStorySources(
         if (isContractContext(context)) contractOperation = true;
         const row = inline?.local.get(step.id);
         const denied = step.deniedActorRefs ?? [];
-        if (operation === 'issue') {
+        if (!participant && operation === 'create') {
           if (step.actorSlot !== undefined)
             report(
               at('actorSlot'),
-              'Evidence issuance cannot select a resource owner slot.',
+              'Creating evidence cannot select a resource owner slot.',
               'story.shape',
             );
           if ('parentRef' in step && step.parentRef !== undefined)
             report(
               at('parentRef'),
-              'Use basedOn or uses to identify the basis of an issuance.',
+              'Use basedOn or uses to identify the basis for the evidence.',
               'story.shape',
             );
         }
@@ -326,7 +326,7 @@ export function validateStorySources(
               'Expected a resource related to this evidence collection.',
             );
         }
-        if (operation === 'issue' && 'uses' in step) {
+        if (!participant && operation === 'create' && 'uses' in step) {
           for (const [name, ref] of Object.entries(step.uses ?? {}))
             if (resolve(row?.uses[name] ?? ref) === undefined)
               report(
@@ -338,7 +338,7 @@ export function validateStorySources(
         if (!rejects && operation !== 'list' && operation !== 'delete')
           local.set(step.id, resourceRef);
         if (!hasDenials || step.actorSlot === 'foreign') continue;
-        if (participant && operation !== 'issue') {
+        if (participant) {
           for (const [n, role] of denied.entries()) {
             const grant = resolveParticipantAccess(
               resource,

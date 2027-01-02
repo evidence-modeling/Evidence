@@ -1,5 +1,6 @@
 import { evaluateRuleOnExample } from '@evidence/cel';
 import {
+  isEvidenceCreation,
   matchesRuleBinding,
   storyCapabilitySource,
   storyReplaySource,
@@ -244,8 +245,7 @@ export function inspectStorySources(
     add('operation', storyOperation(step.operation));
     if (item.bindings) add('bindings', item.bindings);
     if ('uses' in step && step.uses) add('uses', step.uses);
-    if (step.operation === 'issue' && step.basedOn)
-      add('basedOn', step.basedOn);
+    if (isEvidenceCreation(step) && step.basedOn) add('basedOn', step.basedOn);
     if ('scope' in step) add('scope', step.scope);
     if ('targetRef' in step && step.targetRef) add('targetRef', step.targetRef);
     if ('parentRef' in step && step.parentRef) add('parentRef', step.parentRef);
@@ -569,8 +569,9 @@ export function inspectRuleScope(
     });
   }
   if (
-    rule.trigger?.event === 'before_write' ||
-    rule.trigger?.event === 'on_write'
+    rule.trigger &&
+    rule.trigger.event !== 'on_deadline' &&
+    graph.getEntity(rule.trigger.subjectRef)?.category === 'participant'
   )
     for (const name of ['previous', 'next', 'operation'])
       if (include(name) && !Object.hasOwn(rule.bindings, name))

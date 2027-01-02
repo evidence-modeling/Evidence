@@ -80,9 +80,9 @@ export function EditorNavigator({
             layout.sidebarOverlay && overlay.closeOverlayButton('关闭临时导航')
           }
           flowProgress={debug.flowProgress}
-          terminalWorkObjectRefs={triage.terminalWorkObjectRefs}
+          terminalObjectRefs={triage.terminalObjectRefs}
           coverage={hub.currentAnalysis?.storyFlows}
-          stories={sources.issuance}
+          stories={sources.evidenceStories}
           composedFlows={triage.composedFlows}
           contextLabels={triage.contextLabels}
           contextKinds={triage.contextKinds}

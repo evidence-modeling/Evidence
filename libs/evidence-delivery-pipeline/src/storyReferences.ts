@@ -125,14 +125,14 @@ export function projectStoryReports(
     alias,
     instanceId,
     action,
-    issue,
+    lineage,
     entityRef,
   }: StoryExecutionRow): StepDetail => ({
     storyId,
     sourceStepId: stepId,
     alias,
     instanceId,
-    ...(issue && { sourceRef: issue.ref }),
+    ...(lineage && { sourceRef: lineage.ref }),
     operation: action,
     activity: step.activity,
     ...('narration' in step && step.narration && { narration: step.narration }),
@@ -177,7 +177,7 @@ export function projectStoryReports(
         : undefined;
     function timelineId(row: StoryExecutionRow) {
       if (calls.has(row.alias)) return row.alias;
-      if (graph && row.issue) return graphCall;
+      if (graph && row.lineage) return graphCall;
       if (calls.has(row.sceneId)) return row.sceneId;
       for (let i = row.path.length - 1; i > 0; i--) {
         const parent = row.path.slice(0, i).join('.');

@@ -105,7 +105,7 @@ function gapOf(
     storyId,
     stepId: step.stepId,
     stepSequence: step.sequence,
-    entityId: step.workObjectRef,
+    entityId: step.objectRef,
     kind,
     category: categoryOfReadinessGap(kind),
     message,
@@ -144,7 +144,7 @@ export function compileStoryPrefix(
     inputEntities: story.inputEntities,
   });
   const gaps = story.steps.map((step) => {
-    const { workObjectRef: entityId, route, source } = step;
+    const { objectRef: entityId, route, source } = step;
     const ownGaps: StoryReadinessGap[] = [];
     const causal = [{ stepRef: source.ref, entityRef: entityId }];
     for (const stepRef of bindings.causalRefs(source)) {

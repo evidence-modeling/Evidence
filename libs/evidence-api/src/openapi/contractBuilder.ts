@@ -425,7 +425,7 @@ function accessDescription(route: DeliveryRoute) {
       use.dependency === 'strong-etag'
     )
       lines.add(`仅属主可获取写入版本：${use.actorRef}`);
-    else if (use.system === 'fulfillment' && use.operation !== 'issue')
+    else if (use.system === 'fulfillment' && use.operation !== 'create')
       lines.add(`${use.operation} / ${use.scope}：${use.actorRef}`);
   }
   const delivery = route.delivery;

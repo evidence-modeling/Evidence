@@ -10,7 +10,7 @@ const action = { actorRef: 'operator', activity: 'Record the outcome' };
 const entity = '01234567-89ab-4def-8123-0123456789ab';
 const fixture = {
   id: 'memo',
-  workObjectRef: entity,
+  objectRef: entity,
   values: { currency: 'CNY' },
 };
 
@@ -43,10 +43,13 @@ const remove = {
   entityRef: 'asset',
   targetRef: 'inspect',
 } as const;
-const issue = (id: string, ...basedOn: string[]): ResolvedOperationStep => ({
+const createEvidence = (
+  id: string,
+  ...basedOn: string[]
+): ResolvedOperationStep => ({
   ...action,
   id,
-  operation: 'issue',
+  operation: 'create',
   evidenceRef: 'certificate',
   basedOn,
 });
@@ -58,7 +61,7 @@ const inventory = (...steps: ResolvedOperationStep[]): Operations => ({
 const certification: Operations = {
   id: 'certification',
   inputs: { asset: 'asset' },
-  steps: [issue('certify', 'input.asset')],
+  steps: [createEvidence('certify', 'input.asset')],
 };
 const retire: Operations = {
   id: 'retire',
@@ -105,10 +108,10 @@ describe('resolved operation links', () => {
       scope()(inventory({ ...draft, uses: { source: 'input.absent' } })),
     ).toContainEqual(stepProblem(0, 'reference an input', 'uses', 'source'));
     const first = {
-      ...issue('first', 'later'),
+      ...createEvidence('first', 'later'),
       pathParameters: { id: { stepRef: 'unknown', jsonpath: '$.id' } },
     };
-    expect(scope()(inventory(first, issue('later')))).toEqual([
+    expect(scope()(inventory(first, createEvidence('later')))).toEqual([
       stepProblem(0, 'earlier single-instance', 'basedOn', 0),
       stepProblem(
         0,
@@ -204,26 +207,29 @@ describe('resolved operation links', () => {
     const agreement = {
       id: 'agreement',
       inputs: {},
-      steps: [issue('before'), issue('after', 'before')],
+      steps: [createEvidence('before'), createEvidence('after', 'before')],
     };
     const enrollment = {
       id: 'enrollment',
       inputs: {},
       prerequisites: [{ storyId: agreement.id, stepId: 'before' }],
-      steps: [issue('enrolled', 'agreement#before')],
+      steps: [createEvidence('enrolled', 'agreement#before')],
     };
     const activation = {
       id: 'activation',
       inputs: {},
       prerequisites: [{ storyId: enrollment.id }],
-      steps: [issue('granted', 'agreement#before'), issue('later', 'granted')],
+      steps: [
+        createEvidence('granted', 'agreement#before'),
+        createEvidence('later', 'granted'),
+      ],
     };
     const renewal = {
       id: 'renewal',
       inputs: {},
       forkedFrom: { storyId: activation.id, stepId: 'granted' },
       steps: [
-        issue(
+        createEvidence(
           'renew',
           'agreement#before',
           'enrollment#enrolled',
@@ -240,7 +246,10 @@ describe('resolved operation links', () => {
       'renewal#future',
     ]) {
       expect(
-        check({ ...renewal, steps: [issue('renew', ref), issue('future')] }),
+        check({
+          ...renewal,
+          steps: [createEvidence('renew', ref), createEvidence('future')],
+        }),
       ).toEqual([stepProblem(0, 'earlier single-instance', 'basedOn', 0)]);
     }
     expect(
@@ -323,12 +332,15 @@ describe('resolved operation links', () => {
   });
 
   it('isolates aliased replay outputs, respecting their types and cutoffs', () => {
-    const seed = { id: 'seed', inputs: {}, steps: [issue('certify')] };
+    const seed = { id: 'seed', inputs: {}, steps: [createEvidence('certify')] };
     const provider = {
       id: 'provider',
       inputs: {},
       prerequisites: [{ storyId: seed.id }],
-      steps: [issue('other', 'seed#certify'), issue('later', 'other')],
+      steps: [
+        createEvidence('other', 'seed#certify'),
+        createEvidence('later', 'other'),
+      ],
     };
     const reader = {
       id: 'reader',
@@ -337,14 +349,14 @@ describe('resolved operation links', () => {
         { storyId: provider.id, alias: 'copy', stepId: 'other' },
         { storyId: provider.id, alias: 'full' },
       ],
-      steps: [issue('certify', 'copy#other', 'full#later')],
+      steps: [createEvidence('certify', 'copy#other', 'full#later')],
     };
     const check = (item: Operations) => scope({}, [seed, provider])(item);
     expect(check(reader)).toEqual([]);
     for (const ref of ['seed#certify', 'provider#other', 'copy#later']) {
-      expect(check({ ...reader, steps: [issue('certify', ref)] })).toEqual([
-        stepProblem(0, 'earlier single-instance', 'basedOn', 0),
-      ]);
+      expect(
+        check({ ...reader, steps: [createEvidence('certify', ref)] }),
+      ).toEqual([stepProblem(0, 'earlier single-instance', 'basedOn', 0)]);
     }
     expect(
       check({ ...reader, steps: [{ ...inspect, targetRef: 'copy#other' }] }),
@@ -420,8 +432,8 @@ describe('resolved operation links', () => {
     expect(
       scope()(
         inventory(
-          { ...issue('first'), expect: expectDenial },
-          issue('again', 'first'),
+          { ...createEvidence('first'), expect: expectDenial },
+          createEvidence('again', 'first'),
         ),
       ),
     ).toEqual([stepProblem(1, 'earlier single-instance', 'basedOn', 0)]);

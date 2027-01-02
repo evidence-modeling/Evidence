@@ -93,7 +93,7 @@
         {
           "kind": "operation",
           "id": "accepted",
-          "activity": "签发",
+          "activity": "出具",
           "actorRef": "f72b5106-993d-5bec-aab9-4de5ca177d48",
           "objectRef": "4828368e-aefb-5f80-b41b-510dcdc31e99",
           "asOf": "2026-04-20T12:00:00Z",
@@ -107,7 +107,7 @@
           },
           "basedOn": ["handover"],
           "targetActorRef": "f04e157f-d101-52df-a9c2-512a3af90b15",
-          "narration": "业主按《竣工交付申请》验收工程，向装修服务商签发《竣工验收确认》。本次验收通过的施工范围为整屋基础装修。"
+          "narration": "业主按《竣工交付申请》验收工程，向装修服务商出具《竣工验收确认》。本次验收通过的施工范围为整屋基础装修。"
         }
       ]
     }

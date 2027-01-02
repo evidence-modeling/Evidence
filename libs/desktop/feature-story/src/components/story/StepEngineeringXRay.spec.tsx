@@ -8,7 +8,7 @@ import {
 import { expect, it, vi } from 'vitest';
 import {
   createDomainGraph,
-  issuanceFacts,
+  evidenceStories,
   projectStoryFacts,
 } from '@evidence/model-core';
 import { fieldFor } from '@evidence/fulfillment';
@@ -22,7 +22,7 @@ import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug
 
 it('shows the projected rejection for each counterexample on the story step', () => {
   const model = createDesktopStoryFixture();
-  const story = issuanceFacts(model)[0]!;
+  const story = evidenceStories(model)[0]!;
   const step = story.steps[0]!;
   for (const kind of ['eligibility', 'precondition', 'invariant'] as const) {
     model.rules.push({
@@ -33,8 +33,8 @@ it('shows the projected rejection for each counterexample on the story step', ()
       description: kind,
       contextRef: story.primaryContextRef,
       trigger: {
-        event: kind === 'invariant' ? 'on_emit' : 'before_emit',
-        subjectRef: step.workObjectRef,
+        event: kind === 'invariant' ? 'on_write' : 'before_write',
+        subjectRef: step.objectRef,
       },
       bindings: {},
       expression: 'true',

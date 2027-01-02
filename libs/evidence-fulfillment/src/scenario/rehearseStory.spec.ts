@@ -4,7 +4,7 @@ import {
   createCatalogModel,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { Story } from '@evidence/schema';
 import { rehearseStory } from './rehearseStory.js';
@@ -101,7 +101,7 @@ const createFixture = () => {
         title: '发放许可',
         steps: [
           {
-            id: 'issue',
+            id: 'create-permit',
             actorRef: admin,
             activity,
             kind: 'operation',
@@ -118,7 +118,7 @@ const createFixture = () => {
             operation: { action: 'read', cardinality: 'one' },
             scope: 'own',
             objectRef: permit,
-            targetRef: 'issue',
+            targetRef: 'create-permit',
             expect: { reason: 'draft' },
           },
           {
@@ -334,7 +334,7 @@ describe('offline rehearsal', () => {
 
   it('separates unresolved graph samples and clocks from wrong observed values', () => {
     const model = createRehearsablePaymentModel();
-    const sign = issueScene(model.stories[0]!).steps[0]!;
+    const sign = evidenceScene(model.stories[0]!).steps[0]!;
     const run = () => rehearseStory(model, { storyId: 'payment' });
     sign.values.total_minor_units = 999;
     expect(run()).toMatchObject({ status: 'failed', passed: false });
@@ -352,7 +352,7 @@ describe('offline rehearsal', () => {
   it('checks queries in the assembled root and propagates template simulation provenance', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const signed = issueScene(payment).steps[0]!;
+    const signed = evidenceScene(payment).steps[0]!;
     payment.provenance = 'simulation';
     const lookup = {
       id: 'assembled-lookup',
@@ -425,9 +425,9 @@ describe('offline rehearsal', () => {
   it('applies a fork trigger only to its first remedy, then uses the later request’s own breach rule', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const scene = issueScene(payment);
+    const scene = evidenceScene(payment);
     const [sign, request] = scene.steps;
-    if (!sign || !request) throw new Error('Expected payment issue steps');
+    if (!sign || !request) throw new Error('Expected payment evidence steps');
     const requested = model.entities.find(
       ({ id }) => id === request.objectRef,
     )!;
@@ -553,10 +553,10 @@ describe('offline rehearsal', () => {
     ]);
   });
 
-  it('asks for an existing contract instead of resolving a query-only primary story as an issuance', () => {
+  it('asks for an existing contract instead of resolving a query-only primary story as evidence creation', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const contract = issueScene(payment).steps[0]!;
+    const contract = evidenceScene(payment).steps[0]!;
     model.stories.push({
       type: 'story',
       kind: 'primary',
@@ -593,7 +593,7 @@ describe('offline rehearsal', () => {
   it('runs only the declared fulfillment prerequisite prefix before a query-only story', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const contract = issueScene(payment).steps[0]!;
+    const contract = evidenceScene(payment).steps[0]!;
     contract.provenance = 'simulation';
     model.stories.push({
       type: 'story',
@@ -683,10 +683,10 @@ describe('offline rehearsal', () => {
       },
     ]);
   });
-  it('reuses recorded IDs without submitting generated fields when a query follows ordinary issuance', () => {
+  it('reuses recorded IDs without submitting generated fields when a query follows evidence creation', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const signed = issueScene(payment).steps[0]!;
+    const signed = evidenceScene(payment).steps[0]!;
     payment.scenes[0]!.steps.push({
       id: 'lookup',
       activity,
@@ -718,7 +718,7 @@ describe('offline rehearsal', () => {
           id: 'permit-tomorrow',
           data: { reason: 'draft' },
           evidence: {
-            emittedAt: '2026-06-02T00:00:00Z',
+            createdAt: '2026-06-02T00:00:00Z',
             parentRefs: [],
             actingRoleRef: admin,
           },
@@ -793,8 +793,8 @@ describe('offline rehearsal', () => {
       { type: chapter, id: intro.id, data: { id: intro.id, title: 'Intro' } },
     ]);
     expect(output('second-browse', 'chapters')).toEqual([]);
-    const firstPermit = output('first-approve', 'issue');
-    const secondPermit = output('second-approve', 'issue');
+    const firstPermit = output('first-approve', 'create-permit');
+    const secondPermit = output('second-approve', 'create-permit');
     expect(firstPermit).not.toEqual(secondPermit);
     expect(output('first-approve', 'list')).toEqual([firstPermit]);
     expect(output('second-approve', 'list')).toEqual([secondPermit]);
@@ -809,7 +809,7 @@ describe('offline rehearsal', () => {
     expect(rehearseStory(model, options)).toEqual(run);
   });
 
-  it('stops at one occurrence and only omits the selected issuance in the repeated scene', () => {
+  it('stops at one occurrence and only omits the selected evidence creation in the repeated scene', () => {
     const { model, first, second, intro } = createFixture();
     const options = {
       storyId: 'both',
@@ -836,7 +836,7 @@ describe('offline rehearsal', () => {
     });
     const variant = rehearseStory(model, {
       ...options,
-      omit: ['second-approve#issue'],
+      omit: ['second-approve#create-permit'],
     });
     expect(variant).toMatchObject({
       passed: false,
@@ -847,7 +847,7 @@ describe('offline rehearsal', () => {
         {
           code: 'missing_evidence',
           sceneId: 'second-approve',
-          stepId: 'issue',
+          stepId: 'create-permit',
         },
       ],
     });
@@ -856,12 +856,15 @@ describe('offline rehearsal', () => {
       stepId: 'chapters',
     });
     expect(variant.results).toContainEqual(
-      expect.objectContaining({ sceneId: 'first-approve', stepId: 'issue' }),
+      expect.objectContaining({
+        sceneId: 'first-approve',
+        stepId: 'create-permit',
+      }),
     );
     for (const omit of [
       ['first-approve#read'],
-      ['approve#issue'],
-      ['second-approve#issue'],
+      ['approve#create-permit'],
+      ['second-approve#create-permit'],
     ]) {
       expect(
         rehearseStory(model, {
@@ -887,7 +890,7 @@ describe('offline rehearsal', () => {
     const independent = secondScene!.steps[0]!;
     const review = firstScene!.steps.pop()!;
     if (review.kind !== 'reference') throw Error('Expected review');
-    review.bindings.permit = `${approval.id}#issue`;
+    review.bindings.permit = `${approval.id}#create-permit`;
     secondScene!.steps.length = 1;
     both.scenes.push({ id: 'review', title: 'first', steps: [review] });
     const options = {
@@ -898,7 +901,7 @@ describe('offline rehearsal', () => {
     expect(rehearseStory(model, options).gaps).toEqual([]);
     const run = rehearseStory(model, {
       ...options,
-      omit: [`${approval.id}#issue`],
+      omit: [`${approval.id}#create-permit`],
     });
     expect(run.results.at(-1)).toMatchObject({
       sceneId: independent.id,
@@ -916,7 +919,7 @@ describe('offline rehearsal', () => {
       activity,
       kind: 'operation',
       operation: { action: 'read', cardinality: 'one' },
-      objectRef: handoff.workObjectRef,
+      objectRef: handoff.objectRef,
       targetRef: handoff.id,
       scope: 'public',
       expect: { recognized_minor_units: 200 },
@@ -926,7 +929,7 @@ describe('offline rehearsal', () => {
     expect(run.results.at(-1)).toMatchObject({
       stepId: 'inspect-handoff',
       result: {
-        type: handoff.workObjectRef,
+        type: handoff.objectRef,
         data: { recognized_minor_units: 200 },
       },
     });
@@ -939,7 +942,7 @@ describe('offline rehearsal', () => {
     const { model, handoff } = createFinanceReplayFixture('shared');
     const accounting = model.stories.find(({ id }) => id === 'accounting')!;
     const finance = model.stories.find(({ id }) => id === 'finance')!;
-    const recognize = issueScene(finance).steps.find(
+    const recognize = evidenceScene(finance).steps.find(
       ({ id }) => id === handoff.id,
     )!;
     recognize.basedOn = [];
@@ -962,7 +965,7 @@ describe('offline rehearsal', () => {
               scope: 'public',
               actorRef: handoff.actorRef,
               activity,
-              objectRef: handoff.workObjectRef,
+              objectRef: handoff.objectRef,
               expect: { count: 1 },
             },
           ],
@@ -997,7 +1000,7 @@ describe('offline rehearsal', () => {
       sceneId: 'inspect',
       result: [
         {
-          type: handoff.workObjectRef,
+          type: handoff.objectRef,
           data: { recognized_minor_units: 40 },
         },
       ],

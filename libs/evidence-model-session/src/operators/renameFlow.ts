@@ -248,7 +248,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     const resolved = storyTarget(before, target.storyId, ref);
     if (!resolved) return;
     const root = ref === resolved.instanceId && resolved.rootId === id;
-    const frames = resolved.issue?.callStack;
+    const frames = resolved.lineage?.callStack;
     if (
       !root &&
       resolved.storyId !== id &&

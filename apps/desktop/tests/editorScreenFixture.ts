@@ -5,7 +5,7 @@ import {
 } from '@evidence/desktop-testing/desktopApi';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import type { Story } from '@evidence/schema';
 export { commandPatch } from '@evidence/desktop-testing/desktopApi';
 
@@ -35,7 +35,7 @@ export function copyProcurementStory(
   const story = structuredClone(primary);
   story.id = id;
   story.title = title;
-  const scene = issueScene(story);
+  const scene = evidenceScene(story);
   scene.title = title;
   for (const step of scene.steps)
     step.basedOn = step.basedOn.map((ref) =>
@@ -47,7 +47,7 @@ export function copyProcurementStory(
 export const createReadyChainStoryFixture = () => {
   const document = createDesktopStoryFixture();
   const story = document.stories[0]!;
-  const [contract, request] = issueScene(story).steps;
+  const [contract, request] = evidenceScene(story).steps;
   request!.values.expired_at = '2026-11-12T08:00:00Z';
   request!.pathParameters = {
     contractId: { stepRef: `${story.id}#${contract!.id}`, jsonpath: '$.id' },

@@ -41,7 +41,6 @@ export interface ExpectedOperation {
     | 'list'
     | 'read'
     | 'create'
-    | 'issue'
     | 'update'
     | 'replace'
     | 'delete';
@@ -111,7 +110,7 @@ export const operations: readonly ExpectedOperation[] = [
   },
   {
     route: 'POST /subscriptions',
-    operation: 'issue',
+    operation: 'create',
     resource: 'subscription',
     sources: {
       'subscribe-and-read/purchase#subscribe': {
@@ -122,7 +121,7 @@ export const operations: readonly ExpectedOperation[] = [
   },
   {
     route: 'POST /subscriptions/{subscriptionId}/bills',
-    operation: 'issue',
+    operation: 'create',
     resource: 'bill',
     parent: 'subscription',
     sources: {
@@ -134,7 +133,7 @@ export const operations: readonly ExpectedOperation[] = [
   },
   {
     route: 'POST /bills/{billId}/payments',
-    operation: 'issue',
+    operation: 'create',
     resource: 'payment',
     parent: 'bill',
     sources: {
@@ -146,7 +145,7 @@ export const operations: readonly ExpectedOperation[] = [
   },
   {
     route: 'POST /payments/{paymentId}/delivery-requests',
-    operation: 'issue',
+    operation: 'create',
     resource: 'delivery-request',
     parent: 'payment',
     sources: {
@@ -184,7 +183,7 @@ export const operations: readonly ExpectedOperation[] = [
   },
   {
     route: 'POST /delivery-requests/{requestId}/receipts',
-    operation: 'issue',
+    operation: 'create',
     resource: 'delivery-receipt',
     parent: 'delivery-request',
     sources: {

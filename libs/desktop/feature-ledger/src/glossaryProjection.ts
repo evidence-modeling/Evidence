@@ -23,7 +23,7 @@ export function glossaryStorySources(
 ): GlossaryStoryIndex {
   const index = records.stories;
   const reads = new Map<string, Map<string, StoryOccurrence>>();
-  const issuePositions = new Map<string, number>();
+  const writePositions = new Map<string, number>();
   for (const plan of plans) {
     let hasRead = false;
     for (const [position, row] of plan.rows.entries()) {
@@ -32,7 +32,7 @@ export function glossaryStorySources(
         !('operation' in step) ||
         (step.operation !== 'read' && step.operation !== 'list')
       ) {
-        if (hasRead) issuePositions.set(instanceId, position + 1);
+        if (hasRead) writePositions.set(instanceId, position + 1);
         continue;
       }
       hasRead = true;
@@ -66,14 +66,14 @@ export function glossaryStorySources(
   const searchTerms = new Map(index.searchTerms);
   const receiptSearchTerms = new Map(index.receiptSearchTerms);
   const definitionCounts = new Map(index.definitionCounts);
-  if (issuePositions.size) {
+  if (writePositions.size) {
     const replacements = new Map<GlossaryOccurrence, GlossaryOccurrence>();
     for (const locations of [byEntity, byTerm]) {
       for (const [key, entries] of locations) {
         let updated: GlossaryOccurrence[] | undefined;
         for (const [index, entry] of entries.entries()) {
           if (entry.preview || entry.composed || entry.read) continue;
-          const ordinal = issuePositions.get(
+          const ordinal = writePositions.get(
             entry.flowId + '/' + entry.stepKey,
           );
           if (ordinal === undefined || ordinal === entry.ordinal) continue;

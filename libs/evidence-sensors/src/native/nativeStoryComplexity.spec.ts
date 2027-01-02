@@ -1,6 +1,6 @@
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
@@ -62,7 +62,7 @@ it('scopes a pending assumption to the selected call, never an ambiguous short n
 it('reports repeated segments without imposing a length limit', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const scene = issueScene(story);
+  const scene = evidenceScene(story);
   scene.steps = Array.from({ length: 15 }, (_, index) => ({
     ...scene.steps[index % scene.steps.length]!,
     id: `step-${index + 1}`,
@@ -90,7 +90,7 @@ it('reports repeated segments without imposing a length limit', () => {
 it('distinguishes replayed prefix steps from a branch that starts at its trigger', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const scene = issueScene(story);
+  const scene = evidenceScene(story);
   const [sign, request, confirmation] = scene.steps;
   model.stories = [
     story,
@@ -103,7 +103,7 @@ it('distinguishes replayed prefix steps from a branch that starts at its trigger
     },
   ];
   expect(runNativeStoryComplexity(model)).toEqual([]);
-  issueScene(model.stories[1]!).steps = [sign!, request!, confirmation!];
+  evidenceScene(model.stories[1]!).steps = [sign!, request!, confirmation!];
   expect(runNativeStoryComplexity(model)).toMatchObject([
     { code: 'STORY_BRANCH_REPLAYS_PREFIX', severity: 'warn' },
   ]);

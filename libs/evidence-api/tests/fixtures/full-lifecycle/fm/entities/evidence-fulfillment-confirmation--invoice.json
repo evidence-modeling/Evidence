@@ -3,7 +3,7 @@
   "id": "1e83dcb4-be39-58c2-a6f9-c85686ae45c2",
   "category": "evidence",
   "kind": "fulfillment_confirmation",
-  "name": "Invoice Issuance Confirmation",
+  "name": "Invoice Confirmation",
   "label": "发票开具确认",
   "contextRef": "b42f9151-623d-5450-b4a0-8d9713d923bf",
   "responsibleRoleRef": "22667a55-c54f-56d5-a518-5e0c4b24d730",

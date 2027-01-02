@@ -14,7 +14,7 @@ export function useStoryNavigation(
   reviewJump?: { assumptionId?: string; disputeId?: string },
   filter: TriageFilter = 'all',
 ) {
-  const terminalWorkObjectRefs = useMemo(
+  const terminalObjectRefs = useMemo(
     () =>
       new Set(
         document.relationships.flatMap((edge) =>
@@ -65,7 +65,7 @@ export function useStoryNavigation(
   return {
     contextKinds,
     contextLabels,
-    terminalWorkObjectRefs,
+    terminalObjectRefs,
     inbox: triage.inbox,
     storyTriage,
     filteredInbox,

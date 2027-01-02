@@ -43,7 +43,10 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
-import { createCatalogModel, issueScene } from '@evidence/model-core/testing';
+import {
+  createCatalogModel,
+  evidenceScene,
+} from '@evidence/model-core/testing';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { publishStoryReports, type StoryReport } from './storyReferences.js';
 import { markdownFile, rebuildMarkdown } from './publishedMarkdown.js';
@@ -742,7 +745,7 @@ it('checks revision currency before writing any artifacts', async () => {
 it('retains the acceptance plan when the first payment step and dependent read are unready', async () => {
   const { document } = await readFixture();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
-  const receipt = issueScene(payment).steps.find(
+  const receipt = evidenceScene(payment).steps.find(
     ({ id }) => id === 'confirmed',
   )!;
   const sources = authoredStories(document);
@@ -811,7 +814,7 @@ it('retains the acceptance plan when the first payment step and dependent read a
 it('publishes the Bruno request ID and derived fields from the same payment call', async () => {
   const document = createAcceptanceModel();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
-  for (const step of issueScene(payment).steps) delete step.values.id;
+  for (const step of evidenceScene(payment).steps) delete step.values.id;
   document.stories = [
     payment,
     {
@@ -897,7 +900,7 @@ it.each([1, 2])(
   async (frontier) => {
     const { document } = await readFixture();
     const story = document.stories.find(({ id }) => id === 'payment')!;
-    const { steps } = issueScene(story);
+    const { steps } = evidenceScene(story);
     const initial = await planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
@@ -936,7 +939,7 @@ it.each([1, 2])(
 it('publishes all steps with pending assumptions without serializing the review ledger into OpenAPI or Bruno', async () => {
   const { document } = await readFixture();
   const story = document.stories.find(({ id }) => id === 'payment')!;
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   const [first, second] = steps;
   const makeAssumption = (suffix: string, stepId: string): Assumption => ({
     type: 'assumption',
@@ -1201,7 +1204,7 @@ it('publishes each authored root once even when it also supplies a prerequisite'
 it('resolves an escaped story link to POST on a Path Item shared with GET', async () => {
   const document = createAcceptanceModel();
   const payment = document.stories.find(({ id }) => id === 'payment')!;
-  const sign = issueScene(payment).steps.find(({ id }) => id === 'signed')!;
+  const sign = evidenceScene(payment).steps.find(({ id }) => id === 'signed')!;
   const sources = authoredStories(document);
   sources.push({
     type: 'story',

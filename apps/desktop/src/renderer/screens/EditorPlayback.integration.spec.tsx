@@ -13,11 +13,11 @@ import {
   createDesktopStoryFixture,
   deliveryTimeoutRule,
 } from '@evidence/desktop-testing/story';
-import { issuanceFacts } from '@evidence/model-core';
+import { evidenceStories } from '@evidence/model-core';
 import {
   catalogIds,
   createCatalogModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
@@ -163,7 +163,7 @@ describe('Editor story timeline', () => {
   it('starts explicitly scoped sample completion from chain readiness while hiding the engineering gap in business', async () => {
     const model = createDesktopStoryFixture();
     const flow = model.stories[0]!;
-    const step = issueScene(flow).steps[0]!;
+    const step = evidenceScene(flow).steps[0]!;
     delete step.asOf;
     const api = readyProject(model);
     const modeling = spyModelingRequests(api);
@@ -210,13 +210,13 @@ describe('Editor story timeline', () => {
       inputs: {},
       forkedFrom: {
         storyId: primary.id,
-        stepId: issueScene(primary).steps[1]!.id,
+        stepId: evidenceScene(primary).steps[1]!.id,
       },
       scenes: [
         {
           id: 'main',
           title: '逾期交付',
-          steps: [{ ...issueScene(primary).steps[2]!, sequence: 1 }],
+          steps: [{ ...evidenceScene(primary).steps[2]!, sequence: 1 }],
         },
       ],
     });
@@ -352,7 +352,7 @@ describe('Editor story timeline', () => {
       id: 'settlement',
       title: '结算',
       scenes: [
-        { id: 'main', title: '结算', steps: [issueScene(source).steps[0]!] },
+        { id: 'main', title: '结算', steps: [evidenceScene(source).steps[0]!] },
       ],
     };
     const checkout = composedStory('checkout', '采购结算故事', root);
@@ -441,13 +441,13 @@ describe('Editor story timeline', () => {
       kind: 'breach_branch' as const,
       forkedFrom: {
         storyId: primary.id,
-        stepId: issueScene(primary).steps[1]!.id,
+        stepId: evidenceScene(primary).steps[1]!.id,
       },
       scenes: [
         {
           id: 'main',
           title: '逾期交付',
-          steps: [{ ...issueScene(primary).steps[2]!, sequence: 1 }],
+          steps: [{ ...evidenceScene(primary).steps[2]!, sequence: 1 }],
         },
       ],
     };
@@ -458,13 +458,13 @@ describe('Editor story timeline', () => {
       async ({ flowId }): Promise<ChainSnapshot> => ({
         flowId,
         caseReceipts: {},
-        steps: issuanceFacts(document)
+        steps: evidenceStories(document)
           .find(({ id }) => id === flowId)!
           .steps.map((step) => ({
             ref: `${flowId}#${step.id}`,
             routeId: step.id,
             contextRef: primary.contextRef!,
-            entityId: step.workObjectRef,
+            entityId: step.objectRef,
             roleRef: step.actorRef,
             allowedRoles: [],
             method: 'POST',
@@ -504,12 +504,12 @@ describe('Editor story timeline', () => {
     fireEvent.click(navigatorStep(3));
     expectStep(3, /交付确认/);
     expect(await right.findByLabelText('请求 URL')).toHaveTextContent(
-      `/${issueScene(primary).steps[2]!.id}`,
+      `/${evidenceScene(primary).steps[2]!.id}`,
     );
     fireEvent.click(timeline().getByRole('button', { name: /发起.*交付请求/ }));
     expectStep(2, /交付请求/);
     expect(right.getByLabelText('请求 URL')).toHaveTextContent(
-      `/${issueScene(primary).steps[1]!.id}`,
+      `/${evidenceScene(primary).steps[1]!.id}`,
     );
   });
 
@@ -736,7 +736,7 @@ describe('Editor story timeline', () => {
       'zz-other-procurement',
       '另一条采购履约流',
     );
-    const scene = issueScene(alternate);
+    const scene = evidenceScene(alternate);
     scene.steps[0]!.narration = '另一条采购流从签署采购协议开始。';
     scene.steps[1]!.narration = '另一条采购流现在发起交付请求。';
     document.stories.push(alternate);
@@ -894,7 +894,7 @@ describe('Editor story timeline', () => {
 
   it('evaluates an overdue request without AI, scopes the regression to the trigger and opens the modeled branch', async () => {
     let document: DomainModelDocument = createDesktopStoryFixture();
-    const [, requestStep, confirmationStep] = issueScene(
+    const [, requestStep, confirmationStep] = evidenceScene(
       document.stories[0]!,
     ).steps;
     confirmationStep.asOf = '2026-11-11T10:00:00Z';
@@ -1002,7 +1002,7 @@ describe('Editor story timeline', () => {
     const model = createReadyChainStoryFixture();
     const api = readyProject(model);
     const verify = vi.spyOn(api.story, 'verify');
-    const entityRef = issueScene(model.stories[0]!).steps[0]!.objectRef;
+    const entityRef = evidenceScene(model.stories[0]!).steps[0]!.objectRef;
     const save = vi
       .spyOn(api.story, 'saveCounterexample')
       .mockResolvedValueOnce({
@@ -1309,7 +1309,7 @@ describe('Editor story timeline', () => {
     const model = createDesktopStoryFixture();
     const support = createCatalogModel();
     const story = model.stories[0]!;
-    const request = issueScene(story).steps[1]!;
+    const request = evidenceScene(story).steps[1]!;
     model.entities.push(...support.entities);
     model.relationships.push(...support.relationships, {
       type: 'relationship',
@@ -1367,7 +1367,7 @@ describe('Editor story timeline', () => {
       '第二个采购例子',
     );
     alternative.tags = [`variation:${base.id}`];
-    issueScene(alternative).steps.splice(2);
+    evidenceScene(alternative).steps.splice(2);
     model.stories.push(alternative);
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);

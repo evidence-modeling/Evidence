@@ -3,7 +3,7 @@
   "id": "rule.wechat-charge-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "a54db83c-8750-5627-bcbb-7910bf5a54cf",
     "requestRef": "b006d716-d874-57b6-9ca1-2bb44b4bd78c"
   },

@@ -64,8 +64,8 @@ export function bindOperation(
 }
 
 function operation(row: StoryExecutionRow, id: string): OperationStep {
-  const { step, issue, entityRef: objectRef } = row;
-  if ('workObjectRef' in step) {
+  const { step, lineage, entityRef: objectRef } = row;
+  if (!('operation' in step)) {
     const {
       actorRef,
       activity,
@@ -115,7 +115,7 @@ function operation(row: StoryExecutionRow, id: string): OperationStep {
     id,
     objectRef,
     operation: storyOperation(operation),
-    ...(issue && { values: issue.values, narration: issue.narration }),
+    ...(lineage && { values: lineage.values, narration: lineage.narration }),
   } as OperationStep;
 }
 
@@ -138,10 +138,7 @@ export function branchPrefix(
     const resolve = (key: string) => {
       if (key.startsWith('input.') && !key.includes('#'))
         key = row.bindings[key.slice(6)] ?? key;
-      else if (
-        key.startsWith(`${row.storyId}#`) &&
-        !('workObjectRef' in row.step)
-      )
+      else if (key.startsWith(`${row.storyId}#`) && 'operation' in row.step)
         key = `${row.sceneId}${key.slice(row.storyId.length)}`;
       else if (!key.includes('#')) key = `${row.sceneId}#${key}`;
       const ref = refs.get(key);

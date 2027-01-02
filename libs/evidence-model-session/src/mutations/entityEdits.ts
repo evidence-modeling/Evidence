@@ -67,7 +67,7 @@ export function assertEntityEdits(
   }
   for (const story of document.stories) {
     for (const fixture of story.fixtures ?? []) {
-      const ref = fixture.workObjectRef;
+      const ref = fixture.objectRef;
       if (
         affected.has(ref) &&
         !isDomainParticipant(entityMap.get(ref), entityMap)

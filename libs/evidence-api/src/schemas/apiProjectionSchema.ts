@@ -126,7 +126,7 @@ export const operationUseSchema = z.union([
   z.strictObject({
     ...explicit,
     system: z.literal('fulfillment'),
-    operation: z.enum(['issue', 'read', 'list']),
+    operation: z.enum(['create', 'read', 'list']),
   }),
   z.strictObject({
     ...use,

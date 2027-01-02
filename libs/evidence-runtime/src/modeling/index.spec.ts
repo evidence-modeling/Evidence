@@ -1,4 +1,4 @@
-import { issuanceFacts, queryPrograms } from '@evidence/model-core';
+import { evidenceStories, queryPrograms } from '@evidence/model-core';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -245,7 +245,7 @@ Call(Ref("${ref.id}"),view,{id:"browse"})`;
     { id: 'browse', kind: 'reference', storyRef: catalog.id },
     { id: 'think', kind: 'narrative', text: '小林考虑是否购买。' },
   ]);
-  expect(issuanceFacts(document)).toEqual([]);
+  expect(evidenceStories(document)).toEqual([]);
   expect(queryPrograms(document)).toMatchObject([
     { steps: [{ scope: 'public' }] },
   ]);
@@ -1203,7 +1203,7 @@ it.each(['story', 'step', 'unmarked', 'derived deadline'] as const)(
 const b = FindRole(sales,"买方")
 const s = FindRole(sales,"卖方")
 const agreement = FindEvidence(sales,"购课协议")
-const bill = Request(agreement,"购课请求",{issuer:b,debtor:s})
+const bill = Request(agreement,"购课请求",{responsible:b,debtor:s})
 ${provenance === 'derived deadline' ? 'Deadline(bill,{after:bill.startedAt,within:Hours(24)})' : ''}
 const flow = ${simulated ? 'Story("购课演练",{context:sales,provenance:"simulation"})' : 'FindStory("购课")'}
   Create(flow,bill,{id:"requested",actor:b,target:s,${step}${provenance === 'step' ? ',provenance:"simulation"' : ''}})`;
@@ -1212,7 +1212,7 @@ const flow = ${simulated ? 'Story("购课演练",{context:sales,provenance:"simu
     const result = await executeGuarded(program);
     const title = simulated ? '购课演练' : '购课';
     const savedStep = async () =>
-      issuanceFacts((await readWorkspaceSnapshot(root)).document)
+      evidenceStories((await readWorkspaceSnapshot(root)).document)
         .find((story) => story.title === title)!
         .steps.find((item) => item.id === 'requested')!;
     if (provenance === 'derived deadline') {
@@ -1326,10 +1326,10 @@ it.each([
     );
     const before = await workspaceFingerprint(root);
     const program = `const pre = FindContext("课程询报价")
-const issuer = FindRole(pre,"发起方")
+const initiator = FindRole(pre,"发起方")
 const quote = FindEvidence(pre,"${label}")
 const flow = FindStory("课程询报价")
-Create(flow,quote,{id:"issued",actor:issuer,activity:"发出",asOf:"2026-08-10T09:00:00+08:00"})`;
+Create(flow,quote,{id:"quote",actor:initiator,activity:"发出",asOf:"2026-08-10T09:00:00+08:00"})`;
     const simulation = program.replace(
       'FindStory("课程询报价")',
       'Story("询报价演练",{context:pre,provenance:"simulation"})',
@@ -1423,8 +1423,8 @@ Story("购课组合故事",{rootStory:flow})`;
       { code: 'rehearsal.replay', passed: true },
     ]),
   });
-  const [story] = issuanceFacts((await readWorkspaceSnapshot(root)).document);
-  expect(story.steps[0]).toEqual(issuanceFacts(recorded)[0].steps[0]);
+  const [story] = evidenceStories((await readWorkspaceSnapshot(root)).document);
+  expect(story.steps[0]).toEqual(evidenceStories(recorded)[0].steps[0]);
   expect(story.steps[1].asOf).toBe('2026-08-10T09:00:00+08:00');
   expect(story).not.toHaveProperty('provenance');
   expect(story.steps[1]).not.toHaveProperty('provenance');

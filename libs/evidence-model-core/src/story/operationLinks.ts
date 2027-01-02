@@ -1,6 +1,7 @@
 import { type Story } from '@evidence/schema';
 import {
   expectedStoryRejectionStatus,
+  isEvidenceCreation,
   isStoryNavigationRead,
   type ResolvedOperationStep,
 } from './operationSemantics.js';
@@ -340,7 +341,7 @@ function walkSteps(
     ids.add(fixture.id);
     if (localIds?.has(fixture.id))
       issue?.(at, `Fixture alias conflicts with a step: ${fixture.id}`);
-    const instance = { type: fixture.workObjectRef };
+    const instance = { type: fixture.objectRef };
     if (instancePrefix === undefined) refs.set(fixture.id, instance);
     else emit(fixture.id, instance);
   }
@@ -404,7 +405,7 @@ function walkSteps(
       for (const [name, ref] of Object.entries(step.uses))
         resolve(ref, ['uses', name]);
     }
-    if (step.operation === 'issue') {
+    if (isEvidenceCreation(step)) {
       for (const [index, ref] of (step.basedOn ?? []).entries())
         resolve(ref, ['basedOn', index]);
       for (const [name, { stepRef }] of Object.entries(
@@ -437,7 +438,6 @@ function walkSteps(
     const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
     if (
       step.operation === 'create' ||
-      step.operation === 'issue' ||
       (step.operation === 'read' && !step.targetRef && step.readKind)
     ) {
       if (!rejected) emit(step.id, parent ? { type, parent } : { type });

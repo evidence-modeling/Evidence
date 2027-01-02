@@ -106,7 +106,7 @@
           },
           "basedOn": ["run"],
           "targetActorRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
-          "narration": "实验室回调网关签发检测报告，委托方从任务的结果链接读取报告。"
+          "narration": "实验室回调网关出具检测报告，委托方从任务的结果链接读取报告。"
         },
         {
           "kind": "operation",

@@ -1044,7 +1044,7 @@
       "expression": "!frozen.exists(s, !resumed.exists(r, r.confirmed_at >= s.started_at))",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5"
       },
       "counterexamples": [
@@ -1160,7 +1160,7 @@
       "expression": "paid.confirmed_at <= charge.expired_at",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
         "requestRef": "c65d40c2-240c-5a81-a194-c8274d64631a"
       }
@@ -1187,7 +1187,7 @@
       "expression": "use.units > 0 && use.units + receipts.filter(r, r.cycle == use.cycle).map(r, r.units).sum() <= sub.limit",
       "resultType": "bool",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5"
       },
       "counterexamples": [
@@ -1300,7 +1300,7 @@
       "expression": "used.confirmed_at <= use.expired_at && used.cycle == use.cycle && used.units > 0 && used.units <= use.units",
       "resultType": "bool",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
         "requestRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5"
       }
@@ -1411,7 +1411,7 @@
               },
               "basedOn": ["collected"],
               "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-              "narration": "计费服务签发恢复回执。"
+              "narration": "计费服务出具恢复回执。"
             },
             {
               "kind": "operation",

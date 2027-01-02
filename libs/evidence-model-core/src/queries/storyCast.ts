@@ -1,9 +1,9 @@
 import { isRoleEntity, type EntityAST } from '@evidence/schema';
-import type { IssueFacts } from '../story/issueFacts.js';
+import type { EvidenceStory } from '../story/programs/evidence.js';
 
 export function storyCastBindingIssue(
   roleRef: string,
-  story: Pick<IssueFacts, 'id' | 'steps'>,
+  story: Pick<EvidenceStory, 'id' | 'steps'>,
   entities: ReadonlyMap<string, EntityAST>,
 ): string | undefined {
   if (!isRoleEntity(entities.get(roleRef)))

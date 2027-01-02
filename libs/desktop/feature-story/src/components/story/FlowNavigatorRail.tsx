@@ -17,7 +17,7 @@ import {
   type FlowScenarioTrace,
   type FlowPrefixProgress,
   type ResourceProgram,
-  type IssuanceProgram,
+  type EvidenceStory,
 } from '@evidence/model-core';
 import { ChevronsDown, ChevronsUp, Workflow } from 'lucide-react';
 import {
@@ -62,7 +62,7 @@ type FlowNavigatorRailProps = {
   closeOverlay?: React.ReactNode;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage?: readonly DeliveryStoryFlow[];
-  stories: readonly IssuanceProgram[];
+  stories: readonly EvidenceStory[];
   structuralFlows?: readonly FlowScenarioTrace[];
   composedFlows?: readonly FlowScenarioTrace[];
   contextLabels?: ReadonlyMap<string, string>;
@@ -78,7 +78,7 @@ type FlowNavigatorRailProps = {
   activeDomainRef?: string;
   activeLifecycleId?: string;
   onOpenDomain?: (contextRef: string, lifecycleId?: string) => void;
-  terminalWorkObjectRefs?: ReadonlySet<string>;
+  terminalObjectRefs?: ReadonlySet<string>;
   triageItems?: readonly TriageItem[];
   triageControls?: React.ComponentProps<typeof TriageInboxSection>['controls'];
   discussions?: Omit<
@@ -124,7 +124,7 @@ export function FlowNavigatorRail({
   onOpenDomain,
   supportingServices = [],
   onOpenSupportingCredential,
-  terminalWorkObjectRefs,
+  terminalObjectRefs,
   triageItems = [],
   triageControls,
   discussions,
@@ -543,7 +543,7 @@ export function FlowNavigatorRail({
                 selectedSteps={selectedSteps}
                 coverage={countsByFlow}
                 flowProgress={flowProgress}
-                terminalWorkObjectRefs={terminalWorkObjectRefs}
+                terminalObjectRefs={terminalObjectRefs}
                 followSelection={followSelection || !!revealContext}
                 revealedId={reopened}
                 filterActive={browseFilter !== 'all'}

@@ -871,7 +871,7 @@
       "id": "rule.request.annual-target-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "9c9ffc88-9178-535c-8a57-455e218ad34b",
         "requestRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a"
       },
@@ -898,7 +898,7 @@
       "id": "rule.request.quarterly-target-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
         "requestRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b"
       },
@@ -925,7 +925,7 @@
       "id": "rule.review-before-lock",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf"
       },
       "label": "锁账前必须复核本季签约凭证",
@@ -984,7 +984,7 @@
       "id": "rule.review-quarter",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd"
       },
       "label": "送审的签约凭证必须关联所指定的季度指标",
@@ -1028,7 +1028,7 @@
       "id": "rule.scheduled-quarter",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b"
       },
       "label": "季度须列入年度考核时间表",
@@ -1127,7 +1127,7 @@
             {
               "kind": "operation",
               "id": "annual-confirmed",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
               "objectRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
               "asOf": "2026-01-02T09:00:00Z",
@@ -1140,12 +1140,12 @@
               },
               "basedOn": ["annual"],
               "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-              "narration": "一线销售签发《年度指标确认》，向销售经理确认领下全年签约目标，同时记下对应的申请编号。"
+              "narration": "一线销售出具《年度指标确认》，向销售经理确认领下全年签约目标，同时记下对应的申请编号。"
             },
             {
               "kind": "operation",
               "id": "quarter-confirmed",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
               "objectRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
               "asOf": "2026-01-02T09:00:00Z",
@@ -1158,7 +1158,7 @@
               },
               "basedOn": ["quarter"],
               "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-              "narration": "一线销售签发《季度指标确认》，向销售经理确认领下首季签约目标，同时记下对应的申请编号。"
+              "narration": "一线销售出具《季度指标确认》，向销售经理确认领下首季签约目标，同时记下对应的申请编号。"
             },
             {
               "kind": "operation",
@@ -1206,7 +1206,7 @@
             {
               "kind": "operation",
               "id": "reviewed",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
               "objectRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
               "asOf": "2026-03-29T09:00:00Z",
@@ -1219,12 +1219,12 @@
               },
               "basedOn": ["review"],
               "targetActorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-              "narration": "销售经理核验签约凭证的商机编号和季度归属，向一线销售签发《季度复核回执》。回执记载本次核验的签约凭证编号。"
+              "narration": "销售经理核验签约凭证的商机编号和季度归属，向一线销售出具《季度复核回执》。回执记载本次核验的签约凭证编号。"
             },
             {
               "kind": "operation",
               "id": "lock",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
               "objectRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
               "asOf": "2026-03-30T09:00:00Z",
@@ -1237,7 +1237,7 @@
               },
               "basedOn": ["quarter", "reviewed"],
               "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-              "narration": "一线销售凭首季《季度指标申请》和经理签发的《季度复核回执》确认锁账。《季度锁账回执》记载所依据的复核编号；年度指标仍可追溯这笔签约。"
+              "narration": "一线销售凭首季《季度指标申请》和经理出具的《季度复核回执》确认锁账。《季度锁账回执》记载所依据的复核编号；年度指标仍可追溯这笔签约。"
             }
           ]
         }

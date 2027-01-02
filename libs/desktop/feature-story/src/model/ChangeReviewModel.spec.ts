@@ -5,7 +5,7 @@ import {
   catalogIds,
   createCatalogModel,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { describe, expect, it } from 'vitest';
 import { reviewModelChanges } from './ChangeReviewModel';
@@ -62,7 +62,7 @@ describe('change review across model snapshots', () => {
     });
     expect(composition?.reason?.map(({ id }) => id)).toEqual([
       'rule.contract-total',
-      issueScene(payment).steps[0]!.objectRef,
+      evidenceScene(payment).steps[0]!.objectRef,
       'payment',
     ]);
   });
@@ -106,10 +106,10 @@ describe('change review across model snapshots', () => {
     ]);
   });
 
-  it('keeps issued facts and reads together and propagates changes to linked scenes', () => {
+  it('keeps evidence creation and reads together and propagates changes to linked scenes', () => {
     const before = createRehearsablePaymentModel();
     const payment = before.stories[0]!;
-    const sign = issueScene(payment).steps[0]!;
+    const sign = evidenceScene(payment).steps[0]!;
     payment.scenes[0]!.steps.push({
       kind: 'operation',
       id: 'lookup',

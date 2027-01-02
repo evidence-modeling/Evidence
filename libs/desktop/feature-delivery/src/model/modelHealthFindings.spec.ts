@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createDomainGraph } from '@evidence/model-core';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -19,7 +19,7 @@ it('translates route, rule and sample blockers into actionable business findings
   const story = createPaymentSource();
   document.stories.push(story);
   const graph = createDomainGraph(document);
-  const [, step] = issueScene(story).steps;
+  const [, step] = evidenceScene(story).steps;
   const preview = liveDeliveryPreview();
   const upstream = candidateRoute(
     reviewRoute('entry', 'read', { path: '/purchase' }),

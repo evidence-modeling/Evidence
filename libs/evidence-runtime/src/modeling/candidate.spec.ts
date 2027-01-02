@@ -12,7 +12,7 @@ import {
 } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import {
-  issueScene,
+  evidenceScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -95,12 +95,12 @@ function planFor(
 it('keeps a new simulated rehearsal clock repairable but asks about an existing step', () => {
   const model = createRehearsablePaymentModel();
   const existing = model.stories.find(({ id }) => id === 'payment');
-  const first = existing && issueScene(existing).steps[0];
+  const first = existing && evidenceScene(existing).steps[0];
   if (!existing || !first) throw Error('Missing payment story step');
   const step = { ...first, provenance: 'simulation' as const, asOf: undefined };
   const next = {
     ...existing,
-    scenes: [{ ...issueScene(existing), steps: [step] }],
+    scenes: [{ ...evidenceScene(existing), steps: [step] }],
   };
   const edited = { ...model, stories: [next] };
   const plan = planFor([next]);
@@ -163,7 +163,7 @@ function accountingFixture() {
   const { model, payment } = createFinanceReplayFixture('shared');
   const caller = model.stories.find(({ id }) => id === 'caller')!;
   const slot = model.entities.find(
-    ({ id }) => id === issueScene(caller).steps[0]!.objectRef,
+    ({ id }) => id === evidenceScene(caller).steps[0]!.objectRef,
   )!;
   if (slot.category !== 'role')
     throw new Error('Expected the finance evidence role');
@@ -212,15 +212,15 @@ it.each(['root', 'nested'])(
       const nested = { ...caller, id: 'nested-caller', title: '复核原件' };
       const finance = model.stories.find(({ id }) => id === 'finance')!;
       finance.prerequisites = [{ storyId: nested.id }];
-      issueScene(finance).steps[0]!.basedOn = [
-        `${nested.id}#${issueScene(nested).steps[0]!.id}`,
+      evidenceScene(finance).steps[0]!.basedOn = [
+        `${nested.id}#${evidenceScene(nested).steps[0]!.id}`,
       ];
       composition = {
         ...original,
         roleBindings: [
           ...original.roleBindings,
           {
-            slotStepRef: `${nested.id}#${issueScene(nested).steps[0]!.id}`,
+            slotStepRef: `${nested.id}#${evidenceScene(nested).steps[0]!.id}`,
             providerStoryId: 'left',
             returnStepId: 'forward',
             inputBindings: {},
@@ -287,13 +287,13 @@ it.each([
       composition: original,
     } = accountingFixture();
     const baseline = prior === 'bound' ? structuredClone(model) : before;
-    const first = issueScene(caller).steps[0]!;
+    const first = evidenceScene(caller).steps[0]!;
     const secondId = 'second-slot';
-    issueScene(caller).steps.push({ ...first, id: secondId, sequence: 2 });
+    evidenceScene(caller).steps.push({ ...first, id: secondId, sequence: 2 });
     if (prior === 'unbound') baseline.stories.push(structuredClone(caller));
 
     const payment = model.stories.find(({ id }) => id === 'payment')!;
-    const sign = issueScene(payment).steps[0]!;
+    const sign = evidenceScene(payment).steps[0]!;
     const wrapper: Story = {
       ...payment,
       id: 'review',
@@ -301,7 +301,7 @@ it.each([
       prerequisites: [{ storyId: caller.id }],
       scenes: [
         {
-          ...issueScene(payment),
+          ...evidenceScene(payment),
           steps: [
             {
               ...sign,
@@ -466,7 +466,7 @@ it('requires success for designated replay IDs without blocking on other pre-exi
   const [basis] = before.stories;
   const draft = structuredClone(basis!);
   draft.id = 'old-unclocked';
-  delete issueScene(draft).steps[2]!.asOf;
+  delete evidenceScene(draft).steps[2]!.asOf;
   before.stories.push(draft);
   const variant = { ...basis!, id: 'new-example', title: '第二例' };
   const after = { ...before, stories: [...before.stories, variant] };
@@ -501,7 +501,7 @@ it('requires success for designated replay IDs without blocking on other pre-exi
 
 function requirePositivePayment(model: DomainModelDocument) {
   const payment = model.stories.find(({ id }) => id === 'payment')!;
-  const subjectRef = issueScene(payment).steps[2]!.objectRef;
+  const subjectRef = evidenceScene(payment).steps[2]!.objectRef;
   model.rules.push({
     type: 'rule',
     id: 'rule.payment-positive',
@@ -509,7 +509,7 @@ function requirePositivePayment(model: DomainModelDocument) {
     label: '付款金额必须为正',
     description: '付款金额必须为正。',
     contextRef: payment.contextRef!,
-    trigger: { event: 'before_emit', subjectRef },
+    trigger: { event: 'before_write', subjectRef },
     bindings: { confirmation: { ref: subjectRef } },
     expression: 'confirmation.paid_minor_units > 0',
     resultType: 'bool',
@@ -541,11 +541,11 @@ it.each([
     title: '备选核算',
   };
   if (scenario === 'original replay failed before')
-    issueScene(payment(before)).steps[2]!.values.paid_minor_units = 0;
+    evidenceScene(payment(before)).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'original replay regressed')
-    issueScene(payment(model)).steps[2]!.values.paid_minor_units = 0;
+    evidenceScene(payment(model)).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new example failed')
-    issueScene(variant).steps[2]!.values.paid_minor_units = 0;
+    evidenceScene(variant).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new composition failed')
     newComposition.status = 'NEEDS_REBIND';
   model.stories.push(variant);
@@ -619,7 +619,7 @@ it('does not silently remove an existing authored rejection during inversion', (
   after.stories.push(additional);
   const before = structuredClone(after);
   const rejected = before.stories[1]!;
-  issueScene(rejected).steps[2]!.values.paid_minor_units = 0;
+  evidenceScene(rejected).steps[2]!.values.paid_minor_units = 0;
   const plan = planFor([basis!, additional]);
   const required = { flowIds: new Set([basis!.id]) };
 
@@ -644,7 +644,7 @@ it('does not silently remove an existing authored rejection during inversion', (
 
 it('allows approval of an evidence rename while displaying the same actor rejection', async () => {
   const document = createRehearsablePaymentModel();
-  const steps = issueScene(document.stories[0]!).steps;
+  const steps = evidenceScene(document.stories[0]!).steps;
   const confirm = steps[2]!;
   confirm.actorRef = steps[1]!.actorRef;
   confirm.expect = { '$.status': 403, '$.code': 'role.forbidden' };
@@ -661,7 +661,7 @@ it('allows approval of an evidence rename while displaying the same actor reject
         gaps: [
           {
             code: 'execution_failed',
-            message: 'HTTP 403。Role cannot emit 付款回执.',
+            message: 'HTTP 403。Role cannot create 付款回执.',
             stepId: 'confirm',
             introduced: false,
           },
@@ -684,10 +684,10 @@ it('allows approval of an evidence rename while displaying the same actor reject
     ]),
   });
   const saved = (await readWorkspaceSnapshot(root)).document;
-  expect(issueScene(saved.stories[0]!).steps[2]).toEqual(confirm);
+  expect(evidenceScene(saved.stories[0]!).steps[2]).toEqual(confirm);
   expect(evaluateScenario(saved, saved.stories[0]!.id)[2]).toMatchObject({
     status: 403,
-    gaps: ['HTTP 403。Role cannot emit 付款回执.'],
+    gaps: ['HTTP 403。Role cannot create 付款回执.'],
   });
   expect(saved.entities.find(({ id }) => id === confirm.objectRef)?.label).toBe(
     '付款回执',
@@ -708,15 +708,15 @@ it('reports a different unauthorized actor even when the rejection text is uncha
     label: '审计员',
     contextRef: payment.contextRef!,
   });
-  issueScene(payment).steps[2]!.actorRef =
-    issueScene(payment).steps[1]!.actorRef;
-  issueScene(payment).steps[2]!.expect = {
+  evidenceScene(payment).steps[2]!.actorRef =
+    evidenceScene(payment).steps[1]!.actorRef;
+  evidenceScene(payment).steps[2]!.expect = {
     '$.status': 403,
     '$.code': 'role.forbidden',
   };
   const candidate = structuredClone(before);
   const story = candidate.stories[0]!;
-  issueScene(story).steps[2]!.actorRef = auditor;
+  evidenceScene(story).steps[2]!.actorRef = auditor;
 
   expect(
     rehearseCandidate(before, candidate, planFor([story]), base, 'preview'),
@@ -726,7 +726,7 @@ it('reports a different unauthorized actor even when the rejection text is uncha
         gaps: [
           {
             code: 'execution_failed',
-            message: 'HTTP 403。Role cannot emit 付款确认.',
+            message: 'HTTP 403。Role cannot create 付款确认.',
             stepId: 'confirm',
             introduced: true,
           },
@@ -742,9 +742,9 @@ it.each(['role.catalogue-item', 'seller'])(
   async (actor) => {
     const document = createRehearsablePaymentModel();
     const payment = document.stories[0]!;
-    issueScene(payment).steps[2]!.actorRef =
+    evidenceScene(payment).steps[2]!.actorRef =
       actor === 'seller'
-        ? issueScene(payment).steps[1]!.actorRef
+        ? evidenceScene(payment).steps[1]!.actorRef
         : document.entities.find(({ key }) => key === actor)!.id;
     const { execute, root } = await openPaymentWorkspace(document);
     const before = await readWorkspaceSnapshot(root);
@@ -768,8 +768,8 @@ it.each(['role.catalogue-item', 'seller'])(
 it('allows approval of a reorder without attributing an unchanged fixture gap to either signing step', async () => {
   const document = createRehearsablePaymentModel();
   const payment = document.stories[0]!;
-  const sign = issueScene(payment).steps[0]!;
-  issueScene(payment).steps = [
+  const sign = evidenceScene(payment).steps[0]!;
+  evidenceScene(payment).steps = [
     sign,
     {
       ...sign,
@@ -781,9 +781,8 @@ it('allows approval of a reorder without attributing an unchanged fixture gap to
   payment.fixtures = [
     {
       id: 'catalogue-item',
-      workObjectRef: document.entities.find(
-        ({ key }) => key === 'thing.product',
-      )!.id,
+      objectRef: document.entities.find(({ key }) => key === 'thing.product')!
+        .id,
       values: {},
     },
   ];
@@ -816,7 +815,7 @@ Reorder(s, [s.alternate, s.sign])`;
   });
   expect(await approve()).toMatchObject({ status: 'committed' });
   const saved = (await readWorkspaceSnapshot(root)).document;
-  expect(issueScene(saved.stories[0]!).steps.map(({ id }) => id)).toEqual([
+  expect(evidenceScene(saved.stories[0]!).steps.map(({ id }) => id)).toEqual([
     'alternate',
     'sign',
   ]);
@@ -830,10 +829,10 @@ it.each([
   async ({ quantity, introduced }) => {
     const before = createRehearsablePaymentModel();
     const payment = before.stories[0]!;
-    const sign = issueScene(payment).steps[0]!;
+    const sign = evidenceScene(payment).steps[0]!;
     const description = '数量不符合签约条件。';
     sign.expect = { '$.code': 'some-other-code' };
-    issueScene(payment).steps = [sign];
+    evidenceScene(payment).steps = [sign];
     for (const excluded of [2, 3]) {
       before.rules.push({
         type: 'rule',
@@ -842,7 +841,7 @@ it.each([
         label: `排除数量 ${excluded}`,
         description,
         contextRef: payment.contextRef!,
-        trigger: { event: 'before_emit', subjectRef: sign.objectRef },
+        trigger: { event: 'before_write', subjectRef: sign.objectRef },
         bindings: { contract: { ref: sign.objectRef } },
         expression: `contract.quantity != ${excluded}`,
         resultType: 'bool',

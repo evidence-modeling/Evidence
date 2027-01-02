@@ -12,7 +12,10 @@ import type { FlowScenarioTrace } from '../trace/types.js';
 import type { StoryExecutionPlan, StoryExecutionRow } from './executionPlan.js';
 import { projectStoryFacts } from './flowStoryProjector.js';
 import { occurrenceScene } from './occurrenceScene.js';
-import { expectedStoryRejectionStatus } from './operationSemantics.js';
+import {
+  expectedStoryRejectionStatus,
+  isEvidenceCreation,
+} from './operationSemantics.js';
 import { storyProjectionStepKey } from './storyProjectionDiff.js';
 import type { StoryProjection, StoryScene } from './types.js';
 
@@ -78,18 +81,17 @@ const operations = {
   update: '修改',
   replace: '替换',
   delete: '删除',
-  issue: '出具',
 };
 
-function displayStep({ step, issue }: StoryExecutionRow) {
+function displayStep({ step, lineage }: StoryExecutionRow) {
   if ('operation' in step)
-    return step.operation === 'issue' && issue && !step.values
-      ? { ...step, values: issue.values }
+    return isEvidenceCreation(step) && lineage && !step.values
+      ? { ...step, values: lineage.values }
       : step;
   return {
     ...step,
-    operation: 'issue' as const,
-    evidenceRef: step.workObjectRef,
+    operation: 'create' as const,
+    evidenceRef: step.objectRef,
   };
 }
 
@@ -156,7 +158,7 @@ export function storyReadingLines(
       });
       continue;
     }
-    const { alias: ref, sceneId, entityRef: entityId, issue } = entry;
+    const { alias: ref, sceneId, entityRef: entityId, lineage } = entry;
     const story = byId.get(entry.storyId)!;
     const step = displayStep(entry);
     const entity = graph.getEntity(entityId);
@@ -164,8 +166,8 @@ export function storyReadingLines(
     const label = entity?.label ?? '未关联对象';
     const actor = graph.getEntity(entry.actorRef)?.label ?? '未关联角色';
     const text =
-      (step.operation === 'issue' && step.narration) ||
-      (/^(签署|签订|发起|申请|提交|确认|受理|签发|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
+      (isEvidenceCreation(step) && step.narration) ||
+      (/^(签署|签订|发起|申请|提交|确认|受理|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
         step.activity,
       )
         ? actor + step.activity + label
@@ -179,7 +181,7 @@ export function storyReadingLines(
       sectionNumber,
       subgroup: note?.group,
       annotation: note?.annotation,
-      group: issue?.instanceLabel ?? issue?.prerequisiteAlias ?? group,
+      group: lineage?.instanceLabel ?? lineage?.prerequisiteAlias ?? group,
       operation: {
         row: entry,
         ref,
@@ -195,8 +197,8 @@ export function storyReadingLines(
         rejectionStatus,
         description: text === actor + verb + label ? undefined : text,
         evidence: entity?.category === 'evidence',
-        canOmit: step.operation === 'issue' && rejectionStatus === undefined,
-        resolvedBasis: issue && entry.basedOn,
+        canOmit: isEvidenceCreation(step) && rejectionStatus === undefined,
+        resolvedBasis: lineage && entry.basedOn,
       },
     });
   }

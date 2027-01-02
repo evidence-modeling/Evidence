@@ -6,7 +6,7 @@
   "fixtures": [
     {
       "id": "tea",
-      "workObjectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
+      "objectRef": "ef87e29b-8bbb-5f80-8dbb-2ec6709e87d2",
       "values": {
         "id": "tea",
         "name": "绿茶",

@@ -102,7 +102,7 @@ export function transitionsByRequest(
         event: trigger.event,
         ruleRef: id,
         operationIds:
-          trigger.event === 'on_emit'
+          trigger.event === 'on_write'
             ? commands.map((route) => route.operationId)
             : [],
       });

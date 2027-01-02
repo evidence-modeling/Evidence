@@ -431,7 +431,8 @@ function derivedDeficit(
   for (const derived of boundFields(graph, rule, {}, ast, new Map())) {
     if (!scenario.downstreamInputs.has(derived.entityId)) continue;
     const adjudicator =
-      rule.trigger?.event === 'on_emit'
+      rule.trigger?.event === 'on_write' &&
+      graph.getEntity(rule.trigger.subjectRef)?.category === 'evidence'
         ? rule.trigger.subjectRef
         : derived.entityId;
     for (const { entityId, field } of derivationInputs(graph, derived)) {

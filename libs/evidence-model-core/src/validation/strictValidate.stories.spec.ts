@@ -9,10 +9,13 @@ import {
 import {
   StoryStepASTSchema,
   type StoryStepAST,
-  type IssuanceProgram,
-} from '../story/programs/issuance.js';
+  type EvidenceStory,
+} from '../story/programs/evidence.js';
 import { type Story } from '@evidence/schema';
-import { fixtureIssuance, issueScene } from '../testing/modelFixture.js';
+import {
+  fixtureEvidenceStory,
+  evidenceScene,
+} from '../testing/modelFixture.js';
 import { dedupeIssues } from './errors.js';
 import { mapZodIssues } from './mapZodIssues.js';
 import { DomainModelDocumentSchema } from './strictValidate.js';
@@ -27,7 +30,7 @@ const step: StoryStepAST = {
   sequence: 1,
   actorRef: '22667a55-c54f-56d5-a518-5e0c4b24d730',
   activity: '发起',
-  workObjectRef: '05d382d1-d743-5da3-8985-3f8277790a2c',
+  objectRef: '05d382d1-d743-5da3-8985-3f8277790a2c',
   targetActorRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634',
   asOf: '2026-03-31T10:00:00Z',
   basedOn: [],
@@ -37,14 +40,14 @@ const step: StoryStepAST = {
     request_number: 'R-1',
   },
 };
-const parent: IssuanceProgram = {
+const parent: EvidenceStory = {
   id: 'payment',
   title: '付款',
   kind: 'primary',
   primaryContextRef: 'b42f9151-623d-5450-b4a0-8d9713d923bf',
   steps: [step, { ...step, id: 'finish', sequence: 2, basedOn: ['pay'] }],
 };
-const child: IssuanceProgram = {
+const child: EvidenceStory = {
   ...parent,
   id: 'late',
   kind: 'breach_branch',
@@ -56,12 +59,12 @@ const child: IssuanceProgram = {
     },
   ],
 };
-function paymentFixture(stories: IssuanceProgram[]) {
+function paymentFixture(stories: EvidenceStory[]) {
   const model = loadFixtureModel();
-  model.stories = stories.map(fixtureIssuance);
+  model.stories = stories.map(fixtureEvidenceStory);
   return model;
 }
-const validate = (...stories: IssuanceProgram[]) =>
+const validate = (...stories: EvidenceStory[]) =>
   strictValidateDomainModel(paymentFixture(stories));
 
 describe('read operation source references', () => {
@@ -74,7 +77,7 @@ describe('read operation source references', () => {
     activity: '查阅',
     scope: 'authorized' as const,
     readKind: 'canonical_detail' as const,
-    objectRef: step.workObjectRef,
+    objectRef: step.objectRef,
   };
   const second = { ...first, id: 'second', sequence: 2, targetRef: first.id };
   const orderedReads = { steps: [first, second] };
@@ -91,7 +94,7 @@ describe('read operation source references', () => {
         fixtures: [
           {
             id: 'seed',
-            workObjectRef: step.workObjectRef,
+            objectRef: step.objectRef,
             values: step.values,
           },
         ],
@@ -178,7 +181,7 @@ describe('read operation source references', () => {
   });
 });
 
-describe('issuance validation', () => {
+describe('evidence creation validation', () => {
   it('reports the same graph errors as Zod and collects warnings only for valid syntax', () => {
     for (const invalidSyntax of [false, true])
       for (const invalidActor of [false, true])
@@ -191,7 +194,7 @@ describe('issuance validation', () => {
                 {
                   ...step,
                   asOf: missingClock ? undefined : step.asOf,
-                  actorRef: invalidActor ? step.workObjectRef : step.actorRef,
+                  actorRef: invalidActor ? step.objectRef : step.actorRef,
                 },
               ],
             },
@@ -293,7 +296,7 @@ describe('issuance validation', () => {
     for (const patch of [
       { actorRef: '05d382d1-d743-5da3-8985-3f8277790a2c' },
       { targetActorRef: '1ad0b0d9-1b17-56e7-aeae-d04695799000' },
-      { workObjectRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634' },
+      { objectRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634' },
     ])
       expect(
         validate({ ...parent, steps: [{ ...step, ...patch }] }).valid,
@@ -353,7 +356,7 @@ describe('issuance validation', () => {
         {
           ...step,
           id: 'handoff',
-          workObjectRef: evidenceRef,
+          objectRef: evidenceRef,
           asOf: '2026-03-31T11:01:00Z',
           basedOn: ['payment#pay'],
           values: {},
@@ -367,7 +370,7 @@ describe('issuance validation', () => {
       message: expect.stringContaining('fulfillment_confirmation'),
     });
     model.stories = [{ ...parent, steps: [step] }, handOff].map(
-      fixtureIssuance,
+      fixtureEvidenceStory,
     );
     expect(strictValidateDomainModel(model).issues).toContainEqual(issue);
 
@@ -378,7 +381,7 @@ describe('issuance validation', () => {
       label: '移交法务',
       notes: '将未付款争议移交法务。',
       sourceRef: evidenceRef,
-      targetRef: step.workObjectRef,
+      targetRef: step.objectRef,
       flowKind: 'escalation',
     });
     expect(strictValidateDomainModel(model).issues).toContainEqual(issue);
@@ -399,13 +402,13 @@ describe('issuance validation', () => {
       resultType: 'bool',
       bindings: {},
       expression: 'true',
-      trigger: { event: 'on_deadline', subjectRef: step.workObjectRef },
+      trigger: { event: 'on_deadline', subjectRef: step.objectRef },
     });
     expect(strictValidateDomainModel(model).issues).toEqual([]);
 
     model.relationships.pop();
     model.stories = [
-      fixtureIssuance({
+      fixtureEvidenceStory({
         ...parent,
         inputs: [{ id: 'receipt', entityRef: evidenceRef }],
         steps: [{ ...step, basedOn: ['receipt'] }],
@@ -458,7 +461,7 @@ describe('issuance validation', () => {
 
     const fixture = {
       id: 'product',
-      workObjectRef: product.id,
+      objectRef: product.id,
       values: { product_code: 'A' },
     };
     const capture = { stepRef: 'payment#product', jsonpath: '$.id' };
@@ -481,10 +484,10 @@ describe('issuance validation', () => {
         },
       ],
     };
-    const check = (first: IssuanceProgram, second: IssuanceProgram = branch) =>
+    const check = (first: EvidenceStory, second: EvidenceStory = branch) =>
       strictValidateDomainModel({
         ...model,
-        stories: [first, second].map(fixtureIssuance),
+        stories: [first, second].map(fixtureEvidenceStory),
       });
     expect(check(withFixture).issues).toEqual([]);
     expect(
@@ -497,7 +500,7 @@ describe('issuance validation', () => {
       ).map(({ storyId, fixture }) => `${storyId}#${fixture.id}`),
     ).toEqual(['payment#product', 'late#variant']);
     expect(
-      check({ ...withFixture, steps: [{ ...step, workObjectRef: product.id }] })
+      check({ ...withFixture, steps: [{ ...step, objectRef: product.id }] })
         .issues,
     ).toEqual(
       expect.arrayContaining([
@@ -505,7 +508,7 @@ describe('issuance validation', () => {
       ]),
     );
     for (const patch of [
-      { workObjectRef: step.workObjectRef },
+      { objectRef: step.objectRef },
       { values: { product_code: 9 } },
       { dependsOn: ['pay'] },
       { actorRef: step.actorRef },
@@ -525,7 +528,7 @@ describe('issuance validation', () => {
   });
   it('requires safe JSON integers and duration text in Story steps and fixtures', () => {
     const model = loadFixtureModel();
-    const request = model.entities.find(({ id }) => id === step.workObjectRef)!;
+    const request = model.entities.find(({ id }) => id === step.objectRef)!;
     const product = requireParticipant(
       model,
       'eb9e26ab-ae49-573c-881a-61725c6e7b07',
@@ -563,16 +566,16 @@ describe('issuance validation', () => {
     };
     const fixture = {
       id: 'product',
-      workObjectRef: product.id,
+      objectRef: product.id,
       values: { product_code: 'A', change: Number.MIN_SAFE_INTEGER },
     };
     model.stories = [{ ...parent, steps: [sample], fixtures: [fixture] }].map(
-      fixtureIssuance,
+      fixtureEvidenceStory,
     );
     expect(strictValidateDomainModel(model).issues).toEqual([]);
 
     const source = model.stories[0]!;
-    const { values } = issueScene(source).steps[0]!;
+    const { values } = evidenceScene(source).steps[0]!;
     values.elapsed = '1 day';
     values.count = '123';
     source.fixtures![0]!.values.change = '-9223372036854775808';
@@ -624,7 +627,7 @@ describe('issuance validation', () => {
     expect(
       validate({
         ...parent,
-        inputs: [{ id: 'upstream', entityRef: step.workObjectRef }],
+        inputs: [{ id: 'upstream', entityRef: step.objectRef }],
         steps: [partial],
       }),
     ).toMatchObject({
@@ -652,7 +655,7 @@ describe('issuance validation', () => {
 
   it('derives the caller contract and rejects reference and derivation overrides', () => {
     const model = loadFixtureModel();
-    const entity = model.entities.find(({ id }) => id === step.workObjectRef)!;
+    const entity = model.entities.find(({ id }) => id === step.objectRef)!;
     const facts = entity.attributes!;
     facts.find(
       ({ name }) => name === 'requested_minor_units',
@@ -727,10 +730,9 @@ describe('breach branch constraints', () => {
       }),
     );
     for (const key of ['role.payment-proof', 'confirmation.payment']) {
-      const workObjectRef = entities.find((e) => e.key === key)!.id;
+      const objectRef = entities.find((e) => e.key === key)!.id;
       expect(
-        validate({ ...parent, steps: [{ ...step, workObjectRef }] }, child)
-          .issues,
+        validate({ ...parent, steps: [{ ...step, objectRef }] }, child).issues,
       ).toContainEqual(
         expect.objectContaining({
           code: 'story.fork',
@@ -749,13 +751,13 @@ describe('breach branch constraints', () => {
       )!;
       const edge = model.relationships.find(
         (e) =>
-          e.sourceRef === confirmation.id && e.targetRef === step.workObjectRef,
+          e.sourceRef === confirmation.id && e.targetRef === step.objectRef,
       )!;
       edge.flowKind = flowKind;
       model.stories = [
-        { ...parent, steps: [{ ...step, workObjectRef: confirmation.id }] },
+        { ...parent, steps: [{ ...step, objectRef: confirmation.id }] },
         child,
-      ].map(fixtureIssuance);
+      ].map(fixtureEvidenceStory);
       expect(strictValidateDomainModel(model).issues).toContainEqual(
         expect.objectContaining({
           code: 'relationship.breachFlow.invalid',
@@ -806,7 +808,7 @@ describe('breach branch constraints', () => {
             {
               ...step,
               actorRef: evidence.responsibleRoleRef!,
-              workObjectRef: evidence.id,
+              objectRef: evidence.id,
               values: {
                 payment_number: 'P-1',
                 request_number: 'R-1',

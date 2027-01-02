@@ -130,7 +130,7 @@ function commentFromDraft(draft: EditDraft): QueuedComment {
       storyId: scene.storyId,
       stepId: scene.stepId,
       stepSequence: scene.stepIndex,
-      workObjectRef: scene.activity.workObject.entityId,
+      objectRef: scene.activity.workObject.entityId,
       fieldName,
       comment: text.trim(),
     },

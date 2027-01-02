@@ -1,4 +1,5 @@
 import {
+  isEvidenceCreation,
   isStoryNavigationRead,
   createDomainGraph,
   type StoryExecutionInstance,
@@ -36,7 +37,7 @@ import type {
 } from '../runtime/types.js';
 import { readResponsePath } from './responsePath.js';
 import { exampleInputs } from './storyReplay.js';
-import type { OfflineIssue } from './offlineLineage.js';
+import type { OfflineLineage } from './offlineLineage.js';
 
 type Values = Readonly<Record<string, unknown>>;
 type Step = StoryOperationContext['step'];
@@ -59,7 +60,7 @@ export interface RehearsalSeed extends StoryExecutionInstance {
   owner?: string;
   evidence?: Pick<
     EvidenceFactSeed,
-    | 'emittedAt'
+    | 'createdAt'
     | 'actingRoleRef'
     | 'parentRefs'
     | 'requestState'
@@ -75,7 +76,7 @@ export interface OfflineStoryOptions {
     roleRef: string,
   ) => string | undefined;
   useActorSlots?: boolean;
-  beforeIssue?: (
+  beforeEvidenceCreate?: (
     context: StoryOperationContext,
     command: DispatchCommand,
     runtime: FulfillmentRuntime,
@@ -165,7 +166,7 @@ const evidenceInstance = (fact: EvidenceFactInstance) =>
 export function createOfflineStorySession(
   model: DomainModelDocument,
   options: OfflineStoryOptions,
-  sceneIssues: ReadonlyMap<string, OfflineIssue>,
+  sceneLineage: ReadonlyMap<string, OfflineLineage>,
   simulated: ReadonlySet<string>,
   simulatedBusinessId?: string,
 ) {
@@ -182,9 +183,9 @@ export function createOfflineStorySession(
     if (!seed.id || (prior && !equalJsonData(prior, seed)))
       fail('fixture_conflict', `故事前提的实例 ID 重复或无效：${seed.id}。`);
     seeds.set(seed.id, seed);
-    const recordedAt = seed.evidence?.emittedAt;
-    if (recordedAt && Date.parse(recordedAt) > Date.parse(clock))
-      clock = recordedAt;
+    const createdAt = seed.evidence?.createdAt;
+    if (createdAt && Date.parse(createdAt) > Date.parse(clock))
+      clock = createdAt;
   }
   const occupied = new Set(seeds.keys());
   let serial = 0;
@@ -230,7 +231,7 @@ export function createOfflineStorySession(
   const available = new Map<string, StoryExecutionInstance>();
   const inProgress = new Set<string>();
   const lineageActors = new Map<string, Set<string>>();
-  for (const [key, { step }] of sceneIssues) {
+  for (const [key, { step }] of sceneLineage) {
     const scene = key.slice(0, key.indexOf('#'));
     for (const [role, actor] of [
       [step.actorRef, step.actorInstanceName],
@@ -286,7 +287,7 @@ export function createOfflineStorySession(
     }
     const fact = fulfillment.get(ref.id);
     if (fact && fact.entityRef === ref.type)
-      return fact.emittedAt === undefined
+      return fact.createdAt === undefined
         ? instance(ref.type, ref.id, fact.values)
         : evidenceInstance(fact);
     return fail('instance_missing', `找不到 '${ref.type}' 实例 '${ref.id}'。`);
@@ -334,7 +335,7 @@ export function createOfflineStorySession(
       if (!seed.evidence)
         return fail(
           'evidence_snapshot_missing',
-          `缺少凭证 '${id}' 的签发快照。`,
+          `缺少凭证 '${id}' 的创建快照。`,
         );
       for (const parentId of seed.evidence.parentRefs)
         publishDomain(load(parentId));
@@ -551,12 +552,12 @@ export function createOfflineStorySession(
         }
         value = instance(type, result.id, result.values);
       } else value = get(target);
-      const emittedAt =
+      const createdAt =
         entity?.category === 'evidence'
-          ? fulfillment.get(target.id)?.emittedAt
+          ? fulfillment.get(target.id)?.createdAt
           : undefined;
-      if (emittedAt !== undefined && Date.parse(emittedAt) > businessTime)
-        return fail('causal_clock', `凭证 '${target.id}' 在查询时点尚未签发。`);
+      if (createdAt !== undefined && Date.parse(createdAt) > businessTime)
+        return fail('causal_clock', `凭证 '${target.id}' 在查询时点尚未创建。`);
       if (!permitted(context, value, actor ?? '')) {
         effects.readDenial = step.scope === 'own' ? 'ownership' : 'simulation';
         return rejection(
@@ -583,8 +584,8 @@ export function createOfflineStorySession(
         : fulfillment.instances(type);
       return candidates.flatMap((fact) => {
         if (
-          fact.emittedAt === undefined ||
-          Date.parse(fact.emittedAt) > businessTime
+          fact.createdAt === undefined ||
+          Date.parse(fact.createdAt) > businessTime
         )
           return [];
         const value = evidenceInstance(fact);
@@ -607,24 +608,21 @@ export function createOfflineStorySession(
   }
 
   function inputsForWrite(
-    step: Step,
+    step: Exclude<Step, { operation: 'read' | 'list' }>,
     type: string,
     asOf: string,
     uses?: Readonly<Record<string, StoryExecutionInstance>>,
   ) {
-    const operation =
-      'scope' in step || step.operation === 'issue'
-        ? undefined
-        : step.operation;
+    const operation = 'entityRef' in step ? step.operation : undefined;
     const values = {
       ...(operation && 'values' in step ? step.values : undefined),
     };
     const facts: Record<string, RuleFact> = Object.create(null);
     for (const [name, ref] of Object.entries(uses ?? {})) {
       const live = get(ref);
-      const emittedAt = fulfillment.get(live.id)?.emittedAt;
-      if (emittedAt !== undefined && Date.parse(emittedAt) > Date.parse(asOf))
-        return fail('causal_clock', `凭证 '${live.id}' 在写入时点尚未签发。`);
+      const createdAt = fulfillment.get(live.id)?.createdAt;
+      if (createdAt !== undefined && Date.parse(createdAt) > Date.parse(asOf))
+        return fail('causal_clock', `凭证 '${live.id}' 在写入时点尚未创建。`);
       facts[name] = {
         entityRef: live.type,
         instanceId: live.id,
@@ -712,15 +710,14 @@ export function createOfflineStorySession(
     return { kind: 'rejection', status, data };
   }
 
-  function issue(
+  function createEvidence(
+    step: Extract<Step, { operation: 'create'; evidenceRef: string }>,
     context: StoryOperationContext,
     asOf: string,
     effects: OfflineStepEffects,
-    source?: OfflineIssue,
+    source?: OfflineLineage,
   ) {
-    const { step, uses, basedOn, pathParameters } = context;
-    if (step.operation !== 'issue')
-      return fail('unsupported_issue', '未知签发操作。');
+    const { uses, basedOn, pathParameters } = context;
     const type = step.evidenceRef;
     const entity = graph.getEntity(type);
     if (entity?.category === 'evidence' && entity.delivery) {
@@ -748,7 +745,7 @@ export function createOfflineStorySession(
     for (const value of used) publishDomain(value);
     for (const value of basedOn ?? []) {
       if (graph.getEntity(get(value).type)?.category !== 'evidence')
-        return fail('input.invalid', `签发依据 '${value.id}' 不是凭证。`);
+        return fail('input.invalid', `创建依据 '${value.id}' 不是凭证。`);
     }
     const boundParents = new Set(used.map(({ id }) => id));
     for (const { instance, jsonpath } of Object.values(pathParameters ?? {})) {
@@ -800,7 +797,7 @@ export function createOfflineStorySession(
         .instances(type)
         .filter(
           (fact): fact is EvidenceFactInstance =>
-            fact.emittedAt !== undefined &&
+            fact.createdAt !== undefined &&
             fact.parentRefs.some((id) => parents.includes(id)),
         );
       if (matches.length !== 1)
@@ -843,7 +840,7 @@ export function createOfflineStorySession(
     effects.actor =
       source?.step.actorInstanceName ?? actorOf(context, step.actorRef);
     effects.command = command;
-    options.beforeIssue?.(context, command, fulfillment, aggregate);
+    options.beforeEvidenceCreate?.(context, command, fulfillment, aggregate);
     const result = fulfillment.dispatch(command, aggregate);
     effects.status = result.status;
     effects.dispatch = result;
@@ -938,8 +935,12 @@ export function createOfflineStorySession(
         return fail('step_unavailable', `找不到前置步骤 '${through}'。`);
       const trial = createOfflineStorySession(
         model,
-        { ...options, beforeDomainWrite: undefined, beforeIssue: undefined },
-        sceneIssues,
+        {
+          ...options,
+          beforeDomainWrite: undefined,
+          beforeEvidenceCreate: undefined,
+        },
+        sceneLineage,
         simulated,
         simulatedBusinessId,
       );
@@ -963,7 +964,7 @@ export function createOfflineStorySession(
 
   function handle(context: StoryOperationContext, effects: OfflineStepEffects) {
     const { scene, step } = context;
-    const source = sceneIssues.get(`${scene.id}#${step.id}`);
+    const source = sceneLineage.get(`${scene.id}#${step.id}`);
     const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
     if (source && !step.asOf && !options.asOf)
       return fail('missing_as_of', `尚未设定步骤 '${step.id}' 的演练时点。`);
@@ -984,10 +985,10 @@ export function createOfflineStorySession(
         const source = origin(context, step.targetRef);
         if (source) readOrigin.set(`${scene.id}#${step.id}`, source);
       }
-    } else if (step.operation === 'issue') {
-      const issued = issue(context, asOf, effects, source);
-      if ('kind' in issued) return issued;
-      result = issued;
+    } else if (isEvidenceCreation(step)) {
+      const evidence = createEvidence(step, context, asOf, effects, source);
+      if ('kind' in evidence) return evidence;
+      result = evidence;
     } else {
       const { values, applied } = writeResource(context, asOf, effects);
       effects.domainInputs = values;

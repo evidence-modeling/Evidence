@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   storyReadingLines,
   storyExecutionPlan,
-  issuanceFacts,
+  evidenceStories as selectEvidenceStories,
   resourcePrograms,
   selectStoryPlans,
   storyTarget,
@@ -46,13 +46,13 @@ export function useSourceStories(
     >,
   filter?: { flowId: string; revision: number; refs: ReadonlySet<string> },
 ) {
-  const { plans, issuance, lifecycles, root, error } = useMemo(() => {
+  const { plans, evidenceStories, lifecycles, root, error } = useMemo(() => {
     try {
       const plans = selectStoryPlans(state.document);
       const roots = selectStoryPlans(state.document, { rootsOnly: true });
       return {
         plans,
-        issuance: issuanceFacts(state.document),
+        evidenceStories: selectEvidenceStories(state.document),
         lifecycles: resourcePrograms(state.document),
         root: (
           roots.find(({ source }) => source.composition) ??
@@ -65,7 +65,7 @@ export function useSourceStories(
       if (!(cause instanceof Error)) throw cause;
       return {
         plans: [],
-        issuance: [],
+        evidenceStories: [],
         lifecycles: [],
         error: cause.message,
       };
@@ -315,7 +315,7 @@ export function useSourceStories(
   }
   return {
     plans,
-    issuance,
+    evidenceStories,
     lifecycles,
     byId,
     plan,

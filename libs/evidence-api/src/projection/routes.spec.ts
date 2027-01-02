@@ -15,9 +15,9 @@ const model = async (): Promise<DomainModelDocument> => {
 
 describe('buildDeliveryRoutes', () => {
   it.each([
-    ['precondition', 'before_emit', 409],
-    ['invariant', 'on_emit', 409],
-    ['eligibility', 'before_emit', 422],
+    ['precondition', 'before_write', 409],
+    ['invariant', 'on_write', 409],
+    ['eligibility', 'before_write', 422],
   ] as const)(
     'declares the rejection of a top-level %s on the RFP POST',
     async (kind, event, status) => {
@@ -70,7 +70,7 @@ describe('buildDeliveryRoutes', () => {
       expect.objectContaining({
         id: 'rule.payment-completed',
         trigger: {
-          event: 'on_emit',
+          event: 'on_write',
           subjectRef: paymentConfirm?.entityRef,
           requestRef: paymentRequest?.entityRef,
         },

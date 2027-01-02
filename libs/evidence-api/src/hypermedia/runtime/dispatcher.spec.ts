@@ -10,7 +10,7 @@ import {
   createCapabilityModel,
   createProcurementModel,
   createPaymentStory,
-  issueScene,
+  evidenceScene,
   createRehearsablePaymentModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -112,7 +112,7 @@ it.each([
 );
 
 it.each([403, 404] as const)(
-  'keeps fulfillment details and child writes inside their issuing partition (%i)',
+  'keeps fulfillment details and child writes inside their originating partition (%i)',
   (status) => {
     const document = createProcurementModel();
     const { routes, hypermedia, affordances } = fixtureProjection({
@@ -129,14 +129,14 @@ it.each([403, 404] as const)(
       ownershipRejectionStatus: status,
     });
     const [sign, request] = createPaymentStory().steps;
-    const issued = handle({
+    const created = handle({
       method: 'POST',
       path: routes.find((route) => route.purpose === 'sign')!.path,
       principal: { roleRef: sign!.actorRef, partition: 'one' },
       body: { quantity: 2 },
     });
-    expect(issued.status).toBe(201);
-    const path = issued.headers.Location!;
+    expect(created.status).toBe(201);
+    const path = created.headers.Location!;
     const read = (partition?: string) =>
       handle({
         method: 'GET',
@@ -687,7 +687,7 @@ it.each([false, true])(
     const document = createProcurementModel();
     const [sign, request, confirm] = createPaymentStory().steps;
     const payment = document.entities.find(
-      ({ id }) => id === request!.workObjectRef,
+      ({ id }) => id === request!.objectRef,
     );
     if (payment?.kind !== 'fulfillment_request')
       throw new Error('Missing request');
@@ -1094,7 +1094,7 @@ it('discovers breached-request remedies in both directions and keeps branch ledg
   const document = createProcurementModel();
   const [sign, request, confirm] = createPaymentStory().steps;
   const payment = document.entities.find(
-    ({ id }) => id === request!.workObjectRef,
+    ({ id }) => id === request!.objectRef,
   )!;
   const handoff = document.entities.find(
     ({ key }) => key === 'evidence.bank-slip',
@@ -1227,7 +1227,7 @@ it.each([
   (flowKind, explicitRule) => {
     const original = createRehearsablePaymentModel();
     const story = original.stories[0]!;
-    const scene = issueScene(story);
+    const scene = evidenceScene(story);
     const [sign, request, receipt] = scene.steps;
     const due = paymentInputs.expired_at as string;
     const afterDue = new Date(Date.parse(due) + 1).toISOString();
@@ -1414,7 +1414,7 @@ it.each([
     expect(records).toMatchObject([
       {
         parentRefs: ['unpaid-request'],
-        emittedAt: expiryTime,
+        createdAt: expiryTime,
         values: { created_at: expiryTime },
       },
     ]);
@@ -1429,9 +1429,7 @@ it('binds chained confirmations to their own predecessor, not another receipt of
   const document = createProcurementModel();
   document.rules = document.rules.filter(({ kind }) => kind !== 'completion');
   const [sign, request, confirm] = createPaymentStory().steps;
-  const first = document.entities.find(
-    ({ id }) => id === confirm!.workObjectRef,
-  )!;
+  const first = document.entities.find(({ id }) => id === confirm!.objectRef)!;
   document.entities.push({
     ...first,
     id: 'confirmation-review',
@@ -1460,7 +1458,7 @@ it('binds chained confirmations to their own predecessor, not another receipt of
   for (const id of ['one', 'two']) {
     expect(
       runtime.dispatch({
-        entityRef: sign!.workObjectRef,
+        entityRef: sign!.objectRef,
         actingRoleRef: sign!.actorRef,
         callerInputs: { quantity: 2 },
         parentInstanceIds: [],
@@ -1469,7 +1467,7 @@ it('binds chained confirmations to their own predecessor, not another receipt of
     ).toBe(true);
     expect(
       runtime.dispatch({
-        entityRef: request!.workObjectRef,
+        entityRef: request!.objectRef,
         actingRoleRef: request!.actorRef,
         callerInputs: paymentInputs,
         parentInstanceIds: [`contract-${id}`],

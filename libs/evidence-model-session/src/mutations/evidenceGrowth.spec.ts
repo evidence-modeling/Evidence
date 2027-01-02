@@ -11,7 +11,7 @@ import {
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -348,7 +348,7 @@ describe('evidence growth', () => {
       };
       rule.expression = `slips.exists(s, 'created_at' in s && s.created_at == s['created_at'] && s.created_at == {'created_at': s.created_at}.created_at)`;
       const story = createPaymentSource();
-      const step = issueScene(story).steps.at(-1)!;
+      const step = evidenceScene(story).steps.at(-1)!;
       step.objectRef = id;
       step.values = {};
       model.stories.push(story);

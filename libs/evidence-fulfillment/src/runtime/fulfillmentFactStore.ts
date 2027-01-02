@@ -19,7 +19,7 @@ export function createFulfillmentFactStore(
   const byEntity = new Map<string, string[]>();
   const children = new Map<string, string[]>();
   const openRequests = new Set<string>();
-  let emittedCount = 0;
+  let evidenceCount = 0;
   function index(fact: FactInstance) {
     const id = fact.instanceId;
     positions.set(id, positions.size);
@@ -33,7 +33,7 @@ export function createFulfillmentFactStore(
     }
     if (fact.requestState === 'open' && tracksDeadline(fact.entityRef))
       openRequests.add(id);
-    if (fact.emittedAt !== undefined) emittedCount++;
+    if (fact.createdAt !== undefined) evidenceCount++;
   }
   for (const fact of instances.values()) index(fact);
   const inFactOrder = (ids: Iterable<string>) =>
@@ -70,7 +70,7 @@ export function createFulfillmentFactStore(
         for (const child of children.get(id) ?? []) reached.add(child);
     }
   }
-  function alreadyEmitted(entityRef: string, owner: FactInstance) {
+  function alreadyCreated(entityRef: string, owner: FactInstance) {
     for (const id of descendantIds(owner.instanceId, owner.entityRef))
       if (instances.get(id)!.entityRef === entityRef) return true;
     return false;
@@ -117,14 +117,14 @@ export function createFulfillmentFactStore(
     },
     lineage,
     nearestOfType,
-    alreadyEmitted,
+    alreadyCreated,
     isAvailableId,
     add,
     replaceDomainFact: (fact: DomainFactInstance) =>
       instances.set(fact.instanceId, fact),
     closeRequest,
-    get emittedCount() {
-      return emittedCount;
+    get evidenceCount() {
+      return evidenceCount;
     },
     openRequestIds: () => [...openRequests],
     snapshot: () => new Map(instances),
@@ -154,7 +154,7 @@ export function seedFulfillmentDomainFact(
   const previous = refresh ? facts.get(instanceId) : undefined;
   if (
     previous
-      ? previous.emittedAt !== undefined ||
+      ? previous.createdAt !== undefined ||
         previous.entityRef !== entityRef ||
         previous.parentRefs.length !== parentRefs.length ||
         previous.parentRefs.some((id, index) => id !== parentRefs[index])
@@ -163,7 +163,7 @@ export function seedFulfillmentDomainFact(
     throw new Error(`Unavailable instance ID '${instanceId}'.`);
   for (const id of parentRefs) {
     const parent = facts.get(id);
-    if (!parent || parent.emittedAt !== undefined)
+    if (!parent || parent.createdAt !== undefined)
       throw new Error(`Missing domain parent '${id}'.`);
   }
   const ancestors = facts.lineage(parentRefs, true);
@@ -189,14 +189,14 @@ export function seedFulfillmentEvidenceFact(
   facts: Pick<FulfillmentFactStore, 'get' | 'isAvailableId' | 'add'>,
   seed: EvidenceFactSeed,
 ): EvidenceFactInstance {
-  const { entityRef, instanceId, values, parentRefs, emittedAt, requestState } =
+  const { entityRef, instanceId, values, parentRefs, createdAt, requestState } =
     seed;
   const entity = graph.getEntity(entityRef);
   if (entity?.category !== 'evidence')
     throw new Error(`Unknown evidence type '${entityRef}'.`);
   if (
     !facts.isAvailableId(instanceId) ||
-    !isTimestampText(emittedAt) ||
+    !isTimestampText(createdAt) ||
     Boolean(requestState) !== isFulfillmentRequest(entity)
   )
     throw new Error(`Invalid evidence snapshot '${instanceId}'.`);
@@ -204,8 +204,8 @@ export function seedFulfillmentEvidenceFact(
     const parent = facts.get(id);
     if (
       !parent ||
-      (parent.emittedAt !== undefined &&
-        Date.parse(parent.emittedAt) > Date.parse(emittedAt))
+      (parent.createdAt !== undefined &&
+        Date.parse(parent.createdAt) > Date.parse(createdAt))
     )
       throw new Error(`Missing or later evidence snapshot parent '${id}'.`);
   }

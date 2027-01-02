@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { readModelRoot } from '@evidence/model-io';
 import type { DomainModelDocument } from '@evidence/schema';
 
@@ -40,7 +40,7 @@ describe('buildDeliveryContract', () => {
     (count) => {
       const model = createAcceptanceModel();
       const primary = model.stories[0]!;
-      const signed = issueScene(primary).steps[0]!;
+      const signed = evidenceScene(primary).steps[0]!;
       model.stories.push(
         ...Array.from({ length: count }, (_, i) => [
           {

@@ -1,4 +1,4 @@
-import { type StoryStepAST } from '../story/programs/issuance.js';
+import { type StoryStepAST } from '../story/programs/evidence.js';
 import {
   type DomainModelDocument,
   type EntityAST,
@@ -12,7 +12,7 @@ import {
   stepFixture,
 } from '../../tests/support/storyProjectionFixtures.js';
 import { classifyBusinessVariations, createStoryIndex } from '../index.js';
-import { issueScene } from '../testing/modelFixture.js';
+import { evidenceScene } from '../testing/modelFixture.js';
 
 const {
   entityId: requestId,
@@ -26,7 +26,7 @@ function entry(overrides: Partial<StoryStepAST> = {}): StoryStepAST {
   return {
     id: 'request',
     sequence: 1,
-    workObjectRef: requestId,
+    objectRef: requestId,
     actorRef: actor,
     activity: '提交',
     basedOn: [],
@@ -50,11 +50,11 @@ function example(
       {
         id: 'main',
         title: '采购结算',
-        steps: steps.map(({ workObjectRef, ...step }) => ({
+        steps: steps.map(({ objectRef, ...step }) => ({
           ...step,
           kind: 'operation',
           operation: { action: 'create' },
-          objectRef: workObjectRef,
+          objectRef,
         })),
       },
     ],
@@ -173,7 +173,7 @@ it('keeps sample amount, clock, and party cast changes local while preserving si
     basis: 'simulated',
     recommendation: 'retain',
   });
-  delete issueScene(model.stories[1]!).steps[0]!.provenance;
+  delete evidenceScene(model.stories[1]!).steps[0]!.provenance;
   const unmarked = createStoryIndex(model);
   expect(
     classifyBusinessVariations({
@@ -266,7 +266,7 @@ it('does not match ambiguous repeated occurrences or equivalently titled unrelat
         entry({
           id: 'unrelated',
           sequence: 2,
-          workObjectRef: comparisonReceipt,
+          objectRef: comparisonReceipt,
         }),
       ],
     ),
@@ -288,7 +288,7 @@ function decision(
     bindings: {},
     resultType: 'bool',
     expression: 'true',
-    trigger: { event: 'on_emit', subjectRef, requestRef },
+    trigger: { event: 'on_write', subjectRef, requestRef },
   };
 }
 
@@ -315,7 +315,7 @@ it('separates explicit modeled guards and completion decisions without promoting
     bindings: {},
     resultType: 'bool',
     expression: 'true',
-    trigger: { event: 'before_emit', subjectRef: comparisonReceipt },
+    trigger: { event: 'before_write', subjectRef: comparisonReceipt },
   };
   const currencyGuards = [baselineReceipt, comparisonReceipt].map(
     (subjectRef, index): RuleAST => ({
@@ -328,7 +328,7 @@ it('separates explicit modeled guards and completion decisions without promoting
       bindings: { receipt: { ref: subjectRef } },
       resultType: 'bool',
       expression: 'receipt.currency == "CNY"',
-      trigger: { event: 'on_emit', subjectRef },
+      trigger: { event: 'on_write', subjectRef },
     }),
   );
   model.rules = [
@@ -337,9 +337,9 @@ it('separates explicit modeled guards and completion decisions without promoting
     ...currencyGuards,
     eligibility,
   ];
-  const steps = (workObjectRef: string) => [
+  const steps = (objectRef: string) => [
     entry(),
-    entry({ id: 'confirm', sequence: 2, workObjectRef, basedOn: ['request'] }),
+    entry({ id: 'confirm', sequence: 2, objectRef, basedOn: ['request'] }),
   ];
   const known = [
     expect.objectContaining({
@@ -419,7 +419,7 @@ it('targets each decision of a downstream shared confirmation and rejects an amb
   ];
   const shared = example('shared', [
     entry(),
-    entry({ id: 'delivery', sequence: 2, workObjectRef: additionalRequest }),
+    entry({ id: 'delivery', sequence: 2, objectRef: additionalRequest }),
   ]);
   shared.title = '共同申请';
   const path = (final: string, repeat = false): StoryStepAST[] => [
@@ -427,13 +427,13 @@ it('targets each decision of a downstream shared confirmation and rejects an amb
     entry({
       id: 'arrival',
       sequence: 4,
-      workObjectRef: arrival,
+      objectRef: arrival,
       basedOn: ['shared#request', 'shared#delivery'],
     }),
     entry({
       id: 'confirm',
       sequence: 5,
-      workObjectRef: final,
+      objectRef: final,
       basedOn: repeat ? ['arrival', 'second-payment'] : ['arrival'],
     }),
   ];
@@ -593,14 +593,14 @@ it('reuses explicit capability, context, and evidence roles without treating sim
   const findings = examples(
     model,
     [
-      entry({ id: 'agreement', workObjectRef: firstContract }),
-      entry({ id: 'receipt', sequence: 2, workObjectRef: baselineReceipt }),
+      entry({ id: 'agreement', objectRef: firstContract }),
+      entry({ id: 'receipt', sequence: 2, objectRef: baselineReceipt }),
     ],
-    [entry({ id: 'receipt', workObjectRef: comparisonReceipt })],
+    [entry({ id: 'receipt', objectRef: comparisonReceipt })],
     { provenance: 'simulation', prerequisites: [{ storyId: 'agreement' }] },
     [
       example('agreement', [
-        entry({ id: 'agreement', workObjectRef: secondContract }),
+        entry({ id: 'agreement', objectRef: secondContract }),
       ]),
     ],
   );
@@ -750,11 +750,11 @@ it.each([false, true])(
       entry({
         id: 'transport',
         actorRef: recipient,
-        workObjectRef: externalRequest,
+        objectRef: externalRequest,
       }),
     ]);
     const waiting = example('waiting', [
-      entry({ id: 'waiting', workObjectRef: internalRequest }),
+      entry({ id: 'waiting', objectRef: internalRequest }),
     ]);
     const delivery = example(
       'delivery',
@@ -762,7 +762,7 @@ it.each([false, true])(
         entry({
           id: 'delivered',
           actorRef: obligor,
-          workObjectRef: comparisonReceipt,
+          objectRef: comparisonReceipt,
           basedOn: consumerDecision
             ? ['transport#transport', 'waiting#waiting']
             : ['transport#transport'],

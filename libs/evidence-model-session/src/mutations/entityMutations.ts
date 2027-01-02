@@ -387,7 +387,7 @@ export const entityReferences = (
         removable: false,
       });
     for (const fixture of story.fixtures ?? []) {
-      if (fixture.workObjectRef === entityId)
+      if (fixture.objectRef === entityId)
         references.push({
           id: story.id,
           description: `story fixture '${story.id}#${fixture.id}'`,

@@ -12,7 +12,7 @@ const bind = (context: string, defs: Record<string, string>) =>
       `const ${name} = FindEvidence(FindContext(${JSON.stringify(context)}), ${JSON.stringify(title)})`,
   );
 const guard = (label: string, subject: string, predicate: string) =>
-  `Require(${JSON.stringify(label)}, {kind:"precondition", event:"before_emit", subject:${subject}}, ${predicate})`;
+  `Require(${JSON.stringify(label)}, {kind:"precondition", event:"before_write", subject:${subject}}, ${predicate})`;
 const join = (...lines: string[]) => lines.join('\n');
 const cutoff = inputs.deadlines.inclusive ? 'LessOrEqual' : 'LessThan';
 

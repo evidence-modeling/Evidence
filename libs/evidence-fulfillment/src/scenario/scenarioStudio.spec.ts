@@ -4,7 +4,7 @@ import {
   createCapabilityModel,
   createFinanceReplayFixture,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -14,7 +14,7 @@ import { evaluateScenario } from './scenarioStudio.js';
 it('evaluates inherited facts, late confirmation, and missing or inconsistent oracle inputs', () => {
   const model = createProcurementModel(),
     story = createPaymentSource();
-  const request = issueScene(story).steps[1]!;
+  const request = evidenceScene(story).steps[1]!;
   model.entities
     .find((e) => e.id === request.objectRef)!
     .attributes!.find((a) => a.name === 'expired_at')!.derivedByRuleRef =
@@ -45,14 +45,14 @@ it('evaluates inherited facts, late confirmation, and missing or inconsistent or
     forkedFrom: { storyId: story.id, stepId: 'request' },
     scenes: [
       {
-        ...issueScene(story),
+        ...evidenceScene(story),
         steps: [
           {
-            ...issueScene(story).steps[2],
+            ...evidenceScene(story).steps[2],
             asOf: late,
             basedOn: ['payment#request'],
             values: {
-              ...issueScene(story).steps[2].values,
+              ...evidenceScene(story).steps[2].values,
               confirmed_at: late,
             },
           },
@@ -66,12 +66,12 @@ it('evaluates inherited facts, late confirmation, and missing or inconsistent or
     )?.value,
   ).toBe(false);
   const first = {
-    ...issueScene(story).steps[0],
-    values: { ...issueScene(story).steps[0].values, total_minor_units: 999 },
+    ...evidenceScene(story).steps[0],
+    values: { ...evidenceScene(story).steps[0].values, total_minor_units: 999 },
   };
-  issueScene(story).steps[0] = first;
+  evidenceScene(story).steps[0] = first;
   expect(evaluateScenario(model, 'late')[0].gaps.join()).toContain('不一致');
-  issueScene(story).steps[0] = { ...first, values: {} };
+  evidenceScene(story).steps[0] = { ...first, values: {} };
   expect(evaluateScenario(model, 'late')[0].gaps.join()).toContain('采购数量');
   expect(evaluateScenario(model, 'absent')).toEqual([]);
 });
@@ -79,7 +79,7 @@ it('evaluates inherited facts, late confirmation, and missing or inconsistent or
 it('prepares the same exact integer and duration facts in Story previews and fulfillment', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const sign = issueScene(story).steps[0]!;
+  const sign = evidenceScene(story).steps[0]!;
   const contract = model.entities.find(({ id }) => id === sign.objectRef)!;
   contract.attributes!.push(
     {
@@ -111,7 +111,7 @@ it('prepares the same exact integer and duration facts in Story previews and ful
     target: { entityRef: sign.objectRef, attribute: 'adjusted_elapsed' },
   });
   sign.values = { quantity: Number.MAX_SAFE_INTEGER - 1, elapsed: '1ns' };
-  issueScene(story).steps = [sign];
+  evidenceScene(story).steps = [sign];
   model.stories = [story];
 
   const expected = {
@@ -156,19 +156,19 @@ it('passes modeled registration facts through basedOn, not arbitrary path parame
   total.expression = 'contract.quantity * product.unit_price_minor_units';
 
   const story = createPaymentSource();
-  const [sign] = issueScene(story).steps;
+  const [sign] = evidenceScene(story).steps;
   const authored: Story = {
     ...story,
     fixtures: [
       {
         id: 'register',
-        workObjectRef: product.id,
+        objectRef: product.id,
         values: { product_code: 'P-001', unit_price_minor_units: 125 },
       },
     ],
     scenes: [
       {
-        ...issueScene(story),
+        ...evidenceScene(story),
         steps: [{ ...sign, basedOn: ['payment#register'] }],
       },
     ],
@@ -184,7 +184,7 @@ it('passes modeled registration facts through basedOn, not arbitrary path parame
     forkedFrom: { storyId: story.id, stepId: sign.id },
     scenes: [
       {
-        ...issueScene(story),
+        ...evidenceScene(story),
         steps: [{ ...sign, id: 'branch-sign', basedOn: ['payment#register'] }],
       },
     ],
@@ -197,7 +197,7 @@ it('passes modeled registration facts through basedOn, not arbitrary path parame
     gaps: [],
   });
 
-  const authoredSign = issueScene(authored).steps[0]!;
+  const authoredSign = evidenceScene(authored).steps[0]!;
   authoredSign.pathParameters = {
     productId: { stepRef: 'register', jsonpath: '$.id' },
   };
@@ -259,7 +259,7 @@ it('replays full and partial-then-remainder branches on the same request without
   });
 
   const remedy = model.stories.find(({ id }) => id === 'remainder')!;
-  const supplement = issueScene(remedy).steps[1]!;
+  const supplement = evidenceScene(remedy).steps[1]!;
   supplement.pathParameters = {
     salesPaymentRequestId: { stepRef: 'bogus#request', jsonpath: '$.id' },
   };
@@ -320,7 +320,7 @@ it('replays full and partial-then-remainder branches on the same request without
   ]);
   expect(
     branch.filter(
-      ({ evidence }) => evidence?.location.entityRef === handoff.workObjectRef,
+      ({ evidence }) => evidence?.location.entityRef === handoff.objectRef,
     ),
   ).toMatchObject([
     {
@@ -334,7 +334,7 @@ it('replays full and partial-then-remainder branches on the same request without
 it('requires an explicit choice among three equally sized historical payment requests', () => {
   const { model, requestRef } = createFinanceReplayFixture('installments');
   const payment = model.stories.find(({ id }) => id === 'payment')!;
-  const scene = issueScene(payment);
+  const scene = evidenceScene(payment);
   model.relationships.find(
     ({ id }) => id === 'relation.request-references-contract',
   )!.sourceCardinality = { min: 0, max: 'many' };
@@ -349,7 +349,7 @@ it('requires an explicit choice among three equally sized historical payment req
     label: '检验原请款',
     description: '入账需要唯一请款依据',
     contextRef: payment.contextRef!,
-    trigger: { event: 'before_emit', subjectRef: confirmation.objectRef },
+    trigger: { event: 'before_write', subjectRef: confirmation.objectRef },
     bindings: { request: { ref: requestRef } },
     expression: 'request.requested_minor_units > 0',
     resultType: 'bool',
@@ -434,17 +434,17 @@ it('requires an explicit choice among three equally sized historical payment req
 it('reports a rejected draft fact as a rehearsal gap', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const sign = issueScene(story).steps[0]!;
+  const sign = evidenceScene(story).steps[0]!;
   const guard = {
     ...fixtureRuleOfKind(model.rules[0], 'completion'),
     id: 'rule.minimum',
     kind: 'eligibility' as const,
-    trigger: { event: 'before_emit' as const, subjectRef: sign.objectRef },
+    trigger: { event: 'before_write' as const, subjectRef: sign.objectRef },
     bindings: { contract: { ref: sign.objectRef } },
     expression: 'contract.quantity > 0',
   };
   model.rules.push(guard);
-  issueScene(story).steps = [
+  evidenceScene(story).steps = [
     {
       ...sign,
       values: { ...sign.values, quantity: 0 },
@@ -465,13 +465,13 @@ it('reports a rejected draft fact as a rehearsal gap', () => {
     observation: 'simulation',
     results: [{ result: { kind: 'rejection', status: 422 } }],
   });
-  issueScene(story).steps[0]!.expect!['$.status'] = 409;
+  evidenceScene(story).steps[0]!.expect!['$.status'] = 409;
   expect(evaluateScenario(model, story.id)[0]!.gaps).toEqual([
     expect.stringContaining('HTTP 422'),
     '$.status 与填写的预期值不一致。',
   ]);
   expect(rehearseStory(model, { storyId: story.id }).status).toBe('failed');
-  delete issueScene(story).steps[0]!.expect;
+  delete evidenceScene(story).steps[0]!.expect;
   expect(rehearseStory(model, { storyId: story.id })).toMatchObject({
     status: 'failed',
     gaps: [{ code: 'execution_failed', stepId: 'payment#sign' }],
@@ -481,9 +481,9 @@ it('reports a rejected draft fact as a rehearsal gap', () => {
 it('replays operation outputs through the declared capability', () => {
   const model = createCapabilityModel();
   const story = createPaymentSource();
-  const sign = issueScene(story).steps[0]!;
+  const sign = evidenceScene(story).steps[0]!;
   sign.values.assessment = 'price-a';
-  issueScene(story).steps = [sign];
+  evidenceScene(story).steps = [sign];
   model.stories = [story];
   expect(evaluateScenario(model, story.id)).toMatchObject([
     {

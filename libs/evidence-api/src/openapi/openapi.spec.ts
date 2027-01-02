@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { dereference } from '@scalar/openapi-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 import ts from 'typescript';
@@ -24,7 +24,7 @@ import { rejectionBodyOf } from './rejectionExample.js';
 
 const addSample = (
   model: ReturnType<typeof procurementEvolution>[number],
-  workObjectRef: string,
+  objectRef: string,
   id: string,
   values: Record<string, unknown>,
   narration?: string,
@@ -47,7 +47,7 @@ const addSample = (
             activity: '记录',
             kind: 'operation',
             operation: { action: 'create' },
-            objectRef: workObjectRef,
+            objectRef,
             narration,
             asOf: '2026-01-01T00:00:00Z',
             basedOn: [],
@@ -277,7 +277,7 @@ describe('OpenAPI consumer contract', () => {
 
   it('projects entity examples into request, response and component examples', async () => {
     const document = createAcceptanceModel();
-    const receipt = issueScene(document.stories[0]!).steps[2]!;
+    const receipt = evidenceScene(document.stories[0]!).steps[2]!;
     receipt.narration = 'A complete business moment.';
     const routeRef = `route.confirm.${receipt.objectRef}`;
 

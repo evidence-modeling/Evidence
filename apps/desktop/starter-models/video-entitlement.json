@@ -1053,7 +1053,7 @@
       "kind": "references",
       "sourceRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
       "targetRef": "cea0eaac-309c-5a8a-bb08-741493d8fffd",
-      "label": "对本次申请签发回执",
+      "label": "对本次申请出具回执",
       "sourceCardinality": {
         "min": 0,
         "max": 1
@@ -1077,7 +1077,7 @@
       "kind": "references",
       "sourceRef": "da71f9a0-1572-5ad1-8941-80b3e4507dff",
       "targetRef": "b30e9ad4-4c8d-552f-81b1-4924aeea7e32",
-      "label": "对本次申请签发回执",
+      "label": "对本次申请出具回执",
       "sourceCardinality": {
         "min": 0,
         "max": 1
@@ -1125,7 +1125,7 @@
       "kind": "references",
       "sourceRef": "2912e97a-8ae6-5d2c-8168-4ac05a6bf80e",
       "targetRef": "9b8bf291-50de-5cb9-8b5a-48fbf88e8a67",
-      "label": "对本次申请签发回执",
+      "label": "对本次申请出具回执",
       "sourceCardinality": {
         "min": 0,
         "max": 1
@@ -1455,7 +1455,7 @@
       "id": "rule.debit-authorized",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "cea0eaac-309c-5a8a-bb08-741493d8fffd"
       },
       "label": "扣款时授权已经开通且仍然有效",
@@ -1500,7 +1500,7 @@
       "id": "rule.fee-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
         "requestRef": "9e14a0e1-fc58-5680-839b-bee1cb5ef3f8"
       },
@@ -1586,7 +1586,7 @@
       "id": "rule.refund-eligible",
       "kind": "eligibility",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "ca06bf89-2c7a-54a2-8b26-61c81c5224a7"
       },
       "label": "冷静期内的退款申请金额须为正且不超过实付",
@@ -1661,7 +1661,7 @@
       "id": "rule.renewal-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "4794f9dd-05c3-5239-8538-65b586158f5f",
         "requestRef": "1b65ef0a-0844-5c72-be84-93d554094d30"
       },
@@ -1690,7 +1690,7 @@
       "id": "rule.renewal-period",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "1b65ef0a-0844-5c72-be84-93d554094d30"
       },
       "label": "从第二期起按同一协议已确认的续费期数顺序续订",

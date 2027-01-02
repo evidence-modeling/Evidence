@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import { deriveSourceBusinessQuestions } from './sourceBusinessQuestions';
@@ -67,7 +67,7 @@ it('keeps an unsigned trial as optional context, not a missing contract or discu
 it('Q02/Q06 binds source ownership and renewed questions to the exact step, rule and object', () => {
   const document = createRehearsablePaymentModel();
   const story = document.stories[0]!;
-  const [step, request] = issueScene(story).steps;
+  const [step, request] = evidenceScene(story).steps;
   const field = 'total_minor_units';
   const ruleId = 'rule.contract-total';
   step!.expect = { [field]: 100 };
@@ -171,7 +171,7 @@ it('Q02/Q06 binds source ownership and renewed questions to the exact step, rule
 it('EX12 keeps actual rehearsal inputs in preflight with their exact step and field, not in discussions', () => {
   const model = createRehearsablePaymentModel();
   const story = model.stories[0]!;
-  const step = issueScene(story).steps[1]!;
+  const step = evidenceScene(story).steps[1]!;
   const fieldName = 'requested_minor_units';
   const original = step.values[fieldName];
   const questions = deriveWorkbenchBusinessQuestions(createDomainGraph(model));

@@ -16,7 +16,7 @@
   "expression": "!offer.approved || (offer.verified_qualification_ref == inquiry.qualification_ref && inquiry.qualification_ref.startsWith(\"qualification-\") && inquiry.method == \"electrical-safety\")",
   "resultType": "bool",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "16b25794-b3ee-5899-ae02-08cf03290850"
   },
   "counterexamples": [

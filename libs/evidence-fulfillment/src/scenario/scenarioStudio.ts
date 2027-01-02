@@ -1,4 +1,5 @@
 import {
+  isEvidenceCreation,
   storyEvidenceEdges,
   storyEvidenceLocation,
   storyExecutionPlan,
@@ -41,7 +42,7 @@ export function evaluateScenario(
       ...options?.readPolicy?.(plan),
     },
     plan,
-    ({ scene, step }, { dispatch, status, response }, issue) => {
+    ({ scene, step }, { dispatch, status, response }, lineage) => {
       if (status === undefined) return;
       const ref = canonicalStepRef(scene.id, step.id);
       const observed: ScenarioEvaluation = {
@@ -52,9 +53,9 @@ export function evaluateScenario(
         gaps: [],
         nextAffordances: dispatch?.ok ? dispatch.affordances : [],
       };
-      if (dispatch && step.operation === 'issue') {
-        const location = issue
-          ? storyEvidenceLocation(issue.step)
+      if (dispatch && isEvidenceCreation(step)) {
+        const location = lineage
+          ? storyEvidenceLocation(lineage.step)
           : {
               storyId: scene.storyRef,
               stepId: step.id,
@@ -62,7 +63,7 @@ export function evaluateScenario(
             };
         observed.evidence = {
           location: { ...location, stepRef: ref },
-          dependencies: issue ? storyEvidenceEdges(issue.step) : [],
+          dependencies: lineage ? storyEvidenceEdges(lineage.step) : [],
           parentInstanceIds: dispatch.ok ? dispatch.instance.parentRefs : [],
           ...(dispatch.ok && { instanceId: dispatch.instance.instanceId }),
           ...(dispatch.ok &&

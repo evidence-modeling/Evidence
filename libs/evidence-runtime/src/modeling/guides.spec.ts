@@ -1,7 +1,7 @@
 import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
-  issuanceFacts,
+  evidenceStories,
   resourcePrograms,
   queryPrograms,
   authoredStories,
@@ -114,8 +114,8 @@ it('binds each exception to its own request and never infers a waiver from an or
 Reference("不再追偿确认",bill,{flowKind:"escalation",terminalRemedyKind:"no_further_remedy",breachRule:"账单到期",notes:"到期无额外责任"})`);
   expect(deriveBusinessQuestions(createDomainGraph(waived))).toEqual([]);
   const refund = `${intro}
-const refund = Request(contract,"退款请求",{issuer:b,debtor:s})
-Confirmation(refund,"退款回执",{issuer:s})`;
+const refund = Request(contract,"退款请求",{responsible:b,debtor:s})
+Confirmation(refund,"退款回执",{responsible:s})`;
   const compensated = prepareExample(`${refund}
 Reference(refund,bill,{flowKind:"breach_compensation",breachRule:"账单到期",notes:"逾期退款"})`);
   expect(deriveBusinessQuestions(createDomainGraph(compensated))).toMatchObject(
@@ -194,7 +194,7 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
       .map((edge) => edge.targetRef);
   };
   const reader = queryPrograms(document)[0]!.steps[0]!.actorRef;
-  const buyer = issuanceFacts(document)[0]!.steps[0]!.actorRef;
+  const buyer = evidenceStories(document)[0]!.steps[0]!.actorRef;
   expect(rolesOf('小林')).toEqual(expect.arrayContaining([reader, buyer]));
   const grant = resourcePrograms(document)[0]!.steps[0]!;
   expect([reader, buyer]).not.toContain(grant.actingRoleRef);
@@ -320,7 +320,7 @@ Change(FindEvidence(c,"开通回执"),{delivery:{request:FindEvidence(c,"开通�
   ).toEqual([]);
 });
 
-it('keeps explicit order queries in position when a later turn changes an issuance', () => {
+it('keeps explicit order queries in position when a later turn changes an evidence step', () => {
   const source = openPage('patterns/subscription').examples![0]!;
   const document = prepareExample(
     source.replace(
@@ -586,7 +586,7 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     passed: false,
     gaps: [
       expect.objectContaining({
-        code: 'execution_failed',
+        code: 'rule_rejected',
         message: expect.stringContaining(rule.label),
         ref: returned,
       }),
@@ -662,7 +662,7 @@ it.each([
   ['story.resource', 'diagnostics/semantics'],
   ['entity.roleRefs.notPartyRole', 'diagnostics/semantics'],
   ['attribute.capabilitySource.unlinked', 'diagnostics/semantics'],
-  ['evidence.issuer', 'diagnostics/evidence'],
+  ['evidence.responsible', 'diagnostics/evidence'],
   ['confirmation.intermediate', 'diagnostics/evidence'],
   ['channel.subject', 'diagnostics/evidence'],
   ['entity.channelEntry.subject', 'diagnostics/evidence'],

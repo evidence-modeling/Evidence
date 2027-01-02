@@ -5,7 +5,7 @@ import {
   createCatalogModel,
   createPaymentStory,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { Story, DomainModelDocument } from '@evidence/schema';
 import {
@@ -24,10 +24,10 @@ function deliveryModel(model: DomainModelDocument) {
   const catalog = createCatalogModel();
   model.entities.push(...catalog.entities);
   model.relationships.push(...catalog.relationships);
-  const receipt = model.entities.find((e) => e.id === confirm!.workObjectRef);
+  const receipt = model.entities.find((e) => e.id === confirm!.objectRef);
   if (receipt?.category !== 'evidence') throw Error('Missing receipt');
   receipt.delivery = {
-    requestRef: request!.workObjectRef,
+    requestRef: request!.objectRef,
     resourceRef: publisher,
     requestUse: 'order',
     resultUse: 'right',
@@ -43,7 +43,7 @@ function deliveryModel(model: DomainModelDocument) {
       contextRef: context,
       kind: 'invariant',
       trigger: { event: 'on_write', subjectRef: publisher },
-      bindings: { order: { ref: request!.workObjectRef } },
+      bindings: { order: { ref: request!.objectRef } },
       expression:
         "order.requested_minor_units == 200 && next.status == 'active'",
       resultType: 'bool',
@@ -55,7 +55,7 @@ function deliveryModel(model: DomainModelDocument) {
       description: '回执须与交付结果相符',
       contextRef: receipt.contextRef!,
       kind: 'invariant',
-      trigger: { event: 'on_emit', subjectRef: receipt.id },
+      trigger: { event: 'on_write', subjectRef: receipt.id },
       bindings: { right: { ref: publisher }, receipt: { ref: receipt.id } },
       expression: "right.status == 'active' && receipt.paid_minor_units == 200",
       resultType: 'bool',
@@ -76,7 +76,7 @@ it('consumes computed output only through a committed resource write and never c
       required: true,
       source: {
         kind: 'reference',
-        entityRef: sign!.workObjectRef,
+        entityRef: sign!.objectRef,
         attribute: 'assessment',
       },
     });
@@ -91,7 +91,7 @@ it('consumes computed output only through a committed resource write and never c
       }),
     },
   });
-  function issue(
+  function createEvidence(
     entityRef: string,
     actingRoleRef: string,
     callerInputs: Record<string, unknown>,
@@ -108,9 +108,9 @@ it('consumes computed output only through a committed resource write and never c
     return result.instance;
   }
   function order() {
-    const contract = issue(sign!.workObjectRef, sign!.actorRef, {}, []);
-    const order = issue(
-      request!.workObjectRef,
+    const contract = createEvidence(sign!.objectRef, sign!.actorRef, {}, []);
+    const order = createEvidence(
+      request!.objectRef,
       request!.actorRef,
       request!.values,
       [contract.instanceId],
@@ -119,6 +119,8 @@ it('consumes computed output only through a committed resource write and never c
   }
   const a = order(),
     b = order();
+  expect(aggregate.hasWriteRules(publisher, 'on_write')).toBe(true);
+  expect(aggregate.hasWriteRules(confirm!.objectRef, 'on_write')).toBe(false);
   const create = {
     operation: 'create' as const,
     entityRef: publisher,
@@ -146,7 +148,7 @@ it('consumes computed output only through a committed resource write and never c
     values: { id: 'seed', status: 'active', assessment: 'pricing-7' },
   });
   const confirmFor = (id: string, order = a.order): DispatchCommand => ({
-    entityRef: confirm!.workObjectRef,
+    entityRef: confirm!.objectRef,
     actingRoleRef: confirm!.actorRef,
     asOf: end,
     callerInputs: { paid_minor_units: 200 },
@@ -198,7 +200,7 @@ it('consumes computed output only through a committed resource write and never c
     ),
   ).toMatchObject({ status: 409, failedRuleRef: 'receipt-ok' });
   expect(runtime.get(a.order.instanceId)?.requestState).toBe('open');
-  expect(runtime.instances(confirm!.workObjectRef)).toEqual([]);
+  expect(runtime.instances(confirm!.objectRef)).toEqual([]);
   expect(runtime.dispatch(receipt, aggregate)).toMatchObject({
     ok: true,
     transitionedRequests: [
@@ -207,7 +209,7 @@ it('consumes computed output only through a committed resource write and never c
   });
   expect(runtime.get(b.order.instanceId)?.requestState).toBe('open');
   const draft = runtime.exportStoryDraft('核对已完成交付');
-  const { steps } = issueScene(draft);
+  const { steps } = evidenceScene(draft);
   const last = steps.at(-1)!;
   expect(last.basedOn).toEqual([steps[1]!.id]);
   expect(last.uses).toEqual({
@@ -222,13 +224,13 @@ it('consumes computed output only through a committed resource write and never c
 it('replays repeated scenes against the exact current output and keeps rejected writes unbound', () => {
   const model = deliveryModel(createRehearsablePaymentModel());
   const payment = model.stories[0]!;
-  const receipt = issueScene(payment).steps.pop()!;
+  const receipt = evidenceScene(payment).steps.pop()!;
   model.stories.push({
     type: 'story',
     id: 'finish',
     title: '确认',
     contextRef: payment.contextRef,
-    inputs: { order: request!.workObjectRef, right: publisher },
+    inputs: { order: request!.objectRef, right: publisher },
     scenes: [
       {
         id: 'main',
@@ -267,7 +269,7 @@ it('replays repeated scenes against the exact current output and keeps rejected 
     title: '开通',
     contextRef: context,
     rootEntityRef: publisher,
-    inputs: { order: request!.workObjectRef, contract: sign!.workObjectRef },
+    inputs: { order: request!.objectRef, contract: sign!.objectRef },
     scenes: [{ id: 'main', title: '开通', steps: [activate, renew] }],
   });
   const scenes = ['a', 'b'].map((id): Story['scenes'][number] => ({
@@ -302,6 +304,12 @@ it('replays repeated scenes against the exact current output and keeps rejected 
   const run = () => rehearseStory(model, { storyId: 'deliver' });
   const success = run();
   expect(success.gaps).toEqual([]);
+  expect(
+    rehearseStory(model, { storyId: 'deliver', omit: ['grant-a#activate'] }),
+  ).toMatchObject({
+    gaps: [{ code: 'unsupported_what_if' }],
+    results: [],
+  });
   expect(success.results.at(-1)).toMatchObject({
     sceneId: 'complete',
     result: { type: receipt.objectRef },

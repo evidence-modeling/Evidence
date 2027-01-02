@@ -11,7 +11,7 @@ import { loadFixtureModel } from '../support/fixtures.js';
 import {
   createPaymentSource,
   createPaymentStory,
-  issueScene,
+  evidenceScene,
 } from '../../src/testing/modelFixture.js';
 import { generateSchemaArtifacts } from '../../src/model/schemaArtifacts.js';
 
@@ -34,8 +34,8 @@ const validateCompiled = validatorFor('compiled-model');
 const validateCompiledStory = (candidate: unknown) =>
   validateCompiled({ model, ...collections, stories: [candidate] });
 const story = createPaymentSource();
-const oldIssue = createPaymentStory();
-const step = issueScene(story).steps[0]!;
+const lineageProjection = createPaymentStory();
+const step = evidenceScene(story).steps[0]!;
 const withStep = (override: object) => ({
   ...story,
   scenes: [{ ...story.scenes[0], steps: [{ ...step, ...override }] }],
@@ -53,7 +53,7 @@ describe('published compiled FM JSON Schemas', () => {
     expect(validateCompiled({ model, ...collections, stories: xiqiao })).toBe(
       true,
     );
-    expect(validateCompiledStory(oldIssue)).toBe(false);
+    expect(validateCompiledStory(lineageProjection)).toBe(false);
   });
 
   it('requires authored stories even on empty documents and rejects mixed snapshots', () => {
@@ -63,7 +63,7 @@ describe('published compiled FM JSON Schemas', () => {
     expect(validateCompiled({ model, ...collections })).toBe(true);
     for (const extra of [
       { stories: undefined },
-      { stories: [oldIssue] },
+      { stories: [lineageProjection] },
       { stories: [{ ...story, type: 'business_story' }] },
       { stories: [{ ...story, type: 'domain_story' }] },
       { stories: [{ ...story, type: 'fulfillment_story' }] },

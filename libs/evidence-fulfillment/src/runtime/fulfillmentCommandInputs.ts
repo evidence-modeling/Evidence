@@ -24,7 +24,7 @@ export function assembleFulfillmentCommand(
   >,
   facts: Pick<
     FulfillmentFactStore,
-    'get' | 'has' | 'lineage' | 'emittedCount' | 'isAvailableId'
+    'get' | 'has' | 'lineage' | 'evidenceCount' | 'isAvailableId'
   >,
   ports: Pick<RuntimePorts, 'idGenerator'>,
   command: DispatchCommand,
@@ -41,12 +41,12 @@ export function assembleFulfillmentCommand(
   if (graph.isAutomaticExpiryRecord(entityRef))
     return failFixed(
       'role.forbidden',
-      'Automatic expiry records are emitted by the business clock.',
+      'Automatic expiry records are created by the business clock.',
     );
   let routeId = command.routeId;
   const entityRoutes = routesByEntity.get(entityRef) ?? [];
   if (routeId !== undefined && routesById.get(routeId)?.entityRef !== entityRef)
-    return failFixed('input.invalid', 'Operation does not emit this entity.');
+    return failFixed('input.invalid', 'Operation does not create this entity.');
   const parentTypes = new Set(
     parentInstanceIds.map((id) => facts.get(id)?.entityRef),
   );
@@ -72,7 +72,7 @@ export function assembleFulfillmentCommand(
   }
   const route = routeId === undefined ? undefined : routesById.get(routeId);
   if (!allowed(entity, actingRoleRef, routeId))
-    return failFixed('role.forbidden', `Role cannot emit ${entity.label}.`);
+    return failFixed('role.forbidden', `Role cannot create ${entity.label}.`);
   const basis =
     route?.channelBasisRef === undefined
       ? []
@@ -132,7 +132,7 @@ export function assembleFulfillmentCommand(
   const ancestors = facts.lineage(parents, true);
   const id =
     command.injectedInstanceId ??
-    ports.idGenerator(entity.key, facts.emittedCount + 1);
+    ports.idGenerator(entity.key, facts.evidenceCount + 1);
   if (!facts.isAvailableId(id))
     return failFixed('state.conflict', `Unavailable instance ID '${id}'.`);
   const values: Record<string, unknown> = {};

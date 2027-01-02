@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance';
 import { buildDelivery, buildDeliveryRoutes } from '@evidence/api';
 import { authoredStories } from '@evidence/model-core';
-import { issuanceFacts } from '@evidence/model-core';
+import { evidenceStories } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { runNativeSensors } from './nativeSensors.js';
@@ -272,7 +272,7 @@ function onboarding() {
     sequence: number,
     id: string,
     actorRef: string,
-    workObjectRef: string,
+    objectRef: string,
     date: number,
     basedOn: string[],
     deadline?: number,
@@ -283,7 +283,7 @@ function onboarding() {
     kind: 'operation' as const,
     operation: { action: 'create' as const },
     actorRef: ref(actorRef),
-    objectRef: ref(workObjectRef),
+    objectRef: ref(objectRef),
     asOf: day(date),
     basedOn,
     values: deadline === undefined ? {} : { expired_at: day(deadline) },
@@ -305,7 +305,7 @@ function onboarding() {
                 id: 'main',
                 title: '销售报价',
                 steps: [
-                  step(1, 'issued', 'salesperson', 'software-quote', 1, [], 4),
+                  step(1, 'quoted', 'salesperson', 'software-quote', 1, [], 4),
                 ],
               },
             ],
@@ -317,14 +317,14 @@ function onboarding() {
             title: '签约、支付首款与开通',
             kind: 'primary',
             contextRef: ref('subscription'),
-            prerequisites: [{ storyId: 'quote', stepId: 'issued' }],
+            prerequisites: [{ storyId: 'quote', stepId: 'quoted' }],
             scenes: [
               {
                 id: 'main',
                 title: '签约、支付首款与开通',
                 steps: [
                   step(1, 'signed', 'buyer', 'subscription-agreement', 2, [
-                    'quote#issued',
+                    'quote#quoted',
                   ]),
                   step(
                     2,
@@ -406,8 +406,8 @@ function onboarding() {
 
 it('compiles quote, subscription and late-activation refund stories from basedOn alone', async () => {
   const document = onboarding();
-  const issuancePrograms = issuanceFacts(document);
-  for (const { steps } of issuancePrograms) {
+  const storiesWithEvidence = evidenceStories(document);
+  for (const { steps } of storiesWithEvidence) {
     expect(
       steps.every(({ pathParameters }) => pathParameters === undefined),
     ).toBe(true);
@@ -440,8 +440,8 @@ it('compiles quote, subscription and late-activation refund stories from basedOn
   const delivery = buildDelivery(document, undefined, () => false);
   const { schemas } = delivery.openapi.components;
   const exercised = new Set(
-    issuancePrograms.flatMap(({ steps }) =>
-      steps.map(({ workObjectRef }) => workObjectRef),
+    storiesWithEvidence.flatMap(({ steps }) =>
+      steps.map(({ objectRef }) => objectRef),
     ),
   );
   for (const { id, key } of document.entities) {
@@ -464,7 +464,7 @@ it('compiles quote, subscription and late-activation refund stories from basedOn
     projection.storyReadiness.filter(({ fullyReady }) => !fullyReady),
   ).toEqual([]);
   for (const [flowId, producerRef, consumerRef, parameter] of [
-    ['onboarding', 'quote#issued', 'onboarding#signed', 'softwareQuoteId'],
+    ['onboarding', 'quote#quoted', 'onboarding#signed', 'softwareQuoteId'],
     ['onboarding', 'onboarding#signed', 'onboarding#review', 'contractId'],
     [
       'onboarding',

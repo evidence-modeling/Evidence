@@ -1,4 +1,4 @@
-import { type IssuanceProgram } from '../story/programs/issuance.js';
+import { type EvidenceStory } from '../story/programs/evidence.js';
 import {
   createEmptyDomainModel,
   isEvidenceEntity,
@@ -13,7 +13,7 @@ import {
   type StoryContent,
 } from '@evidence/schema';
 import { upsertStoryComposition } from '../story/storyComposition.js';
-import { mapPathRefs } from '../story/issueFacts.js';
+import { mapPathRefs } from '../story/operationFacts.js';
 
 type WithoutType<T> = T extends { type: string } ? Omit<T, 'type'> : never;
 
@@ -351,7 +351,7 @@ export function createProcurementModel(): DomainModelDocument {
       id: 'rule.payment-completed',
       kind: 'completion',
       trigger: {
-        event: 'on_emit',
+        event: 'on_write',
         subjectRef: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
         requestRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
       },
@@ -402,7 +402,7 @@ export function createProcurementModel(): DomainModelDocument {
   };
 }
 
-export function createPaymentStory(): IssuanceProgram {
+export function createPaymentStory(): EvidenceStory {
   const asOf = '2026-01-01T00:00:00Z';
   return {
     id: 'payment',
@@ -416,7 +416,7 @@ export function createPaymentStory(): IssuanceProgram {
         actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
         targetActorRef: '49cf3b57-b5d5-5982-a5a6-dda759fc3da4',
         activity: '签署',
-        workObjectRef: 'bec92c11-2455-5e8f-a8c0-07e6e3759259',
+        objectRef: 'bec92c11-2455-5e8f-a8c0-07e6e3759259',
         asOf,
         basedOn: [],
         values: { quantity: 2 },
@@ -427,7 +427,7 @@ export function createPaymentStory(): IssuanceProgram {
         actorRef: '49cf3b57-b5d5-5982-a5a6-dda759fc3da4',
         targetActorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
         activity: '发起',
-        workObjectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
+        objectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
         asOf,
         basedOn: ['sign'],
         values: {
@@ -441,7 +441,7 @@ export function createPaymentStory(): IssuanceProgram {
         actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
         targetActorRef: '49cf3b57-b5d5-5982-a5a6-dda759fc3da4',
         activity: '确认',
-        workObjectRef: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
+        objectRef: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
         asOf: '2026-01-01T00:30:00Z',
         basedOn: ['request'],
         values: { paid_minor_units: 200 },
@@ -450,12 +450,12 @@ export function createPaymentStory(): IssuanceProgram {
   };
 }
 
-export function fixtureIssuance({
+export function fixtureEvidenceStory({
   primaryContextRef,
   inputs,
   steps,
   ...header
-}: IssuanceProgram): Story {
+}: EvidenceStory): Story {
   const bindings = new Map(
     inputs?.map(({ id, sourceId }) => [id, sourceId ?? id]),
   );
@@ -477,7 +477,7 @@ export function fixtureIssuance({
         title: header.title,
         steps: steps.map(
           ({
-            workObjectRef,
+            objectRef,
             basedOn,
             pathParameters,
             sourcePosition: _position,
@@ -486,7 +486,7 @@ export function fixtureIssuance({
             ...step,
             kind: 'operation',
             operation: { action: 'create' },
-            objectRef: workObjectRef,
+            objectRef,
             basedOn: basedOn.map(ref),
             ...(pathParameters && {
               pathParameters: mapPathRefs(pathParameters, ref),
@@ -499,10 +499,10 @@ export function fixtureIssuance({
 }
 
 export function createPaymentSource(): Story {
-  return fixtureIssuance(createPaymentStory());
+  return fixtureEvidenceStory(createPaymentStory());
 }
 
-type IssueSample = Extract<
+type EvidenceSample = Extract<
   OperationStep,
   { operation: { action: 'create' } }
 > & {
@@ -510,9 +510,9 @@ type IssueSample = Extract<
   basedOn: string[];
 };
 
-export function issueScene(story: Story) {
+export function evidenceScene(story: Story) {
   const scene = story.scenes[0];
-  const isSample = (step: StoryContent): step is IssueSample =>
+  const isSample = (step: StoryContent): step is EvidenceSample =>
     step.kind === 'operation' &&
     step.operation.action === 'create' &&
     'values' in step &&
@@ -521,9 +521,9 @@ export function issueScene(story: Story) {
     step.basedOn !== undefined;
   if (story.scenes.length !== 1 || !scene || !scene.steps.every(isSample))
     throw new Error(
-      `Expected one issuance scene with explicit samples in ${story.id}`,
+      `Expected one evidence creation scene with explicit samples in ${story.id}`,
     );
-  return scene as { id: string; title: string; steps: IssueSample[] };
+  return scene as { id: string; title: string; steps: EvidenceSample[] };
 }
 
 export function createRehearsablePaymentModel(): DomainModelDocument {
@@ -544,7 +544,7 @@ export function createRehearsablePaymentModel(): DomainModelDocument {
     [requested!, 'request-17'],
   ] as const) {
     model.entities
-      .find(({ id }) => id === step.workObjectRef)!
+      .find(({ id }) => id === step.objectRef)!
       .attributes!.push({
         name: 'id',
         label: '凭证编号',
@@ -554,7 +554,7 @@ export function createRehearsablePaymentModel(): DomainModelDocument {
       });
     step.values.id = id;
   }
-  model.stories = [fixtureIssuance(story)];
+  model.stories = [fixtureEvidenceStory(story)];
   return model;
 }
 
@@ -589,11 +589,9 @@ export function createFinanceReplayFixture(
   const callerContext = '2da449be-a588-5bae-a003-e992e75c00de';
   const financeRule = 'rule.recognized-payment';
   const evidence = model.entities.filter(isEvidenceEntity);
-  const financeEntity = evidence.find(
-    ({ id }) => id === request.workObjectRef,
-  )!;
+  const financeEntity = evidence.find(({ id }) => id === request.objectRef)!;
   const forwardEntity = evidence.find(
-    ({ id }) => id === confirmation.workObjectRef,
+    ({ id }) => id === confirmation.objectRef,
   )!;
   model.entities.push(
     {
@@ -642,7 +640,7 @@ export function createFinanceReplayFixture(
       id: 'relation.finance-handoff-order',
       kind: 'references',
       sourceRef: financeRef,
-      targetRef: sign.workObjectRef,
+      targetRef: sign.objectRef,
       label: '财务交接引用业务订单',
       sourceCardinality: { min: 1, max: 1 },
       targetCardinality: { min: 1, max: 1 },
@@ -670,7 +668,7 @@ export function createFinanceReplayFixture(
       resultType: 'int',
       bindings: {
         receipts: {
-          ref: confirmation.workObjectRef,
+          ref: confirmation.objectRef,
           ...(mode === 'installments' && { cardinality: 'many' }),
         },
       },
@@ -686,11 +684,11 @@ export function createFinanceReplayFixture(
     id: 'handoff',
     sequence: 1,
     activity: '交接',
-    workObjectRef: financeRef,
+    objectRef: financeRef,
     asOf: '2026-01-01T00:50:00Z',
     values: { expired_at: '2026-01-01T03:00:00Z' },
   };
-  const issues: IssuanceProgram[] = [payment];
+  const stories: EvidenceStory[] = [payment];
   if (mode === 'installments') {
     const completion = model.rules.find(
       ({ id }) => id === 'rule.payment-completed',
@@ -698,7 +696,7 @@ export function createFinanceReplayFixture(
     completion.expression =
       'confirmations.filter(c, c.confirmed_at >= request.started_at && c.confirmed_at <= request.expired_at).map(c, c.paid_minor_units).sum() == request.requested_minor_units';
     payment.steps.push({ ...handoff, sequence: 4, basedOn: [confirmation.id] });
-    const branch: IssuanceProgram = {
+    const branch: EvidenceStory = {
       ...payment,
       id: 'remainder',
       title: '部分回款和余款补收',
@@ -723,15 +721,15 @@ export function createFinanceReplayFixture(
         { ...handoff, sequence: 3, basedOn: ['remainder'] },
       ],
     };
-    model.stories = [payment, branch].map(fixtureIssuance);
+    model.stories = [payment, branch].map(fixtureEvidenceStory);
     return {
       model,
       payment,
       handoff,
       financeRef,
       financeRule,
-      confirmationRef: confirmation.workObjectRef,
-      requestRef: request.workObjectRef,
+      confirmationRef: confirmation.objectRef,
+      requestRef: request.objectRef,
     };
   }
   confirmation.values.paid_minor_units = 40;
@@ -746,7 +744,7 @@ export function createFinanceReplayFixture(
     ['left', 'confirm'],
     ['right', mode === 'independent' ? 'second' : 'confirm'],
   ] as const) {
-    issues.push({
+    stories.push({
       ...payment,
       id,
       title: id,
@@ -757,7 +755,7 @@ export function createFinanceReplayFixture(
           id: 'forward',
           sequence: 1,
           activity: '转交',
-          workObjectRef: forwardRef,
+          objectRef: forwardRef,
           basedOn: [`payment#${fact}`],
           values: {},
         },
@@ -765,7 +763,7 @@ export function createFinanceReplayFixture(
     });
   }
   handoff.basedOn = ['left#forward', 'right#forward'];
-  issues.push(
+  stories.push(
     {
       ...payment,
       id: 'finance',
@@ -777,7 +775,7 @@ export function createFinanceReplayFixture(
           ...confirmation,
           id: 'return',
           sequence: 2,
-          workObjectRef: forwardRef,
+          objectRef: forwardRef,
           asOf: handoff.asOf,
           basedOn: ['handoff'],
           values: {},
@@ -793,14 +791,14 @@ export function createFinanceReplayFixture(
         {
           ...handoff,
           id: 'finance-slot',
-          workObjectRef: slotRef,
+          objectRef: slotRef,
           basedOn: [],
           values: {},
         },
       ],
     },
   );
-  model.stories = issues.map(fixtureIssuance);
+  model.stories = stories.map(fixtureEvidenceStory);
   upsertStoryComposition(model, {
     id: 'accounting',
     title: '核算全程',
@@ -822,8 +820,8 @@ export function createFinanceReplayFixture(
     handoff,
     financeRef,
     financeRule,
-    confirmationRef: confirmation.workObjectRef,
-    requestRef: request.workObjectRef,
+    confirmationRef: confirmation.objectRef,
+    requestRef: request.objectRef,
   };
 }
 

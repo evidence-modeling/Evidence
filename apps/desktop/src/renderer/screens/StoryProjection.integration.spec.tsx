@@ -4,7 +4,7 @@ import {
   composedStory,
   createDesktopStoryFixture,
 } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { previewDelivery } from '@evidence/runtime';
 import {
   createReadyChainStoryFixture,
@@ -82,7 +82,7 @@ it('executes the chosen root instead of another presentation of the same operati
 
 it('distinguishes HTTP coverage from compilation and keeps the selected source across lenses', async () => {
   const doc = createReadyChainStoryFixture();
-  delete issueScene(doc.stories[0]!).steps[1]!.values.expired_at;
+  delete evidenceScene(doc.stories[0]!).steps[1]!.values.expired_at;
   const api = readyProject(doc);
   vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
     async (input) => ({

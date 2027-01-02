@@ -26,7 +26,7 @@ export async function copyPaymentGuardModel(model: string) {
     label: 'Minimum order quantity',
     description: 'Quantity must be greater than zero',
     contextRef: request.contextRef,
-    trigger: { event: 'before_emit', subjectRef: request.entityRef },
+    trigger: { event: 'before_write', subjectRef: request.entityRef },
     bindings: { request: { ref: request.entityRef } },
     expression: 'request.quantity > 0',
     resultType: 'bool',

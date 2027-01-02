@@ -1,6 +1,6 @@
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -14,7 +14,7 @@ it.each(['precondition', 'eligibility', 'invariant'] as const)(
     const model = createProcurementModel();
     const story = createPaymentSource();
     model.stories.push(story);
-    const [, request] = issueScene(story).steps;
+    const [, request] = evidenceScene(story).steps;
     const id = 'rule.example-guard';
     model.rules.push({
       ...fixtureRuleOfKind(model.rules[0], 'completion'),
@@ -24,7 +24,7 @@ it.each(['precondition', 'eligibility', 'invariant'] as const)(
       expression: 'false',
       trigger: {
         subjectRef: request!.objectRef,
-        event: kind === 'invariant' ? 'on_emit' : 'before_emit',
+        event: kind === 'invariant' ? 'on_write' : 'before_write',
       },
     });
     expect(runNativeNegativeCoverage(model)).toMatchObject([

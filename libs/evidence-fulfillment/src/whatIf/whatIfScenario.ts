@@ -281,7 +281,7 @@ export function createWhatIfScenario(
     readAuthoredSources()?.steps.get(step.ref) ?? {
       ...step,
       id: step.stepId,
-      workObjectRef: step.entityId,
+      objectRef: step.entityId,
       basedOn: [...step.basedOn],
     };
   const seedFixtures = (
@@ -294,7 +294,7 @@ export function createWhatIfScenario(
           readAuthoredSources()?.fixtures.get(fixture.ref) ?? {
             ...fixture,
             id: fixture.fixtureId,
-            workObjectRef: fixture.entityId,
+            objectRef: fixture.entityId,
             dependsOn: [...fixture.dependsOn],
           },
       );
@@ -459,7 +459,7 @@ export function createWhatIfScenario(
     const session = scene
       ? scene.fork(branch?.through.ref)
       : forkGraph!(branch?.history);
-    const { runtime, instances: emitted } = session;
+    const { runtime, instances } = session;
     const ref = stepRef(current);
     const attempts: (DispatchResult & {
       entityRef: string;
@@ -506,11 +506,11 @@ export function createWhatIfScenario(
           continue;
         const entity = graph.getEntity(item.id);
         if (entity?.category !== 'evidence') continue;
-        const issuedAt = confirmedAt ?? asOf;
-        runtime.advanceClock(issuedAt);
+        const createdAt = confirmedAt ?? asOf;
+        runtime.advanceClock(createdAt);
         const outcome = runtime.dispatch({
           entityRef: entity.id,
-          asOf: issuedAt,
+          asOf: createdAt,
           actingRoleRef: entity.responsibleRoleRef ?? current.actorRef,
           parentInstanceIds: [result.instance.instanceId, ...downstreamRefs],
           ...exampleInputs(graph, entity.id, overrides ?? {}),
@@ -523,10 +523,10 @@ export function createWhatIfScenario(
         if (outcome.ok) downstreamRefs.push(outcome.instance.instanceId);
       }
     }
-    const instanceId = emitted.get(ref)!;
+    const instanceId = instances.get(ref)!;
     runtime.advanceClock(asOf);
     const valuesOf = (step: FlowStepTrace) =>
-      runtime.get(emitted.get(step.ref) ?? step.ref)!.values;
+      runtime.get(instances.get(step.ref) ?? step.ref)!.values;
     const inputsOfRule = (rule: RuleAST) =>
       runtime.ruleInputs(instanceId, rule, asOf);
     const bindingsOf = (rule: RuleAST) => inputsOfRule(rule).bindings;

@@ -438,7 +438,7 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
   expect(session.getDocument()).toBe(before);
   const step = changed.scenes[0]!.steps[0]!;
   if (step.kind !== 'operation')
-    throw new Error('Expected the issue operation');
+    throw new Error('Expected an evidence creation step');
   step.activity = '核对采购协议';
   const { document: after } = session.dispatch({
     operator: 'upsert_stories',
@@ -453,7 +453,7 @@ it('tracks an authored-only scene edit and keeps each overridden call local when
   const original = authoredStories(before).find((s) => s.id === story.id)!;
   const sign = original.scenes[0]!.steps[0]!;
   if (sign.kind !== 'operation')
-    throw new Error('Expected the issue operation');
+    throw new Error('Expected an evidence creation step');
   sign.activity = '签约复核';
   const external = prepareCommittedTransaction(
     before,

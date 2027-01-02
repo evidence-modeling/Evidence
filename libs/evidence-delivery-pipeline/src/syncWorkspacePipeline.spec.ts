@@ -10,7 +10,7 @@ import {
   createCatalogModel,
   createProcurementModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
@@ -174,7 +174,7 @@ it('preserves the prior OpenAPI and acceptance together when a branch has a stru
     await rm(workspace.workflows, { recursive: true });
     const draft = structuredClone(document);
     const request = draft.entities.find(
-      ({ id }) => id === issueScene(story).steps[1]!.objectRef,
+      ({ id }) => id === evidenceScene(story).steps[1]!.objectRef,
     )!;
     const broken = 'eae2308c-2701-4eba-9123-45cdc2f80fbe';
     draft.entities.push({

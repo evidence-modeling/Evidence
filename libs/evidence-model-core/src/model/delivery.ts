@@ -31,8 +31,8 @@ export function deliveryIssue(
   const cause = result.uses?.get(delivery.requestUse);
   if (cause?.type !== request.type || cause.id !== request.id)
     return `The delivered resource must use this exact request as '${delivery.requestUse}'.`;
-  if (request.operation !== 'issue')
-    return 'Bind the delivery request to its earlier issuance.';
+  if (request.operation !== 'create')
+    return 'Bind the delivery request to its earlier creation.';
   let last: number | undefined;
   for (const { asOf } of [request, result, confirmation]) {
     if (!asOf) continue;

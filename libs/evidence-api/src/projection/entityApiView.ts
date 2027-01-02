@@ -326,7 +326,7 @@ export function resolveEntityApiView({
       ? writeRoute.rules.flatMap<IoTransitionLine>(
           ({ id, kind, trigger, expression }) =>
             (kind === 'completion' || kind === 'breach') &&
-            trigger?.event === 'on_emit' &&
+            trigger?.event === 'on_write' &&
             trigger.subjectRef === writeRoute.entityRef &&
             trigger.requestRef !== undefined &&
             requestRefs.includes(trigger.requestRef)

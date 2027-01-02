@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
   createDomainGraph,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
   type StoryExecutionPlan,
   type DomainGraph,
@@ -179,7 +179,7 @@ function repairPriceReplays(
   plan: StoryExecutionPlan,
   graph: DomainGraph,
 ): boolean {
-  const story = planIssueLineage(plan);
+  const story = planEvidenceLineage(plan);
   let baseline;
   try {
     baseline = evaluateScenario(draft, plan.storyId);
@@ -187,7 +187,7 @@ function repairPriceReplays(
     return false;
   }
   const bills = story.steps.flatMap((step, position) => {
-    const entity = graph.getEntity(step.workObjectRef);
+    const entity = graph.getEntity(step.objectRef);
     if (!isFulfillmentRequest(entity)) return [];
     const result = baseline.find(
       ({ status, ref }) => status === 201 && ref === step.ref,
@@ -208,7 +208,7 @@ function repairPriceReplays(
   for (const [position, step] of story.steps.entries()) {
     if (position > lastBill.position) break;
     for (const { name, label, valueType } of graph.attributesOf(
-      step.workObjectRef,
+      step.objectRef,
     )) {
       if (
         valueType !== 'money' ||

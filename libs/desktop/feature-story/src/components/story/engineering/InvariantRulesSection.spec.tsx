@@ -30,7 +30,7 @@ const setup = () => {
     id,
     kind: 'invariant',
     trigger: {
-      event: 'on_emit',
+      event: 'on_write',
       subjectRef: '35f8cb1d-50ea-5a11-a3d0-20b967bfd12a',
     },
     label: '采购数量',

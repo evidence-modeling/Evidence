@@ -3,7 +3,7 @@
   "id": "rule.royalty-evidence-backed",
   "kind": "eligibility",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "a83ba6bc-3131-57dd-af71-9413845ad3dd"
   },
   "label": "收入分成结算须引用结算周期内的订阅到账与预付款凭证",

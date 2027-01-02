@@ -263,7 +263,7 @@ describe('createRelationshipMutator', () => {
           {
             name: 'created_at',
             label: '开立时间',
-            meaning: '证明签发的时间',
+            meaning: '出具证明的时间',
             timeRole: 'occurrence',
             valueType: 'timestamp',
             required: true,

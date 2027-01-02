@@ -96,7 +96,10 @@ export function replayBusiness(
           instanceId: row.instanceId,
           template: row.storyId,
           sourceStepId: row.stepId,
-          operation: 'workObjectRef' in step ? 'issue' : step.operation,
+          operation: 'operation' in step ? step.operation : ('create' as const),
+          ...('entityRef' in step
+            ? { entityRef: step.entityRef }
+            : { evidenceRef: row.entityRef }),
           scope: 'scope' in step ? step.scope : undefined,
           actor: row.actorRef,
           at: step.asOf,

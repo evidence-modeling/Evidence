@@ -55,10 +55,10 @@ export function createFulfillmentCommandProcessor(
     | 'get'
     | 'has'
     | 'lineage'
-    | 'emittedCount'
+    | 'evidenceCount'
     | 'isAvailableId'
     | 'nearestOfType'
-    | 'alreadyEmitted'
+    | 'alreadyCreated'
     | 'add'
   >,
   transitions: Pick<
@@ -157,7 +157,7 @@ export function createFulfillmentCommandProcessor(
       entityKey: entity.key,
       contextRef: entity.contextRef,
       actingRoleRef,
-      emittedAt: asOf,
+      createdAt: asOf,
       ...(routeId !== undefined && { creationRouteId: routeId }),
       parentRefs: parents,
       basedOn: command.basedOn ? [...command.basedOn] : [],
@@ -194,7 +194,7 @@ export function createFulfillmentCommandProcessor(
       );
     };
     for (const rule of triggered.filter(
-      (r) => r.trigger!.event === 'before_emit',
+      (r) => r.trigger!.event === 'before_write',
     )) {
       const rejection = check(rule);
       if (rejection) return rejection;
@@ -203,7 +203,7 @@ export function createFulfillmentCommandProcessor(
     if (issue)
       return failFixed('derivation.failed', issue.error!, issue.ruleRef);
     for (const rule of triggered.filter(
-      (r) => r.kind === 'invariant' && r.trigger!.event === 'on_emit',
+      (r) => r.kind === 'invariant' && r.trigger!.event === 'on_write',
     )) {
       const rejection = check(rule);
       if (rejection) return rejection;
@@ -213,7 +213,7 @@ export function createFulfillmentCommandProcessor(
         owner,
         triggered.filter(
           (r) =>
-            r.trigger!.event === 'on_emit' &&
+            r.trigger!.event === 'on_write' &&
             r.trigger!.requestRef === owner.entityRef,
         ),
         asOf,

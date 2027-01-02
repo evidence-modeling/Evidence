@@ -43,7 +43,7 @@ function resultOf(
     descendants.add(step.ref);
     if (
       step.route.purpose === 'confirm' &&
-      step.workObjectRef === entityRef &&
+      step.objectRef === entityRef &&
       [200, 201, 202].includes(step.expectedStatus)
     )
       return step;
@@ -152,14 +152,13 @@ export function compileOperationUses(
       active.add(entityRef);
       const route = bound.bindings.get(row.ref);
       if (!route) continue;
-      const operation = 'workObjectRef' in step ? 'issue' : step.operation;
       const contextual =
         plan.composite || storyId !== plan.storyId || sceneId !== storyId;
       const target = row.targetRef ?? row.parentRef;
       const entitlementTypeRef = bound.entitlementTypes.get(row.ref);
       const expectedStatus = expectedStoryRejectionStatus(step);
       const deniedActorRefs =
-        row.issue?.deniedActorRefs ?? step.deniedActorRefs;
+        row.lineage?.deniedActorRefs ?? step.deniedActorRefs;
       const use: OperationUse = {
         origin: 'explicit',
         storyId,
@@ -171,7 +170,7 @@ export function compileOperationUses(
           ? { system: 'domain', operation: step.operation }
           : {
               system: 'fulfillment',
-              operation: 'workObjectRef' in step ? 'issue' : step.operation,
+              operation: 'objectRef' in step ? 'create' : step.operation,
             }),
         scope:
           'scope' in step
@@ -193,7 +192,7 @@ export function compileOperationUses(
       };
       add(route, use);
       if (!grantsAccess(use)) continue;
-      if (operation === 'issue')
+      if (use.system === 'fulfillment' && use.operation === 'create')
         uses.set(row.ref, { use, inputs: row.bindings });
       if (
         !expectedStatus &&
@@ -202,10 +201,12 @@ export function compileOperationUses(
       )
         for (const result of bound.results.get(route.id) ?? [])
           requireRead(result, use, 'async-result', use.targetRef);
-      if (route.domainWrite?.requiresIfMatch) {
+      if (use.system === 'domain' && route.domainWrite?.requiresIfMatch) {
         forest ??= aggregateTree(model);
         const resource =
-          operation === 'create' ? forest.get(entityRef)?.parentRef : entityRef;
+          use.operation === 'create'
+            ? forest.get(entityRef)?.parentRef
+            : entityRef;
         const node = resource && forest.get(resource);
         const grant =
           node && resolveParticipantAccess(node.entity, 'read', actorRef);
@@ -262,7 +263,7 @@ export function compileOperationUses(
           for (const ancestor of fixture.dependsOn) parents.add(ancestor);
           for (const { stepRef } of Object.values(fixture.pathParameters ?? {}))
             parents.add(stepRef);
-          const detail = byId.get(`route.read.${fixture.workObjectRef}`);
+          const detail = byId.get(`route.read.${fixture.objectRef}`);
           if (
             detail?.access?.some(
               (grant) =>
@@ -286,7 +287,7 @@ export function compileOperationUses(
         const parent = facts.get(ref);
         if (!parent || (parent.actorRef === actorRef && !route.breachBranch))
           continue;
-        const detail = byId.get(`route.read.${parent.workObjectRef}`);
+        const detail = byId.get(`route.read.${parent.objectRef}`);
         if (!detail || !detail.allowedPartyRoleRefs.includes(actorRef))
           continue;
         if (

@@ -897,7 +897,8 @@ export function validateEvolutionWrite(
         const target = next.graph.getEntity(step.objectRef);
         return (
           !target ||
-          tryResolveOperationSemantics(target, step.operation) !== 'issue'
+          target.category === 'participant' ||
+          tryResolveOperationSemantics(target, step.operation) !== 'create'
         );
       });
     }) ||

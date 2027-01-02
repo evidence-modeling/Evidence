@@ -22,7 +22,7 @@ export function deliveryExecutionIssue(
   if (
     !result ||
     result.entityRef !== resourceRef ||
-    result.emittedAt !== undefined
+    result.createdAt !== undefined
   )
     return `Missing delivered resource '${resultUse}'.`;
   const address = [result.instanceId];
@@ -52,9 +52,9 @@ export function deliveryExecutionIssue(
     const stored = facts.get(id)!;
     const fact: DeliveryFact = { id, type: stored.entityRef };
     observed.set(id, fact);
-    if (stored.emittedAt && stored.basedOn) {
-      fact.operation = 'issue';
-      fact.asOf = stored.emittedAt;
+    if (stored.createdAt && stored.basedOn) {
+      fact.operation = 'create';
+      fact.asOf = stored.createdAt;
       fact.basedOn = stored.basedOn.map(occurrence);
       if (stored.uses)
         fact.uses = new Map(
@@ -74,12 +74,12 @@ export function deliveryExecutionIssue(
     if (
       !stored ||
       stored.entityRef !== selection.entityRef ||
-      (stored.emittedAt &&
-        Date.parse(stored.emittedAt) > Date.parse(write.asOf))
+      (stored.createdAt &&
+        Date.parse(stored.createdAt) > Date.parse(write.asOf))
     )
       return `Unavailable or later delivery input '${name}'.`;
     const data =
-      stored.emittedAt === undefined
+      stored.createdAt === undefined
         ? { ...stored.values, id }
         : { ...stored.values, requestState: stored.requestState };
     if (
@@ -112,11 +112,10 @@ export function deliveryExecutionIssue(
     const rule = graph.getRule(ref);
     if (
       rule?.kind !== 'invariant' ||
-      !(rule.trigger.event === 'on_write'
-        ? rule.trigger.subjectRef === resourceRef &&
-          write.invariantRefs.includes(ref)
-        : rule.trigger.event === 'on_emit' &&
-          rule.trigger.subjectRef === command.entityRef)
+      rule.trigger.event !== 'on_write' ||
+      (rule.trigger.subjectRef !== command.entityRef &&
+        (rule.trigger.subjectRef !== resourceRef ||
+          !write.invariantRefs.includes(ref)))
     )
       return `Missing delivery invariant '${ref}'.`;
   }

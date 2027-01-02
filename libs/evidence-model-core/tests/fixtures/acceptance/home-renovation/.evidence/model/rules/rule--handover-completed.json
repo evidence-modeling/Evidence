@@ -3,7 +3,7 @@
   "id": "rule.handover-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "4828368e-aefb-5f80-b41b-510dcdc31e99",
     "requestRef": "6a56e701-e7a4-51a4-98f3-97fdf31b3a39"
   },

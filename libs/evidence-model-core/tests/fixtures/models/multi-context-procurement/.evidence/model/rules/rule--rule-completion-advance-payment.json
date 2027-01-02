@@ -3,7 +3,7 @@
   "id": "rule-completion-advance-payment",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "2494b2a8-bbed-5cff-805e-016471be8400",
     "requestRef": "b851034d-a82f-5901-b364-25158d819df6"
   },

@@ -66,7 +66,7 @@ function precedingVisits(steps: readonly ResolvedStoryStep[]) {
     while (pending.length) {
       const { step, expanded } = pending.pop()!;
       if (cache.has(step)) continue;
-      if (step.workObjectRef === object) cache.set(step, step);
+      if (step.objectRef === object) cache.set(step, step);
       else if (expanded) cache.set(step, latest(parentsOf(step)));
       else {
         pending.push({ step, expanded: true });
@@ -81,7 +81,7 @@ function precedingVisits(steps: readonly ResolvedStoryStep[]) {
     current: ResolvedStoryStep,
   ) => {
     if (ordered) {
-      const causal = causalPredecessor(current, earlier[0]!.workObjectRef);
+      const causal = causalPredecessor(current, earlier[0]!.objectRef);
       if (causal) return causal;
       let low = 0;
       let high = earlier.length;
@@ -178,14 +178,14 @@ export function collectFlowParticipants(
   };
   const visits = new Map<string, ResolvedStoryStep[]>();
   for (const step of steps) {
-    const list = visits.get(step.workObjectRef) ?? [];
+    const list = visits.get(step.objectRef) ?? [];
     list.push(step);
-    visits.set(step.workObjectRef, list);
+    visits.set(step.objectRef, list);
   }
   const contextRefs = new Set<string>();
   for (const fixture of fixtures)
     contextRefs.add(
-      'workObjectRef' in fixture ? fixture.workObjectRef : fixture.entityId,
+      'objectRef' in fixture ? fixture.objectRef : fixture.entityId,
     );
   for (const ref of visits.keys()) {
     for (const rel of graph.outgoing(ref))
@@ -258,7 +258,7 @@ export function collectFlowParticipants(
   }
   const supportParticipants = (
     support: StepSupportingContext,
-    workObjectRef: string,
+    objectRef: string,
     context?: string,
   ) => {
     const nodes = new Set<string>();
@@ -292,7 +292,7 @@ export function collectFlowParticipants(
     const played = new Set(support.playedEvidenceRoles.map(({ id }) => id));
     addEdges(
       graph
-        .outgoing(workObjectRef)
+        .outgoing(objectRef)
         .flatMap(({ kind, targetRef, id }) =>
           kind === 'plays_role' && played.has(targetRef) ? [id] : [],
         ),
@@ -311,7 +311,7 @@ export function collectFlowParticipants(
     ReturnType<typeof collectStepSupportingContext>
   >();
   for (const step of steps) {
-    const object = graph.getEntity(step.workObjectRef);
+    const object = graph.getEntity(step.objectRef);
     const context = contractOf(object);
     const contract = context && graph.rootContractOf(context)?.id;
     const actorNodeId = visibleNode(step.actorRef, context);
@@ -327,11 +327,11 @@ export function collectFlowParticipants(
         parties.flatMap((party) => visibleNode(party.id, context) ?? []),
       ),
     ];
-    let support = supportByObject.get(step.workObjectRef);
+    let support = supportByObject.get(step.objectRef);
     if (!support)
       supportByObject.set(
-        step.workObjectRef,
-        (support = collectStepSupportingContext(graph, step.workObjectRef)),
+        step.objectRef,
+        (support = collectStepSupportingContext(graph, step.objectRef)),
       );
     const bridge = bridges.get(step.sequence);
     const socketIds = new Set([
@@ -353,7 +353,7 @@ export function collectFlowParticipants(
         const edge = visibleEdges.get(rel.id);
         if (!edge) continue;
         if (
-          peer === step.workObjectRef ||
+          peer === step.objectRef ||
           peer === contract ||
           ((id === step.actorRef || id === recipientId) &&
             partyIds.has(peer) &&
@@ -378,7 +378,7 @@ export function collectFlowParticipants(
       linkEdgeIds: [...linkEdgeIds],
       partyLinkEdgeIds: [...partyLinkEdgeIds],
       roleifyEdgeIds: [...(bridge?.edgeIds ?? [])],
-      ...supportParticipants(support, step.workObjectRef, context),
+      ...supportParticipants(support, step.objectRef, context),
     });
   }
   return { actorNodeIds, stepParticipants, contextNodeIds, contextLinkEdgeIds };

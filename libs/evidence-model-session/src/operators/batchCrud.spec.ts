@@ -9,7 +9,7 @@ import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   applyStoryCatalog,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   parseModelSourceFiles,
   serializeDomainModel,
   storyCompositions,
@@ -18,7 +18,7 @@ import {
   createCatalogModel,
   createPaymentSource,
   createProcurementModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '../session/createModelSession.js';
 import { resolveEntityInDraft } from '../mutations/resolveRef.js';
@@ -209,7 +209,7 @@ describe('batch model commands', () => {
       operator: 'upsert_stories',
       input: { storySources: { upsert: [narrated] } },
     });
-    expect(issuanceFacts(updated)[0]!.steps[0]!.expect).toEqual(sign.expect);
+    expect(evidenceStories(updated)[0]!.steps[0]!.expect).toEqual(sign.expect);
     const replacement = { '$.quantity': 2 };
     const [changed] = authoredStories(updated);
     const step = changed.scenes[0]!.steps[0]!;
@@ -348,7 +348,7 @@ describe('batch model commands', () => {
     'replays an explicit attribute notes clear in a %s without losing other metadata',
     (mode) => {
       const model = createProcurementModel();
-      const ref = issueScene(createPaymentSource()).steps[0]!.objectRef;
+      const ref = evidenceScene(createPaymentSource()).steps[0]!.objectRef;
       const quantity = model.entities
         .find(({ id }) => id === ref)!
         .attributes!.find(({ name }) => name === 'quantity')!;

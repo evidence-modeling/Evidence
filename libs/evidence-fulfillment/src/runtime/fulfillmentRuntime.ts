@@ -102,7 +102,7 @@ export function prepareFulfillmentRuntime(
       dispatch(command, source) {
         const asOf = command.asOf ?? clock();
         const result = run(command, asOf, source);
-        history.push({ command: structuredClone(command), asOf, result });
+        history.push({ command: structuredClone(command), result });
         return structuredClone(result);
       },
       advanceClock(asOf) {
@@ -129,7 +129,7 @@ export function prepareFulfillmentRuntime(
       exportStoryDraft: (title) =>
         storyDraft(
           graph,
-          facts.list().filter((fact) => fact.emittedAt === undefined),
+          facts.list().filter((fact) => fact.createdAt === undefined),
           history,
           title,
         ),

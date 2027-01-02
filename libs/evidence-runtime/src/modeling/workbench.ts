@@ -623,11 +623,11 @@ export async function openModelingWorkbench(
             flowId,
             stepRef: row.ref,
             title:
-              'workObjectRef' in row.step
-                ? (current.document.entities.find(
+              'operation' in row.step
+                ? row.step.activity
+                : (current.document.entities.find(
                     ({ id }) => id === row.entityRef,
-                  )?.label ?? row.step.activity)
-                : row.step.activity,
+                  )?.label ?? row.step.activity),
           },
         });
       }

@@ -161,6 +161,10 @@ export function resolveStep(
     throw new Error(
       `${step.id}: target '${objectRef}' does not belong to this operation group`,
     );
+  if (!resource && method === 'create') {
+    delete fields.actorSlot;
+    if ('parentRef' in fields) delete fields.parentRef;
+  }
   return {
     ...fields,
     operation: method,

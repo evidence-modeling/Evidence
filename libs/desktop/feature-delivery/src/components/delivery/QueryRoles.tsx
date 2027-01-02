@@ -90,7 +90,7 @@ export function QueryRoles({
     if (disabled || model !== session.getDocument()) return;
     try {
       const source = authoredStories(model).find(
-        (s) => s.id === (query.issuanceRef ?? query.id),
+        (s) => s.id === (query.evidenceStoryRef ?? query.id),
       );
       if (!source) throw Error('请在原故事中调整查阅权限。');
       const updated = withReader(source, ids, actor, allow);

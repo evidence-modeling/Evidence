@@ -4,7 +4,7 @@ import { readModelRoot } from '@evidence/model-io';
 import { fileURLToPath } from 'node:url';
 import { checkNativeApiSensor } from './nativeApiSensor.js';
 import { runNativeSensors } from './nativeSensors.js';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { finalizeSensorReport } from '@evidence/model-core';
 
 import { createAcceptanceModel } from '@evidence/api/testing';
@@ -153,8 +153,9 @@ describe('API sensor', () => {
       },
     });
     const currentDocument = structuredClone(baseDocument);
-    issueScene(currentDocument.stories[0]!).steps[2]!.values['total_amount'] =
-      42;
+    evidenceScene(currentDocument.stories[0]!).steps[2]!.values[
+      'total_amount'
+    ] = 42;
     currentDocument.rules = currentDocument.rules.filter(
       (rule) => rule.id !== 'rule.total-amount',
     );

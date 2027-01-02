@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import {
   createFinanceReplayFixture,
-  issueScene,
+  evidenceScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import { buildRouteAddresses } from '../delivery/routeAddressing.js';
@@ -44,8 +44,8 @@ describe('What-If evaluation on declared stories', () => {
   ])('shares the baseline path binding for %s', (jsonpath, valid) => {
     const { model, requestRef } = createFinanceReplayFixture('installments');
     const payment = model.stories.find(({ id }) => id === 'payment')!;
-    const sign = issueScene(payment).steps[0]!;
-    const request = issueScene(payment).steps[1]!;
+    const sign = evidenceScene(payment).steps[0]!;
+    const request = evidenceScene(payment).steps[1]!;
     const contract = model.entities.find(({ id }) => id === sign.objectRef)!;
     contract.attributes!.push({
       name: 'other_contract_id',
@@ -100,11 +100,11 @@ describe('What-If evaluation on declared stories', () => {
       createFinanceReplayFixture('installments');
     const payment = model.stories.find(({ id }) => id === 'payment')!;
     const product = model.entities.find(({ key }) => key === 'thing.product')!;
-    const sign = issueScene(payment).steps[0]!;
+    const sign = evidenceScene(payment).steps[0]!;
     payment.fixtures = [
       {
         id: 'register',
-        workObjectRef: product.id,
+        objectRef: product.id,
         values: { product_code: 'SKU-1' },
       },
     ];
@@ -135,12 +135,12 @@ describe('What-If evaluation on declared stories', () => {
       label: '逾期付款交接',
     });
     const story = model.stories.find(({ id }) => id === 'remainder')!;
-    const partial = issueScene(story).steps[0]!;
-    const handoff = issueScene(story).steps[2]!;
+    const partial = evidenceScene(story).steps[0]!;
+    const handoff = evidenceScene(story).steps[2]!;
     handoff.basedOn = [partial.id];
     handoff.asOf = '2026-01-01T02:00:00Z';
     handoff.sequence = 2;
-    issueScene(story).steps = [partial, handoff];
+    evidenceScene(story).steps = [partial, handoff];
 
     const graph = createDomainGraph(model);
     const route = buildRouteAddresses(model, graph).find(
@@ -343,7 +343,9 @@ describe('What-If evaluation on declared stories', () => {
       expression: 'asOf > request.expired_at && request.requested_total > 0.0',
       resultType: 'bool',
     });
-    const flow = resolveStoryTraces(model)[0]!;
+    const flow = resolveStoryTraces(model).find(
+      ({ flowId }) => flowId === 'payment',
+    )!;
     const current = flow.steps.find(({ entityId }) => entityId === request.id)!;
     const graph = createDomainGraph(model);
     const [trigger] = buildDeterministicWhatIfTriggers(graph, flow, current);

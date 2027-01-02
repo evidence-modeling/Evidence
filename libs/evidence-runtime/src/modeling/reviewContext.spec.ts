@@ -17,7 +17,7 @@ import {
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  issueScene,
+  evidenceScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import {
@@ -61,7 +61,7 @@ afterEach(async () => {
 function reviewFixture() {
   const document = createRehearsablePaymentModel();
   const [story] = document.stories;
-  const [sign, request] = issueScene(story!).steps;
+  const [sign, request] = evidenceScene(story!).steps;
   const target = { storyId: story!.id, stepId: sign!.id };
   const item: Assumption = {
     type: 'assumption',
@@ -589,7 +589,7 @@ it('denies a write from a discussion even when the workbench grant permits ordin
 
 it('Q04 binds a remedy to an existing breach rule without granting authority to rewrite the rule', () => {
   const before = createRehearsablePaymentModel();
-  const requestId = issueScene(before.stories[0]!).steps[1]!.objectRef;
+  const requestId = evidenceScene(before.stories[0]!).steps[1]!.objectRef;
   const definition =
     createDomainGraph(before).fulfillmentDefinition(requestId)!;
   const completion = definition.completionRules[0];
@@ -625,7 +625,7 @@ it.each(['read', 'reject', 'approve', 'outside', 'outside_rule'] as const)(
   'EX09/10 %s: only an approved exception revision changes the saved request',
   async (decision) => {
     const document = createRehearsablePaymentModel();
-    const request = issueScene(document.stories[0]!).steps[1]!.objectRef;
+    const request = evidenceScene(document.stories[0]!).steps[1]!.objectRef;
     const id = `dead_end_request:${request}`;
     if (decision === 'outside_rule') {
       const completion = document.rules.find(
@@ -769,9 +769,11 @@ Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"
       { passed: true },
     );
     const [flow] = resolveStoryTraces(after.document);
-    const issued = flow.steps.find(({ entityId }) => entityId === request)!;
-    const [late] = buildDeterministicWhatIfTriggers(graph, flow, issued);
-    const simulation = evaluateWhatIfTrigger(graph, flow, issued, late);
+    const requestStep = flow.steps.find(
+      ({ entityId }) => entityId === request,
+    )!;
+    const [late] = buildDeterministicWhatIfTriggers(graph, flow, requestStep);
+    const simulation = evaluateWhatIfTrigger(graph, flow, requestStep, late);
     expect(simulation.breached).toBe(true);
     expect(simulation.ruleOutcomes).toContainEqual(
       expect.objectContaining({
@@ -863,9 +865,9 @@ it('limits the selected comparison to sample changes without suggesting abstract
   variant.id = 'variant';
   variant.title = '三件货品的付款演练';
   variant.provenance = 'simulation';
-  issueScene(variant).steps[0]!.values.quantity = 3;
-  issueScene(variant).steps[1]!.values.requested_minor_units = 300;
-  issueScene(variant).steps[2]!.values.paid_minor_units = 300;
+  evidenceScene(variant).steps[0]!.values.quantity = 3;
+  evidenceScene(variant).steps[1]!.values.requested_minor_units = 300;
+  evidenceScene(variant).steps[2]!.values.paid_minor_units = 300;
   document.stories.push(variant);
 
   const { context, evolution } = resolveReviewContext(
@@ -920,17 +922,17 @@ it('limits the selected comparison to sample changes without suggesting abstract
 function repeatedComposition() {
   const document = createRehearsablePaymentModel();
   const [story] = document.stories;
-  const [sign, request] = issueScene(story!).steps;
+  const [sign, request] = evidenceScene(story!).steps;
   const provider = {
     ...story!,
     id: 'provider',
     title: '采购签署模板',
-    scenes: [{ ...issueScene(story!), steps: [sign!] }],
+    scenes: [{ ...evidenceScene(story!), steps: [sign!] }],
   };
-  issueScene(story!).steps = issueScene(story!)
+  evidenceScene(story!).steps = evidenceScene(story!)
     .steps.slice(1)
     .map((step, index) => ({ ...step, sequence: index + 1 }));
-  issueScene(story!).steps[0]!.basedOn = ['left#sign'];
+  evidenceScene(story!).steps[0]!.basedOn = ['left#sign'];
   story!.prerequisites = [
     { storyId: provider.id, alias: 'left' },
     { storyId: provider.id, alias: 'right' },
@@ -1258,8 +1260,8 @@ it('grounds the selected payment comparison in both receipts, not unrelated samp
     tags: ['variation:payment'],
     scenes: [
       {
-        ...issueScene(story),
-        steps: issueScene(story).steps.map((step) =>
+        ...evidenceScene(story),
+        steps: evidenceScene(story).steps.map((step) =>
           step.id === 'confirm'
             ? {
                 ...step,
@@ -1335,7 +1337,7 @@ it('grounds the selected payment comparison in both receipts, not unrelated samp
 
 it('shows only the receipt connected to each selected request occurrence', () => {
   const { document, story, request, sign } = reviewFixture();
-  const receipt = issueScene(story).steps[2]!;
+  const receipt = evidenceScene(story).steps[2]!;
   const receiptEntity = document.entities.find(
     ({ id }) => id === receipt.objectRef,
   )!;
@@ -1375,7 +1377,7 @@ it('shows only the receipt connected to each selected request occurrence', () =>
     tags: ['variation:payment'],
     scenes: [
       {
-        ...issueScene(story),
+        ...evidenceScene(story),
         steps: [
           sign,
           request,
@@ -1528,7 +1530,7 @@ it.each(['base', 'variant'] as const)(
   'does not register a variation while its %s cannot replay',
   async (unplayable) => {
     const { document, story } = reviewFixture();
-    if (unplayable === 'base') delete issueScene(story).steps[2]!.asOf;
+    if (unplayable === 'base') delete evidenceScene(story).steps[2]!.asOf;
     const { workbench, editor, events } = await openReview(
       reviewSubmission().prompt,
       false,
@@ -1610,7 +1612,7 @@ it('applies a versioned batch to the named sample and commentary only, with one 
   const initial = editor.snapshot();
   expect(queryPrograms(initial.document)).toEqual([]);
   const [story] = initial.document.stories;
-  const [sign] = issueScene(story!).steps;
+  const [sign] = evidenceScene(story!).steps;
   const time = '2025-12-31T23:59:00Z';
   const narration = '确认协议后，卖方向买方提出付款申请。';
   const action: ModelingWorkbenchAction = {
@@ -2000,7 +2002,7 @@ it('creates a pending challenge only for the exact selected field using saved pr
   const claim = '核对采购数量';
   const source = baseline.document.entities.find(
     ({ id }) =>
-      id === issueScene(baseline.document.stories[0]!).steps[0]!.objectRef,
+      id === evidenceScene(baseline.document.stories[0]!).steps[0]!.objectRef,
   )!;
   const action: ModelingWorkbenchAction = {
     kind: 'prompt',

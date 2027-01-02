@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { FlowScenarioTrace, IssuanceProgram } from '@evidence/model-core';
+import type { FlowScenarioTrace, EvidenceStory } from '@evidence/model-core';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
@@ -11,7 +11,7 @@ type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
 function committedStory(
   receipt: Commit,
   snapshot: EditorSnapshot,
-  issuance: readonly IssuanceProgram[],
+  evidenceStories: readonly EvidenceStory[],
   flows: readonly FlowScenarioTrace[],
   contextKinds: ReadonlyMap<string, ContextKind>,
 ): StoryLocation | undefined {
@@ -25,7 +25,7 @@ function committedStory(
       if (!added.includes(id)) return;
       if (
         role !== 'composition' &&
-        !issuance.some(
+        !evidenceStories.some(
           (story) =>
             story.id === id &&
             storyRoleOf(story, contextKinds.get(story.primaryContextRef)) ===
@@ -122,7 +122,7 @@ export function useFirstDraftStory({
   connected,
   canOpenStory,
   snapshot,
-  issuance,
+  evidenceStories,
   flows,
   contextKinds,
   locate,
@@ -135,7 +135,7 @@ export function useFirstDraftStory({
   connected: boolean;
   canOpenStory: boolean;
   snapshot: EditorSnapshot;
-  issuance: readonly IssuanceProgram[];
+  evidenceStories: readonly EvidenceStory[];
   flows: readonly FlowScenarioTrace[];
   contextKinds: ReadonlyMap<string, ContextKind>;
   locate(location: StoryLocation): boolean;
@@ -175,7 +175,7 @@ export function useFirstDraftStory({
     const location = committedStory(
       pending,
       snapshot,
-      issuance,
+      evidenceStories,
       flows,
       contextKinds,
     );
@@ -194,7 +194,7 @@ export function useFirstDraftStory({
     flows,
     handle,
     initialHandle,
-    issuance,
+    evidenceStories,
     locate,
     onVerified,
     pending,

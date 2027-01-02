@@ -3,7 +3,7 @@
   "id": "rule.payment-matches-request",
   "kind": "invariant",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "4f2ce309-e2dd-56e1-b0d9-e62da83c69bb"
   },
   "label": "实付金额和币种必须匹配付款请求",

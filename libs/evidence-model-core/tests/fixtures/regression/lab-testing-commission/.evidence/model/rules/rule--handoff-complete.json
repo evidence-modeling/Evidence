@@ -16,7 +16,7 @@
   "expression": "received.confirmed_at <= custody.expired_at",
   "resultType": "bool",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "1d4cb15f-bdd8-5718-a974-4432732efbf3",
     "requestRef": "d8b8a3d0-7890-5661-a81c-ffba7a61582a"
   }

@@ -88,7 +88,7 @@ export function migrateStoryPathParameters(
     if (!plan.rows.some((row) => row.pathParameters)) continue;
     const fixtures = plan.graph?.fixtures ?? plan.program().fixtures;
     for (const fixture of fixtures)
-      preceding.set(fixture.ref, fixture.workObjectRef);
+      preceding.set(fixture.ref, fixture.objectRef);
     for (const row of plan.rows) {
       if (row.pathParameters) {
         const candidates = commands.get(row.entityRef) ?? [];
@@ -104,7 +104,7 @@ export function migrateStoryPathParameters(
   }
   for (const story of draft.stories) {
     for (const fixture of story.fixtures ?? []) {
-      const route = domainDetails.get(fixture.workObjectRef);
+      const route = domainDetails.get(fixture.objectRef);
       if (route) migrate(fixture, [route]);
     }
     for (const scene of story.scenes)

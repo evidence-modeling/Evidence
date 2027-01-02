@@ -8,7 +8,7 @@ import {
 } from '@evidence/schema';
 
 import { readModelRoot } from '../../tests/support/modelRoot.js';
-import { issueScene } from '../testing/modelFixture.js';
+import { evidenceScene } from '../testing/modelFixture.js';
 import {
   replaceStoryCompositions,
   storyCompositions,
@@ -129,8 +129,8 @@ describe('selectScope', () => {
     const ids = (refs: string[]) =>
       selectScope(document, refs).stories.map(({ id }) => id);
     expect(ids(scope)).toContain(channel.id);
-    issueScene(channel).steps[0]!.targetActorRef =
-      issueScene(contract).steps[0]!.actorRef;
+    evidenceScene(channel).steps[0]!.targetActorRef =
+      evidenceScene(contract).steps[0]!.actorRef;
     expect(ids(scope)).not.toContain(channel.id);
     expect(ids([...scope, contract.contextRef!])).toContain(channel.id);
   });

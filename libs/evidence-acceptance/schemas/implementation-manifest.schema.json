@@ -620,8 +620,6 @@
                 "enum": [
                   "before_write",
                   "on_write",
-                  "before_emit",
-                  "on_emit",
                   "on_deadline"
                 ]
               },

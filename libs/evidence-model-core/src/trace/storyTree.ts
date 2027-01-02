@@ -1,4 +1,4 @@
-import { type IssuanceProgram } from '../story/programs/issuance.js';
+import { type EvidenceStory } from '../story/programs/evidence.js';
 import type { StoryKind, StoryPrerequisite } from '@evidence/schema';
 import type { DomainGraph } from '../model/graph.js';
 import type { FlowScenarioTrace, FlowStepTrace } from './types.js';
@@ -140,7 +140,7 @@ export function resolveModeledBreachOutcomes(
 }
 
 export interface FlattenedBreachStory {
-  readonly story: IssuanceProgram;
+  readonly story: EvidenceStory;
   readonly rootStoryId: string;
   readonly parentStoryId: string;
   readonly parentStoryTitle: string;
@@ -154,7 +154,7 @@ export interface FlattenedBreachStory {
 }
 
 export interface StoryFlowGroup {
-  readonly root: IssuanceProgram;
+  readonly root: EvidenceStory;
   readonly prerequisiteRefs: readonly StoryPrerequisite[];
   readonly branches: readonly FlattenedBreachStory[];
   readonly isOrphanDraft: boolean;
@@ -162,11 +162,11 @@ export interface StoryFlowGroup {
 }
 
 export function buildStoryFlowGroups(
-  stories: readonly IssuanceProgram[],
+  stories: readonly EvidenceStory[],
 ): StoryFlowGroup[] {
   const byId = new Map(stories.map((story) => [story.id, story]));
   const ordinalsByParent = new Map<string, ReadonlyMap<string, number>>();
-  const forkSequence = (story: IssuanceProgram, parent: IssuanceProgram) => {
+  const forkSequence = (story: EvidenceStory, parent: EvidenceStory) => {
     let ordinals = ordinalsByParent.get(parent.id);
     if (!ordinals) {
       ordinals = new Map(

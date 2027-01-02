@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDeliveryRoutes } from './routes.js';
@@ -7,7 +7,7 @@ import { bindStoryFlowsToRoutes } from './storyBinding.js';
 it('binds inherited calls, and a breached request capture to their commands', () => {
   let model = createAcceptanceModel();
   const primary = model.stories[0]!;
-  const primaryScene = issueScene(primary);
+  const primaryScene = evidenceScene(primary);
   const [, requested, confirmed] = primaryScene.steps;
   model = structuredClone(
     createModelSession({ document: model }).dispatch({
@@ -157,7 +157,7 @@ it('binds inherited calls, and a breached request capture to their commands', ()
 it('selects the proposal from the signing dependency and binds each call to its local roles', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const scene = issueScene(story);
+  const scene = evidenceScene(story);
   const signed = scene.steps[0]!;
   const inquiry = model.entities.find(({ kind }) => kind === 'rfp');
   if (inquiry?.category !== 'evidence' || !inquiry.responsibleRoleRef)
@@ -251,7 +251,7 @@ it('selects the proposal from the signing dependency and binds each call to its 
 it('diagnoses a standalone supporting receipt in an unvalidated draft', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  const confirmation = issueScene(story).steps.at(-1)!;
+  const confirmation = evidenceScene(story).steps.at(-1)!;
   const original = model.entities.find(
     ({ id }) => id === confirmation.objectRef,
   )!;
@@ -268,7 +268,7 @@ it('diagnoses a standalone supporting receipt in an unvalidated draft', () => {
   expect(
     bindStoryFlowsToRoutes(model, buildDeliveryRoutes(model))[0]!.steps.at(-1),
   ).toMatchObject({
-    workObjectRef: ref,
+    objectRef: ref,
     route: null,
     bindingError: expect.stringMatching(
       /other_evidence.*escalation hand-off.*fulfillment_confirmation.*without a story step/,
@@ -279,7 +279,8 @@ it('diagnoses a standalone supporting receipt in an unvalidated draft', () => {
 it('keeps gaps for missing routes, ambiguous commands, unauthorized callers and broken draft lineage', () => {
   const model = createAcceptanceModel();
   const story = model.stories[0]!;
-  issueScene(story).steps[2]!.actorRef = '49cf3b57-b5d5-5982-a5a6-dda759fc3da4';
+  evidenceScene(story).steps[2]!.actorRef =
+    '49cf3b57-b5d5-5982-a5a6-dda759fc3da4';
   const routes = buildDeliveryRoutes(model).filter(
     (route) => route.purpose !== 'request',
   );

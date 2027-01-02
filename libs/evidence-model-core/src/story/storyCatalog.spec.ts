@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { StoryCatalogSchema } from '@evidence/schema';
 import { createFinanceReplayFixture } from '../testing/modelFixture.js';
-import { issuanceFacts, resourcePrograms } from './operationFacts.js';
+import { evidenceStories, resourcePrograms } from './operationFacts.js';
 import { storyExecutionPlans } from './executionPlan.js';
 import { createStoryIndex } from './flowStoryProjector.js';
 import { diffDomainModels } from '../diff/modelDiff.js';
@@ -22,15 +22,15 @@ it('does not recover originals from execution indexes or alias caller-owned JSON
   first.expect = sample;
   applyStoryCatalog(model, [payment]);
   sample.invoice.quantity = 9;
-  const facts = issuanceFacts(model);
+  const facts = evidenceStories(model);
   expect(() => {
     facts[0]!.title = 'shadow';
   }).toThrow(TypeError);
-  expect(issuanceFacts(model)).toBe(facts);
+  expect(evidenceStories(model)).toBe(facts);
   const copy = authoredStories(model)[0]!.scenes[0]!.steps[0]!;
   if (copy.kind !== 'operation') throw Error('Missing operation');
   (copy.expect!.invoice as { quantity: number }).quantity = 3;
-  expect(issuanceFacts(model)[0]?.title).toBe(payment.title);
+  expect(evidenceStories(model)[0]?.title).toBe(payment.title);
   expect(authoredStories(model)[0]?.scenes[0]?.steps[0]).toMatchObject({
     expect: { invoice: { quantity: 1 } },
   });
@@ -94,7 +94,7 @@ it('keeps payment instances local without serializing generated overrides as new
   ]);
   applyStoryCatalog(model, sources);
   expect(authoredStories(model)).toStrictEqual(sources);
-  expect(issuanceFacts(model).map(({ id }) => id)).toEqual([payment.id]);
+  expect(evidenceStories(model).map(({ id }) => id)).toEqual([payment.id]);
   const snapshot = compiledDocument(model);
   expect(snapshot.stories).toStrictEqual([payment, sources[0]]);
   expect(Object.keys(snapshot).sort()).toEqual([

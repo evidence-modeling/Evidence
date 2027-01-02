@@ -8,7 +8,7 @@ import {
 } from '@evidence/model-core';
 import {
   createFinanceReplayFixture,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { DomainModelDocument } from '@evidence/schema';
 import { useSourceStories } from './useSourceStories';
@@ -37,10 +37,10 @@ function read(document: DomainModelDocument, id: string) {
   return { state, sources: result.current };
 }
 
-it('keeps receipt links and engineering fields in the repeated scene across non-issue steps', () => {
+it('keeps receipt links and engineering fields in the repeated scene across intervening operations', () => {
   const document = createDesktopStoryFixture();
   const story = document.stories[0]!;
-  const first = issueScene(story).steps[0]!;
+  const first = evidenceScene(story).steps[0]!;
   story.scenes[0]!.steps.splice(1, 0, {
     id: 'check',
     kind: 'operation',
@@ -115,7 +115,7 @@ it('uses only the concrete return of an assembled role slot, never the unbound s
 
 it('does not turn a rejected example into a receipt or a subsequent receipt source', () => {
   const document = createDesktopStoryFixture();
-  issueScene(document.stories[0]!).steps[0]!.expect = { '$.status': 403 };
+  evidenceScene(document.stories[0]!).steps[0]!.expect = { '$.status': 403 };
   const { state, sources } = read(document, 'procurement');
   const scenes = projectStoryReceipts(sources, state);
   expect(scenes.has('procurement#step-1')).toBe(false);

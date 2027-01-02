@@ -10,6 +10,7 @@ import {
   sourceFieldPermission,
 } from '@evidence/desktop-feature-story';
 import {
+  isEvidenceCreation,
   projectStoryReceipts,
   type StoryReadingLine,
   type StoryScene,
@@ -646,8 +647,7 @@ export function useSourceStoryCards({
         },
         graph,
         flowId: sourceId,
-        operation:
-          op.step.operation === 'issue' ? undefined : op.step.operation,
+        operation: isEvidenceCreation(op.step) ? undefined : op.step.operation,
         binding:
           delivery?.binding ??
           (route ? { route, selectedForExport: true } : undefined),

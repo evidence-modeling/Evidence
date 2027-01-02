@@ -20,7 +20,7 @@
       "name": "confirmed_at",
       "timeRole": "occurrence",
       "label": "证书备案时刻",
-      "meaning": "卖方提交第三方签发的证书并登记检验结果的时刻",
+      "meaning": "卖方提交第三方出具的证书并登记检验结果的时刻",
       "valueType": "timestamp",
       "required": true,
       "keyData": true

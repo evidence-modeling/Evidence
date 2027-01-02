@@ -41,7 +41,7 @@ const fallbackSteps: FlowHighlightResult['orderedSteps'] = [
     role: 'breach',
     workObjectLabel: '交付确认',
     inherited: false,
-    workObjectRef: id,
+    objectRef: id,
     nodeId: id,
   },
 ];

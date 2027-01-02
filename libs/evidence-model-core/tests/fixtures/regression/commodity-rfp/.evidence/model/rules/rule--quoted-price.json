@@ -3,7 +3,7 @@
   "id": "rule.quoted-price",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5"
   },
   "label": "经报价签署的订单沿用有效报价的单价",

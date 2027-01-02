@@ -482,7 +482,7 @@
       ],
       "transitions": [
         {
-          "event": "on_emit",
+          "event": "on_write",
           "from": "open",
           "operationIds": [
             "confirmConfirmationHandover"
@@ -609,7 +609,7 @@
       ],
       "transitions": [
         {
-          "event": "on_emit",
+          "event": "on_write",
           "from": "open",
           "operationIds": [
             "confirmConfirmationStartWork"

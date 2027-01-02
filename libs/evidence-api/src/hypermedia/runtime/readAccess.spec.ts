@@ -428,12 +428,12 @@ it('shares committed domain values with fulfillment without resurrecting deleted
     method: 'POST',
     path: root.path,
     principal: { ...alice, roleRef: ops },
-    injectedInstanceId: 'issued-by',
+    injectedInstanceId: 'created-by',
     body: { status: 'draft' },
   });
   const path = created.headers.Location!;
   expect(created.status).toBe(201);
-  expect(runtime.get('issued-by')?.values.status).toBe('draft');
+  expect(runtime.get('created-by')?.values.status).toBe('draft');
   expect(handle({ method: 'GET', path: root.path }).body.total).toBe(1);
   const removed = handle({
     method: 'DELETE',
@@ -446,14 +446,15 @@ it('shares committed domain values with fulfillment without resurrecting deleted
   expect(handle({ method: 'GET', path: root.path }).body.total).toBe(0);
 });
 
-it('isolates issued facts even for callers with the same role and filters before HAL totals', () => {
+it('isolates evidence even for callers with the same role and filters before HAL totals', () => {
   const document = createProcurementModel();
   const sign = createPaymentStory().steps[0]!;
   const routes = buildDeliveryRoutes(document);
   const role = sign.actorRef;
-  const issue = routes.find(({ purpose }) => purpose === 'sign')!;
+  const signRoute = routes.find(({ purpose }) => purpose === 'sign')!;
   for (const route of routes) {
-    if (route.entityRef !== issue.entityRef || route.method !== 'GET') continue;
+    if (route.entityRef !== signRoute.entityRef || route.method !== 'GET')
+      continue;
     route.operationUses = [
       {
         ...reader,
@@ -477,7 +478,7 @@ it('isolates issued facts even for callers with the same role and filters before
   const create = (actor: string, quantity: number) =>
     handle({
       method: 'POST',
-      path: issue.path,
+      path: signRoute.path,
       principal: { ...principal, actor },
       body: { quantity },
     });
@@ -489,6 +490,6 @@ it('isolates issued facts even for callers with the same role and filters before
   expect(get(first.headers.Location!).status).toBe(200);
   expect(get(`${first.headers.Location}?quantity=3`).status).toBe(404);
   expect(get(`${other.headers.Location}?readerId=bob`).status).toBe(403);
-  expect(get(issue.path).body.total).toBe(1);
-  expect(get(`${issue.path}?quantity=3`).body.total).toBe(0);
+  expect(get(signRoute.path).body.total).toBe(1);
+  expect(get(`${signRoute.path}?quantity=3`).body.total).toBe(0);
 });

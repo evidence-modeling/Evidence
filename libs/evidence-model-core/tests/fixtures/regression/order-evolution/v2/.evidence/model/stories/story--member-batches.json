@@ -67,7 +67,7 @@
           },
           "basedOn": ["batch-one"],
           "targetActorRef": "9585a5ab-7019-5067-ab54-051836b482b6",
-          "narration": "发货方签发第一批回执，按九折计 1800 分。"
+          "narration": "发货方出具第一批回执，按九折计 1800 分。"
         },
         {
           "kind": "operation",
@@ -105,7 +105,7 @@
           },
           "basedOn": ["batch-two"],
           "targetActorRef": "9585a5ab-7019-5067-ab54-051836b482b6",
-          "narration": "发货方签发第二批回执，两批共四件。"
+          "narration": "发货方出具第二批回执，两批共四件。"
         }
       ]
     }

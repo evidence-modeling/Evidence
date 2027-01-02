@@ -77,7 +77,7 @@ export interface StoryLineage {
   readonly cases: ReadonlyMap<string, StoryCase>;
   readonly seeds: Map<string, DomainSeed>;
   readonly facts: Map<string, CausalFact>;
-  readonly emitted: Map<string, string>;
+  readonly instanceIds: Map<string, string>;
   ancestors(dependencies: readonly string[]): string[];
   entityOf(ref: string): string | undefined;
   causalFacts(
@@ -92,7 +92,7 @@ export function createStoryLineage(
 ): StoryLineage {
   const seeds = new Map<string, DomainSeed>();
   const facts = new Map<string, CausalFact>();
-  const emitted = new Map<string, string>();
+  const instanceIds = new Map<string, string>();
   const ancestors = (dependencies: readonly string[]): string[] => {
     const found = new Set<string>();
     const walk = (ref: string): void => {
@@ -143,5 +143,5 @@ export function createStoryLineage(
         ),
     };
   }
-  return { cases, seeds, facts, emitted, ancestors, entityOf, causalFacts };
+  return { cases, seeds, facts, instanceIds, ancestors, entityOf, causalFacts };
 }

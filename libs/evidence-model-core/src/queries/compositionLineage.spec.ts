@@ -5,7 +5,7 @@ import {
   type CompositionPlan,
 } from '../story/storyComposition.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
-import { issueScene } from '../testing/modelFixture.js';
+import { evidenceScene } from '../testing/modelFixture.js';
 import {
   resolveComposition,
   resolveCompositionLineage,
@@ -33,10 +33,10 @@ const role = entity('role.payment-proof');
 const receipt = entity('confirmation.wechat-payment');
 const quote = entity('proposal.product-quotation');
 const actorRef = entity('role.buyer').id;
-const issuedBy = new Map(
+const responsibleById = new Map(
   [pay, receipt, quote].map((fact) => {
     if (fact.category !== 'evidence' || !fact.responsibleRoleRef)
-      throw new Error(`Expected a responsible issuer of '${fact.key}'`);
+      throw new Error(`Expected a responsible party of '${fact.key}'`);
     return [fact.id, fact.responsibleRoleRef];
   }),
 );
@@ -53,16 +53,16 @@ const step = (
   sequence,
   objectRef,
   basedOn,
-  actorRef: issuedBy.get(objectRef) ?? actorRef,
+  actorRef: responsibleById.get(objectRef) ?? actorRef,
   asOf: now,
-  activity: '签发',
+  activity: '出具',
   values:
     objectRef === quote.id
       ? { expired_at: '2026-04-01T10:00:00Z', unit_price_minor_units: 50 }
       : {},
 });
 function scenes(...steps: StoryContent[]) {
-  return [{ id: 'main', title: '签发', steps }];
+  return [{ id: 'main', title: '出具', steps }];
 }
 const channel: Story = {
   type: 'story',
@@ -304,7 +304,7 @@ describe('composition lineage', () => {
       expired_at: '2026-03-31T14:00:00Z',
       unit_price_minor_units: 900,
     });
-    expect(issueScene(document.stories[1]!).steps[0]?.values).toEqual({
+    expect(evidenceScene(document.stories[1]!).steps[0]?.values).toEqual({
       expired_at: '2026-04-01T10:00:00Z',
       unit_price_minor_units: 50,
     });
@@ -498,14 +498,14 @@ describe('composition lineage', () => {
     }
   });
 
-  it('does not publish rejected issuances as a delegated return or a provider input', () => {
+  it('does not publish rejected creations as a delegated return or a provider input', () => {
     for (const [story, id, message] of [
       [provider, 'receipt', /return must be available/],
       [customer, 'pay', /needs a preceding/],
     ] as const) {
       const document = model();
       const source = document.stories.find((item) => item.id === story.id)!;
-      issueScene(source).steps.find((step) => step.id === id)!.expect = {
+      evidenceScene(source).steps.find((step) => step.id === id)!.expect = {
         '$.status': 403,
       };
       expect(() => resolveCompositionLineage(document, assembly.id)).toThrow(
@@ -518,7 +518,7 @@ describe('composition lineage', () => {
     document.stories[3] = {
       ...provider,
       scenes: scenes({
-        ...issueScene(provider).steps[0]!,
+        ...evidenceScene(provider).steps[0]!,
         asOf: '2026-04-01T10:00:00Z',
       }),
     };
@@ -710,7 +710,7 @@ describe('compositions that include a breach', () => {
     document.stories.push({
       ...customer,
       id: 'parallel',
-      scenes: scenes(...issueScene(customer).steps.slice(0, 2)),
+      scenes: scenes(...evidenceScene(customer).steps.slice(0, 2)),
     });
     document.stories.find(({ id }) => id === 'late')!.prerequisites = [
       { storyId: 'parallel' },

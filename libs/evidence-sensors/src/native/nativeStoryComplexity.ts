@@ -1,4 +1,5 @@
 import {
+  isEvidenceCreation,
   selectStoryPlans,
   type StoryExecutionRow,
   type SensorIssue,
@@ -17,8 +18,7 @@ export function runNativeStoryComplexity(
     const local: StoryExecutionRow[] = [];
     const prior = new Map<string, StoryExecutionRow[]>();
     for (const row of rows) {
-      if (!('workObjectRef' in row.step || row.step.operation === 'issue'))
-        continue;
+      if ('operation' in row.step && !isEvidenceCreation(row.step)) continue;
       if (row.storyId === story.id) local.push(row);
       else if (story.forkedFrom) {
         const key = row.ref.split('#', 1)[0]!;
@@ -70,7 +70,7 @@ export function runNativeStoryComplexity(
       for (const group of prior.values()) {
         for (const pair of pairs(group)) priorPairs.add(pair);
         for (const row of group) {
-          const step = row.issue ?? row.step;
+          const step = row.lineage ?? row.step;
           if ('values' in step && typeof step.values?.id === 'string')
             priorIds.add(step.values.id);
         }
@@ -78,7 +78,7 @@ export function runNativeStoryComplexity(
       if (
         localPairs.some((pair) => priorPairs.has(pair)) ||
         local.some((row) => {
-          const step = row.issue ?? row.step;
+          const step = row.lineage ?? row.step;
           return (
             'values' in step &&
             typeof step.values?.id === 'string' &&

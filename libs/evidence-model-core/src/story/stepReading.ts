@@ -80,7 +80,7 @@ export function withLineageReading(
   graph: boolean,
 ) {
   const inherited = rows.filter(
-    (row) => row.issue && row.issue.origin !== 'local',
+    (row) => row.lineage && row.lineage.origin !== 'local',
   );
   if (!inherited.length) return timeline;
   const main = graph && (calls.find((call) => call.composition) ?? calls[0]);
@@ -90,7 +90,7 @@ export function withLineageReading(
   const slots = new Map<number, StoryTimelineEntry[]>();
   const lines = new Map<StoryExecutionRow, StoryTimelineEntry[]>();
   const occurrences = Map.groupBy(inherited, (row) => {
-    const ref = row.issue!.ref;
+    const ref = row.lineage!.ref;
     return `${row.sceneId}/${ref.slice(0, ref.indexOf('#'))}`;
   });
   for (const [key, occurrence] of occurrences) {
@@ -98,11 +98,11 @@ export function withLineageReading(
     const story = index.lookup(first.storyId);
     const byStep = new Map(occurrence.map((row) => [row.stepId, row]));
     const reading = sourceReading(story, new Set(byStep.keys()), (role) => {
-      for (const { issue } of occurrence) {
-        if (issue!.actorRef === role)
-          return issue!.actorInstanceName ?? index.nodes.get(role)?.label;
-        if (issue!.targetActorRef === role)
-          return issue!.recipientInstanceName ?? index.nodes.get(role)?.label;
+      for (const { lineage } of occurrence) {
+        if (lineage!.actorRef === role)
+          return lineage!.actorInstanceName ?? index.nodes.get(role)?.label;
+        if (lineage!.targetActorRef === role)
+          return lineage!.recipientInstanceName ?? index.nodes.get(role)?.label;
       }
       return undefined;
     })!;
@@ -125,7 +125,7 @@ export function withLineageReading(
   for (const row of inherited) {
     const call = main || byCall.get(row.sceneId);
     if (!call) continue;
-    const frame = row.issue!.callStack?.[0];
+    const frame = row.lineage!.callStack?.[0];
     const slot =
       frame?.parentStoryId === call.source.id
         ? positions.get(`${call.reference.id}#${frame.slotStepId}`)

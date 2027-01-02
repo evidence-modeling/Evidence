@@ -73,7 +73,7 @@ function actionFor(code: string): string | undefined {
     case 'entity.responsibleRole.foreign':
     case 'entity.responsibleRole.notPartyRole':
     case 'entity.responsibleRole.unresolved':
-      return '请确认由本上下文哪一位有资格的当事方签发，不要替用户指定责任方。';
+      return '请核实本上下文中哪位当事方有权出具凭证，不要替用户指定责任方。';
     case 'relationship.references.crossContext':
       return '请核对实际来源和上下文；不能用非法直连代替业务来源。';
     case 'rule.binding.noSource':

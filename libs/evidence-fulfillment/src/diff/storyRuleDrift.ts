@@ -1,5 +1,5 @@
 import { type DomainModelDocument, equalJsonData } from '@evidence/schema';
-import { selectStoryPlans } from '@evidence/model-core';
+import { isEvidenceCreation, selectStoryPlans } from '@evidence/model-core';
 import {
   evaluateScenario,
   type ScenarioEvaluation,
@@ -23,10 +23,10 @@ export function derivationDiagnostics(model: DomainModelDocument) {
         const { step } = row;
         if (
           !entities.has(row.entityRef) ||
-          !('workObjectRef' in step || step.operation === 'issue')
+          ('operation' in step && !isEvidenceCreation(step))
         )
           return [];
-        return [[row.ref, { row, sample: row.issue ?? step }] as const];
+        return [[row.ref, { row, sample: row.lineage ?? step }] as const];
       }),
     );
     if (!steps.size) return [];

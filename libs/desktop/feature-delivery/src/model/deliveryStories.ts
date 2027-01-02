@@ -67,8 +67,8 @@ function operationStep({ step }: StoryExecutionRow) {
   if ('operation' in step) return step;
   return {
     ...step,
-    operation: 'issue' as const,
-    evidenceRef: step.workObjectRef,
+    operation: 'create' as const,
+    evidenceRef: step.objectRef,
   };
 }
 

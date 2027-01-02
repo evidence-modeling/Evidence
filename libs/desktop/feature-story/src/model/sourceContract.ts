@@ -16,7 +16,7 @@ export function sourceContract(
   if (
     !call ||
     call.step.stepId !== stepId ||
-    call.step.workObjectRef !== entityId ||
+    call.step.objectRef !== entityId ||
     !call.step.routeId
   )
     return;

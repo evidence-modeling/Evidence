@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { randomUUID } from 'node:crypto';
 import {
   createEmptyDomainModel,
@@ -115,7 +115,7 @@ function appointment(transfer = false) {
       contextRef,
       label: '提前申请',
       description: '免费变更须提前申请',
-      trigger: { subjectRef: id, event: 'before_emit' },
+      trigger: { subjectRef: id, event: 'before_write' },
       resultType: 'bool',
       bindings: { slot: { ref: booking }, asOf: { type: 'timestamp' } },
       expression: transfer
@@ -145,7 +145,7 @@ function sharedForm() {
       source: { kind: 'fact' },
     },
   ];
-  const [change, cancel] = model.stories.map((s) => issueScene(s).steps[1]);
+  const [change, cancel] = model.stories.map((s) => evidenceScene(s).steps[1]);
   cancel.objectRef = form.id;
   change.values.action = 'reschedule';
   cancel.values.action = 'cancel';
@@ -246,7 +246,7 @@ it('does not substitute an absence rule or a guard on the wrong request', () => 
     id: 'absence',
     kind: 'breach',
     trigger: {
-      event: 'on_emit',
+      event: 'on_write',
       subjectRef: confirmation,
       requestRef: change.trigger.subjectRef,
     },
@@ -271,9 +271,9 @@ it('requires same-instance parents, a valid requester and a unique story', () =>
   const duplicate = { ...structuredClone(story), id: 'duplicate' };
   model.stories.push(duplicate);
   expect(issues(model).join(' ')).toContain('ambiguous candidates');
-  issueScene(duplicate).steps[1].actorRef = randomUUID();
+  evidenceScene(duplicate).steps[1].actorRef = randomUUID();
   expect(issues(model)).toEqual([]);
-  issueScene(story).steps[1].basedOn = [];
+  evidenceScene(story).steps[1].basedOn = [];
   expect(issues(model).join(' ')).toContain('invalid source replay');
   model.stories = [];
   expect(issues(model)).toHaveLength(2);
@@ -292,7 +292,7 @@ it('distinguishes an unrelated rejection from the target guard', () => {
 
 it('does not import future evidence or count paid changes as a free path', () => {
   const model = appointment();
-  const { steps } = issueScene(model.stories[0]);
+  const { steps } = evidenceScene(model.stories[0]);
   steps[0].asOf = '2026-04-03T11:30:00-03:30';
   steps[1].asOf = '2026-04-03T12:00:00-03:30';
   expect(issues(model).join(' ')).toContain('future prerequisite');

@@ -50,7 +50,7 @@ export function useWorkbenchTriage({
   const {
     contextKinds,
     contextLabels,
-    terminalWorkObjectRefs,
+    terminalObjectRefs,
     inbox,
     storyTriage,
     filteredInbox,
@@ -178,7 +178,7 @@ export function useWorkbenchTriage({
     deferReviewReminder,
     contextKinds,
     contextLabels,
-    terminalWorkObjectRefs,
+    terminalObjectRefs,
     inbox,
     storyTriage,
     filteredInbox,

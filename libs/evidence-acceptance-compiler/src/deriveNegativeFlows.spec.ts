@@ -243,7 +243,7 @@ function splitPayment() {
     label: '最小订购量',
     description: '数量必须大于零',
     contextRef: payment.contextRef!,
-    trigger: { event: 'before_emit', subjectRef: request.objectRef },
+    trigger: { event: 'before_write', subjectRef: request.objectRef },
     bindings: { request: { ref: request.objectRef } },
     expression: 'request.quantity > 0',
     resultType: 'bool',

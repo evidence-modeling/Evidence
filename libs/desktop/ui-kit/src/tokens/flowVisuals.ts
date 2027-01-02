@@ -20,15 +20,15 @@ export const STORY_ROLE_BADGES = {
 export function storyRoleOf(
   story: {
     kind: StoryKind;
-    steps: readonly { workObjectRef: string }[];
+    steps: readonly { objectRef: string }[];
     inputs?: readonly unknown[] | undefined;
   },
   contextKind?: ContextKind,
-  terminalWorkObjectRefs?: ReadonlySet<string>,
+  terminalObjectRefs?: ReadonlySet<string>,
 ): keyof typeof STORY_ROLE_BADGES {
   if (story.kind === 'breach_branch') {
-    return story.steps.some(({ workObjectRef }) =>
-      terminalWorkObjectRefs?.has(workObjectRef),
+    return story.steps.some(({ objectRef }) =>
+      terminalObjectRefs?.has(objectRef),
     )
       ? 'terminal'
       : 'breach';

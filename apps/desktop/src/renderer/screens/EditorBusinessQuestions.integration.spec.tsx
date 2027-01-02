@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { storyExecutionPlan } from '@evidence/model-core';
 import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
 import { AiConfigurationProvider } from '../state/AiConfiguration';
@@ -41,7 +41,7 @@ it('EX09 defers and records an unresolved business answer, then checks it in a s
     ({ id }) => id !== 'relation.confirmation-references-request',
   );
   const [story] = fixture.stories;
-  const request = issueScene(story!).steps[1]!;
+  const request = evidenceScene(story!).steps[1]!;
   const api = readyProject(fixture);
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
@@ -192,7 +192,7 @@ async function openException(withNarrative = false) {
   if (withNarrative) {
     const story = fixture.stories[0]!;
     fixture.stories = [story];
-    story.inputs = { contract: issueScene(story).steps[0]!.objectRef };
+    story.inputs = { contract: evidenceScene(story).steps[0]!.objectRef };
     story.scenes[0]!.steps.unshift({
       kind: 'narrative',
       id: 'opening',
@@ -561,7 +561,7 @@ it.each(['denied', 'saved', 'partial', 'failed', 'moved', 'changed'] as const)(
 it('Q04/Q07 offers read-only source review for the exact field without changing the preflight blocker', async () => {
   const fixture = createReadyChainStoryFixture();
   const story = fixture.stories[0]!;
-  const request = issueScene(story).steps[1]!;
+  const request = evidenceScene(story).steps[1]!;
   delete request.values.expired_at;
   const previous = JSON.stringify([
     'step-gap',

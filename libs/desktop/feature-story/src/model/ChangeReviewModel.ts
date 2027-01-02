@@ -256,7 +256,7 @@ function dependencyIndex(
     for (const fixture of story.fixtures ?? []) {
       depend(
         key,
-        entity(fixture.workObjectRef),
+        entity(fixture.objectRef),
         ...(fixture.dependsOn?.map(owner) ?? []),
       );
       for (const { stepRef } of Object.values(fixture.pathParameters ?? {}))

@@ -333,10 +333,10 @@ describe('built evidence story binary', () => {
       ]);
       expect(result.code, result.stderr).toBe(0);
       const [story] = stories(result.stdout);
-      const issues = story!.replay.steps.filter(
+      const evidenceSteps = story!.replay.steps.filter(
         (step) => step.operation?.action === 'create' && step.receipt,
       );
-      expect(issues.map(({ sourceStepId }) => sourceStepId)).toEqual(
+      expect(evidenceSteps.map(({ sourceStepId }) => sourceStepId)).toEqual(
         flow?.steps.map(({ stepId }) => stepId),
       );
       expect(preview.map(({ ref }) => ref)).toEqual(
@@ -348,18 +348,14 @@ describe('built evidence story binary', () => {
         ? resolveComposition(document, flowId).fixtures
         : resolveStoryFixtures(document, flowId);
       expect(
-        fixtures.map(({ id, workObjectRef, values }) => [
-          id,
-          workObjectRef,
-          values.id,
-        ]),
+        fixtures.map(({ id, objectRef, values }) => [id, objectRef, values.id]),
       ).toEqual(registrations);
       for (const [fixtureId] of registrations) {
         expect(flow?.steps.some(({ stepId }) => stepId === fixtureId)).toBe(
           false,
         );
         expect(
-          issues.some(({ sourceStepId }) => sourceStepId === fixtureId),
+          evidenceSteps.some(({ sourceStepId }) => sourceStepId === fixtureId),
         ).toBe(false);
       }
     },

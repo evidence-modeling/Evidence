@@ -1,4 +1,4 @@
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import {
   identities,
@@ -54,12 +54,12 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
       fixtures: [
         {
           id: 'register',
-          workObjectRef: subscriber.id,
+          objectRef: subscriber.id,
           values: {},
         },
         {
           id: 'column',
-          workObjectRef: identities['thing.column']!,
+          objectRef: identities['thing.column']!,
           values: {},
           pathParameters: { subscriberId: capture },
         },
@@ -156,10 +156,10 @@ it('renames a domain party and keeps authored captures, inherited bindings and s
   ).toBe('ev:users');
   const [main, retry] = renamed.stories;
   expect(main!.fixtures![1]!.pathParameters).toEqual({ userId: capture });
-  expect(issueScene(main!).steps[0]!.pathParameters).toEqual({
+  expect(evidenceScene(main!).steps[0]!.pathParameters).toEqual({
     userId: capture,
   });
-  expect(issueScene(retry!).steps[0]!.pathParameters).toEqual({
+  expect(evidenceScene(retry!).steps[0]!.pathParameters).toEqual({
     userId: { ...capture, stepRef: 'main#register' },
   });
   const flows = bindStoryFlowsToRoutes(renamed, routes);

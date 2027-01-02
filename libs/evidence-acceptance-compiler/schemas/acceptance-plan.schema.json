@@ -499,7 +499,7 @@
                     "evidence": {
                       "type": "object",
                       "properties": {
-                        "emittedAt": {
+                        "createdAt": {
                           "$ref": "#/$defs/__schema12"
                         },
                         "actingRoleRef": {
@@ -527,7 +527,7 @@
                         }
                       },
                       "required": [
-                        "emittedAt",
+                        "createdAt",
                         "parentRefs"
                       ],
                       "additionalProperties": false

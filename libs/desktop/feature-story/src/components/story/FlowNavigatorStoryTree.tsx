@@ -10,7 +10,7 @@ import type {
   FlattenedBreachStory,
   StoryFlowGroup,
   FlowPrefixProgress,
-  IssuanceProgram,
+  EvidenceStory,
 } from '@evidence/model-core';
 import { hotkeysCoreFeature, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
@@ -36,7 +36,7 @@ type FlowNavigatorSelection = {
 export type FlowNavigatorCoverage = { bound: number; total: number };
 export type FlowNavigatorDisclosure = { expanded: boolean };
 export type FlowNavigatorTreeRow = {
-  story: IssuanceProgram;
+  story: EvidenceStory;
   branch?: FlattenedBreachStory;
   draft?: StoryFlowGroup['lineageStatus'];
 };
@@ -100,7 +100,7 @@ function StoryTree({
   coverage,
   flowProgress,
   contextKind,
-  terminalWorkObjectRefs,
+  terminalObjectRefs,
   disclosure,
   followSelection,
   instant,
@@ -113,7 +113,7 @@ function StoryTree({
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage: ReadonlyMap<string, Coverage>;
   contextKind?: ContextKind;
-  terminalWorkObjectRefs?: ReadonlySet<string>;
+  terminalObjectRefs?: ReadonlySet<string>;
   disclosure?: Disclosure;
   followSelection: boolean;
   instant: boolean;
@@ -237,7 +237,7 @@ function StoryTree({
             : compilationLabel;
           const badge =
             STORY_ROLE_BADGES[
-              storyRoleOf(story, contextKind, terminalWorkObjectRefs)
+              storyRoleOf(story, contextKind, terminalObjectRefs)
             ];
           return (
             <button
@@ -355,7 +355,7 @@ export function FlowNavigatorStoryTree({
   selectedSteps,
   coverage,
   flowProgress,
-  terminalWorkObjectRefs,
+  terminalObjectRefs,
   followSelection,
   filterActive,
   filtered,
@@ -371,7 +371,7 @@ export function FlowNavigatorStoryTree({
   selectedSteps: ReactNode;
   coverage: ReadonlyMap<string, Coverage>;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
-  terminalWorkObjectRefs?: ReadonlySet<string>;
+  terminalObjectRefs?: ReadonlySet<string>;
   followSelection: boolean;
   filterActive: boolean;
   filtered: boolean;
@@ -429,7 +429,7 @@ export function FlowNavigatorStoryTree({
                 coverage={coverage}
                 flowProgress={flowProgress}
                 contextKind={contextKinds?.get(id)}
-                terminalWorkObjectRefs={terminalWorkObjectRefs}
+                terminalObjectRefs={terminalObjectRefs}
                 disclosure={disclosure}
                 followSelection={followSelection}
                 instant={filtered}

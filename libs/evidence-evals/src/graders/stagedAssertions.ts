@@ -86,10 +86,10 @@ export function stagedIssues(
         plans.get(plan.storyId)?.rows.map((row) => [row.ref, row]),
       );
       for (const row of plan.rows) {
-        const step = row.issue ?? row.step;
+        const step = row.lineage ?? row.step;
         if (!('values' in step) || !step.values) continue;
         const current = currentRows.get(row.ref);
-        const saved = current?.issue ?? current?.step;
+        const saved = current?.lineage ?? current?.step;
         for (const field of preserveFields) {
           if (
             Object.hasOwn(step.values, field) &&

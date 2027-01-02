@@ -2,7 +2,7 @@ import { parseModelSourceFiles } from '../adapters/modelSourceFiles.js';
 import {
   createPaymentSource,
   createProcurementModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import { previewCompositionStep } from './compositionPreview.js';
 import { resolveStoryTraces } from './storyResolver.js';
@@ -37,17 +37,17 @@ describe('composed step preview', () => {
     story.fixtures = [
       {
         id: 'initial',
-        workObjectRef: product.id,
+        objectRef: product.id,
         values: { product_code: 'A' },
       },
       {
         id: 'delivery',
-        workObjectRef: product.id,
+        objectRef: product.id,
         values: { product_code: 'B' },
       },
       {
         id: 'reserved',
-        workObjectRef: product.id,
+        objectRef: product.id,
         dependsOn: ['delivery'],
         values: { product_code: 'C' },
       },
@@ -74,7 +74,7 @@ describe('composed step preview', () => {
     const document = createProcurementModel();
     const story = createPaymentSource();
     document.stories.push(story);
-    const confirmation = issueScene(story).steps[2]!;
+    const confirmation = evidenceScene(story).steps[2]!;
     const receipt = document.entities.find(
       ({ id }) => id === confirmation.objectRef,
     )!;

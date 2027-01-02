@@ -1,7 +1,7 @@
 import {
   StoryProgramError,
   type StoryExecutionPlan,
-  type PlannedIssue,
+  type PlannedLineage,
 } from '@evidence/model-core';
 import {
   StoryExecutionGap,
@@ -9,7 +9,7 @@ import {
   type RehearsalSeed,
 } from './offlineStorySession.js';
 
-export type OfflineIssue = PlannedIssue;
+export type OfflineLineage = PlannedLineage;
 
 export function materializeOfflineStory(
   plan: StoryExecutionPlan,

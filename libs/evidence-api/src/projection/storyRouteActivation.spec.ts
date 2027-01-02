@@ -7,7 +7,7 @@ import { resolveEffectiveRoutes } from './storyRouteActivation.js';
 import {
   createCatalogModel,
   catalogIds,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 
@@ -46,10 +46,16 @@ it('keeps both caller identities on a route shared by two calls to the same stor
   expect(
     route?.operationUses
       ?.filter((use) => use.origin === 'explicit')
-      .map((use) => [use.rootStoryId, use.sceneId, use.storyId]),
+      .map((use) => [
+        use.system,
+        use.operation,
+        use.rootStoryId,
+        use.sceneId,
+        use.storyId,
+      ]),
   ).toEqual([
-    ['twice', 'first', source!.id],
-    ['twice', 'second', source!.id],
+    ['domain', 'create', 'twice', 'first', source!.id],
+    ['domain', 'create', 'twice', 'second', source!.id],
   ]);
 });
 
@@ -211,7 +217,7 @@ it('publishes each payment call with its own input, computed response and hand-o
 it('binds an unauthorized command to the tested route without granting it or creating a hand-off', () => {
   const model = createAcceptanceModel();
   const payment = model.stories[0]!;
-  const scene = issueScene(payment);
+  const scene = evidenceScene(payment);
   const [, request, confirmation] = scene.steps;
   const denied = {
     ...payment,
@@ -240,10 +246,14 @@ it('binds an unauthorized command to the tested route without granting it or cre
   expect(route.allowedPartyRoleRefs).toEqual([confirmation!.actorRef]);
   expect(route.operationUses).toMatchObject([
     {
+      system: 'fulfillment',
+      operation: 'create',
       instanceId: 'payment/payment#confirmed',
       actorRef: confirmation!.actorRef,
     },
     {
+      system: 'fulfillment',
+      operation: 'create',
       instanceId: 'refusal/refusal#confirmed',
       actorRef: request!.actorRef,
       expectedStatus: 403,
@@ -265,7 +275,7 @@ it('does not activate a status resource for a request expected to fail before ac
   const model = createAcceptanceModel();
   const payment = model.stories[0]!;
   model.stories = [payment];
-  const scene = issueScene(payment);
+  const scene = evidenceScene(payment);
   const request = scene.steps[1]!;
   const entity = model.entities.find((e) => e.id === request.objectRef);
   if (entity?.category !== 'evidence' || entity.kind !== 'fulfillment_request')
@@ -398,7 +408,7 @@ it('only publishes actions of living stories and never suggests dormant resource
       .map((r) => r.id)
       .sort(),
   ).toEqual(
-    issueScene(model.stories[0]!)
+    evidenceScene(model.stories[0]!)
       .steps.slice(0, 2)
       .map((s) => `route.read.${s.objectRef}`)
       .sort(),

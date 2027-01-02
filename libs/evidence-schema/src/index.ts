@@ -183,7 +183,7 @@ export {
   storyStepError,
   OperationStepSchema,
   type OperationStep,
-  type StoryIssueField,
+  type StoryEvidenceField,
 } from './story/operation.js';
 export {
   StoryKind,

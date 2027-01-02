@@ -56,7 +56,7 @@ export function createStoryNavigation(
   { navigationOf, routes, readRoutes, responseSchemaOf }: StoryRoutes,
   orderedSteps: AcceptanceStep[],
   examples: Map<string, CompiledExample>,
-  emitted: Map<string, string>,
+  instanceIds: Map<string, string>,
   capture: CaptureStoryValue,
 ): StoryNavigation {
   const available = new Map<string, HypermediaGraph>();
@@ -111,7 +111,7 @@ export function createStoryNavigation(
       step,
       requestState ? { ...values, requestState } : values,
     );
-    emitted.set(ref, instanceId);
+    instanceIds.set(ref, instanceId);
     available.set(ref, navigation);
     orderedSteps.push(step);
     return step;
@@ -134,7 +134,7 @@ export function createStoryNavigation(
         Number(dependencies.includes(a.ref)),
     );
     const reuse = sources.find((source) => {
-      const parent = emitted.get(source.ref);
+      const parent = instanceIds.get(source.ref);
       const advertised = actionOf(available.get(source.ref));
       return (
         source.source.actorRef === test.actorRef &&
@@ -155,7 +155,7 @@ export function createStoryNavigation(
       for (const source of sources) {
         const producer = steps.get(source.ref)!;
         const detail = readRoutes.get(source.route.entityRef);
-        const parent = emitted.get(source.ref);
+        const parent = instanceIds.get(source.ref);
         if (
           !producer.requiresLocation ||
           !detail ||
@@ -210,7 +210,7 @@ export function createStoryNavigation(
         parent &&
         orderedSteps.find(
           (prior) =>
-            prior.requiresLocation && emitted.get(prior.ref) === parent,
+            prior.requiresLocation && instanceIds.get(prior.ref) === parent,
         );
       const detail = readRoutes.get(route.breachBranch.breachedRequestRef);
       if (producer && parent && detail && canRead(detail, test.actorRef))
@@ -230,7 +230,8 @@ export function createStoryNavigation(
       if (transition.nextState !== 'completed') continue;
       const parent = transition.requestInstanceId;
       const producer = orderedSteps.find(
-        (prior) => prior.requiresLocation && emitted.get(prior.ref) === parent,
+        (prior) =>
+          prior.requiresLocation && instanceIds.get(prior.ref) === parent,
       );
       const detail = producer && readRoutes.get(producer.route.entityRef);
       if (!producer || !detail) continue;

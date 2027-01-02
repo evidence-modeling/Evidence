@@ -486,7 +486,7 @@ it('saves a high-impact assumption directly and keeps it pending, including afte
   const host = await purchase.open();
   const supporting = `const c = FindContext("采购合同")
 const contract = FindEvidence(c,"采购协议")
-SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方"),reference:Text()})`;
+SupportingEvidence(contract,"采购询价原件",{responsible:FindRole(c,"采购方"),reference:Text()})`;
   await apply(
     host,
     supporting,

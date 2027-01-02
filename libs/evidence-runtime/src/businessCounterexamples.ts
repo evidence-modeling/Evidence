@@ -6,6 +6,7 @@ import {
   type WhatIfTriggerEvaluation,
 } from '@evidence/fulfillment';
 import {
+  isEvidenceCreation,
   storyExecutionPlan,
   storyPlanTarget,
   whatIfRulesForStep,
@@ -58,10 +59,7 @@ function omissionTrial(
   if (!plan) throw Error('FLOW_NOT_FOUND');
   const omit = refs.map((ref) => {
     const row = storyPlanTarget(plan, ref);
-    if (
-      !row ||
-      !('workObjectRef' in row.step || row.step.operation === 'issue')
-    )
+    if (!row || ('operation' in row.step && !isEvidenceCreation(row.step)))
       throw Error('STEP_NOT_FOUND');
     return { stepRef: row.ref, entityRef: row.entityRef };
   });

@@ -65,7 +65,7 @@ function fixture() {
         source: {
           kind: 'capability-output',
           roleRef: invoiceProvider,
-          operation: 'issue_invoice',
+          operation: 'create_invoice',
           output: 'invoice_number',
         },
       }),
@@ -81,7 +81,7 @@ function fixture() {
     contextRef: boundary,
     capabilities: [
       {
-        name: 'issue_invoice',
+        name: 'create_invoice',
         label: '开具发票',
         description: '开具电子发票',
         inputs: [],
@@ -156,7 +156,7 @@ function fixture() {
       },
       expression: 'order.pending && dangling.ready',
       resultType: 'bool',
-      trigger: { event: 'before_emit', subjectRef: request },
+      trigger: { event: 'before_write', subjectRef: request },
     },
     {
       type: 'rule',
@@ -168,7 +168,7 @@ function fixture() {
       bindings: { enabled: { type: 'bool' } },
       expression: 'enabled',
       resultType: 'bool',
-      trigger: { event: 'before_emit', subjectRef: request },
+      trigger: { event: 'before_write', subjectRef: company },
     },
   );
   return model;
@@ -301,7 +301,7 @@ describe('GlossaryReader', () => {
     expect(screen.queryByText('invoice_no')).not.toBeInTheDocument();
     rerender(<GlossaryReader {...props} engineering />);
     expect(screen.getByText('invoice_no')).toBeVisible();
-    expect(screen.getByText('issue_invoice · invoice_number')).toBeVisible();
+    expect(screen.getByText('create_invoice · invoice_number')).toBeVisible();
     rerender(<GlossaryReader {...props} term={field(contract, 'note')} />);
     expect(section('字段来源').getByText('未声明来源')).toBeVisible();
     expect(
@@ -314,7 +314,7 @@ describe('GlossaryReader', () => {
 
   it('shows a conditional rule trigger and unresolved reads without an invented output or AI target', () => {
     const { props, rerender } = setup(rule('rule.unverified'));
-    expect(section('触发条件').getByText('凭证发出前')).toBeVisible();
+    expect(section('触发条件').getByText('凭证创建前')).toBeVisible();
     expect(
       section('触发条件').getByRole('button', { name: '交付请求' }),
     ).toBeVisible();
@@ -333,6 +333,7 @@ describe('GlossaryReader', () => {
     rerender(
       <GlossaryReader {...props} term={rule('rule.unfocused')} engineering />,
     );
+    expect(section('触发条件').getByText('领域写入前')).toBeVisible();
     expect(section('规则表达式').getByText('enabled')).toBeVisible();
     expect(
       screen.queryByRole('heading', { name: '读取依据' }),

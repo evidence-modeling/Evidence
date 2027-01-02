@@ -55,7 +55,7 @@ it('plans the same sale, currency rules and deadline from typed operations and E
     label: '账单',
     kind: 'fulfillment_request',
     parent: sale,
-    issuer: seller,
+    responsible: seller,
     debtor: buyer,
     fields: [{ name: 'amount', type: 'money' }],
   });
@@ -72,7 +72,7 @@ it('plans the same sale, currency rules and deadline from typed operations and E
     label: '付款',
     kind: 'fulfillment_confirmation',
     parent: bill,
-    issuer: buyer,
+    responsible: buyer,
   });
   const direct = builder.build();
   const compiled = compileSource(
@@ -84,9 +84,9 @@ const buyer = Role(sales,"买家",{kind:"party"})
 Assign(p,seller)
 const course = Product("课程",{domain:d,price:CNY(3900)})
 const sale = Contract(sales,"购买",{buyer:buyer,seller:seller,subject:course})
-const bill = Request(sale,"账单",{issuer:seller,debtor:buyer,amount:MoneyType("CNY")})
+const bill = Request(sale,"账单",{responsible:seller,debtor:buyer,amount:MoneyType("CNY")})
 Deadline(bill,{after:bill.startedAt,within:Hours(1)})
-Confirmation(bill,"付款",{issuer:buyer})`,
+Confirmation(bill,"付款",{responsible:buyer})`,
     request,
   );
   if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));

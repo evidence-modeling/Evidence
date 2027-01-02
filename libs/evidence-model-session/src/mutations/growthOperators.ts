@@ -142,7 +142,7 @@ export function addSettlementClock(
       label: '校验结清时间和账期',
       description: '同次结清须同一截止时间，实收不得早于申请或晚于确认。',
       bindings: { ...bindings, now: { type: 'timestamp' } },
-      trigger: { event: 'before_emit', subjectRef: receipt.id },
+      trigger: { event: 'before_write', subjectRef: receipt.id },
       resultType: 'bool',
       expression:
         'bills.size() > 0 && ' +

@@ -1,11 +1,12 @@
 import { resolve } from 'node:path';
 import { readWorkspaceSnapshot } from '../workspaces.js';
 import {
+  createDomainGraph,
   strictValidateDomainModel,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  issueScene,
+  evidenceScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -14,13 +15,44 @@ import {
   ModelingRehearseResponseSchema,
   type ModelingRef,
 } from '@evidence/protocol/modeling';
-import { digestCanonicalJson } from '@evidence/schema';
+import { digestCanonicalJson, type RuleAST } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { inspect, References } from './inspect.js';
+import { inspectRuleScope } from './inspectEvidence.js';
 import { rehearse } from './rehearse.js';
 
 const base = { revision: 1, digest: 'a'.repeat(64) };
 const scope = { contexts: 'all', createContexts: false } as const;
+
+it('only exposes previous, next and operation on resource writes', () => {
+  const model = createRehearsablePaymentModel();
+  const graph = createDomainGraph(model);
+  const refs = new References();
+  const product = model.entities.find(({ key }) => key === 'thing.product')!;
+  if (product.category !== 'participant') throw Error('Expected a resource');
+  const payment = model.rules.find(
+    ({ id }) => id === 'rule.payment-completed',
+  )!;
+  const writeFields = (rule: RuleAST) =>
+    inspectRuleScope(graph, rule, refs, (name) =>
+      ['previous', 'next', 'operation'].includes(name),
+    ).map(({ name }) => name);
+  expect(writeFields(payment)).toEqual([]);
+  expect(
+    writeFields({
+      type: 'rule',
+      kind: 'invariant',
+      id: 'rule.product-code',
+      label: '商品编码不能为空',
+      description: '商品变更后仍须有编码。',
+      contextRef: product.contextRef,
+      trigger: { event: 'on_write', subjectRef: product.id },
+      bindings: {},
+      expression: 'next.product_code != ""',
+      resultType: 'bool',
+    }),
+  ).toEqual(['previous', 'next', 'operation']);
+});
 
 it('discovers a narrative draft only with full visibility and never reports it as verified', async () => {
   const model = createRehearsablePaymentModel();
@@ -85,7 +117,7 @@ it('paginates the selected repeated call and reopens its projected clock and ups
   );
   const model = structuredClone(document);
   const order = model.stories.find(({ id }) => id === 'direct-order')!;
-  const [sign, bill] = issueScene(order).steps;
+  const [sign, bill] = evidenceScene(order).steps;
   const { narration: _sign, ...signed } = sign!;
   const { narration: _bill, ...requested } = bill!;
   model.stories.push({
@@ -392,7 +424,7 @@ it.each(['slot', 'provider'] as const)(
       ({ id }) => id === (origin === 'slot' ? 'caller' : 'finance'),
     )!;
     const marked =
-      origin === 'slot' ? issueScene(template).steps[0]! : template;
+      origin === 'slot' ? evidenceScene(template).steps[0]! : template;
     marked.provenance = 'simulation';
     const refs = new References();
     const read = async (id: string) =>
@@ -440,8 +472,8 @@ it.each(['slot', 'provider'] as const)(
 it('marks aggregate replay decisions that use another simulated payment', () => {
   const { model } = installmentFixture();
   const branch = model.stories.find(({ id }) => id === 'remainder')!;
-  issueScene(branch).steps[0]!.provenance = 'simulation';
-  issueScene(branch).steps[1]!.basedOn = ['payment#request'];
+  evidenceScene(branch).steps[0]!.provenance = 'simulation';
+  evidenceScene(branch).steps[1]!.basedOn = ['payment#request'];
   expect(strictValidateDomainModel(model).issues).toEqual([]);
   const refs = new References();
   const result = ModelingRehearseResponseSchema.parse(
@@ -488,17 +520,17 @@ it('marks aggregate replay decisions that use another simulated payment', () => 
 it('keeps authored and overridden instances distinct through reordering and does not reassign a removed occurrence', async () => {
   const model = createRehearsablePaymentModel();
   const root = model.stories[0];
-  const first = root && issueScene(root).steps[0];
+  const first = root && evidenceScene(root).steps[0];
   if (!root || !first) throw Error('Missing payment story');
   const provider = {
     ...root,
     id: 'provider',
-    scenes: [{ ...issueScene(root), steps: [first] }],
+    scenes: [{ ...evidenceScene(root), steps: [first] }],
   };
-  issueScene(root).steps = issueScene(root)
+  evidenceScene(root).steps = evidenceScene(root)
     .steps.slice(1)
     .map((step, i) => ({ ...step, sequence: i + 1 }));
-  const request = issueScene(root).steps[0];
+  const request = evidenceScene(root).steps[0];
   if (!request) throw Error('Missing request');
   request.basedOn = ['left#sign'];
   root.prerequisites = [
@@ -726,7 +758,7 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   });
   expect(model).toEqual(original);
   const remainder = model.stories.find(({ id }) => id === 'remainder')!;
-  issueScene(remainder).steps.at(-1)!.basedOn.push('partial');
+  evidenceScene(remainder).steps.at(-1)!.basedOn.push('partial');
   const withDirectBinding = structuredClone(model);
   const omitted = ModelingRehearseResponseSchema.parse(
     rehearse(
@@ -755,8 +787,8 @@ it('reports actual collection bindings, downstream fields, and replays one exact
   });
   expect(model).toEqual(withDirectBinding);
   expect(
-    issueScene(original.stories.find(({ id }) => id === 'remainder')!).steps.at(
-      -1,
-    )!.basedOn,
+    evidenceScene(
+      original.stories.find(({ id }) => id === 'remainder')!,
+    ).steps.at(-1)!.basedOn,
   ).toEqual(['remainder']);
 });

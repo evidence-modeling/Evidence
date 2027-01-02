@@ -22,14 +22,14 @@ const source = (...steps: StoryContent[]): Story => ({
 const record = {
   ...action,
   kind: 'operation',
-  id: 'issue',
+  id: 'create',
   objectRef: 'certificate',
   operation: { action: 'create' },
 } as const;
 const entity = '01234567-89ab-4def-8123-0123456789ab';
 const fixture = {
   id: 'memo',
-  workObjectRef: entity,
+  objectRef: entity,
   values: { currency: 'CNY' },
 };
 
@@ -78,9 +78,9 @@ describe('authored story contract', () => {
         sequence: 3,
         provenance: 'simulation',
         asOf,
-        basedOn: ['subscription.primary#issue', 'funds#issue', 'memo'],
+        basedOn: ['subscription.primary#create', 'funds#create', 'memo'],
         pathParameters: {
-          transferId: { stepRef: 'funds#issue', jsonpath: '$.id' },
+          transferId: { stepRef: 'funds#create', jsonpath: '$.id' },
         },
       }),
       kind: 'breach_branch',

@@ -134,7 +134,7 @@ const completion: RuleAST = {
   id: 'rule.delivery-completion',
   kind: 'completion',
   trigger: {
-    event: 'on_emit',
+    event: 'on_write',
     subjectRef: '6b402d90-a772-5e64-a301-e5b2404b8ef3',
     requestRef: '6ac6863c-9d02-5af7-a463-9c4021c495f4',
   },

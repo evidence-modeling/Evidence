@@ -18,7 +18,7 @@ const buyer = Role(shop,"买家",{kind:"party"})
 const course = Product("课程",{domain:d,price:CNY(3900)})`;
 const sale = `${sales}
 const contract = Contract(shop,"购买",{buyer:buyer,seller:seller,subject:course})
-const bill = Request(contract,"账单",{issuer:seller,debtor:buyer})`;
+const bill = Request(contract,"账单",{responsible:seller,debtor:buyer})`;
 const run = (source: string) => compileSource(source, request);
 const capability = `{kind:"third_party",capabilities:{verifyPayment:{outputs:{receiptNumber:Text()}}}}`;
 
@@ -60,23 +60,23 @@ it.each([
     'attribute.capabilitySource.role',
   ],
   [
-    'Confirmation(bill,"Bad receipt",{issuer:gateway,callbacks:[gateway]})',
+    'Confirmation(bill,"Bad receipt",{responsible:gateway,callbacks:[gateway]})',
     'type.entity',
   ],
   [
-    'Confirmation(bill,"Repeated callback",{issuer:buyer,callbacks:[gateway,gateway]})',
+    'Confirmation(bill,"Repeated callback",{responsible:buyer,callbacks:[gateway,gateway]})',
     'confirmation.callback',
   ],
   [
-    'Confirmation(bill,"Empty callback",{issuer:buyer,callbacks:[]})',
+    'Confirmation(bill,"Empty callback",{responsible:buyer,callbacks:[]})',
     'confirmation.callback',
   ],
   [
-    'Confirmation(bill,"Foreign callback",{issuer:buyer,callbacks:[Role(Context("Other",{kind:"contract"}),"External",{kind:"third_party"})]})',
+    'Confirmation(bill,"Foreign callback",{responsible:buyer,callbacks:[Role(Context("Other",{kind:"contract"}),"External",{kind:"third_party"})]})',
     'confirmation.callback',
   ],
   [
-    'Confirmation(bill,"Identity",{issuer:buyer,id:CapabilityOutput(Role(shop,"Sequence",{kind:"domain",capabilities:{allocate:{outputs:{seq:Id()}}}}),"allocate","seq")})',
+    'Confirmation(bill,"Identity",{responsible:buyer,id:CapabilityOutput(Role(shop,"Sequence",{kind:"domain",capabilities:{allocate:{outputs:{seq:Id()}}}}),"allocate","seq")})',
     'field.identity',
   ],
   ['Assign(p,gateway)', 'relationship.endpoint'],
@@ -135,7 +135,7 @@ it('counts reused input and output declarations against one compilation budget',
 
 it('preserves callbacks as a business field when given a type instead of a delegation list', () => {
   const result = run(
-    `${sale}\nConfirmation(bill,"Receipt",{issuer:buyer,callbacks:Text()})`,
+    `${sale}\nConfirmation(bill,"Receipt",{responsible:buyer,callbacks:Text()})`,
   );
   if (result.status !== 'ready') throw Error(JSON.stringify(result));
   const command = result.plan.commands.find(
@@ -288,7 +288,7 @@ describe('M1 typed lowering', () => {
       diagnostics: [{ code: 'deadline.basis' }],
     });
     expect(
-      run(`${sale}\nConfirmation(bill,"实收",{issuer:seller})`),
+      run(`${sale}\nConfirmation(bill,"实收",{responsible:seller})`),
     ).toMatchObject({
       status: 'needs_facts',
       questions: [{ code: 'confirmation.intermediate' }],

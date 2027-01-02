@@ -553,12 +553,6 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
   const event = RuleTriggerEvent.schema.safeParse(options.get('event'));
   if (!event.success)
     reject(optionsAt, 'rule.trigger', 'Require 需要明确的有效触发事件。');
-  if (event.data === 'before_write' || event.data === 'on_write')
-    reject(
-      optionsAt,
-      'rule.trigger',
-      '凭证规则必须使用凭证触发事件，而非领域写入事件。',
-    );
   if (
     (event.data === 'on_deadline' && !isFulfillmentRequest(subject)) ||
     (request !== undefined && !isFulfillmentConfirmation(subject))

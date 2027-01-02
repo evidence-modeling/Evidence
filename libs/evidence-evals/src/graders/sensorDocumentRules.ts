@@ -296,23 +296,24 @@ export function gradeEntityChanges(
 export function gradeDocumentGuards(
   beforeDocument: DomainModelDocument,
   finalDocument: DomainModelDocument,
-  checks: Pick<CaseChecks, 'beforeEmitGuard' | 'unchangedStoriesAndRules'>,
+  checks: Pick<CaseChecks, 'beforeWriteGuard' | 'unchangedStoriesAndRules'>,
   evidence: SensorEvidence,
 ) {
   const { failures, record } = evidence;
-  if (checks.beforeEmitGuard) {
-    const { key, id } = checks.beforeEmitGuard;
+  if (checks.beforeWriteGuard) {
+    const { key, id } = checks.beforeWriteGuard;
     const entity = finalDocument.entities.find((e) => e.key === key);
     const rule = finalDocument.rules.find((r) => r.id === id);
     if (
-      !entity ||
+      entity?.category !== 'evidence' ||
       (rule?.kind !== 'precondition' && rule?.kind !== 'eligibility') ||
-      rule.trigger?.event !== 'before_emit' ||
+      rule.trigger?.event !== 'before_write' ||
       rule.trigger.subjectRef !== entity.id
     )
-      failures.push('beforeEmitGuard');
+      failures.push('beforeWriteGuard');
   }
-  if (checks.beforeEmitGuard) record('beforeEmitGuard', 'finalDocument/rules');
+  if (checks.beforeWriteGuard)
+    record('beforeWriteGuard', 'finalDocument/rules');
   if (
     checks.unchangedStoriesAndRules &&
     (['stories', 'rules'] as const).some(

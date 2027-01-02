@@ -3,11 +3,16 @@ import {
   storyDependencyOutputs,
 } from './operationLinks.js';
 import { type ResourceProgram } from './programs/resource.js';
-import { type IssuanceProgram } from './programs/issuance.js';
+import type { EvidenceStory, StoryStepAST } from './programs/evidence.js';
 import { type QueryProgram } from './programs/query.js';
-import { type DomainModelDocument, type Story } from '@evidence/schema';
+import type {
+  DomainModelDocument,
+  OperationStep,
+  Story,
+} from '@evidence/schema';
+import { isStoryWorkObject } from '../queries/storyWorkObject.js';
 import type { Operation } from './executionRow.js';
-import { issueFacts } from './issueFacts.js';
+import { isEvidenceCreation } from './operationSemantics.js';
 import { operationCalls, operationIndex } from './operationCalls.js';
 import { resolveStep, type Owner } from './storyOperations.js';
 import { compileDomainStep } from './resourceOperation.js';
@@ -27,8 +32,11 @@ interface Group extends Owner {
   positions: number[];
 }
 
-function localOperations(model: DomainModelDocument) {
-  const index = operationIndex(model);
+function localOperations(
+  model: DomainModelDocument,
+  index: ReturnType<typeof operationIndex>,
+  resolve: (step: OperationStep, resource: boolean) => Operation,
+) {
   const providers = new Map<string, Operations>();
   const compositions = new Set<string>();
   const groups: Group[] = [];
@@ -53,9 +61,7 @@ function localOperations(model: DomainModelDocument) {
           groups.push(group);
         }
         group.positions.push(position);
-        group.steps.push(
-          resolveStep(index.nodes, step, !!target.rootEntityRef) as Operation,
-        );
+        group.steps.push(resolve(step, !!target.rootEntityRef));
       }
     }
     if (owner) {
@@ -104,34 +110,157 @@ function snapshot<T>(value: T): T {
   return copy;
 }
 
+function lineageInputs(
+  source: Story['inputs'],
+  steps: readonly { id: string }[],
+  fixtures: Story['fixtures'],
+) {
+  const inputs = compileInputs(source);
+  if (!inputs) return { inputs, inputIds: undefined };
+  const inputIds = new Map<string, string>();
+  const localIds = new Set(steps.map(({ id }) => id));
+  for (const fixture of fixtures ?? []) localIds.add(fixture.id);
+  const reserved = new Set(localIds);
+  for (const input of inputs) reserved.add(input.id);
+  for (const input of inputs) {
+    const name = input.id;
+    if (localIds.has(name)) {
+      let id = `source-input.${name}`;
+      for (let suffix = 2; reserved.has(id); suffix++)
+        id = `source-input.${name}-${suffix}`;
+      reserved.add(id);
+      input.id = id;
+      input.sourceId = name;
+    }
+    inputIds.set(name, input.id);
+  }
+  return { inputs, inputIds };
+}
+
+export function mapPathRefs(
+  parameters: StoryStepAST['pathParameters'],
+  mapRef: (ref: string) => string,
+): StoryStepAST['pathParameters'] {
+  if (!parameters) return undefined;
+  return Object.fromEntries(
+    Object.entries(parameters).map(([name, binding]) => [
+      name,
+      { ...binding, stepRef: mapRef(binding.stepRef) },
+    ]),
+  );
+}
+
+function projectEvidence(
+  source: Story,
+  nodes: ReturnType<typeof operationIndex>['nodes'],
+  resolve: (step: OperationStep, resource: boolean) => Operation,
+): EvidenceStory | undefined {
+  // Lineage follows authored order even when a draft has unresolved owners or calls.
+  const content =
+    source.scenes.length === 1
+      ? source.scenes[0]!.steps
+      : source.scenes.flatMap((scene) => scene.steps);
+  let slots: ReturnType<typeof lineageInputs> | undefined;
+  let contextRef: string | undefined;
+  const mapRef = (ref: string) =>
+    ref.startsWith('input.')
+      ? (slots?.inputIds?.get(ref.slice(6)) ?? ref)
+      : ref;
+  const projected: StoryStepAST[] = [];
+  for (const [i, item] of content.entries()) {
+    if (item.kind !== 'operation' || item.operation.action !== 'create')
+      continue;
+    const target = nodes.get(item.objectRef);
+    if (!isStoryWorkObject(target)) continue;
+    const step = resolve(item, false);
+    if (!isEvidenceCreation(step)) continue;
+    contextRef ??= item.contextRef ?? source.contextRef ?? target.contextRef;
+    slots ??= lineageInputs(source.inputs, content, source.fixtures);
+    const {
+      evidenceRef,
+      operation: _operation,
+      group: _group,
+      annotation: _annotation,
+      basedOn,
+      values,
+      sequence,
+      pathParameters,
+      ...fields
+    } = step;
+    const position = i + 1;
+    projected.push({
+      ...(position !== projected.length + 1 && { sourcePosition: position }),
+      ...fields,
+      objectRef: evidenceRef,
+      basedOn: basedOn?.map(mapRef) ?? [],
+      values: values ?? {},
+      sequence: sequence ?? position,
+      ...(pathParameters && {
+        pathParameters: mapPathRefs(pathParameters, mapRef),
+      }),
+    });
+  }
+  if (!slots || !contextRef) return;
+  if (projected.length !== content.length || requiresStepPositions(projected))
+    for (const [i, step] of projected.entries()) step.sourcePosition ??= i + 1;
+  return {
+    ...metadata(source),
+    ...annotations(source),
+    primaryContextRef: contextRef,
+    kind: source.kind ?? 'primary',
+    origin: source.origin,
+    inputs: slots.inputs,
+    steps: projected,
+  };
+}
+
 function operationView(model: DomainModelDocument) {
+  const index = operationIndex(model);
+  const resolved = new Map<OperationStep, Operation>();
+  function resolve(step: OperationStep, resource: boolean) {
+    let value = resolved.get(step);
+    if (!value) {
+      value = resolveStep(index.nodes, step, resource) as Operation;
+      resolved.set(step, value);
+    }
+    return value;
+  }
   let local: ReturnType<typeof localOperations> | undefined;
-  const operations = () => (local ??= localOperations(model));
-  let issues: IssuanceProgram[] | undefined;
+  const operations = () => (local ??= localOperations(model, index, resolve));
+  let evidence: EvidenceStory[] | undefined;
+  let byStory: ReadonlyMap<string, EvidenceStory> | undefined;
   let resources: ResourceProgram[] | undefined;
   let queries: QueryProgram[] | undefined;
-  function issuance(): IssuanceProgram[] {
-    const facts = issueFacts(model, operations().index.nodes);
-    const result: IssuanceProgram[] = [];
-    for (const { source, contextRef, rootEntityRef, steps } of operations()
-      .groups) {
+  function stories(): EvidenceStory[] {
+    if (evidence) return evidence;
+    const result: EvidenceStory[] = [];
+    const groups = operations().groups;
+    const facts = indexEvidence();
+    for (const { source, rootEntityRef, contextRef, steps } of groups) {
       if (rootEntityRef) continue;
-      const factsForSource = facts.get(source.id);
-      if (!factsForSource) continue;
+      const story = facts.get(source.id);
+      if (!story) continue;
       const ids = new Set(steps.map((step) => step.id));
-      const issued = factsForSource.steps.filter((step) => ids.has(step.id));
-      if (!issued.length) continue;
-      result.push({
-        ...metadata(source),
-        ...annotations(source),
-        primaryContextRef: contextRef,
-        kind: factsForSource.kind,
-        origin: source.origin,
-        inputs: factsForSource.inputs,
-        steps: issued,
-      });
+      const localSteps = story.steps.filter((step) => ids.has(step.id));
+      if (localSteps.length)
+        result.push({
+          ...story,
+          primaryContextRef: contextRef,
+          steps: localSteps,
+        });
     }
-    return snapshot(result);
+    evidence = snapshot(result);
+    return evidence;
+  }
+  function indexEvidence() {
+    if (byStory) return byStory;
+    const result = new Map<string, EvidenceStory>();
+    for (const source of model.stories) {
+      const story = projectEvidence(source, index.nodes, resolve);
+      if (story) result.set(source.id, story);
+    }
+    byStory = result;
+    return byStory;
   }
   function aggregates(): ResourceProgram[] {
     const result: ResourceProgram[] = [];
@@ -163,7 +292,7 @@ function operationView(model: DomainModelDocument) {
       positions,
     } of operations().groups) {
       if (rootEntityRef && (!source.origin || !steps.every(isQuery))) continue;
-      const mixed = steps.some((step) => step.operation === 'issue');
+      const mixed = steps.some(isEvidenceCreation);
       const position =
         mixed ||
         positions.at(-1) !== steps.length ||
@@ -179,7 +308,7 @@ function operationView(model: DomainModelDocument) {
           ? {
               id: source.id,
               title: source.title,
-              issuanceRef: source.id,
+              evidenceStoryRef: source.id,
               origin: 'authored' as const,
             }
           : {
@@ -200,7 +329,8 @@ function operationView(model: DomainModelDocument) {
   >();
   return {
     operations,
-    issuance: () => (issues ??= issuance()),
+    stories,
+    indexEvidence,
     aggregates: () => (resources ??= aggregates()),
     reads: () => (queries ??= reads()),
     dependencies(id: string): ReturnType<typeof storyDependencyOutputs> {
@@ -241,8 +371,11 @@ function view(model: DomainModelDocument) {
   return current;
 }
 
-export function issuanceFacts(model: DomainModelDocument) {
-  return view(model).issuance();
+export function evidenceStories(model: DomainModelDocument) {
+  return view(model).stories();
+}
+export function evidenceStoryIndex(model: DomainModelDocument) {
+  return view(model).indexEvidence();
 }
 export function resourcePrograms(model: DomainModelDocument) {
   return view(model).aggregates();

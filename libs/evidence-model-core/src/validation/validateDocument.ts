@@ -1,11 +1,11 @@
 import { ResourceProgramSchema } from '../story/programs/resource.js';
-import { IssuanceProgramSchema } from '../story/programs/issuance.js';
+import { EvidenceStorySchema } from '../story/programs/evidence.js';
 import { QueryProgramSchema } from '../story/programs/query.js';
 import { type DomainModelDocument, isContextEntity } from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
 import {
   authoredStoryLinkIssues,
-  issuanceFacts,
+  evidenceStories,
   queryPrograms,
   resourcePrograms,
 } from '../story/operationFacts.js';
@@ -168,7 +168,7 @@ export function refineDomainModel(
   let queries;
   try {
     links = authoredStoryLinkIssues(document);
-    facts = issuanceFacts(document);
+    facts = evidenceStories(document);
     resources = resourcePrograms(document);
     queries = queryPrograms(document);
   } catch (error) {
@@ -207,7 +207,7 @@ export function refineDomainModel(
   );
   validateCompositions(document, facts, index.outgoing, ctx);
   for (const [programs, schema, code] of [
-    [facts, IssuanceProgramSchema, 'story.shape'],
+    [facts, EvidenceStorySchema, 'story.shape'],
     [resources, ResourceProgramSchema, 'story.resource'],
     [queries, QueryProgramSchema, 'story.query'],
   ] as const) {

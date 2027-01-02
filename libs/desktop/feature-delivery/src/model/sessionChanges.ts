@@ -63,7 +63,7 @@ export function sessionChanges(
   ];
   const fieldsByEntity = indexStoryEntitySteps(
     flows,
-    (step: DeliveryStoryFlow['steps'][number]) => step.workObjectRef,
+    (step: DeliveryStoryFlow['steps'][number]) => step.objectRef,
   );
   const flowsById = groupDefinedBy(flows, ({ storyId }) => storyId);
   const fieldLocations = (entityId: string, fieldName: string) =>

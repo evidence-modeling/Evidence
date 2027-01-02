@@ -10,7 +10,7 @@ import {
   createCatalogModel,
   createProcurementModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import { chooseOption } from '@evidence/desktop-testing/select';
@@ -1019,7 +1019,7 @@ it('follows the second invocation of one system operation across Bruno and its r
 it('previews query-only story removal and commits only on confirmation', async () => {
   const model = createProcurementModel();
   const source = createPaymentSource();
-  const { steps } = issueScene(source);
+  const { steps } = evidenceScene(source);
   const id = 'read.payment';
   model.stories.push(source, {
     type: 'story',
@@ -1087,7 +1087,7 @@ it('previews query-only story removal and commits only on confirmation', async (
 it('opens a story-scoped read with multiple locations and promotes it when restricting a role', () => {
   const document = createProcurementModel();
   const source = createPaymentSource();
-  const { steps } = issueScene(source);
+  const { steps } = evidenceScene(source);
   document.stories.push(source);
   document.relationships.push({
     type: 'relationship',
@@ -1352,7 +1352,7 @@ it('opens the exact contract field and restores the originating call, filters an
         ...binding,
         steps: binding.steps.map((step) =>
           step.routeId === agreement.id
-            ? { ...step, workObjectRef: entityId, workObjectLabel: '采购合同' }
+            ? { ...step, objectRef: entityId, workObjectLabel: '采购合同' }
             : step,
         ),
       },

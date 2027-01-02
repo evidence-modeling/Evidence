@@ -46,7 +46,7 @@ export class RuleBindingError extends Error {
 
 export interface RuleEvaluationContext {
   readonly entityRef: string;
-  readonly emittedAt: string | null;
+  readonly createdAt: string | null;
 }
 
 export interface RuleExecutionOutcome {
@@ -211,7 +211,7 @@ export function deriveValues(
       }
       let input: ExampleRuleInputs | undefined;
       const outcome = executeRule(graph, rule, () => {
-        input = resolveRuleBindings(graph, rule, facts, candidate.emittedAt);
+        input = resolveRuleBindings(graph, rule, facts, candidate.createdAt);
         return input;
       });
       if (outcome.error) {

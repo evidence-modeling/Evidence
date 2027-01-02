@@ -5,7 +5,7 @@ import { evaluateScenario } from '@evidence/fulfillment';
 import {
   indexStoryReview,
   projectDisputeEvidenceChain,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
   storyPlanTarget,
 } from '@evidence/model-core';
@@ -301,7 +301,7 @@ export function reviewIssues(
       );
       const [plan] = selectStoryPlans(saved, { rootId: variation.id });
       const [inquiry, quote, ...extra] = plan
-        ? planIssueLineage(plan).steps
+        ? planEvidenceLineage(plan).steps
         : [];
       const labels = new Map(
         saved.entities.map((entity) => [entity.id, entity.label]),
@@ -310,8 +310,8 @@ export function reviewIssues(
         !extra.length &&
           inquiry &&
           quote &&
-          labels.get(inquiry.workObjectRef) === '商品询价书' &&
-          labels.get(quote.workObjectRef) === '商品报价单' &&
+          labels.get(inquiry.objectRef) === '商品询价书' &&
+          labels.get(quote.objectRef) === '商品报价单' &&
           inquiry.values.quantity === 4 &&
           quote.values.unit_price_minor === 1600 &&
           quote.basedOn.includes(inquiry.ref),
@@ -355,14 +355,14 @@ export function reviewIssues(
             row.storyId === provider?.id &&
             row.stepId === binding?.returnStepId &&
             paidRow?.basedOn.includes(row.ref) &&
-            row.issue?.callStack?.[0]?.slotStepId === 'payment-proof-slot',
+            row.lineage?.callStack?.[0]?.slotStepId === 'payment-proof-slot',
         ) ?? [];
       const instruction = saved.entities.find(
         (e) => e.label === '云桥代付指令',
       );
       check(
         expiresAfter24Hours(saved, instruction),
-        'Cloudbridge payment instruction must expire 24 hours after issue',
+        'Cloudbridge payment instruction must expire 24 hours after creation',
       );
       check(
         baseline.stories.every((original) =>
@@ -418,8 +418,8 @@ export function reviewIssues(
           !extra &&
           transferRow &&
           transferRow.entityRef === receipt?.id &&
-          transferRow.issue?.values.paid_minor === 3900 &&
-          transferRow.issue.values.bill_id ===
+          transferRow.lineage?.values.paid_minor === 3900 &&
+          transferRow.lineage.values.bill_id ===
             'author-onboarding-and-royalty-bill-1',
         'Independent simulated provider must supply 39 yuan against the original bill without changing the subscription story',
       );
@@ -479,7 +479,7 @@ export function reviewIssues(
         });
         check(
           requests?.length === 1 && expiresAfter24Hours(saved, requests[0]),
-          'Each contract application must expire 24 hours after issue',
+          'Each contract application must expire 24 hours after creation',
         );
       }
       check(
@@ -507,7 +507,7 @@ export function reviewIssues(
       check(
         !extraDelivery &&
           !extraInspection &&
-          inspectionStep?.issue?.values.result === '合格' &&
+          inspectionStep?.lineage?.values.result === '合格' &&
           inspectionStory?.provenance === 'simulation' &&
           deliveryStory?.provenance === 'simulation',
         'The two examples must keep the stipulated simulated inspection result',

@@ -1,6 +1,6 @@
 import { DirectedGraph } from 'graphology';
 import { hasCycle, topologicalSort, willCreateCycle } from 'graphology-dag';
-import { type StoryStepAST } from '../story/programs/issuance.js';
+import { type StoryStepAST } from '../story/programs/evidence.js';
 import {
   StoryTimeShiftPattern,
   type StoryCastBinding,
@@ -22,7 +22,7 @@ import {
   type RuleAST,
 } from '@evidence/schema';
 
-import type { IssueFacts } from '../story/issueFacts.js';
+import type { EvidenceStory } from '../story/programs/evidence.js';
 import { isTerminalHandoff } from './storyWorkObject.js';
 import {
   channelSubjectInputs,
@@ -382,9 +382,9 @@ export function storyRehearsalValues(
 }
 
 export function missingRemedyEvidence(
-  owner: IssueFacts,
+  owner: EvidenceStory,
   edge: StoryPrerequisite,
-  provider: IssueFacts,
+  provider: EvidenceStory,
   entities: ReadonlyMap<string, EntityAST>,
   through = edge.stepId,
   ownerThrough = Infinity,
@@ -400,7 +400,7 @@ export function missingRemedyEvidence(
   const evidence = new Set<string>();
   for (const step of provider.steps) {
     if (cutoff !== undefined && step.sequence > cutoff) continue;
-    if (!isEvidenceEntity(entities.get(step.workObjectRef))) continue;
+    if (!isEvidenceEntity(entities.get(step.objectRef))) continue;
     evidence.add(`${key}#${step.id}`);
     if (provider.id !== edge.storyId && edge.stepId && step.id === through)
       evidence.add(`${key}#${edge.stepId}`);
@@ -460,14 +460,14 @@ export function findRehearsalClockConflict(
   return undefined;
 }
 
-function dependencies(story: IssueFacts): StoryPrerequisite[] {
+function dependencies(story: EvidenceStory): StoryPrerequisite[] {
   return [
     ...(story.prerequisites ?? []),
     ...(story.forkedFrom ? [story.forkedFrom] : []),
   ];
 }
 
-export function buildStoryDependencyGraph(stories: Iterable<IssueFacts>) {
+export function buildStoryDependencyGraph(stories: Iterable<EvidenceStory>) {
   const graph = new DirectedGraph({ allowSelfLoops: true });
   for (const story of stories) {
     graph.mergeNode(story.id);
@@ -478,7 +478,7 @@ export function buildStoryDependencyGraph(stories: Iterable<IssueFacts>) {
 }
 
 interface StoryInstance {
-  story: IssueFacts;
+  story: EvidenceStory;
   scope: string;
   key: string;
   origin: StoryFactOrigin;
@@ -489,7 +489,7 @@ interface StoryInstance {
 }
 
 export function storyLineage(
-  stories: ReadonlyMap<string, IssueFacts>,
+  stories: ReadonlyMap<string, EvidenceStory>,
   storyId: string,
   dependencyGraph?: ReturnType<typeof buildStoryDependencyGraph>,
   overrideResolver?: OverrideResolver,
@@ -711,14 +711,14 @@ export function storyLineage(
 }
 
 export function storyLineageSteps(
-  stories: ReadonlyMap<string, IssueFacts>,
+  stories: ReadonlyMap<string, EvidenceStory>,
   storyId: string,
 ): OwnedStoryStep[] {
   return storyLineage(stories, storyId).steps;
 }
 
 export function storyLineageFixtures(
-  stories: ReadonlyMap<string, IssueFacts>,
+  stories: ReadonlyMap<string, EvidenceStory>,
   storyId: string,
 ): OwnedStoryFixture[] {
   return storyLineage(stories, storyId).fixtures;

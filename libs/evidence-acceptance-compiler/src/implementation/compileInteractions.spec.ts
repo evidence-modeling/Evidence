@@ -21,11 +21,11 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
   );
   expect(issues).toEqual([]);
   const directOrder = model.stories.find(({ id }) => id === 'direct-order')!;
-  const issueInvoice = directOrder.scenes
+  const confirmInvoice = directOrder.scenes
     .flatMap(({ steps }) => steps)
     .find(({ id }) => id === 'issued')!;
-  if (issueInvoice.kind !== 'operation') throw Error('Missing invoice');
-  delete issueInvoice.asOf;
+  if (confirmInvoice.kind !== 'operation') throw Error('Missing invoice');
+  delete confirmInvoice.asOf;
   const delivery = buildDelivery(model);
   const plan = buildAcceptancePlan(
     model,
@@ -127,14 +127,14 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
       expected: total,
     });
   }
-  const issue = implementationOccurrenceKey({
+  const invoiceConfirmation = implementationOccurrenceKey({
     flowId: direct.flowId,
     occurrenceId: 'direct-order#issued',
   });
   expect(implementation.data.gaps).toContainEqual(
     expect.objectContaining({
       kind: 'uncompiled',
-      refs: expect.arrayContaining([issue]),
+      refs: expect.arrayContaining([invoiceConfirmation]),
     }),
   );
   expect(

@@ -469,13 +469,13 @@ const seller = Role(sales, "课程销售方", {kind:"party"})
 Assign(FindParty(${JSON.stringify(i.platform)}), seller)
 const course = Product(${JSON.stringify(i.course.title)}, {domain:domain, price:CNY(${i.course.price})})
 const sale = Contract(sales,"课程购买",{buyer:buyer,seller:seller,subject:course})
-const bill = Request(sale,"购课账单",{issuer:seller,debtor:buyer,amount:MoneyType("CNY"),account:Text()})
+const bill = Request(sale,"购课账单",{responsible:seller,debtor:buyer,amount:MoneyType("CNY"),account:Text()})
 Deadline(bill,{after:bill.startedAt,within:Hours(${i.deadlines.paymentHours})})
-const payment = Confirmation(bill,"读者付款凭证",{issuer:buyer,transaction:Text()})
-const paid = Confirmation(payment,"购课付款回执",{issuer:seller,transaction:Text(),receivedAmount:MoneyType("CNY"),receivedAt:Timestamp()})
-const access = Request(sale,"课程开通申请",{issuer:buyer,debtor:seller,basedOn:paid})
+const payment = Confirmation(bill,"读者付款凭证",{responsible:buyer,transaction:Text()})
+const paid = Confirmation(payment,"购课付款回执",{responsible:seller,transaction:Text(),receivedAmount:MoneyType("CNY"),receivedAt:Timestamp()})
+const access = Request(sale,"课程开通申请",{responsible:buyer,debtor:seller,basedOn:paid})
 Deadline(access,{after:paid.receivedAt,within:Minutes(${i.deadlines.accessMinutesAfterReceipt})})
-Confirmation(access,"课程开通记录",{issuer:seller,account:Text(),openedAt:Timestamp()})`;
+Confirmation(access,"课程开通记录",{responsible:seller,account:Text(),openedAt:Timestamp()})`;
       const draft = await execute(
         client,
         program((await state(client)).base, purchase),

@@ -6,6 +6,7 @@ import type {
 import type { StoryChangeReviewResult } from '@evidence/desktop-contracts/story';
 import {
   createDomainGraph,
+  isEvidenceCreation,
   projectRehearsalFacts,
   storyExecutionPlan,
   type DomainGraph,
@@ -72,14 +73,14 @@ function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
       ? step.operation === 'list'
         ? '读操作（列表）'
         : '读操作（详情）'
-      : step.operation === 'issue'
+      : isEvidenceCreation(step)
         ? '出具凭证'
         : '领域样本';
     receipts.set(plan.composite && !plan.graph ? row.instanceId : row.ref, {
       label: `${plan.composite ? `${row.title} · ` : ''}第 ${position} 步 · ${operation} · ${step.activity}`,
       entityRef: row.entityRef,
       fields: {
-        ...(row.issue?.values ?? ('values' in step && step.values)),
+        ...(row.lineage?.values ?? ('values' in step && step.values)),
         ...step.expect,
         '@asOf': step.asOf,
         ...(query && {
@@ -101,14 +102,14 @@ function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
   for (const fixture of expanded.fixtures)
     receipts.set(fixture.ref, {
       label: '前置样本',
-      entityRef: fixture.workObjectRef,
+      entityRef: fixture.objectRef,
       fields: fixture.values,
     });
   for (const step of expanded.steps) {
     const ordinal = step.sourcePosition ?? step.sequence;
     receipts.set(step.ref, {
       label: `第 ${ordinal} 步 · ${step.activity}`,
-      entityRef: step.workObjectRef,
+      entityRef: step.objectRef,
       fields: {
         ...facts.get(step.ref)!.values,
         ...step.expect,

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createProcurementModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import {
@@ -25,7 +25,7 @@ function required<T>(item: T | undefined) {
 function sample() {
   const document = createProcurementModel();
   const story = createPaymentSource();
-  const [, release, shipment] = issueScene(story).steps;
+  const [, release, shipment] = evidenceScene(story).steps;
   if (!release || !shipment) throw new Error('incomplete payment fixture');
   const request = required(document.entities.find(isFulfillmentRequest));
   const confirmation = required(
@@ -136,7 +136,11 @@ function sample() {
       ...completion,
       id: 'finish',
       bindings: {},
-      trigger: { event: 'on_emit', subjectRef: signature, requestRef: signing },
+      trigger: {
+        event: 'on_write',
+        subjectRef: signature,
+        requestRef: signing,
+      },
       expression: 'true',
     },
     {
@@ -165,7 +169,7 @@ function sample() {
   shipment.asOf = '2026-01-01T11:00:00+08:00';
   const later = '2026-01-05T18:00:00+08:00';
   const after = '2026-01-03T09:00:01+08:00';
-  issueScene(story).steps.push(
+  evidenceScene(story).steps.push(
     {
       ...shipment,
       objectRef: signing,
@@ -197,7 +201,7 @@ function sample() {
     },
     scenes: [
       {
-        ...issueScene(story),
+        ...evidenceScene(story),
         steps: [
           {
             ...release,
@@ -262,7 +266,7 @@ function retainedReceipt() {
   return { model, request, copy };
 }
 
-it('distinguishes a local custodian from a local issuer and ignores later shipping references', () => {
+it('distinguishes retaining the original from creating a local payment confirmation and ignores later shipping references', () => {
   const { model } = retainedReceipt();
   const signing = required(
     model.entities
@@ -359,7 +363,8 @@ it.each([
 });
 it('rejects missing receipt evidence', () => {
   const model = sample();
-  delete required(issueScene(required(model.stories[0])).steps[1]).values.token;
+  delete required(evidenceScene(required(model.stories[0])).steps[1]).values
+    .token;
   expect(escrowDeadlineIssues(model, 48).join(' ')).toContain(
     'missing valid receipt',
   );
@@ -372,16 +377,16 @@ it('does not let the signing request supply the breach', () => {
       'breach',
     ).trigger,
   ).subjectRef = required(
-    issueScene(required(model.stories[0])).steps[3],
+    evidenceScene(required(model.stories[0])).steps[3],
   ).objectRef;
   expect(escrowDeadlineIssues(model, 48).join(' ')).toContain('on_deadline');
 });
 it('does not count role rejection as a time guard', () => {
   const model = sample();
-  required(issueScene(required(model.stories[1])).steps[0]).actorRef =
+  required(evidenceScene(required(model.stories[1])).steps[0]).actorRef =
     randomUUID();
   expect(escrowDeadlineIssues(model, 48).join(' ')).toContain(
-    'Role cannot emit',
+    'Role cannot create',
   );
 });
 
@@ -407,7 +412,7 @@ it('requires a dispatch decision before signing', () => {
 it('accepts a sample refunding at the deadline and rejects one millisecond early', () => {
   const model = sample();
   const branch = required(model.stories[1]);
-  const refund = required(issueScene(branch).steps[0]);
+  const refund = required(evidenceScene(branch).steps[0]);
   const fork = required(branch.forkedFrom);
   fork.asOf = refund.asOf = '2026-01-03T09:00:00+08:00';
   expect(escrowDeadlineIssues(model, 48)).toEqual([]);

@@ -3,7 +3,7 @@
     "type": "fm_model",
     "id": "freight-transport",
     "name": "三方货运调度与托运履约",
-    "description": "货主与司机签发运单，平台确认撮合并按签收和到货时刻收取运费、开具发票。",
+    "description": "货主与司机出具运单，平台确认撮合并按签收和到货时刻收取运费、开具发票。",
     "ruleLanguage": "CEL",
     "entryContextRefs": [
       "ecd39f3c-6a46-51da-b5b3-598899394175",
@@ -1186,7 +1186,7 @@
       "kind": "signs",
       "sourceRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
       "targetRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
-      "label": "接受司机报价并签发运单",
+      "label": "接受司机报价并出具运单",
       "sourceCardinality": {
         "min": 1,
         "max": 1
@@ -1362,8 +1362,8 @@
       "type": "rule",
       "id": "rule.delivery-deadline",
       "kind": "derivation",
-      "label": "沿用签发运单约定的送达时刻",
-      "description": "沿用签发运单约定的送达时刻",
+      "label": "沿用运单约定的送达时刻",
+      "description": "沿用运单约定的送达时刻",
       "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
       "bindings": {
         "bill": {
@@ -1420,7 +1420,7 @@
       "id": "rule.late-arrival",
       "kind": "breach",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "3197146f-effb-5209-9879-6e8e738f3236",
         "requestRef": "00b1db17-3200-570d-b681-29c7953cbfb9"
       },
@@ -1642,11 +1642,11 @@
       "id": "rule.settlement-signoff",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8"
       },
-      "label": "结算单必须指定货主已签发的本单签收回执",
-      "description": "结算单必须指定货主已签发的本单签收回执",
+      "label": "结算单必须指定货主已出具的本单签收回执",
+      "description": "结算单必须指定货主已出具的本单签收回执",
       "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
       "bindings": {
         "statement": {
@@ -1664,11 +1664,11 @@
       "id": "rule.waybill-quote",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b"
       },
-      "label": "在报价期限内按中选运价和送达时间签发运单",
-      "description": "在报价期限内按中选运价和送达时间签发运单",
+      "label": "在报价期限内按中选运价和送达时间出具运单",
+      "description": "在报价期限内按中选运价和送达时间出具运单",
       "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
       "bindings": {
         "bill": {
@@ -1748,7 +1748,7 @@
             {
               "kind": "operation",
               "id": "settle",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
               "objectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
               "asOf": "2026-08-04T13:00:00Z",
@@ -1765,7 +1765,7 @@
                 "late-waybill-fulfillment#arrived"
               ],
               "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-              "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票逾期2天，扣款50元，应付运费800元。"
+              "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）出具《运费结算单》。本票逾期2天，扣款50元，应付运费800元。"
             },
             {
               "kind": "operation",
@@ -1902,7 +1902,7 @@
             {
               "kind": "operation",
               "id": "signed",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
               "objectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
               "asOf": "2026-08-04T12:00:00Z",
@@ -1916,7 +1916,7 @@
               },
               "basedOn": ["ask-signoff"],
               "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-              "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月4日 12:00（UTC）。"
+              "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方出具《货主签收回执》。签收时间为8月4日 12:00（UTC）。"
             }
           ]
         }
@@ -1942,7 +1942,7 @@
             {
               "kind": "operation",
               "id": "settle",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
               "objectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
               "asOf": "2026-08-03T03:00:00Z",
@@ -1959,7 +1959,7 @@
                 "waybill-fulfillment#arrived"
               ],
               "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-              "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。"
+              "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）出具《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。"
             },
             {
               "kind": "operation",
@@ -2115,7 +2115,7 @@
             {
               "kind": "operation",
               "id": "waybill",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
               "objectRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
               "asOf": "2026-08-01T11:00:00Z",
@@ -2132,7 +2132,7 @@
               },
               "basedOn": ["waybill-fulfillment-freight-matching#quote"],
               "targetActorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
-              "narration": "托运需求方在货运撮合渠道接受承运报价方的《司机运费报价》，签发《货物运单》，运费合计850元。运单约定8月3日 09:00（UTC）前送达，每逾期一天扣25元。"
+              "narration": "托运需求方在货运撮合渠道接受承运报价方的《司机运费报价》，出具《货物运单》，运费合计850元。运单约定8月3日 09:00（UTC）前送达，每逾期一天扣25元。"
             },
             {
               "kind": "operation",
@@ -2266,7 +2266,7 @@
             {
               "kind": "operation",
               "id": "signed",
-              "activity": "签发",
+              "activity": "出具",
               "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
               "objectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
               "asOf": "2026-08-03T02:00:00Z",
@@ -2280,7 +2280,7 @@
               },
               "basedOn": ["ask-signoff"],
               "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-              "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月3日 02:00（UTC）。"
+              "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方出具《货主签收回执》。签收时间为8月3日 02:00（UTC）。"
             }
           ]
         }

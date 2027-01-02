@@ -32,7 +32,7 @@ export function projectRehearsalFacts(
     fixtures.map((fixture) => [
       fixture.ref,
       {
-        entityRef: fixture.workObjectRef,
+        entityRef: fixture.objectRef,
         stepRef: fixture.ref,
         values: fixture.values,
         parents: [
@@ -46,7 +46,7 @@ export function projectRehearsalFacts(
   );
   const clocks = new Map<string, number>();
   for (const step of steps) {
-    const entityRef = step.workObjectRef;
+    const entityRef = step.objectRef;
     const parents = [
       ...step.basedOn,
       ...Object.values(step.pathParameters ?? {}).map(({ stepRef }) => stepRef),
@@ -114,7 +114,7 @@ export function projectRehearsalFacts(
       const inputs = [...upstream, current];
       deriveValues(
         graph,
-        { entityRef, emittedAt: step.asOf },
+        { entityRef, createdAt: step.asOf },
         inputs,
         values,
         [],

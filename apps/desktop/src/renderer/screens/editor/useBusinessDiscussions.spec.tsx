@@ -12,7 +12,7 @@ import {
 import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { discoveryClueFingerprint } from './discoveryClue';
 import { createDesktopArchitectureFixture } from '@evidence/desktop-testing';
@@ -56,7 +56,7 @@ afterEach(() => {
 it('Q06 reopens a retained clue for new evidence, not a renamed story, and keeps its history', async () => {
   const document = createRehearsablePaymentModel();
   const story = document.stories[0]!;
-  const sign = issueScene(story).steps[0]!;
+  const sign = evidenceScene(story).steps[0]!;
   const target = {
     kind: 'call',
     storyId: story.id,
@@ -132,7 +132,7 @@ it.each(['intake:1', 'intake:2'])(
   async (fingerprint) => {
     const document = createRehearsablePaymentModel();
     const story = document.stories[0]!;
-    const sign = issueScene(story).steps[0]!;
+    const sign = evidenceScene(story).steps[0]!;
     const useProjectDiscussions = () =>
       useBusinessDiscussions(
         [],

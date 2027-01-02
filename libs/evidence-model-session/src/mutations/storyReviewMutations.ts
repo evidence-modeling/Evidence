@@ -162,7 +162,7 @@ export function reopenChangedEvidence(
       const { storyId, stepId } = item.stepRef;
       const fact = index.fact(storyId, stepId);
       const step = fact?.step;
-      const entityId = step?.workObjectRef;
+      const entityId = step?.objectRef;
       const attribute =
         entityId &&
         graph

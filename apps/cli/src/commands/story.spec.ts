@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import {
-  issueScene,
+  evidenceScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import {
@@ -228,7 +228,7 @@ describe('story command dispatch', () => {
     }
   });
 
-  it('lists a missing-evidence hypothesis only for the selected issue and replays it in isolation', async () => {
+  it('lists a missing-evidence hypothesis only for the selected evidence step and replays it in isolation', async () => {
     const args = [
       'simulate',
       '--flow',
@@ -318,9 +318,10 @@ describe('story command dispatch', () => {
   it('matches desktop RPC on an omitted receipt, timeout and breach in the selected bound call', async () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const scene = issueScene(payment);
+    const scene = evidenceScene(payment);
     const [sign, request, confirm] = scene.steps;
-    if (!sign || !request || !confirm) throw Error('Expected three issues');
+    if (!sign || !request || !confirm)
+      throw Error('Expected three evidence steps');
     delete sign.values.id;
     delete request.values.id;
     const agreement = {

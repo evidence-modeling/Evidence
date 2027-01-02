@@ -139,7 +139,7 @@ export class PlanBuilder {
         touched(forkedFrom?.triggerRuleRef) ||
         Object.values(story.inputs).some(touched) ||
         story.cast?.some(castChanged) ||
-        story.fixtures?.some((fixture) => touched(fixture.workObjectRef))
+        story.fixtures?.some((fixture) => touched(fixture.objectRef))
       )
         affected.add(id);
       if (forkedFrom) link(forkedFrom.storyId, id);

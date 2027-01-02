@@ -179,7 +179,7 @@ export const suiteFlowSchema = z.strictObject({
       aggregate: z.literal(true).optional(),
       evidence: z
         .strictObject({
-          emittedAt: TimestampSchema,
+          createdAt: TimestampSchema,
           actingRoleRef: name.optional(),
           parentRefs: z.array(name),
           requestState: z.enum(['open', 'completed', 'breached']).optional(),

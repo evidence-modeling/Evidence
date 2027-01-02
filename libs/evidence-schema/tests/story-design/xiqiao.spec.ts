@@ -262,7 +262,8 @@ describe('Xiqiao Classroom story scenarios', () => {
     (_label, stepId, field, amountMinor) => {
       const stories = StoryCatalogSchema.parse(xiqiao);
       const step = byId(operations(byId(stories, 'purchase')), stepId);
-      if (!isCreate(step)) throw new Error('Expected checkout issuance');
+      if (!isCreate(step))
+        throw new Error('Expected checkout evidence creation');
       step.values = { ...step.values, [field]: amountMinor };
       const right = purchasedReadingRight(stories, purchaseAndRead);
       expect(right).toBeUndefined();
@@ -279,7 +280,7 @@ describe('Xiqiao Classroom story scenarios', () => {
       ['grant', 'grant'],
     ] as const) {
       const step = byId(operations(byId(stories, story)), id);
-      if (!isCreate(step)) throw new Error('Expected creation or issuance');
+      if (!isCreate(step)) throw new Error('Expected a create operation');
       step.uses = {
         ...step.uses,
         reader: 'input.column',

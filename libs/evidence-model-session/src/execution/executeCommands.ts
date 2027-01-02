@@ -77,7 +77,7 @@ function bindAuthoredStory(
     ...cast(source.cast),
     ...(Array.isArray(source.fixtures) && {
       fixtures: source.fixtures.map((f) =>
-        isRecord(f) ? { ...f, workObjectRef: id(f.workObjectRef) } : f,
+        isRecord(f) ? { ...f, objectRef: id(f.objectRef) } : f,
       ),
     }),
     ...(Array.isArray(source.composition?.prerequisiteBindings) && {

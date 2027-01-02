@@ -14,7 +14,7 @@ import {
   authoredStories,
   queryPrograms,
 } from '@evidence/model-core';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { EditorScreen } from './EditorScreen';
@@ -334,7 +334,7 @@ describe('EditorScreen stage navigation', () => {
     expect(simulate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         flowId: story.id,
-        stepRef: `${story.id}#${issueScene(story).steps[1]!.id}`,
+        stepRef: `${story.id}#${evidenceScene(story).steps[1]!.id}`,
         triggerId: expect.stringMatching(/:missing_confirmation$/),
       }),
     );
@@ -975,7 +975,7 @@ describe('EditorScreen stage navigation', () => {
     const model = createDesktopStoryFixture();
     const template = model.stories[0]!;
     template.scenes[0]!.steps.splice(2);
-    issueScene(template).steps[1]!.activity = '申请付款';
+    evidenceScene(template).steps[1]!.activity = '申请付款';
     model.stories.unshift({
       id: 'installments',
       type: 'story',
@@ -1049,7 +1049,7 @@ describe('EditorScreen stage navigation', () => {
           },
         ],
         targetRefs: [
-          { storyId: primary.id, stepId: issueScene(primary).steps[0]!.id },
+          { storyId: primary.id, stepId: evidenceScene(primary).steps[0]!.id },
         ],
       },
     ];
@@ -1064,7 +1064,7 @@ describe('EditorScreen stage navigation', () => {
           {
             stepRef: {
               storyId: alternate.id,
-              stepId: issueScene(alternate).steps[0]!.id,
+              stepId: evidenceScene(alternate).steps[0]!.id,
             },
             evidenceLabel: '采购协议',
             proofField: 'asOf',
@@ -1237,7 +1237,7 @@ describe('EditorScreen stage navigation', () => {
         },
       ],
       targetRefs: [
-        { storyId: owner.id, stepId: issueScene(owner).steps[0]!.id },
+        { storyId: owner.id, stepId: evidenceScene(owner).steps[0]!.id },
       ],
     }));
     const api = readyProject(model);
@@ -1309,7 +1309,7 @@ describe('EditorScreen stage navigation', () => {
   it('selects and reveals the money field on the requested source occurrence across lenses', async () => {
     const model = createDesktopStoryFixture();
     const story = model.stories[0]!;
-    const first = issueScene(story).steps[0]!;
+    const first = evidenceScene(story).steps[0]!;
     const contract = model.entities.find(({ id }) => id === first.objectRef)!;
     contract.attributes!.push({
       name: 'paid',
@@ -1481,11 +1481,11 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() => expect(field).toHaveFocus());
     expect(currentStep()).toHaveAttribute(
       'data-story-step-key',
-      `${story.id}#${issueScene(story).steps[1]!.id}`,
+      `${story.id}#${evidenceScene(story).steps[1]!.id}`,
     );
     expect(field.closest('tr')).toHaveTextContent('expired_at');
     expect(field.closest('tr')).toHaveTextContent(
-      String(issueScene(story).steps[1]!.values.expired_at),
+      String(evidenceScene(story).steps[1]!.values.expired_at),
     );
     expect(api.calls.persistence).toHaveLength(0);
   });
@@ -1498,7 +1498,7 @@ describe('EditorScreen stage navigation', () => {
       'zz-alternate',
       '另一个采购故事',
     );
-    issueScene(alternate).steps[1]!.values = {};
+    evidenceScene(alternate).steps[1]!.values = {};
     model.stories.push(alternate);
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
@@ -2023,7 +2023,7 @@ describe('EditorScreen stage navigation', () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
     const party = model.entities.find(
-      ({ id }) => id === issueScene(primary).steps[0]!.targetActorRef,
+      ({ id }) => id === evidenceScene(primary).steps[0]!.targetActorRef,
     )!;
     model.stories.push(
       copyProcurementStory(primary, 'second-procurement', '第二条采购故事'),

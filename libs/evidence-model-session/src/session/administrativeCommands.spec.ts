@@ -3,7 +3,7 @@ import {
   createProcurementModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
-import { authoredStories, issuanceFacts } from '@evidence/model-core';
+import { authoredStories, evidenceStories } from '@evidence/model-core';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { previewFlowRename } from '../operators/renameFlow.js';
@@ -13,7 +13,7 @@ import { createModelSession } from './createModelSession.js';
 
 function paymentModel() {
   const document = createRehearsablePaymentModel();
-  return { document, story: issuanceFacts(document)[0] };
+  return { document, story: evidenceStories(document)[0] };
 }
 
 function paymentDispute(storyId: string): DisputePlayback {
@@ -113,7 +113,7 @@ it('saves an explicit assumption ID without accepting its supplied status or ove
     {
       id: assumption.id,
       status: 'ai_assumed',
-      targetRefs: [{ entityIds: [story.steps[1].workObjectRef] }],
+      targetRefs: [{ entityIds: [story.steps[1].objectRef] }],
     },
   ]);
   expect(
@@ -189,7 +189,7 @@ it('only accepts a dispute when an explicit review can corroborate its saved pro
     diagnostics: [{ code: 'operator.rejected' }],
   });
   expect(
-    issuanceFacts(session.getDocument())[0].steps[2].values.paid_minor_units,
+    evidenceStories(session.getDocument())[0].steps[2].values.paid_minor_units,
   ).toBe(200);
   expect(apply(session, review).status).toBe('applied');
   expect(session.getDocument().disputes).toEqual([dispute]);

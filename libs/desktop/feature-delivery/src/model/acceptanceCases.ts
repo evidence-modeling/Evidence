@@ -11,7 +11,11 @@ import {
   type DeliveryOccurrenceTarget,
   type DomainAcceptanceStep,
 } from '@evidence/acceptance-compiler';
-import { uniqueMatch, type ResourceProgram } from '@evidence/model-core';
+import {
+  isEvidenceCreation,
+  uniqueMatch,
+  type ResourceProgram,
+} from '@evidence/model-core';
 import {
   deliveryOperations,
   deliverySources,
@@ -397,7 +401,7 @@ export function acceptanceCasesOf(
     const sceneFlow = projection?.kind === 'scenes';
     const mixed =
       authored &&
-      [...authored.values()].some(({ step }) => step.operation !== 'issue');
+      [...authored.values()].some(({ step }) => !isEvidenceCreation(step));
     const sourceOrder = sceneFlow || mixed || !flow;
     const ordered = sourceOrder ? authored : bound;
     for (const stepRef of new Set([

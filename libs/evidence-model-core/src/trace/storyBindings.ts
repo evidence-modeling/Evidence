@@ -1,7 +1,7 @@
 import { StoryStepRefSchema } from '@evidence/schema';
 import type { StoryCallFrame } from '../queries/storyLineage.js';
 import type { DomainGraph } from '../model/graph.js';
-import { issueFacts } from '../story/issueFacts.js';
+import { evidenceStoryIndex } from '../story/operationFacts.js';
 import {
   matchesRuleBinding,
   type RuleExecutionOutcome,
@@ -85,7 +85,7 @@ export function storyEvidenceLocation(source: Source): StoryEvidenceLocation {
     storyId: source.storyId,
     stepId: source.id,
     stepRef: source.ref,
-    entityRef: source.workObjectRef,
+    entityRef: source.objectRef,
     ...(source.prerequisiteAlias && {
       prerequisiteAlias: source.prerequisiteAlias,
     }),
@@ -196,7 +196,7 @@ export function indexStoryBindings(
       },
     );
   const entityOf = (ref: string) =>
-    sources.get(ref)?.workObjectRef ?? flow.inputEntities?.get(ref);
+    sources.get(ref)?.objectRef ?? flow.inputEntities?.get(ref);
   const positions = new Map(flow.steps.map(({ ref }, index) => [ref, index]));
   const isPreceding = (ref: string, step: ResolvedStoryStep) => {
     const pos = positions.get(ref);
@@ -222,7 +222,7 @@ export function indexStoryBindings(
       if (authored)
         for (const edge of edgesOf(source)) names.add(edge.reference);
     }
-    const stories = issueFacts(graph.document);
+    const stories = evidenceStoryIndex(graph.document);
     for (const story of stories.values()) {
       for (const { id } of [
         ...story.steps,

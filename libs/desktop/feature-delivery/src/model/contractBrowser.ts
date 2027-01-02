@@ -191,7 +191,7 @@ function matchesQuery(
     step.activity,
     step.actorRef,
     step.actorLabel,
-    step.workObjectRef,
+    step.objectRef,
     step.workObjectLabel,
     step.prerequisiteAlias,
   ];

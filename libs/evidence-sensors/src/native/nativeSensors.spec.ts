@@ -2,7 +2,7 @@ import { loadModelFromDocument } from '@evidence/api';
 import { buildFmCheckReport, modelCheckOf } from '@evidence/model-core';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
@@ -221,7 +221,7 @@ describe('runNativeSensors', () => {
       kind: 'precondition',
       bindings: {},
       expression: 'true',
-      trigger: { event: 'before_emit', subjectRef },
+      trigger: { event: 'before_write', subjectRef },
     });
     const { report } = await runNativeSensors({
       modelRoot: golden,
@@ -250,7 +250,7 @@ describe('runNativeSensors', () => {
   it('preserves authored story and step IDs and the invalid field in the agent report', async () => {
     const document = createProcurementModel();
     const story = createPaymentSource();
-    issueScene(story).steps[0]!.values.quantity = 'unknown';
+    evidenceScene(story).steps[0]!.values.quantity = 'unknown';
     document.stories.push(story);
     const { report } = await runNativeSensors({ modelRoot: golden, document });
     expect(report.issues).toContainEqual(

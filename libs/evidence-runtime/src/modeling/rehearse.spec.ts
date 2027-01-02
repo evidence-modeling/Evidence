@@ -9,7 +9,7 @@ import {
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  issueScene,
+  evidenceScene,
   catalogIds,
   createCatalogModel,
   createFinanceReplayFixture,
@@ -43,7 +43,7 @@ import {
 function commissionCases() {
   const model = createRehearsablePaymentModel();
   const original = model.stories[0]!;
-  const [contract, request, receipt] = issueScene(original).steps;
+  const [contract, request, receipt] = evidenceScene(original).steps;
   contract!.values.quantity = 70_000;
   request!.values.requested_minor_units = 60_000;
   receipt!.values.paid_minor_units = 60_000;
@@ -87,14 +87,14 @@ function commissionCases() {
     kind: 'precondition',
     contextRef: original.contextRef!,
     bindings: binding,
-    trigger: { event: 'before_emit', subjectRef: entity.id },
+    trigger: { event: 'before_write', subjectRef: entity.id },
     expression: '!payment.renewal',
     resultType: 'bool',
   };
   model.rules.push(commission, scope);
   const renewal = (id: string, received: number) => {
     const example = { ...structuredClone(original), id, title: id };
-    issueScene(example).steps[2]!.values = {
+    evidenceScene(example).steps[2]!.values = {
       paid_minor_units: received,
       renewal: true,
     };
@@ -523,7 +523,7 @@ ChangeRule(FindRule(c, ${JSON.stringify(scope.label)}), {predicate:If(payment.re
 it('checks repeated instances only through the owner and binds each repeated read to its own request', async () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const request = issueScene(payment).steps[1]!;
+  const request = evidenceScene(payment).steps[1]!;
   applyStoryCatalog(model, [
     payment,
     {
@@ -649,7 +649,7 @@ it('follows only the selected nested resource binding when replaying and inspect
   const model = paymentWithCatalog();
   const [contract, publish] = model.stories;
   publish!.scenes[0]!.steps.length = 1;
-  const sign = issueScene(contract!).steps[0]!;
+  const sign = evidenceScene(contract!).steps[0]!;
   contract!.inputs = { subject: catalogIds.publisher };
   contract!.scenes[0]!.steps = [
     { ...sign, uses: { publisher: 'input.subject' } },
@@ -787,7 +787,7 @@ it('follows only the selected nested resource binding when replaying and inspect
   });
 });
 
-it('replays an inherited issue from a mixed fork and keeps its original template identity', async () => {
+it('replays an inherited evidence step from a mixed fork and keeps its original template identity', async () => {
   const { model, handoff } = createFinanceReplayFixture('installments');
   const slot = model.entities.find(
     ({ key }) => key === 'role.finance-handoff',
@@ -803,7 +803,7 @@ it('replays an inherited issue from a mixed fork and keeps its original template
     operation: { action: 'read', cardinality: 'one' },
     activity: '检查交接',
     actorRef: handoff.actorRef,
-    objectRef: handoff.workObjectRef,
+    objectRef: handoff.objectRef,
     targetRef: handoff.id,
     scope: 'public',
   });
@@ -899,7 +899,7 @@ it('keeps graph prerequisites in the composition and permits an exact prefix end
 it('surfaces missing instance data and does not count ordinary narrative as validation', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const sign = issueScene(payment).steps[0]!;
+  const sign = evidenceScene(payment).steps[0]!;
   model.stories = [
     {
       type: 'story',
@@ -1003,7 +1003,7 @@ it('surfaces missing instance data and does not count ordinary narrative as vali
 it('marks results derived from a simulated step even in a recorded story', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  issueScene(payment).steps[0]!.provenance = 'simulation';
+  evidenceScene(payment).steps[0]!.provenance = 'simulation';
   model.stories.push({
     type: 'story',
     id: 'recorded-payment',
@@ -1048,7 +1048,7 @@ it.each(['record', 'simulation'] as const)(
   (provenance) => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
-    const signed = issueScene(payment).steps[0]!;
+    const signed = evidenceScene(payment).steps[0]!;
     if (!signed.targetActorRef) throw Error('Missing recipient');
     payment.scenes[0]!.steps.push({
       kind: 'operation',
@@ -1115,7 +1115,7 @@ it.each(['record', 'simulation'] as const)(
 it('marks a request read after a simulated confirmation changes its state', () => {
   const model = createRehearsablePaymentModel();
   const payment = model.stories[0]!;
-  const [, request, confirmation] = issueScene(payment).steps;
+  const [, request, confirmation] = evidenceScene(payment).steps;
   confirmation!.provenance = 'simulation';
   payment.scenes[0]!.steps.push({
     kind: 'operation',
@@ -1155,8 +1155,8 @@ it('marks a request read after a simulated confirmation changes its state', () =
     requestState: 'completed',
   });
   const through = replay.data.steps.at(-1)!.ref;
-  const issued = replay.data.steps[2]!.ref;
-  if (through.kind !== 'step' || issued.kind !== 'step')
+  const receiptRef = replay.data.steps[2]!.ref;
+  if (through.kind !== 'step' || receiptRef.kind !== 'step')
     throw Error('Expected story steps');
   const variant = rehearse(
     model,
@@ -1164,7 +1164,9 @@ it('marks a request read after a simulated confirmation changes its state', () =
       base,
       mode: 'what_if',
       ref: { ...through, kind: 'step' },
-      changes: [{ kind: 'missing_evidence', ref: { ...issued, kind: 'step' } }],
+      changes: [
+        { kind: 'missing_evidence', ref: { ...receiptRef, kind: 'step' } },
+      ],
     },
     refs,
   );
@@ -1177,7 +1179,7 @@ it('marks a request read after a simulated confirmation changes its state', () =
     data: { blockingRef: through },
     gaps: [
       { code: 'assertion_failed', ref: through },
-      { code: 'missing_evidence', ref: issued },
+      { code: 'missing_evidence', ref: receiptRef },
     ],
   });
   expect(rehearse(model, { base, mode: 'replay', ref }, refs)).toEqual(replay);

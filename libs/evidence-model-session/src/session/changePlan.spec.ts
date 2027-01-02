@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import {
   applyStoryCatalog,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   queryPrograms,
   resourcePrograms,
   storyCompositions,
@@ -102,7 +102,7 @@ it('rejects retired story commands even with host authority', () => {
   const before = createRehearsablePaymentModel();
   const replay = replayStory(before.stories[0]);
   before.stories.push(replay);
-  const [story] = issuanceFacts(before);
+  const [story] = evidenceStories(before);
   const s = createModelSession({ document: before });
   for (const command of [
     { op: 'story', story },
@@ -133,7 +133,7 @@ it('rejects retired fields instead of ignoring them beside a valid story edit', 
   const storySources = { upsert: [{ ...source, title: '不应保存' }] };
   for (const legacy of [
     {
-      stories: [{ kind: 'fulfillment', story: issuanceFacts(before)[0] }],
+      stories: [{ kind: 'fulfillment', story: evidenceStories(before)[0] }],
     },
     { journeys: [] },
     { descriptions: [{ type: 'story', id: source.id, description: '修订' }] },
@@ -295,7 +295,7 @@ it('attributes broken scenes and their composition to the removal, not a later e
   });
 });
 
-it('edits and removes a query-only source without changing its provider or issues', () => {
+it('edits and removes a query-only source without changing its provider or evidence steps', () => {
   const s = session();
   const [source] = authoredStories(s.getDocument());
   const [sign] = source.scenes[0].steps;
@@ -343,7 +343,7 @@ it('edits and removes a query-only source without changing its provider or issue
   expect(queryPrograms(s.getDocument())).toEqual([
     { ...queryPrograms(before)[0], title: edited.title },
   ]);
-  expect(issuanceFacts(s.getDocument())).toEqual(issuanceFacts(before));
+  expect(evidenceStories(s.getDocument())).toEqual(evidenceStories(before));
   const remove = plan(s, {
     origin: cli,
     command: { op: 'remove', kind: 'story', ref: query.id },
@@ -781,7 +781,7 @@ it('rejects the first over-budget instruction before executing any command', () 
   expect(s.canUndo()).toBe(false);
 });
 
-it('stages a resource edit without changing issuance facts', () => {
+it('stages a resource edit without changing evidence stories', () => {
   const document = createCatalogModel();
   applyStoryCatalog(document, authoredStories(document));
   const [story] = authoredStories(document);
@@ -803,7 +803,7 @@ it('stages a resource edit without changing issuance facts', () => {
   expect(resourcePrograms(s.getDocument())).toEqual([
     { ...resourcePrograms(document)[0], title: '出版章节' },
   ]);
-  expect(issuanceFacts(s.getDocument())).toEqual(issuanceFacts(document));
+  expect(evidenceStories(s.getDocument())).toEqual(evidenceStories(document));
 });
 
 it('keeps explicit flow recycling distinct from EML removal', () => {
@@ -867,7 +867,7 @@ it('rejects invalid fulfillment assignments as located diagnostics, not partiall
       command: {
         op: 'assign_fulfillment_context',
         contextRef: before.stories[0].contextRef!,
-        requestRef: issuanceFacts(before)[0].steps[0].workObjectRef,
+        requestRef: evidenceStories(before)[0].steps[0].objectRef,
       },
     },
   );

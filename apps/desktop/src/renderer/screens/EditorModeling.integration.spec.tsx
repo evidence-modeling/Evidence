@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import { canonicalStepRef, createEmptyDomainModel } from '@evidence/schema';
 import {
   installDesktopApi,
@@ -163,7 +163,10 @@ describe('modeling conversation', () => {
       mode: 'W',
       selection: {
         flowId: primary.id,
-        stepRef: canonicalStepRef(primary.id, issueScene(primary).steps[1]!.id),
+        stepRef: canonicalStepRef(
+          primary.id,
+          evidenceScene(primary).steps[1]!.id,
+        ),
       },
       action: { kind: 'eml', intent: 'preview', program },
     });
@@ -234,7 +237,7 @@ describe('modeling conversation', () => {
           review: {
             target: {
               kind: 'entity',
-              id: issueScene(model.stories[0]!).steps[1]!.objectRef,
+              id: evidenceScene(model.stories[0]!).steps[1]!.objectRef,
             },
           },
         },
@@ -407,7 +410,7 @@ describe('modeling conversation', () => {
       mode: 'R',
       selection: {
         flowId: story.id,
-        stepRef: canonicalStepRef(story.id, issueScene(story).steps[1]!.id),
+        stepRef: canonicalStepRef(story.id, evidenceScene(story).steps[1]!.id),
       },
       action: {
         kind: 'prompt',

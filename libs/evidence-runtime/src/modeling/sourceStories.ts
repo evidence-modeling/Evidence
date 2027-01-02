@@ -73,7 +73,7 @@ export class SourceStories {
     const simulated = 'provenance' in flow && flow.provenance === 'simulation';
     for (const row of plan.rows) {
       const { ref, step, dependencies } = row;
-      if ('workObjectRef' in step) continue;
+      if (!('operation' in step)) continue;
       const definition = this.byId.get(row.storyId);
       const story = definition?.source;
       const simulation =

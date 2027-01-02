@@ -846,7 +846,7 @@ describe('deterministic What-If triggers', () => {
         receipts: { ref: receipt.id, cardinality: 'many' as const },
       };
       completion.trigger = {
-        event: 'on_emit',
+        event: 'on_write',
         subjectRef: review.id,
         requestRef: step.entityId,
       };
@@ -892,7 +892,7 @@ describe('deterministic What-If triggers', () => {
           ...completion,
           id: 'rule.review-at-deadline',
           kind: 'precondition',
-          trigger: { event: 'before_emit', subjectRef: review.id },
+          trigger: { event: 'before_write', subjectRef: review.id },
           bindings: { ...requestBinding, ...reviewBinding },
           expression: 'review.confirmed_at >= request.expired_at',
         },
@@ -900,7 +900,7 @@ describe('deterministic What-If triggers', () => {
           ...completion,
           id: 'rule.valid-receipt',
           kind: 'precondition',
-          trigger: { event: 'before_emit', subjectRef: receipt.id },
+          trigger: { event: 'before_write', subjectRef: receipt.id },
           bindings: { receipt: { ref: receipt.id } },
           expression: 'receipt.paid_minor_units > 0',
         },

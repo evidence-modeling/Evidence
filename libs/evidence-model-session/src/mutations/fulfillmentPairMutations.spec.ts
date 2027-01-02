@@ -376,7 +376,7 @@ describe('bindBreachRuleMutator', () => {
           bindings: {},
           expression: 'true',
           trigger: {
-            event: 'on_emit',
+            event: 'on_write',
             subjectRef: '6f95bdde-3c9e-530c-a110-0eb3b699638a',
             requestRef,
           },

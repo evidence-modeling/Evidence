@@ -10,7 +10,10 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { digestOf } from '@evidence/model-core';
-import { createCatalogModel } from '@evidence/model-core/testing';
+import {
+  createCatalogModel,
+  evidenceScene,
+} from '@evidence/model-core/testing';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { digestBytes } from '@evidence/schema';
 import { planDelivery, type DeliveryPlan } from './deliveryPlan.js';
@@ -88,6 +91,27 @@ it.each([
     ).toEqual(expected ? [expected] : []);
   },
 );
+
+it('does not expose aggregate write variables to evidence rules', async () => {
+  const model = createAcceptanceModel();
+  const request = evidenceScene(model.stories[0]!).steps[1]!;
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.request',
+    kind: 'precondition',
+    label: '付款申请条件',
+    description: '检查付款申请',
+    contextRef: model.stories[0]!.contextRef!,
+    trigger: { event: 'before_write', subjectRef: request.objectRef },
+    bindings: {},
+    expression: 'previous == null',
+    resultType: 'bool',
+  });
+  const plan = await planDelivery(model);
+  expect(plan.issues).toContainEqual(
+    expect.objectContaining({ code: 'cel.undeclaredIdentifier' }),
+  );
+});
 
 it('prunes managed obsolete units, preserves unrelated files and rejects a superseded commit', async () => {
   const model = createAcceptanceModel();

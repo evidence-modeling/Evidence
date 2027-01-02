@@ -1,4 +1,4 @@
-import { issuanceFacts, queryPrograms } from '@evidence/model-core';
+import { evidenceStories, queryPrograms } from '@evidence/model-core';
 import {
   appendFileSync,
   cpSync,
@@ -116,7 +116,7 @@ it('rejects a new conflict between authored readers before adding history or que
   if (reader.kind !== 'operation') throw Error('Missing canonical read');
   const other = {
     id: 'second',
-    actorRef: issuanceFacts(document)[0]!.steps[1]!.actorRef,
+    actorRef: evidenceStories(document)[0]!.steps[1]!.actorRef,
   };
   const first = { ...reader, sequence: 1 };
   const read = {

@@ -98,7 +98,7 @@ const requireUnreferencedSource = (
       hasOverrides = true;
     for (const fixture of story.fixtures ?? [])
       if (
-        fixture.workObjectRef === entityRef &&
+        fixture.objectRef === entityRef &&
         Object.hasOwn(fixture.values, name)
       )
         readers.push(`${story.id}#${fixture.id}`);
@@ -120,7 +120,7 @@ const requireUnreferencedSource = (
     const snapshot = isDraft(model) ? current(model) : model;
     for (const plan of selectStoryPlans(snapshot))
       for (const row of plan.rows) {
-        const step = row.issue ?? row.step;
+        const step = row.lineage ?? row.step;
         if (
           row.entityRef === entityRef &&
           'values' in step &&

@@ -1,6 +1,6 @@
 {
   "id": "standard-test-report-testing-qualification",
-  "title": "采样交接后异步签发合规检测报告：检测资质初审",
+  "title": "采样交接后异步出具合规检测报告：检测资质初审",
   "inputs": {},
   "kind": "primary",
   "type": "story",
@@ -8,7 +8,7 @@
   "scenes": [
     {
       "id": "main",
-      "title": "采样交接后异步签发合规检测报告：检测资质初审",
+      "title": "采样交接后异步出具合规检测报告：检测资质初审",
       "steps": [
         {
           "kind": "operation",

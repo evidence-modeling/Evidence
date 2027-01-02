@@ -113,7 +113,7 @@ export interface DomainSeed {
   readonly owner?: string;
   readonly aggregate?: true;
   readonly evidence?: {
-    emittedAt: string;
+    createdAt: string;
     actingRoleRef?: string;
     parentRefs: string[];
     requestState?: RequestLifecycleState;

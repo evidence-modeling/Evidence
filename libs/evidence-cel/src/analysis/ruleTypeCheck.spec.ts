@@ -95,6 +95,39 @@ const baseRule: RuleAST = {
 };
 
 describe('analyzeRule', () => {
+  it.each(['before_write', 'on_write'] as const)(
+    'reserves implicit resource variables for participant targets on %s',
+    (event) => {
+      const resource = {
+        type: 'entity',
+        id: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634',
+        key: 'account',
+        category: 'participant',
+        kind: 'thing',
+        contextRef: CONTEXT_ID,
+        name: 'Account',
+        label: '账户',
+      } as const;
+      const mixed = { entities: [...model.entities, resource] };
+      const rule = {
+        trigger: { event, subjectRef: REQUEST_ID },
+        bindings: baseRule.bindings,
+        expression: 'operation == "create" && previous == null && next != null',
+        resultType: 'bool',
+      } as const;
+      expect(analyzeRule(mixed, rule)).toBeTypeOf('string');
+      expect(
+        analyzeRule(mixed, { ...rule, expression: 'request.unknown > 0' }),
+      ).toBeTypeOf('string');
+      expect(
+        analyzeRule(mixed, {
+          ...rule,
+          trigger: { event, subjectRef: resource.id },
+        }),
+      ).toBeUndefined();
+    },
+  );
+
   it('checks integer sums over bound fields and mapped collections', () => {
     const sum = {
       ...baseRule,

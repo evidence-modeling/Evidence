@@ -1,11 +1,11 @@
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
 
-import { issuanceFacts } from '../story/operationFacts.js';
+import { evidenceStories } from '../story/operationFacts.js';
 import { upsertStoryComposition } from '../story/storyComposition.js';
 import {
   createCatalogModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
   fixtureRuleOfKind,
 } from '../testing/modelFixture.js';
@@ -29,7 +29,7 @@ describe('diffDomainModels', () => {
     const base = clone();
     base.stories.push(createPaymentSource());
     const target = structuredClone(base);
-    expect(issuanceFacts(target)[0]!.id).toBe('payment');
+    expect(evidenceStories(target)[0]!.id).toBe('payment');
     expect(diffDomainModels(base, target).stories).toMatchObject([
       { id: 'payment', changeType: 'unchanged', changedStepIds: [] },
     ]);
@@ -49,7 +49,7 @@ describe('diffDomainModels', () => {
   it('reviews a narrative correction and both sides of a mixed fulfillment file without shadowing the issue', () => {
     const base = clone();
     const payment = createPaymentSource();
-    const signed = issueScene(payment).steps[0]!;
+    const signed = evidenceScene(payment).steps[0]!;
     payment.scenes[0]!.steps.push({
       kind: 'operation',
       id: 'check',
@@ -108,7 +108,7 @@ describe('diffDomainModels', () => {
     const base = clone();
     base.stories.push(createPaymentSource());
     const target = structuredClone(base);
-    issueScene(target.stories[0]!).steps[0]!.activity = '复核';
+    evidenceScene(target.stories[0]!).steps[0]!.activity = '复核';
     const { stories, summary } = diffDomainModels(base, target);
     expect(stories).toMatchObject([
       { changeType: 'modified', fields: ['scenes'], changedStepIds: ['sign'] },
@@ -122,7 +122,7 @@ describe('diffDomainModels', () => {
     const target = structuredClone(base);
     const story = target.stories[0]!;
     story.cast = [
-      { roleRef: issueScene(story).steps[0]!.actorRef, name: '小林' },
+      { roleRef: evidenceScene(story).steps[0]!.actorRef, name: '小林' },
     ];
     expect(diffDomainModels(base, target).stories).toMatchObject([
       { changeType: 'modified', fields: ['cast'] },
@@ -151,9 +151,9 @@ describe('diffDomainModels', () => {
   it('returns target step identities for additions and order changes', () => {
     const base = clone();
     base.stories.push(createPaymentSource());
-    const [sign, request, confirm] = issueScene(base.stories[0]!).steps;
+    const [sign, request, confirm] = evidenceScene(base.stories[0]!).steps;
     const target = structuredClone(base);
-    const story = issueScene(target.stories[0]!);
+    const story = evidenceScene(target.stories[0]!);
 
     story.steps = [request!, sign!, confirm!];
     expect(diffDomainModels(base, target).stories[0]?.changedStepIds).toEqual([
@@ -311,11 +311,11 @@ describe('diffDomainModels', () => {
       const base = clone();
       base.stories.push(createPaymentSource());
       const target = structuredClone(base);
-      issueScene(base.stories[0]!).steps[0]!.values.example = {
+      evidenceScene(base.stories[0]!).steps[0]!.values.example = {
         a: 1,
         b: [null, 'null'],
       };
-      issueScene(target.stories[0]!).steps[0]!.values.example = variant;
+      evidenceScene(target.stories[0]!).steps[0]!.values.example = variant;
       for (const [before, after] of [
         [base, target],
         [target, base],
@@ -341,7 +341,7 @@ describe('diffDomainModels', () => {
       if (field === 'prerequisites')
         story.prerequisites = [{ storyId: 'prior', stepId: 'produce' }];
       if (field === 'inputs')
-        story.inputs = { item: issueScene(story).steps[0]!.objectRef };
+        story.inputs = { item: evidenceScene(story).steps[0]!.objectRef };
       const diff = diffDomainModels(base, target);
       expect(diff.summary.modifiedCount).toBe(1);
       expect(diff.stories[0]).toMatchObject({

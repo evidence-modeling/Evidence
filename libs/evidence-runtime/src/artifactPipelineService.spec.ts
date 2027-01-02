@@ -1,4 +1,4 @@
-import { issuanceFacts } from '@evidence/model-core';
+import { evidenceStories } from '@evidence/model-core';
 import {
   lstat,
   mkdtemp,
@@ -122,14 +122,14 @@ it('writes API and acceptance outputs from the same persisted revision, blocks b
   ).toHaveProperty('HALLinks');
   const lastContract = await readFile(aggregate);
   const draft = structuredClone(document);
-  const story = issuanceFacts(draft)[0]!;
-  const subjectRef = story.steps[0]!.workObjectRef;
+  const story = evidenceStories(draft)[0]!;
+  const subjectRef = story.steps[0]!.objectRef;
   draft.rules.push({
     type: 'rule',
     id: 'rule.signing-check',
     kind: 'precondition',
     contextRef: story.primaryContextRef,
-    trigger: { event: 'before_emit', subjectRef },
+    trigger: { event: 'before_write', subjectRef },
     label: '签署前校验',
     description: '签署前校验',
     bindings: { agreement: { ref: subjectRef } },

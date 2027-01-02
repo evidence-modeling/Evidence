@@ -39,7 +39,7 @@ const invariant: RuleAST = {
   type: 'rule',
   kind: 'invariant',
   trigger: {
-    event: 'on_emit',
+    event: 'on_write',
     subjectRef: '35f8cb1d-50ea-5a11-a3d0-20b967bfd12a',
   },
   id: 'rule.contract-date',
@@ -64,7 +64,7 @@ const fixture = () => {
       id: 'rule.before-signing',
       kind: 'precondition',
       trigger: {
-        event: 'before_emit',
+        event: 'before_write',
         subjectRef: invariant.trigger!.subjectRef,
       },
     },

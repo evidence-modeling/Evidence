@@ -1,4 +1,7 @@
-import { isStoryNavigationRead } from './operationSemantics.js';
+import {
+  isEvidenceCreation,
+  isStoryNavigationRead,
+} from './operationSemantics.js';
 import {
   digestBytes,
   isFulfillmentRequest,
@@ -13,7 +16,7 @@ import {
 } from '../trace/storyResolver.js';
 import { storyStepInstanceId } from '../trace/storyStepInstanceId.js';
 import type { StoryExecutionInstance } from './executeStoryRows.js';
-import type { IssueFacts } from './issueFacts.js';
+import type { EvidenceStory } from './programs/evidence.js';
 import {
   executionRow,
   type Operation,
@@ -28,7 +31,7 @@ import { resolveStep } from './storyOperations.js';
 import { StoryProgramError } from './storyProgramError.js';
 export { StoryProgramError } from './storyProgramError.js';
 
-export interface PlannedIssue {
+export interface PlannedLineage {
   step: ResolvedStoryStep;
   breachRuleRef?: string;
   instanceId?: string;
@@ -43,7 +46,7 @@ export interface Program {
   inputs: Record<string, StoryExecutionInstance & { parentId?: string }>;
   declarations: Record<string, string>;
   rows: readonly OperationRow[];
-  issues: ReadonlyMap<string, PlannedIssue>;
+  lineage: ReadonlyMap<string, PlannedLineage>;
   simulatedSeeds: ReadonlySet<string>;
   fixtures: readonly ProgramFixture[];
 }
@@ -53,11 +56,11 @@ export function materializeStoryProgram(
   index: OperationIndex,
   source: Story,
   calls: readonly OperationCall[],
-  facts: () => ReadonlyMap<string, IssueFacts>,
+  facts: () => ReadonlyMap<string, EvidenceStory>,
   lineageOf: (call: OperationCall) => ResolvedStoryLineage,
   through?: string,
 ): Program {
-  const issues = new Map<string, PlannedIssue>();
+  const planned = new Map<string, PlannedLineage>();
   const simulatedSeeds = new Set<string>();
   const fixtures: ProgramFixture[] = [];
   const inputs: Record<string, StoryExecutionInstance & { parentId?: string }> =
@@ -116,17 +119,17 @@ export function materializeStoryProgram(
     function remedyRule(step: ResolvedStoryStep) {
       const trigger = index.lookup(step.storyId)?.forkedFrom?.triggerRuleRef;
       const occurrence = step.ref.slice(0, step.ref.indexOf('#'));
-      const targets = remedyTargets.get(step.workObjectRef);
+      const targets = remedyTargets.get(step.objectRef);
       if (!trigger || !targets || previouslyRemedied.has(occurrence)) return;
       const direct = new Set(causes(step));
       const requests = [...direct].filter((ref) =>
-        targets.has(stepsByRef.get(ref)?.workObjectRef ?? ''),
+        targets.has(stepsByRef.get(ref)?.objectRef ?? ''),
       );
       if (!requests.length)
         for (const ref of direct) {
           const parent = stepsByRef.get(ref);
           if (!parent) continue;
-          if (targets.has(parent.workObjectRef)) requests.push(ref);
+          if (targets.has(parent.objectRef)) requests.push(ref);
           else for (const ancestor of causes(parent)) direct.add(ancestor);
         }
       if (requests.length !== 1) return;
@@ -163,13 +166,13 @@ export function materializeStoryProgram(
         dependsOn: fixture.dependsOn.map((key) => refs.get(key)!),
       });
       refs.set(fixture.ref, `input.${name}`);
-      types.set(`input.${name}`, fixture.workObjectRef);
-      declarations[name] = fixture.workObjectRef;
-      outputs.set(`input.${name}`, fixture.workObjectRef);
+      types.set(`input.${name}`, fixture.objectRef);
+      declarations[name] = fixture.objectRef;
+      outputs.set(`input.${name}`, fixture.objectRef);
       bindings[name] = `input.${name}`;
       inputs[name] = {
         id,
-        type: fixture.workObjectRef,
+        type: fixture.objectRef,
         data: fixture.values,
         parentId,
       };
@@ -197,7 +200,7 @@ export function materializeStoryProgram(
       }
       localIds.add(id);
       refs.set(step.ref, id);
-      types.set(id, step.workObjectRef);
+      types.set(id, step.objectRef);
     }
     const returns = new Map<string, ResolvedStoryStep>();
     for (const binding of call.composition?.composition?.roleBindings ?? []) {
@@ -222,7 +225,7 @@ export function materializeStoryProgram(
       if (!returns.has(step.id)) refs.set(`${rootId}#${step.id}`, step.id);
       types.set(
         step.id,
-        returns.get(step.id)?.workObjectRef ??
+        returns.get(step.id)?.objectRef ??
           ('evidenceRef' in step ? step.evidenceRef : step.entityRef),
       );
     }
@@ -232,9 +235,12 @@ export function materializeStoryProgram(
       const authored = operations.find(
         (
           sourceStep,
-        ): sourceStep is Extract<Operation, { operation: 'issue' }> =>
+        ): sourceStep is Extract<
+          Operation,
+          { operation: 'create'; evidenceRef: string }
+        > =>
           step.storyId === rootId &&
-          sourceStep.operation === 'issue' &&
+          isEvidenceCreation(sourceStep) &&
           sourceStep.id === id,
       );
       const reference = storyReferenceOrigin(step);
@@ -258,7 +264,7 @@ export function materializeStoryProgram(
           uses[`lineage-basis-${++next}`] = target;
         else basedOn.push(target);
       }
-      issues.set(`${sceneId}#${id}`, {
+      planned.set(`${sceneId}#${id}`, {
         step,
         breachRuleRef: remedyRule(step),
         instanceId:
@@ -269,8 +275,8 @@ export function materializeStoryProgram(
         id,
         actorRef: step.actorRef,
         activity: step.activity,
-        evidenceRef: step.workObjectRef,
-        operation: 'issue',
+        evidenceRef: step.objectRef,
+        operation: 'create',
         asOf: step.asOf,
         expect: step.expect,
         values: undefined,
@@ -296,12 +302,12 @@ export function materializeStoryProgram(
     const stopAt = new Set([...ownSteps.values(), ...returns.values()]);
     let position = 0;
     for (const item of operations) {
-      if (item.operation === 'issue') {
+      if (isEvidenceCreation(item)) {
         const resolved = ownSteps.get(item.id) ?? returns.get(item.id);
         if (!resolved)
           throw new StoryProgramError(
             'unbound_step',
-            `未能解析签发步骤 '${template.id}#${item.id}'。`,
+            `未能解析出具步骤 '${template.id}#${item.id}'。`,
           );
         while (lineage.steps[position] && lineage.steps[position] !== resolved)
           steps.push(convert(lineage.steps[position++]!));
@@ -351,7 +357,7 @@ export function materializeStoryProgram(
           'Unknown prerequisite anchor ' + anchor,
         );
     }
-    const issuesHere = steps.some((step) => step.operation === 'issue');
+    const hasEvidence = steps.some(isEvidenceCreation);
     const sources = new Map<string, string | null>();
     function offer(
       provider: string,
@@ -368,7 +374,7 @@ export function materializeStoryProgram(
         sources.set(sourceRef, sources.has(sourceRef) ? null : ref);
       }
     }
-    if (!issuesHere && story.prerequisites?.length) {
+    if (!hasEvidence && story.prerequisites?.length) {
       if (providers.has(story.id))
         fail('prerequisite_cycle', 'Cyclic prerequisite ' + story.id);
       providers.add(story.id);
@@ -436,7 +442,7 @@ export function materializeStoryProgram(
             provider.id,
             key,
             prerequisite.alias,
-            row.issue?.ref ?? `${provider.id}#${row.step.id}`,
+            row.lineage?.ref ?? `${provider.id}#${row.step.id}`,
             row.ref,
           );
         }
@@ -445,7 +451,7 @@ export function materializeStoryProgram(
     }
     if (
       !call.inline &&
-      issuesHere &&
+      hasEvidence &&
       (call.composition ||
         story.forkedFrom ||
         story.prerequisites?.length ||
@@ -485,11 +491,11 @@ export function materializeStoryProgram(
           step = { ...step, parentRef: bind(step.parentRef) };
       }
       const ref = id + '#' + step.id;
-      const issue = issues.get(ref)?.step;
+      const lineage = planned.get(ref)?.step;
       if (refs.has(ref))
         fail('ambiguous_step', 'Duplicate execution ref: ' + ref);
       refs.add(ref);
-      const row = executionRow(source.id, call, step, call.bindings, issue);
+      const row = executionRow(source.id, call, step, call.bindings, lineage);
       if (call.inline)
         row.bindings = Object.fromEntries(
           Object.entries(call.bindings).filter(([, value]) =>
@@ -514,7 +520,7 @@ export function materializeStoryProgram(
       if (
         through !== undefined &&
         (through === ref ||
-          (through === issue?.ref &&
+          (through === lineage?.ref &&
             (source === story || call.composition === source)) ||
           (call.composition === undefined &&
             source.composition?.prerequisites?.includes(story.id) &&
@@ -552,5 +558,12 @@ export function materializeStoryProgram(
     for (const name of Object.keys(source.inputs))
       if (!used.has(name)) delete declarations[name];
   }
-  return { rows, declarations, issues, inputs, simulatedSeeds, fixtures };
+  return {
+    rows,
+    declarations,
+    lineage: planned,
+    inputs,
+    simulatedSeeds,
+    fixtures,
+  };
 }

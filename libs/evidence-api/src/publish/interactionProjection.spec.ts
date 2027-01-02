@@ -1,7 +1,7 @@
 import {
   createProcurementModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import {
   problemCategories,
@@ -37,7 +37,7 @@ function publicationModel() {
           {
             id: 'list',
             sequence: 1,
-            actorRef: issueScene(story).steps[0]!.actorRef,
+            actorRef: evidenceScene(story).steps[0]!.actorRef,
             kind: 'operation',
             activity: 'list',
             operation: { action: 'read', cardinality: 'many' },
@@ -147,7 +147,7 @@ it('keeps denied domain reads out of anonymous discovery in a public context', (
       roleRefs: [query.actorRef],
     },
   ];
-  query.deniedActorRefs = [issueScene(model.stories[0]!).steps[1]!.actorRef];
+  query.deniedActorRefs = [evidenceScene(model.stories[0]!).steps[1]!.actorRef];
   const { delivery } = workspaceConfigSchema.parse({
     delivery: { auth: { publicReadContexts: ['domain'] } },
   });

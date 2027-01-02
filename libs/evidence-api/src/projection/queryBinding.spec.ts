@@ -7,7 +7,7 @@ import {
 import {
   catalogIds,
   createCatalogModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
 import { createAcceptanceModel } from '../testing/acceptance.js';
@@ -18,7 +18,7 @@ import { buildDeliveryRoutes } from './routes.js';
 function paymentReads() {
   const model = createAcceptanceModel();
   const payment = model.stories.find(({ id }) => id === 'payment')!;
-  const [signed, requested] = issueScene(payment).steps;
+  const [signed, requested] = evidenceScene(payment).steps;
   const routes = buildDeliveryRoutes(model);
   const detail = findCanonicalDetailRoute(routes, signed!.objectRef)!;
   const ledger = routes.find(
@@ -50,9 +50,9 @@ function paymentReads() {
   return { model, story, first, second, routes, detail, ledger, payment };
 }
 
-it('binds own-order reads to an earlier issue or a declared input, never a future issue', () => {
+it('binds own-order reads to earlier evidence or a declared input, never future evidence', () => {
   const { model, payment, first, routes, detail } = paymentReads();
-  const signed = issueScene(payment).steps[0]!;
+  const signed = evidenceScene(payment).steps[0]!;
   payment.inputs = { existing: signed.objectRef };
   const query = {
     id: first.id,
@@ -340,7 +340,7 @@ it('binds refusals but does not allow business errors to bypass write authorizat
   expect(bind(404)).toBeUndefined();
 });
 
-it('uses the authored input name and issue position of a mixed fulfillment query index', () => {
+it('uses the authored input name and evidence creation position of a mixed fulfillment query index', () => {
   const { model, payment, first, detail, routes } = paymentReads();
   payment.inputs = { signed: detail.entityRef };
   const query = {
@@ -392,7 +392,7 @@ it('does not turn a denied or mistyped query into a source for later reads', () 
 
 it('binds the asynchronous status resource and only its linked results', () => {
   const { model, payment } = paymentReads();
-  const [, request, confirmation] = issueScene(payment).steps;
+  const [, request, confirmation] = evidenceScene(payment).steps;
   const entity = model.entities.find(({ id }) => id === request!.objectRef)!;
   if (entity.category !== 'evidence' || entity.kind !== 'fulfillment_request')
     throw new Error('Expected a fulfillment request');

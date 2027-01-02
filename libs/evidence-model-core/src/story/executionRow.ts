@@ -30,7 +30,7 @@ export interface StoryExecutionRow {
   instanceId: string;
   entityRef: string;
   step: Operation | ResolvedStoryStep;
-  issue?: ResolvedStoryStep;
+  lineage?: ResolvedStoryStep;
   bindings: Record<string, string>;
   dependencies: readonly string[];
   uses: Readonly<Record<string, string>>;
@@ -50,17 +50,17 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
   call: OperationCall,
   step: T,
   bindings: Record<string, string>,
-  issue?: ResolvedStoryStep,
+  lineage?: ResolvedStoryStep,
   actualRef?: string,
 ): StoryExecutionRow & { step: T } {
   const sceneId = call.reference.id;
-  const storyId = issue?.storyId ?? call.source.id;
-  const stepId = issue?.id ?? step.id;
+  const storyId = lineage?.storyId ?? call.source.id;
+  const stepId = lineage?.id ?? step.id;
   const alias = sceneId + '#' + step.id;
   const ref = actualRef ?? alias;
-  const graph = 'workObjectRef' in step;
+  const graph = 'objectRef' in step;
   const entityRef = graph
-    ? step.workObjectRef
+    ? step.objectRef
     : 'entityRef' in step
       ? step.entityRef
       : step.evidenceRef;
@@ -127,10 +127,10 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
     instanceId: rootId + '/' + ref,
     path: graph
       ? ref.slice(0, ref.indexOf('#')).split('/')
-      : issue && issue.storyId !== call.source.id
+      : lineage && lineage.storyId !== call.source.id
         ? [
             ...call.path,
-            ...issue.ref.slice(0, issue.ref.indexOf('#')).split('/'),
+            ...lineage.ref.slice(0, lineage.ref.indexOf('#')).split('/'),
           ]
         : call.path,
     alias,
@@ -143,12 +143,12 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
     contextRef: call.contextRef,
     rootEntityRef: call.leaf.rootEntityRef,
     provenance: call.provenance,
-    action: storyOperation(graph ? 'issue' : step.operation),
+    action: storyOperation(graph ? 'create' : step.operation),
     actorRef: step.actorRef,
     ...(pathParameters && { pathParameters }),
     entityRef,
     step,
-    ...(issue && { issue }),
+    ...(lineage && { lineage }),
     bindings,
     dependencies: [...dependencies],
     uses,

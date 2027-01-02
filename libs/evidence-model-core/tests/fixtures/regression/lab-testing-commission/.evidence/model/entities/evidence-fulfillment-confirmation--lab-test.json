@@ -5,7 +5,7 @@
   "kind": "fulfillment_confirmation",
   "key": "confirmation.lab-test",
   "name": "Signed Test Report",
-  "label": "签发检测报告",
+  "label": "出具检测报告",
   "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
   "responsibleRoleRef": "dc6b4031-77aa-521b-a5d6-6f9d9ae24848",
   "attributes": [
@@ -42,8 +42,8 @@
     },
     {
       "name": "report_digest",
-      "label": "签发报告摘要",
-      "meaning": "签发报告摘要",
+      "label": "出具报告摘要",
+      "meaning": "出具报告摘要",
       "valueType": "string",
       "required": true
     }

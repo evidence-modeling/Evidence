@@ -40,9 +40,9 @@ function includesScope(flow: FlowScenarioTrace, scope: string | null) {
 export const useEditorPlayback = (
   state: EditorSessionState,
   surfaces: EditorSurfaces,
-  { issuance, plans }: SourceStories,
+  { evidenceStories, plans }: SourceStories,
   contextKinds: ReadonlyMap<string, ContextKind>,
-  terminalWorkObjectRefs: ReadonlySet<string>,
+  terminalObjectRefs: ReadonlySet<string>,
   analysis: StoryPlaybackOptions['analysis'],
 ) => {
   const { project, document, persistenceId, session } = state;
@@ -461,7 +461,7 @@ export const useEditorPlayback = (
     : -1;
   const activeActAlias = story.activeAct?.alias;
   const navigationFlows = useMemo(() => {
-    const byId = new Map(issuance.map((story) => [story.id, story]));
+    const byId = new Map(evidenceStories.map((story) => [story.id, story]));
     return localFlows.map(({ flowId, flowTitle, composed, source, steps }) => {
       const authored = byId.get(flowId);
       return {
@@ -475,11 +475,11 @@ export const useEditorPlayback = (
           storyRoleOf(
             authored,
             contextKinds.get(authored.primaryContextRef),
-            terminalWorkObjectRefs,
+            terminalObjectRefs,
           ),
       };
     });
-  }, [localFlows, issuance, contextKinds, terminalWorkObjectRefs]);
+  }, [localFlows, evidenceStories, contextKinds, terminalObjectRefs]);
   const controls: FlowPlaybackControls = {
     cameraMode: cameraFollowMode,
     activeActLabel:

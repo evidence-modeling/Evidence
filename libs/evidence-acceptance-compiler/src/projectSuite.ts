@@ -3,9 +3,10 @@ import {
   DomainModelValidationError,
   createDomainGraph,
   digestOf,
+  isEvidenceCreation,
   resourcePrograms,
   selectStoryPlans,
-  type IssuanceProgram,
+  type EvidenceStory,
 } from '@evidence/model-core';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
 import {
@@ -430,7 +431,7 @@ export function projectAcceptanceTests(
       if (
         !plan.composite &&
         plan.rows.some(
-          ({ step }) => 'operation' in step && step.operation === 'issue',
+          ({ step }) => 'operation' in step && isEvidenceCreation(step),
         ) &&
         plan.rows.some(
           ({ step }) =>
@@ -681,7 +682,7 @@ export function projectAcceptanceTests(
 
 export function evaluateStoryReadiness(
   model: DomainModelDocument,
-  story: IssuanceProgram,
+  story: EvidenceStory,
   routes: readonly DeliveryRoute[],
   contract: DeliveryContract,
 ) {

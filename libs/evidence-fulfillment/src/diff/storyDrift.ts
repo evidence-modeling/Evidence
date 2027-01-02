@@ -1,6 +1,6 @@
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import {
-  issuanceFacts,
+  evidenceStories,
   selectStoryPlans,
   storyLineageFixtures,
   strictValidateDomainModel,
@@ -8,7 +8,7 @@ import {
   createDomainGraph,
   diffDomainModels,
   type ModelDiff,
-  type IssuanceProgram,
+  type EvidenceStory,
 } from '@evidence/model-core';
 import { derivationDiagnostics } from './storyRuleDrift.js';
 import { buildRouteAddresses } from '../delivery/routeAddressing.js';
@@ -28,7 +28,7 @@ export interface StoryDriftItem {
 }
 
 type Report = (
-  story: Pick<IssuanceProgram, 'id' | 'title'>,
+  story: Pick<EvidenceStory, 'id' | 'title'>,
   stepId: string | undefined,
   reason: StoryDriftReason,
   summary: string,
@@ -54,7 +54,7 @@ function storyDiagnostics(model: DomainModelDocument) {
       issue.message,
     ]);
     const reason: StoryDriftReason =
-      field === 'objectRef' || field === 'workObjectRef'
+      field === 'objectRef'
         ? 'dangling_work_object'
         : field.startsWith('pathParameters.')
           ? 'missing_anchor_parameter'
@@ -116,7 +116,7 @@ function scanRemovedReferences(
       continue;
     const facts = new Map(plan.rows.map((row) => [row.ref, row.entityRef]));
     for (const fixture of (plan.graph ?? plan.program()).fixtures)
-      facts.set(fixture.ref, fixture.workObjectRef);
+      facts.set(fixture.ref, fixture.objectRef);
     for (const row of plan.rows) {
       const removed = removedReferences.get(row.entityRef);
       if (!removed) continue;
@@ -136,7 +136,7 @@ function scanRemovedReferences(
 
 function scanChangedAnchors(
   model: DomainModelDocument,
-  issuancePrograms: readonly IssuanceProgram[],
+  programs: readonly EvidenceStory[],
   before: DomainModelDocument,
   report: Report,
 ) {
@@ -160,13 +160,13 @@ function scanChangedAnchors(
       )
       .map((route) => [route.entityRef, route]),
   );
-  const stories = new Map(issuancePrograms.map((story) => [story.id, story]));
-  for (const story of issuancePrograms) {
+  const stories = new Map(programs.map((story) => [story.id, story]));
+  for (const story of programs) {
     let fixtures: Map<string, string> | undefined;
     for (const step of story.steps) {
-      const anchor = anchors.get(step.workObjectRef);
+      const anchor = anchors.get(step.objectRef);
       if (!anchor) continue;
-      const route = entrances.get(step.workObjectRef);
+      const route = entrances.get(step.objectRef);
       if (!route) {
         report(
           story,
@@ -181,7 +181,7 @@ function scanChangedAnchors(
           fixtures = new Map(
             storyLineageFixtures(stories, story.id).map(({ ref, fixture }) => [
               ref,
-              fixture.workObjectRef,
+              fixture.objectRef,
             ]),
           );
         } catch {
@@ -247,15 +247,15 @@ export function detectStoryDrift(
   );
   const diagnostics = (model: DomainModelDocument) => {
     const issues = storyDiagnostics(model);
-    let issuancePrograms: IssuanceProgram[];
+    let programs: EvidenceStory[];
     try {
-      issuancePrograms = issuanceFacts(model);
+      programs = evidenceStories(model);
     } catch (error) {
       if (!(error instanceof Error) || !issues.length) throw error;
       return { issues };
     }
     return {
-      issuancePrograms,
+      programs,
       issues: checkRules
         ? [...issues, ...derivationDiagnostics(model)]
         : issues,
@@ -264,13 +264,13 @@ export function detectStoryDrift(
   const historical = new Set(
     diagnostics(before).issues.map((issue) => issue.key),
   );
-  const { issues, issuancePrograms } = diagnostics(after);
+  const { issues, programs } = diagnostics(after);
   for (const issue of issues) {
     if (!historical.has(issue.key))
       report(issue.story, issue.stepId, issue.reason, issue.summary);
   }
-  if (issuancePrograms) {
-    scanChangedAnchors(after, issuancePrograms, before, report);
+  if (programs) {
+    scanChangedAnchors(after, programs, before, report);
     scanRemovedReferences(after, changes, report);
   }
   return [...groups.values()]

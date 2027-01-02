@@ -3,7 +3,7 @@
   "id": "rule-defect-escalation",
   "kind": "breach",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "58e3b3d7-1505-556a-b5f1-fd1b86e5d899",
     "requestRef": "71b1c7b5-ecf9-58b5-bad3-6e3593bb3f7d"
   },

@@ -8,7 +8,7 @@ import { StoryOperationSchema } from '@evidence/schema';
 
 it.each([
   ['participant', 'create', { action: 'create' }],
-  ['evidence', 'issue', { action: 'create' }],
+  ['evidence', 'create', { action: 'create' }],
   ['participant', 'update', { action: 'update', mode: 'partial' }],
   ['participant', 'replace', { action: 'update', mode: 'full' }],
   ['participant', 'delete', { action: 'delete' }],
@@ -26,9 +26,9 @@ it.each([
   },
 );
 
-it('allows an evidence role to stand in for issuance but not retrieval or mutation', () => {
+it('allows an evidence role to stand in for evidence creation but not retrieval or mutation', () => {
   const slot = { category: 'role', kind: 'evidence' } as const;
-  expect(resolveOperationSemantics(slot, { action: 'create' })).toBe('issue');
+  expect(resolveOperationSemantics(slot, { action: 'create' })).toBe('create');
   for (const method of ['read', 'list', 'update', 'replace', 'delete'] as const)
     expect(
       tryResolveOperationSemantics(slot, storyOperation(method)),

@@ -21,7 +21,7 @@ export function checkFulfillmentCommandEligibility(
     FulfillmentModelIndexes,
     'routesByEntity' | 'ownersByEntity' | 'receiptsByEntity'
   >,
-  facts: Pick<FulfillmentFactStore, 'nearestOfType' | 'alreadyEmitted'>,
+  facts: Pick<FulfillmentFactStore, 'nearestOfType' | 'alreadyCreated'>,
   transitions: Pick<
     FulfillmentRequestTransitions,
     'lastDecision' | 'remedyProblem'
@@ -47,8 +47,8 @@ export function checkFulfillmentCommandEligibility(
   if (
     ancestors.some(
       (parent) =>
-        parent.emittedAt !== undefined &&
-        Date.parse(parent.emittedAt) > Date.parse(asOf),
+        parent.createdAt !== undefined &&
+        Date.parse(parent.createdAt) > Date.parse(asOf),
     )
   )
     return failFixed('input.invalid', 'Dependency clock is after the command.');
@@ -74,7 +74,7 @@ export function checkFulfillmentCommandEligibility(
     entityRoutes.some((r) => r.uniquenessScope !== undefined) &&
     facts
       .nearestOfType(parentInstanceIds, contract.id)
-      .some((owner) => facts.alreadyEmitted(entityRef, owner))
+      .some((owner) => facts.alreadyCreated(entityRef, owner))
   )
     return failFixed(
       'state.conflict',
@@ -101,7 +101,7 @@ export function checkFulfillmentCommandEligibility(
   if (
     receiptsByEntity.get(entityRef)?.[0]?.topologyKind ===
       'exclusive_singleton' &&
-    owners.some((owner) => facts.alreadyEmitted(entityRef, owner))
+    owners.some((owner) => facts.alreadyCreated(entityRef, owner))
   )
     return failFixed('state.conflict', 'Confirmation already exists.');
   if (owners.some((f) => f.requestState !== 'open'))

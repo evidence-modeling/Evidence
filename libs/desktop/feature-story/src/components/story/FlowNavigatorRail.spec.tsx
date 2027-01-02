@@ -16,9 +16,9 @@ import {
   createDomainGraph,
   createWorkspaceSearchRecords,
   type FlowPrefixProgress,
-  issuanceFacts,
+  evidenceStories,
   selectStoryPlans,
-  type IssuanceProgram,
+  type EvidenceStory,
 } from '@evidence/model-core';
 import { buildStorySearchIndex } from '../../model/storySearch';
 import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
@@ -34,8 +34,8 @@ function showFilters() {
 describe('FlowNavigatorRail', () => {
   it('shows branches at their resolved parent sequences and dispatches flow, preview and step selections', () => {
     const doc = createDesktopStoryFixture();
-    const main = issuanceFacts(doc)[0]!;
-    const branch: IssuanceProgram = {
+    const main = evidenceStories(doc)[0]!;
+    const branch: EvidenceStory = {
       ...main,
       id: 'late',
       title: '逾期交货',
@@ -139,7 +139,7 @@ describe('FlowNavigatorRail', () => {
       },
     ];
     const common = {
-      stories: issuanceFacts(document),
+      stories: evidenceStories(document),
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
@@ -159,12 +159,12 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('keeps keyboard navigation and groups cross-contract branches under their own context', async () => {
-    const [main] = issuanceFacts(createDesktopStoryFixture());
+    const [main] = evidenceStories(createDesktopStoryFixture());
     const branch = (
       id: string,
-      parent: IssuanceProgram,
+      parent: EvidenceStory,
       rule?: string,
-    ): IssuanceProgram => ({
+    ): EvidenceStory => ({
       ...main!,
       id,
       title: id,
@@ -174,7 +174,7 @@ describe('FlowNavigatorRail', () => {
         stepId: parent.steps[0]!.id,
         triggerRuleRef: rule,
       },
-      steps: [{ ...main!.steps[0]!, activity: `办理${id}`, workObjectRef: id }],
+      steps: [{ ...main!.steps[0]!, activity: `办理${id}`, objectRef: id }],
     });
     const late = branch('逾期', main!);
     const refund = branch('退款', late, 'rule.refund');
@@ -213,7 +213,7 @@ describe('FlowNavigatorRail', () => {
         searchIndex={searchIndex}
         onOpenSearchResult={onOpenSearchResult}
         stories={[last, retry, main!, late, refund, escalation, orphan]}
-        terminalWorkObjectRefs={new Set(['仲裁'])}
+        terminalObjectRefs={new Set(['仲裁'])}
         selectedStoryId={orphan.id}
         onSelectFlow={onSelectFlow}
         onPreviewStep={vi.fn()}
@@ -300,7 +300,7 @@ describe('FlowNavigatorRail', () => {
   });
 
   it('filters unready short stories by route coverage or frontier without leaking a ready parent', () => {
-    const main = issuanceFacts(createDesktopStoryFixture())[0]!;
+    const main = evidenceStories(createDesktopStoryFixture())[0]!;
     const preContract = {
       ...main,
       id: 'pre',
@@ -311,9 +311,9 @@ describe('FlowNavigatorRail', () => {
       ...main,
       id: 'fragment',
       title: '支撑故事',
-      inputs: [{ id: 'input', entityRef: main.steps[0]!.workObjectRef }],
+      inputs: [{ id: 'input', entityRef: main.steps[0]!.objectRef }],
     };
-    const branch: IssuanceProgram = {
+    const branch: EvidenceStory = {
       ...main,
       id: 'late',
       title: '违约故事',
@@ -469,7 +469,7 @@ describe('FlowNavigatorRail', () => {
         plans,
         open: vi.fn(),
       },
-      stories: issuanceFacts(doc),
+      stories: evidenceStories(doc),
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
@@ -523,7 +523,7 @@ describe('FlowNavigatorRail', () => {
 
   it('places the active steps directly after their story and locates by step key', () => {
     const doc = createDesktopStoryFixture();
-    const main = issuanceFacts(doc)[0]!;
+    const main = evidenceStories(doc)[0]!;
     const sibling = { ...main, id: 'another', title: '后续业务故事' };
     const trace = storyFlow(main.id);
     const onLocate = vi.fn();
@@ -683,7 +683,7 @@ describe('FlowNavigatorRail', () => {
 
   function sourceNavigationFixture() {
     const doc = createDesktopStoryFixture();
-    const graph = issuanceFacts(doc)[0]!;
+    const graph = evidenceStories(doc)[0]!;
     const customer = doc.entities.find(
       ({ key }) => key === 'participant.buyer',
     )!;
@@ -759,7 +759,7 @@ describe('FlowNavigatorRail', () => {
                 id: 'sign',
                 actorRef: graph.steps[0]!.actorRef,
                 activity: '下单',
-                objectRef: graph.steps[0]!.workObjectRef,
+                objectRef: graph.steps[0]!.objectRef,
               },
               {
                 kind: 'operation',
@@ -767,7 +767,7 @@ describe('FlowNavigatorRail', () => {
                 id: 'confirm',
                 actorRef: graph.steps[2]!.actorRef,
                 activity: '确认订单',
-                objectRef: graph.steps[2]!.workObjectRef,
+                objectRef: graph.steps[2]!.objectRef,
               },
             ],
           },
@@ -1110,7 +1110,7 @@ describe('FlowNavigatorRail', () => {
 
   it('reveals steps vertically without moving the rail inline for a long step label', () => {
     const doc = createDesktopStoryFixture();
-    const story = issuanceFacts(doc)[0]!;
+    const story = evidenceStories(doc)[0]!;
     const flow = storyFlow(story.id);
     const label = 'receipt'.repeat(70);
     const trace = {
@@ -1227,7 +1227,7 @@ describe('FlowNavigatorRail', () => {
 
   it('keeps an empty inbox actionable without offering empty discussion filters', () => {
     const onAskStep = vi.fn();
-    const story = issuanceFacts(createDesktopStoryFixture())[0]!;
+    const story = evidenceStories(createDesktopStoryFixture())[0]!;
     render(
       <FlowNavigatorRail
         stories={[story]}
@@ -1262,7 +1262,7 @@ describe('FlowNavigatorRail', () => {
       <FlowNavigatorRail
         engineering
         detailsLoading
-        stories={[issuanceFacts(createDesktopStoryFixture())[0]!]}
+        stories={[evidenceStories(createDesktopStoryFixture())[0]!]}
         selectedStoryId={null}
         onSelectFlow={vi.fn()}
         onPreviewStep={vi.fn()}

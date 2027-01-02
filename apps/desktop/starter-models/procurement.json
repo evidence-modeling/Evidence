@@ -418,7 +418,7 @@
       "id": "f23fbf52-a364-51bd-86ed-98c3d109a2cf",
       "category": "evidence",
       "kind": "fulfillment_confirmation",
-      "name": "Invoice Issuance Confirmation",
+      "name": "Invoice Confirmation",
       "label": "开票确认",
       "contextRef": "2b1ad7b6-bbf1-5847-b057-27c542a3c74e",
       "responsibleRoleRef": "4587d763-1bfc-544e-b03d-30bdc4f1f5d9",
@@ -749,7 +749,7 @@
       "id": "rule.payment-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "58e8a690-2cd1-5a7f-9542-3aee6d1d846d",
         "requestRef": "81cf9748-d013-54a3-9e20-70ffcaf4d633"
       },
@@ -773,7 +773,7 @@
       "id": "rule.delivery-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "409a5669-3b45-5909-92a6-98510a97b262",
         "requestRef": "99d371a0-d1d1-59ce-ad23-e3da844541ec"
       },
@@ -797,7 +797,7 @@
       "id": "rule.invoice-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "f23fbf52-a364-51bd-86ed-98c3d109a2cf",
         "requestRef": "6626e201-3c8f-55a3-82a2-d531b195dd1d"
       },

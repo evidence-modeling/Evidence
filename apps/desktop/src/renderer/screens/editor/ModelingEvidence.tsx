@@ -76,7 +76,7 @@ const fieldText: Record<string, string> = {
   narration: '步骤叙述',
   actorRef: '发起方',
   targetActorRef: '接收方',
-  workObjectRef: '业务凭证',
+  objectRef: '操作对象',
   pathParameters: '参数绑定',
   expect: '预期结果',
   status: '响应状态',
@@ -280,10 +280,10 @@ function StepChanges({
                 : undefined;
               if (equalJsonData(left, right)) return null;
               const field = `values.${key}`;
-              const entity = step.workObjectRef;
+              const entity = step.objectRef;
               const attribute =
                 typeof entity === 'string' &&
-                (!a || !b || a.workObjectRef === b.workObjectRef)
+                (!a || !b || a.objectRef === b.objectRef)
                   ? stepAttribute?.(entity, key)
                   : undefined;
               return (

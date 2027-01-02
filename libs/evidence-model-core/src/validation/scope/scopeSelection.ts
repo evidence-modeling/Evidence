@@ -161,8 +161,7 @@ export const selectScope = (
       inScope(story.rootEntityRef) &&
       inScope(story.forkedFrom?.triggerRuleRef) &&
       Object.values(story.inputs).every(inScope) &&
-      story.fixtures?.every(({ workObjectRef }) => inScope(workObjectRef)) !==
-        false &&
+      story.fixtures?.every(({ objectRef }) => inScope(objectRef)) !== false &&
       story.cast?.every(({ roleRef }) => inScope(roleRef)) !== false &&
       story.scenes.every(({ steps }) =>
         steps.every((step) => {

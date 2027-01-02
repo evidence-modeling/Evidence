@@ -3,7 +3,7 @@
   "id": "rule.discontinuation-refund-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "089cd2f9-809f-595b-854c-105042cec326",
     "requestRef": "fb07aa2d-a591-5520-b192-6e3d8ecc04ef"
   },

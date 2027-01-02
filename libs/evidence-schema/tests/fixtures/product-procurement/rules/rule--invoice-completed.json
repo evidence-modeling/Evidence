@@ -3,7 +3,7 @@
   "id": "rule.invoice-completed",
   "kind": "completion",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "1e83dcb4-be39-58c2-a6f9-c85686ae45c2",
     "requestRef": "e1ca6e5d-803b-5481-a1a8-8e7cb182b1d0"
   },

@@ -6,7 +6,7 @@ import {
   createPaymentStory,
   createProcurementModel,
   fixtureRuleOfKind,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { CapabilityProvider } from './types.js';
 import { createFulfillmentRuntime } from './fulfillmentRuntime.js';
@@ -22,7 +22,7 @@ const ports = {
   idGenerator: (key: string, n: number) => `${key}-${n}`,
 };
 const command = {
-  entityRef: sign!.workObjectRef,
+  entityRef: sign!.objectRef,
   actingRoleRef: sign!.actorRef,
   callerInputs: { quantity: 2 },
   parentInstanceIds: [],
@@ -38,7 +38,7 @@ const rule = (
   expression,
   bindings: { c: { ref: command.entityRef } },
   trigger: {
-    event: kind === 'invariant' ? 'on_emit' : 'before_emit',
+    event: kind === 'invariant' ? 'on_write' : 'before_write',
     subjectRef: command.entityRef,
   },
 });
@@ -80,8 +80,40 @@ it('rejects unauthorized actors, injected fields, guards and invariant failures 
   expect(runtime.dispatch(command)).toMatchObject({
     ok: true,
     instance: {
+      createdAt: sign!.asOf,
       values: { quantity: 2, total_minor_units: 200, signed_at: sign!.asOf },
     },
+  });
+});
+
+it('uses snapshot creation time for causality without changing the contract signing time', () => {
+  const runtime = createFulfillmentRuntime(model, ports);
+  const createdAt = '2026-01-01T00:10:00Z';
+  runtime.seedEvidenceFact({
+    instanceId: 'contract',
+    entityRef: command.entityRef,
+    createdAt,
+    parentRefs: [],
+    values: { signed_at: sign!.asOf, quantity: 2, total_minor_units: 200 },
+  });
+  const payment = {
+    entityRef: request!.objectRef,
+    actingRoleRef: request!.actorRef,
+    callerInputs: requestInputs,
+    parentInstanceIds: ['contract'],
+  };
+  expect(runtime.dispatch({ ...payment, asOf: sign!.asOf })).toMatchObject({
+    ok: false,
+    code: 'input.invalid',
+  });
+  const fork = runtime.fork();
+  expect(fork.dispatch({ ...payment, asOf: createdAt })).toMatchObject({
+    ok: true,
+    instance: { createdAt, values: { started_at: createdAt } },
+  });
+  expect(fork.get('contract')).toMatchObject({
+    createdAt,
+    values: { signed_at: sign!.asOf },
   });
 });
 
@@ -127,7 +159,7 @@ it.each([1, 2, 4])(
   (count) => {
     const runtime = createFulfillmentRuntime(model, ports);
     const requestCommand = {
-      entityRef: request!.workObjectRef,
+      entityRef: request!.objectRef,
       actingRoleRef: request!.actorRef,
       callerInputs: requestInputs,
     };
@@ -168,8 +200,8 @@ it.each([1, 2, 4])(
 );
 it('distinguishes deadline, verified incident and unrelated events and retains simultaneous breach matches', () => {
   const document = structuredClone(model);
-  const requestRef = request!.workObjectRef;
-  const receiptRef = receipt!.workObjectRef;
+  const requestRef = request!.objectRef;
+  const receiptRef = receipt!.objectRef;
   document.entities
     .find(({ id }) => id === receiptRef)!
     .attributes!.push({
@@ -183,7 +215,7 @@ it('distinguishes deadline, verified incident and unrelated events and retains s
     ...completion,
     kind: 'breach',
     id: 'rule.no-show',
-    trigger: { event: 'on_emit', subjectRef: receiptRef, requestRef },
+    trigger: { event: 'on_write', subjectRef: receiptRef, requestRef },
     bindings: { verification: { ref: receiptRef } },
     expression: 'verification.no_show',
   } satisfies RuleAST;
@@ -265,14 +297,14 @@ it('distinguishes deadline, verified incident and unrelated events and retains s
 
 it('rejects repeated selection of the same original for a many rule binding', () => {
   if (!request || !receipt) throw new Error('Missing payment fixtures');
-  const requestRef = request.workObjectRef;
-  const receiptRef = receipt.workObjectRef;
+  const requestRef = request.objectRef;
+  const receiptRef = receipt.objectRef;
   const unique: RuleAST = {
     ...completion,
     kind: 'precondition',
     expression: 'size(requests) == 1',
     id: 'rule.original-once',
-    trigger: { event: 'before_emit', subjectRef: receiptRef },
+    trigger: { event: 'before_write', subjectRef: receiptRef },
     bindings: { requests: { ref: requestRef, cardinality: 'many' } },
   };
   const runtime = createFulfillmentRuntime(
@@ -312,7 +344,7 @@ it('rejects repeated selection of the same original for a many rule binding', ()
 });
 it('evaluates only explicit clock predicates at the exact deadline', () => {
   if (!request) throw new Error('Missing payment request');
-  const requestRef = request.workObjectRef;
+  const requestRef = request.objectRef;
   const timeout = (id: string, expression: string): RuleAST => ({
     ...completion,
     id,
@@ -354,14 +386,14 @@ it('isolates forks, processes deadline and receipt events, and exports replayabl
     id: 'rule.timeout',
     expression: 'true',
     bindings: {},
-    trigger: { event: 'on_deadline', subjectRef: request!.workObjectRef },
+    trigger: { event: 'on_deadline', subjectRef: request!.objectRef },
   };
   const document = { ...model, rules: [...model.rules, deadline] };
   const runtime = createFulfillmentRuntime(document, ports);
   runtime.dispatch(command);
   expect(
     runtime.dispatch({
-      entityRef: request!.workObjectRef,
+      entityRef: request!.objectRef,
       actingRoleRef: request!.actorRef,
       callerInputs: requestInputs,
       parentInstanceIds: ['contract'],
@@ -394,7 +426,7 @@ it('isolates forks, processes deadline and receipt events, and exports replayabl
     expect.objectContaining({ purpose: 'confirm', status: 'ready' }),
   );
   const result = runtime.dispatch({
-    entityRef: receipt!.workObjectRef,
+    entityRef: receipt!.objectRef,
     actingRoleRef: receipt!.actorRef,
     callerInputs: { paid_minor_units: 200 },
     parentInstanceIds: ['request'],
@@ -407,7 +439,7 @@ it('isolates forks, processes deadline and receipt events, and exports replayabl
     expect.objectContaining({ purpose: 'confirm', status: 'blocked' }),
   );
   const repeat = {
-    entityRef: request!.workObjectRef,
+    entityRef: request!.objectRef,
     actingRoleRef: request!.actorRef,
     callerInputs: requestInputs,
     parentInstanceIds: ['contract'],
@@ -424,7 +456,7 @@ it('isolates forks, processes deadline and receipt events, and exports replayabl
   ).toBe(true);
   const draft = runtime.exportStoryDraft('测试');
   expect(draft.kind).toBe('primary');
-  const { steps } = issueScene(draft);
+  const { steps } = evidenceScene(draft);
   expect(steps).toHaveLength(3);
   expect(steps[2]?.basedOn).toEqual(['fact-2']);
   expect(independent.exportStoryDraft('继续履约').kind).toBe('primary');
@@ -448,7 +480,7 @@ it.each([1, 3, 7])(
       ).toBe(true);
       expect(
         runtime.dispatch({
-          entityRef: request!.workObjectRef,
+          entityRef: request!.objectRef,
           actingRoleRef: request!.actorRef,
           callerInputs: requestInputs,
           parentInstanceIds: [`contract-${i}`],
@@ -469,7 +501,7 @@ it.each([1, 3, 7])(
         'missing',
         ...runtime.instances(command.entityRef).map((fact) => fact.instanceId),
       ]) {
-        for (const entityRef of [command.entityRef, request!.workObjectRef]) {
+        for (const entityRef of [command.entityRef, request!.objectRef]) {
           const expected = session
             .instances(entityRef)
             .filter((fact) =>
@@ -533,7 +565,7 @@ it.each([2, 3, 5])(
       ).toBe(true);
       expect(
         original.dispatch({
-          entityRef: request!.workObjectRef,
+          entityRef: request!.objectRef,
           actingRoleRef: request!.actorRef,
           callerInputs: requestInputs,
           parentInstanceIds: [contractId],
@@ -545,7 +577,7 @@ it.each([2, 3, 5])(
       const trial = original.fork();
       expect(
         trial.dispatch({
-          entityRef: receipt!.workObjectRef,
+          entityRef: receipt!.objectRef,
           actingRoleRef: receipt!.actorRef,
           callerInputs: { paid_minor_units: 200 },
           parentInstanceIds: [addressed.requestId],
@@ -581,7 +613,7 @@ it.each([false, true])(
     ).toBe(true);
     expect(
       runtime.dispatch({
-        entityRef: request!.workObjectRef,
+        entityRef: request!.objectRef,
         actingRoleRef: request!.actorRef,
         callerInputs: requestInputs,
         parentInstanceIds: ['renewed-contract'],
@@ -590,7 +622,7 @@ it.each([false, true])(
     ).toBe(true);
     expect(
       runtime.dispatch({
-        entityRef: receipt!.workObjectRef,
+        entityRef: receipt!.objectRef,
         actingRoleRef: receipt!.actorRef,
         callerInputs: { paid_minor_units: 200 },
         parentInstanceIds: direct
@@ -602,8 +634,8 @@ it.each([false, true])(
     const inspect = {
       ...model.rules[0]!,
       bindings: {
-        payments: { ref: request!.workObjectRef, cardinality: 'many' },
-        confirmations: { ref: receipt!.workObjectRef, cardinality: 'many' },
+        payments: { ref: request!.objectRef, cardinality: 'many' },
+        confirmations: { ref: receipt!.objectRef, cardinality: 'many' },
       },
     } satisfies RuleAST;
     const received = runtime.get('receipt')!.values;
@@ -628,9 +660,9 @@ it.each([false, true])(
 
 it('inherits and chains evidence fields from the nearest contract without accepting overrides', () => {
   const document = createProcurementModel();
-  const contractRef = sign!.workObjectRef;
-  const requestRef = request!.workObjectRef;
-  const confirmationRef = receipt!.workObjectRef;
+  const contractRef = sign!.objectRef;
+  const requestRef = request!.objectRef;
+  const confirmationRef = receipt!.objectRef;
   const inherited = (name: string, entityRef: string, attribute: string) => ({
     name,
     label: name,
@@ -710,7 +742,7 @@ it('seeds domain facts outside the clock and reads their attributes in business 
   const document = createProcurementModel();
   const product = document.entities.find((e) => e.key === 'thing.product')!;
   const sign = createPaymentStory().steps[0]!;
-  const contract = document.entities.find((e) => e.id === sign.workObjectRef)!;
+  const contract = document.entities.find((e) => e.id === sign.objectRef)!;
   contract.attributes!.push({
     name: 'catalogue_code',
     label: '商品编码',
@@ -740,7 +772,7 @@ it('seeds domain facts outside the clock and reads their attributes in business 
     parentRefs: [],
   });
   values.product_code = 'changed';
-  expect(runtime.get('product')).not.toHaveProperty('emittedAt');
+  expect(runtime.get('product')).not.toHaveProperty('createdAt');
   expect(runtime.clock()).toBe('2027-01-01T00:00:00Z');
   const fork = runtime.fork();
   expect(
@@ -753,12 +785,15 @@ it('seeds domain facts outside the clock and reads their attributes in business 
     }),
   ).toMatchObject({
     ok: true,
-    instance: { values: { catalogue_code: 'catalogue-code' } },
+    instance: {
+      createdAt: sign.asOf,
+      values: { catalogue_code: 'catalogue-code' },
+    },
   });
   expect(fork.exportStoryDraft('测试').fixtures).toEqual([
     {
       id: 'seed-1',
-      workObjectRef: product.id,
+      objectRef: product.id,
       values: { product_code: 'catalogue-code' },
       dependsOn: [],
     },
@@ -767,9 +802,7 @@ it('seeds domain facts outside the clock and reads their attributes in business 
 
 it('opens the modeled remedy only at breach and closes a request through a foreign evidence role', () => {
   const document = createProcurementModel();
-  const original = document.entities.find(
-    (e) => e.id === request!.workObjectRef,
-  )!;
+  const original = document.entities.find((e) => e.id === request!.objectRef)!;
   const remedy = { ...original, id: 'remedy', key: 'request.remedy' };
   const refusalRemedy = {
     ...original,
@@ -782,7 +815,7 @@ it('opens the modeled remedy only at breach and closes a request through a forei
     key: 'request.remedy-ambiguous',
   };
   const foreign = {
-    ...document.entities.find((e) => e.id === receipt!.workObjectRef)!,
+    ...document.entities.find((e) => e.id === receipt!.objectRef)!,
     id: 'foreign',
     key: 'confirmation.foreign',
     contextRef: 'foreign-context',
@@ -850,7 +883,7 @@ it('opens the modeled remedy only at breach and closes a request through a forei
       expression: 'receipt.paid_minor_units == 200',
       bindings: { receipt: { ref: socket.id } },
       trigger: {
-        event: 'on_emit',
+        event: 'on_write',
         subjectRef: foreign.id,
         requestRef: original.id,
       },
@@ -870,7 +903,7 @@ it('opens the modeled remedy only at breach and closes a request through a forei
       bindings: { receipt: { ref: socket.id } },
       expression: 'receipt.paid_minor_units == 0',
       trigger: {
-        event: 'on_emit',
+        event: 'on_write',
         subjectRef: foreign.id,
         requestRef: original.id,
       },
@@ -977,7 +1010,7 @@ it('groups bound fields, validates provider results before guards, and persists 
     status: 422,
     code: 'input.forbiddenField',
   });
-  const emit = { ...command, callerInputs: {} };
+  const createEvidence = { ...command, callerInputs: {} };
   for (const [result, status, code] of [
     [{ ok: true, outputs: { units: 1 } }, 502, 'capability.contractViolation'],
     [
@@ -1000,16 +1033,16 @@ it('groups bound fields, validates provider results before guards, and persists 
   ] as const)
     expect(
       runtime.dispatch({
-        ...emit,
+        ...createEvidence,
         injectedCapabilityResults: { 'role.pricing.assess': result },
       }),
     ).toMatchObject({ status, code });
   expect(runtime.instances()).toEqual([]);
   expect(invoke).not.toHaveBeenCalled();
   expect(
-    createFulfillmentRuntime(document, ports).dispatch(emit),
+    createFulfillmentRuntime(document, ports).dispatch(createEvidence),
   ).toMatchObject({ status: 503, code: 'capability.missingProvider' });
-  expect(runtime.dispatch(emit)).toMatchObject({
+  expect(runtime.dispatch(createEvidence)).toMatchObject({
     ok: true,
     instance: {
       values: { quantity: 2, assessment: 'price-a', total_minor_units: 200 },
@@ -1045,24 +1078,28 @@ it.each(['route-a', 'route-b', 'route-c'])(
         outputs: { units: 2, reference: 'price-a' },
       });
     const adapters = { ...ports, capabilities: { invoke } };
-    const emit = { ...command, callerInputs: {}, injectedInstanceId: id };
+    const createEvidence = {
+      ...command,
+      callerInputs: {},
+      injectedInstanceId: id,
+    };
     expect(
-      createFulfillmentRuntime(document, adapters).dispatch(emit),
+      createFulfillmentRuntime(document, adapters).dispatch(createEvidence),
     ).toMatchObject({
       status: 422,
       code: 'input.invalid',
     });
     expect(invoke).not.toHaveBeenCalled();
     const runtime = createFulfillmentRuntime(createCapabilityModel(), adapters);
-    expect(runtime.dispatch(emit)).toMatchObject({
+    expect(runtime.dispatch(createEvidence)).toMatchObject({
       status: 503,
       capabilityRef: { retryable: true },
     });
-    expect(runtime.dispatch(emit)).toMatchObject({ ok: true });
+    expect(runtime.dispatch(createEvidence)).toMatchObject({ ok: true });
     expect(invoke.mock.calls[1]![0].idempotencyKey).toEqual(
       invoke.mock.calls[0]![0].idempotencyKey,
     );
-    expect(runtime.dispatch(emit)).toMatchObject({
+    expect(runtime.dispatch(createEvidence)).toMatchObject({
       status: 409,
       code: 'state.conflict',
     });
@@ -1095,14 +1132,14 @@ it.each(['', '.', '..'])(
 
 it('preserves the first receipt of an ID if a capability dispatches another command', () => {
   const values = { units: 2, reference: 'inner' };
-  const emit = { ...command, callerInputs: {} };
+  const createEvidence = { ...command, callerInputs: {} };
   const runtime = createFulfillmentRuntime(createCapabilityModel(), {
     ...ports,
     capabilities: {
       invoke() {
         expect(
           runtime.dispatch({
-            ...emit,
+            ...createEvidence,
             injectedCapabilityResults: {
               'role.pricing.assess': { ok: true, outputs: values },
             },
@@ -1112,7 +1149,7 @@ it('preserves the first receipt of an ID if a capability dispatches another comm
       },
     },
   });
-  expect(runtime.dispatch(emit)).toMatchObject({
+  expect(runtime.dispatch(createEvidence)).toMatchObject({
     status: 409,
     code: 'state.conflict',
   });

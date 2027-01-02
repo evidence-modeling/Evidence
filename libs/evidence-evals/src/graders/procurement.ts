@@ -1,6 +1,6 @@
 import {
   createDomainGraph,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
   type DomainGraph,
   type ResolvedStoryStep as Step,
@@ -59,7 +59,7 @@ export function negotiation(
     const parents = steps.filter(
       (s) =>
         child.basedOn.includes(s.ref) &&
-        graph.getEntity(s.workObjectRef)?.kind === kind,
+        graph.getEntity(s.objectRef)?.kind === kind,
     );
     const parent = parents[0];
     if (
@@ -71,10 +71,10 @@ export function negotiation(
     if (
       i === 0
         ? !graph
-            .outgoing(parent.workObjectRef)
+            .outgoing(parent.objectRef)
             .some(
               (edge) =>
-                edge.kind === 'signs' && edge.targetRef === child.workObjectRef,
+                edge.kind === 'signs' && edge.targetRef === child.objectRef,
             )
         : parent.actorRef === child.actorRef
     )
@@ -91,10 +91,10 @@ export function batchDeliveryFindings(
   const graph = createDomainGraph(document);
   try {
     for (const plan of selectStoryPlans(document, { rootsOnly: true })) {
-      const main = planIssueLineage(plan);
+      const main = planEvidenceLineage(plan);
       const { steps } = main;
       for (const order of steps) {
-        const contract = graph.getEntity(order.workObjectRef);
+        const contract = graph.getEntity(order.objectRef);
         if (
           contract?.category !== 'evidence' ||
           contract.kind !== 'contract' ||
@@ -111,7 +111,7 @@ export function batchDeliveryFindings(
               .some(
                 (p) =>
                   p.contract?.id === contract.id &&
-                  p.request.id === request.workObjectRef &&
+                  p.request.id === request.objectRef &&
                   p.completionRules.length,
               )
           )
@@ -120,13 +120,12 @@ export function batchDeliveryFindings(
             (s) =>
               s.basedOn.includes(request.ref) &&
               s.actorRef !== buyer &&
-              graph.getEntity(s.workObjectRef)?.kind ===
-                'fulfillment_confirmation',
+              graph.getEntity(s.objectRef)?.kind === 'fulfillment_confirmation',
           );
           const receipts = steps.filter(
             (s) =>
               s.actorRef === buyer &&
-              graph.getEntity(s.workObjectRef)?.kind ===
+              graph.getEntity(s.objectRef)?.kind ===
                 'fulfillment_confirmation' &&
               shipments.some((batch) => s.basedOn.includes(batch.ref)),
           );
@@ -148,7 +147,7 @@ export function batchDeliveryFindings(
             )
           )
             continue;
-          const { prefix, ids, emit, command } = replayPrefix(
+          const { prefix, ids, createEvidence, command } = replayPrefix(
             graph,
             main,
             first,
@@ -160,7 +159,7 @@ export function batchDeliveryFindings(
             steps.indexOf(first),
             steps.indexOf(last),
           ))
-            emit(prefix, step);
+            createEvidence(prefix, step);
           if (prefix.get(id)?.requestState !== 'open' || !last.asOf) continue;
           const repeated = prefix.fork();
           repeated.advanceClock(last.asOf);
@@ -169,7 +168,7 @@ export function batchDeliveryFindings(
           );
           if (replay.ok && repeated.get(id)?.requestState === 'completed')
             continue;
-          emit(prefix, last);
+          createEvidence(prefix, last);
           if (prefix.get(id)?.requestState === 'completed') return [];
         }
       }

@@ -20,7 +20,7 @@ const readOpening =
 const noWrite =
   /(?:只(?:读|讨论|提取|总结|回答|问|看(?:差异|效果|预览)|分析)|仅(?:讨论|查询|提取|整理|说明|分析|回答)|(?:别|不(?:要|用|能|得)|先不|暂不)\s*(?:改图|落图|改(?:动|写|模型)|动模型|建模|(?:写入|修改|保存|提交|创建)(?:\s*(?:模型|画布|改动|首稿|草稿|EML)|(?=\s*(?:[。！？!?；;，,\n]|$))))|先看(?:差异|效果|预览)|只(?:做)?预览|without\s+(?:writing|saving|changes)|read[ -]only|(?:do not|don't|never)\s+(?:write|save|edit|model|change)|(?:only|just)\s+(?:explain|summari[sz]e|discuss|review|show|preview))/iu;
 const factualOpening =
-  /(?:是什么|什么是|怎么(?:算|来的)|是多少|发生了?吗|有没有|有无|为何|为什么|谁(?:签发|付款|已|是)|何时|哪一|哪类|哪(?:个|家|方|笔|张|天|日|年)|多少钱|如何(?:计算|得出|建模)|what(?:'s| is| was| did)|what[- ]if|^(?:who|when|where|how much|has|did|is)\s+\S)/iu;
+  /(?:是什么|什么是|怎么(?:算|来的)|是多少|发生了?吗|有没有|有无|为何|为什么|谁(?:创建|出具|付款|已|是)|何时|哪一|哪类|哪(?:个|家|方|笔|张|天|日|年)|多少钱|如何(?:计算|得出|建模)|what(?:'s| is| was| did)|what[- ]if|^(?:who|when|where|how much|has|did|is)\s+\S)/iu;
 const historical =
   /(?:补(?:录|记)(?:一笔|原有|过去|历史|此前|实际|已|到|付款|收款|交易|履约)|历史(?:业务|记录|交易|事实)|真实(?:发生|交易|记录)|实际发生(?:的|了)|last (?:week|month|year)|historical (?:record|transaction)|backfill|already (?:happened|paid|signed))/iu;
 const localEdit =

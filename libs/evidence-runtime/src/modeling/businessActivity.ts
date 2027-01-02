@@ -43,7 +43,7 @@ const fieldNames: Record<string, string> = {
   basedOn: '前置依据',
   actorRef: '发起方',
   targetActorRef: '接收方',
-  workObjectRef: '业务凭证',
+  objectRef: '操作对象',
   activity: '业务动作',
   sequence: '步骤顺序',
   values: '原件字段',

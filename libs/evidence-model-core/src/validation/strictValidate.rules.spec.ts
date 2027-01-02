@@ -304,11 +304,11 @@ describe('decision event anchors', () => {
     return { document, rule, subjectRef: rule.trigger!.subjectRef };
   };
   it.each([
-    ['precondition', 'before_emit'],
-    ['eligibility', 'before_emit'],
-    ['invariant', 'on_emit'],
-    ['completion', 'on_emit'],
-    ['breach', 'on_emit'],
+    ['precondition', 'before_write'],
+    ['eligibility', 'before_write'],
+    ['invariant', 'on_write'],
+    ['completion', 'on_write'],
+    ['breach', 'on_write'],
     ['breach', 'on_deadline'],
   ] as const)(
     'accepts %s at %s independently of its input bindings',
@@ -319,9 +319,26 @@ describe('decision event anchors', () => {
       rule.trigger = {
         event,
         subjectRef: event === 'on_deadline' ? requestRef : subjectRef,
-        ...(event === 'on_emit' && kind !== 'invariant' && { requestRef }),
+        ...(event === 'on_write' && kind !== 'invariant' && { requestRef }),
       };
       expect(validate(document).issues).toEqual([]);
+    },
+  );
+  it.each(['eligibility', 'completion', 'breach'] as const)(
+    'rejects a resource write as the trigger for %s',
+    (kind) => {
+      const { document, rule } = sample();
+      const participant = document.entities.find(
+        (entity) => entity.category === 'participant',
+      )!;
+      rule.contextRef = participant.contextRef;
+      rule.kind = kind;
+      rule.bindings = {};
+      rule.trigger =
+        kind === 'eligibility'
+          ? { event: 'before_write', subjectRef: participant.id }
+          : { event: 'on_write', subjectRef: participant.id, requestRef };
+      expectIssue(document, 'rule.trigger.invalidEvent');
     },
   );
   it('reports missing and forbidden anchors', () => {
@@ -329,12 +346,12 @@ describe('decision event anchors', () => {
     delete rule.trigger;
     expectIssue(document, 'rule.trigger.required');
     rule.kind = 'derivation';
-    rule.trigger = { event: 'before_emit', subjectRef };
+    rule.trigger = { event: 'before_write', subjectRef };
     expectIssue(document, 'rule.trigger.forbidden');
   });
   it('requires a paired request only for confirmation decisions', () => {
     const { document, rule, subjectRef } = sample();
-    rule.trigger = { event: 'on_emit', subjectRef };
+    rule.trigger = { event: 'on_write', subjectRef };
     expectIssue(document, 'rule.trigger.requestRequired');
     rule.kind = 'invariant';
     rule.trigger.requestRef = requestRef;
@@ -357,7 +374,7 @@ describe('decision event anchors', () => {
       const role = document.entities.find(
         (e) => e.key === 'role.payment-proof',
       )!;
-      rule.trigger = { event: 'on_emit', subjectRef: external.id, requestRef };
+      rule.trigger = { event: 'on_write', subjectRef: external.id, requestRef };
       document.relationships.push({
         type: 'relationship',
         kind: 'references',
@@ -412,7 +429,11 @@ describe('decision event anchors', () => {
         key: `confirmation.relay-${i + 1}`,
       }));
       document.entities.push(...nodes);
-      rule.trigger = { event: 'on_emit', subjectRef: nodes[0]!.id, requestRef };
+      rule.trigger = {
+        event: 'on_write',
+        subjectRef: nodes[0]!.id,
+        requestRef,
+      };
       const reference = (
         index: number,
         sourceRef: string,

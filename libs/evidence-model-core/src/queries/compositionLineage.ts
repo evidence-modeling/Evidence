@@ -7,7 +7,8 @@ import {
   type StoryPrerequisite,
   canonicalStepRef,
 } from '@evidence/schema';
-import { issueFacts, type IssueFacts } from '../story/issueFacts.js';
+import { evidenceStoryIndex } from '../story/operationFacts.js';
+import type { EvidenceStory } from '../story/programs/evidence.js';
 import {
   compositionBindings,
   type CompositionPlan,
@@ -44,7 +45,7 @@ const after = (source: OwnedStoryStep, target: OwnedStoryStep) =>
 export function resolveCompositionLineage(
   document: DomainModelDocument,
   compositionId: string,
-  facts?: ReadonlyMap<string, IssueFacts>,
+  facts?: ReadonlyMap<string, EvidenceStory>,
   entities: ReadonlyMap<string, EntityAST> = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   ),
@@ -57,7 +58,7 @@ export function resolveCompositionLineage(
       [],
       `unknown composition '${compositionId}'`,
     );
-  const stories = facts ?? issueFacts(document, entities);
+  const stories = facts ?? evidenceStoryIndex(document);
   return expandComposition(
     document,
     compositionBindings(composition, stories),
@@ -73,13 +74,13 @@ export function expandComposition(
     CompositionPlan,
     'rootStoryId' | 'prerequisites' | 'prerequisiteBindings' | 'roleBindings'
   >,
-  facts?: ReadonlyMap<string, IssueFacts>,
+  facts?: ReadonlyMap<string, EvidenceStory>,
   entities: ReadonlyMap<string, EntityAST> = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   ),
   requireRemedyEvidence = false,
 ) {
-  const stories = facts ?? issueFacts(document, entities);
+  const stories = facts ?? evidenceStoryIndex(document);
   const root = stories.get(composition.rootStoryId);
   if (!root)
     throw new CompositionLineageError(
@@ -171,7 +172,7 @@ export function expandComposition(
     const ref = canonicalStepRef(root.id, binding.slotStepRef);
     const [storyId, stepId] = ref.split('#');
     const slot = stories.get(storyId!)?.steps.find(({ id }) => id === stepId);
-    const role = entities.get(slot?.workObjectRef ?? '');
+    const role = entities.get(slot?.objectRef ?? '');
     const path = ['roleBindings', index];
     if (
       !slot ||
@@ -192,7 +193,7 @@ export function expandComposition(
     const returned = provider.steps.find(
       ({ id }) => id === binding.returnStepId,
     );
-    const evidence = entities.get(returned?.workObjectRef ?? '');
+    const evidence = entities.get(returned?.objectRef ?? '');
     if (
       !evidence ||
       !isAllowedPlaysRoleEndpoints(evidence, role) ||
@@ -356,7 +357,7 @@ export function expandComposition(
             `input '${input.id}' is later than '${canonical}'`,
           );
       }
-      const entityRef = fact.step.workObjectRef;
+      const entityRef = fact.step.objectRef;
       const entry = bindings.get(canonical);
       if (!isStoryEvidenceSlot(entities.get(entityRef))) {
         steps.push(owned);

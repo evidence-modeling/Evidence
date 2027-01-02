@@ -27,13 +27,13 @@ export function compileStorySeeds(
   {
     ancestors,
     cases,
-    emitted,
+    instanceIds,
     entityOf,
     facts,
     seeds,
   }: Pick<
     StoryLineage,
-    'ancestors' | 'cases' | 'emitted' | 'entityOf' | 'facts' | 'seeds'
+    'ancestors' | 'cases' | 'instanceIds' | 'entityOf' | 'facts' | 'seeds'
   >,
 ): FixtureOrigins {
   const fixtureOrigins = new Map<
@@ -41,7 +41,7 @@ export function compileStorySeeds(
     NonNullable<AcceptanceStep['provenance']>
   >();
   for (const source of story.fixtures) {
-    const { ref, workObjectRef: entityRef } = source;
+    const { ref, objectRef: entityRef } = source;
     if (seeds.has(ref) || cases.has(ref))
       return compilerFail(ref, 'duplicate seed or story occurrence');
     const route = seedRoutes.get(entityRef);
@@ -82,7 +82,7 @@ export function compileStorySeeds(
       const path = route ? expandPath(route.path, parameters) : null;
       const instanceId = domainSeedResourceId(ref, values);
       const parentRefs = dependsOn.map(
-        (dependency) => emitted.get(dependency)!,
+        (dependency) => instanceIds.get(dependency)!,
       );
       runtime.seedDomainFact({
         instanceId,
@@ -90,7 +90,7 @@ export function compileStorySeeds(
         parentRefs,
         values: source.values,
       });
-      emitted.set(ref, instanceId);
+      instanceIds.set(ref, instanceId);
       facts.set(instanceId, {
         instanceId,
         entityRef,

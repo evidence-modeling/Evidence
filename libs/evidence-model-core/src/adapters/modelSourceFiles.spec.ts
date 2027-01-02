@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MODEL_NON_SOURCE_TREES,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   modelSourcePaths,
   parseModelSourceFiles,
   parseSourceDocument,
@@ -14,7 +14,7 @@ import {
 } from '../index.js';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '../testing/modelFixture.js';
 
@@ -46,7 +46,7 @@ describe('bundled model sources', () => {
   it('compiles the payment story from source and refuses a second authority', () => {
     const loaded = parseSourceDocument(source);
     expect(loaded.stories).toEqual(source.stories);
-    expect(issuanceFacts(loaded)[0]?.id).toBe('payment');
+    expect(evidenceStories(loaded)[0]?.id).toBe('payment');
     for (const key of [
       'businessStories',
       'domainStories',
@@ -342,7 +342,7 @@ describe('parseModelSourceFiles', () => {
     const parsed = parseModelSourceFiles(files);
     expect(parsed.issues).toEqual([]);
     expect(parsed.document.stories).toEqual(model.stories);
-    expect(issuanceFacts(parsed.document)[0]).toMatchObject({
+    expect(evidenceStories(parsed.document)[0]).toMatchObject({
       id: 'payment',
       steps: [
         expect.objectContaining({ expect: { '$.requested_minor_units': 100 } }),
@@ -401,7 +401,7 @@ describe('parseModelSourceFiles', () => {
     const file = files.at(-1)!;
     file.path = 'stories/nested/custom-payment.json';
     const source = model.stories[0]!;
-    const { actorRef } = issueScene(source).steps[0]!;
+    const { actorRef } = evidenceScene(source).steps[0]!;
     source.scenes[0]!.steps.push({
       kind: 'operation',
       id: 'inspect',

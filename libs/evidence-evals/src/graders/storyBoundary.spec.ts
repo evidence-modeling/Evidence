@@ -458,11 +458,11 @@ const seller = Role(c,"平台",{kind:"party"})
 Assign(Person("小林",{domain:d}),buyer)
 Assign(Party("溪桥课堂运营方",{domain:d}),seller)
 const sale = Contract(c,"订阅协议",{buyer:buyer,seller:seller,subject:column})
-const bill = Request(sale,"账单",{issuer:seller,debtor:buyer,id:Id(),amount:MoneyType("CNY")})
-const payment = Confirmation(bill,"付款凭证",{issuer:buyer,amount:MoneyType("CNY")})
-const paid = Confirmation(payment,"实收确认",{issuer:seller,amount:MoneyType("CNY")})
-const access = Request(sale,"开通申请",{issuer:buyer,debtor:seller,basedOn:paid,id:Id()})
-const receipt = Confirmation(access,"开通回执",{issuer:seller,delivery:{resource:right,requestUse:"request",resultUse:"access"}})
+const bill = Request(sale,"账单",{responsible:seller,debtor:buyer,id:Id(),amount:MoneyType("CNY")})
+const payment = Confirmation(bill,"付款凭证",{responsible:buyer,amount:MoneyType("CNY")})
+const paid = Confirmation(payment,"实收确认",{responsible:seller,amount:MoneyType("CNY")})
+const access = Request(sale,"开通申请",{responsible:buyer,debtor:seller,basedOn:paid,id:Id()})
+const receipt = Confirmation(access,"开通回执",{responsible:seller,delivery:{resource:right,requestUse:"request",resultUse:"access"}})
 const b = Story("小林订阅专栏",{provenance:"simulation"})
 Deadline(bill,{after:bill.startedAt,within:Hours(1)})
 Deadline(access,{after:access.startedAt,within:Minutes(10)})
@@ -645,7 +645,7 @@ it('distinguishes private lookup of the received offer from a new quotation or p
   step.actorRef = ref('role.buyer');
   expect(grade('readOffer')).not.toEqual([]);
 });
-it('distinguishes reading the existing contract from issuing one or reading another party’s order', async () => {
+it('distinguishes reading the existing contract from creating one or reading another party’s order', async () => {
   const { ref, business, sources, grade } = await sample();
   const evidenceRef = ref('contract.subscription');
   const order = operationStory({

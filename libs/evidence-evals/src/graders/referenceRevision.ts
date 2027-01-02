@@ -9,7 +9,9 @@ function visits(document: DomainModelDocument, revised: boolean) {
   const [a, b, first, second] = root.results;
   if (
     a?.operation !== 'create' ||
+    !('entityRef' in a) ||
     b?.operation !== 'create' ||
+    !('entityRef' in b) ||
     first?.operation !== 'read' ||
     second?.operation !== 'read' ||
     first.scope !== 'public' ||
@@ -121,10 +123,12 @@ export function proposedPublicRead(
       const article = instance(source);
       return (
         source.operation === 'create' &&
+        'entityRef' in source &&
         article?.type === subject.id &&
         results.some(
           (archive) =>
             archive.operation === 'create' &&
+            'entityRef' in archive &&
             archive.sceneId !== source.sceneId &&
             instance(archive)?.type !== article.type &&
             Object.values(archive.uses ?? {}).includes(article.id),

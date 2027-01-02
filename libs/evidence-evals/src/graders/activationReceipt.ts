@@ -1,7 +1,7 @@
 import { analyzeCelExpression } from '@evidence/cel';
 import {
   createDomainGraph,
-  planIssueLineage,
+  planEvidenceLineage,
   selectStoryPlans,
   type ResolvedStoryLineage,
   type DomainGraph,
@@ -33,7 +33,7 @@ function contracts(
   for (const ref of pending) {
     const step = steps.get(ref);
     if (!step) continue;
-    if (isContractEntity(graph.getEntity(step.workObjectRef))) signed.add(ref);
+    if (isContractEntity(graph.getEntity(step.objectRef))) signed.add(ref);
     else for (const parent of parents(step)) pending.add(parent);
   }
   return signed;
@@ -46,11 +46,11 @@ function checkActivation(
 ): ReplayFinding[] {
   const reason = 'activationReceipt: ' + request.ref + ' ';
   const steps = new Map(main.steps.map((step) => [step.ref, step]));
-  const activation = graph.getEntity(request.workObjectRef);
+  const activation = graph.getEntity(request.objectRef);
   const basis = parents(request);
   const receipts = main.steps.filter((step) => {
     if (!basis.has(step.ref)) return false;
-    const entity = graph.getEntity(step.workObjectRef);
+    const entity = graph.getEntity(step.objectRef);
     if (
       !isFulfillmentRequest(activation) ||
       !isFulfillmentConfirmation(entity) ||
@@ -94,12 +94,12 @@ function checkActivation(
     const guarded = graph.document.rules.some(
       (rule) =>
         rule.kind === 'precondition' &&
-        rule.trigger.event === 'before_emit' &&
-        rule.trigger.subjectRef === request.workObjectRef &&
+        rule.trigger.event === 'before_write' &&
+        rule.trigger.subjectRef === request.objectRef &&
         Object.entries(rule.bindings).some(
           ([name, binding]) =>
             'ref' in binding &&
-            binding.ref === receipt.workObjectRef &&
+            binding.ref === receipt.objectRef &&
             analyzeCelExpression({
               expression: rule.expression,
               candidates: [],
@@ -114,9 +114,13 @@ function checkActivation(
         },
       ];
   }
-  const { prefix, emit, command, ids } = replayPrefix(graph, main, request);
+  const { prefix, createEvidence, command, ids } = replayPrefix(
+    graph,
+    main,
+    request,
+  );
   const without = prefix.fork();
-  emit(prefix, request);
+  createEvidence(prefix, request);
   const attempt = command(request, request.asOf);
   const omitted = new Set(receipts.map((r) => ids.get(r.ref)));
   attempt.parentInstanceIds = attempt.parentInstanceIds.filter(
@@ -143,9 +147,9 @@ export function activationReceiptFindings(
     const story = plan.source;
     if (story.kind && story.kind !== 'primary') continue;
     try {
-      const main = planIssueLineage(plan);
+      const main = planEvidenceLineage(plan);
       for (const step of main.steps) {
-        const entity = graph.getEntity(step.workObjectRef);
+        const entity = graph.getEntity(step.objectRef);
         if (!isFulfillmentRequest(entity)) continue;
         const title = [
           entity.name,

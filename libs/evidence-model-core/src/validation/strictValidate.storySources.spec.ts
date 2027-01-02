@@ -212,7 +212,7 @@ function fixture() {
 }
 
 describe('strict validation of story sources', () => {
-  it('links referenced operations, including a read of an earlier issuance', () => {
+  it('links referenced operations, including a read of earlier evidence', () => {
     expect(strictValidateDomainModel(fixture()).issues).toEqual([]);
   });
 
@@ -469,7 +469,7 @@ describe('strict validation of story sources', () => {
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 
-  it('reports each non-caller at its denial index across writes, queries and issuance', () => {
+  it('reports each non-caller at its denial index across writes, queries and evidence creation', () => {
     const model = fixture();
     const calculator = model.entities.find(
       ({ key }) => key === 'role.catalogue-item',
@@ -531,7 +531,7 @@ describe('strict validation of story sources', () => {
     ]);
   });
 
-  it('requires a real caller even for an expected forbidden issuance', () => {
+  it('requires a real caller even for an expected forbidden evidence creation', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
     const steps = operations(payment);
@@ -550,7 +550,7 @@ describe('strict validation of story sources', () => {
     );
   });
 
-  it('rejects resource-only fields on issuance rather than ignoring its foreign actor slot or parent', () => {
+  it('rejects resource-only fields on evidence creation rather than ignoring its foreign actor slot or parent', () => {
     const model = createRehearsablePaymentModel();
     Object.assign(operations(model.stories[0]!)[1]!, {
       actorSlot: 'foreign',
@@ -568,7 +568,7 @@ describe('strict validation of story sources', () => {
     );
   });
 
-  it('rejects issuance by a different party in the same fulfillment context', () => {
+  it('rejects evidence creation by a different party in the same fulfillment context', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
     const steps = operations(payment);
@@ -638,7 +638,7 @@ describe('strict validation of story sources', () => {
     const model = fixture();
     const read = {
       ...queryPrograms(model)[0]!,
-      issuanceRef: 'missing-owner',
+      evidenceStoryRef: 'missing-owner',
     };
     expect(
       strictValidateDomainModel({ ...model, readStories: [read] }).issues,
@@ -687,9 +687,9 @@ describe('strict validation of story sources', () => {
         evidenceChain: [
           {
             stepRef: { storyId: payment.id, stepId: 'confirm' },
-            evidenceLabel: '已签发回执',
+            evidenceLabel: '已出具回执',
             proofField: 'paid_minor_units',
-            explanation: '以签发凭证为准',
+            explanation: '以出具凭证为准',
           },
         ],
       },
@@ -813,7 +813,7 @@ describe('strict validation of story sources', () => {
     );
   });
 
-  it('accepts cast members who only read and checks query clocks used for issuance', () => {
+  it('accepts cast members who only read and checks query clocks used for evidence creation', () => {
     const model = createRehearsablePaymentModel();
     const story = model.stories[0]!;
     const steps = operations(story);

@@ -35,7 +35,7 @@ it('projects explicit roots, nested collections and singletons, and internal rea
     id: 'rule.author-registered',
     kind: 'precondition',
     trigger: {
-      event: 'before_emit',
+      event: 'before_write',
       subjectRef: '677e6d80-e43f-5f90-a616-f7cd63ddb3cb',
     },
     label: 'Author registered',
@@ -50,11 +50,11 @@ it('projects explicit roots, nested collections and singletons, and internal rea
   const fixtures = [
     {
       id: 'register-author',
-      workObjectRef: 'db942500-8b0d-588a-ab91-4faa999c3afe',
+      objectRef: 'db942500-8b0d-588a-ab91-4faa999c3afe',
     },
     {
       id: 'register-license',
-      workObjectRef: 'b652d146-bc45-567b-a323-462717e6a9f8',
+      objectRef: 'b652d146-bc45-567b-a323-462717e6a9f8',
     },
   ];
   document.stories.push({
@@ -89,9 +89,9 @@ it('projects explicit roots, nested collections and singletons, and internal rea
   expect(strictValidateDomainModel(document).issues).toEqual([]);
   const routes = buildDeliveryRoutes(document);
   const byId = (id: string) => routes.find((route) => route.id === id);
-  for (const { id, workObjectRef } of fixtures) {
+  for (const { id, objectRef } of fixtures) {
     const ref = `registration#${id}`;
-    expect(byId(`route.read.${workObjectRef}`)?.examples).toContainEqual(
+    expect(byId(`route.read.${objectRef}`)?.examples).toContainEqual(
       expect.objectContaining({
         occurrenceId: ref,
         value: { id: storyStepInstanceId(ref, {}) },

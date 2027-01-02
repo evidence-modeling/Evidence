@@ -195,7 +195,7 @@ describe('model growth', () => {
       rules: [
         {
           ...guard,
-          trigger: { event: 'before_emit', subjectRef: 'request.activation' },
+          trigger: { event: 'before_write', subjectRef: 'request.activation' },
         },
       ],
     };
@@ -295,7 +295,7 @@ describe('model growth', () => {
             completionRule: {
               id: 'rule.activation-completed',
               label: '开通完成',
-              description: '在约定期限内签发开通确认。',
+              description: '在约定期限内出具开通确认。',
               expression:
                 'confirmations.exists(c, c.confirmed_at <= request.expired_at)',
             },
@@ -400,7 +400,7 @@ describe('model growth', () => {
             completionRule: {
               id: 'rule.delivery-completed',
               label: '终检通过后交付完成',
-              description: '终检合格单在约定的交付期限内签发。',
+              description: '终检合格单在约定的交付期限内出具。',
               expression:
                 'confirmations.exists(c, c.confirmed_at >= request.started_at && c.confirmed_at <= request.expired_at)',
             },
@@ -414,7 +414,7 @@ describe('model growth', () => {
               label: '批次终检不合格',
               description: '以本批终检不合格单为依据请求补发。',
               trigger: {
-                event: 'on_emit',
+                event: 'on_write',
                 subjectRef: 'confirmation.final-rejection',
                 requestRef: 'request.delivery',
               },
@@ -485,7 +485,7 @@ describe('model growth', () => {
         {
           id: 'rule.batch-rejected',
           trigger: {
-            event: 'on_emit',
+            event: 'on_write',
             subjectRef: rejected.id,
             requestRef: request.id,
           },
@@ -495,7 +495,7 @@ describe('model growth', () => {
         expect.objectContaining({
           id: 'rule.delivery-completed',
           trigger: {
-            event: 'on_emit',
+            event: 'on_write',
             subjectRef: finalPass.id,
             requestRef: request.id,
           },
@@ -549,7 +549,7 @@ describe('model growth', () => {
               id: 'rule.rejected',
               label: '交付遭拒',
               description: '客户拒收后发起退款。',
-              trigger: { event: 'on_emit', subjectRef, requestRef },
+              trigger: { event: 'on_write', subjectRef, requestRef },
               bindings: { rejection: { ref: subjectRef } },
               expression: 'has(rejection.confirmed_at)',
             },
@@ -962,7 +962,7 @@ describe('model growth', () => {
             expression: 'receipt.confirmed_at >= request.started_at',
             resultType: 'bool',
             trigger: {
-              event: 'before_emit',
+              event: 'before_write',
               subjectRef: 'confirmation.receipt',
             },
           },
@@ -1004,7 +1004,7 @@ describe('model growth', () => {
             request: { ref: request.id },
             receipt: { ref: receipt.id },
           },
-          trigger: { event: 'before_emit', subjectRef: receipt.id },
+          trigger: { event: 'before_write', subjectRef: receipt.id },
         }),
         expect.objectContaining({
           id: 'rule.amount-cents',
@@ -1055,7 +1055,7 @@ describe('model growth', () => {
       bindings: { agreement: { ref: 'evidence.agreement' } },
       expression: 'has(agreement.signed_at)',
       resultType: 'bool',
-      trigger: { event: 'on_emit', subjectRef: 'evidence.agreement' },
+      trigger: { event: 'on_write', subjectRef: 'evidence.agreement' },
     } as const;
     const contractContextRef = 'context.software';
     const { result } = createModelSession({ document: baseline }).dispatch({

@@ -104,7 +104,7 @@ export function evaluateGraphScenario(
   const fixtureGaps: string[] = [];
   let fixtureGapDetails: GapDetails | undefined;
   for (const fixture of fixtures) {
-    if (!isDomainParticipant(graph.getEntity(fixture.workObjectRef), entities))
+    if (!isDomainParticipant(graph.getEntity(fixture.objectRef), entities))
       throw new Error(`Unknown fixture work object at '${fixture.ref}'`);
     try {
       replay.seedFixture(fixture);
@@ -122,7 +122,7 @@ export function evaluateGraphScenario(
     }
   }
   return steps.map((step, index) => {
-    if (!isStoryWorkObject(graph.getEntity(step.workObjectRef)))
+    if (!isStoryWorkObject(graph.getEntity(step.objectRef)))
       throw new Error(`Unknown work object at '${step.ref}'`);
     const {
       result: res,
@@ -147,7 +147,7 @@ export function evaluateGraphScenario(
       for (const [name, value] of Object.entries(step.values))
         if (!equalJsonData(values[name], value))
           gaps.push(
-            `【${graph.attribute(step.workObjectRef, name)?.label ?? name}】计算值与填写的预期值不一致。`,
+            `【${graph.attribute(step.objectRef, name)?.label ?? name}】计算值与填写的预期值不一致。`,
           );
     const payload = res.ok
       ? {

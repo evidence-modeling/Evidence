@@ -8,7 +8,7 @@
   "label": "异议复检申请",
   "contextRef": "803bbeac-8fdd-598d-a038-316de4ce310e",
   "responsibleRoleRef": "b1995222-aa53-5624-a792-7c50f0e1c871",
-  "fulfillmentAction": "在七天异议窗口内引用原样品复检并签发新报告",
+  "fulfillmentAction": "在七天异议窗口内引用原样品复检并出具新报告",
   "attributes": [
     {
       "name": "id",

@@ -13,9 +13,9 @@ import { gradeSensors } from './sensorAssertions.js';
 let trial: EvidenceMetadata;
 let checks: CaseChecks;
 
-const receiptFor = (issuer: '采购方' | '供货方') =>
+const receiptFor = (responsible: '采购方' | '供货方') =>
   `const context = FindContext("采购订单")
-SupportingEvidence(FindEvidence(context,"采购订单"),"到货签收",{issuer:FindRole(context,"${issuer}")})`;
+SupportingEvidence(FindEvidence(context,"采购订单"),"到货签收",{responsible:FindRole(context,"${responsible}")})`;
 
 beforeAll(async () => {
   const directory = new URL('../../promptfoo/', import.meta.url);
@@ -76,12 +76,12 @@ async function saveReceipt(
   }
 }
 
-it('rejects a saved supplier-issued receipt as proof the buyer received the goods', async () => {
-  const wrongIssuer = await saveReceipt(
+it('rejects a saved receipt from the supplier as proof the buyer received the goods', async () => {
+  const wrongParty = await saveReceipt(
     trial.beforeDocument,
     receiptFor('供货方'),
   );
-  const result = gradeSensors(wrongIssuer, checks, undefined);
+  const result = gradeSensors(wrongParty, checks, undefined);
   expect(result.pass).toBe(false);
   expect(
     result.metadata.evidenceChecks
@@ -200,12 +200,12 @@ Assign(Person("李岚",{domain:d}),customer)
 Assign(Party("启明维修",{domain:d}),shop)
 const service = Product("咖啡机维修",{domain:d})
 const contract = Contract(c,"维修协议",{buyer:customer,seller:shop,subject:service,id:Id()})
-const bill = Request(contract,"维修账单",{issuer:shop,debtor:customer,id:Id(),partsFee:MoneyType("CNY"),total:MoneyType("CNY")})
+const bill = Request(contract,"维修账单",{responsible:shop,debtor:customer,id:Id(),partsFee:MoneyType("CNY"),total:MoneyType("CNY")})
 Derive(bill.total, bill.partsFee + CNY(8000))
 const story = Story("维修结算",{context:c,provenance:"simulation"})
 const agreed = Create(story,contract,{id:"repair",actor:customer,target:shop,activity:"送修",asOf:"2026-09-01T09:00:00Z",values:{id:"contract-1"}})
-const issued = Create(story,bill,{id:"bill",actor:shop,target:customer,activity:"开账单",asOf:"2026-09-01T12:00:00Z",values:{id:"bill-1",partsFee:CNY(3000),expiredAt:"2026-09-02T12:00:00Z"},basedOn:[agreed]})
-Assume(issued,{impact:"medium",category:"evidence_sufficiency",summary:"如何留存已获银行转账凭证",rationale:"只约定转账，尚未决定怎么留档",currentChoice:"保留电子回单",alternatives:[{id:"print",label:"另存纸质回单",businessEffect:"凭证可在门店查阅"}]})`);
+const billed = Create(story,bill,{id:"bill",actor:shop,target:customer,activity:"开账单",asOf:"2026-09-01T12:00:00Z",values:{id:"bill-1",partsFee:CNY(3000),expiredAt:"2026-09-02T12:00:00Z"},basedOn:[agreed]})
+Assume(billed,{impact:"medium",category:"evidence_sufficiency",summary:"如何留存已获银行转账凭证",rationale:"只约定转账，尚未决定怎么留档",currentChoice:"保留电子回单",alternatives:[{id:"print",label:"另存纸质回单",businessEffect:"凭证可在门店查阅"}]})`);
     const commit = await turn.finish('completed', new AbortController().signal);
     if (commit?.status !== 'committed')
       throw Error(JSON.stringify({ proposal, commit }));

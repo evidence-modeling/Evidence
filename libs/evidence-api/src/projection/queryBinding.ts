@@ -1,5 +1,6 @@
 import {
   expectedStoryRejectionStatus,
+  isEvidenceCreation,
   isStoryNavigationRead,
   createQueryResolver,
   resolveParticipantAccess,
@@ -392,7 +393,7 @@ export function createPlanBinder(
       plan.graph?.fixtures ??
       (plan.diagnostics.length ? [] : plan.program().fixtures);
     for (const fixture of fixtures)
-      prior.set(fixture.ref, { entityRef: fixture.workObjectRef });
+      prior.set(fixture.ref, { entityRef: fixture.objectRef });
     const lookup = (ref?: string) =>
       ref ? liveInstance(prior.get(ref)) : undefined;
     for (const diagnostic of plan.diagnostics) {
@@ -429,7 +430,7 @@ export function createPlanBinder(
           ? bindings.get(sourceStepRef)
           : undefined;
       let route: DeliveryRoute | undefined;
-      if ('workObjectRef' in step || step.operation === 'issue') {
+      if ('objectRef' in step || isEvidenceCreation(step)) {
         const command = commands.get(ref);
         const status = expectedStoryRejectionStatus(step);
         route =

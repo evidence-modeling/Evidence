@@ -80,7 +80,7 @@ const storyWriteFields = {
   values: JsonObjectSchema.optional(),
   uses: StoryLocalBindingsSchema.optional(),
 };
-export const storyIssueFields = {
+export const storyEvidenceFields = {
   basedOn: StoryDependenciesSchema.optional(),
   targetActorRef: StoryEntityRefSchema.optional(),
   narration: StoryNarrationSchema.optional(),
@@ -107,7 +107,7 @@ export const OperationStepSchema = z.union([
       operation: create,
       ...storyWriteFields,
       parentRef,
-      ...storyIssueFields,
+      ...storyEvidenceFields,
     },
     { error: storyStepError },
   ),
@@ -137,4 +137,4 @@ export const OperationStepSchema = z.union([
 ]);
 export type OperationStep = z.infer<typeof OperationStepSchema>;
 
-export type StoryIssueField = keyof typeof storyIssueFields;
+export type StoryEvidenceField = keyof typeof storyEvidenceFields;

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
-  issueScene,
+  evidenceScene,
   createPaymentSource,
   createProcurementModel,
 } from '@evidence/model-core/testing';
@@ -33,9 +33,9 @@ beforeEach(async () => {
   stdout = [];
   stderr = [];
   const story = createPaymentSource();
-  issueScene(story).steps.length = 1;
-  issueScene(story).steps[0]!.asOf = '2026-03-31T10:00:00Z';
-  issueScene(story).steps[0]!.values = { quantity: 5 };
+  evidenceScene(story).steps.length = 1;
+  evidenceScene(story).steps[0]!.asOf = '2026-03-31T10:00:00Z';
+  evidenceScene(story).steps[0]!.values = { quantity: 5 };
   const model = createProcurementModel();
   model.stories = [story];
   await initializeWorkspace(project, model, {

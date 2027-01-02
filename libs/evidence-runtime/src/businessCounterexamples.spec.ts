@@ -309,7 +309,7 @@ it('counts a modeled refusal as a match and a throwing rule as an execution fail
       label: '收件资格',
       description: '此确认不符合收件资格',
       contextRef: entity.contextRef,
-      trigger: { event: 'before_emit', subjectRef: receipt.entityId },
+      trigger: { event: 'before_write', subjectRef: receipt.entityId },
       bindings: {},
       expression: 'false',
       resultType: 'bool',

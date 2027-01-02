@@ -136,7 +136,7 @@ export const caseChecks = object({
     required: flag.optional(),
     requireKeyData: flag.default(true),
   }),
-  beforeEmitGuard: object({ key: text, id: text }),
+  beforeWriteGuard: object({ key: text, id: text }),
   completedFulfillmentPair: object({ existingConfirmationKey: text }),
   temporalBehavior,
   escrowReceipt: z.literal(true),

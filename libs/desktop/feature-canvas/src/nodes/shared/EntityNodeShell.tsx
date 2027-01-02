@@ -447,7 +447,10 @@ export function EntityNodeShell({
             data-node-business-strip=""
             className="flex h-6 shrink-0 items-center px-2 text-[9px]"
           >
-            <PartyBadge party={partyBadge} instanceName={data.storySigner} />
+            <PartyBadge
+              party={partyBadge}
+              instanceName={data.storyResponsibleParty}
+            />
           </div>
         ) : null)}
     </div>

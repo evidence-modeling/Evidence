@@ -210,7 +210,7 @@ export function fulfillmentTopologyIssues(
         .filter(
           ({ kind, trigger, bindings }) =>
             kind === 'precondition' &&
-            trigger?.event === 'before_emit' &&
+            trigger?.event === 'before_write' &&
             isFulfillmentRequest(graph.getEntity(trigger.subjectRef)) &&
             Object.values(bindings).some(
               (binding) =>
@@ -294,7 +294,7 @@ export function fulfillmentTopologyIssues(
         for (const { step } of plan.rows)
           if (
             'evidenceRef' in step &&
-            step.operation !== 'issue' &&
+            step.operation !== 'create' &&
             step.deniedActorRefs?.length
           )
             count++;

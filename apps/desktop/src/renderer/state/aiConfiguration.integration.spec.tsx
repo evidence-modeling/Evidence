@@ -12,7 +12,7 @@ import {
   projectSummary,
 } from '@evidence/desktop-testing/desktopApi';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import type { AiConfigStatus } from '@evidence/desktop-contracts/aiConfig';
 import { AiConfigurationProvider } from './AiConfiguration';
 import {
@@ -25,7 +25,8 @@ import { EditorScreen } from '../screens/EditorScreen';
 
 const setup = async () => {
   const document = createDesktopStoryFixture();
-  issueScene(document.stories[0]!).steps[0]!.narration = '双方签署采购协议。';
+  evidenceScene(document.stories[0]!).steps[0]!.narration =
+    '双方签署采购协议。';
   const api = installDesktopApi({
     openResult: {
       success: true,

@@ -1,5 +1,6 @@
 import {
   createStoryIndex,
+  isEvidenceCreation,
   previewCompositionStep,
   storyExecutionPlan,
   storyPlanTarget,
@@ -122,11 +123,11 @@ export class StoryReader {
       if (!plan) {
         const { flow, step } = index.step(flowId, stepRef);
         if (flow.source !== 'structural') throw Error('STEP_NOT_FOUND');
-        return { flow, step, title: flow.flowTitle, issued: false };
+        return { flow, step, title: flow.flowTitle, created: false };
       }
       const row = storyPlanTarget(plan, stepRef);
       if (!row) throw Error('STEP_NOT_FOUND');
-      if ('operation' in row.step && row.step.operation !== 'issue') return;
+      if ('operation' in row.step && !isEvidenceCreation(row.step)) return;
       const options = simulationOptions(root, document, plan);
       if (plan.route === 'graph') {
         const { flow, step } = index.step(flowId, row.ref);
@@ -139,10 +140,10 @@ export class StoryReader {
           flow: { ...flow, plan },
           step,
           title: plan.title,
-          issued: baseline.passed,
+          created: baseline.passed,
         };
       }
-      const { observed, issued, scene } = sceneSimulation(
+      const { observed, created, scene } = sceneSimulation(
         document,
         plan,
         options,
@@ -159,7 +160,7 @@ export class StoryReader {
       return {
         ...target,
         flow: { ...target.flow, plan, scene },
-        issued,
+        created,
         projected,
       };
     });
@@ -171,7 +172,7 @@ export class StoryReader {
     this.step = recent(48, (flowId: string, stepRef: string) => {
       const target = resolve(flowId, stepRef);
       if (!target) return { triggers: [] };
-      const { flow, step, issued } = target;
+      const { flow, step, created } = target;
       const trials = buildDeterministicWhatIfTriggers(index.graph, flow, step);
       const preview =
         'projected' in target && target.projected ? target.projected : target;
@@ -182,7 +183,7 @@ export class StoryReader {
           preview.step,
           index.graph,
         ),
-        triggers: issued
+        triggers: created
           ? [...trials, omission(step.ref, step.entityId, step.entityLabel)]
           : trials,
       };

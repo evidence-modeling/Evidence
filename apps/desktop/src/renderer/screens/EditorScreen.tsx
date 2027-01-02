@@ -202,7 +202,7 @@ const EditorWorkspace = ({
     surfaces,
     sources,
     triage.contextKinds,
-    triage.terminalWorkObjectRefs,
+    triage.terminalObjectRefs,
     !storyHandle
       ? { kind: 'unknown' }
       : hub.delivery.error !== null
@@ -425,7 +425,7 @@ const EditorWorkspace = ({
     enabled:
       snapshot.document.stories.length === 0 &&
       (project.draft === true || !!clue),
-    issuance: sources.issuance,
+    evidenceStories: sources.evidenceStories,
     initialRevision: snapshot.revision,
     initialHandle: persistenceId,
     handle: state.persistenceId,

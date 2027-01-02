@@ -7,7 +7,7 @@ import {
   createPaymentStory,
   createProcurementModel,
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import { storyBusinessEvidenceErrors } from '../validation/storyBusinessEvidence.js';
 import {
@@ -24,7 +24,7 @@ function paymentScenes(...steps: StoryContent[]) {
 
 it('TR09 traces equal amounts by causal order, refusing ties and future evidence', () => {
   const model = createRehearsablePaymentModel();
-  const scene = issueScene(model.stories[0]!);
+  const scene = evidenceScene(model.stories[0]!);
   const [signed, request] = scene.steps;
   const due = model.entities
     .find((entity) => entity.id === request!.objectRef)!
@@ -68,7 +68,7 @@ it('TR09 traces equal amounts by causal order, refusing ties and future evidence
 it('resolves prerequisite and fork visits with their source and keeps only one instance per alias', () => {
   const model = createProcurementModel();
   const primary = createPaymentSource();
-  const { steps } = issueScene(primary);
+  const { steps } = evidenceScene(primary);
   const dependency = {
     ...primary,
     id: 'external',
@@ -105,7 +105,7 @@ it.each([false, true])(
   (replay) => {
     const model = createProcurementModel();
     const payment = createPaymentSource();
-    const { steps } = issueScene(payment);
+    const { steps } = evidenceScene(payment);
     const step = steps[0]!;
     const request = steps[1]!;
     const id = 'authored-agreement';
@@ -114,7 +114,7 @@ it.each([false, true])(
     request.values = { ...request.values, nested, sameInput: nested };
     request.expect = { ...request.expect, nested };
     payment.fixtures = [
-      { id: 'seed', workObjectRef: step.objectRef, values: { nested } },
+      { id: 'seed', objectRef: step.objectRef, values: { nested } },
     ];
     model.stories.push(payment);
     if (replay)
@@ -149,7 +149,7 @@ it.each([
   (batches, copies) => {
     const model = createProcurementModel();
     const payment = createPaymentSource();
-    const samples = issueScene(payment).steps;
+    const samples = evidenceScene(payment).steps;
     samples[0]!.values.id = 'original-agreement';
     samples[1]!.values.agreement_id = 'original-agreement';
     const aggregate = {
@@ -194,9 +194,9 @@ it.each([
   },
 );
 
-it('retains a readable draft after a rejected issue without carrying its values', () => {
+it('retains a readable draft after a rejected creation without carrying its values', () => {
   const model = createRehearsablePaymentModel();
-  const [sign, request] = issueScene(model.stories[0]!).steps;
+  const [sign, request] = evidenceScene(model.stories[0]!).steps;
   sign!.expect = { '$.status': 403 };
   const due = model.entities
     .find((entity) => entity.id === request!.objectRef)!
@@ -249,10 +249,10 @@ it('pins the fingerprints of evidence steps', () => {
 
 it('includes inherited fixtures in the trace and its digest while numbering only evidence steps', () => {
   const model = createProcurementModel();
-  const workObjectRef = '42987ca3-9222-558d-a18b-3ba1f14b7967';
+  const objectRef = '42987ca3-9222-558d-a18b-3ba1f14b7967';
   model.entities.push({
     type: 'entity',
-    id: workObjectRef,
+    id: objectRef,
     key: 'thing.catalogue-entry',
     name: 'Catalogue Entry',
     label: '目录条目',
@@ -264,7 +264,7 @@ it('includes inherited fixtures in the trace and its digest while numbering only
   const story = createPaymentSource();
   const fixture = {
     id: 'register',
-    workObjectRef,
+    objectRef,
     values: {},
   };
   model.stories.push({ ...story, fixtures: [fixture] });
@@ -285,7 +285,7 @@ it('includes inherited fixtures in the trace and its digest while numbering only
       },
     ],
     scenes: paymentScenes({
-      ...issueScene(story).steps[1]!,
+      ...evidenceScene(story).steps[1]!,
       basedOn: ['payment#sign', 'detail'],
     }),
   });
@@ -311,7 +311,7 @@ it('includes inherited fixtures in the trace and its digest while numbering only
       fixtureId: 'register',
       ref: 'payment#register',
       origin: 'fork_prefix',
-      entityId: workObjectRef,
+      entityId: objectRef,
       entityLabel: '目录条目',
       dependsOn: [],
       values: {},
@@ -348,8 +348,7 @@ it('resolves only local fixtures for a detached canvas story and prefers saved l
   detached.fixtures = [
     {
       id: 'local',
-      workObjectRef: model.entities.find(({ key }) => key === 'thing.product')!
-        .id,
+      objectRef: model.entities.find(({ key }) => key === 'thing.product')!.id,
       values: {},
     },
   ];
@@ -377,7 +376,7 @@ it('rejects a Domain participant in an unvalidated story', () => {
   model.stories.push({
     ...story,
     scenes: paymentScenes({
-      ...issueScene(story).steps[0]!,
+      ...evidenceScene(story).steps[0]!,
       objectRef: '42987ca3-9222-558d-a18b-3ba1f14b7967',
     }),
   });
@@ -389,7 +388,7 @@ it('rejects a Domain participant in an unvalidated story', () => {
 it('expands nested forks through their exact anchor, including local ID reuse', () => {
   const model = createProcurementModel(),
     parent = createPaymentSource();
-  const samples = issueScene(parent).steps;
+  const samples = evidenceScene(parent).steps;
   const narration = '买方按采购合同发起付款申请。';
   samples[1]!.narration = narration;
   model.stories.push(parent);
@@ -448,7 +447,7 @@ it('expands nested forks through their exact anchor, including local ID reuse', 
 it('carries HTTP assertions into inherited occurrences without changing their identity', () => {
   const model = createProcurementModel();
   const story = createPaymentSource();
-  const sign = issueScene(story).steps[0]!;
+  const sign = evidenceScene(story).steps[0]!;
   model.stories.push(story, {
     ...createPaymentSource(),
     id: 'replay',
@@ -476,7 +475,7 @@ it('carries HTTP assertions into inherited occurrences without changing their id
 it('marks only compositions with a reachable breach as exceptions and incomplete stories as fragments', () => {
   const model = createProcurementModel();
   const primary = createPaymentSource();
-  const { steps } = issueScene(primary);
+  const { steps } = evidenceScene(primary);
   const slot = '0085166c-6073-5b8f-9d86-fbe31383b602';
   model.entities.push({
     type: 'entity',

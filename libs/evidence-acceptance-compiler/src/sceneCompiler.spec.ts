@@ -7,7 +7,7 @@ import {
   catalogIds,
   createCatalogModel,
   fixtureRuleOfKind,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type {
   DomainModelDocument,
@@ -585,10 +585,10 @@ it('locates an absent simulated field after a successful scene without shipping 
 
 it('keeps a rejected domain mutation out of the subsequently observed state', () => {
   const model = createCatalogModel();
-  const issue = model.stories[0]!.scenes[0]!;
-  const [create, , update] = issue.steps;
+  const scene = model.stories[0]!.scenes[0]!;
+  const [create, , update] = scene.steps;
   if (update?.kind !== 'operation') throw Error('Expected a catalog update');
-  issue.steps = [
+  scene.steps = [
     create!,
     {
       ...update,
@@ -727,11 +727,11 @@ it('authorizes against the observed grant, not the expected state or an unrelate
   ).toThrow(/full.*无权/);
 });
 
-it('executes a mixed issuance and query once, in source order, preserving asynchronous result bindings', () => {
+it('executes a mixed evidence creation and query once, in source order, preserving asynchronous result bindings', () => {
   const model = createAcceptanceModel();
   model.stories = model.stories.filter(({ id }) => id === 'payment');
   const payment = model.stories[0]!;
-  const request = issueScene(payment).steps[1]!;
+  const request = evidenceScene(payment).steps[1]!;
   const entity = model.entities.find((e) => e.id === request.objectRef);
   if (entity?.category !== 'evidence') throw new Error('Expected request');
   entity.asyncAcceptance = true;
@@ -787,7 +787,7 @@ function boundPayment() {
   model.manifest.entryContextRefs.push(context);
   const payment = model.stories[0]!;
   payment.inputs = { book: publisher };
-  const signed = issueScene(payment).steps[0]!;
+  const signed = evidenceScene(payment).steps[0]!;
   signed.uses = { book: 'input.book' };
   catalog.stories[0]!.scenes[0]!.steps.length = 1;
   const charge = {
@@ -801,7 +801,7 @@ function boundPayment() {
 
 it('runs a bound guard at the selected agreement, not at a later paid state', () => {
   const { model, payment, charge } = boundPayment();
-  const { steps } = issueScene(payment);
+  const { steps } = evidenceScene(payment);
   const [signed, request, receipt] = steps;
   if (!request) throw Error('Expected request');
   steps.push({
@@ -825,7 +825,7 @@ it('runs a bound guard at the selected agreement, not at a later paid state', ()
     label: '前一笔付款',
     description: '超过十件需要前一笔付款凭证',
     contextRef: payment.contextRef!,
-    trigger: { event: 'before_emit', subjectRef: request.objectRef },
+    trigger: { event: 'before_write', subjectRef: request.objectRef },
     bindings: {
       request: { ref: request.objectRef },
       receipts: { ref: receipt!.objectRef, cardinality: 'many' },
@@ -859,9 +859,9 @@ it('runs a bound guard at the selected agreement, not at a later paid state', ()
   );
 });
 
-it('shares the issued evidence and the exact aggregate across system boundaries', () => {
+it('shares the created evidence and the exact aggregate across system boundaries', () => {
   const { model, payment, charge } = boundPayment();
-  const confirmation = issueScene(payment).steps[2]!;
+  const confirmation = evidenceScene(payment).steps[2]!;
   model.stories.push({
     ...inspect,
     id: 'verify-payment',

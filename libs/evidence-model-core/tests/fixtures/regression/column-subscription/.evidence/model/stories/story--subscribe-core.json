@@ -6,7 +6,7 @@
   "fixtures": [
     {
       "id": "register-publisher",
-      "workObjectRef": "d1dfec0f-1d89-57cd-9799-61bd6e13c9e0",
+      "objectRef": "d1dfec0f-1d89-57cd-9799-61bd6e13c9e0",
       "values": {
         "id": "publisher-main",
         "display_name": "内容平台"
@@ -14,7 +14,7 @@
     },
     {
       "id": "register-column",
-      "workObjectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
+      "objectRef": "0e43e05e-5301-50e7-b5d0-71023d7ae18a",
       "values": {
         "id": "column-system-design",
         "title": "系统设计内功",
@@ -31,7 +31,7 @@
     },
     {
       "id": "register-chapter",
-      "workObjectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
+      "objectRef": "1cf8db91-ce91-5b3e-9972-f491fb8b9e31",
       "values": {
         "id": "chapter-sd-01",
         "chapter_code": "SD-01",

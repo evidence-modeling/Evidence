@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { compileSource } from '@evidence/compiler';
 import { evaluateScenario, rehearseStory } from '@evidence/fulfillment';
 import {
-  issuanceFacts,
+  evidenceStories,
   replaceStoryCompositions,
   storyCompositions,
   upsertStoryComposition,
 } from '@evidence/model-core';
 import {
-  issueScene,
+  evidenceScene,
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
@@ -78,7 +78,7 @@ Change(FindStory("付款组合故事"),{label:"新版组合故事"})`,
 it('S2: saves two instances of one authored story, reopens and resolves the original after a reorder', async () => {
   const document = createRehearsablePaymentModel();
   const [payment] = document.stories;
-  const [sign, request, confirm] = issueScene(payment).steps;
+  const [sign, request, confirm] = evidenceScene(payment).steps;
   const extra = {
     ...sign,
     id: 'another-contract',
@@ -87,7 +87,7 @@ it('S2: saves two instances of one authored story, reopens and resolves the orig
     values: { id: 'another-contract-17', quantity: 1 },
   };
   confirm.sequence = confirm.sequence! + 1;
-  issueScene(payment).steps.splice(2, 0, extra);
+  evidenceScene(payment).steps.splice(2, 0, extra);
   const label = (id: string) =>
     JSON.stringify(document.entities.find((entity) => entity.id === id)!.label);
   const session = createModelSession({ document });
@@ -236,17 +236,17 @@ it('S2: EML distinguishes a delegated evidence return from an ordinary prerequis
 
   const label = (ref: string) =>
     JSON.stringify(saved.entities.find(({ id }) => id === ref)!.label);
-  const forward = issuanceFacts(model)
+  const forward = evidenceStories(model)
     .find(({ id }) => id === 'finance')!
     .steps.find(({ id }) => id === 'return')!;
   const request = payment.steps[1];
-  const consumer = issueScene(caller).steps[0];
+  const consumer = evidenceScene(caller).steps[0];
   const delegated = createModelSession({ document: saved });
   const source = `const commerce = FindContext(${label(payment.primaryContextRef)})
 const receiving = FindContext(${label(context)})
 const payment = FindStory(${JSON.stringify(payment.title)})
-const inboundRequest = FindEvidence(commerce, ${label(request.workObjectRef)})
-const selectedReceipt = FindEvidence(commerce, ${label(forward.workObjectRef)})
+const inboundRequest = FindEvidence(commerce, ${label(request.objectRef)})
+const selectedReceipt = FindEvidence(commerce, ${label(forward.objectRef)})
 const reviewer = FindRole(commerce, ${label(forward.actorRef)})
 const slot = FindRole(receiving, ${label(slot.id)})
 const provider = Story("复核实收委托", {context: commerce, provenance:"simulation"})
@@ -302,7 +302,7 @@ it('replays an EML branch at the original request without modifying the normal p
     targetRef: request.actorRef,
     label: '扮演销售方',
   });
-  const branch = issuanceFacts(model).find(({ id }) => id === 'remainder')!;
+  const branch = evidenceStories(model).find(({ id }) => id === 'remainder')!;
   const [partial, remainder, handoff] = branch.steps;
   model.stories = model.stories.filter(({ id }) => id === payment.id);
   const session = createModelSession({ document: model });
@@ -312,8 +312,8 @@ it('replays an EML branch at the original request without modifying the normal p
 const payment = FindStory(${JSON.stringify(payment.title)})
 const receiver = FindRole(commerce, ${label(handoff.actorRef)})
 const payer = FindRole(commerce, ${label(confirmation.actorRef)})
-const receipt = FindEvidence(commerce, ${label(confirmation.workObjectRef)})
-const handoff = FindEvidence(commerce, ${label(handoff.workObjectRef)})
+const receipt = FindEvidence(commerce, ${label(confirmation.objectRef)})
+const handoff = FindEvidence(commerce, ${label(handoff.objectRef)})
 const branch = Story("先部分回款再结清", {context:commerce, provenance:"simulation", fork:payment.request, asOf:${JSON.stringify(partial.asOf)}})
 const partial = Create(branch, receipt, {id:"partial", actor:payer, activity:"确认", asOf:${JSON.stringify(partial.asOf)}, basedOn:[payment.request], values:{id:"receipt-partial",paidMinorUnits:40}})
 const remainder = Create(branch, receipt, {id:"remainder", actor:payer, activity:"确认", asOf:${JSON.stringify(remainder.asOf)}, basedOn:[payment.request,partial], values:{id:"receipt-remainder",paidMinorUnits:160}})

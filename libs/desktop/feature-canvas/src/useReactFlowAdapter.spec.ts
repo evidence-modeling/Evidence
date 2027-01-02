@@ -10,7 +10,7 @@ import {
 } from '@evidence/canvas-interaction';
 import {
   createDomainGraph,
-  issuanceFacts,
+  evidenceStories,
   resolveStorySteps,
 } from '@evidence/model-core';
 import { createDesktopFixture } from '@evidence/desktop-testing';
@@ -125,7 +125,7 @@ describe('convertLayoutToReactFlow', () => {
 
   it('lets the flow own the highlight, edge layering and the two levels of dimming', () => {
     const doc = createDesktopStoryFixture();
-    const story = issuanceFacts(doc)[0]!;
+    const story = evidenceStories(doc)[0]!;
     const flowHighlight = computeFlowHighlight({
       graph,
       layout,
@@ -176,7 +176,7 @@ describe('convertLayoutToReactFlow', () => {
   });
   it('keeps the names of buyer and beneficiary separate when both play the same party type', () => {
     const doc = createDesktopStoryFixture();
-    const story = issuanceFacts(doc)[0]!;
+    const story = evidenceStories(doc)[0]!;
     const flowHighlight = computeFlowHighlight({
       graph,
       layout,
@@ -184,7 +184,7 @@ describe('convertLayoutToReactFlow', () => {
       resolvedSteps: resolveStorySteps(doc, story.id),
     });
     const receipt = story.steps[1]!;
-    const roleId = summaries.get(receipt.workObjectRef)!.responsibilityRef!;
+    const roleId = summaries.get(receipt.objectRef)!.responsibilityRef!;
     const party = graph.partiesOfRole(roleId)[0]!;
     const parties = [{ partyId: party.id, partyLabel: party.label }];
     const otherId =
@@ -214,7 +214,7 @@ describe('convertLayoutToReactFlow', () => {
               verb: '提交',
               actionPhrase: '提交',
               workObject: {
-                entityId: receipt.workObjectRef,
+                entityId: receipt.objectRef,
                 entityLabel: '账单',
                 entityKind: 'fulfillment_request',
                 playedRoles: [],
@@ -225,14 +225,14 @@ describe('convertLayoutToReactFlow', () => {
       ]),
     });
     const data = (id: string) => nodes.find((node) => node.id === id)?.data;
-    expect(data(receipt.workObjectRef)?.storySigner).toBe('小林');
+    expect(data(receipt.objectRef)?.storyResponsibleParty).toBe('小林');
     expect(data(roleId)?.storyName).toBe('小林（付款人）');
     expect(data(otherId)?.storyName).toBe('小周（读者）');
     expect(data(party.id)?.storyName).toBeUndefined();
   });
   it('keeps current side roles lit and carries temporal progress independently of selection', () => {
     const doc = createDesktopStoryFixture();
-    const story = issuanceFacts(doc)[0]!;
+    const story = evidenceStories(doc)[0]!;
     const flow = computeFlowHighlight({
       graph,
       layout,

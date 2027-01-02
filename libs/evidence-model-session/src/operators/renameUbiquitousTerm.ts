@@ -75,7 +75,7 @@ export function renameUbiquitousTerm(
   for (const story of catalog) {
     let relevant =
       target.kind === 'entity' &&
-      (story.fixtures?.some((f) => f.workObjectRef === target.entityId) ||
+      (story.fixtures?.some((f) => f.objectRef === target.entityId) ||
         Object.values(story.inputs).includes(target.entityId));
     for (const scene of story.scenes)
       for (const step of scene.steps) {

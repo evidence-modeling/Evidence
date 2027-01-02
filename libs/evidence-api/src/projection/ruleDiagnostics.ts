@@ -35,8 +35,9 @@ export function ruleDiagnostics(
       entityRef: rule.target?.entityRef ?? rule.contextRef,
     });
     if (
-      rule.trigger?.event === 'before_write' ||
-      rule.trigger?.event === 'on_write'
+      (rule.trigger?.event === 'before_write' ||
+        rule.trigger?.event === 'on_write') &&
+      graph.getEntity(rule.trigger.subjectRef)?.category === 'participant'
     ) {
       const children = (childrenByParent ??= Map.groupBy(
         aggregateTree(model).values(),

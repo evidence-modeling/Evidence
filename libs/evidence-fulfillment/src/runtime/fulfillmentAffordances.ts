@@ -20,7 +20,7 @@ export function fulfillmentAffordancesOf(
     FulfillmentModelIndexes,
     'affordancesByOwner' | 'allowed' | 'receiptsByEntity' | 'rulesBySubject'
   >,
-  facts: Pick<FulfillmentFactStore, 'get' | 'lineage' | 'alreadyEmitted'>,
+  facts: Pick<FulfillmentFactStore, 'get' | 'lineage' | 'alreadyCreated'>,
   {
     deadlines,
     remedyProblem,
@@ -60,12 +60,12 @@ export function fulfillmentAffordancesOf(
           ?.some(
             (receipt) => receipt.topologyKind === 'exclusive_singleton',
           )) &&
-      facts.alreadyEmitted(entity.id, fact)
+      facts.alreadyCreated(entity.id, fact)
     )
       reason = 'state.conflict';
     else
       for (const rule of rulesBySubject.get(entity.id) ?? []) {
-        if (rule.trigger!.event !== 'before_emit') continue;
+        if (rule.trigger!.event !== 'before_write') continue;
         const outcome = executeRule(graph, rule, () =>
           resolveRuleBindings(graph, rule, ancestors, asOf),
         );

@@ -13,7 +13,7 @@ const buyer = Role(c, "购书人", {kind: "party"})
 const seller = Role(c, "书店", {kind: "party"})
 const book = Product("旅行指南", {domain: d, price: CNY(2900)})
 const agreement = Contract(c, "购书协议", {buyer: buyer, seller: seller, subject: book})
-const bill = Request(agreement, "应付账单", {issuer: seller, debtor: buyer, amount: MoneyType("CNY")})`;
+const bill = Request(agreement, "应付账单", {responsible: seller, debtor: buyer, amount: MoneyType("CNY")})`;
 
 const serviceChannel = `const pre = Context("巡检服务征询", {kind: "pre_contract"})
 const client = Role(pre, "征询方", {kind: "party"})
@@ -27,9 +27,9 @@ Assign(Party("演练器材商", {domain: d}), customer)
 Assign(Party("演练维修店", {domain: d}), shop)
 const service = Product("器材维修服务", {domain: d})
 const agreement = Contract(c, "器材维修协议", {buyer: customer, seller: shop, subject: service, id: {type: Id(), label: "维修协议编号"}})
-const request = Request(agreement, "送修交接单", {issuer: customer, debtor: shop, id: {type: Id(), label: "交接单号"}, units: {type: Integer(), label: "送修件数"}})
+const request = Request(agreement, "送修交接单", {responsible: customer, debtor: shop, id: {type: Id(), label: "交接单号"}, units: {type: Integer(), label: "送修件数"}})
 Deadline(request, {after: request.startedAt, within: Hours(48)})
-const returned = Confirmation(request, "维修返还单", {issuer: shop, returnedUnits: {type: Integer(), label: "返还件数"}})
+const returned = Confirmation(request, "维修返还单", {responsible: shop, returnedUnits: {type: Integer(), label: "返还件数"}})
 const flow = Story("送修并返还器材", {context: c, provenance: "simulation"})
 const example = Story("器材商送修经历", {provenance: "simulation"})
 const signed = Create(flow, agreement, {id: "signed", actor: customer, target: shop, activity: "签署", narration: "器材商和维修店签署维修协议。", asOf: "2026-08-10T09:00:00+08:00"})
@@ -37,7 +37,7 @@ const handed = Create(flow, request, {id: "handed-over", actor: customer, target
 const receipt = Create(flow, returned, {id: "returned", actor: shop, target: customer, activity: "返还", narration: "维修店向器材商返还已修器材。", asOf: "2026-08-11T10:00:00+08:00", values: {returnedUnits: 2}, basedOn: [handed]})
 Call(example, flow, {id: "repair"})
 const short = Counterexample(receipt, {id: "short-return", title: "只返还一件不能结单", inputs: {returnedUnits: 1}})
-Require("齐件返还才结单", {kind: "precondition", event: "before_emit", subject: returned, counterexamples: [short]}, Equal(returned.returnedUnits, request.units))
+Require("齐件返还才结单", {kind: "precondition", event: "before_write", subject: returned, counterexamples: [short]}, Equal(returned.returnedUnits, request.units))
 Assume(receipt, {impact: "high", category: "deadline_and_breach", summary: "何时认定返还完成", rationale: "已约定齐件返还，未约定是否另需送修方签收", currentChoice: "本例按维修方出具返还单演练", alternatives: [{id: "customer-signoff", label: "以送修方签收为准", businessEffect: "未签收时维修方仍需补取签收凭据"}]})
 Dispute(receipt, {title: "是否齐件返还", challengerRole: "送修方", claim: "送修两件，本次只返还了一件", field: "returnedUnits", evidence: [{step: handed, evidenceLabel: "送修交接单", field: "units", explanation: "对照本笔送修件数"}, {step: receipt, evidenceLabel: "维修返还单", field: "returnedUnits", explanation: "核对同笔返还单的件数"}], verdict: "演练的两张单均载明两件，符合齐件返还规则；不能据此证明实际签收。"})`;
 
@@ -96,7 +96,7 @@ export const patternGuides = {
   'patterns/cross-contract': {
     title: '让同一原件在另一份约定中作证',
     kind: 'guide',
-    text: '指出原件由谁为哪笔业务出具，在另一份约定中用于哪个判断。按业务编号、标的、归属和适用范围关联实际实例，保留原始签发人与来源，不重新签发或把原合同责任搬过去。原件能证明交付时，不当然证明另一方已经验收或已完成结算。',
+    text: '指出原件由谁为哪笔业务出具，在另一份约定中用于哪个判断。按业务编号、标的、归属和适用范围关联实际实例，保留原件的责任方与来源，不重复创建凭证，也不转移原合同责任。原件能证明交付时，不当然证明另一方已经验收或已完成结算。',
     related: [
       { path: 'concepts/evidence', when: '区分原件与引用用途' },
       { path: 'eml/scenes', when: '传入其他场景的实际结果' },
@@ -124,7 +124,7 @@ export const patternGuides = {
       { path: 'eml/fulfillment', when: '声明主动方案、征询与响应' },
       { path: 'eml/money', when: '直接签约并从成交单价计算总额' },
       { path: 'eml/time', when: '按各自发出时点推导有效期' },
-      { path: 'diagnostics/evidence', when: '渠道缺标的或签发方' },
+      { path: 'diagnostics/evidence', when: '渠道缺标的或责任方' },
     ],
     eml: [
       {
@@ -133,7 +133,7 @@ const book = Product("山水图册", {domain:d})
 const pre = Context("图册销售报价", {kind:"pre_contract"})
 const seller = Role(pre, "报价方", {kind:"party"})
 Assign(Party("示例书店", {domain:d}), seller)
-const offer = Channel(pre, "公开销售报价", {kind:"proposal",issuer:seller,unitPrice:{type:MoneyType("CNY"),label:"报价单价"}})
+const offer = Channel(pre, "公开销售报价", {kind:"proposal",responsible:seller,unitPrice:{type:MoneyType("CNY"),label:"报价单价"}})
 Reference(offer, book)
 const publish = Story("主动发布图册报价", {context:pre,provenance:"simulation"})
 Create(publish, offer, {id:"publish",actor:seller,activity:"发布报价",asOf:"2026-09-01T08:00:00Z",values:{unitPrice:CNY(3200),expiredAt:"2026-09-08T08:00:00Z"}})`,
@@ -151,7 +151,7 @@ Create(publish, offer, {id:"publish",actor:seller,activity:"发布报价",asOf:"
     related: [
       { path: 'concepts/roles', when: '区分经办人、业务角色和计算能力' },
       { path: 'eml/roles', when: '参考内部计算、外部核验及回调示例' },
-      { path: 'eml/fulfillment', when: '核对签发人、回调和交付结果' },
+      { path: 'eml/fulfillment', when: '核对责任方、回调和交付结果' },
       { path: 'diagnostics/semantics', when: '能力输出没有绑定到具体凭证' },
     ],
   },
@@ -170,24 +170,24 @@ Create(publish, offer, {id:"publish",actor:seller,activity:"发布报价",asOf:"
   'patterns/procurement': {
     title: '采购：交货与验收',
     kind: 'example',
-    text: '本例采购方发出交货请求，供货方交付，采购方另行验收。另有询价纪要只作留存，不能代替交货或验收；没有纪要时不要补造。留存原件仍要核对签发方。',
+    text: '本例采购方发出交货请求，供货方交付，采购方另行验收。另有询价纪要只作留存，不能代替交货或验收；没有纪要时不要补造。留存原件仍要核对责任方。',
     related: [
       { path: 'patterns/pricing', when: '判断有无签约前的独立交易条件' },
       { path: 'eml/fulfillment', when: '核对采购请求、交付和验收三张凭证' },
-      { path: 'diagnostics/evidence', when: '留存原件缺签发方' },
+      { path: 'diagnostics/evidence', when: '留存原件缺责任方' },
     ],
     eml: [
       {
         program: `${procurementContract}
-SupportingEvidence(agreement, "询价纪要", {issuer: buyer, archiveNo: Text()})
-const order = Request(agreement, "交货通知", {issuer: buyer, debtor: seller})
-const shipped = Confirmation(order, "供货交接单", {issuer: seller, trackingNo: Text()})
-Confirmation(shipped, "设备验收单", {issuer: buyer, acceptanceNo: Text()})`,
+SupportingEvidence(agreement, "询价纪要", {responsible: buyer, archiveNo: Text()})
+const order = Request(agreement, "交货通知", {responsible: buyer, debtor: seller})
+const shipped = Confirmation(order, "供货交接单", {responsible: seller, trackingNo: Text()})
+Confirmation(shipped, "设备验收单", {responsible: buyer, acceptanceNo: Text()})`,
       },
       {
         program: `${procurementContract}
 SupportingEvidence(agreement, "询价纪要", {archiveNo: Text()})`,
-        rejection: { status: 'invalid', code: 'evidence.issuer' },
+        rejection: { status: 'invalid', code: 'evidence.responsible' },
       },
     ],
   },
@@ -203,12 +203,12 @@ SupportingEvidence(agreement, "询价纪要", {archiveNo: Text()})`,
     eml: [
       {
         program: `${salesBill}
-const payment = Confirmation(bill, "购书人付款凭证", {issuer: buyer, paid: MoneyType("CNY")})
-Confirmation(payment, "书店实收", {issuer: seller, received: MoneyType("CNY"), transaction: Text()})`,
+const payment = Confirmation(bill, "购书人付款凭证", {responsible: buyer, paid: MoneyType("CNY")})
+Confirmation(payment, "书店实收", {responsible: seller, received: MoneyType("CNY"), transaction: Text()})`,
       },
       {
         program: `${salesBill}
-Confirmation(bill, "书店实收", {issuer: seller})`,
+Confirmation(bill, "书店实收", {responsible: seller})`,
         rejection: {
           status: 'needs_facts',
           code: 'confirmation.intermediate',
@@ -244,11 +244,11 @@ const seller = Role(c,"平台",{kind:"party"})
 Assign(lin,buyer)
 Assign(Party("溪桥课堂运营方",{domain:d}),seller)
 const sale = Contract(c,"订阅协议",{buyer:buyer,seller:seller,subject:column})
-const bill = Request(sale,"账单",{issuer:seller,debtor:buyer,id:Id(),amount:MoneyType("CNY")})
-const payment = Confirmation(bill,"付款凭证",{issuer:buyer,amount:MoneyType("CNY")})
-const paid = Confirmation(payment,"实收确认",{issuer:seller,amount:MoneyType("CNY")})
-const access = Request(sale,"开通申请",{issuer:buyer,debtor:seller,basedOn:paid,id:Id()})
-const receipt = Confirmation(access,"开通回执",{issuer:seller,delivery:{resource:right,requestUse:"request",resultUse:"access"}})
+const bill = Request(sale,"账单",{responsible:seller,debtor:buyer,id:Id(),amount:MoneyType("CNY")})
+const payment = Confirmation(bill,"付款凭证",{responsible:buyer,amount:MoneyType("CNY")})
+const paid = Confirmation(payment,"实收确认",{responsible:seller,amount:MoneyType("CNY")})
+const access = Request(sale,"开通申请",{responsible:buyer,debtor:seller,basedOn:paid,id:Id()})
+const receipt = Confirmation(access,"开通回执",{responsible:seller,delivery:{resource:right,requestUse:"request",resultUse:"access"}})
 const purchase = Story("订阅付款",{context:c,provenance:"simulation"})
 const signed = Create(purchase,sale,{id:"signed",actor:buyer,target:seller,activity:"订阅",asOf:"2026-08-10T09:00:00+08:00"})
 const billed = Create(purchase,bill,{id:"bill",actor:seller,target:buyer,activity:"出账",asOf:"2026-08-10T09:01:00+08:00",values:{amount:CNY(3900),expiredAt:"2026-08-10T09:30:00+08:00"},basedOn:[signed]})
@@ -281,8 +281,8 @@ Call(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gran
     eml: [
       {
         program: `${serviceChannel}
-const brief = Channel(pre, "巡检服务征询单", {kind: "rfp", subjectMatter: "service", issuer: client, scope: Text()})
-const offer = Channel(pre, "巡检服务方案", {kind: "proposal", subjectMatter: "service", issuer: proposer, offerNo: Text()})
+const brief = Channel(pre, "巡检服务征询单", {kind: "rfp", subjectMatter: "service", responsible: client, scope: Text()})
+const offer = Channel(pre, "巡检服务方案", {kind: "proposal", subjectMatter: "service", responsible: proposer, offerNo: Text()})
 Reference(offer, brief)
 const d = Context("巡检业务", {kind: "domain"})
 const c = Context("巡检服务合同", {kind: "contract"})
@@ -290,13 +290,13 @@ const buyer = Role(c, "委托方", {kind: "party"})
 const seller = Role(c, "服务方", {kind: "party"})
 const service = Product("例行巡检服务", {domain: d})
 const agreement = Contract(c, "巡检协议", {buyer: buyer, seller: seller, subject: service})
-const request = Request(agreement, "巡检请求", {issuer: buyer, debtor: seller})
-const report = Confirmation(request, "巡检完成单", {issuer: seller, reportNo: Text()})
-Confirmation(report, "巡检验收单", {issuer: buyer})`,
+const request = Request(agreement, "巡检请求", {responsible: buyer, debtor: seller})
+const report = Confirmation(request, "巡检完成单", {responsible: seller, reportNo: Text()})
+Confirmation(report, "巡检验收单", {responsible: buyer})`,
       },
       {
         program: `${serviceChannel}
-Channel(pre, "巡检服务征询单", {kind: "rfp", subjectMatter: "product", issuer: client})`,
+Channel(pre, "巡检服务征询单", {kind: "rfp", subjectMatter: "product", responsible: client})`,
         rejection: { status: 'invalid', code: 'channel.subject' },
       },
     ],

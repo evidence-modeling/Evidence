@@ -1,4 +1,4 @@
-import { type IssuanceProgram } from '../story/programs/issuance.js';
+import { type EvidenceStory } from '../story/programs/evidence.js';
 import type { DomainModelDocument } from '@evidence/schema';
 import {
   expandComposition,
@@ -10,7 +10,7 @@ import { storyCompositions } from '../story/storyComposition.js';
 
 export function validateCompositions(
   document: DomainModelDocument,
-  facts: readonly IssuanceProgram[],
+  facts: readonly EvidenceStory[],
   outgoing: ModelIndex['outgoing'],
   ctx: IssueContext,
 ): void {

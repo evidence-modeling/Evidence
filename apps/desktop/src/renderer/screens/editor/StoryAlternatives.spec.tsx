@@ -16,7 +16,7 @@ import { installDesktopApi } from '@evidence/desktop-testing/desktopApi';
 import {
   applyStoryCatalog,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   resolveStoryTraces,
   storyExecutionPlan,
 } from '@evidence/model-core';
@@ -24,7 +24,7 @@ import {
   createCatalogModel,
   createFinanceReplayFixture,
   fixtureRuleOfKind,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -62,7 +62,7 @@ function reader(document: DomainModelDocument, id: string, stepRef: string) {
 it('bounds omissions by the selected occurrence and never offers a read or a later receipt', () => {
   const document = createDesktopStoryFixture();
   const source = document.stories[0]!;
-  const first = issueScene(source).steps[0]!;
+  const first = evidenceScene(source).steps[0]!;
   source.scenes[0]!.steps.splice(1, 0, {
     kind: 'operation',
     operation: { action: 'read', cardinality: 'one' },
@@ -245,7 +245,7 @@ it('excludes a deleted parent, its child and rejected writes, but preserves live
 
 it('uses a modeled breach, checks its clock and does not duplicate the normal tail', async () => {
   const document = createDesktopStoryFixture();
-  const parent = issuanceFacts(document)[0]!;
+  const parent = evidenceStories(document)[0]!;
   const asOf = '2026-11-12T09:00:00Z';
   const anchor = { storyId: parent.id, stepId: parent.steps[1]!.id, asOf };
   const model = createModelSession({ document }).dispatch({
@@ -254,7 +254,7 @@ it('uses a modeled breach, checks its clock and does not duplicate the normal ta
       contractContextRef: parent.primaryContextRef,
       breachOutcomes: [
         {
-          requestRef: parent.steps[1]!.workObjectRef,
+          requestRef: parent.steps[1]!.objectRef,
           condition: '未按时交付',
           breachRule: deliveryTimeoutRule,
           forkSource: anchor,
@@ -272,7 +272,7 @@ it('uses a modeled breach, checks its clock and does not duplicate the normal ta
     },
   }).document;
   const { save } = branchAt(model, 'procurement', 'procurement#step-2');
-  const remedy = issuanceFacts(model).find(
+  const remedy = evidenceStories(model).find(
     ({ kind }) => kind === 'breach_branch',
   )!;
   const fields = {
@@ -296,9 +296,9 @@ it('uses a modeled breach, checks its clock and does not duplicate the normal ta
       ({ entityRef }) => entityRef,
     ),
   ).toEqual([
-    parent.steps[0]!.workObjectRef,
-    parent.steps[1]!.workObjectRef,
-    remedy.steps[0]!.workObjectRef,
+    parent.steps[0]!.objectRef,
+    parent.steps[1]!.objectRef,
+    remedy.steps[0]!.objectRef,
   ]);
   expect(await result.verify()).toMatchObject({ status: 'passed' });
 });

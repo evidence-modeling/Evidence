@@ -1,7 +1,7 @@
 import {
-  type IssuanceProgram,
+  type EvidenceStory,
   type StoryStepAST,
-} from '../story/programs/issuance.js';
+} from '../story/programs/evidence.js';
 import { type QueryProgram } from '../story/programs/query.js';
 import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
 import {
@@ -110,7 +110,7 @@ export function validateStoryInstanceValues(
 ): void {
   for (const fact of steps) {
     const { ref, step, rehearsal } = fact;
-    const entity = entities.get(step.workObjectRef);
+    const entity = entities.get(step.objectRef);
     if (!rehearsal || !entity) continue;
     const reportValue: Report = (code, path, message) =>
       report(code, path, `story instance '${ref}': ${message}`);
@@ -158,7 +158,7 @@ function validateRemedyCause(
     ].map(resolveRef);
   const requests: OwnedStoryStep[] = [];
   for (const ref of new Set(causes(fact))) {
-    if (targets.has(preceding.get(ref)?.step.workObjectRef ?? ''))
+    if (targets.has(preceding.get(ref)?.step.objectRef ?? ''))
       requests.push(preceding.get(ref)!);
   }
   if (!requests.length) {
@@ -166,13 +166,13 @@ function validateRemedyCause(
     for (const ref of pending) {
       const parent = preceding.get(ref);
       if (!parent) continue;
-      if (targets.has(parent.step.workObjectRef)) requests.push(parent);
+      if (targets.has(parent.step.objectRef)) requests.push(parent);
       else for (const ancestor of causes(parent)) pending.add(ancestor);
     }
   }
   if (requests.length !== 1) return false;
   const request = requests[0]!;
-  const requestRef = request.step.workObjectRef;
+  const requestRef = request.step.objectRef;
   const linked = targets
     .get(requestRef)
     ?.filter((ref): ref is string => ref !== undefined);
@@ -237,7 +237,7 @@ function validateRemedyCause(
 function validateFork(
   story: Pick<QueryProgram, 'kind' | 'primaryContextRef' | 'forkedFrom'>,
   firstAsOf: string | undefined,
-  stories: ReadonlyMap<string, IssuanceProgram>,
+  stories: ReadonlyMap<string, EvidenceStory>,
   entities: ReadonlyMap<string, EntityAST>,
   rules: ReadonlyMap<string, RuleAST>,
   remedySources: ReadonlySet<string>,
@@ -273,7 +273,7 @@ function validateFork(
       'a breach branch must fork within its own context',
     );
   const anchor = parent?.steps.find(({ id }) => id === fork.stepId);
-  const evidence = anchor && entities.get(anchor.workObjectRef);
+  const evidence = anchor && entities.get(anchor.objectRef);
   if (
     !anchor ||
     expectedStoryRejectionStatus(anchor) !== undefined ||
@@ -418,7 +418,7 @@ function validateReferenceSamples(
         const prior = new Map<string, StoryExecutionRow>();
         const clocks = new Map<string, string>();
         for (const row of byCall.get(call.id) ?? []) {
-          if (row.issue && row.issue.origin !== 'local') continue;
+          if (row.lineage && row.lineage.origin !== 'local') continue;
           const qualified = [...row.path.slice(1), row.stepId].join('.');
           const key = Object.hasOwn(patches, qualified)
             ? qualified
@@ -477,7 +477,7 @@ function validateReferenceSamples(
           } else if (row.action.action === 'create') {
             validateSample(
               entity,
-              row.issue?.values ??
+              row.lineage?.values ??
                 ('values' in row.step ? row.step.values : undefined) ??
                 {},
               row.step.asOf,
@@ -497,7 +497,7 @@ function validateReferenceSamples(
 
 export function validateStories(
   document: DomainModelDocument,
-  facts: readonly IssuanceProgram[],
+  facts: readonly EvidenceStory[],
   reads: readonly QueryProgram[],
   plans: readonly StoryExecutionPlan[],
   scopes: ReadonlyMap<string, InlineScope>,
@@ -545,7 +545,7 @@ export function validateStories(
   }
   const dependencyGraph = buildStoryDependencyGraph(facts);
   let channelParties: Map<string, RoleEntityAST[]> | undefined;
-  const queriesByOwner = Map.groupBy(reads, (read) => read.issuanceRef);
+  const queriesByOwner = Map.groupBy(reads, (read) => read.evidenceStoryRef);
   for (const story of facts) {
     stories.set(story.id, story);
     const report: Report = (code, path, message) =>
@@ -654,7 +654,7 @@ export function validateStories(
     const template = lineage.steps.some(
       ({ storyId, step }) =>
         !!stories.get(storyId)?.inputs?.length ||
-        isStoryEvidenceSlot(entities.get(step.workObjectRef)),
+        isStoryEvidenceSlot(entities.get(step.objectRef)),
     );
     if (template) templates.add(story.id);
     const stepRefs = new Set(lineage.steps.map(({ ref }) => ref));
@@ -670,12 +670,12 @@ export function validateStories(
             message,
           );
       };
-      const entity = entities.get(fixture.workObjectRef);
+      const entity = entities.get(fixture.objectRef);
       if (!isDomainParticipant(entity, entities))
         issue(
           'story.reference',
-          ['workObjectRef'],
-          `expected a participant owned by a Domain Context at '${fixture.workObjectRef}'`,
+          ['objectRef'],
+          `expected a participant owned by a Domain Context at '${fixture.objectRef}'`,
         );
       else validateFixtureValues(entity, fixture.values, issue);
       const check = (ref: string, location: (string | number)[]) => {
@@ -700,7 +700,7 @@ export function validateStories(
         const path = ['steps', story.steps.indexOf(step)];
         const issue: Report = (code, location, message) =>
           report(code, [...path, ...location], message);
-        const entity = entities.get(step.workObjectRef);
+        const entity = entities.get(step.objectRef);
         const role = entities.get(step.actorRef);
         if (!isStoryCaller(role, entity))
           issue(
@@ -727,8 +727,8 @@ export function validateStories(
         if (!isStoryWorkObject(entity))
           issue(
             'story.reference',
-            ['workObjectRef'],
-            `expected evidence or an evidence role at '${step.workObjectRef}'`,
+            ['objectRef'],
+            `expected evidence or an evidence role at '${step.objectRef}'`,
           );
         else if (
           entity.category === 'evidence' &&
@@ -740,8 +740,8 @@ export function validateStories(
         )
           issue(
             'story.reference',
-            ['workObjectRef'],
-            `other_evidence '${entity.id}' cannot be a standalone story step unless it is an escalation hand-off; model independently emitted confirmations as fulfillment_confirmation, or keep external/supporting originals as referenced evidence without a story step`,
+            ['objectRef'],
+            `other_evidence '${entity.id}' cannot be a standalone story step unless it is an escalation hand-off; model independently created confirmations as fulfillment_confirmation, or keep external/supporting originals as referenced evidence without a story step`,
           );
         else {
           if (
@@ -781,8 +781,7 @@ export function validateStories(
                             (input.sourceId ?? input.id) === cause.slice(6),
                         )?.entityRef
                       : undefined))
-                  : (preceding.get(ref)?.workObjectRef ??
-                    inputEntities.get(ref));
+                  : (preceding.get(ref)?.objectRef ?? inputEntities.get(ref));
                 const proposal =
                   basis === undefined ? undefined : entities.get(basis);
                 if (
@@ -824,7 +823,7 @@ export function validateStories(
               issue(
                 'story.reference',
                 ['actorRef'],
-                'expected a party or delegate authorized to issue this evidence',
+                'expected a party or delegate authorized to create this evidence',
               );
           }
           validateSample(
@@ -843,7 +842,7 @@ export function validateStories(
           if (entity.contextRef !== story.primaryContextRef)
             issue(
               'story.reference',
-              ['workObjectRef'],
+              ['objectRef'],
               `work object '${entity.id}' is outside the story's primary context`,
             );
         }
@@ -902,7 +901,7 @@ export function validateStories(
             [...path, 'asOf'],
             'business clock is not specified',
           );
-        const targets = remedyTargets.get(step.workObjectRef);
+        const targets = remedyTargets.get(step.objectRef);
         if (
           targets &&
           validateRemedyCause(
@@ -913,7 +912,7 @@ export function validateStories(
             entities,
             firstRemedy ? trigger : undefined,
             issue,
-            automaticRecords.has(step.workObjectRef),
+            automaticRecords.has(step.objectRef),
           )
         )
           firstRemedy = false;
@@ -937,7 +936,10 @@ export function validateStories(
     warnings,
   );
   for (const story of reads) {
-    if (story.issuanceRef !== undefined || story.rootEntityRef !== undefined)
+    if (
+      story.evidenceStoryRef !== undefined ||
+      story.rootEntityRef !== undefined
+    )
       continue;
     const report: Report = (code, path, message) =>
       addIssue(

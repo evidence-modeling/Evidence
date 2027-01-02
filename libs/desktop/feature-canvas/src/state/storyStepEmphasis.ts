@@ -27,7 +27,7 @@ export function storyStepEmphasis(
     }
   };
   include(step.nodeId);
-  include(step.workObjectRef);
+  include(step.objectRef);
   if (participant) {
     include(participant.actorNodeId);
     include(participant.recipientNodeId);

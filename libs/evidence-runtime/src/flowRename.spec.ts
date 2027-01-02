@@ -6,7 +6,7 @@ import { evaluateScenario } from '@evidence/fulfillment';
 import { previewFlowRename } from '@evidence/model-session/contracts';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -21,7 +21,7 @@ import { createWorkspace, readWorkspaceSnapshot } from './workspaces.js';
 function fixture() {
   const document = createProcurementModel();
   const base = createPaymentSource();
-  const scene = issueScene(base);
+  const scene = evidenceScene(base);
   const [sign, request, confirm] = scene.steps;
   const title = '财务演练';
   document.stories = [
@@ -228,8 +228,9 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
       try {
         const { document: saved } = reopened.snapshot();
         expect(
-          issueScene(saved.stories.find(({ id }) => id === 'finance-requests')!)
-            .steps[0]?.narration,
+          evidenceScene(
+            saved.stories.find(({ id }) => id === 'finance-requests')!,
+          ).steps[0]?.narration,
         ).toBe('保留 requests#request 原文');
         expect(
           queryPrograms(saved).find(({ id }) => id === 'read-request')

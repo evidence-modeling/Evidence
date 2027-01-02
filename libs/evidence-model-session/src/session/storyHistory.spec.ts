@@ -1,7 +1,7 @@
 import {
   applyStoryCatalog,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   queryPrograms,
   type StoryStepAST,
 } from '@evidence/model-core';
@@ -41,7 +41,7 @@ function paymentSession(simulated = false) {
   step.values.memo = '首款';
   applyStoryCatalog(document, [story]);
   const session = createModelSession({ document });
-  const request = () => issuanceFacts(session.getDocument())[0]!.steps[1]!;
+  const request = () => evidenceStories(session.getDocument())[0]!.steps[1]!;
   const replaceSample = (values: StoryStepAST['values']) => {
     const [source] = authoredStories(session.getDocument());
     const current = source.scenes[0]!.steps[1]!;
@@ -256,7 +256,7 @@ it.each([false, true])(
                     source: {
                       kind: 'reference',
                       entityRef:
-                        issuanceFacts(original)[0]!.steps[0]!.workObjectRef,
+                        evidenceStories(original)[0]!.steps[0]!.objectRef,
                       attribute: 'total_minor_units',
                     },
                   },
@@ -280,9 +280,11 @@ it.each([false, true])(
       throw new Error('Expected a payment request');
     expect(submitted.values).toEqual(request().values);
     expect(submitted.expect).toEqual(request().expect);
-    expect(issuanceFacts(session.getDocument())[0]!.steps[2]!.values).toEqual({
-      paid_minor_units: 200,
-    });
+    expect(evidenceStories(session.getDocument())[0]!.steps[2]!.values).toEqual(
+      {
+        paid_minor_units: 200,
+      },
+    );
     expect(session.undo()).toBe(true);
     expect(session.getDocument()).toEqual(original);
   },
@@ -377,7 +379,7 @@ it('allows explicitly clearing a sample when its inputs are optional', () => {
     operator: 'upsert_stories',
     input: { storySources: { upsert: [edited] } },
   });
-  expect(issuanceFacts(next.document)[0]!.steps[2]!.values).toEqual({});
+  expect(evidenceStories(next.document)[0]!.steps[2]!.values).toEqual({});
 });
 
 it('rejects missing required or unknown sample fields without changing history', () => {

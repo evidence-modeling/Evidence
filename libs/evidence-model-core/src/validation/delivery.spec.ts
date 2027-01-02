@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { strictValidateDomainModel } from '../index.js';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '../testing/modelFixture.js';
 import { catalogIds, createCatalogModel } from '../testing/aggregateFixture.js';
 import type { OperationStep, Story } from '@evidence/schema';
@@ -13,7 +13,7 @@ function fixture() {
   model.entities.push(...catalog.entities);
   model.relationships.push(...catalog.relationships);
   const payment = model.stories[0]!;
-  const { steps } = issueScene(payment);
+  const { steps } = evidenceScene(payment);
   const [sign, request, confirm] = steps;
   if (!sign || !request || !confirm) throw Error('Expected payment sequence');
   const receipt = model.entities.find((e) => e.id === confirm.objectRef);

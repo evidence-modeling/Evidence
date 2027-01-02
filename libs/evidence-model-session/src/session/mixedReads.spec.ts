@@ -2,14 +2,14 @@ import { expect, it } from 'vitest';
 import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import type { Assumption } from '@evidence/schema';
 import {
   applyStoryCatalog,
   authoredStories,
-  issuanceFacts,
+  evidenceStories,
   queryPrograms,
   storyCompositions,
 } from '@evidence/model-core';
@@ -42,7 +42,7 @@ function apply(session: ModelSession, ...commands: ChangeCommand[]) {
 function paymentWithQuery() {
   const document = createProcurementModel();
   const story = createPaymentSource();
-  const contract = issueScene(story).steps[0]!;
+  const contract = evidenceScene(story).steps[0]!;
   story.scenes[0].steps.push({
     kind: 'operation',
     id: 'verify',
@@ -70,7 +70,7 @@ it('edits a mixed query in its source and prevents independent creation, reassig
   for (const invalid of [
     read,
     { ...read, id: 'another-read' },
-    { ...read, issuanceRef: 'another-story' },
+    { ...read, evidenceStoryRef: 'another-story' },
   ]) {
     const command = JSON.parse(
       JSON.stringify({ op: 'read_story', story: invalid }),
@@ -90,8 +90,8 @@ it('edits a mixed query in its source and prevents independent creation, reassig
   expect(result.status).toBe('applied');
   const saved = session.getDocument();
   expect(authoredStories(saved)).toEqual([edited]);
-  expect(issuanceFacts(saved)).toEqual([
-    { ...issuanceFacts(document)[0], description },
+  expect(evidenceStories(saved)).toEqual([
+    { ...evidenceStories(document)[0], description },
   ]);
   expect(queryPrograms(saved)).toEqual([
     { ...read, steps: [{ ...read.steps[0], activity }] },
@@ -100,7 +100,7 @@ it('edits a mixed query in its source and prevents independent creation, reassig
   expect(session.getDocument()).toBe(document);
 });
 
-it('keeps edits to the issue and query indexes together on owner rename', () => {
+it('keeps edits to the evidence and query indexes together on owner rename', () => {
   const { document, story, session } = paymentWithQuery();
   const rename = {
     source: { kind: 'story', id: story.id },
@@ -114,9 +114,9 @@ it('keeps edits to the issue and query indexes together on owner rename', () => 
   });
   const saved = session.getDocument();
   expect(authoredStories(saved)).toEqual([{ ...story, id: rename.newId }]);
-  expect(issuanceFacts(saved)).toMatchObject([{ id: rename.newId }]);
+  expect(evidenceStories(saved)).toMatchObject([{ id: rename.newId }]);
   expect(queryPrograms(saved)).toMatchObject([
-    { id: rename.newId, issuanceRef: rename.newId },
+    { id: rename.newId, evidenceStoryRef: rename.newId },
   ]);
   expect(session.undo()).toBe(true);
   expect(session.getDocument()).toBe(document);

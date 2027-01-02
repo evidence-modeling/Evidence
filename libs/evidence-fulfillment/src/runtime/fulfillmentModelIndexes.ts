@@ -53,7 +53,12 @@ export function indexFulfillmentModel(
   const routesById = new Map(routes.map((route) => [route.id, route]));
   const routesByEntity = Map.groupBy(routes, (route) => route.entityRef);
   const rulesBySubject = Map.groupBy(
-    graph.rules().filter((rule) => rule.trigger),
+    graph
+      .rules()
+      .filter(
+        ({ trigger }) =>
+          trigger && entities.get(trigger.subjectRef)?.category === 'evidence',
+      ),
     (rule) => rule.trigger!.subjectRef,
   );
   const receiptsByEntity = Map.groupBy(

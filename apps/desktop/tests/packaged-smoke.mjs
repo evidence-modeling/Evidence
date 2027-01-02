@@ -1189,13 +1189,13 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
   assert.equal(signingSource.scenes.length, 1);
   const [{ steps }] = signingSource.scenes;
   assert.equal(steps.length, 1);
-  const [issue] = steps;
-  assert.equal(issue.id, 'signed');
-  assert.equal(issue.kind, 'operation');
-  assert.deepEqual(issue.operation, { action: 'create' });
-  assert.equal(issue.objectRef, contract.id);
-  assert.equal(issue.actorRef, contract.roleRefs[0]);
-  assert.equal(issue.targetActorRef, contract.roleRefs[1]);
+  const [signingStep] = steps;
+  assert.equal(signingStep.id, 'signed');
+  assert.equal(signingStep.kind, 'operation');
+  assert.deepEqual(signingStep.operation, { action: 'create' });
+  assert.equal(signingStep.objectRef, contract.id);
+  assert.equal(signingStep.actorRef, contract.roleRefs[0]);
+  assert.equal(signingStep.targetActorRef, contract.roleRefs[1]);
   const storyId = signingSource.id;
   await checkBridge(true);
   checkpoint(
@@ -1354,7 +1354,7 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
     JSON.parse((await cli('inspect-plan', '--workspace', workspace)).stdout);
   const signedPlan = await readPlan();
   checkDelivery(signedPlan, openapi, storyId, [
-    { ref: `${storyId}#signed`, step: issue },
+    { ref: `${storyId}#signed`, step: signingStep },
   ]);
   checkpoint('signed delivery synchronized without pending assumptions');
 

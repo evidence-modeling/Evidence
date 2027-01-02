@@ -182,7 +182,7 @@ it('replays published stories using the same input instances and grant policy as
   );
 });
 
-it('protects the issued subscription from another reader and denies self-grants', () => {
+it('protects the subscription from another reader and denies self-grants', () => {
   const document = xiqiaoModel();
   const delivery = buildDelivery(document);
   const runtime = createFulfillmentRuntime(document, {
@@ -210,15 +210,15 @@ it('protects the issued subscription from another reader and denies self-grants'
     roleRef: ref('buyer'),
     actor: reader.id,
   };
-  const issued = handle({
+  const created = handle({
     method: 'POST',
     path: '/subscriptions',
     principal,
     body: { reader: reader.id, column: column.id, unit_price_minor: 3900 },
     parentInstanceIds: [reader.id, column.id],
   });
-  expect(issued.status).toBe(201);
-  const path = issued.headers.Location!;
+  expect(created.status).toBe(201);
+  const path = created.headers.Location!;
   expect(handle({ method: 'GET', path, principal })).toMatchObject({
     status: 200,
     body: { reader: reader.id, column: column.id, unit_price_minor: 3900 },

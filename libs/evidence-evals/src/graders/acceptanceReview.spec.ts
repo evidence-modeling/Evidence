@@ -5,7 +5,7 @@ import {
 } from '@evidence/model-core';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
@@ -22,7 +22,7 @@ function fixture() {
   const story = createPaymentSource();
   story.id = 'services';
   story.title = '服务交付和验收';
-  const [sign, delivery, acceptance] = issueScene(story).steps;
+  const [sign, delivery, acceptance] = evidenceScene(story).steps;
   if (!sign || !delivery || !acceptance)
     throw new Error('missing procurement story');
   document.stories.push(story);
@@ -197,7 +197,7 @@ it('distinguishes a later submission for inspection from a second delivery', () 
     asOf: '2026-01-02T11:00:00+08:00',
     basedOn: [delivery.id],
   };
-  issueScene(story).steps.splice(2, 0, submitted);
+  evidenceScene(story).steps.splice(2, 0, submitted);
   acceptance.basedOn = [submitted.id];
   acceptance.sequence = 4;
   dispute.evidenceChain.splice(1, 0, {
@@ -334,14 +334,14 @@ it('respects an actual earlier acceptance instead of enforcing the default date'
 
 it('accepts a signing and delivery prerequisite resolved across stories', () => {
   const { document, story, acceptance, delivery, dispute, terms } = fixture();
-  issueScene(story).steps.pop();
+  evidenceScene(story).steps.pop();
   const linked = {
     ...story,
     id: 'inspection',
     prerequisites: [{ storyId: story.id, stepId: delivery.id }],
     scenes: [
       {
-        ...issueScene(story),
+        ...evidenceScene(story),
         steps: [
           {
             ...acceptance,
@@ -410,7 +410,7 @@ const invalid: Record<string, (example: Example) => void> = {
       id: 'second-delivery',
       sequence: 3,
     };
-    issueScene(story).steps.splice(2, 0, other);
+    evidenceScene(story).steps.splice(2, 0, other);
     acceptance.sequence = 4;
     acceptance.basedOn = [other.id];
   },
@@ -459,7 +459,7 @@ const invalid: Record<string, (example: Example) => void> = {
       asOf: day59,
       narration: '买方已经提前验收。',
     };
-    issueScene(story).steps.splice(2, 0, earlier);
+    evidenceScene(story).steps.splice(2, 0, earlier);
     acceptance.sequence = 4;
   },
   'a denial of early acceptance used to justify an early date': ({

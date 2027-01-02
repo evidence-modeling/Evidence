@@ -20,6 +20,7 @@ import {
   bindings,
   callBindings,
   content,
+  createsEvidence,
   inputEntity,
   insertionBoundary,
   localBinding,
@@ -514,11 +515,7 @@ export class Composition {
         if (fork) {
           this.anchor(at, fork, fork.story);
           const step = this.operation(at, fork);
-          if (
-            step.operation.action !== 'create' ||
-            this.plan.resolve(origin(at), step.objectRef).category ===
-              'participant'
-          )
+          if (!createsEvidence(this.plan, at, step))
             reject(at, 'story.fork', '分叉必须指向原故事的凭证创建步骤。');
         }
         const id = this.flows.newSourceId(origin(at), title);
@@ -848,19 +845,12 @@ export class Composition {
           this.anchor(at, tagged(at, value, 'step'), story.id),
         );
         const ordered = [...content(story)];
-        const issues = new Set(
-          ordered.filter(
-            (step) =>
-              step.kind === 'operation' &&
-              step.operation.action === 'create' &&
-              this.plan.resolve(origin(at), step.objectRef).category !==
-                'participant',
-          ),
+        const evidence = ordered.filter(
+          (step) =>
+            step.kind === 'operation' && createsEvidence(this.plan, at, step),
         );
-        const slots =
-          ids.length === ordered.length
-            ? ordered
-            : ordered.filter((step) => issues.has(step));
+        const slots = ids.length === ordered.length ? ordered : evidence;
+        const evidenceSteps = new Set(evidence);
         const steps = new Map(slots.map((step) => [step.id, step]));
         if (
           !ids.length ||
@@ -876,7 +866,7 @@ export class Composition {
           steps: scene.steps.map((item) => {
             if (!steps.has(item.id)) return item;
             const step = steps.get(ids[index++])!;
-            return step.kind === 'operation' && issues.has(step)
+            return step.kind === 'operation' && evidenceSteps.has(step)
               ? { ...step, sequence: ++sequence }
               : step;
           }),
@@ -971,7 +961,7 @@ export class Composition {
         reject(at, 'story.slot', `「${role.label}」不是凭证角色槽。`);
       const candidates = operations.filter(
         (step) =>
-          step.operation.action === 'create' &&
+          createsEvidence(this.plan, at, step) &&
           this.plan.linked(step.objectRef, 'plays_role', role.id),
       );
       if (!through || !candidates.some(({ id }) => id === through))

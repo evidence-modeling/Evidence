@@ -737,7 +737,7 @@
       "id": "rule.delivery-completed",
       "kind": "completion",
       "trigger": {
-        "event": "on_emit",
+        "event": "on_write",
         "subjectRef": "f99ee3f1-ece4-559c-b8f9-a484898c705e",
         "requestRef": "ef856da5-0362-5997-ba39-b1a54a6fdb70"
       },
@@ -820,7 +820,7 @@
       "id": "rule.quotation-window",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "96dffcf3-4679-57fa-b68e-fb7b80619f3d"
       },
       "label": "供应方在询价有效期内报价",
@@ -842,7 +842,7 @@
       "id": "rule.quoted-price",
       "kind": "precondition",
       "trigger": {
-        "event": "before_emit",
+        "event": "before_write",
         "subjectRef": "58bdffd7-04fb-5037-9f60-d1ae62f1a4d5"
       },
       "label": "经报价签署的订单沿用有效报价的单价",

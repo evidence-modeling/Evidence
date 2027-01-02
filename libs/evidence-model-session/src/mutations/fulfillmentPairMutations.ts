@@ -204,7 +204,7 @@ export const pairFulfillmentMutator = (
     id: input.ruleId ?? `rule.${request.key}-completed`,
     kind: 'completion',
     trigger: {
-      event: 'on_emit',
+      event: 'on_write',
       subjectRef: confirmation.id,
       requestRef: request.id,
     },
@@ -286,7 +286,7 @@ export function writeFulfillmentPair(
         contextRef,
         resultType: 'bool',
         trigger: {
-          event: 'on_emit',
+          event: 'on_write',
           subjectRef: confirmation.id,
           requestRef: request.id,
         },

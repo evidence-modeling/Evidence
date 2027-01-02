@@ -791,8 +791,6 @@
                           "enum": [
                             "before_write",
                             "on_write",
-                            "before_emit",
-                            "on_emit",
                             "on_deadline"
                           ]
                         },
@@ -1501,7 +1499,7 @@
             "operation": {
               "type": "string",
               "enum": [
-                "issue",
+                "create",
                 "read",
                 "list"
               ]

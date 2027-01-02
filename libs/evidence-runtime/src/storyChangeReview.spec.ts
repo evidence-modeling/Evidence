@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildDelivery, deliveryStatusFile, openApiFile } from '@evidence/api';
 import {
-  issueScene,
+  evidenceScene,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import { initializeWorkspace } from '@evidence/model-io';
@@ -38,7 +38,7 @@ it('compares offline values and rule outcomes against the selected model snapsho
       diff: { hasBreakingChanges: false },
     });
 
-    issueScene(current.stories[0]!).steps[0]!.expect = {
+    evidenceScene(current.stories[0]!).steps[0]!.expect = {
       '$["total_minor_units"]': 200,
     };
     const failure = await reviewStoryChanges(directory, current, baseline);

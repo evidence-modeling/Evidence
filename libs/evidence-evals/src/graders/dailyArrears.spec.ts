@@ -1,6 +1,6 @@
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { expect, it } from 'vitest';
@@ -12,7 +12,7 @@ function fixture(expression = days) {
   const doc = createProcurementModel();
   const story = createPaymentSource();
   doc.stories.push(story);
-  const [, request, receipt] = issueScene(story).steps;
+  const [, request, receipt] = evidenceScene(story).steps;
   if (!request || !receipt) throw new Error('Missing fixture');
   const entity = doc.entities.find((e) => e.id === receipt.objectRef);
   const completion = doc.rules[0];
@@ -68,7 +68,7 @@ const duration =
 function durationFixture(expression = duration) {
   const doc = fixture(expression);
   const rule = doc.rules.find((r) => r.id === 'rule.days');
-  const receipt = issueScene(doc.stories[0]!).steps[2];
+  const receipt = evidenceScene(doc.stories[0]!).steps[2];
   if (!receipt?.asOf || rule?.kind !== 'derivation' || !rule.target)
     throw new Error('Missing derivation');
   const fields = doc.entities.find(
@@ -97,7 +97,7 @@ function durationFixture(expression = duration) {
 function provisionalDraft() {
   const doc = durationFixture();
   const fee = doc.assumptions?.[0];
-  const receipt = issueScene(doc.stories[0]!).steps[2];
+  const receipt = evidenceScene(doc.stories[0]!).steps[2];
   if (!fee || !receipt) throw new Error('Missing payment');
   const entity = doc.entities.find((e) => e.id === receipt.objectRef);
   if (!entity?.attributes) throw new Error('Missing confirmation');
@@ -295,7 +295,7 @@ it.each([
 
 it('recognizes positive principal while rejecting zero principal', () => {
   const doc = fixture();
-  const bill = issueScene(doc.stories[0]!).steps[1]!;
+  const bill = evidenceScene(doc.stories[0]!).steps[1]!;
   const amount = doc.entities
     .find((e) => e.id === bill.objectRef)!
     .attributes!.find((a) => a.name === 'requested_minor_units')!;
@@ -396,7 +396,7 @@ it('rejects charging before review even with a valid duration', () => {
 it('detects a closed principal even when no arrears rule was generated', () => {
   const { doc } = provisionalDraft();
   const completion = doc.rules[0];
-  const request = issueScene(doc.stories[0]!).steps[1];
+  const request = evidenceScene(doc.stories[0]!).steps[1];
   if (completion?.kind !== 'completion' || !request)
     throw new Error('Missing payment');
   doc.rules.push({
@@ -423,7 +423,7 @@ it('forks the open balance at the due date and observes settlement without a rat
 });
 it('moves the actual payment clock with the receipt and accepts a money balance', () => {
   const doc = fixture(days.replaceAll('paid.confirmed_at', 'paid.credited_at'));
-  const [, bill, receipt] = issueScene(doc.stories[0]!).steps;
+  const [, bill, receipt] = evidenceScene(doc.stories[0]!).steps;
   const fields = (id: string) =>
     doc.entities.find((e) => e.id === id)!.attributes!;
   fields(receipt!.objectRef).push({

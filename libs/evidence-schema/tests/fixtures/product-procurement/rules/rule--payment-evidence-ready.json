@@ -3,7 +3,7 @@
   "id": "rule.payment-evidence-ready",
   "kind": "precondition",
   "trigger": {
-    "event": "before_emit",
+    "event": "before_write",
     "subjectRef": "3625d3a3-dedc-5dee-86b0-05af5d63dac2"
   },
   "label": "支付确认的证据前提",

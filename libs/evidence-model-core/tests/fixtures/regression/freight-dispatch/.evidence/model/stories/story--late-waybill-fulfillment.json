@@ -56,7 +56,7 @@
         {
           "kind": "operation",
           "id": "signed",
-          "activity": "签发",
+          "activity": "出具",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "objectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
           "asOf": "2026-08-04T12:00:00Z",
@@ -70,7 +70,7 @@
           },
           "basedOn": ["ask-signoff"],
           "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月4日 12:00（UTC）。"
+          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方出具《货主签收回执》。签收时间为8月4日 12:00（UTC）。"
         }
       ]
     }

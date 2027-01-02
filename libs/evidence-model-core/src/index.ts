@@ -31,6 +31,7 @@ export {
 } from './model/contextSlice.js';
 export {
   expectedStoryRejectionStatus,
+  isEvidenceCreation,
   isStoryNavigationRead,
   resolveOperationSemantics,
   tryResolveOperationSemantics,
@@ -39,11 +40,11 @@ export {
   type ResolvedOperationStep,
 } from './story/operationSemantics.js';
 export {
-  IssuanceProgramSchema,
+  EvidenceStorySchema,
   StoryStepASTSchema,
   type StoryStepAST,
-  type IssuanceProgram,
-} from './story/programs/issuance.js';
+  type EvidenceStory,
+} from './story/programs/evidence.js';
 export type { StoryInputSlot } from './story/programs/fields.js';
 export {
   QueryProgramSchema,
@@ -74,7 +75,7 @@ export {
 } from './story/selectStoryPlans.js';
 export {
   assertAuthoredStoryLinks,
-  issuanceFacts,
+  evidenceStories,
   operationDependencies,
   resourcePrograms,
   queryPrograms,
@@ -89,7 +90,7 @@ export {
 } from './story/executionPlan.js';
 export {
   StoryProgramError,
-  type PlannedIssue,
+  type PlannedLineage,
 } from './story/executionProgram.js';
 export { traceReceiptDerivation } from './story/storyReceiptRuleTrace.js';
 export { storyScenarioStep } from './story/storyScenarioStep.js';
@@ -166,7 +167,7 @@ export {
 } from './adapters/modelSourceFiles.js';
 
 export {
-  planIssueLineage,
+  planEvidenceLineage,
   resolveStoryTraces,
   resolveStorySteps,
   resolveStoryFixtures,

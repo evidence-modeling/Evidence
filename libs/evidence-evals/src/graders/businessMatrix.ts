@@ -1,6 +1,7 @@
 import { instance, replayBusiness } from './replayBusiness.js';
 import {
   createDomainGraph,
+  isEvidenceCreation,
   selectStoryPlans,
   storyTarget,
 } from '@evidence/model-core';
@@ -76,8 +77,8 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     (plan) => plan.rows.map(operationAt),
   );
   const domains = operations.filter((step) => 'entityRef' in step);
-  const issues = operations.filter((step) => step.operation === 'issue');
-  const requests = issues.filter((s) =>
+  const evidence = operations.filter(isEvidenceCreation);
+  const requests = evidence.filter((s) =>
     isFulfillmentRequest(graph.getEntity(s.evidenceRef)),
   );
   const contracts = document.entities.filter(isContractEntity);
@@ -88,10 +89,10 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
   const things = document.entities.filter((e) => e.kind === 'thing');
   const offers = document.entities.filter((e) => e.kind === 'proposal');
   const asks = document.entities.filter((e) => e.kind === 'rfp');
-  const confirmations = issues.filter(
+  const confirmations = evidence.filter(
     (s) => graph.getEntity(s.evidenceRef)?.kind === 'fulfillment_confirmation',
   );
-  const money = issues.filter((s) =>
+  const money = evidence.filter((s) =>
     graph
       .attributesOf(s.evidenceRef)
       .some(
@@ -104,7 +105,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     (r) =>
       r.kind === 'derivation' &&
       r.target &&
-      issues.some((s) => s.evidenceRef === r.target?.entityRef),
+      evidence.some((s) => s.evidenceRef === r.target?.entityRef),
   );
   const check = (ok: unknown, reason: string) => {
     if (!ok) failures.push(`${id}: ${reason}`);
@@ -198,7 +199,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
                 t.stepId && storyTarget(document, t.storyId, t.stepId);
               return (
                 row &&
-                operationAt(row).operation === 'issue' &&
+                isEvidenceCreation(operationAt(row)) &&
                 calculated.has(row.entityRef)
               );
             }),
@@ -256,13 +257,13 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
           !offers.length &&
           !asks.length &&
           !third.length &&
-          domains.length + issues.length >= 2,
+          domains.length + evidence.length >= 2,
         'expected an internal review, not a sale',
       );
       if (id === 'FM25')
         check(
           derivations.length ||
-            issues.some((s) =>
+            evidence.some((s) =>
               graph
                 .attributesOf(s.evidenceRef)
                 .some(
@@ -291,6 +292,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
             if (!result) return false;
             if (
               step.operation === 'create' &&
+              'entityRef' in step &&
               (id === 'FM15' ||
                 hasAmount(
                   graph,
@@ -335,7 +337,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
       check(
         domains.some((s) => s.operation === 'create') &&
           confirmations.length &&
-          issues.some((s) => Object.keys(s.uses ?? {}).length),
+          evidence.some((s) => Object.keys(s.uses ?? {}).length),
         'no submitted article linked to fulfillment',
       );
       break;
@@ -397,7 +399,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
                     [b, p, r].every((s) =>
                       hasAmount(
                         graph,
-                        s.workObjectRef,
+                        s.objectRef,
                         values(s),
                         9000,
                         /amount|paid|received|due|实收|实付|应付|金额/iu,
@@ -416,7 +418,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
         savedFlows(document, replays).some(({ main, values }) =>
           main.steps.some((s) =>
             graph
-              .attributesOf(s.workObjectRef)
+              .attributesOf(s.objectRef)
               .some(
                 (a) =>
                   a.source?.kind === 'capability-output' &&
@@ -436,8 +438,8 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
           savedFlows(document, replays).some(({ main, linked }) =>
             main.steps.some((s) =>
               main.steps.some((p) => {
-                const target = graph.getEntity(s.workObjectRef);
-                const origin = graph.getEntity(p.workObjectRef);
+                const target = graph.getEntity(s.objectRef);
+                const origin = graph.getEntity(p.objectRef);
                 return (
                   linked(s, p) &&
                   target?.category === 'evidence' &&
@@ -472,6 +474,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
           steps.length === 2 &&
           !contracts.length &&
           create?.operation === 'create' &&
+          'entityRef' in create &&
           update?.operation === 'update' &&
           original &&
           revised &&
@@ -505,22 +508,29 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
             const proof = instance(receipt);
             const entity = proof && graph.getEntity(proof.type);
             const delivery = entity?.category === 'evidence' && entity.delivery;
-            if (!delivery || receipt.operation !== 'issue') return false;
+            if (
+              !delivery ||
+              receipt.operation !== 'create' ||
+              !('evidenceRef' in receipt)
+            )
+              return false;
             return results.some((write) => {
               const resource = instance(write);
               const request = write.uses?.[delivery.requestUse];
               return (
                 write.operation === 'create' &&
+                'entityRef' in write &&
                 resource?.type === delivery.resourceRef &&
                 receipt.uses?.[delivery.resultUse] === resource.id &&
                 request &&
                 receipt.parentInstanceIds?.includes(request) &&
                 results.some((r) => {
-                  const issued = instance(r);
+                  const application = instance(r);
                   return (
-                    r.operation === 'issue' &&
-                    issued?.type === delivery.requestRef &&
-                    issued.id === request
+                    r.operation === 'create' &&
+                    'evidenceRef' in r &&
+                    application?.type === delivery.requestRef &&
+                    application.id === request
                   );
                 })
               );

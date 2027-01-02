@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createDomainGraph, resolveStoryTraces } from '@evidence/model-core';
 import {
   createRehearsablePaymentModel,
-  issueScene,
+  evidenceScene,
 } from '@evidence/model-core/testing';
 import type { ComparisonCase } from '@evidence/desktop-contracts/discussions';
 import {
@@ -16,7 +16,7 @@ import {
 
 it('keeps the original inputs when a derived amount changes, while detecting changes to the actual case', () => {
   const document = createRehearsablePaymentModel();
-  const steps = issueScene(document.stories[0]!).steps;
+  const steps = evidenceScene(document.stories[0]!).steps;
   const snapshot = () => {
     const flow = resolveStoryTraces(
       document,

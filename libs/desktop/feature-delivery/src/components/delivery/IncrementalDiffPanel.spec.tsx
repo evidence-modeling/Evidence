@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { diffDomainModels } from '@evidence/model-core';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import {
@@ -64,11 +64,11 @@ it('shows native contract findings and model navigation', () => {
 it('locates the changed step without marking a reordered JSON object as an edit', () => {
   const base = createProcurementModel();
   const story = createPaymentSource();
-  const { steps } = issueScene(story);
+  const { steps } = evidenceScene(story);
   steps[0]!.values = { quantity: 2, reference: 'A' };
   base.stories.push(story);
   const target = structuredClone(base);
-  const targetStory = issueScene(target.stories[0]!);
+  const targetStory = evidenceScene(target.stories[0]!);
   targetStory.steps[0]!.values = { reference: 'A', quantity: 2 };
   targetStory.steps[1]!.activity = '重开';
 

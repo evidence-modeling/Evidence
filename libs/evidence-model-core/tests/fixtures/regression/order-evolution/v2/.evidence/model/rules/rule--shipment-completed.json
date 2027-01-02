@@ -16,7 +16,7 @@
   "expression": "shipped.confirmed_at >= request.started_at && shipped.confirmed_at <= request.expired_at",
   "resultType": "bool",
   "trigger": {
-    "event": "on_emit",
+    "event": "on_write",
     "subjectRef": "e58502ac-4f19-53c8-ac1c-c9f2677da29d",
     "requestRef": "45e0a669-c0d6-5cad-acd8-ccdfd85aa693"
   }

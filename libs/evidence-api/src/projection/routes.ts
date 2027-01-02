@@ -187,7 +187,7 @@ function examplesOf(
         (seed.origin !== 'local' || seed.storyId !== plan.storyId)
       )
         continue;
-      append(byEntity, seed.workObjectRef, {
+      append(byEntity, seed.objectRef, {
         flowId: flow.storyId,
         occurrenceId: occurrence(seed.ref),
         storyId: seed.storyId,
@@ -196,8 +196,7 @@ function examplesOf(
         expectedStatus: 200,
         label: plan.composite ? `${flow.storyId}/${seed.ref}` : seed.ref,
         value:
-          seed.values.id === undefined &&
-          !graph.attribute(seed.workObjectRef, 'id')
+          seed.values.id === undefined && !graph.attribute(seed.objectRef, 'id')
             ? { ...seed.values, id: storyStepInstanceId(seed.ref, seed.values) }
             : seed.values,
       });
@@ -234,7 +233,7 @@ function examplesOf(
             : values,
       };
       if (step.route) append(byCommand, step.route.id, example);
-      append(byEntity, step.workObjectRef, {
+      append(byEntity, step.objectRef, {
         ...example,
         expectedStatus: 200,
       });

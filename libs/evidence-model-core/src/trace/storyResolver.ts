@@ -1,17 +1,16 @@
 import type { StoryExecutionPlan } from '../story/executionPlan.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
-import {
-  issueFacts,
-  mapPathRefs,
-  type IssueFacts,
-} from '../story/issueFacts.js';
+import { evidenceStoryIndex, mapPathRefs } from '../story/operationFacts.js';
 import { operationOwners } from '../story/storyOperations.js';
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import {
-  type IssuanceProgram,
+  type EvidenceStory,
   type StoryStepAST,
-} from '../story/programs/issuance.js';
-import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
+} from '../story/programs/evidence.js';
+import {
+  expectedStoryRejectionStatus,
+  isEvidenceCreation,
+} from '../story/operationSemantics.js';
 import {
   equalJsonData,
   type DomainModelDocument,
@@ -167,7 +166,7 @@ function expand(
       typeof authoredId === 'string' ? sharedSeeds.get(authoredId) : undefined;
     if (
       previous &&
-      previous.workObjectRef === seed.workObjectRef &&
+      previous.objectRef === seed.objectRef &&
       equalJsonData(seed.values, previous.values) &&
       equalJsonData(seed.dependsOn, previous.dependsOn) &&
       equalJsonData(seed.pathParameters, previous.pathParameters)
@@ -223,7 +222,7 @@ function expand(
       const values = rehearsal
         ? storyRehearsalValues(
             { step, rehearsal },
-            entities.get(step.workObjectRef),
+            entities.get(step.objectRef),
             rules,
           )
         : step.values;
@@ -277,17 +276,17 @@ function expand(
 export const resolveStory = (
   model: DomainModelDocument,
   storyId: string,
-  facts?: ReadonlyMap<string, IssueFacts>,
+  facts?: ReadonlyMap<string, EvidenceStory>,
 ) => expandStory(model, storyId, false, facts);
 
 function expandStory(
   model: DomainModelDocument,
-  story: string | IssuanceProgram,
+  story: string | EvidenceStory,
   fixturesOnly = false,
-  facts?: ReadonlyMap<string, IssueFacts>,
+  facts?: ReadonlyMap<string, EvidenceStory>,
 ) {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
-  let stories = facts ?? issueFacts(model, entities);
+  let stories = facts ?? evidenceStoryIndex(model);
   const storyId = typeof story === 'string' ? story : story.id;
   if (typeof story !== 'string' && !stories.has(storyId)) {
     const {
@@ -309,7 +308,7 @@ function expandStory(
 export function resolveComposition(
   model: DomainModelDocument,
   compositionId: string,
-  facts?: ReadonlyMap<string, IssueFacts>,
+  facts?: ReadonlyMap<string, EvidenceStory>,
 ) {
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   return expand(
@@ -324,7 +323,7 @@ export const resolveStorySteps = (
 ) => resolveStory(model, storyId).steps;
 export const resolveStoryFixtures = (
   model: DomainModelDocument,
-  story: string | IssuanceProgram,
+  story: string | EvidenceStory,
 ) => expandStory(model, story, true).fixtures;
 
 const unique = (values: (string | undefined)[]): string[] =>
@@ -391,16 +390,16 @@ export function simulationRefs({ fixtures, steps }: ResolvedStoryLineage) {
   return simulated;
 }
 
-export function planIssueLineage(
+export function planEvidenceLineage(
   plan: StoryExecutionPlan,
 ): ResolvedStoryLineage {
   if (plan.graph) return plan.graph;
   const steps: ResolvedStoryStep[] = [];
   for (const row of plan.rows) {
-    const { step, issue, storyId, stepId, ref } = row;
-    if ('workObjectRef' in step || step.operation !== 'issue') continue;
+    const { step, lineage, storyId, stepId, ref } = row;
+    if ('objectRef' in step || !isEvidenceCreation(step)) continue;
     const resolved: ResolvedStoryStep = {
-      ...(issue ?? {
+      ...(lineage ?? {
         activity: step.activity,
         asOf: step.asOf,
         targetActorRef: step.targetActorRef,
@@ -414,7 +413,7 @@ export function planIssueLineage(
       id: stepId,
       ref,
       actorRef: row.actorRef,
-      workObjectRef: row.entityRef,
+      objectRef: row.entityRef,
       sequence: steps.length + 1,
       basedOn: [...new Set([...row.basedOn, ...Object.values(row.uses)])],
       pathParameters: row.pathParameters,
@@ -474,7 +473,7 @@ export function resolveStoryTraces(
           );
         return [];
       }
-    } else resolved = planIssueLineage(plan);
+    } else resolved = planEvidenceLineage(plan);
     if (!resolved.steps.length) return [];
     const story = source.composition
       ? stories.get(source.composition.rootStoryRef)!
@@ -496,10 +495,10 @@ export function resolveStoryTraces(
     const simulated = simulation ? undefined : simulationRefs(resolved);
     const rehearsal = projectRehearsalFacts(domainGraph, resolved, true);
     const fixtures = resolved.fixtures.map((fixture): FlowFixtureTrace => {
-      const entity = entities.get(fixture.workObjectRef);
+      const entity = entities.get(fixture.objectRef);
       if (!isDomainParticipant(entity, entities))
         throw new Error(
-          `Unknown fixture work object '${fixture.workObjectRef}' at '${fixture.ref}'`,
+          `Unknown fixture work object '${fixture.objectRef}' at '${fixture.ref}'`,
         );
       const trace: FlowFixtureTrace = {
         ...((simulation || simulated?.has(fixture.ref)) && {
@@ -526,10 +525,10 @@ export function resolveStoryTraces(
       return trace;
     });
     const steps = resolved.steps.map((step): FlowStepTrace => {
-      const entity = entities.get(step.workObjectRef);
+      const entity = entities.get(step.objectRef);
       if (!isStoryWorkObject(entity))
         throw new Error(
-          `Unknown work object '${step.workObjectRef}' at '${step.ref}'`,
+          `Unknown work object '${step.objectRef}' at '${step.ref}'`,
         );
       const input: StepFingerprintInput = {
         entityId: entity.id,

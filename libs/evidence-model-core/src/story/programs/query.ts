@@ -43,7 +43,7 @@ export const QueryProgramSchema = z.strictObject({
   title: z.string().regex(/\S/u),
   origin: StoryReadOriginSchema,
   primaryContextRef: EntityIdSchema,
-  issuanceRef: DomainIdSchema.optional(),
+  evidenceStoryRef: DomainIdSchema.optional(),
   rootEntityRef: EntityIdSchema.optional(),
   description: z.string().optional(),
   tags: z.array(z.string().min(1)).optional(),

@@ -46,7 +46,7 @@ export interface EntityNodeData extends Record<string, unknown> {
   fallbackSteps: FlowHighlightResult['orderedSteps'];
   storyStep?: number;
   storyName?: string;
-  storySigner?: string;
+  storyResponsibleParty?: string;
   storySummary?: readonly Pick<DocumentCardField, 'name' | 'label' | 'value'>[];
   onEvidencePath?: boolean;
   stepMuted: boolean;
@@ -189,7 +189,7 @@ export const convertLayoutToReactFlow = ({
       else if (existing?.sequence !== activeFlowStep)
         storyStepByNode.set(id, null);
     };
-    remember(step.workObjectRef);
+    remember(step.objectRef);
     if (step.collapsedContextId && step.nodeId) remember(step.nodeId);
   }
 
@@ -267,7 +267,7 @@ export const convertLayoutToReactFlow = ({
     const summary = summaries.get(node.nodeId);
     const activity =
       storyStep && storyScenes?.get(storyStep.sequence)?.activity;
-    const signer =
+    const responsibleParty =
       activity && summary?.responsibilityRef
         ? [activity.actor, activity.recipient].find(
             (role) => role?.roleId === summary.responsibilityRef,
@@ -320,7 +320,7 @@ export const convertLayoutToReactFlow = ({
             : [],
         storyStep: storyStep?.sequence,
         storyName: names.get(node.entity.id),
-        storySigner: signer?.instanceName,
+        storyResponsibleParty: responsibleParty?.instanceName,
         storySummary: source
           ? [
               {
@@ -329,7 +329,7 @@ export const convertLayoutToReactFlow = ({
                 value: source.value,
               },
             ]
-          : storyStep?.workObjectRef === node.nodeId
+          : storyStep?.objectRef === node.nodeId
             ? storySummaries?.get(storyStep.sequence)
             : undefined,
         onEvidencePath,

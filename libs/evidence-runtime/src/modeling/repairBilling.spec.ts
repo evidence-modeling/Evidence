@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  issuanceFacts,
+  evidenceStories,
   indexStoryReview,
   projectDisputeEvidenceChain,
 } from '@evidence/model-core';
@@ -46,10 +46,10 @@ const shop = Role(c,"维修方",{kind:"party"})
 Assign(Party("星河工厂",{domain:domain}),client)
 Assign(Party("远山维修",{domain:domain}),shop)
 const contract = Contract(c,"单次维修协议",{buyer:client,seller:shop,subject:Product("待修设备",{domain:domain}),terms:Text()})
-const order = Request(contract,"维修工单",{issuer:client,debtor:shop,channel:Text()})
-const feeNote = Confirmation(order,"完工费用单",{issuer:shop,amount:MoneyType("CNY")})
-const quote = Request(contract,"单次维修报价",{issuer:shop,debtor:client,basedOn:feeNote,amount:MoneyType("CNY")})
-const payment = Confirmation(quote,"逐单付款回执",{issuer:client})
+const order = Request(contract,"维修工单",{responsible:client,debtor:shop,channel:Text()})
+const feeNote = Confirmation(order,"完工费用单",{responsible:shop,amount:MoneyType("CNY")})
+const quote = Request(contract,"单次维修报价",{responsible:shop,debtor:client,basedOn:feeNote,amount:MoneyType("CNY")})
+const payment = Confirmation(quote,"逐单付款回执",{responsible:client})
 ${repairExample(originalTitle, '门店', 48000)}
 const price = Create(repair,quote,{id:"quote",actor:shop,target:client,activity:"逐单报价",asOf:"2026-11-06T10:00:00Z",basedOn:[agreement,fee],values:{amount:CNY(48000),expiredAt:"2026-11-12T09:00:00Z"}})
 Create(repair,payment,{id:"paid",actor:client,target:shop,activity:"逐单付款",asOf:"2026-11-07T09:00:00Z",basedOn:[price]})
@@ -71,7 +71,7 @@ Change(contract,{label:"年度维修协议"})
 ChangeStep(agreement,{values:{terms:"${monthlyChoice}"}})
 RemoveStep(Step(repair,"paid"))
 RemoveStep(Step(repair,"quote"))
-const bill = Request(contract,"维修月账单",{issuer:shop,debtor:client,basedOn:feeNote,month:Text(),total:MoneyType("CNY")})
+const bill = Request(contract,"维修月账单",{responsible:shop,debtor:client,basedOn:feeNote,month:Text(),total:MoneyType("CNY")})
 Derive(bill.total,feeNote.amount)
 ${billStep}`;
 
@@ -85,8 +85,8 @@ Variation(FindStory("${originalTitle}"),repair,{})`;
 
 const signedConfirmation = `${lookup}
 const repair = FindStory("${courierTitle}")
-const signed = Confirmation(feeNote,"客户签收确认",{issuer:client,number:Text(),amount:MoneyType("CNY")})
-Require("签收金额与维修费用一致",{kind:"precondition",event:"before_emit",subject:signed},Equal(signed.amount,feeNote.amount))
+const signed = Confirmation(feeNote,"客户签收确认",{responsible:client,number:Text(),amount:MoneyType("CNY")})
+Require("签收金额与维修费用一致",{kind:"precondition",event:"before_write",subject:signed},Equal(signed.amount,feeNote.amount))
 Create(repair,signed,{id:"signed",actor:client,target:shop,activity:"确认维修费用",asOf:"2026-11-30T10:00:00Z",basedOn:[Step(repair,"fee")],values:{number:"${signedNumber}",amount:CNY(${courierAmount.minorUnits})}})`;
 
 function feeDispute(supplement = false) {
@@ -108,7 +108,7 @@ Dispute(fee,{title:"快递寄修费用核对",challengerRole:"客户",claim:"${c
 }
 
 function story(document: DomainModelDocument, title: string) {
-  const item = issuanceFacts(document).find(
+  const item = evidenceStories(document).find(
     (candidate) => candidate.title === title,
   );
   assert.isDefined(item, title);
@@ -366,7 +366,7 @@ it('corrects, extends and reconciles repair billing across one persisted workben
     feeSelection,
     {
       kind: 'field',
-      entityId: feeStep.workObjectRef,
+      entityId: feeStep.objectRef,
       fieldName: 'amount',
       challenge: true,
     },

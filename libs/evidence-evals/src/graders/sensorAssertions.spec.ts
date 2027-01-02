@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
@@ -333,7 +333,7 @@ it('requires business data beyond projected timestamps for a panel review', () =
   const finalDocument = createProcurementModel();
   const story = createPaymentSource();
   finalDocument.stories.push(story);
-  for (const step of issueScene(story).steps) {
+  for (const step of evidenceScene(story).steps) {
     step.narration = step.activity;
     step.values = {};
   }
@@ -350,7 +350,7 @@ it('requires business data beyond projected timestamps for a panel review', () =
       1,
     );
   expect(grade().reason).toContain('firstStory');
-  const sign = issueScene(story).steps[0];
+  const sign = evidenceScene(story).steps[0];
   if (!sign) throw new Error('Missing signing step');
   sign.values = { quantity: 2 };
   expect(grade().pass).toBe(true);
@@ -737,21 +737,23 @@ const topologyFixture = async (
 ) => loadEvalDocument({ fixture });
 
 it.each([
-  ['precondition', 'before_emit', true, true],
-  ['eligibility', 'before_emit', true, true],
-  ['derivation', 'before_emit', true, false],
-  ['breach', 'before_emit', true, false],
-  ['eligibility', 'before_write', true, false],
-  ['eligibility', 'before_emit', false, false],
+  ['precondition', 'before_write', 'rfp.inquiry', true],
+  ['eligibility', 'before_write', 'rfp.inquiry', true],
+  ['derivation', 'before_write', 'rfp.inquiry', false],
+  ['breach', 'before_write', 'rfp.inquiry', false],
+  ['eligibility', 'on_write', 'rfp.inquiry', false],
+  ['eligibility', 'before_write', 'other', false],
+  ['precondition', 'before_write', 'thing.sku', false],
 ] as const)(
-  'grades beforeEmitGuard for %s at %s (matching subject: %s)',
-  async (kind, event, matchingSubject, pass) => {
+  'grades beforeWriteGuard for %s at %s on %s',
+  async (kind, event, target, pass) => {
     const document = await topologyFixture();
-    const key = 'rfp.inquiry';
+    const key = target === 'other' ? 'rfp.inquiry' : target;
     const id = 'rule.positive-inquiry-quantity';
-    const inquiry = document.entities.find((entity) => entity.key === key);
-    if (inquiry?.category !== 'evidence' || !inquiry.contextRef)
-      throw new Error('Missing inquiry evidence or context in fixture');
+    const inquiry = document.entities.find((e) => e.key === 'rfp.inquiry');
+    const subject = document.entities.find((e) => e.key === key);
+    if (inquiry?.category !== 'evidence' || !inquiry.contextRef || !subject)
+      throw new Error('Missing guard subject or inquiry context in fixture');
     const finalDocument: DomainModelDocument = {
       ...document,
       rules: [
@@ -768,7 +770,7 @@ it.each([
                 kind,
                 trigger: {
                   event,
-                  subjectRef: matchingSubject ? inquiry.id : randomUUID(),
+                  subjectRef: target === 'other' ? randomUUID() : subject.id,
                 },
               }),
           bindings: { inquiry: { ref: inquiry.id } },
@@ -785,11 +787,11 @@ it.each([
         turnEnds: [0],
         writeTools: [],
       },
-      { beforeEmitGuard: { key, id } },
+      { beforeWriteGuard: { key, id } },
       1,
     );
     expect(result.pass).toBe(pass);
-    if (!pass) expect(result.reason).toBe('beforeEmitGuard');
+    if (!pass) expect(result.reason).toBe('beforeWriteGuard');
   },
 );
 

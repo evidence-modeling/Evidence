@@ -12,7 +12,7 @@ import {
   composedStory,
   createDesktopStoryFixture,
 } from '@evidence/desktop-testing/story';
-import { issueScene } from '@evidence/model-core/testing';
+import { evidenceScene } from '@evidence/model-core/testing';
 import * as canvasInteraction from '@evidence/canvas-interaction';
 import { createEmptyDomainModel } from '@evidence/schema';
 import type { SensorReport } from '@evidence/model-core';
@@ -63,7 +63,7 @@ function stubChainStep(
   story: ReturnType<typeof createDesktopStoryFixture>['stories'][number],
   stepIndex = 0,
 ) {
-  const first = issueScene(story).steps[stepIndex]!;
+  const first = evidenceScene(story).steps[stepIndex]!;
   return {
     ref: `${story.id}#${first.id}`,
     routeId: `route.contract.${first.objectRef}`,
@@ -162,7 +162,7 @@ describe('EditorScreen', () => {
         {
           id: 'main',
           title: '逾期交付',
-          steps: [{ ...issueScene(main).steps[2]!, activity: '记录逾期' }],
+          steps: [{ ...evidenceScene(main).steps[2]!, activity: '记录逾期' }],
         },
       ],
     };
@@ -759,7 +759,7 @@ describe('EditorScreen', () => {
     async (category) => {
       const document = createReadyChainStoryFixture();
       const story = document.stories[0]!;
-      const first = issueScene(story).steps[0]!;
+      const first = evidenceScene(story).steps[0]!;
       delete first.asOf;
       if (category === 'modeling')
         document.relationships = document.relationships.filter(
@@ -822,7 +822,7 @@ describe('EditorScreen', () => {
   it('inspects a step past the frontier and runs the previous compiled step on demand', async () => {
     const document = createReadyChainStoryFixture();
     const story = document.stories[0]!;
-    delete issueScene(story).steps[1]!.asOf;
+    delete evidenceScene(story).steps[1]!.asOf;
     const api = readyProject(document);
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
       async (input) => ({
@@ -877,7 +877,7 @@ describe('EditorScreen', () => {
   it('opens the repeated story step from its finding and respects the acceptance frontier', async () => {
     const document = createReadyChainStoryFixture();
     const story = document.stories[0]!;
-    delete issueScene(story).steps[1]!.asOf;
+    delete evidenceScene(story).steps[1]!.asOf;
     const root = {
       ...story,
       id: 'settlement',
@@ -887,7 +887,7 @@ describe('EditorScreen', () => {
         { storyId: story.id, alias: 'sub2' },
       ],
       scenes: [
-        { id: 'main', title: '结算', steps: [issueScene(story).steps[0]!] },
+        { id: 'main', title: '结算', steps: [evidenceScene(story).steps[0]!] },
       ],
     };
     const flowId = 'checkout';
@@ -907,7 +907,7 @@ describe('EditorScreen', () => {
       steps: [
         {
           ...stubChainStep(story),
-          ref: `sub1#${issueScene(story).steps[0]!.id}`,
+          ref: `sub1#${evidenceScene(story).steps[0]!.id}`,
         },
       ],
       caseReceipts: {},
@@ -942,7 +942,7 @@ describe('EditorScreen', () => {
   it('withholds finding debug during a refresh, without a route, and in a disk conflict', async () => {
     const document = createReadyChainStoryFixture();
     const story = document.stories[0]!;
-    delete issueScene(story).steps[1]!.asOf;
+    delete evidenceScene(story).steps[1]!.asOf;
     const api = readyProject(document);
     let unbound = false;
     const refreshing = deferred<void>();
@@ -1199,7 +1199,7 @@ describe('EditorScreen', () => {
     const document = createReadyChainStoryFixture();
     const api = readyProject(document);
     const story = document.stories[0]!;
-    const request = issueScene(story).steps[1]!;
+    const request = evidenceScene(story).steps[1]!;
     const stepRef = `${story.id}#${request.id}`;
     const routeId = `route.request.${request.objectRef}`;
     const defense = {
@@ -1329,7 +1329,9 @@ describe('EditorScreen', () => {
                 path,
                 summary: '提交交付请求',
                 allowedPartyRoleRefs: [request.actorRef],
-                allowedCallbackRoleRefs: [issueScene(story).steps[2]!.actorRef],
+                allowedCallbackRoleRefs: [
+                  evidenceScene(story).steps[2]!.actorRef,
+                ],
                 fields: [
                   {
                     name: 'quantity',
@@ -1462,7 +1464,7 @@ describe('EditorScreen', () => {
       contract.getByText('回调委托角色：').nextElementSibling,
     ).toHaveTextContent(
       document.entities.find(
-        ({ id }) => id === issueScene(story).steps[2]!.actorRef,
+        ({ id }) => id === evidenceScene(story).steps[2]!.actorRef,
       )!.label,
     );
     fireEvent.mouseDown(storyStage.getByRole('tab', { name: '字段来源' }), {
@@ -1570,7 +1572,7 @@ describe('EditorScreen', () => {
         }),
       );
       const story = document.stories[0]!;
-      const { steps } = issueScene(story);
+      const { steps } = evidenceScene(story);
       const [contract, request, confirmation] = steps;
       const alternateRole = request!.actorRef;
       const origin = 'http://stub.evidence.invalid';
@@ -2222,7 +2224,7 @@ describe('EditorScreen', () => {
 
   it('opens a rule-counterexample authoring prompt from a coverage finding', async () => {
     const model = createDesktopStoryFixture();
-    const request = issueScene(model.stories[0]!).steps[1]!;
+    const request = evidenceScene(model.stories[0]!).steps[1]!;
     const api = readyProject(model);
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
       async (input) => ({
@@ -2679,7 +2681,7 @@ describe('EditorScreen', () => {
     async (linked) => {
       const model = createDesktopStoryFixture();
       const story = model.stories[0]!;
-      const first = issueScene(story).steps[0]!;
+      const first = evidenceScene(story).steps[0]!;
       const summary = '短缺时允许部分签收吗？';
       model.assumptions = [
         {

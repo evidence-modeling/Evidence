@@ -53,7 +53,6 @@ const operationLabel = {
   update: '更新',
   replace: '替换',
   delete: '删除',
-  issue: '签发',
   list: '查询列表',
   read: '读取',
 };
@@ -197,7 +196,7 @@ function stepsFor(
         });
       }
     }
-    const operation = 'operation' in step ? step.operation : 'issue';
+    const operation = 'operation' in step ? step.operation : 'create';
     add('操作', operation, operationLabel[operation]);
     add('操作对象', entityRef, entity?.label);
     add('操作人', step.actorRef, graph.getEntity(step.actorRef)?.label);

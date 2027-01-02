@@ -75,7 +75,7 @@ function indexRuleCases(flow: AcceptanceFlow, cases: RuleCase[]) {
     cases.map((item) => {
       const { example, target } = item;
       const origin =
-        'workObjectRef' in target.step && storyReferenceOrigin(target.step);
+        'objectRef' in target.step && storyReferenceOrigin(target.step);
       const resolve = origin
         ? origin.resolve
         : (ref: string) => canonicalStepRef(flow.id, ref);

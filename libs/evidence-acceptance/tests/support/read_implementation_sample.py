@@ -286,7 +286,7 @@ def validate_lifecycles(data, slices):
             trigger = definition['trigger']
             commands = [op['operationId'] for entry in slices for op in entry['operations']
                         if op['method'] == 'POST' and op['entityRef'] == trigger['subjectRef']
-                        and trigger['event'] == 'on_emit']
+                        and trigger['event'] == 'on_write']
             require(change['event'] == trigger['event'] and sorted(change['operationIds']) == sorted(commands)
                     and change['to'] == ('completed' if definition['kind'] == 'completion' else 'breached'),
                     'lifecycle operation binding')

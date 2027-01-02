@@ -387,7 +387,7 @@ export function ChainStepDrawer({
           lifecycle ? [lifecycle] : undefined,
         )
       : undefined;
-  const sampleEntity = sample?.domain?.entityRef ?? binding?.workObjectRef;
+  const sampleEntity = sample?.domain?.entityRef ?? binding?.objectRef;
   const routeId =
     target?.entityId === sampleEntity ? sample?.intent.routeId : undefined;
   const compiled =

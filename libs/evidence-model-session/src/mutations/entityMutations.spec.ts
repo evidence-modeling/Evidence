@@ -1,7 +1,7 @@
 import {
   sharedSigningChannelModel,
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
@@ -551,7 +551,7 @@ describe('structural entity edits', () => {
       ...createPaymentSource(),
       id: 'service',
       title: '创建服务',
-      fixtures: [{ id: 'create', workObjectRef: id, values: {} }],
+      fixtures: [{ id: 'create', objectRef: id, values: {} }],
     });
     expect(strictValidateDomainModel(document).issues).toEqual([]);
     const before = structuredClone(document);
@@ -701,7 +701,7 @@ describe('deleteEntitiesMutator', () => {
       label: '检查银行回单',
       description: '付款确认前检查银行回单。',
       expression: 'has(slip.created_at)',
-      trigger: { event: 'before_emit', subjectRef: confirmation.id },
+      trigger: { event: 'before_write', subjectRef: confirmation.id },
       resultType: 'bool',
     });
     confirmation.attributes!.push({
@@ -888,7 +888,7 @@ describe('renameEntityMutator', () => {
   it('retains the root contract capture after a business key rename', () => {
     const model = base();
     const story = createPaymentSource();
-    const [signed, requested] = issueScene(story).steps;
+    const [signed, requested] = evidenceScene(story).steps;
     const contract = { stepRef: signed!.id, jsonpath: '$.id' };
     requested!.pathParameters = { contractId: contract };
     model.stories.push(story);
@@ -896,7 +896,7 @@ describe('renameEntityMutator', () => {
       entityId: signed!.objectRef,
       key: 'contract.membership',
     });
-    expect(issueScene(model.stories[0]!).steps[1]!.pathParameters).toEqual({
+    expect(evidenceScene(model.stories[0]!).steps[1]!.pathParameters).toEqual({
       contractId: contract,
     });
   });

@@ -14,7 +14,7 @@ import {
 import { digestOf } from '../validation/modelDigest.js';
 import type { FmCheckReport } from '../validation/fmCheck.js';
 import { flowGapSlot, modelingGapKind } from '../story/flowProgress.js';
-import { issuanceFacts } from '../story/operationFacts.js';
+import { evidenceStories } from '../story/operationFacts.js';
 import { computeStepHash } from './storyResolver.js';
 import type { FlowScenarioTrace, FlowStepTrace } from './types.js';
 
@@ -59,13 +59,13 @@ export function resolveStructuralStoryTraces(
   const contexts = model.entities
     .filter(isContractContext)
     .sort((a, b) => compareText(a.id, b.id));
-  const issuancePrograms = issuanceFacts(model);
+  const storiesWithEvidence = evidenceStories(model);
   const covered = new Set(
-    issuancePrograms.map(({ primaryContextRef }) => primaryContextRef),
+    storiesWithEvidence.map(({ primaryContextRef }) => primaryContextRef),
   );
   const authored = new Set(
-    issuancePrograms.flatMap(({ steps }) =>
-      steps.map(({ workObjectRef }) => workObjectRef),
+    storiesWithEvidence.flatMap(({ steps }) =>
+      steps.map(({ objectRef }) => objectRef),
     ),
   );
   const claimed = new Set<string>();
@@ -109,7 +109,7 @@ export function resolveStructuralStoryTraces(
   );
   if (
     unscoped.length ||
-    (!groups.length && !issuancePrograms.length && model.entities.length)
+    (!groups.length && !storiesWithEvidence.length && model.entities.length)
   )
     groups.push({ title: '未归属凭证 · 自动推导流程', objects: unscoped });
 

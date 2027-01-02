@@ -33,7 +33,7 @@ function prefixOf(
     const refs = new Map<string, string>();
     for (const row of rows) {
       if (row.sceneId === scope)
-        refs.set(row.issue?.ref ?? `${p.storyId}#${row.stepId}`, row.ref);
+        refs.set(row.lineage?.ref ?? `${p.storyId}#${row.stepId}`, row.ref);
       else if (row.sceneId.startsWith(`${scope}.`))
         refs.set(row.ref.slice(scope.length + 1), row.ref);
     }

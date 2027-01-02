@@ -9,7 +9,7 @@ import { toJsonPatches } from './jsonPatches.js';
 import { runMutation } from '../testing/runMutation.js';
 import {
   createPaymentSource,
-  issueScene,
+  evidenceScene,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
@@ -103,7 +103,10 @@ describe('read-only RFC 6902 preview', () => {
   it('supports escaped pointer keys and preserves numeric object keys', () => {
     const before = base();
     const story = createPaymentSource();
-    issueScene(story).steps[0].values = { 'a/b~c': { '0': 'old' }, '': true };
+    evidenceScene(story).steps[0].values = {
+      'a/b~c': { '0': 'old' },
+      '': true,
+    };
     const after = applyModelPatches(before, [
       { op: 'add', path: '/stories/-', value: story },
       {
@@ -113,7 +116,7 @@ describe('read-only RFC 6902 preview', () => {
       },
       { op: 'test', path: '/stories/0/scenes/0/steps/0/values/', value: true },
     ]);
-    expect(issueScene(after.stories[0]).steps[0].values).toEqual({
+    expect(evidenceScene(after.stories[0]).steps[0].values).toEqual({
       'a/b~c': { '0': 'new' },
       '': true,
     });

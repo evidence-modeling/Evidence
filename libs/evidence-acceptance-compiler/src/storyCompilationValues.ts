@@ -212,7 +212,7 @@ export function deriveStoryRequest(
     .sort((a, b) => a.order - b.order);
   const error = deriveExampleValues(
     graph,
-    { entityRef: route.entityRef, emittedAt: test.asOf },
+    { entityRef: route.entityRef, createdAt: test.asOf },
     [
       ...derivationFacts,
       { instanceId: instanceIdForWrite, entityRef: route.entityRef, values },
