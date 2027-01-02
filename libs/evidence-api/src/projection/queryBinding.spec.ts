@@ -78,10 +78,14 @@ it('binds own-order reads to an earlier issue or a declared input, never a futur
       ),
     ).toBe(detail);
   }
+  const withoutDetail = routes.filter((route) => route !== detail);
+  expect(bindQueryPrograms(model, withoutDetail).diagnostics).toMatchObject([
+    { code: 'API_READ_OPERATION_INVALID', targetRef: payment.id },
+  ]);
   steps.splice(0, 2, query, signed);
-  expect(bindQueryPrograms(model, routes).diagnostics).toContainEqual(
-    expect.objectContaining({ code: 'API_READ_STORY_INVALID' }),
-  );
+  expect(bindQueryPrograms(model, routes).diagnostics).toMatchObject([
+    { code: 'API_STORY_PLAN_INVALID', targetRef: payment.id },
+  ]);
 });
 it('uses sequence to bind a contextual read to the same route in either array order', () => {
   const { model, story, first, second, detail, ledger } = paymentReads();
@@ -192,7 +196,7 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
       expect(bindings.has(key)).toBe(false);
       expect(diagnostics).toContainEqual(
         expect.objectContaining({
-          code: 'API_READ_STORY_INVALID',
+          code: 'API_READ_OPERATION_INVALID',
           location: key,
         }),
       );
@@ -230,7 +234,7 @@ it('keeps qualified and bare sources inside an aliased prerequisite cutoff', () 
     const { bindings, diagnostics } = bindQueryPrograms(model, routes);
     expect(bindings.size).toBe(0);
     expect(diagnostics).toContainEqual(
-      expect.objectContaining({ code: 'API_READ_STORY_INVALID' }),
+      expect.objectContaining({ code: 'API_STORY_PLAN_INVALID' }),
     );
   }
   story.prerequisites[0]!.stepId = 'missing';
@@ -239,7 +243,7 @@ it('keeps qualified and bare sources inside an aliased prerequisite cutoff', () 
   expect(bindings.size).toBe(0);
   expect(diagnostics.map(({ code }) => code)).toEqual([
     'API_READ_PREREQUISITE_INVALID',
-    'API_READ_STORY_INVALID',
+    'API_STORY_PLAN_INVALID',
   ]);
 });
 

@@ -86,6 +86,8 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 
 ## 4. 常见错误与诊断排查表
 
+`API_STORY_PLAN_INVALID` 表示无法生成故事执行计划。先按诊断路径检查步骤顺序和引用；若同时出现 `API_READ_PREREQUISITE_INVALID`，请检查前置故事和截止步骤。`API_READ_OPERATION_INVALID` 则指向具体的读取操作：检查其来源，以及是否能匹配唯一且已授权的 GET 接口。
+
 | 错误类 / 诊断码                                      | 典型触发原因                                                                             | 修复方向                                                                       |
 | :--------------------------------------------------- | :--------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- |
 | `FM_CHECK_INVALID` / `FM_CHECK_STALE`                | 传入的检查报告未通过门禁，或其 `modelDigest` 与当前模型已不一致                          | 重新运行 `buildFmCheckReport` 或 `evidence check` 获取匹配当前摘要的报告       |

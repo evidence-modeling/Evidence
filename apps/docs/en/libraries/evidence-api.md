@@ -86,6 +86,8 @@ await writeDelivery(resolve('contract-output'), plan, workspace.model);
 
 ## 4. Common Errors & Diagnostics
 
+`API_STORY_PLAN_INVALID` means the story execution plan could not be built. Check step order and references at the reported path. If `API_READ_PREREQUISITE_INVALID` also appears, check the prerequisite story and its cutoff step. `API_READ_OPERATION_INVALID` identifies a specific read operation: check its source and whether it matches exactly one authorized GET route.
+
 | Error Class / Diagnostic Code                        | Typical Cause                                                                                    | How to Fix                                                                                                                            |
 | :--------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
 | `FM_CHECK_INVALID` / `FM_CHECK_STALE`                | Supplied check report failed validation or its `modelDigest` no longer matches the current model | Re-run `buildFmCheckReport` or `evidence check` against the current model                                                             |

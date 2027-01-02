@@ -361,6 +361,14 @@ function queryBinder(
   };
 }
 
+function hasReadOperation(plan: StoryExecutionPlan) {
+  return plan.source.scenes.some((scene) =>
+    scene.steps.some(
+      (step) => step.kind === 'operation' && step.operation.action === 'read',
+    ),
+  );
+}
+
 export function createPlanBinder(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
@@ -388,16 +396,11 @@ export function createPlanBinder(
     const lookup = (ref?: string) =>
       ref ? liveInstance(prior.get(ref)) : undefined;
     for (const diagnostic of plan.diagnostics) {
-      const reads = plan.source.scenes.some((scene) =>
-        scene.steps.some(
-          (s) => s.kind === 'operation' && s.operation.action === 'read',
-        ),
-      );
       if (
-        reads &&
         plan.source.prerequisites?.length &&
         (diagnostic.code.includes('prerequisite') ||
-          diagnostic.code === 'story_unavailable')
+          diagnostic.code === 'story_unavailable') &&
+        hasReadOperation(plan)
       )
         diagnostics.push(
           errorDiagnostic(
@@ -408,7 +411,7 @@ export function createPlanBinder(
         );
       diagnostics.push(
         errorDiagnostic(
-          reads ? 'API_READ_STORY_INVALID' : 'API_STORY_PLAN_INVALID',
+          'API_STORY_PLAN_INVALID',
           diagnostic.message,
           plan.storyId,
           diagnostic.path.join('/'),
@@ -501,7 +504,7 @@ export function createPlanBinder(
         if (!route) {
           diagnostics.push(
             errorDiagnostic(
-              'API_READ_STORY_INVALID',
+              'API_READ_OPERATION_INVALID',
               `查阅步骤 ${row.instanceId} 未匹配唯一且授权的 GET`,
               plan.storyId,
               row.instanceId,
@@ -546,7 +549,11 @@ export function bindQueryPrograms(
     for (const plan of selectStoryPlans(model)) {
       const bound = bind(plan);
       for (const diagnostic of bound.diagnostics)
-        if (diagnostic.code.startsWith('API_READ_'))
+        if (
+          diagnostic.code.startsWith('API_READ_') ||
+          (diagnostic.code === 'API_STORY_PLAN_INVALID' &&
+            hasReadOperation(plan))
+        )
           diagnostics.push(diagnostic);
       for (const row of plan.rows) {
         if (row.action.action !== 'read') continue;
@@ -587,7 +594,7 @@ export function bindQueryPrograms(
       if (step.sourceStepRef !== undefined && !carrier) {
         diagnostics.push(
           errorDiagnostic(
-            'API_READ_STORY_INVALID',
+            'API_READ_OPERATION_INVALID',
             `查阅步骤 ${key} 的来源 ${step.sourceStepRef} 未能绑定`,
             story.id,
             key,
@@ -603,7 +610,7 @@ export function bindQueryPrograms(
       if (!route) {
         diagnostics.push(
           errorDiagnostic(
-            'API_READ_STORY_INVALID',
+            'API_READ_OPERATION_INVALID',
             `查阅步骤 ${key} 未匹配唯一且授权的 GET`,
             story.id,
             key,
