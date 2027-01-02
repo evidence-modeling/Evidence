@@ -11,10 +11,12 @@ import { SettingsButton } from '../settings/SettingsButton';
 
 export function DashboardNavbar({
   openDisabled,
+  onCreate,
   onOpen,
   isMac,
 }: {
   openDisabled: boolean;
+  onCreate?: () => void;
   onOpen: () => void;
   isMac: boolean;
 }) {
@@ -47,6 +49,22 @@ export function DashboardNavbar({
       </div>
       <div className="evidence-no-drag flex flex-wrap items-center gap-2.5">
         <SettingsButton />
+        <Button
+          type="button"
+          size="md"
+          variant="ghost"
+          disabled={openDisabled || !onCreate}
+          aria-keyshortcuts={ariaShortcuts(commandKeys.createProject)}
+          onClick={onCreate}
+        >
+          新建项目
+          <Kbd aria-hidden="true">
+            {shortcutLabel(commandKeys.createProject[0], isMac).replace(
+              '⌘+',
+              '⌘',
+            )}
+          </Kbd>
+        </Button>
         <Button
           aria-keyshortcuts={ariaShortcuts(commandKeys.openProject)}
           variant="outline"

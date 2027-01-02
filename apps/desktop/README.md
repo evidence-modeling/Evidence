@@ -297,15 +297,13 @@ The inbox also lists disputes. Delivery preflight covers the entire project,
 including decisions without a step. After confirming, return and recheck.
 Prefilling a repair request neither sends it nor changes the model.
 
-Browse **业务模板** and select **用模板新建项目** to choose a name and location, or
-prepare editable text with **填入原文**. Expand the catalog to filter by
-one or more fulfillment patterns. **按所选模式填入原文** works even when no single
-archetype covers the whole combination. **在浏览器中查看案例** opens the reference in the
-system browser. **Cmd/Ctrl+N** opens **新建项目**. **填入示例原文** fills the input without sending or creating a project. **Cmd/Ctrl+F** searches recent projects. **从最近项目中移除** leaves files on disk.
+Pick a quick example or open **更多示例** and choose **填入原文** to fill the input without sending or creating a project. Expand a local match to review its reasons and questions. Use **筛选** to combine fulfillment patterns. **按所选模式填入原文** works even when no example covers the whole combination. **查看案例** opens the reference in the system browser. **用模板新建** preselects the matching model.
+
+Choose **新建项目** (**Cmd/Ctrl+N**) in the header to select a blank model, service blueprint or other template. **Cmd/Ctrl+F** searches recent projects. **从最近项目中移除** leaves files on disk.
 
 The dashboard closes when the workbench opens by default. Reopen it from
 **文件 → 打开首页** (**Cmd/Ctrl+Shift+H**). The **工作台与通用** settings include
-the default project directory and whether to reopen the last project on launch.
+the default project directory, whether to close the dashboard on opening a workspace, and whether to reopen the last project on launch.
 
 Use **验证流程** on the saved story for a full run or **查看依据** on a card to check a prefix. A narrative-only story has no executable steps. Model verification and What-If simulations need neither an AI provider nor an HTTP service. Check the service separately in **链式联调** with **真实后端** or with `evidence test --target "$TEST_URL"`. See [Stories & What-If](../docs/en/how-to/story-and-whatif.md).
 

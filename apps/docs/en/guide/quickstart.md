@@ -15,7 +15,7 @@ covers:
 ## Explore a model on the desktop
 
 1. Install and launch the desktop app. [Installation & Setup](./installation)
-2. Expand **业务模板** (Business Templates), then choose **用模板新建项目** (New Project from Template) on the goods procurement card and save your new project locally. To use an existing project, choose **Open Local Project** (`Cmd/Ctrl+O`) and select the folder containing `.evidence/`.
+2. Choose **更多示例** (More examples), then **用模板新建** (Create from template) beside **商品询价采购** (Procurement). Save your new project locally. To use an existing project, choose **Open Local Project** (`Cmd/Ctrl+O`) and select the folder containing `.evidence/`.
 3. Choose a story in **故事导航** (Story navigation). Select **验证流程** (Verify flow) to see how many steps ran in the model. Select the payment card and open **查看依据** to check who requests and confirms payment and the result through this step. Press `Shift+D` to inspect its API and fields. Choose **这里不对** to correct a mistake or **还有其他情况** to explore alternatives. [Verify and correct a story](../how-to/story-and-whatif)
 4. Press `Cmd/Ctrl+E` to open the Delivery Center and review the model checks and projected OpenAPI operations. [Draft your own model](./first-model)
 

@@ -5,70 +5,52 @@ import {
 } from '@evidence/model-core';
 import type { ProjectTemplateMeta } from '@evidence/desktop-contracts/projects';
 
-const featured = [
-  'goods-procurement',
-  'content-subscription',
-  'insurance-settlement',
-];
-const priority = new Map(featured.map((id, index) => [id, index]));
-const ordered = businessCatalog.archetypes.toSorted(
-  (a, b) =>
-    (priority.get(a.archetypeId) ?? featured.length) -
-    (priority.get(b.archetypeId) ?? featured.length),
-);
-
-export interface StarterCatalog {
-  cards: readonly ((typeof businessCatalog.archetypes)[number] & {
-    featured: boolean;
-    template?: ProjectTemplateMeta;
-    brief: string;
-  })[];
-  suggested?: ProjectTemplateMeta;
-  standalone: readonly ProjectTemplateMeta[];
-  unavailable: readonly string[];
+export interface Scenario {
+  id: string;
+  title: string;
+  description: string;
+  brief: string;
+  patternIds: readonly string[];
+  template?: ProjectTemplateMeta;
 }
 
-export function businessStarters(
-  templates: readonly ProjectTemplateMeta[],
-): StarterCatalog {
+const examples: Scenario[] = businessPresets.map(
+  ({ id, label, content, patternIds }) => ({
+    id,
+    title: label,
+    description: content,
+    brief: content,
+    patternIds,
+  }),
+);
+
+export const quickExamples = examples.slice(0, 3);
+
+export function businessStarters(templates: readonly ProjectTemplateMeta[]) {
   const byArchetype = new Map(
     templates.map((template) => [template.archetypeId, template]),
   );
-  const cards = ordered.map((entry) => ({
-    ...entry,
-    featured: priority.has(entry.archetypeId),
-    template: byArchetype.get(entry.archetypeId),
-    brief:
-      businessPresets.find(
-        ({ archetypeId }) => archetypeId === entry.archetypeId,
-      )?.content ??
-      `${entry.title}。业务主线为${entry.spine}。\n待确认：${entry.assumption}？`,
-  }));
+  const scenarios: Scenario[] = businessCatalog.archetypes.map(
+    ({ archetypeId, title, spine, assumption, patternIds }) => ({
+      id: archetypeId,
+      title,
+      description: spine,
+      brief: `${title}。业务主线为${spine}。\n待确认：${assumption}？`,
+      patternIds,
+      template: byArchetype.get(archetypeId),
+    }),
+  );
+  scenarios.push(...examples);
   return {
-    cards,
-    suggested: cards.find(({ template }) => template)?.template ?? templates[0],
-    standalone: templates.filter(({ archetypeId }) => !archetypeId),
+    scenarios,
+    suggested:
+      scenarios.find(({ template }) => template)?.template ?? templates[0],
     unavailable: starterModelTemplates.flatMap((entry) => {
       if (templates.some(({ id }) => id === entry.id)) return [];
       if ('name' in entry) return entry.name;
       return (
-        cards.find(({ archetypeId }) => archetypeId === entry.archetypeId)
-          ?.title ?? entry.id
+        scenarios.find(({ id }) => id === entry.archetypeId)?.title ?? entry.id
       );
     }),
-  };
-}
-
-export function patternStarters(ids: readonly string[]) {
-  const patterns = businessCatalog.patterns.filter(({ patternId }) =>
-    ids.includes(patternId),
-  );
-  return {
-    brief: patterns
-      .map(({ title, spine }) => `${title}：${spine}。`)
-      .join('\n'),
-    examples: businessPresets.filter(({ patternIds }) =>
-      ids.every((id) => patternIds.includes(id)),
-    ),
   };
 }

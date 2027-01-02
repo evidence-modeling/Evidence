@@ -1,51 +1,38 @@
 import { useDeferredValue, useMemo } from 'react';
-import { Badge } from '@evidence/desktop-ui-kit';
 import { matchBusinessPatterns } from '@evidence/model-core';
 
 export function BusinessMatchPreview({ content }: { content: string }) {
   const brief = useDeferredValue(content);
-  const result = useMemo(
-    () => (brief.trim() ? matchBusinessPatterns(brief) : null),
+  const { matches, patterns, questions } = useMemo(
+    () => matchBusinessPatterns(brief),
     [brief],
   );
-  if (!result) return null;
-  const { matches, patterns, questions } = result;
+  if (!matches.length && !patterns.length && !questions.length) return null;
   const candidates = [...matches, ...patterns];
   const checks = new Set([
     ...matches.map(({ assumption }) => `${assumption}？`),
     ...patterns.flatMap((pattern) => pattern.questions),
     ...questions,
   ]);
-  if (!candidates.length && !checks.size)
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        未匹配到内置模式。
-      </p>
-    );
   return (
     <section
       aria-label="本地匹配建议"
       aria-busy={brief !== content}
-      className="flex flex-col gap-2 rounded-md bg-muted/50 px-3 py-2 text-xs aria-busy:opacity-50"
+      className="text-xs text-secondary-foreground aria-busy:opacity-50"
     >
-      {candidates.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-muted-foreground">本地建议</span>
-          {matches.map(({ archetypeId, title }) => (
-            <Badge key={archetypeId} variant="info">
-              {title}
-            </Badge>
-          ))}
-          {patterns.map(({ patternId, title }) => (
-            <Badge key={patternId} variant="outline">
-              {title}
-            </Badge>
-          ))}
-        </div>
-      )}
       <details>
-        <summary className="cursor-pointer text-primary">
-          {candidates.length > 0 && '匹配依据'}
+        <summary className="cursor-pointer rounded-sm py-1 text-primary focus-visible:outline-2 focus-visible:outline-ring">
+          {candidates.length > 0 && (
+            <>
+              本地建议：
+              {candidates
+                .slice(0, 3)
+                .map(({ title }) => title)
+                .join('、')}
+              {candidates.length > 3 && ` 等 ${candidates.length} 项`} ·
+              匹配依据
+            </>
+          )}
           {candidates.length > 0 && checks.size > 0 && '与'}
           {checks.size > 0 && `待确认问题（${checks.size}）`}
         </summary>

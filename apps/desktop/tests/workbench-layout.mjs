@@ -186,7 +186,9 @@ async function checkSettings(page, workspace, width, height) {
 
 export async function checkDraft(dashboard, context) {
   await dashboard.emulateMedia({ reducedMotion: 'reduce' });
-  await dashboard.getByText('填入示例原文', { exact: true }).click();
+  const example = dashboard.getByRole('button', {
+    name: '填入原文 · 软件采购开通',
+  });
   for (const [width, height] of [
     [900, 600],
     [1024, 680],
@@ -202,10 +204,7 @@ export async function checkDraft(dashboard, context) {
       dashboard.getByRole('button', { name: '添加资料' }),
       'sm',
     );
-    const compact = await checkControl(
-      dashboard.getByRole('button', { name: '软件采购开通' }),
-      'xs',
-    );
+    const compact = await checkControl(example, 'xs');
     await checkControl(
       dashboard.getByRole('button', { name: '打开设置' }),
       'sm',
@@ -219,17 +218,22 @@ export async function checkDraft(dashboard, context) {
     await snapshot(dashboard, `home-${width}`);
     await checkSettings(dashboard, false, width, height);
   }
-  const preference = { name: '打开工作台后关闭首页' };
-  await dashboard.getByRole('button', { ...preference, pressed: true }).click();
-  const keepOpen = dashboard.getByRole('button', {
-    ...preference,
-    pressed: false,
-  });
-  await keepOpen.waitFor();
+  const toggleCloseDashboard = async () => {
+    await dashboard.getByRole('button', { name: '打开设置' }).click();
+    const dialog = dashboard.getByRole('dialog', { name: '设置' });
+    await dialog.getByRole('tab', { name: '工作台与通用' }).click();
+    await dialog.getByText('打开工作台后关闭首页', { exact: true }).click();
+    await dialog.getByRole('button', { name: '保存本机偏好' }).click();
+    await dialog.getByText('本机偏好已保存。').waitFor();
+    await dashboard.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+  };
+  await toggleCloseDashboard();
   const open = dashboard.getByRole('button', { name: '带入工作台' });
   await open.waitFor();
   assert(await open.isDisabled());
-  await dashboard.getByRole('button', { name: '软件采购开通' }).click();
+  await example.click();
+  await dashboard.getByRole('region', { name: '本地匹配建议' }).waitFor();
   await checkControl(open, 'md');
   const original = await dashboard
     .getByRole('textbox', { name: '业务原文' })
@@ -250,10 +254,7 @@ export async function checkDraft(dashboard, context) {
   );
   await snapshot(draft, 'unsent-draft');
   await draft.close();
-  await keepOpen.click();
-  await dashboard
-    .getByRole('button', { ...preference, pressed: true })
-    .waitFor();
+  await toggleCloseDashboard();
 }
 
 async function lensGeometry(review) {

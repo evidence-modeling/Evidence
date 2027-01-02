@@ -3,40 +3,86 @@ import { ArrowUpRight, ChevronDown, ChevronUp, ListFilter } from 'lucide-react';
 import { hasProjectExample } from '@evidence/desktop-contracts/ipc';
 import type { ProjectTemplateId } from '@evidence/desktop-contracts/projects';
 import { businessCatalog } from '@evidence/model-core';
-import {
-  ariaShortcuts,
-  Button,
-  commandKeys,
-  Kbd,
-  shortcutLabel,
-  ToggleGroup,
-  ToggleGroupItem,
-} from '@evidence/desktop-ui-kit';
-import { type StarterCatalog, patternStarters } from './starterCatalog';
+import { Button, ToggleGroup, ToggleGroupItem } from '@evidence/desktop-ui-kit';
+import { quickExamples, type Scenario } from './starterCatalog';
 
-export function BusinessStarters({
-  catalog,
-  disabled,
-  shortcut,
-  onSelect,
-  onDraft,
-}: {
-  catalog: StarterCatalog;
+type StarterProps = {
+  scenarios: readonly Scenario[];
   disabled: boolean;
-  shortcut: string;
   onSelect: (id: ProjectTemplateId) => void;
   onDraft: (brief: string) => void;
-}) {
+};
+
+export function BusinessStarters(props: StarterProps) {
   const [expanded, setExpanded] = useState(false);
+  return (
+    <section aria-label="业务示例" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {expanded ? (
+          <h2 className="text-sm font-semibold">业务示例</h2>
+        ) : (
+          <>
+            <span className="text-xs text-secondary-foreground">试试示例</span>
+            {quickExamples.map(({ id, title, brief }) => (
+              <Button
+                key={id}
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={props.disabled}
+                aria-label={`填入原文 · ${title}`}
+                onClick={() => props.onDraft(brief)}
+              >
+                {title}
+              </Button>
+            ))}
+          </>
+        )}
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="text-primary"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? (
+            <>
+              收起示例 <ChevronUp aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              更多示例 <ChevronDown aria-hidden="true" />
+            </>
+          )}
+        </Button>
+      </div>
+      {expanded && <ScenarioList {...props} />}
+    </section>
+  );
+}
+
+function ScenarioList({
+  scenarios,
+  disabled,
+  onSelect,
+  onDraft,
+}: StarterProps) {
   const [filters, setFilters] = useState<string[]>([]);
   const [error, setError] = useState<string>();
-  const { cards, suggested, standalone } = catalog;
-  const selected = filters.length ? patternStarters(filters) : undefined;
-  const visible = cards.filter((card) =>
-    selected
-      ? filters.every((id) => card.patternIds.includes(id))
-      : expanded || card.featured,
-  );
+  const visible = filters.length
+    ? scenarios.filter(({ patternIds }) =>
+        filters.every((id) => patternIds.includes(id)),
+      )
+    : scenarios;
+
+  const fillPatterns = () => {
+    const brief = businessCatalog.patterns
+      .filter(({ patternId }) => filters.includes(patternId))
+      .map(({ title, spine }) => `${title}：${spine}。`)
+      .join('\n');
+    onDraft(brief);
+  };
 
   const openExample = async (id: string) => {
     setError(undefined);
@@ -48,185 +94,108 @@ export function BusinessStarters({
   };
 
   return (
-    <section
-      className="flex flex-col gap-3"
-      aria-labelledby="business-starters-title"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        {standalone.map(({ id, name }) => (
-          <Button
-            type="button"
-            key={id}
-            size="xs"
-            variant="outline"
-            disabled={disabled}
-            onClick={() => onSelect(id)}
-          >
-            新建项目 · {name}
-          </Button>
-        ))}
-        {suggested && (
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-4 py-2">
+      <details>
+        <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-sm py-1 text-xs text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <ListFilter className="size-3.5" aria-hidden="true" />
+          筛选{filters.length > 0 && `（${filters.length}）`}
+        </summary>
+        <p className="my-2 text-xs text-muted-foreground">履约模式（可多选）</p>
+        <ToggleGroup
+          type="multiple"
+          aria-label="履约模式"
+          value={filters}
+          onValueChange={setFilters}
+          className="w-full flex-wrap justify-start p-0"
+        >
+          {businessCatalog.patterns.map(({ patternId, title }) => (
+            <ToggleGroupItem key={patternId} value={patternId}>
+              {title}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </details>
+      {filters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="mr-auto text-xs text-muted-foreground">
+            {visible.length
+              ? `${visible.length} 个相关示例`
+              : '没有同时包含这些模式的示例。'}
+          </p>
           <Button
             type="button"
             size="xs"
             variant="ghost"
-            disabled={disabled}
-            onClick={() => onSelect(suggested.id)}
-            aria-keyshortcuts={ariaShortcuts(commandKeys.createProject)}
+            onClick={() => setFilters([])}
           >
-            新建项目{' '}
-            <Kbd aria-hidden="true">
-              {shortcutLabel(
-                commandKeys.createProject[0],
-                shortcut === '⌘',
-              ).replace('⌘+', '⌘')}
-            </Kbd>
+            清除筛选
           </Button>
-        )}
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          className="ml-auto"
-          aria-expanded={expanded}
-          aria-controls="business-catalog"
-          onClick={() => {
-            setExpanded(!expanded);
-            setFilters([]);
-          }}
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={disabled}
+            onClick={fillPatterns}
+          >
+            按所选模式填入原文
+          </Button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      {visible.map(({ id, title, description, template, brief }) => (
+        <article
+          key={id}
+          aria-label={title}
+          className="grid grid-cols-[minmax(0,1fr)_5rem_6rem_6rem] items-center gap-2 border-t border-border py-2"
         >
-          {expanded ? (
-            <>
-              收起目录 <ChevronUp aria-hidden="true" />
-            </>
-          ) : (
-            <>
-              全部 {cards.length} 个范式 <ChevronDown aria-hidden="true" />
-            </>
-          )}
-        </Button>
-      </div>
-      <div id="business-catalog" className="flex flex-col gap-3">
-        {expanded && (
-          <div className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <ListFilter className="size-3.5" aria-hidden="true" />
-              履约模式（可多选）
-              {selected && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setFilters([])}
-                >
-                  清除筛选
-                </Button>
-              )}
-            </div>
-            <ToggleGroup
-              type="multiple"
-              aria-label="履约模式"
-              value={filters}
-              onValueChange={setFilters}
-              className="w-full flex-wrap justify-start p-0"
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-medium">{title}</h3>
+            <p className="mt-1 truncate text-xs text-muted-foreground">
+              {description}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-primary"
+            disabled={disabled}
+            aria-label={`填入原文 · ${title}`}
+            onClick={() => onDraft(brief)}
+          >
+            填入原文
+          </Button>
+          {template && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onSelect(template.id)}
+              aria-label={`用模板新建 · ${template.name} · ${template.entityCount} 业务对象 · ${template.ruleCount} 规则`}
             >
-              {businessCatalog.patterns.map(({ patternId, title }) => (
-                <ToggleGroupItem key={patternId} value={patternId}>
-                  {title}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            {selected && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="xs"
-                  disabled={disabled}
-                  onClick={() => onDraft(selected.brief)}
-                >
-                  按所选模式填入原文
-                </Button>
-                {selected.examples.map(({ id, label, content }) => (
-                  <Button
-                    key={id}
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() => onDraft(content)}
-                  >
-                    填入示例原文 · {label}
-                  </Button>
-                ))}
-                <p role="status" className="text-xs text-muted-foreground">
-                  {visible.length
-                    ? `${visible.length} 个相关范式`
-                    : '没有同时包含这些模式的范式。'}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        )}
-        {visible.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
-            {visible.map(({ archetypeId, title, spine, template, brief }) => (
-              <article
-                key={archetypeId}
-                aria-label={title}
-                className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <h3 className="text-sm font-semibold">{title}</h3>
-                  {hasProjectExample(archetypeId) && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      aria-label={`在浏览器中查看案例 · ${title}`}
-                      disabled={disabled}
-                      onClick={() => void openExample(archetypeId)}
-                    >
-                      在浏览器中查看案例 <ArrowUpRight aria-hidden="true" />
-                    </Button>
-                  )}
-                </div>
-                <p className="flex-1 text-xs leading-relaxed text-secondary-foreground">
-                  {spine}
-                </p>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {template && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="default"
-                      disabled={disabled}
-                      onClick={() => onSelect(template.id)}
-                      aria-label={`用模板新建项目 · ${template.name} · ${template.entityCount} 业务对象 · ${template.ruleCount} 规则`}
-                    >
-                      用模板新建项目
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled}
-                    aria-label={`填入原文 · ${title}`}
-                    onClick={() => onDraft(brief)}
-                  >
-                    填入原文
-                  </Button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
+              用模板新建
+            </Button>
+          )}
+          {hasProjectExample(id) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="col-start-4 text-muted-foreground"
+              aria-label={`查看案例 · ${title}（在浏览器中打开）`}
+              disabled={disabled}
+              onClick={() => void openExample(id)}
+            >
+              查看案例 <ArrowUpRight aria-hidden="true" />
+            </Button>
+          )}
+        </article>
+      ))}
+    </div>
   );
 }

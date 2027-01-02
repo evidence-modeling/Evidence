@@ -11,10 +11,7 @@ import type {
   ProjectTemplateId,
   ProjectTemplateMeta,
 } from '@evidence/desktop-contracts/projects';
-import type {
-  AppPreferences,
-  AppPreferencesSnapshot,
-} from '@evidence/desktop-contracts/settings';
+import type { AppPreferencesSnapshot } from '@evidence/desktop-contracts/settings';
 import {
   activeCommandLayer,
   Button,
@@ -60,7 +57,6 @@ export function DashboardScreen() {
   const [templatesError, setTemplatesError] = useState<string>();
   const [error, setError] = useState<string>();
   const [local, setLocal] = useState<AppPreferencesSnapshot>();
-  const [savingPreferences, setSavingPreferences] = useState(false);
   const [createRequest, setCreateRequest] = useState<{
     template: ProjectTemplateId;
     open: boolean;
@@ -219,28 +215,12 @@ export function DashboardScreen() {
       setError(messageOf(cause, '无法在文件管理器中显示项目。'));
     }
   };
-  const updatePreferences = async (patch: Partial<AppPreferences>) => {
-    if (savingPreferences) return;
-    setSavingPreferences(true);
-    setError(undefined);
-    try {
-      const result =
-        await window.evidenceAPI.settings.updateAppPreferences(patch);
-      if (!result.success) throw new Error(result.error);
-      setLocal(result.data);
-    } catch (cause) {
-      setError(messageOf(cause, '无法保存本机偏好。'));
-    } finally {
-      setSavingPreferences(false);
-    }
-  };
-
+  const createProject = suggested
+    ? () => setCreateTemplate(suggested.id)
+    : undefined;
   const dashboardCommands = [
     ['dashboard.open', openProject],
-    [
-      'dashboard.create',
-      suggested ? () => setCreateTemplate(suggested.id) : undefined,
-    ],
+    ['dashboard.create', createProject],
     ['dashboard.composer', () => composer.current?.focus()],
     [
       'dashboard.recent-search',
@@ -301,6 +281,7 @@ export function DashboardScreen() {
         <DashboardNavbar
           isMac={isMac}
           openDisabled={busy}
+          onCreate={createProject}
           onOpen={() => void openProject()}
         />
         <main className="min-h-0 flex-1 overflow-y-auto">
@@ -323,48 +304,31 @@ export function DashboardScreen() {
               onCreated={rememberProject}
               onBusyChange={setComposerBusy}
             />
-            <details>
-              <summary
-                id="business-starters-title"
-                className="cursor-pointer rounded-sm text-sm font-medium text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            <BusinessStarters
+              scenarios={catalog.scenarios}
+              disabled={busy}
+              onSelect={setCreateTemplate}
+              onDraft={(brief) => composer.current?.suggest(brief)}
+            />
+            {templates && catalog.unavailable.length > 0 && (
+              <p role="status" className="text-xs wrap-anywhere text-warning">
+                以下模板未通过校验，暂不能新建项目：
+                {catalog.unavailable.join('、')}。
+              </p>
+            )}
+            {templatesError && (
+              <p
+                role="alert"
+                className="text-xs wrap-anywhere text-destructive"
               >
-                业务模板
-              </summary>
-              <div className="pt-2">
-                {templates && catalog.unavailable.length > 0 && (
-                  <p
-                    role="status"
-                    className="mb-2 text-xs wrap-anywhere text-warning"
-                  >
-                    以下模板未通过校验，暂不能新建项目：
-                    {catalog.unavailable.join('、')}。
-                  </p>
-                )}
-                <BusinessStarters
-                  catalog={catalog}
-                  disabled={busy}
-                  shortcut={shortcut}
-                  onSelect={setCreateTemplate}
-                  onDraft={(brief) => composer.current?.suggest(brief)}
-                />
-                {templatesError && (
-                  <p
-                    role="alert"
-                    className="mt-2 text-xs wrap-anywhere text-destructive"
-                  >
-                    {templatesError}
-                  </p>
-                )}
-                {!templates && !templatesError && (
-                  <p
-                    role="status"
-                    className="mt-2 text-xs text-muted-foreground"
-                  >
-                    正在读取业务模板…
-                  </p>
-                )}
-              </div>
-            </details>
+                {templatesError}
+              </p>
+            )}
+            {!templates && !templatesError && (
+              <p role="status" className="text-xs text-muted-foreground">
+                正在读取业务模板
+              </p>
+            )}
             {(recentsError || recentsLoading) && (
               <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
                 {recentsLoading ? (
@@ -413,11 +377,7 @@ export function DashboardScreen() {
             )}
           </div>
         </main>
-        <DashboardFooter
-          preferences={local?.preferences}
-          disabled={savingPreferences || busy}
-          onChange={(patch) => void updatePreferences(patch)}
-        />
+        <DashboardFooter />
       </div>
       <DashboardDropOverlay
         disabled={busy || Boolean(modalOpen)}

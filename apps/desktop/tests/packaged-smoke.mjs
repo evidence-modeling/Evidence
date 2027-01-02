@@ -612,15 +612,20 @@ async function run() {
     ai.availableModels.length > 0,
     ai.error || 'Bundled Pi model catalog is empty',
   );
-  const templates = dashboard.getByRole('region', { name: '业务模板' });
-  await dashboard.getByText('业务模板', { exact: true }).click();
-  await templates.getByRole('button', { name: /服务蓝图起点/ }).waitFor();
-  await templates.getByRole('button', { name: /全部 .* 个范式/ }).click();
-  await templates
+  const examples = dashboard.getByRole('region', { name: '业务示例' });
+  await examples.getByRole('button', { name: '更多示例' }).click();
+  await examples
     .getByRole('article', { name: '检测委托' })
-    .getByRole('button', { name: /用模板新建项目/ })
+    .getByRole('button', { name: /用模板新建/ })
     .waitFor();
-  await templates.getByRole('button', { name: '收起目录' }).click();
+  await examples.getByRole('button', { name: '收起示例' }).click();
+  await dashboard.getByRole('button', { name: '新建项目' }).click();
+  const create = dashboard.getByRole('dialog', { name: '新建项目' });
+  await create.getByRole('combobox', { name: '业务模板' }).click();
+  await dashboard.getByRole('option', { name: /服务蓝图起点/ }).waitFor();
+  await dashboard.keyboard.press('Escape');
+  await create.getByRole('button', { name: '取消' }).click();
+  await create.waitFor({ state: 'detached' });
   if (installedDir) {
     checkpoint(
       `installed ${pkg.version} dashboard and templates loaded from ${exe}`,

@@ -102,7 +102,7 @@ pnpm install
 pnpm desktop
 ```
 
-1. From the home screen, expand **业务模板** (Business Templates) and create a project from the **Procurement** template or use **Open Local Project** (`Cmd/Ctrl+O`) to open a folder containing `.evidence/`.
+1. From the home screen, select **更多示例** (More examples), then **用模板新建** (Create from template) beside **商品询价采购** (Procurement). To open an existing project, use **Open Local Project** (`Cmd/Ctrl+O`) and select a folder containing `.evidence/`.
 2. Choose a story in **故事导航** (Story navigation). Select **验证流程** (Verify flow) to see executed steps and gaps. This simulates the model without calling your service.
 3. Select **查看依据** (Show evidence) on an operation card to check inputs, calculations and receipts through that step. To correct a mistake, select **这里不对** (Report an error), preview the impact and confirm before saving. Open the Delivery Center to review the projected contract and acceptance plan.
 4. Paste your business text on the home screen. **整理成业务故事** sends it to your configured AI; **带入工作台** opens it in the workbench without sending it. After the first save, read the story scene by scene. Review pending decisions in context, choose an alternative or describe what actually happens. You can restore a checkpoint before saving the draft to a local project.

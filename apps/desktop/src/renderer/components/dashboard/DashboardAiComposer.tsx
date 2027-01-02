@@ -14,15 +14,16 @@ import {
   Button,
   Card,
   commandKeys,
-  Kbd,
-  shortcutLabel,
   Textarea,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from '@evidence/desktop-ui-kit';
 import type {
   EvidenceProjectSummary,
   IntakeAction,
 } from '@evidence/desktop-contracts/projects';
-import { businessPresets } from '@evidence/model-core';
 import { BusinessMatchPreview } from './BusinessMatchPreview';
 import { ingestionFileAccept, readIngestionFile } from './readIngestionFile';
 import { DEFAULT_PROJECT_NAME } from './projectLocation';
@@ -57,7 +58,7 @@ function useDraftAction() {
   if (ai.aiConfigured) return { kind: 'send' } as const;
   return {
     kind: 'configure',
-    label: ai.status.notice ? '模型不可用' : '未配置 AI',
+    unavailable: Boolean(ai.status.notice),
     open: ai.openSettings,
   } as const;
 }
@@ -81,7 +82,6 @@ export function DashboardAiComposer({
   const [example, setExample] = useState(false);
   const [busy, setBusy] = useState<'reading' | 'creating'>();
   const [error, setError] = useState<string>();
-  const [examplesOpen, setExamplesOpen] = useState(false);
   const action = useDraftAction();
   const pending = useRef(false);
   const source = useRef<HTMLTextAreaElement>(null);
@@ -190,37 +190,13 @@ export function DashboardAiComposer({
             void submit(willSend ? 'draft' : 'bring');
           }}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <label
-              id={`${sourceId}-label`}
-              htmlFor={sourceId}
-              className="text-sm font-semibold"
-            >
-              业务原文
-            </label>
-            <Kbd aria-hidden="true">
-              {shortcutLabel(
-                commandKeys.focusDashboardComposer[0],
-                shortcut === '⌘',
-              ).replace('⌘+', '⌘')}
-            </Kbd>
-            {action.kind === 'configure' && (
-              <>
-                <Badge id={sourceHintId} variant="warning">
-                  {action.label}
-                </Badge>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={blocked}
-                  onClick={action.open}
-                >
-                  配置 AI
-                </Button>
-              </>
-            )}
-          </div>
+          <label
+            id={`${sourceId}-label`}
+            htmlFor={sourceId}
+            className="sr-only"
+          >
+            业务原文
+          </label>
           <Textarea
             ref={source}
             id={sourceId}
@@ -318,29 +294,50 @@ export function DashboardAiComposer({
                 if (files.length) void loadFiles(files);
               }}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={blocked}
-              aria-describedby={`${sourceId}-file`}
-              onClick={() => picker.current?.click()}
-            >
-              <Paperclip aria-hidden="true" data-icon="inline-start" />
-              添加资料
-            </Button>
-            <span
-              id={`${sourceId}-file`}
-              className="text-xs text-muted-foreground"
-            >
-              每次一个文件，≤ 20 MB
-            </span>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={blocked}
+                    onClick={() => picker.current?.click()}
+                  >
+                    <Paperclip aria-hidden="true" data-icon="inline-start" />
+                    添加资料
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>每次一个文件，≤ 20 MB</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <LocalSourceStatus
               root={null}
               text={content}
               restore={updateSource}
             />
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              {action.kind === 'configure' && (
+                <>
+                  <span
+                    id={sourceHintId}
+                    className={
+                      action.unavailable ? 'text-xs text-warning' : 'sr-only'
+                    }
+                  >
+                    {action.unavailable ? '模型不可用' : '未配置 AI'}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={blocked}
+                    onClick={action.open}
+                  >
+                    配置 AI
+                  </Button>
+                </>
+              )}
               {willSend && (
                 <Button
                   type="button"
@@ -412,30 +409,7 @@ export function DashboardAiComposer({
           )}
         </form>
       </Card>
-      <details onToggle={(event) => setExamplesOpen(event.currentTarget.open)}>
-        <summary className="cursor-pointer rounded-sm text-sm font-medium text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
-          填入示例原文
-        </summary>
-        <div className="flex flex-col gap-2 pt-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {businessPresets.map((preset) => (
-              <Button
-                key={preset.id}
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={blocked}
-                onClick={() => suggest(preset.content)}
-              >
-                {preset.label}
-              </Button>
-            ))}
-          </div>
-          {examplesOpen && !lengthError && (
-            <BusinessMatchPreview content={content} />
-          )}
-        </div>
-      </details>
+      {hasSource && !lengthError && <BusinessMatchPreview content={content} />}
     </>
   );
 }
