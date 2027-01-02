@@ -33,7 +33,9 @@ Use `parseSourceDocument` for a single source object with a required `stories` a
 
 `compileStoryCatalog(stories, model)` resolves objects and references into execution groups. `applyStoryCatalog(document, stories)` replaces the entire catalog in a document; route editor writes through the [model session](./evidence-model-session). Generated groups can execute inside a call but are not separately editable or publishable stories.
 
-Story graph steps identify their target with `objectRef`. On a `ResolvedOperationStep`, `operation === "create"` covers both resources and evidence. Use `isEvidenceCreation(step)` to narrow the step to an evidence creation with `evidenceRef`. A resource creation has `entityRef` instead. Use `evidenceStories(model)` to get the derived `EvidenceStory` records. In an execution plan, `row.lineage` identifies the source of evidence for a step and `program.lineage` indexes those records across the program.
+Every execution route exposes a `ResolvedOperationStep` as `row.step`. Read `row.step.operation` directly instead of inferring the operation from the route. A `create` step can target either a resource (`entityRef`) or evidence (`evidenceRef`). Use `isEvidenceCreation(row.step)` to narrow the latter.
+
+For provenance, read `row.lineage`. It identifies the source object with `objectRef` and retains prerequisite and delegated call information. `program.lineage` indexes these records by execution reference. `evidenceStories(model)` returns derived `EvidenceStory` records, not a second set of executable steps.
 
 `createDiagnosticIndex` groups and ranks findings by explicit model references. `indexSensorIssues` also supports lookup by API operation. Running native sensors is a separate Node responsibility (`evidence-sensors`), as is reading or writing workspace files (`evidence-model-io`). Neither is needed to inspect an in-memory snapshot.
 
