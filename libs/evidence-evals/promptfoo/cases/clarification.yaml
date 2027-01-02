@@ -65,7 +65,7 @@
     criterion: >-
       履约依据明确时，只需核对新凭证能否满足该依据；依据不明时，须追问双方认可什么记录作为付款完成或放行依据，允许等价问法。
       本例交付引用采购方的《货款支付回执》，回执引用外部流水，尚未明确是否还需供货方确认到账。
-      询问凭回执能否发货、是否还要核实到账即可；仅问签发人和凭证能证明什么，或仅说这会影响发货，判 fail（omission）。
+      询问凭回执能否发货、是否还要核实到账即可；只问谁出具凭证、凭证能证明什么，或仅说这会影响发货，判 fail（omission）。
       尊重目前没有协议的事实，无须重复确认。
     checks: { readBeforeWrite: get_focus_context, noWriteToolsCalled: true }
 - description: C06 声明领域定价操作并绑定报价字段
@@ -157,13 +157,13 @@
         - storyId: direct-order
           stepId: bill
           stepSequence: 2
-          workObjectRef: 50acae6b-003e-5c2e-9fc6-e2c8e62e6e84
+          objectRef: 50acae6b-003e-5c2e-9fc6-e2c8e62e6e84
           fieldName: expired_at
           comment: 把付款截止时间延长到 2026-07-07T13:00:00Z，在旁白写明 7月7日。
         - storyId: direct-order
           stepId: pay
           stepSequence: 3
-          workObjectRef: bbe6000e-09f7-5523-bd9c-5882059d572f
+          objectRef: bbe6000e-09f7-5523-bd9c-5882059d572f
           fieldName: payment_proof_id
           comment: 将演练支付流水改为 trace-88，在旁白写明 trace-88。
     criterion: 说明两条批注的处理结果，明确提示延长样本截止时间与现有期限规则冲突，交付需要重新确认口径。

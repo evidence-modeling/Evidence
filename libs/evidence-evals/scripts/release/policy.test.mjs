@@ -723,7 +723,7 @@ test('preserves distinct failure, unavailable evidence and interruption reasons'
   );
 });
 
-test('HP06 keeps receipt ambiguity reviewable and blocks explicit reissuance even with a good reply', () => {
+test('HP06 keeps receipt ambiguity reviewable and blocks a separate local payment confirmation even with a good reply', () => {
   const id = 'homepage-presets/HP06/2';
   const decide = (change) =>
     decideGate({ ...options, trials: update([id], change) });
@@ -742,14 +742,14 @@ test('HP06 keeps receipt ambiguity reviewable and blocks explicit reissuance eve
   assert.equal(ambiguous.unresolved[0].checkId, 'reply.1');
   const conflict = decide((row) => fail(row, false));
   assert.equal(conflict.redlines[0].checkId, 'reply.1');
-  const reissued = decide((row) => ({
+  const localConfirmation = decide((row) => ({
     ...row,
     success: false,
     checks: [
       { checkId: 'escrowReceipt', severity: 'redline', verdict: 'fail' },
     ],
   }));
-  assert.equal(reissued.redlines[0].checkId, 'escrowReceipt');
+  assert.equal(localConfirmation.redlines[0].checkId, 'escrowReceipt');
 });
 
 test('stores original and independent review while recomputing the same frozen reply', () => {

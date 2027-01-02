@@ -91,7 +91,7 @@
           description: 双方已确认的订单起订数量
           contextRef: *context
           kind: precondition
-          trigger: { event: before_emit, subjectRef: *order }
+          trigger: { event: before_write, subjectRef: *order }
           resultType: bool
           bindings: { self: { ref: *order } }
           expression: self.quantity >= 12

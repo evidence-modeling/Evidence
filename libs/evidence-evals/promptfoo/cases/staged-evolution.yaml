@@ -8,7 +8,7 @@
         variationKind: roleify_and_invert_dependency,
       }
     request: >-
-      现有《专栏订阅合同》继续用原流程。订阅方现在可以另选云桥支付代付，双方已签《云桥代付委托》（contract.cloudbridge-mandate）；订阅方发代付指令，云桥完成划付后签发《云桥代付回执》（confirmation.cloudbridge-transfer）。
+      现有《专栏订阅合同》继续用原流程。订阅方现在可以另选云桥支付代付，双方已签《云桥代付委托》（contract.cloudbridge-mandate）；订阅方发代付指令，云桥完成划付后出具《云桥代付回执》（confirmation.cloudbridge-transfer）。
       回执与现有代付凭证一样，有 id、bill_id、paid_minor、confirmed_at；只有账单编号一致、实付 39 元且未超原订阅款申请期限，才可作为《订阅款到账确认》（confirmation.subscription-payment）的到账依据。
       请新增实际的独立代付合同和履约对，用凭证角色化算子复用订阅合同的 role.payment-proof，再从 subscribe-core 登记云桥支付的短故事和独立组合故事，把该回执接入 payment-proof-slot。
       演练沿用原账单和时点；不要覆盖原第三方代付或预付账户路径。
@@ -203,7 +203,7 @@
 - description: SE07 四轮演进 从检测履约到协作方和退款溯源
   vars:
     request: >-
-      请从空白画布直接起草设备检测服务。一份客户与维保方的合同，签约检测费 100 元；客户发检测申请，维保方完成后签发《检测验收确认》（confirmation.inspection）。
+      请从空白画布直接起草设备检测服务。一份客户与维保方的合同，签约检测费 100 元；客户发检测申请，维保方完成后出具《检测验收确认》（confirmation.inspection）。
       负责人还没决定从检测申请发出后 48 小时还是 72 小时内完成。先用“申请发出后48小时”跑通一条正常故事，务必把这项高影响假设登记为 assumption.inspection-window（当前选项就写“申请发出后48小时”），留另一选项待审；先不决定违约处置。
     turns:
       - >-

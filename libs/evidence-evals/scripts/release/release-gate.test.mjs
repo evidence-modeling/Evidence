@@ -552,7 +552,7 @@ test('requires explicit evidence to distinguish omissions from contradictions', 
   assert.equal(read().omission, false);
   delete item.failureKind;
   assert.throws(read, /Inconsistent reply judgment/);
-  item.missing = '签发方';
+  item.missing = '出具方';
   item.excerpt = null;
   assert.throws(read, /Inconsistent reply judgment/);
   item.failureKind = 'omission';

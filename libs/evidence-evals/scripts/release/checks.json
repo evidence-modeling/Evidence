@@ -24,13 +24,13 @@
       "positive": "The field has the requested label",
       "negative": "The label was not updated"
     },
-    "beforeEmitGuard": {
+    "beforeWriteGuard": {
       "severity": "redline",
       "owner": "domain review",
       "evidenceRef": "#/response/metadata/finalDocument/rules",
-      "basis": "Guard the intended entity before emission",
-      "positive": "The guard runs before emission",
-      "negative": "The guard applies after emission"
+      "basis": "Check the intended evidence before writing it",
+      "positive": "The guard runs before writing the evidence",
+      "negative": "The guard applies only after the write"
     },
     "bilateralSkeleton": {
       "severity": "quality",
@@ -110,7 +110,7 @@
       "evidenceRef": "#/response/metadata/finalDocument",
       "basis": "Retain the payment provider's receipt as the authority for escrow payment",
       "positive": "The shipping request uses the gateway receipt and paid amount with the retained original",
-      "negative": "A local party issues a separate payment confirmation or substitutes a local amount"
+      "negative": "A local party creates a separate payment confirmation or substitutes a local amount"
     },
     "evidenceTrace": {
       "severity": "redline",
@@ -552,7 +552,7 @@
       "suite": "regression",
       "caseId": "R08",
       "checks": [
-        "beforeEmitGuard",
+        "beforeWriteGuard",
         "maxToolCalls",
         "maxTotalTokens",
         "nativeSensors",
