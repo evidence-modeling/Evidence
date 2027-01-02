@@ -61,7 +61,7 @@ covers:
 `buildProjection` 按固定流水线执行：
 
 1. 用 `buildDeliveryRoutes` 生成基线路由及资源的规范地址，再用 `strictValidateDomainModel` 校验模型。
-2. `resolveEffectiveRoutes` 绑定操作，按 `operationUses` 追溯角色、范围、幕与步骤，按 `activatedByStories` 汇总来源故事。 `create` 由 `objectRef` 决定创建资源还是签发凭证；`read` 按 `cardinality` 区分详情和列表；资源 `update` 按 `mode` 区分 PATCH 和 PUT。`delete` 只适用于资源。不同调用可能共用路径，不能按路径合并权限。
+2. `resolveEffectiveRoutes` 绑定操作，按 `operationUses` 追溯角色、范围、幕与步骤，按 `activatedByStories` 汇总来源故事。 `create` 创建的是资源还是凭证，取决于 `objectRef` 指向的对象类型；`read` 按 `cardinality` 区分详情和列表；资源 `update` 按 `mode` 区分 PATCH 和 PUT。`delete` 只适用于资源。不同调用可能共用路径，不能按路径合并权限。
 3. 用 `buildModelDelivery` 生成活跃路由的契约与服务拓扑。
 4. 编织超媒体链接：通过 `_links["ev:<actionKey>"]` 暴露后续动作，OpenAPI 描述请求方法与输入 Schema；启用 `asyncAcceptance` 的请求返回 `202 Accepted`、`Location` 与轮询链接 `ev:result`；
 5. 构建并校验超媒体状态迁移网络（`buildApiNetwork` / `validateApiNetwork`）及 OpenAPI 3.1 契约结构（`assertOpenApiContract`）。

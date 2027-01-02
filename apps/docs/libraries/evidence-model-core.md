@@ -33,6 +33,8 @@ covers:
 
 `compileStoryCatalog(stories, model)` 按模型解析对象和引用，生成执行分组。`applyStoryCatalog(document, stories)` 会替换文档中的整组故事；编辑器的写操作请交给[模型会话](./evidence-model-session)。生成的步骤组可以参与执行，但不能当作另一条故事编辑或发布。
 
+故事图中的步骤用 `objectRef` 指向操作对象。对解析后的 `ResolvedOperationStep`，`operation === "create"` 既可能创建资源，也可能创建凭证。用 `isEvidenceCreation(step)` 识别带 `evidenceRef` 的凭证创建步骤；资源创建步骤带 `entityRef`。用 `evidenceStories(model)` 获取派生的 `EvidenceStory`。在执行计划中，`row.lineage` 记录单步的凭证来源，`program.lineage` 汇总这些记录。
+
 `createDiagnosticIndex` 按显式模型引用分组并排序诊断，`indexSensorIssues` 也支持按 API 操作查找。运行原生传感器由 Node 库 `evidence-sensors` 负责，磁盘读写与工作区发现由 `evidence-model-io` 负责。检查内存快照不需要引入这两个包。
 
 ## 静态检查与故事投影

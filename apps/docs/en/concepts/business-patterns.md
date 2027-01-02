@@ -46,7 +46,7 @@ The parties agree to the final terms at signing. Confirm who can sign and what e
 
 Confirm when a commitment can be accepted. Ask which event starts the clock, when acceptance closes, and how to handle expiry. Record quote validity, response deadlines, and post-signing fulfillment deadlines separately when they apply.
 
-- Commodity RFP and Order. The inquiry and the quotation have separate deadlines measured from issuance. The quotation’s 48 hours are a term of this case. [`commodity-rfp` · 1–2](https://github.com/evidence-modeling/example-commodity-rfp/blob/48bd63d77ef59af2b37171bc6e261b297c7f0557/.evidence/stories/story.md#story-order-from-quotation-procurement-negotiation)
+- Commodity RFP and Order. The inquiry and the quotation each have a deadline measured from the time they are sent. The quotation’s 48 hours are a term of this case. [`commodity-rfp` · 1–2](https://github.com/evidence-modeling/example-commodity-rfp/blob/48bd63d77ef59af2b37171bc6e261b297c7f0557/.evidence/stories/story.md#story-order-from-quotation-procurement-negotiation)
 - Home Renovation Bidding. The design brief and the design plan have separate deadlines. These steps establish timing for the design proposal and leave the price unspecified. [`home-renovation` · 1–2](https://github.com/evidence-modeling/example-home-renovation/blob/1228df1161d845fd37ffa6a613bff461f33df078/.evidence/stories/story.md#story-design-bidding)
 - Website Redesign. The quotation deadline follows the agreed validity period. The document records the proposed delivery date separately. [`network` · 2](https://github.com/evidence-modeling/example-network/blob/3d42a8d705ecbbd06e51a2f34396d103d2be3801/.evidence/stories/journeys.md#journey-journey.redesign-step-2)
 
@@ -66,11 +66,11 @@ Submit and confirm a stage result before moving on. Establish which prior confir
 
 Accept a request and deliver the result later. Confirm how the result is tied to the request, who reports completion, and how to handle pending or overdue work.
 
-- Third-Party Testing Commission. After sample handoff, the test request returns HTTP 202. The callback gateway later issues a report tied to that sample. The callback and result link are choices of this case. [`lab-testing-commission` · 3–5](https://github.com/evidence-modeling/example-lab-testing-commission/blob/b081b91f107a7866d5b8b78a39550bfb58aa2dfe/.evidence/stories/story.md#story-standard-test-report)
+- Third-Party Testing Commission. After sample handoff, the test request returns HTTP 202. The callback gateway later submits the report for that sample. The callback and result link are choices of this case. [`lab-testing-commission` · 3–5](https://github.com/evidence-modeling/example-lab-testing-commission/blob/b081b91f107a7866d5b8b78a39550bfb58aa2dfe/.evidence/stories/story.md#story-standard-test-report)
 
 ### Periodic billing {#periodic-billing}
 
-Aggregate usage or other billable records for the agreed period, calculate the charge, and confirm the bill. Confirm the period boundaries, measurement rules, prices, and who issues the bill.
+Aggregate usage or other billable records for the agreed period, calculate the charge, and confirm the bill. Confirm the period boundaries, measurement rules, prices, and who is responsible for billing.
 
 - SaaS Usage Billing. The billing request aggregates two records for the same period, then the bill applies the included quota and overage tiers. The subscription sets that quota and those prices. [`saas-usage-billing` · 2–7](https://github.com/evidence-modeling/example-saas-usage-billing/blob/7980deffa58be3d91ce9dbe10587741452e0d23e/.evidence/stories/story.md#story-within-quota-and-overage-paid)
 
@@ -83,7 +83,7 @@ Use the agreed triggers and the original payment record to determine eligibility
 
 ### Third-party verification {#third-party-verification}
 
-Use material issued by an external party for a defined business decision. Confirm who can issue the evidence, how the parties check it, and which decision relies on it. An internal inspection can use the responsible internal role.
+Use material from an external party for a defined business decision. Confirm who is authorized to provide the evidence, how the parties check it, and which decision relies on it. An internal inspection can use the responsible internal role.
 
 - Insurance Claims. The adjuster records the independent assessment and checks the incident identifier before the claim review. The assessment and the payout decision are confirmed in separate steps. [`insurance-claim` · 6–7](https://github.com/evidence-modeling/example-insurance-claim/blob/88a088ed3f6a5aa518140771ecf50ebdac3865ed/.evidence/stories/story.md#story-approved-claim-payout)
 

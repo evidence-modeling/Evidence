@@ -68,7 +68,7 @@ evidence story verify "$STORY_ID"
 
 The JSON result is an array, even for one story. Each `type: "story"` has
 `scenes[].steps[]` containing `narrative`, `operation` or `reference` entries.
-Operations use `create`, `read`, `update` or `delete`. Creating evidence issues
+Operations use `create`, `read`, `update` or `delete`. Creating evidence returns
 a receipt. For reads, `operation.cardinality` selects `one` or `many`;
 `operation.mode` selects a `partial` or `full` update. A narrative-only draft
 returns `narrative_only`, not a pass. `replay` shows execution results and gaps.

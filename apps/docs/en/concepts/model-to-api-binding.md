@@ -6,7 +6,7 @@ docType: concept
 
 # From Ubiquitous Language and Domain Models to RESTful APIs
 
-A business rule says, “Don't close the quarter until the manager issues a review receipt.” If the model records only a `status` field and the API lets callers change it directly, the model cannot substantiate that rule. Model the review receipt as immutable evidence, declare it as a prerequisite for closing the quarter, then check that the API preserves the boundary. Domain resources have their own read and write rules. Immutable fulfillment evidence does not make every resource create/read-only, and a domain entity does not imply full CRUD exposure.
+A business rule says, “Don't close the quarter until the manager creates a review receipt.” If the model records only a `status` field and the API lets callers change it directly, the model cannot substantiate that rule. Model the review receipt as immutable evidence, declare it as a prerequisite for closing the quarter, then check that the API preserves the boundary. Domain resources have their own read and write rules. Immutable fulfillment evidence does not make every resource create/read-only, and a domain entity does not imply full CRUD exposure.
 
 ## Candidates, Activation, and Required Dependencies
 
@@ -30,11 +30,11 @@ In Xiqiao Classroom, Lin viewing the introduction justifies the public read `GET
 
 Review both what a call is allowed to do and why it exists. Check that each operation has a traceable source and each technical dependency serves its named trigger. Verify that unwarranted writes are absent, and that wrong-instance and unauthorized reads are rejected. If grounds for the same method and path imply incompatible ownership or contract shapes, resolve the conflict rather than silently overwriting one with another.
 
-When a source is removed or revised, review both exposure and permissions. If valid grounds remain, withdraw only the conditions that lost their justification. When the last story activation or required dependency is gone, the operation drops out of the target inventory. Review the contract diff and effect on consumers before retirement; do not delete previously issued evidence. The repository's [story design contract tests](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design) hold Xiqiao Classroom's expected interface inventory and counterexamples for inspection by scene and step. They do not run the production projection.
+When a source is removed or revised, review both exposure and permissions. If valid grounds remain, withdraw only the conditions that lost their justification. When the last story activation or required dependency is gone, the operation drops out of the target inventory. Review the contract diff and effect on consumers before retirement; do not delete existing evidence. The repository's [story design contract tests](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design) hold Xiqiao Classroom's expected interface inventory and counterexamples for inspection by scene and step. They do not run the production projection.
 
 ## Current Publication and Verification
 
-The [delivery pipeline](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts) projects OpenAPI, HAL and an acceptance plan from the [story sources](../reference/workspace-layout). Each route carries `operationUses`: an explicit step (`explicit`) or a required read (`required_dependency`), with the role, scope and source. A story binds domain state and issued evidence across scenes. Missing inputs are readiness gaps, not passing HTTP tests.
+The [delivery pipeline](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts) projects OpenAPI, HAL and an acceptance plan from the [story sources](../reference/workspace-layout). Each route carries `operationUses`: an explicit step (`explicit`) or a required read (`required_dependency`), with the role, scope and source. A story binds domain state and evidence records across scenes. Missing inputs are readiness gaps, not passing HTTP tests.
 
 The [current projection](../architecture/api-projection) explains aggregate-root URIs, HAL links, and field provenance. For example, `POST` requests take caller-owned fields, not server timestamps or derived amounts.
 

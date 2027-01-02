@@ -75,7 +75,7 @@ covers:
 
 EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据文件。预检不会保存或批准；核对差异后，以新操作号发起 `apply`。不要把底层算子名或旧 JSON 载荷塞进 EML。
 
-编写故事先读 `read_guide({"path":"eml/scenes"})`。用 `Story` 开始，`Narrate` 保留叙述，`Call` 引用另一故事。`Create` 根据对象创建资源或签发凭证，`Read` 用 `cardinality: "one"`（默认）或 `"many"`，`Update` 用 `mode: "partial"`（默认）或 `"full"`，`Delete` 删除资源。凭证不能更新或删除。EML 可以省略默认值，[故事 JSON](./dsl-schema) 中的 `operation` 要显式保存这些参数。
+编写故事先读 `read_guide({"path":"eml/scenes"})`。用 `Story` 开始，`Narrate` 保留叙述，`Call` 引用另一故事。`Create` 根据对象类型创建资源或凭证，`Read` 用 `cardinality: "one"`（默认）或 `"many"`，`Update` 用 `mode: "partial"`（默认）或 `"full"`，`Delete` 删除资源。凭证不能更新或删除。EML 可以省略默认值，[故事 JSON](./dsl-schema) 中的 `operation` 要显式保存这些参数。
 
 例如以下 `program` 只记录原话，可以预览或保存，但没有可验证的操作：
 

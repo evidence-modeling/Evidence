@@ -38,7 +38,7 @@ Fulfillment Modeling treats business records as **immutable and non-discardable 
 
 That philosophy shapes the entire workbench:
 
-- In engineering view, inspect the operations that issue or query evidence. Issuing evidence does not automatically expose a query or allow `PATCH /status` to rewrite history.
+- In engineering view, inspect the operations that create or query evidence. Creating evidence does not automatically expose a query or allow `PATCH /status` to rewrite history.
 - Choose **验证流程** to verify the story. On a fulfillment request, select **还有其他情况 → 超时与违约** to inspect affected steps. Recording an agreed remedy requires a separately authorized edit.
 
 ## Why Deterministic Auto-Layout?

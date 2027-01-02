@@ -127,7 +127,7 @@ Import construction helpers, `DomainModelDocumentSyntaxSchema`, `canonicalStepRe
 - **Full Validation**: `DomainModelDocumentSyntaxSchema` (`.strict()` syntax pass), `DomainModelDocumentSchema` (syntax + semantic `superRefine`), `strictValidateDomainModel`, `assertValidDomainModel`, `DomainModelValidationError`.
 - **Targeted Pre-Checks (for editors and mutation operators)**: `entityPlacementIssues`, `isAllowedRoleContext`, `validateAttributeSource`, `isAllowedPlaysRoleEndpoints`, `isAllowedReferenceEndpoints`, `isAllowedSignsEndpoints`, `referenceConstraintIssues`, `signingContextsOf`, `ruleTriggerIssues`.
 
-Use `@evidence/model-core` for the derived `IssuanceProgram`, `QueryProgram`, `ResourceProgram` and `CompositionPlan` types. Import `EntityCreationSchema` and `slugifyIdentifier` from `@evidence/model-core/planning`. Use `isGuardRuleKind` from `@evidence/schema` to identify a guard; only consumers that need HTTP status and error codes should import `ruleRejectionContract` from `@evidence/delivery-contracts`.
+Use `@evidence/model-core` for the derived `EvidenceStory`, `QueryProgram`, `ResourceProgram` and `CompositionPlan` types. Import `EntityCreationSchema` and `slugifyIdentifier` from `@evidence/model-core/planning`. Use `isGuardRuleKind` from `@evidence/schema` to identify a guard; only consumers that need HTTP status and error codes should import `ruleRejectionContract` from `@evidence/delivery-contracts`.
 
 ### 3.2 Pure Read-Only Domain Queries
 

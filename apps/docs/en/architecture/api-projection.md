@@ -61,7 +61,7 @@ Using `fieldFor` from `evidence-fulfillment`, every attribute is classified in s
 Projection follows a fixed order.
 
 1. Generate baseline routes with `buildDeliveryRoutes`, including canonical resource addresses, then validate the model with `strictValidateDomainModel`.
-2. `resolveEffectiveRoutes` binds operations, preserving role, scope, scene and step in `operationUses` and source IDs in `activatedByStories`. For `create`, `objectRef` distinguishes creating a resource from issuing evidence. `read` uses `cardinality` for detail or collection; resource `update` uses `mode` for PATCH or PUT. Only resources allow `delete`. Occurrences can share a path without sharing permissions.
+2. `resolveEffectiveRoutes` binds operations, preserving role, scope, scene and step in `operationUses` and source IDs in `activatedByStories`. For `create`, the type of object referenced by `objectRef` determines whether the result is a resource or an evidence record. `read` uses `cardinality` for detail or collection; resource `update` uses `mode` for PATCH or PUT. Only resources allow `delete`. Occurrences can share a path without sharing permissions.
 3. Build the contract and service topology for the active routes with `buildModelDelivery`.
 4. Weave hypermedia (`_links["ev:<actionKey>"]` exposes actions, while OpenAPI describes the method and input schema; `asyncAcceptance` emits `202 Accepted` + `Location` + `ev:result` polling links);
 5. Validate the hypermedia state network (`buildApiNetwork` / `validateApiNetwork`) and OpenAPI 3.1 compliance (`assertOpenApiContract`).

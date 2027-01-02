@@ -75,7 +75,7 @@ Before writing, read `eml/language` and any relevant entries with `read_guide`. 
 
 EML is a bounded language for one edit, not JavaScript or a model source file. A preview neither saves nor approves. Inspect the diff, then use a new operation ID for `apply`. An EML program cannot wrap a lower-level operator name or a legacy JSON payload.
 
-For stories, start with `read_guide({"path":"eml/scenes"})`. Use `Story` to begin, `Narrate` for prose and `Call` to reuse a story. `Create` creates a resource or issues evidence depending on its object. `Read` takes `cardinality: "one"` (default) or `"many"`. `Update` takes `mode: "partial"` (default) or `"full"`. `Delete` removes a resource. Evidence cannot be updated or deleted. EML allows defaults; [story JSON](./dsl-schema) requires those parameters explicitly in `operation`.
+For stories, start with `read_guide({"path":"eml/scenes"})`. Use `Story` to begin, `Narrate` for prose and `Call` to reuse a story. `Create` creates a resource or evidence record depending on the target type. `Read` takes `cardinality: "one"` (default) or `"many"`. `Update` takes `mode: "partial"` (default) or `"full"`. `Delete` removes a resource. Evidence cannot be updated or deleted. EML allows defaults; [story JSON](./dsl-schema) requires those parameters explicitly in `operation`.
 
 For derivations and guards, see `read_guide({"path":"eml/rules"})`. Use `If(condition, whenTrue, whenFalse)` for confirmed policy branches. The condition must be Boolean, and both branches must have the same type as each other and the result expected by the target field or guard. Quoted text is not an executable formula. After saving, replay the previous and new cases separately. Do not infer rules from independent expected results.
 

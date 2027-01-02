@@ -97,6 +97,12 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 `kind` 支持 `derivation`、`precondition`、`invariant`、`eligibility`、`completion`、`breach`。其中 `derivation` 类型必须提供 `target`（目标实体 UUID 与属性名），并通过 `bindings` 将 CEL 变量绑定到单个（`one`）或集合（`many`）实体。支持的 `resultType` 包括 `bool`、`int`、`uint`、`double`、`decimal`、`string`、`bytes`、`timestamp`、`duration`、`date`、`money`、`enum`、`id`、`list`、`map`、`dynamic`。
 
+`trigger.event` 指定检查时机，`trigger.subjectRef` 指向的实体类型决定检查的是领域资源还是凭证。两者都支持 `before_write`（`precondition`）和 `on_write`（`invariant`）。凭证还支持以下规则：
+
+- `eligibility` 在 `before_write` 检查资格。
+- `completion` 和按实际确认判断的 `breach` 使用 `on_write`。`subjectRef` 指向履约确认，`requestRef` 指向它实际确认的履约请求。
+- 要判断到期仍未确认的违约，用 `breach` 和 `on_deadline`，将 `subjectRef` 指向请求本身，不填 `requestRef`。
+
 只有下表中的三类规则可以声明 `counterexamples`。每条反例填写 `id`、`title`，用 `storyId` 和 `atStepId` 指向已有的正向步骤。`inputs` 可覆盖输入，`expect` 只用于补充业务响应断言。
 
 默认重放目标步骤之前的全部操作。指定 `basedOn` 时，验收只重放到所引步骤中最后执行的一步，再尝试目标操作。履约请求以指定凭证为依据，领域写入使用该时刻的聚合版本。例如，要验证未付定金时无法开工，`basedOn` 可以只引用签约步骤。
@@ -147,7 +153,7 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 - 故事 `id` 用 `DomainIdSchema`，以小写字母开头，用点或短横线分隔小写字母和数字组成的段。用完整 ID 引用，不用文件名或标题。实体引用用模型中实体的小写 UUID，不用业务键。
 - 每个故事至少有一幕，每幕有唯一 `id`、`title` 和非空的 `steps`。幕和步骤 ID 符合 `^[a-z0-9][a-z0-9._-]*$`。步骤 ID 在整条故事内唯一，不能以 `input.` 开头。移动或改写同一步时保留 ID，以免反例和审阅引用失效。
-- 一幕可混排 `narrative`（原话 `text`）、`operation`（对对象执行操作）和 `reference`（引用另一条故事）。叙述不会签发凭证或产生请求。只在复用时引用，例如 `{ "kind": "reference", "id": "outing", "storyRef": "story.choose-event", "bindings": {} }`。引用不能形成环。
+- 一幕可混排 `narrative`（原话 `text`）、`operation`（对对象执行操作）和 `reference`（引用另一条故事）。叙述不会创建凭证或发起请求。只在复用时引用，例如 `{ "kind": "reference", "id": "outing", "storyRef": "story.choose-event", "bindings": {} }`。引用不能形成环。
 - `bindings` 为被引用故事的各项输入绑定实例，如 `input.item` 或先前调用的 `publish#created`（调用步骤 ID 加被调步骤 ID）。只能绑定类型匹配的单实例输出，不能用列表。`overrides` 仅调整这次调用，修改共用步骤请编辑原故事。
 - 故事的可选字段 `composition` 配置演练装配，不另设 ID。`rootStoryRef` 指定起点，`prerequisites` 可按执行顺序列出不重复的前置故事 ID。`prerequisiteBindings` 替换前置，`roleBindings` 指定履约委托。`NEEDS_REBIND` 表示要先修复绑定。
 - `prerequisiteBindings[].targetRef` 选择根故事的前置键（优先 `alias`，否则用 `storyId`），也可用 `storyId#前置键` 选择深层前置。每项至少填写 `providerStoryId`、`stepId` 或 `instanceOverrides` 之一，分别用于切换提供方、调整截止步骤或配置演练。替换保留引用前缀；不能重复绑定同一目标或改写 `forkedFrom`。
@@ -157,11 +163,11 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 ## 6. 操作与领域资源 {#[object Object][n]}}
 
-`kind: "operation"` 的步骤必填 `id`、`actorRef`、`activity`、`objectRef` 和 `operation`。`operation` 是对象，`action` 只有以下四种。由目标类型和参数决定执行语义，不把 `issue`、`list`、`replace` 或 HTTP 方法写成动作。
+`kind: "operation"` 的步骤必填 `id`、`actorRef`、`activity`、`objectRef` 和 `operation`。`operation` 是对象，`action` 只有以下四种。由目标类型和参数决定执行语义，不把 `list`、`replace` 或 HTTP 方法写成动作。
 
 | `operation`                                  | 含义                                                         |
 | -------------------------------------------- | ------------------------------------------------------------ |
-| `{ "action": "create" }`                     | 创建资源或签发凭证；创建子项用 `parentRef` 指向父实例。      |
+| `{ "action": "create" }`                     | 创建领域资源或凭证；创建子项用 `parentRef` 指向父实例。      |
 | `{ "action": "read", "cardinality": "one" }` | 读取单项；改为 `many` 列举集合。                             |
 | `{ "action": "update", "mode": "partial" }`  | 局部修改资源；改为 `full` 整体替换。两者都要填 `targetRef`。 |
 | `{ "action": "delete" }`                     | 删除 `targetRef` 指向的资源，不传 `values`。                 |
@@ -170,13 +176,13 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 - `targetRef` 指向 `input.<名称>` 或先前仍有效的单实例步骤。`actorSlot` 默认 `primary`，`foreign` 表示另一主体。`asOf` 指定业务时点，`expect` 用 JSONPath 指定预期响应值。`values` 提供样本；参与方的 `immutable: true` 属性不进入请求体，凭证属性不使用此标记。
 - 在参与方的 `access` 数组里逐项授权，未列出的操作默认不允许。例如 `{ operation: "update", scope: "own", roleRefs: [编辑角色 UUID] }` 不授予创建或读取权限。写操作为 `create`、`update`、`replace`、`delete`，`roleRefs` 必须列出本域的当事方角色。`own` 限于角色扮演方所属的聚合，`global` 仅用于无扮演方的角色。
 - 参与方的授权写在 `access` 各项内。合同上的 `roleRefs` 用来指定签约方角色，不授予资源操作权限。
-- `precondition` 用 `trigger.event: "before_write"` 比较 `previous` 与 `next`（创建时前者为 `null`，删除时后者为 `null`）。`invariant` 用 `trigger.event: "on_write"` 在提交前检查候选聚合树。两者的 `trigger.subjectRef` 都填写领域参与方 UUID。例如，绑定 `column` 后用 `column.status == 'published' ? size(column.chapters) >= 1 : true` 要求发布时至少有一章。现行验收编译器会捕获生成的 ID 和最新强 `ETag`，供后续写入使用。
+- 对于领域资源，`precondition` 用 `trigger.event: "before_write"` 比较 `previous` 与 `next`（创建时前者为 `null`，删除时后者为 `null`）。`invariant` 用 `trigger.event: "on_write"` 在提交前检查候选聚合树。两者的 `trigger.subjectRef` 都填写领域参与方 UUID。例如，绑定 `column` 后用 `column.status == 'published' ? size(column.chapters) >= 1 : true` 要求发布时至少有一章。现行验收编译器会捕获生成的 ID 和最新强 `ETag`，供后续写入使用。
 
-## 7. 凭证签发与分支 {#[object Object][n]}}
+## 7. 创建凭证与分支 {#[object Object][n]}}
 
-签发用 `operation: { action: "create" }`。`actorRef` 指向执行角色，`objectRef` 指向凭证或本地 `role.evidence` 槽位，可用 `targetActorRef` 指定接收角色。槽位必须绑定真实签发方。用 `basedOn` 声明签发依据。凭证可签发、查阅，不能更新或删除。
+创建凭证用 `operation: { action: "create" }`。`actorRef` 指向执行角色，`objectRef` 指向凭证或本地 `role.evidence` 槽位，`targetActorRef` 可指定接收角色。槽位须绑定提供方故事返回的凭证。用 `basedOn` 指明创建这份凭证所依据的上游凭证。凭证只能创建和查阅，不能更新或删除。
 
-若回执承诺交付资源，在 `fulfillment_confirmation` 上声明 `delivery`，例如 `{ requestRef: 请求 UUID, resourceRef: 资格 UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`。跨故事调用用 `bindings` 传递具体实例：资格的创建、更新或替换步骤用 `uses.order` 指向原请求；回执的 `basedOn` 指向同一笔请求，`uses.right` 指向该写入结果。`sharedUses` 可选，核对写入与请求因果链中的同名事实或付款等依据。`invariantRefs` 可列出资格 `on_write` 或回执 `on_emit` 的不变量 ID。普通付款回调不必声明交付，后续查阅也无需重复签发回执。
+若回执承诺交付资源，在 `fulfillment_confirmation` 上声明 `delivery`，例如 `{ requestRef: 请求 UUID, resourceRef: 资格 UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`。跨故事调用用 `bindings` 传递具体实例：资格的创建、更新或替换步骤用 `uses.order` 指向原请求；回执的 `basedOn` 指向同一笔请求，`uses.right` 指向该写入结果。`sharedUses` 可选，核对写入与请求因果链中的同名事实或付款等依据。`invariantRefs` 可列出资格或回执的 `on_write` 不变量 ID，按各条规则的 `trigger.subjectRef` 区分检查对象。普通付款回调不必声明交付，后续查阅也无需再创建回执。
 
 各操作的 `actorRef` 和 `deniedActorRefs` 都必须指向能发起该类调用的角色。领域读写和凭证查阅只用 `role.party`；出具履约确认还可用该确认在 `callbackRoleRefs` 中声明的本地 `role.third_party`。委托回调不改变凭证责任方。计算器、凭证槽和合同情境槽都不是调用者。
 
@@ -185,7 +191,7 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 - `prerequisites` 填 `{ storyId, stepId?, alias? }`。锚点限制前置重放范围，别名隔离重复实例。用 `storyId#stepId` 或 `alias#stepId` 引用前置凭证。受委托故事在 `inputs` 声明所需凭证，在 `basedOn` 或 `pathParameters.stepRef` 中用 `input.<名称>` 引用它。`fixtures` 可预置演练所需的已有领域参与方；`cast` 等角色配置仍保留。
 - `kind: "breach_branch"` 只能在同一合同内分叉。`forkedFrom.stepId` 指向履约请求，或有 `breach_compensation`、`escalation` 出边的凭证，不能指向角色槽位。可选的 `forkedFrom.asOf` 须处在父锚点与分支第一步之间（含边界，时钟平移后同样适用）。
 - 同一实例重放到分叉点为止。要同时演练正常完成与违约，使用独立别名。跨合同补救用 `primary` 故事承接，在本地步骤的 `basedOn` 或 `pathParameters.stepRef` 引用各上游违约分支的可达凭证。
-- 首份跨角色凭证只标志这一段履约流程开始。要同时描述试读、购买决定和签发等经历，可在同一幕中混排叙述与操作，不要伪造凭证充当普通叙述。页面测试要求另记在产品仓库。
+- 首份跨角色凭证只标志这一段履约流程开始。要同时描述试读、决定购买和收到回执等经历，可在同一幕中混排叙述与操作，不要伪造凭证充当普通叙述。页面测试要求另记在产品仓库。
 
 ### 查阅步骤 {#query-steps}
 

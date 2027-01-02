@@ -77,7 +77,7 @@ EML（Evidence Modeling Language）表达一次编辑，不是第二份模型源
 
 `@evidence/model-core/change-plan` 定义变更计划。手工算子由 `dispatch` 规划，EML 和直接建模可通过 `@evidence/model-core/planning` 生成计划。`ModelSession` 核对基线和权限，在隔离草稿中执行整份计划，维护派生故事和审阅状态，再校验最终模型。任一步失败都不会提交部分结果。会话不依赖编译器。
 
-EML 用 `Story` 建立故事，`Narrate`、`Create`、`Read`、`Update`、`Delete` 和 `Call` 写入各幕。编译后由目标对象决定创建资源还是签发凭证。执行投影保留每次调用的身份；修订共享内容时编辑原故事，只改某次调用时用 `overrides`。详见[建模工具](../reference/mcp-tools)。
+EML 用 `Story` 建立故事，`Narrate`、`Create`、`Read`、`Update`、`Delete` 和 `Call` 写入各幕。编译器根据 `Create` 的目标对象区分资源和凭证。执行投影保留每次调用的身份；修订共享内容时编辑原故事，只改某次调用时用 `overrides`。详见[建模工具](../reference/mcp-tools)。
 
 桌面编辑器可先采纳手工变更，再由队列异步保存。工作台预览不写盘，提交时由宿主核对实际影响和审批，在写租约内保存并核实结果后才采纳候选模型。Pi 直接调用运行时端口，`@evidence/mcp/modeling` 对外提供同一契约。外部工具不能自行授予权限或批准提案。
 

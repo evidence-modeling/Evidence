@@ -26,6 +26,8 @@ covers:
 | 假设与因果回放                 | `buildDeterministicWhatIfTriggers`、`createWhatIfScenario`、`evaluateWhatIfTrigger`、`buildWhatIfFocusContext` |
 | 动态漂移                       | `detectStoryDrift`、`derivationDiagnostics`                                                                    |
 
+履约事实的 `createdAt` 取自创建凭证时的业务时点 `asOf`，不是数据库入库时间。核对签约、确认和到期时间时，分别使用凭证的 `signed_at`、`confirmed_at` 和 `expired_at`。
+
 OpenAPI 与 HAL 投影由 [`evidence-api`](/libraries/evidence-api) 负责，与情景回放和验收共用同一套路由和字段寻址。只比较模型结构时，使用内核的 `diffDomainModels`。推演成功或得出 What-If 结论都不能证明已部署的服务具有同样的行为。
 
 ```ts

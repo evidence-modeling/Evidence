@@ -87,7 +87,7 @@ Set `EVIDENCE_PI_AGENT_DIR` to the absolute Pi configuration directory and `EVID
 | Preview EML    | `evidence workbench preview --workspace . --input change.eml` checks the draft without saving.                                                   |
 | Apply EML      | `evidence workbench apply --workspace . --input change.eml` requests a commit. Use a real interactive terminal to review a high-impact proposal. |
 | Replay         | `evidence workbench replay --workspace . --flow <id>` runs a saved example. Add `--step <ref>` to replay through that occurrence, inclusive.     |
-| What-If        | `evidence workbench what-if --workspace . --flow <id> --omit <ref>` temporarily omits an evidence issuance in scope without changing the model.  |
+| What-If        | `evidence workbench what-if --workspace . --flow <id> --omit <ref>` skips a selected evidence creation step without changing the model.          |
 | Verify a write | `evidence workbench verify --workspace . --operation <uuid>` queries the original receipt. Do not resubmit an unknown write.                     |
 
 If a draft uses `Represent` without evidence of the authority to act, the interactive terminal (without `--json`) shows the three parties and the context, then asks you to confirm that fact. Answer `y` only if the source supports it. The terminal separately asks whether to approve the specific change; the first confirmation does not save it. After a denial or rejection, a new submission requires fresh confirmation.
@@ -139,7 +139,7 @@ evidence story simulate "$STORY_ID" --step "$STEP_REF" --json
 evidence story simulate "$STORY_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
 ```
 
-If an issuance step offers `missing_evidence`, select it to see what depends on that record. Simulation neither writes to the model nor sends HTTP requests. Use [`test`](#test) to run the published acceptance plan.
+If a step that creates evidence offers `missing_evidence`, select it to see what depends on that record. Simulation neither writes to the model nor sends HTTP requests. Use [`test`](#test) to run the published acceptance plan.
 
 ---
 

@@ -77,7 +77,7 @@ Evidence Modeling Language (EML) describes one edit, not a second model source f
 
 `@evidence/model-core/change-plan` defines the plan types. `dispatch` plans manual commands. EML and direct callers can build plans through `@evidence/model-core/planning`. `ModelSession` checks the baseline and permissions, executes the whole plan on an isolated draft, maintains derived stories and review state, then validates the final model. A failed step never commits a partial change. The session does not depend on the compiler.
 
-In EML, `Story` starts a story. `Narrate`, `Create`, `Read`, `Update`, `Delete` and `Call` populate the scenes. The target determines whether creation means a new resource or issuing evidence. Execution projections retain each occurrence. Edit the source for shared changes and use `overrides` for one call. See [modeling tools](../reference/mcp-tools).
+In EML, `Story` starts a story. `Narrate`, `Create`, `Read`, `Update`, `Delete` and `Call` populate the scenes. The target of `Create` determines whether it creates a resource or an evidence record. Execution projections retain each occurrence. Edit the source for shared changes and use `overrides` for one call. See [modeling tools](../reference/mcp-tools).
 
 The desktop editor can adopt manual changes before its queue saves them asynchronously. Workbench previews never write to disk. On submission the host checks actual impact and approvals, saves under the writer lease and verifies the outcome before adopting the candidate. Pi calls the runtime port directly, and `@evidence/mcp/modeling` exposes the same contract externally. External tools cannot grant themselves permissions or approve proposals.
 

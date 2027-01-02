@@ -54,7 +54,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 This earlier recording shows the business evidence. See the [Canvas AI Conversation](/en/how-to/ingestion-and-progressive-modeling) for the current task controls.
 
 <DemoFilm scene="overview" title="Why is the column still locked after a ¥39 charge?">
-  The publisher issues a bill. The subscriber records payment against that bill using the transfer receipt. The publisher checks the amount and the 24-hour deadline before granting the requested access.
+  The publisher sends a bill. The subscriber records payment against that bill using the transfer receipt. The publisher checks the amount and the 24-hour deadline before granting the requested access.
 </DemoFilm>
 
 [Explore payment, royalties and refunds](/en/guide/examples#subscription) · [Draft a first model with AI](/en/guide/first-model#draft-review)

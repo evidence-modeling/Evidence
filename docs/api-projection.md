@@ -358,7 +358,7 @@ Hide the button when that relation is absent. The server checks the role and
 current resource state again on POST. Expand links marked `templated: true`
 using RFC 6570. Creation responses supply `Location` and `_links.self`.
 Use `start` to return to the root and `collection` to reach a published list.
-Issued evidence is immutable. Its contract exposes no PATCH operation.
+Evidence is immutable. Its contract exposes no PATCH operation.
 
 `exposeApiRoot` defaults to true. The root advertises published operations only.
 A top-level POST does not imply a collection GET. Declare a `read` operation with `cardinality: "many"`.
@@ -602,8 +602,8 @@ Each route records the source story, scene, step, role and scope in
 can obtain a strong ETag, follow a HAL handoff, verify a fixture, or poll a
 request and retrieve its result. These dependencies do not create story files.
 
-Author `operation.action` as `create`, `read`, `update` or `delete`. Creating
-evidence issues a receipt, while creating a resource starts an instance.
+Author `operation.action` as `create`, `read`, `update` or `delete`. The object at
+`objectRef` determines whether `create` adds a resource or an evidence record.
 Evidence can be created or read but not updated or deleted. Resource updates
 use `mode: "partial"` or `"full"` for a patch or replacement. For reads,
 `cardinality: "one"` selects an item and `"many"` a collection. Use `targetRef`

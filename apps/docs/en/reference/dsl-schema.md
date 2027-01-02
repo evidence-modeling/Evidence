@@ -97,6 +97,12 @@ Example `plays_role` binding from `video-vip-membership`:
 
 Supported `kind` values: `derivation`, `precondition`, `invariant`, `eligibility`, `completion`, `breach`. `derivation` rules require a `target` (`entityRef` + `attribute`). `bindings` map CEL identifiers to either single (`one`) or collection (`many`) entities or typed values. Supported `resultType`s: `bool`, `int`, `uint`, `double`, `decimal`, `string`, `bytes`, `timestamp`, `duration`, `date`, `money`, `enum`, `id`, `list`, `map`, `dynamic`.
 
+`trigger.event` specifies when to run a check. The entity type at `trigger.subjectRef` determines whether the rule applies to a domain resource or evidence. Both support `before_write` for a `precondition` and `on_write` for an `invariant`. Evidence also supports these checks:
+
+- Use `before_write` for `eligibility`.
+- Use `on_write` for `completion` or for a `breach` based on an actual confirmation. Set `subjectRef` to the fulfillment confirmation and `requestRef` to the request it confirms.
+- To detect a missing confirmation at the deadline, use `breach` with `on_deadline`. Set `subjectRef` to the request itself and omit `requestRef`.
+
 Only the three rule kinds below accept `counterexamples`. Each example identifies an existing positive step with `storyId` and `atStepId` and has its own `id` and `title`. Use `inputs` to override values and `expect` only for additional business assertions.
 
 By default, acceptance replays all operations before the target step. With `basedOn`, replay stops after the last referenced step in story order and then attempts the target operation. Fulfillment requests use the specified evidence, and domain writes use the aggregate version at that point. For example, cite only the signing step to verify that work cannot start before the deposit arrives.
@@ -147,7 +153,7 @@ Example: `.evidence/model/stories/story--choose-event.json`. Substitute the UUID
 
 - A story `id` follows `DomainIdSchema`: start with a lowercase letter and separate lowercase alphanumeric segments with dots or hyphens. Use the full ID, not a filename or title. Link model entities by lowercase UUID, not business key.
 - Include at least one scene, each with a unique `id`, `title` and nonempty `steps`. Scene and step IDs match `^[a-z0-9][a-z0-9._-]*$`. Step IDs are unique across the story and cannot start with `input.`. Preserve them when moving or editing a step so counterexamples and reviews still point to it.
-- Mix `narrative` (prose in `text`), `operation` (an action on an object) and `reference` (a call to another story) in the same scene. Prose issues no evidence and sends no request. Call another story for reuse, e.g. `{ "kind": "reference", "id": "outing", "storyRef": "story.choose-event", "bindings": {} }`. References must be acyclic.
+- Mix `narrative` (prose in `text`), `operation` (an action on an object) and `reference` (a call to another story) in the same scene. Prose neither creates evidence nor sends a request. Call another story for reuse, e.g. `{ "kind": "reference", "id": "outing", "storyRef": "story.choose-event", "bindings": {} }`. References must be acyclic.
 - `bindings` supplies each input of the called story from `input.item` or an earlier call such as `publish#created` (call step ID and called step ID). Bind only type-matched single instances, not lists. Use `overrides` for one occurrence; edit the referenced story to change all uses.
 - The optional `composition` field configures replay for this story. It has no ID of its own. `rootStoryRef` names the entry point; `prerequisites` can list distinct prerequisite story IDs in execution order. `prerequisiteBindings` substitute prerequisites and `roleBindings` resolve delegation. Resolve `NEEDS_REBIND` before proceeding.
 - In `prerequisiteBindings`, set `targetRef` to the root prerequisite key (`alias` if present, otherwise `storyId`) or `storyId#key` for a nested story. Specify at least one of `providerStoryId` to switch providers, `stepId` to set the cutoff, and `instanceOverrides` to configure the rehearsal. Replacements preserve the reference prefix. Duplicate targets and changes to `forkedFrom` are invalid.
@@ -157,33 +163,33 @@ Use `evidence story show <id> --json` for the story and replay. Narrative order 
 
 ## 6. Operations and domain resources {#[object Object][n]}}
 
-A `kind: "operation"` step requires `id`, `actorRef`, `activity`, `objectRef` and `operation`. The `operation` object has four possible `action` values. The target and parameters determine execution semantics; never put `issue`, `list`, `replace` or an HTTP method in `action`.
+A `kind: "operation"` step requires `id`, `actorRef`, `activity`, `objectRef` and `operation`. The `operation` object has four possible `action` values. The target and parameters determine execution semantics; never put `list`, `replace` or an HTTP method in `action`.
 
-| `operation`                                  | Meaning                                                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `{ "action": "create" }`                     | Create a resource or issue evidence. For a child, supply its parent instance in `parentRef`. |
-| `{ "action": "read", "cardinality": "one" }` | Read one item. Use `many` for a collection.                                                  |
-| `{ "action": "update", "mode": "partial" }`  | Patch a resource. Use `full` to replace it. Both require `targetRef`.                        |
-| `{ "action": "delete" }`                     | Delete the resource at `targetRef`. Do not send `values`.                                    |
+| `operation`                                  | Meaning                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `{ "action": "create" }`                     | Create a resource or evidence record. For a child, name its parent in `parentRef`. |
+| `{ "action": "read", "cardinality": "one" }` | Read one item. Use `many` for a collection.                                        |
+| `{ "action": "update", "mode": "partial" }`  | Patch a resource. Use `full` to replace it. Both require `targetRef`.              |
+| `{ "action": "delete" }`                     | Delete the resource at `targetRef`. Do not send `values`.                          |
 
 - Set `contextRef` and `rootEntityRef` on the story or operation as needed. Each domain resource must have a unique path via same-domain `references` to a root in the context's `rootRefs`. Keep transaction prices on evidence and describe external services with capabilities.
 - `targetRef` names `input.<name>` or an earlier live single-instance step. `actorSlot` defaults to `primary`; `foreign` identifies another subject. Use `asOf` for business time, `expect` for response JSONPath assertions and `values` for samples. `immutable: true` on a participant attribute excludes it from request bodies; evidence attributes cannot use that flag.
 - Grant each operation in the participant's `access` array. For example, `{ operation: "update", scope: "own", roleRefs: [editor UUID] }` grants neither creation nor reads. Writes (`create`, `update`, `replace`, `delete`) name local party roles in `roleRefs`. `own` limits writes to the player's aggregate; `global` requires a role without a player. Omitted operations are not granted.
 - Participant permissions belong in individual `access` entries. A contract’s `roleRefs` name the contracting roles; they do not grant resource operations.
-- A `precondition` with `trigger.event: "before_write"` compares `previous` and `next` (`previous` is null on create, `next` is null on delete). An `invariant` with `trigger.event: "on_write"` checks the candidate tree before commit. Both use the participant UUID as `trigger.subjectRef`. Bind `column` to the column UUID to require `column.status == 'published' ? size(column.chapters) >= 1 : true`. The current acceptance compiler captures generated IDs and the latest strong aggregate `ETag` for subsequent writes.
+- For domain resources, a `precondition` with `trigger.event: "before_write"` compares `previous` and `next` (`previous` is null on create, `next` is null on delete). An `invariant` with `trigger.event: "on_write"` checks the candidate tree before commit. Both use the participant UUID as `trigger.subjectRef`. Bind `column` to the column UUID to require `column.status == 'published' ? size(column.chapters) >= 1 : true`. The current acceptance compiler captures generated IDs and the latest strong aggregate `ETag` for subsequent writes.
 
-## 7. Evidence issuance and branching {#[object Object][n]}}
+## 7. Creating evidence and branching {#[object Object][n]}}
 
-To issue evidence use `operation: { action: "create" }`. `actorRef` names the acting role and `objectRef` the record or local `role.evidence` slot. A slot requires an actual provider. `targetActorRef` can identify the receiving role. Declare issuance grounds in `basedOn`. Evidence can be issued and queried but never updated or deleted.
+To create evidence, use `operation: { action: "create" }`. `actorRef` names the acting role and `objectRef` the evidence type or local `role.evidence` slot. Bind the slot to the record returned by the provider story. `targetActorRef` can identify the receiving role. Use `basedOn` to cite the evidence that justifies the new record. Evidence can be created and read but never updated or deleted.
 
-If a receipt promises delivery of a resource, declare `delivery` on its `fulfillment_confirmation`, for example `{ requestRef: request UUID, resourceRef: membership UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`. Pass concrete instances via `bindings` when calling another story. The resource creation, update or replacement binds `uses.order` to the request. The receipt cites that same request in `basedOn` and the write result in `uses.right`. Optional `sharedUses` checks named facts or grounds such as the payment against the request's causal chain. `invariantRefs` can name `on_write` invariants on the resource or `on_emit` invariants on the receipt. Ordinary payment callbacks need no delivery declaration, and subsequent reads need no new receipt.
+If a receipt promises delivery of a resource, declare `delivery` on its `fulfillment_confirmation`, for example `{ requestRef: request UUID, resourceRef: membership UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`. Pass concrete instances via `bindings` when calling another story. The resource creation, update or replacement binds `uses.order` to the request. The receipt cites that same request in `basedOn` and the write result in `uses.right`. Optional `sharedUses` checks named facts or grounds such as the payment against the request's causal chain. `invariantRefs` can name `on_write` invariants on either the resource or the receipt. Each rule’s `trigger.subjectRef` identifies which object it checks. Ordinary payment callbacks need no delivery declaration, and subsequent reads need no new receipt.
 
 In offline orchestration, a step that expects rejection (for example, `expect: { "$.status": 403 }`) can continue only after an actual matching rejection. A rejection cannot produce a bindable instance, delete an existing resource, or supply evidence for a role. Use `counterexamples` for HTTP rule rejection tests.
 
 - `prerequisites` contains `{ storyId, stepId?, alias? }`. A step anchor limits replay to a prefix; an alias isolates each repeated instance. Use `storyId#stepId` or `alias#stepId` for preceding evidence. A delegation provider declares required evidence in `inputs` and uses `input.<name>` in `basedOn` or `pathParameters.stepRef`. Use `fixtures` to seed existing domain participants for replay. Role settings such as `cast` remain available.
 - `kind: "breach_branch"` must fork within the same contract. Anchor `forkedFrom.stepId` to a fulfillment request or evidence with an outgoing `breach_compensation` or `escalation` reference, not a role slot. Optional `forkedFrom.asOf` must fall between the parent anchor and the first branch step, inclusively, including after clock shifts.
 - A fork cuts off that instance at the anchor. Use separate aliases to rehearse both normal completion and breach. For cross-contract recovery, use a `primary` story and cite reachable evidence from each upstream breach branch in a local `basedOn` or `pathParameters.stepRef`.
-- The first cross-role record starts this fulfillment flow only. Mix prose and operations in a scene to describe activities such as previewing, deciding to buy, and issuing evidence together. Do not invent evidence to stand in for narration. Keep UI test requirements in the product repository.
+- The first cross-role record starts this fulfillment flow only. Mix prose and operations in a scene to describe activities such as previewing, deciding to buy, and receiving a receipt. Do not invent evidence to stand in for narration. Keep UI test requirements in the product repository.
 
 ### Query steps {#query-steps}
 
@@ -191,7 +197,7 @@ For a single item at a nested address, use `contextual_detail` and supply `targe
 
 A standalone query is still a story operation. A `read` action requires `cardinality`. For `one`, the default `readKind` is `canonical_detail`. Normally supply `targetRef`; it can be omitted with an explicit `canonical_detail` or `async_poll_result`. For `many`, the default is `contextual_collection` with a `parentRef` or `top_level_collection` without one. A list is not a single-instance output.
 
-Both `actorRef` and `deniedActorRefs` must identify possible callers. Domain reads and writes and evidence queries require `role.party`. Issuing a fulfillment confirmation also permits a local `role.third_party` listed in that confirmation's `callbackRoleRefs`. Delegating a callback does not transfer responsibility. Calculators, evidence slots and context slots cannot act as callers.
+Both `actorRef` and `deniedActorRefs` must identify possible callers. Domain reads and writes and evidence queries require `role.party`. A local `role.third_party` can also create a fulfillment confirmation if listed in its `callbackRoleRefs`. Delegating a callback does not transfer responsibility. Calculators, evidence slots and context slots cannot act as callers.
 
 Grant `read` and `list` separately in the domain resource's `access`. Omit roles for `public`; use `roleRefs` for `own` and `authorized`. The latter can use a CEL `condition`, e.g. `entitlement.reader == actor && entitlement.column == target.id && asOf < entitlement.expires`. `actor` is the trusted principal ID, `target` the actual resource and `asOf` the business timestamp. Declaring `entitlementTypeRef` requires a boolean condition checking `entitlement`. Story queries cannot grant additional rights. Use `expect: { "$.status": 403 }` for a denial example.
 

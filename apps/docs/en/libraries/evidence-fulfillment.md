@@ -26,6 +26,8 @@ covers:
 | Hypotheses and causal replay                                | `buildDeterministicWhatIfTriggers`, `createWhatIfScenario`, `evaluateWhatIfTrigger`, `buildWhatIfFocusContext` |
 | Dynamic drift                                               | `detectStoryDrift`, `derivationDiagnostics`                                                                    |
 
+A fulfillment fact’s `createdAt` records the business clock (`asOf`) when the evidence was created, not the database insertion time. Use the evidence fields `signed_at`, `confirmed_at` and `expired_at` for signing, confirmation and deadline checks respectively.
+
 OpenAPI and HAL projection live in [`evidence-api`](/en/libraries/evidence-api); they consume the same route and field addressing as scenario replay and acceptance. Use core's `diffDomainModels` when only structural differences are needed. Neither a successful rehearsal nor a What-If verdict is evidence that a deployed service behaves the same way.
 
 ```ts

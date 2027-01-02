@@ -27,7 +27,7 @@ Treating "the domain" as one catch-all bucket mixes commercial obligations with 
 | **Change Drivers & Elasticity** | Shifts with business models, signing channels, counterparties, or SLA terms.                      | Evolves with technical/domain sophistication; acts as a **variation point** behind business contracts.   |
 | **Representation in Evidence**  | **`pre_contract`** (negotiation) and **`contract`** contexts.                                     | **`domain`** contexts and boundary roles isolating internal/external capabilities.                       |
 
-A **domain context** owns its resource writes, state changes, and permissions. A **fulfillment context** issues and reads evidence under an agreement. One story connects the two without taking over either system's writes. In Xiqiao Classroom, fulfillment records the payment and requests delivery. The access domain uses that request and payment to grant the correct reader access to the column. Fulfillment then issues a receipt based on the actual grant. Neither payment nor the receipt substitutes for the domain's authorization decision. See [steps and instance bindings](./domain-storytelling-and-fm).
+A **domain context** owns its resource writes, state changes, and permissions. A **fulfillment context** creates and reads evidence under an agreement. One story connects the two without taking over either system's writes. In Xiqiao Classroom, fulfillment records the payment and requests delivery. The access domain uses that request and payment to grant the correct reader access to the column. Fulfillment then creates a receipt based on the actual grant. Neither payment nor the receipt substitutes for the domain's authorization decision. See [steps and instance bindings](./domain-storytelling-and-fm).
 
 Current projection supports reads and domain lifecycle routes for domain resources. A channel entry with one mandatory `1..1` domain participant reference can nest under its detail URI; a multi-subject entry stays top-level. A channel can also consume domain capabilities through `role.domain`.
 
@@ -40,10 +40,10 @@ Operational chatter and decision-making processes are forgotten once a transacti
 Two axioms follow directly:
 
 1. **A business workflow is a trail of traceable evidence**: Every valid progression must be justified by prior receipts and explicit confirmations—never by overwriting a status flag.
-2. **Business evidence is immutable and non-discardable**: Just as accounting corrections require issuing an offsetting entry and a corrected voucher rather than erasing a posted ledger entry, **business evidence supports Create and Read (CR) only—never in-place Update or Delete (UD)**.
+2. **Business evidence is immutable and non-discardable**: Just as accounting corrections require an offsetting entry and a corrected voucher rather than erasing a posted ledger entry, **business evidence supports Create and Read (CR) only—never in-place Update or Delete (UD)**.
 
 ::: warning Why Fulfillment Evidence Uses CR Instead of CRUD
-A story can issue evidence with `create` or read one or more records with `read`, but cannot update or delete those records. Correct errors or handle breaches by issuing new evidence instead of rewriting history. This constraint neither prohibits legitimate updates to domain resources nor means every evidence type must expose a read endpoint. See the [interface activation rules](./model-to-api-binding).
+A story can use `create` to add an evidence record or `read` to retrieve one or more records, but cannot update or delete those records. Correct errors or handle breaches by creating new evidence instead of rewriting history. This constraint neither prohibits legitimate updates to domain resources nor means every evidence type must expose a read endpoint. See the [interface activation rules](./model-to-api-binding).
 :::
 
 ---
@@ -126,7 +126,7 @@ Instead, invert the dependency: declare a `role.evidence` slot inside the core c
 
 Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone business actions. The current fulfillment workflow represents them as follows:
 
-- **No fabricated steps**: An issuance operation (`create`) names a concrete record in `objectRef` (e.g., `自动代扣确认`). A local `role.evidence` slot binds the returned evidence; it is not an issuance action.
+- **No fabricated steps**: The provider uses `create` with `objectRef` pointing to the concrete evidence type (e.g., `自动代扣确认`). The caller’s `role.evidence` slot binds the returned record without creating another one.
 - **Full party projection on every step**: Both initiator and recipient surface their contextual role alongside their underlying party (e.g., `个人会员（订阅用户） → 会员服务商（视频服务商）`), highlighting both `party_link` edges on the canvas.
 - **Causal expectation & multi-period closure**: In `video-vip-membership`, step 5 (`充值申请`) expects `充值确认` (fulfilled by `自动代扣确认`) with its exact deadline; steps 7 and 12 annotate `扮演：充值确认` and link back via `viaRole` to close first-period and renewal requests independently—highlighting each period's exact `roleify_link` edge without cross-cycle bleed.
 

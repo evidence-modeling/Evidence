@@ -66,7 +66,7 @@ covers:
 
 受理请求后再交付结果。确认结果如何关联原请求、谁报告完成、等待或超时如何处理。
 
-- 第三方合规检测。采样交接后发出的检测申请返回 HTTP 202，回调网关随后签发关联同一样品的检测报告。回调与结果链接是此案例的做法。[`lab-testing-commission` · 3–5](https://github.com/evidence-modeling/example-lab-testing-commission/blob/b081b91f107a7866d5b8b78a39550bfb58aa2dfe/.evidence/stories/story.md#story-standard-test-report)
+- 第三方合规检测。采样交接后发出的检测申请返回 HTTP 202，回调网关随后提交该样品的检测报告。回调与结果链接是此案例的做法。[`lab-testing-commission` · 3–5](https://github.com/evidence-modeling/example-lab-testing-commission/blob/b081b91f107a7866d5b8b78a39550bfb58aa2dfe/.evidence/stories/story.md#story-standard-test-report)
 
 ### 周期计费 {#periodic-billing}
 
@@ -91,4 +91,4 @@ covers:
 
 在一份合同中引用另一份合同的原始凭证。确认凭证的归属、引用权限、允许的用途和缺少有效凭证时的处理。
 
-- 货运调度。运费结算单依据托运合同下的卸货和签收回执签发。按时送达是此段故事的条件，逾期扣款依对应的结算条款。[`freight-dispatch` · 1](https://github.com/evidence-modeling/example-freight-dispatch/blob/6fff7727de63a16739bd91760c2931d8d57b69bf/.evidence/stories/story.md#story-on-time-settlement)
+- 货运调度。运费结算单以托运合同下的卸货和签收回执为依据。按时送达是此段故事的条件，逾期扣款依对应的结算条款。[`freight-dispatch` · 1](https://github.com/evidence-modeling/example-freight-dispatch/blob/6fff7727de63a16739bd91760c2931d8d57b69bf/.evidence/stories/story.md#story-on-time-settlement)

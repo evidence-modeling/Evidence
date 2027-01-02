@@ -87,7 +87,7 @@ evidence export --verify --strict
 | 预检 EML | `evidence workbench preview --workspace . --input change.eml`，检查工作稿，不保存。                                   |
 | 提交 EML | `evidence workbench apply --workspace . --input change.eml`，申请提交。高影响提案须在真实交互终端核对并裁决。         |
 | 正式回放 | `evidence workbench replay --workspace . --flow <id>`，运行保存的示例，可用 `--step <ref>` 回放到指定步骤实例（含）。 |
-| 假设推演 | `evidence workbench what-if --workspace . --flow <id> --omit <ref>`，临时排除选区内的凭证签发步骤实例，不写回模型。   |
+| 假设推演 | `evidence workbench what-if --workspace . --flow <id> --omit <ref>`，临时排除选区内的凭证创建步骤实例，不写回模型。   |
 | 查证入模 | `evidence workbench verify --workspace . --operation <uuid>`，查原操作回执。结果不明时不重发写入。                    |
 
 提交含 `Represent` 但缺少经办依据的草稿时，交互终端（不加 `--json`）先显示三方身份与上下文，并询问是否确认经办授权事实。仅在业务原件支持时答 `y`；然后才单独询问是否批准本次修改。第一次确认不保存；否认或拒绝后重新提交，要重新确认。
@@ -139,7 +139,7 @@ evidence story simulate "$STORY_ID" --step "$STEP_REF" --json
 evidence story simulate "$STORY_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
 ```
 
-若签发步骤提供 `missing_evidence`，选择它可查看缺少该凭证的影响。推演不写回模型，也不发送 HTTP 请求。运行已发布的验收计划请用 [`test`](#test)。
+若创建凭证的步骤提供 `missing_evidence`，选择它可查看缺少该凭证的影响。推演不写回模型，也不发送 HTTP 请求。运行已发布的验收计划请用 [`test`](#test)。
 
 ---
 
