@@ -19,6 +19,7 @@ import {
   evidenceStories,
   resolveStoryTraces,
   storyExecutionPlan,
+  storyStepInstanceId,
 } from '@evidence/model-core';
 import {
   createCatalogModel,
@@ -27,7 +28,10 @@ import {
   evidenceScene,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '@evidence/model-session';
-import type { DomainModelDocument } from '@evidence/schema';
+import {
+  OperationStepSchema,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
 import { StoryAlternatives } from './StoryAlternatives';
@@ -37,6 +41,7 @@ import {
   branchStory,
   type BranchFields,
 } from './storyBranchModel';
+import { branchPrefix } from './storyBranchPrefix';
 import { useSourceStories } from './useSourceStories';
 
 function reader(document: DomainModelDocument, id: string, stepRef: string) {
@@ -153,6 +158,29 @@ function branchAt(document: DomainModelDocument, id: string, ref: string) {
   }
   return { context, save };
 }
+
+it('copies both forwarded receipts and the payment instance of the delegated call', () => {
+  const { model, financeRef, payment } = createFinanceReplayFixture('shared');
+  const { context } = branchAt(model, 'accounting', 'root#finance-slot');
+  const { steps } = branchPrefix(context.rows);
+  const prefix = steps.map((step) => OperationStepSchema.parse(step));
+  const returned = prefix.at(-1)!;
+  const handoff = prefix.find((step) => step.objectRef === financeRef)!;
+  const forwarded = prefix.filter(
+    (step) => step !== returned && step.objectRef === returned.objectRef,
+  );
+  expect(forwarded).toHaveLength(2);
+  expect(handoff).toMatchObject({
+    basedOn: forwarded.map(({ id }) => `${id}#${id}`),
+  });
+  expect(returned).toMatchObject({ basedOn: [`${handoff.id}#${handoff.id}`] });
+  const { objectRef, targetActorRef, values } = payment.steps[0]!;
+  const sign = context.rows.find((row) => row.entityRef === objectRef)!;
+  expect(prefix.find((step) => step.objectRef === objectRef)).toMatchObject({
+    targetActorRef,
+    values: { ...values, id: storyStepInstanceId(sign.ref, {}) },
+  });
+});
 
 it('keeps the exact second prefix and binds only live, typed outputs from that occurrence', async () => {
   const model = createCatalogModel();

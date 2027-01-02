@@ -14,6 +14,8 @@ import {
 } from './executionPlan.js';
 import { applyStoryCatalog, authoredStories } from './storyCatalog.js';
 import { selectStoryPlans } from './selectStoryPlans.js';
+import { executeStoryRowsSync } from './executeStoryRows.js';
+import { isEvidenceCreation } from './operationSemantics.js';
 import { authoredStoryLinkIssues, resourcePrograms } from './operationFacts.js';
 
 it('rejects a missing, forward or collection-valued binding instead of guessing the nearest matching type', () => {
@@ -249,12 +251,45 @@ it('keeps actual resource and evidence input paths across two nested calls, with
   expect(storyTarget(model, 'pair', 'sign')).toBeUndefined();
 });
 
+it('executes payment rows directly with the same evidence and causal inputs as a nested call', () => {
+  const model = createRehearsablePaymentModel();
+  model.stories.push(root('checkout', [call('pay', 'payment')]));
+  const run = (id: string) => {
+    const plan = storyExecutionPlan(model, id)!;
+    const receipts: [string, string[]][] = [];
+    executeStoryRowsSync(plan.rows, {}, {}, ({ step, basedOn }) => {
+      if (!isEvidenceCreation(step)) throw Error('Expected evidence creation');
+      const instance = String(step.values?.id ?? step.id);
+      receipts.push([instance, (basedOn ?? []).map((parent) => parent.id)]);
+      return { type: step.evidenceRef, id: instance };
+    });
+    return receipts;
+  };
+  const payment = run('payment');
+  expect(payment).toEqual([
+    ['contract-17', []],
+    ['request-17', ['contract-17']],
+    ['confirm', ['request-17']],
+  ]);
+  expect(run('checkout')).toEqual(payment);
+});
+
 it('selects graph visits inside their root, including shared and delegated facts', () => {
   const { model } = createFinanceReplayFixture('shared');
   const plan = storyExecutionPlan(model, 'accounting')!;
   expect(plan.diagnostics).toEqual([]);
   const returned = plan.rows.find((r) => r.stepId === 'return')!;
   expect(returned.path).toEqual(['caller', '@accounting-call', 'finance']);
+  const provider = model.stories.find(({ id }) => id === 'finance')!;
+  const original = provider.scenes[0]!.steps.find(({ id }) => id === 'return');
+  if (original?.kind !== 'operation') throw Error('Missing provider return');
+  expect(returned.step).toMatchObject({
+    operation: 'create',
+    evidenceRef: original.objectRef,
+    actorRef: original.actorRef,
+    basedOn: ['caller/@accounting-call/finance#handoff'],
+  });
+  expect(returned.lineage?.origin).toBe('delegated');
   expect(returned.dependencies).toEqual([
     'caller/@accounting-call/finance#handoff',
   ]);
