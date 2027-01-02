@@ -6,6 +6,7 @@ import {
 } from '@evidence/schema';
 import { evaluateRuleOnExample, validateTypedValue } from '@evidence/cel';
 import {
+  isStoryEvidenceSlot,
   storyExecutionPlan,
   storyReplaySource,
   type DomainGraph,
@@ -218,12 +219,7 @@ export function createWhatIfScenario(
   for (const confirmation of definition?.confirmations ?? []) {
     for (const edge of graph.outgoing(confirmation.id)) {
       const role = graph.getEntity(edge.targetRef);
-      if (
-        edge.kind !== 'references' ||
-        role?.category !== 'role' ||
-        role.kind !== 'evidence'
-      )
-        continue;
+      if (edge.kind !== 'references' || !isStoryEvidenceSlot(role)) continue;
       for (const provider of graph.incoming(role.id)) {
         const proof = graph.getEntity(provider.sourceRef);
         if (

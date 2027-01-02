@@ -1,4 +1,8 @@
-import { createDomainGraph, selectStoryPlans } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  isStoryEvidenceSlot,
+  selectStoryPlans,
+} from '@evidence/model-core';
 import {
   isContextEntity,
   isEvidenceEntity,
@@ -273,11 +277,7 @@ export function fulfillmentTopologyIssues(
             )
           );
         }).length,
-    minProofRoles: () =>
-      graph
-        .entities()
-        .filter((entity) => isRoleEntity(entity) && entity.kind === 'evidence')
-        .length,
+    minProofRoles: () => graph.entities().filter(isStoryEvidenceSlot).length,
     minContractContexts: () =>
       graph
         .entities()

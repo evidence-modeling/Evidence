@@ -1,5 +1,6 @@
 import {
   executeRule,
+  isStoryEvidenceSlot,
   resolveRuleBindings,
   ruleReadsClock,
   type DomainGraph,
@@ -38,11 +39,7 @@ function absentEvidenceFor(graph: DomainGraph, requestRef: string) {
   for (const confirmation of definition.confirmations)
     for (const edge of graph.outgoing(confirmation.id)) {
       const target = graph.getEntity(edge.targetRef);
-      if (
-        edge.kind === 'references' &&
-        target?.category === 'role' &&
-        target.kind === 'evidence'
-      )
+      if (edge.kind === 'references' && isStoryEvidenceSlot(target))
         sockets.add(target.id);
     }
   for (const socket of sockets) {

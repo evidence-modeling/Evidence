@@ -5,6 +5,7 @@ import {
   isFulfillmentRequest,
   type DomainModelDocument,
 } from '@evidence/schema';
+import { isStoryEvidenceSlot } from '@evidence/model-core';
 import type { EntityCreation } from '@evidence/model-core/planning';
 
 import {
@@ -272,8 +273,7 @@ export const roleifyConfirmationMutator = (
     for (const { targetRef } of approved) {
       const role = document.entities.find(({ id }) => id === targetRef);
       if (
-        role?.category === 'role' &&
-        role.kind === 'evidence' &&
+        isStoryEvidenceSlot(role) &&
         role.contextRef === target.contextRef &&
         before.relationships.some(
           (edge) =>
@@ -319,11 +319,7 @@ export const roleifyConfirmationMutator = (
     createdIds.push(socketId);
   } else {
     const role = requireEntity(document, socketId);
-    if (
-      role.category !== 'role' ||
-      role.kind !== 'evidence' ||
-      role.contextRef !== target.contextRef
-    )
+    if (!isStoryEvidenceSlot(role) || role.contextRef !== target.contextRef)
       fail('operator.rejected', '只能复用核心合同内的凭证角色。');
     const links = document.relationships.filter(
       ({ targetRef }) => targetRef === socketId,

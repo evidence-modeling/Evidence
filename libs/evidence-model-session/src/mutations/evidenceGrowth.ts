@@ -20,6 +20,7 @@ import { completionExpressionFor } from '@evidence/cel';
 import {
   createDomainGraph,
   isEvidenceCreation,
+  isStoryEvidenceSlot,
   storyTarget,
   type StoryStepAST,
 } from '@evidence/model-core';
@@ -118,11 +119,7 @@ export function addRequestWithProofRole(
   roleRef: string,
 ) {
   const role = requireEntity(draft, roleRef);
-  if (
-    role.category !== 'role' ||
-    role.kind !== 'evidence' ||
-    role.contextRef !== contextRef
-  )
+  if (!isStoryEvidenceSlot(role) || role.contextRef !== contextRef)
     fail('operator.rejected', '请选用本合同上下文内的凭证角色。');
   const [identity] = allocateEntityIdentities(draft, [request.key]);
   const obligation = addRequest(draft, request, identity!, contextRef);

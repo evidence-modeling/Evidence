@@ -2,7 +2,6 @@ import {
   isEvidenceEntity,
   isContextEntity,
   isParticipantEntity,
-  isRoleEntity,
   isAttributeSourceReference,
   isContractContext,
   type DomainModelDocument,
@@ -10,6 +9,7 @@ import {
 import {
   createDomainGraph,
   deriveContextMapGraph,
+  isStoryEvidenceSlot,
   type DomainGraph,
 } from '@evidence/model-core';
 
@@ -403,8 +403,7 @@ export const buildDeliveryTopology = (
     const consumes = members
       .filter(
         (entity) =>
-          isRoleEntity(entity) &&
-          entity.kind === 'evidence' &&
+          isStoryEvidenceSlot(entity) &&
           supplied.every((entry) => entry.socketRef !== entity.id),
       )
       .map((entity) => entity.id)

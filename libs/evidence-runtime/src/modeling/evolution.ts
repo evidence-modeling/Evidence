@@ -3,6 +3,7 @@ import {
   createStoryIndex,
   indexStorySteps,
   isGeneratedStoryComposition,
+  isStoryEvidenceSlot,
   uniqueMatch,
   variationExamples,
   type BusinessRoleSignal,
@@ -549,8 +550,7 @@ function inversionChange(
     if (!accepts(edge)) return false;
     const role = graph.getEntity(edge.targetRef);
     if (
-      role?.category !== 'role' ||
-      role.kind !== 'evidence' ||
+      !isStoryEvidenceSlot(role) ||
       role.contextRef !== target.contextRef ||
       (socket.mode === 'reuse' && role.id !== requested) ||
       (socket.mode === 'create' &&
@@ -861,9 +861,10 @@ export function validateEvolutionWrite(
       edge.sourceRef === change?.socketId ||
       edge.targetRef === change?.socketId ||
       (edge.kind === 'plays_role' &&
-        role?.category === 'role' &&
-        (role.kind === 'evidence' ||
-          (authorizedInversion && existingEntities.has(role.id))))
+        (isStoryEvidenceSlot(role) ||
+          (role?.category === 'role' &&
+            authorizedInversion &&
+            existingEntities.has(role.id))))
     )
       return 'review.evolution_scope';
     if (
