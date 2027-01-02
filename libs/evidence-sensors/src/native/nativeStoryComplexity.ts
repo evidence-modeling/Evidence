@@ -6,8 +6,8 @@ import {
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 
-const signature = ({ entityRef, actorRef }: StoryExecutionRow) =>
-  `${entityRef}/${actorRef}`;
+const signature = ({ step: { objectRef, actorRef } }: StoryExecutionRow) =>
+  `${objectRef}/${actorRef}`;
 const pairs = (steps: readonly StoryExecutionRow[]) =>
   steps.slice(1).map((step, i) => `${signature(steps[i]!)}>${signature(step)}`);
 

@@ -60,7 +60,7 @@ function omissionTrial(
   const omit = refs.map((ref) => {
     const row = storyPlanTarget(plan, ref);
     if (!row || !isEvidenceCreation(row.step)) throw Error('STEP_NOT_FOUND');
-    return { stepRef: row.ref, entityRef: row.entityRef };
+    return { stepRef: row.ref, entityRef: row.step.objectRef };
   });
   const replay = verifyStory(
     root,
@@ -135,7 +135,7 @@ export async function saveBusinessCounterexample(
     throw Error('EXECUTABLE_HYPOTHESIS_REQUIRED');
   if (
     expected.kind === 'rule' &&
-    !whatIfRulesForStep(graph, step.entityId).some(
+    !whatIfRulesForStep(graph, step.objectRef).some(
       ({ id }) => id === expected.ruleId,
     )
   )
@@ -159,7 +159,7 @@ export async function saveBusinessCounterexample(
       flowId,
       flowTitle: title,
       stepRef: step.ref,
-      entityRef: step.entityId,
+      entityRef: step.objectRef,
       entityLabel: step.entityLabel,
       triggerId,
       category: trigger.category,
@@ -229,11 +229,11 @@ function replayCase(
     const { graph } = reader.index;
     const { flow, step } = reader.scenario(source.flowId, source.stepRef);
     if (
-      step.entityId !== source.entityRef ||
+      step.objectRef !== source.entityRef ||
       step.entityKind !== 'fulfillment_request'
     )
       return failed('来源步骤对应的履约申请已变更。');
-    if (!graph.fulfillmentDefinition(step.entityId))
+    if (!graph.fulfillmentDefinition(step.objectRef))
       return failed('当前模型缺少该请求的履约关系。');
     const evaluation = evaluateWhatIfTrigger(
       graph,

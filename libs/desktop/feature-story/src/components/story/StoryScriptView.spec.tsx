@@ -339,7 +339,7 @@ it('reports gaps for a lone receipt with no available upstream or downstream exa
       {
         slotId: 'receipt-missing-confirmation',
         stepSequence: first.sequence,
-        entityId: first.entityId,
+        entityId: first.objectRef,
         kind: 'missing_confirmation',
         category: 'modeling',
         label: '补齐确认凭证',

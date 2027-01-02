@@ -134,7 +134,7 @@ export function commentReviewScope(
           (flow.composed || step.origin === 'local') &&
           step.storyId === item.storyId &&
           step.stepId === item.stepId &&
-          step.entityId === item.objectRef &&
+          step.objectRef === item.objectRef &&
           (!stepKey || step.ref === stepKey),
       ),
     );

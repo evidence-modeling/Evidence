@@ -175,7 +175,7 @@ it('copies both forwarded receipts and the payment instance of the delegated cal
   });
   expect(returned).toMatchObject({ basedOn: [`${handoff.id}#${handoff.id}`] });
   const { objectRef, targetActorRef, values } = payment.steps[0]!;
-  const sign = context.rows.find((row) => row.entityRef === objectRef)!;
+  const sign = context.rows.find((row) => row.step.objectRef === objectRef)!;
   expect(prefix.find((step) => step.objectRef === objectRef)).toMatchObject({
     targetActorRef,
     values: { ...values, id: storyStepInstanceId(sign.ref, {}) },
@@ -321,7 +321,7 @@ it('uses a modeled breach, checks its clock and does not duplicate the normal ta
   });
   expect(
     storyExecutionPlan(result.model, result.flowId)?.rows.map(
-      ({ entityRef }) => entityRef,
+      ({ step }) => step.objectRef,
     ),
   ).toEqual([
     parent.steps[0]!.objectRef,

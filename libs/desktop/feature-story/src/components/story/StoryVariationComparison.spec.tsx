@@ -271,7 +271,7 @@ it('keeps identical business steps available as context when there are no known 
 
 it('opens the right-side field with its own occurrence and restores the same glossary button', async () => {
   const { document, props } = documentWithCandidates();
-  const entityId = props.flows[0]!.steps[0]!.entityId;
+  const entityId = props.flows[0]!.steps[0]!.objectRef;
   const owner = document.entities.find(({ id }) => id === entityId)!;
   owner.attributes = [
     ...(owner.attributes ?? []),

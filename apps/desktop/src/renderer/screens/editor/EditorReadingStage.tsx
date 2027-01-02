@@ -252,7 +252,7 @@ export function EditorReadingStage({
           const flow = state.flows.find((item) => item.flowId === flowId);
           const matches =
             flow?.steps.filter(
-              ({ storyId, stepId, entityId, origin }) =>
+              ({ storyId, stepId, objectRef: entityId, origin }) =>
                 (flow.composed || origin === 'local') &&
                 storyId === comment.storyId &&
                 stepId === comment.stepId &&
@@ -503,7 +503,7 @@ export function EditorReadingStage({
         }}
         onGapReview={(slot, intent) => {
           const step = liveFlow?.steps.find(
-            ({ sequence, entityId }) =>
+            ({ sequence, objectRef: entityId }) =>
               sequence === slot.stepSequence && entityId === slot.entityId,
           );
           if (liveFlow && !step) return;

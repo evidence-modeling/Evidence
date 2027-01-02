@@ -50,9 +50,9 @@ it('follows local rule verdicts and cross-contract evidence through the projecte
     });
   await load();
   const advanceTo = async (id: string) => {
-    for (let i = 0; i < 30 && hook.result.current.step?.entityId !== id; i++)
+    for (let i = 0; i < 30 && hook.result.current.step?.objectRef !== id; i++)
       await act(async () => hook.result.current.next());
-    expect(hook.result.current.step?.entityId).toBe(id);
+    expect(hook.result.current.step?.objectRef).toBe(id);
   };
   act(() =>
     hook.result.current.selectFlow('late-delivery-ctx-main-procurement'),

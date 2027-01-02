@@ -100,7 +100,7 @@ export function whatIfContractContext(
       }
     }
     const signingSteps = upstream.filter(
-      (step) => step.entityId === contract.id,
+      (step) => step.objectRef === contract.id,
     );
     const labels = new Map(
       upstream.map((step) => [

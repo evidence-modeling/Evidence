@@ -625,7 +625,7 @@ export async function openModelingWorkbench(
             title:
               plan.route === 'graph' && row.lineage
                 ? (current.document.entities.find(
-                    ({ id }) => id === row.entityRef,
+                    ({ id }) => id === row.step.objectRef,
                   )?.label ?? row.step.activity)
                 : row.step.activity,
           },

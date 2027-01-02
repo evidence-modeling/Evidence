@@ -99,7 +99,8 @@ export function validateDelivery(
     for (const [name, type] of Object.entries(business.inputs))
       prior.set(`input.${name}`, { id: `input.${name}`, type });
     for (const row of plan.rows) {
-      const { step, ref: id, entityRef: type } = row;
+      const { step, ref: id } = row;
+      const { objectRef: type } = step;
       const { operation } = step;
       if (expectedStoryRejectionStatus(step) || operation === 'list') continue;
       const uses = new Map<string, DeliveryFact>();

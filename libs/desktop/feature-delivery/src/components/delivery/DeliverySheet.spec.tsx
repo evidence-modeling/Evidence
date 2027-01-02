@@ -1129,13 +1129,11 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
   const read = queryPrograms(document)[0]!;
   const detail = read.steps.find((s) => s.readKind === 'canonical_detail')!;
   const checks = read.steps.filter(
-    (s) =>
-      s.readKind === detail.readKind &&
-      s.targetEntityRef === detail.targetEntityRef,
+    (s) => s.readKind === detail.readKind && s.objectRef === detail.objectRef,
   );
   expect(checks).toHaveLength(2);
   const session = createModelSession({ document });
-  const route = reviewRoute(`route.read.${detail.targetEntityRef}`, 'read', {
+  const route = reviewRoute(`route.read.${detail.objectRef}`, 'read', {
     activatedByStories: [read.id],
   });
   const readBindings = checks.map((step) => ({

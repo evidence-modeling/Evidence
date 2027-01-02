@@ -146,12 +146,13 @@ export function storyReadingLines(
       });
       continue;
     }
-    const { alias: ref, sceneId, entityRef: entityId, lineage, step } = entry;
+    const { alias: ref, sceneId, lineage, step } = entry;
+    const { objectRef: entityId } = step;
     const story = byId.get(entry.storyId)!;
     const entity = graph.getEntity(entityId);
     const note = notes.get(ref) ?? notes.get(sceneId);
     const label = entity?.label ?? '未关联对象';
-    const actor = graph.getEntity(entry.actorRef)?.label ?? '未关联角色';
+    const actor = graph.getEntity(step.actorRef)?.label ?? '未关联角色';
     const text =
       (isEvidenceCreation(step) && step.narration) ||
       (/^(签署|签订|发起|申请|提交|确认|受理|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
@@ -239,8 +240,8 @@ export function projectStoryReceipts(
       !scene ||
       scene.storyId !== row.storyId ||
       scene.stepId !== row.stepId ||
-      scene.activity.workObject.entityId !== row.entityRef ||
-      !isEvidenceEntity(state.graph.getEntity(row.entityRef))
+      scene.activity.workObject.entityId !== row.step.objectRef ||
+      !isEvidenceEntity(state.graph.getEntity(row.step.objectRef))
     )
       continue;
     result.set(key, scene);

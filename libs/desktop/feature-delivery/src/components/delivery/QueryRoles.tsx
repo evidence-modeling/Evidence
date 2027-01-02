@@ -122,7 +122,12 @@ export function QueryRoles({
         const referenced = checks.some(
           (s) =>
             s.actorRef === id &&
-            query.steps.some((other) => other.sourceStepRef === s.id),
+            query.steps.some(
+              (other) =>
+                (other.operation === 'list'
+                  ? other.parentRef
+                  : other.targetRef) === s.id,
+            ),
         );
         const repeated = checks.filter((s) => s.actorRef === id).length > 1;
         return (

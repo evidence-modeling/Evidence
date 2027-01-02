@@ -155,8 +155,8 @@ export function inspectRelatedDeclarations(
   };
   for (const fact of facts) {
     if (selected && !selected.has(fact.ref)) continue;
-    add(fact.entityId);
-    for (const edge of graph.outgoing(fact.entityId))
+    add(fact.objectRef);
+    for (const edge of graph.outgoing(fact.objectRef))
       if (edge.kind === 'references') add(edge.targetRef);
   }
   return declarations;
@@ -385,7 +385,7 @@ export function inspectSources(
     const savedValues = saved && 'values' in saved ? saved.values : undefined;
     const resolved = step ? storyReplaySource(fact) : storyReplaySource(fact);
     const provenance = fact.provenance && { provenance: fact.provenance };
-    const entity = graph.getEntity(fact.entityId);
+    const entity = graph.getEntity(fact.objectRef);
     if (!entity) continue;
     const origin = {
       flow: flowRef,
@@ -393,7 +393,7 @@ export function inspectSources(
       step: refs.issue(step ? 'step' : 'source', occurrenceKey(flow, fact.ref)),
       evidence: refs.issue(
         entity.category === 'role' ? 'role' : 'entity',
-        fact.entityId,
+        fact.objectRef,
       ),
       instancePath: fact.ref.slice(0, fact.ref.indexOf('#')).split('/'),
     };
@@ -417,7 +417,7 @@ export function inspectSources(
     for (const [name, value] of Object.entries(fact.values)) {
       const field = `values.${name}`;
       if ((!include(field) && !include(name)) || !isJsonValue(value)) continue;
-      const attribute = graph.attribute(fact.entityId, name);
+      const attribute = graph.attribute(fact.objectRef, name);
       const fieldTrace = fieldsOf(fact)?.[name];
       let valueSource: NonNullable<
         Items<'sources'>[number]['origin']
@@ -624,13 +624,13 @@ export function inspectFlowImpact(
           : target.kind === 'story'
             ? f.storyId === target.key
             : target.kind === 'role'
-              ? matchesRuleBinding(graph, f.entityId, target.key) ||
+              ? matchesRuleBinding(graph, f.objectRef, target.key) ||
                 ('stepId' in f &&
                   (f.actorRef === target.key ||
                     f.targetActorRef === target.key))
               : target.kind === 'context'
-                ? ownerContextOf(graph.getEntity(f.entityId)) === target.key
-                : f.entityId === target.key;
+                ? ownerContextOf(graph.getEntity(f.objectRef)) === target.key
+                : f.objectRef === target.key;
     for (const fact of [...flow.fixtures, ...flow.steps]) {
       const isOrigin = direct(fact);
       const attributes = Object.entries(fieldsOf(fact) ?? {}).flatMap(
@@ -643,7 +643,7 @@ export function inspectFlowImpact(
           return touched ? [`values.${field}`] : [];
         },
       );
-      if (rule?.target?.entityRef === fact.entityId)
+      if (rule?.target?.entityRef === fact.objectRef)
         attributes.push(`values.${rule.target.attribute}`);
       const downstream = dependencies(fact).some((ref) => affected.has(ref));
       if (
@@ -651,7 +651,7 @@ export function inspectFlowImpact(
           isOrigin ||
           downstream ||
           attributes.length ||
-          rule?.trigger?.subjectRef === fact.entityId
+          rule?.trigger?.subjectRef === fact.objectRef
         )
       )
         continue;

@@ -381,7 +381,7 @@ export const StoryReviewStage = ({
       const matches =
         flow?.source === 'authored'
           ? flow.steps.filter(
-              ({ storyId, stepId, entityId, origin }) =>
+              ({ storyId, stepId, objectRef: entityId, origin }) =>
                 (flow.composed || origin === 'local') &&
                 storyId === comment.storyId &&
                 stepId === comment.stepId &&
@@ -398,7 +398,7 @@ export const StoryReviewStage = ({
         comment.comment.length <= 4000 &&
         (!comment.fieldName ||
           live.entities
-            .find(({ id }) => id === step.entityId)
+            .find(({ id }) => id === step.objectRef)
             ?.attributes?.some(({ name }) => name === comment.fieldName))
       )
         return [{ ...comment, stepSequence: step.sequence }];

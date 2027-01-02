@@ -158,7 +158,7 @@ export function deliveryOperations(
         sourceTitle: system.title,
         sourceRef:
           system.id === id ? ref : canonicalStepRef(system.id, row.stepId),
-        entityRef: row.entityRef,
+        entityRef: row.step.objectRef,
         step: row.step,
         ...(plan.composite && {
           scene: { id: sceneId, sectionId, title },

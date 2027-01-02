@@ -63,24 +63,20 @@ export function migrateParticipantAccess(document: DomainModelDocument): void {
     for (const story of resources)
       for (const step of story.steps)
         if (
-          step.entityRef === entity.id &&
+          step.objectRef === entity.id &&
           (step.operation === 'read' || step.operation === 'list') &&
           !step.entitlementRef &&
           !expectedStoryRejectionStatus(step)
         )
-          query(step.operation, step.actingRoleRef, step.scope);
+          query(step.operation, step.actorRef, step.scope);
     for (const story of queries)
       for (const step of story.steps)
         if (
-          step.targetEntityRef === entity.id &&
+          step.objectRef === entity.id &&
           !step.entitlementRef &&
           !expectedStoryRejectionStatus(step)
         )
-          query(
-            step.readKind.endsWith('_collection') ? 'list' : 'read',
-            step.actorRef,
-            step.scope,
-          );
+          query(step.operation, step.actorRef, step.scope);
     if ('roleRefs' in entity) delete entity.roleRefs;
     if (access.length) entity.access = access;
   }

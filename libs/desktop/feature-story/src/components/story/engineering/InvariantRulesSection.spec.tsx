@@ -46,7 +46,9 @@ const setup = () => {
   const session = createModelSession({ document });
   const inspector = (nodeId = '35f8cb1d-50ea-5a11-a3d0-20b967bfd12a') => {
     const flow = storyFlow();
-    const index = flow.steps.findIndex(({ entityId }) => entityId === nodeId);
+    const index = flow.steps.findIndex(
+      ({ objectRef: entityId }) => entityId === nodeId,
+    );
     return (
       <StepEngineeringXRay
         graph={session.getGraph()}

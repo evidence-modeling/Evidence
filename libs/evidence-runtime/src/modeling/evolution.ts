@@ -89,7 +89,7 @@ function evolutionSignals(
     });
   };
   if (focus) {
-    objects.add(focus.entityId);
+    objects.add(focus.objectRef);
     if (focus.contextRef) contexts.add(focus.contextRef);
   }
   for (const finding of findings) {
@@ -119,7 +119,7 @@ function evolutionSignals(
     if (group.length < MAX_SIGNALS)
       group.push({ id, title: entity.label.slice(0, 160), kind });
   }
-  for (const { entityId } of flow.steps) objects.add(entityId);
+  for (const { objectRef } of flow.steps) objects.add(objectRef);
   const timedInputs: { entityId: string; field: string }[] = [];
   for (const id of objects) {
     if (rules.size >= MAX_SIGNALS && timedInputs.length >= MAX_SIGNALS) break;
@@ -314,7 +314,7 @@ export function resolveEvolutionContext(
     sameWorkObjects:
       base.steps.length === comparison.steps.length &&
       base.steps.every(
-        (step, i) => step.entityId === comparison.steps[i].entityId,
+        (step, i) => step.objectRef === comparison.steps[i].objectRef,
       ),
     changedFields: [...changedFields],
   };
@@ -365,7 +365,7 @@ function preservesEntities(
 function sampleShape(flow: FlowScenarioTrace) {
   const refs = new Map(flow.steps.map(({ ref }, i) => [ref, i]));
   return flow.steps.map((step) => ({
-    entityId: step.entityId,
+    entityId: step.objectRef,
     actorRef: step.actorRef,
     targetActorRef: step.targetActorRef,
     activity: step.activity,
@@ -391,14 +391,14 @@ function evolutionClosure(
     for (const id of flow.involvedContextRefs) contexts.add(id);
     for (const step of flow.steps) {
       stories.add(step.storyId);
-      workObjects.add(step.entityId);
+      workObjects.add(step.objectRef);
       entities.add(step.actorRef);
       if (step.targetActorRef) entities.add(step.targetActorRef);
       if (step.responsibleRoleRef) entities.add(step.responsibleRoleRef);
     }
     for (const fixture of flow.fixtures) {
       stories.add(fixture.storyId);
-      workObjects.add(fixture.entityId);
+      workObjects.add(fixture.objectRef);
     }
   }
   for (const id of contexts) entities.add(id);
@@ -459,11 +459,11 @@ function* usedConfirmations(
   );
   const byRef = indexStorySteps(flow.steps);
   for (const receiver of flow.steps) {
-    if (receiver.entityId !== target.id || !receiver.asOf) continue;
+    if (receiver.objectRef !== target.id || !receiver.asOf) continue;
     for (const ref of receiver.basedOn) {
       const receipt = uniqueMatch(byRef.get(ref));
       if (!receipt?.asOf) continue;
-      const proof = graph.getEntity(receipt.entityId);
+      const proof = graph.getEntity(receipt.objectRef);
       if (
         !isFulfillmentConfirmation(proof) ||
         proof.contextRef === target.contextRef ||
@@ -528,8 +528,8 @@ function inversionChange(
     !isContractContext(graph.getEntity(target.contextRef)) ||
     !isContractContext(graph.getEntity(provider.contextRef)) ||
     (baselineStepRef
-      ? baselineStep?.entityId !== target.id || !baselineStep.asOf
-      : !base.steps.some((step) => step.entityId === target.id && step.asOf))
+      ? baselineStep?.objectRef !== target.id || !baselineStep.asOf
+      : !base.steps.some((step) => step.objectRef === target.id && step.asOf))
   )
     return 'review.evolution_scope';
 
@@ -594,7 +594,7 @@ function inversionChange(
       target,
     ))
       if (socket === socketId && receipt.storyId === variation.storyId)
-        providers.add(receipt.entityId);
+        providers.add(receipt.objectRef);
     const proof = providers.values().next().value;
     if (!proof || providers.size !== 1)
       return 'review.evolution_dependency_required';
@@ -618,8 +618,8 @@ function inversionChange(
       target,
     )) {
       if (selected && selected !== receiver && selected !== receipt) continue;
-      providers.add(receipt.entityId);
-      if (direct && receipt.entityId === provider.id)
+      providers.add(receipt.objectRef);
+      if (direct && receipt.objectRef === provider.id)
         comparisonUsesDirect = true;
     }
     if (providers.size !== 1 || !providers.has(exampleProvider))
@@ -650,7 +650,8 @@ function inversionChange(
             receiver.stepId !== baselineStep.stepId)
       )
         continue;
-      if (direct && receipt.entityId === provider.id) baselineUsesDirect = true;
+      if (direct && receipt.objectRef === provider.id)
+        baselineUsesDirect = true;
       if (socket === socketId) baselineUsesSocket = true;
     }
   }
@@ -777,7 +778,7 @@ export function validateEvolutionWrite(
       )
     )
       return 'review.evolution_baseline_changed';
-    for (const { entityId } of flow.steps) baselineObjects.add(entityId);
+    for (const { objectRef } of flow.steps) baselineObjects.add(objectRef);
   }
   for (const id of baselineObjects)
     if (next.graph.rulesAffecting(id).some(({ id }) => !previousRules.has(id)))

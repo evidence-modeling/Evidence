@@ -142,13 +142,13 @@ export function queryRoute<T extends { method: string }>(
 
 export function* storyEntityOccurrences(flow: FlowScenarioTrace) {
   const facts = new Map<string, string>();
-  for (const { ref, entityId } of flow.steps) facts.set(ref, entityId);
-  for (const { ref, entityId } of flow.fixtures) facts.set(ref, entityId);
+  for (const { ref, objectRef } of flow.steps) facts.set(ref, objectRef);
+  for (const { ref, objectRef } of flow.fixtures) facts.set(ref, objectRef);
   let ordinal = 0;
   for (const step of flow.steps) {
     if (!flow.composed && step.origin !== 'local') continue;
     const related = [
-      [step.entityId, 'receipt'],
+      [step.objectRef, 'receipt'],
       [step.actorRef, 'actor'],
       [step.targetActorRef, 'actor'],
       [step.responsibleRoleRef, 'responsible'],

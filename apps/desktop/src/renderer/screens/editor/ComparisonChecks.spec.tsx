@@ -50,7 +50,7 @@ it('replays and locates each ordinary reference after a save without borrowing t
     storyId: base.flowId,
     baseStoryId: base.flowId,
     stepRef: sign.ref,
-    entityId: sign.entityId,
+    entityId: sign.objectRef,
     field: 'total_minor_units',
     valueType: 'int',
     expected: 200,

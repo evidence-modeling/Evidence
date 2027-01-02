@@ -401,10 +401,11 @@ export function projectBusinessVariationComparison({
     ): ComparisonSource => ({
       flowId: flow.flowId,
       stepRef: step.ref,
-      purpose: JSON.stringify([step.entityId, step.stepId, step.activity]),
+      purpose: JSON.stringify([step.objectRef, step.stepId, step.activity]),
       label: `第 ${step.sequence} 步 · ${step.entityLabel}`,
       fieldName,
-      fieldLabel: fieldName && graph.attribute(step.entityId, fieldName)?.label,
+      fieldLabel:
+        fieldName && graph.attribute(step.objectRef, fieldName)?.label,
     });
     return (item: CoreStep | undefined) => {
       if (!item) return;
@@ -482,7 +483,7 @@ export function projectBusinessVariationComparison({
               if (
                 entry &&
                 entry.sequence < step.sequence &&
-                entry.entityId === input.entityRef
+                entry.objectRef === input.entityRef
               ) {
                 const fieldName = Object.hasOwn(entry.values, input.attribute)
                   ? input.attribute
@@ -504,7 +505,7 @@ export function projectBusinessVariationComparison({
           if (fieldSource?.kind === 'reference') {
             const entry = uniqueMatch(
               upstream().filter(
-                ({ entityId, values }) =>
+                ({ objectRef: entityId, values }) =>
                   entityId === fieldSource.entityRef &&
                   Object.hasOwn(values, fieldSource.attribute),
               ),
@@ -514,7 +515,7 @@ export function projectBusinessVariationComparison({
           if (rule) {
             for (const binding of Object.values(rule.bindings)) {
               if (!('ref' in binding)) continue;
-              const entries = upstream().filter(({ entityId }) =>
+              const entries = upstream().filter(({ objectRef: entityId }) =>
                 matchesRuleBinding(graph, entityId, binding.ref),
               );
               if (binding.cardinality === 'many' || entries.length === 1) {

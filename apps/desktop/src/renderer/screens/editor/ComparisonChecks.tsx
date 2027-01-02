@@ -51,7 +51,7 @@ function ExpectationForm({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const step = flow.steps.find(({ ref }) => ref === stepRef);
-  const attributes = step && state.graph.getEntity(step.entityId)?.attributes;
+  const attributes = step && state.graph.getEntity(step.objectRef)?.attributes;
   return (
     <form
       className="grid gap-2 rounded-md border p-3"
@@ -97,7 +97,7 @@ function ExpectationForm({
               baseStoryId: base.flowId,
               storyId: flow.flowId,
               stepRef,
-              entityId: step.entityId,
+              entityId: step.objectRef,
               field,
               valueType: attribute.valueType,
               inputSource: text('inputSource'),
@@ -411,7 +411,7 @@ export function ComparisonChecks({
                         </p>
                         {[...fields].map((field) => {
                           const attribute = state.graph.attribute(
-                            step.entityId,
+                            step.objectRef,
                             field,
                           );
                           const label = attribute?.label ?? field;
@@ -479,7 +479,7 @@ export function ComparisonChecks({
               const step = flow?.steps.find(({ ref }) => ref === item.stepRef);
               const valid =
                 flow &&
-                step?.entityId === item.entityId &&
+                step?.objectRef === item.entityId &&
                 state.graph.attribute(item.entityId, item.field)?.valueType ===
                   item.valueType &&
                 scenarioInputIdentity(flow, item.stepRef) ===

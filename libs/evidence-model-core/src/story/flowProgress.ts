@@ -93,7 +93,7 @@ export function modelingGapKind(gap: string): FlowGapKind {
 
 export function flowGapSlot(
   flowId: string,
-  step: { sequence: number; entityId: string; entityLabel: string },
+  step: { sequence: number; objectRef: string; entityLabel: string },
   kind: FlowGapKind,
   detail: string,
   fieldName?: string,
@@ -108,7 +108,7 @@ export function flowGapSlot(
   return {
     slotId: `${flowId}:${step.sequence}:${kind}:${fieldName ?? detail}`,
     stepSequence: step.sequence,
-    entityId: step.entityId,
+    entityId: step.objectRef,
     kind,
     category,
     label: subject,

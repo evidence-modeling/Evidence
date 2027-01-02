@@ -229,7 +229,7 @@ export const useEditorModeling = (
           !state.flows
             .find(({ flowId }) => flowId === current.flowId)
             ?.steps.some(
-              ({ ref, entityId }) =>
+              ({ ref, objectRef: entityId }) =>
                 ref === target.stepRef && entityId === target.entityRef,
             )
         )

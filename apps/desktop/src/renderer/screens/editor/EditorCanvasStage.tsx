@@ -138,11 +138,12 @@ export const EditorCanvasStage = ({
     if (
       !trace ||
       (!step.receiptFields?.[activeField] &&
-        !state.graph.attribute(step.entityId, activeField))
+        !state.graph.attribute(step.objectRef, activeField))
     )
       return null;
     const targetId =
-      state.canvas.projection.hiddenOwners.get(step.entityId) ?? step.entityId;
+      state.canvas.projection.hiddenOwners.get(step.objectRef) ??
+      step.objectRef;
     const path = computeReceiptEvidencePath({
       graph: state.graph,
       ...state.canvas,

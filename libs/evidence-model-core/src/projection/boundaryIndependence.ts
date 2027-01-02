@@ -26,7 +26,7 @@ export function projectBoundaryIndependence(
         (step) =>
           step.operation !== 'read' &&
           step.operation !== 'list' &&
-          ownerContextOf(graph.getEntity(step.entityRef)) !== contextRef,
+          ownerContextOf(graph.getEntity(step.objectRef)) !== contextRef,
       ),
   );
   const constraints = graph

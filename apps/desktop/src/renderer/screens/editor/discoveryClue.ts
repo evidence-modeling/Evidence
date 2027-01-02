@@ -23,9 +23,9 @@ export function discoveryClueFingerprint(
     : undefined;
   if (
     (target.stepRef && !step) ||
-    (target.entityId && step?.entityId !== target.entityId) ||
+    (target.entityId && step?.objectRef !== target.entityId) ||
     (target.fieldKey &&
-      (!step || !graph.attribute(step.entityId, target.fieldKey)))
+      (!step || !graph.attribute(step.objectRef, target.fieldKey)))
   )
     return;
   const visited = new Set<string>();
@@ -39,7 +39,7 @@ export function discoveryClueFingerprint(
       return (
         fixture && {
           ref,
-          entityId: fixture.entityId,
+          entityId: fixture.objectRef,
           provenance: fixture.provenance,
           value: field ? fixture.values[field] : fixture.values,
           inputs: fixture.dependsOn.map((input) => trace(input)),
@@ -47,13 +47,13 @@ export function discoveryClueFingerprint(
       );
     }
     const attribute = field
-      ? graph.attribute(origin.entityId, field)
+      ? graph.attribute(origin.objectRef, field)
       : undefined;
-    const derivation = field && graph.derivationRule(origin.entityId, field);
+    const derivation = field && graph.derivationRule(origin.objectRef, field);
     const rules = field
       ? undefined
       : graph
-          .rulesAffecting(origin.entityId)
+          .rulesAffecting(origin.objectRef)
           .toSorted((a, b) => a.id.localeCompare(b.id))
           .map(
             ({
@@ -66,7 +66,7 @@ export function discoveryClueFingerprint(
     const source = field ? origin.receiptFields?.[field] : undefined;
     return {
       ref,
-      entityId: origin.entityId,
+      entityId: origin.objectRef,
       actor: origin.actorRef,
       recipient: origin.targetActorRef,
       actorInstance: origin.actorInstanceName,

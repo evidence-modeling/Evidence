@@ -351,7 +351,7 @@ export const useEditorPlayback = (
       let stepNumber = 0;
       for (const step of flow.steps) {
         if (!flow.composed && step.origin !== 'local') continue;
-        const refs = index.get(step.entityId) ?? [];
+        const refs = index.get(step.objectRef) ?? [];
         refs.push({
           flowId: flow.flowId,
           title: flow.flowTitle,
@@ -360,7 +360,7 @@ export const useEditorPlayback = (
           stepNumber: ++stepNumber,
           composed: flow.composed,
         });
-        index.set(step.entityId, refs);
+        index.set(step.objectRef, refs);
       }
     }
     return index;

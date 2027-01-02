@@ -174,8 +174,9 @@ function stepsFor(
     projections.map((row) => [row[side]?.stepRef, row]),
   );
   return rows.map((row, index) => {
-    const { step, ref, entityRef } = row;
-    const entity = graph.getEntity(entityRef);
+    const { step, ref } = row;
+    const { objectRef } = step;
+    const entity = graph.getEntity(objectRef);
     const projection = projected.get(ref);
     const scene = projection?.[side]?.scene;
     const fields = new Map<string, Field>();
@@ -197,7 +198,7 @@ function stepsFor(
       }
     }
     add('操作', step.operation, operationLabel[step.operation]);
-    add('操作对象', entityRef, entity?.label);
+    add('操作对象', objectRef, entity?.label);
     add('操作人', step.actorRef, graph.getEntity(step.actorRef)?.label);
     if ('actorSlot' in step && step.actorSlot)
       add(
@@ -267,7 +268,7 @@ function stepsFor(
       row,
       sequence: index + 1,
       title:
-        scene?.narrative.headline ?? `${text} · ${entity?.label ?? entityRef}`,
+        scene?.narrative.headline ?? `${text} · ${entity?.label ?? objectRef}`,
       outcome,
       fields,
       projection,

@@ -90,7 +90,7 @@ function businessFieldValue(
 function factPresentation(graph: DomainGraph, fact: Fact): FactPresentation {
   const base = {
     title: fact.entityLabel,
-    entityId: fact.entityId,
+    entityId: fact.objectRef,
     ...(fact.provenance && { provenance: fact.provenance }),
   };
   if ('sequence' in fact) {
@@ -109,7 +109,7 @@ function factPresentation(graph: DomainGraph, fact: Fact): FactPresentation {
   let date: string | undefined;
   let occurrence: string | undefined;
   let start: string | undefined;
-  for (const attribute of graph.attributesOf(fact.entityId)) {
+  for (const attribute of graph.attributesOf(fact.objectRef)) {
     const value = fact.values[attribute.name];
     const display = businessFieldValue(attribute, value, 'fixture');
     if (display === undefined) continue;
@@ -193,14 +193,14 @@ export function createStoryFieldTrails(
     if (!fields) nodes.set(fact, (fields = new Map()));
     const cached = fields.get(name);
     if (cached !== undefined) return cached ?? undefined;
-    const attribute = graph.attribute(fact.entityId, name);
+    const attribute = graph.attribute(fact.objectRef, name);
     if (!attribute || !Object.hasOwn(fact.values, name)) {
       fields.set(name, null);
       return;
     }
     const origin =
       'sequence' in fact
-        ? fieldProvenance(graph.getEntity(fact.entityId), attribute, graph)
+        ? fieldProvenance(graph.getEntity(fact.objectRef), attribute, graph)
             .origin
         : 'fixture';
     const value = businessFieldValue(attribute, fact.values[name], origin);
@@ -241,12 +241,12 @@ export function createStoryFieldTrails(
 
   return (step) => {
     if (byRef.get(step.ref) !== step) return;
-    let checks = checksByConfirmation.get(step.entityId);
+    let checks = checksByConfirmation.get(step.objectRef);
     if (!checks && step.entityKind === 'fulfillment_confirmation') {
       checks = new Map();
-      checksByConfirmation.set(step.entityId, checks);
-      const playedRoles = graph.playedEvidenceRolesOf(step.entityId);
-      for (const rule of rulesByTrigger?.get(step.entityId) ?? []) {
+      checksByConfirmation.set(step.objectRef, checks);
+      const playedRoles = graph.playedEvidenceRolesOf(step.objectRef);
+      for (const rule of rulesByTrigger?.get(step.objectRef) ?? []) {
         if (rule.kind !== 'completion' || rule.trigger.event !== 'on_write')
           continue;
         const requestRef = rule.trigger.requestRef;
@@ -255,7 +255,7 @@ export function createStoryFieldTrails(
         if (
           !definition ||
           !(
-            definition.confirmations.some(({ id }) => id === step.entityId) ||
+            definition.confirmations.some(({ id }) => id === step.objectRef) ||
             definition.confirmationRoles.some(({ id }) =>
               playedRoles.some((role) => role.id === id),
             )
@@ -305,11 +305,11 @@ export function createStoryFieldTrails(
       let source: Fact | undefined;
       const pending = new Set(parentsOf(step));
       for (const fact of pending) {
-        if (!fact || (fact.entityId === entityId && source)) {
+        if (!fact || (fact.objectRef === entityId && source)) {
           source = undefined;
           break;
         }
-        if (fact.entityId === entityId) source = fact;
+        if (fact.objectRef === entityId) source = fact;
         else for (const parent of parentsOf(fact)) pending.add(parent);
       }
       nearestByEntity.set(entityId, source ?? null);
@@ -325,7 +325,7 @@ export function createStoryFieldTrails(
       const predecessors: TrailEdge[] = [];
       if (evidence?.kind === 'reference') {
         const { ref, entityRef, attribute } = evidence.source;
-        const declared = graph.attribute(step.entityId, field.name)?.source;
+        const declared = graph.attribute(step.objectRef, field.name)?.source;
         const source = uniqueAncestor(entityRef);
         if (
           declared?.kind === 'reference' &&
@@ -341,14 +341,14 @@ export function createStoryFieldTrails(
         const rule = graph.getRule(evidence.ruleRef);
         if (
           rule?.kind === 'derivation' &&
-          rule.target.entityRef === step.entityId &&
+          rule.target.entityRef === step.objectRef &&
           rule.target.attribute === field.name
         ) {
           const inputs = new Set<TrailNode>();
           for (const operand of evidence.operands) {
             if (operand.included === false) continue;
             const source = byRef.get(operand.ref);
-            if (!source || source.entityId !== operand.entityRef) continue;
+            if (!source || source.objectRef !== operand.entityRef) continue;
             if (source !== step && !hasAncestor(source)) continue;
             if (!equalJsonData(source.values[operand.attribute], operand.value))
               continue;

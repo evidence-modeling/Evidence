@@ -14,7 +14,7 @@ export const stepFixture = (
 ): FlowStepTrace => {
   const facts = {
     sequence: 1,
-    entityId: '186b3e07-8be8-5cea-ad93-f899c416d066',
+    objectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
     entityKind: 'fulfillment_request' as const,
     entityLabel: '付款申请单',
     contextRef: 'e4da4781-12ac-5618-ac4f-252f75a69e78',

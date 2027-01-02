@@ -150,7 +150,7 @@ export function ScenarioTrial({
             >
               {step &&
                 state.graph
-                  .getEntity(step.entityId)
+                  .getEntity(step.objectRef)
                   ?.attributes?.map(({ name, label }) => (
                     <SelectItem key={name} value={name}>
                       {label ?? name}
@@ -199,7 +199,7 @@ export function ScenarioTrial({
               }}
             >
               {state.graph
-                .getEntity(outputStep.entityId)
+                .getEntity(outputStep.objectRef)
                 ?.attributes?.map(({ name, label }) => (
                   <SelectItem key={name} value={name}>
                     {label ?? name}
@@ -259,7 +259,7 @@ export function ScenarioTrial({
               const field =
                 diff.field === 'asOf'
                   ? 'asOf'
-                  : call && name && state.graph.attribute(call.entityId, name)
+                  : call && name && state.graph.attribute(call.objectRef, name)
                     ? name
                     : undefined;
               return (

@@ -3,9 +3,7 @@ import {
   DomainIdSchema,
   EntityIdSchema,
   JsonObjectSchema,
-  TimestampSchema,
   StoryTextSchema,
-  StoryStepIdSchema,
   StoryProvenanceSchema,
   StoryDependenciesSchema,
   StoryLocalBindingsSchema,
@@ -20,7 +18,7 @@ import {
   StoryForkAnchorSchema,
   StoryFixtureASTSchema,
 } from '@evidence/schema';
-import { StoryInputSlotSchema, StoryDeniedActorsSchema } from './fields.js';
+import { StoryInputSlotSchema, storyOperationFields } from './fields.js';
 
 const uniqueTexts = z
   .array(StoryTextSchema)
@@ -31,24 +29,19 @@ const uniqueTexts = z
 
 export const StoryStepASTSchema = z.strictObject(
   {
-    id: StoryStepIdSchema,
+    ...storyOperationFields,
     sequence: z.number().int().min(1),
-    actorRef: EntityIdSchema,
     activity: StoryTextSchema.describe(
       '简短中文动词，如“发出”“确认”“出具”“签署”。只写动作本身，不含参与方或单据名称。',
     ),
-    objectRef: EntityIdSchema,
     targetActorRef: EntityIdSchema.optional(),
     provenance: StoryProvenanceSchema.optional(),
-    asOf: TimestampSchema.optional(),
     basedOn: StoryDependenciesSchema.default([]),
     uses: StoryLocalBindingsSchema.optional(),
-    deniedActorRefs: StoryDeniedActorsSchema.optional(),
     values: JsonObjectSchema.default({}),
     sourcePosition: StorySourcePositionSchema.optional(),
     narration: StoryNarrationSchema.optional(),
     pathParameters: StoryPathParametersSchema.optional(),
-    expect: JsonObjectSchema.optional(),
   },
   { error: storyStepError },
 );

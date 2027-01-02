@@ -108,7 +108,7 @@ export function validateStorySources(
     const inline = scopes.get(story.id);
     if (inline)
       for (const row of inline.outputs.values())
-        local.set(row.ref, row.entityRef);
+        local.set(row.ref, row.step.objectRef);
     for (const [j, scene] of story.scenes.entries()) {
       for (const [k, step] of scene.steps.entries()) {
         const at = (...path: Path): Path => [

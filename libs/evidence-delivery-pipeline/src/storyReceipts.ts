@@ -133,7 +133,7 @@ export function collectStoryReceipts(
       !row.output ||
       !result ||
       !('id' in result) ||
-      result.type !== row.entityRef
+      result.type !== row.step.objectRef
     )
       return;
     if (step.operation === 'read') {
@@ -141,7 +141,7 @@ export function collectStoryReceipts(
       if (prior && prior.instanceId === result.id) outputs.set(ref, prior);
       return;
     }
-    const entity = graph.getEntity(row.entityRef);
+    const entity = graph.getEntity(row.step.objectRef);
     if (!entity) return;
     const parents: Output[] = [];
     const output = {
@@ -161,7 +161,7 @@ export function collectStoryReceipts(
         storyId: row.storyId,
         fixtureId: row.stepId,
         origin: 'local',
-        entityId: entity.id,
+        objectRef: entity.id,
         entityLabel: entity.label,
         values: output.values,
         dependsOn: parents.map((prior) => prior.stepRef),
@@ -186,7 +186,7 @@ export function collectStoryReceipts(
       missing.set(ref, fact.parentRefs.length - parents.length);
     outputs.set(ref, output);
     const input = {
-      entityId: entity.id,
+      objectRef: entity.id,
       entityKind: entity.kind,
       actorRef: step.actorRef,
       targetActorRef: step.targetActorRef ?? source?.targetActorRef,

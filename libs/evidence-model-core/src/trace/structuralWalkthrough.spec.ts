@@ -36,12 +36,12 @@ it('walks an uncovered contract in dependency order without making authored fact
       relationships: [...model.relationships].reverse(),
     }).flows.map(({ flowId, steps }) => [
       flowId,
-      steps.map(({ entityId }) => entityId),
+      steps.map(({ objectRef: entityId }) => entityId),
     ]),
   ).toEqual(
     flows.map(({ flowId, steps }) => [
       flowId,
-      steps.map(({ entityId }) => entityId),
+      steps.map(({ objectRef: entityId }) => entityId),
     ]),
   );
   expect(model).toEqual(before);

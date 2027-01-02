@@ -1685,7 +1685,7 @@ export async function openModelingWorkspace(
               kind: 'fixture',
               flowId: flow.flowId,
               stepRef: fact.ref,
-              entityId: fact.entityId,
+              entityId: fact.objectRef,
               title: fact.entityLabel,
             };
           }

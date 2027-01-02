@@ -197,8 +197,8 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
   const buyer = evidenceStories(document)[0]!.steps[0]!.actorRef;
   expect(rolesOf('小林')).toEqual(expect.arrayContaining([reader, buyer]));
   const grant = resourcePrograms(document)[0]!.steps[0]!;
-  expect([reader, buyer]).not.toContain(grant.actingRoleRef);
-  expect(document.entities.find((e) => e.id === grant.entityRef)).toMatchObject(
+  expect([reader, buyer]).not.toContain(grant.actorRef);
+  expect(document.entities.find((e) => e.id === grant.objectRef)).toMatchObject(
     {
       category: 'participant',
       kind: 'thing',
@@ -206,7 +206,7 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
         {
           operation: 'create',
           scope: 'global',
-          roleRefs: [grant.actingRoleRef],
+          roleRefs: [grant.actorRef],
         },
       ],
     },

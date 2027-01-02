@@ -186,7 +186,7 @@ export function useWorkbenchHandoff({
           target: {
             ref: stepRef,
             sequence,
-            entityId: step.objectRef,
+            objectRef: step.objectRef,
           },
           routeId,
           revision: deliveryDebugAnalysis.revision,

@@ -244,7 +244,7 @@ function timeTriggers(
         (rule.kind === 'breach'),
     );
     return {
-      id: `${step.entityId}:${category}`,
+      id: `${step.objectRef}:${category}`,
       category,
       label,
       triggerSummary,
@@ -556,14 +556,14 @@ function fieldTriggers(
           threshold.op === 'value'
             ? whenEvaluable(() => celValueToJson(threshold.args))
             : (limit?.value ??
-              (limit?.entityId === step.entityId
+              (limit?.entityId === step.objectRef
                 ? step.values[limit.field.name]
                 : undefined));
         for (const source of sources.values()) {
           const downstream = scenario.downstreamInputs.has(source.entityId);
           const inputs = downstream
             ? scenario.downstreamInputs.get(source.entityId)
-            : source.entityId === step.entityId && source.value !== undefined
+            : source.entityId === step.objectRef && source.value !== undefined
               ? scenario.inputAttributes
               : undefined;
           if (!inputs?.includes(source.field)) continue;
@@ -642,12 +642,12 @@ export function buildDeterministicWhatIfTriggers(
     whenEvaluable(() => {
       graphWhatIfPlan(graph, trace);
       return [
-        structuralWhatIfTrigger(graph, step.entityId, 'missing_confirmation'),
+        structuralWhatIfTrigger(graph, step.objectRef, 'missing_confirmation'),
       ];
     }) ?? [];
   if (!step.asOf || (!trace.scene && !Object.keys(step.values).length))
     return structural();
-  const decisions = [...whatIfRulesForStep(graph, step.entityId, rules)].sort(
+  const decisions = [...whatIfRulesForStep(graph, step.objectRef, rules)].sort(
     (a, b) => Number(b.kind === 'breach') - Number(a.kind === 'breach'),
   );
   const scenario = whenEvaluable(() =>
@@ -672,7 +672,7 @@ export function buildDeterministicWhatIfTriggers(
   const proofs = expectedItems.filter(({ kind }) => kind === 'proof');
   if (definition.confirmations.length && proofs.length)
     found.push({
-      id: `${step.entityId}:missing_proof`,
+      id: `${step.objectRef}:missing_proof`,
       category: 'missing_proof',
       label: '缺少佐证单据',
       triggerSummary: `${obligor}虽已提交${names(definition.confirmations)}，但缺少${names(proofs)}`,
@@ -720,9 +720,9 @@ export function evaluateWhatIfTrigger(
       trigger.category === 'missing_proof')
   ) {
     graphWhatIfPlan(graph, trace);
-    return evaluateStructuralWhatIf(graph, step.entityId, trigger.category);
+    return evaluateStructuralWhatIf(graph, step.objectRef, trigger.category);
   }
-  const rules = whatIfRulesForStep(graph, step.entityId);
+  const rules = whatIfRulesForStep(graph, step.objectRef);
   if (
     !collectRuleErrors &&
     trigger.targetedRuleId !== undefined &&

@@ -17,14 +17,6 @@ export function storyIssueLocation(model: DomainModelDocument, path: string) {
   };
 }
 
-const stepFields: Record<string, string> = {
-  entityRef: 'objectRef',
-  targetEntityRef: 'objectRef',
-  actingRoleRef: 'actorRef',
-  parentStepRef: 'parentRef',
-  targetStepRef: 'targetRef',
-};
-
 export function storyStepPath(source: Story, id: string): Path | undefined {
   for (const [i, scene] of source.scenes.entries()) {
     const j = scene.steps.findIndex((step) => step.id === id);
@@ -51,12 +43,6 @@ export function programPath(
     if (!step) return at;
     const location = storyStepPath(source, step.id);
     if (!location) return at;
-    if (typeof rest[0] === 'string' && Object.hasOwn(stepFields, rest[0]))
-      rest[0] = stepFields[rest[0]]!;
-    if (rest[0] === 'sourceStepRef' && 'readKind' in step)
-      rest[0] = String(step.readKind).endsWith('_collection')
-        ? 'parentRef'
-        : 'targetRef';
     return [...at, ...location, ...rest];
   }
   if (field === 'inputs' && typeof position === 'number') {

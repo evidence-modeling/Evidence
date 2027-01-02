@@ -3,6 +3,7 @@ import {
   isEvidenceCreation,
   isQuery,
   isStoryNavigationRead,
+  resolveStoryReadKind,
   createQueryResolver,
   resolveParticipantAccess,
   operationDependencies,
@@ -158,17 +159,17 @@ function domainReferences(
       candidate.operation === 'create' ||
       isStoryNavigationRead(candidate) ||
       (candidate.operation === 'read' &&
-        !candidate.targetStepRef &&
+        !candidate.targetRef &&
         candidate.readKind === 'canonical_detail')
     ) {
       prior.set(candidate.id, {
-        entityRef: candidate.entityRef,
-        parent: lookup(candidate.parentStepRef),
+        entityRef: candidate.objectRef,
+        parent: lookup(candidate.parentRef),
       });
       continue;
     }
-    const target = lookup(candidate.targetStepRef);
-    if (target?.entityRef !== candidate.entityRef) continue;
+    const target = lookup(candidate.targetRef);
+    if (target?.entityRef !== candidate.objectRef) continue;
     if (candidate.operation === 'delete') target.deleted = true;
     else prior.set(candidate.id, target);
   }
@@ -182,29 +183,46 @@ function domainBinding(
     ResourceProgram,
     'contextRef' | 'rootEntityRef' | 'prerequisites'
   >,
-  step: ResourceOperation,
+  step: Pick<
+    ResourceOperation,
+    | 'operation'
+    | 'objectRef'
+    | 'actorRef'
+    | 'halRel'
+    | 'readKind'
+    | 'scope'
+    | 'expect'
+    | 'actorSlot'
+  >,
+  refs: Readonly<
+    Pick<
+      ResourceOperation,
+      'parentRef' | 'targetRef' | 'entitlementRef' | 'uses'
+    >
+  >,
   lookup: (ref?: string) => Instance | undefined,
   navigation: () => HypermediaGraph,
   sourceRoute?: DeliveryRoute,
 ) {
-  const { operation, entityRef, actingRoleRef, halRel } = step;
+  const { operation, objectRef, actorRef, halRel } = step;
+  const { parentRef, targetRef, entitlementRef, uses } = refs;
   const query = operation === 'list' || operation === 'read';
-  const actor = model.entities.find(({ id }) => id === actingRoleRef);
+  const actor = model.entities.find(({ id }) => id === actorRef);
   if (!isPartyRole(actor) || (!query && actor.contextRef !== story.contextRef))
     return undefined;
   const parent = operation === 'create' || operation === 'list';
-  if (parent ? step.targetStepRef : step.parentStepRef) return undefined;
-  const ref = parent ? step.parentStepRef : step.targetStepRef;
+  if (parent ? targetRef : parentRef) return undefined;
+  const ref = parent ? parentRef : targetRef;
   const source = lookup(ref);
   if (
     (ref && !source) ||
-    (step.entitlementRef && !lookup(step.entitlementRef)) ||
-    (step.uses && Object.values(step.uses).some((name) => !lookup(name)))
+    (entitlementRef && !lookup(entitlementRef)) ||
+    (uses && Object.values(uses).some((name) => !lookup(name)))
   )
     return undefined;
   if (parent) {
     if (
-      entityRef === story.rootEntityRef
+      objectRef === story.rootEntityRef
         ? source
         : !source && !halRel && !story.prerequisites?.length
     )
@@ -212,25 +230,19 @@ function domainBinding(
   } else if (
     !isStoryNavigationRead(step) &&
     !(operation === 'read' && !ref && step.readKind === 'canonical_detail') &&
-    source?.entityRef !== entityRef
+    source?.entityRef !== objectRef
   )
     return undefined;
 
   let route: DeliveryRoute | undefined;
   if (query) {
-    const kind =
-      step.readKind ??
-      (operation === 'read'
-        ? 'canonical_detail'
-        : ref
-          ? 'contextual_collection'
-          : 'top_level_collection');
+    const kind = resolveStoryReadKind(operation, step.readKind, parentRef);
     if ((operation === 'list') !== kind.endsWith('_collection'))
       return undefined;
     route = selectQuery(
       routes,
       story.contextRef,
-      entityRef,
+      objectRef,
       kind,
       sourceRoute ?? source,
       halRel,
@@ -241,7 +253,7 @@ function domainBinding(
       routes,
       (candidate) =>
         candidate.contextRef === story.contextRef &&
-        candidate.entityRef === entityRef &&
+        candidate.entityRef === objectRef &&
         candidate.domainWrite?.rootRef === story.rootEntityRef &&
         candidate.purpose === operation,
     );
@@ -251,21 +263,21 @@ function domainBinding(
     !Object.values(route.parameterEntityRefs).includes(story.rootEntityRef)
   )
     return undefined;
-  const entitlementTypeRef = lookup(step.entitlementRef)?.entityRef;
-  const entity = model.entities.find((e) => e.id === entityRef);
+  const entitlementTypeRef = lookup(entitlementRef)?.entityRef;
+  const entity = model.entities.find((e) => e.id === objectRef);
   if (entity?.category !== 'participant') return;
   if (!expectsDenial(step)) {
     const grant = resolveParticipantAccess(
       entity,
       operation,
-      actingRoleRef,
+      actorRef,
       entitlementTypeRef,
     );
     if (
       !grant ||
       (query && grant.scope !== (step.scope ?? 'authorized')) ||
       (grant.scope !== 'public' &&
-        !route.allowedPartyRoleRefs.includes(actingRoleRef))
+        !route.allowedPartyRoleRefs.includes(actorRef))
     )
       return;
     if (
@@ -274,7 +286,7 @@ function domainBinding(
         (use) =>
           use.origin === 'explicit' &&
           use.operation === operation &&
-          use.actorRef === actingRoleRef &&
+          use.actorRef === actorRef &&
           use.entitlementTypeRef === entitlementTypeRef &&
           (!query || use.scope === grant.scope) &&
           grantsAccess(use),
@@ -296,6 +308,7 @@ export function bindDomainOperation(
     routes,
     story,
     step,
+    step,
     domainReferences(model, story, step),
     () => weaveHypermedia(model, routes, routes),
   )?.route;
@@ -310,30 +323,50 @@ function queryBinder(
   let graph: HypermediaGraph | undefined;
   return (
     contextRef: string,
-    step: Omit<QueryOperation, 'sequence'>,
+    step: Pick<
+      QueryOperation,
+      | 'operation'
+      | 'objectRef'
+      | 'actorRef'
+      | 'halRel'
+      | 'scope'
+      | 'expect'
+      | 'actorSlot'
+    > & { readKind?: QueryOperation['readKind'] | undefined },
+    refs: Readonly<
+      Pick<QueryOperation, 'parentRef' | 'targetRef' | 'entitlementRef'>
+    >,
     carrier: { entityRef: string; id?: string } | undefined,
     rightType: string | undefined,
   ) => {
-    if (step.sourceStepRef && !carrier) return;
-    const poll = step.readKind === 'async_poll_result';
+    const { operation } = step;
+    const { parentRef, targetRef, entitlementRef } = refs;
+    if ((operation === 'list' ? targetRef : parentRef) !== undefined) return;
+    if (
+      (operation === 'list' ? parentRef : targetRef) !== undefined &&
+      !carrier
+    )
+      return;
+    const kind = resolveStoryReadKind(operation, step.readKind, parentRef);
+    if ((operation === 'list') !== kind.endsWith('_collection')) return;
+    const poll = kind === 'async_poll_result';
     if (step.halRel || poll) graph ??= weaveHypermedia(model, routes, routes);
     const route = selectQuery(
       routes,
       contextRef,
-      step.targetEntityRef,
-      step.readKind,
+      step.objectRef,
+      kind,
       carrier,
       step.halRel,
       graph,
     );
     const actor = entities.get(step.actorRef);
-    const entity = entities.get(step.targetEntityRef);
-    const operation = step.readKind.endsWith('_collection') ? 'list' : 'read';
+    const entity = entities.get(step.objectRef);
     const right = rightType && entities.get(rightType);
     if (
       !route ||
       !isPartyRole(actor) ||
-      (step.entitlementRef &&
+      (entitlementRef &&
         (!right ||
           right.category !== 'participant' ||
           entity?.category !== 'participant')) ||
@@ -421,15 +454,13 @@ export function createPlanBinder(
       );
     }
     for (const row of plan.rows) {
-      const { ref, step, actorRef, entityRef, contextRef, rootEntityRef } = row;
+      const { ref, step, contextRef, rootEntityRef } = row;
       const target = lookup(row.targetRef);
       const parent = lookup(row.parentRef);
       const rightType = lookup(row.entitlementRef)?.entityRef;
-      const sourceStepRef = row.targetRef ?? row.parentRef;
+      const sourceRef = row.targetRef ?? row.parentRef;
       const sourceRoute =
-        sourceStepRef && (target || parent)
-          ? bindings.get(sourceStepRef)
-          : undefined;
+        sourceRef && (target || parent) ? bindings.get(sourceRef) : undefined;
       let route: DeliveryRoute | undefined;
       if (isEvidenceCreation(step)) {
         const command = commands.get(ref);
@@ -442,22 +473,12 @@ export function createPlanBinder(
         if (!route) continue;
       } else if (step.objectKind === 'resource') {
         if (contextRef && rootEntityRef) {
-          const { objectKind: _, objectRef, ...fields } = step;
-          const operation: ResourceOperation = {
-            ...fields,
-            entityRef: objectRef,
-            actingRoleRef: actorRef,
-            parentStepRef: row.parentRef,
-            targetStepRef: row.targetRef,
-            uses: row.uses,
-            entitlementRef: row.entitlementRef,
-            values: 'values' in step ? (step.values ?? {}) : {},
-          };
           route = domainBinding(
             model,
             routes,
             { contextRef, rootEntityRef },
-            operation,
+            step,
+            row,
             lookup,
             navigation,
             sourceRoute,
@@ -481,28 +502,12 @@ export function createPlanBinder(
         )
           target.deleted = true;
       } else {
-        const readKind =
-          step.readKind ??
-          (step.operation === 'read'
-            ? 'canonical_detail'
-            : sourceStepRef
-              ? 'contextual_collection'
-              : 'top_level_collection');
-        const carrier = sourceRoute ?? target ?? parent;
-        if (
-          contextRef &&
-          (step.operation === 'list') === readKind.endsWith('_collection')
-        )
+        if (contextRef)
           route = query(
             contextRef,
-            {
-              ...step,
-              targetEntityRef: entityRef,
-              readKind,
-              sourceStepRef,
-              entitlementRef: row.entitlementRef,
-            },
-            carrier,
+            step,
+            row,
+            sourceRoute ?? target ?? parent,
             rightType,
           );
         if (!route) {
@@ -523,7 +528,7 @@ export function createPlanBinder(
         const instance =
           target && !isStoryNavigationRead(step)
             ? target
-            : { entityRef, parent };
+            : { entityRef: step.objectRef, parent };
         prior.set(ref, instance);
       }
     }
@@ -595,11 +600,13 @@ export function bindQueryPrograms(
       const key = `${story.id}#${step.id}`;
       const carrier =
         source?.kind === 'read' ? bound.get(source.index) : source;
-      if (step.sourceStepRef !== undefined && !carrier) {
+      const sourceRef =
+        step.operation === 'list' ? step.parentRef : step.targetRef;
+      if (sourceRef !== undefined && !carrier) {
         diagnostics.push(
           errorDiagnostic(
             'API_READ_OPERATION_INVALID',
-            `查阅步骤 ${key} 的来源 ${step.sourceStepRef} 未能绑定`,
+            `查阅步骤 ${key} 的来源 ${sourceRef} 未能绑定`,
             story.id,
             key,
           ),
@@ -610,7 +617,13 @@ export function bindQueryPrograms(
         entitlement?.kind === 'read'
           ? bound.get(entitlement.index)?.entityRef
           : entitlement?.entityRef;
-      const route = query(story.primaryContextRef, step, carrier, rightType);
+      const route = query(
+        story.primaryContextRef,
+        step,
+        step,
+        carrier,
+        rightType,
+      );
       if (!route) {
         diagnostics.push(
           errorDiagnostic(

@@ -204,7 +204,7 @@ export function resolveReviewContext(
     storyTitle: short(story(step.storyId)?.title),
     stepId: step.stepId,
     instance: short(step.instanceLabel),
-    entityId: step.entityId,
+    entityId: step.objectRef,
     title: short(step.entityLabel),
     activity: short(step.activity),
     narration: short(step.narration),
@@ -303,14 +303,14 @@ export function resolveReviewContext(
         for (const id of link.ruleIds ?? []) rules.add(id);
         if (link.stepId) {
           const row = review.target(link.storyId, link.stepId);
-          if (row) objects.add(row.entityRef);
+          if (row) objects.add(row.step.objectRef);
         } else if (!link.entityIds?.length && !link.ruleIds?.length) {
           for (const row of storyExecutionPlan(document, link.storyId)?.rows ??
             [])
-            objects.add(row.entityRef);
+            objects.add(row.step.objectRef);
         }
       }
-      if (selected) objects.add(selected.entityId);
+      if (selected) objects.add(selected.objectRef);
       for (const id of objects)
         for (const rule of graph.rulesAffecting(id)) rules.add(rule.id);
       detail = {
@@ -386,7 +386,7 @@ export function resolveReviewContext(
         claim: target.supplement ? item.claim : short(item.claim),
         verdict: short(item.verdict),
         suggestedGapFix: short(item.suggestedGapFix),
-        field: field(disputeStep.entityId, fieldTarget.fieldName, disputeStep),
+        field: field(disputeStep.objectRef, fieldTarget.fieldName, disputeStep),
         evidence: item.evidenceChain
           .slice(0, 8)
           .map(({ stepRef, proofField, evidenceLabel, explanation }) => ({
@@ -399,7 +399,7 @@ export function resolveReviewContext(
       break;
     }
     case 'field': {
-      if (flow && selected?.entityId !== target.entityId) unavailable();
+      if (flow && selected?.objectRef !== target.entityId) unavailable();
       focusField = target.fieldName;
       const derivation = graph.derivationRule(
         target.entityId,
@@ -474,11 +474,11 @@ export function resolveReviewContext(
     }
     case 'entity':
       if (canWrite) intent = 'draft';
-      if (selected && selected.entityId !== target.id) unavailable();
+      if (selected && selected.objectRef !== target.id) unavailable();
       if (
         !selected &&
         flow &&
-        !flow.steps.some(({ entityId }) => entityId === target.id)
+        !flow.steps.some(({ objectRef }) => objectRef === target.id)
       )
         unavailable();
       detail = {
@@ -490,7 +490,7 @@ export function resolveReviewContext(
     case 'relationship': {
       if (canWrite) intent = 'draft';
       const edge = graph.getRelationship(target.id) ?? unavailable();
-      const touches = ({ entityId }: FlowStepTrace) =>
+      const touches = ({ objectRef: entityId }: FlowStepTrace) =>
         entityId === edge.sourceRef || entityId === edge.targetRef;
       if (flow && !(selected ? touches(selected) : flow.steps.some(touches)))
         unavailable();
@@ -521,7 +521,7 @@ export function resolveReviewContext(
           field:
             comment.fieldName === undefined
               ? undefined
-              : field(step.entityId, comment.fieldName, step),
+              : field(step.objectRef, comment.fieldName, step),
         };
       });
       if (canWrite)
@@ -603,7 +603,7 @@ export function resolveReviewContext(
           if (
             anchor.attribute &&
             (anchor.attribute === 'asOf' ||
-              graph.attribute(step.entityId, anchor.attribute))
+              graph.attribute(step.objectRef, anchor.attribute))
           )
             names.add(anchor.attribute);
           if (anchor.ruleId && !graph.hasDuplicateRule(anchor.ruleId))
@@ -639,7 +639,7 @@ export function resolveReviewContext(
           recipientInExample: short(step.recipientInstanceName),
           ...(names.size && {
             sampleFields: [...names].map((name) =>
-              field(step.entityId, name, step),
+              field(step.objectRef, name, step),
             ),
           }),
           ...(completionCriteria?.length && { completionCriteria }),
@@ -689,12 +689,12 @@ export function resolveReviewContext(
             requestId: health.targetNodeId,
             exception: health.exception,
           };
-        if (selected && selected.entityId !== health.targetNodeId)
+        if (selected && selected.objectRef !== health.targetNodeId)
           unavailable();
         if (
           !selected &&
           flow &&
-          !flow.steps.some(({ entityId }) => entityId === health.targetNodeId)
+          !flow.steps.some(({ objectRef }) => objectRef === health.targetNodeId)
         )
           unavailable();
         detail = {
@@ -715,7 +715,7 @@ export function resolveReviewContext(
         };
         break;
       }
-      if (!flow || !index || !selected || !onlyObject(selected.entityId))
+      if (!flow || !index || !selected || !onlyObject(selected.objectRef))
         unavailable();
       const { compiled } = projectDraftStoryInputs(
         document,
@@ -733,7 +733,7 @@ export function resolveReviewContext(
       const slot = flowAnalysis?.gapSlots.find(
         ({ slotId, entityId, stepSequence }) =>
           slotId === target.id &&
-          entityId === selected.entityId &&
+          entityId === selected.objectRef &&
           stepSequence === selected.sequence,
       );
       const finding = slot
@@ -743,7 +743,7 @@ export function resolveReviewContext(
             ?.steps.find(({ stepKey }) => stepKey === selected.ref)
             ?.ownGaps.find(
               (gap) =>
-                gap.entityId === selected.entityId &&
+                gap.entityId === selected.objectRef &&
                 `${flow.flowId}-${gap.stepSequence}-${gap.kind}-${gap.fieldName ?? ''}` ===
                   target.id,
             );

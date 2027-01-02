@@ -41,7 +41,7 @@ it('locates the selected act when the same authored step appears twice in one co
   render(
     <EntityStoryLocation
       label="定位关联故事"
-      targets={targets.get(signing.entityId)}
+      targets={targets.get(signing.objectRef)}
       onLocate={onLocate}
     />,
   );

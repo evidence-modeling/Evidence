@@ -166,7 +166,7 @@ function agreement(
     phase: fulfillment?.phase,
     requests: fulfillment?.requests
       .map(({ action, viaRole, rightHolder, obligor, stepIndex }) => {
-        const entityId = uniqueMatch(steps.get(stepIndex))?.entityId;
+        const entityId = uniqueMatch(steps.get(stepIndex))?.objectRef;
         const keys = [
           entityId,
           action,
@@ -227,7 +227,7 @@ export function projectVariationComparison({
       match &&
       match.storyId === scene.storyId &&
       match.stepId === scene.stepId &&
-      match.entityId === scene.activity.workObject.entityId &&
+      match.objectRef === scene.activity.workObject.entityId &&
       match.stepHash === scene.stepHash
         ? match
         : undefined;
@@ -249,7 +249,7 @@ export function projectVariationComparison({
       (step && derived && ruleRef
         ? receiptCalculation(
             rules.get(ruleRef),
-            step.entityId,
+            step.objectRef,
             derived,
             scene.documentCard.submittedFields,
           )

@@ -94,7 +94,7 @@ export function stagedIssues(
           if (
             Object.hasOwn(step.values, field) &&
             (!saved ||
-              current?.entityRef !== row.entityRef ||
+              saved?.objectRef !== row.step.objectRef ||
               !('values' in saved) ||
               !isDeepStrictEqual(step.values[field], saved.values?.[field]))
           )
@@ -169,8 +169,8 @@ export function stagedIssues(
                 (story) =>
                   story.id === binding.providerStoryId &&
                   story.tags?.includes(`variation:${variationOf}`) &&
-                  storyTarget(document, story.id, binding.returnStepId)
-                    ?.entityRef === provider.id,
+                  storyTarget(document, story.id, binding.returnStepId)?.step
+                    .objectRef === provider.id,
               ),
             ),
         ))
@@ -233,8 +233,8 @@ export function stagedIssues(
         `domainAutonomy: unexpected contract or fulfillment evidence in ${storyId}`,
       );
     const writesRoot = (row: StoryExecutionRow) =>
-      row.actorRef === writer?.id &&
-      row.entityRef === root?.id &&
+      row.step.actorRef === writer?.id &&
+      row.step.objectRef === root?.id &&
       row.contextRef === context?.id &&
       row.rootEntityRef === root?.id;
     const create = story?.rows.find(

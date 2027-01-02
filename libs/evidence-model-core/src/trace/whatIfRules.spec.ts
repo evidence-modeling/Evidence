@@ -6,7 +6,7 @@ import { collectBlockedStorySteps, whatIfRulesForStep } from './whatIfRules.js';
 const step: FlowStepTrace = {
   sequence: 1,
   stepHash: 'first',
-  entityId: '186b3e07-8be8-5cea-ad93-f899c416d066',
+  objectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
   entityKind: 'fulfillment_request',
   entityLabel: '付款请求',
   storyId: 'payment',
@@ -61,7 +61,7 @@ it('blocks transitive dependents by canonical ref, not reused local IDs', () => 
         steps: [unrelated, dependent, request, direct, independent],
       },
       request,
-      { blockedEntityIds: [request.entityId] },
+      { blockedEntityIds: [request.objectRef] },
     ),
   ).toEqual([direct, dependent]);
 });
@@ -136,13 +136,13 @@ describe('What-If decision rules', () => {
     };
     completion.expression = 'receipts.exists(r, r.paid_minor_units > 0)';
     const graph = createDomainGraph(model);
-    const decisions = whatIfRulesForStep(graph, step.entityId);
+    const decisions = whatIfRulesForStep(graph, step.objectRef);
     expect(decisions.map((rule) => rule.id)).toEqual([
       'rule.bank-slip',
       completion.id,
     ]);
     expect(
-      whatIfRulesForStep(graph, step.entityId, [
+      whatIfRulesForStep(graph, step.objectRef, [
         {
           ...completion,
           trigger: {

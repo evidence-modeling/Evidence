@@ -46,7 +46,7 @@ export {
   type EvidenceStory,
 } from './story/programs/evidence.js';
 export type { StoryInputSlot } from './story/programs/fields.js';
-export { isQuery } from './story/queryOperation.js';
+export { isQuery, resolveStoryReadKind } from './story/queryOperation.js';
 export {
   QueryProgramSchema,
   QueryOperationSchema,

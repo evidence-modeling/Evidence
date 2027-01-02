@@ -13,10 +13,10 @@ it('computes a structural missing-confirmation hypothesis without asserting a cl
   const graph = createDomainGraph(model);
   const definition = graph.fulfillmentDefinitions()[0]!;
   const flow = projectModelStories(model).flows.find((flow) =>
-    flow.steps.some(({ entityId }) => entityId === definition.request.id),
+    flow.steps.some(({ objectRef }) => objectRef === definition.request.id),
   )!;
   const step = flow.steps.find(
-    ({ entityId }) => entityId === definition.request.id,
+    ({ objectRef }) => objectRef === definition.request.id,
   )!;
   const trigger = buildDeterministicWhatIfTriggers(graph, flow, step)[0]!;
   expect(trigger.mode).toBe('structural');

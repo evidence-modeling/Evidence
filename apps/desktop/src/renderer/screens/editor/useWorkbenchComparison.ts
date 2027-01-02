@@ -146,10 +146,10 @@ export function useWorkbenchComparison({
   const selectedContext = primaryNodeIdOf(state.selection);
   const stepContext =
     story.step &&
-    zoomableContextForStep(state.graph, story.step.entityId)?.contextRef;
+    zoomableContextForStep(state.graph, story.step.objectRef)?.contextRef;
   const structuralSources =
     activeStory?.source === 'structural' && story.step
-      ? (playback.entityToStories.get(story.step.entityId) ?? []).filter(
+      ? (playback.entityToStories.get(story.step.objectRef) ?? []).filter(
           ({ composed }) => !composed,
         )
       : [];

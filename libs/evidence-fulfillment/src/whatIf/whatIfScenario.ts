@@ -181,13 +181,13 @@ export function createWhatIfScenario(
   graph: DomainGraph,
   trace: WhatIfTraceInput,
   current: FlowStepTrace,
-  rules = whatIfRulesForStep(graph, current.entityId),
+  rules = whatIfRulesForStep(graph, current.objectRef),
 ) {
   const { scene } = trace;
   if (scene && scene.ref !== current.ref) throw Error('STEP_NOT_FOUND');
   const plan = scene ? undefined : graphWhatIfPlan(graph, trace);
   const replayable = trace.steps.filter(
-    (step) => graph.getEntity(step.entityId)?.category !== 'participant',
+    (step) => graph.getEntity(step.objectRef)?.category !== 'participant',
   );
   const ancestors = indexAncestors({ ...trace, steps: replayable });
   const followsCurrent = (step: FlowStepTrace) =>
@@ -199,9 +199,11 @@ export function createWhatIfScenario(
     throw new Error(
       'Instance What-If requires business clocks for its causal steps.',
     );
-  const definition = graph.fulfillmentDefinition(current.entityId);
+  const definition = graph.fulfillmentDefinition(current.objectRef);
   const received = new Set(
-    [...upstream, ...upstreamFixtures].map(({ entityId }) => entityId),
+    [...upstream, ...upstreamFixtures].map(
+      ({ objectRef: entityId }) => entityId,
+    ),
   );
   const boundRefs = new Set(
     rules.flatMap((rule) =>
@@ -281,7 +283,7 @@ export function createWhatIfScenario(
     readAuthoredSources()?.steps.get(step.ref) ?? {
       ...step,
       id: step.stepId,
-      objectRef: step.entityId,
+      objectRef: step.objectRef,
       basedOn: [...step.basedOn],
     };
   const seedFixtures = (
@@ -294,7 +296,7 @@ export function createWhatIfScenario(
           readAuthoredSources()?.fixtures.get(fixture.ref) ?? {
             ...fixture,
             id: fixture.fixtureId,
-            objectRef: fixture.entityId,
+            objectRef: fixture.objectRef,
             dependsOn: [...fixture.dependsOn],
           },
       );
@@ -333,9 +335,9 @@ export function createWhatIfScenario(
     name: string,
     value: unknown,
   ): WhatIfHypothesis => {
-    if (entityRef === current.entityId) return { values: { [name]: value } };
+    if (entityRef === current.objectRef) return { values: { [name]: value } };
     const sample = replayable.find(
-      (step) => step.entityId === entityRef && followsCurrent(step),
+      (step) => step.objectRef === entityRef && followsCurrent(step),
     );
     const values = sample && sourceOfStep(sample).values;
     const inputs: Record<string, unknown> = {};
@@ -347,14 +349,14 @@ export function createWhatIfScenario(
       downstreamValues: { [entityRef]: { ...inputs, [name]: value } },
     };
   };
-  const inputAttributes = inputsOf(current.entityId);
+  const inputAttributes = inputsOf(current.objectRef);
   const downstreamInputs = new Map(
     expectedItems.map(({ id }) => [id, inputsOf(id)]),
   );
   function* recordedTrials(throughEntity: string, sourceEntity: string) {
     for (const through of replayable) {
       if (
-        through.entityId !== throughEntity ||
+        through.objectRef !== throughEntity ||
         !through.asOf ||
         !followsCurrent(through)
       )
@@ -363,7 +365,7 @@ export function createWhatIfScenario(
       for (let i = steps.length; i >= 0; i--) {
         const source = i === steps.length ? through : steps[i]!;
         if (
-          source.entityId === sourceEntity &&
+          source.objectRef === sourceEntity &&
           source.asOf &&
           followsCurrent(source)
         )
@@ -376,7 +378,7 @@ export function createWhatIfScenario(
     values: Readonly<Record<string, unknown>>,
   ) => {
     const inputs =
-      entityId === current.entityId
+      entityId === current.objectRef
         ? inputAttributes
         : downstreamInputs.get(entityId);
     for (const [name, value] of Object.entries(values)) {
@@ -393,7 +395,7 @@ export function createWhatIfScenario(
     }
   };
   const apply = (hypothesis: WhatIfHypothesis = {}) => {
-    validateInputs(current.entityId, hypothesis.values ?? {});
+    validateInputs(current.objectRef, hypothesis.values ?? {});
     for (const [id, values] of Object.entries(
       hypothesis.downstreamValues ?? {},
     )) {
@@ -424,12 +426,12 @@ export function createWhatIfScenario(
       if (
         !source ||
         !followsCurrent(source) ||
-        !downstreamInputs.has(source.entityId)
+        !downstreamInputs.has(source.objectRef)
       )
         throw new Error(
           'Replay must override a receipt in the recorded request branch.',
         );
-      validateInputs(source.entityId, replay.values);
+      validateInputs(source.objectRef, replay.values);
       return { through, source, history, values: replay.values };
     })();
     const asOf = hypothesis.asOf ?? branch?.through.asOf ?? currentClock;
@@ -476,7 +478,7 @@ export function createWhatIfScenario(
         if (followsCurrent(step)) {
           attempts.push({
             ...outcome,
-            entityRef: step.entityId,
+            entityRef: step.objectRef,
             entityLabel: step.entityLabel,
             stepRef: step.ref,
           });
@@ -490,7 +492,7 @@ export function createWhatIfScenario(
       if (!result.ok)
         throw new WhatIfDispatchError(
           current,
-          whatIfAttempt(result, current.entityId, current.entityLabel),
+          whatIfAttempt(result, current.objectRef, current.entityLabel),
         );
       const downstreamRefs: string[] = [];
       for (const item of [...expectedItems].sort(

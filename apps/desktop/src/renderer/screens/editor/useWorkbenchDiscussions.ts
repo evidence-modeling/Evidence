@@ -132,7 +132,7 @@ export function useWorkbenchDiscussions({
         ({ flowId }) => flowId === original?.storyId,
       );
       const step = flow?.steps.find(
-        ({ ref, entityId }) =>
+        ({ ref, objectRef: entityId }) =>
           ref === original?.stepRef && entityId === item.entityId,
       );
       if (
@@ -237,7 +237,7 @@ export function useWorkbenchDiscussions({
   );
   const discussionEntity = primaryNodeIdOf(state.selection);
   const focusedDiscussionStep =
-    !discussionEntity || discussionEntity === discussionStep?.entityId
+    !discussionEntity || discussionEntity === discussionStep?.objectRef
       ? discussionStep
       : undefined;
   const discussionFocus = {
@@ -351,7 +351,7 @@ export function useWorkbenchDiscussions({
     );
     if (
       activeStory?.source === 'authored' &&
-      focusedDiscussionStep?.entityId === item.entityId &&
+      focusedDiscussionStep?.objectRef === item.entityId &&
       discussionFocus.stepRef &&
       refs.has(activeStory.flowId + '/' + discussionFocus.stepRef)
     )
@@ -375,7 +375,7 @@ export function useWorkbenchDiscussions({
           stepKey: step.ref,
           source: 'review',
         };
-        if (step.entityId === item.entityId) candidates.push(location);
+        if (step.objectRef === item.entityId) candidates.push(location);
         else if (!ownOnly) fallback.push(location);
       }
     }
@@ -572,7 +572,7 @@ export function useWorkbenchDiscussions({
       if (fieldKey && step)
         target = {
           kind: 'field',
-          entityId: step.entityId,
+          entityId: step.objectRef,
           fieldName: fieldKey,
         };
     } else if (item.target.kind === 'object') {

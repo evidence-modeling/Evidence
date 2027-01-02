@@ -59,7 +59,7 @@ it('confirms a source change against its revision, retains failed edits, and emi
   const model = createDesktopStoryFixture();
   const flow = storyFlow();
   const request = model.entities.find(
-    ({ id }) => id === flow.steps[1]!.entityId,
+    ({ id }) => id === flow.steps[1]!.objectRef,
   )!;
   const attribute = {
     name: 'quantity',
@@ -165,7 +165,7 @@ it('confirms a source change against its revision, retains failed edits, and emi
 it('opens only a declared field of the exact read occurrence and leaves the engineering view in place', () => {
   const model = createDesktopStoryFixture();
   const flow = storyFlow();
-  const entityRef = flow.steps[1]!.entityId;
+  const entityRef = flow.steps[1]!.objectRef;
   const scene = projectStoryFacts(flow, model).scenes[1]!;
   const graph = createDomainGraph(model);
   const attribute = graph
@@ -219,7 +219,7 @@ it('opens only a declared field of the exact read occurrence and leaves the engi
           ...scene.activity,
           workObject: {
             ...scene.activity.workObject,
-            entityId: flow.steps[0]!.entityId,
+            entityId: flow.steps[0]!.objectRef,
           },
         },
       }}

@@ -140,7 +140,7 @@ export function compileResourceProgram(
     const route = selected.get(step.id)!;
     return (
       !route.allowedPartyRoleRefs.length ||
-      route.allowedPartyRoleRefs.includes(step.actingRoleRef)
+      route.allowedPartyRoleRefs.includes(step.actorRef)
     );
   };
   const trace = rehearseAggregate(
@@ -161,7 +161,7 @@ export function compileResourceProgram(
       const ifMatchStepId = command?.ifMatch && version;
       const strong = hasStrongDomainETag(
         route,
-        step.actingRoleRef,
+        step.actorRef,
         (byStep.get(root)?.actorSlot ?? 'primary') ===
           (step.actorSlot ?? 'primary'),
       );
@@ -170,7 +170,7 @@ export function compileResourceProgram(
       for (const [, name] of route.path.matchAll(/\{([^{}]+)\}/g)) {
         const source = ancestors.find(
           (id) =>
-            byStep.get(id)?.entityRef === route.parameterEntityRefs[name!],
+            byStep.get(id)?.objectRef === route.parameterEntityRefs[name!],
         );
         if (!source)
           return compilerFail(
@@ -188,7 +188,7 @@ export function compileResourceProgram(
         ),
       ).toString();
       const entryPath = query ? `${route.path}?${query}` : route.path;
-      const source = step.parentStepRef ?? step.targetStepRef;
+      const source = step.parentRef ?? step.targetRef;
       const factBindings =
         step.uses &&
         Object.fromEntries(
@@ -226,7 +226,7 @@ export function compileResourceProgram(
             : { kind: 'entry', path: entryPath },
         dependencies: [...new Set(refs)],
         parameters,
-        actingRoleRef: step.actingRoleRef,
+        actingRoleRef: step.actorRef,
         actorSlot: step.actorSlot,
         ...(route.requiresAuth === false &&
           route.method === 'GET' && { omitAuth: true }),

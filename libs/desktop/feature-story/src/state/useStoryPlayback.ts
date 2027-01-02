@@ -344,7 +344,7 @@ export const useStoryPlayback = ({
 
   const whatIfCapability = useMemo<WhatIfCapability | undefined>(() => {
     if (!ready || !graph || !detailData) return;
-    if (!isFulfillmentRequest(graph.getEntity(step.entityId)))
+    if (!isFulfillmentRequest(graph.getEntity(step.objectRef)))
       return { status: 'not_applicable' };
     const { triggers } = detailData;
     return triggers.length
@@ -354,12 +354,12 @@ export const useStoryPlayback = ({
   const whatIfRequestOptions = useMemo(() => {
     if (!step || !graph || !flow) return;
     const requests = flow.steps.filter((candidate) =>
-      isFulfillmentRequest(graph.getEntity(candidate.entityId)),
+      isFulfillmentRequest(graph.getEntity(candidate.objectRef)),
     );
     const alternatives = requests.filter(
       (candidate) => flow.composed || candidate.origin === 'local',
     );
-    if (isFulfillmentRequest(graph.getEntity(step.entityId)))
+    if (isFulfillmentRequest(graph.getEntity(step.objectRef)))
       return { linked: [], alternatives };
     const prior = requests.filter(({ sequence }) => sequence < step.sequence);
     const related = new Set(
@@ -367,13 +367,13 @@ export const useStoryPlayback = ({
     );
     const linked = prior.filter(({ sequence }) => related.has(sequence));
     if (linked.length) return { linked, alternatives: [] };
-    const paired = prior.filter(({ entityId }) => {
+    const paired = prior.filter(({ objectRef: entityId }) => {
       const definition = graph.fulfillmentDefinition(entityId);
       return [
         ...(definition?.confirmations ?? []),
         ...(definition?.proofs ?? []),
         ...(definition?.confirmationRoles ?? []),
-      ].some(({ id }) => id === step.entityId);
+      ].some(({ id }) => id === step.objectRef);
     });
     const ancestors = new Set(step.basedOn);
     for (const candidate of [...flow.steps].reverse()) {
@@ -388,16 +388,16 @@ export const useStoryPlayback = ({
     };
   }, [flow, graph, scene, step]);
   const isWhatIfRequest =
-    !!step && !!graph && isFulfillmentRequest(graph.getEntity(step.entityId));
+    !!step && !!graph && isFulfillmentRequest(graph.getEntity(step.objectRef));
   const openAtEntityExample = useCallback(
     (entityId: string) => {
       if (!isCurrentTarget()) return false;
       if (ready) {
         const target =
-          step.entityId === entityId
+          step.objectRef === entityId
             ? index
             : localSteps.findIndex(
-                (candidate) => candidate.entityId === entityId,
+                (candidate) => candidate.objectRef === entityId,
               );
         if (target >= 0) {
           moveTo(target);
@@ -408,7 +408,7 @@ export const useStoryPlayback = ({
         const at = flow.steps.find(
           (candidate) =>
             (flow.composed || candidate.origin === 'local') &&
-            candidate.entityId === entityId,
+            candidate.objectRef === entityId,
         );
         if (!at) return false;
         if (controlled) onPositionChange?.(flow.flowId, at.ref);
@@ -516,7 +516,7 @@ export const useStoryPlayback = ({
       storyId: step.storyId,
       stepId: step.stepId,
       stepRef: step.ref,
-      entityId: step.entityId,
+      entityId: step.objectRef,
       ...(trigger && {
         triggerKind: trigger.category,
         ...(trigger.triggerSummary.length <= 500 && {

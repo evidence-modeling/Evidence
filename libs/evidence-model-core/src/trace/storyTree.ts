@@ -113,7 +113,7 @@ export function resolveModeledBreachOutcomes(
   flows: readonly FlowScenarioTrace[],
   step: FlowStepTrace,
 ) {
-  return graph.breachOutcomesOf(step.entityId).map((branch) => {
+  return graph.breachOutcomesOf(step.objectRef).map((branch) => {
     const entity =
       branch.kind === 'compensation_pair'
         ? branch.compensation.request
@@ -121,12 +121,12 @@ export function resolveModeledBreachOutcomes(
     const forks = flows.filter(
       ({ forkedFrom, steps }) =>
         forkedFrom &&
-        steps.find((s) => s.origin === 'local')?.entityId === entity.id &&
+        steps.find((s) => s.origin === 'local')?.objectRef === entity.id &&
         steps.some(
           (s) =>
             s.storyId === forkedFrom.storyId &&
             s.stepId === forkedFrom.stepId &&
-            s.entityId === step.entityId,
+            s.objectRef === step.objectRef,
         ),
     );
     const fork =

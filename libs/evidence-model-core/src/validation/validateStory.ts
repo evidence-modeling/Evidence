@@ -464,7 +464,7 @@ function validateReferenceSamples(
           }
           prior.set(row.ref, row);
           if (!patch?.values && !patch?.asOf) continue;
-          const entity = entities.get(row.entityRef)!;
+          const entity = entities.get(row.step.objectRef)!;
           const report = reportAt(key, ctx);
           if (entity.category === 'participant') {
             if (!patch.values) continue;
@@ -775,7 +775,7 @@ export function validateStories(
               for (const cause of causes) {
                 const ref = resolveRef(cause);
                 const basis = row
-                  ? (inline?.outputs.get(cause)?.entityRef ??
+                  ? (inline?.outputs.get(cause)?.step.objectRef ??
                     (cause.startsWith('input.')
                       ? story.inputs?.find(
                           (input) =>

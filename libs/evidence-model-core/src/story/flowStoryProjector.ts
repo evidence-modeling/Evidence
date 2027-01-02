@@ -263,7 +263,7 @@ const nextExpectation = (
   graph: DomainGraph | undefined,
   roleLabel: (ref: string | undefined) => string | undefined,
 ): NextStepExpectation | undefined => {
-  const definition = graph?.fulfillmentDefinition(step.entityId);
+  const definition = graph?.fulfillmentDefinition(step.objectRef);
   const modeled = definition?.confirmations ?? [];
   const sockets = definition?.confirmationRoles ?? [];
   const confirmations =
@@ -284,7 +284,7 @@ const nextExpectation = (
       ),
     );
   const needsConfirmation = missingConfirmation && !expectsConfirmation;
-  const observedIds = new Set(confirmations.map((step) => step.entityId));
+  const observedIds = new Set(confirmations.map((step) => step.objectRef));
   const modeledRoles = sockets.map((socket) => {
     const providers = graph?.confirmationProvidersOf(socket.id) ?? [];
     const names = providers
@@ -315,7 +315,7 @@ const nextExpectation = (
       : modeled.map(({ label }) => label);
   const workObjects = [...new Set(expected)];
   if (!workObjects.length && !step.gaps.length) return undefined;
-  const entity = graph?.getEntity(step.entityId);
+  const entity = graph?.getEntity(step.objectRef);
   const deadlineField = isEvidenceEntity(entity)
     ? timeAttributeOf(entity, 'deadline')
     : undefined;
@@ -579,7 +579,7 @@ function projectStoryFactsWithGraph(
       : undefined;
   };
   const confirmationRequests = (step: FlowStepTrace) => {
-    const playedRoles = graph?.playedEvidenceRolesOf(step.entityId) ?? [];
+    const playedRoles = graph?.playedEvidenceRolesOf(step.objectRef) ?? [];
     const pending = [...(upstream.get(step) ?? [])];
     const visited = new Set<FlowStepTrace>();
     const byRequest = new Map<string, StoryFulfillmentRequest[]>();
@@ -588,10 +588,10 @@ function projectStoryFactsWithGraph(
       if (visited.has(parent)) continue;
       visited.add(parent);
       pending.push(...(upstream.get(parent) ?? []));
-      const definition = graph?.fulfillmentDefinition(parent.entityId);
+      const definition = graph?.fulfillmentDefinition(parent.objectRef);
       if (!definition) continue;
       const direct = definition.confirmations.some(
-        ({ id }) => id === step.entityId,
+        ({ id }) => id === step.objectRef,
       );
       const via =
         !direct &&
@@ -599,12 +599,12 @@ function projectStoryFactsWithGraph(
           definition.confirmationRoles.some(({ id }) => id === role.id),
         );
       if (!direct && !via) continue;
-      const instances = byRequest.get(parent.entityId) ?? [];
+      const instances = byRequest.get(parent.objectRef) ?? [];
       instances.push({
         ...requestFacts(parent, definition),
         ...(via && { viaRole: roleRef(via) }),
       });
-      byRequest.set(parent.entityId, instances);
+      byRequest.set(parent.objectRef, instances);
     }
     return [...byRequest.values()]
       .flatMap((instances) => (instances.length === 1 ? instances : []))
@@ -644,11 +644,11 @@ function projectStoryFactsWithGraph(
   const fieldTrails =
     graph &&
     ordered.some(
-      ({ entityId, entityKind, receiptFields }) =>
+      ({ objectRef, entityKind, receiptFields }) =>
         receiptFields ||
         (entityKind === 'fulfillment_confirmation' &&
           rulesByTrigger
-            ?.get(entityId)
+            ?.get(objectRef)
             ?.some(({ kind }) => kind === 'completion')),
     )
       ? createStoryFieldTrails(
@@ -676,14 +676,17 @@ function projectStoryFactsWithGraph(
         parties: [],
       };
       const playedRoles = (
-        graph?.playedEvidenceRolesOf(step.entityId) ?? []
+        graph?.playedEvidenceRolesOf(step.objectRef) ?? []
       ).map(roleRef);
       const fulfillment: DomainActivity['fulfillment'] =
         step.entityKind === 'fulfillment_request'
           ? {
               phase: 'request',
               requests: [
-                requestFacts(step, graph?.fulfillmentDefinition(step.entityId)),
+                requestFacts(
+                  step,
+                  graph?.fulfillmentDefinition(step.objectRef),
+                ),
               ],
             }
           : step.entityKind === 'fulfillment_confirmation'
@@ -704,7 +707,7 @@ function projectStoryFactsWithGraph(
         actionPhrase: `${verb}《${step.entityLabel}》`,
         ...(fulfillment ? { fulfillment } : {}),
         workObject: {
-          entityId: step.entityId,
+          entityId: step.objectRef,
           entityLabel: step.entityLabel,
           entityKind: step.entityKind,
           playedRoles,
@@ -751,7 +754,7 @@ function projectStoryFactsWithGraph(
               timing,
               activity,
               supportingContext:
-                graph && collectStepSupportingContext(graph, step.entityId),
+                graph && collectStepSupportingContext(graph, step.objectRef),
               playedRoleRequests,
               graph,
             });
@@ -760,10 +763,10 @@ function projectStoryFactsWithGraph(
         prefixProgress || source === 'structural'
           ? storyGapStatusLabel(source, stepSlots, step.asOf)
           : undefined;
-      const attributes = graph?.attributesOf(step.entityId) ?? [];
-      const rules = new Set(graph?.rulesAffecting(step.entityId));
+      const attributes = graph?.attributesOf(step.objectRef) ?? [];
+      const rules = new Set(graph?.rulesAffecting(step.objectRef));
       const examples = examplesAt?.(trace.flowId, step);
-      for (const rule of rulesByTrigger?.get(step.entityId) ?? [])
+      for (const rule of rulesByTrigger?.get(step.objectRef) ?? [])
         rules.add(rule);
       const isDerived = (attribute: (typeof attributes)[number]) =>
         !!attribute.derivedByRuleRef ||
@@ -787,7 +790,7 @@ function projectStoryFactsWithGraph(
         timing,
         activity,
         zoomableContextRef:
-          graph && zoomableContextForStep(graph, step.entityId),
+          graph && zoomableContextForStep(graph, step.objectRef),
         engineeringXRay: {
           inputs: attributes
             .filter(

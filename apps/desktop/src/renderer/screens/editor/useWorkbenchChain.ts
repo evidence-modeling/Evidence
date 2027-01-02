@@ -186,23 +186,23 @@ export function useWorkbenchChain({
       );
       if (
         !step ||
-        (expectedEntityId !== undefined && step.entityRef !== expectedEntityId)
+        (expectedEntityId !== undefined && step.objectRef !== expectedEntityId)
       )
         return false;
-      surfaces.selectDomainStep(flowId, step.entityRef, stepRef);
+      surfaces.selectDomainStep(flowId, step.objectRef, stepRef);
       return true;
     }
     if (flowId !== activeStory?.flowId) return false;
     const step = activeStory.steps.find(({ ref }) => ref === stepRef);
     if (
       !step ||
-      (expectedEntityId !== undefined && step.entityId !== expectedEntityId)
+      (expectedEntityId !== undefined && step.objectRef !== expectedEntityId)
     )
       return false;
     if (activeStory.composed || step.origin === 'local') {
       if (!playback.commitStep(flowId, stepRef, { focus: true })) return false;
     } else if (expectedEntityId === undefined) return false;
-    focusNode(step.entityId);
+    focusNode(step.objectRef);
     return true;
   };
   const {

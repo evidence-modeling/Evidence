@@ -418,7 +418,7 @@ export function reviewIssues(
           binding &&
           !extra &&
           transferRow &&
-          transferRow.entityRef === receipt?.id &&
+          transferRow.step.objectRef === receipt?.id &&
           isEvidenceCreation(transferRow.step) &&
           transferRow.step.values?.paid_minor === 3900 &&
           transferRow.step.values.bill_id ===
@@ -453,12 +453,13 @@ export function reviewIssues(
       const [deliveryStep, extraDelivery] =
         plan?.rows.filter(
           (row) =>
-            row.entityRef === delivered?.id && row.step.operation === 'create',
+            row.step.objectRef === delivered?.id &&
+            row.step.operation === 'create',
         ) ?? [];
       const [inspectionStep, extraInspection] =
         plan?.rows.filter(
           (row) =>
-            row.entityRef === report?.id &&
+            row.step.objectRef === report?.id &&
             row.step.operation === 'create' &&
             deliveryStep?.dependencies.includes(row.ref),
         ) ?? [];
@@ -470,7 +471,7 @@ export function reviewIssues(
       );
       for (const step of [deliveryStep, inspectionStep]) {
         const requests = plan?.rows.flatMap((row) => {
-          const request = entities.get(row.entityRef);
+          const request = entities.get(row.step.objectRef);
           return step &&
             row.storyId === step.storyId &&
             row.step.operation === 'create' &&
@@ -502,8 +503,8 @@ export function reviewIssues(
             entities.get(link.sourceRef)?.label === party,
         );
       check(
-        assigned(deliveryStep?.actorRef, '设备商') &&
-          assigned(inspectionStep?.actorRef, '独立实验室'),
+        assigned(deliveryStep?.step.actorRef, '设备商') &&
+          assigned(inspectionStep?.step.actorRef, '独立实验室'),
         'The laboratory signs its report and the seller remains responsible for delivery',
       );
       check(

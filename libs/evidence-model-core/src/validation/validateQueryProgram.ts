@@ -51,7 +51,7 @@ export function validateQueryPrograms(
       const fail = (msg: string) => issue(['steps', index], msg);
       if (seen.has(step.id) || seq.has(step.sequence))
         fail('Duplicate step ID or sequence.');
-      const target = entities.get(step.targetEntityRef);
+      const target = entities.get(step.objectRef);
       if (!target || !['participant', 'evidence'].includes(target.category))
         fail('Expected a readable resource.');
       if (entities.get(step.actorRef)?.category !== 'role')
@@ -64,8 +64,18 @@ export function validateQueryPrograms(
           );
       if (step.deniedActorRefs?.includes(step.actorRef))
         fail('A reader cannot also be denied.');
-      if (step.sourceStepRef !== undefined && !source)
-        fail(`Unknown earlier source ${step.sourceStepRef}.`);
+      const field = step.operation === 'list' ? 'parentRef' : 'targetRef';
+      const other = step.operation === 'list' ? 'targetRef' : 'parentRef';
+      if (step[other] !== undefined)
+        issue(
+          ['steps', index, other],
+          `Unexpected ${other} for ${step.operation}.`,
+        );
+      if (step[field] !== undefined && !source)
+        issue(
+          ['steps', index, field],
+          `Unknown earlier source ${step[field]}.`,
+        );
       seen.add(step.id);
       seq.add(step.sequence);
     }

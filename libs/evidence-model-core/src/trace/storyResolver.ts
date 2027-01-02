@@ -43,7 +43,7 @@ import type {
 } from './types.js';
 
 export const computeStepHash = ({
-  entityId,
+  objectRef,
   entityKind,
   actorRef,
   activity,
@@ -54,7 +54,7 @@ export const computeStepHash = ({
   derivedAssertions,
 }: StepFingerprintInput): string =>
   digestOf({
-    entityId,
+    entityId: objectRef,
     entityKind,
     actorRef,
     activity,
@@ -412,8 +412,8 @@ export function planEvidenceLineage(
       storyId,
       id: stepId,
       ref,
-      actorRef: row.actorRef,
-      objectRef: row.entityRef,
+      actorRef: row.step.actorRef,
+      objectRef: row.step.objectRef,
       sequence: steps.length + 1,
       basedOn: [...new Set([...row.basedOn, ...Object.values(row.uses)])],
       pathParameters: row.pathParameters,
@@ -509,7 +509,7 @@ export function resolveStoryTraces(
         ref: fixture.ref,
         origin: fixture.origin,
         prerequisiteAlias: fixture.prerequisiteAlias,
-        entityId: entity.id,
+        objectRef: entity.id,
         entityLabel: entity.label,
         dependsOn: [
           ...new Set([
@@ -531,7 +531,7 @@ export function resolveStoryTraces(
           `Unknown work object '${step.objectRef}' at '${step.ref}'`,
         );
       const input: StepFingerprintInput = {
-        entityId: entity.id,
+        objectRef: entity.id,
         entityKind: entity.kind,
         actorRef: step.actorRef,
         activity: step.activity,
@@ -596,7 +596,7 @@ export function resolveStoryTraces(
       ...(!composed &&
         (Object.keys(source.inputs).length ||
           steps.some((step) =>
-            isStoryEvidenceSlot(entities.get(step.entityId)),
+            isStoryEvidenceSlot(entities.get(step.objectRef)),
           )) && { fragment: true }),
       kind: story.kind ?? 'primary',
       primaryContextRef:
@@ -618,10 +618,10 @@ export function resolveStoryTraces(
         ...(simulation && { provenance: 'simulation' }),
         ...(simulated && { simulated: [...simulated].sort() }),
         fixtures: fixtures.map(
-          ({ storyId, fixtureId, entityId, dependsOn, values }) => [
+          ({ storyId, fixtureId, objectRef, dependsOn, values }) => [
             storyId,
             fixtureId,
-            entityId,
+            objectRef,
             dependsOn,
             values,
           ],

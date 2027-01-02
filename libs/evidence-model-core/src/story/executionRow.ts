@@ -18,7 +18,6 @@ export interface StoryExecutionRow {
   contextRef?: string;
   rootEntityRef?: string;
   provenance?: Story['provenance'];
-  actorRef: string;
   alias: string;
   pathParameters?: Record<string, { stepRef: string; jsonpath: string }>;
   sceneId: string;
@@ -26,7 +25,6 @@ export interface StoryExecutionRow {
   stepId: string;
   ref: string;
   instanceId: string;
-  entityRef: string;
   step: Operation;
   lineage?: ResolvedStoryStep;
   bindings: Record<string, string>;
@@ -53,7 +51,6 @@ export function executionRow(
   const alias = sceneId + '#' + step.id;
   const ref = occurrence?.ref ?? alias;
   const resolvedPath = occurrence?.resolvedPath;
-  const { objectRef: entityRef } = step;
   const resolve = (key: string) => {
     if (resolvedPath || call.inline) return key;
     if (key.startsWith('input.') && !key.includes('#')) {
@@ -133,9 +130,7 @@ export function executionRow(
     contextRef: call.contextRef,
     rootEntityRef: call.leaf.rootEntityRef,
     provenance: call.provenance,
-    actorRef: step.actorRef,
     ...(pathParameters && { pathParameters }),
-    entityRef,
     step,
     ...(lineage && { lineage }),
     bindings,
@@ -149,7 +144,7 @@ export function executionRow(
       expectedStoryRejectionStatus(step) === undefined && {
         output: {
           ref,
-          type: entityRef,
+          type: step.objectRef,
           cardinality: step.operation === 'list' ? 'many' : 'one',
         },
       }),

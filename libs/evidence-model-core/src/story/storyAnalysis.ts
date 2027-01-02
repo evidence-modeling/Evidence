@@ -110,7 +110,7 @@ export function createStoryFlowReviewer(
         step.ref,
         exact?.status === 'compiled' ? exact.stateChanges : undefined,
       );
-      const gaps = stepGaps(step.entityId);
+      const gaps = stepGaps(step.objectRef);
       for (const gap of gaps)
         gapSlots.push(
           flowGapSlot(
@@ -120,7 +120,7 @@ export function createStoryFlowReviewer(
             gap.slice(gap.indexOf(':') + 1).trim(),
           ),
         );
-      for (const { attribute } of dataGaps.get(step.entityId) ?? [])
+      for (const { attribute } of dataGaps.get(step.objectRef) ?? [])
         gapSlots.push(
           flowGapSlot(
             flow.flowId,

@@ -68,7 +68,7 @@ export function validateStoryReview(
       valid =
         !!target.output &&
         isEvidenceCreation(target.step) &&
-        isEvidenceEntity(entityOf(index, target.entityRef));
+        isEvidenceEntity(entityOf(index, target.step.objectRef));
     }
     check(valid, stepId, [...path, 'stepId'], id);
   };

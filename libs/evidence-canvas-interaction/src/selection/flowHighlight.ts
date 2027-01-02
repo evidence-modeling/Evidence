@@ -6,6 +6,7 @@ import {
   type StoryFieldHop,
   type DomainGraph,
   type ResolvedStoryStep,
+  isStoryEvidenceSlot,
   isStoryWorkObject,
   type EvidenceStory,
 } from '@evidence/model-core';
@@ -222,11 +223,7 @@ function routeFinder(
     if (receiptOnly) return [];
     for (const first of starts) {
       const via = graph.getEntity(first.to);
-      if (
-        !isContractEntity(via) &&
-        !(via?.category === 'role' && via.kind === 'evidence')
-      )
-        continue;
+      if (!isContractEntity(via) && !isStoryEvidenceSlot(via)) continue;
       for (const last of neighbours(first.to)) {
         if (last.to !== to) continue;
         const path = [...visibleHop(first), ...visibleHop(last)];
@@ -280,7 +277,7 @@ export function computeReceiptEvidencePath({
     }
   };
   if (trail?.length && !step.receiptFields?.[field]) {
-    const parents = [step.entityId];
+    const parents = [step.objectRef];
     for (const hop of trail) {
       const parent = parents[hop.depth - 1];
       if (!parent) continue;
@@ -299,18 +296,18 @@ export function computeReceiptEvidencePath({
     if (!fields) seen.set(target.ref, (fields = new Set()));
     if (fields.has(name)) continue;
     fields.add(name);
-    include(target.entityId);
+    include(target.objectRef);
     const evidence = target.receiptFields?.[name];
     if (!evidence) continue;
     const sources =
       evidence.kind === 'reference' ? [evidence.source] : evidence.operands;
     for (const { ref, entityRef, attribute } of sources) {
       const fact = facts.get(ref);
-      if (!fact || fact.entityId !== entityRef) continue;
+      if (!fact || fact.objectRef !== entityRef) continue;
       include(entityRef);
       pending.push({ step: fact, field: attribute });
-      if (ref === target.ref || entityRef === target.entityId) continue;
-      paint(findRoute(entityRef, target.entityId, role));
+      if (ref === target.ref || entityRef === target.objectRef) continue;
+      paint(findRoute(entityRef, target.objectRef, role));
     }
   }
   return { nodeIds, edgeIds, contextIds };
@@ -466,11 +463,7 @@ export function computeFlowHighlight({
         visitEdge(hop, routeBadge);
         if (hop !== last) {
           const via = graph.getEntity(endOf(hop));
-          visitNode(
-            endOf(hop),
-            badge,
-            !(via?.category === 'role' && via.kind === 'evidence'),
-          );
+          visitNode(endOf(hop), badge, !isStoryEvidenceSlot(via));
         }
       }
     }
@@ -616,8 +609,7 @@ export function computeFlowHighlight({
     ...participants,
     preconditions: fixtures.map((fixture) => {
       const { ref, values } = fixture;
-      const objectRef =
-        'objectRef' in fixture ? fixture.objectRef : fixture.entityId;
+      const objectRef = fixture.objectRef;
       const detail = [
         values.title,
         values.display_name,

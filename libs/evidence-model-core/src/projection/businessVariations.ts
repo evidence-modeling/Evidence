@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '../queries/storyWorkObject.js';
 import {
   canonicalStepRef,
   compareText,
@@ -77,7 +78,7 @@ function reference(
     flowId: flow.flowId,
     storyId: fact.storyId,
     stepRef: fact.ref,
-    entityId: fact.entityId,
+    entityId: fact.objectRef,
     ...(fact.provenance && { provenance: fact.provenance }),
     ...('stepId' in fact
       ? { stepId: fact.stepId }
@@ -97,7 +98,7 @@ function* pairOccurrences<T extends Fact>(
         'stepId' in fact ? fact.stepId : fact.fixtureId,
       ),
       fact.ref,
-      fact.entityId,
+      fact.objectRef,
     ]);
   const exact = groupDefinedBy(right, occurrenceKey);
   const exactLeft = groupDefinedBy(left, occurrenceKey);
@@ -109,7 +110,7 @@ function* pairOccurrences<T extends Fact>(
     consumed.add(b);
     yield [a, b] as const;
   }
-  const object = (fact: T) => (consumed.has(fact) ? undefined : fact.entityId);
+  const object = (fact: T) => (consumed.has(fact) ? undefined : fact.objectRef);
   const byObject = groupDefinedBy(right, object);
   for (const [key, candidates] of groupDefinedBy(left, object)) {
     const a = uniqueMatch(candidates);
@@ -168,7 +169,7 @@ function* modeledRoleUses(
   flow: FlowScenarioTrace,
   step: FlowStepTrace,
 ): Generator<RoleUse> {
-  const entity = graph.getEntity(step.entityId);
+  const entity = graph.getEntity(step.objectRef);
   const ref = reference(flow, step);
   for (const [usage, id] of [
     ['actor', step.actorRef],
@@ -178,7 +179,7 @@ function* modeledRoleUses(
     if (isRoleEntity(role))
       yield { role, ref: { ...ref, roleId: role.id }, usage };
   }
-  if (isRoleEntity(entity) && entity.kind === 'evidence')
+  if (isStoryEvidenceSlot(entity))
     yield {
       role: entity,
       ref: { ...ref, roleId: entity.id },
@@ -326,7 +327,9 @@ function selectedFlow(
   confirms: ConfirmationsOf,
   rulesFor: ReceiptRules,
 ): SelectedFlow {
-  const steps = flow.steps.filter(({ entityId }) => graph.getEntity(entityId));
+  const steps = flow.steps.filter(({ objectRef }) =>
+    graph.getEntity(objectRef),
+  );
   const byRef = indexStorySteps(steps);
   const ancestors = new Map<FlowStepTrace, ReadonlySet<string>>();
   const ancestorRefs = (step: FlowStepTrace) => {
@@ -346,7 +349,7 @@ function selectedFlow(
   for (const step of steps) {
     const stepUses = [...modeledRoleUses(graph, flow, step)];
     if (stepUses.length) uses.set(step, stepUses);
-    const receipt = graph.getEntity(step.entityId);
+    const receipt = graph.getEntity(step.objectRef);
     if (!isFulfillmentConfirmation(receipt)) continue;
     const requests: FlowStepTrace[] = [];
     for (const ref of ancestorRefs(step)) {
@@ -356,7 +359,7 @@ function selectedFlow(
         break;
       }
       const parent = candidates?.[0];
-      if (parent && confirms(parent.entityId).has(step.entityId))
+      if (parent && confirms(parent.objectRef).has(step.objectRef))
         requests.push(parent);
     }
     if (!requests.length) continue;
@@ -365,7 +368,7 @@ function selectedFlow(
     const decisions = groupDefinedBy(rules, (rule) =>
       rule.kind === 'completion' ? decisionRequestRef(rule) : undefined,
     );
-    const byRequest = groupDefinedBy(requests, ({ entityId }) => entityId);
+    const byRequest = groupDefinedBy(requests, ({ objectRef }) => objectRef);
     const guards = rules.filter(isGuard);
     const routes: CompletionRoute[] = [];
     for (const [id, occurrences] of byRequest) {
@@ -493,18 +496,18 @@ function externalObligations(
         ),
     );
     if (!provider) continue;
-    const receipt = graph.getEntity(confirmation.entityId);
+    const receipt = graph.getEntity(confirmation.objectRef);
     if (!isFulfillmentConfirmation(receipt)) continue;
     const request = uniqueMatch(
       selected.requestAncestors
         .get(confirmation)
         ?.filter(
-          ({ entityId }) =>
-            ownerContextOf(graph.getEntity(entityId)) === receipt.contextRef,
+          ({ objectRef }) =>
+            ownerContextOf(graph.getEntity(objectRef)) === receipt.contextRef,
         ),
     );
     if (!request) continue;
-    const entity = graph.getEntity(request.entityId);
+    const entity = graph.getEntity(request.objectRef);
     if (
       !isFulfillmentRequest(entity) ||
       !isContractContext(graph.getEntity(entity.contextRef))
@@ -536,7 +539,7 @@ function externalObligations(
       requestId: entity.id,
       roleId: provider.role.id,
       relationshipId: provider.ref.relationshipId,
-      providerEntityId: confirmation.entityId,
+      providerEntityId: confirmation.objectRef,
     });
   }
   return obligations;
@@ -575,7 +578,7 @@ function selectedComparison(
   const pair =
     baselineStep &&
     comparisonStep &&
-    baselineStep.entityId === comparisonStep.entityId
+    baselineStep.objectRef === comparisonStep.objectRef
       ? ([baselineStep, comparisonStep] as const)
       : undefined;
   const findings =
@@ -708,7 +711,7 @@ function fulfillmentAt(
       if (request !== occurrence && receipt !== occurrence) continue;
       if (
         ancestors.some(
-          (other) => other !== request && other.entityId === request.entityId,
+          (other) => other !== request && other.objectRef === request.objectRef,
         )
       )
         continue;
@@ -911,7 +914,7 @@ function compareSelectedFlows(
       a ?? uniqueMatch(before.filter(({ step }) => !matchingLeft.has(step)));
     const routeB =
       b ?? uniqueMatch(after.filter(({ step }) => !matchingRight.has(step)));
-    if (routeA && routeB && routeA.step.entityId !== routeB.step.entityId) {
+    if (routeA && routeB && routeA.step.objectRef !== routeB.step.objectRef) {
       for (const [side, flow, selected, other, route, otherRoute] of [
         ['baseline', baseline, left, right, routeA, routeB],
         ['comparison', comparison, right, left, routeB, routeA],
@@ -925,7 +928,7 @@ function compareSelectedFlows(
               recommendation: 'retain',
               [side]: {
                 ...reference(flow, route.step),
-                requestId: request.entityId,
+                requestId: request.objectRef,
                 ruleId: rule.id,
               },
             });
@@ -947,15 +950,15 @@ function compareSelectedFlows(
         }
       }
     }
-    if (!a?.rule || !b?.rule || a.step.entityId === b.step.entityId) continue;
+    if (!a?.rule || !b?.rule || a.step.objectRef === b.step.objectRef) continue;
     const baselineRef = {
       ...reference(baseline, a.step),
-      requestId: request.entityId,
+      requestId: request.objectRef,
       ruleId: a.rule.id,
     };
     const comparisonRef = {
       ...reference(comparison, b.step),
-      requestId: request.entityId,
+      requestId: request.objectRef,
       ruleId: b.rule.id,
     };
     add({
@@ -966,8 +969,8 @@ function compareSelectedFlows(
       baseline: baselineRef,
       comparison: comparisonRef,
     });
-    const first = graph.getEntity(a.step.entityId);
-    const second = graph.getEntity(b.step.entityId);
+    const first = graph.getEntity(a.step.objectRef);
+    const second = graph.getEntity(b.step.objectRef);
     const responsibleA = left.uses
       .get(a.step)
       ?.find(({ usage }) => usage === 'responsible');
@@ -1028,10 +1031,12 @@ function compareSelectedFlows(
     const dependenciesB = right.ancestorRefs(b.step);
     const selectedDependency =
       left.steps.some(
-        ({ entityId, ref }) => entityId === second.id && dependenciesA.has(ref),
+        ({ objectRef, ref }) =>
+          objectRef === second.id && dependenciesA.has(ref),
       ) ||
       right.steps.some(
-        ({ entityId, ref }) => entityId === first.id && dependenciesB.has(ref),
+        ({ objectRef, ref }) =>
+          objectRef === first.id && dependenciesB.has(ref),
       );
     if (!alreadyBound && !requiresOther && !selectedDependency)
       add({
@@ -1060,8 +1065,8 @@ function compareSelectedFlows(
     const counterpart = uniqueMatch(other.steps.filter(atAnchor));
     if (
       !anchor ||
-      counterpart?.entityId !== anchor.entityId ||
-      decisionRequestRef(rule) !== anchor.entityId
+      counterpart?.objectRef !== anchor.objectRef ||
+      decisionRequestRef(rule) !== anchor.objectRef
     )
       continue;
     const otherFlow = side === 'baseline' ? comparison : baseline;
@@ -1079,7 +1084,7 @@ function compareSelectedFlows(
       [side]: {
         ...reference(flow, anchor),
         ruleId: rule.id,
-        requestId: anchor.entityId,
+        requestId: anchor.objectRef,
       },
     });
   }

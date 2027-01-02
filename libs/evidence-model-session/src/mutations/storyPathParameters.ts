@@ -91,7 +91,7 @@ export function migrateStoryPathParameters(
       preceding.set(fixture.ref, fixture.objectRef);
     for (const row of plan.rows) {
       if (row.pathParameters) {
-        const candidates = commands.get(row.entityRef) ?? [];
+        const candidates = commands.get(row.step.objectRef) ?? [];
         const matches = selectStepRoute(row, candidates, preceding);
         const key = `${row.storyId}#${row.stepId}`;
         let selected = routes.get(key);
@@ -99,7 +99,7 @@ export function migrateStoryPathParameters(
         for (const route of matches.length ? matches : candidates)
           selected.add(route);
       }
-      preceding.set(row.ref, row.entityRef);
+      preceding.set(row.ref, row.step.objectRef);
     }
   }
   for (const story of draft.stories) {

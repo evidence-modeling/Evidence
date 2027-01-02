@@ -199,7 +199,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
               return (
                 row &&
                 isEvidenceCreation(row.step) &&
-                calculated.has(row.entityRef)
+                calculated.has(row.step.objectRef)
               );
             }),
         );

@@ -182,7 +182,7 @@ export function useGlossaryNavigation({
       .find((flow) => flow.flowId === selectedFlowId)
       ?.steps.find((step) => step.sequence === activeFlowStep);
     view(
-      step?.entityId,
+      step?.objectRef,
       undefined,
       step && selectedFlowId
         ? { flowId: selectedFlowId, stepKey: step.ref }

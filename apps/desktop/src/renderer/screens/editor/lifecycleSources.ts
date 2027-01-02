@@ -14,12 +14,12 @@ export function lifecycleSources(
     if (flow.source !== 'authored' || flow.composed) continue;
     for (const step of flow.steps) {
       if (step.origin !== 'local') continue;
-      const attributes = graph.getEntity(step.entityId)?.attributes ?? [];
+      const attributes = graph.getEntity(step.objectRef)?.attributes ?? [];
       const fields = new Set<string>();
       for (const field of entityFields) {
         if (
           isAttributeSourceReference(field.source) &&
-          field.source.entityRef === step.entityId
+          field.source.entityRef === step.objectRef
         )
           fields.add(field.source.attribute);
       }
@@ -45,7 +45,7 @@ export function lifecycleSources(
         }
       } else if (
         step.contextRef === contextRef ||
-        step.entityId === entityRef
+        step.objectRef === entityRef
       ) {
         locate();
       }

@@ -3,7 +3,6 @@ import {
   DomainIdSchema,
   EntityIdSchema,
   JsonObjectSchema,
-  TimestampSchema,
   StoryLocalBindingsSchema,
   StoryPrerequisiteSchema,
   StoryProvenanceSchema,
@@ -12,10 +11,9 @@ import {
   StoryQueryScopeSchema,
   StoryReadKindSchema,
   StorySourcePositionSchema,
-  StoryStepIdSchema,
   StoryStepRefSchema,
 } from '@evidence/schema';
-import { StoryInputSlotSchema, StoryDeniedActorsSchema } from './fields.js';
+import { StoryInputSlotSchema, storyOperationFields } from './fields.js';
 
 export const DomainOperationSchema = z.enum([
   'create',
@@ -27,25 +25,20 @@ export const DomainOperationSchema = z.enum([
 ]);
 export type DomainOperation = z.infer<typeof DomainOperationSchema>;
 export const ResourceOperationSchema = z.strictObject({
-  id: StoryStepIdSchema,
-  actingRoleRef: EntityIdSchema,
+  ...storyOperationFields,
   actorSlot: z.enum(['primary', 'foreign']).optional(),
-  entityRef: EntityIdSchema,
   operation: DomainOperationSchema,
   activity: z.string().regex(/\S/u).optional(),
-  parentStepRef: StoryStepRefSchema.optional(),
-  targetStepRef: StoryStepRefSchema.optional(),
+  parentRef: StoryStepRefSchema.optional(),
+  targetRef: StoryStepRefSchema.optional(),
   uses: StoryLocalBindingsSchema.optional(),
-  deniedActorRefs: StoryDeniedActorsSchema.optional(),
   scope: StoryQueryScopeSchema.optional(),
   entitlementRef: StoryStepRefSchema.optional(),
   readKind: StoryReadKindSchema.optional(),
   halRel: z.string().min(1).optional(),
   queryParams: StoryQueryParametersSchema.optional(),
   sequence: StorySourcePositionSchema.optional(),
-  asOf: TimestampSchema.optional(),
   values: JsonObjectSchema.default({}),
-  expect: JsonObjectSchema.optional(),
 });
 export type ResourceOperation = z.infer<typeof ResourceOperationSchema>;
 

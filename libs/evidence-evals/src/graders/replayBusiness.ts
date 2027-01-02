@@ -100,7 +100,7 @@ export function replayBusiness(
           objectKind: step.objectKind,
           objectRef: step.objectRef,
           scope: 'scope' in step ? step.scope : undefined,
-          actor: row.actorRef,
+          actor: row.step.actorRef,
           at: step.asOf,
           ...observed.get(ref),
         };

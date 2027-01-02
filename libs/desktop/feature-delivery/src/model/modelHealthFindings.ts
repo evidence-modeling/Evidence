@@ -77,7 +77,7 @@ export function indexFindingsByStep(
   for (const { flowId, steps, composed } of flows)
     for (const step of steps) {
       if (!composed && step.origin !== 'local') continue;
-      for (const finding of byEntity.get(step.entityId) ?? [])
+      for (const finding of byEntity.get(step.objectRef) ?? [])
         add(flowId, step.sequence, finding);
     }
   return index;

@@ -92,7 +92,7 @@ export class SourceStories {
         owner: story ?? flow,
         step,
         dependencies,
-        entityId: row.entityRef,
+        entityId: row.step.objectRef,
         ...(simulation && { provenance: 'simulation' }),
       });
     }

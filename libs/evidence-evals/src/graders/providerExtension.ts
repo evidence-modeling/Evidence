@@ -34,7 +34,7 @@ export function providerExtensionIssues(
     base?.rows.filter(
       (row) =>
         row.storyId === root &&
-        row.entityRef === anchor?.id &&
+        row.step.objectRef === anchor?.id &&
         row.step.operation === 'create',
     ) ?? [];
   if (!posting || extra || anchor?.category !== 'evidence')

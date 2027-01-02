@@ -44,7 +44,7 @@ export function deriveSourceBusinessQuestions(
             ref === story.stepRef && (flow.composed || origin === 'local'),
         ),
       );
-    if (!flow || !step || step.entityId !== entityId) continue;
+    if (!flow || !step || step.objectRef !== entityId) continue;
     const field = story.fieldName;
     const attribute = field && graph.attribute(entityId, field);
     if (field && !attribute) continue;
@@ -108,10 +108,10 @@ export function deriveSourceBusinessQuestions(
           flow.fixtures.filter((candidate) => candidate.ref === ref),
         );
         if (fixture) {
-          related.add(fixture.entityId);
+          related.add(fixture.objectRef);
           return {
             ref,
-            entityId: fixture.entityId,
+            entityId: fixture.objectRef,
             provenance: fixture.provenance,
             value: name ? fixture.values[name] : fixture.values,
             inputs: fixture.dependsOn.map((input) => trace(input)),
@@ -119,11 +119,11 @@ export function deriveSourceBusinessQuestions(
         }
         return { ref, name };
       }
-      related.add(origin.entityId);
+      related.add(origin.objectRef);
       const source = name && origin.receiptFields?.[name];
       return {
         ref,
-        entityId: origin.entityId,
+        entityId: origin.objectRef,
         actor: origin.actorRef,
         recipient: origin.targetActorRef,
         actorInstance: origin.actorInstanceName,

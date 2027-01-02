@@ -226,7 +226,7 @@ export function resolveDeliveryStepDebug(
       lifecycle && domainStep
         ? {
             contextRef: lifecycle.contextRef,
-            entityRef: domainStep.entityRef,
+            entityRef: domainStep.objectRef,
           }
         : undefined,
   };

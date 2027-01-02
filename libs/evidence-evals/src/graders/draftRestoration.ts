@@ -275,8 +275,8 @@ export function gradeDraftReview(
   const completes = (trace: Trace, confirmation: Step, request: Step) =>
     dependsOn(trace, confirmation, request) &&
     requestsByConfirmation
-      .get(confirmation.entityId)
-      ?.some(({ id }) => id === request.entityId) &&
+      .get(confirmation.objectRef)
+      ?.some(({ id }) => id === request.objectRef) &&
     confirmation.actorRef === confirmation.responsibleRoleRef &&
     request.actorRef === request.responsibleRoleRef &&
     confirmation.actorRef !== request.actorRef;
@@ -285,7 +285,7 @@ export function gradeDraftReview(
       const values = [request, returned, receipt].map((step) =>
         receiptValues(
           step,
-          graph.attributesOf(step.entityId),
+          graph.attributesOf(step.objectRef),
           hint,
           identifier,
         ),
@@ -300,19 +300,19 @@ export function gradeDraftReview(
   function matchedBilling(settlement: Step, request: Step, report: Step) {
     const submittedCount = receiptValues(
       request,
-      graph.attributesOf(request.entityId),
+      graph.attributesOf(request.objectRef),
       submittedField,
       count,
     );
     const qualifiedCount = receiptValues(
       report,
-      graph.attributesOf(report.entityId),
+      graph.attributesOf(report.objectRef),
       qualifiedField,
       count,
     );
     const billed = receiptValues(
       settlement,
-      graph.attributesOf(settlement.entityId),
+      graph.attributesOf(settlement.objectRef),
       billedField,
       count,
     );

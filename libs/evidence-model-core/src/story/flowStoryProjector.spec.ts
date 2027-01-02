@@ -163,7 +163,7 @@ it('traces only exact receipt dependencies in either direction through imported 
         fixtureId: 'reconciliation',
         ref: sourceRef,
         origin: 'local',
-        entityId: 'reconciliation',
+        objectRef: 'reconciliation',
         entityLabel: '核对材料',
         dependsOn: [first.ref],
         values: { ref: 'REC-1' },
@@ -398,7 +398,7 @@ it('diffs receipt values, narration, provenance and step membership by trace ide
 });
 
 const contract = stepFixture({
-  entityId: 'contract.purchase',
+  objectRef: 'contract.purchase',
   entityKind: 'contract',
   entityLabel: '采购合同',
   stepId: 'sign',
@@ -418,7 +418,7 @@ const request = stepFixture({
 });
 const confirmation = stepFixture({
   sequence: 3,
-  entityId: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
+  objectRef: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
   entityKind: 'fulfillment_confirmation',
   entityLabel: '支付确认单',
   basedOn: ['purchase#request'],
@@ -434,7 +434,7 @@ const modelFixture = () => {
     ({ id }) => id === 'e4da4781-12ac-5618-ac4f-252f75a69e78',
   );
   if (context?.category !== 'context') throw new Error('Missing context');
-  context.rootRefs = [contract.entityId];
+  context.rootRefs = [contract.objectRef];
   const payment = model.entities.find(isFulfillmentRequest)!;
   payment.responsibleRoleRef = '49cf3b57-b5d5-5982-a5a6-dda759fc3da4';
   payment.fulfillmentAction = '支付采购货款';
@@ -443,7 +443,7 @@ const modelFixture = () => {
       type: 'entity',
       category: 'evidence',
       kind: 'contract',
-      id: contract.entityId,
+      id: contract.objectRef,
       key: 'contract.purchase',
       name: 'Procurement Agreement',
       label: contract.entityLabel,
@@ -457,7 +457,7 @@ const modelFixture = () => {
       type: 'entity',
       category: 'evidence',
       kind: 'fulfillment_confirmation',
-      id: confirmation.entityId,
+      id: confirmation.objectRef,
       key: 'confirmation.payment',
       name: 'Payment Confirmation',
       label: confirmation.entityLabel,
@@ -470,8 +470,8 @@ const modelFixture = () => {
     id: 'relation.payment',
     kind: 'references',
     label: '确认请求',
-    sourceRef: confirmation.entityId,
-    targetRef: request.entityId,
+    sourceRef: confirmation.objectRef,
+    targetRef: request.objectRef,
   });
   return model;
 };
@@ -723,7 +723,7 @@ it('links a document number only to an unambiguous preceding business document',
     required: false,
     source: {
       kind: 'reference',
-      entityRef: contract.entityId,
+      entityRef: contract.objectRef,
       attribute: 'id',
     },
   });
@@ -824,7 +824,7 @@ it('keeps calculated and carried-over values with their modeled provenance', () 
       required: false,
       source: {
         kind: 'reference',
-        entityRef: contract.entityId,
+        entityRef: contract.objectRef,
         attribute: 'lot',
       },
     },
@@ -848,7 +848,7 @@ it('keeps calculated and carried-over values with their modeled provenance', () 
       required: false,
       source: {
         kind: 'reference',
-        entityRef: contract.entityId,
+        entityRef: contract.objectRef,
         attribute: 'id',
       },
     },
@@ -901,7 +901,7 @@ it('resolves a breach banner against the owning story and prefers the recorded r
     type: 'rule',
     id: 'rule.late',
     kind: 'breach',
-    trigger: { event: 'on_deadline', subjectRef: request.entityId },
+    trigger: { event: 'on_deadline', subjectRef: request.objectRef },
     label: '付款逾期',
     description: '付款超过期限',
     contextRef: request.contextRef!,

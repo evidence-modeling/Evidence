@@ -23,7 +23,7 @@ const preview = (flowId: string, entityId: string) => {
   return previewCompositionStep(
     model,
     flow,
-    flow.steps.find((s) => s.entityId === entityId)!,
+    flow.steps.find((s) => s.objectRef === entityId)!,
   );
 };
 
@@ -128,7 +128,7 @@ describe('composed step preview', () => {
         const result = previewCompositionStep(model, flow, step);
         expect(
           result.rules.filter((r) => r.error),
-          `${flow.flowId}/${step.entityId}`,
+          `${flow.flowId}/${step.objectRef}`,
         ).toEqual([]);
         if (flow.flowId === 'happy-path')
           expect(result.flowKind).toBe('primary');
@@ -192,7 +192,7 @@ describe('composed step preview', () => {
       flows.find((f) => f.flowId === 'late-delivery')!,
     );
     const step = flow.steps.find(
-      (s) => s.entityId === '51f1ebfe-e665-56b2-8099-f86eaa23bf53',
+      (s) => s.objectRef === '51f1ebfe-e665-56b2-8099-f86eaa23bf53',
     )!;
     const invalid = {
       ...step,

@@ -19,18 +19,22 @@ export function isQuery<T extends ResolvedOperationStep>(
   return step.operation === 'read' || step.operation === 'list';
 }
 
+export function resolveStoryReadKind(
+  operation: QueryOperation['operation'],
+  explicit: QueryOperation['readKind'] | undefined,
+  parentRef: string | undefined,
+): QueryOperation['readKind'] {
+  if (explicit !== undefined) return explicit;
+  if (operation === 'read') return 'canonical_detail';
+  return parentRef ? 'contextual_collection' : 'top_level_collection';
+}
+
 export function compileQuery(
   step: QueryStep,
   position: number,
   storePosition: boolean,
 ): QueryOperation {
-  const read = step.operation === 'read';
-  const sourceStepRef = read ? step.targetRef : step.parentRef;
-  const readKind = read
-    ? 'canonical_detail'
-    : sourceStepRef
-      ? 'contextual_collection'
-      : 'top_level_collection';
+  const parentRef = step.operation === 'list' ? step.parentRef : undefined;
   return {
     id: step.id,
     ...(storePosition && { sourcePosition: position }),
@@ -38,9 +42,12 @@ export function compileQuery(
     actorRef: step.actorRef,
     ...('actorSlot' in step && { actorSlot: step.actorSlot }),
     activity: step.activity === step.id ? undefined : step.activity,
-    targetEntityRef: step.objectRef,
-    readKind: step.readKind ?? readKind,
-    sourceStepRef,
+    objectRef: step.objectRef,
+    operation: step.operation,
+    readKind: resolveStoryReadKind(step.operation, step.readKind, parentRef),
+    ...(step.operation === 'read'
+      ? { targetRef: step.targetRef }
+      : { parentRef }),
     scope: step.scope === 'authorized' ? undefined : step.scope,
     entitlementRef: step.entitlementRef,
     asOf: step.asOf,

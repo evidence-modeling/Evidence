@@ -770,7 +770,7 @@ Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"
     );
     const [flow] = resolveStoryTraces(after.document);
     const requestStep = flow.steps.find(
-      ({ entityId }) => entityId === request,
+      ({ objectRef: entityId }) => entityId === request,
     )!;
     const [late] = buildDeterministicWhatIfTriggers(graph, flow, requestStep);
     const simulation = evaluateWhatIfTrigger(graph, flow, requestStep, late);

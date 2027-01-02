@@ -963,7 +963,7 @@ export async function assertColumn(
             step.storyId === fields.get('storyId') &&
             step.storyId ===
               storyDetails.items.find((item) => item.name === 'id')?.value &&
-            step.entityId === fields.get('entityId') &&
+            step.objectRef === fields.get('entityId') &&
             step.entityLabel === sourceName(entityDetails.items) &&
             step.ref.startsWith(`${origin.instancePath.join('/')}#`),
         );

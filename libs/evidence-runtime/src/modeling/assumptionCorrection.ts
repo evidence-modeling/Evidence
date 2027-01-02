@@ -212,9 +212,9 @@ export function matchesAssumptionCorrection(
     const row = link.stepId && review.target(storyId, link.stepId);
     const stepId = row && row.storyId === storyId ? row.stepId : link.stepId;
     if (row) {
-      entities.add(row.entityRef);
+      entities.add(row.step.objectRef);
       if (assumption.category === 'rights_direction') {
-        entities.add(row.actorRef);
+        entities.add(row.step.actorRef);
         if ('targetActorRef' in row.step && row.step.targetActorRef)
           entities.add(row.step.targetActorRef);
       }

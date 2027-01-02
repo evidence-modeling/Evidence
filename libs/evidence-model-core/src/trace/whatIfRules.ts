@@ -36,7 +36,7 @@ export function collectBlockedStorySteps(
     .sort((a, b) => a.sequence - b.sequence);
   if (flow.source === 'structural' && blockedEntityIds) {
     const blocked = new Set(blockedEntityIds);
-    return following.filter(({ entityId }) => blocked.has(entityId));
+    return following.filter(({ objectRef }) => blocked.has(objectRef));
   }
   const blocked = new Set([breachedStep.ref]);
   const accepted = adjudication && new Set(adjudication.acceptedStepRefs);

@@ -28,16 +28,18 @@ function paymentReads() {
     id: 'agreement',
     sequence: 1,
     actorRef: detail.allowedPartyRoleRefs[0] ?? signed!.actorRef,
+    operation: 'read',
     readKind: 'canonical_detail',
-    targetEntityRef: detail.entityRef,
+    objectRef: detail.entityRef,
   };
   const second: QueryOperation = {
     id: 'payments',
     sequence: 2,
     actorRef: ledger.allowedPartyRoleRefs[0] ?? requested!.actorRef,
+    operation: 'list',
     readKind: 'contextual_collection',
-    targetEntityRef: ledger.entityRef,
-    sourceStepRef: first.id,
+    objectRef: ledger.entityRef,
+    parentRef: first.id,
   };
   const story: QueryProgram = {
     id: 'read.payment',
@@ -60,7 +62,7 @@ it('binds own-order reads to earlier evidence or a declared input, never future 
     actorRef: first.actorRef,
     kind: 'operation' as const,
     operation: { action: 'read' as const, cardinality: 'one' as const },
-    objectRef: first.targetEntityRef,
+    objectRef: first.objectRef,
     scope: 'authorized' as const,
     targetRef: 'input.existing',
   };
@@ -125,13 +127,13 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
       ...first,
       id: 'follow-self',
       sequence: 2,
-      sourceStepRef: first.id,
+      targetRef: first.id,
       halRel: 'self',
     };
     const dependent: QueryOperation = {
       ...second,
       sequence: 4,
-      sourceStepRef: halRead.id,
+      parentRef: halRead.id,
       halRel: `ev:child-${ledger.path.split('/').at(-1)}`,
     };
     story.steps = [first, halRead, dependent];
@@ -160,7 +162,7 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
                 id: 'signed',
                 activity: 'signed',
                 operation: { action: 'read', cardinality: 'one' },
-                objectRef: first.targetEntityRef,
+                objectRef: first.objectRef,
                 actorRef: first.actorRef,
                 scope: 'authorized',
               },
@@ -170,7 +172,7 @@ it.each(['missing', 'later', 'unauthorized', 'shadowed'] as const)(
       });
       story.steps = [
         { ...first, id: 'signed' },
-        { ...halRead, sourceStepRef: 'signed' },
+        { ...halRead, targetRef: 'signed' },
         dependent,
       ];
     }
@@ -255,8 +257,8 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
   const browse: ResourceOperation = {
     id: 'browse',
     scope: 'public',
-    actingRoleRef: ops,
-    entityRef: publisher,
+    actorRef: ops,
+    objectRef: publisher,
     operation: 'list',
     values: {},
   };
@@ -266,16 +268,16 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
     scope: 'authorized',
     sequence: 10,
     operation: 'read',
-    targetStepRef: 'input.item',
+    targetRef: 'input.item',
   };
   const list: ResourceOperation = {
     ...browse,
     id: 'chapters',
-    actingRoleRef: catalogIds.admin,
+    actorRef: catalogIds.admin,
     scope: 'authorized',
     sequence: 1,
-    entityRef: chapter,
-    parentStepRef: `${story.id}#inspect`,
+    objectRef: chapter,
+    parentRef: `${story.id}#inspect`,
     halRel: 'ev:child-chapters',
   };
   story.steps = [browse, read, list];
@@ -284,10 +286,17 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
     bindDomainOperation(model, routes, story, step);
   expect(bind(browse)?.id).toBe(`route.list.${publisher}`);
   expect(bind(read)?.id).toBe(`route.read.${publisher}`);
+  expect(bind({ ...read, targetRef: undefined })).toBeUndefined();
+  expect(
+    bind({ ...read, targetRef: undefined, readKind: 'canonical_detail' })?.id,
+  ).toBe(`route.read.${publisher}`);
   expect(bind(list)?.id).toBe(`route.list.${chapter}`);
+  expect(
+    bind({ ...list, halRel: undefined, readKind: 'top_level_collection' }),
+  ).toBeUndefined();
   expect(bind({ ...list, halRel: 'ev:missing' })).toBeUndefined();
-  expect(bind({ ...list, parentStepRef: browse.id })).toBeUndefined();
-  expect(bind({ ...read, entityRef: chapter })).toBeUndefined();
+  expect(bind({ ...list, parentRef: browse.id })).toBeUndefined();
+  expect(bind({ ...read, objectRef: chapter })).toBeUndefined();
   read.expect = { '$.status': 403 };
   expect(bind(list)).toBeUndefined();
 });
@@ -329,7 +338,7 @@ it('binds refusals but does not allow business errors to bypass write authorizat
   const model = createCatalogModel();
   const story = resourcePrograms(model)[0]!;
   const routes = buildDeliveryRoutes(model);
-  const step = { ...story.steps[1]!, actingRoleRef: catalogIds.ops };
+  const step = { ...story.steps[1]!, actorRef: catalogIds.ops };
   const bind = (status: number) =>
     bindDomainOperation(model, routes, story, {
       ...step,
@@ -370,7 +379,7 @@ it('does not turn a denied or mistyped query into a source for later reads', () 
   const { model, story, first, second, routes, detail, ledger } =
     paymentReads();
   story.inputs = [{ id: 'item', entityRef: detail.entityRef }];
-  first.sourceStepRef = 'input.item';
+  first.targetRef = 'input.item';
   const candidates = routes.map((route) =>
     route === detail
       ? { ...route, allowedPartyRoleRefs: [catalogIds.admin] }

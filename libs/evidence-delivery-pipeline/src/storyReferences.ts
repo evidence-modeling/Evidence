@@ -126,7 +126,6 @@ export function projectStoryReports(
     alias,
     instanceId,
     lineage,
-    entityRef,
   }: StoryExecutionRow): StepDetail => ({
     storyId,
     sourceStepId: stepId,
@@ -137,8 +136,8 @@ export function projectStoryReports(
     activity: step.activity,
     ...('narration' in step && step.narration && { narration: step.narration }),
     actorLabel: label(step.actorRef),
-    entityLabel: label(entityRef),
-    entityKind: domain.getEntity(entityRef)?.kind,
+    entityLabel: label(step.objectRef),
+    entityKind: domain.getEntity(step.objectRef)?.kind,
   });
   const acceptance = new Map(readiness.map((r) => [r.storyId, r]));
   const projected = new Map<string, Map<string, StoryScene>>();

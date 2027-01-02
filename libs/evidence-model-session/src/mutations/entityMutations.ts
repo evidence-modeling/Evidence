@@ -341,7 +341,8 @@ export const entityReferences = (
       steps.some(
         (ref) =>
           ref &&
-          storyTarget(model, ref.storyId, ref.stepId)?.entityRef === entityId,
+          storyTarget(model, ref.storyId, ref.stepId)?.step.objectRef ===
+            entityId,
       )
     )
       references.push({

@@ -125,7 +125,10 @@ it('saves only observed omission gaps, replays the occurrence and refuses to ret
     expect(listBusinessCounterexamples(root)).toEqual([]);
     const saved = await saveBusinessCounterexample(root, reader, draft);
     expect(saved.input.omit).toEqual([
-      { stepRef: ref, entityRef: reader.index.step(flowId, ref).step.entityId },
+      {
+        stepRef: ref,
+        entityRef: reader.index.step(flowId, ref).step.objectRef,
+      },
     ]);
     expect(runBusinessCounterexamples(root, reader, saved.id)).toEqual([
       { id: saved.id, verdict: 'matched', actual: draft.expected },
@@ -296,7 +299,7 @@ it('counts a modeled refusal as a match and a throwing rule as an execution fail
     const request = flow?.steps.find(({ stepId }) => stepId === 'step-2');
     const receipt = flow?.steps.find(({ stepId }) => stepId === 'step-4');
     assert(request && receipt);
-    const entity = initial.index.graph.getEntity(receipt.entityId);
+    const entity = initial.index.graph.getEntity(receipt.objectRef);
     assert(entity?.category === 'evidence' && entity.contextRef);
     for (const field of entity.attributes ?? []) {
       if (['booking_ref', 'amount_minor', 'request_ids'].includes(field.name))
@@ -309,7 +312,7 @@ it('counts a modeled refusal as a match and a throwing rule as an execution fail
       label: '收件资格',
       description: '此确认不符合收件资格',
       contextRef: entity.contextRef,
-      trigger: { event: 'before_write', subjectRef: receipt.entityId },
+      trigger: { event: 'before_write', subjectRef: receipt.objectRef },
       bindings: {},
       expression: 'false',
       resultType: 'bool',
@@ -323,7 +326,7 @@ it('counts a modeled refusal as a match and a throwing rule as an execution fail
     const expected = {
       kind: 'rejection',
       ruleId: guard.id,
-      entityRef: receipt.entityId,
+      entityRef: receipt.objectRef,
     } as const;
     const saved = await saveBusinessCounterexample(root, reader, {
       flowId,

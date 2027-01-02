@@ -62,7 +62,7 @@ export function reviewableTrace(
   return (
     steps.length >= 2 &&
     steps.length <= 14 &&
-    steps.some(({ values, entityId }) =>
+    steps.some(({ values, objectRef: entityId }) =>
       graph
         ? graph
             .attributesOf(entityId)

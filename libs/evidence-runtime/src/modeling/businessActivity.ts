@@ -185,7 +185,7 @@ export function describeRead(
         if (fact && field.startsWith('values.'))
           return refs
             .storyIndex(doc, result.base)
-            .graph.attribute(fact.entityId, field.slice(7));
+            .graph.attribute(fact.objectRef, field.slice(7));
         return undefined;
       };
       const originField = (r: ModelingRef, field: string) =>

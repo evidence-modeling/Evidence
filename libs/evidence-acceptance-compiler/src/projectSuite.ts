@@ -331,9 +331,9 @@ export function projectAcceptanceTests(
         story.id,
         story.contextRef,
         story.rootEntityRef,
-        ...story.steps.flatMap(({ entityRef, actingRoleRef }) => [
-          entityRef,
-          actingRoleRef,
+        ...story.steps.flatMap(({ objectRef, actorRef }) => [
+          objectRef,
+          actorRef,
         ]),
       ]);
       return !validation.issues.some(

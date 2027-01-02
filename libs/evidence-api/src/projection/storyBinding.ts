@@ -282,7 +282,7 @@ export function createStoryFlowBinder(
             plan.composite && !plan.graph ? row.instanceId : undefined,
           );
         } else if (row.output?.cardinality === 'one') {
-          preceding.set(row.ref, row.entityRef);
+          preceding.set(row.ref, row.step.objectRef);
           precedingParents.set(row.ref, row.dependencies);
         }
       }

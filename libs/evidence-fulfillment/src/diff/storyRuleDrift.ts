@@ -21,7 +21,7 @@ export function derivationDiagnostics(model: DomainModelDocument) {
     const steps = new Map(
       plan.rows.flatMap((row) => {
         const { step } = row;
-        if (!entities.has(row.entityRef) || !isEvidenceCreation(step))
+        if (!entities.has(row.step.objectRef) || !isEvidenceCreation(step))
           return [];
         return [[row.ref, { row, step }] as const];
       }),

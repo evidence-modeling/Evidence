@@ -392,7 +392,7 @@ describe('story playback', () => {
     expect(hook.result.current.scene).toMatchObject({
       stepIndex: 4,
       stepId: repeated.stepId,
-      activity: { workObject: { entityId: repeated.entityId } },
+      activity: { workObject: { entityId: repeated.objectRef } },
     });
     expect(hook.result.current.forksByStep?.has(2)).toBe(false);
     expect(hook.result.current.forksByStep?.get(4)).toEqual([
@@ -529,7 +529,7 @@ describe('story playback', () => {
       storyId: flow.steps[1]!.storyId,
       stepId: flow.steps[1]!.stepId,
       stepRef: flow.steps[1]!.ref,
-      entityId: flow.steps[1]!.entityId,
+      entityId: flow.steps[1]!.objectRef,
     });
     await act(async () => hook.result.current.next());
     expect(hook.result.current.activeWhatIfFocus).toBeNull();

@@ -22,7 +22,9 @@ describe('What-If evaluation on declared stories', () => {
     const flow = resolveStoryTraces(model).find(
       ({ flowId }) => flowId === accounting.id,
     )!;
-    const request = flow.steps.find(({ entityId }) => entityId === requestRef)!;
+    const request = flow.steps.find(
+      ({ objectRef }) => objectRef === requestRef,
+    )!;
     accounting.scenes.push({
       id: 'review',
       title: '验收',
@@ -152,7 +154,9 @@ describe('What-If evaluation on declared stories', () => {
     const flow = resolveStoryTraces(model).find(
       ({ flowId }) => flowId === story.id,
     )!;
-    const request = flow.steps.find(({ entityId }) => entityId === requestRef)!;
+    const request = flow.steps.find(
+      ({ objectRef }) => objectRef === requestRef,
+    )!;
     const scenario = createWhatIfScenario(graph, flow, request);
     expect(scenario.upstreamFixtures.map(({ ref }) => ref)).toEqual([
       'payment#register',
@@ -243,7 +247,7 @@ describe('What-If evaluation on declared stories', () => {
     const graph = createDomainGraph(model);
     const flow = resolveStoryTraces(model)[0]!;
     const request = flow.steps.find(
-      (step) => step.entityId === '843d459b-881c-55cf-9078-a96c455a4ffd',
+      (step) => step.objectRef === '843d459b-881c-55cf-9078-a96c455a4ffd',
     )!;
     const triggers = buildDeterministicWhatIfTriggers(graph, flow, request);
     expect(triggers).toMatchObject([
@@ -271,7 +275,7 @@ describe('What-If evaluation on declared stories', () => {
     const local = evaluateWhatIfTrigger(graph, flow, request, trigger);
     expect(local.breached).toBe(true);
     expect(local.completionGap).toEqual({
-      requestId: request.entityId,
+      requestId: request.objectRef,
       ruleId: annual.id,
       deadline: '2027-01-02T09:00:00Z',
     });
@@ -284,13 +288,13 @@ describe('What-If evaluation on declared stories', () => {
         flowId: flow.flowId,
         storyId: request.storyId,
         stepId: request.stepId,
-        entityId: request.entityId,
+        entityId: request.objectRef,
         triggerSummary: trigger.triggerSummary,
         triggerKind: trigger.category,
         targetedRuleId: trigger.targetedRuleId,
       }),
     ).toMatchObject({
-      request: { id: request.entityId },
+      request: { id: request.objectRef },
       triggerSummary: trigger.triggerSummary,
       triggerKind: trigger.category,
       expectedItems: trigger.expectedItems,
@@ -346,7 +350,9 @@ describe('What-If evaluation on declared stories', () => {
     const flow = resolveStoryTraces(model).find(
       ({ flowId }) => flowId === 'payment',
     )!;
-    const current = flow.steps.find(({ entityId }) => entityId === request.id)!;
+    const current = flow.steps.find(
+      ({ objectRef }) => objectRef === request.id,
+    )!;
     const graph = createDomainGraph(model);
     const [trigger] = buildDeterministicWhatIfTriggers(graph, flow, current);
     const result = evaluateWhatIfTrigger(graph, flow, current, trigger!);

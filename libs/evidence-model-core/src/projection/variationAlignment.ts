@@ -131,8 +131,8 @@ export function variationExamples(
       compositions.includes(flow) ||
       (!flow.fragment &&
         flow.primaryContextRef === base.primaryContextRef &&
-        base.steps.some(({ entityId }) =>
-          flow.steps.some((step) => step.entityId === entityId),
+        base.steps.some(({ objectRef }) =>
+          flow.steps.some((step) => step.objectRef === objectRef),
         ))
     );
   };

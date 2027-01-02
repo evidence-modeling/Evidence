@@ -31,7 +31,8 @@ export function storyBusinessEvidenceErrors(
       });
     }
     return plan.rows.flatMap((row) => {
-      const { ref, step, entityRef, dependencies: causes } = row;
+      const { ref, step, dependencies: causes } = row;
+      const { objectRef: entityRef } = step;
       if (row.output?.cardinality !== 'one') return [];
       const values = ('values' in step ? step.values : undefined) ?? {};
       facts.set(ref, { entityRef, values, causes });

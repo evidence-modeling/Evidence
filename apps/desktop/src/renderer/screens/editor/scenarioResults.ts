@@ -116,11 +116,11 @@ export function scenarioInputIdentity(flow: FlowScenarioTrace, target: string) {
   for (const ref of refs) {
     const step = steps.get(ref);
     if (step) {
-      const { entityId, actorRef, targetActorRef, asOf, basedOn } = step;
+      const { objectRef, actorRef, targetActorRef, asOf, basedOn } = step;
       const values = storyReplaySource(step)?.values;
       inputs.push([
         ref,
-        entityId,
+        objectRef,
         actorRef,
         targetActorRef ?? null,
         asOf ?? null,
@@ -133,7 +133,7 @@ export function scenarioInputIdentity(flow: FlowScenarioTrace, target: string) {
       if (!fixture) continue;
       inputs.push([
         ref,
-        fixture.entityId,
+        fixture.objectRef,
         storyReplaySource(fixture)?.values ?? null,
         fixture.dependsOn,
       ]);
@@ -168,7 +168,7 @@ export function sharedScenarioCalls(
     const source = flows
       .find(({ flowId }) => flowId === item.storyId)
       ?.steps.find(({ ref }) => ref === item.stepRef);
-    if (!source || source.entityId !== item.entityId) continue;
+    if (!source || source.objectRef !== item.entityId) continue;
     const steps =
       templates.get(source.storyId) ?? new Map<string, Set<string>>();
     const fields = steps.get(source.stepId) ?? new Set<string>();

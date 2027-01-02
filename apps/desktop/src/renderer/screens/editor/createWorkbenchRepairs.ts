@@ -170,9 +170,9 @@ ${intent.prompt}`,
   const focusEngineeringEntity = (entityId: string, stepOnly = false) => {
     const target =
       activeStory?.source === 'authored'
-        ? activeWork?.entityId === entityId
+        ? activeWork?.objectRef === entityId
           ? activeWork
-          : activeStory.steps.find((step) => step.entityId === entityId)
+          : activeStory.steps.find((step) => step.objectRef === entityId)
         : undefined;
     const related = playback.entityToStories.get(entityId)?.[0];
     const flowId = target ? selectedFlowId : related?.flowId;
@@ -209,7 +209,7 @@ ${intent.prompt}`,
       if (!lifecycle || !chainTarget) return;
       surfaces.selectDomainStep(
         lifecycle.id,
-        chainTarget.entityId,
+        chainTarget.objectRef,
         chainTarget.ref,
       );
       requestAnimationFrame(() => {

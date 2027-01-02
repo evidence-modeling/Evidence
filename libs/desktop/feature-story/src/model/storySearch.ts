@@ -218,14 +218,14 @@ function appendDetails(
           [actLabel, step.prerequisiteAlias].filter(Boolean).join(' '),
           step.stepId,
           step.ref,
-          step.entityId,
+          step.objectRef,
           actLabel,
           step.instanceLabel ?? '',
           step.prerequisiteAlias ?? '',
           step.narration ?? '',
           contexts.get(step.contextRef ?? '') ?? '',
           ...actor,
-          ...records.ruleTermsOf(step.entityId),
+          ...records.ruleTermsOf(step.objectRef),
           ...step.gaps,
           ...findings.flatMap(({ label, detail, ruleId }) => [
             label,
@@ -269,7 +269,7 @@ function appendDetails(
           sourceIndex?.fields.has(JSON.stringify([...id, name]))
         )
           continue;
-        const attribute = records.field(step.entityId, name);
+        const attribute = records.field(step.objectRef, name);
         const label = attribute?.label ?? name;
         const amount = searchableAmount(attribute, step.values[name]);
         rows.push({

@@ -36,7 +36,7 @@ function refundBranches(graph: DomainGraph) {
       rows.some((row) => {
         if (row.storyId !== source.id || row.step.operation !== 'create')
           return false;
-        const entity = graph.getEntity(row.entityRef);
+        const entity = graph.getEntity(row.step.objectRef);
         return (
           isFulfillmentRequest(entity) &&
           /退款|退回|refund/iu.test(
@@ -160,7 +160,7 @@ export function escrowReceiptFindings(
       const row =
         forkedFrom &&
         storyTarget(document, forkedFrom.storyId, forkedFrom.stepId);
-      return graph.getEntity(row?.entityRef ?? '');
+      return graph.getEntity(row?.step.objectRef ?? '');
     })
     .filter(isShippingRequest);
   if (!requests.length)
@@ -508,7 +508,7 @@ export function escrowDeadlineFindings(
       ' stepId=' +
       fork.stepId +
       ' requestRef=' +
-      source?.entityRef +
+      source?.step.objectRef +
       ' ruleRef=' +
       fork.triggerRuleRef;
     try {

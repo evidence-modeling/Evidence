@@ -43,7 +43,7 @@ export function useFlowHighlight({
       trace.steps.map((step) => ({
         ...step,
         id: step.stepId,
-        objectRef: step.entityId,
+        objectRef: step.objectRef,
         basedOn: [...step.basedOn],
         values: { ...step.values },
       }));

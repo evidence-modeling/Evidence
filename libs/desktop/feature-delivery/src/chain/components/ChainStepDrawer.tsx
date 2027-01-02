@@ -389,7 +389,7 @@ export function ChainStepDrawer({
       : undefined;
   const sampleEntity = sample?.domain?.entityRef ?? binding?.objectRef;
   const routeId =
-    target?.entityId === sampleEntity ? sample?.intent.routeId : undefined;
+    target?.objectRef === sampleEntity ? sample?.intent.routeId : undefined;
   const compiled =
     flowId && target && occurrences
       ? uniqueMatch(occurrences.compiledSteps.get(flowId)?.get(target.ref))
@@ -426,7 +426,7 @@ export function ChainStepDrawer({
           onViewConcept(entityId, attribute, { flowId, stepKey: target.ref });
         }
       : undefined;
-  const objectFocusKey = target && conceptFocusKey('chain', target.entityId);
+  const objectFocusKey = target && conceptFocusKey('chain', target.objectRef);
   const fieldLookup =
     lookupRoute && viewConcept && hasConceptAttribute
       ? (name: string) => {
@@ -590,7 +590,7 @@ export function ChainStepDrawer({
                 {targets.map((item, position) => (
                   <SelectItem key={item.ref} value={item.ref}>
                     {String(position + 1).padStart(2, '0')} ·{' '}
-                    {entityLabel(item.entityId)}
+                    {entityLabel(item.objectRef)}
                   </SelectItem>
                 ))}
               </SelectField>
@@ -600,9 +600,9 @@ export function ChainStepDrawer({
                 type="button"
                 size="sm"
                 variant="ghost"
-                aria-label={`词典：${entityLabel(target.entityId)}`}
+                aria-label={`词典：${entityLabel(target.objectRef)}`}
                 data-concept-focus={objectFocusKey}
-                onClick={() => viewConcept(objectFocusKey, target.entityId)}
+                onClick={() => viewConcept(objectFocusKey, target.objectRef)}
               >
                 词典
               </Button>

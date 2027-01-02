@@ -184,7 +184,7 @@ export class StoryReader {
           index.graph,
         ),
         triggers: created
-          ? [...trials, omission(step.ref, step.entityId, step.entityLabel)]
+          ? [...trials, omission(step.ref, step.objectRef, step.entityLabel)]
           : trials,
       };
     });

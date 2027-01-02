@@ -472,13 +472,14 @@ export function materializeStoryProgram(
       if (
         row.targetRef &&
         !isStoryNavigationRead(step) &&
-        outputs.get(row.targetRef) !== row.entityRef
+        outputs.get(row.targetRef) !== row.step.objectRef
       )
         fail(
           'unresolved_binding',
           ref + ': target type mismatch ' + row.targetRef,
         );
-      if (row.output?.cardinality === 'one') outputs.set(ref, row.entityRef);
+      if (row.output?.cardinality === 'one')
+        outputs.set(ref, row.step.objectRef);
       rows.push(row);
       if (
         through !== undefined &&

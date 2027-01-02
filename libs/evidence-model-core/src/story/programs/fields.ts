@@ -1,9 +1,23 @@
 import { z } from 'zod';
-import { EntityIdSchema, StoryStepIdSchema } from '@evidence/schema';
+import {
+  EntityIdSchema,
+  JsonObjectSchema,
+  StoryStepIdSchema,
+  TimestampSchema,
+} from '@evidence/schema';
 
 export const StoryDeniedActorsSchema = z
   .array(EntityIdSchema)
   .refine((ids) => new Set(ids).size === ids.length, 'Duplicate denied actor');
+
+export const storyOperationFields = {
+  id: StoryStepIdSchema,
+  actorRef: EntityIdSchema,
+  objectRef: EntityIdSchema,
+  asOf: TimestampSchema.optional(),
+  expect: JsonObjectSchema.optional(),
+  deniedActorRefs: StoryDeniedActorsSchema.optional(),
+};
 
 export const StoryInputSlotSchema = z.strictObject({
   id: StoryStepIdSchema,

@@ -39,7 +39,7 @@ export function buildWhatIfFocusContext(
     if (
       step.storyId !== focus.storyId ||
       step.stepId !== focus.stepId ||
-      step.entityId !== focus.entityId ||
+      step.objectRef !== focus.entityId ||
       (focus.stepRef !== undefined && step.ref !== focus.stepRef)
     )
       continue;
@@ -53,10 +53,10 @@ export function buildWhatIfFocusContext(
   const current = match;
   if (!flow || !current || current.entityKind !== 'fulfillment_request')
     throw new Error('业务流或履约请求已变化，请重新选择推演步骤。');
-  const definition = graph.fulfillmentDefinition(current.entityId);
+  const definition = graph.fulfillmentDefinition(current.objectRef);
   if (!definition) throw new Error('当前履约请求已不存在。');
 
-  const rules = whatIfRulesForStep(graph, current.entityId);
+  const rules = whatIfRulesForStep(graph, current.objectRef);
   if (
     focus.targetedRuleId !== undefined &&
     !rules.some(({ id }) => id === focus.targetedRuleId)
@@ -95,7 +95,7 @@ export function buildWhatIfFocusContext(
 
   const blockedSteps = evaluation?.breached
     ? collectBlockedStorySteps(flow, current, evaluation).map(
-        ({ sequence, entityId, entityLabel }) => ({
+        ({ sequence, objectRef: entityId, entityLabel }) => ({
           sequence,
           entityId,
           entityLabel,

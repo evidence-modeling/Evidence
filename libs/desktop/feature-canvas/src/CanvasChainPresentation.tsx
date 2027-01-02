@@ -18,7 +18,7 @@ export interface CanvasChainPresentation {
   };
   network?: ApiNetworkProjection;
   focusedStep: string | null;
-  activeTarget?: { ref: string; entityId: string };
+  activeTarget?: { ref: string; objectRef: string };
   focusStep: (ref: string, entityId: string) => void;
   openStep?: (step: ChainStep) => void;
 }
@@ -61,7 +61,7 @@ export function CanvasChainPresentationProvider({
         const steps = snapshot?.steps.filter(
           (step) => step.entityId === entityId,
         );
-        if (chain.activeTarget?.entityId === entityId)
+        if (chain.activeTarget?.objectRef === entityId)
           return steps?.find((step) => step.ref === chain.activeTarget?.ref);
         return (
           steps?.find((step) => step.url && !step.receipt?.passed) ?? steps?.[0]

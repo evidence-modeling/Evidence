@@ -43,14 +43,14 @@ export function previewCompositionStep(
     return true;
   });
   const prefix = flow.steps.filter(({ sequence }) => sequence <= step.sequence);
-  const facts = [...fixtures, ...prefix].map(({ entityId, values }) => ({
-    entityRef: entityId,
+  const facts = [...fixtures, ...prefix].map(({ objectRef, values }) => ({
+    entityRef: objectRef,
     values,
   }));
   const explicit =
-    graph.getEntity(step.entityId)?.kind === 'contract'
+    graph.getEntity(step.objectRef)?.kind === 'contract'
       ? []
-      : graph.outgoing(step.entityId).filter(isBranch);
+      : graph.outgoing(step.objectRef).filter(isBranch);
   const rules: CompositionRulePreview[] = [];
   const triggeredRuleIds: string[] = [];
   const triggeredRefs = new Set<string>();
@@ -72,7 +72,7 @@ export function previewCompositionStep(
     );
     if (
       explicit.length > 0 ||
-      refs.some((ref) => matchesRuleBinding(graph, step.entityId, ref))
+      refs.some((ref) => matchesRuleBinding(graph, step.objectRef, ref))
     ) {
       triggeredRuleIds.push(ruleRef);
       for (const ref of refs) triggeredRefs.add(ref);
@@ -91,7 +91,7 @@ export function previewCompositionStep(
     ({ terminalRemedyKind, flowKind }) =>
       terminalRemedyKind !== 'auto_expire' && flowKind === 'escalation',
   );
-  const flowKind = graph.isAutomaticExpiryRecord(step.entityId)
+  const flowKind = graph.isAutomaticExpiryRecord(step.objectRef)
     ? 'automatic_expiry'
     : escalation
       ? 'escalation'

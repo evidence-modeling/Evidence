@@ -77,7 +77,7 @@ export const checkNativeApiSensor = async ({
   const covered = new Set(candidateRoutes.map(({ route }) => route.entityRef));
   const active = new Set<string>();
   for (const plan of selectStoryPlans(index.document, { rootsOnly: true }))
-    for (const row of plan.rows) active.add(row.entityRef);
+    for (const row of plan.rows) active.add(row.step.objectRef);
   const expected = currentDocument.entities
     .filter(isEvidenceEntity)
     .filter((e) => active.has(e.id));

@@ -166,7 +166,7 @@ function examplesOf(
               return;
             const row = resources.get(`${scene.id}#${step.id}`);
             if (!row) return;
-            append(byCommand, `route.${step.operation}.${row.entityRef}`, {
+            append(byCommand, `route.${step.operation}.${row.step.objectRef}`, {
               flowId: plan.storyId,
               occurrenceId: occurrence(row.ref),
               storyId: row.storyId,

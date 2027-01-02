@@ -185,11 +185,15 @@ it('checks list privileges in query indexes, keeps their entitlement, and allows
       stepId: 'list',
       contextRef: catalogIds.context,
       rootEntityRef: publisher,
-      entityRef: chapter,
       entitlementRef: 'input.grant',
       parentRef: 'input.parent',
-      actorRef: ops,
-      step: { operation: 'list', activity: '浏览', scope: 'authorized' },
+      step: {
+        objectRef: chapter,
+        actorRef: ops,
+        operation: 'list',
+        activity: '浏览',
+        scope: 'authorized',
+      },
     },
   ]);
   const indexed = queryPrograms(compiled).find(({ id }) => id === 'browse')!;

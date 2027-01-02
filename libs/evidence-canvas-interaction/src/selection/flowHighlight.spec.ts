@@ -295,7 +295,7 @@ it('highlights the exact field lineage through reused cards and intermediate res
           { ...requestedValue, binding: 'request', value: 3900 },
           {
             ref: receipt.ref,
-            entityRef: receipt.entityId,
+            entityRef: receipt.objectRef,
             attribute: 'amount',
             binding: 'confirmation',
             value: 3900,
@@ -306,7 +306,7 @@ it('highlights the exact field lineage through reused cards and intermediate res
         kind: 'reference' as const,
         source: {
           ref: unrelated!.ref,
-          entityRef: unrelated!.entityId,
+          entityRef: unrelated!.objectRef,
           attribute: 'amount',
         },
       },
@@ -338,7 +338,7 @@ it('highlights the exact field lineage through reused cards and intermediate res
       field: 'other',
     }),
   ).toMatchObject({
-    nodeIds: new Set([result.entityId, unrelated!.entityId]),
+    nodeIds: new Set([result.objectRef, unrelated!.objectRef]),
     edgeIds: new Set(),
   });
   const invalid = {
@@ -359,7 +359,7 @@ it('highlights the exact field lineage through reused cards and intermediate res
       field: 'net',
     }),
   ).toMatchObject({
-    nodeIds: new Set([result.entityId]),
+    nodeIds: new Set([result.objectRef]),
     edgeIds: new Set(),
   });
   expect(

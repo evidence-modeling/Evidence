@@ -3,6 +3,7 @@ import {
   diffDomainModels,
   projectRehearsalFacts,
   indexStoryReview,
+  isStoryEvidenceSlot,
   type StoryExecutionRow,
   type StoryReviewIndex,
   type DomainGraph,
@@ -129,10 +130,7 @@ function widensReceiptAcceptance(
   edge: RelationshipAST,
 ) {
   const endpoint = after.getEntity(edge.targetRef);
-  const role =
-    endpoint?.category === 'role' && endpoint.kind === 'evidence'
-      ? endpoint
-      : undefined;
+  const role = isStoryEvidenceSlot(endpoint) ? endpoint : undefined;
   const direct =
     edge.kind === 'references' && isFulfillmentConfirmation(endpoint)
       ? endpoint
@@ -201,8 +199,7 @@ function widensReceiptAcceptance(
         if (link.targetRef === provider.id) return true;
         const previousRole = before.getEntity(link.targetRef);
         return (
-          previousRole?.category === 'role' &&
-          previousRole.kind === 'evidence' &&
+          isStoryEvidenceSlot(previousRole) &&
           previousRole.contextRef === receiver.contextRef &&
           before
             .confirmationProvidersOf(previousRole.id)
@@ -506,8 +503,7 @@ export function differences(
   for (const e of [...model.contexts, ...model.entities]) {
     if (
       before.entities.length &&
-      (isFulfillmentConfirmation(e.target) ||
-        (e.target?.category === 'role' && e.target.kind === 'evidence'))
+      (isFulfillmentConfirmation(e.target) || isStoryEvidenceSlot(e.target))
     )
       receiptEndpoints.add(e.id);
     if (e.changeType !== 'unchanged')
@@ -646,7 +642,7 @@ export function differences(
       const next = target.stepId
         ? (newRow?.step ?? stepOf(storyDiff?.target, target.stepId))
         : storyDiff?.target;
-      if (oldRow) protectedEntities.add(oldRow.entityRef);
+      if (oldRow) protectedEntities.add(oldRow.step.objectRef);
       for (const id of target.ruleIds ?? []) {
         const item = changedRuleTerms.get(id);
         if (item) approvals.add(item);
@@ -694,8 +690,8 @@ export function differences(
     const { targetStepRef: step, fieldName } = target;
     const prior = priorReview().target(step.storyId, step.stepId);
     const next = nextReview().target(step.storyId, step.stepId);
-    const beforeObject = prior?.entityRef;
-    const afterObject = next?.entityRef;
+    const beforeObject = prior?.step.objectRef;
+    const afterObject = next?.step.objectRef;
     const beforeRule =
       beforeObject && changedRuleTerms.size
         ? (originalGraph ??= createDomainGraph(before)).derivationRule(

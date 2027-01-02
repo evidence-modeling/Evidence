@@ -311,7 +311,7 @@ it('includes inherited fixtures in the trace and its digest while numbering only
       fixtureId: 'register',
       ref: 'payment#register',
       origin: 'fork_prefix',
-      entityId: objectRef,
+      objectRef,
       entityLabel: '目录条目',
       dependsOn: [],
       values: {},

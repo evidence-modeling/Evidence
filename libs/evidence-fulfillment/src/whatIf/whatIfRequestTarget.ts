@@ -16,7 +16,7 @@ export function resolveWhatIfRequestTarget(
   flow: WhatIfTraceInput,
   step: FlowStepTrace,
 ): WhatIfTarget | undefined {
-  const entity = graph.getEntity(step.entityId);
+  const entity = graph.getEntity(step.objectRef);
   if (isFulfillmentRequest(entity)) return undefined;
   const lookBack = isEvidenceMoment(entity) && entity.kind !== 'contract';
   const { steps } = flow;
@@ -24,7 +24,7 @@ export function resolveWhatIfRequestTarget(
     .filter(
       (candidate) =>
         (lookBack || candidate.sequence > step.sequence) &&
-        isFulfillmentRequest(graph.getEntity(candidate.entityId)),
+        isFulfillmentRequest(graph.getEntity(candidate.objectRef)),
     )
     .sort(
       (a, b) =>
@@ -32,7 +32,7 @@ export function resolveWhatIfRequestTarget(
         Math.abs(b.sequence - step.sequence),
     );
   const targetOf = (request: FlowStepTrace): WhatIfTarget => {
-    const rules = whatIfRulesForStep(graph, request.entityId);
+    const rules = whatIfRulesForStep(graph, request.objectRef);
     return {
       sequence: request.sequence,
       entityLabel: request.entityLabel,
@@ -57,10 +57,10 @@ export function resolveWhatIfRequestTarget(
     const isAncestor = (candidate: FlowStepTrace) =>
       ancestors.has(candidate.ref);
     const ownsEvidence = (candidate: FlowStepTrace) => {
-      const definition = graph.fulfillmentDefinition(candidate.entityId);
+      const definition = graph.fulfillmentDefinition(candidate.objectRef);
       if (!definition) return false;
       return [...definition.confirmations, ...definition.proofs].some(
-        ({ id }) => id === step.entityId,
+        ({ id }) => id === step.objectRef,
       );
     };
     const related =

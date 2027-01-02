@@ -28,7 +28,7 @@ export const storyFlow = (flowId = 'procurement'): FlowScenarioTrace => ({
       ],
     ] as const
   ).map(([entityId, entityLabel, entityKind], index) => ({
-    entityId,
+    objectRef: entityId,
     entityLabel,
     entityKind,
     sequence: index + 1,
@@ -122,7 +122,7 @@ export const createDesktopStoryFixture = ({ withFixture = false } = {}) => {
           activity: step.activity,
           actorRef: step.actorRef,
           targetActorRef: step.targetActorRef,
-          objectRef: step.entityId,
+          objectRef: step.objectRef,
           asOf: step.asOf,
           values: { ...step.values },
           basedOn: [...step.basedOn],
@@ -227,7 +227,7 @@ const storyResult = (flow: FlowScenarioTrace): StoryProjectResult => ({
           actionPhrase,
           ...(fulfillment ? { fulfillment } : {}),
           workObject: {
-            entityId: step.entityId,
+            entityId: step.objectRef,
             entityLabel: step.entityLabel,
             entityKind: step.entityKind,
             playedRoles: [],

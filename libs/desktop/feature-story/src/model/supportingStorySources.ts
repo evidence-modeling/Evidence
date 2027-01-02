@@ -3,6 +3,7 @@ import {
   type FlowScenarioTrace,
   storyTarget,
   validateAttributeSource,
+  isStoryEvidenceSlot,
 } from '@evidence/model-core';
 import {
   isEvidenceEntity,
@@ -55,7 +56,7 @@ export function supportingStorySources(
   const steps = flows.flatMap((flow) =>
     flow.source === 'authored' && !flow.composed
       ? flow.steps.flatMap((step) => {
-          const entity = entities.get(step.entityId);
+          const entity = entities.get(step.objectRef);
           if (step.origin !== 'local' || !isEvidenceEntity(entity)) return [];
           const fields = graph
             .attributesOf(entity.id)
@@ -96,10 +97,7 @@ export function supportingStorySources(
     const coveredOutputs = new Set<AttributeAST>();
     for (const id of credentialIds) {
       const credential = entities.get(id);
-      if (
-        !isEvidenceEntity(credential) &&
-        !(isRoleEntity(credential) && credential.kind === 'evidence')
-      )
+      if (!isEvidenceEntity(credential) && !isStoryEvidenceSlot(credential))
         continue;
       const linkedEvidence = referenceIds(id);
       const outputs = new Set(

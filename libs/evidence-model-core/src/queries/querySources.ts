@@ -126,32 +126,34 @@ export function createQueryResolver(model: DomainModelDocument) {
         (b.step.sourcePosition ?? b.step.sequence),
     );
     for (const entry of steps) {
-      const { id, sourceStepRef, entitlementRef } = entry.step;
+      const { id, operation, parentRef, targetRef, entitlementRef } =
+        entry.step;
+      const sourceRef = operation === 'list' ? parentRef : targetRef;
       function resolve(
-        sourceStepRef: string,
+        refValue: string,
         bound?: string,
       ): QuerySource | undefined {
         if (bound) return { kind: 'prerequisite', entityRef: bound };
-        const ref = sourceStepRef.startsWith(`${story.id}#`)
-          ? sourceStepRef.slice(story.id.length + 1)
-          : sourceStepRef;
+        const ref = refValue.startsWith(`${story.id}#`)
+          ? refValue.slice(story.id.length + 1)
+          : refValue;
         const source = sources.get(ref);
         if (source) return source;
         const entityRef = outputs.get(ref);
         if (entityRef && positions.get(ref)! < (positions.get(id) ?? 0))
           return { kind: 'prerequisite', entityRef };
-        if (ref === sourceStepRef && !local.has(ref)) {
+        if (ref === refValue && !local.has(ref)) {
           const output = inherited?.get(ref);
           if (output) return { kind: 'prerequisite', entityRef: output.type };
         }
         return undefined;
       }
       const bound = planned.get(id);
-      if (sourceStepRef) entry.source = resolve(sourceStepRef, bound?.source);
+      if (sourceRef) entry.source = resolve(sourceRef, bound?.source);
       if (entitlementRef)
         entry.entitlement = resolve(entitlementRef, bound?.entitlement);
       if (
-        !entry.step.readKind.endsWith('_collection') &&
+        entry.step.operation === 'read' &&
         expectedStoryRejectionStatus(entry.step) === undefined
       )
         sources.set(id, { kind: 'read', index: entry.index });

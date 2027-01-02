@@ -679,7 +679,7 @@ const receiving = Story("沿用超期验收",{context:c,provenance:"simulation",
     ({ stepId }) => stepId === 'proof',
   )!.ref;
   const unusedProof = comparison.steps.find(
-    ({ entityId }) => entityId === original.id,
+    ({ objectRef: entityId }) => entityId === original.id,
   )!.ref;
   for (const [focus, result] of [
     [

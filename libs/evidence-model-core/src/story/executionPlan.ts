@@ -265,7 +265,7 @@ function planner(
         ) {
           row.alias = main.reference.id + '#' + frame.slotStepId;
         }
-        const entity = index.nodes.get(row.entityRef);
+        const entity = index.nodes.get(row.step.objectRef);
         if (entity && 'contextRef' in entity)
           row.contextRef = entity.contextRef;
         if (seen.has(step.ref))

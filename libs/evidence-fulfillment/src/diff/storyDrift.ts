@@ -112,13 +112,15 @@ function scanRemovedReferences(
   }
   if (!removedReferences.size) return;
   for (const plan of selectStoryPlans(model)) {
-    if (!plan.rows.some((row) => removedReferences.has(row.entityRef)))
+    if (!plan.rows.some((row) => removedReferences.has(row.step.objectRef)))
       continue;
-    const facts = new Map(plan.rows.map((row) => [row.ref, row.entityRef]));
+    const facts = new Map(
+      plan.rows.map((row) => [row.ref, row.step.objectRef]),
+    );
     for (const fixture of (plan.graph ?? plan.program()).fixtures)
       facts.set(fixture.ref, fixture.objectRef);
     for (const row of plan.rows) {
-      const removed = removedReferences.get(row.entityRef);
+      const removed = removedReferences.get(row.step.objectRef);
       if (!removed) continue;
       for (const ref of row.dependencies) {
         const source = facts.get(ref);

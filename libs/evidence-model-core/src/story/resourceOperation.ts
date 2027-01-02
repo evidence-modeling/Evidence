@@ -20,17 +20,17 @@ export function compileDomainStep(step: AggregateStep): ResourceOperation {
   } = step;
   return {
     id,
-    entityRef: objectRef,
+    objectRef,
     operation,
-    actingRoleRef: actorRef,
+    actorRef,
     actorSlot,
     activity: activity === id ? undefined : activity,
     sequence,
     asOf,
     deniedActorRefs,
     expect,
-    ...('parentRef' in step && { parentStepRef: step.parentRef }),
-    ...('targetRef' in step && { targetStepRef: step.targetRef }),
+    ...('parentRef' in step && { parentRef: step.parentRef }),
+    ...('targetRef' in step && { targetRef: step.targetRef }),
     ...('entitlementRef' in step && { entitlementRef: step.entitlementRef }),
     ...('uses' in step && { uses: step.uses }),
     ...(query && {

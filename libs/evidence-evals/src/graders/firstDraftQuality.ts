@@ -256,7 +256,7 @@ function ordinaryRepairFindings(
     newStories.length === 1 && (story?.source.kind ?? 'primary') === 'primary';
   const contexts = new Set(
     story?.rows.flatMap((row) =>
-      row.contextRef && isContractEntity(graph.getEntity(row.entityRef))
+      row.contextRef && isContractEntity(graph.getEntity(row.step.objectRef))
         ? [row.contextRef]
         : [],
     ),

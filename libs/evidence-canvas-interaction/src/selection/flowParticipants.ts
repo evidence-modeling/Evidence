@@ -1,7 +1,7 @@
 import {
   collectStepSupportingContext,
+  isStoryEvidenceSlot,
   type DomainGraph,
-  type FlowScenarioTrace,
   type ResolvedStoryFixture,
   type ResolvedStoryStep,
   type StepSupportingContext,
@@ -114,7 +114,7 @@ export function collectFlowParticipants(
   graph: DomainGraph,
   layout: DomainGraphLayout,
   steps: readonly ResolvedStoryStep[],
-  fixtures: readonly ResolvedStoryFixture[] | FlowScenarioTrace['fixtures'],
+  fixtures: readonly Pick<ResolvedStoryFixture, 'objectRef'>[],
   projection?: CollapsedContextProjection,
   primaryContextRef?: string,
 ) {
@@ -183,10 +183,7 @@ export function collectFlowParticipants(
     visits.set(step.objectRef, list);
   }
   const contextRefs = new Set<string>();
-  for (const fixture of fixtures)
-    contextRefs.add(
-      'objectRef' in fixture ? fixture.objectRef : fixture.entityId,
-    );
+  for (const { objectRef } of fixtures) contextRefs.add(objectRef);
   for (const ref of visits.keys()) {
     for (const rel of graph.outgoing(ref))
       if (
@@ -219,8 +216,7 @@ export function collectFlowParticipants(
       const socket = graph.getEntity(rel.targetRef);
       if (
         rel.kind !== 'plays_role' ||
-        socket?.category !== 'role' ||
-        socket.kind !== 'evidence' ||
+        !isStoryEvidenceSlot(socket) ||
         contractOf(socket) === contractOf(entity)
       )
         continue;

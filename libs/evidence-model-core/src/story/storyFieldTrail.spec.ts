@@ -305,7 +305,7 @@ it('preserves the linked request instance and refuses ambiguous or missing candi
         kind: 'reference' as const,
         source: {
           ref: otherRequest.ref,
-          entityRef: sign.entityId,
+          entityRef: sign.objectRef,
           attribute: 'price',
         },
       },

@@ -210,8 +210,8 @@ export function deriveDomainNegativeFlows(
         const ifMatchFrom =
           ifMatch && latest ? `${story.id}#${latest.step.id}` : undefined;
         const dependencies = [
-          step.parentStepRef,
-          step.targetStepRef,
+          step.parentRef,
+          step.targetRef,
           ...Object.values(step.uses ?? {}),
         ].flatMap((ref) => (ref ? [canonicalStepRef(story.id, ref)] : []));
         if (ifMatchFrom) dependencies.push(ifMatchFrom);
@@ -318,10 +318,7 @@ export function deriveDomainNegativeFlows(
             { actingRoleRef: other.id },
             { actingRoleRef: other.id },
           );
-        if (
-          ownerRoleRefs.includes(step.actingRoleRef) &&
-          command.address.length
-        )
+        if (ownerRoleRefs.includes(step.actorRef) && command.address.length)
           probe(
             'auth.foreign_instance',
             i,
@@ -339,8 +336,8 @@ export function deriveDomainNegativeFlows(
         Math.max(
           -1,
           ...[
-            step.parentStepRef,
-            step.targetStepRef,
+            step.parentRef,
+            step.targetRef,
             ...Object.values(step.uses ?? {}),
           ].flatMap((ref) =>
             ref ? [stepPositions.get(ref.split('#').at(-1)!) ?? -1] : [],

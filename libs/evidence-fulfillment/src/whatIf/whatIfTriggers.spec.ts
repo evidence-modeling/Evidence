@@ -47,7 +47,7 @@ function createProcurementModel() {
 const step: FlowStepTrace = {
   sequence: 1,
   stepHash: 'first',
-  entityId: '186b3e07-8be8-5cea-ad93-f899c416d066',
+  objectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
   entityKind: 'fulfillment_request',
   entityLabel: '付款请求',
   storyId: 'payment',
@@ -111,7 +111,7 @@ it.each(['provider', 'role'] as const)(
       ...fixtureRuleOfKind(model.rules[0], 'completion'),
       id: 'missing-external-proof',
       kind: 'breach' as const,
-      trigger: { event: 'on_deadline' as const, subjectRef: step.entityId },
+      trigger: { event: 'on_deadline' as const, subjectRef: step.objectRef },
       bindings: { proof: { ref: binding === 'role' ? role.id : provider.id } },
       expression: 'proof == null',
     };
@@ -138,7 +138,7 @@ describe('fixture dependencies in What-If scenarios', () => {
     fixtureId: 'register',
     ref: 'catalogue#register',
     origin: 'prerequisite',
-    entityId: 'e4a0b7ea-fa3d-5340-a4f8-70167c8f9337',
+    objectRef: 'e4a0b7ea-fa3d-5340-a4f8-70167c8f9337',
     entityLabel: '商品',
     dependsOn: [],
     values: { product_code: 'SKU-1' },
@@ -178,7 +178,7 @@ describe('fixture dependencies in What-If scenarios', () => {
     const rule = {
       ...graph.rules()[0]!,
       bindings: {
-        products: { ref: product.entityId, cardinality: 'many' as const },
+        products: { ref: product.objectRef, cardinality: 'many' as const },
       },
       expression: 'size(products) == 2 && products[0].product_code == "SKU-1"',
     };
@@ -189,7 +189,7 @@ describe('fixture dependencies in What-If scenarios', () => {
     expect(() =>
       trial.bindingsOf({
         ...rule,
-        bindings: { product: { ref: product.entityId } },
+        bindings: { product: { ref: product.objectRef } },
       }),
     ).toThrow('found 2');
   });
@@ -201,11 +201,11 @@ describe('fixture dependencies in What-If scenarios', () => {
       const derivation = model.rules.find(
         ({ id }) => id === 'rule.contract-total',
       )!;
-      derivation.bindings = { product: { ref: product.entityId } };
+      derivation.bindings = { product: { ref: product.objectRef } };
       derivation.expression = 'product.product_code == "SKU-1" ? 100 : 0';
       const contract = {
         ...step,
-        entityId: derivation.target!.entityRef,
+        objectRef: derivation.target!.entityRef,
         entityKind: 'contract' as const,
         stepId: 'sign',
         ref: 'payment#sign',
@@ -224,7 +224,7 @@ describe('fixture dependencies in What-If scenarios', () => {
       );
       const decision = {
         ...model.rules[0]!,
-        bindings: { contract: { ref: contract.entityId } },
+        bindings: { contract: { ref: contract.objectRef } },
         expression: 'contract.total_minor_units == 100',
       };
       if (part === 'step list') scenario.upstream.length = 0;
@@ -340,7 +340,7 @@ describe('deterministic What-If triggers', () => {
     'ignores an unmarked %s timestamp when looking for a deadline',
     (name) => {
       const graph = createDomainGraph(createProcurementModel());
-      const deadline = graph.attribute(step.entityId, 'expired_at')!;
+      const deadline = graph.attribute(step.objectRef, 'expired_at')!;
       delete deadline.timeRole;
       deadline.name = name;
       graph.getRule('rule.cutoff')!.target!.attribute = name;
@@ -365,12 +365,12 @@ describe('deterministic What-If triggers', () => {
         kind: 'breach' as const,
         trigger: {
           event: 'on_deadline' as const,
-          subjectRef: current.entityId,
+          subjectRef: current.objectRef,
         },
         expression: 'now > request.expired_at',
         bindings: {
           now: { type: 'timestamp' as const },
-          request: { ref: step.entityId },
+          request: { ref: step.objectRef },
         },
       };
       const [card] = buildDeterministicWhatIfTriggers(
@@ -395,7 +395,7 @@ describe('deterministic What-If triggers', () => {
       ['bf5e7bcd-5fd6-53e1-af74-aacade851f6a', 'other_evidence'],
       ['bec92c11-2455-5e8f-a8c0-07e6e3759259', 'contract'],
     ] as const) {
-      const current = { ...step, entityId, entityKind };
+      const current = { ...step, objectRef: entityId, entityKind };
       expect(
         buildDeterministicWhatIfTriggers(
           graph,
@@ -453,7 +453,7 @@ describe('deterministic What-If triggers', () => {
       trigger,
       breached: true,
       completionGap: {
-        requestId: step.entityId,
+        requestId: step.objectRef,
         ruleId: trigger!.targetedRuleId,
         deadline: step.values.expired_at,
       },
@@ -465,7 +465,7 @@ describe('deterministic What-If triggers', () => {
     const model = createProcurementModel();
     model.rules = model.rules.filter((rule) => rule.kind === 'derivation');
     const graph = createDomainGraph(model);
-    graph.fulfillmentDefinition(step.entityId)!.request.fulfillmentAction =
+    graph.fulfillmentDefinition(step.objectRef)!.request.fulfillmentAction =
       '支付货款';
     const expectedItems = [
       {
@@ -568,7 +568,7 @@ describe('deterministic What-If triggers', () => {
       ...step,
       basedOn: ['payment#previous-request'],
       actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
-      entityId: confirmation.id,
+      objectRef: confirmation.id,
       stepId: 'previous-receipt',
       ref: 'payment#previous-receipt',
       entityKind: 'fulfillment_confirmation' as const,
@@ -587,7 +587,7 @@ describe('deterministic What-If triggers', () => {
       { category: 'missing_confirmation', expectedItems: [expectedItems[1]] },
       { category: 'missing_proof', expectedItems: [expectedItems[1]] },
     ]);
-    const receivedProof = { ...prior, stepId: 'bank-slip', entityId: slip.id };
+    const receivedProof = { ...prior, stepId: 'bank-slip', objectRef: slip.id };
     const complete = {
       ...current,
       basedOn: [...current.basedOn, 'payment#bank-slip'],
@@ -611,7 +611,7 @@ describe('deterministic What-If triggers', () => {
           ...completion,
           id: 'rule.missing',
           kind: 'breach',
-          trigger: { event: 'on_deadline', subjectRef: step.entityId },
+          trigger: { event: 'on_deadline', subjectRef: step.objectRef },
           expression: 'size(confirmations) == 0',
         },
         {
@@ -630,7 +630,7 @@ describe('deterministic What-If triggers', () => {
           ...completion,
           id: 'rule.unavailable-limit',
           kind: 'breach',
-          trigger: { event: 'on_deadline', subjectRef: step.entityId },
+          trigger: { event: 'on_deadline', subjectRef: step.objectRef },
           bindings: { cutoff: { type: 'int' } },
           expression: 'cutoff > 0',
         },
@@ -639,7 +639,7 @@ describe('deterministic What-If triggers', () => {
       const later = {
         ...step,
         sequence: 2,
-        entityId: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
+        objectRef: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
         entityKind: 'fulfillment_confirmation' as const,
         stepId: 'paid',
         values: { confirmed_at: step.asOf, paid_minor_units: amount },
@@ -698,7 +698,7 @@ describe('deterministic What-If triggers', () => {
     expect(
       evaluateWhatIfTrigger(graph, trace, step, trigger!).completionGap,
     ).toEqual({
-      requestId: step.entityId,
+      requestId: step.objectRef,
       ruleId: completion.id,
       deadline: step.values.expired_at,
     });
@@ -718,7 +718,7 @@ describe('deterministic What-If triggers', () => {
     const amountRule = {
       ...model.rules[0]!,
       id: 'rule.amount',
-      bindings: { request: { ref: step.entityId } },
+      bindings: { request: { ref: step.objectRef } },
       expression: 'request.requested_minor_units >= 100',
     };
     model.rules.push(
@@ -766,7 +766,7 @@ describe('deterministic What-If triggers', () => {
     const deficit = buildDeterministicWhatIfTriggers(graph, flow, request).find(
       (item) => item.category === 'deficit',
     );
-    const confirmationId = graph.fulfillmentDefinition(step.entityId)!
+    const confirmationId = graph.fulfillmentDefinition(step.objectRef)!
       .confirmations[0]!.id;
     expect(deficit).toMatchObject({
       label: '「确认金额」不足',
@@ -819,7 +819,7 @@ describe('deterministic What-If triggers', () => {
       model.entities.push(review);
       const receiptBasis = model.relationships.find(
         ({ sourceRef, targetRef }) =>
-          sourceRef === receipt.id && targetRef === step.entityId,
+          sourceRef === receipt.id && targetRef === step.objectRef,
       )!;
       model.relationships.push({
         ...receiptBasis,
@@ -835,12 +835,12 @@ describe('deterministic What-If triggers', () => {
         required: true,
         source: {
           kind: 'reference',
-          entityRef: step.entityId,
+          entityRef: step.objectRef,
           attribute: 'requested_minor_units',
         },
       });
       const completion = fixtureRuleOfKind(model.rules[0], 'completion');
-      const requestBinding = { request: { ref: step.entityId } };
+      const requestBinding = { request: { ref: step.objectRef } };
       const reviewBinding = { review: { ref: review.id } };
       const receiptBinding = {
         receipts: { ref: receipt.id, cardinality: 'many' as const },
@@ -848,7 +848,7 @@ describe('deterministic What-If triggers', () => {
       completion.trigger = {
         event: 'on_write',
         subjectRef: review.id,
-        requestRef: step.entityId,
+        requestRef: step.objectRef,
       };
       completion.bindings = {
         reviews: { ref: review.id, cardinality: 'many' },
@@ -913,7 +913,7 @@ describe('deterministic What-If triggers', () => {
       const receipts = allAmounts.map(
         (amount, index): FlowStepTrace => ({
           ...step,
-          entityId: receipt.id,
+          objectRef: receipt.id,
           entityKind: 'fulfillment_confirmation',
           entityLabel: receipt.label,
           actorRef,
@@ -930,7 +930,7 @@ describe('deterministic What-If triggers', () => {
       );
       const reviewStep: FlowStepTrace = {
         ...receipts[0]!,
-        entityId: review.id,
+        objectRef: review.id,
         entityLabel: review.label,
         sequence: receipts.length + 2,
         ref: 'payment#review',
@@ -1045,7 +1045,7 @@ describe('deterministic What-If triggers', () => {
     (kind, ruleKind, expression, failedResult) => {
       const model = createProcurementModel();
       const graph = createDomainGraph(model);
-      const definition = graph.fulfillmentDefinition(step.entityId)!;
+      const definition = graph.fulfillmentDefinition(step.objectRef)!;
       const source = (
         kind === 'proof' ? definition.proofs : definition.confirmations
       )[0]!;
@@ -1059,7 +1059,7 @@ describe('deterministic What-If triggers', () => {
       const rule = model.rules[0]!;
       rule.kind = ruleKind;
       rule.bindings = {
-        request: { ref: step.entityId },
+        request: { ref: step.objectRef },
         item: { ref: source.id },
       };
       rule.expression = expression;
@@ -1109,7 +1109,7 @@ describe('deterministic What-If triggers', () => {
     (valueType, condition, abnormal) => {
       const model = createProcurementModel();
       const graph = createDomainGraph(model);
-      const receipt = graph.fulfillmentDefinition(step.entityId)!
+      const receipt = graph.fulfillmentDefinition(step.objectRef)!
         .confirmations[0]!;
       receipt.attributes!.push({
         name: 'result',
@@ -1144,7 +1144,7 @@ describe('deterministic What-If triggers', () => {
   it('keeps main confirmations present and outstanding proofs absent for both binding cardinalities', () => {
     const model = createProcurementModel();
     const graph = createDomainGraph(model);
-    const definition = graph.fulfillmentDefinition(step.entityId)!;
+    const definition = graph.fulfillmentDefinition(step.objectRef)!;
     const proof = definition.proofs[0]!;
     const rule = model.rules[0]!;
     rule.bindings = {
@@ -1179,7 +1179,7 @@ describe('deterministic What-If triggers', () => {
     const later: FlowStepTrace = {
       ...step,
       sequence: 2,
-      entityId: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
+      objectRef: '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
       entityKind: 'fulfillment_confirmation',
       entityLabel: '付款确认',
       stepId: 'confirm',
@@ -1195,9 +1195,9 @@ describe('deterministic What-If triggers', () => {
     const rule = {
       ...graph.rules()[0]!,
       bindings: {
-        receipt: { ref: later.entityId },
+        receipt: { ref: later.objectRef },
         slip: { ref: 'bf5e7bcd-5fd6-53e1-af74-aacade851f6a' },
-        request: { ref: step.entityId },
+        request: { ref: step.objectRef },
       },
     };
     expect(trial.bindingsOf(rule)).toEqual({
@@ -1241,7 +1241,7 @@ describe('deterministic What-If triggers', () => {
     'describes a one-subunit shortfall in %s and submits the exact amount',
     (currency, below, threshold) => {
       const graph = createDomainGraph(createProcurementModel());
-      graph.getEntity(step.entityId)!.attributes!.push({
+      graph.getEntity(step.objectRef)!.attributes!.push({
         name: 'amount',
         label: '实际到账',
         valueType: 'money',
@@ -1255,7 +1255,7 @@ describe('deterministic What-If triggers', () => {
       const rule = {
         ...graph.rules()[0]!,
         expression: 'request.amount.minorUnits >= 10000',
-        bindings: { request: { ref: step.entityId } },
+        bindings: { request: { ref: step.objectRef } },
       };
       const card = buildDeterministicWhatIfTriggers(
         graph,

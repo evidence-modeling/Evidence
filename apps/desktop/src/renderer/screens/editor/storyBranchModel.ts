@@ -217,7 +217,7 @@ export function branchSelection(context: BranchContext, fields: BranchFields) {
     type,
     choices: outputs.filter(
       (row) =>
-        row.entityRef === type &&
+        row.step.objectRef === type &&
         (!modeled ||
           (row.storyId === fork?.storyId &&
             row.sceneId === context.anchor?.sceneId)),

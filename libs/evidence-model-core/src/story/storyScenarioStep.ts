@@ -38,12 +38,12 @@ export function storyScenarioStep(
     const steps: FlowStepTrace[] = [];
     const created = new Set<string>();
     for (const row of root.rows) {
-      const { step, ref, storyId, stepId, entityRef } = row;
+      const { step, ref, storyId, stepId } = row;
       if (!isEvidenceCreation(step)) continue;
-      const entity = graph.getEntity(entityRef);
+      const entity = graph.getEntity(step.objectRef);
       if (entity?.category !== 'evidence') continue;
       const input = {
-        entityId: entityRef,
+        objectRef: step.objectRef,
         entityKind: entity.kind,
         actorRef: step.actorRef,
         activity: step.activity,

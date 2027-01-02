@@ -38,7 +38,7 @@ export const storyStepLocationSchema = z.strictObject({
 export type StoryStepLocation = z.infer<typeof storyStepLocationSchema>;
 
 export interface StepFingerprintInput {
-  readonly entityId: string;
+  readonly objectRef: string;
   readonly entityKind: StoryWorkObjectKind;
   readonly actorRef: string;
   readonly activity: string;
@@ -101,7 +101,7 @@ export interface FlowFixtureTrace {
   readonly origin: StoryFactOrigin;
   readonly provenance?: StoryProvenance;
   readonly prerequisiteAlias?: string;
-  readonly entityId: string;
+  readonly objectRef: string;
   readonly entityLabel: string;
   readonly dependsOn: readonly string[];
   readonly values: Readonly<Record<string, unknown>>;

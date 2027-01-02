@@ -289,7 +289,7 @@ it('scopes repeated mixed scenes by alias alongside standalone sources in both l
               operation: { action: 'create' },
               activity: '订立合同',
               actorRef: contract.actorRef,
-              objectRef: contract.entityId,
+              objectRef: contract.objectRef,
               values: { signed_at: '2026-11-12T00:00:00Z' },
             },
             {
@@ -299,7 +299,7 @@ it('scopes repeated mixed scenes by alias alongside standalone sources in both l
               scope: 'authorized',
               activity: '查看合同',
               actorRef: contract.actorRef,
-              objectRef: contract.entityId,
+              objectRef: contract.objectRef,
               targetRef: 'sign',
             },
           ],
@@ -394,7 +394,7 @@ it('merges projected fields, readiness and titles into one selectable authored o
   const document = createDesktopStoryFixture();
   const flow = storyFlow();
   const receipt = document.entities.find(
-    ({ id }) => id === flow.steps[1]!.entityId,
+    ({ id }) => id === flow.steps[1]!.objectRef,
   )!;
   const field = receipt.attributes!.find(({ name }) => name === 'expired_at')!;
   field.label = '约定交货截止时间';
@@ -461,7 +461,7 @@ it('finds draft read operations and exposes only uniquely bound GET destinations
             operation: { action: 'read', cardinality: 'one' },
             scope: 'authorized',
             readKind: 'canonical_detail',
-            objectRef: step!.entityId,
+            objectRef: step!.objectRef,
           },
         ],
       },

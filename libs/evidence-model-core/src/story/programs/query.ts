@@ -2,8 +2,6 @@ import { z } from 'zod';
 import {
   DomainIdSchema,
   EntityIdSchema,
-  JsonObjectSchema,
-  TimestampSchema,
   StoryCastSchema,
   StoryFixtureASTSchema,
   StoryForkAnchorSchema,
@@ -15,28 +13,24 @@ import {
   StoryReadKindSchema,
   StoryReadOriginSchema,
   StorySourcePositionSchema,
-  StoryStepIdSchema,
   StoryStepRefSchema,
 } from '@evidence/schema';
-import { StoryInputSlotSchema, StoryDeniedActorsSchema } from './fields.js';
+import { StoryInputSlotSchema, storyOperationFields } from './fields.js';
 
 export const QueryOperationSchema = z.strictObject({
-  id: StoryStepIdSchema,
+  ...storyOperationFields,
+  operation: z.enum(['read', 'list']),
   sequence: StorySourcePositionSchema,
   sourcePosition: StorySourcePositionSchema.optional(),
-  actorRef: EntityIdSchema,
   actorSlot: z.enum(['primary', 'foreign']).optional(),
   activity: z.string().regex(/\S/u).optional(),
   readKind: StoryReadKindSchema,
   scope: StoryQueryScopeSchema.optional(),
   entitlementRef: StoryStepRefSchema.optional(),
-  asOf: TimestampSchema.optional(),
-  targetEntityRef: EntityIdSchema,
-  sourceStepRef: StoryStepRefSchema.optional(),
+  parentRef: StoryStepRefSchema.optional(),
+  targetRef: StoryStepRefSchema.optional(),
   halRel: z.string().min(1).optional(),
   queryParams: StoryQueryParametersSchema.optional(),
-  expect: JsonObjectSchema.optional(),
-  deniedActorRefs: StoryDeniedActorsSchema.optional(),
 });
 export const QueryProgramSchema = z.strictObject({
   id: DomainIdSchema,

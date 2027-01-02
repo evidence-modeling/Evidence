@@ -122,7 +122,7 @@ const requireUnreferencedSource = (
       for (const row of plan.rows) {
         const { step } = row;
         if (
-          row.entityRef === entityRef &&
+          row.step.objectRef === entityRef &&
           'values' in step &&
           step.values &&
           Object.hasOwn(step.values, name)

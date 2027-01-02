@@ -127,7 +127,7 @@ export function sceneSimulation(
                 if (
                   !recorded ||
                   !id ||
-                  recorded.command.entityRef !== step.entityId
+                  recorded.command.entityRef !== step.objectRef
                 )
                   throw Error('STEP_NOT_FOUND');
                 const { command, inputs } = recorded;

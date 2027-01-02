@@ -340,7 +340,7 @@ function storyDocumentFields(
   sourceOf?: (ref: string) => StoryReceiptSource | undefined,
   trailFor?: BuildStoryDocumentContext['trailFor'],
 ) {
-  const entity = graph?.getEntity(step.entityId);
+  const entity = graph?.getEntity(step.objectRef);
   const attributes = new Map(
     entity?.attributes?.map((attribute) => [attribute.name, attribute]),
   );
@@ -644,7 +644,7 @@ export function compiledStoryDocumentCalculation(
   if (
     !fields &&
     !graph
-      .attributesOf(step.entityId)
+      .attributesOf(step.objectRef)
       .some(
         ({ name, derivedByRuleRef }) =>
           derivedByRuleRef && Number.isSafeInteger(step.values[name]),
@@ -663,7 +663,7 @@ export function compiledStoryDocumentCalculation(
   if (!derived || !ruleId) return undefined;
   return receiptCalculation(
     graph.getRule(ruleId),
-    step.entityId,
+    step.objectRef,
     derived,
     submittedFields,
   );

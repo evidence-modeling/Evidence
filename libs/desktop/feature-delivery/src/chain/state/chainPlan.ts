@@ -10,7 +10,7 @@ import type {
 export interface ActiveChainTarget {
   sequence: number;
   ref: string;
-  entityId: string;
+  objectRef: string;
 }
 
 type ChainRequest = Omit<ChainStartInput, 'id' | 'target'>;
@@ -44,7 +44,7 @@ export function chainPlanOf({
   const domainTargets = lifecycle?.steps.map(
     (step, index): ActiveChainTarget => ({
       ref: lifecycle.id + '#' + step.id,
-      entityId: step.entityRef,
+      objectRef: step.objectRef,
       sequence: index + 1,
     }),
   );

@@ -51,7 +51,7 @@ describe('What-If capability', () => {
       '验收交付成果';
     const rule = model.rules[0]!;
     rule.bindings = {
-      receipts: { ref: steps[2]!.entityId, cardinality: 'many' },
+      receipts: { ref: steps[2]!.objectRef, cardinality: 'many' },
     };
     rule.expression = 'receipts.exists(r, has(r.confirmed_at))';
     const graph = createDomainGraph(model);
@@ -104,7 +104,7 @@ describe('What-If capability', () => {
     const model = createDesktopStoryFixture();
     const rule = model.rules[0]!;
     rule.bindings = {
-      receipts: { ref: steps[2]!.entityId, cardinality: 'many' },
+      receipts: { ref: steps[2]!.objectRef, cardinality: 'many' },
     };
     rule.expression = 'size(receipts) > 0';
     evidenceScene(model.stories[0]!).steps[1]!.values.expired_at =
@@ -122,7 +122,7 @@ describe('What-If capability', () => {
       current,
       capability.triggers[0]!,
     );
-    expect(evaluation.completionGap?.requestId).toBe(current.entityId);
+    expect(evaluation.completionGap?.requestId).toBe(current.objectRef);
     expect(hasWhatIfBreach(evaluation)).toBe(true);
     expect(hasWhatIfBreach()).toBe(false);
   });
@@ -166,7 +166,7 @@ function evaluateWhatIfCapability(
   flow: WhatIfTraceInput,
   step: FlowStepTrace,
 ): WhatIfCapability {
-  const entity = graph.getEntity(step.entityId);
+  const entity = graph.getEntity(step.objectRef);
   if (!isFulfillmentRequest(entity)) return { status: 'not_applicable' };
   const triggers = buildDeterministicWhatIfTriggers(graph, flow, step);
   return triggers.length

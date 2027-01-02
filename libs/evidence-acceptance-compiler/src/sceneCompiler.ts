@@ -105,7 +105,7 @@ function missingInputs(
     frontierCategory: 'example',
     frontierStepId: current.step.id,
     frontierStepSequence: frontier + 1,
-    steps: rows.map(({ ref, step, entityRef }, index) => ({
+    steps: rows.map(({ ref, step }, index) => ({
       stepKey: ref,
       stepId: step.id,
       stepSequence: index + 1,
@@ -123,7 +123,7 @@ function missingInputs(
                 storyId: story.id,
                 stepId: step.id,
                 stepSequence: index + 1,
-                entityId: entityRef,
+                entityId: step.objectRef,
                 kind: 'missing_required_input',
                 category: 'example',
                 message: gap.message,

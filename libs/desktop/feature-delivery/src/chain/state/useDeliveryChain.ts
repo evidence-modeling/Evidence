@@ -108,7 +108,7 @@ export function useDeliveryChain({
     !plan.targets.some(({ ref }) => ref === focused.ref)
       ? {
           ref: focused.ref,
-          entityId: focused.entityId,
+          objectRef: focused.entityId,
           sequence: plan.target.sequence,
         }
       : plan.targetOfRef(chain.focusedStep);

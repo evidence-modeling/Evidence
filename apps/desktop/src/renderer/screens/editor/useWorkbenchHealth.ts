@@ -123,7 +123,7 @@ export function useWorkbenchHealth({
         !!flow &&
         (!target.stepRef ||
           flow.steps.some(
-            ({ ref, entityId }) =>
+            ({ ref, objectRef: entityId }) =>
               ref === target.stepRef &&
               (!target.entityId || entityId === target.entityId) &&
               (!target.fieldKey ||

@@ -249,7 +249,7 @@ export function EditorStoryOverlays({
             stage.lifecycle?.steps.find(
               ({ id }) =>
                 domain.stepRef === canonicalStepRef(stage.lifecycle.id, id),
-            )?.entityRef,
+            )?.objectRef,
           )}
           onOpenSource={({ flowId, stepRef, fieldName }) => {
             if (
@@ -284,7 +284,7 @@ export function EditorStoryOverlays({
           onSelectStep={(item, step) =>
             surfaces.selectDomainStep(
               item.id,
-              step.entityRef,
+              step.objectRef,
               `${item.id}#${step.id}`,
             )
           }

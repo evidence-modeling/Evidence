@@ -25,7 +25,7 @@ export const checkpointFlowId = ({
   const affected = new Set(changes.affectedIds);
   return uniqueMatch(
     selectStoryPlans(afterDocument, { rootsOnly: true }).filter(({ rows }) =>
-      rows.some(({ entityRef }) => affected.has(entityRef)),
+      rows.some(({ step }) => affected.has(step.objectRef)),
     ),
   )?.storyId;
 };

@@ -83,12 +83,12 @@ export function rehearseAggregate(
       if (!instance) throw new Error(`${ref}: Unbound instance '${name}'`);
       return instance;
     }
-    const source = step.parentStepRef ?? step.targetStepRef;
+    const source = step.parentRef ?? step.targetRef;
     const from = source ? resolve(source) : undefined;
     const address = from?.address ?? [];
     const root = from?.root ?? step.id;
     const version = latest.get(root);
-    const { operation, entityRef, actingRoleRef } = step;
+    const { operation, objectRef: entityRef, actorRef } = step;
     const created = operation === 'create';
     const query = operation === 'read' || operation === 'list';
     const actor = step.actorSlot ?? 'primary';
@@ -123,7 +123,7 @@ export function rehearseAggregate(
       }
     }
     const reader = {
-      actingRoleRef,
+      actingRoleRef: actorRef,
       actor,
       scope: step.scope,
       asOf: step.asOf,

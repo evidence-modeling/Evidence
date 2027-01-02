@@ -162,7 +162,7 @@ export function resolveStructuralStoryTraces(
       const { id, kind, label, contextRef, responsibleRoleRef, roleRefs } =
         entity!;
       const fingerprint = {
-        entityId: id,
+        objectRef: id,
         entityKind: kind,
         actorRef: responsibleRoleRef ?? roleRefs?.[0] ?? '',
         ...(roleRefs?.[1] && { targetActorRef: roleRefs[1] }),
@@ -224,7 +224,7 @@ export function structuralStoryFindings(
   const { flowId, primaryContextRef: context } = flow;
   const steps = report.gaps.length
     ? flow.steps.map((step) => {
-        const id = step.entityId;
+        const id = step.objectRef;
         const edgeIds = new Set(
           [...graph.outgoing(id), ...graph.incoming(id)].map(({ id }) => id),
         );
@@ -250,8 +250,8 @@ export function structuralStoryFindings(
         ),
       ),
     ...(step.entityKind === 'fulfillment_request' &&
-    !graph.breachOutcomesOf(step.entityId).length &&
-    !graph.automaticExpirationsOf(step.entityId).length
+    !graph.breachOutcomesOf(step.objectRef).length &&
+    !graph.automaticExpirationsOf(step.objectRef).length
       ? [
           flowGapSlot(
             flowId,
@@ -261,7 +261,7 @@ export function structuralStoryFindings(
           ),
         ]
       : []),
-    ...(dataGaps.get(step.entityId) ?? []).map(({ attribute }) =>
+    ...(dataGaps.get(step.objectRef) ?? []).map(({ attribute }) =>
       flowGapSlot(
         flowId,
         step,

@@ -10,7 +10,7 @@ const documentTitle = (label: string) => `《${label}》`;
 const list = (items: Iterable<string>) => [...new Set(items)].join('、');
 
 function capabilityResults(step: FlowStepTrace, graph?: DomainGraph) {
-  return (graph?.attributesOf(step.entityId) ?? []).flatMap((field) => {
+  return (graph?.attributesOf(step.objectRef) ?? []).flatMap((field) => {
     if (
       field.source?.kind !== 'capability-output' ||
       !/\p{Script=Han}/u.test(field.label)
@@ -57,7 +57,7 @@ export function buildBaselineNarration(
     graph?: DomainGraph;
   },
 ): string {
-  const priorIds = new Set(preceding.map(({ entityId }) => entityId));
+  const priorIds = new Set(preceding.map(({ objectRef }) => objectRef));
   const precedingTitles = list(
     preceding.map(({ entityLabel }) => documentTitle(entityLabel)),
   );
@@ -117,7 +117,7 @@ export function buildBaselineNarration(
   );
   const assistance = collaborations.flatMap(
     ({ entity, evidence, operations, callback }) => {
-      if (evidence.id !== step.entityId || entity.id === activity.actor.roleId)
+      if (evidence.id !== step.objectRef || entity.id === activity.actor.roleId)
         return [];
       const actions = list(operations.map(({ label }) => label));
       if (callback) return [`收到${entity.label}回传的结果后`];
@@ -135,7 +135,7 @@ export function buildBaselineNarration(
     ({ entity, evidence, callback }) =>
       callback &&
       entity.id === activity.actor.roleId &&
-      evidence.id === step.entityId,
+      evidence.id === step.objectRef,
   );
   const results = capabilityResults(step, graph);
   const playedAs = list(

@@ -140,15 +140,8 @@ export function compileOperationUses(
       { use: OperationUse; inputs: Record<string, string> }
     >();
     for (const row of plan.rows) {
-      const {
-        storyId,
-        stepId,
-        sceneId,
-        instanceId,
-        entityRef,
-        actorRef,
-        step,
-      } = row;
+      const { storyId, stepId, sceneId, instanceId, step } = row;
+      const { objectRef: entityRef, actorRef } = step;
       active.add(entityRef);
       const route = bound.bindings.get(row.ref);
       if (!route) continue;

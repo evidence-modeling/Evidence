@@ -790,7 +790,7 @@ const EditorWorkspace = ({
               (selection?.flowId && !flow) ||
               (selection?.stepRef && !step) ||
               (fieldKey &&
-                (!step || !state.graph.attribute(step.entityId, fieldKey)))
+                (!step || !state.graph.attribute(step.objectRef, fieldKey)))
             )
               return false;
             const target: ClueTarget = flow
@@ -798,7 +798,7 @@ const EditorWorkspace = ({
                   kind: 'call',
                   storyId: flow.flowId,
                   stepRef: step?.ref,
-                  entityId: step?.entityId,
+                  entityId: step?.objectRef,
                   fieldKey,
                 }
               : { kind: 'project' };
@@ -842,7 +842,7 @@ const EditorWorkspace = ({
               currentFlow?.source === 'authored' &&
               workbenchSelection.flowId === currentFlow.flowId &&
               currentFlow.steps.some(
-                ({ ref, entityId, origin }) =>
+                ({ ref, objectRef: entityId, origin }) =>
                   ref === sources.executionRef &&
                   entityId === sources.selected?.operation?.entityId &&
                   (currentFlow.composed || origin === 'local'),
@@ -871,7 +871,7 @@ const EditorWorkspace = ({
                     playback.localFlows
                       .find((flow) => flow.flowId === location.flowId)
                       ?.steps.find((step) => step.ref === location.stepRef)
-                      ?.entityId)
+                      ?.objectRef)
                   : 'entityId' in location
                     ? location.entityId
                     : undefined;
@@ -886,7 +886,7 @@ const EditorWorkspace = ({
                   label,
                 }))
               : (currentFlow?.steps.map(
-                  ({ ref, sequence, entityId, entityLabel }) => ({
+                  ({ ref, sequence, objectRef: entityId, entityLabel }) => ({
                     ref,
                     sequence,
                     label: entityLabel,

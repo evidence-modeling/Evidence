@@ -46,11 +46,11 @@ describe('full-spectrum model lifecycle acceptance', () => {
       }
     }
     expect(
-      flows.find((f) => f.flowId === 'escrow-release')!.steps.at(-1)?.entityId,
+      flows.find((f) => f.flowId === 'escrow-release')!.steps.at(-1)?.objectRef,
     ).toBe('771bdaaa-13ed-5bf4-bad4-5e4f05a713db');
     expect(
       flows.find((f) => f.flowId === 'defect-escalation')!.steps.at(-1)
-        ?.entityId,
+        ?.objectRef,
     ).toBe('c692afc5-959d-54f3-abb7-4fbbce248213');
   });
 
@@ -68,7 +68,7 @@ describe('full-spectrum model lifecycle acceptance', () => {
       scenarioIds.has(flowId),
     );
     for (const flow of scenarios) {
-      const values = new Map(flow.steps.map((s) => [s.entityId, s.values]));
+      const values = new Map(flow.steps.map((s) => [s.objectRef, s.values]));
       expect(
         values.get('c3745721-6290-50f0-9f79-e429d096c364')?.penalty_daily_rate,
       ).toBe(0.0005);

@@ -111,7 +111,8 @@ export function appendSourceStories(
         });
         continue;
       }
-      const { alias: stepRef, ref: graphRef, entityRef: entity, step } = item;
+      const { alias: stepRef, ref: graphRef, step } = item;
+      const { objectRef: entity } = step;
       if (scene)
         terms.push(item.sceneId, item.storyId, titles.get(item.storyId) ?? '');
       const { operation } = step;

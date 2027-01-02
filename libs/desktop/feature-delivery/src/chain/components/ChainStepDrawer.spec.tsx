@@ -97,7 +97,7 @@ it('shows the failed isolated prerequisite and prevents positive, single and bat
           analysis={{ ...analysis, acceptanceFlows: [authored, negative] }}
           chain={chain}
           flowId={flowId}
-          target={{ ref, sequence: 2, entityId: 'ship' }}
+          target={{ ref, sequence: 2, objectRef: 'ship' }}
           chooseFlow={vi.fn()}
           selectStep={vi.fn()}
           stale={false}
@@ -169,7 +169,7 @@ it('looks up the exact chain sample field without executing, and restores the or
     analysis,
     chain,
     flowId: 'late',
-    target: { ref: 'late#3', sequence: 4, entityId: 'refund' },
+    target: { ref: 'late#3', sequence: 4, objectRef: 'refund' },
     chooseFlow: vi.fn(),
     selectStep: vi.fn(),
     stale: false,
@@ -245,7 +245,7 @@ it('previews another flow without making the existing backend session actionable
   const reset = vi.fn();
   const preview = {
     flowId: 'late',
-    target: { ref: 'late#3', sequence: 4, entityId: 'refund' },
+    target: { ref: 'late#3', sequence: 4, objectRef: 'refund' },
     routeId: 'refund',
     revision: analysis.revision,
   };
@@ -257,7 +257,7 @@ it('previews another flow without making the existing backend session actionable
       reset,
     } as unknown as ChainSession,
     flowId: 'purchase',
-    target: { ref: 'purchase#sign', sequence: 1, entityId: 'agreement' },
+    target: { ref: 'purchase#sign', sequence: 1, objectRef: 'agreement' },
     chooseFlow: vi.fn(),
     selectStep: vi.fn(),
     stale: false,

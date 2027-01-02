@@ -98,11 +98,11 @@ it('keeps replay values scoped to the exact receipt and object instance, without
   const { flow, projection } = index.read('payment');
   const [signing, request, confirmation] = flow.steps;
   const quantity = model.entities
-    .find(({ id }) => id === request!.entityId)!
+    .find(({ id }) => id === request!.objectRef)!
     .attributes!.find(({ name }) => name === 'quantity')!;
   quantity.meaning = '库存按件计量';
   const observation: StoryStateChangeObservation = {
-    entityRef: request!.entityId,
+    entityRef: request!.objectRef,
     instanceId: 'stock-a',
     field: 'quantity',
     before: 120,

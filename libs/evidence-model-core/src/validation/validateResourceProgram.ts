@@ -210,7 +210,7 @@ export function validateResourcePrograms(
           row.rootEntityRef === story.rootEntityRef
         )
           continue;
-        prior.set(row.ref, { entityRef: row.entityRef });
+        prior.set(row.ref, { entityRef: row.step.objectRef });
       }
     if (story.prerequisites?.length) {
       interface ImportedInstance {
@@ -249,15 +249,15 @@ export function validateResourcePrograms(
         issue(['steps', j, key], message);
       if (stepIds.has(step.id)) fail('id', 'Duplicate step ID.');
       stepIds.add(step.id);
-      const entity = entities.get(step.entityRef),
-        role = entities.get(step.actingRoleRef),
-        participant = rooted.get(step.entityRef);
+      const entity = entities.get(step.objectRef),
+        role = entities.get(step.actorRef),
+        participant = rooted.get(step.objectRef);
       if (
         entity?.category !== 'participant' ||
         entity.contextRef !== story.contextRef ||
         participant?.rootRef !== story.rootEntityRef
       ) {
-        fail('entityRef', 'Expected a participant in this aggregate.');
+        fail('objectRef', 'Expected a participant in this aggregate.');
         continue;
       }
       const query = step.operation === 'read' || step.operation === 'list';
@@ -271,7 +271,7 @@ export function validateResourcePrograms(
               !resolveParticipantAccess(entity, step.operation, role.id))))
       )
         fail(
-          'actingRoleRef',
+          'actorRef',
           query
             ? 'A reader must be a party role, not a capability provider.'
             : 'Use a party role in this domain with access for this operation; a calculator cannot create or modify resources.',
@@ -284,7 +284,7 @@ export function validateResourcePrograms(
           );
       const creates = step.operation === 'create';
       const addressesParent = creates || step.operation === 'list';
-      const key = addressesParent ? 'parentStepRef' : 'targetStepRef';
+      const key = addressesParent ? 'parentRef' : 'targetRef';
       const needed = addressesParent ? participant.parentRef : entity.id;
       const row = inline?.local.get(step.id);
       const lookup = (ref: string) =>
@@ -311,7 +311,7 @@ export function validateResourcePrograms(
         rejection === undefined &&
         (query
           ? step.scope === 'own'
-          : resolveParticipantAccess(entity, step.operation, step.actingRoleRef)
+          : resolveParticipantAccess(entity, step.operation, step.actorRef)
               ?.scope === 'own') &&
         source.owner !== (step.actorSlot ?? 'primary')
       )
@@ -325,8 +325,7 @@ export function validateResourcePrograms(
         step.readKind === 'contextual_collection' &&
         (step.halRel !== undefined || !!story.prerequisites?.length);
       if (
-        (addressesParent ? step.targetStepRef : step.parentStepRef) !==
-          undefined ||
+        (addressesParent ? step.targetRef : step.parentRef) !== undefined ||
         (!contextualNavigation &&
           (navigates
             ? ref !== undefined && !isLive(source)

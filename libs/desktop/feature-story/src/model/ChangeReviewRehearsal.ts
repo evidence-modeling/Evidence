@@ -79,7 +79,7 @@ function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
         : '领域样本';
     receipts.set(plan.composite && !expanded ? row.instanceId : row.ref, {
       label: `${plan.composite ? `${row.title} · ` : ''}第 ${position} 步 · ${operation} · ${step.activity}`,
-      entityRef: row.entityRef,
+      entityRef: row.step.objectRef,
       fields: {
         ...('values' in step && step.values),
         ...step.expect,

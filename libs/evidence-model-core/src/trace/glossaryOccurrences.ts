@@ -259,7 +259,7 @@ function buildGlossaryOccurrences(
   };
   for (const flow of flows) {
     for (const { step, ordinal, related } of occurrencesOf(flow)) {
-      const entity = terms.entity(step.entityId);
+      const entity = terms.entity(step.objectRef);
       if (!entity) continue;
       const preview = flow.source === 'structural';
       const original =
@@ -320,7 +320,7 @@ function buildGlossaryOccurrences(
         if (!entityId || seen.has(entityId) || !terms.entity(entityId))
           continue;
         seen.add(entityId);
-        const occurrence = { ...story, entityId: step.entityId, reason };
+        const occurrence = { ...story, entityId: step.objectRef, reason };
         append(byEntity, entityId, occurrence);
         add(termKey(objectRef(entityId)), occurrence, captions, original);
       }
@@ -347,7 +347,7 @@ function buildGlossaryOccurrences(
             : { value: step.values[name], source };
         const occurrence = {
           ...story,
-          entityId: step.entityId,
+          entityId: step.objectRef,
           reason: 'receipt' as const,
           attribute: name,
           evidenceKind:
@@ -359,7 +359,7 @@ function buildGlossaryOccurrences(
           sample,
         };
         add(
-          termKey(fieldRef(step.entityId, name)),
+          termKey(fieldRef(step.objectRef, name)),
           occurrence,
           captions,
           original,
@@ -368,7 +368,7 @@ function buildGlossaryOccurrences(
         if (
           ruleId &&
           !rulesSeen.has(ruleId) &&
-          semanticFieldSourceOf(graph, step.entityId, attribute).kind ===
+          semanticFieldSourceOf(graph, step.objectRef, attribute).kind ===
             'derived'
         ) {
           rulesSeen.add(ruleId);
@@ -380,7 +380,7 @@ function buildGlossaryOccurrences(
         rulesSeen.add(id);
         add(
           termKey(ruleRef(id)),
-          { ...story, entityId: step.entityId, reason: 'receipt' },
+          { ...story, entityId: step.objectRef, reason: 'receipt' },
           captions,
           original,
         );
@@ -404,7 +404,7 @@ function buildGlossaryOccurrences(
     ref: string,
     alias?: string,
   ) {
-    const entity = terms.entity(step.targetEntityRef);
+    const entity = terms.entity(step.objectRef);
     if (!entity) return;
     const occurrence: GlossaryOccurrence = {
       ...storyStepLocation(snapshot, flowId, {
@@ -430,7 +430,7 @@ function buildGlossaryOccurrences(
       query.title,
       query.description,
       step.halRel,
-      step.sourceStepRef,
+      step.operation === 'list' ? step.parentRef : step.targetRef,
       ...entityTerms(terms.entity(step.actorRef)),
     ]);
     append(byEntity, entity.id, occurrence);

@@ -15,7 +15,7 @@ import { classifyBusinessVariations, createStoryIndex } from '../index.js';
 import { evidenceScene } from '../testing/modelFixture.js';
 
 const {
-  entityId: requestId,
+  objectRef: requestId,
   actorRef: actor,
   contextRef: context,
 } = stepFixture();

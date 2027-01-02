@@ -129,7 +129,7 @@ export function indexStoryReview(
     if (!byStory.size) return [];
     const occurrence = target(storyId, stepId);
     if (!occurrence) return [];
-    const { entityRef: entityId } = occurrence;
+    const { objectRef: entityId } = occurrence.step;
     const recordsFor = (id: string) =>
       (byStory.get(id) ?? []).filter((assumption) => {
         const links = assumption.targetRefs.filter(

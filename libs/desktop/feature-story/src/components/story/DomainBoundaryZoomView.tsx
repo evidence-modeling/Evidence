@@ -107,7 +107,7 @@ export function DomainBoundaryZoomView({
   ) => {
     const operation = operations[step.operation];
     const matchesOperation = (route: DeliveryReviewRoute) =>
-      route.entityRef === step.entityRef &&
+      route.entityRef === step.objectRef &&
       route.method === operation.method &&
       (!('responseShape' in operation) ||
         route.responseShape === operation.responseShape);
@@ -136,7 +136,7 @@ export function DomainBoundaryZoomView({
           storyId: story.id,
           stepId: step.id,
           stepIndex: sequence,
-          activity: { workObject: { entityId: step.entityRef } },
+          activity: { workObject: { entityId: step.objectRef } },
         }}
         graph={graph}
         revision={revision}
@@ -336,7 +336,7 @@ export function DomainBoundaryZoomView({
                       color: CATEGORY_TOKENS.role.text,
                     }}
                   >
-                    {label(step.actingRoleRef)}
+                    {label(step.actorRef)}
                   </Badge>
                   <span>{operations[step.operation].label}</span>
                   <ArrowRight aria-hidden="true" className="size-3" />
@@ -347,7 +347,7 @@ export function DomainBoundaryZoomView({
                       color: CATEGORY_TOKENS.participant.text,
                     }}
                   >
-                    {label(step.entityRef)}
+                    {label(step.objectRef)}
                   </Badge>
                   {step.asOf && (
                     <time

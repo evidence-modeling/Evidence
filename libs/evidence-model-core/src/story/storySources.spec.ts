@@ -177,7 +177,8 @@ describe('story source compilation', () => {
         origin: 'ai_derived',
         steps: [
           {
-            sourceStepRef: 'payment#sign',
+            operation: 'read',
+            targetRef: 'payment#sign',
             deniedActorRefs: [request!.actorRef],
             expect: { '$.quantity': 2 },
           },
@@ -223,7 +224,8 @@ describe('story source compilation', () => {
         origin: 'authored',
         steps: [
           {
-            targetEntityRef: chapter,
+            operation: 'list',
+            objectRef: chapter,
             deniedActorRefs: [admin],
             queryParams: { limit: 5 },
           },

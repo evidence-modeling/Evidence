@@ -375,7 +375,7 @@ describe('StoryDrawer', () => {
       }),
     );
     expect(onViewConcept).toHaveBeenCalledExactlyOnceWith(
-      first.entityId,
+      first.objectRef,
       undefined,
       { flowId: flow.flowId, stepKey: first.ref },
     );
@@ -575,7 +575,7 @@ describe('StoryDrawer', () => {
     const slot = {
       slotId: 'step-2-spec',
       stepSequence: 2,
-      entityId: flow.steps[1]!.entityId,
+      entityId: flow.steps[1]!.objectRef,
       kind: 'missing_time_attribute' as const,
       category: 'modeling' as const,
       label: '补齐标准时间属性',
@@ -692,7 +692,7 @@ describe('StoryDrawer', () => {
       id: 'receipt-role-binding',
       kind: 'plays_role',
       label: '作为验收凭据',
-      sourceRef: confirmation.entityId,
+      sourceRef: confirmation.objectRef,
       targetRef: 'receipt-role',
     });
     const { flow } = await setup({ model });
@@ -915,11 +915,11 @@ describe('StoryDrawer', () => {
     const model = createDesktopStoryFixture();
     const flow = storyFlow();
     const contract = model.entities.find(
-      (e) => e.id === flow.steps[0]!.entityId,
+      (e) => e.id === flow.steps[0]!.objectRef,
     )!;
     for (const step of flow.steps.slice(1)) {
       model.entities
-        .find((e) => e.id === step.entityId)!
+        .find((e) => e.id === step.objectRef)!
         .attributes!.push({
           name: 'amount',
           label: '合同金额',
