@@ -1,8 +1,5 @@
 {
   "extends": "../../../tsconfig.lib-react.json",
-  "compilerOptions": {
-    "emitDeclarationOnly": false
-  },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {

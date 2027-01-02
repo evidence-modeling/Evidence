@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "outDir": "${configDir}/dist",
+    "emitDeclarationOnly": false,
     "types": ["node"],
     "rootDir": "${configDir}/src",
     "jsx": "react-jsx",
