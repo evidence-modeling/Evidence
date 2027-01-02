@@ -41,8 +41,8 @@ it('compiles two payment implementations at the same slot without exporting the 
     ),
   ).toBe(false);
   for (const [id, returned] of [
-    ['journey-subscribe-prepaid', 'deducted-1'],
-    ['journey-subscribe-third-party', 'transfer'],
+    ['subscribe-prepaid', 'deducted-1'],
+    ['subscribe-third-party', 'transfer'],
   ] as const) {
     const flow = projection.flows.find((flow) => flow.id === id)!;
     const proof = flow.steps.find(({ ref }) => ref.endsWith(`#${returned}`))!;
@@ -94,16 +94,13 @@ it('preserves distinct occurrences for two calls to one route and the same autho
       throw new Error(`Fixture occurrence is missing: ${flowId}/${ref}`);
     return acceptanceOccurrenceOf(flowId, step);
   };
-  const flowId = 'journey-monthly-royalty';
+  const flowId = 'monthly-royalty';
   const first = locate(flowId, 'sub1#paid-1');
   const second = locate(flowId, 'sub2#paid-1');
   expect(first.routeId).toBe(second.routeId);
   expect(first.occurrenceId).not.toBe(second.occurrenceId);
-  const prepaid = locate('journey-subscribe-prepaid', 'subscribe-core#paid-1');
-  const thirdParty = locate(
-    'journey-subscribe-third-party',
-    'subscribe-core#paid-1',
-  );
+  const prepaid = locate('subscribe-prepaid', 'subscribe-core#paid-1');
+  const thirdParty = locate('subscribe-third-party', 'subscribe-core#paid-1');
   expect(prepaid.routeId).toBe(thirdParty.routeId);
   expect(prepaid.flowId).not.toBe(thirdParty.flowId);
 }, 15_000);

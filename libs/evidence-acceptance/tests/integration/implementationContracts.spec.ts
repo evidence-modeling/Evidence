@@ -2207,8 +2207,7 @@ it('publishes the source-defined chapter POST without an authored operation or f
   applyStoryCatalog(
     model,
     authoredStories(document).filter(
-      ({ id }) =>
-        id !== 'column-lifecycle' && id !== 'journey-subscribe-third-party',
+      ({ id }) => id !== 'column-lifecycle' && id !== 'subscribe-third-party',
     ),
   );
   const { delivery, plan } = compileEditedModel(
@@ -2340,7 +2339,7 @@ it('enumerates independent reads, seeded resource operations and optional non-PO
   };
   const local = buildImplementationContext({ model, delivery, plan });
   const subscribe = readImplementationContext(local, {
-    flowId: 'journey-subscribe-third-party',
+    flowId: 'subscribe-third-party',
     occurrenceId: 'subscribe-core#subscribe-1',
   }).occurrence!;
   const publish = readImplementationContext(local, {

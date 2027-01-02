@@ -1276,7 +1276,7 @@ it('publishes story instances and operation links together without modifying sou
     await readFile(json, 'utf8'),
   );
   const composition = reports.stories.find(
-    ({ id }) => id === 'journey-subscribe-third-party',
+    ({ id }) => id === 'subscribe-third-party',
   )!;
   const lifecycle = reports.stories.find(
     ({ id }) => id === 'column-lifecycle',
@@ -1317,7 +1317,7 @@ it('publishes story instances and operation links together without modifying sou
   expect(markdown).toContain('openapi.json');
   expect(markdown).toContain('`signContractSubscription`');
   expect(markdown).toContain('`ev:sign-subscription`');
-  expect(markdown).toContain('journey-subscribe-third-party/root#subscribe-1');
+  expect(markdown).toContain('subscribe-third-party/root#subscribe-1');
   expect(markdown).not.toMatch(/领域故事 · |履约故事 · /u);
   await writeFile(path.join(workspace.stories, 'story.json'), 'separate');
   await writeFile(story, 'stale');

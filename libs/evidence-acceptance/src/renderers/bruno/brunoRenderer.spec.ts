@@ -43,7 +43,7 @@ it('exports two complete subscription rehearsals with their own Bruno clocks and
   const projection = projectAcceptanceTests(
     document,
     undefined,
-    'journey-monthly-royalty',
+    'monthly-royalty',
   );
   const [flow] = projection.flows;
   expect(flow?.steps.map(({ ref }) => ref)).toContain(

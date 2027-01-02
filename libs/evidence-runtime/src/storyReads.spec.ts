@@ -50,7 +50,7 @@ it('reads A → B → A and exact step details without starting a delivery or a 
     const step = vi.spyOn(index, 'step');
     const flowId = 'subscribe-core';
     const a = { ...query, flowId };
-    const b = { ...query, flowId: 'journey-subscribe-prepaid' };
+    const b = { ...query, flowId: 'subscribe-prepaid' };
     const [first, other, again] = await Promise.all([
       call('story.read', a),
       call('story.read', b),

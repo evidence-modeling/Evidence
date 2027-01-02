@@ -1703,7 +1703,7 @@
   ],
   "stories": [
     {
-      "id": "journey-late-delivery-settlement",
+      "id": "late-delivery-settlement",
       "title": "延迟送达与运费结算",
       "inputs": {},
       "type": "story",
@@ -2487,7 +2487,7 @@
       "origin": "ai_derived",
       "prerequisites": [
         {
-          "storyId": "journey-late-delivery-settlement"
+          "storyId": "late-delivery-settlement"
         },
         {
           "storyId": "late-settlement"

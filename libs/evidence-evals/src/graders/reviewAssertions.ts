@@ -423,8 +423,8 @@ export function reviewIssues(
             'author-onboarding-and-royalty-bill-1',
         'Independent simulated provider must supply 39 yuan against the original bill without changing the subscription story',
       );
-      replay('journey-subscribe-prepaid', 10);
-      replay('journey-subscribe-third-party', 10);
+      replay('subscribe-prepaid', 10);
+      replay('subscribe-third-party', 10);
       const rows = replay(story?.id, 8);
       const transfer = rows.find(({ ref }) => ref === transferRow?.ref);
       const paid = rows.find(({ ref }) => ref === paidRow?.ref);

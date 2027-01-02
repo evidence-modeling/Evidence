@@ -141,7 +141,7 @@ try {
     }
     const expected =
       name === 'column-subscription'
-        ? stories.find(({ id }) => id === 'journey-subscribe-prepaid')
+        ? stories.find(({ id }) => id === 'subscribe-prepaid')
         : stories.find(({ id, replay }) =>
             replay.steps.some(
               ({ receipt, storyId }) => storyId === id && receipt?.stepRef,

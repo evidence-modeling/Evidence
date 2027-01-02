@@ -216,7 +216,7 @@ async function projectColumnSubscription({
       title: '预付订阅后核对订阅记录',
       contextRef: '3cfa87d0-ea5c-5e09-8f99-f72ccd3f5bc6',
       inputs: {},
-      prerequisites: [{ storyId: 'journey-subscribe-prepaid' }],
+      prerequisites: [{ storyId: 'subscribe-prepaid' }],
       scenes: [
         {
           id: 'main',
@@ -386,7 +386,7 @@ it('validates negative provenance within the named authored flow', async () => {
   )!;
   const checked = flows.find(
     ({ counterexample }) =>
-      counterexample?.sourceFlowId === 'journey-subscribe-prepaid',
+      counterexample?.sourceFlowId === 'subscribe-prepaid',
   )!;
   const derivation = derived.derivation!;
   const counterexample = checked.counterexample!;

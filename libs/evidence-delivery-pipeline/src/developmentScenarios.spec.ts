@@ -484,14 +484,12 @@ it('uses the discovered aggregate version for a write and preserves bodyless del
     status: 'published',
   });
   const delegated = data.flows.find(
-    ({ flowId }) => flowId === 'journey-subscribe-prepaid',
+    ({ flowId }) => flowId === 'subscribe-prepaid',
   );
   expect(
     delegated,
     JSON.stringify(
-      data.unsupported.filter(
-        ({ flowId }) => flowId === 'journey-subscribe-prepaid',
-      ),
+      data.unsupported.filter(({ flowId }) => flowId === 'subscribe-prepaid'),
     ),
   ).toBeDefined();
   const paid = delegated!.steps.find(

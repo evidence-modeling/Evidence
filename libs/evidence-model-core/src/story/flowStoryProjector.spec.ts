@@ -1140,7 +1140,7 @@ it('groups interleaved calls by story instance without reordering playback', asy
   );
   expect(issues).toEqual([]);
   const index = createStoryIndex(model);
-  const { flow: trace, projection } = index.read('journey-monthly-royalty');
+  const { flow: trace, projection } = index.read('monthly-royalty');
   expect(projection.composed).toBe(true);
   expect(projection.scenes.map(({ stepIndex }) => stepIndex)).toEqual(
     trace.steps.map(({ sequence }) => sequence),
@@ -1314,9 +1314,7 @@ it('explains a money result from the matching stage and includes only receipts w
       target: { entityRef: entity.id, attribute },
     } satisfies RuleAST);
   }
-  const { projection } = createStoryIndex(model).read(
-    'journey-monthly-royalty',
-  );
+  const { projection } = createStoryIndex(model).read('monthly-royalty');
   const scene = projection.scenes.find(
     ({ stepId }) => stepId === 'request-royalty',
   )!;

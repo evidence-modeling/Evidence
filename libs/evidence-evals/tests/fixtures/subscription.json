@@ -2278,7 +2278,7 @@
         {
           "id": "insufficient-deduction",
           "title": "扣款金额超过账户余额",
-          "storyId": "journey-subscribe-prepaid",
+          "storyId": "subscribe-prepaid",
           "atStepId": "deduct-1",
           "inputs": {
             "deduct_minor": 10001
@@ -2601,7 +2601,7 @@
   ],
   "stories": [
     {
-      "id": "journey-subscribe-prepaid",
+      "id": "subscribe-prepaid",
       "title": "预付账户订阅",
       "inputs": {},
       "type": "story",
@@ -2636,7 +2636,7 @@
       ]
     },
     {
-      "id": "journey-subscribe-third-party",
+      "id": "subscribe-third-party",
       "title": "第三方代付订阅",
       "inputs": {},
       "type": "story",

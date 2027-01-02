@@ -561,11 +561,7 @@ describe('story command dispatch', () => {
       '--workspace',
       path.join(fixtures, 'regression/column-subscription'),
     ];
-    const content = await story(
-      ...workspace,
-      '--flow',
-      'journey-monthly-royalty',
-    );
+    const content = await story(...workspace, '--flow', 'monthly-royalty');
     expect(content).toContain('sub1#subscribe-1');
     expect(content).toContain('sub2#subscribe-1');
     const [domain] = JSON.parse(
@@ -597,7 +593,7 @@ describe('story command dispatch', () => {
         '--format',
         'json',
         '--flow',
-        'journey-subscribe-prepaid',
+        'subscribe-prepaid',
       ),
     );
     const request = graph.replay.steps.find(

@@ -285,7 +285,7 @@ describe('built evidence story binary', () => {
     },
     {
       workspace: 'column-subscription',
-      flowId: 'journey-subscribe-third-party',
+      flowId: 'subscribe-third-party',
       firstStep: 'subscribe-1',
       registrations: [
         [

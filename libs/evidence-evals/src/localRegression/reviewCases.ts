@@ -50,7 +50,7 @@ export async function reviewCase(id: ReviewCaseId): Promise<ReviewCase> {
     return {
       document: await loadEvalDocument({ fixture: 'subscription' }),
       mode: 'W',
-      selection: { flowId: 'journey-subscribe-prepaid' },
+      selection: { flowId: 'subscribe-prepaid' },
       target: {
         kind: 'variation',
         variationKind: 'roleify_and_invert_dependency',

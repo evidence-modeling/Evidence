@@ -17,7 +17,7 @@ it('seeds the publishing aggregate before crediting the originating transfer rec
     'column-subscription',
   );
 
-  const paid = flow('journey-subscribe-third-party');
+  const paid = flow('subscribe-third-party');
   const [publisher, column, chapter] = paid.domainSeeds;
   expect(paid.domainSeeds.map(({ path }) => path)).toEqual([
     '/publishers/publisher-main',
@@ -89,7 +89,7 @@ it('seeds the publishing aggregate before crediting the originating transfer rec
   });
   expect(posting.inputs).not.toHaveProperty('paid_minor');
 
-  const royalty = flow('journey-monthly-royalty');
+  const royalty = flow('monthly-royalty');
   const receipts = ['sub1#paid-1', 'sub2#paid-1'].map((ref) =>
     step(royalty, ref),
   );
@@ -137,7 +137,7 @@ it('seeds the publishing aggregate before crediting the originating transfer rec
 
 it('accepts confirmation at the request deadline and treats a late confirmation as breached', async () => {
   const { flow, evaluate } = await loadExample('column-subscription');
-  const refund = flow('journey-discontinued-refund');
+  const refund = flow('discontinued-refund');
   const request = step(refund, 'author-contract-onboarding#request-ch1');
   const deadline = request.assertions['$["expired_at"]'];
   if (typeof deadline !== 'string') throw Error('Missing request deadline');
@@ -176,8 +176,8 @@ it('accepts confirmation at the request deadline and treats a late confirmation 
 });
 
 it.each([
-  ['journey-subscribe-third-party', 'third-party-pay', 'amount_minor'],
-  ['journey-subscribe-prepaid', 'prepaid-deduct', 'deduct_minor'],
+  ['subscribe-third-party', 'third-party-pay', 'amount_minor'],
+  ['subscribe-prepaid', 'prepaid-deduct', 'deduct_minor'],
 ])(
   'rejects a different bill or short payment before granting access in %s',
   async (id, provider, amount) => {
@@ -205,7 +205,7 @@ it.each([
   },
 );
 
-it.each(['journey-subscribe-third-party', 'journey-subscribe-prepaid'])(
+it.each(['subscribe-third-party', 'subscribe-prepaid'])(
   'runs %s with its delegated contract as an HTTP stub',
   async (id) => {
     const { workspaceRoot, plan, suitePath } = await loadExamplePlan(
@@ -238,9 +238,7 @@ it('preloads nested domain details into each local HTTP stub', async () => {
     document,
   } = await loadExamplePlan('column-subscription');
   const { suite } = consumeSuitePlan(plan);
-  const paid = suite.flows.find(
-    ({ id }) => id === 'journey-subscribe-third-party',
-  )!;
+  const paid = suite.flows.find(({ id }) => id === 'subscribe-third-party')!;
   const chapter = paid.domainSeeds.at(-1)!;
   const publishing = document.entities.find(
     ({ key }) => key === 'context.publishing',

@@ -104,7 +104,7 @@ async function runReview(
   const workbench = await openModelingWorkbench(editor, {
     taskId,
     selection: {
-      flowId: extractDirect ? 'journey-subscribe-prepaid' : baseline,
+      flowId: extractDirect ? 'subscribe-prepaid' : baseline,
       stepRef: `${baseline}#${stepId}`,
     },
     authorize: () => ({
@@ -393,7 +393,7 @@ it('reuses the actual provider when the selected comparison row aligns the two r
     {
       kind: 'comparison',
       variationKind: variant.variationKind,
-      comparisonFlowId: 'journey-subscribe-third-party',
+      comparisonFlowId: 'subscribe-third-party',
       comparisonStepRef: `${baseline}#paid-1`,
     },
     { extractDirect: true },
@@ -422,7 +422,7 @@ it.each([
     stepId: 'paid-1',
     target: {
       kind: 'comparison',
-      comparisonFlowId: 'journey-subscribe-prepaid',
+      comparisonFlowId: 'subscribe-prepaid',
     },
     reason: 'review.discussion_only',
   },

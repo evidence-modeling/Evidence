@@ -29,7 +29,7 @@ const root = resolve(
 it('replays the selected composition, preserving its authored business clock and facts after a what-if', async () => {
   const { document } = await readWorkspaceSnapshot(root);
   const original = structuredClone(document);
-  const id = 'journey-subscribe-prepaid';
+  const id = 'subscribe-prepaid';
   const { flow } = projectFlow(root, document, id);
   expect(flow.composed).toBe(true);
   expect(flow.flowId).toBe(id);

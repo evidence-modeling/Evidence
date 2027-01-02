@@ -374,7 +374,7 @@ it('lists and evaluates business story triggers without persisting a speculative
       resolve(root, '.evidence/model'),
       { recursive: true },
     );
-    const id = 'journey-subscribe-prepaid';
+    const id = 'subscribe-prepaid';
     const digest = call(root, ['inspect', '--digest']);
     const [result] = JSON.parse(
       call(root, ['story', '--flow', id, '--format', 'json']),

@@ -249,8 +249,8 @@ it('keeps reused aggregate IDs, fixture sources and delegated calls specific to 
   const plan = buildAcceptancePlan(document, projection);
   const flow = (id: string) => plan.data.flows.find((item) => item.id === id)!;
   const lifecycle = flow('column-lifecycle');
-  const paid = flow('journey-subscribe-third-party');
-  const prepaid = flow('journey-subscribe-prepaid');
+  const paid = flow('subscribe-third-party');
+  const prepaid = flow('subscribe-prepaid');
   const publisher = 'column-lifecycle#publisher';
   const original = lifecycle.steps.find(
     (step) => step.occurrenceId === publisher,

@@ -81,17 +81,16 @@ it('derives each structural rejection with a causal prefix, stable identity and 
   );
   expect(new Set(skippedSources).size).toBe(deadlineSkips.length);
   const paidRef = 'subscribe-core#paid-1';
-  const paidRoutes = [
-    'journey-subscribe-prepaid',
-    'journey-subscribe-third-party',
-  ].map((sourceFlowId) => {
-    expect(deadlineSkips).toContainEqual(
-      expect.objectContaining({ sourceFlowId, sourceStepRef: paidRef }),
-    );
-    return realClock.flows
-      .find(({ id }) => id === sourceFlowId)
-      ?.steps.find(({ ref }) => ref === paidRef)?.route.id;
-  });
+  const paidRoutes = ['subscribe-prepaid', 'subscribe-third-party'].map(
+    (sourceFlowId) => {
+      expect(deadlineSkips).toContainEqual(
+        expect.objectContaining({ sourceFlowId, sourceStepRef: paidRef }),
+      );
+      return realClock.flows
+        .find(({ id }) => id === sourceFlowId)
+        ?.steps.find(({ ref }) => ref === paidRef)?.route.id;
+    },
+  );
   expect(paidRoutes[0]).toBeDefined();
   expect(paidRoutes[0]).toBe(paidRoutes[1]);
   expect(
@@ -115,7 +114,7 @@ it('derives each structural rejection with a causal prefix, stable identity and 
     expect.objectContaining({
       origin: 'rule_counterexample',
       counterexample: expect.objectContaining({
-        sourceFlowId: 'journey-subscribe-prepaid',
+        sourceFlowId: 'subscribe-prepaid',
       }),
     }),
   );
@@ -341,7 +340,7 @@ it('selects the second delegated deduction in a graph without leaking into the f
     (r) => r.id === 'rule.prepaid-balance-sufficient',
   )!;
   const example = rule.counterexamples![0]!;
-  example.storyId = 'journey-monthly-royalty';
+  example.storyId = 'monthly-royalty';
   example.atStepId = 'sub2/@payment-proof-slot/prepaid-deduct#deduct-1';
   const suite = projectAcceptanceTests(document, undefined, example.storyId);
   expect(suite.flows.flatMap((f) => f.counterexample ?? [])).toEqual([

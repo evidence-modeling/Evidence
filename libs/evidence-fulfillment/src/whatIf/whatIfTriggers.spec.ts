@@ -267,7 +267,7 @@ describe('fixture dependencies in What-If scenarios', () => {
   it.each([
     [
       'column-subscription',
-      'journey-subscribe-third-party',
+      'subscribe-third-party',
       ['bill-1', 'authorize-debit', 'instruct', 'open'],
     ],
     ['home-renovation', 'custom-design', ['start', 'handover']],
