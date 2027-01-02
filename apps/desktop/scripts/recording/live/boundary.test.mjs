@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { verifyBoundary } from './boundary.mjs';
 
 const source = 'stories/story--subscribe-core.json';
-const issued = {
+const payment = {
   id: 'paid-1',
   kind: 'operation',
   actorRef: 'publisher',
@@ -67,7 +67,7 @@ const before = {
     title: '订阅',
     inputs: {},
     contextRef: 'subscription',
-    scenes: scenes(issued, publisher, subscriber),
+    scenes: scenes(payment, publisher, subscriber),
   },
 };
 test('check the same receipt and preserve other readers through schema defaults', () => {
@@ -84,31 +84,31 @@ test('check the same receipt and preserve other readers through schema defaults'
     },
     [source]: {
       ...before[source],
-      scenes: scenes(issued, publisher, allowed),
+      scenes: scenes(payment, publisher, allowed),
     },
   };
   assert.equal(verifyBoundary(before, after).paymentAgent, 'agent');
   const added = {
     ...before,
-    [source]: { ...before[source], scenes: scenes(issued, publisher) },
+    [source]: { ...before[source], scenes: scenes(payment, publisher) },
   };
   assert.equal(
     verifyBoundary(added, after).ref,
     'subscribe-core#read-subscriber',
   );
   for (const steps of [
-    [issued, allowed],
-    [issued, publisher, subscriber],
-    [issued, publisher, { ...allowed, targetRef: 'other#paid' }],
+    [payment, allowed],
+    [payment, publisher, subscriber],
+    [payment, publisher, { ...allowed, targetRef: 'other#paid' }],
     [
-      issued,
+      payment,
       publisher,
       { ...allowed, operation: { action: 'read', cardinality: 'many' } },
     ],
-    [issued, { ...publisher, scope: 'public' }, allowed],
-    [issued, { ...publisher, deniedActorRefs: ['subscriber'] }, allowed],
+    [payment, { ...publisher, scope: 'public' }, allowed],
+    [payment, { ...publisher, deniedActorRefs: ['subscriber'] }, allowed],
     [
-      issued,
+      payment,
       publisher,
       { ...allowed, deniedActorRefs: ['agent', 'publisher'] },
     ],

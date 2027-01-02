@@ -73,7 +73,7 @@ const after = {
         {
           slotStepRef: 'subscribe-core#payment-proof-slot',
           providerStoryId: 'provider',
-          returnStepId: 'issued',
+          returnStepId: 'receipt',
           inputBindings: {},
         },
       ],
@@ -89,7 +89,7 @@ const after = {
       {
         id: 'main',
         title: '代付',
-        steps: ['mandate', 'order', 'issued'].map((id, i) => ({
+        steps: ['mandate', 'order', 'receipt'].map((id, i) => ({
           id,
           sequence: i + 1,
           kind: 'operation',
@@ -116,24 +116,24 @@ const after = {
     kind: 'fulfillment_request',
     label: '指令',
   },
-  issued: {
-    id: 'issued',
+  receipt: {
+    id: 'receipt',
     category: 'evidence',
     kind: 'fulfillment_confirmation',
     label: '回执',
   },
-  binding: { kind: 'plays_role', sourceRef: 'issued', targetRef: 'proof' },
+  binding: { kind: 'plays_role', sourceRef: 'receipt', targetRef: 'proof' },
 };
 test('read generated identifiers from the saved provider and require the original payment role and bill', () => {
   assert.equal(
     channel(before, after).proofRef,
-    'subscribe-core/@payment-proof-slot/provider#issued',
+    'subscribe-core/@payment-proof-slot/provider#receipt',
   );
   const aliased = structuredClone(after);
   aliased.new.composition.roleBindings[0].alias = 'yunqiao';
   assert.equal(
     channel(before, aliased).proofRef,
-    'subscribe-core/@yunqiao/provider#issued',
+    'subscribe-core/@yunqiao/provider#receipt',
   );
   for (const mutate of [
     (x) => delete x.third,
@@ -146,7 +146,7 @@ test('read generated identifiers from the saved provider and require the origina
         action: 'read',
         cardinality: 'one',
       }),
-    (x) => (x.issued.category = 'participant'),
+    (x) => (x.receipt.category = 'participant'),
     (x) => (x.provider.scenes[0].steps[2].values.bill_id = 'other'),
     (x) => (x.provider.scenes[0].steps[2].values.paid_minor = 3800),
     (x) => (x.binding.targetRef = 'another-role'),

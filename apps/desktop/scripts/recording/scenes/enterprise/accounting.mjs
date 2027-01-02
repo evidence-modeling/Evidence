@@ -13,7 +13,7 @@ const id = 'enterprise-accounting';
 const flow = 'financial-accounting';
 const cues = cuesFor('a1', 'a2', 'a3', 'a4', 'a5', 'a6');
 const [a1, a2, a3, a4, a5, a6] = cues;
-const signing = 'financial-accounting.handoff#review';
+const reviewRef = 'financial-accounting.handoff#review';
 const acceptance = '客户合格验收确认';
 const receipt = '客户回款到账确认';
 const bankReference = 'SIM-PARTIAL-001';
@@ -37,20 +37,20 @@ async function requireConnected(d) {
 
 async function desktop(d) {
   await openFlow(d, flow, '财务核算全程');
-  const signingStep = d.story.locator(`[data-story-step-key="${signing}"]`);
+  const reviewStep = d.story.locator(`[data-story-step-key="${reviewRef}"]`);
   await d.check('财务核算全程 · 第 113 步已编译', async () => {
     await enterEngineering(d.page);
-    assert.equal(await signingStep.getAttribute('data-story-step'), '113');
+    assert.equal(await reviewStep.getAttribute('data-story-step'), '113');
     const ready = d.story
       .getByRole('group', { name: '流程分析', exact: true })
       .filter({ hasText: /已编译\s*113\/113\s*步/ });
     await ready.or(desktopError(d)).first().waitFor({ timeout: 60000 });
     await requireConnected(d);
-    const compiled = signingStep.getByTitle('已编译', exact);
+    const compiled = reviewStep.getByTitle('已编译', exact);
     await compiled.waitFor();
     return {
       status: await ready.innerText(),
-      step: signing,
+      step: reviewRef,
       compiled: await compiled.getAttribute('title'),
     };
   });
@@ -87,11 +87,11 @@ async function desktop(d) {
       await d.hold(1200);
       return { received, outstanding };
     });
-    await d.check('财务负责人签发 · 五项派生金额', async () => {
+    await d.check('财务负责人出具核对结果 · 五项派生金额', async () => {
       await requireConnected(d);
-      const result = await sheet(d, signing);
-      const signed = result.getByText('已签发', exact);
-      await signed.waitFor();
+      const result = await sheet(d, reviewRef);
+      const status = result.getByText('已出具', exact);
+      await status.waitFor();
       const values = await fields(result, {
         发生时间: '2026年7月8日 10:05 UTC+08:00',
         '已验收收入（分）': 100000000,
@@ -103,10 +103,10 @@ async function desktop(d) {
       await requireConnected(d);
       await d.mark(
         result.getByRole('button', { name: /^利润（分） / }),
-        '签发核对利润',
+        '核对利润',
       );
       await d.hold(1700);
-      return { state: await signed.innerText(), values };
+      return { state: await status.innerText(), values };
     });
   });
 }

@@ -122,7 +122,7 @@ async function settlement(d, cue, title, payable, penalty) {
     await d.check('桌面 · ' + title, async () => {
       const receipt = await document(
         d,
-        '运费支付方签发《运费结算单》',
+        '运费支付方出具《运费结算单》',
         flow + '-settle',
       );
       await d.hold(2000);
@@ -147,7 +147,7 @@ export default {
       flows: [baseline, 'late-waybill-fulfillment', late, settlement],
       target: ['本地推演', '混合'],
       scope:
-        '验证货主签收后的按期与延迟结算。运单和撮合使用显式指定的上游服务。撮合服务商回传回执与运费支付方签发结算单使用直接入口。',
+        '验证货主签收后的按期与延迟结算。运单和撮合使用显式指定的上游服务。撮合服务商回传回执与运费支付方出具结算单使用直接入口。',
       exclusions: ['承运方出具平台撮合回执', '结算开票方发起结算', '货主拒收'],
     };
     await checkHandoffs(d, [
@@ -178,7 +178,7 @@ export default {
       await d.check('桌面 · 货主签收回执', async () => {
         const receipt = await document(
           d,
-          '托运方签发《货主签收回执》',
+          '托运方出具《货主签收回执》',
           'late-settlement-signed',
         );
         await field(d, receipt, '货主签收的封签号', 'seal-381');

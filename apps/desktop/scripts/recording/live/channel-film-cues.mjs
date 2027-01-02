@@ -50,7 +50,7 @@ export const cues = [
       '核对同一张账单，实付 3900 分，即 39 元。',
     ],
     en: [
-      'Yunqiao issues a receipt after the transfer.',
+      'Yunqiao creates a receipt after the transfer.',
       'Check the bill reference and the ¥39 paid.',
     ],
   },

@@ -237,7 +237,7 @@ entity.category entity.channelEntry.subject entity.channelRound.unreachable enti
 entity.contextRef.unresolved entity.contextRoots.contractCount entity.contextRoots.foreign entity.contractRoot.required entity.domainHierarchy.ambiguousParent entity.domainHierarchy.cycle
 entity.domainHierarchy.unrooted entity.evidenceContext.kind entity.fulfillmentContract.required entity.fulfillmentPair.required entity.kind entity.participantParty.contextKind
 entity.preContract.entryPlacement entity.responsibleRole.foreign entity.responsibleRole.notPartyRole entity.responsibleRole.unresolved entity.roleContext.kind entity.roleRefs.count
-entity.roleRefs.foreign entity.roleRefs.notPartyRole entity.roleRefs.unresolved entity.roleResponsibility.forbidden entity.shape entity.unknownField evidence.issuer
+entity.roleRefs.foreign entity.roleRefs.notPartyRole entity.roleRefs.unresolved entity.roleResponsibility.forbidden entity.shape entity.unknownField evidence.responsible
 role.capability.forbidden role.capability.required role.capability.storyStateChange role.forbidden rule.binding.noSource rule.binding.unresolved rule.contextRef.unresolved
 rule.counterexample.forbiddenInput rule.counterexample.unresolved rule.derivation.context rule.derivation.mismatch rule.duplicate rule.resultType rule.shape rule.target.forbidden
 rule.target.required rule.target.unresolved rule.trigger.forbidden rule.trigger.invalidEvent rule.trigger.requestForbidden rule.trigger.requestRequired rule.trigger.required rule.trigger.unresolved

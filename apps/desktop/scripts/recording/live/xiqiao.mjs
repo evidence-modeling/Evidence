@@ -137,15 +137,15 @@ export function xiqiao(disk) {
   return { story, operations };
 }
 
-const isIssue = ({ entity, step }) =>
+const createsEvidence = ({ entity, step }) =>
   entity.category === 'evidence' && step.operation.action === 'create';
 
 function checkGrant({ operations, decision, intro, trial }, grant) {
-  const issues = operations.filter(isIssue);
+  const evidenceSteps = operations.filter(createsEvidence);
   assert.equal(grant?.entity.category, 'participant');
   assert.equal(grant.step.operation.action, 'create');
   const unique = (kind, matches) => {
-    const candidates = issues.filter(
+    const candidates = evidenceSteps.filter(
       (op) => op.entity?.kind === kind && matches(op),
     );
     assert.equal(candidates.length, 1, `Expected one bound ${kind}`);
@@ -244,10 +244,10 @@ export async function authorizeClassroom(workspace, disk, file) {
     !body.entity.roleRefs.includes(trial.actorRef) &&
       !grant.entity.roleRefs.includes(trial.actorRef),
   );
-  const issued = trace.operations.find(
-    (op) => isIssue(op) && op.uses.includes(grant.key),
+  const confirmation = trace.operations.find(
+    (op) => createsEvidence(op) && op.uses.includes(grant.key),
   );
-  assert(issued && results.has(issued.key));
+  assert(confirmation && results.has(confirmation.key));
   await writeFile(
     file,
     JSON.stringify({

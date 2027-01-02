@@ -126,7 +126,7 @@ const subscriptionProof = [
         { 委托支付金额: '¥39.00', 委托支付的订阅款申请编号: '《订阅款申请》' },
       ],
       ['代付服务方提交《扣款授权申请》', '已提交'],
-      ['付款委托方签发《扣款授权回执》', '已签发'],
+      ['付款委托方出具《扣款授权回执》', '已出具'],
       ['付款委托方发出《代付指令》', '已发出'],
       [
         '代付服务方出具《代付支付凭证》',
@@ -149,7 +149,7 @@ const subscriptionProof = [
         ],
         [
           'Offline example · Does paying ¥39 unlock access?',
-          'The publisher issues a bill for ¥39.',
+          'The publisher creates a bill for ¥39.',
         ],
       ],
       [
@@ -193,7 +193,7 @@ const subscriptionProof = [
     [
       ['预付账户持有人签署《预付费账户协议书》', '已签署'],
       ['预付账户发行方发出《预付账户缴存申请》', '已发出'],
-      ['预付账户持有人签发《预付账户缴存确认》', '已签发'],
+      ['预付账户持有人出具《预付账户缴存确认》', '已出具'],
       [
         '预付账户持有人提交《预付费扣款申请》',
         '已提交',
@@ -347,7 +347,7 @@ const whatIf = [
     8,
     ['这里仅推演中断，没有执行退款。', '关闭其他情况，核对中断提示是否消失。'],
     [
-      'This simulation issues no refund.',
+      'This simulation does not process a refund.',
       'Restore the normal flow and check the warning clears.',
     ],
     async (d) => {
@@ -599,7 +599,7 @@ const discontinuedRefund = [
       '作者向平台实付 100 元。读者的退款要另查。',
     ],
     [
-      'On August 21 the author issues a receipt.',
+      'On August 21 the author provides a receipt.',
       'The author paid ¥100 to the publisher. What about the reader?',
     ],
     async (d) => {
@@ -697,7 +697,7 @@ const discontinuedRefund = [
       '专栏再次上架时，这位读者可免费阅读。',
     ],
     [
-      'The publisher issues a refund receipt.',
+      'The publisher creates a refund receipt.',
       'The reader receives ¥39 back at noon.',
       'If the column returns, the reader gets free access.',
     ],

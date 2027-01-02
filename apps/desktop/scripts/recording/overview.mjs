@@ -38,7 +38,7 @@ const edits = [
       '支付机构另按委托划款，凭证要能对应这张账单。',
     ],
     [
-      'Waiting time shortened. The publisher issues the bill.',
+      'Waiting time shortened. The publisher creates the bill.',
       'The transfer must be traceable to that bill.',
     ],
   ],

@@ -152,9 +152,9 @@ test('an authored operation must match the saved instance, actor and published m
   const step = create('sign', 'order', 'buyer');
   const operations = [{ ref: 'buy#sign', step }];
   const contract = {
-    paths: { '/orders': { post: { operationId: 'issueOrder' } } },
+    paths: { '/orders': { post: { operationId: 'createOrder' } } },
   };
-  const issue = {
+  const creation = {
     occurrenceId: 'buy#sign',
     actingRoleRef: 'buyer',
     status: 201,
@@ -163,7 +163,7 @@ test('an authored operation must match the saved instance, actor and published m
       method: 'POST',
       entityRef: 'order',
       path: '/orders',
-      operationId: 'issueOrder',
+      operationId: 'createOrder',
     },
   };
   const check = (item) =>
@@ -183,16 +183,16 @@ test('an authored operation must match the saved instance, actor and published m
       'buy',
       operations,
     );
-  assert.equal(check(issue), 1);
+  assert.equal(check(creation), 1);
   for (const wrong of [
     { status: 403 },
     { actingRoleRef: 'seller' },
     { occurrenceId: 'other#sign' },
-    { route: { ...issue.route, method: 'GET' } },
-    { route: { ...issue.route, entityRef: 'another' } },
-    { route: { ...issue.route, operationId: 'another' } },
+    { route: { ...creation.route, method: 'GET' } },
+    { route: { ...creation.route, entityRef: 'another' } },
+    { route: { ...creation.route, operationId: 'another' } },
   ])
-    assert.throws(() => check({ ...issue, ...wrong }));
+    assert.throws(() => check({ ...creation, ...wrong }));
   for (const [mode, method] of [
     ['full', 'PUT'],
     ['partial', 'PATCH'],
@@ -201,11 +201,11 @@ test('an authored operation must match the saved instance, actor and published m
     step.targetRef = 'signed';
     contract.paths['/orders'][method.toLowerCase()] = { operationId: mode };
     const update = {
-      ...issue,
-      route: { ...issue.route, method, operationId: mode },
+      ...creation,
+      route: { ...creation.route, method, operationId: mode },
     };
     assert.equal(check(update), 1);
-    assert.throws(() => check(issue));
+    assert.throws(() => check(creation));
   }
 });
 
@@ -220,7 +220,7 @@ function classroom() {
   register('column', 'participant', 'thing', 'content');
   register('article', 'participant', 'thing', 'content');
   register('access', 'participant', 'thing', 'rights');
-  function issue(id, kind, actorRef, basedOn, uses) {
+  function evidence(id, kind, actorRef, basedOn, uses) {
     register(id, 'evidence', kind, 'sale');
     const values = ['bill', 'pay', 'paid'].includes(id)
       ? { amount: { currency: 'CNY', minorUnits: 3900 } }
@@ -247,9 +247,15 @@ function classroom() {
       create('grant', 'access', 'platform', {
         uses: { proof: 'purchase#paid', request: 'purchase#open' },
       }),
-      issue('done', 'fulfillment_confirmation', 'seller', ['purchase#open'], {
-        grant: 'grant',
-      }),
+      evidence(
+        'done',
+        'fulfillment_confirmation',
+        'seller',
+        ['purchase#open'],
+        {
+          grant: 'grant',
+        },
+      ),
       call('read', 'read', { article: 'input.paid', right: 'grant' }),
     ],
   });
@@ -259,11 +265,11 @@ function classroom() {
     story(
       'order',
       [
-        issue('sign', 'contract', 'buyer', [], { item: 'input.column' }),
-        issue('bill', 'fulfillment_request', 'seller', ['sign']),
-        issue('pay', 'fulfillment_confirmation', 'buyer', ['bill']),
-        issue('paid', 'fulfillment_confirmation', 'seller', ['pay']),
-        issue('open', 'fulfillment_request', 'buyer', ['paid', 'sign']),
+        evidence('sign', 'contract', 'buyer', [], { item: 'input.column' }),
+        evidence('bill', 'fulfillment_request', 'seller', ['sign']),
+        evidence('pay', 'fulfillment_confirmation', 'buyer', ['bill']),
+        evidence('paid', 'fulfillment_confirmation', 'seller', ['pay']),
+        evidence('open', 'fulfillment_request', 'buyer', ['paid', 'sign']),
       ],
       { column: 'column' },
     ),

@@ -68,11 +68,11 @@ export function channel(before, after) {
   const core = byId('subscribe-core');
   assert.equal(core.type, 'story');
   const steps = operationsOf(provider);
-  const issued = (step) =>
+  const createsEvidence = (step) =>
     step.operation.action === 'create' &&
     byId(step.objectRef).category === 'evidence';
   const proof = steps.find((s) => s.id === binding.returnStepId);
-  assert(proof && issued(proof));
+  assert(proof && createsEvidence(proof));
   const receipt = byId(proof.objectRef);
   assert.equal(receipt.kind, 'fulfillment_confirmation');
   assert.match(added.title + provider.title + receipt.label, /云桥/);
@@ -88,11 +88,11 @@ export function channel(before, after) {
     ),
   );
   const mandate = steps.find(
-    (s) => issued(s) && byId(s.objectRef).kind === 'contract',
+    (s) => createsEvidence(s) && byId(s.objectRef).kind === 'contract',
   );
   const order = steps.find(
     (s) =>
-      issued(s) &&
+      createsEvidence(s) &&
       byId(s.objectRef).kind === 'fulfillment_request' &&
       proof.basedOn?.some(
         (ref) => ref === s.id || ref === `${provider.id}#${s.id}`,
@@ -106,7 +106,7 @@ export function channel(before, after) {
       sequence(order) < sequence(proof),
   );
   const bill = operationsOf(core).find((s) => s.id === 'bill-1');
-  assert(bill && issued(bill) && bill.values.id);
+  assert(bill && createsEvidence(bill) && bill.values.id);
   const context = (story, step) =>
     step.contextRef ?? story.contextRef ?? byId(step.objectRef).contextRef;
   const origin = context(core, bill);
