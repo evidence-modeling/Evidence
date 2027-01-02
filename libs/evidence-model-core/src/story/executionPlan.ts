@@ -227,7 +227,7 @@ function planner(
       for (const call of calls) {
         if (!call.leaf.rootEntityRef) continue;
         for (const op of call.leaf.scenes[0].steps) {
-          const step = resolveStep(index.nodes, op, true) as Operation;
+          const step = resolveStep(index.nodes, op) as Operation;
           const ref = call.source.id + '#' + step.id;
           result.push(
             executionRow(source.id, call, step, call.bindings, undefined, {

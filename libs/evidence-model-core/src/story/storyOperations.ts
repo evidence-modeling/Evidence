@@ -150,17 +150,13 @@ export function emitsInstance(step: OperationStep) {
 export function resolveStep(
   nodes: ReadonlyMap<string, EntityAST>,
   step: OperationStep,
-  resource: boolean,
 ) {
   const { kind, objectRef, operation, contextRef, rootEntityRef, ...fields } =
     step;
   const node = nodes.get(objectRef);
   if (!node) throw new Error(`${step.id}: unknown target '${objectRef}'`);
   const method = resolveOperationSemantics(node, operation);
-  if (resource !== (node.category === 'participant'))
-    throw new Error(
-      `${step.id}: target '${objectRef}' does not belong to this operation group`,
-    );
+  const resource = node.category === 'participant';
   if (!resource && method === 'create') {
     delete fields.actorSlot;
     if ('parentRef' in fields) delete fields.parentRef;

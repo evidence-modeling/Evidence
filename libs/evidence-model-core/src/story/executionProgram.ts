@@ -314,8 +314,7 @@ export function materializeStoryProgram(
       throw new StoryProgramError(code, id + ': ' + message, story.id, path);
     }
     let steps = call.leaf.scenes[0].steps.map(
-      (step) =>
-        resolveStep(entities, step, !!call.leaf.rootEntityRef) as Operation,
+      (step) => resolveStep(entities, step) as Operation,
     );
     if (anchor) {
       const last = steps.findIndex((step) => step.id === anchor);

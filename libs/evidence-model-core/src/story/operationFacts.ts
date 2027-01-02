@@ -37,7 +37,7 @@ interface Group extends Owner {
 function localOperations(
   model: DomainModelDocument,
   index: ReturnType<typeof operationIndex>,
-  resolve: (step: OperationStep, resource: boolean) => Operation,
+  resolve: (step: OperationStep) => Operation,
 ) {
   const providers = new Map<string, Operations>();
   const compositions = new Set<string>();
@@ -63,7 +63,7 @@ function localOperations(
           groups.push(group);
         }
         group.positions.push(position);
-        group.steps.push(resolve(step, !!target.rootEntityRef));
+        group.steps.push(resolve(step));
       }
     }
     if (owner) {
@@ -160,7 +160,7 @@ type Creation = Extract<
 function projectEvidence(
   source: Story,
   nodes: ReturnType<typeof operationIndex>['nodes'],
-  resolve: (step: OperationStep, resource: boolean) => Operation,
+  resolve: (step: OperationStep) => Operation,
   creations: Map<string, Creation>,
 ): EvidenceStory | undefined {
   // Lineage follows authored order even when a draft has unresolved owners or calls.
@@ -180,7 +180,7 @@ function projectEvidence(
       continue;
     const target = nodes.get(item.objectRef);
     if (!isStoryWorkObject(target)) continue;
-    const step = resolve(item, false);
+    const step = resolve(item);
     if (!isEvidenceCreation(step)) continue;
     creations.set(canonicalStepRef(source.id, step.id), step);
     contextRef ??= item.contextRef ?? source.contextRef ?? target.contextRef;
@@ -226,10 +226,10 @@ function projectEvidence(
 function operationView(model: DomainModelDocument) {
   const index = operationIndex(model);
   const resolved = new Map<OperationStep, Operation>();
-  function resolve(step: OperationStep, resource: boolean) {
+  function resolve(step: OperationStep) {
     let value = resolved.get(step);
     if (!value) {
-      value = resolveStep(index.nodes, step, resource) as Operation;
+      value = resolveStep(index.nodes, step) as Operation;
       resolved.set(step, value);
     }
     return value;
@@ -463,12 +463,7 @@ export function authoredStoryLinkIssues(model: DomainModelDocument) {
               id: call.source.id,
               inputs: call.source.inputs,
               steps: call.leaf.scenes[0].steps.map(
-                (step) =>
-                  resolveStep(
-                    index.nodes,
-                    step,
-                    !!call.leaf.rootEntityRef,
-                  ) as Operation,
+                (step) => resolveStep(index.nodes, step) as Operation,
               ),
             }
           : providers.get(call.source.id)!;
