@@ -6,6 +6,7 @@ import {
   createProcurementModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runNativeKeyDataAudit } from './nativeKeyDataAudit.js';
@@ -38,11 +39,10 @@ describe('loadModelSources', () => {
   });
 
   it('requires a directory for model sources', async () => {
-    await expect(
-      loadModelSources(`${golden}/model.json`),
-    ).rejects.toMatchObject({
-      code: 'ENOTDIR',
-    });
+    const manifest = path.join(golden, 'model.json');
+    await expect(loadModelSources(manifest)).rejects.toThrow(
+      `MODEL_UNSAFE_PATH: ${manifest} is not a directory`,
+    );
   });
 });
 
