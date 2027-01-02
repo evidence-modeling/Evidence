@@ -314,7 +314,7 @@ describe('model growth', () => {
       incomingRequests: [request],
       topologyKind: 'exclusive_singleton',
     });
-    expect(graph.fulfillmentPair(request.id)?.completionRules).toEqual([
+    expect(graph.fulfillmentDefinition(request.id)?.completionRules).toEqual([
       expect.objectContaining({ id: 'rule.activation-completed' }),
     ]);
   });
@@ -479,7 +479,7 @@ describe('model growth', () => {
     expect(graph.outgoing(paymentLog.id)).toContainEqual(
       expect.objectContaining({ kind: 'references', targetRef: paid.id }),
     );
-    expect(graph.fulfillmentPair(request.id)).toMatchObject({
+    expect(graph.fulfillmentDefinition(request.id)).toMatchObject({
       confirmations: expect.arrayContaining([arrival, finalPass, rejected]),
       breachRules: [
         {
@@ -576,7 +576,7 @@ describe('model growth', () => {
     const graph = createDomainGraph(document);
     const request = resolveEntityInDraft(document, 'request.delivery');
     const rejection = resolveEntityInDraft(document, 'confirmation.rejection');
-    expect(graph.fulfillmentPair(request.id)?.breachRules).toMatchObject([
+    expect(graph.fulfillmentDefinition(request.id)?.breachRules).toMatchObject([
       {
         id: 'rule.rejected',
         trigger: { subjectRef: rejection.id, requestRef: request.id },
@@ -627,11 +627,13 @@ describe('model growth', () => {
       },
     });
     const request = resolveEntityInDraft(document, 'request.payment');
-    const pair = createDomainGraph(document).fulfillmentPair(request.id);
-    expect(pair?.confirmationRoles.map(({ key }) => key)).toEqual([
+    const definition = createDomainGraph(document).fulfillmentDefinition(
+      request.id,
+    );
+    expect(definition?.confirmationRoles.map(({ key }) => key)).toEqual([
       'role.payment-proof',
     ]);
-    expect(pair?.confirmations).toEqual([]);
+    expect(definition?.confirmations).toEqual([]);
   });
 
   it('grows a domain with local roles and a named aggregate root', () => {

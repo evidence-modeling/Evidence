@@ -123,22 +123,24 @@ export const layoutTreeToGraph = (
       },
     ];
   });
-  const fulfillmentPairs = graph.fulfillmentPairs().flatMap((pair) =>
-    [...pair.confirmations, ...pair.proofs].flatMap((result) => {
-      const id = pairEdgeId(pair.request.id, result.id);
-      const points = routes.get(id);
-      return points === undefined
-        ? []
-        : [
-            {
-              id,
-              requestId: pair.request.id,
-              confirmationId: result.id,
-              points,
-            },
-          ];
-    }),
-  );
+  const fulfillmentPairs = graph
+    .fulfillmentDefinitions()
+    .flatMap((definition) =>
+      [...definition.confirmations, ...definition.proofs].flatMap((result) => {
+        const id = pairEdgeId(definition.request.id, result.id);
+        const points = routes.get(id);
+        return points === undefined
+          ? []
+          : [
+              {
+                id,
+                requestId: definition.request.id,
+                confirmationId: result.id,
+                points,
+              },
+            ];
+      }),
+    );
   return {
     bounds: rect(0, 0, root.width ?? 0, root.height ?? 0),
     nodes,

@@ -345,8 +345,10 @@ describe('trace_evidence', () => {
         meaning: '必须在月底前交付',
       }),
     );
-    const pair = createDomainGraph(document).fulfillmentPair(request.id);
-    expect(pair?.completionRules).toMatchObject([
+    const definition = createDomainGraph(document).fulfillmentDefinition(
+      request.id,
+    );
+    expect(definition?.completionRules).toMatchObject([
       {
         id: completion.id,
         trigger: {
@@ -419,13 +421,13 @@ describe('trace_evidence', () => {
       id('confirmation.final'),
       id('request.delivery'),
     ]);
-    const pair = createDomainGraph(document).fulfillmentPair(
+    const definition = createDomainGraph(document).fulfillmentDefinition(
       id('request.delivery'),
     );
-    expect(pair?.completionRules[0]?.trigger?.subjectRef).toBe(
+    expect(definition?.completionRules[0]?.trigger?.subjectRef).toBe(
       id('confirmation.final'),
     );
-    expect(pair?.confirmations.map(({ id }) => id)).toEqual([
+    expect(definition?.confirmations.map(({ id }) => id)).toEqual([
       id('confirmation.arrival'),
       id('confirmation.final'),
     ]);

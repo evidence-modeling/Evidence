@@ -465,7 +465,7 @@ describe('deterministic What-If triggers', () => {
     const model = createProcurementModel();
     model.rules = model.rules.filter((rule) => rule.kind === 'derivation');
     const graph = createDomainGraph(model);
-    graph.fulfillmentPair(step.entityId)!.request.fulfillmentAction =
+    graph.fulfillmentDefinition(step.entityId)!.request.fulfillmentAction =
       '支付货款';
     const expectedItems = [
       {
@@ -766,7 +766,7 @@ describe('deterministic What-If triggers', () => {
     const deficit = buildDeterministicWhatIfTriggers(graph, flow, request).find(
       (item) => item.category === 'deficit',
     );
-    const confirmationId = graph.fulfillmentPair(step.entityId)!
+    const confirmationId = graph.fulfillmentDefinition(step.entityId)!
       .confirmations[0]!.id;
     expect(deficit).toMatchObject({
       label: '「确认金额」不足',
@@ -1045,8 +1045,10 @@ describe('deterministic What-If triggers', () => {
     (kind, ruleKind, expression, failedResult) => {
       const model = createProcurementModel();
       const graph = createDomainGraph(model);
-      const pair = graph.fulfillmentPair(step.entityId)!;
-      const source = (kind === 'proof' ? pair.proofs : pair.confirmations)[0]!;
+      const definition = graph.fulfillmentDefinition(step.entityId)!;
+      const source = (
+        kind === 'proof' ? definition.proofs : definition.confirmations
+      )[0]!;
       source.attributes!.push({
         name: 'amount',
         label: '实付金额',
@@ -1107,7 +1109,8 @@ describe('deterministic What-If triggers', () => {
     (valueType, condition, abnormal) => {
       const model = createProcurementModel();
       const graph = createDomainGraph(model);
-      const receipt = graph.fulfillmentPair(step.entityId)!.confirmations[0]!;
+      const receipt = graph.fulfillmentDefinition(step.entityId)!
+        .confirmations[0]!;
       receipt.attributes!.push({
         name: 'result',
         label: '核验结果',
@@ -1141,11 +1144,11 @@ describe('deterministic What-If triggers', () => {
   it('keeps main confirmations present and outstanding proofs absent for both binding cardinalities', () => {
     const model = createProcurementModel();
     const graph = createDomainGraph(model);
-    const pair = graph.fulfillmentPair(step.entityId)!;
-    const proof = pair.proofs[0]!;
+    const definition = graph.fulfillmentDefinition(step.entityId)!;
+    const proof = definition.proofs[0]!;
     const rule = model.rules[0]!;
     rule.bindings = {
-      receipt: { ref: pair.confirmations[0]!.id },
+      receipt: { ref: definition.confirmations[0]!.id },
       proof: { ref: proof.id },
       proofs: { ref: proof.id, cardinality: 'many' },
     };

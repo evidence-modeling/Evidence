@@ -121,11 +121,11 @@ export const buildLayoutTree = (
       relationship.targetRef,
     );
   }
-  for (const pair of graph.fulfillmentPairs()) {
-    for (const result of [...pair.confirmations, ...pair.proofs]) {
+  for (const definition of graph.fulfillmentDefinitions()) {
+    for (const result of [...definition.confirmations, ...definition.proofs]) {
       addEdge(
-        pairEdgeId(pair.request.id, result.id),
-        pair.request.id,
+        pairEdgeId(definition.request.id, result.id),
+        definition.request.id,
         result.id,
       );
     }

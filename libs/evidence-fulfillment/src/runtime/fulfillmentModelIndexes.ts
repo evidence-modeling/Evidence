@@ -1,4 +1,4 @@
-import type { DomainGraph, FulfillmentPair } from '@evidence/model-core';
+import type { DomainGraph, FulfillmentDefinition } from '@evidence/model-core';
 import type {
   DomainModelDocument,
   EntityAST,
@@ -26,7 +26,7 @@ export interface FulfillmentModelIndexes {
     ReturnType<DomainGraph['fulfillmentConfirmations']>
   >;
   hasChannelSigning(routeId: string): boolean;
-  ownersByEntity: ReadonlyMap<string, readonly FulfillmentPair[]>;
+  ownersByEntity: ReadonlyMap<string, readonly FulfillmentDefinition[]>;
   expirationsByRequest: ReadonlyMap<
     string,
     ReturnType<DomainGraph['automaticExpirationsOf']>
@@ -76,20 +76,20 @@ export function indexFulfillmentModel(
           ];
     }),
   );
-  const ownersByEntity = new Map<string, FulfillmentPair[]>();
-  for (const pair of graph.fulfillmentPairs()) {
-    const owners = new Set(pair.confirmations.map(({ id }) => id));
-    for (const role of pair.confirmationRoles)
+  const ownersByEntity = new Map<string, FulfillmentDefinition[]>();
+  for (const definition of graph.fulfillmentDefinitions()) {
+    const owners = new Set(definition.confirmations.map(({ id }) => id));
+    for (const role of definition.confirmationRoles)
       for (const edge of graph.incoming(role.id))
         if (edge.kind === 'plays_role') owners.add(edge.sourceRef);
     for (const ref of owners) {
-      const pairs = ownersByEntity.get(ref) ?? [];
-      pairs.push(pair);
-      ownersByEntity.set(ref, pairs);
+      const definitions = ownersByEntity.get(ref) ?? [];
+      definitions.push(definition);
+      ownersByEntity.set(ref, definitions);
     }
   }
   const expirationsByRequest = new Map(
-    graph.fulfillmentPairs().flatMap(({ request }) => {
+    graph.fulfillmentDefinitions().flatMap(({ request }) => {
       const expirations = graph.automaticExpirationsOf(request.id);
       return expirations.length > 0 ? [[request.id, expirations] as const] : [];
     }),

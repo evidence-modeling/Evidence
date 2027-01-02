@@ -424,7 +424,7 @@ function probe(graph: DomainGraph, plan: StoryExecutionPlan, hours: number) {
       (s) =>
         s.basedOn.includes(request.ref) &&
         graph
-          .fulfillmentPair(entity.id)
+          .fulfillmentDefinition(entity.id)
           ?.confirmations.some((c) => c.id === s.workObjectRef),
     ),
     'dispatch confirmation',

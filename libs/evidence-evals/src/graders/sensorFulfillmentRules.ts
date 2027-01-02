@@ -57,8 +57,8 @@ function skeletonIssues(
   const allowedEvidence = new Set([contract.id]);
   const requests = new Map<string, string>();
   for (const { request, confirmation } of expected.pairs) {
-    const pair = graph
-      .fulfillmentPairs()
+    const definition = graph
+      .fulfillmentDefinitions()
       .find(
         (candidate) =>
           candidate.contract?.id === contract.id &&
@@ -66,13 +66,13 @@ function skeletonIssues(
           candidate.confirmations.length === 1 &&
           candidate.confirmations[0]?.label === confirmation,
       );
-    if (!pair) {
+    if (!definition) {
       issues.push(`pair: ${confirmation}`);
       continue;
     }
-    requests.set(confirmation, pair.request.id);
-    allowedEvidence.add(pair.request.id);
-    allowedEvidence.add(pair.confirmations[0]!.id);
+    requests.set(confirmation, definition.request.id);
+    allowedEvidence.add(definition.request.id);
+    allowedEvidence.add(definition.confirmations[0]!.id);
   }
   for (const { label, untracedKeyData } of expected.stubs ?? []) {
     const stub = evidence.find(
@@ -195,7 +195,7 @@ export function fulfillmentTopologyIssues(
           .map(({ entity }) => entity.id),
       );
       return graph
-        .fulfillmentPairs()
+        .fulfillmentDefinitions()
         .filter(
           ({ confirmations, completionRules, confirmationRoles }) =>
             completionRules.length > 0 &&
@@ -221,7 +221,7 @@ export function fulfillmentTopologyIssues(
     minBreachObligors: () =>
       new Set(
         graph
-          .fulfillmentPairs()
+          .fulfillmentDefinitions()
           .flatMap(({ obligorRoleRef, breachRules }) =>
             obligorRoleRef && breachRules.length ? [obligorRoleRef] : [],
           ),
@@ -229,7 +229,7 @@ export function fulfillmentTopologyIssues(
     minCompensationPairs: () =>
       new Set(
         graph
-          .fulfillmentPairs()
+          .fulfillmentDefinitions()
           .flatMap(({ request }) =>
             graph
               .breachOutcomesOf(request.id)
@@ -361,12 +361,12 @@ export function gradeCompletedFulfillmentPair(
     if (
       !confirmation ||
       !createDomainGraph(finalDocument)
-        .fulfillmentPairs()
+        .fulfillmentDefinitions()
         .some(
-          (pair) =>
-            pair.contract &&
-            pair.completionRules.length > 0 &&
-            pair.confirmations.some(({ id }) => id === confirmation.id),
+          (definition) =>
+            definition.contract &&
+            definition.completionRules.length > 0 &&
+            definition.confirmations.some(({ id }) => id === confirmation.id),
         )
     )
       failures.push('completedFulfillmentPair');

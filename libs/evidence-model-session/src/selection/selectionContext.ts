@@ -299,7 +299,7 @@ export const selectedEntityDetails = (
   const contextRef = isContextEntity(entity)
     ? undefined
     : ownerContextOf(entity);
-  const pair = graph.fulfillmentPair(entity.id);
+  const definition = graph.fulfillmentDefinition(entity.id);
 
   return {
     entity,
@@ -315,13 +315,13 @@ export const selectedEntityDetails = (
       .rulesReferencing(nodeId)
       .filter((rule) => rule.kind === 'derivation'),
     fulfillmentPair:
-      pair === undefined
+      definition === undefined
         ? null
         : {
-            request: pair.request,
-            confirmations: pair.confirmations,
-            completionRules: pair.completionRules,
-            breachRules: pair.breachRules,
+            request: definition.request,
+            confirmations: definition.confirmations,
+            completionRules: definition.completionRules,
+            breachRules: definition.breachRules,
           },
   };
 };

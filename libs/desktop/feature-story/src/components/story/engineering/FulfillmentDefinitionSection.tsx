@@ -8,7 +8,7 @@ import {
 import { whatIfRulesForStep, type DomainGraph } from '@evidence/model-core';
 import { CelRuleDetails } from './CelRuleDetails';
 
-export const FulfillmentPairSection = ({
+export const FulfillmentDefinitionSection = ({
   entity,
   graph,
   decisions = whatIfRulesForStep(graph, entity.id),
@@ -22,10 +22,10 @@ export const FulfillmentPairSection = ({
   renderRule?: (rule: RuleAST) => ReactNode;
 }) => {
   if (entity.kind !== 'fulfillment_request') return null;
-  const pair = graph.fulfillmentPair(entity.id);
+  const definition = graph.fulfillmentDefinition(entity.id);
   const completionRules = decisions.filter(({ kind }) => kind === 'completion');
-  const results = pair
-    ? [...pair.confirmations, ...pair.confirmationRoles]
+  const results = definition
+    ? [...definition.confirmations, ...definition.confirmationRoles]
     : [];
   const breachRules = decisions.filter(({ kind }) => kind === 'breach');
   const outcomes = graph.breachOutcomesOf(entity.id);

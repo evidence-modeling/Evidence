@@ -52,7 +52,7 @@ it('counts a request closed by a local evidence socket exactly once', () => {
   model.relationships.push(use, { ...use, id: 'duplicate' });
   expect(
     createDomainGraph(model)
-      .fulfillmentPair('9c203eeb-aa55-5e88-a93f-c7e2d7c19537')
+      .fulfillmentDefinition('9c203eeb-aa55-5e88-a93f-c7e2d7c19537')
       ?.confirmationRoles.map(({ id }) => id),
   ).toEqual(['core.socket']);
   expect(count()).toBe(1);

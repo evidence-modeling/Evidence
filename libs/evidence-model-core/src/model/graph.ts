@@ -36,7 +36,7 @@ import {
 } from '../queries/channelNegotiation.js';
 import { signingContextsOf } from '../validation/validateRelationship.js';
 
-export interface FulfillmentPair {
+export interface FulfillmentDefinition {
   readonly request: EvidenceEntityAST;
   readonly contract: EvidenceEntityAST | null;
   readonly obligorRoleRef?: string;
@@ -63,7 +63,7 @@ export type BreachOutcomeBranch =
   | {
       readonly kind: 'compensation_pair';
       readonly edge: RelationshipAST;
-      readonly compensation: FulfillmentPair;
+      readonly compensation: FulfillmentDefinition;
     }
   | {
       readonly kind: 'terminal_escalation';
@@ -127,8 +127,8 @@ export interface DomainGraph {
     edge: RelationshipAST,
   ): RelationshipSemantic | undefined;
   derivationRule(entityId: string, attributeName: string): RuleAST | undefined;
-  fulfillmentPairs(): readonly FulfillmentPair[];
-  fulfillmentPair(requestId: string): FulfillmentPair | undefined;
+  fulfillmentDefinitions(): readonly FulfillmentDefinition[];
+  fulfillmentDefinition(requestId: string): FulfillmentDefinition | undefined;
   fulfillmentConfirmations(): readonly ClassifiedConfirmation[];
   negotiationRounds(contextId: string): readonly NegotiationRound[];
   negotiationPredecessors(evidenceId: string): readonly EvidenceEntityAST[];
@@ -308,8 +308,8 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
   const inContext = groupDefinedBy(document.entities, (entity) =>
     isContextEntity(entity) ? undefined : ownerContextOf(entity),
   );
-  let pairs: readonly FulfillmentPair[] | undefined;
-  let pairsByRequest: Map<string, FulfillmentPair> | undefined;
+  let definitions: readonly FulfillmentDefinition[] | undefined;
+  let definitionsByRequest: Map<string, FulfillmentDefinition> | undefined;
   let confirmations: readonly ClassifiedConfirmation[] | undefined;
   let channelPairs: readonly PreContractPair[] | undefined;
   const predecessors = new Map<string, Set<EvidenceEntityAST>>();
@@ -448,7 +448,9 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
     };
   };
 
-  const buildPair = (request: EvidenceEntityAST): FulfillmentPair => {
+  const buildFulfillmentDefinition = (
+    request: EvidenceEntityAST,
+  ): FulfillmentDefinition => {
     const contract = request.contextRef
       ? rootContractOf(request.contextRef)
       : undefined;
@@ -491,20 +493,26 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
     };
   };
 
-  const ensurePairs = (): readonly FulfillmentPair[] => {
-    if (pairs === undefined) {
-      pairs = document.entities.filter(isFulfillmentRequest).map(buildPair);
-      pairsByRequest = new Map(
-        pairs.map((pair) => [pair.request.id, pair] as const),
+  const ensureFulfillmentDefinitions = (): readonly FulfillmentDefinition[] => {
+    if (definitions === undefined) {
+      definitions = document.entities
+        .filter(isFulfillmentRequest)
+        .map(buildFulfillmentDefinition);
+      definitionsByRequest = new Map(
+        definitions.map(
+          (definition) => [definition.request.id, definition] as const,
+        ),
       );
     }
 
-    return pairs;
+    return definitions;
   };
 
-  const fulfillmentPair = (requestId: string): FulfillmentPair | undefined => {
-    ensurePairs();
-    return pairsByRequest?.get(requestId);
+  const fulfillmentDefinition = (
+    requestId: string,
+  ): FulfillmentDefinition | undefined => {
+    ensureFulfillmentDefinitions();
+    return definitionsByRequest?.get(requestId);
   };
 
   const breachOutcomesOf = (
@@ -515,7 +523,7 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
     for (const edge of incoming.get(requestId) ?? []) {
       if (edge.kind !== 'references') continue;
       if (edge.flowKind === 'breach_compensation') {
-        const compensation = fulfillmentPair(edge.sourceRef);
+        const compensation = fulfillmentDefinition(edge.sourceRef);
         if (compensation !== undefined)
           branches.push({ kind: 'compensation_pair', edge, compensation });
       } else if (
@@ -621,12 +629,12 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
 
       return ruleRef === undefined ? undefined : ruleById.get(ruleRef);
     },
-    fulfillmentPairs: ensurePairs,
+    fulfillmentDefinitions: ensureFulfillmentDefinitions,
     fulfillmentConfirmations: () =>
       (confirmations ??= document.entities
         .filter(isFulfillmentConfirmation)
         .map(classifyConfirmation)),
-    fulfillmentPair,
+    fulfillmentDefinition,
     negotiationRounds,
     negotiationPredecessors,
     negotiationResponses,

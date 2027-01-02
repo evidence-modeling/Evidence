@@ -136,10 +136,10 @@ export function resolveStructuralStoryTraces(
         if (ids.has(edge.sourceRef) && signingContextsOf(edge, graph.getEntity))
           dependencies.get(id)!.add(edge.sourceRef);
     }
-    for (const pair of graph.fulfillmentPairs()) {
-      for (const { id } of pair.confirmations)
-        if (ids.has(pair.request.id))
-          dependencies.get(id)?.add(pair.request.id);
+    for (const definition of graph.fulfillmentDefinitions()) {
+      for (const { id } of definition.confirmations)
+        if (ids.has(definition.request.id))
+          dependencies.get(id)?.add(definition.request.id);
     }
     const isRemedy = (id: string) =>
       graph

@@ -244,7 +244,8 @@ const addCompletionIfKnown = (
   if (request.contextRef === undefined || completionRuleOf(draft, request.id))
     return;
   const confirmations =
-    createDomainGraph(draft).fulfillmentPair(request.id)?.confirmations ?? [];
+    createDomainGraph(draft).fulfillmentDefinition(request.id)?.confirmations ??
+    [];
   if (
     confirmations.length !== 1 ||
     completionExpressionFor(request, confirmations[0]!) === undefined

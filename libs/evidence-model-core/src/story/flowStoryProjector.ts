@@ -11,7 +11,7 @@ import {
 import {
   createDomainGraph,
   type DomainGraph,
-  type FulfillmentPair,
+  type FulfillmentDefinition,
 } from '../model/graph.js';
 import { zoomableContextForStep } from '../projection/boundaryIndependence.js';
 import { completeStructuralStoryTrace } from '../trace/structuralWalkthrough.js';
@@ -264,9 +264,9 @@ const nextExpectation = (
   graph: DomainGraph | undefined,
   roleLabel: (ref: string | undefined) => string | undefined,
 ): NextStepExpectation | undefined => {
-  const pair = graph?.fulfillmentPair(step.entityId);
-  const modeled = pair?.confirmations ?? [];
-  const sockets = pair?.confirmationRoles ?? [];
+  const definition = graph?.fulfillmentDefinition(step.entityId);
+  const modeled = definition?.confirmations ?? [];
+  const sockets = definition?.confirmationRoles ?? [];
   const confirmations =
     !graph && step.entityKind === 'fulfillment_request'
       ? successors.filter(
@@ -295,7 +295,7 @@ const nextExpectation = (
   });
   const observedRole = uniqueRole(next.map((step) => step.actorRef));
   const modeledRole = modeledRoles.length
-    ? (pair?.obligorRoleRef ??
+    ? (definition?.obligorRoleRef ??
       uniqueRole(
         modeledRoles.flatMap((role) =>
           role.providers.map((provider) => provider.responsibleRoleRef),
@@ -559,12 +559,12 @@ function projectStoryFactsWithGraph(
   if (fork) summarize(fork.storyId, undefined, fork.stepId);
   const requestFacts = (
     step: FlowStepTrace,
-    pair: FulfillmentPair | undefined,
+    definition: FulfillmentDefinition | undefined,
   ): StoryFulfillmentRequest => ({
     stepIndex: step.sequence,
-    action: pair?.request.fulfillmentAction,
-    rightHolder: storyRole(pair?.request.responsibleRoleRef),
-    obligor: storyRole(pair?.obligorRoleRef),
+    action: definition?.request.fulfillmentAction,
+    rightHolder: storyRole(definition?.request.responsibleRoleRef),
+    obligor: storyRole(definition?.obligorRoleRef),
   });
   const storyRole = (roleId: string | undefined, instanceName?: string) => {
     const label = roleLabel(roleId);
@@ -589,18 +589,20 @@ function projectStoryFactsWithGraph(
       if (visited.has(parent)) continue;
       visited.add(parent);
       pending.push(...(upstream.get(parent) ?? []));
-      const pair = graph?.fulfillmentPair(parent.entityId);
-      if (!pair) continue;
-      const direct = pair.confirmations.some(({ id }) => id === step.entityId);
+      const definition = graph?.fulfillmentDefinition(parent.entityId);
+      if (!definition) continue;
+      const direct = definition.confirmations.some(
+        ({ id }) => id === step.entityId,
+      );
       const via =
         !direct &&
         playedRoles.find((role) =>
-          pair.confirmationRoles.some(({ id }) => id === role.id),
+          definition.confirmationRoles.some(({ id }) => id === role.id),
         );
       if (!direct && !via) continue;
       const instances = byRequest.get(parent.entityId) ?? [];
       instances.push({
-        ...requestFacts(parent, pair),
+        ...requestFacts(parent, definition),
         ...(via && { viaRole: roleRef(via) }),
       });
       byRequest.set(parent.entityId, instances);
@@ -682,7 +684,7 @@ function projectStoryFactsWithGraph(
           ? {
               phase: 'request',
               requests: [
-                requestFacts(step, graph?.fulfillmentPair(step.entityId)),
+                requestFacts(step, graph?.fulfillmentDefinition(step.entityId)),
               ],
             }
           : step.entityKind === 'fulfillment_confirmation'

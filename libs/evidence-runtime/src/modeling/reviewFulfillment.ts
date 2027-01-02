@@ -32,7 +32,7 @@ export function preservesFulfillmentScope(
   )
     return false;
   const graph = createDomainGraph(after);
-  if (!graph.fulfillmentPair(requestId)) return false;
+  if (!graph.fulfillmentDefinition(requestId)) return false;
   const originalRules = new Map(before.rules.map((rule) => [rule.id, rule]));
   const original = exception.ruleId
     ? originalRules.get(exception.ruleId)
@@ -117,10 +117,10 @@ export function preservesFulfillmentScope(
     );
   }
   const newCompensation = (id: string) =>
-    id !== requestId && requests.has(id) && !!graph.fulfillmentPair(id);
+    id !== requestId && requests.has(id) && !!graph.fulfillmentDefinition(id);
   const edgeAllowed = (edge: DomainModelDocument['relationships'][number]) =>
     (isRemedy(edge) &&
-      (!graph.fulfillmentPair(edge.sourceRef) ||
+      (!graph.fulfillmentDefinition(edge.sourceRef) ||
         newCompensation(edge.sourceRef)) &&
       (edge.breachRuleRef
         ? scopedRules.has(edge.breachRuleRef) || edge.breachRuleRef === ruleId
@@ -191,7 +191,7 @@ export function preservesFulfillmentScope(
             (step) =>
               'objectRef' in step &&
               (requests.has(step.objectRef) ||
-                !graph.fulfillmentPair(step.objectRef)),
+                !graph.fulfillmentDefinition(step.objectRef)),
           ),
         )),
   );

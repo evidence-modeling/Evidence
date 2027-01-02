@@ -23,13 +23,13 @@ export function coveredFulfillmentException(
   requestId: string,
   original: RequestException,
 ): boolean {
-  const pair = graph.fulfillmentPair(requestId);
-  if (!pair || original.kind === 'trigger') return false;
+  const definition = graph.fulfillmentDefinition(requestId);
+  if (!definition || original.kind === 'trigger') return false;
   const inferred =
     original.kind === 'amount' ||
     original.kind === 'quantity' ||
     original.kind === 'acceptance';
-  return requestExceptions(graph, pair).some(
+  return requestExceptions(graph, definition).some(
     ({ missing, exception }) =>
       !missing &&
       (exception.kind === original.kind ||
@@ -245,9 +245,10 @@ export function deriveBusinessQuestions(
         .sort((a, b) => compareText(a.stepRef, b.stepRef))
         .map(({ stepRef, step }) => [stepRef, step]),
     };
-    const pair = graph.fulfillmentPair(entity.id);
+    const definition = graph.fulfillmentDefinition(entity.id);
     const legacyFingerprint = digestCanonicalJson(evidence);
-    for (const rule of pair?.completionRules ?? []) rules.set(rule.id, rule);
+    for (const rule of definition?.completionRules ?? [])
+      rules.set(rule.id, rule);
     const occurrences = new Set(
       facts.map(({ step }) =>
         digestCanonicalJson({
@@ -283,7 +284,7 @@ export function deriveBusinessQuestions(
       id,
       entities: evidence.entities,
       context: contextRef,
-      obligor: pair?.obligorRoleRef,
+      obligor: definition?.obligorRoleRef,
       occurrences: [...occurrences].sort(compareText),
       rules: relevantRules.sort((a, b) => compareText(a.id, b.id)),
       edges: relevantEdges,
@@ -292,7 +293,7 @@ export function deriveBusinessQuestions(
         ruleId: exception.ruleId,
         fields: exception.fields,
       },
-      contract: pair?.contract,
+      contract: definition?.contract,
     });
     questions.push({
       id,

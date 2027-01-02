@@ -84,8 +84,8 @@ export function checkFulfillmentCommandEligibility(
   const owners = [
     ...new Map(
       owns
-        .flatMap((pair) =>
-          facts.nearestOfType(parentInstanceIds, pair.request.id),
+        .flatMap((definition) =>
+          facts.nearestOfType(parentInstanceIds, definition.request.id),
         )
         .map((owner) => [owner.instanceId, owner]),
     ).values(),
@@ -170,7 +170,7 @@ export function checkFulfillmentCommandEligibility(
     const errors = branchRequests
       .filter((f) => f.requestState === 'open')
       .flatMap((f) =>
-        (graph.fulfillmentPair(f.entityRef)?.breachRules ?? []).flatMap(
+        (graph.fulfillmentDefinition(f.entityRef)?.breachRules ?? []).flatMap(
           (rule) => {
             const outcome = transitions.lastDecision(f.instanceId, rule.id);
             return outcome?.error ? [outcome] : [];
@@ -184,7 +184,7 @@ export function checkFulfillmentCommandEligibility(
         const field = timeAttributeOf(entity, 'deadline');
         const due = field && request.values[field.name];
         const rules = graph
-          .fulfillmentPair(request.entityRef)
+          .fulfillmentDefinition(request.entityRef)
           ?.breachRules.map(({ id }) => id);
         return `request '${request.entityRef}/${request.instanceId}' is ${request.requestState}, deadline ${due ?? 'unknown'}, rules: ${rules?.join(', ') || 'none'}`;
       })

@@ -297,7 +297,7 @@ export function revisionIssues(id: RevisionId, revisions: RevisionEvidence[]) {
             e.capabilities?.length,
         ) ||
         final.entities.some((e) => e.kind === 'third_party') ||
-        !after.fulfillmentPairs().length
+        !after.fulfillmentDefinitions().length
       )
         issues.push(
           'Independent verification was not removed while retaining repair duties',

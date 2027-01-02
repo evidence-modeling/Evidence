@@ -590,8 +590,9 @@ it('denies a write from a discussion even when the workbench grant permits ordin
 it('Q04 binds a remedy to an existing breach rule without granting authority to rewrite the rule', () => {
   const before = createRehearsablePaymentModel();
   const requestId = issueScene(before.stories[0]!).steps[1]!.objectRef;
-  const pair = createDomainGraph(before).fulfillmentPair(requestId)!;
-  const completion = pair.completionRules[0];
+  const definition =
+    createDomainGraph(before).fulfillmentDefinition(requestId)!;
+  const completion = definition.completionRules[0];
   if (completion?.kind !== 'completion') throw Error('Missing completion rule');
   const rule = {
     ...completion,
@@ -604,7 +605,7 @@ it('Q04 binds a remedy to an existing breach rule without granting authority to 
     id: 'relation.remedy',
     kind: 'references' as const,
     flowKind: 'automatic_expiry' as const,
-    sourceRef: pair.confirmations[0]!.id,
+    sourceRef: definition.confirmations[0]!.id,
     targetRef: requestId,
     label: '到期失效',
   };
@@ -756,7 +757,7 @@ Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"
     extra.relationships.push({
       ...expiry,
       id: 'relation.unauthorized-expiry',
-      targetRef: graph.fulfillmentPair(request)!.contract!.id,
+      targetRef: graph.fulfillmentDefinition(request)!.contract!.id,
     });
     expect(
       preservesFulfillmentScope(original.document, extra, {

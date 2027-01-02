@@ -32,7 +32,7 @@ import {
   type ContractFieldActions,
 } from './engineering/ContractFieldList';
 import { CelRuleDetails } from './engineering/CelRuleDetails';
-import { FulfillmentPairSection } from './engineering/FulfillmentPairSection';
+import { FulfillmentDefinitionSection } from './engineering/FulfillmentDefinitionSection';
 import { InvariantRulesSection } from './engineering/InvariantRulesSection';
 import { revealContractField } from './StoryLensSlot';
 
@@ -280,9 +280,9 @@ export function StepEngineeringXRay({
       ruleTargets.has(targetNodeId ?? '') ||
       ruleTargets.has(negativeCoverage?.ruleRef ?? ''),
   );
-  const confirmations = request && graph?.fulfillmentPair(request.id);
-  const results = confirmations
-    ? [...confirmations.confirmations, ...confirmations.confirmationRoles]
+  const definition = request && graph?.fulfillmentDefinition(request.id);
+  const results = definition
+    ? [...definition.confirmations, ...definition.confirmationRoles]
     : [];
   return (
     <section
@@ -446,7 +446,7 @@ export function StepEngineeringXRay({
                     renderRule={renderRule}
                   />
                   {request && (
-                    <FulfillmentPairSection
+                    <FulfillmentDefinitionSection
                       entity={request}
                       graph={graph}
                       decisions={[

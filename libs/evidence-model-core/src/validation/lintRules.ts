@@ -105,9 +105,11 @@ export function auditUnpairedRequests(
   model: DomainModelDocument,
 ): ModelAdvisory[] {
   return createDomainGraph(model)
-    .fulfillmentPairs()
+    .fulfillmentDefinitions()
     .filter(
-      (pair) => !pair.confirmations.length && !pair.confirmationRoles.length,
+      (definition) =>
+        !definition.confirmations.length &&
+        !definition.confirmationRoles.length,
     )
     .map(({ request }) => ({
       code: 'UNPAIRED_FULFILLMENT_REQUEST',

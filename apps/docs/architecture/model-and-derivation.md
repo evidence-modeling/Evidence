@@ -66,7 +66,7 @@ import { withBase } from 'vitepress'
 1. **直读材料与人工确认**
    - 建模 Agent 根据协议或蓝图起草故事，按幕组织叙述、操作和对其他故事的引用。缺失的事实须向用户核实；待确认的假设与已确认的事实分开记录。建模指南提供方法，不授予写入或审批权限。
 2. **只读图谱与受控变更**
-   - 内核的 `createDomainGraph` 构建实体索引、履约对（`FulfillmentPair`）与关系拓扑；`evidence-model-session` 的私有变更函数在 Immer 草稿上执行原地变更并校验业务守卫（例如禁止自引用关系、禁止删除仍被派生规则引用的目标属性、`plays_role` 方向检验）。
+   - 内核的 `createDomainGraph` 构建实体索引、履约定义（`FulfillmentDefinition`）与关系拓扑；`evidence-model-session` 的私有变更函数在 Immer 草稿上执行原地变更并校验业务守卫（例如禁止自引用关系、禁止删除仍被派生规则引用的目标属性、`plays_role` 方向检验）。
 3. **统一算子契约与 `ModelSession`（`evidence-model-session`）**
    - 桌面编辑器发送类型化编辑请求。Pi 和独立获授权的写客户端通过建模协议提交有界 EML。CLI 运行时核对版本，并用 `createModelSession` 执行算子、管理撤销和重做历史。
    - 各窗口独立维护选区，渲染已确认版本的只读投影。

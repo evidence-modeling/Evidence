@@ -207,8 +207,8 @@ function timeTriggers(
   rules: readonly RuleAST[],
   obligorLabel: string | undefined,
 ): WhatIfTrigger[] {
-  const { pair, expectedItems } = scenario;
-  if (!pair || !expectedItems.length) return [];
+  const { definition, expectedItems } = scenario;
+  if (!definition || !expectedItems.length) return [];
   const due = whenEvaluable(baseline.requestDeadline);
   if (!due) return [];
   const day = 86_400_000;
@@ -230,7 +230,7 @@ function timeTriggers(
   });
   const deadlineDisplay = format.format(Date.parse(deadline.value));
   const obligor = obligorLabel ?? '义务方';
-  const action = pair.request.fulfillmentAction;
+  const action = definition.request.fulfillmentAction;
   const card = (
     category: TimeTriggerKind,
     label: string,
@@ -252,7 +252,7 @@ function timeTriggers(
       targetedRuleId: target?.id,
       deadlineDisplay,
       obligorLabel,
-      fulfillmentAction: pair.request.fulfillmentAction,
+      fulfillmentAction: definition.request.fulfillmentAction,
       expectedItems,
     };
   };
@@ -658,22 +658,23 @@ export function buildDeterministicWhatIfTriggers(
       step.acceptanceStatus === 'waiting_upstream'
       ? structural()
       : [];
-  const { pair, expectedItems } = scenario;
-  if (!pair) return [];
+  const { definition, expectedItems } = scenario;
+  if (!definition) return [];
   const obligorLabel =
-    pair.obligorRoleRef && graph.getEntity(pair.obligorRoleRef)?.label;
+    definition.obligorRoleRef &&
+    graph.getEntity(definition.obligorRoleRef)?.label;
   const obligor = obligorLabel ?? '义务方';
   const found = [
     ...timeTriggers(step, scenario, baseline, decisions, obligorLabel),
     ...fieldTriggers(graph, step, scenario, baseline, decisions, obligor),
   ];
   const proofs = expectedItems.filter(({ kind }) => kind === 'proof');
-  if (pair.confirmations.length && proofs.length)
+  if (definition.confirmations.length && proofs.length)
     found.push({
       id: `${step.entityId}:missing_proof`,
       category: 'missing_proof',
       label: '缺少佐证单据',
-      triggerSummary: `${obligor}虽已提交${names(pair.confirmations)}，但缺少${names(proofs)}`,
+      triggerSummary: `${obligor}虽已提交${names(definition.confirmations)}，但缺少${names(proofs)}`,
       expectedItems,
       hypothesis: { confirmedAt: step.asOf, omitProofs: true },
     });
@@ -735,7 +736,7 @@ export function evaluateWhatIfTrigger(
   const missingProof =
     trigger.category === 'missing_proof' &&
     trigger.hypothesis.omitProofs === true &&
-    !!scenario.pair?.confirmations.length &&
+    !!scenario.definition?.confirmations.length &&
     scenario.expectedItems.some(({ kind }) => kind === 'proof');
   const fieldTrial =
     trigger.category === 'deficit' || trigger.category === 'quality_failed';

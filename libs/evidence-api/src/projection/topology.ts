@@ -154,20 +154,21 @@ function businessChanges(
     });
     return id;
   }
-  for (const pair of graph.fulfillmentPairs()) {
+  for (const definition of graph.fulfillmentDefinitions()) {
     const request = byEntity
-      .get(pair.request.id)
+      .get(definition.request.id)
       ?.find(
         ({ purpose }) => purpose === 'request' || purpose === 'compensate',
       );
     if (
       !request ||
-      pair.confirmations.length + pair.confirmationRoles.length === 0
+      definition.confirmations.length + definition.confirmationRoles.length ===
+        0
     )
       continue;
-    const roles = pair.confirmationRoles.map(({ id }) => id);
+    const roles = definition.confirmationRoles.map(({ id }) => id);
     const answers = [
-      ...pair.confirmations.map(({ id }) => id),
+      ...definition.confirmations.map(({ id }) => id),
       ...roles.flatMap((role) => providersBySocket.get(role) ?? []),
     ].flatMap(
       (id) =>
@@ -179,7 +180,7 @@ function businessChanges(
       answers,
       commands.filter(
         ({ breachBranch }) =>
-          breachBranch?.breachedRequestRef === pair.request.id,
+          breachBranch?.breachedRequestRef === definition.request.id,
       ),
     );
     for (const ref of roles) {

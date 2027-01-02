@@ -22,7 +22,7 @@ export interface RouteAllocationTopology {
 export function indexRouteAllocationTopology(
   graph: DomainGraph,
 ): RouteAllocationTopology {
-  const branches = graph.fulfillmentPairs().flatMap(({ request }) =>
+  const branches = graph.fulfillmentDefinitions().flatMap(({ request }) =>
     graph.breachOutcomesOf(request.id).filter((branch) => {
       const dependent =
         branch.kind === 'compensation_pair'
@@ -49,13 +49,15 @@ export function indexRouteAllocationTopology(
     requestId: string,
     kind: 'exclusive_collection' | 'exclusive_singleton',
   ) =>
-    (graph.fulfillmentPair(requestId)?.confirmations ?? []).filter(({ id }) => {
-      const result = confirmationById.get(id);
-      return (
-        result?.topologyKind === kind &&
-        result.incomingRequests[0]?.id === requestId
-      );
-    });
+    (graph.fulfillmentDefinition(requestId)?.confirmations ?? []).filter(
+      ({ id }) => {
+        const result = confirmationById.get(id);
+        return (
+          result?.topologyKind === kind &&
+          result.incomingRequests[0]?.id === requestId
+        );
+      },
+    );
   const contexts = graph
     .entities()
     .filter((entity) => entity.category === 'context')

@@ -14,14 +14,14 @@ export function structuralWhatIfTrigger(
   requestEntityId: string,
   category: StructuralTriggerKind,
 ): WhatIfTrigger {
-  const pair = graph.fulfillmentPair(requestEntityId);
+  const definition = graph.fulfillmentDefinition(requestEntityId);
   const expectedItems = [
-    ...(pair?.confirmations ?? []).map(({ id, label }) => ({
+    ...(definition?.confirmations ?? []).map(({ id, label }) => ({
       id,
       label,
       kind: 'confirmation' as const,
     })),
-    ...(pair?.proofs ?? []).map(({ id, label }) => ({
+    ...(definition?.proofs ?? []).map(({ id, label }) => ({
       id,
       label,
       kind: 'proof' as const,
@@ -39,7 +39,7 @@ export function structuralWhatIfTrigger(
     category,
     label,
     expectedItems,
-    triggerSummary: `假设《${pair?.request.label ?? requestEntityId}》${label}。仅沿现有凭证关系推演，不计算时点、数值或规则。`,
+    triggerSummary: `假设《${definition?.request.label ?? requestEntityId}》${label}。仅沿现有凭证关系推演，不计算时点、数值或规则。`,
     hypothesis: {},
   };
 }
@@ -64,7 +64,7 @@ export function evaluateStructuralWhatIf(
   const sockets =
     triggerKind === 'missing_proof'
       ? []
-      : (graph.fulfillmentPair(requestEntityId)?.confirmationRoles ?? []);
+      : (graph.fulfillmentDefinition(requestEntityId)?.confirmationRoles ?? []);
   const pending = new Set([...blocked, ...sockets.map(({ id }) => id)]);
   if (!pending.size && triggerKind !== 'missing_proof')
     pending.add(requestEntityId);

@@ -81,7 +81,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     isFulfillmentRequest(graph.getEntity(s.evidenceRef)),
   );
   const contracts = document.entities.filter(isContractEntity);
-  const pairs = graph.fulfillmentPairs();
+  const definitions = graph.fulfillmentDefinitions();
   const third = document.entities.filter(
     (e) => e.category === 'role' && e.kind === 'third_party',
   );
@@ -239,7 +239,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
     case 'NL06':
     case 'NL08':
       check(
-        things.length >= 2 || pairs.length >= 2 || contracts.length >= 2,
+        things.length >= 2 || definitions.length >= 2 || contracts.length >= 2,
         'missing separate membership/account or usage responsibility',
       );
       break;

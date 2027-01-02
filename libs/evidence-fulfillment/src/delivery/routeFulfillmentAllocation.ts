@@ -79,16 +79,16 @@ export function createFulfillmentRouteAllocation(
       contractRefs,
     );
     reads(contract.id, contextId, root, contractRefs);
-    const pairs = graph
-      .fulfillmentPairs()
-      .filter((pair) => pair.request.contextRef === contextId);
+    const definitions = graph
+      .fulfillmentDefinitions()
+      .filter((definition) => definition.request.contextRef === contextId);
     const shapes = new Map(
-      pairs.map(({ request }) => [
+      definitions.map(({ request }) => [
         request.id,
         childShape(graph, contract.id, request.id),
       ]),
     );
-    const appended = pairs
+    const appended = definitions
       .filter(
         ({ request }) =>
           shapes.get(request.id) === 'singleton' &&
@@ -99,7 +99,7 @@ export function createFulfillmentRouteAllocation(
       );
     const segments = entitySegments(
       [
-        ...pairs.map(({ request }) => request.id),
+        ...definitions.map(({ request }) => request.id),
         ...appended.map(({ id }) => id),
       ],
       (key, id) =>
@@ -108,35 +108,42 @@ export function createFulfillmentRouteAllocation(
           : childSegment(key, shapes.get(id)!),
       ['confirmations', 'handoffs'],
     );
-    for (const pair of pairs) {
-      const shape = shapes.get(pair.request.id)!;
+    for (const definition of definitions) {
+      const shape = shapes.get(definition.request.id)!;
       const entrance = address(
-        root.itemPath + '/' + segments.segmentOf(pair.request.id),
-        pair.request.id,
+        root.itemPath + '/' + segments.segmentOf(definition.request.id),
+        definition.request.id,
         shape,
         root,
       );
-      requestAddresses.set(pair.request.id, {
+      requestAddresses.set(definition.request.id, {
         entrance,
         root,
         contractRef: contract.id,
         appendSegments: segments,
       });
-      const refs = { ...contractRefs, requestRef: pair.request.id };
-      const primary = topLevel(pair.request.id);
-      if (!branchEntities.has(pair.request.id))
+      const refs = { ...contractRefs, requestRef: definition.request.id };
+      const primary = topLevel(definition.request.id);
+      if (!branchEntities.has(definition.request.id))
         add(
-          pair.request.id,
+          definition.request.id,
           contextId,
           entrance,
           'request',
-          '发起' + pair.request.label + '，开启一个有截止时间的履约窗口',
+          '发起' + definition.request.label + '，开启一个有截止时间的履约窗口',
           refs,
           undefined,
           primary,
         );
-      reads(pair.request.id, contextId, primary, refs, entrance, 'ledger');
-      if (shape === 'singleton' && !branchEntities.has(pair.request.id))
+      reads(
+        definition.request.id,
+        contextId,
+        primary,
+        refs,
+        entrance,
+        'ledger',
+      );
+      if (shape === 'singleton' && !branchEntities.has(definition.request.id))
         contextualRead(contextId, entrance, primary, refs);
     }
   }

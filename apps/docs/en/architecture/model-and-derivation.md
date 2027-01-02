@@ -66,7 +66,7 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 1. **Source material and confirmation**
    - The modeling agent drafts stories from contracts or blueprints, grouping prose, operations and calls to other stories into scenes. It asks the user for missing facts and records pending assumptions separately from confirmed facts. Guides convey methods, not write or approval authority.
 2. **Read-only graph and guarded mutators**
-   - Core's `createDomainGraph` indexes entities, `FulfillmentPair`s, and relationships; private mutators in `evidence-model-session` run against Immer drafts with business guards (rejecting self-references, dangling derivation target removals, or invalid `plays_role` directions).
+   - Core's `createDomainGraph` indexes entities, fulfillment definitions (`FulfillmentDefinition`), and relationships; private mutators in `evidence-model-session` run against Immer drafts with business guards (rejecting self-references, dangling derivation target removals, or invalid `plays_role` directions).
 3. **Unified Operators & `ModelSession` (`evidence-model-session`)**
    - The renderer sends typed edit requests. Pi and independently authorized write clients submit bounded EML through the modeling protocol. The CLI runtime checks revisions and uses `createModelSession` to apply operators and maintain undo/redo history.
    - Each window selects objects locally and renders a read-only projection of the confirmed revision.

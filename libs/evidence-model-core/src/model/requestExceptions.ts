@@ -14,7 +14,7 @@ import {
 } from '@evidence/schema';
 import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 import { extractRuleAttributeAccesses } from '../validation/traceability.js';
-import type { DomainGraph, FulfillmentPair } from './graph.js';
+import type { DomainGraph, FulfillmentDefinition } from './graph.js';
 
 type Field = { entityRef: string; attribute: string };
 type Condition = 'amount' | 'quantity' | 'acceptance';
@@ -68,7 +68,10 @@ function decisionAst(rule: RuleAST) {
   }
 }
 
-function completionConditions(graph: DomainGraph, pair: FulfillmentPair) {
+function completionConditions(
+  graph: DomainGraph,
+  definition: FulfillmentDefinition,
+) {
   const conditions = new Map<
     string,
     {
@@ -78,13 +81,13 @@ function completionConditions(graph: DomainGraph, pair: FulfillmentPair) {
       label: string;
     }
   >();
-  for (const rule of pair.completionRules) {
+  for (const rule of definition.completionRules) {
     const ast = decisionAst(rule);
     if (!ast) continue;
     const isResult = (field: Field) =>
-      pair.confirmations.some(({ id }) => id === field.entityRef) ||
+      definition.confirmations.some(({ id }) => id === field.entityRef) ||
       (rule.trigger?.subjectRef === field.entityRef &&
-        pair.confirmationRoles.some(({ id }) =>
+        definition.confirmationRoles.some(({ id }) =>
           graph
             .outgoing(field.entityRef)
             .some(
@@ -119,7 +122,7 @@ function completionConditions(graph: DomainGraph, pair: FulfillmentPair) {
       const [actual, expected] = isResult(left) ? [left, right] : [right, left];
       if (
         !isResult(actual) ||
-        expected.entityRef !== pair.request.id ||
+        expected.entityRef !== definition.request.id ||
         (actual === left ? node.op === '<=' : node.op === '>=')
       )
         return;
@@ -134,8 +137,11 @@ function completionConditions(graph: DomainGraph, pair: FulfillmentPair) {
   return conditions;
 }
 
-export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
-  const { request, breachRules } = pair;
+export function requestExceptions(
+  graph: DomainGraph,
+  definition: FulfillmentDefinition,
+) {
+  const { request, breachRules } = definition;
   const compensation = graph
     .outgoing(request.id)
     .some(
@@ -213,7 +219,7 @@ export function requestExceptions(graph: DomainGraph, pair: FulfillmentPair) {
         : `${subject}未履行或无法履行时，双方如何处理？`,
     });
   }
-  const conditions = completionConditions(graph, pair);
+  const conditions = completionConditions(graph, definition);
   for (const rule of breachRules) {
     const onDeadline = rule.trigger?.event === 'on_deadline';
     const ast = decisionAst(rule);

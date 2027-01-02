@@ -37,7 +37,7 @@ export const summarizeCards = (
 ): ReadonlyMap<string, CardSummary> => {
   const compensationIds = new Set<string>();
   const terminalRemedies = new Map<string, Set<TerminalRemedyKind>>();
-  for (const { request } of graph.fulfillmentPairs()) {
+  for (const { request } of graph.fulfillmentDefinitions()) {
     for (const outcome of graph.breachOutcomesOf(request.id)) {
       if (outcome.kind === 'compensation_pair') {
         compensationIds.add(outcome.compensation.request.id);

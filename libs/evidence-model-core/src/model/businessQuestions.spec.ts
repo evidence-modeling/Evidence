@@ -290,8 +290,8 @@ describe('business questions', () => {
 
   it('does not conflate amount, quantity, acceptance and independent breach predicates', () => {
     const model = createRehearsablePaymentModel();
-    const pair = createDomainGraph(model).fulfillmentPairs()[0]!;
-    const result = pair.confirmations[0]!;
+    const definition = createDomainGraph(model).fulfillmentDefinitions()[0]!;
+    const result = definition.confirmations[0]!;
     const quantity = {
       name: 'qty',
       label: '数量',
@@ -300,14 +300,17 @@ describe('business questions', () => {
       keyData: true,
       required: true,
     };
-    pair.request.attributes!.push(quantity);
+    definition.request.attributes!.push(quantity);
     result.attributes!.push(quantity, {
       ...quantity,
       name: 'accepted',
       label: '验收合格',
       valueType: 'bool',
     });
-    const completion = fixtureRuleOfKind(pair.completionRules[0], 'completion');
+    const completion = fixtureRuleOfKind(
+      definition.completionRules[0],
+      'completion',
+    );
     completion.expression =
       'confirmations.exists(c, c.accepted && c.qty >= request.qty && c.paid_minor_units == request.requested_minor_units)';
     const overdue: RuleAST = {
@@ -315,7 +318,7 @@ describe('business questions', () => {
       kind: 'breach',
       id: 'rule.overdue',
       label: '逾期未付',
-      trigger: { event: 'on_deadline', subjectRef: pair.request.id },
+      trigger: { event: 'on_deadline', subjectRef: definition.request.id },
       expression: 'size(confirmations) == 0',
     };
     const rejected: RuleAST = {
@@ -330,7 +333,7 @@ describe('business questions', () => {
       ({ key }) => key === 'evidence.bank-slip',
     )!;
     model.relationships.push(
-      relationship('relation.timeout', slip.id, pair.request.id, {
+      relationship('relation.timeout', slip.id, definition.request.id, {
         flowKind: 'automatic_expiry',
         terminalRemedyKind: 'auto_expire',
         breachRuleRef: overdue.id,
@@ -347,7 +350,7 @@ describe('business questions', () => {
     expect(questions).toHaveLength(3);
     expect(new Set(questions.map(({ id }) => id)).size).toBe(3);
     model.relationships.push(
-      relationship('relation.rejection', slip.id, pair.request.id, {
+      relationship('relation.rejection', slip.id, definition.request.id, {
         flowKind: 'escalation',
         terminalRemedyKind: 'arbitration',
         breachRuleRef: rejected.id,

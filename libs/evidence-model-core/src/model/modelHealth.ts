@@ -319,12 +319,12 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
     ),
   );
   const linkedConfirmations = new Set<string>();
-  const pairs = graph.fulfillmentPairs();
+  const definitions = graph.fulfillmentDefinitions();
   const requestsByContext = Map.groupBy(
-    pairs,
+    definitions,
     ({ request }) => request.contextRef,
   );
-  for (const pair of pairs) {
+  for (const definition of definitions) {
     const {
       request,
       confirmations,
@@ -332,11 +332,11 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
       proofs,
       contract,
       obligorRoleRef,
-    } = pair;
+    } = definition;
     const trace = { inquiry: { nodeId: request.id, kind: 'trace' } } as const;
     for (const { code, ref, missing, exception, question } of requestExceptions(
       graph,
-      pair,
+      definition,
     ))
       check(code, request, missing, {
         ref,

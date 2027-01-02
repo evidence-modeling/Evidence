@@ -9,7 +9,7 @@ import { upsertRelationships } from './batchRelationships.js';
 import { recordBreachOutcomeMutator } from './evidenceGrowth.js';
 
 describe('graph queries after editing', () => {
-  it('keeps channel responses, subject matters and fulfillment pairs distinct', () => {
+  it('keeps channel responses, subject matters and fulfillment definitions distinct', () => {
     const model = createProcurementModel();
     const channel = '0634821f-8e32-4648-86dc-840af0367244';
     const channelRole = 'ad64ea94-daa1-4ff2-bd6e-9421b150f247';
@@ -141,7 +141,7 @@ describe('graph queries after editing', () => {
       ],
     ]);
     expect(
-      subject.fulfillmentPair('a5c727c8-3bcf-540a-ae11-385f72d6d3d6'),
+      subject.fulfillmentDefinition('a5c727c8-3bcf-540a-ae11-385f72d6d3d6'),
     ).toBeUndefined();
     expect(
       subject

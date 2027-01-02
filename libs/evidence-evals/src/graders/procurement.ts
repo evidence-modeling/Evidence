@@ -107,7 +107,7 @@ export function batchDeliveryFindings(
           if (
             !request.basedOn.includes(order.ref) ||
             !graph
-              .fulfillmentPairs()
+              .fulfillmentDefinitions()
               .some(
                 (p) =>
                   p.contract?.id === contract.id &&

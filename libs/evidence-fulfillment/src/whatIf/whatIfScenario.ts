@@ -199,7 +199,7 @@ export function createWhatIfScenario(
     throw new Error(
       'Instance What-If requires business clocks for its causal steps.',
     );
-  const pair = graph.fulfillmentPair(current.entityId);
+  const definition = graph.fulfillmentDefinition(current.entityId);
   const received = new Set(
     [...upstream, ...upstreamFixtures].map(({ entityId }) => entityId),
   );
@@ -211,9 +211,9 @@ export function createWhatIfScenario(
     ),
   );
   const proofs = new Map(
-    (pair?.proofs ?? []).map((proof) => [proof.id, proof]),
+    (definition?.proofs ?? []).map((proof) => [proof.id, proof]),
   );
-  for (const confirmation of pair?.confirmations ?? []) {
+  for (const confirmation of definition?.confirmations ?? []) {
     for (const edge of graph.outgoing(confirmation.id)) {
       const role = graph.getEntity(edge.targetRef);
       if (
@@ -228,13 +228,13 @@ export function createWhatIfScenario(
           provider.kind === 'plays_role' &&
           isFulfillmentConfirmation(proof) &&
           (boundRefs.has(proof.id) || boundRefs.has(role.id)) &&
-          !pair?.confirmations.some(({ id }) => id === proof.id)
+          !definition?.confirmations.some(({ id }) => id === proof.id)
         )
           proofs.set(proof.id, proof);
       }
     }
   }
-  const confirmations = (pair?.confirmations ?? []).filter(
+  const confirmations = (definition?.confirmations ?? []).filter(
     ({ id }) => !received.has(id),
   );
   const expectedConfirmationIds = new Set(confirmations.map(({ id }) => id));
@@ -248,7 +248,8 @@ export function createWhatIfScenario(
       .filter(({ id }) => !received.has(id))
       .map(({ id, label }) => ({ id, label, kind: 'proof' as const })),
   ];
-  const deadlineField = pair && timeAttributeOf(pair.request, 'deadline');
+  const deadlineField =
+    definition && timeAttributeOf(definition.request, 'deadline');
   const inputsOf = (entityId: string) =>
     graph
       .attributesOf(entityId)
@@ -559,7 +560,7 @@ export function createWhatIfScenario(
       }[],
     ): WhatIfCompletionGap | undefined => {
       if (
-        !pair ||
+        !definition ||
         runtime.get(instanceId)?.requestState !== 'open' ||
         outcomes.some(({ kind, result }) => kind === 'breach' && result)
       )
@@ -571,7 +572,7 @@ export function createWhatIfScenario(
       const deadline = requestDeadline();
       if (!deadline?.overdue) return;
       return {
-        requestId: pair.request.id,
+        requestId: definition.request.id,
         ruleId: completion.ruleId,
         deadline: deadline.value,
       };
@@ -589,7 +590,7 @@ export function createWhatIfScenario(
     };
   };
   return {
-    pair,
+    definition,
     fieldTrial,
     recordedTrials,
     upstream: structuredClone([...upstream]),

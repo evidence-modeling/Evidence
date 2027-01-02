@@ -713,7 +713,7 @@ export function resolveReviewContext(
           ...(health.exception && {
             exception: health.exception,
             contract: short(
-              graph.fulfillmentPair(health.targetNodeId)?.contract?.label,
+              graph.fulfillmentDefinition(health.targetNodeId)?.contract?.label,
             ),
             rules: ruleLabels(
               health.exception.ruleId ? [health.exception.ruleId] : [],

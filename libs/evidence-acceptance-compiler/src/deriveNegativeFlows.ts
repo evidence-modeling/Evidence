@@ -463,7 +463,7 @@ export function deriveNegativeFlows(
         if (
           request.requestState !== 'open' ||
           !graph
-            .fulfillmentPair(request.entityRef)
+            .fulfillmentDefinition(request.entityRef)
             ?.confirmations.some(({ id }) => id === route.entityRef)
         )
           continue;

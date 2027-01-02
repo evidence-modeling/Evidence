@@ -268,7 +268,7 @@ export function writeFulfillmentPair(
   requirePartyRole(draft, confirmation.responsibleRoleRef);
   if (completionRule) {
     const connected = createDomainGraph(draft)
-      .fulfillmentPair(request.id)
+      .fulfillmentDefinition(request.id)
       ?.confirmations.some(({ id }) => id === confirmation.id);
     const reference = connected
       ? null

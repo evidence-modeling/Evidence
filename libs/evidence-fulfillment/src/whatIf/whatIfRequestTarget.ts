@@ -57,9 +57,9 @@ export function resolveWhatIfRequestTarget(
     const isAncestor = (candidate: FlowStepTrace) =>
       ancestors.has(candidate.ref);
     const ownsEvidence = (candidate: FlowStepTrace) => {
-      const pair = graph.fulfillmentPair(candidate.entityId);
-      if (!pair) return false;
-      return [...pair.confirmations, ...pair.proofs].some(
+      const definition = graph.fulfillmentDefinition(candidate.entityId);
+      if (!definition) return false;
+      return [...definition.confirmations, ...definition.proofs].some(
         ({ id }) => id === step.entityId,
       );
     };

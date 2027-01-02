@@ -11,21 +11,23 @@ it('computes a structural missing-confirmation hypothesis without asserting a cl
   const model = createProcurementModel();
   model.stories = [];
   const graph = createDomainGraph(model);
-  const pair = graph.fulfillmentPairs()[0]!;
+  const definition = graph.fulfillmentDefinitions()[0]!;
   const flow = projectModelStories(model).flows.find((flow) =>
-    flow.steps.some(({ entityId }) => entityId === pair.request.id),
+    flow.steps.some(({ entityId }) => entityId === definition.request.id),
   )!;
-  const step = flow.steps.find(({ entityId }) => entityId === pair.request.id)!;
+  const step = flow.steps.find(
+    ({ entityId }) => entityId === definition.request.id,
+  )!;
   const trigger = buildDeterministicWhatIfTriggers(graph, flow, step)[0]!;
   expect(trigger.mode).toBe('structural');
   const expected = evaluateStructuralWhatIf(
     graph,
-    pair.request.id,
+    definition.request.id,
     'missing_confirmation',
   );
   expect(evaluateWhatIfTrigger(graph, flow, step, trigger)).toEqual(expected);
   expect(expected.blockedEntityIds).toEqual(
-    expect.arrayContaining(pair.confirmations.map(({ id }) => id)),
+    expect.arrayContaining(definition.confirmations.map(({ id }) => id)),
   );
   expect(expected.ruleOutcomes).toEqual([]);
   expect(expected.structuralBreach).toBeUndefined();

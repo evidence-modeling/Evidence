@@ -236,7 +236,7 @@ function replayCase(
       step.entityKind !== 'fulfillment_request'
     )
       return failed('来源步骤对应的履约申请已变更。');
-    if (!graph.fulfillmentPair(step.entityId))
+    if (!graph.fulfillmentDefinition(step.entityId))
       return failed('当前模型缺少该请求的履约关系。');
     const evaluation = evaluateWhatIfTrigger(
       graph,

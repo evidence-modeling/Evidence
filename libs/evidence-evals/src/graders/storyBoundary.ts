@@ -458,7 +458,7 @@ export function storyBoundaryFindings(
     case 'grantAccess': {
       const [contract, bill, payment, receipt, request, grant, confirmation] =
         actions;
-      const pairs = graph.fulfillmentPairs();
+      const definitions = graph.fulfillmentDefinitions();
       const checkPair = (start: Action, end: Action) => {
         const issue = start.step;
         const result = end.step;
@@ -468,11 +468,13 @@ export function storyBoundaryFindings(
           result.operation !== 'issue' ||
           agreement.operation !== 'issue' ||
           !consumes(end, start) ||
-          !pairs.some(
-            (pair) =>
-              pair.contract?.id === agreement.evidenceRef &&
-              pair.request.id === issue.evidenceRef &&
-              pair.confirmations.some(({ id }) => id === result.evidenceRef),
+          !definitions.some(
+            (definition) =>
+              definition.contract?.id === agreement.evidenceRef &&
+              definition.request.id === issue.evidenceRef &&
+              definition.confirmations.some(
+                ({ id }) => id === result.evidenceRef,
+              ),
           )
         )
           report(

@@ -253,7 +253,7 @@ describe('evidence growth', () => {
     const graph = createDomainGraph(after);
     expect(
       graph
-        .fulfillmentPair(ref(after, split.request.key))
+        .fulfillmentDefinition(ref(after, split.request.key))
         ?.confirmations.map(({ id }) => id),
     ).toEqual([ref(model, payment.key)]);
     expect(

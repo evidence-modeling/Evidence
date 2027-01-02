@@ -1,4 +1,4 @@
-import type { DomainGraph, FulfillmentPair } from '@evidence/model-core';
+import type { DomainGraph, FulfillmentDefinition } from '@evidence/model-core';
 import { isEvidenceEntity, type RelationshipAST } from '@evidence/schema';
 
 export function isFulfillmentResultReference(
@@ -42,11 +42,12 @@ export function isConfirmationRoleReference(
 
 export function localFulfillmentResultIds(
   graph: DomainGraph,
-  pair: FulfillmentPair,
+  definition: FulfillmentDefinition,
 ) {
-  const members = new Set([pair.request.id]);
-  for (const result of [...pair.confirmations, ...pair.proofs])
-    if (result.contextRef === pair.request.contextRef) members.add(result.id);
+  const members = new Set([definition.request.id]);
+  for (const result of [...definition.confirmations, ...definition.proofs])
+    if (result.contextRef === definition.request.contextRef)
+      members.add(result.id);
 
   for (const id of members)
     for (const edge of graph.incoming(id))
@@ -55,6 +56,6 @@ export function localFulfillmentResultIds(
         isFulfillmentResultReference(graph, edge)
       )
         members.add(edge.sourceRef);
-  members.delete(pair.request.id);
+  members.delete(definition.request.id);
   return members;
 }

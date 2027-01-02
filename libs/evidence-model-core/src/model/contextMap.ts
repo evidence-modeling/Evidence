@@ -189,10 +189,12 @@ export function deriveContextMapGraph(graph: DomainGraph) {
         requests: requests.length,
         confirmations: members.filter(isFulfillmentConfirmation).length,
         pairs: requests.filter(({ id }) => {
-          const pair = graph.fulfillmentPair(id);
+          const definition = graph.fulfillmentDefinition(id);
           return (
-            pair &&
-            pair.confirmations.length + pair.confirmationRoles.length > 0
+            definition &&
+            definition.confirmations.length +
+              definition.confirmationRoles.length >
+              0
           );
         }).length,
         remedies: requests.reduce(

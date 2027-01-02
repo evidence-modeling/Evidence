@@ -78,10 +78,10 @@ export const analyzeEntityFocusFacts = (
               : [],
           )
       : [];
-  const pairs =
+  const definitions =
     stage === 'fulfillment'
       ? graph
-          .fulfillmentPairs()
+          .fulfillmentDefinitions()
           .filter(
             ({ request, confirmations, proofs }) =>
               request.id === entity.id ||
@@ -89,7 +89,7 @@ export const analyzeEntityFocusFacts = (
               proofs.some(({ id }) => id === entity.id),
           )
       : [];
-  const fulfillments = pairs.map(({ request, confirmations }) => ({
+  const fulfillments = definitions.map(({ request, confirmations }) => ({
     request: fulfillmentMoment(request),
     deadline: timeAttributeOf(request, 'deadline'),
     confirmations: confirmations.map(fulfillmentMoment),

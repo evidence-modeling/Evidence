@@ -8,7 +8,7 @@ import {
 
 import {
   type DomainGraph,
-  type FulfillmentPair,
+  type FulfillmentDefinition,
   responsibleRoleOptions,
   formatBusinessQuantity,
   type FlowStepTrace,
@@ -76,12 +76,12 @@ function businessValue(
 
 export function whatIfContractContext(
   graph: DomainGraph,
-  pair: FulfillmentPair,
+  definition: FulfillmentDefinition,
   current: FlowStepTrace,
   upstream: readonly FlowStepTrace[],
   rules: readonly RuleAST[],
 ): WhatIfContractContext {
-  const { contract, request, obligorRoleRef } = pair;
+  const { contract, request, obligorRoleRef } = definition;
   const context =
     request.contextRef === undefined
       ? undefined

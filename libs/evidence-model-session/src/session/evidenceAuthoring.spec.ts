@@ -116,7 +116,7 @@ describe('evidence-first authoring', () => {
     expect(
       session
         .getGraph()
-        .fulfillmentPair(paymentRequest.id)
+        .fulfillmentDefinition(paymentRequest.id)
         ?.confirmations.map(({ id }) => id),
     ).toContain(receipt.id);
     expect(

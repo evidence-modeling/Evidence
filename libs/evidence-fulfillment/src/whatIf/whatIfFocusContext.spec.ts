@@ -110,7 +110,8 @@ describe('What-If focus context', () => {
         },
       );
       const graph = createDomainGraph(document);
-      const receipt = graph.fulfillmentPair(focus.entityId)!.confirmations[0]!;
+      const receipt = graph.fulfillmentDefinition(focus.entityId)!
+        .confirmations[0]!;
       receipt.label = '买方财务与供应商共同签章的货款支付最终确认凭证';
       const flow = resolveStoryTraces(document)[0]!;
       const step = flow.steps.find(({ stepId }) => stepId === focus.stepId)!;
@@ -324,8 +325,8 @@ describe('What-If focus context', () => {
     'rebuilds the %s trial and its blocked scenes',
     (triggerKind) => {
       const graph = createDomainGraph(fixture());
-      const pair = graph.fulfillmentPair(focus.entityId)!;
-      const receipt = pair.confirmations[0]!;
+      const definition = graph.fulfillmentDefinition(focus.entityId)!;
+      const receipt = definition.confirmations[0]!;
       receipt.attributes!.push({
         name: 'accepted',
         label: '核验结果',

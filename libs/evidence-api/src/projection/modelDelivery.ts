@@ -125,13 +125,18 @@ const limitationsOf = (
 ): string[] => {
   const limitations: string[] = [];
   const withoutConfirmation = graph
-    .fulfillmentPairs()
+    .fulfillmentDefinitions()
     .filter(
-      (pair) => pair.confirmations.length + pair.confirmationRoles.length === 0,
+      (definition) =>
+        definition.confirmations.length +
+          definition.confirmationRoles.length ===
+        0,
     );
 
-  for (const pair of withoutConfirmation) {
-    limitations.push(`${pair.request.key} 没有履约确认，未生成确认回调接口。`);
+  for (const definition of withoutConfirmation) {
+    limitations.push(
+      `${definition.request.key} 没有履约确认，未生成确认回调接口。`,
+    );
   }
 
   const derived = new Set(

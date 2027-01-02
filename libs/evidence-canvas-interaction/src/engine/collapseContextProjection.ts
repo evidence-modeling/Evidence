@@ -89,10 +89,10 @@ function summaryRows(graph: DomainGraph, context: ContextEntityAST) {
     requests.map(({ label }) => label),
   );
   const pending = requests.flatMap(({ id, label }) => {
-    const pair = graph.fulfillmentPair(id);
+    const definition = graph.fulfillmentDefinition(id);
     const hasConfirmation =
-      pair?.confirmations.length ||
-      pair?.confirmationRoles.some(
+      definition?.confirmations.length ||
+      definition?.confirmationRoles.some(
         (role) => graph.confirmationProvidersOf(role.id).length > 0,
       );
     return hasConfirmation ? [] : [label];

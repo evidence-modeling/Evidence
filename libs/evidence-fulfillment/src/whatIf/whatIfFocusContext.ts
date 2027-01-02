@@ -53,8 +53,8 @@ export function buildWhatIfFocusContext(
   const current = match;
   if (!flow || !current || current.entityKind !== 'fulfillment_request')
     throw new Error('业务流或履约请求已变化，请重新选择推演步骤。');
-  const pair = graph.fulfillmentPair(current.entityId);
-  if (!pair) throw new Error('当前履约请求已不存在。');
+  const definition = graph.fulfillmentDefinition(current.entityId);
+  if (!definition) throw new Error('当前履约请求已不存在。');
 
   const rules = whatIfRulesForStep(graph, current.entityId);
   if (
@@ -104,9 +104,9 @@ export function buildWhatIfFocusContext(
     : [];
   return {
     request: {
-      id: pair.request.id,
-      label: pair.request.label,
-      fulfillmentAction: pair.request.fulfillmentAction,
+      id: definition.request.id,
+      label: definition.request.label,
+      fulfillmentAction: definition.request.fulfillmentAction,
     },
     flow: { id: flow.flowId, title: flow.flowTitle, step: current.sequence },
     forkSource: {
@@ -134,7 +134,7 @@ export function buildWhatIfFocusContext(
     rules,
     contractContext: whatIfContractContext(
       graph,
-      pair,
+      definition,
       current,
       scenario?.upstream ?? [],
       rules,

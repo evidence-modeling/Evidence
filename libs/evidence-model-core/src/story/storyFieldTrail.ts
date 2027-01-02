@@ -250,12 +250,13 @@ export function createStoryFieldTrails(
         if (rule.kind !== 'completion' || rule.trigger.event !== 'on_emit')
           continue;
         const requestRef = rule.trigger.requestRef;
-        const pair = requestRef && graph.fulfillmentPair(requestRef);
+        const definition =
+          requestRef && graph.fulfillmentDefinition(requestRef);
         if (
-          !pair ||
+          !definition ||
           !(
-            pair.confirmations.some(({ id }) => id === step.entityId) ||
-            pair.confirmationRoles.some(({ id }) =>
+            definition.confirmations.some(({ id }) => id === step.entityId) ||
+            definition.confirmationRoles.some(({ id }) =>
               playedRoles.some((role) => role.id === id),
             )
           )
@@ -264,12 +265,12 @@ export function createStoryFieldTrails(
         for (const { confirmationField, requestField } of completionEqualities(
           graph,
           rule,
-          pair.request.id,
+          definition.request.id,
         )) {
           const existing = checks.get(confirmationField);
           if (existing === undefined) {
             checks.set(confirmationField, {
-              requestRef: pair.request.id,
+              requestRef: definition.request.id,
               requestField,
               rule,
             });

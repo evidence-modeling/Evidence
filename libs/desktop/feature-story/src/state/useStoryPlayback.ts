@@ -368,11 +368,11 @@ export const useStoryPlayback = ({
     const linked = prior.filter(({ sequence }) => related.has(sequence));
     if (linked.length) return { linked, alternatives: [] };
     const paired = prior.filter(({ entityId }) => {
-      const pair = graph.fulfillmentPair(entityId);
+      const definition = graph.fulfillmentDefinition(entityId);
       return [
-        ...(pair?.confirmations ?? []),
-        ...(pair?.proofs ?? []),
-        ...(pair?.confirmationRoles ?? []),
+        ...(definition?.confirmations ?? []),
+        ...(definition?.proofs ?? []),
+        ...(definition?.confirmationRoles ?? []),
       ].some(({ id }) => id === step.entityId);
     });
     const ancestors = new Set(step.basedOn);

@@ -5,17 +5,17 @@ import { isEvidenceEntity } from '@evidence/schema';
 import { createDomainGraph } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import { createDesktopFixture } from '@evidence/desktop-testing';
-import { FulfillmentPairSection } from './FulfillmentPairSection';
+import { FulfillmentDefinitionSection } from './FulfillmentDefinitionSection';
 
 const setup = (document: DomainModelDocument) => {
   const graph = createDomainGraph(document);
   const entity = graph.getEntity('9f790b4d-f91f-59f1-afa0-5408679f49dd');
   if (!isEvidenceEntity(entity)) throw new Error('Missing request fixture');
-  render(<FulfillmentPairSection entity={entity} graph={graph} />);
+  render(<FulfillmentDefinitionSection entity={entity} graph={graph} />);
   return within(screen.getByRole('region', { name: '履约结构' }));
 };
 
-describe('FulfillmentPairSection', () => {
+describe('FulfillmentDefinitionSection', () => {
   it('lists an evidence socket when it is the only declared result', () => {
     const document = createDesktopFixture();
     document.relationships = document.relationships.filter(

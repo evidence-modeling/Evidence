@@ -117,7 +117,7 @@ export { analyzeEntityFocusFacts } from './derive/entityFocusFacts.js';
 export {
   createDomainGraph,
   type DomainGraph,
-  type FulfillmentPair,
+  type FulfillmentDefinition,
 } from './model/graph.js';
 export {
   HEALTH_DIMENSIONS,

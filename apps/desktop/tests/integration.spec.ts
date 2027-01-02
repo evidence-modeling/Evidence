@@ -58,14 +58,14 @@ describe('product-procurement end to end', () => {
     ).length;
 
     expect(layout.contextGroups).toHaveLength(contextCount);
-    const pairs = graph.fulfillmentPairs();
+    const definitions = graph.fulfillmentDefinitions();
     expect(
       layout.nodes
         .filter((n) => n.entity.kind === 'fulfillment_request')
         .map((n) => n.nodeId)
         .sort(),
-    ).toEqual(pairs.map((p) => p.request.id).sort());
-    for (const { request, confirmations } of pairs) {
+    ).toEqual(definitions.map((p) => p.request.id).sort());
+    for (const { request, confirmations } of definitions) {
       const row = layout.nodeById.get(request.id)!.worldBox;
       for (const confirmation of confirmations) {
         const box = layout.nodeById.get(confirmation.id)!.worldBox;
@@ -77,8 +77,9 @@ describe('product-procurement end to end', () => {
       parsed.document.entities.length - contextCount,
     );
     expect(layout.fulfillmentPairs.length).toBe(
-      pairs.reduce(
-        (count, pair) => count + pair.confirmations.length + pair.proofs.length,
+      definitions.reduce(
+        (count, definition) =>
+          count + definition.confirmations.length + definition.proofs.length,
         0,
       ),
     );

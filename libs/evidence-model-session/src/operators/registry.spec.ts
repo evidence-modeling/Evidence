@@ -627,8 +627,10 @@ it('records compensation with a confirmation and can attach additional proof', (
   });
   expect(closed.transaction?.createdEntities).toEqual([]);
   expect(closed.document.relationships).toContainEqual(edge);
-  const pair = createDomainGraph(closed.document).fulfillmentPair(requestId);
-  expect(pair?.confirmations).toEqual(
+  const definition = createDomainGraph(closed.document).fulfillmentDefinition(
+    requestId,
+  );
+  expect(definition?.confirmations).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         id: receiptId,

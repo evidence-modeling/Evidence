@@ -10,7 +10,7 @@ export function whatIfRulesForStep(
   requestId: string,
   candidates: readonly RuleAST[] = graph.rules(),
 ): readonly DecisionRule[] {
-  if (!graph.fulfillmentPair(requestId)) return [];
+  if (!graph.fulfillmentDefinition(requestId)) return [];
   return candidates
     .filter(
       (rule): rule is DecisionRule => decisionRequestRef(rule) === requestId,

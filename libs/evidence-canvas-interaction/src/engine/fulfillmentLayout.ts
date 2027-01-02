@@ -68,10 +68,10 @@ function placeFulfillmentRows(
   const rows = new Map<string, LayoutTreeNode[]>();
   const owners = new Map<string, LayoutTreeNode[]>();
   for (const request of remaining.values()) {
-    const pair = graph.fulfillmentPair(request.id);
-    if (!pair) continue;
+    const definition = graph.fulfillmentDefinition(request.id);
+    if (!definition) continue;
     rows.set(request.id, [request]);
-    for (const id of localFulfillmentResultIds(graph, pair)) {
+    for (const id of localFulfillmentResultIds(graph, definition)) {
       const requests = owners.get(id);
       if (requests) requests.push(request);
       else owners.set(id, [request]);

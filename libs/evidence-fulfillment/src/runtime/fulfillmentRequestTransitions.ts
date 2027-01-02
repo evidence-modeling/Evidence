@@ -25,15 +25,17 @@ const decisionKey = (instanceId: string, ruleRef: string) =>
   JSON.stringify([instanceId, ruleRef]);
 
 function absentEvidenceFor(graph: DomainGraph, requestRef: string) {
-  const pair = graph.fulfillmentPair(requestRef);
-  if (!pair) return new Set<string>();
+  const definition = graph.fulfillmentDefinition(requestRef);
+  if (!definition) return new Set<string>();
   const absent = new Set(
-    [...pair.confirmations, ...pair.proofs, ...pair.confirmationRoles].map(
-      (e) => e.id,
-    ),
+    [
+      ...definition.confirmations,
+      ...definition.proofs,
+      ...definition.confirmationRoles,
+    ].map((e) => e.id),
   );
-  const sockets = new Set(pair.confirmationRoles.map((e) => e.id));
-  for (const confirmation of pair.confirmations)
+  const sockets = new Set(definition.confirmationRoles.map((e) => e.id));
+  for (const confirmation of definition.confirmations)
     for (const edge of graph.outgoing(confirmation.id)) {
       const target = graph.getEntity(edge.targetRef);
       if (
@@ -101,7 +103,9 @@ export function createFulfillmentRequestTransitions(
         ? undefined
         : `Breach rule '${branch.breachRuleRef}' did not cause this request to breach; matched: ${matches.join(', ') || 'none'}.`;
     const outcomes = graph.breachOutcomesOf(branch.breachedRequestRef);
-    const rules = graph.fulfillmentPair(branch.breachedRequestRef)?.breachRules;
+    const rules = graph.fulfillmentDefinition(
+      branch.breachedRequestRef,
+    )?.breachRules;
     if (outcomes.length > 1 && (rules?.length ?? 0) > 1)
       return `Ambiguous remedy '${branch.relationshipRef}': specify breachRuleRef for this outcome. Matching rules: ${matches.join(', ') || 'none'}.`;
     return undefined;

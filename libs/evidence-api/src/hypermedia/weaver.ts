@@ -340,7 +340,7 @@ export const weaveHypermedia = (
     request,
     confirmations,
     confirmationRoles,
-  } of graph.fulfillmentPairs()) {
+  } of graph.fulfillmentDefinitions()) {
     const source = detailOf(request.id);
     if (!source) continue;
     const cardinality =

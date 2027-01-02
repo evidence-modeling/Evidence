@@ -268,13 +268,13 @@ describe('rules', () => {
   });
 });
 
-describe('fulfillment pairs', () => {
+describe('fulfillment definitions', () => {
   it('offers only roles distinct from the responsible party at the paired endpoint', () => {
     const subject = graph();
     const {
       request,
       confirmations: [receipt],
-    } = subject.fulfillmentPairs()[0]!;
+    } = subject.fulfillmentDefinitions()[0]!;
     for (const evidence of [request, receipt!]) {
       expect(
         responsibleRoleOptions(subject, evidence).map((role) => role.id),
@@ -284,22 +284,24 @@ describe('fulfillment pairs', () => {
 
   it('derives request, confirmation, proof and rules', () => {
     const subject = graph();
-    const pair = subject.fulfillmentPair(
+    const definition = subject.fulfillmentDefinition(
       '186b3e07-8be8-5cea-ad93-f899c416d066',
     );
 
-    expect(pair?.request.id).toBe('186b3e07-8be8-5cea-ad93-f899c416d066');
-    expect(pair?.contract?.id).toBe('bec92c11-2455-5e8f-a8c0-07e6e3759259');
-    expect(pair?.confirmations.map((item) => item.id)).toEqual([
+    expect(definition?.request.id).toBe('186b3e07-8be8-5cea-ad93-f899c416d066');
+    expect(definition?.contract?.id).toBe(
+      'bec92c11-2455-5e8f-a8c0-07e6e3759259',
+    );
+    expect(definition?.confirmations.map((item) => item.id)).toEqual([
       '462c8452-5d3d-53b2-a9a6-e4450c3c83f1',
     ]);
-    expect(pair?.proofs.map((item) => item.id)).toEqual([
+    expect(definition?.proofs.map((item) => item.id)).toEqual([
       'bf5e7bcd-5fd6-53e1-af74-aacade851f6a',
     ]);
-    expect(pair?.completionRules.map((rule) => rule.id)).toEqual([
+    expect(definition?.completionRules.map((rule) => rule.id)).toEqual([
       'rule.payment-completed',
     ]);
-    expect(pair?.breachRules).toEqual([]);
+    expect(definition?.breachRules).toEqual([]);
   });
 
   it('degrades to empty results for a request without results', () => {
@@ -311,31 +313,37 @@ describe('fulfillment pairs', () => {
     );
     model.rules = model.rules.filter((rule) => rule.kind !== 'completion');
 
-    const pair = createDomainGraph(model).fulfillmentPair(
+    const definition = createDomainGraph(model).fulfillmentDefinition(
       '186b3e07-8be8-5cea-ad93-f899c416d066',
     );
 
-    expect(pair?.confirmations).toEqual([]);
-    expect(pair?.proofs).toEqual([]);
-    expect(pair?.completionRules).toEqual([]);
-    expect(pair?.contract?.id).toBe('bec92c11-2455-5e8f-a8c0-07e6e3759259');
+    expect(definition?.confirmations).toEqual([]);
+    expect(definition?.proofs).toEqual([]);
+    expect(definition?.completionRules).toEqual([]);
+    expect(definition?.contract?.id).toBe(
+      'bec92c11-2455-5e8f-a8c0-07e6e3759259',
+    );
   });
 
-  it('only models requests as pairs', () => {
+  it('only derives fulfillment definitions for requests', () => {
     const subject = graph();
 
     expect(
-      subject.fulfillmentPair('462c8452-5d3d-53b2-a9a6-e4450c3c83f1'),
+      subject.fulfillmentDefinition('462c8452-5d3d-53b2-a9a6-e4450c3c83f1'),
     ).toBeUndefined();
-    expect(subject.fulfillmentPairs().map((pair) => pair.request.id)).toEqual([
-      '186b3e07-8be8-5cea-ad93-f899c416d066',
-    ]);
+    expect(
+      subject
+        .fulfillmentDefinitions()
+        .map((definition) => definition.request.id),
+    ).toEqual(['186b3e07-8be8-5cea-ad93-f899c416d066']);
   });
 
   it('returns the same memoized list', () => {
     const subject = graph();
 
-    expect(subject.fulfillmentPairs()).toBe(subject.fulfillmentPairs());
+    expect(subject.fulfillmentDefinitions()).toBe(
+      subject.fulfillmentDefinitions(),
+    );
   });
 });
 
@@ -385,12 +393,12 @@ describe('confirmation topology', () => {
       if (reverseEntities) model.entities.reverse();
       if (reverseEdges) model.relationships.reverse();
       const graph = createDomainGraph(model);
-      const pair = graph.fulfillmentPair(payment.id)!;
-      expect(pair.confirmations.map(({ id }) => id)).toEqual([
+      const definition = graph.fulfillmentDefinition(payment.id)!;
+      expect(definition.confirmations.map(({ id }) => id)).toEqual([
         receipt.id,
         shared.id,
       ]);
-      expect(pair.proofs.map(({ id }) => id)).toEqual([
+      expect(definition.proofs.map(({ id }) => id)).toEqual([
         'bf5e7bcd-5fd6-53e1-af74-aacade851f6a',
       ]);
       const classified = (id: string) =>
@@ -508,7 +516,7 @@ describe('confirmation topology', () => {
       'ef5537a1-4e07-580c-a85f-d2e4a1889fc8',
     ]);
     expect(
-      subject.fulfillmentPair('186b3e07-8be8-5cea-ad93-f899c416d066')
+      subject.fulfillmentDefinition('186b3e07-8be8-5cea-ad93-f899c416d066')
         ?.confirmations,
     ).toHaveLength(1);
   });
