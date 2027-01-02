@@ -13,11 +13,7 @@ import {
   type OperationCall,
   type StoryTimelineEntry,
 } from './operationCalls.js';
-import {
-  executionRow,
-  type StoryExecutionRow,
-  type Operation,
-} from './executionRow.js';
+import { executionRow, type StoryExecutionRow } from './executionRow.js';
 import {
   materializeStoryProgram,
   StoryProgramError,
@@ -78,7 +74,7 @@ export function storyPlanTarget(
       stepId !== row.alias &&
       !(
         (plan.source.composition || plan.source.prerequisites?.length) &&
-        'entityRef' in row.step &&
+        row.step.objectKind === 'resource' &&
         stepId === row.storyId + '#' + row.stepId
       )
     )
@@ -227,7 +223,7 @@ function planner(
       for (const call of calls) {
         if (!call.leaf.rootEntityRef) continue;
         for (const op of call.leaf.scenes[0].steps) {
-          const step = resolveStep(index.nodes, op) as Operation;
+          const step = resolveStep(index.nodes, op);
           const ref = call.source.id + '#' + step.id;
           result.push(
             executionRow(source.id, call, step, call.bindings, undefined, {

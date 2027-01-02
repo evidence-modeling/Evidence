@@ -435,7 +435,7 @@ function walkSteps(
     }
 
     const rejected = expectedStoryRejectionStatus(step) !== undefined;
-    const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+    const type = step.objectRef;
     if (
       step.operation === 'create' ||
       (step.operation === 'read' && !step.targetRef && step.readKind)

@@ -83,15 +83,6 @@ function bindReferences(
   return copy;
 }
 
-function operationFields(step: StoryExecutionRow['step']) {
-  if ('entityRef' in step) {
-    const { entityRef: _, ...fields } = step;
-    return fields;
-  }
-  const { evidenceRef: _, ...fields } = step;
-  return fields;
-}
-
 export function branchPrefix(
   rows: readonly StoryExecutionRow[],
   finalBasis?: string[],
@@ -109,12 +100,12 @@ export function branchPrefix(
       i === rows.length - 1 && isEvidenceCreation(row.step)
         ? finalBasis
         : undefined;
+    const { objectKind: _, operation, ...fields } = row.step;
     const step = {
-      ...operationFields(row.step),
+      ...fields,
       kind: 'operation',
       id,
-      objectRef: row.entityRef,
-      operation: storyOperation(row.step.operation),
+      operation: storyOperation(operation),
     } as OperationStep;
     steps.push(bindReferences(step, row, resolve, basis));
     refs.set(row.ref, `${id}#${id}`);

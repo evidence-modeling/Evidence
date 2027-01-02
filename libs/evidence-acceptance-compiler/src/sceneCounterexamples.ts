@@ -156,7 +156,9 @@ export function sceneCounterexamples(
   };
   return {
     results,
-    beforeDomainWrite: rules.some(({ target }) => 'entityRef' in target.step)
+    beforeDomainWrite: rules.some(
+      ({ target }) => target.step.objectKind === 'resource',
+    )
       ? beforeDomainWrite
       : undefined,
     checkpoint(

@@ -315,7 +315,7 @@ export function stagedIssues(
       !row ||
       row.targetRef !== targetRef ||
       !step ||
-      !('evidenceRef' in step) ||
+      step.objectKind !== 'evidence' ||
       step.operation !== 'read' ||
       (step.readKind ?? 'canonical_detail') !== 'canonical_detail' ||
       !isDeepStrictEqual(before, {

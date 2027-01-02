@@ -2,6 +2,7 @@ import {
   expectedStoryRejectionStatus,
   resolveOperationSemantics,
   tryResolveOperationSemantics,
+  type ResolvedOperationStep,
 } from './operationSemantics.js';
 import {
   type ContextEntityAST,
@@ -150,20 +151,22 @@ export function emitsInstance(step: OperationStep) {
 export function resolveStep(
   nodes: ReadonlyMap<string, EntityAST>,
   step: OperationStep,
-) {
+): ResolvedOperationStep {
   const { kind, objectRef, operation, contextRef, rootEntityRef, ...fields } =
     step;
   const node = nodes.get(objectRef);
   if (!node) throw new Error(`${step.id}: unknown target '${objectRef}'`);
   const method = resolveOperationSemantics(node, operation);
-  const resource = node.category === 'participant';
-  if (!resource && method === 'create') {
+  const objectKind = node.category === 'participant' ? 'resource' : 'evidence';
+  if (objectKind === 'evidence' && method === 'create') {
     delete fields.actorSlot;
     if ('parentRef' in fields) delete fields.parentRef;
   }
+  // Operation semantics checks the target/action pair before flattening the source union.
   return {
     ...fields,
+    objectRef,
+    objectKind,
     operation: method,
-    ...(resource ? { entityRef: objectRef } : { evidenceRef: objectRef }),
-  };
+  } as ResolvedOperationStep;
 }

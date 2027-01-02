@@ -19,13 +19,15 @@ const draft = {
   ...action,
   id: 'draft',
   operation: 'create',
-  entityRef: 'asset',
+  objectKind: 'resource',
+  objectRef: 'asset',
 } as const;
 const inspect = {
   ...action,
   id: 'inspect',
   operation: 'read',
-  entityRef: 'asset',
+  objectKind: 'resource',
+  objectRef: 'asset',
   targetRef: 'draft',
   scope: 'authorized',
 } as const;
@@ -33,14 +35,16 @@ const list = {
   ...action,
   id: 'catalog',
   operation: 'list',
-  entityRef: 'asset',
+  objectKind: 'resource',
+  objectRef: 'asset',
   scope: 'public',
 } as const;
 const remove = {
   ...action,
   id: 'remove',
   operation: 'delete',
-  entityRef: 'asset',
+  objectKind: 'resource',
+  objectRef: 'asset',
   targetRef: 'inspect',
 } as const;
 const createEvidence = (
@@ -50,7 +54,8 @@ const createEvidence = (
   ...action,
   id,
   operation: 'create',
-  evidenceRef: 'certificate',
+  objectKind: 'evidence',
+  objectRef: 'certificate',
   basedOn,
 });
 const inventory = (...steps: ResolvedOperationStep[]): Operations => ({
@@ -172,14 +177,14 @@ describe('resolved operation links', () => {
   it('keeps explicit navigation distinct from reading an existing instance', () => {
     const navigation = {
       ...inspect,
-      entityRef: 'receipt',
+      objectRef: 'receipt',
       readKind: 'canonical_detail',
       halRel: 'receipt',
     } as const;
     const reread = {
       ...inspect,
       id: 'reread',
-      entityRef: 'receipt',
+      objectRef: 'receipt',
       targetRef: navigation.id,
     };
     expect(scope()(inventory(draft, navigation, reread))).toEqual([]);

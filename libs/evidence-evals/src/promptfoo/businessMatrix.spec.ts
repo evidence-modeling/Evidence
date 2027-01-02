@@ -180,7 +180,8 @@ Call(visit,flow,{id:"repair"})`);
           steps: expect.arrayContaining([
             expect.objectContaining({
               operation: 'create',
-              evidenceRef: expect.any(String),
+              objectKind: 'evidence',
+              objectRef: expect.any(String),
               parentInstanceIds: expect.any(Array),
             }),
           ]),

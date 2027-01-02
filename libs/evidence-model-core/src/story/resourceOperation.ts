@@ -2,13 +2,13 @@ import { type ResolvedOperationStep } from './operationSemantics.js';
 import { type ResourceOperation } from './programs/resource.js';
 import { isQuery } from './queryOperation.js';
 
-type AggregateStep = Extract<ResolvedOperationStep, { entityRef: string }>;
+type AggregateStep = Extract<ResolvedOperationStep, { objectKind: 'resource' }>;
 
 export function compileDomainStep(step: AggregateStep): ResourceOperation {
   const query = isQuery(step);
   const {
     operation,
-    entityRef,
+    objectRef,
     actorRef,
     id,
     actorSlot,
@@ -20,7 +20,7 @@ export function compileDomainStep(step: AggregateStep): ResourceOperation {
   } = step;
   return {
     id,
-    entityRef,
+    entityRef: objectRef,
     operation,
     actingRoleRef: actorRef,
     actorSlot,

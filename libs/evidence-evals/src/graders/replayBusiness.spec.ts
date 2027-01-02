@@ -21,7 +21,8 @@ it('grades only the selected occurrence, including an omitted inherited request'
         {
           instanceId: 'remainder/payment#request',
           operation: 'create',
-          evidenceRef: expect.any(String),
+          objectKind: 'evidence',
+          objectRef: expect.any(String),
           template: 'payment',
           parentInstanceIds: ['order-one'],
           result: { id: 'payment-one' },
@@ -109,7 +110,8 @@ it('keeps repeated calls distinct, and a broken later call cannot obscure a sele
           sourceStepId: 'new',
           instanceId: 'root/first#new',
           operation: 'create',
-          entityRef: expect.any(String),
+          objectKind: 'resource',
+          objectRef: expect.any(String),
         },
         {
           template: 'publish',

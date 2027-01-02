@@ -93,7 +93,7 @@ type Query = Omit<
   );
 
 export type ResolvedOperationStep =
-  | ({ entityRef: string } & (
+  | ({ objectRef: string; objectKind: 'resource' } & (
       | (Omit<CreateFields, StoryEvidenceField> & {
           operation: 'create';
         })
@@ -102,7 +102,7 @@ export type ResolvedOperationStep =
       | (StepFields<'update'> & { operation: 'replace' })
       | (StepFields<'delete'> & { operation: 'delete' })
     ))
-  | ({ evidenceRef: string } & (
+  | ({ objectRef: string; objectKind: 'evidence' } & (
       | (Omit<CreateFields, 'actorSlot' | 'parentRef'> & {
           operation: 'create';
         })
@@ -111,8 +111,8 @@ export type ResolvedOperationStep =
 
 export function isEvidenceCreation<T extends ResolvedOperationStep>(
   step: T,
-): step is Extract<T, { operation: 'create'; evidenceRef: string }> {
-  return step.operation === 'create' && 'evidenceRef' in step;
+): step is Extract<T, { operation: 'create'; objectKind: 'evidence' }> {
+  return step.operation === 'create' && step.objectKind === 'evidence';
 }
 
 export function isStoryNavigationRead(step: {

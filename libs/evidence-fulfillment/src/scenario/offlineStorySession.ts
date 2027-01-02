@@ -711,14 +711,14 @@ export function createOfflineStorySession(
   }
 
   function createEvidence(
-    step: Extract<Step, { operation: 'create'; evidenceRef: string }>,
+    step: Extract<Step, { operation: 'create'; objectKind: 'evidence' }>,
     context: StoryOperationContext,
     asOf: string,
     effects: OfflineStepEffects,
     source?: OfflineLineage,
   ) {
     const { uses, basedOn, pathParameters } = context;
-    const type = step.evidenceRef;
+    const type = step.objectRef;
     const entity = graph.getEntity(type);
     if (entity?.category === 'evidence' && entity.delivery) {
       const name = entity.delivery.resultUse;
@@ -885,12 +885,12 @@ export function createOfflineStorySession(
   ): { values: Values; applied: AggregateResult } {
     const { step, parent, target, uses } = context;
     if (
-      !('entityRef' in step) ||
+      step.objectKind !== 'resource' ||
       step.operation === 'read' ||
       step.operation === 'list'
     )
       return fail('unsupported_write', '所选步骤不是资源写入。');
-    const type = step.entityRef;
+    const type = step.objectRef;
     const ref = step.operation === 'create' ? parent : target;
     const address = ref ? addresses.get(get(ref).id) : [];
     if (!address)
@@ -965,7 +965,7 @@ export function createOfflineStorySession(
   function handle(context: StoryOperationContext, effects: OfflineStepEffects) {
     const { scene, step } = context;
     const source = sceneLineage.get(`${scene.id}#${step.id}`);
-    const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+    const type = step.objectRef;
     if (source && !step.asOf && !options.asOf)
       return fail('missing_as_of', `尚未设定步骤 '${step.id}' 的演练时点。`);
     const asOf = step.asOf ?? options.asOf ?? fulfillment.clock();

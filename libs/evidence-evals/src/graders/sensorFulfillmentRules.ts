@@ -293,7 +293,7 @@ export function fulfillmentTopologyIssues(
       for (const plan of selectStoryPlans(document, { rootsOnly: true })) {
         for (const { step } of plan.rows)
           if (
-            'evidenceRef' in step &&
+            step.objectKind === 'evidence' &&
             step.operation !== 'create' &&
             step.deniedActorRefs?.length
           )

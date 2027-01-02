@@ -38,7 +38,7 @@ export function compileQuery(
     actorRef: step.actorRef,
     ...('actorSlot' in step && { actorSlot: step.actorSlot }),
     activity: step.activity === step.id ? undefined : step.activity,
-    targetEntityRef: 'entityRef' in step ? step.entityRef : step.evidenceRef,
+    targetEntityRef: step.objectRef,
     readKind: step.readKind ?? readKind,
     sourceStepRef,
     scope: step.scope === 'authorized' ? undefined : step.scope,

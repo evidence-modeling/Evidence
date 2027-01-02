@@ -143,7 +143,10 @@ function examplesOf(
   })) {
     const occurrence = (ref: string) =>
       plan.composite && !plan.graph ? `${plan.storyId}/${ref}` : ref;
-    if (!plan.graph && plan.rows.some((row) => 'entityRef' in row.step)) {
+    if (
+      !plan.graph &&
+      plan.rows.some(({ step }) => step.objectKind === 'resource')
+    ) {
       const resources = new Map(plan.rows.map((row) => [row.ref, row]));
       rehearsePlan(
         model,
@@ -152,7 +155,7 @@ function examplesOf(
           useActorSlots: true,
           onStep({ scene, step }, result, { effects }) {
             if (
-              !('entityRef' in step) ||
+              step.objectKind !== 'resource' ||
               !result ||
               !('id' in result) ||
               !effects.response ||

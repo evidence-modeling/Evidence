@@ -59,7 +59,7 @@ export function evaluateScenario(
           : {
               storyId: scene.storyRef,
               stepId: step.id,
-              entityRef: step.evidenceRef,
+              entityRef: step.objectRef,
             };
         observed.evidence = {
           location: { ...location, stepRef: ref },

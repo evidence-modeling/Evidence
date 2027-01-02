@@ -146,7 +146,7 @@ function resolvedEvidence(
   if (!isEvidenceCreation(step)) return;
   // Graph refs are global. storyReferenceOrigin keys on the original object.
   if (plan.graph) return lineage;
-  const { operation: _operation, evidenceRef, ...fields } = step;
+  const { operation: _operation, objectKind: _objectKind, ...fields } = step;
   return {
     ...lineage,
     ...fields,
@@ -154,7 +154,6 @@ function resolvedEvidence(
     id: row.stepId,
     ref: row.ref,
     sequence: step.sequence ?? sequence,
-    objectRef: evidenceRef,
     origin: lineage?.origin ?? 'local',
     values: step.values ?? {},
     basedOn: [...row.basedOn],

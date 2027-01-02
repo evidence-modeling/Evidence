@@ -45,7 +45,7 @@ function deliveryLinks(
     const write = steps.get(writeRef);
     if (
       !write ||
-      !('entityRef' in write.step) ||
+      write.step.objectKind !== 'resource' ||
       write.entityId !== resourceRef ||
       write.sequence >= receipt.sequence ||
       (write.step.operation !== 'create' &&
@@ -142,7 +142,7 @@ export function SourceOperationDetails({
     rows.push(['依据权益', reference(op.row.entitlementRef)]);
   if (step.asOf)
     rows.push(['业务时点', <time dateTime={step.asOf}>{step.asOf}</time>]);
-  if (entity?.category === 'participant' && 'entityRef' in step) {
+  if (entity?.category === 'participant' && step.objectKind === 'resource') {
     const grant = resolveParticipantAccess(
       entity,
       step.operation,

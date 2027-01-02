@@ -154,7 +154,7 @@ export function mapPathRefs(
 
 type Creation = Extract<
   Operation,
-  { operation: 'create'; evidenceRef: string }
+  { operation: 'create'; objectKind: 'evidence' }
 >;
 
 function projectEvidence(
@@ -186,7 +186,7 @@ function projectEvidence(
     contextRef ??= item.contextRef ?? source.contextRef ?? target.contextRef;
     slots ??= lineageInputs(source.inputs, content, source.fixtures);
     const {
-      evidenceRef,
+      objectKind: _objectKind,
       operation: _operation,
       group: _group,
       annotation: _annotation,
@@ -200,7 +200,6 @@ function projectEvidence(
     projected.push({
       ...(position !== projected.length + 1 && { sourcePosition: position }),
       ...fields,
-      objectRef: evidenceRef,
       basedOn: basedOn?.map(mapRef) ?? [],
       values: values ?? {},
       sequence: sequence ?? position,
@@ -229,7 +228,7 @@ function operationView(model: DomainModelDocument) {
   function resolve(step: OperationStep) {
     let value = resolved.get(step);
     if (!value) {
-      value = resolveStep(index.nodes, step) as Operation;
+      value = resolveStep(index.nodes, step);
       resolved.set(step, value);
     }
     return value;
@@ -302,7 +301,7 @@ function operationView(model: DomainModelDocument) {
         inputs: compileInputs(source.inputs),
         origin: source.origin,
         steps: steps.map((step) => {
-          if (!('entityRef' in step))
+          if (step.objectKind !== 'resource')
             throw new Error(`Invalid resource operation: ${step.id}`);
           return compileDomainStep(step);
         }),
@@ -462,8 +461,8 @@ export function authoredStoryLinkIssues(model: DomainModelDocument) {
           ? {
               id: call.source.id,
               inputs: call.source.inputs,
-              steps: call.leaf.scenes[0].steps.map(
-                (step) => resolveStep(index.nodes, step) as Operation,
+              steps: call.leaf.scenes[0].steps.map((step) =>
+                resolveStep(index.nodes, step),
               ),
             }
           : providers.get(call.source.id)!;

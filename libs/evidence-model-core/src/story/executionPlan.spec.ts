@@ -195,6 +195,12 @@ it('keys nested calls by their actual root, keeps the exact write and rejects am
     instanceId: 'pair/right.inner#add',
     parentRef: 'right.inner#new',
     dependencies: ['right.inner#new'],
+    step: {
+      operation: 'create',
+      objectKind: 'resource',
+      objectRef: catalogIds.chapter,
+      parentRef: 'new',
+    },
     output: {
       ref: 'right.inner#add',
       type: catalogIds.chapter,
@@ -261,7 +267,7 @@ it('executes payment rows directly with the same evidence and causal inputs as a
       if (!isEvidenceCreation(step)) throw Error('Expected evidence creation');
       const instance = String(step.values?.id ?? step.id);
       receipts.push([instance, (basedOn ?? []).map((parent) => parent.id)]);
-      return { type: step.evidenceRef, id: instance };
+      return { type: step.objectRef, id: instance };
     });
     return receipts;
   };
@@ -285,7 +291,8 @@ it('selects graph visits inside their root, including shared and delegated facts
   if (original?.kind !== 'operation') throw Error('Missing provider return');
   expect(returned.step).toMatchObject({
     operation: 'create',
-    evidenceRef: original.objectRef,
+    objectKind: 'evidence',
+    objectRef: original.objectRef,
     actorRef: original.actorRef,
     basedOn: ['caller/@accounting-call/finance#handoff'],
   });

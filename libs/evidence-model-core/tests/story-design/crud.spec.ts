@@ -1,10 +1,17 @@
 import { expect, it } from 'vitest';
 import {
+  isEvidenceCreation,
   resolveOperationSemantics,
   storyOperation,
   tryResolveOperationSemantics,
 } from '../../src/story/operationSemantics.js';
-import { StoryOperationSchema } from '@evidence/schema';
+import {
+  StoryOperationSchema,
+  type EntityAST,
+  type OperationStep,
+} from '@evidence/schema';
+import { resolveStep } from '../../src/story/storyOperations.js';
+import { createRehearsablePaymentModel } from '../../src/testing/modelFixture.js';
 
 it.each([
   ['participant', 'create', { action: 'create' }],
@@ -39,6 +46,70 @@ it('allows an evidence role to stand in for evidence creation but not retrieval 
       { action: 'create' },
     ),
   ).toThrow('role');
+});
+
+it('resolves a credential role as evidence creation without aggregate fields', () => {
+  const model = createRehearsablePaymentModel();
+  const source = model.stories[0]!.scenes[0]!.steps[0];
+  if (source?.kind !== 'operation') throw Error('Expected an operation');
+  const actor = model.entities.find((entity) => entity.id === source.actorRef);
+  if (actor?.category !== 'role') throw Error('Expected a role');
+  const slot = { ...actor, kind: 'evidence' } as const;
+  const nodes = new Map<string, EntityAST>([[slot.id, slot]]);
+  const create = {
+    kind: 'operation',
+    id: 'issue',
+    actorRef: actor.id,
+    activity: 'Issue the credential',
+    actorSlot: 'primary',
+    parentRef: 'previous',
+    objectRef: slot.id,
+    operation: { action: 'create' },
+  } satisfies OperationStep;
+  const step = resolveStep(nodes, create);
+  expect(isEvidenceCreation(step)).toBe(true);
+  expect(step).toEqual({
+    id: create.id,
+    actorRef: create.actorRef,
+    activity: create.activity,
+    operation: 'create',
+    objectRef: slot.id,
+    objectKind: 'evidence',
+  });
+  const common = {
+    kind: create.kind,
+    id: 'use',
+    actorRef: create.actorRef,
+    activity: 'Use the credential',
+    objectRef: slot.id,
+  };
+  const invalid: OperationStep[] = [
+    {
+      ...common,
+      operation: { action: 'read', cardinality: 'one' },
+      scope: 'public',
+    },
+    {
+      ...common,
+      operation: { action: 'read', cardinality: 'many' },
+      scope: 'public',
+    },
+    {
+      ...common,
+      operation: { action: 'update', mode: 'partial' },
+      targetRef: create.id,
+    },
+    {
+      ...common,
+      operation: { action: 'update', mode: 'full' },
+      targetRef: create.id,
+    },
+    { ...common, operation: { action: 'delete' }, targetRef: create.id },
+  ];
+  for (const step of invalid)
+    expect(() => resolveStep(nodes, step)).toThrow(
+      `Cannot ${step.operation.action} a role node`,
+    );
 });
 
 it('rejects invalid targets, ambiguous updates and unbounded query shapes', () => {

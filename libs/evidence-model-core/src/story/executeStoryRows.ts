@@ -193,7 +193,7 @@ function operation(
   refs: StoryExecutionRow,
   handler: StoryOperationHandler,
 ): Cell | undefined {
-  const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+  const type = step.objectRef;
   const resolve = (ref: string, expected?: string) =>
     requireCell(lookup(ref), ref, location, expected);
   const navigates = isStoryNavigationRead(step);

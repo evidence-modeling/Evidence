@@ -386,7 +386,7 @@ export function acceptanceCasesOf(
     const lifecycle =
       projection?.kind === 'system' &&
       authored &&
-      [...authored.values()].every(({ step }) => 'entityRef' in step)
+      [...authored.values()].every(({ step }) => step.objectKind === 'resource')
         ? { id, steps: [...authored.values()].map(({ step }) => step) }
         : undefined;
     const domain = flow

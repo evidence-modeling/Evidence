@@ -196,7 +196,8 @@ it('keeps authored prose and inline operations together when editing a projected
   const [plan] = storyExecutionPlans(model);
   expect(plan?.rows[0]?.step).toMatchObject({
     operation: 'create',
-    entityRef: catalogIds.publisher,
+    objectKind: 'resource',
+    objectRef: catalogIds.publisher,
   });
   expect(plan?.timeline[0]).toMatchObject({
     id: 'intro',

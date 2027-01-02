@@ -372,7 +372,7 @@ export function compileSceneFlow(
       effects.clockTransitions,
     );
     const query = step.operation === 'read' || step.operation === 'list';
-    const domain = 'entityRef' in step;
+    const domain = step.objectKind === 'resource';
     const route =
       bindings.get(row.ref) ??
       compilerFail(ref, 'Missing selected story operation');

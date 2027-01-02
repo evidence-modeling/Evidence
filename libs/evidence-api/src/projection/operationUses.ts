@@ -165,7 +165,7 @@ export function compileOperationUses(
         actorRef,
         instanceId,
         ...(contextual && { rootStoryId: plan.storyId, sceneId }),
-        ...('entityRef' in step
+        ...(step.objectKind === 'resource'
           ? { system: 'domain', operation: step.operation }
           : { system: 'fulfillment', operation: step.operation }),
         scope:

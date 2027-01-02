@@ -19,7 +19,6 @@ export function storyIssueLocation(model: DomainModelDocument, path: string) {
 
 const stepFields: Record<string, string> = {
   entityRef: 'objectRef',
-  evidenceRef: 'objectRef',
   targetEntityRef: 'objectRef',
   actingRoleRef: 'actorRef',
   parentStepRef: 'parentRef',

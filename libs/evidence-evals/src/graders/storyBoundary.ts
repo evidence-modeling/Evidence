@@ -230,12 +230,12 @@ export function storyBoundaryFindings(
     if (expectedStoryRejectionStatus(step) !== undefined)
       report(`expected successful operation at ${row.ref}`);
     if (isEvidenceCreation(step)) {
-      const entity = types.get(step.evidenceRef);
+      const entity = types.get(step.objectRef);
       if (entity?.category !== 'evidence') report('invalid evidence target');
-      createdEvidence.add(step.evidenceRef);
+      createdEvidence.add(step.objectRef);
       sequence.push(entity?.kind ?? 'unknown');
-    } else if ('entityRef' in step) {
-      if (types.get(step.entityRef)?.kind !== 'thing')
+    } else if (step.objectKind === 'resource') {
+      if (types.get(step.objectRef)?.kind !== 'thing')
         report('expected a domain resource');
       sequence.push(
         'scope' in step ? `${step.scope} ${step.operation}` : step.operation,
@@ -272,8 +272,8 @@ export function storyBoundaryFindings(
     case 'readOffer':
       if (
         first?.operation !== 'read' ||
-        !('evidenceRef' in first) ||
-        types.get(first.evidenceRef)?.key !== 'proposal.quotation' ||
+        first.objectKind !== 'evidence' ||
+        types.get(first.objectRef)?.key !== 'proposal.quotation' ||
         types.get(first.actorRef)?.key !== 'role.inquirer' ||
         !first.targetRef
       )
@@ -284,8 +284,8 @@ export function storyBoundaryFindings(
         !first ||
         !isEvidenceCreation(first) ||
         first.basedOn?.length ||
-        !hasAmount(graph, first.evidenceRef, first.values ?? {}, 4900) ||
-        !graph.subjectMattersOf(first.evidenceRef).length
+        !hasAmount(graph, first.objectRef, first.values ?? {}, 4900) ||
+        !graph.subjectMattersOf(first.objectRef).length
       )
         report('expected an unsolicited offer for this column at CNY 49');
       else {
@@ -315,9 +315,9 @@ export function storyBoundaryFindings(
       if (
         first &&
         second &&
-        'entityRef' in first &&
-        'entityRef' in second &&
-        first.entityRef === second.entityRef
+        first.objectKind === 'resource' &&
+        second.objectKind === 'resource' &&
+        first.objectRef === second.objectRef
       )
         report('trial must open the article, not reread the column');
       if (!consumes(actions[2]!, actions[0]!))
@@ -326,12 +326,12 @@ export function storyBoundaryFindings(
         const order = actions[2]!.step;
         if (
           first?.operation !== 'read' ||
-          !('entityRef' in first) ||
+          first.objectKind !== 'resource' ||
           !isEvidenceCreation(order) ||
           !graph
-            .subjectMattersOf(order.evidenceRef)
-            .some((s) => s.id === first.entityRef) ||
-          !graph.attributesOf(order.evidenceRef).some((field) => {
+            .subjectMattersOf(order.objectRef)
+            .some((s) => s.id === first.objectRef) ||
+          !graph.attributesOf(order.objectRef).some((field) => {
             if (!price.test(`${field.name} ${field.label}`)) return false;
             const amount = minorUnits(field, order.values?.[field.name]);
             if (amount !== undefined && amount !== 3900) return false;
@@ -339,14 +339,14 @@ export function storyBoundaryFindings(
             if (source?.kind === 'fact')
               return (
                 amount === 3900 &&
-                (!graph.attributesOf(first.entityRef).some((a) => {
+                (!graph.attributesOf(first.objectRef).some((a) => {
                   if (!price.test(`${a.name} ${a.label}`)) return false;
-                  const rule = graph.derivationRule(first.entityRef, a.name);
+                  const rule = graph.derivationRule(first.objectRef, a.name);
                   return rule?.kind === 'derivation' && rule.declaredValue;
                 }) ||
-                  declaredPrice(graph, first.entityRef, 3900))
+                  declaredPrice(graph, first.objectRef, 3900))
               );
-            const rule = graph.derivationRule(order.evidenceRef, field.name);
+            const rule = graph.derivationRule(order.objectRef, field.name);
             const origins =
               source?.kind === 'reference'
                 ? [source]
@@ -356,12 +356,12 @@ export function storyBoundaryFindings(
             return (
               origins.some(
                 (origin) =>
-                  origin.entityRef === first.entityRef &&
+                  origin.entityRef === first.objectRef &&
                   price.test(
                     `${origin.attribute} ${graph.attribute(origin.entityRef, origin.attribute)?.label}`,
                   ),
               ) &&
-              (amount === 3900 || declaredPrice(graph, first.entityRef, 3900))
+              (amount === 3900 || declaredPrice(graph, first.objectRef, 3900))
             );
           })
         )
@@ -374,17 +374,17 @@ export function storyBoundaryFindings(
       if (
         first &&
         second &&
-        'entityRef' in first &&
-        'entityRef' in second &&
-        first.entityRef !== second.entityRef
+        first.objectKind === 'resource' &&
+        second.objectKind === 'resource' &&
+        first.objectRef !== second.objectRef
       )
         report('detail must belong to the listed resource type');
       break;
     case 'orderLookup':
       if (
         first?.operation !== 'read' ||
-        !('evidenceRef' in first) ||
-        types.get(first.evidenceRef)?.key !== check.orderKey ||
+        first.objectKind !== 'evidence' ||
+        types.get(first.objectRef)?.key !== check.orderKey ||
         types.get(first.actorRef)?.key !== check.readerKey ||
         !first.targetRef
       )
@@ -398,7 +398,7 @@ export function storyBoundaryFindings(
         !first.targetRef ||
         first.values?.[check.field] !== check.amount ||
         !types
-          .get(first.entityRef)
+          .get(first.objectRef)
           ?.attributes?.some(({ name }) => name === check.field)
       )
         report(`missing saved ${check.field} change to ${check.amount}`);
@@ -414,7 +414,7 @@ export function storyBoundaryFindings(
           !first ||
           !isEvidenceCreation(first) ||
           !graph
-            .attributesOf(first.evidenceRef)
+            .attributesOf(first.objectRef)
             .some(
               (field) =>
                 field.valueType === 'int' &&
@@ -428,7 +428,7 @@ export function storyBoundaryFindings(
           !isEvidenceCreation(second) ||
           !hasAmount(
             graph,
-            second.evidenceRef,
+            second.objectRef,
             second.values ?? {},
             1250,
             /unit.*price|单价|每件|^price\b/iu,
@@ -474,10 +474,10 @@ export function storyBoundaryFindings(
           !consumes(end, start) ||
           !definitions.some(
             (definition) =>
-              definition.contract?.id === agreement.evidenceRef &&
-              definition.request.id === source.evidenceRef &&
+              definition.contract?.id === agreement.objectRef &&
+              definition.request.id === source.objectRef &&
               definition.confirmations.some(
-                ({ id }) => id === result.evidenceRef,
+                ({ id }) => id === result.objectRef,
               ),
           )
         )
@@ -503,16 +503,16 @@ export function storyBoundaryFindings(
       const proof = confirmation!.step;
       const application = request!.step;
       const agreement = contract!.step;
-      const entity = isEvidenceCreation(proof) && types.get(proof.evidenceRef);
+      const entity = isEvidenceCreation(proof) && types.get(proof.objectRef);
       const delivery =
         entity && entity.category === 'evidence' && entity.delivery;
       if (
         !delivery ||
         write.operation !== 'create' ||
-        !('entityRef' in write) ||
+        write.objectKind !== 'resource' ||
         !isEvidenceCreation(application) ||
-        delivery.resourceRef !== write.entityRef ||
-        delivery.requestRef !== application.evidenceRef ||
+        delivery.resourceRef !== write.objectRef ||
+        delivery.requestRef !== application.objectRef ||
         !consumes(grant!, request!, delivery.requestUse) ||
         !consumes(confirmation!, grant!, delivery.resultUse)
       )
@@ -529,7 +529,7 @@ export function storyBoundaryFindings(
             'id' in value &&
             hasAmount(
               graph,
-              step.evidenceRef,
+              step.objectRef,
               value.data ?? {},
               3900,
               /amount|paid|received|due|金额|实收|应付|实付/iu,
@@ -553,10 +553,10 @@ export function storyBoundaryFindings(
       if (
         isEvidenceCreation(agreement) &&
         write.operation === 'create' &&
-        'entityRef' in write
+        write.objectKind === 'resource'
       ) {
         const authorized = graph
-          .subjectMattersOf(agreement.evidenceRef)
+          .subjectMattersOf(agreement.objectRef)
           .some((column) => {
             const reads = column.access?.filter(
               (grant) => grant.operation === 'read',
@@ -565,7 +565,7 @@ export function storyBoundaryFindings(
             return reads.every((grant) => {
               if (
                 !('entitlementTypeRef' in grant) ||
-                grant.entitlementTypeRef !== write.entityRef
+                grant.entitlementTypeRef !== write.objectRef
               )
                 return false;
               const allows = (actor: string, id: string, withRight = true) =>
@@ -579,7 +579,7 @@ export function storyBoundaryFindings(
                     target: { type: column.id, id },
                     ...(withRight && {
                       entitlement: {
-                        type: write.entityRef,
+                        type: write.objectRef,
                         id: 'right',
                         data: write.values,
                       },

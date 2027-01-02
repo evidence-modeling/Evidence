@@ -225,11 +225,7 @@ export function materializeStoryProgram(
     }
     for (const step of operations) {
       if (!returns.has(step.id)) refs.set(`${rootId}#${step.id}`, step.id);
-      types.set(
-        step.id,
-        returns.get(step.id)?.objectRef ??
-          ('evidenceRef' in step ? step.evidenceRef : step.entityRef),
-      );
+      types.set(step.id, returns.get(step.id)?.objectRef ?? step.objectRef);
     }
     const local = (ref: string) => refs.get(ref) ?? ref;
     const convert = (step: ResolvedStoryStep): Operation => {
@@ -313,8 +309,8 @@ export function materializeStoryProgram(
     function fail(code: string, message: string): never {
       throw new StoryProgramError(code, id + ': ' + message, story.id, path);
     }
-    let steps = call.leaf.scenes[0].steps.map(
-      (step) => resolveStep(entities, step) as Operation,
+    let steps = call.leaf.scenes[0].steps.map((step) =>
+      resolveStep(entities, step),
     );
     if (anchor) {
       const last = steps.findIndex((step) => step.id === anchor);

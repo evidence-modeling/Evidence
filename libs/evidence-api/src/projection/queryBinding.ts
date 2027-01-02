@@ -440,10 +440,12 @@ export function createPlanBinder(
             ? command?.candidateRoute
             : undefined);
         if (!route) continue;
-      } else if ('entityRef' in step) {
+      } else if (step.objectKind === 'resource') {
         if (contextRef && rootEntityRef) {
+          const { objectKind: _, objectRef, ...fields } = step;
           const operation: ResourceOperation = {
-            ...step,
+            ...fields,
+            entityRef: objectRef,
             actingRoleRef: actorRef,
             parentStepRef: row.parentRef,
             targetStepRef: row.targetRef,

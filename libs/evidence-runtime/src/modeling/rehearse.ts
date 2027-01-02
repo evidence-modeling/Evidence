@@ -353,13 +353,13 @@ function runRehearsal(
             denial.code,
             denial.status,
             denial.capabilityRef,
-            [step.actorRef, step.evidenceRef],
+            [step.actorRef, step.objectRef],
           ]),
         });
       }
       if ((step.operation !== 'read' && step.operation !== 'list') || !result)
         return;
-      const resource = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+      const resource = step.objectRef;
       const instance = target ?? parent;
       reads.set(`${scene.id}#${step.id}`, {
         role: index.graph.getEntity(step.actorRef)?.label ?? step.actorRef,

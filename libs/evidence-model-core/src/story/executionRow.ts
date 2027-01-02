@@ -53,7 +53,7 @@ export function executionRow(
   const alias = sceneId + '#' + step.id;
   const ref = occurrence?.ref ?? alias;
   const resolvedPath = occurrence?.resolvedPath;
-  const entityRef = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+  const { objectRef: entityRef } = step;
   const resolve = (key: string) => {
     if (resolvedPath || call.inline) return key;
     if (key.startsWith('input.') && !key.includes('#')) {
