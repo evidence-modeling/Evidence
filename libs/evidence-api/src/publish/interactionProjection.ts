@@ -1,3 +1,4 @@
+import { decisionRequestRef } from '@evidence/schema';
 import { rootEntries } from '../hypermedia/discovery.js';
 import { problemCategories, problemCodes } from '../hypermedia/problem.js';
 import { allowedCallerRoleRefs } from '../projection/addressing.js';
@@ -91,9 +92,10 @@ export function transitionsByRequest(
   for (const routes of byEntity.values()) {
     const commands = routes.filter((route) => route.method === 'POST');
     for (const { id, kind, trigger } of routes[0]!.rules) {
-      if (!trigger || (kind !== 'breach' && kind !== 'completion')) continue;
+      const requestRef = decisionRequestRef({ kind, trigger });
+      if (!trigger || requestRef === undefined) continue;
       changes.push({
-        requestRef: trigger.requestRef ?? trigger.subjectRef,
+        requestRef,
         from: requestLifecycle.initialState,
         to:
           kind === 'completion'

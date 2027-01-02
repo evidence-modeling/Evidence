@@ -11,7 +11,10 @@ import {
 import { rootLinks } from '../hypermedia/discovery.js';
 import { buildDelivery } from '../projection/projector.js';
 import { allowedCallerRoleRefs } from '../projection/addressing.js';
-import { interactionProjection } from './interactionProjection.js';
+import {
+  interactionProjection,
+  transitionsByRequest,
+} from './interactionProjection.js';
 import { releaseFilesOf } from './releaseFiles.js';
 
 function publicationModel() {
@@ -163,4 +166,66 @@ it('keeps denied domain reads out of anonymous discovery in a public context', (
   expect(anonymous?.operations.map((op) => op.operationId) ?? []).not.toContain(
     route.operationId,
   );
+});
+
+it('uses the confirmation request for writes and the trigger subject for deadlines', () => {
+  const bundle = buildDelivery(publicationModel());
+  const route = bundle.routes.find(({ method }) => method === 'POST')!;
+  const subjectRef = route.entityRef;
+  const requestRef = 'request';
+  const rule = {
+    expression: 'true',
+    bindings: {},
+    resultType: 'bool' as const,
+  };
+  const transitions = transitionsByRequest(
+    new Map([
+      [
+        subjectRef,
+        [
+          {
+            ...route,
+            rules: [
+              {
+                ...rule,
+                id: 'write',
+                kind: 'completion',
+                trigger: { event: 'on_write', subjectRef, requestRef },
+              },
+              {
+                ...rule,
+                id: 'deadline',
+                kind: 'breach',
+                trigger: { event: 'on_deadline', subjectRef },
+              },
+              {
+                ...rule,
+                id: 'missing-request',
+                kind: 'completion',
+                trigger: { event: 'on_write', subjectRef },
+              },
+            ],
+          },
+        ],
+      ],
+    ]),
+  );
+  expect([...transitions.values()].flat()).toEqual([
+    {
+      requestRef,
+      from: 'open',
+      to: 'completed',
+      event: 'on_write',
+      ruleRef: 'write',
+      operationIds: [route.operationId],
+    },
+    {
+      requestRef: subjectRef,
+      from: 'open',
+      to: 'breached',
+      event: 'on_deadline',
+      ruleRef: 'deadline',
+      operationIds: [],
+    },
+  ]);
 });

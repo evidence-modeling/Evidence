@@ -916,6 +916,26 @@ it.each([
   },
 );
 
+it('rejects a published completion rule without a deciding request', () => {
+  const { sliceKey } = asynchronous(lab);
+  const entry = lab.output.manifest.data.slices.find(
+    (item) => item.sliceKey === sliceKey,
+  )!;
+  const slice = validateImplementationSlice(
+    JSON.parse(lab.output.files[entry.file]!),
+  );
+  const completion = slice.data.rules.find(
+    ({ id }) => id === 'rule.report-issued',
+  )!;
+  const trigger = completion.definition.trigger;
+  if (!trigger || typeof trigger !== 'object' || Array.isArray(trigger))
+    throw new Error('Expected a completion trigger');
+  delete (trigger as Record<string, unknown>).requestRef;
+  expect(() =>
+    validateImplementationSlice(serializeImplementationSlice(slice)),
+  ).toThrow('SLICE_RULE: rule.report-issued');
+});
+
 it('rejects a rebound request completion rule in both readers', () => {
   rejectsMutation(
     lab,

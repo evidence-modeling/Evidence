@@ -19,12 +19,13 @@ import {
 } from '../acceptancePlanSchema.js';
 import {
   contractDigestSchema,
+  decisionRequestRef,
   DeliverySchema,
   ParticipantAccessSchema,
   equalJsonData,
   generateContractSchema,
   readContract,
-  RuleASTSyntaxSchema,
+  RuleASTSchema,
   RuleTriggerSchema,
   type RuleAST,
 } from '@evidence/schema';
@@ -445,7 +446,7 @@ export function checkImplementationSlice(
       `SLICE_OPERATION: duplicated operation in ${data.sliceKey}`,
     );
   const rules = data.rules.map(({ id, definition }) => {
-    const parsed = RuleASTSyntaxSchema.safeParse(definition);
+    const parsed = RuleASTSchema.safeParse(definition);
     if (!parsed.success || parsed.data.id !== id)
       throw new Error(`SLICE_RULE: ${id}`);
     return parsed.data;
@@ -473,12 +474,10 @@ export function checkImplementationSlice(
     if (!visibleRouteIds.has(sourceRouteId))
       throw new Error(`SLICE_NAVIGATION: ${sourceRouteId}/${rel}`);
   const decisions = Map.groupBy(
-    rules.flatMap((rule) =>
-      rule.kind === 'completion' || rule.kind === 'breach'
-        ? [{ id: rule.id, kind: rule.kind, trigger: rule.trigger }]
-        : [],
+    rules.filter(
+      (rule) => rule.kind === 'completion' || rule.kind === 'breach',
     ),
-    ({ trigger }) => trigger.requestRef ?? trigger.subjectRef,
+    decisionRequestRef,
   );
   for (const { requestRef, transitions } of data.requestLifecycles) {
     if (!lifecycleEntities.delete(requestRef))
