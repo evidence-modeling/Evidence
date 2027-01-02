@@ -2881,12 +2881,6 @@
       "prerequisites": [
         {
           "storyId": "purchase-and-activate"
-        },
-        {
-          "storyId": "activation-core"
-        },
-        {
-          "storyId": "first-auto-debit"
         }
       ],
       "type": "story",
@@ -2926,71 +2920,11 @@
             },
             {
               "kind": "operation",
-              "id": "get-3",
-              "activity": "从自动代扣申请查看自动代扣确认",
-              "actorRef": "f1006e68-25c2-5860-9d50-03ee5ea4a347",
-              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
-              "sequence": 3,
-              "operation": {
-                "action": "read",
-                "cardinality": "one"
-              },
-              "scope": "authorized",
-              "readKind": "canonical_detail",
-              "halRel": "ev:confirmations",
-              "targetRef": "first-auto-debit#debit"
-            },
-            {
-              "kind": "operation",
-              "id": "get-4",
-              "activity": "从自动代扣申请查看自动代扣确认",
-              "actorRef": "d983f38e-de18-59d6-a8be-6f782be5efcc",
-              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
-              "sequence": 4,
-              "operation": {
-                "action": "read",
-                "cardinality": "one"
-              },
-              "scope": "authorized",
-              "readKind": "canonical_detail",
-              "halRel": "ev:confirmations",
-              "targetRef": "first-auto-debit#debit"
-            },
-            {
-              "kind": "operation",
-              "id": "get-5",
-              "activity": "查看自动代扣确认",
-              "actorRef": "f1006e68-25c2-5860-9d50-03ee5ea4a347",
-              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
-              "sequence": 5,
-              "operation": {
-                "action": "read",
-                "cardinality": "one"
-              },
-              "scope": "authorized",
-              "readKind": "canonical_detail"
-            },
-            {
-              "kind": "operation",
-              "id": "get-6",
-              "activity": "查看自动代扣确认",
-              "actorRef": "d983f38e-de18-59d6-a8be-6f782be5efcc",
-              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
-              "sequence": 6,
-              "operation": {
-                "action": "read",
-                "cardinality": "one"
-              },
-              "scope": "authorized",
-              "readKind": "canonical_detail"
-            },
-            {
-              "kind": "operation",
               "id": "get-7",
               "activity": "查看自动代扣申请",
               "actorRef": "f1006e68-25c2-5860-9d50-03ee5ea4a347",
               "objectRef": "cea0eaac-309c-5a8a-bb08-741493d8fffd",
-              "sequence": 7,
+              "sequence": 3,
               "operation": {
                 "action": "read",
                 "cardinality": "one"
@@ -3004,6 +2938,66 @@
               "activity": "查看自动代扣申请",
               "actorRef": "d983f38e-de18-59d6-a8be-6f782be5efcc",
               "objectRef": "cea0eaac-309c-5a8a-bb08-741493d8fffd",
+              "sequence": 4,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail"
+            },
+            {
+              "kind": "operation",
+              "id": "get-3",
+              "activity": "从自动代扣申请查看自动代扣确认",
+              "actorRef": "f1006e68-25c2-5860-9d50-03ee5ea4a347",
+              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
+              "sequence": 5,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "get-7"
+            },
+            {
+              "kind": "operation",
+              "id": "get-4",
+              "activity": "从自动代扣申请查看自动代扣确认",
+              "actorRef": "d983f38e-de18-59d6-a8be-6f782be5efcc",
+              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
+              "sequence": 6,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail",
+              "halRel": "ev:confirmations",
+              "targetRef": "get-8"
+            },
+            {
+              "kind": "operation",
+              "id": "get-5",
+              "activity": "查看自动代扣确认",
+              "actorRef": "f1006e68-25c2-5860-9d50-03ee5ea4a347",
+              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
+              "sequence": 7,
+              "operation": {
+                "action": "read",
+                "cardinality": "one"
+              },
+              "scope": "authorized",
+              "readKind": "canonical_detail"
+            },
+            {
+              "kind": "operation",
+              "id": "get-6",
+              "activity": "查看自动代扣确认",
+              "actorRef": "d983f38e-de18-59d6-a8be-6f782be5efcc",
+              "objectRef": "89f27bf7-47a6-595b-b50a-8ece8b1cc9ed",
               "sequence": 8,
               "operation": {
                 "action": "read",

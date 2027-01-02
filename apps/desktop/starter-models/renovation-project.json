@@ -1139,7 +1139,8 @@
                 "cardinality": "many"
               },
               "scope": "authorized",
-              "readKind": "contextual_collection"
+              "readKind": "contextual_collection",
+              "parentRef": "house-lifecycle#register-house"
             },
             {
               "kind": "operation",
@@ -1153,7 +1154,8 @@
                 "cardinality": "one"
               },
               "scope": "authorized",
-              "readKind": "canonical_detail"
+              "readKind": "canonical_detail",
+              "targetRef": "house-lifecycle#restore-plan"
             }
           ]
         }
