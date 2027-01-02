@@ -7,11 +7,14 @@ import {
   isFulfillmentRequest,
   isContextEntity,
   isEvidenceEntity,
-  isRoleEntity,
   isParticipantEntity,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { signingContextsOf, createDomainGraph } from '@evidence/model-core';
+import {
+  signingContextsOf,
+  createDomainGraph,
+  isStoryEvidenceSlot,
+} from '@evidence/model-core';
 import {
   buildRouteAddresses,
   createSegmentAllocator,
@@ -220,7 +223,7 @@ export const weaveHypermedia = (
   }
   const socketSegments = createEntitySegmentAllocator(
     document.entities.flatMap((entity) =>
-      isRoleEntity(entity) && entity.kind === 'evidence' ? [entity.id] : [],
+      isStoryEvidenceSlot(entity) ? [entity.id] : [],
     ),
     keyOf,
   );
@@ -263,7 +266,7 @@ export const weaveHypermedia = (
       continue;
     }
     if (!isEvidenceEntity(dependent)) continue;
-    if (isRoleEntity(prerequisite) && prerequisite.kind === 'evidence') {
+    if (isStoryEvidenceSlot(prerequisite)) {
       if (!isFulfillmentRequest(dependent))
         for (const target of providersOf(prerequisite.id))
           for (const source of itemsOf(dependent.id))

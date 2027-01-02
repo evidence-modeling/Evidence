@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '../queries/storyWorkObject.js';
 import {
   ownerContextOf,
   isFulfillmentConfirmation,
@@ -24,8 +25,7 @@ function confirmsRequest(
       const target = resolve(edge.targetRef);
       if (
         edge.kind === 'plays_role' &&
-        target?.category === 'role' &&
-        target.kind === 'evidence' &&
+        isStoryEvidenceSlot(target) &&
         target.contextRef === request.contextRef &&
         outgoing(request.id).some(
           (ref) =>

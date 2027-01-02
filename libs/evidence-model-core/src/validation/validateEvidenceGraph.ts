@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '../queries/storyWorkObject.js';
 import {
   type DomainModelDocument,
   isContractContext,
@@ -88,8 +89,7 @@ export function validateEvidenceGraph(
         const target = resolve(targetRef);
         return (
           (flowKind ?? 'primary') === 'primary' &&
-          target?.category === 'role' &&
-          target.kind === 'evidence' &&
+          isStoryEvidenceSlot(target) &&
           target.contextRef === entity.contextRef
         );
       });

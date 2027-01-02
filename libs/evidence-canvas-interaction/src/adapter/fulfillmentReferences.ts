@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '@evidence/model-core';
 import type { DomainGraph, FulfillmentDefinition } from '@evidence/model-core';
 import { isEvidenceEntity, type RelationshipAST } from '@evidence/schema';
 
@@ -34,8 +35,7 @@ export function isConfirmationRoleReference(
   const role = graph.getEntity(edge.targetRef);
   return (
     request?.kind === 'fulfillment_request' &&
-    role?.category === 'role' &&
-    role.kind === 'evidence' &&
+    isStoryEvidenceSlot(role) &&
     role.contextRef === request.contextRef
   );
 }

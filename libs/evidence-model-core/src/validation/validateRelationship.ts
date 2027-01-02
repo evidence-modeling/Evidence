@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '../queries/storyWorkObject.js';
 import {
   decisionRequestRef,
   type DomainModelDocument,
@@ -230,7 +231,7 @@ export function* referenceConstraintIssues(
     }
     return;
   }
-  if (target.category === 'role' && target.kind !== 'evidence') {
+  if (target.category === 'role' && !isStoryEvidenceSlot(target)) {
     if (
       edge.sourceCardinality !== undefined ||
       edge.targetCardinality !== undefined

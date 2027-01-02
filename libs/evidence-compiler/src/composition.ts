@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '@evidence/model-core';
 import type { Position } from '@evidence/language';
 
 import {
@@ -957,7 +958,7 @@ export class Composition {
       const slot = tagged(at, options.get('slot'), 'step');
       const target = this.operation(at, slot);
       const role = this.plan.resolve(origin(at), target.objectRef);
-      if (role.category !== 'role' || role.kind !== 'evidence')
+      if (!isStoryEvidenceSlot(role))
         reject(at, 'story.slot', `「${role.label}」不是凭证角色槽。`);
       const candidates = operations.filter(
         (step) =>

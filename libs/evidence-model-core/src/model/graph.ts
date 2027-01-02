@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '../queries/storyWorkObject.js';
 import { evidenceStageOf } from './lifecycle.js';
 import {
   ownerContextOf,
@@ -21,7 +22,6 @@ import {
   isFulfillmentConfirmation,
   isFulfillmentRequest,
   isParticipantEntity,
-  isRoleEntity,
 } from '@evidence/schema';
 import {
   type DomainHierarchy,
@@ -170,11 +170,7 @@ export function fulfillmentEndpoints(
     }
   };
   const collectRole = (target: EntityAST | undefined) => {
-    if (
-      isRoleEntity(target) &&
-      target.kind === 'evidence' &&
-      target.contextRef === request.contextRef
-    )
+    if (isStoryEvidenceSlot(target) && target.contextRef === request.contextRef)
       roles.add(target);
   };
   collectIncoming(request.id);
@@ -244,9 +240,7 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
     const target = entityById.get(edge.targetRef);
     if (edge.kind === 'signs') return 'signing';
     if (edge.kind === 'plays_role') {
-      return isEvidenceEntity(source) &&
-        isRoleEntity(target) &&
-        target.kind === 'evidence'
+      return isEvidenceEntity(source) && isStoryEvidenceSlot(target)
         ? 'evidenceSocket'
         : undefined;
     }
@@ -261,8 +255,7 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
     if (!isEvidenceEntity(source)) return undefined;
     if (isParticipantEntity(target) && target.kind === 'thing')
       return 'subjectMatter';
-    if (isRoleEntity(target) && target.kind === 'evidence')
-      return 'evidenceSocket';
+    if (isStoryEvidenceSlot(target)) return 'evidenceSocket';
     if (!isEvidenceEntity(target)) return undefined;
     if (
       source.kind === 'fulfillment_confirmation' &&
@@ -684,13 +677,11 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
       ),
     playedEvidenceRolesOf: (evidenceId) =>
       roleEndpoints(adjacency.outgoing(evidenceId), 'targetRef').filter(
-        (entity): entity is RoleEntityAST =>
-          isRoleEntity(entity) && entity.kind === 'evidence',
+        (entity): entity is RoleEntityAST => isStoryEvidenceSlot(entity),
       ),
     socketRolesInContext: (contextId) =>
       (inContext.get(contextId) ?? []).filter(
-        (entity): entity is RoleEntityAST =>
-          isRoleEntity(entity) && entity.kind === 'evidence',
+        (entity): entity is RoleEntityAST => isStoryEvidenceSlot(entity),
       ),
     breachOutcomesOf,
     automaticExpirationsOf,

@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { isStoryEvidenceSlot } from '@evidence/model-core';
 import { canonicalStepRef } from '@evidence/schema';
 import {
   Button,
@@ -142,7 +143,7 @@ export function EntityNodeShell({
       : [];
   const storyCount = new Set(storyRefs.map(({ flowId }) => flowId)).size;
   const providers =
-    onNavigateStory && entity.category === 'role' && entity.kind === 'evidence'
+    onNavigateStory && isStoryEvidenceSlot(entity)
       ? [
           ...new Map(
             (entityToStories?.get(entity.id) ?? [])

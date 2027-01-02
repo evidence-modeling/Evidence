@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '@evidence/model-core';
 import { stableTopologicalOrder, type DomainGraph } from '@evidence/model-core';
 import { isContractEntity } from '@evidence/schema';
 import {
@@ -183,7 +184,7 @@ function placeContents(
           .some(
             (edge) =>
               edge.kind === 'plays_role' &&
-              graph.getEntity(edge.targetRef)?.kind === 'evidence',
+              isStoryEvidenceSlot(graph.getEntity(edge.targetRef)),
           );
       const side =
         evidenceRole || aboveSocket ? 'left' : contextRole ? 'right' : 'bottom';

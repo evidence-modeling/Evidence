@@ -1,3 +1,4 @@
+import { isStoryEvidenceSlot } from '../queries/storyWorkObject.js';
 import {
   ownerContextOf,
   isContextEntity,
@@ -75,7 +76,7 @@ export function relationshipCapabilities(
   const canSetCardinality =
     edge.kind === 'signs' ||
     (edge.kind === 'references' &&
-      (target?.category !== 'role' || target.kind === 'evidence'));
+      (target?.category !== 'role' || isStoryEvidenceSlot(target)));
   return { isCrossContext, canRoleify, canSetCardinality };
 }
 

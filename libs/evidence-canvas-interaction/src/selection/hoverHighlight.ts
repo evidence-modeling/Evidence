@@ -1,4 +1,4 @@
-import type { DomainGraph } from '@evidence/model-core';
+import { isStoryEvidenceSlot, type DomainGraph } from '@evidence/model-core';
 import {
   isConfirmationRoleReference,
   isFulfillmentResultReference,
@@ -91,7 +91,7 @@ export const computeHighlight = ({
   if (
     entity?.kind === 'fulfillment_request' ||
     entity?.kind === 'fulfillment_confirmation' ||
-    (entity?.category === 'role' && entity.kind === 'evidence')
+    isStoryEvidenceSlot(entity)
   )
     includeFulfillmentChain(graph, activeNodeId, nodeIds, edgeIds);
 
