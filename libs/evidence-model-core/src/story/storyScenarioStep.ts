@@ -26,11 +26,7 @@ export function storyScenarioStep(
   ) => {
     if (!root || root.storyId !== flowId) return;
     const target = storyPlanTarget(root, stepRef);
-    if (
-      !target ||
-      ('operation' in target.step && !isEvidenceCreation(target.step))
-    )
-      return;
+    if (!target || !isEvidenceCreation(target.step)) return;
     const matches = flows.filter((flow) => flow.flowId === flowId);
     if (matches.length > 1) return;
     const trace = matches[0];
@@ -43,26 +39,25 @@ export function storyScenarioStep(
     const created = new Set<string>();
     for (const row of root.rows) {
       const { step, ref, storyId, stepId, entityRef } = row;
-      if ('operation' in step && !isEvidenceCreation(step)) continue;
+      if (!isEvidenceCreation(step)) continue;
       const entity = graph.getEntity(entityRef);
       if (entity?.category !== 'evidence') continue;
-      const source = row.lineage;
       const input = {
         entityId: entityRef,
         entityKind: entity.kind,
         actorRef: step.actorRef,
         activity: step.activity,
-        targetActorRef: step.targetActorRef ?? source?.targetActorRef,
+        targetActorRef: step.targetActorRef,
         asOf: step.asOf,
         basedOn: row.dependencies.filter((ref) => created.has(ref)),
-        values: observed?.get(ref) ?? source?.values ?? step.values ?? {},
+        values: observed?.get(ref) ?? step.values ?? {},
       };
       steps.push({
         ...input,
         storyId,
         stepId,
         ref,
-        origin: source?.origin ?? 'local',
+        origin: row.lineage?.origin ?? 'local',
         sequence: steps.length + 1,
         stepHash: computeStepHash(input),
         entityLabel: entity.label,

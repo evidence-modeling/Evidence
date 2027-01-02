@@ -576,7 +576,7 @@ export function recordBreachOutcomeMutator(
       !row ||
       row.storyId !== sourceStory.id ||
       row.stepId !== stepId ||
-      ('operation' in row.step && !isEvidenceCreation(row.step))
+      !isEvidenceCreation(row.step)
     )
       fail('operator.rejected', `Unknown fork anchor '${stepId}'`);
     const anchor = row.step;

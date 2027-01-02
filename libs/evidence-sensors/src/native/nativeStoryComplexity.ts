@@ -18,7 +18,7 @@ export function runNativeStoryComplexity(
     const local: StoryExecutionRow[] = [];
     const prior = new Map<string, StoryExecutionRow[]>();
     for (const row of rows) {
-      if ('operation' in row.step && !isEvidenceCreation(row.step)) continue;
+      if (!isEvidenceCreation(row.step)) continue;
       if (row.storyId === story.id) local.push(row);
       else if (story.forkedFrom) {
         const key = row.ref.split('#', 1)[0]!;
@@ -69,22 +69,19 @@ export function runNativeStoryComplexity(
       const priorIds = new Set<string>();
       for (const group of prior.values()) {
         for (const pair of pairs(group)) priorPairs.add(pair);
-        for (const row of group) {
-          const step = row.lineage ?? row.step;
+        for (const { step } of group) {
           if ('values' in step && typeof step.values?.id === 'string')
             priorIds.add(step.values.id);
         }
       }
       if (
         localPairs.some((pair) => priorPairs.has(pair)) ||
-        local.some((row) => {
-          const step = row.lineage ?? row.step;
-          return (
+        local.some(
+          ({ step }) =>
             'values' in step &&
             typeof step.values?.id === 'string' &&
-            priorIds.has(step.values.id)
-          );
-        })
+            priorIds.has(step.values.id),
+        )
       )
         add(
           'STORY_BRANCH_REPLAYS_PREFIX',

@@ -86,10 +86,10 @@ export function stagedIssues(
         plans.get(plan.storyId)?.rows.map((row) => [row.ref, row]),
       );
       for (const row of plan.rows) {
-        const step = row.lineage ?? row.step;
+        const { step } = row;
         if (!('values' in step) || !step.values) continue;
         const current = currentRows.get(row.ref);
-        const saved = current?.lineage ?? current?.step;
+        const saved = current?.step;
         for (const field of preserveFields) {
           if (
             Object.hasOwn(step.values, field) &&
@@ -238,15 +238,14 @@ export function stagedIssues(
       row.contextRef === context?.id &&
       row.rootEntityRef === root?.id;
     const create = story?.rows.find(
-      (row) => writesRoot(row) && row.action.action === 'create',
+      (row) => writesRoot(row) && row.step.operation === 'create',
     );
     const update =
       create &&
       story?.rows.find(
         (row) =>
           writesRoot(row) &&
-          row.action.action === 'update' &&
-          row.action.mode === 'partial' &&
+          row.step.operation === 'update' &&
           row.targetRef === create.ref,
       );
     if (
@@ -292,8 +291,7 @@ export function stagedIssues(
       !story.rows.some(
         (row) =>
           writesRoot(row) &&
-          row.action.action === 'read' &&
-          row.action.cardinality === 'one' &&
+          row.step.operation === 'read' &&
           (row.targetRef === create.ref || row.targetRef === update.ref),
       )
     )

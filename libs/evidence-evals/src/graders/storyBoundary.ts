@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
 import { replayBusiness } from './replayBusiness.js';
-import { operationAt } from './sourceSteps.js';
 import {
   expectedStoryRejectionStatus,
   createDomainGraph,
@@ -11,7 +10,6 @@ import {
   selectStoryPlans,
   storyReadingRows,
   type StoryExecutionRow,
-  type ResolvedOperationStep,
   type ResolvedStoryLineage,
 } from '@evidence/model-core';
 import { isTimestampText, type DomainModelDocument } from '@evidence/schema';
@@ -22,10 +20,6 @@ import type { CaseChecks } from './caseChecks.js';
 import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 
 type Check = NonNullable<CaseChecks['storyBoundary']>;
-type Action = {
-  row: StoryExecutionRow;
-  step: ResolvedOperationStep;
-};
 
 const expected: Record<Check['scenario'], string[]> = {
   publicDetail: ['public read'],
@@ -48,25 +42,29 @@ const expected: Record<Check['scenario'], string[]> = {
   ],
 };
 
-function consumes({ row, step }: Action, prior: Action, use?: string) {
+function consumes(
+  row: StoryExecutionRow,
+  prior: StoryExecutionRow,
+  use?: string,
+) {
   const refs = use
     ? [row.uses[use]]
-    : isEvidenceCreation(step) && isEvidenceCreation(prior.step)
+    : isEvidenceCreation(row.step) && isEvidenceCreation(prior.step)
       ? row.basedOn
       : [...row.basedOn, ...Object.values(row.uses)];
   return refs.some(
     (ref) =>
-      ref === prior.row.ref ||
+      ref === prior.ref ||
       (prior.step.operation === 'read' &&
-        prior.row.targetRef !== undefined &&
-        ref === prior.row.targetRef),
+        prior.targetRef !== undefined &&
+        ref === prior.targetRef),
   );
 }
 
 function correctQuotationWindow(
   document: DomainModelDocument,
   story: ResolvedStoryLineage,
-  { row }: Action,
+  row: StoryExecutionRow,
   hours: number,
   start?: string,
 ) {
@@ -222,13 +220,13 @@ export function storyBoundaryFindings(
   if (story.provenance !== 'simulation') report('expected a simulated story');
   const graph = createDomainGraph(document);
   const types = new Map(document.entities.map((entity) => [entity.id, entity]));
-  const actions: Action[] = [];
+  const actions: StoryExecutionRow[] = [];
   const sequence: string[] = [];
   const createdEvidence = new Set<string>();
   const main = planEvidenceLineage(plan);
   const record = (row: StoryExecutionRow) => {
-    const step = operationAt(row);
-    actions.push({ row, step });
+    const { step } = row;
+    actions.push(row);
     if (expectedStoryRejectionStatus(step) !== undefined)
       report(`expected successful operation at ${row.ref}`);
     if (isEvidenceCreation(step)) {
@@ -291,7 +289,7 @@ export function storyBoundaryFindings(
       )
         report('expected an unsolicited offer for this column at CNY 49');
       else {
-        const offer = main.steps.find((s) => s.ref === actions[0]!.row.ref);
+        const offer = main.steps.find((s) => s.ref === actions[0]!.ref);
         if (
           !offer ||
           !offer.asOf ||
@@ -465,7 +463,7 @@ export function storyBoundaryFindings(
       const [contract, bill, payment, receipt, request, grant, confirmation] =
         actions;
       const definitions = graph.fulfillmentDefinitions();
-      const checkPair = (start: Action, end: Action) => {
+      const checkPair = (start: StoryExecutionRow, end: StoryExecutionRow) => {
         const source = start.step;
         const result = end.step;
         const agreement = contract!.step;
@@ -523,8 +521,8 @@ export function storyBoundaryFindings(
       if (replay?.status !== 'passed')
         report('cannot rehearse the payment and entitlement chain');
       if (
-        ![bill!, payment!, receipt!].every(({ row, step }) => {
-          const value = replay?.results.find((r) => r.ref === row.ref)?.result;
+        ![bill!, payment!, receipt!].every(({ ref, step }) => {
+          const value = replay?.results.find((r) => r.ref === ref)?.result;
           return (
             isEvidenceCreation(step) &&
             value &&

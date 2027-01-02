@@ -51,8 +51,7 @@ export function validateStoryReview(
       !!plan &&
       (kind !== 'proof' ||
         plan.rows.some(
-          ({ step, output }) =>
-            !!output && ('objectRef' in step || isEvidenceCreation(step)),
+          ({ step, output }) => !!output && isEvidenceCreation(step),
         ));
     check(known, storyId, [...path, 'storyId'], id);
     if (!known || stepId === undefined) return;
@@ -68,7 +67,7 @@ export function validateStoryReview(
     if (target && kind === 'proof') {
       valid =
         !!target.output &&
-        ('objectRef' in target.step || isEvidenceCreation(target.step)) &&
+        isEvidenceCreation(target.step) &&
         isEvidenceEntity(entityOf(index, target.entityRef));
     }
     check(valid, stepId, [...path, 'stepId'], id);

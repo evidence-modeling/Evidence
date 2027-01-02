@@ -59,8 +59,7 @@ function omissionTrial(
   if (!plan) throw Error('FLOW_NOT_FOUND');
   const omit = refs.map((ref) => {
     const row = storyPlanTarget(plan, ref);
-    if (!row || ('operation' in row.step && !isEvidenceCreation(row.step)))
-      throw Error('STEP_NOT_FOUND');
+    if (!row || !isEvidenceCreation(row.step)) throw Error('STEP_NOT_FOUND');
     return { stepRef: row.ref, entityRef: row.entityRef };
   });
   const replay = verifyStory(

@@ -1,9 +1,8 @@
 import {
   expectedStoryRejectionStatus,
-  storyOperation,
   type ResolvedOperationStep,
 } from './operationSemantics.js';
-import { type Story, type StoryOperation } from '@evidence/schema';
+import type { Story } from '@evidence/schema';
 import { StoryProgramError } from './storyProgramError.js';
 import type { ResolvedStoryStep } from '../trace/storyResolver.js';
 import type { OperationCall } from './operationCalls.js';
@@ -19,7 +18,6 @@ export interface StoryExecutionRow {
   contextRef?: string;
   rootEntityRef?: string;
   provenance?: Story['provenance'];
-  action: StoryOperation;
   actorRef: string;
   alias: string;
   pathParameters?: Record<string, { stepRef: string; jsonpath: string }>;
@@ -29,7 +27,7 @@ export interface StoryExecutionRow {
   ref: string;
   instanceId: string;
   entityRef: string;
-  step: Operation | ResolvedStoryStep;
+  step: Operation;
   lineage?: ResolvedStoryStep;
   bindings: Record<string, string>;
   dependencies: readonly string[];
@@ -41,31 +39,23 @@ export interface StoryExecutionRow {
   output?: { ref: string; type: string; cardinality: 'one' | 'many' };
 }
 
-export interface OperationRow extends StoryExecutionRow {
-  step: Operation;
-}
-
-export function executionRow<T extends Operation | ResolvedStoryStep>(
+export function executionRow(
   rootId: string,
   call: OperationCall,
-  step: T,
+  step: Operation,
   bindings: Record<string, string>,
   lineage?: ResolvedStoryStep,
-  actualRef?: string,
-): StoryExecutionRow & { step: T } {
+  occurrence?: { ref: string; resolvedPath?: readonly string[] },
+): StoryExecutionRow {
   const sceneId = call.reference.id;
   const storyId = lineage?.storyId ?? call.source.id;
   const stepId = lineage?.id ?? step.id;
   const alias = sceneId + '#' + step.id;
-  const ref = actualRef ?? alias;
-  const graph = 'objectRef' in step;
-  const entityRef = graph
-    ? step.objectRef
-    : 'entityRef' in step
-      ? step.entityRef
-      : step.evidenceRef;
+  const ref = occurrence?.ref ?? alias;
+  const resolvedPath = occurrence?.resolvedPath;
+  const entityRef = 'entityRef' in step ? step.entityRef : step.evidenceRef;
   const resolve = (key: string) => {
-    if (graph || call.inline) return key;
+    if (resolvedPath || call.inline) return key;
     if (key.startsWith('input.') && !key.includes('#')) {
       const binding = bindings[key.slice(6)];
       if (!binding)
@@ -125,16 +115,16 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
     stepId,
     ref,
     instanceId: rootId + '/' + ref,
-    path: graph
-      ? ref.slice(0, ref.indexOf('#')).split('/')
-      : lineage && lineage.storyId !== call.source.id
+    path:
+      resolvedPath ??
+      (lineage && lineage.storyId !== call.source.id
         ? [
             ...call.path,
             ...lineage.ref.slice(0, lineage.ref.indexOf('#')).split('/'),
           ]
-        : call.path,
+        : call.path),
     alias,
-    ...(!graph && call.referenceCall && { referenceCall: true }),
+    ...(!resolvedPath && call.referenceCall && { referenceCall: true }),
     sectionId: call.sectionId,
     title: call.title,
     ...(call.leaf.title !== call.source.title && {
@@ -143,7 +133,6 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
     contextRef: call.contextRef,
     rootEntityRef: call.leaf.rootEntityRef,
     provenance: call.provenance,
-    action: storyOperation(graph ? 'create' : step.operation),
     actorRef: step.actorRef,
     ...(pathParameters && { pathParameters }),
     entityRef,
@@ -156,12 +145,12 @@ export function executionRow<T extends Operation | ResolvedStoryStep>(
     ...(targetRef && { targetRef }),
     ...(parentRef && { parentRef }),
     ...(entitlementRef && { entitlementRef }),
-    ...((graph || step.operation !== 'delete') &&
+    ...(step.operation !== 'delete' &&
       expectedStoryRejectionStatus(step) === undefined && {
         output: {
           ref,
           type: entityRef,
-          cardinality: !graph && step.operation === 'list' ? 'many' : 'one',
+          cardinality: step.operation === 'list' ? 'many' : 'one',
         },
       }),
   };

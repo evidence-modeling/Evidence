@@ -162,10 +162,7 @@ export function compileQueryPrograms(
     for (const row of rows) {
       if (row.sceneId !== story.id) continue;
       const { ref, step, entitlementRef } = row;
-      if (
-        !('operation' in step) ||
-        (step.operation !== 'read' && step.operation !== 'list')
-      )
+      if (step.operation !== 'read' && step.operation !== 'list')
         return compilerFail(ref, 'Expected query operation');
       const route = bindings.get(ref) ?? compilerFail(ref, 'Unbound GET');
       flow.primaryContextRef ??= route.contextRef;

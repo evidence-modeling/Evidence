@@ -64,9 +64,10 @@ function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
   const plan = storyExecutionPlan(graph.document, flow.id);
   if (!plan) return receipts;
   if (plan.diagnostics.length) throw new Error(plan.diagnostics[0]!.message);
+  const expanded = plan.graph;
   for (const [index, row] of plan.rows.entries()) {
+    if (expanded && row.lineage) continue;
     const { step } = row;
-    if (!('operation' in step)) continue;
     const position = index + 1;
     const query = step.operation === 'read' || step.operation === 'list';
     const operation = query
@@ -76,11 +77,11 @@ function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
       : isEvidenceCreation(step)
         ? '出具凭证'
         : '领域样本';
-    receipts.set(plan.composite && !plan.graph ? row.instanceId : row.ref, {
+    receipts.set(plan.composite && !expanded ? row.instanceId : row.ref, {
       label: `${plan.composite ? `${row.title} · ` : ''}第 ${position} 步 · ${operation} · ${step.activity}`,
       entityRef: row.entityRef,
       fields: {
-        ...(row.lineage?.values ?? ('values' in step && step.values)),
+        ...('values' in step && step.values),
         ...step.expect,
         '@asOf': step.asOf,
         ...(query && {
@@ -96,7 +97,6 @@ function receiptIndex(graph: DomainGraph, flow: ReviewStory | undefined) {
       },
     });
   }
-  const expanded = plan.graph;
   if (!expanded) return receipts;
   const facts = projectRehearsalFacts(graph, expanded);
   for (const fixture of expanded.fixtures)

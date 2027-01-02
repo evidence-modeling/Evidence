@@ -74,8 +74,7 @@ function indexRuleCases(flow: AcceptanceFlow, cases: RuleCase[]) {
   const byRef = Map.groupBy(
     cases.map((item) => {
       const { example, target } = item;
-      const origin =
-        'objectRef' in target.step && storyReferenceOrigin(target.step);
+      const origin = target.lineage && storyReferenceOrigin(target.lineage);
       const resolve = origin
         ? origin.resolve
         : (ref: string) => canonicalStepRef(flow.id, ref);

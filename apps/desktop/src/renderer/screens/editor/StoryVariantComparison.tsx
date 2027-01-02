@@ -196,8 +196,7 @@ function stepsFor(
         });
       }
     }
-    const operation = 'operation' in step ? step.operation : 'create';
-    add('操作', operation, operationLabel[operation]);
+    add('操作', step.operation, operationLabel[step.operation]);
     add('操作对象', entityRef, entity?.label);
     add('操作人', step.actorRef, graph.getEntity(step.actorRef)?.label);
     if ('actorSlot' in step && step.actorSlot)

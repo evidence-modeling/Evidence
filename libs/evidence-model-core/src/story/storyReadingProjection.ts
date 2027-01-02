@@ -83,18 +83,6 @@ const operations = {
   delete: '删除',
 };
 
-function displayStep({ step, lineage }: StoryExecutionRow) {
-  if ('operation' in step)
-    return isEvidenceCreation(step) && lineage && !step.values
-      ? { ...step, values: lineage.values }
-      : step;
-  return {
-    ...step,
-    operation: 'create' as const,
-    evidenceRef: step.objectRef,
-  };
-}
-
 export interface StoryReadingLine {
   key: string;
   text: string;
@@ -110,7 +98,7 @@ export interface StoryReadingLine {
     sceneId: string;
     bindings?: Readonly<Record<string, string>>;
     story: Story;
-    step: ReturnType<typeof displayStep>;
+    step: StoryExecutionRow['step'];
     row: StoryExecutionRow;
     actor: string;
     entityId: string;
@@ -158,9 +146,8 @@ export function storyReadingLines(
       });
       continue;
     }
-    const { alias: ref, sceneId, entityRef: entityId, lineage } = entry;
+    const { alias: ref, sceneId, entityRef: entityId, lineage, step } = entry;
     const story = byId.get(entry.storyId)!;
-    const step = displayStep(entry);
     const entity = graph.getEntity(entityId);
     const note = notes.get(ref) ?? notes.get(sceneId);
     const label = entity?.label ?? '未关联对象';

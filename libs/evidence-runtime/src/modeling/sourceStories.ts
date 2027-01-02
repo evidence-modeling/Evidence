@@ -16,7 +16,7 @@ export interface SourceStep {
   stepId: string;
   bindings?: Readonly<Record<string, string>>;
   owner: Story;
-  step: Extract<StoryExecutionRow['step'], { operation: string }>;
+  step: StoryExecutionRow['step'];
   entityId: string;
   provenance?: StoryProvenance;
   dependencies: readonly string[];
@@ -65,15 +65,17 @@ export class SourceStories {
 
   path(id: string, includeGraphPrerequisites = false): SourcePath | undefined {
     const plan = this.root(id);
-    if (!plan || (plan.route === 'graph' && !includeGraphPrerequisites)) return;
+    if (!plan) return;
+    const graph = plan.route === 'graph';
+    if (graph && !includeGraphPrerequisites) return;
     const cached = this.paths.get(id);
     if (cached) return cached;
     const flow = plan.source;
     const steps = new Map<string, SourceStep>();
     const simulated = 'provenance' in flow && flow.provenance === 'simulation';
     for (const row of plan.rows) {
+      if (graph && row.lineage) continue;
       const { ref, step, dependencies } = row;
-      if (!('operation' in step)) continue;
       const definition = this.byId.get(row.storyId);
       const story = definition?.source;
       const simulation =

@@ -62,9 +62,7 @@ export function draftDependencyFindings({
   );
   const stories = new Set(beforeDocument.stories.map((s) => s.id));
   const savedPlans = selectStoryPlans(finalDocument).filter((plan) =>
-    plan.rows.some(
-      ({ step }) => 'objectRef' in step || isEvidenceCreation(step),
-    ),
+    plan.rows.some(({ step }) => isEvidenceCreation(step)),
   );
   let revision = 0;
   for (const event of toolCalls) {

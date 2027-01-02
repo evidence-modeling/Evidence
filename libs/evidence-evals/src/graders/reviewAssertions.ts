@@ -4,6 +4,7 @@ import { evaluateRuleOnExample } from '@evidence/cel';
 import { evaluateScenario } from '@evidence/fulfillment';
 import {
   indexStoryReview,
+  isEvidenceCreation,
   projectDisputeEvidenceChain,
   planEvidenceLineage,
   selectStoryPlans,
@@ -418,8 +419,9 @@ export function reviewIssues(
           !extra &&
           transferRow &&
           transferRow.entityRef === receipt?.id &&
-          transferRow.lineage?.values.paid_minor === 3900 &&
-          transferRow.lineage.values.bill_id ===
+          isEvidenceCreation(transferRow.step) &&
+          transferRow.step.values?.paid_minor === 3900 &&
+          transferRow.step.values.bill_id ===
             'author-onboarding-and-royalty-bill-1',
         'Independent simulated provider must supply 39 yuan against the original bill without changing the subscription story',
       );
@@ -451,13 +453,13 @@ export function reviewIssues(
       const [deliveryStep, extraDelivery] =
         plan?.rows.filter(
           (row) =>
-            row.entityRef === delivered?.id && row.action.action === 'create',
+            row.entityRef === delivered?.id && row.step.operation === 'create',
         ) ?? [];
       const [inspectionStep, extraInspection] =
         plan?.rows.filter(
           (row) =>
             row.entityRef === report?.id &&
-            row.action.action === 'create' &&
+            row.step.operation === 'create' &&
             deliveryStep?.dependencies.includes(row.ref),
         ) ?? [];
       const deliveryStory = saved.stories.find(
@@ -471,7 +473,7 @@ export function reviewIssues(
           const request = entities.get(row.entityRef);
           return step &&
             row.storyId === step.storyId &&
-            row.action.action === 'create' &&
+            row.step.operation === 'create' &&
             isFulfillmentRequest(request) &&
             request.contextRef === step.contextRef
             ? [request]
@@ -507,7 +509,9 @@ export function reviewIssues(
       check(
         !extraDelivery &&
           !extraInspection &&
-          inspectionStep?.lineage?.values.result === '合格' &&
+          inspectionStep &&
+          isEvidenceCreation(inspectionStep.step) &&
+          inspectionStep.step.values?.result === '合格' &&
           inspectionStory?.provenance === 'simulation' &&
           deliveryStory?.provenance === 'simulation',
         'The two examples must keep the stipulated simulated inspection result',

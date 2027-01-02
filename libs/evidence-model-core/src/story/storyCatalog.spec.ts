@@ -194,7 +194,10 @@ it('keeps authored prose and inline operations together when editing a projected
   applyStoryCatalog(model, stories);
   expect(authoredStories(model)).toStrictEqual(stories);
   const [plan] = storyExecutionPlans(model);
-  expect(plan?.rows[0]?.action.action).toBe('create');
+  expect(plan?.rows[0]?.step).toMatchObject({
+    operation: 'create',
+    entityRef: catalogIds.publisher,
+  });
   expect(plan?.timeline[0]).toMatchObject({
     id: 'intro',
     text: '先登记出版社。',

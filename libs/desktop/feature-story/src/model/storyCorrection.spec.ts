@@ -52,8 +52,7 @@ function fixture() {
   applyStoryCatalog(document, [original!, order, root, user]);
   const key = `next.batch.purchase#${evidenceScene(original!).steps[1]!.id}`;
   const { step, sceneId, entityRef } = storyTarget(document, root.id, key)!;
-  if (!('operation' in step) || !isEvidenceCreation(step))
-    throw Error('Expected delivery request');
+  if (!isEvidenceCreation(step)) throw Error('Expected delivery request');
   const line = {
     key,
     text: step.activity,
@@ -166,7 +165,6 @@ it('edits a mixed inline operation without creating a second override for the sa
   applyStoryCatalog(document, [caller, mixed]);
   const key = 'register.add#add';
   const { step, sceneId, entityRef } = storyTarget(document, caller.id, key)!;
-  if (!('operation' in step)) throw Error('Expected inline operation');
   const plan = storyCorrection(document, caller.id, {
     key,
     text: step.activity,

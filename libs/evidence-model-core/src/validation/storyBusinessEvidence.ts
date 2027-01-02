@@ -33,16 +33,14 @@ export function storyBusinessEvidenceErrors(
     return plan.rows.flatMap((row) => {
       const { ref, step, entityRef, dependencies: causes } = row;
       if (row.output?.cardinality !== 'one') return [];
-      const values =
-        row.lineage?.values ??
-        ('values' in step ? step.values : undefined) ??
-        {};
+      const values = ('values' in step ? step.values : undefined) ?? {};
       facts.set(ref, { entityRef, values, causes });
-      if ('operation' in step && !isEvidenceCreation(step)) return [];
+      if (!isEvidenceCreation(step)) return [];
       if (
-        'objectRef' in step &&
-        step.origin !== 'local' &&
-        !step.callStack?.length
+        plan.graph &&
+        row.lineage &&
+        row.lineage.origin !== 'local' &&
+        !row.lineage.callStack?.length
       )
         return [];
       const location = plan.composite ? row.instanceId : ref;

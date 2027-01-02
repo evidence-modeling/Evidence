@@ -307,9 +307,7 @@ export function gradeStoryReviewEvidence(
         ({ source, rows }) =>
           !beforeDocument.stories.some((item) => item.id === source.id) &&
           source.tags?.includes(`variation:${checks.variationOf}`) &&
-          rows.some(
-            ({ step }) => 'objectRef' in step || isEvidenceCreation(step),
-          ),
+          rows.some(({ step }) => isEvidenceCreation(step)),
       )
     )
       issues.push(

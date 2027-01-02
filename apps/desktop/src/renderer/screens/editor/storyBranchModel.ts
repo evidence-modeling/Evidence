@@ -184,7 +184,7 @@ export function branchContext(
           (row) =>
             row.storyId === plan.storyId &&
             row.contextRef === fork.contextRef &&
-            (!('operation' in row.step) || isEvidenceCreation(row.step)),
+            isEvidenceCreation(row.step),
         )
       )
         remedies.add(plan.storyId);

@@ -6,8 +6,7 @@ import {
   type ResolvedStoryLineage,
 } from '../trace/storyResolver.js';
 import { digestOf } from '../validation/modelDigest.js';
-import { evidenceStoryIndex } from './operationFacts.js';
-import type { EvidenceStory } from './programs/evidence.js';
+import { evidenceExecutionSources } from './operationFacts.js';
 import {
   operationCalls,
   operationIndex,
@@ -96,8 +95,8 @@ function planner(
 ) {
   const index = operationIndex(model);
   const plans = new Map<Story, StoryExecutionPlan>();
-  let storyIndex: ReadonlyMap<string, EvidenceStory> | undefined;
-  const facts = () => (storyIndex ??= evidenceStoryIndex(model));
+  let storyIndex: ReturnType<typeof evidenceExecutionSources> | undefined;
+  const sources = () => (storyIndex ??= evidenceExecutionSources(model));
   const resolved = new Map<string, ResolvedStoryLineage>();
   function lineageOf(call: OperationCall) {
     const owner = call.source;
@@ -106,7 +105,7 @@ function planner(
     const edited = ops !== owner.scenes[0]!.steps;
     const prior = !edited && resolved.get(key);
     if (prior) return prior;
-    let map = facts();
+    let map = sources().stories;
     if (edited) {
       const base = map.get(owner.id);
       if (base) {
@@ -231,16 +230,29 @@ function planner(
           const step = resolveStep(index.nodes, op, true) as Operation;
           const ref = call.source.id + '#' + step.id;
           result.push(
-            executionRow(source.id, call, step, call.bindings, undefined, ref),
+            executionRow(source.id, call, step, call.bindings, undefined, {
+              ref,
+            }),
           );
           seen.add(ref);
         }
       }
+      const { operationFor } = sources();
       for (const step of lineage.steps) {
         const path = step.ref.slice(0, step.ref.indexOf('#'));
         const call =
           path === main.source.id ? main : { ...main, reference: { id: path } };
-        const row = executionRow(source.id, call, step, {}, step, step.ref);
+        const row = executionRow(
+          source.id,
+          call,
+          operationFor(step),
+          {},
+          step,
+          {
+            ref: step.ref,
+            resolvedPath: path.split('/'),
+          },
+        );
         const frame = step.callStack?.[0];
         if (
           frame &&
@@ -257,7 +269,7 @@ function planner(
         ) {
           row.alias = main.reference.id + '#' + frame.slotStepId;
         }
-        const entity = index.nodes.get(step.objectRef);
+        const entity = index.nodes.get(row.entityRef);
         if (entity && 'contextRef' in entity)
           row.contextRef = entity.contextRef;
         if (seen.has(step.ref))
@@ -398,7 +410,7 @@ function planner(
           index,
           source,
           calls,
-          facts,
+          sources,
           lineageOf,
           through,
         );

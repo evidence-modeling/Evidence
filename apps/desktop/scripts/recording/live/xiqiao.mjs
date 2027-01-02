@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { selectStoryPlans } from '@evidence/model-core';
+import {
+  isQuery,
+  selectStoryPlans,
+  storyOperation,
+} from '@evidence/model-core';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
   assertDefaultDelivery,
@@ -60,9 +64,7 @@ function purchase({ files, sources }, storyId) {
     (plan) =>
       storyId !== undefined ||
       (plan.timeline.some((line) => line.text !== undefined) &&
-        plan.rows.some(
-          (row) => row.action.action === 'read' && row.entitlementRef,
-        )),
+        plan.rows.some((row) => isQuery(row.step) && row.entitlementRef)),
   );
   assert.equal(
     purchases.length,
@@ -76,7 +78,11 @@ function purchase({ files, sources }, storyId) {
   const operations = plan.rows.map((row) => ({
     ref: row.instanceId,
     key: row.ref,
-    step: { ...row.step, objectRef: row.entityRef, operation: row.action },
+    step: {
+      ...row.step,
+      objectRef: row.entityRef,
+      operation: storyOperation(row.step.operation),
+    },
     entity: entities.get(row.entityRef),
     basedOn: row.basedOn,
     uses: Object.values(row.uses),

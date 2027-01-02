@@ -157,8 +157,7 @@ export function compileOperationUses(
       const target = row.targetRef ?? row.parentRef;
       const entitlementTypeRef = bound.entitlementTypes.get(row.ref);
       const expectedStatus = expectedStoryRejectionStatus(step);
-      const deniedActorRefs =
-        row.lineage?.deniedActorRefs ?? step.deniedActorRefs;
+      const { deniedActorRefs } = step;
       const use: OperationUse = {
         origin: 'explicit',
         storyId,
@@ -168,10 +167,7 @@ export function compileOperationUses(
         ...(contextual && { rootStoryId: plan.storyId, sceneId }),
         ...('entityRef' in step
           ? { system: 'domain', operation: step.operation }
-          : {
-              system: 'fulfillment',
-              operation: 'objectRef' in step ? 'create' : step.operation,
-            }),
+          : { system: 'fulfillment', operation: step.operation }),
         scope:
           'scope' in step
             ? step.scope

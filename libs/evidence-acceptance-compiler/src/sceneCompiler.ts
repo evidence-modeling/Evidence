@@ -85,29 +85,28 @@ function missingInputs(
   plan: StoryExecutionPlan,
   gap: StoryRehearsalGap,
 ): StoryReadinessReport {
-  const story = plan.source;
-  const items = plan.rows.flatMap(({ sceneId: id, step }) =>
-    'operation' in step ? [{ id, step }] : [],
-  );
+  const { source: story, rows } = plan;
   const frontier =
     gap.sceneId === undefined
       ? 0
-      : items.findIndex(
-          ({ id, step }) => id === gap.sceneId && step.id === gap.stepId,
+      : rows.findIndex(
+          ({ sceneId, step }) =>
+            sceneId === gap.sceneId && step.id === gap.stepId,
         );
-  if (!items[frontier]) return compilerFail(story.id, gap.message);
+  const current = rows[frontier];
+  if (!current) return compilerFail(story.id, gap.message);
   return {
     storyId: story.id,
     ...(!plan.composite && { template: true }),
-    totalSteps: items.length,
+    totalSteps: rows.length,
     compiledPrefixLength: 0,
     fullyReady: false,
-    modelingReadyPrefixLength: items.length,
+    modelingReadyPrefixLength: rows.length,
     frontierCategory: 'example',
-    frontierStepId: items[frontier]!.step.id,
+    frontierStepId: current.step.id,
     frontierStepSequence: frontier + 1,
-    steps: items.map(({ id, step }, index) => ({
-      stepKey: `${id}#${step.id}`,
+    steps: rows.map(({ ref, step, entityRef }, index) => ({
+      stepKey: ref,
       stepId: step.id,
       stepSequence: index + 1,
       status:
@@ -124,8 +123,7 @@ function missingInputs(
                 storyId: story.id,
                 stepId: step.id,
                 stepSequence: index + 1,
-                entityId:
-                  'entityRef' in step ? step.entityRef : step.evidenceRef,
+                entityId: entityRef,
                 kind: 'missing_required_input',
                 category: 'example',
                 message: gap.message,
@@ -456,7 +454,7 @@ export function compileSceneFlow(
       dependencies.add(from.ref);
     }
     const asOf = effects.asOf!;
-    const author = observation.lineage?.step;
+    const author = row.lineage;
     const provenance: AcceptanceStepOrigin = {
       kind: query ? 'read' : domain ? 'aggregate' : 'story',
       storyId: row.storyId,

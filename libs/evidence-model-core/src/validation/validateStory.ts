@@ -3,7 +3,10 @@ import {
   type StoryStepAST,
 } from '../story/programs/evidence.js';
 import { type QueryProgram } from '../story/programs/query.js';
-import { expectedStoryRejectionStatus } from '../story/operationSemantics.js';
+import {
+  expectedStoryRejectionStatus,
+  isEvidenceCreation,
+} from '../story/operationSemantics.js';
 import {
   type DomainModelDocument,
   isContractContext,
@@ -474,12 +477,10 @@ function validateReferenceSamples(
               );
               if (message) report('story.resource', ['values', name], message);
             }
-          } else if (row.action.action === 'create') {
+          } else if (isEvidenceCreation(row.step)) {
             validateSample(
               entity,
-              row.lineage?.values ??
-                ('values' in row.step ? row.step.values : undefined) ??
-                {},
+              row.step.values ?? {},
               row.step.asOf,
               templates.has(row.storyId),
               document.rules,

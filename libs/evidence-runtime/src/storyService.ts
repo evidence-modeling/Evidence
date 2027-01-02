@@ -127,7 +127,7 @@ export class StoryReader {
       }
       const row = storyPlanTarget(plan, stepRef);
       if (!row) throw Error('STEP_NOT_FOUND');
-      if ('operation' in row.step && !isEvidenceCreation(row.step)) return;
+      if (!isEvidenceCreation(row.step)) return;
       const options = simulationOptions(root, document, plan);
       if (plan.route === 'graph') {
         const { flow, step } = index.step(flowId, row.ref);

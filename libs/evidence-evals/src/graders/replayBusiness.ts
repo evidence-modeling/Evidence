@@ -96,9 +96,9 @@ export function replayBusiness(
           instanceId: row.instanceId,
           template: row.storyId,
           sourceStepId: row.stepId,
-          operation: 'operation' in step ? step.operation : ('create' as const),
+          operation: step.operation,
           ...('entityRef' in step
-            ? { entityRef: step.entityRef }
+            ? { entityRef: row.entityRef }
             : { evidenceRef: row.entityRef }),
           scope: 'scope' in step ? step.scope : undefined,
           actor: row.actorRef,

@@ -59,17 +59,9 @@ export interface DeliveryOperation {
   system: Story;
   sourceTitle: string;
   sourceRef: string;
-  step: ReturnType<typeof operationStep>;
+  entityRef: string;
+  step: StoryExecutionRow['step'];
   route?: DeliveryReviewRoute;
-}
-
-function operationStep({ step }: StoryExecutionRow) {
-  if ('operation' in step) return step;
-  return {
-    ...step,
-    operation: 'create' as const,
-    evidenceRef: step.objectRef,
-  };
 }
 
 export function operationInstanceRef(use: Use) {
@@ -166,7 +158,8 @@ export function deliveryOperations(
         sourceTitle: system.title,
         sourceRef:
           system.id === id ? ref : canonicalStepRef(system.id, row.stepId),
-        step: operationStep(row),
+        entityRef: row.entityRef,
+        step: row.step,
         ...(plan.composite && {
           scene: { id: sceneId, sectionId, title },
           sceneNumber: sections.get(sectionId),

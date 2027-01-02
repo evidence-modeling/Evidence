@@ -1,5 +1,5 @@
 import { indexPaths } from '@evidence/acceptance';
-import type { StoryExecutionPlan } from '@evidence/model-core';
+import { isQuery, type StoryExecutionPlan } from '@evidence/model-core';
 import { bindDefaultProduct } from '@evidence/acceptance-compiler/products';
 import { WORKSPACE_RELATIVE_PATHS } from '@evidence/model-io';
 import type { DevelopmentSummary } from './development.js';
@@ -25,7 +25,7 @@ const fullScope = { openapi: true, tests: true };
 
 export function hasResourceWrites(plans: readonly StoryExecutionPlan[]) {
   return plans.some((plan) =>
-    plan.rows.some((row) => row.rootEntityRef && row.action.action !== 'read'),
+    plan.rows.some((row) => row.rootEntityRef && !isQuery(row.step)),
   );
 }
 

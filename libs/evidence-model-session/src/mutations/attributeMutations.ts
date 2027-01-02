@@ -120,7 +120,7 @@ const requireUnreferencedSource = (
     const snapshot = isDraft(model) ? current(model) : model;
     for (const plan of selectStoryPlans(snapshot))
       for (const row of plan.rows) {
-        const step = row.lineage ?? row.step;
+        const { step } = row;
         if (
           row.entityRef === entityRef &&
           'values' in step &&

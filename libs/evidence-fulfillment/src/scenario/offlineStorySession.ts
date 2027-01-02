@@ -613,9 +613,9 @@ export function createOfflineStorySession(
     asOf: string,
     uses?: Readonly<Record<string, StoryExecutionInstance>>,
   ) {
-    const operation = 'entityRef' in step ? step.operation : undefined;
+    const evidence = isEvidenceCreation(step);
     const values = {
-      ...(operation && 'values' in step ? step.values : undefined),
+      ...(!evidence && 'values' in step ? step.values : undefined),
     };
     const facts: Record<string, RuleFact> = Object.create(null);
     for (const [name, ref] of Object.entries(uses ?? {})) {
@@ -637,7 +637,7 @@ export function createOfflineStorySession(
           attribute,
           graph,
           type,
-          operation ? { purpose: operation } : undefined,
+          evidence ? undefined : { purpose: step.operation },
         ).reason !== 'caller'
       )
         continue;
@@ -808,15 +808,15 @@ export function createOfflineStorySession(
       effects.status = 201;
       return evidenceInstance(matches[0]!);
     }
-    const observed = source?.step.values ?? step.values ?? {};
+    const observed = step.values ?? {};
     const supplied = exampleInputs(graph, type, observed, route);
     for (const [name, value] of Object.entries(supplied.callerInputs))
       assign(values, name, value);
-    const selectedId =
-      source?.instanceId ??
-      (typeof observed.id === 'string' ? observed.id : undefined);
+    const selectedId = observed.id;
     const injectedInstanceId =
-      selectedId && !occupied.has(selectedId) ? selectedId : undefined;
+      typeof selectedId === 'string' && selectedId && !occupied.has(selectedId)
+        ? selectedId
+        : undefined;
     if (injectedInstanceId) occupied.add(injectedInstanceId);
     const command: DispatchCommand = {
       routeId: route?.id,
@@ -863,7 +863,7 @@ export function createOfflineStorySession(
           'assertion_failed',
           `步骤 '${step.id}' 的 '${field}' 与已存观测值不一致。`,
         );
-    const recipientRole = step.targetActorRef ?? source?.step.targetActorRef;
+    const recipientRole = step.targetActorRef;
     const actor = recipientRole
       ? (source?.step.recipientInstanceName ?? actorOf(context, recipientRole))
       : effects.actor;

@@ -5,11 +5,13 @@ import {
 import { type ResourceProgram } from './programs/resource.js';
 import type { EvidenceStory, StoryStepAST } from './programs/evidence.js';
 import { type QueryProgram } from './programs/query.js';
-import type {
-  DomainModelDocument,
-  OperationStep,
-  Story,
+import {
+  canonicalStepRef,
+  type DomainModelDocument,
+  type OperationStep,
+  type Story,
 } from '@evidence/schema';
+import type { ResolvedStoryStep } from '../trace/storyResolver.js';
 import { isStoryWorkObject } from '../queries/storyWorkObject.js';
 import type { Operation } from './executionRow.js';
 import { isEvidenceCreation } from './operationSemantics.js';
@@ -150,10 +152,16 @@ export function mapPathRefs(
   );
 }
 
+type Creation = Extract<
+  Operation,
+  { operation: 'create'; evidenceRef: string }
+>;
+
 function projectEvidence(
   source: Story,
   nodes: ReturnType<typeof operationIndex>['nodes'],
   resolve: (step: OperationStep, resource: boolean) => Operation,
+  creations: Map<string, Creation>,
 ): EvidenceStory | undefined {
   // Lineage follows authored order even when a draft has unresolved owners or calls.
   const content =
@@ -174,6 +182,7 @@ function projectEvidence(
     if (!isStoryWorkObject(target)) continue;
     const step = resolve(item, false);
     if (!isEvidenceCreation(step)) continue;
+    creations.set(canonicalStepRef(source.id, step.id), step);
     contextRef ??= item.contextRef ?? source.contextRef ?? target.contextRef;
     slots ??= lineageInputs(source.inputs, content, source.fixtures);
     const {
@@ -228,14 +237,14 @@ function operationView(model: DomainModelDocument) {
   let local: ReturnType<typeof localOperations> | undefined;
   const operations = () => (local ??= localOperations(model, index, resolve));
   let evidence: EvidenceStory[] | undefined;
-  let byStory: ReadonlyMap<string, EvidenceStory> | undefined;
+  let sources: ReturnType<typeof collectEvidence> | undefined;
   let resources: ResourceProgram[] | undefined;
   let queries: QueryProgram[] | undefined;
   function stories(): EvidenceStory[] {
     if (evidence) return evidence;
     const result: EvidenceStory[] = [];
     const groups = operations().groups;
-    const facts = indexEvidence();
+    const facts = indexEvidence().stories;
     for (const { source, rootEntityRef, contextRef, steps } of groups) {
       if (rootEntityRef) continue;
       const story = facts.get(source.id);
@@ -252,15 +261,34 @@ function operationView(model: DomainModelDocument) {
     evidence = snapshot(result);
     return evidence;
   }
-  function indexEvidence() {
-    if (byStory) return byStory;
-    const result = new Map<string, EvidenceStory>();
+  function collectEvidence() {
+    const stories = new Map<string, EvidenceStory>();
+    const creations = new Map<string, Creation>();
     for (const source of model.stories) {
-      const story = projectEvidence(source, index.nodes, resolve);
-      if (story) result.set(source.id, story);
+      const story = projectEvidence(source, index.nodes, resolve, creations);
+      if (story) stories.set(source.id, story);
     }
-    byStory = result;
-    return byStory;
+    // Delegation changes the occurrence path, not the defining operation.
+    function operationFor(fact: ResolvedStoryStep): Creation {
+      const source = creations.get(canonicalStepRef(fact.storyId, fact.id))!;
+      return {
+        ...source,
+        activity: fact.activity,
+        narration: fact.narration,
+        asOf: fact.asOf,
+        sequence: fact.sequence,
+        provenance: fact.provenance,
+        values: fact.values,
+        expect: fact.expect,
+        basedOn: fact.basedOn,
+        uses: fact.uses,
+        pathParameters: fact.pathParameters,
+      };
+    }
+    return { stories, operationFor };
+  }
+  function indexEvidence() {
+    return (sources ??= collectEvidence());
   }
   function aggregates(): ResourceProgram[] {
     const result: ResourceProgram[] = [];
@@ -374,8 +402,13 @@ function view(model: DomainModelDocument) {
 export function evidenceStories(model: DomainModelDocument) {
   return view(model).stories();
 }
-export function evidenceStoryIndex(model: DomainModelDocument) {
+export function evidenceExecutionSources(model: DomainModelDocument) {
   return view(model).indexEvidence();
+}
+export function evidenceStoryIndex(
+  model: DomainModelDocument,
+): ReadonlyMap<string, EvidenceStory> {
+  return evidenceExecutionSources(model).stories;
 }
 export function resourcePrograms(model: DomainModelDocument) {
   return view(model).aggregates();

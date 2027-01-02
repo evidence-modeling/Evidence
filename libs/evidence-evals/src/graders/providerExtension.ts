@@ -35,7 +35,7 @@ export function providerExtensionIssues(
       (row) =>
         row.storyId === root &&
         row.entityRef === anchor?.id &&
-        row.action.action === 'create',
+        row.step.operation === 'create',
     ) ?? [];
   if (!posting || extra || anchor?.category !== 'evidence')
     return [...issues, 'variationOf: missing original posting'];

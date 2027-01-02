@@ -21,12 +21,9 @@ export function derivationDiagnostics(model: DomainModelDocument) {
     const steps = new Map(
       plan.rows.flatMap((row) => {
         const { step } = row;
-        if (
-          !entities.has(row.entityRef) ||
-          ('operation' in step && !isEvidenceCreation(step))
-        )
+        if (!entities.has(row.entityRef) || !isEvidenceCreation(step))
           return [];
-        return [[row.ref, { row, sample: row.lineage ?? step }] as const];
+        return [[row.ref, { row, step }] as const];
       }),
     );
     if (!steps.size) return [];
@@ -39,7 +36,7 @@ export function derivationDiagnostics(model: DomainModelDocument) {
     return evaluations.flatMap((evaluation) => {
       const found = steps.get(evaluation.ref);
       if (!found) return [];
-      const { row, sample: step } = found;
+      const { row, step } = found;
       return evaluation.rules.flatMap((result) => {
         const target = targets.get(result.ruleRef);
         if (!target) return [];

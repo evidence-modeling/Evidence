@@ -28,10 +28,7 @@ export function glossaryStorySources(
     let hasRead = false;
     for (const [position, row] of plan.rows.entries()) {
       const { step, instanceId, ref: stepKey, entityRef: entityId } = row;
-      if (
-        !('operation' in step) ||
-        (step.operation !== 'read' && step.operation !== 'list')
-      ) {
+      if (step.operation !== 'read' && step.operation !== 'list') {
         if (hasRead) writePositions.set(instanceId, position + 1);
         continue;
       }

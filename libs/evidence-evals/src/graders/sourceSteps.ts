@@ -1,11 +1,5 @@
 import { evaluateGraphScenario, evaluateScenario } from '@evidence/fulfillment';
-import {
-  isEvidenceCreation,
-  storyPlanTarget,
-  type ResolvedOperationStep,
-  type StoryExecutionPlan,
-  type StoryExecutionRow,
-} from '@evidence/model-core';
+import { storyPlanTarget, type StoryExecutionPlan } from '@evidence/model-core';
 import type {
   DomainModelDocument,
   OperationStep,
@@ -13,20 +7,6 @@ import type {
   StoryContent,
 } from '@evidence/schema';
 
-export function operationAt({
-  step,
-  lineage,
-}: StoryExecutionRow): ResolvedOperationStep {
-  if ('objectRef' in step)
-    return {
-      ...step,
-      operation: 'create',
-      evidenceRef: step.objectRef,
-    };
-  if (isEvidenceCreation(step) && lineage)
-    return { ...step, values: lineage.values };
-  return step;
-}
 type CreateStep = Extract<OperationStep, { operation: { action: 'create' } }>;
 
 export function isCreate(step: StoryContent): step is CreateStep {

@@ -138,22 +138,25 @@ function bindStep(
 }
 
 function resolvedEvidence(
+  plan: StoryExecutionPlan,
   row: StoryExecutionRow,
   sequence: number,
 ): ResolvedStoryStep | undefined {
   const { step, lineage } = row;
-  if ('objectRef' in step) return step;
   if (!isEvidenceCreation(step)) return;
+  // Graph refs are global. storyReferenceOrigin keys on the original object.
+  if (plan.graph) return lineage;
   const { operation: _operation, evidenceRef, ...fields } = step;
   return {
-    ...(lineage ?? fields),
+    ...lineage,
+    ...fields,
     storyId: row.storyId,
     id: row.stepId,
     ref: row.ref,
-    sequence: lineage?.sequence ?? step.sequence ?? sequence,
+    sequence: step.sequence ?? sequence,
     objectRef: evidenceRef,
     origin: lineage?.origin ?? 'local',
-    values: lineage?.values ?? step.values ?? {},
+    values: step.values ?? {},
     basedOn: [...row.basedOn],
     pathParameters: row.pathParameters,
     uses: row.uses,
@@ -273,7 +276,7 @@ export function createStoryFlowBinder(
       }
     } else {
       for (const row of rows) {
-        const evidence = resolvedEvidence(row, steps.length + 1);
+        const evidence = resolvedEvidence(plan, row, steps.length + 1);
         if (evidence) {
           bindEvidence(
             evidence,

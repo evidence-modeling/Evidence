@@ -430,13 +430,9 @@ export function projectAcceptanceTests(
     for (const plan of scenePlans) {
       if (
         !plan.composite &&
+        plan.rows.some(({ step }) => isEvidenceCreation(step)) &&
         plan.rows.some(
-          ({ step }) => 'operation' in step && isEvidenceCreation(step),
-        ) &&
-        plan.rows.some(
-          ({ step }) =>
-            'operation' in step &&
-            (step.operation === 'read' || step.operation === 'list'),
+          ({ step }) => step.operation === 'read' || step.operation === 'list',
         )
       )
         mixed.add(plan.storyId);

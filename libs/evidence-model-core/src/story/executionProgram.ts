@@ -16,11 +16,14 @@ import {
 } from '../trace/storyResolver.js';
 import { storyStepInstanceId } from '../trace/storyStepInstanceId.js';
 import type { StoryExecutionInstance } from './executeStoryRows.js';
-import type { EvidenceStory } from './programs/evidence.js';
+import {
+  mapPathRefs,
+  type evidenceExecutionSources,
+} from './operationFacts.js';
 import {
   executionRow,
   type Operation,
-  type OperationRow,
+  type StoryExecutionRow,
 } from './executionRow.js';
 import {
   operationCalls,
@@ -34,7 +37,6 @@ export { StoryProgramError } from './storyProgramError.js';
 export interface PlannedLineage {
   step: ResolvedStoryStep;
   breachRuleRef?: string;
-  instanceId?: string;
 }
 
 interface ProgramFixture extends ResolvedStoryFixture {
@@ -45,7 +47,7 @@ interface ProgramFixture extends ResolvedStoryFixture {
 export interface Program {
   inputs: Record<string, StoryExecutionInstance & { parentId?: string }>;
   declarations: Record<string, string>;
-  rows: readonly OperationRow[];
+  rows: readonly StoryExecutionRow[];
   lineage: ReadonlyMap<string, PlannedLineage>;
   simulatedSeeds: ReadonlySet<string>;
   fixtures: readonly ProgramFixture[];
@@ -56,7 +58,7 @@ export function materializeStoryProgram(
   index: OperationIndex,
   source: Story,
   calls: readonly OperationCall[],
-  facts: () => ReadonlyMap<string, EvidenceStory>,
+  sources: () => ReturnType<typeof evidenceExecutionSources>,
   lineageOf: (call: OperationCall) => ResolvedStoryLineage,
   through?: string,
 ): Program {
@@ -85,7 +87,7 @@ export function materializeStoryProgram(
   const usedNames = new Set(Object.keys(source.inputs));
   let next = 0;
   const declarations = { ...source.inputs };
-  const rows: OperationRow[] = [];
+  const rows: StoryExecutionRow[] = [];
   const outputs = new Map<string, string>();
   const refs = new Set<string>();
   for (const [key, type] of Object.entries(source.inputs))
@@ -98,7 +100,7 @@ export function materializeStoryProgram(
     const template = call.source;
     const rootId = template.id;
     const sceneId = call.reference.id;
-    const ownerOf = facts();
+    const { stories: ownerOf, operationFor } = sources();
     const declarations = { ...template.inputs };
     const bindings: Record<string, string> = {};
     const refs = new Map<string, string>();
@@ -232,17 +234,7 @@ export function materializeStoryProgram(
     const local = (ref: string) => refs.get(ref) ?? ref;
     const convert = (step: ResolvedStoryStep): Operation => {
       const id = refs.get(step.ref)!;
-      const authored = operations.find(
-        (
-          sourceStep,
-        ): sourceStep is Extract<
-          Operation,
-          { operation: 'create'; evidenceRef: string }
-        > =>
-          step.storyId === rootId &&
-          isEvidenceCreation(sourceStep) &&
-          sourceStep.id === id,
-      );
+      const operation = operationFor(step);
       const reference = storyReferenceOrigin(step);
       const slots = ownerOf.get(step.storyId)?.inputs ?? [];
       const uses = Object.fromEntries(
@@ -267,36 +259,12 @@ export function materializeStoryProgram(
       planned.set(`${sceneId}#${id}`, {
         step,
         breachRuleRef: remedyRule(step),
-        instanceId:
-          typeof step.values.id === 'string' ? step.values.id : undefined,
       });
-      return {
-        ...authored,
-        id,
-        actorRef: step.actorRef,
-        activity: step.activity,
-        evidenceRef: step.objectRef,
-        operation: 'create',
-        asOf: step.asOf,
-        expect: step.expect,
-        values: undefined,
-        basedOn,
-        uses,
-        ...(step.provenance === 'simulation' ||
-        index.lookup(step.storyId)?.provenance === 'simulation'
-          ? { provenance: 'simulation' as const }
-          : {}),
-        pathParameters:
-          step.pathParameters &&
-          Object.fromEntries(
-            Object.entries(step.pathParameters).map(
-              ([name, { stepRef, jsonpath }]) => [
-                name,
-                { stepRef: local(stepRef), jsonpath },
-              ],
-            ),
-          ),
-      };
+      operation.id = id;
+      operation.basedOn = basedOn;
+      operation.uses = uses;
+      operation.pathParameters = mapPathRefs(step.pathParameters, local);
+      return operation;
     };
     const steps: Operation[] = [];
     const stopAt = new Set([...ownSteps.values(), ...returns.values()]);

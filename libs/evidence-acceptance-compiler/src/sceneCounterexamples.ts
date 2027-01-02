@@ -7,6 +7,7 @@ import type {
   FulfillmentRuntime,
 } from '@evidence/fulfillment';
 import {
+  isEvidenceCreation,
   storyPlanTarget,
   storyStepInstanceId,
   type StoryOperationContext,
@@ -67,7 +68,7 @@ export function sceneCounterexamples(
   }
   const snapshots = rules.some(
     ({ example, target }) =>
-      !('entityRef' in target.step) && example.basedOn !== undefined,
+      isEvidenceCreation(target.step) && example.basedOn !== undefined,
   )
     ? new Map<string | undefined, FulfillmentRuntime>()
     : undefined;

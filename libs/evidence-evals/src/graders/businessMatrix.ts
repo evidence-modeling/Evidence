@@ -5,7 +5,6 @@ import {
   selectStoryPlans,
   storyTarget,
 } from '@evidence/model-core';
-import { operationAt } from './sourceSteps.js';
 import {
   isContractEntity,
   isFulfillmentRequest,
@@ -74,7 +73,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
   const failures = simulationIssues(document, replays);
   const graph = createDomainGraph(document);
   const operations = selectStoryPlans(document, { rootsOnly: true }).flatMap(
-    (plan) => plan.rows.map(operationAt),
+    (plan) => plan.rows.map(({ step }) => step),
   );
   const domains = operations.filter((step) => 'entityRef' in step);
   const evidence = operations.filter(isEvidenceCreation);
@@ -199,7 +198,7 @@ export function businessIssues(id: BusinessId, document: DomainModelDocument) {
                 t.stepId && storyTarget(document, t.storyId, t.stepId);
               return (
                 row &&
-                isEvidenceCreation(operationAt(row)) &&
+                isEvidenceCreation(row.step) &&
                 calculated.has(row.entityRef)
               );
             }),

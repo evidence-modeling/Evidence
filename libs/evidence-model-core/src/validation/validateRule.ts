@@ -137,8 +137,8 @@ export const validateRules = (
       } else if (target) {
         const { step } = target;
         if (
-          ('operation' in step &&
-            (step.operation === 'read' || step.operation === 'list')) ||
+          step.operation === 'read' ||
+          step.operation === 'list' ||
           expectedStoryRejectionStatus(step) !== undefined
         )
           addIssue(

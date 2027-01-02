@@ -302,15 +302,8 @@ export function resolveReviewContext(
         for (const id of link.entityIds ?? []) objects.add(id);
         for (const id of link.ruleIds ?? []) rules.add(id);
         if (link.stepId) {
-          const step = review.target(link.storyId, link.stepId)?.step;
-          if (step)
-            objects.add(
-              'objectRef' in step
-                ? step.objectRef
-                : 'entityRef' in step
-                  ? step.entityRef
-                  : step.evidenceRef,
-            );
+          const row = review.target(link.storyId, link.stepId);
+          if (row) objects.add(row.entityRef);
         } else if (!link.entityIds?.length && !link.ruleIds?.length) {
           for (const row of storyExecutionPlan(document, link.storyId)?.rows ??
             [])

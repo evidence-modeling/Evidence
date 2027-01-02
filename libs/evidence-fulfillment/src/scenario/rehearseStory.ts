@@ -156,7 +156,7 @@ export function rehearsePlan(
       const { sceneId, step, ref } = occurrence;
       let identity = ref;
       if (graphLocations) {
-        const evidenceRef = available.lineage.get(ref)?.step.ref;
+        const evidenceRef = occurrence.lineage?.ref;
         const location = evidenceRef
           ? { sceneId: storyId, stepId: evidenceRef }
           : { sceneId: occurrence.storyId, stepId: step.id };
@@ -342,16 +342,13 @@ function graphReplay(
     const problem = diagnostics[0];
     if (problem) throw new StoryExecutionGap(problem.code, problem.message);
     let index = 0;
-    while (index < rows.length && 'entityRef' in rows[index]!.step) {
+    while (index < rows.length && !rows[index]!.lineage) {
       const start = index;
       const sceneId = rows[start]!.storyId;
       do {
         const row = rows[index++]!;
         if (row.ref === through) break;
-      } while (
-        rows[index]?.storyId === sceneId &&
-        'entityRef' in rows[index]!.step
-      );
+      } while (rows[index]?.storyId === sceneId && !rows[index]!.lineage);
       const session = createOfflineStorySession(
         model,
         { useActorSlots: true },

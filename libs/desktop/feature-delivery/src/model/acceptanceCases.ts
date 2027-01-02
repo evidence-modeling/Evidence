@@ -440,11 +440,7 @@ export function acceptanceCasesOf(
       const sequence = sourceOrder
         ? (operation?.sequence ?? domainStep?.sequence ?? step?.sequence)
         : (step?.sequence ?? operation?.sequence);
-      const object =
-        operation &&
-        ('entityRef' in operation.step
-          ? operation.step.entityRef
-          : operation.step.evidenceRef);
+      const object = operation?.entityRef;
       if (step || domainStep || operation) businessSteps++;
       if (compiled) compiledRequests++;
       positives.push({

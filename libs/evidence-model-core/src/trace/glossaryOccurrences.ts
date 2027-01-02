@@ -23,6 +23,7 @@ import {
 } from '../model/semanticResult.js';
 import { indexCounterexamples } from '../story/counterexampleIndex.js';
 import { queryPrograms } from '../story/operationFacts.js';
+import { isQuery } from '../story/queryOperation.js';
 import { selectStoryPlans } from '../story/selectStoryPlans.js';
 import { storyReplaySource } from './storyResolver.js';
 import { digestOf } from '../validation/modelDigest.js';
@@ -440,7 +441,7 @@ function buildGlossaryOccurrences(
   }
   for (const plan of plans) {
     for (const [position, row] of plan.rows.entries()) {
-      if (row.action.action !== 'read') continue;
+      if (!isQuery(row.step)) continue;
       const read = readsBySource.get(canonicalStepRef(row.storyId, row.stepId));
       if (read)
         addRead(

@@ -2,6 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import {
   selectStoryPlans,
+  isQuery,
   analyzeStoryFlows,
   type StoryIndex,
 } from '@evidence/model-core';
@@ -130,14 +131,14 @@ export async function previewDelivery(
 
   const readBindings = [];
   for (const plan of selectStoryPlans(input.document)) {
-    if (!plan.rows.some((row) => row.action.action === 'read')) continue;
+    if (!plan.rows.some((row) => isQuery(row.step))) continue;
     const { bindings } = bindPlanOperations(
       input.document,
       candidate.routes,
       plan,
     );
     for (const row of plan.rows) {
-      if (row.action.action !== 'read') continue;
+      if (!isQuery(row.step)) continue;
       const route = bindings.get(row.ref);
       if (!route) continue;
       readBindings.push({

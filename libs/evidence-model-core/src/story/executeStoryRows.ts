@@ -299,8 +299,6 @@ export function executeStoryRowsSync(
   for (const row of rows) {
     const { sceneId, storyId, sectionId, title, bindings, step, ref } = row;
     if (omit?.has(ref)) continue;
-    if (!('operation' in step))
-      throw new Error(`${ref}: expected a resolved operation`);
     if (
       !scope ||
       scope.scene.id !== sceneId ||

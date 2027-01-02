@@ -100,7 +100,7 @@ export function validateDelivery(
       prior.set(`input.${name}`, { id: `input.${name}`, type });
     for (const row of plan.rows) {
       const { step, ref: id, entityRef: type } = row;
-      const operation = 'objectRef' in step ? 'create' : step.operation;
+      const { operation } = step;
       if (expectedStoryRejectionStatus(step) || operation === 'list') continue;
       const uses = new Map<string, DeliveryFact>();
       for (const [name, ref] of Object.entries(row.uses)) {
@@ -121,7 +121,7 @@ export function validateDelivery(
         basedOn,
       };
       const target =
-        row.targetRef && 'operation' in step && !isStoryNavigationRead(step)
+        row.targetRef && !isStoryNavigationRead(step)
           ? prior.get(row.targetRef)
           : undefined;
       if (target && operation !== 'read') {

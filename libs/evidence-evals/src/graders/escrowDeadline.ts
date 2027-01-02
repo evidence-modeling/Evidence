@@ -34,7 +34,7 @@ function refundBranches(graph: DomainGraph) {
       source.kind === 'breach_branch' &&
       source.forkedFrom &&
       rows.some((row) => {
-        if (row.storyId !== source.id || row.action.action !== 'create')
+        if (row.storyId !== source.id || row.step.operation !== 'create')
           return false;
         const entity = graph.getEntity(row.entityRef);
         return (

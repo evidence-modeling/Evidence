@@ -397,7 +397,7 @@ export function planEvidenceLineage(
   const steps: ResolvedStoryStep[] = [];
   for (const row of plan.rows) {
     const { step, lineage, storyId, stepId, ref } = row;
-    if ('objectRef' in step || !isEvidenceCreation(step)) continue;
+    if (!isEvidenceCreation(step)) continue;
     const resolved: ResolvedStoryStep = {
       ...(lineage ?? {
         activity: step.activity,

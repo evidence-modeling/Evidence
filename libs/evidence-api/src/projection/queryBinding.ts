@@ -1,6 +1,7 @@
 import {
   expectedStoryRejectionStatus,
   isEvidenceCreation,
+  isQuery,
   isStoryNavigationRead,
   createQueryResolver,
   resolveParticipantAccess,
@@ -430,7 +431,7 @@ export function createPlanBinder(
           ? bindings.get(sourceStepRef)
           : undefined;
       let route: DeliveryRoute | undefined;
-      if ('objectRef' in step || isEvidenceCreation(step)) {
+      if (isEvidenceCreation(step)) {
         const command = commands.get(ref);
         const status = expectedStoryRejectionStatus(step);
         route =
@@ -518,7 +519,7 @@ export function createPlanBinder(
       if (rightType) entitlementTypes.set(ref, rightType);
       if (row.output?.cardinality === 'one') {
         const instance =
-          target && 'operation' in step && !isStoryNavigationRead(step)
+          target && !isStoryNavigationRead(step)
             ? target
             : { entityRef, parent };
         prior.set(ref, instance);
@@ -557,7 +558,7 @@ export function bindQueryPrograms(
         )
           diagnostics.push(diagnostic);
       for (const row of plan.rows) {
-        if (row.action.action !== 'read') continue;
+        if (!isQuery(row.step)) continue;
         const route = bound.bindings.get(row.ref);
         if (!route) continue;
         const key =
