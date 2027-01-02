@@ -107,7 +107,6 @@
     document:
       manifest:
         type: fm_model
-        storyFormat: 2
         id: payment-clarification
         name: 付款澄清
         ruleLanguage: CEL

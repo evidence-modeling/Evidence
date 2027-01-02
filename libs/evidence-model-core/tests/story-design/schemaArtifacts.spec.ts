@@ -49,13 +49,9 @@ describe('published compiled FM JSON Schemas', () => {
     },
   );
 
-  it('requires a versioned manifest and authored stories rather than compiler indexes', () => {
+  it('requires authored stories rather than compiler indexes', () => {
     expect(validateCompiled({ model, ...collections, stories: xiqiao })).toBe(
       true,
-    );
-    const unversioned = { ...model, storyFormat: undefined };
-    expect(validateCompiled({ model: unversioned, ...collections })).toBe(
-      false,
     );
     expect(validateCompiledStory(oldIssue)).toBe(false);
   });

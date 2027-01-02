@@ -122,7 +122,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 ### 3.1 文档构造与两段式校验
 
 - **构造与形态守卫**：`DomainModelManifestSchema`、`createEmptyDomainModel`、`isDomainModelDocumentShape`、`isDomainModelManifest`。
-- **故事源**：`createEmptyDomainModel` 默认设置 `storyFormat: 2`，工作区清单必须声明该值。`StorySchema` 校验一条故事，`StoryCatalogSchema` 校验数组和 ID 唯一性。`StoryContentSchema` 区分叙述、操作和引用。`OperationStepSchema` 按 `StoryOperationSchema` 校验四种动作；`@evidence/model-core` 的 `resolveOperationSemantics` 按目标类型解析执行语义。示例见 [DSL 参考](../reference/dsl-schema)。
+- **故事源**：`createEmptyDomainModel` 将 `stories` 初始化为 `[]`。`StorySchema` 校验一条故事，`StoryCatalogSchema` 校验数组和 ID 唯一性。`StoryContentSchema` 区分叙述、操作和引用。`OperationStepSchema` 按 `StoryOperationSchema` 校验四种动作；`@evidence/model-core` 的 `resolveOperationSemantics` 按目标类型解析执行语义。示例见 [DSL 参考](../reference/dsl-schema)。
 - **阅读顺序**：叙述和操作按 `scenes[].steps[]` 排列。分组 `group` 和注释 `annotation` 直接写在对应步骤上。需要随实例换角或引用业务对象时，可为 `narrative` 步骤补充结构化的 `activity`。打开旧工作区时，系统会把 `storytelling.activities` 和步骤注释合并到故事步骤中，下次保存时写入新格式。
 - **全量校验**：`DomainModelDocumentSyntaxSchema`（语法 `.strict()` 校验）、`DomainModelDocumentSchema`（语法 + 语义 `superRefine`）、`strictValidateDomainModel`、`assertValidDomainModel`、`DomainModelValidationError`。
 - **细粒度预检（供编辑器与算子复用）**：`entityPlacementIssues`、`isAllowedRoleContext`、`validateAttributeSource`、`isAllowedPlaysRoleEndpoints`、`isAllowedReferenceEndpoints`、`isAllowedSignsEndpoints`、`referenceConstraintIssues`、`signingContextsOf`、`ruleTriggerIssues`。

@@ -16,7 +16,7 @@ covers:
 
 通过 [npm 安装 CLI](../guide/installation) 后，可运行 `evidence --help` 和 `evidence --version`。从 Evidence 源码根目录使用构建后的 CLI 时，将 `evidence` 换成 `pnpm evidence`，并显式传入 `--workspace`。
 
-下文使用当前 CLI。模型清单 `.evidence/model/model.json` 必须声明 `storyFormat: 2`，其他格式不能导入。在工作区根目录运行，或用 `--workspace` 指向包含 `.evidence/` 的目录。用 `evidence inspect --json` 查上下文 ID，用 `evidence story list --json` 查故事 ID。涉及采购或会员 ID 的命令使用[案例索引](../guide/examples)中的对应模型。
+下文使用当前 CLI。在工作区根目录运行，或用 `--workspace` 指向包含 `.evidence/` 的目录。用 `evidence inspect --json` 查上下文 ID，用 `evidence story list --json` 查故事 ID。涉及采购或会员 ID 的命令使用[案例索引](../guide/examples)中的对应模型。
 
 ## 全局选项
 

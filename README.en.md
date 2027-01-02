@@ -127,7 +127,7 @@ evidence export
 evidence export --verify
 ```
 
-The CLI and desktop app require `storyFormat: 2` in `.evidence/model/model.json`. Each `.evidence/model/stories/story--<slug>.json` contains one `type: "story"` object with `scenes`. Unversioned and older models cannot be opened or imported.
+Each `.evidence/model/stories/story--<slug>.json` contains one `type: "story"` object with `scenes`.
 
 Copy an ID from the list and run `evidence story show <id> --json` to inspect scenes and offline replay results. `evidence story verify <id>` checks just that story; omit the ID to check all stories. After edits, run `evidence export` and review `git diff`. A full export writes `story.md` and `stories.json` (a `stories` array) under `.evidence/stories/`, with scope and input digests in `.evidence/markdown.json`. Run `evidence render` to rebuild Markdown from the published JSON, or `evidence render --report <stage>` to regenerate a single redacted report.
 

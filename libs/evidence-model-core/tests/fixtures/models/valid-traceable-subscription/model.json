@@ -1,6 +1,5 @@
 {
   "type": "fm_model",
-  "storyFormat": 2,
   "id": "traceable-subscription",
   "name": "可追溯内容订阅履约模型",
   "ruleLanguage": "CEL",

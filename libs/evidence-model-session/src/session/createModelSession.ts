@@ -63,7 +63,6 @@ interface ModelTurn {
 }
 
 export interface TurnCheckpoint extends ModelTurn {
-  readonly storyFormat: 2;
   readonly beforeDocument: DomainModelDocument;
   readonly afterDocument: DomainModelDocument;
   readonly transactions: readonly ModelTransaction[];
@@ -230,7 +229,6 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     const checkpoint = freeze(
       {
         ...turn,
-        storyFormat: 2 as const,
         ...(focusNodeId !== undefined && { focusNodeId }),
         beforeDocument: before,
         afterDocument: next,
@@ -254,11 +252,6 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     let next = document;
     const edits = [];
     for (const transaction of transactions) {
-      if (transaction.storyFormat !== 2)
-        throw new ModelMutationError(
-          'transaction.invalidSource',
-          '不能回放其他故事格式的事务。',
-        );
       if (transaction.source !== 'agent' && transaction.source !== 'mcp')
         throw new ModelMutationError(
           'transaction.invalidSource',
@@ -373,7 +366,6 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     const { affectedIds, createdIds, createdEntities } = changes;
     options?.beforeCommit?.(next);
     const transaction: ModelTransaction<'ui'> = {
-      storyFormat: 2,
       operator,
       source: 'ui',
       rationale: options?.rationale?.trim() || rationale,
@@ -469,7 +461,6 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
         ...checkpoints,
         {
           turnId,
-          storyFormat: 2 as const,
           beforeDocument: document,
           afterDocument: document,
           transactions: [],

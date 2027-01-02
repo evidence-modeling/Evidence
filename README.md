@@ -127,7 +127,7 @@ evidence export
 evidence export --verify
 ```
 
-CLI 和桌面端只接受在 `.evidence/model/model.json` 中声明 `storyFormat: 2` 的模型。每个 `.evidence/model/stories/story--<slug>.json` 文件保存一条带 `scenes` 的 `type: "story"` 故事。未声明版本或使用旧格式的模型无法打开或导入。
+每个 `.evidence/model/stories/story--<slug>.json` 文件保存一条带 `scenes` 的 `type: "story"` 故事。
 
 从列表复制故事 ID，用 `evidence story show <id> --json` 查看各幕和离线回放结果。`evidence story verify <id>` 只验证这条故事，不带 ID 时验证全部。修改模型后，运行 `evidence export` 重新生成交付物，用 `git diff` 审阅。完整导出在 `.evidence/stories/` 生成 `story.md` 和 `stories.json`（`stories` 数组），在 `.evidence/markdown.json` 记录导出范围和输入摘要。`evidence render` 从已发布的 JSON 重建 Markdown，`evidence render --report <stage>` 则从脱敏后的 JSON 重建单份报告。
 

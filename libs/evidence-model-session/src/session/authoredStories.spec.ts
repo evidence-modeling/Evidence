@@ -143,7 +143,6 @@ it('saves nested calls in one batch, recompiles callers from the edited original
     text: '确认收到加急通知。',
   });
   expect(session.getCheckpoints()[0]).toMatchObject({
-    storyFormat: 2,
     changes: {
       modifiedStoryIds: expect.arrayContaining([
         narrative.id,
@@ -600,7 +599,7 @@ it('rejects a portable attempt to mark a narrative as a record and rolls back a 
   expect(session.canUndo()).toBe(false);
 });
 
-it('refuses stale format snapshots and history without changing the live document or undo stack', () => {
+it('rejects replay that removes the story collection without changing the document or undo stack', () => {
   const before = createEmptyDomainModel();
   const session = createModelSession({ document: before });
   const command = {
@@ -617,22 +616,12 @@ it('refuses stale format snapshots and history without changing the live documen
     },
     'agent',
   );
-  expect(transaction?.storyFormat).toBe(2);
-  const { storyFormat: _format, ...manifest } = before.manifest;
   expect(() =>
-    // @ts-expect-error External snapshots may omit the required story format.
-    session.reloadDocument({ ...before, manifest }),
-  ).toThrow(/storyFormat/);
-  expect(() =>
-    applyModelPatches(before, [
-      { op: 'remove', path: '/manifest/storyFormat' },
-    ]),
-  ).toThrow(/storyFormat/);
-  expect(() =>
-    session.applyCommittedTransaction(
-      JSON.parse(JSON.stringify({ ...transaction, storyFormat: 1 })),
-    ),
-  ).toThrow(expect.objectContaining({ code: 'transaction.invalidSource' }));
+    session.applyCommittedTransaction({
+      ...transaction!,
+      patches: [{ op: 'remove', path: '/stories' }],
+    }),
+  ).toThrow(/stories/);
   expect(session.getDocument()).toBe(before);
   expect(session.canUndo()).toBe(false);
   session.applyCommittedTransaction(transaction!);

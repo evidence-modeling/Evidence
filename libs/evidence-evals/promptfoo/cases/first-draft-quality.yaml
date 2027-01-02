@@ -29,7 +29,6 @@
     document:
       manifest:
         type: fm_model
-        storyFormat: 2
         id: first-draft-supply-order
         name: 采购订单
         ruleLanguage: CEL

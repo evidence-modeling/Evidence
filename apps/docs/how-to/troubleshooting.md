@@ -38,7 +38,7 @@ pnpm nx build cli
 
 ### 找不到示例工作区或版本不匹配
 
-从[案例索引](../guide/examples#open-an-example)选择并克隆仓库，在包含 `.evidence/` 的目录运行 `evidence check`。若工作区未声明 `storyFormat: 2` 或故事源格式不符，请另选当前格式的提交。仅补版本号不能改变源文件格式。
+从[案例索引](../guide/examples#open-an-example)选择并克隆仓库，在包含 `.evidence/` 的目录运行 `evidence check`。故事校验失败时，检查源文件是否包含带 `scenes` 的 `type: "story"` 对象。
 
 ## 模型检查、导出与故事报告
 

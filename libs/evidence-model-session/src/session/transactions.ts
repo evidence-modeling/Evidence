@@ -21,7 +21,6 @@ export type ExternalOperatorSource = Exclude<OperatorSource, 'ui'>;
 export interface ModelTransaction<
   TSource extends OperatorSource = OperatorSource,
 > {
-  readonly storyFormat: 2;
   readonly operator: ModelOperatorName;
   readonly source: TSource;
   readonly rationale: string;

@@ -26,7 +26,7 @@ my-business-project/
 │   ├── markdown.json                   # Markdown rebuild scope and input digests
 │   ├── config.json                     # Workspace configuration
 │   ├── model/                          # Authoritative model sources (commit to Git)
-│   │   ├── model.json                  # Manifest, storyFormat: 2 and entryContextRefs
+│   │   ├── model.json                  # Manifest and entryContextRefs
 │   │   ├── entities/*.json             # Contexts, participants, roles, and evidence
 │   │   ├── relationships/*.json        # `references` and `plays_role` links
 │   │   ├── rules/*.json                # CEL derivation, invariant, completion & breach rules
@@ -58,7 +58,7 @@ my-business-project/
 
 ## Review and republish
 
-The CLI and desktop app require `storyFormat: 2` in `model/model.json`. Each story source must be a `type: "story"` object with `scenes`. You cannot open or import unversioned models, other versions or mixed formats. Obtain current-format sources or create a project with the current version.
+Each story source must be a `type: "story"` object with `scenes`.
 
 1. Stop `export --watch` and close the desktop workspace. Back up the model, configuration, handwritten bindings, workflows, publication and historical reports. Record the CLI and desktop versions. Keep credentials in secure storage.
 2. Run `evidence check` for static validation and `evidence story verify` for offline replay at the workspace root. Review story and step IDs, rule counterexamples, assumption and dispute references, and bindings for repeated calls.

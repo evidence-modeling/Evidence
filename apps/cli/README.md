@@ -22,8 +22,7 @@ From a directory containing `.evidence/model/`, run `evidence check`, `evidence 
 
 ## Model requirements
 
-The CLI requires `storyFormat: 2` in `.evidence/model/model.json`. It rejects
-unversioned models and other story formats. Each
+Each
 `.evidence/model/stories/story--<slug>.json` holds one `type: "story"` object
 with ordered `scenes`. Use the story’s `id`, not its filename, to select it.
 Optional `composition` settings configure replay without creating another ID.

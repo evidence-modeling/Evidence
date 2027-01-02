@@ -139,11 +139,10 @@ export function createEditorProjection<Port extends EditorPort>(
     assertStorySnapshot(snapshot.document);
     for (const checkpoint of snapshot.checkpoints) {
       if (
-        checkpoint.storyFormat !== 2 ||
         !isDomainModelDocumentShape(checkpoint.beforeDocument) ||
         !isDomainModelDocumentShape(checkpoint.afterDocument)
       )
-        throw new Error('检查点的故事格式不兼容。');
+        throw new Error('检查点中的模型文档结构无效。');
     }
     const document = freeze(snapshot.document, true);
     if (snapshot.flows) freeze(snapshot.flows, true);

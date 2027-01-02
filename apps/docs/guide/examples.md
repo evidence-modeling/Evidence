@@ -14,7 +14,7 @@ nxTargets:
 
 ## 打开案例工作区 {#open-an-example}
 
-从案例仓库下载 ZIP 或克隆仓库，在副本中操作。当前 CLI 和桌面端只接受 `.evidence/model/model.json` 声明 `storyFormat: 2` 的模型。每个 `.evidence/model/stories/story--<slug>.json` 保存一条带 `scenes` 的故事。若提交不符合要求，可直接查阅该提交的发布报告，或另选提供当前格式模型的提交。
+从案例仓库下载 ZIP 或克隆仓库，在副本中操作。每个 `.evidence/model/stories/story--<slug>.json` 保存一条带 `scenes` 的故事。若提交不符合要求，可直接查阅该提交的发布报告，或另选提供当前格式模型的提交。
 
 在包含 `.evidence/` 的目录用当前 CLI 运行以下命令。订单演进的 `v1`、`v2` 是两个工作区，分别核对。
 

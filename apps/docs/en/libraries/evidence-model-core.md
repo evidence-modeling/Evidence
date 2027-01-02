@@ -29,7 +29,7 @@ covers:
 | Rule and step primitives   | `executeRule`, `matchesRuleBinding`, `resolveRuleBindings`, `deriveValues`, `storyStepInstanceId`                                                               |
 | In-memory file codec       | `parseSourceDocument`, `parseModelSourceFiles`, `serializeDomainModel`, `modelSourcePaths`                                                                      |
 
-Use `parseSourceDocument` for a single source object with `manifest.storyFormat: 2` and a required `stories` array of authored [Story](../reference/dsl-schema) objects. Use `[]` for an empty model. Both the loaded document and the compiled snapshot keep the original scenes, nested calls and overrides in `stories`. Use `authoredStories(document)` for an independent editable copy. Execution indexes are derived on demand and never stored in documents, snapshots or story files.
+Use `parseSourceDocument` for a single source object with a required `stories` array of authored [Story](../reference/dsl-schema) objects. Use `[]` for an empty model. Both the loaded document and the compiled snapshot keep the original scenes, nested calls and overrides in `stories`. Use `authoredStories(document)` for an independent editable copy. Execution indexes are derived on demand and never stored in documents, snapshots or story files.
 
 `compileStoryCatalog(stories, model)` resolves objects and references into execution groups. `applyStoryCatalog(document, stories)` replaces the entire catalog in a document; route editor writes through the [model session](./evidence-model-session). Generated groups can execute inside a call but are not separately editable or publishable stories.
 

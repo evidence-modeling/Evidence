@@ -39,7 +39,7 @@ covers:
 
 ### 第一步：核对发布产物
 
-先按[案例说明](./examples#open-an-example)选用声明 `storyFormat: 2` 的采购模型。在工作区根目录用当前 CLI 执行：
+先按[案例说明](./examples#open-an-example)选用采购模型。在工作区根目录用当前 CLI 执行：
 
 ```sh
 evidence check

@@ -34,7 +34,6 @@ Declares the model ID, name, rule language, and required verification entry cont
 ```json
 {
   "type": "fm_model",
-  "storyFormat": 2,
   "id": "commodity-rfp",
   "name": "商品询价与订单签约",
   "ruleLanguage": "CEL",
@@ -112,7 +111,7 @@ Acceptance replays the prefix and checks that the named rule rejects the write. 
 
 ## 5. Stories (`stories/story--<slug>.json`) {#[object Object][n]}}
 
-The workspace manifest requires `storyFormat: 2`. Each source file holds one `type: "story"` object with `id`, `title`, `inputs` (input names to entity references, or `{}`) and `scenes`. Optional `provenance` is `simulation` or `record`; neither certifies the facts or a passing test.
+Each source file holds one `type: "story"` object with `id`, `title`, `inputs` (input names to entity references, or `{}`) and `scenes`. Optional `provenance` is `simulation` or `record`; neither certifies the facts or a passing test.
 
 Example: `.evidence/model/stories/story--choose-event.json`. Substitute the UUIDs of your domain context, event aggregate root and visitor role. The event resource must grant public `list` access.
 

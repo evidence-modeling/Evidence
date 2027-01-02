@@ -46,6 +46,6 @@ Review the account and handoffs with stakeholders first, then verify each system
 
 ## Design Contract and Current Tools
 
-The workspace manifest `.evidence/model/model.json` requires `storyFormat: 2`. Each story lives in `.evidence/model/stories/story--<slug>.json`. Set `composition` on the story when a rehearsal needs a root and prerequisite bindings. The first cross-role record starts the fulfillment segment, not necessarily the whole experience. See the [DSL reference](../reference/dsl-schema#stories).
+Each story lives in `.evidence/model/stories/story--<slug>.json`. Set `composition` on the story when a rehearsal needs a root and prerequisite bindings. The first cross-role record starts the fulfillment segment, not necessarily the whole experience. See the [DSL reference](../reference/dsl-schema#stories).
 
 The [Xiqiao Classroom design tests](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design) remain test fixtures, and their expected interface inventory is not a published contract. Acceptance follows the actual input bindings and checks domain state and fulfillment evidence in one flow. Use `evidence check` to validate the workspace model, `evidence story verify <id>` to verify one story offline, and `evidence test --target "$TEST_URL"` to run exported HTTP acceptance tests against a running service. See [Stories & What-If](../how-to/story-and-whatif).

@@ -1182,7 +1182,6 @@ const signed = Create(s, agreement, {id: "signed", actor: FindRole(c, ${label(co
   const savedModel = await snapshot(workspace);
   assert.equal(savedModel.sources.size, 1);
   const [signingSource] = savedModel.sources.values();
-  assert.equal(savedModel.files.get('model.json').value.storyFormat, 2);
   assert.equal(signingSource.type, 'story');
   assert.equal(signingSource.provenance, 'simulation');
   assert.equal(signingSource.title, '签署采购协议');

@@ -42,8 +42,7 @@ Runtime editor session; Runtime owns workspace writes and delivery publication.
 
 ## Published workspace files
 
-The model manifest `.evidence/model/model.json` must declare `storyFormat: 2`.
-Missing or different versions are rejected.
+The model manifest lives at `.evidence/model/model.json`.
 The adapter stores each authored `Story` as
 `.evidence/model/stories/story--<slug>.json` with `type: "story"` and an
 ordered `scenes` array. Each scene has a title, an ID and `steps`. Narrative,

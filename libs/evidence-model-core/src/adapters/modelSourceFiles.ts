@@ -488,24 +488,17 @@ export function parseModelSourceFiles(
     });
   } else {
     document.manifest = manifest;
-    if (manifest.storyFormat !== 2)
-      issues.push({
-        path: MODEL_MANIFEST_PATH,
-        code: 'story.format',
-        message: 'Expected storyFormat 2 in model.json.',
-      });
     if (options.validate !== true) {
       const result = DomainModelManifestSchema.safeParse(manifest);
       if (!result.success) {
         for (const issue of result.error.issues) {
-          if (issue.path[0] === 'storyFormat') continue;
           issues.push({ path: MODEL_MANIFEST_PATH, message: issue.message });
         }
       }
     }
   }
 
-  if (stories.length && manifest?.storyFormat === 2) {
+  if (stories.length) {
     try {
       applyStoryCatalog(document, migrateStorytelling(stories));
     } catch (error) {
@@ -553,7 +546,6 @@ export function parseModelSourceFiles(
   }
   if (options.validate === true) {
     for (const issue of strictValidateDomainModel(document).issues) {
-      if (issue.path === 'manifest.storyFormat') continue;
       const storyPath =
         issue.objectId && issue.path.startsWith('stories[')
           ? seenIds.get(issue.objectId)

@@ -216,7 +216,6 @@ describe('buildDeliveryContract', () => {
 const openEndedModel = (): DomainModelDocument => ({
   manifest: {
     type: 'fm_model',
-    storyFormat: 2,
     id: 'open-ended',
     name: '未闭合模型',
     ruleLanguage: 'CEL',

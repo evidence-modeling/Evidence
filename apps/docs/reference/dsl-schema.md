@@ -34,7 +34,6 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 ```json
 {
   "type": "fm_model",
-  "storyFormat": 2,
   "id": "commodity-rfp",
   "name": "商品询价与订单签约",
   "ruleLanguage": "CEL",
@@ -112,7 +111,7 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 ## 5. 故事（`stories/story--<slug>.json`） {#[object Object][n]}}
 
-工作区的 `model.json` 必须有 `storyFormat: 2`。每个源文件保存一个 `type: "story"` 对象，必填 `id`、`title`、`inputs`（输入名到实体引用的映射，无输入写 `{}`）和 `scenes`。可选的 `provenance` 为 `simulation` 或 `record`，不能据此判定事实已核实或验收已通过。
+每个源文件保存一个 `type: "story"` 对象，必填 `id`、`title`、`inputs`（输入名到实体引用的映射，无输入写 `{}`）和 `scenes`。可选的 `provenance` 为 `simulation` 或 `record`，不能据此判定事实已核实或验收已通过。
 
 例如 `.evidence/model/stories/story--choose-event.json`。将下例的 UUID 换成模型中的领域上下文、活动聚合根和访客角色；活动的 `access` 需允许公开列举（`list`）。
 

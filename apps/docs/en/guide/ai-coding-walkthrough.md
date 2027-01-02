@@ -39,7 +39,7 @@ Use the procurement model to inspect the published expectations. For the full ap
 
 ### Step 1: Verify the Publication
 
-Choose a [procurement workspace](./examples#open-an-example) that declares `storyFormat: 2`. Run the current CLI at its root:
+Choose a [procurement workspace](./examples#open-an-example). Run the current CLI at its root:
 
 ```sh
 evidence check

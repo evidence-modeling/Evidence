@@ -26,7 +26,7 @@ my-business-project/
 │   ├── markdown.json                   # Markdown 重建范围与输入摘要
 │   ├── config.json                     # 工作区配置
 │   ├── model/                          # 领域模型唯一真相源（Git 必提交）
-│   │   ├── model.json                  # 清单、storyFormat: 2 与 entryContextRefs
+│   │   ├── model.json                  # 清单与 entryContextRefs
 │   │   ├── entities/*.json             # 上下文、参与方、角色与业务凭证
 │   │   ├── relationships/*.json        # references 与 plays_role 关系
 │   │   ├── rules/*.json                # CEL 派生、前置、完成与违约规则
@@ -58,7 +58,7 @@ my-business-project/
 
 ## 核对并重新发布
 
-CLI 和桌面端只接受 `model/model.json` 声明 `storyFormat: 2` 的工作区。每份故事源都必须是带 `scenes` 的 `type: "story"` 对象。版本缺失、版本不符或混用格式时，不能打开或导入模型。请取得当前格式的源文件，或用当前版本新建项目。
+每份故事源都必须是带 `scenes` 的 `type: "story"` 对象。
 
 1. 停止 `export --watch`，关闭桌面工作区。保留模型、配置、手写绑定、工作流、发布物和历史报告，记录 CLI 和桌面端版本。凭据保留在安全存储中。
 2. 在工作区根运行 `evidence check` 和 `evidence story verify`，分别核对静态检查和离线回放。检查故事和步骤 ID、规则反例、假设和争议引用，以及重复调用的绑定。

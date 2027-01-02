@@ -29,7 +29,7 @@ covers:
 | 规则与步骤原语   | `executeRule`、`matchesRuleBinding`、`resolveRuleBindings`、`deriveValues`、`storyStepInstanceId`                                                               |
 | 内存文件编解码   | `parseSourceDocument`、`parseModelSourceFiles`、`serializeDomainModel`、`modelSourcePaths`                                                                      |
 
-从单个源对象加载时，用 `parseSourceDocument`。其 `manifest.storyFormat` 为 `2`，`stories` 是必填的 [Story](../reference/dsl-schema) 原稿数组，空模型用 `[]`。加载后的文档和编译快照都在 `stories` 中保留分幕、嵌套引用和调用覆盖。用 `authoredStories(document)` 获取独立的编辑副本。执行索引按需派生，不写入文档、快照或故事文件。
+从单个源对象加载时，用 `parseSourceDocument`。`stories` 是必填的 [Story](../reference/dsl-schema) 原稿数组，空模型用 `[]`。加载后的文档和编译快照都在 `stories` 中保留分幕、嵌套引用和调用覆盖。用 `authoredStories(document)` 获取独立的编辑副本。执行索引按需派生，不写入文档、快照或故事文件。
 
 `compileStoryCatalog(stories, model)` 按模型解析对象和引用，生成执行分组。`applyStoryCatalog(document, stories)` 会替换文档中的整组故事；编辑器的写操作请交给[模型会话](./evidence-model-session)。生成的步骤组可以参与执行，但不能当作另一条故事编辑或发布。
 

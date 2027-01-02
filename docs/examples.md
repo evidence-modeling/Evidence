@@ -8,7 +8,7 @@
 
 ## 获取案例
 
-在桌面端用内置模板新建项目，或从下表的仓库下载 ZIP、克隆案例。用当前 CLI 和桌面端打开[当前格式的模型](../apps/docs/guide/examples.md#open-an-example)：`.evidence/model/model.json` 必须声明 `storyFormat: 2`。选择包含 `.evidence/` 的目录。订单演进的 `v1` 和 `v2` 是两个独立的工作区。
+在桌面端用内置模板新建项目，或从下表的仓库下载 ZIP、克隆案例。用当前 CLI 和桌面端打开[当前格式的模型](../apps/docs/guide/examples.md#open-an-example)。选择包含 `.evidence/` 的目录。订单演进的 `v1` 和 `v2` 是两个独立的工作区。
 
 指向固定提交的链接用于查阅当时的发布结果。如果该提交没有当前格式的模型，可直接阅读发布报告，或另选提供当前格式模型的提交。不要覆盖原发布物。
 

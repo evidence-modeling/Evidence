@@ -161,14 +161,12 @@ describe('published FM JSON Schemas', () => {
     query.operation.cardinality = 'several';
     expect(validate(source)).toBe(false);
   });
-  it('publishes only versioned sources and keeps the compiler indexes separate', () => {
+  it('publishes authored stories separately from compiler indexes', () => {
     const validateCatalog = validatorFor('story-catalog');
     expect(validateCatalog(xiqiao)).toBe(true);
     expect(validateCatalog([oldIssue])).toBe(false);
     const manifest = validatorFor('model');
     expect(manifest(model)).toBe(true);
-    const unversioned = { ...model, storyFormat: undefined };
-    expect(manifest(unversioned)).toBe(false);
   });
 
   it('retains explicit simulation labels without allowing a historical verification claim', () => {

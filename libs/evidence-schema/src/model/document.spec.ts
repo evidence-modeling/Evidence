@@ -10,7 +10,6 @@ import { loadFixtureModel } from '../../tests/support/fixtures.js';
 describe('manifest guard', () => {
   const valid = {
     type: 'fm_model',
-    storyFormat: 2,
     id: 'product-procurement',
     name: '商品采购协议完整履约模型',
     ruleLanguage: 'CEL',
@@ -25,8 +24,8 @@ describe('manifest guard', () => {
     expect(isDomainModelManifest(valid)).toBe(true);
   });
 
-  it.each([undefined, 1])('rejects story format %s', (storyFormat) => {
-    const manifest = { ...valid, storyFormat };
+  it('rejects a manifest with the wrong document type', () => {
+    const manifest = { ...valid, type: 'story' };
     expect(isDomainModelManifest(manifest)).toBe(false);
     expect(
       isDomainModelDocumentShape({ ...createEmptyDomainModel(), manifest }),

@@ -46,6 +46,6 @@ docType: concept
 
 ## 设计契约与当前工具
 
-工作区清单 `.evidence/model/model.json` 必须声明 `storyFormat: 2`。每条故事保存在 `.evidence/model/stories/story--<slug>.json`。需指定演练起点和前置实例时，在这条故事上配置 `composition`。首份跨角色凭证只标志履约段的开始，不必是整条经历的起点。字段见 [DSL 参考](../reference/dsl-schema#stories)。
+每条故事保存在 `.evidence/model/stories/story--<slug>.json`。需指定演练起点和前置实例时，在这条故事上配置 `composition`。首份跨角色凭证只标志履约段的开始，不必是整条经历的起点。字段见 [DSL 参考](../reference/dsl-schema#stories)。
 
 [溪桥课堂的设计测试](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design)仍是测试用例，其预期接口清单不是实际发布契约。联合验收按实际输入绑定核对领域状态和履约凭证。用 `evidence check` 检查工作区模型，用 `evidence story verify <id>` 离线验证指定故事，用 `evidence test --target "$TEST_URL"` 针对运行中的服务执行已导出的 HTTP 验收。参见[故事审阅与 What-If](../how-to/story-and-whatif)。

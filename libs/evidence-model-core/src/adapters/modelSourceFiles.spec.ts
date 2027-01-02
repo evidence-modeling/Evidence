@@ -330,7 +330,7 @@ describe('stringifyModelJson', () => {
 });
 
 describe('serializeDomainModel', () => {
-  it('writes the versioned manifest first, then model sources', () => {
+  it('writes the manifest first, then model sources', () => {
     const model = createProcurementModel();
     const files = serializeDomainModel(model);
     const relationshipsStart = 1 + model.entities.length;
@@ -338,7 +338,7 @@ describe('serializeDomainModel', () => {
     const paths = files.map((file) => file.path);
 
     expect(paths[0]).toBe('model.json');
-    expect(JSON.parse(files[0]!.content).storyFormat).toBe(2);
+    expect(JSON.parse(files[0]!.content)).toEqual(model.manifest);
     expect(
       paths
         .slice(1, relationshipsStart)
@@ -400,24 +400,17 @@ describe('parseModelSourceFiles', () => {
     },
   );
 
-  it.each([undefined, 1, 3])(
-    'does not infer the source format from the stories when storyFormat is %s',
-    (storyFormat) => {
+  it.each([false, true])(
+    'loads authored stories with validate=%s',
+    (validate) => {
       const model = createProcurementModel();
       model.stories.push(createPaymentSource());
-      const files = serializeDomainModel(model);
-      files[0]!.content = JSON.stringify({ ...model.manifest, storyFormat });
-      for (const validate of [false, true]) {
-        const { document, issues } = parseModelSourceFiles(files, { validate });
-        expect(issues).toEqual([
-          {
-            path: 'model.json',
-            code: 'story.format',
-            message: 'Expected storyFormat 2 in model.json.',
-          },
-        ]);
-        expect(document.stories).toEqual([]);
-      }
+      const { document, issues } = parseModelSourceFiles(
+        serializeDomainModel(model),
+        { validate },
+      );
+      expect(issues).toEqual([]);
+      expect(document.stories).toEqual(model.stories);
     },
   );
 

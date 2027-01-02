@@ -42,7 +42,7 @@ covers:
    - `VALUE_TYPE_NAMES` 列出 FM 值类型。故事样本和 HTTP 字段共用 `@evidence/schema` 的 `JSON_VALUE_SCHEMAS`，CEL 也用它校验日期、时间戳和时长。
    - `prettyCanonicalJson` 和 `compactCanonicalJson` 提供规范化序列化。JSON Patch 请求由 `@evidence/model-session/contracts` 的 `JsonPatchSchema`（RFC 6902）校验。
 2. **L1 模型、故事与审阅（`model/`、`story/`、`review/`）**
-   - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"`、`entryContextRefs` 和必填的 `storyFormat: 2`。
+   - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"` 和 `entryContextRefs`。
    - `model/` 中的 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 分别定义实体、关系和规则。
    - `story/` 中的 [`StorySchema`](../reference/dsl-schema) 定义单条故事，`StoryCatalogSchema` 校验故事数组。故事源包含场景、叙述、操作和引用。业务编排、领域操作、履约和查阅索引是执行投影，不是并列的源文件。
    - `review/` 中的 `AssumptionSchema` 和 `DisputePlaybackSchema` 分别定义业务假设和争议回放。它们引用故事或步骤，不是故事步骤。

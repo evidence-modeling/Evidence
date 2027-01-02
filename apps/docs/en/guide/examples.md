@@ -14,7 +14,7 @@ Use the desktop’s built-in templates or open a model from one of the repositor
 
 ## Open an example workspace {#open-an-example}
 
-Download a ZIP or clone an example repository and work in a separate copy. The current CLI and desktop app require `storyFormat: 2` in `.evidence/model/model.json`. Each `.evidence/model/stories/story--<slug>.json` contains one story with `scenes`. If a revision does not meet these requirements, read its published reports or select a revision with a current-format model.
+Download a ZIP or clone an example repository and work in a separate copy. Each `.evidence/model/stories/story--<slug>.json` contains one story with `scenes`. If a revision does not meet this requirement, read its published reports or select a revision with a current-format model.
 
 Run the current CLI in the directory containing `.evidence/`. In the order evolution repository, check the `v1` and `v2` workspaces separately.
 

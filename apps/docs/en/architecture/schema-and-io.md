@@ -42,7 +42,7 @@ At the `layer:schema` and `layer:io` boundary, Evidence defines source syntax an
    - `VALUE_TYPE_NAMES` lists FM types. Stories and HTTP fields share `JSON_VALUE_SCHEMAS` from `@evidence/schema`. CEL uses the same validators for dates, timestamps and durations.
    - Canonical JSON uses `prettyCanonicalJson` and `compactCanonicalJson`. Import `JsonPatchSchema` (RFC 6902) from `@evidence/model-session/contracts`.
 2. **L1 Model, stories and reviews (`model/`, `story/`, `review/`)**
-   - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, `entryContextRefs`, and the required `storyFormat: 2`.
+   - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, and `entryContextRefs`.
    - In `model/`, `EntityASTSchema`, `RelationshipASTSchema` and `RuleASTSchema` define entities, relationships and rules.
    - In `story/`, [`StorySchema`](../reference/dsl-schema) defines one authored story; `StoryCatalogSchema` checks the array. Scenes contain narrative, operation and reference steps. Business composition, domain, fulfillment and query indexes are execution projections, not separate sources.
    - In `review/`, `AssumptionSchema` and `DisputePlaybackSchema` define assumptions and dispute playbacks. They refer to stories or steps but are not steps themselves.

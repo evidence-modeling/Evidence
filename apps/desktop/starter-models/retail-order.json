@@ -5,8 +5,7 @@
     "name": "多渠道零售",
     "ruleLanguage": "CEL",
     "entryContextRefs": ["10fbc096-7fb0-5f67-8234-98460e7b119a"],
-    "description": "从门店或电商下单并付款，凭签收记录完成发货，逾期可申请退回货款。",
-    "storyFormat": 2
+    "description": "从门店或电商下单并付款，凭签收记录完成发货，逾期可申请退回货款。"
   },
   "entities": [
     {

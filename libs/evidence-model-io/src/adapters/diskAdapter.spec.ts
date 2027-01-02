@@ -491,7 +491,6 @@ describe('writeModelDirectory', () => {
       'id',
       'name',
       'ruleLanguage',
-      'storyFormat',
       'type',
     ]);
   });

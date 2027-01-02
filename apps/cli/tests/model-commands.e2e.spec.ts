@@ -42,7 +42,7 @@ it('initializes an existing directory explicitly and refuses to replace it', asy
   const manifest = JSON.parse(
     await readFile(path.join(root, '.evidence/model/model.json'), 'utf8'),
   );
-  expect(manifest.storyFormat).toBe(2);
+  expect(manifest).toMatchObject({ type: 'fm_model', name: 'Example' });
   await expect(run(['migrate'])).rejects.toMatchObject({
     stderr: expect.stringContaining('Unknown command: migrate'),
   });
@@ -66,16 +66,9 @@ it('initializes an existing directory explicitly and refuses to replace it', asy
 it('reports unsupported sources without suggesting a conversion command', async () => {
   const model = path.join(root, '.evidence/model');
   await cp(fixture, model, { recursive: true });
-  const manifest = path.join(model, 'model.json');
-  const source = JSON.parse(await readFile(manifest, 'utf8'));
-  delete source.storyFormat;
-  await writeFile(manifest, JSON.stringify(source));
   await mkdir(path.join(model, 'journeys'));
   await writeFile(path.join(model, 'journeys/old.json'), '{}');
   const checked = run(['check']);
-  await expect(checked).rejects.toMatchObject({
-    stderr: expect.stringContaining('model.json: Expected storyFormat 2'),
-  });
   await expect(checked).rejects.toMatchObject({
     stderr: expect.stringContaining('journeys/old.json: Retired story'),
   });

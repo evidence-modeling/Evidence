@@ -8,7 +8,7 @@ For verified story steps and applicability, use the online handbook to [browse p
 
 ## Get the examples
 
-Start with a built-in desktop template, or download a ZIP or clone one of the repositories below. Use the current CLI and desktop app with a [current-format model](../apps/docs/en/guide/examples.md#open-an-example). The manifest at `.evidence/model/model.json` must declare `storyFormat: 2`. Open the folder containing `.evidence/`. Order evolution has two separate workspaces, `v1` and `v2`.
+Start with a built-in desktop template, or download a ZIP or clone one of the repositories below. Use the current CLI and desktop app with a [current-format model](../apps/docs/en/guide/examples.md#open-an-example). Open the folder containing `.evidence/`. Order evolution has two separate workspaces, `v1` and `v2`.
 
 Links to pinned commits document the published examples. If a revision lacks a current-format model, read its published reports or select a revision that provides one. Keep the original publication intact.
 

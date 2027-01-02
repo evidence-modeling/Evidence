@@ -72,7 +72,7 @@ test('count only authored operations, never repeated calls, overrides, or publis
       create('paid', 'receipt', 'seller'),
       read('proof', 'receipt', 'paid'),
     ]);
-    await save(root, 'model.json', { type: 'fm_model', storyFormat: 2 });
+    await save(root, 'model.json', { type: 'fm_model' });
     await save(root, 'stories/story--purchase.json', purchase);
     await save(root, 'stories/story--payment.json', payment);
     const original = await snapshot(root);
@@ -86,12 +86,12 @@ test('count only authored operations, never repeated calls, overrides, or publis
     await assert.rejects(snapshot(root), /domain-stories/);
   }));
 
-test('reject unversioned storage, a runtime index, misplaced or duplicate stories', () =>
+test('reject a wrong manifest type, a runtime index, misplaced or duplicate stories', () =>
   withRecordingTemp(async (root) => {
     const purchase = story('purchase', [decision]);
-    await save(root, 'model.json', { type: 'fm_model' });
+    await save(root, 'model.json', { type: 'entity' });
     await assert.rejects(snapshot(root), /model.json/);
-    await save(root, 'model.json', { type: 'fm_model', storyFormat: 2 });
+    await save(root, 'model.json', { type: 'fm_model' });
     await save(root, 'stories/story--purchase.json', {
       type: 'story',
       id: 'purchase',

@@ -33,7 +33,6 @@ const resource = (id: string, name: string, label: string): EntityAST => ({
 const modelWith = (entities: readonly EntityAST[]): DomainModelDocument => ({
   manifest: {
     type: 'fm_model',
-    storyFormat: 2,
     id: 'advisory-fixture',
     name: '命名建议样例',
     ruleLanguage: 'CEL',

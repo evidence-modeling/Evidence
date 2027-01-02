@@ -9,7 +9,6 @@ it('classifies fields without needing a projection or filesystem', () => {
   const graph = createDomainGraph({
     manifest: {
       type: 'fm_model',
-      storyFormat: 2,
       id: 'test',
       name: 'test',
       ruleLanguage: 'CEL',

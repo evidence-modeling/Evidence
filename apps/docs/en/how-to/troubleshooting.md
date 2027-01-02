@@ -38,7 +38,7 @@ Workspace libraries resolve from TypeScript `src/` via the `@evidence/source` ex
 
 ### Missing example workspace or unexpected revision
 
-Clone a repository from the [example index](../guide/examples#open-an-example) and run `evidence check` in the directory containing `.evidence/`. If the workspace does not declare `storyFormat: 2` or its story sources have another format, select a revision with current-format sources. Changing the marker alone does not change the source format.
+Clone a repository from the [example index](../guide/examples#open-an-example) and run `evidence check` in the directory containing `.evidence/`. If a story fails validation, check that its source file contains a `type: "story"` object with `scenes`.
 
 ## Checks, Export Sync & Stories
 

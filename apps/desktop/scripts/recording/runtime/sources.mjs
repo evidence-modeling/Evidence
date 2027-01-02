@@ -62,7 +62,7 @@ export async function snapshot(workspace, signal) {
     sources.set(value.id, value);
     operations += operationCount(value);
   }
-  assert.equal(files.get('model.json')?.value?.storyFormat, 2, 'model.json');
+  assert.equal(files.get('model.json')?.value?.type, 'fm_model', 'model.json');
   const counts = { stories: sources.size, operations };
   const digest = createHash('sha256');
   for (const name of [...files.keys()].sort())

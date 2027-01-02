@@ -28,7 +28,7 @@ Evidence exports managed GitHub Actions workflows alongside OpenAPI specs and ac
 
 Use the [installed CLI](../guide/installation) to export your business repository (`$MODEL_DIR`). For a source checkout, replace `evidence` with `pnpm evidence`.
 
-Models used in CI must declare `storyFormat: 2` in `.evidence/model/model.json`. For a separate offline gate, run `evidence story verify <id>` at the workspace root, or omit the ID to verify all stories. Narration alone, incomplete execution and failed runs cannot pass. `story list` and `story show` are inspection commands, not pass/fail gates. Simulation sends no HTTP requests.
+For a separate offline gate, run `evidence story verify <id>` at the workspace root, or omit the ID to verify all stories. Narration alone, incomplete execution and failed runs cannot pass. `story list` and `story show` are inspection commands, not pass/fail gates. Simulation sends no HTTP requests.
 
 ```sh
 evidence export --workspace "$MODEL_DIR"

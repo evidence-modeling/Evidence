@@ -70,7 +70,7 @@ export function assertStorySnapshot(
     if (!isDomainModelDocumentShape(model))
       throw new ModelMutationError(
         'transaction.invalidSource',
-        '模型文档须指定 storyFormat: 2，并将所有故事原稿保存在 stories 数组中。',
+        '模型文档结构无效。请检查模型清单和 stories 数组中的故事原稿。',
       );
     StoryCatalogSchema.parse(model.stories);
   }

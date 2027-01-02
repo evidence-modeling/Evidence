@@ -16,7 +16,7 @@ covers:
 
 After [installing the CLI from npm](../guide/installation), run `evidence --help` and `evidence --version`. To use a built CLI from the Evidence source root, substitute `pnpm evidence` and pass `--workspace` explicitly.
 
-Examples use the current CLI. The manifest at `.evidence/model/model.json` must declare `storyFormat: 2`; other formats cannot be imported. Run each command from the workspace root or pass `--workspace` with the directory that contains `.evidence/`. Use `evidence inspect --json` to find context IDs and `evidence story list --json` for story IDs. Commands using procurement or membership IDs assume the corresponding model from the [example index](../guide/examples).
+Examples use the current CLI. Run each command from the workspace root or pass `--workspace` with the directory that contains `.evidence/`. Use `evidence inspect --json` to find context IDs and `evidence story list --json` for story IDs. Commands using procurement or membership IDs assume the corresponding model from the [example index](../guide/examples).
 
 ## Global Options
 

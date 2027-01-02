@@ -101,7 +101,7 @@ All symbols below are exported from the root entrypoint `@evidence/model-io`:
 ### 3.3 Workspace Config and Query Operations
 
 - **Shared Settings (`.evidence/config.json`)**: `DEFAULT_WORKSPACE_CONFIG`, `WORKSPACE_ACCEPTANCE_LIMITS` (`timeoutMs`: `500..120000`, `concurrency`: `1..32`), `parseWorkspaceConfig`, `readWorkspaceConfig`, `resolveWorkspaceConfig`, `writeWorkspaceConfig`, and types `WorkspaceConfig`, `ResolvedWorkspaceConfig`, `WorkspaceDeliveryConfig`, `WorkspaceAcceptanceConfig`.
-- **Story sources**: Readers, writers and watchers use `.evidence/model/stories/story--<slug>.json`; `model.json` requires `storyFormat: 2`. Item and collection queries are `read` operations distinguished by `cardinality`, not standalone query files.
+- **Story sources**: Readers, writers and watchers use `.evidence/model/stories/story--<slug>.json`. Item and collection queries are `read` operations distinguished by `cardinality`, not standalone query files.
 
 ### 3.4 Managed GitHub Workflows
 

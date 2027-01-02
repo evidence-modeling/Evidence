@@ -9,7 +9,6 @@ import { analyzeTraceability } from '../validation/traceability.js';
 const document = (): DomainModelDocument => ({
   manifest: {
     type: 'fm_model',
-    storyFormat: 2,
     id: 'key-data-ledger',
     name: '关键数据夹具（Key Data Fixture）',
     ruleLanguage: 'CEL',
